@@ -1,5 +1,8 @@
 # rein
 
+[![npm](https://img.shields.io/npm/v/@jnerytech/rein)](https://www.npmjs.com/package/@jnerytech/rein)
+[![license](https://img.shields.io/npm/l/@jnerytech/rein)](LICENSE)
+
 Launch [Claude Code](https://claude.com/claude-code) sessions with a persona, in yolo mode by default,
 with session names that tell projects and personas apart.
 
@@ -10,9 +13,11 @@ rein --architect --last   # resume this folder's latest architect session
 rein                      # interactive menu
 ```
 
-## Install
+> **Yolo by default.** rein starts Claude Code with `--dangerously-skip-permissions`, so Claude runs
+> commands and edits files without asking. Use `--safe` or `--mode <mode>` (or pick another mode in the
+> menu) when you want approval prompts, and prefer yolo in repositories you trust.
 
-[![npm](https://img.shields.io/npm/v/@jnerytech/rein)](https://www.npmjs.com/package/@jnerytech/rein)
+## Install
 
 Requires Node.js 20+ and the [`claude` CLI](https://docs.claude.com/en/docs/claude-code/setup) on your `PATH`.
 
@@ -54,6 +59,7 @@ npm link        # `rein` now runs your local build
 ```
 rein                        Interactive menu to configure the session
 rein --<persona> [args...]  Start claude with that persona (yolo by default)
+rein --<persona> --last     Resume this folder's latest session of that persona
 rein --plain [args...]      Start claude with rein's defaults, no persona
 ```
 
@@ -86,8 +92,8 @@ claude --dangerously-skip-permissions --append-system-prompt "<persona text>" --
 
 `rein` on its own walks through persona, language, permissions, model, effort, the session and its
 name. The session step offers a new session, the persona's five most recent saved sessions in this folder
-(e.g. `Resume imgx-architect-02`, with when it was last used), continue latest or Claude's own picker. It then shows the resulting command and asks before launching.
-Your last choices are saved in `~/.config/rein/last.json` and offered as defaults next time.
+(e.g. `Resume imgx-architect-02`, with when it was last used), continue latest or Claude's own picker. It then shows the resulting command and asks before
+launching. Your last choices are saved in `~/.config/rein/last.json` and offered as defaults next time.
 
 ### Session names
 
@@ -106,7 +112,16 @@ rein does not add a name when you pass `--name`, `-c`/`--continue`, `-r`/`--resu
 
 ## Personas
 
-Built-in: `architect`, `reviewer`, `debugger`, `pm`, each in English (`en`) and Brazilian Portuguese (`pt-BR`).
+Built-in personas, each in English (`en`) and Brazilian Portuguese (`pt-BR`):
+
+| Flag | Role |
+| --- | --- |
+| `--architect` | Designs before coding: requirements, one recommended design with trade-offs, ADRs |
+| `--reviewer` | Code review focused on real bugs, security and regressions, each with `file:line` evidence |
+| `--debugger` | Root cause first: reproduce, ranked hypotheses, evidence, regression test |
+| `--pm` | Turns a request into problem, scope, acceptance criteria and small tasks |
+
+The `pt-BR` variants also tell Claude to answer in Brazilian Portuguese.
 
 Add or override personas in `~/.config/rein/personas/<lang>/<name>.md` (`$XDG_CONFIG_HOME` is respected).
 The file name becomes the flag; a user file replaces the built-in one with the same name and language.
@@ -118,6 +133,21 @@ description: Shown by rein --list and in the menu
 ---
 Everything after the frontmatter is appended to Claude's system prompt.
 ```
+
+### Why `--append-system-prompt`
+
+A persona is appended to Claude Code's own system prompt instead of replacing it:
+
+- **Not `--system-prompt`:** replacing the prompt would drop Claude Code's built-in instructions for its
+  tools, editing, git and safety. Appending keeps all of that and only changes the stance.
+- **Not a first message:** the system prompt carries more weight, lasts the whole session and survives
+  context compaction; rein sends it again when you resume with `--last`.
+- **Not `CLAUDE.md`:** `CLAUDE.md` applies to the whole project. A persona is per session, so an
+  architect and a reviewer can run side by side in the same repository, with `CLAUDE.md` still applying
+  to both and no project files touched.
+
+Appending cannot remove anything from the default prompt, so personas should change how Claude works
+rather than contradict Claude Code's own rules.
 
 ## Environment
 
