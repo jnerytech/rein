@@ -67,6 +67,12 @@ describe('parseArgs', () => {
     expect(launch(['--architect', '--print-cmd']).printCmd).toBe(true);
   });
 
+  it('takes --last only with a persona', () => {
+    expect(launch(['--architect', '--last']).last).toBe(true);
+    expect(launch(['--architect']).last).toBe(false);
+    expect(() => parseArgs(['--last'], personas, env)).toThrow(/--last needs a persona/);
+  });
+
   it('requires a value for --lang', () => {
     expect(() => parseArgs(['--lang'], personas, env)).toThrow(/needs a value/);
   });

@@ -12,7 +12,7 @@ import {
   type SessionMode,
 } from './options.js';
 import { resolveVariant, type PersonaCatalog } from './personas.js';
-import { suggestSessionName } from './session-name.js';
+import { resumableSessions, suggestSessionName, timeAgo } from './session-name.js';
 
 /** Choices remembered between runs and offered as defaults. */
 interface LastChoices {
@@ -38,13 +38,16 @@ const PERMISSION_CHOICES: { value: PermissionMode; name: string; description: st
   { value: 'plan', name: 'plan', description: 'Plan mode: read and plan, no changes until approved' },
 ];
 
+/** How many saved sessions of the persona the Session step offers to resume. */
+const MAX_RESUME_CHOICES = 5;
+
 const MODEL_CHOICES = [NONE, 'opus', 'sonnet', 'haiku'];
 const EFFORT_CHOICES = [NONE, 'low', 'medium', 'high', 'xhigh', 'max'];
 
 const SESSION_LABELS: Record<SessionMode, string> = {
   new: 'New session',
   continue: 'Continue the latest session here (--continue)',
-  resume: 'Pick a session to resume (--resume)',
+  resume: 'Pick any session to resume (--resume)',
 };
 
 export function lastChoicesPath(env: NodeJS.ProcessEnv = process.env): string {
@@ -137,11 +140,20 @@ export async function runInteractive(
     default: validDefault(last.effort ?? NONE, EFFORT_CHOICES),
   });
 
-  const session = await select({
+  // Saved sessions of this persona here can be resumed by name; `id:` marks those choices.
+  const saved = persona ? resumableSessions(cwd, persona).slice(0, MAX_RESUME_CHOICES) : [];
+  const sessionChoice = await select({
     message: 'Session',
-    choices: SESSION_MODES.map((value) => ({ value, name: SESSION_LABELS[value] })),
+    choices: [
+      { value: 'new', name: SESSION_LABELS.new },
+      ...saved.map((s) => ({ value: `id:${s.id}`, name: `Resume ${s.name}`, description: `Last used ${timeAgo(s.updatedAt)}` })),
+      { value: 'continue', name: SESSION_LABELS.continue },
+      { value: 'resume', name: SESSION_LABELS.resume },
+    ],
     default: validDefault(last.session, SESSION_MODES) ?? 'new',
   });
+  const resumeId = sessionChoice.startsWith('id:') ? sessionChoice.slice(3) : undefined;
+  const session: SessionMode = resumeId ? 'resume' : (sessionChoice as SessionMode);
 
   let name: string | undefined;
   if (persona && session === 'new') {
@@ -161,6 +173,7 @@ export async function runInteractive(
     model: model || undefined,
     effort: effort || undefined,
     session,
+    resumeId,
     name,
     passthrough: [],
   };
@@ -177,7 +190,8 @@ export async function runInteractive(
       permission,
       model,
       effort,
-      session,
+      // Resuming one specific session is a one-off; remember a plain new session instead.
+      session: resumeId ? 'new' : session,
     });
   }
   return { options, confirmed };

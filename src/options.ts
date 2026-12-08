@@ -16,6 +16,8 @@ export interface LaunchOptions {
   model?: string;
   effort?: string;
   session: SessionMode;
+  /** With `session: 'resume'`, the session to resume; without it claude shows its picker. */
+  resumeId?: string;
   /** Session name chosen by the user; when undefined rein derives one. */
   name?: string;
   /** Arguments forwarded to `claude` untouched. */

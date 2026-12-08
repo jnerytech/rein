@@ -6,7 +6,7 @@ import { buildClaudeArgs, formatCommand, shouldNameSession } from './command.js'
 import { runInteractive } from './interactive.js';
 import type { LaunchOptions } from './options.js';
 import { loadPersonas, resolveVariant, userPersonaDir, type PersonaCatalog } from './personas.js';
-import { suggestSessionName } from './session-name.js';
+import { resumableSessions, suggestSessionName, timeAgo } from './session-name.js';
 
 const HELP = `rein - launch Claude Code with a persona
 
@@ -23,12 +23,15 @@ Options:
   --mode <mode>      yolo | default | acceptEdits | plan
   -i, --interactive  Open the menu even with other arguments
   --list             List available personas
+  --last             Resume this folder's latest saved session of the persona
+                     (starts a new one if there is none)
   --print-cmd        Print the claude command instead of running it
   -h, --help         Show this help
   --version          Show rein's version
 
 Any other argument is passed to claude unchanged (e.g. -c, --model opus, "a prompt").
 New persona sessions are named <folder>-<persona>-<NN> unless you pass --name, -c or --resume.
+A session only keeps its number once you send it a message; empty ones are not saved.
 
 Personas: built-in ones plus <lang>/<name>.md files in ${userPersonaDir()}
 Environment: REIN_LANG (default persona language), REIN_CLAUDE_BIN (claude binary)`;
@@ -93,6 +96,18 @@ function prepare(catalog: PersonaCatalog, options: LaunchOptions): string[] {
   return buildClaudeArgs(options, prompt, name);
 }
 
+/** For --last: switch to resuming the newest saved session of the persona, if there is one. */
+function resumeLast(options: LaunchOptions): void {
+  const [latest] = resumableSessions(process.cwd(), options.persona!);
+  if (!latest) {
+    console.error(`rein: no saved ${options.persona} session in this folder; starting a new one.`);
+    return;
+  }
+  console.error(`rein: resuming ${latest.name} (${timeAgo(latest.updatedAt)}).`);
+  options.session = 'resume';
+  options.resumeId = latest.id;
+}
+
 async function main(): Promise<void> {
   const bin = process.env.REIN_CLAUDE_BIN || 'claude';
   const catalog = loadPersonas();
@@ -119,6 +134,7 @@ async function main(): Promise<void> {
       return;
     }
     case 'launch': {
+      if (parsed.last) resumeLast(parsed.options);
       const args = prepare(catalog, parsed.options);
       if (parsed.printCmd) console.log(formatCommand(bin, args));
       else launch(bin, args);

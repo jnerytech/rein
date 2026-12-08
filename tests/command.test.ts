@@ -26,7 +26,8 @@ describe('buildClaudeArgs', () => {
   it('adds the menu choices', () => {
     const args = buildClaudeArgs(opts({ model: 'opus', effort: 'high', session: 'continue', name: 'mine' }));
     expect(args).toEqual(['--dangerously-skip-permissions', '--model', 'opus', '--effort', 'high', '--continue', '--name', 'mine']);
-    expect(buildClaudeArgs(opts({ session: 'resume' }))).toContain('--resume');
+    expect(buildClaudeArgs(opts({ session: 'resume', permission: 'default' }))).toEqual(['--resume']);
+    expect(buildClaudeArgs(opts({ session: 'resume', resumeId: 'abc', permission: 'default' }))).toEqual(['--resume', 'abc']);
   });
 
   it('prefers a user-given name over the derived one', () => {

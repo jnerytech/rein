@@ -35,7 +35,7 @@ export function buildClaudeArgs(
   if (options.effort) args.push('--effort', options.effort);
 
   if (options.session === 'continue') args.push('--continue');
-  else if (options.session === 'resume') args.push('--resume');
+  else if (options.session === 'resume') args.push('--resume', ...(options.resumeId ? [options.resumeId] : []));
 
   const name = options.name ?? sessionName;
   if (name) args.push('--name', name);

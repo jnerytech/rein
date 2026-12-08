@@ -7,7 +7,7 @@ export type ParsedArgs =
   | { action: 'version' }
   | { action: 'list'; lang: string }
   | { action: 'interactive' }
-  | { action: 'launch'; options: LaunchOptions; printCmd: boolean };
+  | { action: 'launch'; options: LaunchOptions; printCmd: boolean; last: boolean };
 
 /** Reads `--flag value` or `--flag=value`; returns the value and how many extra tokens were used. */
 function takeValue(argv: string[], index: number, flag: string): { value: string; used: number } {
@@ -33,6 +33,7 @@ export function parseArgs(
   let lang = env.REIN_LANG || DEFAULT_LANG;
   let permission: LaunchOptions['permission'] = 'yolo';
   let printCmd = false;
+  let last = false;
   let list = false;
   let interactive = false;
   const passthrough: string[] = [];
@@ -60,6 +61,7 @@ export function parseArgs(
       // No persona: plain claude with rein's defaults.
     } else if (token === '--safe') permission = 'default';
     else if (token === '--print-cmd') printCmd = true;
+    else if (token === '--last') last = true;
     else if (token === '--pt') lang = 'pt-BR';
     else if (token === '--lang' || token.startsWith('--lang=')) {
       const { value, used } = takeValue(argv, i, '--lang');
@@ -86,10 +88,12 @@ export function parseArgs(
 
   if (list) return { action: 'list', lang };
   if (interactive) return { action: 'interactive' };
+  if (last && !persona) throw new UsageError('--last needs a persona, e.g. rein --architect --last.');
 
   return {
     action: 'launch',
     printCmd,
+    last,
     options: { persona, lang, permission, session: 'new', passthrough },
   };
 }
