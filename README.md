@@ -12,26 +12,28 @@ rein                      # interactive menu
 
 ## Install
 
+[![npm](https://img.shields.io/npm/v/@jnerytech/rein)](https://www.npmjs.com/package/@jnerytech/rein)
+
 Requires Node.js 20+ and the [`claude` CLI](https://docs.claude.com/en/docs/claude-code/setup) on your `PATH`.
 
-Install globally straight from GitHub:
+Install globally from npm:
 
 ```sh
-npm install -g https://github.com/jnerytech/rein/archive/refs/heads/main.tar.gz
+npm install -g @jnerytech/rein
 rein --version
 ```
 
-To pin a version, use a commit instead of `main`:
-`https://github.com/jnerytech/rein/archive/<commit>.tar.gz`.
+The package is scoped, but the command is just `rein`. Update with `npm update -g @jnerytech/rein` and
+remove it with `npm uninstall -g @jnerytech/rein`.
 
-> Use the tarball URL, not `npm install -g github:jnerytech/rein`: with npm 11 that form leaves `rein`
-> linked to a temporary folder that npm deletes, so the command is not found.
-
-Update to the latest version by running the same install command again. Remove it with:
+To try the latest unreleased code from GitHub instead:
 
 ```sh
-npm uninstall -g rein
+npm install -g https://github.com/jnerytech/rein/archive/refs/heads/main.tar.gz
 ```
+
+> Use that tarball URL, not `npm install -g github:jnerytech/rein`: with npm 11 that form leaves `rein`
+> linked to a temporary folder that npm deletes, so the command is not found.
 
 If you use nvm, global packages belong to the active Node version: install again after switching versions.
 
@@ -134,3 +136,6 @@ npm run build     # compiles src/ into dist/
 
 `dist/` is committed on purpose: installing from the GitHub tarball uses the repository as is and does
 not compile TypeScript. Run `npm run build` and commit `dist/` together with any change to `src/`.
+
+Releasing to npm: bump `version` in `package.json`, then `npm publish` (it typechecks, tests and builds
+first), commit and tag `v<version>`.

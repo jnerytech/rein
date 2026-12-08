@@ -1,9 +1,24 @@
 {
-  "name": "rein",
+  "name": "@jnerytech/rein",
   "version": "0.1.0",
   "description": "Launch Claude Code sessions with personas, yolo mode and per-project session names",
   "license": "MIT",
-  "private": true,
+  "author": "jnerytech",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jnerytech/rein.git"
+  },
+  "homepage": "https://github.com/jnerytech/rein#readme",
+  "bugs": {
+    "url": "https://github.com/jnerytech/rein/issues"
+  },
+  "keywords": [
+    "claude",
+    "claude-code",
+    "cli",
+    "personas",
+    "ai"
+  ],
   "type": "module",
   "bin": {
     "rein": "dist/cli.js"
@@ -18,7 +33,8 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "prepublishOnly": "npm run typecheck && npm test && npm run build"
   },
   "dependencies": {
     "@inquirer/prompts": "^9.0.0"
@@ -27,5 +43,8 @@
     "@types/node": "^26.6.11",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }
