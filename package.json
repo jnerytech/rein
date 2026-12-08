@@ -1,6 +1,6 @@
 {
   "name": "@jnerytech/rein",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Launch Claude Code sessions with personas, yolo mode and per-project session names",
   "license": "MIT",
   "author": "jnerytech",
@@ -28,10 +28,11 @@
     "personas"
   ],
   "engines": {
-    "node": ">=20"
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
+    "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
     "typecheck": "tsc -p .",
     "test": "vitest run",
     "prepublishOnly": "npm run typecheck && npm test && npm run build"

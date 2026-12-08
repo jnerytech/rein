@@ -19,7 +19,7 @@ rein                      # interactive menu
 
 ## Install
 
-Requires Node.js 20+ and the [`claude` CLI](https://docs.claude.com/en/docs/claude-code/setup) on your `PATH`.
+Requires Node.js 22.22.2+, 24.15+ or 26+ (what its prompt library needs) and the [`claude` CLI](https://docs.claude.com/en/docs/claude-code/setup) on your `PATH`.
 
 Install globally from npm:
 
@@ -28,8 +28,16 @@ npm install -g @jnerytech/rein
 rein --version
 ```
 
-The package is scoped, but the command is just `rein`. Update with `npm update -g @jnerytech/rein` and
-remove it with `npm uninstall -g @jnerytech/rein`.
+The package is scoped, but the command is just `rein`.
+
+Update to the newest release:
+
+```sh
+npm install -g @jnerytech/rein@latest
+```
+
+This always moves to the latest version, including across `0.x` minor releases (`0.1` → `0.2`), which
+`npm update -g` may skip. Remove rein with `npm uninstall -g @jnerytech/rein`.
 
 To try the latest unreleased code from GitHub instead:
 
@@ -162,7 +170,10 @@ rather than contradict Claude Code's own rules.
 npm test          # vitest
 npm run typecheck
 npm run build     # compiles src/ into dist/
+npm run dev       # recompiles dist/ on every save; with `npm link`, `rein` runs it right away
 ```
+
+To check the published package without touching a linked `rein`: `npx @jnerytech/rein@latest --version`.
 
 `dist/` is committed on purpose: installing from the GitHub tarball uses the repository as is and does
 not compile TypeScript. Run `npm run build` and commit `dist/` together with any change to `src/`.
