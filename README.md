@@ -128,12 +128,32 @@ Built-in personas, each in English (`en`) and Brazilian Portuguese (`pt-BR`):
 | `--reviewer` | Code review focused on real bugs, security and regressions, each with `file:line` evidence |
 | `--debugger` | Root cause first: reproduce, ranked hypotheses, evidence, regression test |
 | `--pm` | Turns a request into problem, scope, acceptance criteria and small tasks |
+| `--persona-creator` | Reads the project, interviews you with Claude's question dialog and writes a new persona file |
 
 The `pt-BR` variants also tell Claude to answer in Brazilian Portuguese.
 
-Add or override personas in `~/.config/rein/personas/<lang>/<name>.md` (`$XDG_CONFIG_HOME` is respected).
-The file name becomes the flag; a user file replaces the built-in one with the same name and language.
-If a persona is missing in the requested language, rein uses the English one and says so.
+### Your own personas
+
+Personas come in three layers; a later one replaces a persona with the same name and language:
+
+1. **Built-in**, shipped with rein.
+2. **User**: `~/.config/rein/personas/<lang>/<name>.md`, yours in every project (`$XDG_CONFIG_HOME` is respected).
+3. **Project**: `.rein/personas/<lang>/<name>.md` at the project root, shared with the team through the
+   repository. The project root is the nearest folder with `.rein/`, else the git root, else the
+   current folder.
+
+The file name becomes the flag. `rein --list` and the menu tag non-built-in personas with `(user)` or
+`(project)`, and rein prints the path whenever it uses a project persona. If a persona is missing in the
+requested language, rein uses the English one and says so.
+
+The easiest way to write one is `rein --persona-creator`: it looks at the current project and the
+personas you already have, asks what you need through Claude's question dialog, shows a draft and
+writes the file in the user or project layer.
+
+> A project persona is instructions from the repository, like its `CLAUDE.md`, and rein runs in yolo mode
+> by default. In repositories you do not trust, check `.rein/personas` or use `--safe`.
+
+A persona file:
 
 ```markdown
 ---
@@ -141,6 +161,9 @@ description: Shown by rein --list and in the menu
 ---
 Everything after the frontmatter is appended to Claude's system prompt.
 ```
+
+Persona text can use placeholders that rein fills in at launch: `{{USER_PERSONA_DIR}}`,
+`{{PROJECT_PERSONA_DIR}}` and `{{PERSONAS}}` (the existing personas with their languages and layers).
 
 ### Why `--append-system-prompt`
 

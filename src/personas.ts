@@ -1,10 +1,10 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEFAULT_LANG } from './options.js';
 
-export type PersonaSource = 'built-in' | 'user';
+export type PersonaSource = 'built-in' | 'user' | 'project';
 
 export interface PersonaVariant {
   lang: string;
@@ -35,6 +35,25 @@ export function userPersonaDir(env: NodeJS.ProcessEnv = process.env): string {
   return join(configHome, 'rein', 'personas');
 }
 
+/**
+ * The project a folder belongs to: the nearest ancestor (or the folder itself) holding `.rein/`,
+ * else the nearest one holding `.git`, else the folder itself.
+ */
+export function findProjectRoot(cwd: string): string {
+  let gitRoot: string | undefined;
+  for (let dir = cwd; ; dir = dirname(dir)) {
+    if (existsSync(join(dir, '.rein'))) return dir;
+    if (!gitRoot && existsSync(join(dir, '.git'))) gitRoot = dir;
+    if (gitRoot || dirname(dir) === dir) break;
+  }
+  return gitRoot ?? cwd;
+}
+
+/** Personas shared with a project through its repository: `<project>/.rein/personas`. */
+export function projectPersonaDir(cwd: string = process.cwd()): string {
+  return join(findProjectRoot(cwd), '.rein', 'personas');
+}
+
 /** Splits optional `---` frontmatter from the prompt body. Only `description:` is read. */
 export function parsePersonaFile(text: string): { description: string; body: string } {
   const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text);
@@ -61,21 +80,26 @@ function addVariants(catalog: PersonaCatalog, rootDir: string, source: PersonaSo
       const { description, body } = parsePersonaFile(readFileSync(path, 'utf8'));
       if (!body) continue;
       const persona = catalog.get(name) ?? { name, variants: new Map() };
-      // User files are loaded last, so they replace a built-in variant of the same language.
+      // Later layers replace an earlier variant of the same language.
       persona.variants.set(lang, { lang, source, path, description, body });
       catalog.set(name, persona);
     }
   }
 }
 
-/** Loads built-in personas, then user personas on top. Layout: `<root>/<lang>/<name>.md`. */
+/**
+ * Loads personas in increasing priority: built-in, user, project. A later layer replaces a variant
+ * of the same name and language. Layout of each layer: `<root>/<lang>/<name>.md`.
+ */
 export function loadPersonas(
   builtinDir: string = builtinPersonaDir(),
   userDir: string = userPersonaDir(),
+  projectDir?: string,
 ): PersonaCatalog {
   const catalog: PersonaCatalog = new Map();
   addVariants(catalog, builtinDir, 'built-in');
   addVariants(catalog, userDir, 'user');
+  if (projectDir) addVariants(catalog, projectDir, 'project');
   return new Map([...catalog.entries()].sort(([a], [b]) => a.localeCompare(b)));
 }
 
@@ -92,4 +116,31 @@ export function resolveVariant(persona: Persona, lang: string): ResolvedPersona 
   const fallback = persona.variants.get(DEFAULT_LANG) ?? persona.variants.values().next().value;
   if (!fallback) throw new Error(`Persona "${persona.name}" has no files.`);
   return { variant: fallback, fellBack: true };
+}
+
+export function sourceTag(source: PersonaSource): string {
+  return source === 'built-in' ? '' : ` (${source})`;
+}
+
+export interface PersonaContext {
+  userDir: string;
+  projectDir: string;
+  catalog: PersonaCatalog;
+}
+
+/**
+ * Fills the placeholders a persona can use: `{{USER_PERSONA_DIR}}`, `{{PROJECT_PERSONA_DIR}}`
+ * and `{{PERSONAS}}` (one line per existing persona with its languages and source).
+ */
+export function renderPersona(body: string, context: PersonaContext): string {
+  const personas = [...context.catalog.values()]
+    .map((p) => {
+      const langs = [...p.variants.values()].map((v) => `${v.lang}${sourceTag(v.source)}`).join(', ');
+      return `- ${p.name}: ${langs}`;
+    })
+    .join('\n');
+  return body
+    .replaceAll('{{USER_PERSONA_DIR}}', context.userDir)
+    .replaceAll('{{PROJECT_PERSONA_DIR}}', context.projectDir)
+    .replaceAll('{{PERSONAS}}', personas || '(none)');
 }

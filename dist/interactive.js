@@ -4,7 +4,7 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { buildClaudeArgs, formatCommand } from './command.js';
 import { DEFAULT_LANG, isPermissionMode, SESSION_MODES, } from './options.js';
-import { resolveVariant } from './personas.js';
+import { resolveVariant, sourceTag } from './personas.js';
 import { resumableSessions, suggestSessionName, timeAgo } from './session-name.js';
 const NONE = '';
 const LANG_LABELS = {
@@ -64,8 +64,7 @@ export async function runInteractive(catalog, claudeBin, cwd = process.cwd()) {
         choices: [
             ...personaNames.map((name) => {
                 const variant = resolveVariant(catalog.get(name), last.lang ?? DEFAULT_LANG).variant;
-                const userTag = variant.source === 'user' ? ' (user)' : '';
-                return { value: name, name: `${name}${userTag}`, description: variant.description || undefined };
+                return { value: name, name: `${name}${sourceTag(variant.source)}`, description: variant.description || undefined };
             }),
             { value: NONE, name: 'None', description: 'Plain Claude Code, no persona' },
         ],

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseArgs, UsageError } from '../src/args.js';
 
-const personas = new Set(['architect', 'reviewer']);
+const personas = new Set(['architect', 'reviewer', 'persona-creator']);
 const env = {};
 
 function launch(argv: string[], e: NodeJS.ProcessEnv = env) {
@@ -35,6 +35,11 @@ describe('parseArgs', () => {
 
   it('rejects an unknown --persona value', () => {
     expect(() => parseArgs(['--persona', 'nope'], personas, env)).toThrow(/Available: architect, reviewer/);
+  });
+
+  it('tells --persona-creator apart from --persona', () => {
+    expect(launch(['--persona-creator']).options.persona).toBe('persona-creator');
+    expect(launch(['--persona', 'persona-creator']).options.persona).toBe('persona-creator');
   });
 
   it('forwards unknown flags to claude', () => {

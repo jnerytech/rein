@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEFAULT_LANG } from './options.js';
 /** Persona names become CLI flags, so keep them flag-friendly. */
@@ -12,6 +12,26 @@ export function builtinPersonaDir() {
 export function userPersonaDir(env = process.env) {
     const configHome = env.XDG_CONFIG_HOME || join(homedir(), '.config');
     return join(configHome, 'rein', 'personas');
+}
+/**
+ * The project a folder belongs to: the nearest ancestor (or the folder itself) holding `.rein/`,
+ * else the nearest one holding `.git`, else the folder itself.
+ */
+export function findProjectRoot(cwd) {
+    let gitRoot;
+    for (let dir = cwd;; dir = dirname(dir)) {
+        if (existsSync(join(dir, '.rein')))
+            return dir;
+        if (!gitRoot && existsSync(join(dir, '.git')))
+            gitRoot = dir;
+        if (gitRoot || dirname(dir) === dir)
+            break;
+    }
+    return gitRoot ?? cwd;
+}
+/** Personas shared with a project through its repository: `<project>/.rein/personas`. */
+export function projectPersonaDir(cwd = process.cwd()) {
+    return join(findProjectRoot(cwd), '.rein', 'personas');
 }
 /** Splits optional `---` frontmatter from the prompt body. Only `description:` is read. */
 export function parsePersonaFile(text) {
@@ -42,17 +62,22 @@ function addVariants(catalog, rootDir, source) {
             if (!body)
                 continue;
             const persona = catalog.get(name) ?? { name, variants: new Map() };
-            // User files are loaded last, so they replace a built-in variant of the same language.
+            // Later layers replace an earlier variant of the same language.
             persona.variants.set(lang, { lang, source, path, description, body });
             catalog.set(name, persona);
         }
     }
 }
-/** Loads built-in personas, then user personas on top. Layout: `<root>/<lang>/<name>.md`. */
-export function loadPersonas(builtinDir = builtinPersonaDir(), userDir = userPersonaDir()) {
+/**
+ * Loads personas in increasing priority: built-in, user, project. A later layer replaces a variant
+ * of the same name and language. Layout of each layer: `<root>/<lang>/<name>.md`.
+ */
+export function loadPersonas(builtinDir = builtinPersonaDir(), userDir = userPersonaDir(), projectDir) {
     const catalog = new Map();
     addVariants(catalog, builtinDir, 'built-in');
     addVariants(catalog, userDir, 'user');
+    if (projectDir)
+        addVariants(catalog, projectDir, 'project');
     return new Map([...catalog.entries()].sort(([a], [b]) => a.localeCompare(b)));
 }
 /** Picks the requested language, then English, then whatever exists. */
@@ -64,4 +89,23 @@ export function resolveVariant(persona, lang) {
     if (!fallback)
         throw new Error(`Persona "${persona.name}" has no files.`);
     return { variant: fallback, fellBack: true };
+}
+export function sourceTag(source) {
+    return source === 'built-in' ? '' : ` (${source})`;
+}
+/**
+ * Fills the placeholders a persona can use: `{{USER_PERSONA_DIR}}`, `{{PROJECT_PERSONA_DIR}}`
+ * and `{{PERSONAS}}` (one line per existing persona with its languages and source).
+ */
+export function renderPersona(body, context) {
+    const personas = [...context.catalog.values()]
+        .map((p) => {
+        const langs = [...p.variants.values()].map((v) => `${v.lang}${sourceTag(v.source)}`).join(', ');
+        return `- ${p.name}: ${langs}`;
+    })
+        .join('\n');
+    return body
+        .replaceAll('{{USER_PERSONA_DIR}}', context.userDir)
+        .replaceAll('{{PROJECT_PERSONA_DIR}}', context.projectDir)
+        .replaceAll('{{PERSONAS}}', personas || '(none)');
 }

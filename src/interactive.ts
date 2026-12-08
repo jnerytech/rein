@@ -11,7 +11,7 @@ import {
   type PermissionMode,
   type SessionMode,
 } from './options.js';
-import { resolveVariant, type PersonaCatalog } from './personas.js';
+import { resolveVariant, sourceTag, type PersonaCatalog } from './personas.js';
 import { resumableSessions, suggestSessionName, timeAgo } from './session-name.js';
 
 /** Choices remembered between runs and offered as defaults. */
@@ -102,8 +102,7 @@ export async function runInteractive(
     choices: [
       ...personaNames.map((name) => {
         const variant = resolveVariant(catalog.get(name)!, last.lang ?? DEFAULT_LANG).variant;
-        const userTag = variant.source === 'user' ? ' (user)' : '';
-        return { value: name, name: `${name}${userTag}`, description: variant.description || undefined };
+        return { value: name, name: `${name}${sourceTag(variant.source)}`, description: variant.description || undefined };
       }),
       { value: NONE, name: 'None', description: 'Plain Claude Code, no persona' },
     ],

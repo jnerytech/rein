@@ -5,7 +5,15 @@ import { parseArgs, unknownPersona, UsageError } from './args.js';
 import { buildClaudeArgs, formatCommand, shouldNameSession } from './command.js';
 import { runInteractive } from './interactive.js';
 import type { LaunchOptions } from './options.js';
-import { loadPersonas, resolveVariant, userPersonaDir, type PersonaCatalog } from './personas.js';
+import {
+  loadPersonas,
+  projectPersonaDir,
+  renderPersona,
+  resolveVariant,
+  sourceTag,
+  userPersonaDir,
+  type PersonaCatalog,
+} from './personas.js';
 import { resumableSessions, suggestSessionName, timeAgo } from './session-name.js';
 
 const HELP = `rein - launch Claude Code with a persona
@@ -33,7 +41,8 @@ Any other argument is passed to claude unchanged (e.g. -c, --model opus, "a prom
 New persona sessions are named <folder>-<persona>-<NN> unless you pass --name, -c or --resume.
 A session only keeps its number once you send it a message; empty ones are not saved.
 
-Personas: built-in ones plus <lang>/<name>.md files in ${userPersonaDir()}
+Personas: built-in, then <lang>/<name>.md files in ${userPersonaDir()} (yours),
+then in .rein/personas of the current project (shared through its repository); later ones win.
 Environment: REIN_LANG (default persona language), REIN_CLAUDE_BIN (claude binary)`;
 
 function version(): string {
@@ -52,8 +61,7 @@ function printList(catalog: PersonaCatalog, lang: string): void {
   for (const persona of catalog.values()) {
     const { variant } = resolveVariant(persona, lang);
     const langs = [...persona.variants.keys()].join(', ');
-    const source = variant.source === 'user' ? ' (user)' : '';
-    console.log(`  --${persona.name.padEnd(width)}  [${langs}]${source}  ${variant.description}`);
+    console.log(`  --${persona.name.padEnd(width)}  [${langs}]${sourceTag(variant.source)}  ${variant.description}`);
   }
 }
 
@@ -89,7 +97,15 @@ function prepare(catalog: PersonaCatalog, options: LaunchOptions): string[] {
     if (fellBack) {
       console.error(`rein: no "${options.lang}" version of ${persona.name}; using "${variant.lang}".`);
     }
-    prompt = variant.body;
+    if (variant.source === 'project') {
+      // Project personas come from the repository; say so, since they shape a session that may run in yolo mode.
+      console.error(`rein: using project persona ${variant.path}`);
+    }
+    prompt = renderPersona(variant.body, {
+      userDir: userPersonaDir(),
+      projectDir: projectPersonaDir(),
+      catalog,
+    });
   }
   const name =
     !options.name && shouldNameSession(options) ? suggestSessionName(process.cwd(), options.persona!) : undefined;
@@ -110,7 +126,7 @@ function resumeLast(options: LaunchOptions): void {
 
 async function main(): Promise<void> {
   const bin = process.env.REIN_CLAUDE_BIN || 'claude';
-  const catalog = loadPersonas();
+  const catalog = loadPersonas(undefined, undefined, projectPersonaDir());
   const parsed = parseArgs(process.argv.slice(2), new Set(catalog.keys()));
 
   switch (parsed.action) {
