@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest';
+import { parseArgs, UsageError } from '../src/args.js';
+
+const personas = new Set(['architect', 'reviewer']);
+const env = {};
+
+function launch(argv: string[], e: NodeJS.ProcessEnv = env) {
+  const parsed = parseArgs(argv, personas, e);
+  if (parsed.action !== 'launch') throw new Error(`expected launch, got ${parsed.action}`);
+  return parsed;
+}
+
+describe('parseArgs', () => {
+  it('opens the menu with no arguments', () => {
+    expect(parseArgs([], personas, env)).toEqual({ action: 'interactive' });
+    expect(parseArgs(['-i'], personas, env)).toEqual({ action: 'interactive' });
+  });
+
+  it('takes --<persona> and forwards the rest in order', () => {
+    const { options } = launch(['--architect', '-c', '--model', 'opus', 'hello world']);
+    expect(options.persona).toBe('architect');
+    expect(options.permission).toBe('yolo');
+    expect(options.lang).toBe('en');
+    expect(options.passthrough).toEqual(['-c', '--model', 'opus', 'hello world']);
+  });
+
+  it('accepts --persona with a value', () => {
+    expect(launch(['--persona', 'reviewer']).options.persona).toBe('reviewer');
+    expect(launch(['--persona=reviewer']).options.persona).toBe('reviewer');
+  });
+
+  it('rejects two different personas', () => {
+    expect(() => parseArgs(['--architect', '--reviewer'], personas, env)).toThrow(UsageError);
+  });
+
+  it('rejects an unknown --persona value', () => {
+    expect(() => parseArgs(['--persona', 'nope'], personas, env)).toThrow(/Available: architect, reviewer/);
+  });
+
+  it('forwards unknown flags to claude', () => {
+    expect(launch(['--plain', '--verbose']).options.passthrough).toEqual(['--verbose']);
+  });
+
+  it('handles permissions', () => {
+    expect(launch(['--architect', '--safe']).options.permission).toBe('default');
+    expect(launch(['--architect', '--mode', 'plan']).options.permission).toBe('plan');
+    expect(() => parseArgs(['--mode', 'wild'], personas, env)).toThrow(/--mode must be/);
+  });
+
+  it('picks the language from flags, then REIN_LANG', () => {
+    expect(launch(['--architect', '--pt']).options.lang).toBe('pt-BR');
+    expect(launch(['--architect', '--lang=fr']).options.lang).toBe('fr');
+    expect(launch(['--architect'], { REIN_LANG: 'pt-BR' }).options.lang).toBe('pt-BR');
+    expect(launch(['--architect', '--lang', 'en'], { REIN_LANG: 'pt-BR' }).options.lang).toBe('en');
+  });
+
+  it('stops parsing at --', () => {
+    const { options } = launch(['--architect', '--', '--reviewer']);
+    expect(options.persona).toBe('architect');
+    expect(options.passthrough).toEqual(['--', '--reviewer']);
+  });
+
+  it('handles --list, --help, --version and --print-cmd', () => {
+    expect(parseArgs(['--list', '--pt'], personas, env)).toEqual({ action: 'list', lang: 'pt-BR' });
+    expect(parseArgs(['--architect', '--help'], personas, env)).toEqual({ action: 'help' });
+    expect(parseArgs(['--version'], personas, env)).toEqual({ action: 'version' });
+    expect(launch(['--architect', '--print-cmd']).printCmd).toBe(true);
+  });
+
+  it('requires a value for --lang', () => {
+    expect(() => parseArgs(['--lang'], personas, env)).toThrow(/needs a value/);
+  });
+});

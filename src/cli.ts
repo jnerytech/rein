@@ -1,0 +1,138 @@
+#!/usr/bin/env node
+import { spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { parseArgs, unknownPersona, UsageError } from './args.js';
+import { buildClaudeArgs, formatCommand, shouldNameSession } from './command.js';
+import { runInteractive } from './interactive.js';
+import type { LaunchOptions } from './options.js';
+import { loadPersonas, resolveVariant, userPersonaDir, type PersonaCatalog } from './personas.js';
+import { suggestSessionName } from './session-name.js';
+
+const HELP = `rein - launch Claude Code with a persona
+
+Usage:
+  rein                        Interactive menu to configure the session
+  rein --<persona> [args...]  Start claude with that persona (yolo by default)
+  rein --plain [args...]      Start claude with rein's defaults, no persona
+
+Options:
+  --persona <name>   Same as --<name>
+  --lang <tag>       Persona language (default: en, or $REIN_LANG); e.g. pt-BR
+  --pt               Shortcut for --lang pt-BR
+  --safe             Keep Claude's normal permission prompts (same as --mode default)
+  --mode <mode>      yolo | default | acceptEdits | plan
+  -i, --interactive  Open the menu even with other arguments
+  --list             List available personas
+  --print-cmd        Print the claude command instead of running it
+  -h, --help         Show this help
+  --version          Show rein's version
+
+Any other argument is passed to claude unchanged (e.g. -c, --model opus, "a prompt").
+New persona sessions are named <folder>-<persona>-<NN> unless you pass --name, -c or --resume.
+
+Personas: built-in ones plus <lang>/<name>.md files in ${userPersonaDir()}
+Environment: REIN_LANG (default persona language), REIN_CLAUDE_BIN (claude binary)`;
+
+function version(): string {
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
+    version: string;
+  };
+  return pkg.version;
+}
+
+function printList(catalog: PersonaCatalog, lang: string): void {
+  if (catalog.size === 0) {
+    console.log('No personas found.');
+    return;
+  }
+  const width = Math.max(...[...catalog.keys()].map((n) => n.length));
+  for (const persona of catalog.values()) {
+    const { variant } = resolveVariant(persona, lang);
+    const langs = [...persona.variants.keys()].join(', ');
+    const source = variant.source === 'user' ? ' (user)' : '';
+    console.log(`  --${persona.name.padEnd(width)}  [${langs}]${source}  ${variant.description}`);
+  }
+}
+
+function launch(bin: string, args: string[]): void {
+  const child = spawn(bin, args, { stdio: 'inherit' });
+  // The terminal sends Ctrl+C to claude too; rein just waits for it to finish.
+  const ignore = (): void => {};
+  process.on('SIGINT', ignore);
+  process.on('SIGTERM', () => child.kill('SIGTERM'));
+
+  child.on('error', (err: NodeJS.ErrnoException) => {
+    if (err.code === 'ENOENT') {
+      console.error(`rein: "${bin}" not found. Install Claude Code or set REIN_CLAUDE_BIN.`);
+    } else {
+      console.error(`rein: could not start ${bin}: ${err.message}`);
+    }
+    process.exit(127);
+  });
+  child.on('exit', (code, signal) => {
+    process.off('SIGINT', ignore);
+    if (signal) process.kill(process.pid, signal);
+    else process.exit(code ?? 0);
+  });
+}
+
+/** Resolves the persona text and session name, then builds the claude argv. */
+function prepare(catalog: PersonaCatalog, options: LaunchOptions): string[] {
+  let prompt: string | undefined;
+  if (options.persona) {
+    const persona = catalog.get(options.persona);
+    if (!persona) throw unknownPersona(options.persona, new Set(catalog.keys()));
+    const { variant, fellBack } = resolveVariant(persona, options.lang);
+    if (fellBack) {
+      console.error(`rein: no "${options.lang}" version of ${persona.name}; using "${variant.lang}".`);
+    }
+    prompt = variant.body;
+  }
+  const name =
+    !options.name && shouldNameSession(options) ? suggestSessionName(process.cwd(), options.persona!) : undefined;
+  return buildClaudeArgs(options, prompt, name);
+}
+
+async function main(): Promise<void> {
+  const bin = process.env.REIN_CLAUDE_BIN || 'claude';
+  const catalog = loadPersonas();
+  const parsed = parseArgs(process.argv.slice(2), new Set(catalog.keys()));
+
+  switch (parsed.action) {
+    case 'help':
+      console.log(HELP);
+      return;
+    case 'version':
+      console.log(version());
+      return;
+    case 'list':
+      printList(catalog, parsed.lang);
+      return;
+    case 'interactive': {
+      if (!process.stdin.isTTY || !process.stdout.isTTY) {
+        console.log(HELP);
+        return;
+      }
+      const { options, confirmed } = await runInteractive(catalog, bin);
+      if (!confirmed) return;
+      launch(bin, prepare(catalog, options));
+      return;
+    }
+    case 'launch': {
+      const args = prepare(catalog, parsed.options);
+      if (parsed.printCmd) console.log(formatCommand(bin, args));
+      else launch(bin, args);
+      return;
+    }
+  }
+}
+
+main().catch((err: unknown) => {
+  if (err instanceof Error && err.name === 'ExitPromptError') process.exit(130);
+  if (err instanceof UsageError) {
+    console.error(`rein: ${err.message}\nRun "rein --help" for usage.`);
+    process.exit(2);
+  }
+  console.error(err instanceof Error ? `rein: ${err.message}` : err);
+  process.exit(1);
+});
