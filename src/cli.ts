@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { parseArgs, unknownPersona, UsageError } from './args.js';
 import { buildClaudeArgs, formatCommand, shouldNameSession } from './command.js';
-import { runInteractive } from './interactive.js';
+import { MenuCancelled, runInteractive } from './interactive.js';
 import type { LaunchOptions } from './options.js';
 import {
   loadPersonas,
@@ -160,7 +160,7 @@ async function main(): Promise<void> {
 }
 
 main().catch((err: unknown) => {
-  if (err instanceof Error && err.name === 'ExitPromptError') process.exit(130);
+  if (err instanceof MenuCancelled) process.exit(130);
   if (err instanceof UsageError) {
     console.error(`rein: ${err.message}\nRun "rein --help" for usage.`);
     process.exit(2);

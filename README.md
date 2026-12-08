@@ -19,7 +19,7 @@ rein                      # interactive menu
 
 ## Install
 
-Requires Node.js 22.22.2+, 24.15+ or 26+ (what its prompt library needs) and the [`claude` CLI](https://docs.claude.com/en/docs/claude-code/setup) on your `PATH`.
+Requires Node.js 20.12+ and the [`claude` CLI](https://docs.claude.com/en/docs/claude-code/setup) on your `PATH`.
 
 Install globally from npm:
 

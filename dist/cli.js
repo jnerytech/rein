@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { parseArgs, unknownPersona, UsageError } from './args.js';
 import { buildClaudeArgs, formatCommand, shouldNameSession } from './command.js';
-import { runInteractive } from './interactive.js';
+import { MenuCancelled, runInteractive } from './interactive.js';
 import { loadPersonas, projectPersonaDir, renderPersona, resolveVariant, sourceTag, userPersonaDir, } from './personas.js';
 import { resumableSessions, suggestSessionName, timeAgo } from './session-name.js';
 const HELP = `rein - launch Claude Code with a persona
@@ -146,7 +146,7 @@ async function main() {
     }
 }
 main().catch((err) => {
-    if (err instanceof Error && err.name === 'ExitPromptError')
+    if (err instanceof MenuCancelled)
         process.exit(130);
     if (err instanceof UsageError) {
         console.error(`rein: ${err.message}\nRun "rein --help" for usage.`);

@@ -1,6 +1,6 @@
 {
   "name": "@jnerytech/rein",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Launch Claude Code sessions with personas, yolo mode and per-project session names",
   "license": "MIT",
   "author": "jnerytech",
@@ -28,7 +28,7 @@
     "personas"
   ],
   "engines": {
-    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
+    "node": ">=20.12"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json && node -e \"require('fs').chmodSync('dist/cli.js', 0o755)\"",
@@ -37,9 +37,6 @@
     "test": "vitest run",
     "prepublishOnly": "npm run typecheck && npm test && npm run build"
   },
-  "dependencies": {
-    "@inquirer/prompts": "^9.0.0"
-  },
   "devDependencies": {
     "@types/node": "^26.6.11",
     "typescript": "^7.0.2",
@@ -47,5 +44,8 @@
   },
   "publishConfig": {
     "access": "public"
+  },
+  "dependencies": {
+    "@clack/prompts": "^1.9.0"
   }
 }

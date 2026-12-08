@@ -1,4 +1,4 @@
-import { confirm, input, select } from '@inquirer/prompts';
+import { confirm, intro, isCancel, note, outro, select, text } from '@clack/prompts';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -31,12 +31,27 @@ const LANG_LABELS: Record<string, string> = {
   'pt-BR': 'Português (Brasil)',
 };
 
-const PERMISSION_CHOICES: { value: PermissionMode; name: string; description: string }[] = [
-  { value: 'yolo', name: 'yolo', description: 'Skip all permission checks (--dangerously-skip-permissions)' },
-  { value: 'default', name: 'default', description: 'Ask before tools that need approval' },
-  { value: 'acceptEdits', name: 'acceptEdits', description: 'Auto-accept file edits, ask for the rest' },
-  { value: 'plan', name: 'plan', description: 'Plan mode: read and plan, no changes until approved' },
+const PERMISSION_CHOICES: { value: PermissionMode; label: string; hint: string }[] = [
+  { value: 'yolo', label: 'yolo', hint: 'skip all permission checks' },
+  { value: 'default', label: 'default', hint: 'ask before tools that need approval' },
+  { value: 'acceptEdits', label: 'acceptEdits', hint: 'auto-accept file edits, ask for the rest' },
+  { value: 'plan', label: 'plan', hint: 'read and plan, no changes until approved' },
 ];
+
+/** Thrown when the user cancels the menu (Ctrl+C or Esc). */
+export class MenuCancelled extends Error {
+  override name = 'MenuCancelled';
+}
+
+/** Unwraps a prompt answer, turning clack's cancel symbol into `MenuCancelled`. */
+async function ask<T>(answer: Promise<T>): Promise<Exclude<T, symbol>> {
+  const value = await answer;
+  if (isCancel(value)) {
+    outro('Cancelled.');
+    throw new MenuCancelled();
+  }
+  return value as Exclude<T, symbol>;
+}
 
 /** How many saved sessions of the persona the Session step offers to resume. */
 const MAX_RESUME_CHOICES = 5;
@@ -87,7 +102,7 @@ export interface InteractiveResult {
   confirmed: boolean;
 }
 
-/** Walks the user through the session settings. Throws `ExitPromptError` on Ctrl+C. */
+/** Walks the user through the session settings. Throws `MenuCancelled` on Ctrl+C or Esc. */
 export async function runInteractive(
   catalog: PersonaCatalog,
   claudeBin: string,
@@ -96,73 +111,92 @@ export async function runInteractive(
   const lastPath = lastChoicesPath();
   const last = readLastChoices(lastPath);
 
+  intro('rein');
+
   const personaNames = [...catalog.keys()];
-  const persona = await select({
-    message: 'Persona',
-    choices: [
-      ...personaNames.map((name) => {
-        const variant = resolveVariant(catalog.get(name)!, last.lang ?? DEFAULT_LANG).variant;
-        return { value: name, name: `${name}${sourceTag(variant.source)}`, description: variant.description || undefined };
-      }),
-      { value: NONE, name: 'None', description: 'Plain Claude Code, no persona' },
-    ],
-    default: validDefault(last.persona, [...personaNames, NONE]),
-  });
+  const persona = await ask(
+    select<string>({
+      message: 'Persona',
+      options: [
+        ...personaNames.map((name) => {
+          const variant = resolveVariant(catalog.get(name)!, last.lang ?? DEFAULT_LANG).variant;
+          return { value: name, label: `${name}${sourceTag(variant.source)}`, hint: variant.description || undefined };
+        }),
+        { value: NONE, label: 'None', hint: 'plain Claude Code, no persona' },
+      ],
+      initialValue: validDefault(last.persona, [...personaNames, NONE]),
+      maxItems: 10,
+    }),
+  );
 
   let lang = last.lang ?? DEFAULT_LANG;
   if (persona) {
     const langs = [...catalog.get(persona)!.variants.keys()];
     if (langs.length > 1) {
-      lang = await select({
-        message: 'Language',
-        choices: langs.map((value) => ({ value, name: LANG_LABELS[value] ?? value })),
-        default: validDefault(lang, langs) ?? validDefault(DEFAULT_LANG, langs),
-      });
+      lang = await ask(
+        select<string>({
+          message: 'Language',
+          options: langs.map((value) => ({ value, label: LANG_LABELS[value] ?? value })),
+          initialValue: validDefault(lang, langs) ?? validDefault(DEFAULT_LANG, langs),
+        }),
+      );
     }
   }
 
-  const permission = await select({
-    message: 'Permissions',
-    choices: PERMISSION_CHOICES,
-    default: last.permission && isPermissionMode(last.permission) ? last.permission : 'yolo',
-  });
+  const permission = await ask(
+    select<PermissionMode>({
+      message: 'Permissions',
+      options: PERMISSION_CHOICES,
+      initialValue: last.permission && isPermissionMode(last.permission) ? last.permission : 'yolo',
+    }),
+  );
 
-  const model = await select({
-    message: 'Model',
-    choices: MODEL_CHOICES.map((value) => ({ value, name: label(value, 'default') })),
-    default: validDefault(last.model ?? NONE, MODEL_CHOICES),
-  });
+  const model = await ask(
+    select<string>({
+      message: 'Model',
+      options: MODEL_CHOICES.map((value) => ({ value, label: label(value, 'default') })),
+      initialValue: validDefault(last.model ?? NONE, MODEL_CHOICES),
+    }),
+  );
 
-  const effort = await select({
-    message: 'Effort',
-    choices: EFFORT_CHOICES.map((value) => ({ value, name: label(value, 'default') })),
-    default: validDefault(last.effort ?? NONE, EFFORT_CHOICES),
-  });
+  const effort = await ask(
+    select<string>({
+      message: 'Effort',
+      options: EFFORT_CHOICES.map((value) => ({ value, label: label(value, 'default') })),
+      initialValue: validDefault(last.effort ?? NONE, EFFORT_CHOICES),
+    }),
+  );
 
   // Saved sessions of this persona here can be resumed by name; `id:` marks those choices.
   const saved = persona ? resumableSessions(cwd, persona).slice(0, MAX_RESUME_CHOICES) : [];
-  const sessionChoice = await select({
-    message: 'Session',
-    choices: [
-      { value: 'new', name: SESSION_LABELS.new },
-      ...saved.map((s) => ({ value: `id:${s.id}`, name: `Resume ${s.name}`, description: `Last used ${timeAgo(s.updatedAt)}` })),
-      { value: 'continue', name: SESSION_LABELS.continue },
-      { value: 'resume', name: SESSION_LABELS.resume },
-    ],
-    default: validDefault(last.session, SESSION_MODES) ?? 'new',
-  });
+  const sessionChoice = await ask(
+    select<string>({
+      message: 'Session',
+      options: [
+        { value: 'new', label: SESSION_LABELS.new },
+        ...saved.map((s) => ({ value: `id:${s.id}`, label: `Resume ${s.name}`, hint: `last used ${timeAgo(s.updatedAt)}` })),
+        { value: 'continue', label: SESSION_LABELS.continue },
+        { value: 'resume', label: SESSION_LABELS.resume },
+      ],
+      initialValue: validDefault(last.session, SESSION_MODES) ?? 'new',
+    }),
+  );
   const resumeId = sessionChoice.startsWith('id:') ? sessionChoice.slice(3) : undefined;
   const session: SessionMode = resumeId ? 'resume' : (sessionChoice as SessionMode);
 
   let name: string | undefined;
   if (persona && session === 'new') {
-    name = (
-      await input({
-        message: 'Session name',
-        default: suggestSessionName(cwd, persona),
-        prefill: 'editable',
-      })
-    ).trim() || undefined;
+    const suggested = suggestSessionName(cwd, persona);
+    name =
+      (
+        await ask(
+          text({
+            message: 'Session name',
+            initialValue: suggested,
+            defaultValue: suggested,
+          }),
+        )
+      ).trim() || undefined;
   }
 
   const options: LaunchOptions = {
@@ -179,9 +213,10 @@ export async function runInteractive(
 
   const promptLabel = persona ? `${persona} persona, ${resolveVariant(catalog.get(persona)!, lang).variant.lang}` : undefined;
   const args = buildClaudeArgs(options, promptLabel ? 'persona' : undefined);
-  console.log(`\n  ${formatCommand(claudeBin, args, promptLabel)}\n`);
+  note(formatCommand(claudeBin, args, promptLabel), 'Command');
 
-  const confirmed = await confirm({ message: 'Launch?', default: true });
+  const confirmed = await ask(confirm({ message: 'Launch?', initialValue: true }));
+  outro(confirmed ? 'Starting Claude Code…' : 'Not launched.');
   if (confirmed) {
     saveLastChoices(lastPath, {
       persona,
