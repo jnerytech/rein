@@ -6,17 +6,41 @@ with session names that tell projects and personas apart.
 ```sh
 rein --architect          # claude + architect persona, permissions skipped, named <folder>-architect-01
 rein --reviewer --pt      # Brazilian Portuguese variant of the reviewer persona
+rein --architect --last   # resume this folder's latest architect session
 rein                      # interactive menu
 ```
 
 ## Install
 
-Requires Node.js 20+ and the `claude` CLI on your `PATH`.
+Requires Node.js 20+ and the [`claude` CLI](https://docs.claude.com/en/docs/claude-code/setup) on your `PATH`.
+
+Install globally straight from GitHub:
 
 ```sh
+npm install -g github:jnerytech/rein
+rein --version
+```
+
+Pin a branch, tag or commit with `#`, e.g. `npm install -g github:jnerytech/rein#main`.
+
+Update to the latest version by running the same install command again. Remove it with:
+
+```sh
+npm uninstall -g rein
+```
+
+If you use nvm, global packages belong to the active Node version: install again after switching versions.
+
+### From a local clone
+
+For working on rein itself:
+
+```sh
+git clone https://github.com/jnerytech/rein.git
+cd rein
 npm install
 npm run build
-npm link        # puts `rein` on your PATH
+npm link        # `rein` now runs your local build
 ```
 
 ## Usage
@@ -35,6 +59,7 @@ rein --plain [args...]      Start claude with rein's defaults, no persona
 | `--mode <mode>` | `yolo` \| `default` \| `acceptEdits` \| `plan` |
 | `-i`, `--interactive` | Open the menu |
 | `--list` | List personas |
+| `--last` | Resume this folder's latest saved session of the persona (new one if none) |
 | `--print-cmd` | Print the `claude` command instead of running it |
 
 Everything else is passed to `claude` unchanged, in order:
@@ -53,17 +78,25 @@ claude --dangerously-skip-permissions --append-system-prompt "<persona text>" --
 
 ### Interactive mode
 
-`rein` on its own walks through persona, language, permissions, model, effort, new/continue/resume and the
-session name, shows the resulting command and asks before launching. Your last choices are saved in
-`~/.config/rein/last.json` and offered as defaults next time.
+`rein` on its own walks through persona, language, permissions, model, effort, the session and its
+name. The session step offers a new session, the persona's five most recent saved sessions in this folder
+(e.g. `Resume imgx-architect-02`, with when it was last used), continue latest or Claude's own picker. It then shows the resulting command and asks before launching.
+Your last choices are saved in `~/.config/rein/last.json` and offered as defaults next time.
 
 ### Session names
 
 New persona sessions are named `<folder>-<persona>-<NN>`, e.g. `imgx-architect-03`. `NN` is one past the
 highest number already used for that folder and persona, taken from running sessions
-(`~/.claude/sessions`) and saved transcripts (`~/.claude/projects/<folder>`), so names stay unique in
-`/resume`. rein does not add a name when you pass `--name`, `-c`/`--continue`, `-r`/`--resume` or
-`-p`/`--print`. `CLAUDE_CONFIG_DIR` is respected.
+(`~/.claude/sessions`, ignoring ones whose process is gone) and saved transcripts
+(`~/.claude/projects/<folder>`), so names stay unique in `/resume`.
+
+Claude only saves a session once you send it a message. If you open `imgx-architect-02` and close it
+without typing anything, nothing is kept and the next session is `02` again: a new session with the
+same name, never the old one. To go back to a session that has a conversation, use `--last` or pick it
+in the menu instead of starting a new one.
+
+rein does not add a name when you pass `--name`, `-c`/`--continue`, `-r`/`--resume` or `-p`/`--print`.
+`CLAUDE_CONFIG_DIR` is respected.
 
 ## Personas
 
@@ -92,4 +125,8 @@ Everything after the frontmatter is appended to Claude's system prompt.
 ```sh
 npm test          # vitest
 npm run typecheck
+npm run build     # compiles src/ into dist/
 ```
+
+`dist/` is committed on purpose: `npm install -g github:...` uses the repository as is and does not
+compile TypeScript. Run `npm run build` and commit `dist/` together with any change to `src/`.

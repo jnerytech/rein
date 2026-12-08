@@ -1,0 +1,103 @@
+import { DEFAULT_LANG, isPermissionMode, PERMISSION_MODES } from './options.js';
+export class UsageError extends Error {
+}
+/** Reads `--flag value` or `--flag=value`; returns the value and how many extra tokens were used. */
+function takeValue(argv, index, flag) {
+    const token = argv[index] ?? '';
+    if (token.startsWith(`${flag}=`))
+        return { value: token.slice(flag.length + 1), used: 0 };
+    const next = argv[index + 1];
+    if (next === undefined || next.startsWith('-'))
+        throw new UsageError(`${flag} needs a value.`);
+    return { value: next, used: 1 };
+}
+/**
+ * Turns rein's argv into an action. rein's own flags and `--<persona>` are consumed;
+ * everything else is forwarded to `claude` in the original order.
+ */
+export function parseArgs(argv, personaNames, env = process.env) {
+    if (argv.length === 0)
+        return { action: 'interactive' };
+    let persona;
+    let lang = env.REIN_LANG || DEFAULT_LANG;
+    let permission = 'yolo';
+    let printCmd = false;
+    let last = false;
+    let list = false;
+    let interactive = false;
+    const passthrough = [];
+    const setPersona = (name) => {
+        if (persona && persona !== name) {
+            throw new UsageError(`Only one persona per session (got --${persona} and --${name}).`);
+        }
+        persona = name;
+    };
+    for (let i = 0; i < argv.length; i++) {
+        const token = argv[i] ?? '';
+        if (token === '--') {
+            passthrough.push(...argv.slice(i));
+            break;
+        }
+        if (token === '-h' || token === '--help')
+            return { action: 'help' };
+        if (token === '--version')
+            return { action: 'version' };
+        if (token === '--list')
+            list = true;
+        else if (token === '-i' || token === '--interactive')
+            interactive = true;
+        else if (token === '--plain') {
+            // No persona: plain claude with rein's defaults.
+        }
+        else if (token === '--safe')
+            permission = 'default';
+        else if (token === '--print-cmd')
+            printCmd = true;
+        else if (token === '--last')
+            last = true;
+        else if (token === '--pt')
+            lang = 'pt-BR';
+        else if (token === '--lang' || token.startsWith('--lang=')) {
+            const { value, used } = takeValue(argv, i, '--lang');
+            lang = value;
+            i += used;
+        }
+        else if (token === '--mode' || token.startsWith('--mode=')) {
+            const { value, used } = takeValue(argv, i, '--mode');
+            if (!isPermissionMode(value)) {
+                throw new UsageError(`--mode must be one of: ${PERMISSION_MODES.join(', ')}.`);
+            }
+            permission = value;
+            i += used;
+        }
+        else if (token === '--persona' || token.startsWith('--persona=')) {
+            const { value, used } = takeValue(argv, i, '--persona');
+            if (!personaNames.has(value))
+                throw unknownPersona(value, personaNames);
+            setPersona(value);
+            i += used;
+        }
+        else if (token.startsWith('--') && personaNames.has(token.slice(2))) {
+            setPersona(token.slice(2));
+        }
+        else {
+            passthrough.push(token);
+        }
+    }
+    if (list)
+        return { action: 'list', lang };
+    if (interactive)
+        return { action: 'interactive' };
+    if (last && !persona)
+        throw new UsageError('--last needs a persona, e.g. rein --architect --last.');
+    return {
+        action: 'launch',
+        printCmd,
+        last,
+        options: { persona, lang, permission, session: 'new', passthrough },
+    };
+}
+export function unknownPersona(name, personaNames) {
+    const known = [...personaNames].join(', ') || '(none)';
+    return new UsageError(`Unknown persona "${name}". Available: ${known}.`);
+}
