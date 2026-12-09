@@ -1,11 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { autocompactWindow, buildClaudeArgs as build, DEFAULT_AUTOCOMPACT, formatCommand, shouldNameSession } from '../src/command.js';
+import {
+  autocompactWindow,
+  buildClaudeArgs as build,
+  DEFAULT_AUTOCOMPACT,
+  formatCommand,
+  remoteControlEnabled,
+  shouldNameSession,
+} from '../src/command.js';
 import type { LaunchOptions } from '../src/options.js';
 
-/** Builds without rein's auto-compact default, so each test checks only what it is about. */
+/** Builds without rein's defaults (auto-compact, Remote Control), so each test checks only what it is about. */
+const NO_DEFAULTS = { REIN_AUTOCOMPACT: 'off', REIN_REMOTE_CONTROL: 'off' };
+const NO_REMOTE = { REIN_REMOTE_CONTROL: 'off' };
 const NO_AUTOCOMPACT = { REIN_AUTOCOMPACT: 'off' };
 function buildClaudeArgs(options: LaunchOptions, prompt?: string, name?: string): string[] {
-  return build(options, prompt, name, NO_AUTOCOMPACT);
+  return build(options, prompt, name, NO_DEFAULTS);
 }
 
 function opts(overrides: Partial<LaunchOptions> = {}): LaunchOptions {
@@ -48,7 +57,7 @@ describe('buildClaudeArgs', () => {
 describe('auto-compact window', () => {
   it('sets 256K for every session by default', () => {
     expect(DEFAULT_AUTOCOMPACT).toBe('256000');
-    expect(build(opts({ model: 'opus' }), undefined, undefined, {})).toEqual([
+    expect(build(opts({ model: 'opus' }), undefined, undefined, NO_REMOTE)).toEqual([
       '--dangerously-skip-permissions',
       '--model',
       'opus',
@@ -62,19 +71,61 @@ describe('auto-compact window', () => {
     expect(autocompactWindow({ REIN_AUTOCOMPACT: 'auto' })).toBe('auto');
     expect(autocompactWindow({ REIN_AUTOCOMPACT: ' ' })).toBe('256000');
     for (const off of ['off', 'OFF', 'none', '0', 'false']) expect(autocompactWindow({ REIN_AUTOCOMPACT: off })).toBeUndefined();
-    expect(build(opts({ permission: 'default' }), undefined, undefined, { REIN_AUTOCOMPACT: 'off' })).toEqual([]);
+    expect(build(opts({ permission: 'default' }), undefined, undefined, { ...NO_DEFAULTS })).toEqual([]);
   });
 
   it('lets a forwarded --autocompact win', () => {
     for (const passthrough of [['--autocompact', '1M'], ['--autocompact=1M']]) {
-      expect(build(opts({ permission: 'default', passthrough }), undefined, undefined, {})).toEqual(passthrough);
+      expect(build(opts({ permission: 'default', passthrough }), undefined, undefined, NO_REMOTE)).toEqual(passthrough);
     }
-    expect(build(opts({ permission: 'default', passthrough: ['--', '--autocompact'] }), undefined, undefined, {})).toEqual([
+    expect(build(opts({ permission: 'default', passthrough: ['--', '--autocompact'] }), undefined, undefined, NO_REMOTE)).toEqual([
       '--autocompact',
       '256000',
       '--',
       '--autocompact',
     ]);
+  });
+});
+
+describe('Remote Control', () => {
+  it('starts every session with Remote Control, before the first flag', () => {
+    expect(build(opts({ persona: 'architect' }), 'PROMPT', 'app-architect-01', {})).toEqual([
+      '--remote-control',
+      '--dangerously-skip-permissions',
+      '--append-system-prompt',
+      'PROMPT',
+      '--autocompact',
+      '256000',
+      '--name',
+      'app-architect-01',
+    ]);
+  });
+
+  it('never takes a prompt as its optional session name', () => {
+    const env = NO_AUTOCOMPACT;
+    expect(build(opts({ permission: 'default', passthrough: ['fix it'] }), undefined, undefined, env)).toEqual([
+      'fix it',
+      '--remote-control',
+    ]);
+    expect(build(opts({ permission: 'default', passthrough: ['fix it', '--model', 'opus'] }), undefined, undefined, env)).toEqual([
+      'fix it',
+      '--remote-control',
+      '--model',
+      'opus',
+    ]);
+    expect(build(opts({ permission: 'default', passthrough: ['--', '-x'] }), undefined, undefined, env)).toEqual([
+      '--remote-control',
+      '--',
+      '-x',
+    ]);
+  });
+
+  it('is left out in print mode, when already asked for, or when turned off', () => {
+    for (const passthrough of [['-p', 'hi'], ['--print'], ['--remote-control'], ['--rc', 'mine'], ['--remote-control=mine']]) {
+      expect(build(opts({ permission: 'default', passthrough }), undefined, undefined, NO_AUTOCOMPACT)).toEqual(passthrough);
+    }
+    expect(remoteControlEnabled({})).toBe(true);
+    for (const off of ['off', 'OFF', 'none', '0', 'false']) expect(remoteControlEnabled({ REIN_REMOTE_CONTROL: off })).toBe(false);
   });
 });
 

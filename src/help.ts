@@ -28,9 +28,11 @@ Any other argument is passed to claude unchanged (e.g. -c, --model opus, "a prom
 New persona sessions are named <folder>-<persona>-<NN> unless you pass --name, -c or --resume.
 A session only keeps its number once you send it a message; empty ones are not saved.
 Every session compacts at 256K tokens (--autocompact 256000); pass --autocompact to change it.
+Interactive sessions start with Remote Control on (--remote-control), so claude.ai and the app can drive them.
 
 Personas: built-in, then <lang>/<name>.md files in ${userPersonaDir()} (yours),
 then in .rein/personas of the current project (shared through its repository); later ones win.
 Environment: REIN_LANG (default persona language), REIN_CLAUDE_BIN (claude binary),
-             REIN_AUTOCOMPACT (auto-compact window, default 256000; off = leave it to claude)`;
+             REIN_AUTOCOMPACT (auto-compact window, default 256000; off = leave it to claude),
+             REIN_REMOTE_CONTROL (off = no Remote Control)`;
 }

@@ -94,8 +94,20 @@ rein --pm -- --some-claude-flag           # anything after -- is never read by r
 Under the hood, `rein --architect` runs:
 
 ```sh
-claude --dangerously-skip-permissions --append-system-prompt "<persona text>" --autocompact 256000 --name <folder>-architect-NN
+claude --remote-control --dangerously-skip-permissions --append-system-prompt "<persona text>" --autocompact 256000 --name <folder>-architect-NN
 ```
+
+### Remote Control
+
+Every interactive session rein starts, team members included, has
+[Remote Control](https://code.claude.com/docs/en/remote-control) on (`--remote-control`), so you can follow
+and steer it from claude.ai or the Claude app. It shows there under the session's name.
+
+- Remote Control needs a claude.ai login (Pro, Max, Ultra, Team or Enterprise; on Team and Enterprise an
+  Owner turns it on in the admin settings). With an API key, Bedrock, Vertex or Foundry, Claude Code starts
+  the session anyway, with Remote Control off.
+- rein leaves it out in print mode (`-p`) and when you pass `--remote-control`/`--rc` yourself.
+- `REIN_REMOTE_CONTROL=off` turns it off.
 
 ### Context window: compaction at 256K
 
@@ -330,6 +342,7 @@ A team file looks like this; a member's `model` or `effort` overrides the team's
 | --- | --- |
 | `REIN_LANG` | Default persona language |
 | `REIN_CLAUDE_BIN` | `claude` binary to run (default `claude`) |
+| `REIN_REMOTE_CONTROL` | `off` to start sessions without Remote Control (on by default) |
 | `REIN_AUTOCOMPACT` | Auto-compact window for every session (default `256000`; `off` to leave it to Claude Code) |
 
 ## Development

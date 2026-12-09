@@ -19,22 +19,43 @@ function hasBlocker(passthrough: string[]): boolean {
  */
 export const DEFAULT_AUTOCOMPACT = '256000';
 
-/** Values of `REIN_AUTOCOMPACT` that leave the window to Claude Code (no `--autocompact` flag). */
-const AUTOCOMPACT_OFF = new Set(['off', 'none', '0', 'false']);
+/** Values that turn one of rein's defaults off (`REIN_AUTOCOMPACT`, `REIN_REMOTE_CONTROL`). */
+const OFF_VALUES = new Set(['off', 'none', '0', 'false']);
 
 /** The window rein sets, from `REIN_AUTOCOMPACT` or the default; `undefined` to set none. */
 export function autocompactWindow(env: NodeJS.ProcessEnv = process.env): string | undefined {
   const value = env.REIN_AUTOCOMPACT?.trim();
   if (!value) return DEFAULT_AUTOCOMPACT;
-  return AUTOCOMPACT_OFF.has(value.toLowerCase()) ? undefined : value;
+  return OFF_VALUES.has(value.toLowerCase()) ? undefined : value;
 }
 
-function forwardsFlag(passthrough: string[], flag: string): boolean {
+/**
+ * Whether rein starts sessions with Remote Control, so they can also be driven from claude.ai or
+ * the Claude app. On by default; `REIN_REMOTE_CONTROL=off` turns it off.
+ * See https://code.claude.com/docs/en/remote-control
+ */
+export function remoteControlEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  const value = env.REIN_REMOTE_CONTROL?.trim().toLowerCase();
+  return !value || !OFF_VALUES.has(value);
+}
+
+/** Whether rein's arguments, before any `--`, include one of these flags (also as `--flag=value`). */
+function forwardsFlag(passthrough: string[], ...flags: string[]): boolean {
   for (const arg of passthrough) {
     if (arg === '--') return false;
-    if (arg === flag || arg.startsWith(`${flag}=`)) return true;
+    if (flags.some((flag) => arg === flag || arg.startsWith(`${flag}=`))) return true;
   }
   return false;
+}
+
+/**
+ * Adds `--remote-control` where it cannot swallow an argument: its session name is optional, so
+ * claude would read a prompt right after it as that name. It goes before the first flag (or `--`),
+ * or last when there is none. The remote session takes its title from `--name`.
+ */
+function withRemoteControl(args: string[]): string[] {
+  const at = args.findIndex((arg) => arg.startsWith('-'));
+  return at === -1 ? [...args, '--remote-control'] : [...args.slice(0, at), '--remote-control', ...args.slice(at)];
 }
 
 /** rein names new persona sessions; resumed, continued, print-mode or already named ones are left alone. */
@@ -71,6 +92,11 @@ export function buildClaudeArgs(
   if (name) args.push('--name', name);
 
   args.push(...options.passthrough);
+
+  // Remote Control is for interactive sessions: not with -p, and not twice when the user asked for it.
+  const print = forwardsFlag(options.passthrough, '-p', '--print');
+  const asked = forwardsFlag(options.passthrough, '--remote-control', '--rc');
+  if (remoteControlEnabled(env) && !print && !asked) return withRemoteControl(args);
   return args;
 }
 

@@ -40,6 +40,7 @@ describe('member sessions', () => {
     const run = makeRun();
     const debuggerArgs = buildClaudeArgs(memberLaunchOptions(run, run.members[1]!), undefined, undefined, {});
     expect(debuggerArgs).toEqual([
+      '--remote-control',
       '--dangerously-skip-permissions',
       '--model',
       'sonnet',
