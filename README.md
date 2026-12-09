@@ -145,6 +145,12 @@ Thinking personas (architect, reviewer, debugger, pm) plan and judge; executor p
 frontend, backend, tester, devops, refactorer, tech-writer, security) change code and report what they
 changed and how they verified it, which makes them good team members.
 
+Every persona follows the same method, built from Anthropic's prompting guidance and recent research on
+persona prompting: a one-line identity with no expertise claims, then focus and hand-offs, principles
+with their reasons, a workflow naming the discipline's proven methods (OWASP, ISTQB, Fowler, Diátaxis,
+ADRs, WCAG and others), a definition of done, autonomy rules and a fixed report format. See
+[docs/persona-methodology.md](docs/persona-methodology.md).
+
 The `pt-BR` variants also tell Claude to answer in Brazilian Portuguese.
 
 ### Your own personas
@@ -163,7 +169,8 @@ requested language, rein uses the English one and says so.
 
 The easiest way to write one is `rein --persona-creator`: it looks at the current project and the
 personas you already have, asks what you need through Claude's question dialog, shows a draft and
-writes the file in the user or project layer.
+writes the file in the user or project layer, following the
+[persona method](docs/persona-methodology.md).
 
 > A project persona is instructions from the repository, like its `CLAUDE.md`, and rein runs in yolo mode
 > by default. In repositories you do not trust, check `.rein/personas` or use `--safe`.
@@ -178,7 +185,8 @@ Everything after the frontmatter is appended to Claude's system prompt.
 ```
 
 Persona text can use placeholders that rein fills in at launch: `{{USER_PERSONA_DIR}}`,
-`{{PROJECT_PERSONA_DIR}}` and `{{PERSONAS}}` (the existing personas with their languages and layers).
+`{{PROJECT_PERSONA_DIR}}`, `{{PERSONAS}}` (the existing personas with their languages, layers and
+descriptions), and for the coordinator `{{TEAM}}` and `{{REIN_MANUAL}}`.
 
 ### Why `--append-system-prompt`
 
