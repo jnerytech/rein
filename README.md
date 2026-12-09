@@ -121,16 +121,29 @@ rein does not add a name when you pass `--name`, `-c`/`--continue`, `-r`/`--resu
 
 ## Personas
 
-Built-in personas, each in English (`en`) and Brazilian Portuguese (`pt-BR`):
+Built-in personas, each in English (`en`) and Brazilian Portuguese (`pt-BR`). Click a language to read
+the exact text rein appends to Claude's system prompt.
 
-| Flag | Role |
-| --- | --- |
-| `--architect` | Designs before coding: requirements, one recommended design with trade-offs, ADRs |
-| `--reviewer` | Code review focused on real bugs, security and regressions, each with `file:line` evidence |
-| `--debugger` | Root cause first: reproduce, ranked hypotheses, evidence, regression test |
-| `--pm` | Turns a request into problem, scope, acceptance criteria and small tasks |
-| `--persona-creator` | Reads the project, interviews you with Claude's question dialog and writes a new persona file |
-| `--coordinator` | Runs a rein team: splits the work, delegates to members and integrates; knows rein's commands |
+| Flag | Role | Prompt |
+| --- | --- | --- |
+| `--architect` | Designs before coding: requirements, one recommended design with trade-offs, ADRs | [en](personas/en/architect.md) · [pt-BR](personas/pt-BR/architect.md) |
+| `--reviewer` | Code review focused on real bugs, security and regressions, each with `file:line` evidence | [en](personas/en/reviewer.md) · [pt-BR](personas/pt-BR/reviewer.md) |
+| `--debugger` | Root cause first: reproduce, ranked hypotheses, evidence, regression test | [en](personas/en/debugger.md) · [pt-BR](personas/pt-BR/debugger.md) |
+| `--pm` | Turns a request into problem, scope, acceptance criteria and small tasks | [en](personas/en/pm.md) · [pt-BR](personas/pt-BR/pm.md) |
+| `--developer` | Implements features and fixes end to end, with tests, following the project's conventions | [en](personas/en/developer.md) · [pt-BR](personas/pt-BR/developer.md) |
+| `--frontend` | Accessible, responsive UI on the project's design system; handles every UI state | [en](personas/en/frontend.md) · [pt-BR](personas/pt-BR/frontend.md) |
+| `--backend` | APIs, data models and services: contracts, validation, authorization, safe migrations | [en](personas/en/backend.md) · [pt-BR](personas/pt-BR/backend.md) |
+| `--tester` | Writes and runs tests that catch real bugs; reports failures with reproductions | [en](personas/en/tester.md) · [pt-BR](personas/pt-BR/tester.md) |
+| `--devops` | Builds, CI/CD, containers and infrastructure as code; no deploys without approval | [en](personas/en/devops.md) · [pt-BR](personas/pt-BR/devops.md) |
+| `--refactorer` | Improves structure without changing behaviour, in small steps verified by tests | [en](personas/en/refactorer.md) · [pt-BR](personas/pt-BR/refactorer.md) |
+| `--tech-writer` | READMEs, guides, API docs and changelogs, checked by running every example | [en](personas/en/tech-writer.md) · [pt-BR](personas/pt-BR/tech-writer.md) |
+| `--security` | Finds exploitable vulnerabilities with evidence and fixes them with tests | [en](personas/en/security.md) · [pt-BR](personas/pt-BR/security.md) |
+| `--persona-creator` | Reads the project, interviews you with Claude's question dialog and writes a new persona file | [en](personas/en/persona-creator.md) · [pt-BR](personas/pt-BR/persona-creator.md) |
+| `--coordinator` | Runs a rein team: splits the work, delegates to members and integrates; knows rein's commands | [en](personas/en/coordinator.md) · [pt-BR](personas/pt-BR/coordinator.md) |
+
+Thinking personas (architect, reviewer, debugger, pm) plan and judge; executor personas (developer,
+frontend, backend, tester, devops, refactorer, tech-writer, security) change code and report what they
+changed and how they verified it, which makes them good team members.
 
 The `pt-BR` variants also tell Claude to answer in Brazilian Portuguese.
 

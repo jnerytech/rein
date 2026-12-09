@@ -33,7 +33,10 @@ describe('parsePersonaFile', () => {
 describe('loadPersonas', () => {
   it('ships the built-in personas in en and pt-BR', () => {
     const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
-    expect([...catalog.keys()]).toEqual(['architect', 'coordinator', 'debugger', 'persona-creator', 'pm', 'reviewer']);
+    expect([...catalog.keys()]).toEqual([
+      'architect', 'backend', 'coordinator', 'debugger', 'developer', 'devops', 'frontend',
+      'persona-creator', 'pm', 'refactorer', 'reviewer', 'security', 'tech-writer', 'tester',
+    ]);
     for (const persona of catalog.values()) {
       expect([...persona.variants.keys()].sort()).toEqual(['en', 'pt-BR']);
       for (const variant of persona.variants.values()) {

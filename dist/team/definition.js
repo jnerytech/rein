@@ -55,6 +55,14 @@ const TEAM_WORDS = {
     debugger: 'bugfix',
     pm: 'planning',
     'persona-creator': 'personas',
+    developer: 'build',
+    frontend: 'ui',
+    backend: 'api',
+    tester: 'qa',
+    devops: 'ops',
+    refactorer: 'cleanup',
+    'tech-writer': 'docs',
+    security: 'security',
 };
 function trimName(name) {
     return name.slice(0, 40).replace(/-+$/, '');

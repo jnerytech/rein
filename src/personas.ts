@@ -136,14 +136,15 @@ const NO_TEAM = 'This session is not part of a rein team. Start one with `rein t
 
 /**
  * Fills the placeholders a persona can use: `{{USER_PERSONA_DIR}}`, `{{PROJECT_PERSONA_DIR}}`,
- * `{{PERSONAS}}` (one line per existing persona with its languages and source), `{{TEAM}}` and
+ * `{{PERSONAS}}` (one line per existing persona with its languages, source and description), `{{TEAM}}` and
  * `{{REIN_MANUAL}}`.
  */
 export function renderPersona(body: string, context: PersonaContext): string {
   const personas = [...context.catalog.values()]
     .map((p) => {
       const langs = [...p.variants.values()].map((v) => `${v.lang}${sourceTag(v.source)}`).join(', ');
-      return `- ${p.name}: ${langs}`;
+      const description = (p.variants.get('en') ?? [...p.variants.values()][0])?.description;
+      return `- ${p.name}: ${langs}${description ? ` — ${description}` : ''}`;
     })
     .join('\n');
   return body

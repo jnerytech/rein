@@ -89,6 +89,14 @@ const TEAM_WORDS: Record<string, string> = {
   debugger: 'bugfix',
   pm: 'planning',
   'persona-creator': 'personas',
+  developer: 'build',
+  frontend: 'ui',
+  backend: 'api',
+  tester: 'qa',
+  devops: 'ops',
+  refactorer: 'cleanup',
+  'tech-writer': 'docs',
+  security: 'security',
 };
 
 function trimName(name: string): string {

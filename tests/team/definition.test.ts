@@ -45,7 +45,7 @@ describe('team definitions', () => {
       'squad',
       'team',
     ]);
-    expect(suggestTeamNames(teamFromPersonas(['tester']))).toEqual(['tester', 'tester-squad', 'team']);
+    expect(suggestTeamNames(teamFromPersonas(['tester']))).toEqual(['qa', 'tester', 'tester-squad', 'team']);
   });
 
   it('validates teams', () => {
