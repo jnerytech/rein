@@ -6,8 +6,8 @@ import { buildClaudeArgs, formatCommand } from './command.js';
 import { DEFAULT_LANG, isPermissionMode, SESSION_MODES, } from './options.js';
 import { resolveVariant, sourceTag } from './personas.js';
 import { resumableSessions, suggestSessionName, timeAgo } from './session-name.js';
-const NONE = '';
-const LANG_LABELS = {
+export const NONE = '';
+export const LANG_LABELS = {
     en: 'English',
     'pt-BR': 'Português (Brasil)',
 };
@@ -22,7 +22,7 @@ export class MenuCancelled extends Error {
     name = 'MenuCancelled';
 }
 /** Unwraps a prompt answer, turning clack's cancel symbol into `MenuCancelled`. */
-async function ask(answer) {
+export async function ask(answer) {
     const value = await answer;
     if (isCancel(value)) {
         outro('Cancelled.');
@@ -32,8 +32,8 @@ async function ask(answer) {
 }
 /** How many saved sessions of the persona the Session step offers to resume. */
 const MAX_RESUME_CHOICES = 5;
-const MODEL_CHOICES = [NONE, 'opus', 'sonnet', 'haiku'];
-const EFFORT_CHOICES = [NONE, 'low', 'medium', 'high', 'xhigh', 'max'];
+export const MODEL_CHOICES = [NONE, 'opus', 'sonnet', 'haiku'];
+export const EFFORT_CHOICES = [NONE, 'low', 'medium', 'high', 'xhigh', 'max'];
 const SESSION_LABELS = {
     new: 'New session',
     continue: 'Continue the latest session here (--continue)',
@@ -67,6 +67,7 @@ function validDefault(value, allowed) {
 function label(value, fallback) {
     return value === NONE ? fallback : value;
 }
+const START_TEAM = '\u0000team';
 /** Walks the user through the session settings. Throws `MenuCancelled` on Ctrl+C or Esc. */
 export async function runInteractive(catalog, claudeBin, cwd = process.cwd()) {
     const lastPath = lastChoicesPath();
@@ -81,10 +82,14 @@ export async function runInteractive(catalog, claudeBin, cwd = process.cwd()) {
                 return { value: name, label: `${name}${sourceTag(variant.source)}`, hint: variant.description || undefined };
             }),
             { value: NONE, label: 'None', hint: 'plain Claude Code, no persona' },
+            { value: START_TEAM, label: 'Start a team…', hint: 'a coordinator plus members in the background' },
         ],
         initialValue: validDefault(last.persona, [...personaNames, NONE]),
         maxItems: 10,
     }));
+    if (persona === START_TEAM) {
+        return { options: { lang: DEFAULT_LANG, permission: 'yolo', session: 'new', passthrough: [] }, confirmed: false, startTeam: true };
+    }
     let lang = last.lang ?? DEFAULT_LANG;
     if (persona) {
         const langs = [...catalog.get(persona).variants.keys()];

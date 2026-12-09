@@ -1,0 +1,120 @@
+import { takeValue, UsageError } from '../args.js';
+import { isPermissionMode, PERMISSION_MODES } from '../options.js';
+/** Reads `--run <id>` and at most `max` positionals; rejects anything else. */
+function readSimple(argv, max, usage) {
+    const positionals = [];
+    let run;
+    let name;
+    for (let i = 0; i < argv.length; i++) {
+        const token = argv[i];
+        if (token === '--run' || token.startsWith('--run=')) {
+            const { value, used } = takeValue(argv, i, '--run');
+            run = value;
+            i += used;
+        }
+        else if (token === '--name' || token.startsWith('--name=')) {
+            const { value, used } = takeValue(argv, i, '--name');
+            name = value;
+            i += used;
+        }
+        else if (token.startsWith('-')) {
+            throw new UsageError(`Unknown option ${token}. Usage: ${usage}`);
+        }
+        else {
+            positionals.push(token);
+        }
+    }
+    if (positionals.length > max)
+        throw new UsageError(`Too many arguments. Usage: ${usage}`);
+    return { positionals, run, name };
+}
+/** Parses the arguments after `rein team`. */
+export function parseTeamArgs(argv, env = process.env) {
+    const [first, ...rest] = argv;
+    if (first === undefined)
+        return { kind: 'menu' };
+    if (first === '-h' || first === '--help' || first === 'help')
+        return { kind: 'help' };
+    switch (first) {
+        case 'list':
+            readSimple(rest, 0, 'rein team list');
+            return { kind: 'list' };
+        case 'add': {
+            const usage = 'rein team add <persona> [--name <member>] [--run <run>]';
+            const { positionals, run, name } = readSimple(rest, 1, usage);
+            if (!positionals[0])
+                throw new UsageError(`Which persona? Usage: ${usage}`);
+            return { kind: 'add', persona: positionals[0], name, run };
+        }
+        case 'attach': {
+            const usage = 'rein team attach <member> [--run <run>]';
+            const { positionals, run } = readSimple(rest, 1, usage);
+            if (!positionals[0])
+                throw new UsageError(`Which member? Usage: ${usage}`);
+            return { kind: 'attach', member: positionals[0], run };
+        }
+        case 'status':
+        case 'stop': {
+            const { positionals, run } = readSimple(rest, 1, `rein team ${first} [<run>]`);
+            return { kind: first, run: run ?? positionals[0] };
+        }
+        case 'member': {
+            const [run, member] = rest;
+            if (!run || !member)
+                throw new UsageError('Usage: rein team member <run> <member> (internal)');
+            return { kind: 'member', run, member };
+        }
+    }
+    const start = { kind: 'start', project: false, printCmd: false, lang: env.REIN_LANG || undefined };
+    for (let i = 0; i < argv.length; i++) {
+        const token = argv[i];
+        const value = (flag) => {
+            const { value: v, used } = takeValue(argv, i, flag);
+            i += used;
+            return v;
+        };
+        const is = (flag) => token === flag || token.startsWith(`${flag}=`);
+        if (is('--members')) {
+            start.members = value('--members').split(',').map((s) => s.trim()).filter(Boolean);
+        }
+        else if (is('--coordinator'))
+            start.coordinator = value('--coordinator');
+        else if (is('--lang'))
+            start.lang = value('--lang');
+        else if (token === '--pt')
+            start.lang = 'pt-BR';
+        else if (is('--model'))
+            start.model = value('--model');
+        else if (is('--effort'))
+            start.effort = value('--effort');
+        else if (token === '--safe')
+            start.permission = 'default';
+        else if (is('--mode')) {
+            const mode = value('--mode');
+            if (!isPermissionMode(mode))
+                throw new UsageError(`--mode must be one of: ${PERMISSION_MODES.join(', ')}.`);
+            start.permission = mode;
+        }
+        else if (is('--save'))
+            start.save = value('--save');
+        else if (token === '--project')
+            start.project = true;
+        else if (token === '--print-cmd')
+            start.printCmd = true;
+        else if (token.startsWith('-'))
+            throw new UsageError(`Unknown option ${token}. See rein team --help.`);
+        else if (!start.team)
+            start.team = token;
+        else
+            throw new UsageError(`Unexpected argument "${token}". See rein team --help.`);
+    }
+    if (!start.team && !start.members) {
+        throw new UsageError('Name a saved team or pass --members. See rein team --help.');
+    }
+    if (start.team && start.members) {
+        throw new UsageError('Use either a saved team name or --members, not both.');
+    }
+    if (start.project && !start.save)
+        throw new UsageError('--project only applies together with --save <name>.');
+    return start;
+}

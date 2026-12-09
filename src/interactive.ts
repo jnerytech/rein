@@ -24,9 +24,9 @@ interface LastChoices {
   session?: SessionMode;
 }
 
-const NONE = '';
+export const NONE = '';
 
-const LANG_LABELS: Record<string, string> = {
+export const LANG_LABELS: Record<string, string> = {
   en: 'English',
   'pt-BR': 'Português (Brasil)',
 };
@@ -44,7 +44,7 @@ export class MenuCancelled extends Error {
 }
 
 /** Unwraps a prompt answer, turning clack's cancel symbol into `MenuCancelled`. */
-async function ask<T>(answer: Promise<T>): Promise<Exclude<T, symbol>> {
+export async function ask<T>(answer: Promise<T>): Promise<Exclude<T, symbol>> {
   const value = await answer;
   if (isCancel(value)) {
     outro('Cancelled.');
@@ -56,8 +56,8 @@ async function ask<T>(answer: Promise<T>): Promise<Exclude<T, symbol>> {
 /** How many saved sessions of the persona the Session step offers to resume. */
 const MAX_RESUME_CHOICES = 5;
 
-const MODEL_CHOICES = [NONE, 'opus', 'sonnet', 'haiku'];
-const EFFORT_CHOICES = [NONE, 'low', 'medium', 'high', 'xhigh', 'max'];
+export const MODEL_CHOICES = [NONE, 'opus', 'sonnet', 'haiku'];
+export const EFFORT_CHOICES = [NONE, 'low', 'medium', 'high', 'xhigh', 'max'];
 
 const SESSION_LABELS: Record<SessionMode, string> = {
   new: 'New session',
@@ -100,7 +100,11 @@ export interface InteractiveResult {
   options: LaunchOptions;
   /** False when the user declined at the confirmation step. */
   confirmed: boolean;
+  /** The user picked "Start a team…": the caller opens the team menu instead. */
+  startTeam?: boolean;
 }
+
+const START_TEAM = '\u0000team';
 
 /** Walks the user through the session settings. Throws `MenuCancelled` on Ctrl+C or Esc. */
 export async function runInteractive(
@@ -123,11 +127,15 @@ export async function runInteractive(
           return { value: name, label: `${name}${sourceTag(variant.source)}`, hint: variant.description || undefined };
         }),
         { value: NONE, label: 'None', hint: 'plain Claude Code, no persona' },
+        { value: START_TEAM, label: 'Start a team…', hint: 'a coordinator plus members in the background' },
       ],
       initialValue: validDefault(last.persona, [...personaNames, NONE]),
       maxItems: 10,
     }),
   );
+  if (persona === START_TEAM) {
+    return { options: { lang: DEFAULT_LANG, permission: 'yolo', session: 'new', passthrough: [] }, confirmed: false, startTeam: true };
+  }
 
   let lang = last.lang ?? DEFAULT_LANG;
   if (persona) {

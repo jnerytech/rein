@@ -1,0 +1,31 @@
+import { helpText } from './help.js';
+import { projectPersonaDir, userPersonaDir } from './personas.js';
+import { teamHelpText } from './team/help.js';
+import { userTeamDir } from './team/definition.js';
+import { stateDir } from './team/registry.js';
+
+/** How rein works, generated from the code so it never goes stale. Fills `{{REIN_MANUAL}}`. */
+export function reinManual(cwd: string = process.cwd()): string {
+  return [
+    '## rein manual',
+    'rein launches Claude Code sessions with a persona appended to the system prompt.',
+    '',
+    '### Command line',
+    '```',
+    helpText(),
+    '```',
+    '',
+    '### Teams',
+    '```',
+    teamHelpText(),
+    '```',
+    '',
+    '### Where things live',
+    `- Personas: built-in, then user (${userPersonaDir()}/<lang>/<name>.md), then project (${projectPersonaDir(cwd)}/<lang>/<name>.md); a later layer wins.`,
+    `- Saved teams: ${userTeamDir()} (user) and .rein/teams in the project; a project team hides a user team of the same name.`,
+    `- Running teams: ${stateDir()}/<run>.json (members, session names, tmux sessions).`,
+    '- Session names: <folder>-<persona>-NN for single sessions; <run>-<member> and <run>-coordinator in a team. These names are the addresses for SendMessage and appear in /resume.',
+    '- Members run in detached tmux sessions named rein-<run>-<member>; `tmux attach -t <that name>` opens one, Ctrl+B then D detaches.',
+    '- New personas: `rein --persona-creator` interviews the user and writes the file.',
+  ].join('\n');
+}

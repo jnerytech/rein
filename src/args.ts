@@ -7,10 +7,11 @@ export type ParsedArgs =
   | { action: 'version' }
   | { action: 'list'; lang: string }
   | { action: 'interactive' }
+  | { action: 'team'; argv: string[] }
   | { action: 'launch'; options: LaunchOptions; printCmd: boolean; last: boolean };
 
 /** Reads `--flag value` or `--flag=value`; returns the value and how many extra tokens were used. */
-function takeValue(argv: string[], index: number, flag: string): { value: string; used: number } {
+export function takeValue(argv: string[], index: number, flag: string): { value: string; used: number } {
   const token = argv[index] ?? '';
   if (token.startsWith(`${flag}=`)) return { value: token.slice(flag.length + 1), used: 0 };
   const next = argv[index + 1];
@@ -28,6 +29,8 @@ export function parseArgs(
   env: NodeJS.ProcessEnv = process.env,
 ): ParsedArgs {
   if (argv.length === 0) return { action: 'interactive' };
+  // Only a leading "team" is the subcommand, so `rein --architect team` still sends "team" to claude.
+  if (argv[0] === 'team') return { action: 'team', argv: argv.slice(1) };
 
   let persona: string | undefined;
   let lang = env.REIN_LANG || DEFAULT_LANG;

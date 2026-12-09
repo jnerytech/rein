@@ -180,3 +180,28 @@ export function timeAgo(date: Date, now: Date = new Date()): string {
   if (hours < 24) return `${hours} h ago`;
   return `${Math.floor(hours / 24)} d ago`;
 }
+
+/**
+ * State of the open Claude Code session with this name (`idle`, `busy`...), from `sessions/*.json`;
+ * undefined when no live process carries that name.
+ */
+export function liveSessionState(
+  name: string,
+  claudeDir: string = claudeConfigDir(),
+  alive: (pid: number) => boolean = isProcessAlive,
+): string | undefined {
+  const sessionsDir = join(claudeDir, 'sessions');
+  for (const file of safeList(sessionsDir)) {
+    if (!file.endsWith('.json')) continue;
+    const text = safeRead(join(sessionsDir, file));
+    if (!text?.includes(name)) continue;
+    try {
+      const data = JSON.parse(text) as { pid?: unknown; name?: unknown; status?: unknown };
+      const pid = typeof data.pid === 'number' ? data.pid : Number.parseInt(file, 10);
+      if (data.name === name && alive(pid)) return typeof data.status === 'string' ? data.status : 'running';
+    } catch {
+      // Not JSON we understand; ignore.
+    }
+  }
+  return undefined;
+}

@@ -1,0 +1,147 @@
+import { fileURLToPath } from 'node:url';
+import { UsageError } from '../args.js';
+import { formatCommand } from '../command.js';
+import { claudeBin, launch, prepare } from '../launch.js';
+import { reinManual } from '../manual.js';
+import { DEFAULT_LANG } from '../options.js';
+import { isValidName, memberNameFor, validateTeam } from './definition.js';
+import { coordinatorLaunchOptions, MEMBER_ENV, memberLaunchOptions, memberPreamble, teamDescription, } from './member.js';
+import { nextRunId, readRun, sessionNameFor, tmuxNameFor, writeRun, } from './registry.js';
+import { attachCommand, hasSession, newDetachedSession, requireTmux } from './tmux.js';
+import { isFolderTrusted } from './trust.js';
+/**
+ * Variables a member must see as rein saw them. tmux sessions inherit the tmux server's
+ * environment, not this shell's, so these are passed explicitly.
+ */
+const FORWARDED_ENV = ['XDG_STATE_HOME', 'XDG_CONFIG_HOME', 'CLAUDE_CONFIG_DIR', 'REIN_CLAUDE_BIN', 'REIN_LANG', 'PATH'];
+export function forwardedEnv(env = process.env) {
+    const out = {};
+    for (const key of FORWARDED_ENV)
+        if (env[key])
+            out[key] = env[key];
+    return out;
+}
+/** The command a member's tmux session runs: this same rein, in its internal member mode. */
+function memberCommand(run, member) {
+    const cli = fileURLToPath(new URL('../cli.js', import.meta.url));
+    return [process.execPath, cli, 'team', 'member', run, member];
+}
+/** Turns a definition into a run record for `cwd`, picking a run id whose tmux sessions are free. */
+export function createRun(def, team, cwd, now = new Date()) {
+    let id = nextRunId(cwd, team);
+    // A leftover tmux session from an older run with the same id: move on to the next number.
+    while (def.members.some((m) => hasSession(tmuxNameFor(id, m.name)))) {
+        const n = Number(/-(\d+)$/.exec(id)?.[1] ?? '0') + 1;
+        id = id.replace(/-\d+$/, `-${String(n).padStart(2, '0')}`);
+    }
+    const addedAt = now.toISOString();
+    return {
+        run: id,
+        team,
+        cwd,
+        startedAt: addedAt,
+        coordinator: { ...def.coordinator, session: sessionNameFor(id, 'coordinator') },
+        members: def.members.map((m) => ({
+            ...m,
+            session: sessionNameFor(id, m.name),
+            tmux: tmuxNameFor(id, m.name),
+            addedAt,
+        })),
+        options: {
+            lang: def.lang ?? DEFAULT_LANG,
+            permission: def.permission ?? 'yolo',
+            model: def.model,
+            effort: def.effort,
+        },
+        stoppedAt: null,
+    };
+}
+function memberArgs(run, member, catalog) {
+    return prepare(catalog, memberLaunchOptions(run, member), {
+        appendix: memberPreamble(run, member, catalog),
+        manual: reinManual(run.cwd),
+    });
+}
+function coordinatorArgs(run, catalog) {
+    return prepare(catalog, coordinatorLaunchOptions(run), {
+        team: teamDescription(run, catalog),
+        manual: reinManual(run.cwd),
+    });
+}
+function printMembers(run) {
+    const nameWidth = Math.max(...run.members.map((m) => m.name.length));
+    const sessionWidth = Math.max(...run.members.map((m) => m.session.length));
+    for (const m of run.members) {
+        console.log(`   ${m.name.padEnd(nameWidth)}   session ${m.session.padEnd(sessionWidth)}   ${attachCommand(m.tmux)}`);
+    }
+}
+/** Starts members in the background, then turns this terminal into the coordinator. */
+export function startTeam(def, team, catalog, opts = {}) {
+    const cwd = opts.cwd ?? process.cwd();
+    for (const warning of validateTeam(def, new Set(catalog.keys())))
+        console.error(`rein: ${warning}`);
+    const run = createRun(def, team, cwd);
+    const bin = claudeBin();
+    if (opts.printCmd) {
+        for (const m of run.members) {
+            console.log(`# ${m.name}: tmux session ${m.tmux}`);
+            console.log(formatCommand('tmux', ['new-session', '-d', '-s', m.tmux, '-c', cwd, '--', ...memberCommand(run.run, m.name)]));
+            console.log(`#   which runs: ${formatCommand(bin, memberArgs(run, m, catalog), `${m.persona} persona + team preamble`)}`);
+        }
+        console.log('# coordinator, in this terminal:');
+        console.log(formatCommand(bin, coordinatorArgs(run, catalog)));
+        return;
+    }
+    requireTmux();
+    if (!isFolderTrusted(cwd)) {
+        throw new UsageError(`Claude Code has not trusted ${cwd} yet, and background members cannot answer its trust prompt. ` +
+            'Run "rein --plain" here once, accept the prompt, exit, and start the team again.');
+    }
+    writeRun(run);
+    for (const m of run.members)
+        newDetachedSession(m.tmux, cwd, memberCommand(run.run, m.name), forwardedEnv());
+    const mode = run.options.permission === 'yolo' ? 'yolo' : `${run.options.permission} mode`;
+    console.log(`\n◇  Team ${run.run}: ${run.members.length} member${run.members.length === 1 ? '' : 's'} started in the background (${mode}):\n`);
+    printMembers(run);
+    console.log('\n   Open a member in another terminal with its attach command (detach: Ctrl+B then D).');
+    console.log(`   Status: rein team status · Stop: rein team stop ${run.run}\n`);
+    console.log('└  Starting the coordinator…\n');
+    launch(bin, coordinatorArgs(run, catalog), {
+        onExit: () => {
+            console.log(`\nrein: team ${run.run} members are still running in the background.`);
+            console.log(`      See them with: rein team status ${run.run} · stop them with: rein team stop ${run.run}`);
+        },
+    });
+}
+/** Internal `rein team member <run> <member>`: what each member's tmux session runs. */
+export function runMemberSession(runId, memberName, catalog) {
+    const run = readRun(runId);
+    const member = run.members.find((m) => m.name === memberName);
+    if (!member)
+        throw new UsageError(`Team ${runId} has no member "${memberName}".`);
+    process.chdir(run.cwd);
+    launch(claudeBin(), memberArgs(run, member, catalog), { env: MEMBER_ENV });
+}
+/** `rein team add`: one more member in the background of a running team. */
+export function addMember(run, persona, name, catalog) {
+    if (!catalog.has(persona)) {
+        throw new UsageError(`Unknown persona "${persona}". Available: ${[...catalog.keys()].join(', ')}.`);
+    }
+    const taken = run.members.map((m) => m.name);
+    const memberName = name ?? memberNameFor(persona, taken);
+    if (!isValidName(memberName) || memberName === 'coordinator' || taken.includes(memberName)) {
+        throw new UsageError(`Member name "${memberName}" is invalid or already in team ${run.run}.`);
+    }
+    requireTmux();
+    const member = {
+        name: memberName,
+        persona,
+        session: sessionNameFor(run.run, memberName),
+        tmux: tmuxNameFor(run.run, memberName),
+        addedAt: new Date().toISOString(),
+    };
+    run.members.push(member);
+    writeRun(run);
+    newDetachedSession(member.tmux, run.cwd, memberCommand(run.run, member.name), forwardedEnv());
+    return member;
+}

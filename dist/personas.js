@@ -93,9 +93,11 @@ export function resolveVariant(persona, lang) {
 export function sourceTag(source) {
     return source === 'built-in' ? '' : ` (${source})`;
 }
+const NO_TEAM = 'This session is not part of a rein team. Start one with `rein team`.';
 /**
- * Fills the placeholders a persona can use: `{{USER_PERSONA_DIR}}`, `{{PROJECT_PERSONA_DIR}}`
- * and `{{PERSONAS}}` (one line per existing persona with its languages and source).
+ * Fills the placeholders a persona can use: `{{USER_PERSONA_DIR}}`, `{{PROJECT_PERSONA_DIR}}`,
+ * `{{PERSONAS}}` (one line per existing persona with its languages and source), `{{TEAM}}` and
+ * `{{REIN_MANUAL}}`.
  */
 export function renderPersona(body, context) {
     const personas = [...context.catalog.values()]
@@ -107,5 +109,7 @@ export function renderPersona(body, context) {
     return body
         .replaceAll('{{USER_PERSONA_DIR}}', context.userDir)
         .replaceAll('{{PROJECT_PERSONA_DIR}}', context.projectDir)
-        .replaceAll('{{PERSONAS}}', personas || '(none)');
+        .replaceAll('{{PERSONAS}}', personas || '(none)')
+        .replaceAll('{{TEAM}}', context.team ?? NO_TEAM)
+        .replaceAll('{{REIN_MANUAL}}', context.manual ?? '');
 }

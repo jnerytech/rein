@@ -1,0 +1,89 @@
+import { spawn } from 'node:child_process';
+import { unknownPersona } from './args.js';
+import { buildClaudeArgs, shouldNameSession } from './command.js';
+import type { LaunchOptions } from './options.js';
+import {
+  projectPersonaDir,
+  renderPersona,
+  resolveVariant,
+  userPersonaDir,
+  type PersonaCatalog,
+} from './personas.js';
+import { suggestSessionName } from './session-name.js';
+
+export function claudeBin(env: NodeJS.ProcessEnv = process.env): string {
+  return env.REIN_CLAUDE_BIN || 'claude';
+}
+
+export interface LaunchHooks {
+  /** Extra environment for claude, merged over the current one; `undefined` values are removed. */
+  env?: Record<string, string | undefined>;
+  /** Runs after claude exits, before rein exits with its code. */
+  onExit?: () => void;
+}
+
+/** Runs claude in the foreground and exits rein with claude's exit code. */
+export function launch(bin: string, args: string[], hooks: LaunchHooks = {}): void {
+  const env = { ...process.env };
+  for (const [key, value] of Object.entries(hooks.env ?? {})) {
+    if (value === undefined) delete env[key];
+    else env[key] = value;
+  }
+  const child = spawn(bin, args, { stdio: 'inherit', env });
+  // The terminal sends Ctrl+C to claude too; rein just waits for it to finish.
+  const ignore = (): void => {};
+  process.on('SIGINT', ignore);
+  process.on('SIGTERM', () => child.kill('SIGTERM'));
+
+  child.on('error', (err: NodeJS.ErrnoException) => {
+    if (err.code === 'ENOENT') {
+      console.error(`rein: "${bin}" not found. Install Claude Code or set REIN_CLAUDE_BIN.`);
+    } else {
+      console.error(`rein: could not start ${bin}: ${err.message}`);
+    }
+    process.exit(127);
+  });
+  child.on('exit', (code, signal) => {
+    process.off('SIGINT', ignore);
+    hooks.onExit?.();
+    if (signal) process.kill(process.pid, signal);
+    else process.exit(code ?? 0);
+  });
+}
+
+export interface PrepareExtras {
+  /** Text for the `{{TEAM}}` placeholder. */
+  team?: string;
+  /** Text for the `{{REIN_MANUAL}}` placeholder. */
+  manual?: string;
+  /** Appended after the persona text, e.g. a team member's preamble. */
+  appendix?: string;
+}
+
+/** Resolves the persona text and session name, then builds the claude argv. */
+export function prepare(catalog: PersonaCatalog, options: LaunchOptions, extras: PrepareExtras = {}): string[] {
+  let prompt: string | undefined;
+  if (options.persona) {
+    const persona = catalog.get(options.persona);
+    if (!persona) throw unknownPersona(options.persona, new Set(catalog.keys()));
+    const { variant, fellBack } = resolveVariant(persona, options.lang);
+    if (fellBack) {
+      console.error(`rein: no "${options.lang}" version of ${persona.name}; using "${variant.lang}".`);
+    }
+    if (variant.source === 'project') {
+      // Project personas come from the repository; say so, since they shape a session that may run in yolo mode.
+      console.error(`rein: using project persona ${variant.path}`);
+    }
+    prompt = renderPersona(variant.body, {
+      userDir: userPersonaDir(),
+      projectDir: projectPersonaDir(),
+      catalog,
+      team: extras.team,
+      manual: extras.manual,
+    });
+  }
+  if (extras.appendix) prompt = prompt ? `${prompt}\n\n${extras.appendix}` : extras.appendix;
+  const name =
+    !options.name && shouldNameSession(options) ? suggestSessionName(process.cwd(), options.persona!) : undefined;
+  return buildClaudeArgs(options, prompt, name);
+}

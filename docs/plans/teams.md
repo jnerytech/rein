@@ -1,6 +1,7 @@
 # Plano: equipes próprias no rein (`rein team`)
 
-Status: **aprovado, não iniciado** (2026-12-08). O passo 0 (spike) decide se o desenho abaixo se mantém.
+> **Status:** implementado na versão 0.4.0. Ajustes feitos no e2e: membros recebem uma primeira mensagem para se apresentar (sessão interativa não age sozinha), variáveis de ambiente do rein são repassadas ao tmux, e a coordenadora não agenda loops para esperar relatórios.
+
 
 ## 1. Contexto
 

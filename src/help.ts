@@ -1,0 +1,34 @@
+import { userPersonaDir } from './personas.js';
+
+/** rein's main help, also embedded in the coordinator's manual. */
+export function helpText(): string {
+  return `rein - launch Claude Code with a persona
+
+Usage:
+  rein                        Interactive menu to configure the session
+  rein --<persona> [args...]  Start claude with that persona (yolo by default)
+  rein --plain [args...]      Start claude with rein's defaults, no persona
+  rein team [...]             Start or manage a team of personas (rein team --help)
+
+Options:
+  --persona <name>   Same as --<name>
+  --lang <tag>       Persona language (default: en, or $REIN_LANG); e.g. pt-BR
+  --pt               Shortcut for --lang pt-BR
+  --safe             Keep Claude's normal permission prompts (same as --mode default)
+  --mode <mode>      yolo | default | acceptEdits | plan
+  -i, --interactive  Open the menu even with other arguments
+  --list             List available personas
+  --last             Resume this folder's latest saved session of the persona
+                     (starts a new one if there is none)
+  --print-cmd        Print the claude command instead of running it
+  -h, --help         Show this help
+  --version          Show rein's version
+
+Any other argument is passed to claude unchanged (e.g. -c, --model opus, "a prompt").
+New persona sessions are named <folder>-<persona>-<NN> unless you pass --name, -c or --resume.
+A session only keeps its number once you send it a message; empty ones are not saved.
+
+Personas: built-in, then <lang>/<name>.md files in ${userPersonaDir()} (yours),
+then in .rein/personas of the current project (shared through its repository); later ones win.
+Environment: REIN_LANG (default persona language), REIN_CLAUDE_BIN (claude binary)`;
+}

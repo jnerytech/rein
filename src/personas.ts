@@ -126,11 +126,18 @@ export interface PersonaContext {
   userDir: string;
   projectDir: string;
   catalog: PersonaCatalog;
+  /** Text for `{{TEAM}}`: the team this session belongs to. */
+  team?: string;
+  /** Text for `{{REIN_MANUAL}}`: how rein works. */
+  manual?: string;
 }
 
+const NO_TEAM = 'This session is not part of a rein team. Start one with `rein team`.';
+
 /**
- * Fills the placeholders a persona can use: `{{USER_PERSONA_DIR}}`, `{{PROJECT_PERSONA_DIR}}`
- * and `{{PERSONAS}}` (one line per existing persona with its languages and source).
+ * Fills the placeholders a persona can use: `{{USER_PERSONA_DIR}}`, `{{PROJECT_PERSONA_DIR}}`,
+ * `{{PERSONAS}}` (one line per existing persona with its languages and source), `{{TEAM}}` and
+ * `{{REIN_MANUAL}}`.
  */
 export function renderPersona(body: string, context: PersonaContext): string {
   const personas = [...context.catalog.values()]
@@ -142,5 +149,7 @@ export function renderPersona(body: string, context: PersonaContext): string {
   return body
     .replaceAll('{{USER_PERSONA_DIR}}', context.userDir)
     .replaceAll('{{PROJECT_PERSONA_DIR}}', context.projectDir)
-    .replaceAll('{{PERSONAS}}', personas || '(none)');
+    .replaceAll('{{PERSONAS}}', personas || '(none)')
+    .replaceAll('{{TEAM}}', context.team ?? NO_TEAM)
+    .replaceAll('{{REIN_MANUAL}}', context.manual ?? '');
 }

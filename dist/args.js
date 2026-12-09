@@ -2,7 +2,7 @@ import { DEFAULT_LANG, isPermissionMode, PERMISSION_MODES } from './options.js';
 export class UsageError extends Error {
 }
 /** Reads `--flag value` or `--flag=value`; returns the value and how many extra tokens were used. */
-function takeValue(argv, index, flag) {
+export function takeValue(argv, index, flag) {
     const token = argv[index] ?? '';
     if (token.startsWith(`${flag}=`))
         return { value: token.slice(flag.length + 1), used: 0 };
@@ -18,6 +18,9 @@ function takeValue(argv, index, flag) {
 export function parseArgs(argv, personaNames, env = process.env) {
     if (argv.length === 0)
         return { action: 'interactive' };
+    // Only a leading "team" is the subcommand, so `rein --architect team` still sends "team" to claude.
+    if (argv[0] === 'team')
+        return { action: 'team', argv: argv.slice(1) };
     let persona;
     let lang = env.REIN_LANG || DEFAULT_LANG;
     let permission = 'yolo';

@@ -1,0 +1,89 @@
+import { UsageError } from '../args.js';
+import type { PersonaCatalog } from '../personas.js';
+import { parseTeamArgs, type StartArgs } from './args.js';
+import { attachMember, printList, printStatus, resolveActiveRun, stopRun } from './commands.js';
+import { DEFAULT_COORDINATOR, findTeam, saveTeam, teamFromPersonas, type TeamDef } from './definition.js';
+import { teamHelpText } from './help.js';
+import { addMember, runMemberSession, startTeam } from './launch.js';
+import { runTeamMenu } from './menu.js';
+import { attachCommand } from './tmux.js';
+
+/** Applies command-line overrides to a team definition. */
+function withOverrides(def: TeamDef, args: StartArgs): TeamDef {
+  const next: TeamDef = { ...def, coordinator: { ...def.coordinator }, members: def.members.map((m) => ({ ...m })) };
+  if (args.coordinator) next.coordinator.persona = args.coordinator;
+  if (args.lang) next.lang = args.lang;
+  if (args.model) next.model = args.model;
+  if (args.effort) next.effort = args.effort;
+  if (args.permission) next.permission = args.permission;
+  return next;
+}
+
+function start(args: StartArgs, catalog: PersonaCatalog): void {
+  let def: TeamDef;
+  let name: string;
+  if (args.team) {
+    const saved = findTeam(args.team);
+    if (!saved) throw new UsageError(`No saved team "${args.team}". See rein team list.`);
+    def = saved.def;
+    name = saved.name;
+  } else {
+    def = teamFromPersonas(args.members!, args.coordinator ?? DEFAULT_COORDINATOR);
+    name = 'team';
+  }
+  def = withOverrides(def, args);
+  if (args.save) {
+    const path = saveTeam(args.save, def, args.project ? 'project' : 'user');
+    console.error(`rein: saved team ${args.save} to ${path}`);
+    name = args.save;
+  }
+  startTeam(def, name, catalog, { printCmd: args.printCmd });
+}
+
+/** Entry point for `rein team ...`. */
+export async function runTeam(argv: string[], catalog: PersonaCatalog): Promise<void> {
+  const args = parseTeamArgs(argv);
+  switch (args.kind) {
+    case 'help':
+      console.log(teamHelpText());
+      return;
+    case 'menu': {
+      if (!process.stdin.isTTY || !process.stdout.isTTY) {
+        console.log(teamHelpText());
+        return;
+      }
+      const { def, name, confirmed } = await runTeamMenu(catalog);
+      if (confirmed) startTeam(def, name, catalog);
+      return;
+    }
+    case 'start':
+      start(args, catalog);
+      return;
+    case 'list':
+      printList();
+      return;
+    case 'status':
+      printStatus(resolveActiveRun(args.run, true));
+      return;
+    case 'stop': {
+      const run = resolveActiveRun(args.run);
+      const stopped = stopRun(run);
+      console.log(`Stopped ${stopped} member session${stopped === 1 ? '' : 's'} of team ${run.run}.`);
+      return;
+    }
+    case 'attach':
+      process.exitCode = attachMember(resolveActiveRun(args.run), args.member);
+      return;
+    case 'add': {
+      const run = resolveActiveRun(args.run);
+      const member = addMember(run, args.persona, args.name, catalog);
+      console.log(`Added ${member.name} (${member.persona}) to team ${run.run}.`);
+      console.log(`  session: ${member.session}  (message it with SendMessage; it will introduce itself to ${run.coordinator.session})`);
+      console.log(`  open it: ${attachCommand(member.tmux)}`);
+      return;
+    }
+    case 'member':
+      runMemberSession(args.run, args.member, catalog);
+      return;
+  }
+}

@@ -11,6 +11,7 @@ rein --architect          # claude + architect persona, permissions skipped, nam
 rein --reviewer --pt      # Brazilian Portuguese variant of the reviewer persona
 rein --architect --last   # resume this folder's latest architect session
 rein                      # interactive menu
+rein team --members architect,reviewer   # a coordinator here, two members in the background
 ```
 
 > **Yolo by default.** rein starts Claude Code with `--dangerously-skip-permissions`, so Claude runs
@@ -129,6 +130,7 @@ Built-in personas, each in English (`en`) and Brazilian Portuguese (`pt-BR`):
 | `--debugger` | Root cause first: reproduce, ranked hypotheses, evidence, regression test |
 | `--pm` | Turns a request into problem, scope, acceptance criteria and small tasks |
 | `--persona-creator` | Reads the project, interviews you with Claude's question dialog and writes a new persona file |
+| `--coordinator` | Runs a rein team: splits the work, delegates to members and integrates; knows rein's commands |
 
 The `pt-BR` variants also tell Claude to answer in Brazilian Portuguese.
 
@@ -179,6 +181,83 @@ A persona is appended to Claude Code's own system prompt instead of replacing it
 
 Appending cannot remove anything from the default prompt, so personas should change how Claude works
 rather than contradict Claude Code's own rules.
+
+## Teams
+
+`rein team` starts several Claude Code sessions that work together. The terminal you run it in becomes
+the **coordinator**; each **member** runs in its own detached tmux session with its own persona.
+
+```sh
+rein team                                  # menu: pick a saved team or build one
+rein team --members architect,reviewer     # ad hoc team, no menu
+rein team feature                          # start the saved team "feature"
+rein team add debugger                     # one more member in the background
+rein team attach reviewer                  # open a member here (detach: Ctrl+B then D)
+rein team status                           # members, session names, idle/busy, attach commands
+rein team stop                             # stop the background members
+rein team list                             # saved and running teams
+```
+
+On start, rein prints each member's session name and `tmux attach` command, then opens the coordinator:
+
+```text
+◇  Team imgx-team-01: 2 members started in the background (yolo):
+
+   architect   session imgx-team-01-architect   tmux attach -t rein-imgx-team-01-architect
+   reviewer    session imgx-team-01-reviewer    tmux attach -t rein-imgx-team-01-reviewer
+```
+
+Tell the coordinator what you want. It splits the work, sends tasks to members, follows their reports,
+checks the result and reports back. It can bring in a specialist with `rein team add <persona>`.
+
+**How they talk.** Sessions use Claude Code's own session messaging (the `SendMessage` and `ListAgents`
+tools), addressing each other by session name: `<run>-<member>` and `<run>-coordinator`. A message wakes
+an idle session. The coordinator's system prompt is generated at start: it lists the members, their
+session names and attach commands, plus a manual of rein's commands. Members get a preamble with their
+teammates and the team's rules, and introduce themselves to the coordinator when they start.
+
+**Autonomy.** Every session runs in yolo mode by default and is told to work independently: members
+finish tasks without asking for approval of intermediate steps, and the coordinator only stops for a
+genuinely ambiguous requirement, to deliver, or before an irreversible action outside the repository
+(push, deploy, publish). That gives several sessions free rein over the repository at once; use `--safe`
+or `--mode <mode>` to change it for all of them, and run teams only in repositories you trust.
+
+**Options** for starting a team: `--members a,b,c`, `--coordinator <persona>`, `--lang <tag>`/`--pt`,
+`--model <m>`, `--effort <e>`, `--safe`/`--mode <m>`, `--save <name>` (with `--project` to save in the
+repository), and `--print-cmd` to see the tmux and claude commands without starting anything. A repeated
+persona gets `-2`, `-3`. Above five members rein warns about the token cost.
+
+**Your repository stays clean.** Team definitions are saved outside it by default and running teams are
+tracked in your state folder:
+
+| What | Where |
+| --- | --- |
+| Saved team (default) | `~/.config/rein/teams/<name>.json` |
+| Saved team (shared through git, opt-in) | `.rein/teams/<name>.json` in the project |
+| Running team | `~/.local/state/rein/teams/<run>.json` (`$XDG_STATE_HOME`) |
+
+A team file looks like this; a member's `model` or `effort` overrides the team's:
+
+```json
+{
+  "coordinator": { "persona": "coordinator" },
+  "members": [
+    { "name": "architect", "persona": "architect" },
+    { "name": "reviewer", "persona": "reviewer", "model": "sonnet" }
+  ],
+  "lang": "en",
+  "model": "opus"
+}
+```
+
+**Requirements and limits.**
+- tmux.
+- Claude Code must already trust the folder, because background members cannot answer the trust prompt.
+  If it doesn't, run `rein --plain` there once and accept the prompt.
+- Leaving the coordinator does not stop the members (their work may be half done); rein prints the
+  `rein team stop` command.
+- Members share one working tree, so the coordinator keeps two members off the same files.
+- Teams depend on Claude Code's session messaging between local interactive sessions.
 
 ## Environment
 
