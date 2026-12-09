@@ -97,6 +97,7 @@ const TEAM_WORDS: Record<string, string> = {
   refactorer: 'cleanup',
   'tech-writer': 'docs',
   security: 'security',
+  sdd: 'specs',
 };
 
 function trimName(name: string): string {

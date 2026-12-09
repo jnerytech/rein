@@ -35,7 +35,7 @@ describe('loadPersonas', () => {
     const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
     expect([...catalog.keys()]).toEqual([
       'architect', 'backend', 'coordinator', 'debugger', 'developer', 'devops', 'frontend',
-      'persona-creator', 'pm', 'refactorer', 'reviewer', 'security', 'tech-writer', 'tester',
+      'persona-creator', 'pm', 'refactorer', 'reviewer', 'sdd', 'security', 'tech-writer', 'tester',
     ]);
     for (const persona of catalog.values()) {
       expect([...persona.variants.keys()].sort()).toEqual(['en', 'pt-BR']);

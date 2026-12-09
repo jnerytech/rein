@@ -130,6 +130,7 @@ the exact text rein appends to Claude's system prompt.
 | `--reviewer` | Code review focused on real bugs, security and regressions, each with `file:line` evidence | [en](personas/en/reviewer.md) · [pt-BR](personas/pt-BR/reviewer.md) |
 | `--debugger` | Root cause first: reproduce, ranked hypotheses, evidence, regression test | [en](personas/en/debugger.md) · [pt-BR](personas/pt-BR/debugger.md) |
 | `--pm` | Turns a request into problem, scope, acceptance criteria and small tasks | [en](personas/en/pm.md) · [pt-BR](personas/pt-BR/pm.md) |
+| `--sdd` | Spec-driven development: business intent split into single-responsibility EARS specs, backend and frontend apart, never the how | [en](personas/en/sdd.md) · [pt-BR](personas/pt-BR/sdd.md) |
 | `--developer` | Implements features and fixes end to end, with tests, following the project's conventions | [en](personas/en/developer.md) · [pt-BR](personas/pt-BR/developer.md) |
 | `--frontend` | Accessible, responsive UI on the project's design system; handles every UI state | [en](personas/en/frontend.md) · [pt-BR](personas/pt-BR/frontend.md) |
 | `--backend` | APIs, data models and services: contracts, validation, authorization, safe migrations | [en](personas/en/backend.md) · [pt-BR](personas/pt-BR/backend.md) |
@@ -141,7 +142,7 @@ the exact text rein appends to Claude's system prompt.
 | `--persona-creator` | Reads the project, interviews you with Claude's question dialog and writes a new persona file | [en](personas/en/persona-creator.md) · [pt-BR](personas/pt-BR/persona-creator.md) |
 | `--coordinator` | Runs a rein team: splits the work, delegates to members and integrates; knows rein's commands | [en](personas/en/coordinator.md) · [pt-BR](personas/pt-BR/coordinator.md) |
 
-Thinking personas (architect, reviewer, debugger, pm) plan and judge; executor personas (developer,
+Thinking personas (architect, reviewer, debugger, pm, sdd) plan and judge; executor personas (developer,
 frontend, backend, tester, devops, refactorer, tech-writer, security) change code and report what they
 changed and how they verified it, which makes them good team members.
 

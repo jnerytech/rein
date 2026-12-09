@@ -63,6 +63,7 @@ const TEAM_WORDS = {
     refactorer: 'cleanup',
     'tech-writer': 'docs',
     security: 'security',
+    sdd: 'specs',
 };
 function trimName(name) {
     return name.slice(0, 40).replace(/-+$/, '');
