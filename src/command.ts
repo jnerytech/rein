@@ -12,6 +12,31 @@ function hasBlocker(passthrough: string[]): boolean {
   return false;
 }
 
+/**
+ * Auto-compact window rein passes to every session: how full the context gets before Claude Code
+ * compacts it. Claude Code caps it at the model's own window, so it applies to every model.
+ * See https://code.claude.com/docs/en/model-config#set-the-auto-compact-window
+ */
+export const DEFAULT_AUTOCOMPACT = '256000';
+
+/** Values of `REIN_AUTOCOMPACT` that leave the window to Claude Code (no `--autocompact` flag). */
+const AUTOCOMPACT_OFF = new Set(['off', 'none', '0', 'false']);
+
+/** The window rein sets, from `REIN_AUTOCOMPACT` or the default; `undefined` to set none. */
+export function autocompactWindow(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const value = env.REIN_AUTOCOMPACT?.trim();
+  if (!value) return DEFAULT_AUTOCOMPACT;
+  return AUTOCOMPACT_OFF.has(value.toLowerCase()) ? undefined : value;
+}
+
+function forwardsFlag(passthrough: string[], flag: string): boolean {
+  for (const arg of passthrough) {
+    if (arg === '--') return false;
+    if (arg === flag || arg.startsWith(`${flag}=`)) return true;
+  }
+  return false;
+}
+
 /** rein names new persona sessions; resumed, continued, print-mode or already named ones are left alone. */
 export function shouldNameSession(options: LaunchOptions): boolean {
   if (!options.persona || options.name) return false;
@@ -24,6 +49,7 @@ export function buildClaudeArgs(
   options: LaunchOptions,
   personaPrompt?: string,
   sessionName?: string,
+  env: NodeJS.ProcessEnv = process.env,
 ): string[] {
   const args: string[] = [];
 
@@ -33,6 +59,10 @@ export function buildClaudeArgs(
   if (personaPrompt) args.push('--append-system-prompt', personaPrompt);
   if (options.model) args.push('--model', options.model);
   if (options.effort) args.push('--effort', options.effort);
+
+  // A forwarded --autocompact wins over rein's default.
+  const window = autocompactWindow(env);
+  if (window && !forwardsFlag(options.passthrough, '--autocompact')) args.push('--autocompact', window);
 
   if (options.session === 'continue') args.push('--continue');
   else if (options.session === 'resume') args.push('--resume', ...(options.resumeId ? [options.resumeId] : []));

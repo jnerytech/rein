@@ -94,8 +94,23 @@ rein --pm -- --some-claude-flag           # anything after -- is never read by r
 Under the hood, `rein --architect` runs:
 
 ```sh
-claude --dangerously-skip-permissions --append-system-prompt "<persona text>" --name <folder>-architect-NN
+claude --dangerously-skip-permissions --append-system-prompt "<persona text>" --autocompact 256000 --name <folder>-architect-NN
 ```
+
+### Context window: compaction at 256K
+
+Every session rein starts, on every model, compacts its conversation at 256K tokens, through Claude Code's
+[`--autocompact`](https://code.claude.com/docs/en/model-config#set-the-auto-compact-window) flag. Current
+models have a 1M context window and Claude Code compacts them near 400K by default; 256K keeps long sessions
+smaller and cheaper. Claude Code caps the value at the model's own window, so a 200K model still compacts at
+200K. The flag needs Claude Code v2.1.221 or later.
+
+To change it:
+
+- `REIN_AUTOCOMPACT=500k` (any size Claude Code accepts, or `auto` for Claude Code's tuned window) changes
+  rein's value; `REIN_AUTOCOMPACT=off` makes rein leave the flag out, so your Claude Code settings apply.
+- `rein --architect --autocompact 1M` for one session: a forwarded `--autocompact` replaces rein's.
+- Claude Code's own `CLAUDE_CODE_AUTO_COMPACT_WINDOW` variable takes precedence over the flag.
 
 ### Interactive mode
 
@@ -315,6 +330,7 @@ A team file looks like this; a member's `model` or `effort` overrides the team's
 | --- | --- |
 | `REIN_LANG` | Default persona language |
 | `REIN_CLAUDE_BIN` | `claude` binary to run (default `claude`) |
+| `REIN_AUTOCOMPACT` | Auto-compact window for every session (default `256000`; `off` to leave it to Claude Code) |
 
 ## Development
 

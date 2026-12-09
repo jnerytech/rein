@@ -38,13 +38,15 @@ function makeRun(lang = 'en'): TeamRun {
 describe('member sessions', () => {
   it('start yolo, named after the run, with the member model winning', () => {
     const run = makeRun();
-    const debuggerArgs = buildClaudeArgs(memberLaunchOptions(run, run.members[1]!));
+    const debuggerArgs = buildClaudeArgs(memberLaunchOptions(run, run.members[1]!), undefined, undefined, {});
     expect(debuggerArgs).toEqual([
       '--dangerously-skip-permissions',
       '--model',
       'sonnet',
       '--effort',
       'high',
+      '--autocompact',
+      '256000',
       '--name',
       'imgx-team-01-debugger',
       'Introduce yourself to the coordinator (imgx-team-01-coordinator) in one line with SendMessage, then wait for work.',

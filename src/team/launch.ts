@@ -36,7 +36,16 @@ export const RUN_ENV = 'REIN_TEAM_RUN';
  * Variables a member must see as rein saw them. tmux sessions inherit the tmux server's
  * environment, not this shell's, so these are passed explicitly.
  */
-const FORWARDED_ENV = ['XDG_STATE_HOME', 'XDG_CONFIG_HOME', 'CLAUDE_CONFIG_DIR', 'REIN_CLAUDE_BIN', 'REIN_LANG', 'PATH'];
+const FORWARDED_ENV = [
+  'XDG_STATE_HOME',
+  'XDG_CONFIG_HOME',
+  'CLAUDE_CONFIG_DIR',
+  'REIN_CLAUDE_BIN',
+  'REIN_LANG',
+  'REIN_AUTOCOMPACT',
+  'CLAUDE_CODE_AUTO_COMPACT_WINDOW',
+  'PATH',
+];
 
 export function forwardedEnv(env: NodeJS.ProcessEnv = process.env): Record<string, string> {
   const out: Record<string, string> = {};

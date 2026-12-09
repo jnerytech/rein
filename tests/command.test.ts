@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { buildClaudeArgs, formatCommand, shouldNameSession } from '../src/command.js';
+import { autocompactWindow, buildClaudeArgs as build, DEFAULT_AUTOCOMPACT, formatCommand, shouldNameSession } from '../src/command.js';
 import type { LaunchOptions } from '../src/options.js';
+
+/** Builds without rein's auto-compact default, so each test checks only what it is about. */
+const NO_AUTOCOMPACT = { REIN_AUTOCOMPACT: 'off' };
+function buildClaudeArgs(options: LaunchOptions, prompt?: string, name?: string): string[] {
+  return build(options, prompt, name, NO_AUTOCOMPACT);
+}
 
 function opts(overrides: Partial<LaunchOptions> = {}): LaunchOptions {
   return { lang: 'en', permission: 'yolo', session: 'new', passthrough: [], ...overrides };
@@ -35,6 +41,39 @@ describe('buildClaudeArgs', () => {
       '--dangerously-skip-permissions',
       '--name',
       'mine',
+    ]);
+  });
+});
+
+describe('auto-compact window', () => {
+  it('sets 256K for every session by default', () => {
+    expect(DEFAULT_AUTOCOMPACT).toBe('256000');
+    expect(build(opts({ model: 'opus' }), undefined, undefined, {})).toEqual([
+      '--dangerously-skip-permissions',
+      '--model',
+      'opus',
+      '--autocompact',
+      '256000',
+    ]);
+  });
+
+  it('takes REIN_AUTOCOMPACT, or leaves the window to claude when it is off', () => {
+    expect(autocompactWindow({ REIN_AUTOCOMPACT: '500k' })).toBe('500k');
+    expect(autocompactWindow({ REIN_AUTOCOMPACT: 'auto' })).toBe('auto');
+    expect(autocompactWindow({ REIN_AUTOCOMPACT: ' ' })).toBe('256000');
+    for (const off of ['off', 'OFF', 'none', '0', 'false']) expect(autocompactWindow({ REIN_AUTOCOMPACT: off })).toBeUndefined();
+    expect(build(opts({ permission: 'default' }), undefined, undefined, { REIN_AUTOCOMPACT: 'off' })).toEqual([]);
+  });
+
+  it('lets a forwarded --autocompact win', () => {
+    for (const passthrough of [['--autocompact', '1M'], ['--autocompact=1M']]) {
+      expect(build(opts({ permission: 'default', passthrough }), undefined, undefined, {})).toEqual(passthrough);
+    }
+    expect(build(opts({ permission: 'default', passthrough: ['--', '--autocompact'] }), undefined, undefined, {})).toEqual([
+      '--autocompact',
+      '256000',
+      '--',
+      '--autocompact',
     ]);
   });
 });
