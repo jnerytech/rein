@@ -42,8 +42,15 @@ export function stopRun(run) {
     writeRun(run);
     return stopped;
 }
+function single(items) {
+    return items.length === 1 ? items[0] : undefined;
+}
 export function attachMember(run, memberName) {
-    const member = run.members.find((m) => m.name === memberName);
+    const byPersona = run.members.filter((m) => m.name.replace(/-\d+$/, '') === memberName || m.persona === memberName);
+    const member = run.members.find((m) => m.name === memberName) ?? single(byPersona);
+    if (!member && byPersona.length > 1) {
+        throw new UsageError(`"${memberName}" matches ${byPersona.map((m) => m.name).join(', ')}; pick one.`);
+    }
     if (!member) {
         throw new UsageError(`Team ${run.run} has no member "${memberName}". Members: ${run.members.map((m) => m.name).join(', ')}.`);
     }

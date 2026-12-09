@@ -6,6 +6,8 @@ import {
   findTeam,
   listTeams,
   memberNameFor,
+  numberMembers,
+  suggestTeamNames,
   saveTeam,
   teamFromPersonas,
   validateTeam,
@@ -15,16 +17,35 @@ import {
 const personas = new Set(['coordinator', 'reviewer', 'tester', 'debugger']);
 
 describe('team definitions', () => {
-  it('names members after their personas, numbering repeats', () => {
-    expect(memberNameFor('reviewer', [])).toBe('reviewer');
-    expect(memberNameFor('reviewer', ['reviewer'])).toBe('reviewer-2');
-    expect(memberNameFor('reviewer', ['reviewer', 'reviewer-2'])).toBe('reviewer-3');
-    expect(memberNameFor('coordinator', [])).toBe('coordinator-2');
+  it('numbers members per persona', () => {
+    expect(memberNameFor('reviewer', [])).toBe('reviewer-01');
+    expect(memberNameFor('reviewer', ['reviewer-01'])).toBe('reviewer-02');
+    expect(memberNameFor('coordinator', [])).toBe('coordinator-member-01');
     expect(teamFromPersonas(['reviewer', 'tester', 'reviewer']).members.map((m) => m.name)).toEqual([
-      'reviewer',
-      'tester',
-      'reviewer-2',
+      'reviewer-01',
+      'tester-01',
+      'reviewer-02',
     ]);
+  });
+
+  it('numbers unnumbered names from older or hand-written team files', () => {
+    const members = numberMembers([
+      { name: 'reviewer', persona: 'reviewer' },
+      { name: 'reviewer-01', persona: 'reviewer' },
+      { name: 'reviewer', persona: 'reviewer' },
+      { name: 'api', persona: 'tester' },
+    ]);
+    expect(members.map((m) => m.name)).toEqual(['reviewer-02', 'reviewer-01', 'reviewer-03', 'api-01']);
+  });
+
+  it('suggests team names from the personas', () => {
+    expect(suggestTeamNames(teamFromPersonas(['architect', 'reviewer']))).toEqual([
+      'design-review',
+      'architect-reviewer',
+      'squad',
+      'team',
+    ]);
+    expect(suggestTeamNames(teamFromPersonas(['tester']))).toEqual(['tester', 'tester-squad', 'team']);
   });
 
   it('validates teams', () => {
@@ -36,7 +57,7 @@ describe('team definitions', () => {
     expect(() => validateTeam(bad({ coordinator: { persona: 'nope' } }), personas)).toThrow(/Unknown persona "nope"/);
     expect(() => validateTeam(bad({ members: [{ name: 'x', persona: 'nope' }] }), personas)).toThrow(/Available/);
     expect(() => validateTeam(bad({ members: [{ name: 'Bad Name', persona: 'tester' }] }), personas)).toThrow(/Invalid member name/);
-    expect(() => validateTeam(bad({ members: [{ name: 'coordinator', persona: 'tester' }] }), personas)).toThrow(/reserved/);
+    expect(() => validateTeam(bad({ members: [{ name: 'coordinator-01', persona: 'tester' }] }), personas)).toThrow(/reserved/);
     expect(() =>
       validateTeam(bad({ members: [{ name: 'a', persona: 'tester' }, { name: 'a', persona: 'reviewer' }] }), personas),
     ).toThrow(/used twice/);
@@ -62,7 +83,7 @@ describe('team definitions', () => {
     const found = findTeam('feature', repo, userDir)!;
     expect(found.source).toBe('project');
     expect(found.def.members[0]!.persona).toBe('tester');
-    expect(JSON.parse(readFileSync(projectPath, 'utf8')).members[0].name).toBe('tester');
+    expect(JSON.parse(readFileSync(projectPath, 'utf8')).members[0].name).toBe('tester-01');
 
     saveTeam('other', teamFromPersonas(['debugger']), 'user', repo, userDir);
     expect(listTeams(repo, userDir).map((t) => `${t.name}:${t.source}`)).toEqual(['feature:project', 'other:user']);

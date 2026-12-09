@@ -41,6 +41,7 @@ describe('rein team arguments', () => {
       lang: 'pt-BR',
     });
     expect(parseTeamArgs(['--members=a', '--save', 'x', '--project'], {})).toMatchObject({ save: 'x', project: true });
+    expect(parseTeamArgs(['--members', 'a', '--name', 'design-review'], {})).toMatchObject({ name: 'design-review' });
   });
 
   it('rejects bad combinations', () => {
@@ -49,6 +50,7 @@ describe('rein team arguments', () => {
     expect(() => parseTeamArgs(['--members', 'a', '--project'], {})).toThrow(/--project only applies/);
     expect(() => parseTeamArgs(['--members', 'a', '--mode', 'wild'], {})).toThrow(/--mode must be/);
     expect(() => parseTeamArgs(['add'], {})).toThrow(/Which persona/);
+    expect(() => parseTeamArgs(['--members', 'a', '--name', 'stop'], {})).toThrow(/Invalid team name/);
     expect(() => parseTeamArgs(['status', '--bogus'], {})).toThrow(/Unknown option --bogus/);
   });
 });

@@ -1,10 +1,13 @@
 import { UsageError } from '../args.js';
 import type { PersonaCatalog } from '../personas.js';
 import { parseTeamArgs, type StartArgs } from './args.js';
+import { select } from '@clack/prompts';
+import { ask } from '../interactive.js';
 import { attachMember, printList, printStatus, resolveActiveRun, stopRun } from './commands.js';
+import { AmbiguousRunError, type TeamRun } from './registry.js';
 import { DEFAULT_COORDINATOR, findTeam, saveTeam, teamFromPersonas, type TeamDef } from './definition.js';
 import { teamHelpText } from './help.js';
-import { addMember, runMemberSession, startTeam } from './launch.js';
+import { addMember, RUN_ENV, runMemberSession, startTeam } from './launch.js';
 import { runTeamMenu } from './menu.js';
 import { attachCommand } from './tmux.js';
 
@@ -29,8 +32,9 @@ function start(args: StartArgs, catalog: PersonaCatalog): void {
     name = saved.name;
   } else {
     def = teamFromPersonas(args.members!, args.coordinator ?? DEFAULT_COORDINATOR);
-    name = 'team';
+    name = args.name ?? 'team';
   }
+  if (args.team && args.name) name = args.name;
   def = withOverrides(def, args);
   if (args.save) {
     const path = saveTeam(args.save, def, args.project ? 'project' : 'user');
@@ -38,6 +42,25 @@ function start(args: StartArgs, catalog: PersonaCatalog): void {
     name = args.save;
   }
   startTeam(def, name, catalog, { printCmd: args.printCmd });
+}
+
+/**
+ * The team a subcommand acts on: `--run`, else the team of the session it runs in, else the one
+ * running in this folder. With several, asks in a terminal and fails elsewhere.
+ */
+async function pickRun(id: string | undefined): Promise<TeamRun> {
+  try {
+    return resolveActiveRun(id ?? (process.env[RUN_ENV] || undefined));
+  } catch (err) {
+    if (!(err instanceof AmbiguousRunError) || !process.stdin.isTTY || !process.stdout.isTTY) throw err;
+    const chosen = await ask(
+      select<string>({
+        message: 'Which team?',
+        options: err.runs.map((r) => ({ value: r.run, label: r.run, hint: r.members.map((m) => m.name).join(', ') })),
+      }),
+    );
+    return err.runs.find((r) => r.run === chosen)!;
+  }
 }
 
 /** Entry point for `rein team ...`. */
@@ -62,20 +85,30 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog): Promise<
     case 'list':
       printList();
       return;
-    case 'status':
-      printStatus(resolveActiveRun(args.run, true));
+    case 'status': {
+      const id = args.run ?? (process.env[RUN_ENV] || undefined);
+      try {
+        printStatus(resolveActiveRun(id, true));
+      } catch (err) {
+        if (!(err instanceof AmbiguousRunError)) throw err;
+        err.runs.forEach((run, i) => {
+          if (i) console.log('');
+          printStatus(run);
+        });
+      }
       return;
+    }
     case 'stop': {
-      const run = resolveActiveRun(args.run);
+      const run = await pickRun(args.run);
       const stopped = stopRun(run);
       console.log(`Stopped ${stopped} member session${stopped === 1 ? '' : 's'} of team ${run.run}.`);
       return;
     }
     case 'attach':
-      process.exitCode = attachMember(resolveActiveRun(args.run), args.member);
+      process.exitCode = attachMember(await pickRun(args.run), args.member);
       return;
     case 'add': {
-      const run = resolveActiveRun(args.run);
+      const run = await pickRun(args.run);
       const member = addMember(run, args.persona, args.name, catalog);
       console.log(`Added ${member.name} (${member.persona}) to team ${run.run}.`);
       console.log(`  session: ${member.session}  (message it with SendMessage; it will introduce itself to ${run.coordinator.session})`);

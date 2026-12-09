@@ -74,6 +74,13 @@ export function nextRunId(cwd: string, team: string, dir: string = stateDir()): 
   return nextSessionName(base, listRuns(dir).map((r) => r.run));
 }
 
+/** Several teams run in this folder and none was named. */
+export class AmbiguousRunError extends UsageError {
+  constructor(readonly runs: TeamRun[]) {
+    super(`Several teams are running here; pass --run with one of: ${runs.map((r) => r.run).join(', ')}.`);
+  }
+}
+
 function sameProject(runCwd: string, cwd: string): boolean {
   return cwd === runCwd || cwd.startsWith(`${runCwd}/`) || runCwd.startsWith(`${cwd}/`);
 }
@@ -97,5 +104,5 @@ export function resolveRun(
     if (orLatest && here[0]) return here[0];
     throw new UsageError('No running team for this folder. Start one with rein team.');
   }
-  throw new UsageError(`Several teams are running here; pass --run with one of: ${active.map((r) => r.run).join(', ')}.`);
+  throw new AmbiguousRunError(active);
 }

@@ -1,4 +1,5 @@
 import { takeValue, UsageError } from '../args.js';
+import { isValidName, RESERVED_TEAM_NAMES } from './definition.js';
 import { isPermissionMode, PERMISSION_MODES, type PermissionMode } from '../options.js';
 
 export interface StartArgs {
@@ -10,6 +11,8 @@ export interface StartArgs {
   model?: string;
   effort?: string;
   permission?: PermissionMode;
+  /** Team name for the run id of an ad hoc team (default `team`). */
+  name?: string;
   save?: string;
   project: boolean;
   printCmd: boolean;
@@ -108,6 +111,7 @@ export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.e
       if (!isPermissionMode(mode)) throw new UsageError(`--mode must be one of: ${PERMISSION_MODES.join(', ')}.`);
       start.permission = mode;
     } else if (is('--save')) start.save = value('--save');
+    else if (is('--name')) start.name = value('--name');
     else if (token === '--project') start.project = true;
     else if (token === '--print-cmd') start.printCmd = true;
     else if (token.startsWith('-')) throw new UsageError(`Unknown option ${token}. See rein team --help.`);
@@ -120,6 +124,9 @@ export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.e
   }
   if (start.team && start.members) {
     throw new UsageError('Use either a saved team name or --members, not both.');
+  }
+  if (start.name && (!isValidName(start.name) || RESERVED_TEAM_NAMES.has(start.name))) {
+    throw new UsageError(`Invalid team name "${start.name}": use lowercase letters, digits and hyphens, not a subcommand.`);
   }
   if (start.project && !start.save) throw new UsageError('--project only applies together with --save <name>.');
   return start;

@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { UsageError } from '../args.js';
 import { isPermissionMode, type PermissionMode } from '../options.js';
 import { findProjectRoot } from '../personas.js';
+import { nextSessionName } from '../session-name.js';
 
 /** One member of a team; `name` is how teammates and the coordinator refer to it. */
 export interface MemberDef {
@@ -44,23 +45,67 @@ export function isValidName(name: string): boolean {
   return NAME.test(name);
 }
 
-/** A member name for `persona` that is not in `taken`: the persona itself, then `-2`, `-3`... */
+/** The coordinator's name inside a run; its session is `<run>-coordinator-01`. */
+export const COORDINATOR_NAME = 'coordinator-01';
+const COORDINATOR_LIKE = /^coordinator(-\d+)?$/;
+const NUMBERED = /-\d+$/;
+
+/**
+ * A numbered member name for `persona` that is not in `taken`: `<persona>-01`, then `-02`...
+ * (a member whose persona is the coordinator's gets `coordinator-member-NN`).
+ */
 export function memberNameFor(persona: string, taken: Iterable<string>): string {
-  const used = new Set(taken);
-  if (!used.has(persona) && persona !== 'coordinator') return persona;
-  for (let i = 2; ; i++) {
-    const candidate = `${persona}-${i}`;
-    if (!used.has(candidate)) return candidate;
-  }
+  const base = persona === 'coordinator' ? 'coordinator-member' : persona;
+  return nextSessionName(base, taken);
 }
 
-/** Builds a team from persona names, naming repeated personas `-2`, `-3`. */
+/**
+ * Members with numbered names. Names that already end in a number are kept; the others (e.g.
+ * `reviewer` in a hand-written or 0.4.0 team file) get the next free `-NN` for that name.
+ */
+export function numberMembers(members: MemberDef[]): MemberDef[] {
+  const taken = members.filter((m) => NUMBERED.test(m.name)).map((m) => m.name);
+  return members.map((m) => {
+    if (NUMBERED.test(m.name)) return m;
+    const name = nextSessionName(m.name, taken);
+    taken.push(name);
+    return { ...m, name };
+  });
+}
+
+/** Builds a team from persona names, numbering members per persona (`architect-01`, `reviewer-02`). */
 export function teamFromPersonas(personas: string[], coordinator = DEFAULT_COORDINATOR): TeamDef {
   const members: MemberDef[] = [];
   for (const persona of personas) {
     members.push({ name: memberNameFor(persona, members.map((m) => m.name)), persona });
   }
   return { coordinator: { persona: coordinator }, members };
+}
+
+/** What each built-in persona brings to a team name. */
+const TEAM_WORDS: Record<string, string> = {
+  architect: 'design',
+  reviewer: 'review',
+  debugger: 'bugfix',
+  pm: 'planning',
+  'persona-creator': 'personas',
+};
+
+function trimName(name: string): string {
+  return name.slice(0, 40).replace(/-+$/, '');
+}
+
+/** Team name suggestions from the members' personas; the first one is the menu's default. */
+export function suggestTeamNames(def: TeamDef): string[] {
+  const personas = [...new Set(def.members.map((m) => m.persona))];
+  const words = [...new Set(personas.map((p) => TEAM_WORDS[p] ?? p))];
+  const candidates = [
+    trimName(words.slice(0, 3).join('-')),
+    trimName(personas.slice(0, 3).join('-')),
+    personas.length === 1 ? `${personas[0]}-squad` : 'squad',
+    'team',
+  ];
+  return [...new Set(candidates)].filter((n) => isValidName(n) && !RESERVED_TEAM_NAMES.has(n));
 }
 
 /** Throws a UsageError for an unusable team; returns warnings for a usable but questionable one. */
@@ -82,7 +127,7 @@ export function validateTeam(def: TeamDef, personaNames: ReadonlySet<string>): s
     if (!member.name || !isValidName(member.name)) {
       throw new UsageError(`Invalid member name "${member.name}": use lowercase letters, digits and hyphens.`);
     }
-    if (member.name === 'coordinator') throw new UsageError('"coordinator" is reserved for the coordinator.');
+    if (COORDINATOR_LIKE.test(member.name)) throw new UsageError(`"${member.name}" is reserved for the coordinator.`);
     if (seen.has(member.name)) throw new UsageError(`Member name "${member.name}" is used twice.`);
     seen.add(member.name);
     checkPersona(member.persona, `member "${member.name}"`);

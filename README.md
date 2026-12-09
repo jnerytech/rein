@@ -201,11 +201,28 @@ rein team list                             # saved and running teams
 On start, rein prints each member's session name and `tmux attach` command, then opens the coordinator:
 
 ```text
-◇  Team imgx-team-01: 2 members started in the background (yolo):
+◇  Team imgx-design-review-01: 2 members started in the background (yolo):
 
-   architect   session imgx-team-01-architect   tmux attach -t rein-imgx-team-01-architect
-   reviewer    session imgx-team-01-reviewer    tmux attach -t rein-imgx-team-01-reviewer
+   architect-01   session imgx-design-review-01-architect-01   tmux attach -t rein-imgx-design-review-01-architect-01
+   reviewer-01    session imgx-design-review-01-reviewer-01    tmux attach -t rein-imgx-design-review-01-reviewer-01
 ```
+
+**The menu** asks for the coordinator, the members, the language, and the model and effort, either
+the same for everyone or per session (e.g. opus for the coordinator, sonnet or haiku for members). Then
+it asks for the **team name**: Claude suggests a few (a quick haiku call with the folder, branch and
+personas; no tools, not saved as a session) next to rein's own ideas, or you type one. Last, where to
+save the team.
+
+**Names.** A run is `<folder>-<team>-NN` and members are numbered per persona, so session names look
+like `imgx-design-review-01-architect-01`, `imgx-design-review-01-reviewer-02` and
+`imgx-design-review-01-coordinator-01`. The team name comes from the menu, the saved team or `--name`
+(default `team`).
+
+**Several teams in one project** each get their own run number and sessions. Commands run inside a
+team's session (the coordinator's `rein team add`, for example) act on that team, through
+`REIN_TEAM_RUN`. From another terminal, `rein team status` shows every team running in the folder, and
+`add`, `attach` and `stop` ask which one (or take `--run <run>`). All teams share the working tree, so
+keep them on separate parts of the code.
 
 Tell the coordinator what you want. It splits the work, sends tasks to members, follows their reports,
 checks the result and reports back. It can bring in a specialist with `rein team add <persona>`.
@@ -222,10 +239,11 @@ genuinely ambiguous requirement, to deliver, or before an irreversible action ou
 (push, deploy, publish). That gives several sessions free rein over the repository at once; use `--safe`
 or `--mode <mode>` to change it for all of them, and run teams only in repositories you trust.
 
-**Options** for starting a team: `--members a,b,c`, `--coordinator <persona>`, `--lang <tag>`/`--pt`,
+**Options** for starting a team: `--members a,b,c`, `--name <team>`, `--coordinator <persona>`, `--lang <tag>`/`--pt`,
 `--model <m>`, `--effort <e>`, `--safe`/`--mode <m>`, `--save <name>` (with `--project` to save in the
-repository), and `--print-cmd` to see the tmux and claude commands without starting anything. A repeated
-persona gets `-2`, `-3`. Above five members rein warns about the token cost.
+repository), and `--print-cmd` to see the tmux and claude commands without starting anything. `rein team
+attach architect` works when only one member has that persona. Above five members rein warns about the
+token cost.
 
 **Your repository stays clean.** Team definitions are saved outside it by default and running teams are
 tracked in your state folder:
@@ -242,8 +260,8 @@ A team file looks like this; a member's `model` or `effort` overrides the team's
 {
   "coordinator": { "persona": "coordinator" },
   "members": [
-    { "name": "architect", "persona": "architect" },
-    { "name": "reviewer", "persona": "reviewer", "model": "sonnet" }
+    { "name": "architect-01", "persona": "architect" },
+    { "name": "reviewer-01", "persona": "reviewer", "model": "sonnet", "effort": "high" }
   ],
   "lang": "en",
   "model": "opus"

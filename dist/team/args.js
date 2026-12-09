@@ -1,4 +1,5 @@
 import { takeValue, UsageError } from '../args.js';
+import { isValidName, RESERVED_TEAM_NAMES } from './definition.js';
 import { isPermissionMode, PERMISSION_MODES } from '../options.js';
 /** Reads `--run <id>` and at most `max` positionals; rejects anything else. */
 function readSimple(argv, max, usage) {
@@ -97,6 +98,8 @@ export function parseTeamArgs(argv, env = process.env) {
         }
         else if (is('--save'))
             start.save = value('--save');
+        else if (is('--name'))
+            start.name = value('--name');
         else if (token === '--project')
             start.project = true;
         else if (token === '--print-cmd')
@@ -113,6 +116,9 @@ export function parseTeamArgs(argv, env = process.env) {
     }
     if (start.team && start.members) {
         throw new UsageError('Use either a saved team name or --members, not both.');
+    }
+    if (start.name && (!isValidName(start.name) || RESERVED_TEAM_NAMES.has(start.name))) {
+        throw new UsageError(`Invalid team name "${start.name}": use lowercase letters, digits and hyphens, not a subcommand.`);
     }
     if (start.project && !start.save)
         throw new UsageError('--project only applies together with --save <name>.');

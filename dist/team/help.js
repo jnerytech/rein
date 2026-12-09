@@ -15,7 +15,8 @@ Usage:
   rein team list                         Saved teams and running teams
 
 Options for starting a team:
-  --members a,b,c        Member personas (a repeated persona gets -2, -3)
+  --members a,b,c        Member personas; members are numbered per persona (architect-01, architect-02)
+  --name <team>          Team name used in session names (default: team, or the saved team's name)
   --coordinator <p>      Coordinator persona (default: coordinator)
   --lang <tag>, --pt     Persona language for every session
   --model <m>            Model for every session (a member in a team file can override it)
@@ -26,7 +27,10 @@ Options for starting a team:
   --print-cmd            Print the tmux and claude commands instead of starting anything
 
 The current terminal becomes the coordinator; members run in detached tmux sessions named
-rein-<run>-<member>. Sessions talk through Claude Code's SendMessage tool using their session
-names (<run>-<member>, <run>-coordinator). Without --run, add/attach/status/stop use the team
-running in this folder.`;
+rein-<run>-<member>. A run is <folder>-<team>-NN and a member <persona>-NN, so sessions are named
+like imgx-review-01-architect-01 and imgx-review-01-coordinator-01; they talk through Claude
+Code's SendMessage tool using these names.
+Without --run, add/attach/status/stop act on the team of the session they run in ($REIN_TEAM_RUN),
+else on the team running in this folder; with several, status shows them all and the others ask
+which one. attach also takes a persona when only one member has it (rein team attach architect).`;
 }

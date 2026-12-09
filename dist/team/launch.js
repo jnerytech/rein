@@ -2,13 +2,19 @@ import { fileURLToPath } from 'node:url';
 import { UsageError } from '../args.js';
 import { formatCommand } from '../command.js';
 import { claudeBin, launch, prepare } from '../launch.js';
+import { nextSessionName } from '../session-name.js';
 import { reinManual } from '../manual.js';
 import { DEFAULT_LANG } from '../options.js';
-import { isValidName, memberNameFor, validateTeam } from './definition.js';
+import { COORDINATOR_NAME, isValidName, memberNameFor, numberMembers, validateTeam } from './definition.js';
 import { coordinatorLaunchOptions, MEMBER_ENV, memberLaunchOptions, memberPreamble, teamDescription, } from './member.js';
 import { nextRunId, readRun, sessionNameFor, tmuxNameFor, writeRun, } from './registry.js';
 import { attachCommand, hasSession, newDetachedSession, requireTmux } from './tmux.js';
 import { isFolderTrusted } from './trust.js';
+/**
+ * Set in every session of a team (coordinator and members), so `rein team add/status/...` run from
+ * inside one of them act on that team even when several teams run in the same folder.
+ */
+export const RUN_ENV = 'REIN_TEAM_RUN';
 /**
  * Variables a member must see as rein saw them. tmux sessions inherit the tmux server's
  * environment, not this shell's, so these are passed explicitly.
@@ -28,9 +34,10 @@ function memberCommand(run, member) {
 }
 /** Turns a definition into a run record for `cwd`, picking a run id whose tmux sessions are free. */
 export function createRun(def, team, cwd, now = new Date()) {
+    const members = numberMembers(def.members);
     let id = nextRunId(cwd, team);
     // A leftover tmux session from an older run with the same id: move on to the next number.
-    while (def.members.some((m) => hasSession(tmuxNameFor(id, m.name)))) {
+    while (members.some((m) => hasSession(tmuxNameFor(id, m.name)))) {
         const n = Number(/-(\d+)$/.exec(id)?.[1] ?? '0') + 1;
         id = id.replace(/-\d+$/, `-${String(n).padStart(2, '0')}`);
     }
@@ -40,8 +47,8 @@ export function createRun(def, team, cwd, now = new Date()) {
         team,
         cwd,
         startedAt: addedAt,
-        coordinator: { ...def.coordinator, session: sessionNameFor(id, 'coordinator') },
-        members: def.members.map((m) => ({
+        coordinator: { ...def.coordinator, session: sessionNameFor(id, COORDINATOR_NAME) },
+        members: members.map((m) => ({
             ...m,
             session: sessionNameFor(id, m.name),
             tmux: tmuxNameFor(id, m.name),
@@ -107,6 +114,7 @@ export function startTeam(def, team, catalog, opts = {}) {
     console.log(`   Status: rein team status · Stop: rein team stop ${run.run}\n`);
     console.log('└  Starting the coordinator…\n');
     launch(bin, coordinatorArgs(run, catalog), {
+        env: { [RUN_ENV]: run.run },
         onExit: () => {
             console.log(`\nrein: team ${run.run} members are still running in the background.`);
             console.log(`      See them with: rein team status ${run.run} · stop them with: rein team stop ${run.run}`);
@@ -120,7 +128,7 @@ export function runMemberSession(runId, memberName, catalog) {
     if (!member)
         throw new UsageError(`Team ${runId} has no member "${memberName}".`);
     process.chdir(run.cwd);
-    launch(claudeBin(), memberArgs(run, member, catalog), { env: MEMBER_ENV });
+    launch(claudeBin(), memberArgs(run, member, catalog), { env: { ...MEMBER_ENV, [RUN_ENV]: run.run } });
 }
 /** `rein team add`: one more member in the background of a running team. */
 export function addMember(run, persona, name, catalog) {
@@ -128,8 +136,8 @@ export function addMember(run, persona, name, catalog) {
         throw new UsageError(`Unknown persona "${persona}". Available: ${[...catalog.keys()].join(', ')}.`);
     }
     const taken = run.members.map((m) => m.name);
-    const memberName = name ?? memberNameFor(persona, taken);
-    if (!isValidName(memberName) || memberName === 'coordinator' || taken.includes(memberName)) {
+    const memberName = name ? (/-\d+$/.test(name) ? name : nextSessionName(name, taken)) : memberNameFor(persona, taken);
+    if (!isValidName(memberName) || /^coordinator(-\d+)?$/.test(memberName) || taken.includes(memberName)) {
         throw new UsageError(`Member name "${memberName}" is invalid or already in team ${run.run}.`);
     }
     requireTmux();

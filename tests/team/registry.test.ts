@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  AmbiguousRunError,
   listRuns,
   nextRunId,
   readRun,
@@ -62,6 +63,13 @@ describe('team registry', () => {
     expect(resolveRun(undefined, '/repos/imgx', () => false, dir, true).run).toBe('imgx-team-02');
 
     writeRun(run('imgx-team-03', '/repos/imgx', '2026-03-01T00:00:00Z'), dir);
-    expect(() => resolveRun(undefined, '/repos/imgx', active, dir)).toThrow(/imgx-team-03, imgx-team-02/);
+    let error: unknown;
+    try {
+      resolveRun(undefined, '/repos/imgx', active, dir);
+    } catch (err) {
+      error = err;
+    }
+    expect(error).toBeInstanceOf(AmbiguousRunError);
+    expect((error as AmbiguousRunError).runs.map((r) => r.run)).toEqual(['imgx-team-03', 'imgx-team-02']);
   });
 });
