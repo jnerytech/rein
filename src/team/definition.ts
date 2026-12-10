@@ -39,7 +39,7 @@ export const MEMBER_WARNING_THRESHOLD = 5;
 
 const NAME = /^[a-z0-9][a-z0-9-]*$/;
 /** Words `rein team` reads as subcommands, so they cannot name a team. */
-export const RESERVED_TEAM_NAMES = new Set(['add', 'attach', 'status', 'stop', 'list', 'member', 'help']);
+export const RESERVED_TEAM_NAMES = new Set(['add', 'attach', 'status', 'stop', 'resume', 'list', 'member', 'help']);
 
 export function isValidName(name: string): boolean {
   return NAME.test(name);

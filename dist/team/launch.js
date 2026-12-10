@@ -2,13 +2,14 @@ import { fileURLToPath } from 'node:url';
 import { UsageError } from '../args.js';
 import { formatCommand } from '../command.js';
 import { claudeBin, launch, prepare } from '../launch.js';
-import { nextSessionName } from '../session-name.js';
+import { findSavedSession, liveSessionState, nextSessionName } from '../session-name.js';
 import { reinManual } from '../manual.js';
 import { DEFAULT_LANG } from '../options.js';
 import { COORDINATOR_NAME, isValidName, memberNameFor, numberMembers, validateTeam } from './definition.js';
+import { isDown, memberState } from './commands.js';
 import { coordinatorLaunchOptions, MEMBER_ENV, memberLaunchOptions, memberPreamble, teamDescription, } from './member.js';
 import { nextRunId, readRun, sessionNameFor, tmuxNameFor, writeRun, } from './registry.js';
-import { attachCommand, hasSession, newDetachedSession, requireTmux } from './tmux.js';
+import { attachCommand, hasSession, isPaneDead, killSession, newDetachedSession, requireTmux } from './tmux.js';
 import { isFolderTrusted } from './trust.js';
 /**
  * Set in every session of a team (coordinator and members), so `rein team add/status/...` run from
@@ -73,15 +74,23 @@ export function createRun(def, team, cwd, now = new Date()) {
         stoppedAt: null,
     };
 }
-function memberArgs(run, member, catalog) {
-    return prepare(catalog, memberLaunchOptions(run, member), {
+/**
+ * The saved conversation a team session should resume: the one with exactly its name, changed
+ * since the run started. Undefined means a new session under that name. Start, add, member and
+ * resume all go through here, so a session is resumed whenever it has something to resume.
+ */
+export function sessionResumeId(run, session) {
+    return findSavedSession(run.cwd, session, new Date(run.startedAt))?.id;
+}
+function memberArgs(run, member, catalog, resumeId = sessionResumeId(run, member.session)) {
+    return prepare(catalog, memberLaunchOptions(run, member, resumeId), {
         appendix: memberPreamble(run, member, catalog),
         manual: reinManual(run.cwd),
     });
 }
-function coordinatorArgs(run, catalog) {
-    return prepare(catalog, coordinatorLaunchOptions(run), {
-        team: teamDescription(run, catalog),
+function coordinatorArgs(run, catalog, resumeId = sessionResumeId(run, run.coordinator.session), note) {
+    return prepare(catalog, coordinatorLaunchOptions(run, resumeId), {
+        team: teamDescription(run, catalog, note),
         manual: reinManual(run.cwd),
     });
 }
@@ -110,10 +119,7 @@ export function startTeam(def, team, catalog, opts = {}) {
         return;
     }
     requireTmux();
-    if (!isFolderTrusted(cwd)) {
-        throw new UsageError(`Claude Code has not trusted ${cwd} yet, and background members cannot answer its trust prompt. ` +
-            'Run "rein --plain" here once, accept the prompt, exit, and start the team again.');
-    }
+    requireTrusted(cwd);
     writeRun(run);
     for (const m of run.members)
         newDetachedSession(m.tmux, cwd, memberCommand(run.run, m.name), forwardedEnv());
@@ -123,7 +129,17 @@ export function startTeam(def, team, catalog, opts = {}) {
     console.log('\n   Open a member in another terminal with its attach command (detach: Ctrl+B then D).');
     console.log(`   Status: rein team status · Stop: rein team stop ${run.run}\n`);
     console.log('└  Starting the coordinator…\n');
-    launch(bin, coordinatorArgs(run, catalog), {
+    launchCoordinator(run, coordinatorArgs(run, catalog));
+}
+function requireTrusted(cwd) {
+    if (!isFolderTrusted(cwd)) {
+        throw new UsageError(`Claude Code has not trusted ${cwd} yet, and background members cannot answer its trust prompt. ` +
+            'Run "rein --plain" here once, accept the prompt, exit, and start the team again.');
+    }
+}
+/** Runs the coordinator in this terminal, with the team's run id in its environment. */
+function launchCoordinator(run, args) {
+    launch(claudeBin(), args, {
         env: { [RUN_ENV]: run.run },
         onExit: () => {
             console.log(`\nrein: team ${run.run} members are still running in the background.`);
@@ -162,4 +178,132 @@ export function addMember(run, persona, name, catalog) {
     writeRun(run);
     newDetachedSession(member.tmux, run.cwd, memberCommand(run.run, member.name), forwardedEnv());
     return member;
+}
+const LIVE_STATES = {
+    member: (m) => memberState(m.tmux, m.session),
+    coordinator: (session) => liveSessionState(session),
+};
+/**
+ * Decides what to bring back. A member that is up, or still starting (its pane is alive), is kept so
+ * that two processes never share a session; a stopped one is started; an exited one is restarted.
+ */
+export function planResume(run, states = LIVE_STATES) {
+    const coordinatorState = states.coordinator(run.coordinator.session);
+    return {
+        coordinator: coordinatorState ? { action: 'alive', state: coordinatorState } : { action: 'open' },
+        members: run.members.map((member) => {
+            const state = states.member(member);
+            const action = !isDown(state) ? 'keep' : state === 'exited' ? 'restart' : 'start';
+            return { member, state, action };
+        }),
+    };
+}
+function checkPersonas(run, catalog) {
+    for (const persona of [run.coordinator.persona, ...run.members.map((m) => m.persona)]) {
+        if (!catalog.has(persona)) {
+            throw new UsageError(`Team ${run.run} uses the persona "${persona}", which no longer exists. Available: ${[...catalog.keys()].join(', ')}.`);
+        }
+    }
+}
+/**
+ * What to do with the coordinator once members are back: leave it (`alive`, open elsewhere), open
+ * it here, or, without a terminal (e.g. a member running resume through its Bash tool, where
+ * claude would hang the tool), say how to open it.
+ */
+export function coordinatorStep(alive, interactive) {
+    if (alive)
+        return 'alive';
+    return interactive ? 'open' : 'tell';
+}
+/**
+ * Checked again right before killing an exited member's session: another `rein team resume` may
+ * have restarted it since the plan was made, and its live pane must not be killed.
+ */
+export function stillExited(tmuxName, probe = { hasSession, isPaneDead }) {
+    return !probe.hasSession(tmuxName) || probe.isPaneDead(tmuxName);
+}
+function revivedList(resumed, fresh) {
+    const parts = [resumed.length ? `resumed: ${resumed.join(', ')}` : '', fresh.length ? `started fresh: ${fresh.join(', ')}` : ''];
+    return parts.filter(Boolean).join(' · ') || 'no member needed reviving';
+}
+/** `rein team resume`: brings back the members that are down, then reopens the coordinator here. */
+export function resumeTeam(run, catalog, opts = {}) {
+    checkPersonas(run, catalog);
+    const plan = planResume(run);
+    const revive = plan.members.filter((p) => p.action !== 'keep');
+    const resumeIds = new Map(revive.map((p) => [p.member.name, sessionResumeId(run, p.member.session)]));
+    const coordinatorId = plan.coordinator.action === 'open' ? sessionResumeId(run, run.coordinator.session) : undefined;
+    const bin = claudeBin();
+    if (opts.printCmd) {
+        for (const { member, state, action } of plan.members) {
+            if (action === 'keep') {
+                console.log(`# ${member.name}: keep (${state})`);
+                continue;
+            }
+            const id = resumeIds.get(member.name);
+            console.log(`# ${member.name}: ${action} (${state}), ${id ? `resuming session ${id}` : 'as a new session'}`);
+            if (action === 'restart')
+                console.log(formatCommand('tmux', ['kill-session', '-t', `=${member.tmux}`]));
+            console.log(formatCommand('tmux', ['new-session', '-d', '-s', member.tmux, '-c', run.cwd, '--', ...memberCommand(run.run, member.name)]));
+            console.log(`#   which runs: ${formatCommand(bin, memberArgs(run, member, catalog, id), `${member.persona} persona + team preamble`)}`);
+        }
+        if (plan.coordinator.action === 'alive') {
+            console.log(`# coordinator: already open (${plan.coordinator.state}); not opened again`);
+        }
+        else {
+            console.log(`# coordinator, in this terminal (cd ${run.cwd}):`);
+            console.log(formatCommand(bin, coordinatorArgs(run, catalog, coordinatorId), `${run.coordinator.persona} persona + team`));
+        }
+        return;
+    }
+    if (revive.length) {
+        requireTmux();
+        requireTrusted(run.cwd);
+    }
+    run.stoppedAt = null;
+    run.resumedAt = (opts.now ?? new Date()).toISOString();
+    writeRun(run);
+    const kept = plan.members.filter((p) => p.action === 'keep').map((p) => p.member.name);
+    const resumed = [];
+    const fresh = [];
+    for (const { member, action } of revive) {
+        if (action === 'restart') {
+            if (!stillExited(member.tmux)) {
+                kept.push(member.name);
+                continue;
+            }
+            killSession(member.tmux);
+        }
+        // The member process makes the same resume-or-new choice itself (sessionResumeId).
+        if (!newDetachedSession(member.tmux, run.cwd, memberCommand(run.run, member.name), forwardedEnv())) {
+            kept.push(member.name); // Another rein brought it up a moment ago.
+            continue;
+        }
+        (resumeIds.get(member.name) ? resumed : fresh).push(member.name);
+    }
+    const summary = [
+        kept.length ? `kept ${kept.join(', ')}` : '',
+        resumed.length ? `resumed ${resumed.join(', ')}` : '',
+        fresh.length ? `started fresh ${fresh.join(', ')}` : '',
+    ].filter(Boolean);
+    console.log(`\n◇  Team ${run.run}: ${summary.join(' · ') || 'no members'}\n`);
+    if (run.members.length)
+        printMembers(run);
+    // Checked again right before opening: another terminal may have reopened it meanwhile.
+    const coordinatorState = liveSessionState(run.coordinator.session);
+    const interactive = opts.interactive ?? Boolean(process.stdin.isTTY && process.stdout.isTTY);
+    const step = coordinatorStep(coordinatorState !== undefined, interactive);
+    if (step === 'alive') {
+        console.log(`\nCoordinator ${run.coordinator.session} is already open (${coordinatorState}); ${revivedList(resumed, fresh)}.`);
+        return;
+    }
+    if (step === 'tell') {
+        console.log(`\nThe coordinator ${run.coordinator.session} is not open, and this is not a terminal (${revivedList(resumed, fresh)}).`);
+        console.log(`Open it in a terminal with: rein team resume ${run.run}`);
+        return;
+    }
+    console.log(`\n└  ${coordinatorId ? 'Resuming' : 'Starting'} the coordinator…\n`);
+    process.chdir(run.cwd);
+    const note = { at: new Date(run.resumedAt), restarted: resumed, fresh };
+    launchCoordinator(run, coordinatorArgs(run, catalog, coordinatorId, note));
 }

@@ -1,9 +1,14 @@
-import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   encodeProjectDir,
+  findSavedSession,
+  isSessionAlive,
+  liveSessionState,
+  parseProcStart,
+  procStartTime,
   nextSessionName,
   resumableSessions,
   sessionBase,
@@ -100,6 +105,93 @@ describe('resumableSessions', () => {
       ['old', 'imgx-architect-01'],
     ]);
     expect(suggestSessionName(cwd, 'architect', claudeDir, alive)).toBe('imgx-architect-05');
+  });
+});
+
+describe('findSavedSession', () => {
+  const cwd = '/home/dev/repos/imgx';
+  const name = 'imgx-team-01-coordinator-01';
+
+  function setup() {
+    const claudeDir = mkdtempSync(join(tmpdir(), 'rein-claude-'));
+    const sessions = join(claudeDir, 'sessions');
+    const project = join(claudeDir, 'projects', encodeProjectDir(cwd));
+    mkdirSync(sessions, { recursive: true });
+    mkdirSync(project, { recursive: true });
+    const write = (id: string, titles: string[], mtime: string) => {
+      const path = join(project, `${id}.jsonl`);
+      writeFileSync(path, titles.map((t) => JSON.stringify({ type: 'custom-title', customTitle: t, sessionId: id })).join('\n'));
+      utimesSync(path, new Date(mtime), new Date(mtime));
+    };
+    return { claudeDir, sessions, write };
+  }
+
+  it('matches the exact name only, newest first', () => {
+    const { claudeDir, write } = setup();
+    write('older', [name], '2026-03-01');
+    write('newer', [name], '2026-03-02');
+    write('prefix', [`${name}0`], '2026-03-03');
+    expect(findSavedSession(cwd, name, undefined, claudeDir, alive)?.id).toBe('newer');
+  });
+
+  it('ignores transcripts older than since (an older run with the same id)', () => {
+    const { claudeDir, write } = setup();
+    write('old-run', [name], '2026-01-01');
+    expect(findSavedSession(cwd, name, new Date('2026-02-01'), claudeDir, alive)).toBeUndefined();
+    expect(findSavedSession(cwd, name, new Date('2025-12-01'), claudeDir, alive)?.id).toBe('old-run');
+  });
+
+  it('skips a session that is open right now', () => {
+    const { claudeDir, sessions, write } = setup();
+    write('open', [name], '2026-03-01');
+    writeFileSync(join(sessions, '100.json'), JSON.stringify({ pid: 100, sessionId: 'open', cwd, name }));
+    expect(findSavedSession(cwd, name, undefined, claudeDir, alive)).toBeUndefined();
+  });
+
+  it('uses the last title of a transcript', () => {
+    const { claudeDir, write } = setup();
+    write('renamed', [name, 'my-notes'], '2026-03-01');
+    write('back', ['my-notes', name], '2026-02-01');
+    expect(findSavedSession(cwd, name, undefined, claudeDir, alive)?.id).toBe('back');
+  });
+});
+
+describe('session liveness', () => {
+  it('reads the start time after the last parenthesis of /proc/<pid>/stat', () => {
+    const rest = Array.from({ length: 50 }, (_, i) => String(i + 3)).join(' ');
+    expect(parseProcStart(`123 (claude) x) (y) ${rest}`)).toBe('22');
+    expect(parseProcStart('garbage')).toBeUndefined();
+  });
+
+  it('rejects a reused pid whose start time differs from the session file', () => {
+    const pid = process.pid;
+    expect(isSessionAlive(pid, '555', () => '555')).toBe(true);
+    expect(isSessionAlive(pid, '555', () => '999')).toBe(false);
+    // Without /proc or without procStart, the pid alone decides.
+    expect(isSessionAlive(pid, '555', () => undefined)).toBe(true);
+    expect(isSessionAlive(pid, undefined, () => '999')).toBe(true);
+    expect(isSessionAlive(2 ** 22 + 12345, undefined)).toBe(false);
+  });
+
+  it.skipIf(!existsSync(`/proc/${process.pid}/stat`))('ignores a stale session file whose pid now runs something else', () => {
+    const claudeDir = mkdtempSync(join(tmpdir(), 'rein-claude-'));
+    const cwd = '/home/dev/repos/imgx';
+    const sessions = join(claudeDir, 'sessions');
+    const project = join(claudeDir, 'projects', encodeProjectDir(cwd));
+    mkdirSync(sessions, { recursive: true });
+    mkdirSync(project, { recursive: true });
+    const name = 'imgx-team-01-tester-01';
+    const session = (procStart: string) =>
+      writeFileSync(join(sessions, `${process.pid}.json`), JSON.stringify({ pid: process.pid, procStart, sessionId: 's1', cwd, name, status: 'idle' }));
+    writeFileSync(join(project, 's1.jsonl'), JSON.stringify({ type: 'custom-title', customTitle: name, sessionId: 's1' }));
+
+    session('1'); // Left by a crash; the pid was reused by this test process.
+    expect(liveSessionState(name, claudeDir)).toBeUndefined();
+    expect(findSavedSession(cwd, name, undefined, claudeDir)?.id).toBe('s1');
+
+    session(procStartTime(process.pid)!);
+    expect(liveSessionState(name, claudeDir)).toBe('idle');
+    expect(findSavedSession(cwd, name, undefined, claudeDir)).toBeUndefined();
   });
 });
 

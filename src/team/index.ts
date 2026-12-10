@@ -3,11 +3,11 @@ import type { PersonaCatalog } from '../personas.js';
 import { parseTeamArgs, type StartArgs } from './args.js';
 import { intro, select } from '@clack/prompts';
 import { ask } from '../interactive.js';
-import { attachMember, printList, printStatus, resolveActiveRun, stopRun } from './commands.js';
+import { attachMember, printList, printStatus, resolveActiveRun, resolveResumable, resumeHint, stopRun } from './commands.js';
 import { AmbiguousRunError, type TeamRun } from './registry.js';
 import { DEFAULT_COORDINATOR, findTeam, saveTeam, teamFromPersonas, type TeamDef } from './definition.js';
 import { teamHelpText } from './help.js';
-import { addMember, RUN_ENV, runMemberSession, startTeam } from './launch.js';
+import { addMember, resumeTeam, RUN_ENV, runMemberSession, startTeam } from './launch.js';
 import { runTeamMenu } from './menu.js';
 import { attachCommand } from './tmux.js';
 
@@ -63,6 +63,22 @@ async function pickRun(id: string | undefined): Promise<TeamRun> {
   }
 }
 
+/** The team `rein team resume` brings back; with several candidates, asks in a terminal. */
+async function pickResumable(id: string | undefined): Promise<TeamRun> {
+  try {
+    return resolveResumable(id, process.env[RUN_ENV] || undefined);
+  } catch (err) {
+    if (!(err instanceof AmbiguousRunError) || !process.stdin.isTTY || !process.stdout.isTTY) throw err;
+    const chosen = await ask(
+      select<string>({
+        message: 'Which team?',
+        options: err.runs.map((r) => ({ value: r.run, label: r.run, hint: resumeHint(r) })),
+      }),
+    );
+    return err.runs.find((r) => r.run === chosen)!;
+  }
+}
+
 /** Entry point for `rein team ...`. */
 export async function runTeam(argv: string[], catalog: PersonaCatalog): Promise<void> {
   const args = parseTeamArgs(argv);
@@ -76,8 +92,9 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog): Promise<
         return;
       }
       intro('rein team');
-      const { def, name, confirmed } = await runTeamMenu(catalog);
-      if (confirmed) startTeam(def, name, catalog);
+      const result = await runTeamMenu(catalog);
+      if (result.kind === 'resume') resumeTeam(result.run, catalog);
+      else if (result.confirmed) startTeam(result.def, result.name, catalog);
       return;
     }
     case 'start':
@@ -105,6 +122,9 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog): Promise<
       console.log(`Stopped ${stopped} member session${stopped === 1 ? '' : 's'} of team ${run.run}.`);
       return;
     }
+    case 'resume':
+      resumeTeam(await pickResumable(args.run), catalog, { printCmd: args.printCmd });
+      return;
     case 'attach':
       process.exitCode = attachMember(await pickRun(args.run), args.member);
       return;

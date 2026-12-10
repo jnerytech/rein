@@ -25,6 +25,18 @@ describe('rein team arguments', () => {
     expect(parseTeamArgs(['member', 'r1', 'tester'], {})).toEqual({ kind: 'member', run: 'r1', member: 'tester' });
   });
 
+  it('parses resume', () => {
+    expect(parseTeamArgs(['resume'], {})).toEqual({ kind: 'resume', run: undefined, printCmd: false });
+    expect(parseTeamArgs(['resume', 'imgx-team-01'], {})).toEqual({ kind: 'resume', run: 'imgx-team-01', printCmd: false });
+    expect(parseTeamArgs(['resume', '--run', 'r1', '--print-cmd'], {})).toEqual({ kind: 'resume', run: 'r1', printCmd: true });
+    // The session settings come from the run record.
+    for (const flag of ['--model', '--effort', '--mode', '--lang']) {
+      expect(() => parseTeamArgs(['resume', flag, 'x'], {})).toThrow(`Unknown option ${flag}`);
+    }
+    expect(() => parseTeamArgs(['status', '--print-cmd'], {})).toThrow(/Unknown option --print-cmd/);
+    expect(() => parseTeamArgs(['--members', 'a', '--name', 'resume'], {})).toThrow(/Invalid team name/);
+  });
+
   it('parses starting a team', () => {
     expect(parseTeamArgs(['--members', 'reviewer,tester', '--pt', '--model', 'sonnet', '--print-cmd'], {})).toEqual({
       kind: 'start',

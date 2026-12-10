@@ -5,9 +5,11 @@ import { claudeBin } from '../launch.js';
 import { DEFAULT_LANG } from '../options.js';
 import { resolveVariant, sourceTag } from '../personas.js';
 import { COORDINATOR_NAME, DEFAULT_COORDINATOR, isValidName, listTeams, numberMembers, RESERVED_TEAM_NAMES, saveTeam, suggestTeamNames, teamFromPersonas, validateTeam, } from './definition.js';
+import { resumableHere, resumeHint } from './commands.js';
 import { suggestNamesWithClaude } from './names.js';
 import { sessionNameFor } from './registry.js';
 const NEW_TEAM = '\u0000new';
+const RESUME = '\u0000resume:';
 const OTHER_NAME = '\u0000other';
 /**
  * Walks through picking or building a team. Throws `MenuCancelled` on Esc or Ctrl+C.
@@ -15,9 +17,11 @@ const OTHER_NAME = '\u0000other';
  */
 export async function runTeamMenu(catalog, cwd = process.cwd()) {
     const saved = listTeams(cwd);
+    const resumable = resumableHere(cwd);
     const choice = await ask(select({
         message: 'Team',
         options: [
+            ...resumable.map((r) => ({ value: `${RESUME}${r.run}`, label: `Resume ${r.run}`, hint: resumeHint(r) })),
             { value: NEW_TEAM, label: 'New team', hint: 'pick the coordinator and members' },
             ...saved.map((t) => ({
                 value: t.name,
@@ -25,8 +29,13 @@ export async function runTeamMenu(catalog, cwd = process.cwd()) {
                 hint: t.def.members.map((m) => m.name).join(', '),
             })),
         ],
-        initialValue: saved.length ? saved[0].name : NEW_TEAM,
+        initialValue: resumable.length ? `${RESUME}${resumable[0].run}` : saved.length ? saved[0].name : NEW_TEAM,
     }));
+    if (choice.startsWith(RESUME)) {
+        const run = resumable.find((r) => `${RESUME}${r.run}` === choice);
+        outro(`Resuming team ${run.run}…`);
+        return { kind: 'resume', run };
+    }
     let def;
     let name;
     if (choice !== NEW_TEAM) {
@@ -44,7 +53,7 @@ export async function runTeamMenu(catalog, cwd = process.cwd()) {
     note(summary(def, `${basename(cwd)}-${name}-NN`, warnings), 'Team');
     const confirmed = await ask(confirm({ message: 'Launch?', initialValue: true }));
     outro(confirmed ? 'Starting the team…' : 'Not launched.');
-    return { def, name, confirmed };
+    return { kind: 'start', def, name, confirmed };
 }
 function summary(def, runPreview, warnings) {
     const tuning = (s) => [s.model ?? def.model ?? 'default model', s.effort ?? def.effort ?? 'default effort'].join(' · ');

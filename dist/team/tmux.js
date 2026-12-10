@@ -11,27 +11,43 @@ export function requireTmux() {
         throw new UsageError('rein teams run members in tmux, which is not installed. Install it (e.g. sudo apt install tmux).');
     }
 }
+/**
+ * Target for window and pane commands in the session named exactly `name`. A bare `=name` is read
+ * as a window name there and fails ("no such window"); the trailing colon makes it a session.
+ */
+function paneTarget(name) {
+    return `=${name}:`;
+}
 export function hasSession(name) {
     return spawnSync('tmux', ['has-session', '-t', `=${name}`], { stdio: 'ignore' }).status === 0;
 }
 /**
  * Starts `command` in a new detached tmux session. The pane stays open after the command exits
- * (remain-on-exit), so a crash leaves its output visible.
+ * (remain-on-exit), so a crash leaves its output visible. Returns false when a session with that
+ * name already exists (e.g. another rein started it a moment ago): the name works as a lock.
  */
 export function newDetachedSession(name, cwd, command, env = {}) {
     const envArgs = Object.entries(env).flatMap(([key, value]) => ['-e', `${key}=${value}`]);
-    tmux(['new-session', '-d', '-s', name, '-c', cwd, '-x', '200', '-y', '50', ...envArgs, '--', ...command]);
     try {
-        tmux(['set-option', '-t', `=${name}`, 'remain-on-exit', 'on']);
+        tmux(['new-session', '-d', '-s', name, '-c', cwd, '-x', '200', '-y', '50', ...envArgs, '--', ...command]);
+    }
+    catch (err) {
+        if (/duplicate session/.test(String(err.stderr ?? '')))
+            return false;
+        throw err;
+    }
+    try {
+        tmux(['set-option', '-t', paneTarget(name), 'remain-on-exit', 'on']);
     }
     catch {
         // The command may already have exited; the session is gone and status will say so.
     }
+    return true;
 }
 /** True when the session's pane has exited (kept only because of remain-on-exit). */
 export function isPaneDead(name) {
     try {
-        return tmux(['display-message', '-p', '-t', `=${name}`, '#{pane_dead}']).trim() === '1';
+        return tmux(['display-message', '-p', '-t', paneTarget(name), '#{pane_dead}']).trim() === '1';
     }
     catch {
         return true;

@@ -7,7 +7,9 @@ import {
   listRuns,
   nextRunId,
   readRun,
+  resolveResumableRun,
   resolveRun,
+  runsHere,
   sessionNameFor,
   tmuxNameFor,
   writeRun,
@@ -71,5 +73,51 @@ describe('team registry', () => {
     }
     expect(error).toBeInstanceOf(AmbiguousRunError);
     expect((error as AmbiguousRunError).runs.map((r) => r.run)).toEqual(['imgx-team-03', 'imgx-team-02']);
+  });
+
+  it('resolves the run to resume', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'rein-state-'));
+    writeRun(run('imgx-team-01', '/repos/imgx', '2026-01-01T00:00:00Z', '2026-01-02T00:00:00Z'), dir);
+    writeRun(run('imgx-team-02', '/repos/imgx', '2026-02-01T00:00:00Z'), dir);
+    writeRun(run('imgx-team-03', '/repos/imgx', '2026-03-01T00:00:00Z'), dir);
+    writeRun(run('other-team-01', '/repos/other', '2026-02-01T00:00:00Z'), dir);
+    const down = new Set(['imgx-team-02']);
+    const resumable = (r: TeamRun) => down.has(r.run);
+
+    expect(runsHere('/repos/imgx/src', dir).map((r) => r.run)).toEqual(['imgx-team-03', 'imgx-team-02', 'imgx-team-01']);
+    // Only the run with something down, and never the stopped one, without a name.
+    expect(resolveResumableRun(undefined, '/repos/imgx', resumable, dir).run).toBe('imgx-team-02');
+    // A stopped run is accepted when named.
+    expect(resolveResumableRun('imgx-team-01', '/anywhere', resumable, dir).stoppedAt).not.toBeNull();
+
+    down.add('imgx-team-03');
+    let error: unknown;
+    try {
+      resolveResumableRun(undefined, '/repos/imgx', resumable, dir);
+    } catch (err) {
+      error = err;
+    }
+    expect(error).toBeInstanceOf(AmbiguousRunError);
+    expect((error as Error).message).toMatch(/can be resumed/);
+    expect((error as AmbiguousRunError).runs.map((r) => r.run)).toEqual(['imgx-team-03', 'imgx-team-02']);
+
+    expect(() => resolveResumableRun(undefined, '/repos/imgx', () => false, dir)).toThrow(
+      'Nothing to resume here. Stopped teams: imgx-team-01 — resume one with rein team resume <run>.',
+    );
+    expect(() => resolveResumableRun(undefined, '/repos/none', () => true, dir)).toThrow(/^Nothing to resume here\.$/);
+  });
+
+  it('resumes the session own team from $REIN_TEAM_RUN, unless it was stopped', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'rein-state-'));
+    writeRun(run('imgx-team-01', '/repos/imgx', '2026-01-01T00:00:00Z', '2026-01-02T00:00:00Z'), dir);
+    writeRun(run('imgx-team-02', '/repos/imgx', '2026-02-01T00:00:00Z'), dir);
+    const all = () => true;
+
+    expect(resolveResumableRun(undefined, '/anywhere', all, dir, 'imgx-team-02').run).toBe('imgx-team-02');
+    // Only <run>/--run counts as naming a stopped team; the environment does not.
+    expect(() => resolveResumableRun(undefined, '/repos/imgx', all, dir, 'imgx-team-01')).toThrow(
+      'Nothing to resume here. Stopped teams: imgx-team-01 — resume one with rein team resume <run>.',
+    );
+    expect(resolveResumableRun('imgx-team-01', '/repos/imgx', all, dir, 'imgx-team-02').run).toBe('imgx-team-01');
   });
 });

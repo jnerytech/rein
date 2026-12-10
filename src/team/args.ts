@@ -27,16 +27,25 @@ export type TeamArgs =
   | { kind: 'attach'; member: string; run?: string }
   | { kind: 'status'; run?: string }
   | { kind: 'stop'; run?: string }
+  | { kind: 'resume'; run?: string; printCmd: boolean }
   | { kind: 'member'; run: string; member: string };
 
-/** Reads `--run <id>` and at most `max` positionals; rejects anything else. */
-function readSimple(argv: string[], max: number, usage: string): { positionals: string[]; run?: string; name?: string } {
+/** Reads `--run <id>` and at most `max` positionals (plus `--print-cmd` when allowed); rejects anything else. */
+function readSimple(
+  argv: string[],
+  max: number,
+  usage: string,
+  allowPrintCmd = false,
+): { positionals: string[]; run?: string; name?: string; printCmd: boolean } {
   const positionals: string[] = [];
   let run: string | undefined;
   let name: string | undefined;
+  let printCmd = false;
   for (let i = 0; i < argv.length; i++) {
     const token = argv[i]!;
-    if (token === '--run' || token.startsWith('--run=')) {
+    if (allowPrintCmd && token === '--print-cmd') {
+      printCmd = true;
+    } else if (token === '--run' || token.startsWith('--run=')) {
       const { value, used } = takeValue(argv, i, '--run');
       run = value;
       i += used;
@@ -51,7 +60,7 @@ function readSimple(argv: string[], max: number, usage: string): { positionals: 
     }
   }
   if (positionals.length > max) throw new UsageError(`Too many arguments. Usage: ${usage}`);
-  return { positionals, run, name };
+  return { positionals, run, name, printCmd };
 }
 
 /** Parses the arguments after `rein team`. */
@@ -80,6 +89,10 @@ export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.e
     case 'stop': {
       const { positionals, run } = readSimple(rest, 1, `rein team ${first} [<run>]`);
       return { kind: first, run: run ?? positionals[0] };
+    }
+    case 'resume': {
+      const { positionals, run, printCmd } = readSimple(rest, 1, 'rein team resume [<run>] [--print-cmd]', true);
+      return { kind: 'resume', run: run ?? positionals[0], printCmd };
     }
     case 'member': {
       const [run, member] = rest;

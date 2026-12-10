@@ -12,7 +12,9 @@ Usage:
                                          Open a member in this terminal (tmux; detach with Ctrl+B then D)
   rein team status [<run>]               Members, session names, state and attach commands
   rein team stop [<run>]                 Stop the background members
-  rein team list                         Saved teams and running teams
+  rein team resume [<run>] [--run <run>] [--print-cmd]
+                                         Bring back a team: restart missing members, reopen the coordinator here
+  rein team list                         Saved, running and resumable teams
 
 Options for starting a team:
   --members a,b,c        Member personas; members are numbered per persona (architect-01, architect-02)
@@ -33,6 +35,13 @@ Code's SendMessage tool using these names.
 Without --run, add/attach/status/stop act on the team of the session they run in ($REIN_TEAM_RUN),
 else on the team running in this folder; with several, status shows them all and the others ask
 which one. attach also takes a persona when only one member has it (rein team attach architect).
+resume brings a team back after its terminal closed or the machine restarted: members that are
+down start again in tmux resuming their own conversation (or as new sessions if they never saved
+one), members still up are left alone, and the coordinator reopens here with its conversation, the
+team prompt and REIN_TEAM_RUN (outside a terminal it only revives members and says how to open the
+coordinator). Without <run> it acts on the session's own team ($REIN_TEAM_RUN), else this folder's
+team that has something down; a stopped team is resumed only when named with <run> or --run.
+Model, effort, mode and language come from the run.
 Every session gets rein's defaults (Remote Control, --autocompact 256000); REIN_* variables and
 CLAUDE_CODE_AUTO_COMPACT_WINDOW are passed to the members.`;
 }

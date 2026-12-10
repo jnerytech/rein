@@ -258,7 +258,8 @@ rein team add debugger                     # one more member in the background
 rein team attach reviewer                  # open a member here (detach: Ctrl+B then D)
 rein team status                           # members, session names, idle/busy, attach commands
 rein team stop                             # stop the background members
-rein team list                             # saved and running teams
+rein team resume                           # bring a team back after its terminal closed or a reboot
+rein team list                             # saved, running and resumable teams
 ```
 
 On start, rein prints each member's session name and `tmux attach` command, then opens the coordinator:
@@ -270,12 +271,14 @@ On start, rein prints each member's session name and `tmux attach` command, then
    reviewer-01    session imgx-design-review-01-reviewer-01    tmux attach -t rein-imgx-design-review-01-reviewer-01
 ```
 
-**The menu** (`rein team`, or **Team** at the first step of `rein`) first asks for the team: a saved
-one, or **New team**. A new team asks for the coordinator, the members, the language, and the model and
+**The menu** (`rein team`, or **Team** at the first step of `rein`) first asks for the team: one of
+this folder's teams to [resume](#resuming-a-team) (listed first, when there are any), a saved one, or
+**New team**. A new team asks for the coordinator, the members, the language, and the model and
 effort, either the same for everyone or per session (e.g. opus for the coordinator, sonnet or haiku for
 members). Then it asks for the **team name**: Claude suggests a few (a quick haiku call with the folder,
 branch and personas; no tools, not saved as a session) next to rein's own ideas, or you type one, and
-where to save the team. Either way, rein shows a summary and asks before launching.
+where to save the team. For a saved or new team, rein shows a summary and asks before launching;
+resuming starts right away, since it creates nothing new.
 
 **Names.** A run is `<folder>-<team>-NN` and members are numbered per persona, so session names look
 like `imgx-design-review-01-architect-01`, `imgx-design-review-01-reviewer-02` and
@@ -344,9 +347,66 @@ A team file looks like this; a member's `model` or `effort` overrides the team's
 - Claude Code must already trust the folder, because background members cannot answer the trust prompt.
   If it doesn't, run `rein --plain` there once and accept the prompt.
 - Leaving the coordinator does not stop the members (their work may be half done); rein prints the
-  `rein team stop` command.
+  `rein team stop` command. To reopen the coordinator later, use [`rein team resume`](#resuming-a-team).
 - Members share one working tree, so the coordinator keeps two members off the same files.
 - Teams depend on Claude Code's session messaging between local interactive sessions.
+
+### Resuming a team
+
+If the coordinator's terminal closes or the machine restarts, bring the team back from the project
+folder:
+
+```sh
+rein team resume                  # this folder's team that has something down
+rein team resume imgx-review-01   # a specific run (also: --run imgx-review-01)
+rein team resume --print-cmd      # show what it would do, without doing it
+```
+
+What comes back:
+
+| Session | What `resume` does |
+| --- | --- |
+| Coordinator | Reopens in this terminal, in the team's folder, resuming its own conversation. Its team prompt is generated again from the current members (including ones added with `rein team add`), with a note saying when it was resumed (UTC) and which members were restarted, so it can check their work. `REIN_TEAM_RUN` is set again. |
+| Member that is down | Starts again in tmux, resuming its own conversation, with no first message: it waits for the coordinator. A member whose pane exited is restarted the same way. |
+| Member still up (or starting) | Left alone, so two processes never share one session. |
+| Session that never saved a conversation | Starts as a new session with the same name; a member introduces itself to the coordinator, as on start. |
+
+rein finds each conversation by its exact session name, among the transcripts saved in the team's
+folder since the team started and not open right now. A session counts as open only while its
+Claude Code process runs: after a crash or reboot, the session file Claude Code leaves behind does not
+count, even when its PID now belongs to another process (checked on Linux through `/proc`; elsewhere
+only the PID is checked). This also applies to `status`, `list` and the menu.
+
+Model, effort, permission mode and language come from the run, so `--model`, `--effort`, `--mode` and
+`--lang` are rejected; change a model inside a session with `/model`.
+
+Which team, without `<run>`:
+
+1. The team of the session you run it in (`$REIN_TEAM_RUN`), e.g. a member's Bash, unless that team
+   was stopped: then it says `Nothing to resume here.` and names it.
+2. Otherwise this folder's team (or one in a folder above or below it) that is not stopped and has
+   its coordinator closed or a member down. With several, rein asks which one, or, outside an
+   interactive terminal, lists them for `--run`. With none, it says `Nothing to resume here.` and names
+   any stopped teams.
+
+A team stopped with `rein team stop` is resumed only when you name it with `<run>` or `--run`, and
+resuming it marks it as running again.
+
+`resume` reopens the coordinator only in an interactive terminal, and only when it is not open
+already. Otherwise it brings back the members that are down, names them (`resumed: x, y · started
+fresh: z`, or `no member needed reviving`) and leaves the coordinator alone:
+
+- If the coordinator is open in another terminal, `resume` says so.
+- Outside a terminal (for example, from a member's Bash), it prints `Open it in a terminal with: rein
+  team resume <run>`.
+
+Both cases exit with code 0. Running `resume` again when everything is up changes nothing.
+
+rein shows where resuming is possible: `rein team status` ends with `Resume with: rein team resume
+<run>`, `rein team list` marks running teams whose coordinator is closed and lists teams with nothing
+up (after a reboot, for example) under **Resumable here**, and the [team menu](#teams) (`rein team`, or
+**Team** in `rein`) offers `Resume <run>` first. tmux and a trusted folder are needed only when a member
+has to start.
 
 ## Environment
 

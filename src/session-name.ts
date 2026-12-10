@@ -62,6 +62,47 @@ export function isProcessAlive(pid: number): boolean {
   }
 }
 
+/**
+ * Start time of a process in clock ticks since boot: field 22 of `/proc/<pid>/stat`. The command
+ * name in field 2 may hold spaces and parentheses, so fields are counted after its last `)`.
+ * Undefined where there is no /proc (macOS) or the process is gone.
+ */
+export function procStartTime(pid: number): string | undefined {
+  try {
+    return parseProcStart(readFileSync(`/proc/${pid}/stat`, 'utf8'));
+  } catch {
+    return undefined;
+  }
+}
+
+export function parseProcStart(stat: string): string | undefined {
+  const close = stat.lastIndexOf(')');
+  if (close === -1) return undefined;
+  return stat.slice(close + 2).split(' ')[19];
+}
+
+/** Tells whether the process that wrote a `sessions/*.json` file still runs. */
+export type SessionAlive = (pid: number, procStart?: string) => boolean;
+
+/**
+ * A session file's process is alive when its pid exists and, where both are known, it started when
+ * the file says (`procStart`). After a crash or reboot a stale file's pid may belong to another process.
+ */
+export function isSessionAlive(
+  pid: number,
+  procStart?: string,
+  readStart: (pid: number) => string | undefined = procStartTime,
+): boolean {
+  if (!isProcessAlive(pid)) return false;
+  if (procStart === undefined) return true;
+  const actual = readStart(pid);
+  return actual === undefined || actual === procStart;
+}
+
+function procStartOf(data: { procStart?: unknown }): string | undefined {
+  return typeof data.procStart === 'string' || typeof data.procStart === 'number' ? String(data.procStart) : undefined;
+}
+
 export interface SavedSession {
   /** Session id, usable with `claude --resume <id>`. */
   id: string;
@@ -89,7 +130,7 @@ export function scanSessions(
   claudeDir: string,
   cwd: string,
   needle: string,
-  alive: (pid: number) => boolean = isProcessAlive,
+  alive: SessionAlive = isSessionAlive,
 ): SessionScan {
   const names = new Set<string>();
   const openIds = new Set<string>();
@@ -101,11 +142,11 @@ export function scanSessions(
     const text = safeRead(join(sessionsDir, file));
     if (!text?.includes(needle)) continue;
     try {
-      const data = JSON.parse(text) as { pid?: unknown; sessionId?: unknown; cwd?: unknown; name?: unknown };
+      const data = JSON.parse(text) as { pid?: unknown; sessionId?: unknown; cwd?: unknown; name?: unknown; procStart?: unknown };
       if (data.cwd !== cwd || typeof data.name !== 'string') continue;
       // A session killed without a clean exit leaves its file behind.
       const pid = typeof data.pid === 'number' ? data.pid : Number.parseInt(file, 10);
-      if (!alive(pid)) continue;
+      if (!alive(pid, procStartOf(data))) continue;
       names.add(data.name);
       if (typeof data.sessionId === 'string') openIds.add(data.sessionId);
     } catch {
@@ -150,7 +191,7 @@ export function suggestSessionName(
   cwd: string,
   persona: string,
   claudeDir: string = claudeConfigDir(),
-  alive?: (pid: number) => boolean,
+  alive?: SessionAlive,
 ): string {
   const base = sessionBase(cwd, persona);
   return nextSessionName(base, scanSessions(claudeDir, cwd, base, alive).names);
@@ -161,7 +202,7 @@ export function resumableSessions(
   cwd: string,
   persona: string,
   claudeDir: string = claudeConfigDir(),
-  alive?: (pid: number) => boolean,
+  alive?: SessionAlive,
 ): SavedSession[] {
   const base = sessionBase(cwd, persona);
   const pattern = basePattern(base);
@@ -169,6 +210,23 @@ export function resumableSessions(
   return saved
     .filter((s) => pattern.test(s.name) && !openIds.has(s.id))
     .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
+}
+
+/**
+ * The saved session named exactly `name` in `cwd` that is not open right now, changed at or after
+ * `since` (so a transcript of an older run with the same name is ignored); the newest one wins.
+ */
+export function findSavedSession(
+  cwd: string,
+  name: string,
+  since?: Date,
+  claudeDir: string = claudeConfigDir(),
+  alive?: SessionAlive,
+): SavedSession | undefined {
+  const { openIds, saved } = scanSessions(claudeDir, cwd, name, alive);
+  return saved
+    .filter((s) => s.name === name && !openIds.has(s.id) && (!since || s.updatedAt >= since))
+    .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())[0];
 }
 
 /** "just now", "5 min ago", "3 h ago", "2 d ago". */
@@ -188,7 +246,7 @@ export function timeAgo(date: Date, now: Date = new Date()): string {
 export function liveSessionState(
   name: string,
   claudeDir: string = claudeConfigDir(),
-  alive: (pid: number) => boolean = isProcessAlive,
+  alive: SessionAlive = isSessionAlive,
 ): string | undefined {
   const sessionsDir = join(claudeDir, 'sessions');
   for (const file of safeList(sessionsDir)) {
@@ -196,9 +254,9 @@ export function liveSessionState(
     const text = safeRead(join(sessionsDir, file));
     if (!text?.includes(name)) continue;
     try {
-      const data = JSON.parse(text) as { pid?: unknown; name?: unknown; status?: unknown };
+      const data = JSON.parse(text) as { pid?: unknown; name?: unknown; status?: unknown; procStart?: unknown };
       const pid = typeof data.pid === 'number' ? data.pid : Number.parseInt(file, 10);
-      if (data.name === name && alive(pid)) return typeof data.status === 'string' ? data.status : 'running';
+      if (data.name === name && alive(pid, procStartOf(data))) return typeof data.status === 'string' ? data.status : 'running';
     } catch {
       // Not JSON we understand; ignore.
     }

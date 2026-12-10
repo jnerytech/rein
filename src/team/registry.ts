@@ -28,6 +28,8 @@ export interface TeamRun {
   members: RunMember[];
   options: { lang: string; permission: PermissionMode; model?: string; effort?: string };
   stoppedAt: string | null;
+  /** Last time `rein team resume` brought the team back (absent in runs never resumed). */
+  resumedAt?: string;
 }
 
 export function stateDir(env: NodeJS.ProcessEnv = process.env): string {
@@ -74,15 +76,24 @@ export function nextRunId(cwd: string, team: string, dir: string = stateDir()): 
   return nextSessionName(base, listRuns(dir).map((r) => r.run));
 }
 
-/** Several teams run in this folder and none was named. */
+/** Several teams run (or could be resumed) in this folder and none was named. */
 export class AmbiguousRunError extends UsageError {
-  constructor(readonly runs: TeamRun[]) {
-    super(`Several teams are running here; pass --run with one of: ${runs.map((r) => r.run).join(', ')}.`);
+  constructor(
+    readonly runs: TeamRun[],
+    what: 'running' | 'resumable' = 'running',
+  ) {
+    const are = what === 'running' ? 'are running' : 'can be resumed';
+    super(`Several teams ${are} here; pass --run with one of: ${runs.map((r) => r.run).join(', ')}.`);
   }
 }
 
 function sameProject(runCwd: string, cwd: string): boolean {
   return cwd === runCwd || cwd.startsWith(`${runCwd}/`) || runCwd.startsWith(`${cwd}/`);
+}
+
+/** Runs of this folder (or a folder above or below it), newest first. */
+export function runsHere(cwd: string, dir: string = stateDir()): TeamRun[] {
+  return listRuns(dir).filter((r) => sameProject(r.cwd, cwd));
 }
 
 /**
@@ -97,7 +108,7 @@ export function resolveRun(
   orLatest = false,
 ): TeamRun {
   if (id) return readRun(id, dir);
-  const here = listRuns(dir).filter((r) => sameProject(r.cwd, cwd));
+  const here = runsHere(cwd, dir);
   const active = here.filter(isActive);
   if (active.length === 1) return active[0]!;
   if (active.length === 0) {
@@ -105,4 +116,36 @@ export function resolveRun(
     throw new UsageError('No running team for this folder. Start one with rein team.');
   }
   throw new AmbiguousRunError(active);
+}
+
+/**
+ * The run `rein team resume` means: a run named with `<run>`/`--run` (even a stopped one), else the
+ * session's own team (`fromEnv`, from $REIN_TEAM_RUN) unless it was stopped, else the only run of
+ * this folder that is not stopped and has something to bring back. Several → `AmbiguousRunError`.
+ */
+export function resolveResumableRun(
+  id: string | undefined,
+  cwd: string,
+  isResumable: (run: TeamRun) => boolean,
+  dir: string = stateDir(),
+  fromEnv?: string,
+): TeamRun {
+  if (id) return readRun(id, dir);
+  const nothing = (stopped: string[]): UsageError =>
+    new UsageError(
+      stopped.length
+        ? `Nothing to resume here. Stopped teams: ${stopped.join(', ')} — resume one with rein team resume <run>.`
+        : 'Nothing to resume here.',
+    );
+  if (fromEnv) {
+    // A stop is an intent to end the team; only naming it reopens it.
+    const own = readRun(fromEnv, dir);
+    if (own.stoppedAt) throw nothing([own.run]);
+    return own;
+  }
+  const here = runsHere(cwd, dir);
+  const candidates = here.filter((r) => !r.stoppedAt && isResumable(r));
+  if (candidates.length === 1) return candidates[0]!;
+  if (candidates.length > 1) throw new AmbiguousRunError(candidates, 'resumable');
+  throw nothing(here.filter((r) => r.stoppedAt).map((r) => r.run));
 }

@@ -1,7 +1,7 @@
 import { UsageError } from '../args.js';
-import { liveSessionState } from '../session-name.js';
+import { liveSessionState, timeAgo } from '../session-name.js';
 import { listTeams } from './definition.js';
-import { listRuns, resolveRun, writeRun } from './registry.js';
+import { listRuns, resolveResumableRun, resolveRun, runsHere, writeRun } from './registry.js';
 import { attachCommand, attachSession, hasSession, isPaneDead, killSession } from './tmux.js';
 /** A member's state: Claude's own session status when it is up, else what tmux says. */
 export function memberState(tmuxName, session) {
@@ -11,6 +11,34 @@ export function memberState(tmuxName, session) {
     if (!hasSession(tmuxName))
         return 'stopped';
     return isPaneDead(tmuxName) ? 'exited' : 'starting';
+}
+/** A member in one of these states is down: `rein team resume` brings it back. */
+export function isDown(state) {
+    return state === 'stopped' || state === 'exited';
+}
+/** Something to bring back: the coordinator is not open, or a member is down. */
+export function isResumable(run) {
+    return (liveSessionState(run.coordinator.session) === undefined ||
+        run.members.some((m) => isDown(memberState(m.tmux, m.session))));
+}
+/** This folder's teams that `rein team resume` could bring back without naming them, newest first. */
+export function resumableHere(cwd = process.cwd()) {
+    return runsHere(cwd).filter((r) => !r.stoppedAt && isResumable(r));
+}
+/** "coordinator not running · 2/3 members down · 3 h ago", for the menu and the run picker. */
+export function resumeHint(run, now = new Date()) {
+    const parts = [];
+    if (liveSessionState(run.coordinator.session) === undefined)
+        parts.push('coordinator not running');
+    const down = run.members.filter((m) => isDown(memberState(m.tmux, m.session))).length;
+    if (down)
+        parts.push(`${down}/${run.members.length} member${run.members.length === 1 ? '' : 's'} down`);
+    parts.push(timeAgo(new Date(run.startedAt), now));
+    return parts.join(' · ');
+}
+/** The run `rein team resume` means (see `resolveResumableRun`). */
+export function resolveResumable(id, fromEnv, cwd = process.cwd()) {
+    return resolveResumableRun(id, cwd, isResumable, undefined, fromEnv);
 }
 /** A run counts as active until stopped, while its coordinator or any member is still up. */
 export function isRunActive(run) {
@@ -32,6 +60,8 @@ export function printStatus(run) {
         const state = memberState(m.tmux, m.session);
         console.log(`  ${m.name.padEnd(width)}  ${m.session.padEnd(sessionWidth)}  ${state.padEnd(8)}  ${attachCommand(m.tmux)}`);
     }
+    if (run.stoppedAt || isResumable(run))
+        console.log(`Resume with: rein team resume ${run.run}`);
 }
 export function stopRun(run) {
     let stopped = 0;
@@ -72,6 +102,15 @@ export function printList(cwd = process.cwd()) {
     if (running.length === 0)
         console.log('  (none)');
     for (const run of running) {
-        console.log(`  ${run.run}  ${run.cwd}  members: ${run.members.map((m) => m.name).join(', ')}`);
+        const coordinator = liveSessionState(run.coordinator.session) ? '' : '  (coordinator not running)';
+        console.log(`  ${run.run}  ${run.cwd}  members: ${run.members.map((m) => m.name).join(', ')}${coordinator}`);
+    }
+    // Not stopped, yet nothing is up (e.g. after a reboot): only resume can bring these back.
+    const resumable = runsHere(cwd).filter((r) => !r.stoppedAt && !isRunActive(r));
+    if (resumable.length) {
+        console.log('\nResumable here:');
+        for (const run of resumable) {
+            console.log(`  ${run.run}  started ${timeAgo(new Date(run.startedAt))}  rein team resume ${run.run}`);
+        }
     }
 }

@@ -80,6 +80,41 @@ describe('member sessions', () => {
   });
 });
 
+describe('resumed sessions', () => {
+  it('resume the saved conversation under the same name, without a first message', () => {
+    const run = makeRun();
+    const member = buildClaudeArgs(memberLaunchOptions(run, run.members[0]!, 'abc-123'), 'PROMPT', undefined, {});
+    expect(member.join(' ')).toContain('--resume abc-123 --name imgx-team-01-reviewer');
+    expect(member).toContain('--append-system-prompt');
+    expect(member.some((a) => a.startsWith('Introduce yourself'))).toBe(false);
+
+    const coordinator = buildClaudeArgs(coordinatorLaunchOptions(run, 'def-456'), 'PROMPT', undefined, {});
+    expect(coordinator.join(' ')).toContain('--resume def-456 --name imgx-team-01-coordinator');
+  });
+
+  it('start a new session that introduces itself when there is nothing to resume', () => {
+    const run = makeRun();
+    const options = memberLaunchOptions(run, run.members[0]!, undefined);
+    expect(options.session).toBe('new');
+    expect(options.passthrough[0]).toMatch(/^Introduce yourself/);
+    expect(buildClaudeArgs(options, undefined, undefined, {})).not.toContain('--resume');
+  });
+
+  it('tell the reopened coordinator what was brought back', () => {
+    const run = makeRun();
+    expect(teamDescription(run, catalog)).not.toContain('resumed');
+    const team = teamDescription(run, catalog, {
+      at: new Date('2026-12-10T14:05:00Z'),
+      restarted: ['reviewer'],
+      fresh: ['debugger'],
+    });
+    expect(team).toContain('This session was resumed with rein team resume at 2026-12-10 14:05 UTC.');
+    expect(team).toContain('Restarted members: reviewer (their in-flight work may have been interrupted');
+    expect(team).toContain('Members that had never started: debugger.');
+    expect(teamDescription(run, catalog, { at: new Date(), restarted: [], fresh: [] })).not.toContain('Restarted');
+  });
+});
+
 describe('coordinator prompt', () => {
   it('lists the sessions it coordinates and how to open them', () => {
     const run = makeRun();

@@ -46,6 +46,7 @@ beforeEach(() => {
   cwd = mkdtempSync(join(tmpdir(), 'rein-cwd-'));
   process.env.XDG_CONFIG_HOME = mkdtempSync(join(tmpdir(), 'rein-config-'));
   process.env.CLAUDE_CONFIG_DIR = mkdtempSync(join(tmpdir(), 'rein-claude-'));
+  process.env.XDG_STATE_HOME = mkdtempSync(join(tmpdir(), 'rein-state-'));
 });
 
 afterEach(() => {

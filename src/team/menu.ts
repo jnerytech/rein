@@ -18,17 +18,23 @@ import {
   type SavedTeam,
   type TeamDef,
 } from './definition.js';
+import { resumableHere, resumeHint } from './commands.js';
 import { suggestNamesWithClaude } from './names.js';
-import { sessionNameFor } from './registry.js';
+import { sessionNameFor, type TeamRun } from './registry.js';
 
-export interface MenuResult {
-  def: TeamDef;
-  /** Team name for the run id (`<folder>-<name>-NN`). */
-  name: string;
-  confirmed: boolean;
-}
+export type MenuResult =
+  | {
+      kind: 'start';
+      def: TeamDef;
+      /** Team name for the run id (`<folder>-<name>-NN`). */
+      name: string;
+      confirmed: boolean;
+    }
+  /** Bring back a team of this folder: nothing new is created, so there is no confirmation. */
+  | { kind: 'resume'; run: TeamRun };
 
 const NEW_TEAM = '\u0000new';
+const RESUME = '\u0000resume:';
 const OTHER_NAME = '\u0000other';
 
 /**
@@ -37,10 +43,12 @@ const OTHER_NAME = '\u0000other';
  */
 export async function runTeamMenu(catalog: PersonaCatalog, cwd: string = process.cwd()): Promise<MenuResult> {
   const saved = listTeams(cwd);
+  const resumable = resumableHere(cwd);
   const choice = await ask(
     select<string>({
       message: 'Team',
       options: [
+        ...resumable.map((r) => ({ value: `${RESUME}${r.run}`, label: `Resume ${r.run}`, hint: resumeHint(r) })),
         { value: NEW_TEAM, label: 'New team', hint: 'pick the coordinator and members' },
         ...saved.map((t) => ({
           value: t.name,
@@ -48,9 +56,14 @@ export async function runTeamMenu(catalog: PersonaCatalog, cwd: string = process
           hint: t.def.members.map((m) => m.name).join(', '),
         })),
       ],
-      initialValue: saved.length ? saved[0]!.name : NEW_TEAM,
+      initialValue: resumable.length ? `${RESUME}${resumable[0]!.run}` : saved.length ? saved[0]!.name : NEW_TEAM,
     }),
   );
+  if (choice.startsWith(RESUME)) {
+    const run = resumable.find((r) => `${RESUME}${r.run}` === choice)!;
+    outro(`Resuming team ${run.run}…`);
+    return { kind: 'resume', run };
+  }
 
   let def: TeamDef;
   let name: string;
@@ -70,7 +83,7 @@ export async function runTeamMenu(catalog: PersonaCatalog, cwd: string = process
 
   const confirmed = await ask(confirm({ message: 'Launch?', initialValue: true }));
   outro(confirmed ? 'Starting the team…' : 'Not launched.');
-  return { def, name, confirmed };
+  return { kind: 'start', def, name, confirmed };
 }
 
 function summary(def: TeamDef, runPreview: string, warnings: string[]): string {

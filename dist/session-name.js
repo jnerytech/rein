@@ -58,12 +58,46 @@ export function isProcessAlive(pid) {
     }
 }
 /**
+ * Start time of a process in clock ticks since boot: field 22 of `/proc/<pid>/stat`. The command
+ * name in field 2 may hold spaces and parentheses, so fields are counted after its last `)`.
+ * Undefined where there is no /proc (macOS) or the process is gone.
+ */
+export function procStartTime(pid) {
+    try {
+        return parseProcStart(readFileSync(`/proc/${pid}/stat`, 'utf8'));
+    }
+    catch {
+        return undefined;
+    }
+}
+export function parseProcStart(stat) {
+    const close = stat.lastIndexOf(')');
+    if (close === -1)
+        return undefined;
+    return stat.slice(close + 2).split(' ')[19];
+}
+/**
+ * A session file's process is alive when its pid exists and, where both are known, it started when
+ * the file says (`procStart`). After a crash or reboot a stale file's pid may belong to another process.
+ */
+export function isSessionAlive(pid, procStart, readStart = procStartTime) {
+    if (!isProcessAlive(pid))
+        return false;
+    if (procStart === undefined)
+        return true;
+    const actual = readStart(pid);
+    return actual === undefined || actual === procStart;
+}
+function procStartOf(data) {
+    return typeof data.procStart === 'string' || typeof data.procStart === 'number' ? String(data.procStart) : undefined;
+}
+/**
  * Finds sessions of `cwd` whose name contains `needle`: open ones (`sessions/*.json`, only when
  * their process is still alive) and saved ones (last `custom-title` in `projects/<cwd>/*.jsonl`).
  * Claude only saves a transcript once the first message is sent, so an empty session leaves no trace.
  * Read-only and best effort: anything unreadable is skipped.
  */
-export function scanSessions(claudeDir, cwd, needle, alive = isProcessAlive) {
+export function scanSessions(claudeDir, cwd, needle, alive = isSessionAlive) {
     const names = new Set();
     const openIds = new Set();
     const saved = [];
@@ -80,7 +114,7 @@ export function scanSessions(claudeDir, cwd, needle, alive = isProcessAlive) {
                 continue;
             // A session killed without a clean exit leaves its file behind.
             const pid = typeof data.pid === 'number' ? data.pid : Number.parseInt(file, 10);
-            if (!alive(pid))
+            if (!alive(pid, procStartOf(data)))
                 continue;
             names.add(data.name);
             if (typeof data.sessionId === 'string')
@@ -139,6 +173,16 @@ export function resumableSessions(cwd, persona, claudeDir = claudeConfigDir(), a
         .filter((s) => pattern.test(s.name) && !openIds.has(s.id))
         .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
 }
+/**
+ * The saved session named exactly `name` in `cwd` that is not open right now, changed at or after
+ * `since` (so a transcript of an older run with the same name is ignored); the newest one wins.
+ */
+export function findSavedSession(cwd, name, since, claudeDir = claudeConfigDir(), alive) {
+    const { openIds, saved } = scanSessions(claudeDir, cwd, name, alive);
+    return saved
+        .filter((s) => s.name === name && !openIds.has(s.id) && (!since || s.updatedAt >= since))
+        .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())[0];
+}
 /** "just now", "5 min ago", "3 h ago", "2 d ago". */
 export function timeAgo(date, now = new Date()) {
     const minutes = Math.floor((now.getTime() - date.getTime()) / 60_000);
@@ -155,7 +199,7 @@ export function timeAgo(date, now = new Date()) {
  * State of the open Claude Code session with this name (`idle`, `busy`...), from `sessions/*.json`;
  * undefined when no live process carries that name.
  */
-export function liveSessionState(name, claudeDir = claudeConfigDir(), alive = isProcessAlive) {
+export function liveSessionState(name, claudeDir = claudeConfigDir(), alive = isSessionAlive) {
     const sessionsDir = join(claudeDir, 'sessions');
     for (const file of safeList(sessionsDir)) {
         if (!file.endsWith('.json'))
@@ -166,7 +210,7 @@ export function liveSessionState(name, claudeDir = claudeConfigDir(), alive = is
         try {
             const data = JSON.parse(text);
             const pid = typeof data.pid === 'number' ? data.pid : Number.parseInt(file, 10);
-            if (data.name === name && alive(pid))
+            if (data.name === name && alive(pid, procStartOf(data)))
                 return typeof data.status === 'string' ? data.status : 'running';
         }
         catch {

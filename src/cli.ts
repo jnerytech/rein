@@ -9,7 +9,7 @@ import type { LaunchOptions } from './options.js';
 import { loadPersonas, projectPersonaDir, resolveVariant, sourceTag, type PersonaCatalog } from './personas.js';
 import { resumableSessions, timeAgo } from './session-name.js';
 import { runTeam } from './team/index.js';
-import { startTeam } from './team/launch.js';
+import { resumeTeam, startTeam } from './team/launch.js';
 import { runTeamMenu } from './team/menu.js';
 
 
@@ -72,7 +72,8 @@ async function main(): Promise<void> {
       const result = await runInteractive(catalog, bin);
       if (result.startTeam) {
         const team = await runTeamMenu(catalog);
-        if (team.confirmed) startTeam(team.def, team.name, catalog);
+        if (team.kind === 'resume') resumeTeam(team.run, catalog);
+        else if (team.confirmed) startTeam(team.def, team.name, catalog);
         return;
       }
       const { options, confirmed } = result;

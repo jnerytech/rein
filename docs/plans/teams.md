@@ -5,7 +5,8 @@
 > Este é o plano original, mantido como registro de decisão. Versões seguintes mudaram partes dele (nomes
 > numerados por persona, model/effort por sessão, nome da equipe sugerido pelo Claude, várias equipes na
 > mesma pasta via `REIN_TEAM_RUN`, passo **Start** no menu do `rein`, Remote Control e compactação em 256K
-> em toda sessão). O comportamento atual está no [README](../../README.md#teams) e em `rein team --help`.
+> em toda sessão) e acrescentaram `rein team resume` (0.11.0, ver [team-resume.md](team-resume.md)). O
+> comportamento atual está no [README](../../README.md#teams) e em `rein team --help`.
 
 
 ## 1. Contexto

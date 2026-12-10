@@ -8,7 +8,7 @@ import { MenuCancelled, runInteractive } from './interactive.js';
 import { loadPersonas, projectPersonaDir, resolveVariant, sourceTag } from './personas.js';
 import { resumableSessions, timeAgo } from './session-name.js';
 import { runTeam } from './team/index.js';
-import { startTeam } from './team/launch.js';
+import { resumeTeam, startTeam } from './team/launch.js';
 import { runTeamMenu } from './team/menu.js';
 function version() {
     const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
@@ -62,7 +62,9 @@ async function main() {
             const result = await runInteractive(catalog, bin);
             if (result.startTeam) {
                 const team = await runTeamMenu(catalog);
-                if (team.confirmed)
+                if (team.kind === 'resume')
+                    resumeTeam(team.run, catalog);
+                else if (team.confirmed)
                     startTeam(team.def, team.name, catalog);
                 return;
             }
