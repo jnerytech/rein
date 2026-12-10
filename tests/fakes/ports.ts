@@ -1,0 +1,43 @@
+import type { LaunchHooks } from '../../src/launch.js';
+import type { TeamPorts } from '../../src/team/ports.js';
+import { FakeClaudeStore } from './fake-claude-store.js';
+import { FakeHost } from './fake-host.js';
+import { FakeRunStore } from './fake-run-store.js';
+
+/** `TeamPorts` made only of fakes, plus what they recorded. */
+export interface FakePorts extends TeamPorts {
+  runs: FakeRunStore;
+  claude: FakeClaudeStore;
+  host: FakeHost;
+  /** Every `exec`, in order (the coordinator or a member's claude). */
+  execs: { bin: string; args: string[]; hooks?: LaunchHooks }[];
+  chdirs: string[];
+  /** Every `sessions.record`, as `<run> <session>`. */
+  records: string[];
+  info: string[];
+  warnings: string[];
+}
+
+export function fakePorts(now: Date = new Date('2026-12-10T12:00:00Z'), env: NodeJS.ProcessEnv = {}): FakePorts {
+  const execs: FakePorts['execs'] = [];
+  const chdirs: string[] = [];
+  const records: string[] = [];
+  const info: string[] = [];
+  const warnings: string[] = [];
+  return {
+    runs: new FakeRunStore(),
+    claude: new FakeClaudeStore(),
+    host: new FakeHost(),
+    sessions: { record: (run, session) => records.push(`${run} ${session}`) },
+    exec: (bin, args, hooks) => execs.push({ bin, args, hooks }),
+    chdir: (dir) => chdirs.push(dir),
+    out: { info: (line) => info.push(line), warn: (line) => warnings.push(line) },
+    now: () => now,
+    env,
+    execs,
+    chdirs,
+    records,
+    info,
+    warnings,
+  };
+}

@@ -6,6 +6,7 @@ import type { PermissionMode } from '../options.js';
 import { isProcessAlive, nextSessionName } from '../session-name.js';
 import { writeJsonAtomic } from '../fs-util.js';
 import { migrateRun, NewerRunError, RUN_SCHEMA_VERSION, type ReadRun, type RunPermission, type TeamRun } from '../shared/run-record.js';
+import type { RunStore } from './ports.js';
 
 export { activeMembers, NewerRunError, RUN_SCHEMA_VERSION } from '../shared/run-record.js';
 export type { ReadRun, RunMember, TeamRun } from '../shared/run-record.js';
@@ -243,8 +244,33 @@ export function runFolderName(cwd: string): string {
  * (`my.app-team-01`, tmux `rein-my-app-team-01-…`) still holds its number.
  */
 export function nextRunId(cwd: string, team: string, dir: string = stateDir(), taken: Iterable<string> = []): string {
+  return runIdAfter(cwd, team, [...listRuns(dir).map((r) => r.run), ...taken]);
+}
+
+/** `nextRunId` over ids already known (`used`): those in the registry and those taken meanwhile. */
+export function runIdAfter(cwd: string, team: string, used: Iterable<string>): string {
   const base = `${runFolderName(cwd)}-${team}`;
-  return nextSessionName(base, [...listRuns(dir).map((r) => r.run), ...taken].map(tmuxSafe));
+  return nextSessionName(base, [...used].map(tmuxSafe));
+}
+
+/** The registry on disk (`dir`, default `stateDir()`), as the `RunStore` port. */
+export function fsRunStore(opts: LockOptions = {}): RunStore {
+  const dir = opts.dir ?? stateDir();
+  const lock = { ...opts, dir };
+  return {
+    claim: (run) => claimRun(run, dir),
+    read: (id) => readRun(id, dir),
+    update: (id, change) => updateRun(id, change, lock),
+    // Under the run's lock: a member started a moment ago may be writing its session record.
+    remove: (id) => {
+      try {
+        withRunLock(id, () => deleteRun(id, dir), lock);
+      } catch {
+        deleteRun(id, dir); // The lock stayed busy; delete anyway.
+      }
+    },
+    list: () => listRuns(dir),
+  };
 }
 
 /** Several teams run (or could be resumed) in this folder and none was named. */

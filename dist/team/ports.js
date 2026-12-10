@@ -1,0 +1,43 @@
+import { fsClaudeStore } from '../claude-store.js';
+import { autocompactWindow } from '../command.js';
+import { launch } from '../launch.js';
+import { fsRunStore, readRun, stateDir } from './registry.js';
+import { writeSessionRecord } from './session-record.js';
+import { TmuxHost } from './tmux-host.js';
+/** The run's `autocompact` option: the window sessions start with now, or 'off' when rein sets none. */
+export function withAutocompact(env = process.env) {
+    return { autocompact: autocompactWindow(env) ?? 'off' };
+}
+/**
+ * Session records on disk (`<dir>/<run>/sessions/<session>.json`), with the auto-compact window of
+ * `env`. Only for a run that exists; and best effort, since the hub falls back to the run record.
+ */
+export function fsSessionRecords(dir, env) {
+    return {
+        record(run, session) {
+            try {
+                readRun(run, dir);
+                writeSessionRecord(run, session, withAutocompact(env), dir);
+            }
+            catch {
+                // The hub falls back to the run record's fields.
+            }
+        },
+    };
+}
+/** The real ports, read from `env` when called (tests change XDG_STATE_HOME and CLAUDE_CONFIG_DIR). */
+export function realPorts(env = process.env) {
+    const dir = stateDir(env);
+    return {
+        runs: fsRunStore({ dir }),
+        claude: fsClaudeStore(env),
+        host: new TmuxHost(),
+        sessions: fsSessionRecords(dir, env),
+        exec: (bin, args, hooks) => launch(bin, args, hooks),
+        chdir: (to) => process.chdir(to),
+        // Looked up on each call, so a spy on console sees it.
+        out: { info: (line) => console.log(line), warn: (line) => console.error(line) },
+        now: () => new Date(),
+        env,
+    };
+}

@@ -367,6 +367,7 @@ export function realPorts(): TeamPorts;
 1. Todos os testes atuais de `tests/team/*` passam **sem mudar asserções** (podem mudar imports).
 2. `src/team/launch.ts` fica com menos de 150 linhas, e nenhum módulo novo passa de 300.
 3. `grep -n "from './tmux.js'" src/team` só encontra `tmux-host.ts`. `grep -n "session-name.js\|trust.js" src/team` não encontra uso de `findSavedSession`, `liveSessionState` nem `isFolderTrusted`.
+   - **Pendente, fecha no 7b:** `src/team/member.ts` ainda importa `attachCommand` de `./tmux.js` para o texto da equipe (a linha de `tmux attach` de cada membro). O `member.ts` é do 7b, que passa a usar `host.attachHint`. A parte de `findSavedSession`, `liveSessionState` e `isFolderTrusted` já está cumprida.
 4. `tests/team/scenarios.test.ts`, só com fakes, sem tmux e sem `$HOME` real, cobre:
    - start estático com 2 membros;
    - start em que o segundo membro dá `'exists'` (rollback: o primeiro é parado e o registro é apagado);

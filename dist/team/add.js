@@ -1,0 +1,103 @@
+import { UsageError } from '../args.js';
+import { timeAgo } from '../session-name.js';
+import { memberState } from './commands.js';
+import { realPorts } from './ports.js';
+import { activeMembers } from './registry.js';
+import { alreadyUp } from './resume.js';
+import { catalogTuning, limitError, newMember, NO_TUNING } from './run-factory.js';
+import { forwardedEnv, memberCommand, sessionResumeId } from './session-args.js';
+import { requireTrusted } from './start.js';
+/**
+ * Resolves the target of `rein team add`: an exact member name first (member names end in -NN,
+ * personas do not), then a persona. A persona with one removed member brings it back, since its
+ * context is what a long-lived member is for; with several, rein lists them instead of choosing.
+ */
+export function resolveAddTarget(run, target, opts, personas, stateOf = (m) => memberState(m), now = new Date()) {
+    const exact = run.members.find((m) => m.name === target);
+    if (exact) {
+        if (opts.fresh) {
+            throw new UsageError(`--new starts a new member; pass a persona (rein team add ${exact.persona} --new), not the member ${target}.`);
+        }
+        if (opts.name) {
+            throw new UsageError(`--name names a new member; pass a persona (rein team add ${exact.persona} --name ${opts.name}), not the member ${target}.`);
+        }
+        if (!exact.removedAt)
+            throw new UsageError(`${target} is already in team ${run.run} (${stateOf(exact)}).`);
+        return { kind: 'revive', member: exact };
+    }
+    if (!personas.has(target)) {
+        throw new UsageError(`Unknown persona or member "${target}". Personas: ${[...personas].join(', ')}.`);
+    }
+    if (opts.fresh || opts.name)
+        return { kind: 'new', persona: target };
+    const removed = run.members.filter((m) => m.persona === target && m.removedAt);
+    if (removed.length === 0)
+        return { kind: 'new', persona: target };
+    if (removed.length === 1)
+        return { kind: 'revive', member: removed[0] };
+    const list = removed.map((m) => `${m.name} (removed ${timeAgo(new Date(m.removedAt), now)})`).join(', ');
+    throw new UsageError(`Team ${run.run} has several removed ${target} members: ${list}. ` +
+        `Bring one back with rein team add <name>, or start a new one with rein team add ${target} --new.`);
+}
+/**
+ * Resolves `rein team add` against `run` and records the result in it: a new member pushed, or a
+ * removed one active again. Bringing back ignores the allowed personas (it joined legitimately)
+ * but not the limit, which is the cost control.
+ */
+export function recordAdd(run, target, opts, personas, now = new Date(), tuningOf = NO_TUNING, ports = realPorts()) {
+    const resolved = resolveAddTarget(run, target, opts, personas, (m) => memberState(m, ports), now);
+    if (resolved.kind === 'new') {
+        const added = newMember(run, resolved.persona, opts.name, now, tuningOf);
+        run.members.push(added);
+        return { member: added, revived: false };
+    }
+    const member = resolved.member;
+    if (!personas.has(member.persona)) {
+        throw new UsageError(`${member.name} uses the persona "${member.persona}", which no longer exists.`);
+    }
+    const max = run.options.dynamic?.max;
+    if (max !== undefined && activeMembers(run).length >= max)
+        throw limitError(run, max);
+    const removedAt = member.removedAt;
+    delete member.removedAt;
+    member.revivedAt = now.toISOString();
+    return { member, revived: true, removedAt };
+}
+/**
+ * `rein team add`: a new member, or a removed one brought back with its conversation. Resolved,
+ * checked and recorded under the run's lock against the record on disk, so concurrent adds cannot
+ * both pass the limit or overwrite each other; the session starts outside the lock.
+ */
+export function addMember(run, target, opts, catalog, now, ports = realPorts()) {
+    const { host } = ports;
+    const at = now ?? ports.now();
+    host.check?.();
+    requireTrusted(run.cwd, ports);
+    const tuningOf = catalogTuning(catalog, ports);
+    const { result } = ports.runs.update(run.run, (latest) => recordAdd(latest, target, opts, new Set(catalog.keys()), at, tuningOf, ports));
+    const { member, revived, removedAt } = result;
+    // A leftover of a removal whose stop failed: nothing legitimate runs there.
+    if (revived && host.probe(member.tmux) !== 'absent')
+        host.stop(member.tmux);
+    const argv = memberCommand(run.run, member.name, revived ? (removedAt ?? '') : undefined);
+    if (host.start(member.tmux, { cwd: run.cwd, argv, env: forwardedEnv(ports.env) }) === 'exists') {
+        // A concurrent `rein team resume` started the member just brought back: it is up, only without
+        // the notice, so keep it.
+        if (revived && alreadyUp(member, undefined, ports)) {
+            return { member, revived, removedAt, resumes: sessionResumeId(run, member.session, ports) !== undefined };
+        }
+        // Some other process owns a session with this name: never record a member pointing at it.
+        ports.runs.update(run.run, (latest) => {
+            if (!revived) {
+                latest.members = latest.members.filter((m) => m.name !== member.name);
+                return;
+            }
+            const back = latest.members.find((m) => m.name === member.name);
+            back.removedAt = removedAt;
+            delete back.revivedAt;
+        });
+        throw new UsageError(`A tmux session named ${member.tmux} already exists, so ${member.name} was not ${revived ? 'brought back' : 'added'}. ` +
+            `Close it (tmux kill-session -t ${member.tmux}) and run the command again.`);
+    }
+    return { member, revived, removedAt, resumes: revived && sessionResumeId(run, member.session, ports) !== undefined };
+}

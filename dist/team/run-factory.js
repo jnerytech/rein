@@ -1,0 +1,125 @@
+import { UsageError } from '../args.js';
+import { DEFAULT_LANG } from '../options.js';
+import { personaTuning, pickTuning } from '../personas.js';
+import { nextSessionName } from '../session-name.js';
+import { COORDINATOR_NAME, DEFAULT_DYNAMIC_MAX, isValidName, memberNameFor, numberMembers } from './definition.js';
+import { realPorts, withAutocompact } from './ports.js';
+import { activeMembers, fsRunStore, runIdAfter, sessionNameFor, tmuxNameFor } from './registry.js';
+export const NO_TUNING = () => ({});
+/**
+ * Persona tuning from `catalog`, with its frontmatter warnings printed once each: the variant is
+ * being used to create a session, and the member's own pane is not where anyone looks.
+ */
+export function catalogTuning(catalog, ports = realPorts()) {
+    const warned = new Set();
+    return (name, lang) => {
+        const persona = catalog.get(name);
+        if (!persona)
+            return {};
+        const { warnings, ...tuning } = personaTuning(persona, lang);
+        for (const warning of warnings) {
+            if (!warned.has(warning))
+                ports.out.warn(`rein: ${warning}`);
+            warned.add(warning);
+        }
+        return tuning;
+    };
+}
+/** Recorded tuning fields: only the ones that are set. */
+function tuningFields(tuning) {
+    return { ...(tuning.model ? { model: tuning.model } : {}), ...(tuning.effort ? { effort: tuning.effort } : {}) };
+}
+function runsFor(dir, ports) {
+    return dir === undefined ? ports.runs : fsRunStore({ dir });
+}
+/**
+ * Turns a definition into a run record for `cwd`, picking a run id whose host sessions are free,
+ * past the ids in the registry and in `taken`. The coordinator and each member record the model
+ * and effort they run with: their own in the definition, else the team's, else their persona's.
+ */
+export function createRun(def, team, cwd, opts = {}, ports = realPorts()) {
+    const { taken = [], tuningOf = NO_TUNING } = opts;
+    const now = opts.now ?? ports.now();
+    const lang = def.lang ?? DEFAULT_LANG;
+    const teamTuning = { model: def.model, effort: def.effort };
+    const tuned = (session) => tuningFields(pickTuning({ model: session.model, effort: session.effort }, teamTuning, tuningOf(session.persona, lang)));
+    const members = numberMembers(def.members);
+    let id = runIdAfter(cwd, team, [...runsFor(opts.dir, ports).list().map((r) => r.run), ...taken]);
+    // A leftover host session from an older run with the same id: move on to the next number.
+    while (members.some((m) => ports.host.probe(tmuxNameFor(id, m.name)) !== 'absent')) {
+        const n = Number(/-(\d+)$/.exec(id)?.[1] ?? '0') + 1;
+        id = id.replace(/-\d+$/, `-${String(n).padStart(2, '0')}`);
+    }
+    const addedAt = now.toISOString();
+    return {
+        run: id,
+        team,
+        cwd,
+        startedAt: addedAt,
+        coordinator: { persona: def.coordinator.persona, ...tuned(def.coordinator), session: sessionNameFor(id, COORDINATOR_NAME) },
+        members: members.map((m) => ({
+            name: m.name,
+            persona: m.persona,
+            ...tuned(m),
+            session: sessionNameFor(id, m.name),
+            tmux: tmuxNameFor(id, m.name),
+            addedAt,
+        })),
+        options: {
+            lang,
+            permission: def.permission ?? 'yolo',
+            model: def.model,
+            effort: def.effort,
+            ...(def.dynamic ? { dynamic: { ...def.dynamic, max: def.dynamic.max ?? DEFAULT_DYNAMIC_MAX } } : {}),
+            ...withAutocompact(ports.env),
+        },
+        stoppedAt: null,
+    };
+}
+/**
+ * Creates the run and reserves its id in the registry. When another `rein team` took that id
+ * meanwhile, moves on to the next number; the id that counts is the one reserved.
+ */
+export function claimNewRun(def, team, cwd, opts = {}, ports = realPorts()) {
+    const runs = runsFor(opts.dir, ports);
+    const taken = [];
+    for (;;) {
+        const run = createRun(def, team, cwd, { ...opts, taken }, { ...ports, runs });
+        if (runs.claim(run))
+            return run;
+        taken.push(run.run);
+    }
+}
+export function limitError(run, max) {
+    return new UsageError(`Team ${run.run} already has ${max} active members (its limit). Remove one with rein team remove <member> first.`);
+}
+/**
+ * The record of a member `rein team add` would start, or a UsageError. Its name is never one used
+ * before in the run, removed members included: the name is what `findSaved` resumes by. In a
+ * dynamic team the limits apply here, in code. The member records the model and effort it runs
+ * with: the recruit's (dynamic teams), else the team's, else its persona's.
+ */
+export function newMember(run, persona, name, now = new Date(), tuningOf = NO_TUNING) {
+    const dynamic = run.options.dynamic;
+    if (dynamic) {
+        if (dynamic.allow && !dynamic.allow.includes(persona)) {
+            throw new UsageError(`Persona "${persona}" is not allowed in team ${run.run}. Allowed: ${dynamic.allow.join(', ')}.`);
+        }
+        if (activeMembers(run).length >= dynamic.max)
+            throw limitError(run, dynamic.max);
+    }
+    const taken = run.members.map((m) => m.name);
+    const memberName = name ? (/-\d+$/.test(name) ? name : nextSessionName(name, taken)) : memberNameFor(persona, taken);
+    if (!isValidName(memberName) || /^coordinator(-\d+)?$/.test(memberName) || taken.includes(memberName)) {
+        throw new UsageError(`Member name "${memberName}" is invalid or already in team ${run.run}.`);
+    }
+    const tuning = pickTuning(dynamic ? { model: dynamic.model, effort: dynamic.effort } : undefined, { model: run.options.model, effort: run.options.effort }, tuningOf(persona, run.options.lang));
+    return {
+        name: memberName,
+        persona,
+        session: sessionNameFor(run.run, memberName),
+        tmux: tmuxNameFor(run.run, memberName),
+        ...tuningFields(tuning),
+        addedAt: now.toISOString(),
+    };
+}

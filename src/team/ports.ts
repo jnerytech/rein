@@ -1,0 +1,74 @@
+import { fsClaudeStore, type ClaudeStore } from '../claude-store.js';
+import { autocompactWindow } from '../command.js';
+import { launch, type LaunchHooks } from '../launch.js';
+import type { SessionHost } from './host.js';
+import { fsRunStore, readRun, stateDir, type TeamRun } from './registry.js';
+import { writeSessionRecord } from './session-record.js';
+import { TmuxHost } from './tmux-host.js';
+
+/** The team registry: one record per run (`registry.ts` on disk, a map in tests). */
+export interface RunStore {
+  /** Writes a new record only if no record has its id; says whether it did. */
+  claim(run: TeamRun): boolean;
+  read(id: string): TeamRun;
+  /** Rereads, changes and writes the record under the run's lock (see `updateRun`). */
+  update<T>(id: string, change: (run: TeamRun) => T): { run: TeamRun; result: T };
+  /** Deletes the record and its session records: only for a start that failed midway. */
+  remove(id: string): void;
+  list(): TeamRun[];
+}
+
+/** Everything the team use cases reach outside themselves. `realPorts()` in rein, fakes in tests. */
+export interface TeamPorts {
+  runs: RunStore;
+  claude: ClaudeStore;
+  host: SessionHost;
+  /** Records what a session starts with, for the rein hub. Best effort: never fails a start. */
+  sessions: { record(run: string, session: string): void };
+  /** Runs claude in this terminal (the coordinator, or a member's process). */
+  exec(bin: string, args: string[], hooks?: LaunchHooks): void;
+  /** Moves this process to the folder the coordinator runs in. */
+  chdir(dir: string): void;
+  out: { info(line: string): void; warn(line: string): void };
+  now(): Date;
+  env: NodeJS.ProcessEnv;
+}
+
+/** The run's `autocompact` option: the window sessions start with now, or 'off' when rein sets none. */
+export function withAutocompact(env: NodeJS.ProcessEnv = process.env): { autocompact: string } {
+  return { autocompact: autocompactWindow(env) ?? 'off' };
+}
+
+/**
+ * Session records on disk (`<dir>/<run>/sessions/<session>.json`), with the auto-compact window of
+ * `env`. Only for a run that exists; and best effort, since the hub falls back to the run record.
+ */
+export function fsSessionRecords(dir: string, env: NodeJS.ProcessEnv): TeamPorts['sessions'] {
+  return {
+    record(run, session) {
+      try {
+        readRun(run, dir);
+        writeSessionRecord(run, session, withAutocompact(env), dir);
+      } catch {
+        // The hub falls back to the run record's fields.
+      }
+    },
+  };
+}
+
+/** The real ports, read from `env` when called (tests change XDG_STATE_HOME and CLAUDE_CONFIG_DIR). */
+export function realPorts(env: NodeJS.ProcessEnv = process.env): TeamPorts {
+  const dir = stateDir(env);
+  return {
+    runs: fsRunStore({ dir }),
+    claude: fsClaudeStore(env),
+    host: new TmuxHost(),
+    sessions: fsSessionRecords(dir, env),
+    exec: (bin, args, hooks) => launch(bin, args, hooks),
+    chdir: (to) => process.chdir(to),
+    // Looked up on each call, so a spy on console sees it.
+    out: { info: (line) => console.log(line), warn: (line) => console.error(line) },
+    now: () => new Date(),
+    env,
+  };
+}

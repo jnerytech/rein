@@ -1,27 +1,28 @@
 import { UsageError } from '../args.js';
-import { liveSessionState, timeAgo } from '../session-name.js';
+import { timeAgo } from '../session-name.js';
 import { tuningCell } from '../personas.js';
+import { deriveMemberState } from '../shared/member-state.js';
 import { listTeams } from './definition.js';
+import { realPorts, type RunStore, type TeamPorts } from './ports.js';
 import {
   activeMembers,
+  fsRunStore,
   listRuns,
   resolveResumableRun,
   resolveRun,
   runsHere,
-  updateRun,
   type LockOptions,
   type RunMember,
   type TeamRun,
 } from './registry.js';
-import { attachCommand, attachSession, hasSession, isPaneDead, killSession } from './tmux.js';
 
-/** A member's state: `removed`, else Claude's own session status when it is up, else what tmux says. */
-export function memberState(member: RunMember): string {
+/** A member's state: `removed`, else Claude's own session status when it is up, else what its host says. */
+export function memberState(member: RunMember, ports: TeamPorts = realPorts()): string {
   if (member.removedAt) return 'removed';
-  const live = liveSessionState(member.session);
+  // Asked in this order so a live session costs no host call.
+  const live = ports.claude.liveState(member.session);
   if (live) return live;
-  if (!hasSession(member.tmux)) return 'stopped';
-  return isPaneDead(member.tmux) ? 'exited' : 'starting';
+  return deriveMemberState({ removed: false, probe: ports.host.probe(member.tmux) });
 }
 
 /** A member in one of these states is down: `rein team resume` brings it back. */
@@ -30,10 +31,10 @@ export function isDown(state: string): boolean {
 }
 
 /** Something to bring back: the coordinator is not open, or a member is down. */
-export function isResumable(run: TeamRun): boolean {
+export function isResumable(run: TeamRun, ports: TeamPorts = realPorts()): boolean {
   return (
-    liveSessionState(run.coordinator.session) === undefined ||
-    activeMembers(run).some((m) => isDown(memberState(m)))
+    ports.claude.liveState(run.coordinator.session) === undefined ||
+    activeMembers(run).some((m) => isDown(memberState(m, ports)))
   );
 }
 
@@ -43,11 +44,11 @@ export function resumableHere(cwd: string = process.cwd()): TeamRun[] {
 }
 
 /** "coordinator not running · 2/3 members down · 3 h ago", for the menu and the run picker. */
-export function resumeHint(run: TeamRun, now: Date = new Date()): string {
+export function resumeHint(run: TeamRun, now: Date = new Date(), ports: TeamPorts = realPorts()): string {
   const parts: string[] = [];
-  if (liveSessionState(run.coordinator.session) === undefined) parts.push('coordinator not running');
+  if (ports.claude.liveState(run.coordinator.session) === undefined) parts.push('coordinator not running');
   const active = activeMembers(run);
-  const down = active.filter((m) => isDown(memberState(m))).length;
+  const down = active.filter((m) => isDown(memberState(m, ports))).length;
   if (down) parts.push(`${down}/${active.length} member${active.length === 1 ? '' : 's'} down`);
   parts.push(timeAgo(new Date(run.startedAt), now));
   return parts.join(' · ');
@@ -59,24 +60,27 @@ export function resolveResumable(
   fromEnv: string | undefined,
   cwd: string = process.cwd(),
 ): TeamRun {
-  return resolveResumableRun(id, cwd, isResumable, undefined, fromEnv);
+  return resolveResumableRun(id, cwd, (r) => isResumable(r), undefined, fromEnv);
 }
 
 /** A run counts as active until stopped, while its coordinator or any member is still up. */
-export function isRunActive(run: TeamRun): boolean {
+export function isRunActive(run: TeamRun, ports: TeamPorts = realPorts()): boolean {
   if (run.stoppedAt) return false;
-  return liveSessionState(run.coordinator.session) !== undefined || activeMembers(run).some((m) => hasSession(m.tmux));
+  return (
+    ports.claude.liveState(run.coordinator.session) !== undefined ||
+    activeMembers(run).some((m) => ports.host.probe(m.tmux) !== 'absent')
+  );
 }
 
 /** The run a subcommand means; `orLatest` falls back to this folder's latest run (for status). */
 export function resolveActiveRun(id: string | undefined, orLatest = false, cwd: string = process.cwd()): TeamRun {
-  return resolveRun(id, cwd, isRunActive, undefined, orLatest);
+  return resolveRun(id, cwd, (r) => isRunActive(r), undefined, orLatest);
 }
 
-export function printStatus(run: TeamRun): void {
-  const coordinator = liveSessionState(run.coordinator.session) ?? 'not running';
-  console.log(`Team ${run.run} in ${run.cwd}${run.stoppedAt ? ` (stopped ${run.stoppedAt})` : ''}`);
-  if (run.options.dynamic) console.log(`  dynamic · ${activeMembers(run).length}/${run.options.dynamic.max} active members`);
+export function printStatus(run: TeamRun, ports: TeamPorts = realPorts()): void {
+  const coordinator = ports.claude.liveState(run.coordinator.session) ?? 'not running';
+  ports.out.info(`Team ${run.run} in ${run.cwd}${run.stoppedAt ? ` (stopped ${run.stoppedAt})` : ''}`);
+  if (run.options.dynamic) ports.out.info(`  dynamic · ${activeMembers(run).length}/${run.options.dynamic.max} active members`);
   const width = Math.max('coordinator'.length, ...run.members.map((m) => m.name.length));
   const sessionWidth = Math.max(run.coordinator.session.length, ...run.members.map((m) => m.session.length));
   // What each session runs with, by the launch rule (memberLaunchOptions): its recorded values, else
@@ -86,31 +90,31 @@ export function printStatus(run: TeamRun): void {
   const tuningWidth = Math.max(tuning(run.coordinator).length, ...run.members.map((m) => tuning(m).length));
   const cells = (name: string, s: { session: string; model?: string; effort?: string }) =>
     `  ${name.padEnd(width)}  ${s.session.padEnd(sessionWidth)}  ${tuning(s).padEnd(tuningWidth)}`;
-  console.log(`${cells('coordinator', run.coordinator)}  ${coordinator}`);
+  ports.out.info(`${cells('coordinator', run.coordinator)}  ${coordinator}`);
   for (const m of run.members) {
-    const state = m.removedAt ? `removed ${timeAgo(new Date(m.removedAt))}` : memberState(m);
-    const attach = m.removedAt ? '' : `  ${attachCommand(m.tmux)}`;
-    console.log(`${cells(m.name, m)}  ${state.padEnd(8)}${attach}`.trimEnd());
+    const state = m.removedAt ? `removed ${timeAgo(new Date(m.removedAt))}` : memberState(m, ports);
+    const attach = m.removedAt ? '' : `  ${ports.host.attachHint(m.tmux)}`;
+    ports.out.info(`${cells(m.name, m)}  ${state.padEnd(8)}${attach}`.trimEnd());
   }
-  if (run.stoppedAt || isResumable(run)) console.log(`Resume with: rein team resume ${run.run}`);
+  if (run.stoppedAt || isResumable(run, ports)) ports.out.info(`Resume with: rein team resume ${run.run}`);
 }
 
 /**
  * Marks the run stopped and kills its members' tmux sessions. A record written by a newer rein is
  * not changed (this rein cannot write it back), but its sessions are still killed: a stop must work.
  */
-export function stopRun(run: TeamRun & { readonly newer?: true }): number {
+export function stopRun(run: TeamRun & { readonly newer?: true }, ports: TeamPorts = realPorts()): number {
   let latest: TeamRun = run;
   if (run.newer) {
-    console.error(`rein: run ${run.run} was written by a newer rein; stopped its sessions without updating the record`);
+    ports.out.warn(`rein: run ${run.run} was written by a newer rein; stopped its sessions without updating the record`);
   } else {
     // Marked stopped under the lock first, so a concurrent add is either seen here or refused after.
-    latest = updateRun(run.run, (r) => {
-      r.stoppedAt = new Date().toISOString();
+    latest = ports.runs.update(run.run, (r) => {
+      r.stoppedAt = ports.now().toISOString();
     }).run;
   }
   let stopped = 0;
-  for (const m of latest.members) if (killSession(m.tmux)) stopped++;
+  for (const m of latest.members) if (ports.host.stop(m.tmux)) stopped++;
   return stopped;
 }
 
@@ -138,11 +142,13 @@ export function findMember(run: TeamRun, memberName: string): RunMember {
   throw new UsageError(`Team ${run.run} has no member "${memberName}". Members: ${names.join(', ') || '(none)'}.`);
 }
 
-export function attachMember(run: TeamRun, memberName: string): number {
+export function attachMember(run: TeamRun, memberName: string, ports: TeamPorts = realPorts()): number {
   const member = findMember(run, memberName);
   if (member.removedAt) throw new UsageError(`${member.name} was removed from team ${run.run}.`);
-  if (!hasSession(member.tmux)) throw new UsageError(`${memberName} is not running (tmux session ${member.tmux} is gone).`);
-  return attachSession(member.tmux);
+  if (ports.host.probe(member.tmux) === 'absent') {
+    throw new UsageError(`${memberName} is not running (tmux session ${member.tmux} is gone).`);
+  }
+  return ports.host.attach(member.tmux);
 }
 
 /**
@@ -152,50 +158,50 @@ export function attachMember(run: TeamRun, memberName: string): number {
 export function removeMember(
   run: TeamRun,
   memberName: string,
-  kill: (tmux: string) => unknown = killSession,
+  kill?: (tmux: string) => unknown,
   opts: LockOptions = {},
-  now: Date = new Date(),
+  now?: Date,
+  ports: TeamPorts = realPorts(),
 ): RunMember {
-  const { result: member } = updateRun(
-    run.run,
-    (latest) => {
-      const found = findMember(latest, memberName);
-      if (found.removedAt) throw new UsageError(`${found.name} was already removed from team ${run.run}.`);
-      found.removedAt = now.toISOString();
-      return found;
-    },
-    opts,
-  );
-  kill(member.tmux);
+  // A registry folder of its own (tests); otherwise the ports' one.
+  const runs: RunStore = opts.dir !== undefined ? fsRunStore(opts) : ports.runs;
+  const removedAt = (now ?? ports.now()).toISOString();
+  const { result: member } = runs.update(run.run, (latest) => {
+    const found = findMember(latest, memberName);
+    if (found.removedAt) throw new UsageError(`${found.name} was already removed from team ${run.run}.`);
+    found.removedAt = removedAt;
+    return found;
+  });
+  (kill ?? ((tmux: string) => ports.host.stop(tmux)))(member.tmux);
   return member;
 }
 
 /** `rein team list`; teams that cannot start, checked against `personas`, say why. */
-export function printList(personas?: ReadonlySet<string>, cwd: string = process.cwd()): void {
+export function printList(personas?: ReadonlySet<string>, cwd: string = process.cwd(), ports: TeamPorts = realPorts()): void {
   const saved = listTeams(cwd, undefined, personas);
-  console.log('Saved teams:');
-  if (saved.length === 0) console.log('  (none) — create one with rein team, or --save <name>');
+  ports.out.info('Saved teams:');
+  if (saved.length === 0) ports.out.info('  (none) — create one with rein team, or --save <name>');
   for (const team of saved) {
     if (team.error) {
-      console.log(`  ${team.name} (${team.source})  invalid: ${team.error}`);
+      ports.out.info(`  ${team.name} (${team.source})  invalid: ${team.error}`);
       continue;
     }
     const members = team.def.members.map((m) => m.name).join(', ') || '(none)';
-    console.log(`  ${team.name} (${team.source})  ${team.def.dynamic ? 'dynamic  ' : ''}members: ${members}`);
+    ports.out.info(`  ${team.name} (${team.source})  ${team.def.dynamic ? 'dynamic  ' : ''}members: ${members}`);
   }
-  const running = listRuns().filter(isRunActive);
-  console.log('\nRunning teams:');
-  if (running.length === 0) console.log('  (none)');
+  const running = listRuns().filter((r) => isRunActive(r, ports));
+  ports.out.info('\nRunning teams:');
+  if (running.length === 0) ports.out.info('  (none)');
   for (const run of running) {
-    const coordinator = liveSessionState(run.coordinator.session) ? '' : '  (coordinator not running)';
-    console.log(`  ${run.run}  ${run.cwd}  members: ${activeMembers(run).map((m) => m.name).join(', ') || '(none)'}${coordinator}`);
+    const coordinator = ports.claude.liveState(run.coordinator.session) ? '' : '  (coordinator not running)';
+    ports.out.info(`  ${run.run}  ${run.cwd}  members: ${activeMembers(run).map((m) => m.name).join(', ') || '(none)'}${coordinator}`);
   }
   // Not stopped, yet nothing is up (e.g. after a reboot): only resume can bring these back.
-  const resumable = runsHere(cwd).filter((r) => !r.stoppedAt && !isRunActive(r));
+  const resumable = runsHere(cwd).filter((r) => !r.stoppedAt && !isRunActive(r, ports));
   if (resumable.length) {
-    console.log('\nResumable here:');
+    ports.out.info('\nResumable here:');
     for (const run of resumable) {
-      console.log(`  ${run.run}  started ${timeAgo(new Date(run.startedAt))}  rein team resume ${run.run}`);
+      ports.out.info(`  ${run.run}  started ${timeAgo(new Date(run.startedAt))}  rein team resume ${run.run}`);
     }
   }
 }

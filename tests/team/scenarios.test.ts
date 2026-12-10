@@ -1,0 +1,229 @@
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
+import { migrateRun } from '../../src/shared/run-record.js';
+import { removeMember, stopRun } from '../../src/team/commands.js';
+import { teamFromPersonas } from '../../src/team/definition.js';
+import { addMember, claimNewRun, resumeTeam, startTeam } from '../../src/team/launch.js';
+import type { TeamRun } from '../../src/team/registry.js';
+import { fakePorts, type FakePorts } from '../fakes/ports.js';
+
+// Whole team use cases over fakes only: no tmux, no Claude files, no registry on disk.
+// A real port reached by mistake (a forgotten `realPorts()` default) fails the test instead.
+vi.mock('../../src/team/tmux.js', () => {
+  const reached = () => {
+    throw new Error('a scenario reached tmux');
+  };
+  const names = ['hasTmux', 'requireTmux', 'hasSession', 'newSessionArgs', 'remainOnExitArgs', 'newDetachedSession', 'isPaneDead', 'killSession', 'attachSession'];
+  // attachCommand only formats text (member.ts puts it in the team prompt).
+  return { ...Object.fromEntries(names.map((n) => [n, reached])), attachCommand: (name: string) => `tmux attach -t ${name}` };
+});
+vi.mock('../../src/claude-store.js', async (original) => ({
+  ...(await original<object>()),
+  fsClaudeStore: () => {
+    throw new Error("a scenario reached Claude Code's files");
+  },
+}));
+
+const CWD = '/repos/imgx';
+const NOW = new Date('2026-12-10T12:00:00Z');
+const LATER = new Date('2026-12-10T13:00:00Z');
+const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
+
+/** What the code under test reads from process.env itself (persona folders) points nowhere real. */
+beforeAll(() => {
+  const home = mkdtempSync(join(tmpdir(), 'rein-scenarios-'));
+  vi.stubEnv('HOME', home);
+  vi.stubEnv('XDG_CONFIG_HOME', join(home, 'config'));
+  vi.stubEnv('XDG_STATE_HOME', join(home, 'state'));
+  vi.stubEnv('CLAUDE_CONFIG_DIR', join(home, 'claude'));
+});
+afterAll(() => vi.unstubAllEnvs());
+
+function argAfter(args: string[], flag: string): string | undefined {
+  const i = args.indexOf(flag);
+  return i < 0 ? undefined : args[i + 1];
+}
+
+/** A started static team of these personas, with the output so far cleared. */
+function started(personas: string[], ports: FakePorts = fakePorts(NOW)): { ports: FakePorts; run: TeamRun } {
+  startTeam(teamFromPersonas(personas), 'team', catalog, { cwd: CWD }, ports);
+  const run = ports.runs.read('imgx-team-01');
+  ports.info.length = 0;
+  ports.execs.length = 0;
+  return { ports, run };
+}
+
+describe('scenarios', () => {
+  it('start: two members in the background, then the coordinator here', () => {
+    const ports = fakePorts(NOW);
+    startTeam(teamFromPersonas(['tester', 'reviewer']), 'team', catalog, { cwd: CWD }, ports);
+
+    const run = ports.runs.read('imgx-team-01');
+    expect(run.members.map((m) => m.name)).toEqual(['tester-01', 'reviewer-01']);
+    expect(run.startedAt).toBe(NOW.toISOString());
+    expect(ports.host.starts.map((s) => s.id)).toEqual(['rein-imgx-team-01-tester-01', 'rein-imgx-team-01-reviewer-01']);
+    expect(ports.host.starts[0]!.spec.argv.slice(-4)).toEqual(['team', 'member', 'imgx-team-01', 'tester-01']);
+    expect(ports.host.starts[0]!.spec.cwd).toBe(CWD);
+    expect(ports.info).toContain('   Status: rein team status · Stop: rein team stop imgx-team-01\n');
+    expect(ports.info.some((l) => l.includes('fake attach rein-imgx-team-01-reviewer-01'))).toBe(true);
+
+    expect(ports.records).toEqual(['imgx-team-01 imgx-team-01-coordinator-01']);
+    expect(ports.execs).toHaveLength(1);
+    const [coordinator] = ports.execs;
+    expect(argAfter(coordinator!.args, '--name')).toBe('imgx-team-01-coordinator-01');
+    expect(coordinator!.hooks?.env).toEqual({ REIN_TEAM_RUN: 'imgx-team-01' });
+  });
+
+  it('start: a member session taken meanwhile undoes the whole start', () => {
+    const ports = fakePorts(NOW);
+    const start = ports.host.start.bind(ports.host);
+    // Another process takes the second member's session right after the first one starts.
+    ports.host.start = (id, spec) => {
+      const result = start(id, spec);
+      ports.host.sessions.set('rein-imgx-team-01-reviewer-01', { spec, state: 'running' });
+      return result;
+    };
+
+    expect(() => startTeam(teamFromPersonas(['tester', 'reviewer']), 'team', catalog, { cwd: CWD }, ports)).toThrow(
+      /A tmux session named rein-imgx-team-01-reviewer-01 already exists, so team imgx-team-01 was not started/,
+    );
+    // The first member is stopped; the foreign session is left alone; no record remains.
+    expect([...ports.host.sessions.keys()]).toEqual(['rein-imgx-team-01-reviewer-01']);
+    expect(ports.runs.removed).toEqual(['imgx-team-01']);
+    expect(ports.runs.list()).toEqual([]);
+    expect(ports.execs).toEqual([]);
+  });
+
+  it('add: refused at the limit of a dynamic team, before anything starts', () => {
+    const ports = fakePorts(NOW);
+    const run = claimNewRun({ ...teamFromPersonas(['developer']), dynamic: { max: 1 } }, 'dynamic', CWD, {}, ports);
+
+    expect(() => addMember(run, 'tester', {}, catalog, NOW, ports)).toThrow(
+      'Team imgx-dynamic-01 already has 1 active members (its limit). Remove one with rein team remove <member> first.',
+    );
+    expect(ports.host.starts).toEqual([]);
+    expect(ports.runs.read(run.run).members.map((m) => m.name)).toEqual(['developer-01']);
+  });
+
+  it('remove: the member is marked removed, then its session stops', () => {
+    const { ports, run } = started(['tester', 'reviewer']);
+
+    const member = removeMember(run, 'tester', undefined, {}, LATER, ports);
+
+    expect(member.name).toBe('tester-01');
+    expect(ports.runs.read(run.run).members.find((m) => m.name === 'tester-01')!.removedAt).toBe(LATER.toISOString());
+    expect([...ports.host.sessions.keys()]).toEqual(['rein-imgx-team-01-reviewer-01']);
+  });
+
+  it('add: brings back a removed member with its conversation', () => {
+    const { ports, run } = started(['tester']);
+    removeMember(run, 'tester-01', undefined, {}, NOW, ports);
+    ports.claude.save(CWD, 'imgx-team-01-tester-01', 'conv-tester', LATER);
+
+    const result = addMember(run, 'tester', {}, catalog, LATER, ports);
+
+    expect(result).toMatchObject({ revived: true, removedAt: NOW.toISOString(), resumes: true });
+    expect(result.member.name).toBe('tester-01');
+    const back = ports.runs.read(run.run).members[0]!;
+    expect(back.removedAt).toBeUndefined();
+    expect(back.revivedAt).toBe(LATER.toISOString());
+    // The member process gets the one-off notice.
+    expect(ports.host.starts.at(-1)!.spec.argv.slice(-2)).toEqual(['--revived', NOW.toISOString()]);
+    expect(ports.host.probe('rein-imgx-team-01-tester-01')).toBe('running');
+  });
+
+  it('add: a new member whose session is taken is dropped from the record again', () => {
+    const { ports, run } = started(['tester']);
+    // Some other process owns the session the new member would get.
+    ports.host.sessions.set('rein-imgx-team-01-reviewer-01', { spec: { cwd: '/', argv: ['foreign'], env: {} }, state: 'running' });
+
+    expect(() => addMember(run, 'reviewer', {}, catalog, LATER, ports)).toThrow(
+      'A tmux session named rein-imgx-team-01-reviewer-01 already exists, so reviewer-01 was not added. ' +
+        'Close it (tmux kill-session -t rein-imgx-team-01-reviewer-01) and run the command again.',
+    );
+    expect(ports.runs.read(run.run).members.map((m) => m.name)).toEqual(['tester-01']);
+    expect(ports.host.sessions.get('rein-imgx-team-01-reviewer-01')!.spec.argv).toEqual(['foreign']);
+  });
+
+  it('add: a member brought back whose session is taken and not up stays removed', () => {
+    const { ports, run } = started(['tester']);
+    removeMember(run, 'tester-01', undefined, {}, NOW, ports);
+    // Right after the leftover check, another process takes the session; its pane is not running.
+    ports.host.start = (id, spec) => {
+      ports.host.starts.push({ id, spec });
+      ports.host.sessions.set(id, { spec: { cwd: '/', argv: ['foreign'], env: {} }, state: 'exited' });
+      return 'exists';
+    };
+
+    expect(() => addMember(run, 'tester-01', {}, catalog, LATER, ports)).toThrow(
+      'A tmux session named rein-imgx-team-01-tester-01 already exists, so tester-01 was not brought back. ' +
+        'Close it (tmux kill-session -t rein-imgx-team-01-tester-01) and run the command again.',
+    );
+    const back = ports.runs.read(run.run).members[0]!;
+    expect(back.removedAt).toBe(NOW.toISOString());
+    expect(back.revivedAt).toBeUndefined();
+  });
+
+  it('stop: marks the run stopped and stops every member session', () => {
+    const { ports, run } = started(['tester', 'reviewer']);
+
+    expect(stopRun(run, ports)).toBe(2);
+
+    expect(ports.runs.read(run.run).stoppedAt).toBe(NOW.toISOString());
+    expect(ports.host.sessions.size).toBe(0);
+  });
+
+  it('resume: keeps a live member, restarts an exited one and starts one that never ran', () => {
+    const ports = fakePorts(LATER);
+    const run = claimNewRun(teamFromPersonas(['tester', 'reviewer', 'developer']), 'team', CWD, { now: NOW }, ports);
+    const [live, exited, never] = run.members;
+    ports.host.start(live!.tmux, { cwd: CWD, argv: ['old'], env: {} });
+    ports.claude.live.set(live!.session, 'idle');
+    ports.host.start(exited!.tmux, { cwd: CWD, argv: ['old'], env: {} });
+    ports.host.exit(exited!.tmux);
+    ports.claude.save(CWD, exited!.session, 'conv-reviewer', LATER);
+    ports.host.starts.length = 0;
+
+    resumeTeam(run, catalog, { interactive: true }, ports);
+
+    expect(ports.host.starts.map((s) => s.id)).toEqual([exited!.tmux, never!.tmux]);
+    expect(ports.host.probe(exited!.tmux)).toBe('running');
+    expect(ports.host.sessions.get(live!.tmux)!.spec.argv).toEqual(['old']);
+    expect(ports.info[0]).toBe('\n◇  Team imgx-team-01: kept tester-01 · resumed reviewer-01 · started fresh developer-01\n');
+    expect(ports.runs.read(run.run)).toMatchObject({ stoppedAt: null, resumedAt: LATER.toISOString() });
+    expect(ports.chdirs).toEqual([CWD]);
+    expect(ports.execs).toHaveLength(1);
+    expect(argAfter(ports.execs[0]!.args, '--name')).toBe('imgx-team-01-coordinator-01');
+  });
+
+  it('resume of a run recorded by rein 0.13 brings back the same conversations, by session name (I2)', () => {
+    const fixture = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'fixtures', 'runs', 'v0-0.13-dynamic.json'), 'utf8'));
+    const ports = fakePorts(LATER);
+    ports.runs.put(migrateRun(fixture));
+    const run = ports.runs.read('app-dynamic-01');
+    const cwd = '/home/user/projects/app';
+    const after = new Date('2026-12-10T23:00:00Z');
+    ports.claude.save(cwd, 'app-dynamic-01-coordinator-01', 'conv-coordinator', after);
+    ports.claude.save(cwd, 'app-dynamic-01-architect-01', 'conv-architect', after);
+    // Same name, but from before the run started: another run's conversation, never resumed.
+    ports.claude.save(cwd, 'app-dynamic-01-developer-01', 'conv-older', new Date('2026-12-01T00:00:00Z'));
+
+    resumeTeam(run, catalog, { interactive: true }, ports);
+
+    expect(ports.host.starts.map((s) => s.id)).toEqual(fixture.members.map((m: { tmux: string }) => m.tmux));
+    expect(ports.info[0]).toBe(
+      '\n◇  Team app-dynamic-01: resumed architect-01 · started fresh developer-01, reviewer-01, tech-writer-01, persona-creator-01, developer-02, developer-03\n',
+    );
+    const [coordinator] = ports.execs;
+    expect(argAfter(coordinator!.args, '--resume')).toBe('conv-coordinator');
+    expect(coordinator!.hooks?.env).toEqual({ REIN_TEAM_RUN: 'app-dynamic-01' });
+    expect(ports.chdirs).toEqual([cwd]);
+    // The record keeps its members as they were; only the resume is recorded.
+    const record = ports.runs.read('app-dynamic-01');
+    expect(record.members).toEqual(migrateRun(fixture).members);
+    expect(record.resumedAt).toBe(LATER.toISOString());
+  });
+});
