@@ -3,8 +3,9 @@ import { formatCommand } from '../command.js';
 import { claudeBin } from '../launch.js';
 import type { PersonaCatalog } from '../personas.js';
 import { projectTeamNotice, validateTeam, type TeamDef } from './definition.js';
+import { attachLine } from './member.js';
 import { realPorts, type TeamPorts } from './ports.js';
-import { activeMembers, type TeamRun } from './registry.js';
+import { activeMembers, hostOf, type TeamRun } from './registry.js';
 import { catalogTuning, claimNewRun, createRun } from './run-factory.js';
 import { coordinatorArgs, forwardedEnv, memberArgs, memberCommand, RUN_ENV } from './session-args.js';
 
@@ -30,7 +31,7 @@ export function printMembers(run: TeamRun, ports: TeamPorts = realPorts()): void
   const nameWidth = Math.max(...members.map((m) => m.name.length));
   const sessionWidth = Math.max(...members.map((m) => m.session.length));
   for (const m of members) {
-    ports.out.info(`   ${m.name.padEnd(nameWidth)}   session ${m.session.padEnd(sessionWidth)}   ${ports.host.attachHint(m.tmux)}`);
+    ports.out.info(`   ${m.name.padEnd(nameWidth)}   session ${m.session.padEnd(sessionWidth)}   ${attachLine(m, ports.host)}`);
   }
 }
 
@@ -47,8 +48,8 @@ export function startTeam(def: TeamDef, team: string, catalog: PersonaCatalog, o
   if (opts.printCmd) {
     const run = createRun(def, team, cwd, { tuningOf }, ports);
     for (const m of run.members) {
-      out.info(`# ${m.name}: tmux session ${m.tmux}`);
-      out.info(formatCommand('tmux', ['new-session', '-d', '-s', m.tmux, '-c', cwd, '--', ...memberCommand(run.run, m.name)]));
+      out.info(`# ${m.name}: tmux session ${hostOf(m).id}`);
+      out.info(formatCommand('tmux', ['new-session', '-d', '-s', hostOf(m).id, '-c', cwd, '--', ...memberCommand(run.run, m.name)]));
       out.info(`#   which runs: ${formatCommand(bin, memberArgs(run, m, catalog, undefined, undefined, ports), `${m.persona} persona + team preamble`)}`);
     }
     out.info('# coordinator, in this terminal:');
@@ -67,14 +68,14 @@ export function startTeam(def: TeamDef, team: string, catalog: PersonaCatalog, o
   try {
     for (const m of run.members) {
       const spec = { cwd, argv: memberCommand(run.run, m.name), env: forwardedEnv(ports.env) };
-      if (ports.host.start(m.tmux, spec) === 'exists') {
+      if (ports.host.start(hostOf(m).id, spec) === 'exists') {
         // Some other process took a session with this name since createRun checked.
         throw new UsageError(
-          `A tmux session named ${m.tmux} already exists, so team ${run.run} was not started. ` +
-            `Close it (tmux kill-session -t ${m.tmux}) and run the command again.`,
+          `A tmux session named ${hostOf(m).id} already exists, so team ${run.run} was not started. ` +
+            `Close it (tmux kill-session -t ${hostOf(m).id}) and run the command again.`,
         );
       }
-      started.push(m.tmux);
+      started.push(hostOf(m).id);
     }
   } catch (err) {
     undoStart(run, started, ports);

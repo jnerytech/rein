@@ -1,6 +1,7 @@
+import { UsageError } from '../args.js';
 import { resolveVariant } from '../personas.js';
-import { attachCommand } from './tmux.js';
-import { activeMembers } from './registry.js';
+import { hostForMember } from './host.js';
+import { activeMembers, hostOf } from './registry.js';
 import { teamText } from './texts.js';
 function describe(catalog, persona, lang) {
     const entry = catalog.get(persona);
@@ -64,8 +65,23 @@ function dynamicPolicy(run) {
         TUNING: recruitTuning(dynamic.model ?? run.options.model, dynamic.effort ?? run.options.effort, lang),
     });
 }
-/** The coordinator's `{{TEAM}}`: the run and, for each member, its session name and attach command. */
-export function teamDescription(run, catalog, resume) {
+/** How to open a member's session; a host this rein does not have is named, not opened. */
+export function attachLine(member, host) {
+    const { kind, id } = hostOf(member);
+    try {
+        return hostForMember(member, host).attachHint(id);
+    }
+    catch (err) {
+        if (err instanceof UsageError)
+            return `(${kind} session ${id}; this rein cannot open it)`;
+        throw err;
+    }
+}
+/**
+ * The coordinator's `{{TEAM}}`: the run and, for each member, its session name and how to open it
+ * (`attachHint` of its host; `host` is the ports' host, used for members recorded in its kind).
+ */
+export function teamDescription(run, catalog, resume, host) {
     const lang = run.options.lang;
     const active = activeMembers(run);
     const members = active.map((m) => {
@@ -75,7 +91,7 @@ export function teamDescription(run, catalog, resume) {
             PERSONA: m.persona,
             DESCRIPTION: description ? `: ${description}` : '',
             SESSION: m.session,
-            ATTACH: attachCommand(m.tmux),
+            ATTACH: attachLine(m, host),
         });
     });
     const header = active.length

@@ -1,9 +1,14 @@
 import { fsClaudeStore } from '../claude-store.js';
 import { autocompactWindow } from '../command.js';
 import { launch } from '../launch.js';
+import { hostForMember } from './host.js';
 import { fsRunStore, readRun, stateDir } from './registry.js';
 import { writeSessionRecord } from './session-record.js';
 import { TmuxHost } from './tmux-host.js';
+/** The host a member's session runs in (see `hostForMember`); a host this rein lacks is a UsageError. */
+export function memberHost(member, ports) {
+    return hostForMember(member, ports.host);
+}
 /** The run's `autocompact` option: the window sessions start with now, or 'off' when rein sets none. */
 export function withAutocompact(env = process.env) {
     return { autocompact: autocompactWindow(env) ?? 'off' };

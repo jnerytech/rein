@@ -18,6 +18,7 @@ import { DEFAULT_COORDINATOR, findTeam, saveTeam, teamFromPersonas, validateTeam
 import { teamHelpText } from './help.js';
 import { addMember, resumeTeam, RUN_ENV, runMemberSession, startTeam } from './launch.js';
 import { runTeamMenu } from './menu.js';
+import { attachLine } from './member.js';
 import { realPorts } from './ports.js';
 import { timeAgo } from '../session-name.js';
 
@@ -169,7 +170,7 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog): Promise<
         const next = resumes ? `it will tell ${run.coordinator.session} it is back` : `it will introduce itself to ${run.coordinator.session}`;
         console.log(`  session: ${member.session}  (${next})`);
       }
-      console.log(`  open it: ${realPorts().host.attachHint(member.tmux)}`);
+      console.log(`  open it: ${attachLine(member, realPorts().host)}`);
       return;
     }
     case 'member':

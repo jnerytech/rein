@@ -23,9 +23,9 @@ export function reinManual(cwd: string = process.cwd()): string {
     '### Where things live',
     `- Personas: built-in, then user (${userPersonaDir()}/<lang>/<name>.md), then project (${projectPersonaDir(cwd)}/<lang>/<name>.md); a later layer wins.`,
     `- Saved teams: ${userTeamDir()} (user) and .rein/teams in the project; a project team hides a user team of the same name.`,
-    `- Running teams: ${stateDir()}/<run>.json (members, session names, tmux sessions).`,
+    `- Running teams: ${stateDir()}/<run>.json (members, session names, host sessions).`,
     '- Session names: <folder>-<persona>-NN for single sessions; <run>-<member> and <run>-coordinator in a team. These names are the addresses for SendMessage and appear in /resume.',
-    '- Members run in detached tmux sessions named rein-<run>-<member>; `tmux attach -t <that name>` opens one, Ctrl+B then D detaches.',
+    '- Members run in the session host (tmux), in detached sessions named rein-<run>-<member>; `tmux attach -t <that name>` opens one, Ctrl+B then D detaches.',
     '- New personas: `rein --persona-creator` interviews the user and writes the file.',
   ].join('\n');
 }

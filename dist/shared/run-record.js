@@ -25,7 +25,7 @@ function isObject(value) {
 const KNOWN = {
     run: ['schemaVersion', 'run', 'team', 'cwd', 'startedAt', 'coordinator', 'members', 'options', 'stoppedAt', 'resumedAt'],
     coordinator: ['persona', 'session', 'model', 'effort', 'autocompact'],
-    member: ['name', 'persona', 'session', 'tmux', 'model', 'effort', 'addedAt', 'removedAt', 'revivedAt', 'autocompact'],
+    member: ['name', 'persona', 'session', 'tmux', 'host', 'model', 'effort', 'addedAt', 'removedAt', 'revivedAt', 'autocompact'],
     options: ['lang', 'permission', 'model', 'effort', 'dynamic', 'autocompact'],
     dynamic: ['max', 'allow', 'model', 'effort'],
 };
@@ -75,6 +75,10 @@ export function migrateRun(raw) {
     }
     // Versions 0 and 1 share the same fields: nothing to fill in but the version.
     return { ...raw, stoppedAt: raw.stoppedAt ?? null, schemaVersion: RUN_SCHEMA_VERSION };
+}
+/** Where a member's session runs: its `host`, or tmux under its `tmux` name in older records. */
+export function hostOf(member) {
+    return member.host ?? { kind: 'tmux', id: member.tmux };
 }
 /** Members that were not removed with `rein team remove`. */
 export function activeMembers(run) {

@@ -1,8 +1,8 @@
 import { fsClaudeStore, type ClaudeStore } from '../claude-store.js';
 import { autocompactWindow } from '../command.js';
 import { launch, type LaunchHooks } from '../launch.js';
-import type { SessionHost } from './host.js';
-import { fsRunStore, readRun, stateDir, type TeamRun } from './registry.js';
+import { hostForMember, type SessionHost } from './host.js';
+import { fsRunStore, readRun, stateDir, type RunMember, type TeamRun } from './registry.js';
 import { writeSessionRecord } from './session-record.js';
 import { TmuxHost } from './tmux-host.js';
 
@@ -32,6 +32,11 @@ export interface TeamPorts {
   out: { info(line: string): void; warn(line: string): void };
   now(): Date;
   env: NodeJS.ProcessEnv;
+}
+
+/** The host a member's session runs in (see `hostForMember`); a host this rein lacks is a UsageError. */
+export function memberHost(member: RunMember, ports: TeamPorts): SessionHost {
+  return hostForMember(member, ports.host);
 }
 
 /** The run's `autocompact` option: the window sessions start with now, or 'off' when rein sets none. */

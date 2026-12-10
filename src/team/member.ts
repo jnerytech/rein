@@ -1,7 +1,8 @@
+import { UsageError } from '../args.js';
 import type { LaunchOptions } from '../options.js';
 import { resolveVariant, type PersonaCatalog } from '../personas.js';
-import { attachCommand } from './tmux.js';
-import { activeMembers, type RunMember, type TeamRun } from './registry.js';
+import { hostForMember, type SessionHost } from './host.js';
+import { activeMembers, hostOf, type RunMember, type TeamRun } from './registry.js';
 import { teamText } from './texts.js';
 
 function describe(catalog: PersonaCatalog, persona: string, lang: string): string {
@@ -77,8 +78,22 @@ function dynamicPolicy(run: TeamRun): string {
   });
 }
 
-/** The coordinator's `{{TEAM}}`: the run and, for each member, its session name and attach command. */
-export function teamDescription(run: TeamRun, catalog: PersonaCatalog, resume?: ResumeNote): string {
+/** How to open a member's session; a host this rein does not have is named, not opened. */
+export function attachLine(member: RunMember, host?: SessionHost): string {
+  const { kind, id } = hostOf(member);
+  try {
+    return hostForMember(member, host).attachHint(id);
+  } catch (err) {
+    if (err instanceof UsageError) return `(${kind} session ${id}; this rein cannot open it)`;
+    throw err;
+  }
+}
+
+/**
+ * The coordinator's `{{TEAM}}`: the run and, for each member, its session name and how to open it
+ * (`attachHint` of its host; `host` is the ports' host, used for members recorded in its kind).
+ */
+export function teamDescription(run: TeamRun, catalog: PersonaCatalog, resume?: ResumeNote, host?: SessionHost): string {
   const lang = run.options.lang;
   const active = activeMembers(run);
   const members = active.map((m) => {
@@ -88,7 +103,7 @@ export function teamDescription(run: TeamRun, catalog: PersonaCatalog, resume?: 
       PERSONA: m.persona,
       DESCRIPTION: description ? `: ${description}` : '',
       SESSION: m.session,
-      ATTACH: attachCommand(m.tmux),
+      ATTACH: attachLine(m, host),
     });
   });
   const header = active.length

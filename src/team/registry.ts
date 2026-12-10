@@ -8,8 +8,8 @@ import { writeJsonAtomic } from '../fs-util.js';
 import { migrateRun, NewerRunError, RUN_SCHEMA_VERSION, type ReadRun, type RunPermission, type TeamRun } from '../shared/run-record.js';
 import type { RunStore } from './ports.js';
 
-export { activeMembers, NewerRunError, RUN_SCHEMA_VERSION } from '../shared/run-record.js';
-export type { ReadRun, RunMember, TeamRun } from '../shared/run-record.js';
+export { activeMembers, hostOf, NewerRunError, RUN_SCHEMA_VERSION } from '../shared/run-record.js';
+export type { MemberHost, ReadRun, RunMember, TeamRun } from '../shared/run-record.js';
 
 // The record's permission values must stay those of the CLI (src/options.ts).
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;

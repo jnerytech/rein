@@ -25,6 +25,16 @@ export function catalogTuning(catalog, ports = realPorts()) {
         return tuning;
     };
 }
+/**
+ * Where a new member's session runs: `host`, plus the same id in `tmux`, so older rein versions can
+ * still stop, attach and resume the run (ADR 0002, I5). Only tmux fits this record: another kind
+ * has no `tmux` to mirror and needs schema version 2.
+ */
+function hostFields(kind, id) {
+    if (kind !== 'tmux')
+        throw new Error(`session host kind ${kind} needs a newer run record (schema version 2)`);
+    return { host: { kind, id }, tmux: id };
+}
 /** Recorded tuning fields: only the ones that are set. */
 function tuningFields(tuning) {
     return { ...(tuning.model ? { model: tuning.model } : {}), ...(tuning.effort ? { effort: tuning.effort } : {}) };
@@ -62,7 +72,7 @@ export function createRun(def, team, cwd, opts = {}, ports = realPorts()) {
             persona: m.persona,
             ...tuned(m),
             session: sessionNameFor(id, m.name),
-            tmux: tmuxNameFor(id, m.name),
+            ...hostFields(ports.host.kind, tmuxNameFor(id, m.name)),
             addedAt,
         })),
         options: {
@@ -99,7 +109,7 @@ export function limitError(run, max) {
  * dynamic team the limits apply here, in code. The member records the model and effort it runs
  * with: the recruit's (dynamic teams), else the team's, else its persona's.
  */
-export function newMember(run, persona, name, now = new Date(), tuningOf = NO_TUNING) {
+export function newMember(run, persona, name, now = new Date(), tuningOf = NO_TUNING, hostKind = 'tmux') {
     const dynamic = run.options.dynamic;
     if (dynamic) {
         if (dynamic.allow && !dynamic.allow.includes(persona)) {
@@ -118,7 +128,7 @@ export function newMember(run, persona, name, now = new Date(), tuningOf = NO_TU
         name: memberName,
         persona,
         session: sessionNameFor(run.run, memberName),
-        tmux: tmuxNameFor(run.run, memberName),
+        ...hostFields(hostKind, tmuxNameFor(run.run, memberName)),
         ...tuningFields(tuning),
         addedAt: now.toISOString(),
     };

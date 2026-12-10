@@ -18,8 +18,13 @@ export interface RunMember {
   persona: string;
   /** Claude session name, the address teammates use with SendMessage. */
   session: string;
-  /** Detached tmux session the member runs in. */
+  /**
+   * The tmux session the member runs in. Still written while the host is tmux, so older rein
+   * versions can stop, attach and resume the run (ADR 0002); read it through `hostOf`.
+   */
   tmux: string;
+  /** Where the member's session runs (absent before 0.15: tmux, with `tmux` as the id). */
+  host?: MemberHost;
   model?: string;
   effort?: string;
   addedAt: string;
@@ -32,6 +37,12 @@ export interface RunMember {
    * recorded by the process itself on each start; absent until then.
    */
   autocompact?: string;
+}
+
+/** A member's session host and its id there (see docs/adr/0002-session-host.md). */
+export interface MemberHost {
+  kind: string;
+  id: string;
 }
 
 /** A team that was started: the source of status, add, attach, stop and the coordinator's {{TEAM}}. */
@@ -97,7 +108,7 @@ function isObject(value: unknown): value is Fields {
 const KNOWN = {
   run: ['schemaVersion', 'run', 'team', 'cwd', 'startedAt', 'coordinator', 'members', 'options', 'stoppedAt', 'resumedAt'],
   coordinator: ['persona', 'session', 'model', 'effort', 'autocompact'],
-  member: ['name', 'persona', 'session', 'tmux', 'model', 'effort', 'addedAt', 'removedAt', 'revivedAt', 'autocompact'],
+  member: ['name', 'persona', 'session', 'tmux', 'host', 'model', 'effort', 'addedAt', 'removedAt', 'revivedAt', 'autocompact'],
   options: ['lang', 'permission', 'model', 'effort', 'dynamic', 'autocompact'],
   dynamic: ['max', 'allow', 'model', 'effort'],
 } as const;
@@ -149,6 +160,11 @@ export function migrateRun(raw: unknown): ReadRun {
   }
   // Versions 0 and 1 share the same fields: nothing to fill in but the version.
   return { ...raw, stoppedAt: raw.stoppedAt ?? null, schemaVersion: RUN_SCHEMA_VERSION } as ReadRun;
+}
+
+/** Where a member's session runs: its `host`, or tmux under its `tmux` name in older records. */
+export function hostOf(member: RunMember): MemberHost {
+  return member.host ?? { kind: 'tmux', id: member.tmux };
 }
 
 /** Members that were not removed with `rein team remove`. */

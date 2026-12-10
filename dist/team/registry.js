@@ -5,7 +5,7 @@ import { UsageError } from '../args.js';
 import { isProcessAlive, nextSessionName } from '../session-name.js';
 import { writeJsonAtomic } from '../fs-util.js';
 import { migrateRun, NewerRunError, RUN_SCHEMA_VERSION } from '../shared/run-record.js';
-export { activeMembers, NewerRunError, RUN_SCHEMA_VERSION } from '../shared/run-record.js';
+export { activeMembers, hostOf, NewerRunError, RUN_SCHEMA_VERSION } from '../shared/run-record.js';
 const permissionsMatch = true;
 void permissionsMatch;
 export function stateDir(env = process.env) {

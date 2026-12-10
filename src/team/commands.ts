@@ -3,10 +3,13 @@ import { timeAgo } from '../session-name.js';
 import { tuningCell } from '../personas.js';
 import { deriveMemberState } from '../shared/member-state.js';
 import { listTeams } from './definition.js';
-import { realPorts, type RunStore, type TeamPorts } from './ports.js';
+import type { SessionHost } from './host.js';
+import { attachLine } from './member.js';
+import { memberHost, realPorts, type RunStore, type TeamPorts } from './ports.js';
 import {
   activeMembers,
   fsRunStore,
+  hostOf,
   listRuns,
   resolveResumableRun,
   resolveRun,
@@ -16,13 +19,28 @@ import {
   type TeamRun,
 } from './registry.js';
 
-/** A member's state: `removed`, else Claude's own session status when it is up, else what its host says. */
+/** The member's host, or undefined when it runs in a host this rein does not have (from a newer rein). */
+function availableHost(member: RunMember, ports: TeamPorts): SessionHost | undefined {
+  try {
+    return memberHost(member, ports);
+  } catch (err) {
+    if (err instanceof UsageError) return undefined;
+    throw err;
+  }
+}
+
+/**
+ * A member's state: `removed`, else Claude's own session status when it is up, else what its host
+ * says (`unknown` when this rein does not have that host).
+ */
 export function memberState(member: RunMember, ports: TeamPorts = realPorts()): string {
   if (member.removedAt) return 'removed';
   // Asked in this order so a live session costs no host call.
   const live = ports.claude.liveState(member.session);
   if (live) return live;
-  return deriveMemberState({ removed: false, probe: ports.host.probe(member.tmux) });
+  const host = availableHost(member, ports);
+  if (!host) return 'unknown';
+  return deriveMemberState({ removed: false, probe: host.probe(hostOf(member).id) });
 }
 
 /** A member in one of these states is down: `rein team resume` brings it back. */
@@ -68,7 +86,8 @@ export function isRunActive(run: TeamRun, ports: TeamPorts = realPorts()): boole
   if (run.stoppedAt) return false;
   return (
     ports.claude.liveState(run.coordinator.session) !== undefined ||
-    activeMembers(run).some((m) => ports.host.probe(m.tmux) !== 'absent')
+    // A member in a host this rein cannot ask counts as up: it may well be.
+    activeMembers(run).some((m) => availableHost(m, ports)?.probe(hostOf(m).id) !== 'absent')
   );
 }
 
@@ -93,14 +112,14 @@ export function printStatus(run: TeamRun, ports: TeamPorts = realPorts()): void 
   ports.out.info(`${cells('coordinator', run.coordinator)}  ${coordinator}`);
   for (const m of run.members) {
     const state = m.removedAt ? `removed ${timeAgo(new Date(m.removedAt))}` : memberState(m, ports);
-    const attach = m.removedAt ? '' : `  ${ports.host.attachHint(m.tmux)}`;
+    const attach = m.removedAt ? '' : `  ${attachLine(m, ports.host)}`;
     ports.out.info(`${cells(m.name, m)}  ${state.padEnd(8)}${attach}`.trimEnd());
   }
   if (run.stoppedAt || isResumable(run, ports)) ports.out.info(`Resume with: rein team resume ${run.run}`);
 }
 
 /**
- * Marks the run stopped and kills its members' tmux sessions. A record written by a newer rein is
+ * Marks the run stopped and stops its members' host sessions. A record written by a newer rein is
  * not changed (this rein cannot write it back), but its sessions are still killed: a stop must work.
  */
 export function stopRun(run: TeamRun & { readonly newer?: true }, ports: TeamPorts = realPorts()): number {
@@ -114,7 +133,14 @@ export function stopRun(run: TeamRun & { readonly newer?: true }, ports: TeamPor
     }).run;
   }
   let stopped = 0;
-  for (const m of latest.members) if (ports.host.stop(m.tmux)) stopped++;
+  for (const m of latest.members) {
+    const host = availableHost(m, ports);
+    if (!host) {
+      ports.out.warn(`rein: ${m.name} runs in session host ${hostOf(m).kind}, which this rein cannot stop`);
+      continue;
+    }
+    if (host.stop(hostOf(m).id)) stopped++;
+  }
   return stopped;
 }
 
@@ -145,10 +171,12 @@ export function findMember(run: TeamRun, memberName: string): RunMember {
 export function attachMember(run: TeamRun, memberName: string, ports: TeamPorts = realPorts()): number {
   const member = findMember(run, memberName);
   if (member.removedAt) throw new UsageError(`${member.name} was removed from team ${run.run}.`);
-  if (ports.host.probe(member.tmux) === 'absent') {
-    throw new UsageError(`${memberName} is not running (tmux session ${member.tmux} is gone).`);
+  const host = memberHost(member, ports);
+  const { kind, id } = hostOf(member);
+  if (host.probe(id) === 'absent') {
+    throw new UsageError(`${memberName} is not running (${kind} session ${id} is gone).`);
   }
-  return ports.host.attach(member.tmux);
+  return host.attach(id);
 }
 
 /**
@@ -158,7 +186,7 @@ export function attachMember(run: TeamRun, memberName: string, ports: TeamPorts 
 export function removeMember(
   run: TeamRun,
   memberName: string,
-  kill?: (tmux: string) => unknown,
+  kill?: (hostId: string) => unknown,
   opts: LockOptions = {},
   now?: Date,
   ports: TeamPorts = realPorts(),
@@ -172,7 +200,14 @@ export function removeMember(
     found.removedAt = removedAt;
     return found;
   });
-  (kill ?? ((tmux: string) => ports.host.stop(tmux)))(member.tmux);
+  const stop =
+    kill ??
+    ((id: string) => {
+      const host = availableHost(member, ports);
+      if (host) host.stop(id);
+      else ports.out.warn(`rein: ${member.name} runs in session host ${hostOf(member).kind}, which this rein cannot stop`);
+    });
+  stop(hostOf(member).id);
   return member;
 }
 

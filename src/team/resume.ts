@@ -5,8 +5,8 @@ import type { PersonaCatalog } from '../personas.js';
 import { isDown, memberState } from './commands.js';
 import type { SessionHost } from './host.js';
 import type { ResumeNote } from './member.js';
-import { realPorts, type TeamPorts } from './ports.js';
-import { activeMembers, type RunMember, type TeamRun } from './registry.js';
+import { memberHost, realPorts, type TeamPorts } from './ports.js';
+import { activeMembers, hostOf, type RunMember, type TeamRun } from './registry.js';
 import { coordinatorArgs, forwardedEnv, memberArgs, memberCommand, sessionResumeId } from './session-args.js';
 import { launchCoordinator, printMembers, requireTrusted } from './start.js';
 
@@ -86,17 +86,17 @@ function hostPanes(host: SessionHost): PaneProbe {
   };
 }
 
-function livePanes(ports: TeamPorts): PaneProbe & { live: (session: string) => boolean } {
-  return { ...hostPanes(ports.host), live: (session) => ports.claude.liveState(session) !== undefined };
+function livePanes(host: SessionHost, ports: TeamPorts): PaneProbe & { live: (session: string) => boolean } {
+  return { ...hostPanes(host), live: (session) => ports.claude.liveState(session) !== undefined };
 }
 
 /**
  * Checked again right before killing an exited member's session: another `rein team resume` may
  * have restarted it since the plan was made, and its live pane must not be killed.
  */
-export function stillExited(tmuxName: string, probe?: PaneProbe, ports?: TeamPorts): boolean {
-  const panes = probe ?? hostPanes((ports ?? realPorts()).host);
-  return !panes.hasSession(tmuxName) || panes.isPaneDead(tmuxName);
+export function stillExited(hostId: string, probe?: PaneProbe, host?: SessionHost): boolean {
+  const panes = probe ?? hostPanes(host ?? realPorts().host);
+  return !panes.hasSession(hostId) || panes.isPaneDead(hostId);
 }
 
 /** Whether a member's session is up: Claude reports it live, or its pane is running. */
@@ -105,8 +105,9 @@ export function alreadyUp(
   probe?: PaneProbe & { live: (session: string) => boolean },
   ports?: TeamPorts,
 ): boolean {
-  const panes = probe ?? livePanes(ports ?? realPorts());
-  return panes.live(member.session) || !stillExited(member.tmux, panes);
+  const p = ports ?? realPorts();
+  const panes = probe ?? livePanes(memberHost(member, p), p);
+  return panes.live(member.session) || !stillExited(hostOf(member).id, panes);
 }
 
 function revivedList(resumed: string[], fresh: string[]): string {
@@ -116,7 +117,7 @@ function revivedList(resumed: string[], fresh: string[]): string {
 
 /** `rein team resume`: brings back the members that are down, then reopens the coordinator here. */
 export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOptions = {}, ports: TeamPorts = realPorts()): void {
-  const { out, host } = ports;
+  const { out } = ports;
   checkPersonas(run, catalog);
   const plan = planResume(run, undefined, ports);
   const revive = plan.members.filter((p) => p.action !== 'keep');
@@ -132,8 +133,8 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
       }
       const id = resumeIds.get(member.name);
       out.info(`# ${member.name}: ${action} (${state}), ${id ? `resuming session ${id}` : 'as a new session'}`);
-      if (action === 'restart') out.info(formatCommand('tmux', ['kill-session', '-t', `=${member.tmux}`]));
-      out.info(formatCommand('tmux', ['new-session', '-d', '-s', member.tmux, '-c', run.cwd, '--', ...memberCommand(run.run, member.name)]));
+      if (action === 'restart') out.info(formatCommand('tmux', ['kill-session', '-t', `=${hostOf(member).id}`]));
+      out.info(formatCommand('tmux', ['new-session', '-d', '-s', hostOf(member).id, '-c', run.cwd, '--', ...memberCommand(run.run, member.name)]));
       out.info(`#   which runs: ${formatCommand(bin, memberArgs(run, member, catalog, id, undefined, ports), `${member.persona} persona + team preamble`)}`);
     }
     if (plan.coordinator.action === 'alive') {
@@ -146,7 +147,7 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
   }
 
   if (revive.length) {
-    host.check?.();
+    ports.host.check?.();
     requireTrusted(run.cwd, ports);
   }
   const resumedAt = (opts.now ?? ports.now()).toISOString();
@@ -161,16 +162,18 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
   const resumed: string[] = [];
   const fresh: string[] = [];
   for (const { member, action } of revive.filter((p) => stillActive.has(p.member.name))) {
+    const host = memberHost(member, ports);
+    const hostId = hostOf(member).id;
     if (action === 'restart') {
-      if (!stillExited(member.tmux, undefined, ports)) {
+      if (!stillExited(hostId, undefined, host)) {
         kept.push(member.name);
         continue;
       }
-      host.stop(member.tmux);
+      host.stop(hostId);
     }
     // The member process makes the same resume-or-new choice itself (sessionResumeId).
     const spec = { cwd: run.cwd, argv: memberCommand(run.run, member.name), env: forwardedEnv(ports.env) };
-    if (host.start(member.tmux, spec) === 'exists') {
+    if (host.start(hostId, spec) === 'exists') {
       kept.push(member.name); // Another rein brought it up a moment ago.
       continue;
     }

@@ -1,8 +1,8 @@
 import { UsageError } from '../args.js';
 import { timeAgo } from '../session-name.js';
 import { memberState } from './commands.js';
-import { realPorts } from './ports.js';
-import { activeMembers } from './registry.js';
+import { memberHost, realPorts } from './ports.js';
+import { activeMembers, hostOf } from './registry.js';
 import { alreadyUp } from './resume.js';
 import { catalogTuning, limitError, newMember, NO_TUNING } from './run-factory.js';
 import { forwardedEnv, memberCommand, sessionResumeId } from './session-args.js';
@@ -47,7 +47,7 @@ export function resolveAddTarget(run, target, opts, personas, stateOf = (m) => m
 export function recordAdd(run, target, opts, personas, now = new Date(), tuningOf = NO_TUNING, ports = realPorts()) {
     const resolved = resolveAddTarget(run, target, opts, personas, (m) => memberState(m, ports), now);
     if (resolved.kind === 'new') {
-        const added = newMember(run, resolved.persona, opts.name, now, tuningOf);
+        const added = newMember(run, resolved.persona, opts.name, now, tuningOf, ports.host.kind);
         run.members.push(added);
         return { member: added, revived: false };
     }
@@ -58,6 +58,8 @@ export function recordAdd(run, target, opts, personas, now = new Date(), tuningO
     const max = run.options.dynamic?.max;
     if (max !== undefined && activeMembers(run).length >= max)
         throw limitError(run, max);
+    // Refused before the record changes: a member in a host this rein lacks could not be started.
+    memberHost(member, ports);
     const removedAt = member.removedAt;
     delete member.removedAt;
     member.revivedAt = now.toISOString();
@@ -69,18 +71,19 @@ export function recordAdd(run, target, opts, personas, now = new Date(), tuningO
  * both pass the limit or overwrite each other; the session starts outside the lock.
  */
 export function addMember(run, target, opts, catalog, now, ports = realPorts()) {
-    const { host } = ports;
     const at = now ?? ports.now();
-    host.check?.();
+    ports.host.check?.();
     requireTrusted(run.cwd, ports);
     const tuningOf = catalogTuning(catalog, ports);
     const { result } = ports.runs.update(run.run, (latest) => recordAdd(latest, target, opts, new Set(catalog.keys()), at, tuningOf, ports));
     const { member, revived, removedAt } = result;
     // A leftover of a removal whose stop failed: nothing legitimate runs there.
-    if (revived && host.probe(member.tmux) !== 'absent')
-        host.stop(member.tmux);
+    const host = memberHost(member, ports);
+    const hostId = hostOf(member).id;
+    if (revived && host.probe(hostId) !== 'absent')
+        host.stop(hostId);
     const argv = memberCommand(run.run, member.name, revived ? (removedAt ?? '') : undefined);
-    if (host.start(member.tmux, { cwd: run.cwd, argv, env: forwardedEnv(ports.env) }) === 'exists') {
+    if (host.start(hostId, { cwd: run.cwd, argv, env: forwardedEnv(ports.env) }) === 'exists') {
         // A concurrent `rein team resume` started the member just brought back: it is up, only without
         // the notice, so keep it.
         if (revived && alreadyUp(member, undefined, ports)) {
@@ -96,8 +99,8 @@ export function addMember(run, target, opts, catalog, now, ports = realPorts()) 
             back.removedAt = removedAt;
             delete back.revivedAt;
         });
-        throw new UsageError(`A tmux session named ${member.tmux} already exists, so ${member.name} was not ${revived ? 'brought back' : 'added'}. ` +
-            `Close it (tmux kill-session -t ${member.tmux}) and run the command again.`);
+        throw new UsageError(`A tmux session named ${hostId} already exists, so ${member.name} was not ${revived ? 'brought back' : 'added'}. ` +
+            `Close it (tmux kill-session -t ${hostId}) and run the command again.`);
     }
     return { member, revived, removedAt, resumes: revived && sessionResumeId(run, member.session, ports) !== undefined };
 }

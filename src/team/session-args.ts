@@ -78,7 +78,7 @@ export function coordinatorArgs(
 ): string[] {
   const id = resumeId ?? sessionResumeId(run, run.coordinator.session, ports);
   return prepare(catalog, { ...coordinatorLaunchOptions(run, id), passthrough: hubPluginArgs() }, {
-    team: teamDescription(run, catalog, note),
+    team: teamDescription(run, catalog, note, ports.host),
     manual: reinManual(run.cwd),
     personaTuning: false,
   });

@@ -1,5 +1,6 @@
 import { UsageError } from '../args.js';
 import type { HostProbe } from '../shared/host-probe.js';
+import type { RunMember } from '../shared/run-record.js';
 import { TmuxHost } from './tmux-host.js';
 
 export type { HostProbe } from '../shared/host-probe.js';
@@ -36,7 +37,18 @@ export interface SessionHost {
   describeStart(id: string, spec: HostSpec): string[][];
 }
 
+/** The host of a kind; a kind this rein does not have (e.g. from a newer rein) is a UsageError. */
 export function hostFor(kind: string): SessionHost {
   if (kind === 'tmux') return new TmuxHost();
-  throw new UsageError(`Unknown session host "${kind}". The only one available is tmux.`);
+  throw new UsageError(`session host ${kind} is not available in this rein`);
+}
+
+/**
+ * The host a member's session runs in: `preferred` (the ports' host) when the record names no host
+ * (older records) or the same kind, else `hostFor` its kind.
+ */
+export function hostForMember(member: RunMember, preferred?: SessionHost): SessionHost {
+  const kind = member.host?.kind;
+  if (preferred && (kind === undefined || kind === preferred.kind)) return preferred;
+  return hostFor(kind ?? 'tmux');
 }

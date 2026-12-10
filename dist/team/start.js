@@ -2,8 +2,9 @@ import { UsageError } from '../args.js';
 import { formatCommand } from '../command.js';
 import { claudeBin } from '../launch.js';
 import { projectTeamNotice, validateTeam } from './definition.js';
+import { attachLine } from './member.js';
 import { realPorts } from './ports.js';
-import { activeMembers } from './registry.js';
+import { activeMembers, hostOf } from './registry.js';
 import { catalogTuning, claimNewRun, createRun } from './run-factory.js';
 import { coordinatorArgs, forwardedEnv, memberArgs, memberCommand, RUN_ENV } from './session-args.js';
 /** Background members can not answer Claude Code's trust prompt, so their folder must be trusted. */
@@ -18,7 +19,7 @@ export function printMembers(run, ports = realPorts()) {
     const nameWidth = Math.max(...members.map((m) => m.name.length));
     const sessionWidth = Math.max(...members.map((m) => m.session.length));
     for (const m of members) {
-        ports.out.info(`   ${m.name.padEnd(nameWidth)}   session ${m.session.padEnd(sessionWidth)}   ${ports.host.attachHint(m.tmux)}`);
+        ports.out.info(`   ${m.name.padEnd(nameWidth)}   session ${m.session.padEnd(sessionWidth)}   ${attachLine(m, ports.host)}`);
     }
 }
 /** Starts members in the background, then turns this terminal into the coordinator. */
@@ -35,8 +36,8 @@ export function startTeam(def, team, catalog, opts = {}, ports = realPorts()) {
     if (opts.printCmd) {
         const run = createRun(def, team, cwd, { tuningOf }, ports);
         for (const m of run.members) {
-            out.info(`# ${m.name}: tmux session ${m.tmux}`);
-            out.info(formatCommand('tmux', ['new-session', '-d', '-s', m.tmux, '-c', cwd, '--', ...memberCommand(run.run, m.name)]));
+            out.info(`# ${m.name}: tmux session ${hostOf(m).id}`);
+            out.info(formatCommand('tmux', ['new-session', '-d', '-s', hostOf(m).id, '-c', cwd, '--', ...memberCommand(run.run, m.name)]));
             out.info(`#   which runs: ${formatCommand(bin, memberArgs(run, m, catalog, undefined, undefined, ports), `${m.persona} persona + team preamble`)}`);
         }
         out.info('# coordinator, in this terminal:');
@@ -53,12 +54,12 @@ export function startTeam(def, team, catalog, opts = {}, ports = realPorts()) {
     try {
         for (const m of run.members) {
             const spec = { cwd, argv: memberCommand(run.run, m.name), env: forwardedEnv(ports.env) };
-            if (ports.host.start(m.tmux, spec) === 'exists') {
+            if (ports.host.start(hostOf(m).id, spec) === 'exists') {
                 // Some other process took a session with this name since createRun checked.
-                throw new UsageError(`A tmux session named ${m.tmux} already exists, so team ${run.run} was not started. ` +
-                    `Close it (tmux kill-session -t ${m.tmux}) and run the command again.`);
+                throw new UsageError(`A tmux session named ${hostOf(m).id} already exists, so team ${run.run} was not started. ` +
+                    `Close it (tmux kill-session -t ${hostOf(m).id}) and run the command again.`);
             }
-            started.push(m.tmux);
+            started.push(hostOf(m).id);
         }
     }
     catch (err) {

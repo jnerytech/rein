@@ -4,7 +4,7 @@ import { personaTuning, pickTuning, type PersonaCatalog, type Tuning } from '../
 import { nextSessionName } from '../session-name.js';
 import { COORDINATOR_NAME, DEFAULT_DYNAMIC_MAX, isValidName, memberNameFor, numberMembers, type TeamDef } from './definition.js';
 import { realPorts, withAutocompact, type RunStore, type TeamPorts } from './ports.js';
-import { activeMembers, fsRunStore, runIdAfter, sessionNameFor, tmuxNameFor, type RunMember, type TeamRun } from './registry.js';
+import { activeMembers, fsRunStore, runIdAfter, sessionNameFor, tmuxNameFor, type MemberHost, type RunMember, type TeamRun } from './registry.js';
 
 /** The model and effort a persona declares for sessions in a language (see `personaTuning`). */
 export type TuningOf = (persona: string, lang: string) => Tuning;
@@ -27,6 +27,16 @@ export function catalogTuning(catalog: PersonaCatalog, ports: TeamPorts = realPo
     }
     return tuning;
   };
+}
+
+/**
+ * Where a new member's session runs: `host`, plus the same id in `tmux`, so older rein versions can
+ * still stop, attach and resume the run (ADR 0002, I5). Only tmux fits this record: another kind
+ * has no `tmux` to mirror and needs schema version 2.
+ */
+function hostFields(kind: string, id: string): { host: MemberHost; tmux: string } {
+  if (kind !== 'tmux') throw new Error(`session host kind ${kind} needs a newer run record (schema version 2)`);
+  return { host: { kind, id }, tmux: id };
 }
 
 /** Recorded tuning fields: only the ones that are set. */
@@ -79,7 +89,7 @@ export function createRun(def: TeamDef, team: string, cwd: string, opts: CreateR
       persona: m.persona,
       ...tuned(m),
       session: sessionNameFor(id, m.name),
-      tmux: tmuxNameFor(id, m.name),
+      ...hostFields(ports.host.kind, tmuxNameFor(id, m.name)),
       addedAt,
     })),
     options: {
@@ -126,7 +136,14 @@ export function limitError(run: TeamRun, max: number): UsageError {
  * dynamic team the limits apply here, in code. The member records the model and effort it runs
  * with: the recruit's (dynamic teams), else the team's, else its persona's.
  */
-export function newMember(run: TeamRun, persona: string, name?: string, now: Date = new Date(), tuningOf: TuningOf = NO_TUNING): RunMember {
+export function newMember(
+  run: TeamRun,
+  persona: string,
+  name?: string,
+  now: Date = new Date(),
+  tuningOf: TuningOf = NO_TUNING,
+  hostKind = 'tmux',
+): RunMember {
   const dynamic = run.options.dynamic;
   if (dynamic) {
     if (dynamic.allow && !dynamic.allow.includes(persona)) {
@@ -148,7 +165,7 @@ export function newMember(run: TeamRun, persona: string, name?: string, now: Dat
     name: memberName,
     persona,
     session: sessionNameFor(run.run, memberName),
-    tmux: tmuxNameFor(run.run, memberName),
+    ...hostFields(hostKind, tmuxNameFor(run.run, memberName)),
     ...tuningFields(tuning),
     addedAt: now.toISOString(),
   };

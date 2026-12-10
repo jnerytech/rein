@@ -1,8 +1,12 @@
 import type { HostProbe, HostSpec, SessionHost } from '../../src/team/host.js';
 
-/** In-memory `SessionHost` for tests: keeps the same exclusivity contract as tmux. */
+/**
+ * In-memory `SessionHost` for tests: keeps the same exclusivity contract as tmux. Its kind is 'tmux'
+ * by default, the only kind a run record can name today (see `hostFields` in run-factory.ts).
+ */
 export class FakeHost implements SessionHost {
-  readonly kind = 'fake';
+  constructor(readonly kind: string = 'tmux') {}
+
   readonly sessions = new Map<string, { spec: HostSpec; state: 'running' | 'exited' }>();
   /** Every start call, in order, including those that answered 'exists' or threw. */
   readonly starts: { id: string; spec: HostSpec }[] = [];
