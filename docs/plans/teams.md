@@ -1,6 +1,11 @@
 # Plano: equipes próprias no rein (`rein team`)
 
 > **Status:** implementado na versão 0.4.0. Ajustes feitos no e2e: membros recebem uma primeira mensagem para se apresentar (sessão interativa não age sozinha), variáveis de ambiente do rein são repassadas ao tmux, e a coordenadora não agenda loops para esperar relatórios.
+>
+> Este é o plano original, mantido como registro de decisão. Versões seguintes mudaram partes dele (nomes
+> numerados por persona, model/effort por sessão, nome da equipe sugerido pelo Claude, várias equipes na
+> mesma pasta via `REIN_TEAM_RUN`, passo **Start** no menu do `rein`, Remote Control e compactação em 256K
+> em toda sessão). O comportamento atual está no [README](../../README.md#teams) e em `rein team --help`.
 
 
 ## 1. Contexto

@@ -3,7 +3,7 @@ export function teamHelpText() {
     return `rein team - a coordinator and background members, each a Claude Code session with a persona
 
 Usage:
-  rein team                              Menu: pick a saved team or build a new one, then start it
+  rein team                              Menu (also: rein → Team): pick a saved team or build one, then start it
   rein team <name> [options]             Start the saved team <name>
   rein team --members a,b,c [options]    Start an ad hoc team with these member personas
   rein team add <persona> [--name <n>] [--run <run>]
@@ -32,5 +32,7 @@ like imgx-review-01-architect-01 and imgx-review-01-coordinator-01; they talk th
 Code's SendMessage tool using these names.
 Without --run, add/attach/status/stop act on the team of the session they run in ($REIN_TEAM_RUN),
 else on the team running in this folder; with several, status shows them all and the others ask
-which one. attach also takes a persona when only one member has it (rein team attach architect).`;
+which one. attach also takes a persona when only one member has it (rein team attach architect).
+Every session gets rein's defaults (Remote Control, --autocompact 256000); REIN_* variables and
+CLAUDE_CODE_AUTO_COMPACT_WINDOW are passed to the members.`;
 }

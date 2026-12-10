@@ -20,7 +20,9 @@ rein team --members architect,reviewer   # a coordinator here, two members in th
 
 ## Install
 
-Requires Node.js 20.12+ and the [`claude` CLI](https://docs.claude.com/en/docs/claude-code/setup) on your `PATH`.
+Requires Node.js 20.12+ and the [`claude` CLI](https://docs.claude.com/en/docs/claude-code/setup) v2.1.221 or later
+on your `PATH`: rein passes `--autocompact`, which needs that version. With an older Claude Code, set
+`REIN_AUTOCOMPACT=off` (see [Context window](#context-window-compaction-at-256k)).
 
 Install globally from npm:
 
@@ -70,6 +72,7 @@ rein                        Interactive menu: one persona session or a team
 rein --<persona> [args...]  Start claude with that persona (yolo by default)
 rein --<persona> --last     Resume this folder's latest session of that persona
 rein --plain [args...]      Start claude with rein's defaults, no persona
+rein team [...]             Start or manage a team of personas (see Teams)
 ```
 
 | Option | Meaning |
@@ -78,10 +81,12 @@ rein --plain [args...]      Start claude with rein's defaults, no persona
 | `--lang <tag>`, `--pt` | Persona language (default `en`, or `$REIN_LANG`); `--pt` = `--lang pt-BR` |
 | `--safe` | Keep Claude's normal permission prompts |
 | `--mode <mode>` | `yolo` \| `default` \| `acceptEdits` \| `plan` |
-| `-i`, `--interactive` | Open the menu |
+| `-i`, `--interactive` | Open the menu, even with other arguments |
 | `--list` | List personas |
 | `--last` | Resume this folder's latest saved session of the persona (new one if none) |
 | `--print-cmd` | Print the `claude` command instead of running it |
+| `-h`, `--help` | Show the help (`rein team --help` for teams) |
+| `--version` | Show rein's version |
 
 Everything else is passed to `claude` unchanged, in order:
 
@@ -291,6 +296,13 @@ tools), addressing each other by session name: `<run>-<member>` and `<run>-coord
 an idle session. The coordinator's system prompt is generated at start: it lists the members, their
 session names and attach commands, plus a manual of rein's commands. Members get a preamble with their
 teammates and the team's rules, and introduce themselves to the coordinator when they start.
+
+**Same defaults as a single session.** The coordinator and every member start with
+[Remote Control](#remote-control) and [compaction at 256K](#context-window-compaction-at-256k), so you
+can follow any member from claude.ai or the Claude app. rein passes `REIN_AUTOCOMPACT`,
+`REIN_REMOTE_CONTROL` and `CLAUDE_CODE_AUTO_COMPACT_WINDOW` (with `REIN_LANG`, `REIN_CLAUDE_BIN`,
+`CLAUDE_CONFIG_DIR`, the XDG folders and `PATH`) to the members' tmux sessions, so they see the same
+settings as the terminal you start the team from.
 
 **Autonomy.** Every session runs in yolo mode by default and is told to work independently: members
 finish tasks without asking for approval of intermediate steps, and the coordinator only stops for a
