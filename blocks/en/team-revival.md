@@ -1,0 +1,1 @@
+You were brought back to team {{RUN}} with `rein team add`{{REMOVED}}. Your earlier conversation is above, but the team may have changed: your current teammates are in your system prompt. Do not continue earlier work on your own. Introduce yourself to the coordinator ({{COORDINATOR}}) in one line with SendMessage, saying you are back, then wait for a task.
