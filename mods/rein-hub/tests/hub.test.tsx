@@ -1,7 +1,9 @@
 import { expect, mock, test, type TestBody } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
-import { addLine, costOf, emptyTally, fmtK, modelWindow, parseAutocompact, parseProcStart, stateOf, tallyCost } from '../hooks/format'
+import { addLine, costOf, emptyTally, fmtK, modelWindow, parseAutocompact, parseProcStart, stateOf, tallyCost, W } from '../hooks/format'
+import { table } from '../hooks/table'
+import type { HubRow } from '../types'
 
 // ------------------------------------------------------------------ fixtures
 
@@ -154,13 +156,87 @@ test('the pane is a table: one line per member, columns aligned', async ($, on) 
     expect(head).toBe('   member        persona      state     ctx              tokens  compact                  model     effort   cost  turns  tools  last')
     // Every row against its model's window; where each compacts is the compact column's, marked ┃ on the bar.
     // The coordinator's threshold is the engine's own (367k); the developer's the registry's 256000, approximate.
-    expect(coord).toBe('○  coordinator   coordinator  idle 1m   ░┃░░░   5%   50.0k/1.0M  on · @367k · 317k left   opus      medium  $1.50      —      —  —')
+    expect(coord).toBe('○  coordinator   coordinator  idle  1m  ░┃░░░   5%   50.0k/1.0M  on · @367k ·  317k left  opus      medium  $1.50      —      —  —')
     expect(dev).toBe(`●  developer-01  developer    busy 12s  █┃░░░  10%  103.0k/1.0M  on · @256k · ~153k left  opus-5-5  medium  $${DEV_COST.toFixed(2)}      1      1  Bash 2m ago`)
     // No figure in the registry: Claude Code's own auto-compact, which only that session knows.
     expect(sdd).toBe('✕  sdd-01        sdd          exited    —                     —  auto                     opus      medium      —      —      —  —')
     // Removed: no line (rein team status lists it), only the count in the header.
     expect(qa).toBeUndefined()
     await ui.unmount()
+  }
+})
+
+// Tools of different lengths, used 5s, 2m and 2h06m ago: the coordinator, the developer and the sdd.
+const TOOL_FILES = {
+  [`${PROJECT}/coord-id.jsonl`]: `${assistant('msg_c', 'claude-opus-5-5', { input_tokens: 10, output_tokens: 10 }, [{ type: 'tool_use', name: 'SendMessage' }], '2026-12-10T18:59:55.000Z')}\n`,
+  [`${PROJECT}/sdd-id.jsonl`]: `${assistant('msg_r', 'claude-opus-5-5', { input_tokens: 10, output_tokens: 10 }, [{ type: 'tool_use', name: 'Read' }], '2026-12-10T16:54:00.000Z')}\n`,
+}
+
+test("last: the tool padded to the widest, its age right-aligned in a subcolumn, and only the tool cut when narrow", async ($, on) => {
+  await withFiles(TOOL_FILES, async () => {
+    world(on, TEAM_ENV)
+    await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+    const rows = async (cols: number) => {
+      const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: cols }, surface: 'terminal' })
+      const lines = (await texts(ui, [/^○ +coordinator/, /developer-01/, /sdd-01/])) as string[]
+      await ui.unmount()
+      return lines
+    }
+    const wide = await rows(140)
+    expect(wide.map(l => l.slice(-21))).toEqual(['SendMessage    5s ago', 'Bash           2m ago', 'Read        2h06m ago'])
+    // Every age ends on the same column, and its subcolumn starts on the same one: the lines end together.
+    expect(new Set(wide.map(l => [...l].length)).size).toBe(1)
+    // Short of room, the tool gives way ("Send…", then "Se…") before the column goes; the age never does.
+    expect((await rows(130)).map(l => l.slice(-15))).toEqual(['Send…    5s ago', 'Bash     2m ago', 'Read  2h06m ago'])
+    const narrow = await rows(128)
+    expect(narrow.map(l => l.slice(-13))).toEqual(['Se…    5s ago', 'Ba…    2m ago', 'Re… 2h06m ago'])
+    expect(new Set(narrow.map(l => [...l].length)).size).toBe(1)
+    expect(Math.max(...narrow.map(l => [...l].length))).toBeLessThanOrEqual(128)
+    // Narrower still, the whole column goes, before effort and persona.
+    const narrower = await rows(126)
+    expect(narrower[0]).toMatch(/medium  \$1\.50$/)
+    expect(Math.max(...narrower.map(l => [...l].length))).toBeLessThanOrEqual(126)
+  })
+})
+
+test('a tool without a time lines up with the others, and is cut as they are', () => {
+  const now = Date.parse('2026-12-10T19:00:00.000Z')
+  const row = (name: string, lastTool: string, lastToolAt?: number): HubRow => ({
+    name,
+    persona: 'developer',
+    session: name,
+    isCoordinator: false,
+    isSelf: false,
+    state: 'exited',
+    lastTool,
+    lastToolAt,
+  })
+  const rows = [row('a-01', 'SendMessage', now - 5_000), row('b-01', 'WebFetch'), row('c-01', 'Read', now - 7_560_000)]
+  const text = (width: number) => table(rows, now, width, W).lines.map(l => l.map(s => s.text).join(''))
+  const wide = text(200)
+  // The timeless tool starts where the others do; its empty age leaves no trailing blanks.
+  const at = wide[0]!.indexOf('SendMessage')
+  expect(wide.map(l => l.slice(at))).toEqual(['SendMessage    5s ago', 'WebFetch', 'Read        2h06m ago'])
+  // Short of room it is cut as far as the others: the widest pane that cuts SendMessage to "Se…".
+  let width = [...wide[0]!].length
+  while (width > 40 && !text(width)[0]!.includes('Se…')) width--
+  const tight = text(width)
+  const cut = tight[0]!.indexOf('Se…')
+  expect(cut).toBeGreaterThan(0)
+  expect(tight.map(l => l.slice(cut))).toEqual(['Se…    5s ago', 'We…', 'Re… 2h06m ago'])
+  expect(Math.max(...tight.map(l => [...l].length))).toBeLessThanOrEqual(width)
+})
+
+test('state, tokens and compact line their parts up too: durations, slashes and what is left', async ($, on) => {
+  world(on, TEAM_ENV)
+  await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+  const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
+  const [coord = '', dev = ''] = await texts(ui, [/^○ +coordinator/, /developer-01/])
+  await ui.unmount()
+  // "idle  1m" over "busy 12s"; " 50.0k/1.0M" over "103.0k/1.0M"; " 317k left" over "~153k left".
+  for (const [a, b] of [['idle  1m', 'busy 12s'], [' 50.0k/1.0M', '103.0k/1.0M'], ['·  317k left', '· ~153k left']] as const) {
+    expect(coord.indexOf(a)).toBeGreaterThan(0)
+    expect(coord.indexOf(a)).toBe(dev.indexOf(b))
   }
 })
 
@@ -238,7 +314,7 @@ test("the coordinator's own row is this session, alive, even with no session fil
   await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
   // No session file names the coordinator here, yet the row is this session: idle, never "exited".
   const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
-  expect((await ui.find({ type: 'Text', text: /^○ +coordinator/ }))?.text).toMatch(/^○ +coordinator +coordinator +idle 1m/)
+  expect((await ui.find({ type: 'Text', text: /^○ +coordinator/ }))?.text).toMatch(/^○ +coordinator +coordinator +idle +1m/)
   await ui.unmount()
 })
 
@@ -439,7 +515,7 @@ test('the widest pane adds compact and activity: turns, tools, out and age', asy
   const [head, coord, dev] = await texts(ui, [/^ +member/, /^○ +coordinator/, /developer-01/])
   expect(head).toBe('   member        persona      state     ctx              tokens  compact                  model     effort   cost  turns  tools   out  age  last')
   // This session's age is the engine's; a member's, its transcript's first entry.
-  expect(coord).toBe('○  coordinator   coordinator  idle 1m   ░┃░░░   5%   50.0k/1.0M  on · @367k · 317k left   opus      medium  $1.50      —      —     —   1m  —')
+  expect(coord).toBe('○  coordinator   coordinator  idle  1m  ░┃░░░   5%   50.0k/1.0M  on · @367k ·  317k left  opus      medium  $1.50      —      —     —   1m  —')
   expect(dev).toBe(`●  developer-01  developer    busy 12s  █┃░░░  10%  103.0k/1.0M  on · @256k · ~153k left  opus-5-5  medium  $${DEV_COST.toFixed(2)}      1      1  1.5k   2m  Bash 2m ago`)
   await ui.unmount()
 })
@@ -452,9 +528,9 @@ test('compact says how far each session is from compacting, and warns when littl
   try {
     await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
     const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
-    expect((await ui.find({ type: 'Text', text: /^ *on · @110k · ~7k left *$/ }))?.props.color).toBe('warning')
+    expect((await ui.find({ type: 'Text', text: /^ *on · @110k · +~7k left *$/ }))?.props.color).toBe('warning')
     // The coordinator's own, from the engine: 367k − 50k.
-    expect((await ui.find({ type: 'Text', text: /^ *on · @367k · 317k left *$/ }))?.props.color).toBeUndefined()
+    expect((await ui.find({ type: 'Text', text: /^ *on · @367k · +317k left *$/ }))?.props.color).toBeUndefined()
     await ui.unmount()
   } finally {
     FILES[`${STATE}/rein-forge-01.json`] = before

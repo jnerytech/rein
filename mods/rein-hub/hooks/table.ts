@@ -21,6 +21,18 @@ import type { Words } from './format'
 
 export type Segment = { text: string; color?: string; bold?: boolean; dim?: boolean }
 
+/**
+ * A cell: plain `text`, or `parts` that line up across rows as subcolumns of
+ * their column (a tool name and its age, a figure and its unit), `text` then
+ * being what they read joined.
+ */
+type Cell = Segment & { parts?: readonly string[] }
+
+type Align = 'left' | 'right'
+
+/** How a column's subcolumns line up: each one's alignment, what joins them, and the one that may be cut. */
+type Parts = { align: readonly Align[]; sep: string; shrink?: number }
+
 type ColumnId =
   | 'mark'
   | 'member'
@@ -41,10 +53,14 @@ type ColumnId =
 type Column = {
   id: ColumnId
   header: string
-  align: 'left' | 'right'
-  /** The cell's widest allowed text; the column takes the widest cell up to this. */
+  align: Align
+  /**
+   * The cell's widest allowed text; the column takes the widest cell up to this.
+   * In a column with parts, only the `shrink` part is cut to keep under it.
+   */
   cap: number
-  cell: (row: HubRow) => Segment
+  parts?: Parts
+  cell: (row: HubRow) => Cell
 }
 
 /**
@@ -66,6 +82,13 @@ const DROP_ORDER: readonly ColumnId[] = [
 
 const BAR_CELLS = 5
 const GAP = '  '
+/** The narrowest a part that may be cut gets ("Se…"), before its column is dropped instead. */
+const MIN_PART = 3
+
+/** A cell of subcolumns; one part alone (a state without its time) reads as plain text. */
+function partsCell(parts: readonly string[], seg: Omit<Segment, 'text'>, sep: string): Cell {
+  return parts.length > 1 ? { ...seg, text: parts.join(sep), parts } : { ...seg, text: parts[0] ?? '' }
+}
 
 /** Context used as a ratio of the row's limit, or undefined without figures. */
 function ratioOf(row: HubRow): number | undefined {
@@ -112,7 +135,9 @@ function columns(now: number, w: Words): Column[] {
       header: w.hState,
       align: 'left',
       cap: 14,
-      cell: row => ({ text: stateCell(row, now, w), dim: row.state !== 'busy' }),
+      // The word, then how long, right-aligned: "busy 12s" over "idle  1m".
+      parts: { align: ['left', 'right'], sep: ' ', shrink: 0 },
+      cell: row => partsCell(stateCell(row, now, w), { dim: row.state !== 'busy' }, ' '),
     },
     {
       id: 'ctx',
@@ -137,19 +162,20 @@ function columns(now: number, w: Words): Column[] {
       header: w.hTokens,
       align: 'right',
       cap: 13,
+      // Used, right-aligned, then the window: the slashes line up whatever the windows are.
+      parts: { align: ['right', 'left'], sep: '/' },
       cell: row =>
         row.contextTokens === undefined
           ? { text: '—', dim: true }
-          : {
-              text: `${fmtTokens(row.contextTokens)}/${fmtTokens(row.contextLimit ?? modelWindow(row.model))}`,
-              dim: true,
-            },
+          : partsCell([fmtTokens(row.contextTokens), fmtTokens(row.contextLimit ?? modelWindow(row.model))], { dim: true }, '/'),
     },
     {
       id: 'compact',
       header: w.hCompact,
       align: 'left',
       cap: 24,
+      // Where it compacts, then how far off, right-aligned: "@1M ·  900k left" over "@256k · ~153k left".
+      parts: { align: ['left', 'right'], sep: ' · ' },
       cell: row => {
         if (row.compact === 'off') return { text: w.off, color: 'warning' }
         if (row.compact !== 'on' || row.compactAt === undefined) return { text: w.auto, dim: true }
@@ -159,7 +185,7 @@ function columns(now: number, w: Words): Column[] {
         const color = left <= 0 ? 'error' : left / row.compactAt < COMPACT_WARN ? 'warning' : undefined
         // The registry's setting is approximate: Claude Code compacts a little below it.
         const approx = row.isCompactExact ? '' : '~'
-        return { text: `${at} · ${approx}${fmtK(Math.max(0, left))} ${w.left}`, color, dim: color === undefined }
+        return partsCell([at, `${approx}${fmtK(Math.max(0, left))} ${w.left}`], { color, dim: color === undefined }, ' · ')
       },
     },
     { id: 'model', header: w.hModel, align: 'left', cap: 12, cell: row => ({ text: row.model ? shortModel(row.model) : '—' }) },
@@ -194,11 +220,14 @@ function columns(now: number, w: Words): Column[] {
       id: 'last',
       header: w.hLast,
       align: 'left',
-      cap: 20,
+      cap: 24,
+      // The tool, padded to the widest, then its age right-aligned; short of room, the tool is cut, never the age.
+      parts: { align: ['left', 'right'], sep: ' ', shrink: 0 },
       cell: row => {
         if (row.lastTool === undefined) return { text: '—', dim: true }
-        const ago = row.lastToolAt !== undefined ? ` ${fmtDuration(Math.max(0, now - row.lastToolAt))} ${w.ago}` : ''
-        return { text: `${row.lastTool}${ago}`, dim: true }
+        // Without a time the age part stays, empty: the tool still lines up, and is cut, as the others.
+        const ago = row.lastToolAt !== undefined ? `${fmtDuration(Math.max(0, now - row.lastToolAt))} ${w.ago}` : ''
+        return { text: `${row.lastTool} ${ago}`.trimEnd(), parts: [row.lastTool, ago], dim: true }
       },
     },
   ]
@@ -232,7 +261,7 @@ export function limitParts(limits: readonly HubRateLimit[] | undefined, now: num
   return out
 }
 
-function fit(text: string, width: number, align: 'left' | 'right'): string {
+function fit(text: string, width: number, align: Align): string {
   const chars = [...text]
   const cut = chars.length > width ? chars.slice(0, Math.max(0, width - 1)).join('') + '…' : text
   const pad = ' '.repeat(Math.max(0, width - [...cut].length))
@@ -243,28 +272,72 @@ export type Table = { header: Segment[]; lines: Segment[][]; shown: ColumnId[] }
 
 /**
  * Lays the rows out in `width` columns: drops columns in DROP_ORDER until the
- * line fits, then narrows the member column as a last resort.
+ * line fits (a column whose part may be cut gives that room first), then
+ * narrows the member column as a last resort. Parts line up as subcolumns.
  */
 export function table(rows: readonly HubRow[], now: number, width: number, w: Words): Table {
   const all = columns(now, w)
   const cells = rows.map(row => all.map(c => c.cell(row)))
-  const widths = all.map((c, i) =>
-    Math.min(c.cap, Math.max([...c.header].length, ...cells.map(r => [...(r[i]!.text)].length))),
-  )
+  const len = (s: string) => [...s].length
+  // Each subcolumn as wide as its widest part.
+  const partWidths = all.map((c, i) => {
+    const n = c.parts?.align.length ?? 0
+    return Array.from({ length: n }, (_, k) => Math.max(0, ...cells.map(r => len(r[i]!.parts?.[k] ?? ''))))
+  })
+  const partsWidth = (i: number) => {
+    const p = all[i]!.parts
+    const ws = partWidths[i]!
+    if (!p || ws.every(x => x === 0)) return 0
+    return ws.reduce((a, b) => a + b, 0) + len(p.sep) * (ws.length - 1)
+  }
+  /** Cuts the column's `shrink` part by up to `by`, never under MIN_PART; returns what it took. */
+  const shrinkPart = (i: number, by: number): number => {
+    const k = all[i]!.parts?.shrink
+    if (k === undefined || partsWidth(i) === 0) return 0
+    const ws = partWidths[i]!
+    const took = Math.max(0, Math.min(by, ws[k]! - MIN_PART))
+    ws[k] = ws[k]! - took
+    return took
+  }
+  const widths = all.map((c, i) => {
+    const plain = cells.map(r => (r[i]!.parts ? 0 : len(r[i]!.text)))
+    const natural = Math.max(len(c.header), partsWidth(i), ...plain)
+    if (natural <= c.cap) return natural
+    shrinkPart(i, partsWidth(i) - c.cap)
+    // Parts that cannot be cut keep their room: an age is never cut.
+    return Math.max(c.cap, partsWidth(i))
+  })
   const shown = new Set(all.map(c => c.id))
   const total = () => all.reduce((sum, c, i) => (shown.has(c.id) ? sum + widths[i]! + GAP.length : sum), -GAP.length)
   for (const id of DROP_ORDER) {
+    if (total() <= width) break
+    // A column whose part may be cut gives that room first ("Send… 2m ago"), then goes.
+    const i = all.findIndex(c => c.id === id)
+    const floor = Math.max(len(all[i]!.header), ...cells.map(r => (r[i]!.parts ? 0 : len(r[i]!.text))))
+    const took = shrinkPart(i, Math.min(total() - width, widths[i]! - floor))
+    widths[i] = Math.max(floor, partsWidth(i), widths[i]! - took)
     if (total() <= width) break
     shown.delete(id)
   }
   const member = all.findIndex(c => c.id === 'member')
   if (total() > width) widths[member] = Math.max(6, widths[member]! - (total() - width))
 
+  /** A cell of parts: each one fitted to its subcolumn, only the `shrink` one cut. */
+  const joined = (i: number, parts: readonly string[]): string => {
+    const p = all[i]!.parts!
+    return parts
+      .map((part, k) => {
+        const pw = partWidths[i]![k]!
+        return k === p.shrink ? fit(part, pw, p.align[k]!) : fit(part, Math.max(pw, len(part)), p.align[k]!)
+      })
+      .join(p.sep)
+  }
+
   const keep = all.map((c, i) => ({ c, i })).filter(({ c }) => shown.has(c.id))
-  const line = (segs: (i: number) => Segment): Segment[] =>
+  const line = (segs: (i: number) => Cell): Segment[] =>
     keep.flatMap(({ c, i }, k) => {
-      const seg = segs(i)
-      const text = fit(seg.text, widths[i]!, c.align)
+      const { parts, ...seg } = segs(i)
+      const text = fit(parts ? joined(i, parts) : seg.text, widths[i]!, c.align)
       // The last column needs no padding: no trailing blanks at the line's end.
       const out: Segment = { ...seg, text: k === keep.length - 1 ? text.trimEnd() : text }
       return k === 0 ? [out] : [{ text: GAP }, out]

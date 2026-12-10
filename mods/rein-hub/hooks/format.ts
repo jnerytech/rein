@@ -339,13 +339,13 @@ export const STATE_MARK: Record<MemberState, string> = {
 
 /** "idle 5m", "busy 12s", "exited". */
 
-/** The state in a table cell: "idle 6m", without the "for". */
-export function stateCell(row: HubRow, now: number, w: Words): string {
+/** The state in a table cell: ["idle", "6m"], without the "for"; just the word when its start is unknown. */
+export function stateCell(row: HubRow, now: number, w: Words): [string] | [string, string] {
   const label = row.state === 'unknown' ? (row.rawStatus ?? w.unknown) : w[row.state]
   if ((row.state === 'busy' || row.state === 'idle' || row.state === 'unknown') && row.stateSince !== undefined) {
-    return `${label} ${fmtDuration(Math.max(0, now - row.stateSince))}`
+    return [label, fmtDuration(Math.max(0, now - row.stateSince))]
   }
-  return label
+  return [label]
 }
 
 /** Members that count against the limit: not removed. */
