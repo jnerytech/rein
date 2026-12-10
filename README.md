@@ -78,7 +78,7 @@ rein team [...]             Start or manage a team of personas (see Teams)
 | Option | Meaning |
 | --- | --- |
 | `--persona <name>` | Same as `--<name>` |
-| `--lang <tag>`, `--pt` | Persona language (default `en`, or `$REIN_LANG`); `--pt` = `--lang pt-BR` |
+| `--lang <tag>`, `--pt` | Persona language (default `en`, or `$REIN_LANG`); `--pt` = `--lang pt-BR`. A tag rein lacks falls back to one with the same language, ignoring case and region (`pt`, `pt_BR`, `pt-PT` → `pt-BR`), then to `en` with a warning |
 | `--safe` | Keep Claude's normal permission prompts |
 | `--mode <mode>` | `yolo` \| `default` \| `acceptEdits` \| `plan` |
 | `-i`, `--interactive` | Open the menu, even with other arguments |
@@ -123,7 +123,7 @@ rein --plain                      # no --model or --effort
 The defaults also apply with `--last`, `-c` and `--resume`. A `--model` after `--` does not count as
 yours, so the persona's model is passed too.
 
-> **Changed: decision personas run on opus.** Up to rein 0.13, a session without `--model` ran on your
+> **Since rein 0.14, decision personas run on opus.** Up to rein 0.13, a session without `--model` ran on your
 > Claude Code default. Now the deciding personas (coordinator, architect, security, reviewer, debugger,
 > sdd, pm, persona-creator) run on **opus** with medium effort, in single sessions too, and the others
 > on sonnet with high effort. That can raise your usage.
@@ -253,7 +253,8 @@ Personas come in three layers; a later one replaces a persona with the same name
 
 The file name becomes the flag. `rein --list` and the menu tag non-built-in personas with `(user)` or
 `(project)`, and rein prints the path whenever it uses a project persona. If a persona is missing in the
-requested language, rein uses the English one and says so.
+requested language or in another variant of it (`pt-PT` → `pt-BR`), rein uses the English one and says
+so.
 
 The easiest way to write one is `rein --persona-creator`: it looks at the current project and the
 personas you already have, asks what you need through Claude's question dialog, shows a draft and
@@ -396,8 +397,9 @@ themselves to the coordinator when they start.
 [Remote Control](#remote-control) and [compaction at 256K](#context-window-compaction-at-256k), so you
 can follow any member from claude.ai or the Claude app. rein passes `REIN_AUTOCOMPACT`,
 `REIN_REMOTE_CONTROL` and `CLAUDE_CODE_AUTO_COMPACT_WINDOW` (with `REIN_LANG`, `REIN_CLAUDE_BIN`,
-`CLAUDE_CONFIG_DIR`, the XDG folders and `PATH`) to the members' tmux sessions, so they see the same
-settings as the terminal you start the team from.
+`CLAUDE_CONFIG_DIR`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and `PATH`) to the members' tmux sessions, so
+they see the same settings as the terminal you start the team from. rein passes no other variable;
+anything else a member sees comes from the tmux server's own environment.
 
 **Autonomy.** Every session runs in yolo mode by default and is told to work independently: members
 finish tasks without asking for approval of intermediate steps, and the coordinator only stops for a
@@ -410,10 +412,35 @@ or `--mode <mode>` to change it for all of them, and run teams only in repositor
 
 **Options** for starting a team: `--members a,b,c`, `--name <team>`, `--coordinator <persona>`, `--lang <tag>`/`--pt`,
 `--model <m>`, `--effort <e>`, `--safe`/`--mode <m>`, `--save <name>` (with `--project` to save in the
-repository), and `--print-cmd` to see the tmux and claude commands without starting anything. `rein team
+repository), and `--print-cmd` to see the commands without starting anything. `rein team
 attach architect` and `rein team remove architect` work when only one active member has that persona.
 Above five members rein warns about the token cost; for a dynamic team it warns only above a limit of
 eight (see [Cost](#dynamic-teams)). `--save` refuses to save a team that would not start.
+
+**See the commands first.** `--print-cmd` works when starting a team, with `rein team add` and with
+`rein team resume`. It prints exactly what rein would run, from the same plan it would follow, and
+records nothing. For each member, the `tmux new-session` command with the variables it passes, the
+`tmux set-option` that keeps an exited pane visible, and a `#   which runs:` line with the member's
+`claude` command; then the coordinator's command. Lines starting with `#` describe what rein would record.
+The `-e` variables are only rein's own, `CLAUDE_CONFIG_DIR`, the XDG folders and `PATH`, when set in
+your shell (see "Same defaults as a single session" above), so an API key or token never appears there.
+For example (paths shortened):
+
+```text
+$ rein team --members developer --print-cmd
+# record team run rein-team-01 in the team registry
+# developer-01: tmux session rein-rein-team-01-developer-01
+tmux new-session -d -s rein-rein-team-01-developer-01 -c ~/rein -x 200 -y 50 -e 'PATH=…' -- node …/dist/cli.js team member rein-team-01 developer-01
+tmux set-option -t =rein-rein-team-01-developer-01: remain-on-exit on
+#   which runs: claude --remote-control --dangerously-skip-permissions --append-system-prompt <developer persona + team preamble> --model sonnet --effort high --autocompact 256000 --name rein-team-01-developer-01 'Introduce yourself to the coordinator (rein-team-01-coordinator-01) in one line with SendMessage, then wait for work.'
+# coordinator, in this terminal:
+REIN_TEAM_RUN=rein-team-01 claude --remote-control --dangerously-skip-permissions --append-system-prompt <coordinator persona + team> --model opus --effort medium --autocompact 256000 --name rein-team-01-coordinator-01 --plugin-dir …/mods/rein-hub
+```
+
+**Language.** `--lang` sets the language of the personas and of rein's own team texts: the members'
+preamble, the coordinator's team prompt and the first message each member gets. The team texts live in
+`blocks/<lang>/team-*.md`. Both pick the language the same way as a single session (see
+[`--lang`](#usage)), so `--lang pt` gives the whole team in Portuguese.
 
 **Model and effort per session.** Without `--model`/`--effort`, each session runs on its persona's
 default, so `rein team --members developer,reviewer` gives the coordinator and the reviewer opus·medium
@@ -441,6 +468,22 @@ tracked in your state folder:
 | Saved team (default) | `~/.config/rein/teams/<name>.json` |
 | Saved team (shared through git, opt-in) | `.rein/teams/<name>.json` in the project |
 | Running team | `~/.local/state/rein/teams/<run>.json` (`$XDG_STATE_HOME`) |
+| Each session's compaction window, for the hub | `~/.local/state/rein/teams/<run>/sessions/<session>.json` |
+
+**Records from other rein versions.** A running team's record carries a `schemaVersion`. Teams started
+by rein 0.12 to 0.14, which have none, keep working, `resume` included. A record written by a newer rein
+is read-only: `status` and `list` show it, `stop` stops its sessions without changing the record and
+says `rein: run <run> was written by a newer rein; stopped its sessions without updating the record`,
+and commands that change it (`add`, `remove`, `resume`) fail with `run <run> was written by a newer
+rein; upgrade rein`.
+
+**Session hosts.** Each member's record names where its session runs, as `host: {kind, id}`, next to the
+tmux session name, which is still recorded for older rein versions. Today the only host is tmux. If a
+record names a host this rein does not have (from a newer rein), `status` shows that member as `unknown
+(<kind> session <id>; this rein cannot open it)`; `stop` warns and stops the other members, and `remove`
+warns and still drops the member from the team;
+`attach` and bringing the member back with `add` refuse; and `resume` leaves the member as it is and
+reopens the coordinator.
 
 A team file looks like this; a member's `model` or `effort` overrides the team's, and both override the
 persona's:
@@ -477,17 +520,19 @@ team's model and effort, else their persona's):
   `rein team stop` command. To reopen the coordinator later, use [`rein team resume`](#resuming-a-team).
 - Members share one working tree, so the coordinator keeps two members off the same files.
 - `rein team add` refuses a member whose tmux session name (`rein-<run>-<member>`) is already taken by
-  another tmux session, and tells you the `tmux kill-session` command to close it.
+  another tmux session: `A tmux session named <name> already exists, so <member> was not added. Close it
+  (tmux kill-session -t =<name>) and run the command again.`
 - Teams depend on Claude Code's session messaging between local interactive sessions.
 
 ### Watching the team: the rein hub
 
 The coordinator's session shows the **rein hub**, a pane beside the chat with one line per session
-(the coordinator and every member), plus a one-line summary above the prompt. Type `/team` in the
+(the coordinator and every member still in the team), plus a one-line summary above the prompt. Type `/team` in the
 coordinator to show or hide the pane.
 
 The pane's top line shows the team and run, the active members (of the limit, in a dynamic team), how
-many sessions are up, the team's estimated total cost, and your account's usage limits: the 5-hour and
+many sessions are up, how many members were removed (`N removed`; a removed member has no line, but
+what it spent stays in the total), the team's estimated total cost, and your account's usage limits: the 5-hour and
 7-day windows, the percentage used and the time until each one renews. The limits come from Claude
 Code and belong to your account, so they cover all your sessions, not only this team.
 
@@ -497,18 +542,21 @@ Then come the columns:
 | --- | --- |
 | `member` | The coordinator or the member's name. |
 | `persona` | The member's persona. |
-| `state` | `busy`, `idle`, `starting`, `exited`, `stopped` or `removed`; for busy and idle, for how long. |
+| `state` | `busy`, `idle`, `starting`, `exited` or `stopped`; for busy and idle, for how long. |
 | `ctx` | Context used, as a bar and a percentage of the model's context window, the same scale on every line; `┃` marks where the session auto-compacts. |
 | `tokens` | Context used and the model's context window, in tokens (for example `270.8k/1.0M`). |
-| `compact` | `on · @256k · ~Nk left` (threshold and tokens left before auto-compact; `~` when it comes from the team's record, as Claude Code compacts a little earlier), `off`, or `auto` (the record does not say; teams started before 0.13.0). The coordinator's own line shows Claude Code's actual threshold, without `~`. |
+| `compact` | `on · @256k · ~Nk left` (threshold and tokens left before auto-compact; `~` when it comes from what rein recorded for the session, as Claude Code compacts a little earlier), `off`, or `auto` (nothing recorded; teams started before 0.13.0). The coordinator's own line shows Claude Code's actual threshold, without `~`. |
 | `model`, `effort` | The session's model and effort. |
 | `cost` | Estimated cost of the session, from its token counts and list prices built into the hub. It is an estimate, not your bill; `*` marks a model the hub has no price for. |
 | `turns`, `tools`, `out` | Turns, tool calls and output tokens so far. |
 | `age` | How long the session has been running. |
 | `last` | The last tool it used, and how long ago (for example `Bash 47s ago`). |
 
-When the pane is narrow, columns go in this order: `age`, `out`, `tools`, `turns`, `last`, `effort`,
-`persona`, `tokens`, `model`, `compact`. `member`, `state`, `ctx` and `cost` always stay.
+Columns with several parts (`state`, `tokens`, `compact` and `last`) align each part with the lines
+above and below. When the pane is narrow, the tool name in `last` is shortened first (`Send… 2m ago`),
+and its age is never cut. If that is not enough, columns go in this order: `age`, `out`, `tools`,
+`turns`, `last`, `effort`, `persona`, `tokens`, `model`, `compact`. `member`, `state`, `ctx` and `cost`
+always stay.
 
 Color only signals something: the state mark (yellow for a member idle more than 5 minutes); `ctx` in
 yellow from 50% of the window and red above 80%; `compact` in yellow with less than 10% left; and a
@@ -645,6 +693,7 @@ what it learned:
 rein team add reviewer                 # the removed reviewer, when only one reviewer was removed
 rein team add reviewer-01              # that member, by name
 rein team add reviewer --new           # a new member instead (reviewer-02)
+rein team add reviewer --print-cmd     # show the commands, without doing anything
 ```
 
 How `add` reads its argument:
