@@ -277,7 +277,7 @@ export function activeMembers(run: TeamRun): RunMember[];   // movido de registr
 
 ## Passo 7a: porta `SessionHost` e `TmuxHost` (onda 2, OWNER: developer)
 
-**Interface:** a do ADR 0002, em `src/team/host.ts`, com `HostProbe` reexportado de `shared/member-state.ts`. Inclui:
+**Interface:** a do ADR 0002, em `src/team/host.ts`, com `HostProbe` reexportado de `src/shared/host-probe.ts` (arquivo puro criado aqui; o `shared/member-state.ts` do 4b importa de lá). Inclui:
 
 ```ts
 export interface HostSpec { cwd: string; argv: string[]; env: Record<string, string> }
@@ -293,18 +293,18 @@ export function hostFor(kind: string): SessionHost;   // só 'tmux' hoje; outro 
 | `stop` | `killSession` |
 | `attach` | `attachSession` |
 | `attachHint` | `attachCommand` |
-| `describeStart` | a lista de argumentos exata de `newDetachedSession` (`-x 200 -y 50`, `-e`, `remain-on-exit`), extraída para uma função `newSessionArgs()` que as duas usam |
+| `describeStart` | `string[][]`, um argv por comando que `start` executa: o `new-session` (`-x 200 -y 50`, `-e`) e o `set-option … remain-on-exit on`, gerados por `newSessionArgs()` e `remainOnExitArgs()`, as mesmas funções que `newDetachedSession` usa |
 
 `requireTmux()` vira `TmuxHost.check()`. Como é opcional no contrato, fica `check?(): void`.
 
 **Arquivos:**
 
-- ＋ `src/team/host.ts`, `src/team/tmux-host.ts`, `tests/team/tmux-host.test.ts`, `tests/fakes/fake-host.ts`;
+- ＋ `src/team/host.ts`, `src/team/tmux-host.ts`, `src/shared/host-probe.ts`, `tests/team/tmux-host.test.ts`, `tests/fakes/fake-host.ts`;
 - ✎ `src/team/tmux.ts` (só extrair `newSessionArgs`).
 
 **Critérios de aceite:**
 
-1. `describeStart(id, spec)` é igual, elemento a elemento, ao argv que `start` passa ao `spawnSync('tmux', …)` (teste com o spawn injetado).
+1. `describeStart(id, spec)` é igual, comando a comando e elemento a elemento, às chamadas que `start` faz ao tmux (teste com o exec injetado).
 2. A matriz de `probe` dá `absent`, `running` ou `exited` conforme `hasSession` e `isPaneDead`.
 3. Os testes do `FakeHost` cobrem o contrato de exclusividade: um segundo `start` do mesmo id devolve `'exists'`. O mesmo teste de contrato roda contra o `TmuxHost` quando o tmux existe (`it.skipIf(!tmux)`).
 4. Nenhum chamador muda neste passo.

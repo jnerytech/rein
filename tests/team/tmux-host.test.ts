@@ -1,0 +1,117 @@
+import { tmpdir } from 'node:os';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { SessionHost } from '../../src/team/host.js';
+import { FakeHost } from '../fakes/fake-host.js';
+
+// Pass-through spies on the process calls, so a test can see (or replace) what tmux gets.
+vi.mock('node:child_process', async (original) => {
+  const actual = await original<typeof import('node:child_process')>();
+  return { ...actual, execFileSync: vi.fn(actual.execFileSync), spawnSync: vi.fn(actual.spawnSync) };
+});
+
+const { execFileSync, spawnSync } = await import('node:child_process');
+const { UsageError } = await import('../../src/args.js');
+const { hostFor } = await import('../../src/team/host.js');
+const { TmuxHost } = await import('../../src/team/tmux-host.js');
+const { hasTmux } = await import('../../src/team/tmux.js');
+
+const exec = vi.mocked(execFileSync);
+const spawn = vi.mocked(spawnSync);
+const spec = { cwd: '/repos/imgx', argv: ['claude', '--name', 'a b'], env: { REIN_RUN: 'imgx-team-01', EMPTY: '' } };
+
+describe('TmuxHost', () => {
+  afterEach(() => {
+    // Back to the real calls (the implementation given to vi.fn).
+    exec.mockReset();
+    spawn.mockReset();
+  });
+
+  it('describeStart is exactly the commands start runs', () => {
+    exec.mockImplementation(() => '');
+    expect(new TmuxHost().start('rein-x', spec)).toBe('started');
+    const ran = exec.mock.calls.map(([file, args]) => [file, ...(args as string[])]);
+    expect(ran).toEqual(new TmuxHost().describeStart('rein-x', spec));
+    expect(ran).toEqual([
+      ['tmux', 'new-session', '-d', '-s', 'rein-x', '-c', '/repos/imgx', '-x', '200', '-y', '50',
+        '-e', 'REIN_RUN=imgx-team-01', '-e', 'EMPTY=', '--', 'claude', '--name', 'a b'],
+      ['tmux', 'set-option', '-t', '=rein-x:', 'remain-on-exit', 'on'],
+    ]);
+  });
+
+  it('start answers exists on a duplicate session', () => {
+    exec.mockImplementationOnce(() => {
+      throw Object.assign(new Error('failed'), { stderr: 'duplicate session: rein-x' });
+    });
+    expect(new TmuxHost().start('rein-x', spec)).toBe('exists');
+  });
+
+  it('probe: absent, running or exited from has-session and pane_dead', () => {
+    const host = new TmuxHost();
+    const has = (status: number) => spawn.mockImplementationOnce(() => ({ status }) as ReturnType<typeof spawnSync>);
+    has(1);
+    expect(host.probe('rein-x')).toBe('absent');
+    has(0);
+    exec.mockImplementationOnce(() => '0\n');
+    expect(host.probe('rein-x')).toBe('running');
+    has(0);
+    exec.mockImplementationOnce(() => '1\n');
+    expect(host.probe('rein-x')).toBe('exited');
+    has(0);
+    exec.mockImplementationOnce(() => {
+      throw new Error('gone');
+    });
+    expect(host.probe('rein-x')).toBe('exited');
+  });
+
+  it('gives the attach hint and is the host for tmux', () => {
+    expect(new TmuxHost().attachHint('rein-x')).toBe('tmux attach -t rein-x');
+    expect(hostFor('tmux')).toBeInstanceOf(TmuxHost);
+    expect(() => hostFor('termix')).toThrow(UsageError);
+  });
+});
+
+/** The contract every SessionHost keeps (ADR 0002): one session per id. */
+function hostContract(name: string, make: () => SessionHost, skip = false) {
+  it.skipIf(skip)(`${name}: a second start of the same id answers exists`, () => {
+    const host = make();
+    const id = `rein-test-${process.pid}-${Date.now()}`;
+    const run = { cwd: tmpdir(), argv: ['sleep', '30'], env: {} };
+    try {
+      expect(host.probe(id)).toBe('absent');
+      expect(host.start(id, run)).toBe('started');
+      expect(host.start(id, run)).toBe('exists');
+      expect(host.probe(id)).toBe('running');
+      expect(host.stop(id)).toBe(true);
+      expect(host.probe(id)).toBe('absent');
+    } finally {
+      host.stop(id);
+    }
+  });
+}
+
+describe('SessionHost contract', () => {
+  hostContract('FakeHost', () => new FakeHost());
+  hostContract('TmuxHost', () => new TmuxHost(), !hasTmux());
+
+  it('FakeHost: an ended command is exited until stopped', () => {
+    const host = new FakeHost();
+    host.start('a', spec);
+    host.exit('a');
+    expect(host.probe('a')).toBe('exited');
+    expect(host.start('a', spec)).toBe('exists');
+    expect(host.stop('a')).toBe(true);
+    expect(host.stop('a')).toBe(false);
+  });
+
+  it('FakeHost: records starts, fails on demand and checks on demand', () => {
+    const host = new FakeHost();
+    host.failNextStart(new Error('boom'));
+    expect(() => host.start('a', spec)).toThrow('boom');
+    expect(host.probe('a')).toBe('absent');
+    expect(host.start('a', spec)).toBe('started');
+    expect(host.starts).toEqual([{ id: 'a', spec }, { id: 'a', spec }]);
+    expect(() => host.check()).not.toThrow();
+    host.checkError = new UsageError('no host');
+    expect(() => host.check()).toThrow(UsageError);
+  });
+});

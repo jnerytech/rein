@@ -1,0 +1,42 @@
+import { UsageError } from '../args.js';
+import type { HostProbe } from '../shared/host-probe.js';
+import { TmuxHost } from './tmux-host.js';
+
+export type { HostProbe } from '../shared/host-probe.js';
+
+/** What to run in a member's session. */
+export interface HostSpec {
+  cwd: string;
+  argv: string[];
+  env: Record<string, string>;
+}
+
+/** Where member sessions run (ADR 0002). `TmuxHost` is the only one today. */
+export interface SessionHost {
+  readonly kind: string;
+  /** Fails with a clear message when the host cannot run here (e.g. tmux is not installed). */
+  check?(): void;
+  /**
+   * Starts argv detached. 'exists' when a session with this id is already there: never a second one.
+   * Must be atomic per id; concurrent `add` and `resume` rely on it.
+   */
+  start(id: string, spec: HostSpec): 'started' | 'exists';
+  /**
+   * `running`: the session is there and its command runs. `exited`: the command ended but the session
+   * is kept so its output stays visible. `absent`: no session with this id.
+   */
+  probe(id: string): HostProbe;
+  /** Ends the session, running or exited. False when there was none to end. */
+  stop(id: string): boolean;
+  /** Opens the session in this terminal; returns the exit code. */
+  attach(id: string): number;
+  /** One line telling a person (or the coordinator) how to open it, e.g. `tmux attach -t rein-x`. */
+  attachHint(id: string): string;
+  /** The commands `start` runs, one argv per command, for --print-cmd. Must be exactly what start executes. */
+  describeStart(id: string, spec: HostSpec): string[][];
+}
+
+export function hostFor(kind: string): SessionHost {
+  if (kind === 'tmux') return new TmuxHost();
+  throw new UsageError(`Unknown session host "${kind}". The only one available is tmux.`);
+}

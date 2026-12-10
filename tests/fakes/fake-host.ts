@@ -1,0 +1,61 @@
+import type { HostProbe, HostSpec, SessionHost } from '../../src/team/host.js';
+
+/** In-memory `SessionHost` for tests: keeps the same exclusivity contract as tmux. */
+export class FakeHost implements SessionHost {
+  readonly kind = 'fake';
+  readonly sessions = new Map<string, { spec: HostSpec; state: 'running' | 'exited' }>();
+  /** Every start call, in order, including those that answered 'exists' or threw. */
+  readonly starts: { id: string; spec: HostSpec }[] = [];
+  readonly attached: string[] = [];
+  /** Set to make `check()` throw it (e.g. a UsageError for "tmux is not installed"). */
+  checkError: Error | undefined;
+  private nextStartError: Error | undefined;
+
+  check(): void {
+    if (this.checkError) throw this.checkError;
+  }
+
+  /** The next `start` throws `err` without starting anything. */
+  failNextStart(err: Error): void {
+    this.nextStartError = err;
+  }
+
+  start(id: string, spec: HostSpec): 'started' | 'exists' {
+    this.starts.push({ id, spec });
+    const err = this.nextStartError;
+    if (err) {
+      this.nextStartError = undefined;
+      throw err;
+    }
+    if (this.sessions.has(id)) return 'exists';
+    this.sessions.set(id, { spec, state: 'running' });
+    return 'started';
+  }
+
+  probe(id: string): HostProbe {
+    return this.sessions.get(id)?.state ?? 'absent';
+  }
+
+  stop(id: string): boolean {
+    return this.sessions.delete(id);
+  }
+
+  attach(id: string): number {
+    this.attached.push(id);
+    return this.sessions.has(id) ? 0 : 1;
+  }
+
+  attachHint(id: string): string {
+    return `fake attach ${id}`;
+  }
+
+  describeStart(id: string, spec: HostSpec): string[][] {
+    return [['fake', 'start', id, '--', ...spec.argv]];
+  }
+
+  /** Test helper: the session's command ended (it stays, like tmux remain-on-exit). */
+  exit(id: string): void {
+    const session = this.sessions.get(id);
+    if (session) session.state = 'exited';
+  }
+}

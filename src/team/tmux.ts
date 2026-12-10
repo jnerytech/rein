@@ -27,21 +27,31 @@ export function hasSession(name: string): boolean {
   return spawnSync('tmux', ['has-session', '-t', `=${name}`], { stdio: 'ignore' }).status === 0;
 }
 
+/** The `tmux` arguments that start `command` in a new detached session (what `newDetachedSession` runs). */
+export function newSessionArgs(name: string, cwd: string, command: string[], env: Record<string, string> = {}): string[] {
+  const envArgs = Object.entries(env).flatMap(([key, value]) => ['-e', `${key}=${value}`]);
+  return ['new-session', '-d', '-s', name, '-c', cwd, '-x', '200', '-y', '50', ...envArgs, '--', ...command];
+}
+
+/** The `tmux` arguments that keep a session's pane open after its command exits. */
+export function remainOnExitArgs(name: string): string[] {
+  return ['set-option', '-t', paneTarget(name), 'remain-on-exit', 'on'];
+}
+
 /**
  * Starts `command` in a new detached tmux session. The pane stays open after the command exits
  * (remain-on-exit), so a crash leaves its output visible. Returns false when a session with that
  * name already exists (e.g. another rein started it a moment ago): the name works as a lock.
  */
 export function newDetachedSession(name: string, cwd: string, command: string[], env: Record<string, string> = {}): boolean {
-  const envArgs = Object.entries(env).flatMap(([key, value]) => ['-e', `${key}=${value}`]);
   try {
-    tmux(['new-session', '-d', '-s', name, '-c', cwd, '-x', '200', '-y', '50', ...envArgs, '--', ...command]);
+    tmux(newSessionArgs(name, cwd, command, env));
   } catch (err) {
     if (/duplicate session/.test(String((err as { stderr?: unknown }).stderr ?? ''))) return false;
     throw err;
   }
   try {
-    tmux(['set-option', '-t', paneTarget(name), 'remain-on-exit', 'on']);
+    tmux(remainOnExitArgs(name));
   } catch {
     // The command may already have exited; the session is gone and status will say so.
   }
