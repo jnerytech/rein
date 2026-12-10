@@ -63,10 +63,14 @@ const FILES: Record<string, string> = {
 }
 
 const enc = new TextEncoder()
+/** How many directory listings the hub made: one round per collection. */
+let listings = 0
 const toBase64 = (bytes: Uint8Array): string => (bytes as unknown as { toBase64(): string }).toBase64()
 
 /** Answers `$.fs` from FILES, and the session's own nouns, beneath the plugin. */
-function world(on: On, env: Record<string, string>) {
+type World = { rateLimits?: { kind: string; percentUsed: number; resetsAt?: string }[]; isPaneOpen?: boolean }
+
+function world(on: On, env: Record<string, string>, opts: World = {}) {
   const clock = mock.clock(on, { now: NOW })
   mock.env(on, env)
   mock.store(on)
@@ -86,6 +90,7 @@ function world(on: On, env: Record<string, string>) {
   })
   on('fs.exists', (_, e) => ({ value: FILES[e.path] !== undefined }))
   on('fs.list', (_, e) => {
+    listings += 1
     const prefix = `${e.path}/`
     const names = Object.keys(FILES)
       .filter(p => p.startsWith(prefix) && !p.slice(prefix.length).includes('/'))
@@ -104,13 +109,13 @@ function world(on: On, env: Record<string, string>) {
         ...(e?.breakdown ? { breakdown: { isAutoCompactEnabled: true, autoCompactThreshold: 367_000 } as never } : {}),
       },
       cost: { usd: 1.5 },
-      rateLimits: [],
+      rateLimits: opts.rateLimits ?? [],
       startedAt: NOW - 60_000,
     },
   }))
   on('command.register', () => ({ value: { command: 'team' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
-  on('ui.panes', () => ({ value: [] }))
+  on('ui.panes', () => ({ value: opts.isPaneOpen ? [{ id: 'rein-hub', title: 'rein', isPlaced: true }] : [] }) as never)
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   return clock
 }
@@ -146,23 +151,24 @@ test('the pane is a table: one line per member, columns aligned', async ($, on) 
     const ui = await $.ui.mount({ ...WIDE, surface })
     const [top, head, coord, dev, sdd, qa] = await texts(ui, [/^team forge/, /^ +member/, /^○ +coordinator/, /developer-01/, /sdd-01/, /qa-01/])
     expect(top).toBe(`team forge · rein-forge-01  │  2/6 active · 1 up · total $${(DEV_COST + 1.5).toFixed(2)} est.`)
-    expect(head).toBe('   member        persona      state     ctx                tokens  model     effort   cost  last')
+    expect(head).toBe('   member        persona      state     ctx                tokens  compact           model     effort   cost  turns  tools  last')
     // The coordinator's limit is the engine's (auto-compact at 367k); the developer's its own --autocompact.
-    expect(coord).toBe('○  coordinator   coordinator  idle 1m   █░░░░  14%   50.0k/367.0k  opus      medium  $1.50  —')
-    expect(dev).toBe(`●  developer-01  developer    busy 12s  ██░░░  40%  103.0k/256.0k  opus-5-5  medium  $${DEV_COST.toFixed(2)}  Bash 2m ago`)
-    expect(sdd).toBe('✕  sdd-01        sdd          exited    —                       —  opus      medium      —  —')
-    expect(qa).toBe('–  qa-01         qa           removed   —                       —  opus      medium      —  —')
+    expect(coord).toBe('○  coordinator   coordinator  idle 1m   █░░░░  14%   50.0k/367.0k  on · 317.0k left  opus      medium  $1.50      —      —  —')
+    expect(dev).toBe(`●  developer-01  developer    busy 12s  ██░░░  40%  103.0k/256.0k  on · 153.0k left  opus-5-5  medium  $${DEV_COST.toFixed(2)}      1      1  Bash 2m ago`)
+    // No figure in the registry: Claude Code's own auto-compact, which only that session knows.
+    expect(sdd).toBe('✕  sdd-01        sdd          exited    —                       —  auto              opus      medium      —      —      —  —')
+    expect(qa).toBe('–  qa-01         qa           removed   —                       —  auto              opus      medium      —      —      —  —')
     await ui.unmount()
   }
 })
 
-test('a narrow pane drops last, effort and persona before cutting a name', async ($, on) => {
+test('a narrow pane drops activity, then last, effort and persona, before cutting a name', async ($, on) => {
   world(on, TEAM_ENV)
   await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
   const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 80 }, surface: 'terminal' })
   const [head, dev] = await texts(ui, [/^ +member/, /developer-01/])
-  expect(head).toBe('   member        state     ctx                tokens  model      cost')
-  expect(dev).toBe(`●  developer-01  busy 12s  ██░░░  40%  103.0k/256.0k  opus-5-5  $${DEV_COST.toFixed(2)}`)
+  expect(head).toBe('   member        state     ctx         compact           model      cost')
+  expect(dev).toBe(`●  developer-01  busy 12s  ██░░░  40%  on · 153.0k left  opus-5-5  $${DEV_COST.toFixed(2)}`)
   await ui.unmount()
   const tiny = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 44 }, surface: 'terminal' })
   expect((await tiny.find({ type: 'Text', text: /busy 12s/ }))?.text).toBe(`●  developer-01  busy 12s  ██░░░  40%  $${DEV_COST.toFixed(2)}`)
@@ -282,4 +288,71 @@ test("a member's own auto-compact wins, then the run's", async ($, on) => {
   } finally {
     FILES[path] = before
   }
+})
+
+// ------------------------------------------------------------------ compact, the account's limits, the second's tick
+
+const XWIDE = { ...PANE, props: { ...PANE.props, bodyColumns: 200 } }
+
+test('the widest pane adds compact and activity: turns, tools, out and age', async ($, on) => {
+  world(on, TEAM_ENV)
+  await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+  const ui = await $.ui.mount({ ...XWIDE, surface: 'terminal' })
+  const [head, coord, dev] = await texts(ui, [/^ +member/, /^○ +coordinator/, /developer-01/])
+  expect(head).toBe('   member        persona      state     ctx                tokens  compact           model     effort   cost  turns  tools   out  age  last')
+  // This session's age is the engine's; a member's, its transcript's first entry.
+  expect(coord).toBe('○  coordinator   coordinator  idle 1m   █░░░░  14%   50.0k/367.0k  on · 317.0k left  opus      medium  $1.50      —      —     —   1m  —')
+  expect(dev).toBe(`●  developer-01  developer    busy 12s  ██░░░  40%  103.0k/256.0k  on · 153.0k left  opus-5-5  medium  $${DEV_COST.toFixed(2)}      1      1  1.5k   2m  Bash 2m ago`)
+  await ui.unmount()
+})
+
+test('compact says how far each session is from compacting, and warns when little is left', async ($, on) => {
+  world(on, TEAM_ENV)
+  // The developer at 103k of a 110k auto-compact: under 10% left.
+  const before = FILES[`${STATE}/rein-forge-01.json`]!
+  FILES[`${STATE}/rein-forge-01.json`] = before.replace('"autocompact":"256000"', '"autocompact":"110000"')
+  try {
+    await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+    const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
+    expect((await ui.find({ type: 'Text', text: /^ *on · 7\.0k left *$/ }))?.props.color).toBe('warning')
+    // The coordinator's own, from the engine: 367k − 50k.
+    expect((await ui.find({ type: 'Text', text: /^ *on · 317\.0k left *$/ }))?.props.color).toBeUndefined()
+    await ui.unmount()
+  } finally {
+    FILES[`${STATE}/rein-forge-01.json`] = before
+  }
+})
+
+test("the account's 5h and 7d limits head the pane and the band, warning past 80%", async ($, on) => {
+  world(on, TEAM_ENV, {
+    rateLimits: [
+      { kind: 'five_hour', percentUsed: 44, resetsAt: new Date(NOW + 2 * 3_600_000 + 10 * 60_000).toISOString() },
+      { kind: 'seven_day', percentUsed: 86.4 },
+      { kind: 'gateway', percentUsed: 99 },
+    ],
+  })
+  await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+  const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
+  expect((await ui.find({ type: 'Text', text: /^team forge/ }))?.text).toMatch(/│  5h 44% ↻2h10m · 7d 86%$/)
+  expect((await ui.find({ type: 'Text', text: /^86%$/ }))?.props.color).toBe('warning')
+  expect((await ui.find({ type: 'Text', text: /^44%$/ }))?.props.color).toBeUndefined()
+  await ui.unmount()
+  const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect((await band.find({ type: 'Text', text: /team forge/ }))?.text).toBe(
+    `team forge │ 2/6 active · 1 busy · 1 exited │ $${(DEV_COST + 1.5).toFixed(2)} est. │ 5h 44% · 7d 86% │ /team`,
+  )
+  await band.unmount()
+})
+
+test('relative times move each second with the pane open, without reading the team again', async ($, on) => {
+  const clock = world(on, TEAM_ENV, { isPaneOpen: true })
+  await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+  const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
+  expect((await ui.find({ type: 'Text', text: /developer-01/ }))?.text).toMatch(/busy 12s /)
+  const after = listings
+  await clock.advance(3000)
+  expect((await ui.find({ type: 'Text', text: /developer-01/ }))?.text).toMatch(/busy 15s /)
+  expect((await ui.find({ type: 'Text', text: /^updated/ }))?.text).toMatch(/^updated 3s/)
+  expect(listings).toBe(after)
+  await ui.unmount()
 })

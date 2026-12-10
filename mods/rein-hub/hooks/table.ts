@@ -1,9 +1,10 @@
 // The pane's table: one line per member, columns aligned, the less important
 // ones dropped first when the pane is narrow. Pure, so tests call it directly.
 
-import type { HubRow } from '../types'
+import type { HubRateLimit, HubRow } from '../types'
 import {
   bar,
+  COMPACT_WARN,
   fmtDuration,
   fmtTokens,
   fmtUsd,
@@ -19,7 +20,22 @@ import type { Words } from './format'
 
 export type Segment = { text: string; color?: string; bold?: boolean; dim?: boolean }
 
-type ColumnId = 'mark' | 'member' | 'persona' | 'state' | 'ctx' | 'tokens' | 'model' | 'effort' | 'cost' | 'last'
+type ColumnId =
+  | 'mark'
+  | 'member'
+  | 'persona'
+  | 'state'
+  | 'ctx'
+  | 'tokens'
+  | 'compact'
+  | 'model'
+  | 'effort'
+  | 'cost'
+  | 'turns'
+  | 'tools'
+  | 'out'
+  | 'age'
+  | 'last'
 
 type Column = {
   id: ColumnId
@@ -30,8 +46,22 @@ type Column = {
   cell: (row: HubRow) => Segment
 }
 
-/** Dropped in this order when the pane is too narrow; the rest always stay. */
-const DROP_ORDER: readonly ColumnId[] = ['last', 'effort', 'persona', 'tokens', 'model']
+/**
+ * Dropped in this order when the pane is too narrow: activity first, compact
+ * last. Mark, member, state, ctx and cost always stay.
+ */
+const DROP_ORDER: readonly ColumnId[] = [
+  'age',
+  'out',
+  'tools',
+  'turns',
+  'last',
+  'effort',
+  'persona',
+  'tokens',
+  'model',
+  'compact',
+]
 
 const BAR_CELLS = 5
 const GAP = '  '
@@ -108,6 +138,20 @@ function columns(now: number, w: Words): Column[] {
               dim: true,
             },
     },
+    {
+      id: 'compact',
+      header: w.hCompact,
+      align: 'left',
+      cap: 16,
+      cell: row => {
+        if (row.compact === 'off') return { text: w.off, color: 'warning' }
+        if (row.compact !== 'on') return { text: w.auto, dim: true }
+        if (row.contextTokens === undefined || row.contextLimit === undefined) return { text: 'on', dim: true }
+        const left = row.contextLimit - row.contextTokens
+        const color = left <= 0 ? 'error' : left / row.contextLimit < COMPACT_WARN ? 'warning' : undefined
+        return { text: `on · ${fmtTokens(Math.max(0, left))} ${w.left}`, color, dim: color === undefined }
+      },
+    },
     { id: 'model', header: w.hModel, align: 'left', cap: 12, cell: row => ({ text: row.model ? shortModel(row.model) : '—' }) },
     { id: 'effort', header: w.hEffort, align: 'left', cap: 6, cell: row => ({ text: row.effort ?? '—', dim: true }) },
     {
@@ -116,6 +160,25 @@ function columns(now: number, w: Words): Column[] {
       align: 'right',
       cap: 8,
       cell: row => ({ text: row.costUsd === undefined ? '—' : fmtUsd(row.costUsd) + (row.hasUnknownPrice ? '*' : '') }),
+    },
+    { id: 'turns', header: w.hTurns, align: 'right', cap: 6, cell: row => count(row.turns) },
+    { id: 'tools', header: w.hTools, align: 'right', cap: 6, cell: row => count(row.tools) },
+    {
+      id: 'out',
+      header: w.hOut,
+      align: 'right',
+      cap: 7,
+      cell: row => (row.outTokens === undefined ? { text: '—', dim: true } : { text: fmtTokens(row.outTokens), dim: true }),
+    },
+    {
+      id: 'age',
+      header: w.hAge,
+      align: 'right',
+      cap: 6,
+      cell: row =>
+        row.sessionStartedAt === undefined
+          ? { text: '—', dim: true }
+          : { text: fmtDuration(Math.max(0, now - row.sessionStartedAt)), dim: true },
     },
     {
       id: 'last',
@@ -129,6 +192,34 @@ function columns(now: number, w: Words): Column[] {
       },
     },
   ]
+}
+
+function count(n: number | undefined): Segment {
+  return n === undefined ? { text: '—', dim: true } : { text: String(n), dim: true }
+}
+
+/** Over this share of a window used, the limit asks for attention; over the second, it is critical. */
+const LIMIT_WARN = 80
+const LIMIT_CRIT = 95
+
+/**
+ * The account's rate limits, "5h 44% · 7d 37%", each with when it renews when
+ * `withResets` ("5h 44% ↻2h10m"). Empty when the engine has no reading yet.
+ */
+export function limitParts(limits: readonly HubRateLimit[] | undefined, now: number, withResets: boolean): Segment[] {
+  const out: Segment[] = []
+  for (const kind of ['five_hour', 'seven_day']) {
+    const l = limits?.find(r => r.kind === kind)
+    if (!l) continue
+    const pct = Math.round(l.percentUsed)
+    const color = pct >= LIMIT_CRIT ? 'error' : pct >= LIMIT_WARN ? 'warning' : undefined
+    if (out.length > 0) out.push({ text: ' · ', dim: true })
+    out.push({ text: kind === 'five_hour' ? '5h ' : '7d ', dim: true }, { text: `${pct}%`, color })
+    if (withResets && l.resetsAt !== undefined && l.resetsAt > now) {
+      out.push({ text: ` ↻${fmtDuration(l.resetsAt - now)}`, dim: true })
+    }
+  }
+  return out
 }
 
 function fit(text: string, width: number, align: 'left' | 'right'): string {

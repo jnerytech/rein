@@ -4,7 +4,7 @@
 import type { EngineInterface } from 'claude-code'
 
 import type { HubRow, HubSnapshot } from '../types'
-import { addLine, contextLimitOf, emptyTally, parseAutocompact, parseProcStart, stateOf, tallyCost } from './format'
+import { addLine, compactOf, contextLimitOf, emptyTally, parseAutocompact, parseProcStart, stateOf, tallyCost, tallyOut } from './format'
 import type { Tally } from './format'
 
 /** The parts of rein's `TeamRun` (src/team/registry.ts) the hub reads. */
@@ -182,7 +182,9 @@ export async function takeSnapshot(
       model: tally?.model ?? w.model,
       effort: w.effort,
     }
-    row.contextLimit = contextLimitOf(parseAutocompact(w.autocompact), row.model)
+    const autocompact = parseAutocompact(w.autocompact)
+    row.contextLimit = contextLimitOf(autocompact, row.model)
+    row.compact = compactOf(autocompact).mode
     if (live && row.state === 'unknown') row.rawStatus = live.status
     if (tally) {
       row.contextTokens = tally.contextTokens
@@ -192,6 +194,10 @@ export async function takeSnapshot(
       row.lastToolAt = tally.lastToolAt
       row.lastTurnMs = tally.lastTurnMs
       row.lastActivityAt = tally.lastActivityAt
+      row.turns = tally.turns
+      row.tools = tally.tools
+      row.outTokens = tallyOut(tally)
+      row.sessionStartedAt = tally.firstAt
     }
     rows.push(row)
   }

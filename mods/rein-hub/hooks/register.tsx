@@ -5,15 +5,18 @@ import type { HubRow, HubSnapshot } from '../types'
 import { newHub, resolvePaths, takeSnapshot } from './data'
 import type { Hub } from './data'
 import { activeCount, fmtDuration, fmtUsd, liveCount, totalCost, W } from './format'
-import { table } from './table'
+import { limitParts, table } from './table'
 import type { Segment } from './table'
 
 const PANE = 'rein-hub'
 const REFRESH_MS = 5000
+/** Relative times ("idle 52s") move this often: a redraw from stored timestamps, no reading. */
+const TICK_MS = 1000
 
 // Change the tag when HubSnapshot changes: a value an earlier version stored
 // outlives a reload and is declined instead of drawn wrong.
-const snapshot = atom({ plugin: 'rein-hub', key: 'snapshot' } as const, null, { shape: 'snapshot-2' })
+const snapshot = atom({ plugin: 'rein-hub', key: 'snapshot' } as const, null, { shape: 'snapshot-3' })
+const clock = atom({ plugin: 'rein-hub', key: 'clock' } as const, 0, { shape: 'clock-1' })
 
 async function teamRun($: EngineInterface): Promise<string | undefined> {
   return (await $.env.get('REIN_TEAM_RUN')) || undefined
@@ -32,8 +35,10 @@ type Ctx = {
   hub?: Hub
   isRefreshing: boolean
   tick?: Timer
+  second?: Timer
   self?: { state: 'busy' | 'idle'; since: number }
   selfLimit?: number
+  selfCompact?: 'on' | 'off'
 }
 
 /** The window this session compacts at, as the session HUD shows it; the model's when off. */
@@ -41,10 +46,63 @@ async function readSelfLimit($: EngineInterface, ctx: Ctx): Promise<void> {
   try {
     const usage = await $.session.usage({ breakdown: 'summary' })
     const b = usage.context.breakdown
-    ctx.selfLimit = b?.isAutoCompactEnabled && b.autoCompactThreshold ? b.autoCompactThreshold : usage.context.window
+    if (!b) return
+    const isOn = b.isAutoCompactEnabled && b.autoCompactThreshold !== undefined
+    ctx.selfCompact = isOn ? 'on' : 'off'
+    ctx.selfLimit = isOn ? b.autoCompactThreshold : usage.context.window
   } catch {
     // Keep the last reading; the registry's figure stands in until there is one.
   }
+}
+
+type Usage = Awaited<ReturnType<EngineInterface['session']['usage']>>
+
+/** Writes this session's own figures, from the engine, onto its row and the account's limits onto the snapshot. */
+function applySelf(next: HubSnapshot, ctx: Ctx, usage: Usage): void {
+  // The account's windows: the same in every session, so this one's reading serves the team.
+  next.rateLimits = usage.rateLimits
+    .filter(r => r.kind === 'five_hour' || r.kind === 'seven_day')
+    .map(r => ({ kind: r.kind, percentUsed: r.percentUsed, resetsAt: r.resetsAt ? Date.parse(r.resetsAt) : undefined }))
+  const self = next.rows.find(r => r.isSelf)
+  if (!self) return
+  if (usage.context.tokens !== undefined) self.contextTokens = usage.context.tokens
+  if (usage.cost) self.costUsd = usage.cost.usd
+  if (ctx.selfLimit) self.contextLimit = ctx.selfLimit
+  if (ctx.selfCompact) self.compact = ctx.selfCompact
+  self.sessionStartedAt = usage.startedAt
+  // Alive by definition: this is the session drawing the pane.
+  const state = ctx.self ?? { state: 'idle' as const, since: usage.startedAt }
+  self.state = state.state
+  self.stateSince = state.since
+  self.rawStatus = undefined
+}
+
+/**
+ * The cheap part, between collections: this session's own row from the engine,
+ * stored only when something it shows changed, so the band does not redraw for nothing.
+ */
+async function patchSelf($: EngineInterface, ctx: Ctx): Promise<void> {
+  try {
+    const s = await read($, snapshot)
+    if (!s || s.error) return
+    const next: HubSnapshot = { ...s, rows: s.rows.map(r => ({ ...r })) }
+    applySelf(next, ctx, await $.session.usage())
+    if (JSON.stringify(next) !== JSON.stringify(s)) await update($, snapshot, () => next)
+  } catch (err) {
+    $.ui.log(`rein-hub: ${String(err)}`)
+  }
+}
+
+/**
+ * Each second, while the pane is open and placed: move its clock and this
+ * session's row. With the pane closed nothing runs: the band shows no times.
+ */
+async function second($: EngineInterface, ctx: Ctx): Promise<void> {
+  const panes = await $.ui.panes()
+  if (!panes.some(p => p.id === PANE && p.isPlaced)) return
+  await patchSelf($, ctx)
+  const now = await $.clock.now()
+  await update($, clock, () => now)
 }
 
 /** Reads the team again and stores the snapshot the pane and the band draw. */
@@ -58,18 +116,7 @@ async function refresh($: EngineInterface, ctx: Ctx): Promise<void> {
     const selfId = await $.session.id()
     const next = await takeSnapshot($, ctx.hub, run, selfId)
     // This session's own figures come from the engine, as the session HUD shows them.
-    const self = next.rows.find(r => r.isSelf)
-    if (self) {
-      const usage = await $.session.usage()
-      if (usage.context.tokens !== undefined) self.contextTokens = usage.context.tokens
-      if (usage.cost) self.costUsd = usage.cost.usd
-      if (ctx.selfLimit) self.contextLimit = ctx.selfLimit
-      // Alive by definition: this is the session drawing the pane.
-      const state = ctx.self ?? { state: 'idle' as const, since: usage.startedAt }
-      self.state = state.state
-      self.stateSince = state.since
-      self.rawStatus = undefined
-    }
+    applySelf(next, ctx, await $.session.usage())
     await update($, snapshot, () => next)
   } catch (err) {
     $.ui.log(`rein-hub: ${String(err)}`)
@@ -85,8 +132,10 @@ export const register: Register = on => {
     const result = await next(e)
     await $.command.register({ name: 'team', description: 'Show or hide the rein team hub pane' })
     ctx.tick?.cancel()
+    ctx.second?.cancel()
     if (await teamRun($)) {
       ctx.tick = $.clock.every(REFRESH_MS, () => refresh($, ctx))
+      ctx.second = $.clock.every(TICK_MS, () => second($, ctx))
       await readSelfLimit($, ctx)
       await refresh($, ctx)
       void $.ui.open({ id: PANE, title: title(await read($, snapshot)) })
@@ -95,7 +144,10 @@ export const register: Register = on => {
   })
 
   on('turn.start', async ($, e, next) => {
-    if (e.agentId === undefined) ctx.self = { state: 'busy', since: await $.clock.now() }
+    if (e.agentId === undefined) {
+      ctx.self = { state: 'busy', since: await $.clock.now() }
+      if (await teamRun($)) await patchSelf($, ctx)
+    }
     return next(e)
   })
 
@@ -124,7 +176,9 @@ export const register: Register = on => {
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const { Box, Text } = $.ui.resolve(e)
     const s = await read($, snapshot)
-    const now = await $.clock.now()
+    // Read so the second's tick redraws the pane; the engine's own time stands in before the first.
+    const tickAt = await read($, clock)
+    const now = Math.max(tickAt, await $.clock.now())
     const w = W
     const columns = e.props.bodyColumns ?? 60
 
@@ -140,6 +194,7 @@ export const register: Register = on => {
 
     const max = s.max !== undefined ? `/${s.max}` : ''
     const t = table(s.rows, now, columns, w)
+    const limits = limitParts(s.rateLimits, now, true)
     return (
       <Box flexDirection="column">
         <Text wrap="truncate-end">
@@ -151,6 +206,12 @@ export const register: Register = on => {
           <Text dimColor>{` · ${liveCount(s.rows)} ${w.up} · `}</Text>
           <Text bold>{`${w.total} ${fmtUsd(totalCost(s.rows))}`}</Text>
           <Text dimColor>{` ${w.est}`}</Text>
+          {limits.length > 0 && <Text dimColor>{'  │  '}</Text>}
+          {limits.map(seg => (
+            <Text color={seg.color} dimColor={seg.dim}>
+              {seg.text}
+            </Text>
+          ))}
         </Text>
         <Box marginTop={1} flexDirection="column">
           {line(Text, t.header)}
@@ -171,6 +232,7 @@ export const register: Register = on => {
     const busy = s.rows.filter(r => r.state === 'busy').length
     const exited = s.rows.filter(r => !r.isCoordinator && r.state === 'exited').length
     const max = s.max !== undefined ? `/${s.max}` : ''
+    const band = limitParts(s.rateLimits, await $.clock.now(), false)
     return (
       <Text wrap="truncate-end">
         <Text bold color="claude">{`${w.team} ${s.team}`}</Text>
@@ -180,6 +242,12 @@ export const register: Register = on => {
         {exited > 0 && <Text color="error">{` · ${exited} ${w.exited}`}</Text>}
         <Text dimColor> │ </Text>
         <Text>{`${fmtUsd(totalCost(s.rows))} ${w.est}`}</Text>
+        {band.length > 0 && <Text dimColor> │ </Text>}
+        {band.map(seg => (
+          <Text color={seg.color} dimColor={seg.dim}>
+            {seg.text}
+          </Text>
+        ))}
         <Text dimColor> │ /team</Text>
       </Text>
     )

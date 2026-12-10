@@ -18,6 +18,14 @@ export type HubRow = {
   contextTokens?: number
   /** What contextTokens is measured against: the run's auto-compact, or the model's window when off. */
   contextLimit?: number
+  /** How the session compacts: 'on' at contextLimit, 'off', or 'auto' (Claude Code decides; not in the registry). */
+  compact?: 'on' | 'off' | 'auto'
+  /** Completed turns, tool calls and output tokens of the main conversation. */
+  turns?: number
+  tools?: number
+  outTokens?: number
+  /** When the session first started (its transcript's first entry, or the engine's for this session). */
+  sessionStartedAt?: number
   model?: string
   effort?: string
   /** Estimated USD over the session's transcript and its subagents. */
@@ -34,11 +42,20 @@ export type HubRow = {
 }
 
 /** What the pane and the band draw; refreshed by a timer. */
+export type HubRateLimit = {
+  kind: string
+  /** 0 to 100. */
+  percentUsed: number
+  resetsAt?: number
+}
+
 export type HubSnapshot = {
   run: string
   team: string
   /** Members allowed at once (`dynamic.max`), absent in a fixed team. */
   max?: number
+  /** The account's rate-limit windows (five_hour, seven_day): the same for every session. */
+  rateLimits?: HubRateLimit[]
   /** The run's auto-compact in tokens, 'off', or absent (the registry does not say). */
   autocompact?: number | 'off'
   stoppedAt?: string
@@ -53,6 +70,8 @@ declare module 'claude-code' {
   interface PluginState {
     'rein-hub': {
       snapshot: Shaped<HubSnapshot | null>
+      /** The time the pane draws relative times against, moved each second while it is open. */
+      clock: Shaped<number>
     }
   }
 }

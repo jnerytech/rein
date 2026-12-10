@@ -31,6 +31,19 @@ export function modelWindow(model: string | undefined): number {
  * the registry gives one in tokens; otherwise (off, absent on runs before rein
  * 0.13.0, or unreadable) the model's own window, as Claude Code starts it.
  */
+/** How a session compacts: at a token count, off, or Claude Code's `auto` (the registry does not say where). */
+export type Compact = { mode: 'on'; at: number } | { mode: 'off' } | { mode: 'auto' }
+
+/** The compaction a row's registry figure means: "off", tokens, or nothing (auto). */
+export function compactOf(autocompact: number | 'off' | undefined): Compact {
+  if (autocompact === 'off') return { mode: 'off' }
+  if (typeof autocompact === 'number') return { mode: 'on', at: autocompact }
+  return { mode: 'auto' }
+}
+
+/** Under this share of the limit left, the compact cell asks for attention. */
+export const COMPACT_WARN = 0.1
+
 export function contextLimitOf(autocompact: number | 'off' | undefined, model: string | undefined): number {
   return typeof autocompact === 'number' ? autocompact : modelWindow(model)
 }
@@ -111,10 +124,25 @@ export type Tally = {
   lastToolAt?: number
   lastTurnMs?: number
   lastActivityAt?: number
+  /** Completed turns of the main conversation (one turn_duration line each). */
+  turns: number
+  /** Tool calls the main conversation made. */
+  tools: number
+  /** Output tokens per response id of the main conversation. */
+  outs: Record<string, number>
+  /** The first time the transcript records: the session's first launch. */
+  firstAt?: number
 }
 
 export function emptyTally(): Tally {
-  return { costs: {}, hasUnknownPrice: false }
+  return { costs: {}, hasUnknownPrice: false, turns: 0, tools: 0, outs: {} }
+}
+
+/** Output tokens of the main conversation, each response once. */
+export function tallyOut(t: Tally): number {
+  let sum = 0
+  for (const n of Object.values(t.outs)) sum += n
+  return sum
 }
 
 export function tallyCost(t: Tally): number {
@@ -154,7 +182,9 @@ export function addLine(t: Tally, line: string, isMain = true): void {
     return
   }
   const at = e.timestamp ? Date.parse(e.timestamp) : NaN
+  if (isMain && !Number.isNaN(at) && (t.firstAt === undefined || at < t.firstAt)) t.firstAt = at
   if (isTurn && e.type === 'system' && e.subtype === 'turn_duration') {
+    t.turns += 1
     if (typeof e.durationMs === 'number') t.lastTurnMs = e.durationMs
     if (!Number.isNaN(at)) t.lastActivityAt = at
     return
@@ -173,9 +203,11 @@ export function addLine(t: Tally, line: string, isMain = true): void {
     t.contextTokens =
       (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0)
     t.model = model
+    t.outs[m.id ?? e.uuid ?? String(Object.keys(t.outs).length)] = u.output_tokens ?? 0
   }
   for (const block of m.content ?? []) {
     if (block.type === 'tool_use' && block.name) {
+      t.tools += 1
       t.lastTool = block.name
       if (!Number.isNaN(at)) t.lastToolAt = at
     }
@@ -283,6 +315,14 @@ export const W = {
   hEffort: 'effort',
   hCost: 'cost',
   hLast: 'last',
+  hCompact: 'compact',
+  hTurns: 'turns',
+  hTools: 'tools',
+  hOut: 'out',
+  hAge: 'age',
+  left: 'left',
+  off: 'off',
+  auto: 'auto',
 } as const
 
 export type Words = typeof W

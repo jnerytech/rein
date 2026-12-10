@@ -384,20 +384,43 @@ team's model and effort):
 
 ### Watching the team: the rein hub
 
-The coordinator's session shows the **rein hub**, a pane beside the chat with the whole team at a
-glance, plus a one-line summary above the prompt. For the coordinator and each member it shows:
+The coordinator's session shows the **rein hub**, a pane beside the chat with one line per session
+(the coordinator and every member), plus a one-line summary above the prompt. Type `/team` in the
+coordinator to show or hide the pane.
 
-- **State:** busy, idle, starting, exited, stopped or removed.
-- **Context used**, against the run's auto-compact limit (`256000` by default; with
-  `REIN_AUTOCOMPACT=off`, against the model's context window).
-- **Model and effort.**
-- **Estimated cost**, per session and for the whole team. It comes from token counts and list prices
-  built into the hub, so it is an estimate, not your bill.
-- **Activity:** how long it has been idle, and the last tool it used.
+The pane's top line shows the team and run, the active members (of the limit, in a dynamic team), how
+many sessions are up, the team's estimated total cost, and your account's usage limits: the 5-hour and
+7-day windows, the percentage used and the time until each one renews. The limits come from Claude
+Code and belong to your account, so they cover all your sessions, not only this team.
 
-Type `/team` in the coordinator to show or hide the pane. The pane opens by itself at start only in a
-wide terminal (about 144 columns); `/team` opens it at any width. It refreshes every 5 seconds and
-only reads: it changes nothing in the team. The hub is in English, whatever the team's language.
+Then come the columns:
+
+| Column | What it shows |
+| --- | --- |
+| `member` | The coordinator or the member's name. |
+| `persona` | The member's persona. |
+| `state` | `busy`, `idle`, `starting`, `exited`, `stopped` or `removed`; for busy and idle, for how long. |
+| `ctx` | Context used, as a bar and a percentage of the session's limit (its auto-compact window, `256000` by default; with compaction off, the model's context window). |
+| `tokens` | Context used and the limit, in tokens (for example `120.0k/256.0k`). |
+| `compact` | `on · Nk left` (tokens left before auto-compact), `off`, or `auto` (the team's record does not say; teams started before 0.13.0). The coordinator's own line uses Claude Code's actual threshold. |
+| `model`, `effort` | The session's model and effort. |
+| `cost` | Estimated cost of the session, from its token counts and list prices built into the hub. It is an estimate, not your bill; `*` marks a model the hub has no price for. |
+| `turns`, `tools`, `out` | Turns, tool calls and output tokens so far. |
+| `age` | How long the session has been running. |
+| `last` | The last tool it used, and how long ago (for example `Bash 47s ago`). |
+
+When the pane is narrow, columns go in this order: `age`, `out`, `tools`, `turns`, `last`, `effort`,
+`persona`, `tokens`, `model`, `compact`. `member`, `state`, `ctx` and `cost` always stay.
+
+Color only signals something: the state mark (yellow for a member idle more than 5 minutes); `ctx` in
+yellow from 50% of the limit and red above 80%; `compact` in yellow with less than 10% left; and a
+usage limit in yellow from 80% and red from 95%. The summary line above the prompt repeats the team,
+the active and busy members, the exited ones, the estimated cost and the usage percentages.
+
+Times count up every second; the data is read again every 5 seconds. The hub only reads: it changes
+nothing in the team. The pane opens by itself at start only in a wide terminal (144 columns or more,
+a Claude Code rule for panes nobody asked for); `/team` opens it at any width. The hub is in English,
+whatever the team's language.
 
 The hub is a Claude Code mod shipped inside the rein package (`mods/rein-hub`). rein loads it only into
 the coordinator, with `--plugin-dir`, when it starts or resumes a team; members and single sessions
