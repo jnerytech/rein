@@ -353,6 +353,11 @@ export function activeCount(rows: readonly HubRow[]): number {
   return rows.filter(r => !r.isCoordinator && r.state !== 'removed').length
 }
 
+/** Members removed with `rein team remove`: left out of the table, still in the total cost. */
+export function removedCount(rows: readonly HubRow[]): number {
+  return rows.filter(r => r.state === 'removed').length
+}
+
 export function liveCount(rows: readonly HubRow[]): number {
   return rows.filter(r => !r.isCoordinator && (r.state === 'busy' || r.state === 'idle' || r.state === 'unknown')).length
 }

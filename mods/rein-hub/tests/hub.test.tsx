@@ -150,7 +150,7 @@ test('the pane is a table: one line per member, columns aligned', async ($, on) 
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount({ ...WIDE, surface })
     const [top, head, coord, dev, sdd, qa] = await texts(ui, [/^team forge/, /^ +member/, /^○ +coordinator/, /developer-01/, /sdd-01/, /qa-01/])
-    expect(top).toBe(`team forge · rein-forge-01  │  2/6 active · 1 up · total $${(DEV_COST + 1.5).toFixed(2)} est.`)
+    expect(top).toBe(`team forge · rein-forge-01  │  2/6 active · 1 removed · 1 up · total $${(DEV_COST + 1.5).toFixed(2)} est.`)
     expect(head).toBe('   member        persona      state     ctx              tokens  compact                  model     effort   cost  turns  tools  last')
     // Every row against its model's window; where each compacts is the compact column's, marked ┃ on the bar.
     // The coordinator's threshold is the engine's own (367k); the developer's the registry's 256000, approximate.
@@ -158,9 +158,62 @@ test('the pane is a table: one line per member, columns aligned', async ($, on) 
     expect(dev).toBe(`●  developer-01  developer    busy 12s  █┃░░░  10%  103.0k/1.0M  on · @256k · ~153k left  opus-5-5  medium  $${DEV_COST.toFixed(2)}      1      1  Bash 2m ago`)
     // No figure in the registry: Claude Code's own auto-compact, which only that session knows.
     expect(sdd).toBe('✕  sdd-01        sdd          exited    —                     —  auto                     opus      medium      —      —      —  —')
-    expect(qa).toBe('–  qa-01         qa           removed   —                     —  auto                     opus      medium      —      —      —  —')
+    // Removed: no line (rein team status lists it), only the count in the header.
+    expect(qa).toBeUndefined()
     await ui.unmount()
   }
+})
+
+// A removed member that had worked: its session file (its process gone) and its transcript.
+const QA_LINE = assistant('msg_q', 'claude-opus-5-5', { input_tokens: 1000, output_tokens: 2000 }, [{ type: 'text' }], '2026-12-10T13:30:00.000Z')
+const QA_FILES = {
+  [`${HOME}/.claude/sessions/333.json`]: session(333, 'rein-forge-01-qa-01', 'qa-id', 'idle', '800'),
+  [`${PROJECT}/qa-id.jsonl`]: `${QA_LINE}\n`,
+}
+
+/** Runs `body` with these files added to (or replacing some in) the fake disk, then puts it back. */
+async function withFiles<T>(files: Record<string, string>, body: () => Promise<T>): Promise<T> {
+  const before = Object.fromEntries(Object.keys(files).map(path => [path, FILES[path]]))
+  Object.assign(FILES, files)
+  try {
+    return await body()
+  } finally {
+    for (const [path, text] of Object.entries(before)) {
+      if (text === undefined) Reflect.deleteProperty(FILES, path)
+      else FILES[path] = text
+    }
+  }
+}
+
+test('a removed member has no line, but its cost stays in the total and the header counts it', async ($, on) => {
+  const qaTally = emptyTally()
+  addLine(qaTally, QA_LINE, true)
+  const qaCost = tallyCost(qaTally)
+  expect(qaCost).toBeGreaterThan(0)
+  await withFiles(QA_FILES, async () => {
+    world(on, TEAM_ENV)
+    await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+    const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
+    const [top, qa] = await texts(ui, [/^team forge/, /qa-01/])
+    expect(top).toBe(`team forge · rein-forge-01  │  2/6 active · 1 removed · 1 up · total $${(DEV_COST + 1.5 + qaCost).toFixed(2)} est.`)
+    expect(qa).toBeUndefined()
+    await ui.unmount()
+  })
+})
+
+test('a member brought back with rein team add shows again, and nothing counts as removed', async ($, on) => {
+  const path = `${STATE}/rein-forge-01.json`
+  const revived = RUN.members.map(({ removedAt: _, ...m }) => (m.name === 'qa-01' ? { ...m, revivedAt: '2026-12-10T18:00:00.000Z' } : m))
+  await withFiles({ ...QA_FILES, [path]: JSON.stringify({ ...RUN, members: revived }) }, async () => {
+    world(on, TEAM_ENV)
+    await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+    const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
+    const [top, qa] = await texts(ui, [/^team forge/, /qa-01/])
+    expect(top).toMatch(/│  3\/6 active · 1 up · total /)
+    expect(top).not.toMatch(/removed/)
+    expect(qa).toMatch(/^✕  qa-01 +qa +exited /)
+    await ui.unmount()
+  })
 })
 
 test('a narrow pane drops activity, then last, effort and persona, before cutting a name', async ($, on) => {

@@ -4,7 +4,7 @@ import type { EngineInterface, Register, Timer } from 'claude-code'
 import type { HubRow, HubSnapshot } from '../types'
 import { newHub, resolvePaths, takeSnapshot } from './data'
 import type { Hub } from './data'
-import { activeCount, fmtDuration, fmtUsd, liveCount, totalCost, W } from './format'
+import { activeCount, fmtDuration, fmtUsd, liveCount, removedCount, totalCost, W } from './format'
 import { limitParts, table } from './table'
 import type { Segment } from './table'
 
@@ -196,7 +196,10 @@ export const register: Register = on => {
     }
 
     const max = s.max !== undefined ? `/${s.max}` : ''
-    const t = table(s.rows, now, columns, w)
+    // A removed member has no line (rein team status lists it); its cost stays in the total, which
+    // the header says by counting it.
+    const t = table(s.rows.filter(r => r.state !== 'removed'), now, columns, w)
+    const removed = removedCount(s.rows)
     const limits = limitParts(s.rateLimits, now, true)
     return (
       <Box flexDirection="column">
@@ -206,6 +209,7 @@ export const register: Register = on => {
           {s.stoppedAt && <Text color="warning">{` · ${w.stopped}`}</Text>}
           <Text dimColor>{'  │  '}</Text>
           <Text>{`${activeCount(s.rows)}${max} ${w.active}`}</Text>
+          {removed > 0 && <Text dimColor>{` · ${removed} ${w.removed}`}</Text>}
           <Text dimColor>{` · ${liveCount(s.rows)} ${w.up} · `}</Text>
           <Text bold>{`${w.total} ${fmtUsd(totalCost(s.rows))}`}</Text>
           <Text dimColor>{` ${w.est}`}</Text>
