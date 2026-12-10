@@ -103,7 +103,8 @@ Mesmo estilo do menu atual (`@clack/prompts`):
    Para salvar, pede o nome (sugestão: nomes das personas, ex. `reviewer-tester`).
 6. **Confirm**: membros, nomes das sessões, modo yolo; *Launch?*.
 
-O menu principal (`rein` sem argumentos) ganha **Start a team…** no passo Persona, que leva a este menu.
+O menu principal (`rein` sem argumentos) começa com o passo **Start**: *Persona* (uma sessão com persona,
+que segue para a lista de personas) ou *Team*, que leva a este menu. A última escolha vira o padrão.
 
 ### 3.3 Ao iniciar
 
@@ -307,7 +308,7 @@ coordenadora é orientada a rodar `rein team status` quando precisar da lista at
 - `src/args.ts` — subcomando `team` só quando `argv[0] === 'team'` (não afeta `rein --architect "team"`).
 - `src/cli.ts` — despacho do subcomando; exporta `launch`/`prepare`.
 - `src/personas.ts` — `renderPersona` com `{{TEAM}}` e `{{REIN_MANUAL}}`.
-- `src/interactive.ts` — opção **Start a team…**.
+- `src/interactive.ts` — passo **Start** (*Persona* / *Team*) antes da lista de personas.
 - `README.md` — seção Teams (comandos, menu, yolo/autonomia, onde ficam os arquivos, como funciona a
   comunicação, limitações); `IDEAS.md` — itens fora do escopo.
 
@@ -336,7 +337,7 @@ coordenadora é orientada a rodar `rein team status` quando precisar da lista at
 2. `help`/`manual` + marcadores `{{TEAM}}`/`{{REIN_MANUAL}}` + persona `coordinator` (en, pt-BR) + testes.
 3. `member` (preâmbulo, argumentos) + testes.
 4. `tmux` + `launch` + `commands` (`add`/`attach`/`status`/`stop`/`list`) + `--print-cmd`.
-5. Menu de setup + flags não interativas + "Start a team…" no menu principal.
+5. Menu de setup + flags não interativas + passo "Start" (Persona / Team) no menu principal.
 6. README e IDEAS; typecheck, testes, build; e2e (seção 11); commit, push e **publicar 0.4.0** (regra do
    usuário).
 

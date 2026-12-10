@@ -10,7 +10,7 @@ with session names that tell projects and personas apart.
 rein --architect          # claude + architect persona, permissions skipped, named <folder>-architect-01
 rein --reviewer --pt      # Brazilian Portuguese variant of the reviewer persona
 rein --architect --last   # resume this folder's latest architect session
-rein                      # interactive menu
+rein                      # interactive menu: one persona session or a team
 rein team --members architect,reviewer   # a coordinator here, two members in the background
 ```
 
@@ -66,7 +66,7 @@ npm link        # `rein` now runs your local build
 ## Usage
 
 ```
-rein                        Interactive menu to configure the session
+rein                        Interactive menu: one persona session or a team
 rein --<persona> [args...]  Start claude with that persona (yolo by default)
 rein --<persona> --last     Resume this folder's latest session of that persona
 rein --plain [args...]      Start claude with rein's defaults, no persona
@@ -99,10 +99,19 @@ claude --dangerously-skip-permissions --append-system-prompt "<persona text>" --
 
 ### Interactive mode
 
-`rein` on its own walks through persona, language, permissions, model, effort, the session and its
-name. The session step offers a new session, the persona's five most recent saved sessions in this folder
-(e.g. `Resume imgx-architect-02`, with when it was last used), continue latest or Claude's own picker. It then shows the resulting command and asks before
-launching. Your last choices are saved in `~/.config/rein/last.json` and offered as defaults next time.
+`rein` on its own opens a menu. The first step, **Start**, picks what to launch:
+
+- **Persona**: one Claude Code session. The menu then asks for the persona (or **None** for plain
+  Claude Code), the language (when the persona has more than one), permissions, model, effort, the
+  session and, for a new persona session, its name.
+- **Team**: a coordinator plus members in the background. The menu continues as [`rein team`](#teams).
+
+The session step offers a new session, the persona's five most recent saved sessions in this folder
+(e.g. `Resume imgx-architect-02`, with when it was last used), continue latest or Claude's own picker.
+rein then shows the resulting `claude` command and asks before launching.
+
+Your last choices, including Persona or Team at the Start step, are saved in `~/.config/rein/last.json`
+(`$XDG_CONFIG_HOME` is respected) and offered as defaults next time.
 
 ### Session names
 
@@ -210,7 +219,7 @@ rather than contradict Claude Code's own rules.
 the **coordinator**; each **member** runs in its own detached tmux session with its own persona.
 
 ```sh
-rein team                                  # menu: pick a saved team or build one
+rein team                                  # menu: pick a saved team or build one (also: rein → Team)
 rein team --members architect,reviewer     # ad hoc team, no menu
 rein team feature                          # start the saved team "feature"
 rein team add debugger                     # one more member in the background
@@ -229,11 +238,12 @@ On start, rein prints each member's session name and `tmux attach` command, then
    reviewer-01    session imgx-design-review-01-reviewer-01    tmux attach -t rein-imgx-design-review-01-reviewer-01
 ```
 
-**The menu** asks for the coordinator, the members, the language, and the model and effort, either
-the same for everyone or per session (e.g. opus for the coordinator, sonnet or haiku for members). Then
-it asks for the **team name**: Claude suggests a few (a quick haiku call with the folder, branch and
-personas; no tools, not saved as a session) next to rein's own ideas, or you type one. Last, where to
-save the team.
+**The menu** (`rein team`, or **Team** at the first step of `rein`) first asks for the team: a saved
+one, or **New team**. A new team asks for the coordinator, the members, the language, and the model and
+effort, either the same for everyone or per session (e.g. opus for the coordinator, sonnet or haiku for
+members). Then it asks for the **team name**: Claude suggests a few (a quick haiku call with the folder,
+branch and personas; no tools, not saved as a session) next to rein's own ideas, or you type one, and
+where to save the team. Either way, rein shows a summary and asks before launching.
 
 **Names.** A run is `<folder>-<team>-NN` and members are numbered per persona, so session names look
 like `imgx-design-review-01-architect-01`, `imgx-design-review-01-reviewer-02` and

@@ -1,4 +1,4 @@
-import { confirm, intro, multiselect, note, outro, select, spinner, text } from '@clack/prompts';
+import { confirm, multiselect, note, outro, select, spinner, text } from '@clack/prompts';
 import { basename } from 'node:path';
 import { ask, EFFORT_CHOICES, LANG_LABELS, MODEL_CHOICES, NONE } from '../interactive.js';
 import { claudeBin } from '../launch.js';
@@ -9,9 +9,11 @@ import { suggestNamesWithClaude } from './names.js';
 import { sessionNameFor } from './registry.js';
 const NEW_TEAM = '\u0000new';
 const OTHER_NAME = '\u0000other';
-/** Walks through picking or building a team. Throws `MenuCancelled` on Esc or Ctrl+C. */
+/**
+ * Walks through picking or building a team. Throws `MenuCancelled` on Esc or Ctrl+C.
+ * Shows no header: the caller opens with its own (`rein team`, or `rein` when reached from the main menu).
+ */
 export async function runTeamMenu(catalog, cwd = process.cwd()) {
-    intro('rein team');
     const saved = listTeams(cwd);
     const choice = await ask(select({
         message: 'Team',

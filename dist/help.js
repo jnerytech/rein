@@ -4,7 +4,7 @@ export function helpText() {
     return `rein - launch Claude Code with a persona
 
 Usage:
-  rein                        Interactive menu to configure the session
+  rein                        Interactive menu: one persona session or a team
   rein --<persona> [args...]  Start claude with that persona (yolo by default)
   rein --plain [args...]      Start claude with rein's defaults, no persona
   rein team [...]             Start or manage a team of personas (rein team --help)

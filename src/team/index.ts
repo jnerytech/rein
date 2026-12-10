@@ -1,7 +1,7 @@
 import { UsageError } from '../args.js';
 import type { PersonaCatalog } from '../personas.js';
 import { parseTeamArgs, type StartArgs } from './args.js';
-import { select } from '@clack/prompts';
+import { intro, select } from '@clack/prompts';
 import { ask } from '../interactive.js';
 import { attachMember, printList, printStatus, resolveActiveRun, stopRun } from './commands.js';
 import { AmbiguousRunError, type TeamRun } from './registry.js';
@@ -75,6 +75,7 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog): Promise<
         console.log(teamHelpText());
         return;
       }
+      intro('rein team');
       const { def, name, confirmed } = await runTeamMenu(catalog);
       if (confirmed) startTeam(def, name, catalog);
       return;

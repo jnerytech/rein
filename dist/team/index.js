@@ -1,6 +1,6 @@
 import { UsageError } from '../args.js';
 import { parseTeamArgs } from './args.js';
-import { select } from '@clack/prompts';
+import { intro, select } from '@clack/prompts';
 import { ask } from '../interactive.js';
 import { attachMember, printList, printStatus, resolveActiveRun, stopRun } from './commands.js';
 import { AmbiguousRunError } from './registry.js';
@@ -78,6 +78,7 @@ export async function runTeam(argv, catalog) {
                 console.log(teamHelpText());
                 return;
             }
+            intro('rein team');
             const { def, name, confirmed } = await runTeamMenu(catalog);
             if (confirmed)
                 startTeam(def, name, catalog);

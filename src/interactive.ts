@@ -16,6 +16,7 @@ import { resumableSessions, suggestSessionName, timeAgo } from './session-name.j
 
 /** Choices remembered between runs and offered as defaults. */
 interface LastChoices {
+  start?: StartChoice;
   persona?: string;
   lang?: string;
   permission?: PermissionMode;
@@ -25,6 +26,14 @@ interface LastChoices {
 }
 
 export const NONE = '';
+
+/** The first step of the menu: one session with a persona, or a team. */
+type StartChoice = 'persona' | 'team';
+
+const START_CHOICES: { value: StartChoice; label: string; hint: string }[] = [
+  { value: 'persona', label: 'Persona', hint: 'one Claude Code session with a persona' },
+  { value: 'team', label: 'Team', hint: 'a coordinator plus members in the background' },
+];
 
 export const LANG_LABELS: Record<string, string> = {
   en: 'English',
@@ -100,11 +109,9 @@ export interface InteractiveResult {
   options: LaunchOptions;
   /** False when the user declined at the confirmation step. */
   confirmed: boolean;
-  /** The user picked "Start a team…": the caller opens the team menu instead. */
+  /** The user picked "Team" at the Start step: the caller opens the team menu instead. */
   startTeam?: boolean;
 }
-
-const START_TEAM = '\u0000team';
 
 /** Walks the user through the session settings. Throws `MenuCancelled` on Ctrl+C or Esc. */
 export async function runInteractive(
@@ -117,6 +124,18 @@ export async function runInteractive(
 
   intro('rein');
 
+  const start = await ask(
+    select<StartChoice>({
+      message: 'Start',
+      options: START_CHOICES,
+      initialValue: validDefault(last.start, START_CHOICES.map((c) => c.value)) ?? 'persona',
+    }),
+  );
+  if (start === 'team') {
+    saveLastChoices(lastPath, { ...last, start });
+    return { options: { lang: DEFAULT_LANG, permission: 'yolo', session: 'new', passthrough: [] }, confirmed: false, startTeam: true };
+  }
+
   const personaNames = [...catalog.keys()];
   const persona = await ask(
     select<string>({
@@ -127,16 +146,11 @@ export async function runInteractive(
           return { value: name, label: `${name}${sourceTag(variant.source)}`, hint: variant.description || undefined };
         }),
         { value: NONE, label: 'None', hint: 'plain Claude Code, no persona' },
-        { value: START_TEAM, label: 'Start a team…', hint: 'a coordinator plus members in the background' },
       ],
       initialValue: validDefault(last.persona, [...personaNames, NONE]),
       maxItems: 10,
     }),
   );
-  if (persona === START_TEAM) {
-    return { options: { lang: DEFAULT_LANG, permission: 'yolo', session: 'new', passthrough: [] }, confirmed: false, startTeam: true };
-  }
-
   let lang = last.lang ?? DEFAULT_LANG;
   if (persona) {
     const langs = [...catalog.get(persona)!.variants.keys()];
@@ -227,6 +241,7 @@ export async function runInteractive(
   outro(confirmed ? 'Starting Claude Code…' : 'Not launched.');
   if (confirmed) {
     saveLastChoices(lastPath, {
+      start,
       persona,
       lang,
       permission,

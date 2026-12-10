@@ -7,6 +7,10 @@ import { DEFAULT_LANG, isPermissionMode, SESSION_MODES, } from './options.js';
 import { resolveVariant, sourceTag } from './personas.js';
 import { resumableSessions, suggestSessionName, timeAgo } from './session-name.js';
 export const NONE = '';
+const START_CHOICES = [
+    { value: 'persona', label: 'Persona', hint: 'one Claude Code session with a persona' },
+    { value: 'team', label: 'Team', hint: 'a coordinator plus members in the background' },
+];
 export const LANG_LABELS = {
     en: 'English',
     'pt-BR': 'Português (Brasil)',
@@ -67,12 +71,20 @@ function validDefault(value, allowed) {
 function label(value, fallback) {
     return value === NONE ? fallback : value;
 }
-const START_TEAM = '\u0000team';
 /** Walks the user through the session settings. Throws `MenuCancelled` on Ctrl+C or Esc. */
 export async function runInteractive(catalog, claudeBin, cwd = process.cwd()) {
     const lastPath = lastChoicesPath();
     const last = readLastChoices(lastPath);
     intro('rein');
+    const start = await ask(select({
+        message: 'Start',
+        options: START_CHOICES,
+        initialValue: validDefault(last.start, START_CHOICES.map((c) => c.value)) ?? 'persona',
+    }));
+    if (start === 'team') {
+        saveLastChoices(lastPath, { ...last, start });
+        return { options: { lang: DEFAULT_LANG, permission: 'yolo', session: 'new', passthrough: [] }, confirmed: false, startTeam: true };
+    }
     const personaNames = [...catalog.keys()];
     const persona = await ask(select({
         message: 'Persona',
@@ -82,14 +94,10 @@ export async function runInteractive(catalog, claudeBin, cwd = process.cwd()) {
                 return { value: name, label: `${name}${sourceTag(variant.source)}`, hint: variant.description || undefined };
             }),
             { value: NONE, label: 'None', hint: 'plain Claude Code, no persona' },
-            { value: START_TEAM, label: 'Start a team…', hint: 'a coordinator plus members in the background' },
         ],
         initialValue: validDefault(last.persona, [...personaNames, NONE]),
         maxItems: 10,
     }));
-    if (persona === START_TEAM) {
-        return { options: { lang: DEFAULT_LANG, permission: 'yolo', session: 'new', passthrough: [] }, confirmed: false, startTeam: true };
-    }
     let lang = last.lang ?? DEFAULT_LANG;
     if (persona) {
         const langs = [...catalog.get(persona).variants.keys()];
@@ -158,6 +166,7 @@ export async function runInteractive(catalog, claudeBin, cwd = process.cwd()) {
     outro(confirmed ? 'Starting Claude Code…' : 'Not launched.');
     if (confirmed) {
         saveLastChoices(lastPath, {
+            start,
             persona,
             lang,
             permission,
