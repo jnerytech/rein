@@ -39,12 +39,15 @@ function withOverrides(def, args) {
 function start(args, catalog) {
     let def;
     let name;
+    let projectFile;
     if (args.team) {
         const saved = findTeam(args.team);
         if (!saved)
             throw new UsageError(`No saved team "${args.team}". See rein team list.`);
         def = saved.def;
         name = saved.name;
+        if (saved.source === 'project')
+            projectFile = saved.path;
     }
     else {
         def = teamFromPersonas(args.members ?? [], args.coordinator ?? DEFAULT_COORDINATOR);
@@ -60,7 +63,7 @@ function start(args, catalog) {
         console.error(`rein: saved team ${args.save} to ${path}`);
         name = args.save;
     }
-    startTeam(def, name, catalog, { printCmd: args.printCmd });
+    startTeam(def, name, catalog, { printCmd: args.printCmd, projectFile });
 }
 /**
  * The team a subcommand acts on: `--run`, else the team of the session it runs in, else the one
@@ -112,14 +115,14 @@ export async function runTeam(argv, catalog) {
             if (result.kind === 'resume')
                 resumeTeam(result.run, catalog);
             else if (result.confirmed)
-                startTeam(result.def, result.name, catalog);
+                startTeam(result.def, result.name, catalog, { projectFile: result.projectFile });
             return;
         }
         case 'start':
             start(args, catalog);
             return;
         case 'list':
-            printList();
+            printList(new Set(catalog.keys()));
             return;
         case 'status': {
             const id = args.run ?? (process.env[RUN_ENV] || undefined);

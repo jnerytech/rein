@@ -42,11 +42,13 @@ function withOverrides(def: TeamDef, args: StartArgs): TeamDef {
 function start(args: StartArgs, catalog: PersonaCatalog): void {
   let def: TeamDef;
   let name: string;
+  let projectFile: string | undefined;
   if (args.team) {
     const saved = findTeam(args.team);
     if (!saved) throw new UsageError(`No saved team "${args.team}". See rein team list.`);
     def = saved.def;
     name = saved.name;
+    if (saved.source === 'project') projectFile = saved.path;
   } else {
     def = teamFromPersonas(args.members ?? [], args.coordinator ?? DEFAULT_COORDINATOR);
     name = args.name ?? (args.dynamic ? 'dynamic' : 'team');
@@ -60,7 +62,7 @@ function start(args: StartArgs, catalog: PersonaCatalog): void {
     console.error(`rein: saved team ${args.save} to ${path}`);
     name = args.save;
   }
-  startTeam(def, name, catalog, { printCmd: args.printCmd });
+  startTeam(def, name, catalog, { printCmd: args.printCmd, projectFile });
 }
 
 /**
@@ -113,14 +115,14 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog): Promise<
       intro('rein team');
       const result = await runTeamMenu(catalog);
       if (result.kind === 'resume') resumeTeam(result.run, catalog);
-      else if (result.confirmed) startTeam(result.def, result.name, catalog);
+      else if (result.confirmed) startTeam(result.def, result.name, catalog, { projectFile: result.projectFile });
       return;
     }
     case 'start':
       start(args, catalog);
       return;
     case 'list':
-      printList();
+      printList(new Set(catalog.keys()));
       return;
     case 'status': {
       const id = args.run ?? (process.env[RUN_ENV] || undefined);

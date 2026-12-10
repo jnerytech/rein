@@ -1,5 +1,4 @@
 import { confirm, multiselect, note, outro, select, spinner, text } from '@clack/prompts';
-import { basename } from 'node:path';
 import { ask, EFFORT_CHOICES, LANG_LABELS, MODEL_CHOICES, NONE } from '../interactive.js';
 import { claudeBin } from '../launch.js';
 import { DEFAULT_LANG } from '../options.js';
@@ -7,7 +6,7 @@ import { resolveVariant, sourceTag } from '../personas.js';
 import { COORDINATOR_NAME, DEFAULT_COORDINATOR, isValidName, listTeams, numberMembers, RESERVED_TEAM_NAMES, DEFAULT_DYNAMIC_MAX, saveTeam, suggestTeamNames, teamFromPersonas, validateTeam, } from './definition.js';
 import { resumableHere, resumeHint } from './commands.js';
 import { suggestNamesWithClaude } from './names.js';
-import { sessionNameFor } from './registry.js';
+import { runFolderName, sessionNameFor } from './registry.js';
 const NEW_TEAM = '\u0000new';
 const DYNAMIC_TEAM = '\u0000dynamic';
 /** Choices for the dynamic limit in the menu. */
@@ -19,7 +18,9 @@ const OTHER_NAME = '\u0000other';
  * Shows no header: the caller opens with its own (`rein team`, or `rein` when reached from the main menu).
  */
 export async function runTeamMenu(catalog, cwd = process.cwd()) {
-    const saved = listTeams(cwd);
+    // Teams that cannot start stay listed, disabled, with the reason.
+    const saved = listTeams(cwd, undefined, new Set(catalog.keys()));
+    const firstUsable = saved.find((t) => !t.error);
     const resumable = resumableHere(cwd);
     const choice = await ask(select({
         message: 'Team',
@@ -30,10 +31,13 @@ export async function runTeamMenu(catalog, cwd = process.cwd()) {
             ...saved.map((t) => ({
                 value: t.name,
                 label: `${t.name} (${t.source})`,
-                hint: [t.def.dynamic ? 'dynamic' : '', t.def.members.map((m) => m.name).join(', ')].filter(Boolean).join(' · '),
+                hint: t.error
+                    ? `invalid: ${t.error}`
+                    : [t.def.dynamic ? 'dynamic' : '', t.def.members.map((m) => m.name).join(', ')].filter(Boolean).join(' · '),
+                disabled: t.error !== undefined,
             })),
         ],
-        initialValue: resumable.length ? `${RESUME}${resumable[0].run}` : saved.length ? saved[0].name : NEW_TEAM,
+        initialValue: resumable.length ? `${RESUME}${resumable[0].run}` : firstUsable ? firstUsable.name : NEW_TEAM,
     }));
     if (choice.startsWith(RESUME)) {
         const run = resumable.find((r) => `${RESUME}${r.run}` === choice);
@@ -42,10 +46,14 @@ export async function runTeamMenu(catalog, cwd = process.cwd()) {
     }
     let def;
     let name;
+    let projectFile;
     if (choice !== NEW_TEAM && choice !== DYNAMIC_TEAM) {
-        def = { ...saved.find((t) => t.name === choice).def };
+        const team = saved.find((t) => t.name === choice);
+        def = { ...team.def };
         def.members = numberMembers(def.members);
         name = choice;
+        if (team.source === 'project')
+            projectFile = team.path;
     }
     else {
         const built = await buildTeam(catalog, cwd, choice === DYNAMIC_TEAM);
@@ -54,10 +62,10 @@ export async function runTeamMenu(catalog, cwd = process.cwd()) {
         await chooseSave(def, name, cwd);
     }
     const warnings = validateTeam(def, new Set(catalog.keys()));
-    note(summary(def, `${basename(cwd)}-${name}-NN`, warnings), 'Team');
+    note(summary(def, `${runFolderName(cwd)}-${name}-NN`, warnings), 'Team');
     const confirmed = await ask(confirm({ message: 'Launch?', initialValue: true }));
     outro(confirmed ? 'Starting the team…' : 'Not launched.');
-    return { kind: 'start', def, name, confirmed };
+    return { kind: 'start', def, name, confirmed, ...(projectFile ? { projectFile } : {}) };
 }
 function summary(def, runPreview, warnings) {
     const tuning = (s) => [s.model ?? def.model ?? 'default model', s.effort ?? def.effort ?? 'default effort'].join(' · ');

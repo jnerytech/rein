@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -7,6 +7,7 @@ import {
   listTeams,
   memberNameFor,
   numberMembers,
+  projectTeamNotice,
   suggestTeamNames,
   saveTeam,
   teamFromPersonas,
@@ -120,6 +121,53 @@ describe('team definitions', () => {
 
     saveTeam('other', teamFromPersonas(['debugger']), 'user', repo, userDir);
     expect(listTeams(repo, userDir).map((t) => `${t.name}:${t.source}`)).toEqual(['feature:project', 'other:user']);
+  });
+
+  it('lists teams that cannot start with the reason, and fails only for the one asked for', () => {
+    const root = mkdtempSync(join(tmpdir(), 'rein-teams-'));
+    const repo = join(root, 'repo');
+    mkdirSync(join(repo, '.git'), { recursive: true });
+    const userDir = join(root, 'user-teams');
+    const teams = join(repo, '.rein', 'teams');
+    saveTeam('good', teamFromPersonas(['tester']), 'project', repo, userDir);
+    saveTeam('ghost', teamFromPersonas(['nobody']), 'project', repo, userDir);
+    writeFileSync(join(teams, 'broken.json'), '{ not json');
+    writeFileSync(join(teams, 'shapeless.json'), '{"coordinator":{"persona":"coordinator"},"members":[null]}');
+
+    const listed = listTeams(repo, userDir, personas);
+    expect(listed.map((t) => `${t.name}:${t.error === undefined ? 'ok' : 'invalid'}`)).toEqual([
+      'broken:invalid',
+      'ghost:invalid',
+      'good:ok',
+      'shapeless:invalid',
+    ]);
+    expect(listed.find((t) => t.name === 'ghost')!.error).toMatch(/Unknown persona "nobody"/);
+    expect(listed.find((t) => t.name === 'broken')!.error).toMatch(/Could not read team file .*broken\.json/);
+    expect(listed.find((t) => t.name === 'shapeless')!.error).toBe('The file is not a valid team definition.');
+    // Without the personas, only unreadable files are flagged.
+    expect(listTeams(repo, userDir).filter((t) => t.error).map((t) => t.name)).toEqual(['broken']);
+    // A broken file no longer hides the other teams; asking for it still fails.
+    expect(findTeam('good', repo, userDir)!.def.members[0]!.persona).toBe('tester');
+    expect(() => findTeam('broken', repo, userDir)).toThrow(/Could not read team file/);
+  });
+
+  it('lists a hand-written team with repeated member names as usable, numbered as the menu starts it', () => {
+    const root = mkdtempSync(join(tmpdir(), 'rein-teams-'));
+    const repo = join(root, 'repo');
+    mkdirSync(join(repo, '.rein', 'teams'), { recursive: true });
+    mkdirSync(join(repo, '.git'));
+    writeFileSync(
+      join(repo, '.rein', 'teams', 'pair.json'),
+      JSON.stringify({ coordinator: { persona: 'coordinator' }, members: [{ name: 'tester', persona: 'tester' }, { name: 'tester', persona: 'tester' }] }),
+    );
+    expect(listTeams(repo, join(root, 'user'), personas)[0]!.error).toBeUndefined();
+  });
+
+  it('says a project team comes from the repository and in which mode it runs', () => {
+    expect(projectTeamNotice('/r/.rein/teams/x.json', teamFromPersonas(['tester']))).toBe(
+      'using project team /r/.rein/teams/x.json; the repository defines it, and its sessions run in yolo mode, with every permission check skipped.',
+    );
+    expect(projectTeamNotice('/r/.rein/teams/x.json', { ...teamFromPersonas(['tester']), permission: 'plan' })).toMatch(/run in plan mode\.$/);
   });
 
   it('rejects reserved or invalid team names', () => {

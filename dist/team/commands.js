@@ -127,12 +127,17 @@ export function removeMember(run, memberName, kill = killSession, opts = {}, now
     kill(member.tmux);
     return member;
 }
-export function printList(cwd = process.cwd()) {
-    const saved = listTeams(cwd);
+/** `rein team list`; teams that cannot start, checked against `personas`, say why. */
+export function printList(personas, cwd = process.cwd()) {
+    const saved = listTeams(cwd, undefined, personas);
     console.log('Saved teams:');
     if (saved.length === 0)
         console.log('  (none) — create one with rein team, or --save <name>');
     for (const team of saved) {
+        if (team.error) {
+            console.log(`  ${team.name} (${team.source})  invalid: ${team.error}`);
+            continue;
+        }
         const members = team.def.members.map((m) => m.name).join(', ') || '(none)';
         console.log(`  ${team.name} (${team.source})  ${team.def.dynamic ? 'dynamic  ' : ''}members: ${members}`);
     }

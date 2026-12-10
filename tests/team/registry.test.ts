@@ -1,14 +1,17 @@
-import { mkdtempSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   AmbiguousRunError,
+  claimRun,
+  deleteRun,
   listRuns,
   nextRunId,
   readRun,
   resolveResumableRun,
   resolveRun,
+  runFolderName,
   runsHere,
   sessionNameFor,
   tmuxNameFor,
@@ -50,6 +53,48 @@ describe('team registry', () => {
     writeRun(run('imgx-team-01', '/repos/imgx', '2026-01-01T00:00:00Z'), dir);
     expect(nextRunId('/repos/imgx', 'team', dir)).toBe('imgx-team-02');
     expect(nextRunId('/repos/imgx', 'feature', dir)).toBe('imgx-feature-01');
+    expect(nextRunId('/repos/imgx', 'team', dir, ['imgx-team-02'])).toBe('imgx-team-03');
+  });
+
+  it('keeps run ids to lowercase letters, digits and hyphens', () => {
+    expect(runFolderName('/repos/imgx')).toBe('imgx');
+    expect(runFolderName('/repos/My App')).toBe('my-app');
+    expect(runFolderName('/repos/x;y')).toBe('x-y');
+    expect(runFolderName('/repos/my.app--v2_')).toBe('my-app-v2');
+    expect(runFolderName('/repos/.cfg')).toBe('cfg');
+    expect(runFolderName('/repos/Projeção')).toBe('projecao');
+    expect(runFolderName('/repos/日本')).toBe('root');
+    expect(runFolderName('/')).toBe('root');
+    const dir = mkdtempSync(join(tmpdir(), 'rein-state-'));
+    expect(nextRunId('/repos/My App', 'team', dir)).toBe('my-app-team-01');
+  });
+
+  it('still finds runs whose id kept the raw folder name, by their folder', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'rein-state-'));
+    writeRun(run('My App-team-01', '/repos/My App', '2026-01-01T00:00:00Z'), dir);
+    expect(runsHere('/repos/My App', dir).map((r) => r.run)).toEqual(['My App-team-01']);
+    expect(resolveRun(undefined, '/repos/My App', () => true, dir).run).toBe('My App-team-01');
+    expect(resolveResumableRun(undefined, '/repos/My App/src', () => true, dir).run).toBe('My App-team-01');
+    expect(nextRunId('/repos/My App', 'team', dir)).toBe('my-app-team-01');
+  });
+
+  it('numbers past a run from before normalization whose tmux names would collide', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'rein-state-'));
+    writeRun(run('my.app-team-01', '/repos/my.app', '2026-01-01T00:00:00Z'), dir);
+    expect(nextRunId('/repos/my.app', 'team', dir)).toBe('my-app-team-02');
+    expect(nextRunId('/repos/my.app', 'team', dir, ['my.app-team-02'])).toBe('my-app-team-03');
+  });
+
+  it('claims a run id once, writing the record whole', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'rein-state-'));
+    const first = run('imgx-team-01', '/repos/imgx', '2026-01-01T00:00:00Z');
+    expect(claimRun(first, dir)).toBe(true);
+    expect(claimRun({ ...first, cwd: '/other' }, dir)).toBe(false);
+    expect(JSON.parse(readFileSync(join(dir, 'imgx-team-01.json'), 'utf8'))).toEqual(first);
+    expect(readdirSync(dir)).toEqual(['imgx-team-01.json']);
+    deleteRun('imgx-team-01', dir);
+    expect(existsSync(join(dir, 'imgx-team-01.json'))).toBe(false);
+    deleteRun('imgx-team-01', dir);
   });
 
   it('resolves the active run of a folder', () => {

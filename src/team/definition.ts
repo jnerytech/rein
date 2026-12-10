@@ -1,7 +1,8 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { UsageError } from '../args.js';
+import { writeJsonAtomic } from '../fs-util.js';
 import { isPermissionMode, type PermissionMode } from '../options.js';
 import { findProjectRoot } from '../personas.js';
 import { nextSessionName } from '../session-name.js';
@@ -47,6 +48,8 @@ export interface SavedTeam {
   source: TeamSource;
   path: string;
   def: TeamDef;
+  /** Why the team cannot start (unreadable file, or a definition `validateTeam` rejects); `def` is then not to be used. */
+  error?: string;
 }
 
 export const DEFAULT_COORDINATOR = 'coordinator';
@@ -205,34 +208,74 @@ export function projectTeamDir(cwd: string = process.cwd()): string {
   return join(findProjectRoot(cwd), '.rein', 'teams');
 }
 
-function readTeamFile(path: string): TeamDef {
+/** A team file's definition, or why it cannot be read. */
+function readTeamFile(path: string): { def: TeamDef; error?: string } {
   try {
-    return JSON.parse(readFileSync(path, 'utf8')) as TeamDef;
+    return { def: JSON.parse(readFileSync(path, 'utf8')) as TeamDef };
   } catch (err) {
-    throw new UsageError(`Could not read team file ${path}: ${(err as Error).message}`);
+    return { def: { coordinator: { persona: '' }, members: [] }, error: `Could not read team file ${path}: ${(err as Error).message}` };
   }
 }
 
-function listDir(dir: string, source: TeamSource): SavedTeam[] {
+/**
+ * Why `def` cannot start, by `validateTeam` on its members numbered as the menu starts them; also
+ * catches a file whose shape is not a team at all.
+ */
+function invalidReason(def: TeamDef, personas: ReadonlySet<string>): string | undefined {
+  try {
+    validateTeam({ ...def, members: Array.isArray(def.members) ? numberMembers(def.members) : def.members }, personas);
+    return undefined;
+  } catch (err) {
+    return err instanceof UsageError ? err.message : 'The file is not a valid team definition.';
+  }
+}
+
+function listDir(dir: string, source: TeamSource, personas?: ReadonlySet<string>): SavedTeam[] {
   if (!existsSync(dir)) return [];
   return readdirSync(dir)
     .filter((file) => file.endsWith('.json') && isValidName(file.slice(0, -5)))
     .map((file) => {
       const path = join(dir, file);
-      return { name: file.slice(0, -5), source, path, def: readTeamFile(path) };
+      const { def, error } = readTeamFile(path);
+      const invalid = error ?? (personas ? invalidReason(def, personas) : undefined);
+      return { name: file.slice(0, -5), source, path, def, ...(invalid ? { error: invalid } : {}) };
     });
 }
 
-/** Saved teams; a project team hides a user team of the same name. */
-export function listTeams(cwd: string = process.cwd(), userDir: string = userTeamDir()): SavedTeam[] {
+/**
+ * Saved teams; a project team hides a user team of the same name. A team that cannot start is
+ * listed with its `error`: unreadable files always, and, given the known `personas`, definitions
+ * `validateTeam` rejects.
+ */
+export function listTeams(
+  cwd: string = process.cwd(),
+  userDir: string = userTeamDir(),
+  personas?: ReadonlySet<string>,
+): SavedTeam[] {
   const byName = new Map<string, SavedTeam>();
-  for (const team of listDir(userDir, 'user')) byName.set(team.name, team);
-  for (const team of listDir(projectTeamDir(cwd), 'project')) byName.set(team.name, team);
+  for (const team of listDir(userDir, 'user', personas)) byName.set(team.name, team);
+  for (const team of listDir(projectTeamDir(cwd), 'project', personas)) byName.set(team.name, team);
   return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/**
+ * A saved team by name. An unreadable team file is a UsageError here; a readable one that
+ * `validateTeam` rejects is returned, and fails later, when the team starts.
+ */
 export function findTeam(name: string, cwd: string = process.cwd(), userDir: string = userTeamDir()): SavedTeam | undefined {
-  return listTeams(cwd, userDir).find((team) => team.name === name);
+  const team = listTeams(cwd, userDir).find((t) => t.name === name);
+  if (team?.error) throw new UsageError(team.error);
+  return team;
+}
+
+/**
+ * The notice `rein team` prints when the definition comes from the project's `.rein/teams`: the
+ * repository chose its personas and settings, and every session runs in `def`'s permission mode.
+ */
+export function projectTeamNotice(path: string, def: TeamDef): string {
+  const permission = def.permission ?? 'yolo';
+  const mode = permission === 'yolo' ? 'yolo mode, with every permission check skipped' : `${permission} mode`;
+  return `using project team ${path}; the repository defines it, and its sessions run in ${mode}.`;
 }
 
 /** Writes a team definition atomically and returns its path. */
@@ -250,11 +293,4 @@ export function saveTeam(
   const path = join(dir, `${name}.json`);
   writeJsonAtomic(path, def);
   return path;
-}
-
-export function writeJsonAtomic(path: string, data: unknown): void {
-  mkdirSync(dirname(path), { recursive: true });
-  const tmp = `${path}.${process.pid}.tmp`;
-  writeFileSync(tmp, `${JSON.stringify(data, null, 2)}\n`);
-  renameSync(tmp, path);
 }

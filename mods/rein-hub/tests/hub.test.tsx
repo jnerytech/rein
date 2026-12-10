@@ -294,6 +294,24 @@ test("a member's own auto-compact wins, then the run's", async ($, on) => {
   }
 })
 
+test("a dynamic team's starting members show the team's model and effort, recruits their own", async ($, on) => {
+  const path = `${STATE}/rein-forge-01.json`
+  const before = FILES[path]!
+  // As rein records them: a recruit carries the recruit model and effort; starting members carry none.
+  const recruit = { name: 'tester-01', persona: 'tester', session: 'rein-forge-01-tester-01', tmux: 't4', model: 'sonnet', effort: 'high', addedAt: '2026-12-10T15:00:00.000Z' }
+  FILES[path] = JSON.stringify({ ...RUN, members: [...RUN.members, recruit], options: { ...RUN.options, dynamic: { max: 6, model: 'sonnet', effort: 'high' } } })
+  try {
+    world(on, TEAM_ENV)
+    await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+    const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
+    expect((await ui.find({ type: 'Text', text: /sdd-01/ }))?.text).toMatch(/ opus +medium /)
+    expect((await ui.find({ type: 'Text', text: /tester-01/ }))?.text).toMatch(/ sonnet +high /)
+    await ui.unmount()
+  } finally {
+    FILES[path] = before
+  }
+})
+
 // ------------------------------------------------------------------ compact, the account's limits, the second's tick
 
 const XWIDE = { ...PANE, props: { ...PANE.props, bodyColumns: 200 } }

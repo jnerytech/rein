@@ -12,6 +12,7 @@ import {
   isValidName,
   memberNameFor,
   numberMembers,
+  projectTeamNotice,
   validateTeam,
   type TeamDef,
 } from './definition.js';
@@ -27,13 +28,16 @@ import {
 } from './member.js';
 import {
   activeMembers,
+  claimRun,
+  deleteRun,
   nextRunId,
   readRun,
   sessionNameFor,
+  stateDir,
   tmuxNameFor,
   updateRun,
+  withRunLock,
   type LockOptions,
-  writeRun,
   type RunMember,
   type TeamRun,
 } from './registry.js';
@@ -77,10 +81,20 @@ function memberCommand(run: string, member: string, revivedFrom?: string): strin
   return [process.execPath, cli, 'team', 'member', run, member, ...revived];
 }
 
-/** Turns a definition into a run record for `cwd`, picking a run id whose tmux sessions are free. */
-export function createRun(def: TeamDef, team: string, cwd: string, now: Date = new Date()): TeamRun {
+/**
+ * Turns a definition into a run record for `cwd`, picking a run id whose tmux sessions are free,
+ * past the ids in the registry and in `taken`.
+ */
+export function createRun(
+  def: TeamDef,
+  team: string,
+  cwd: string,
+  now: Date = new Date(),
+  taken: string[] = [],
+  dir: string = stateDir(),
+): TeamRun {
   const members = numberMembers(def.members);
-  let id = nextRunId(cwd, team);
+  let id = nextRunId(cwd, team, dir, taken);
   // A leftover tmux session from an older run with the same id: move on to the next number.
   while (members.some((m) => hasSession(tmuxNameFor(id, m.name)))) {
     const n = Number(/-(\d+)$/.exec(id)?.[1] ?? '0') + 1;
@@ -109,6 +123,19 @@ export function createRun(def: TeamDef, team: string, cwd: string, now: Date = n
     },
     stoppedAt: null,
   };
+}
+
+/**
+ * Creates the run and reserves its id in the registry. When another `rein team` took that id
+ * meanwhile, moves on to the next number; the id that counts is the one reserved.
+ */
+export function claimNewRun(def: TeamDef, team: string, cwd: string, dir: string = stateDir(), now: Date = new Date()): TeamRun {
+  const taken: string[] = [];
+  for (;;) {
+    const run = createRun(def, team, cwd, now, taken, dir);
+    if (claimRun(run, dir)) return run;
+    taken.push(run.run);
+  }
 }
 
 /**
@@ -163,17 +190,20 @@ function printMembers(run: TeamRun): void {
 export interface StartOptions {
   printCmd?: boolean;
   cwd?: string;
+  /** The definition's file when it is a project team (`.rein/teams`), which the repository chose. */
+  projectFile?: string;
 }
 
 /** Starts members in the background, then turns this terminal into the coordinator. */
 export function startTeam(def: TeamDef, team: string, catalog: PersonaCatalog, opts: StartOptions = {}): void {
   const cwd = opts.cwd ?? process.cwd();
   for (const warning of validateTeam(def, new Set(catalog.keys()))) console.error(`rein: ${warning}`);
-  const run = createRun(def, team, cwd);
+  if (opts.projectFile) console.error(`rein: ${projectTeamNotice(opts.projectFile, def)}`);
   const bin = claudeBin();
 
-  const members = run.members.length > 0;
+  const members = def.members.length > 0;
   if (opts.printCmd) {
+    const run = createRun(def, team, cwd);
     for (const m of run.members) {
       console.log(`# ${m.name}: tmux session ${m.tmux}`);
       console.log(formatCommand('tmux', ['new-session', '-d', '-s', m.tmux, '-c', cwd, '--', ...memberCommand(run.run, m.name)]));
@@ -190,8 +220,23 @@ export function startTeam(def: TeamDef, team: string, catalog: PersonaCatalog, o
     requireTrusted(cwd);
   }
 
-  writeRun(run);
-  for (const m of run.members) newDetachedSession(m.tmux, cwd, memberCommand(run.run, m.name), forwardedEnv());
+  const run = claimNewRun(def, team, cwd);
+  const started: string[] = [];
+  try {
+    for (const m of run.members) {
+      if (!newDetachedSession(m.tmux, cwd, memberCommand(run.run, m.name), forwardedEnv())) {
+        // Some other process took a tmux session with this name since createRun checked.
+        throw new UsageError(
+          `A tmux session named ${m.tmux} already exists, so team ${run.run} was not started. ` +
+            `Close it (tmux kill-session -t ${m.tmux}) and run the command again.`,
+        );
+      }
+      started.push(m.tmux);
+    }
+  } catch (err) {
+    undoStart(run, started);
+    throw err;
+  }
 
   const mode = run.options.permission === 'yolo' ? 'yolo' : `${run.options.permission} mode`;
   const dynamic = run.options.dynamic;
@@ -209,6 +254,20 @@ export function startTeam(def: TeamDef, team: string, catalog: PersonaCatalog, o
   launchCoordinator(run, coordinatorArgs(run, catalog));
 }
 
+/**
+ * Undoes a start that failed midway, so no record points at sessions that are not the members'.
+ * The record goes under the run's lock: a member started a moment ago may be recording its
+ * auto-compact, and must not write the record back after it is gone.
+ */
+function undoStart(run: TeamRun, started: string[]): void {
+  for (const name of started) killSession(name);
+  try {
+    withRunLock(run.run, () => deleteRun(run.run));
+  } catch {
+    deleteRun(run.run); // The lock stayed busy; delete anyway.
+  }
+}
+
 function requireTrusted(cwd: string): void {
   if (!isFolderTrusted(cwd)) {
     throw new UsageError(
@@ -218,7 +277,6 @@ function requireTrusted(cwd: string): void {
   }
 }
 
-/** Runs the coordinator in this terminal, with the team's run id in its environment. */
 /**
  * Records the auto-compact window a session starts with, for the rein hub. Each process records
  * its own when it starts, so members a resume left running keep theirs. Informative only: a lock
@@ -240,6 +298,7 @@ export function recordSessionAutocompact(runId: string, member: string | null, o
   }
 }
 
+/** Runs the coordinator in this terminal, with the team's run id in its environment. */
 function launchCoordinator(run: TeamRun, args: string[]): void {
   recordSessionAutocompact(run.run, null);
   launch(claudeBin(), args, {
@@ -262,7 +321,6 @@ export function runMemberSession(runId: string, memberName: string, catalog: Per
   launch(claudeBin(), memberArgs(run, member, catalog, undefined, revival), { env: { ...MEMBER_ENV, [RUN_ENV]: run.run } });
 }
 
-/** `rein team add`: one more member in the background of a running team. */
 /**
  * The record of a member `rein team add` would start, or a UsageError. Its name is never one used
  * before in the run, removed members included: the name is what `findSavedSession` resumes by. In a

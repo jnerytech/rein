@@ -1,10 +1,10 @@
-import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, statSync, unlinkSync, writeSync } from 'node:fs';
+import { closeSync, existsSync, linkSync, mkdirSync, openSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import { UsageError } from '../args.js';
 import type { PermissionMode } from '../options.js';
 import { isProcessAlive, nextSessionName } from '../session-name.js';
-import { writeJsonAtomic } from './definition.js';
+import { writeJsonAtomic } from '../fs-util.js';
 
 export interface RunMember {
   name: string;
@@ -78,11 +78,66 @@ export function sessionNameFor(run: string, member: string): string {
 
 /** tmux session names cannot contain dots or colons. */
 export function tmuxNameFor(run: string, member: string): string {
-  return `rein-${run}-${member}`.replace(/[.:]/g, '-');
+  return tmuxSafe(`rein-${run}-${member}`);
+}
+
+function tmuxSafe(name: string): string {
+  return name.replace(/[.:]/g, '-');
 }
 
 export function writeRun(run: TeamRun, dir: string = stateDir()): void {
   writeJsonAtomic(join(dir, `${run.run}.json`), run);
+}
+
+/**
+ * Writes a new run record only if no record has its id, and says whether it did. The id is
+ * reserved atomically (a hard link fails if the name exists), so two `rein team` started at once
+ * never share a run; and the record appears whole, so readers such as the rein hub never see it
+ * half written.
+ */
+export function claimRun(run: TeamRun, dir: string = stateDir()): boolean {
+  mkdirSync(dir, { recursive: true });
+  const path = join(dir, `${run.run}.json`);
+  const text = `${JSON.stringify(run, null, 2)}\n`;
+  const tmp = `${path}.${process.pid}.tmp`;
+  try {
+    writeFileSync(tmp, text);
+    linkSync(tmp, path);
+    return true;
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === 'EEXIST') return false;
+    if (code !== 'EPERM' && code !== 'ENOTSUP' && code !== 'ENOSYS') throw err;
+  } finally {
+    try {
+      unlinkSync(tmp);
+    } catch {
+      // Never written.
+    }
+  }
+  // A filesystem without hard links: still exclusive, though readers may see the file empty for a moment.
+  let fd: number;
+  try {
+    fd = openSync(path, 'wx');
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'EEXIST') return false;
+    throw err;
+  }
+  try {
+    writeSync(fd, text);
+  } finally {
+    closeSync(fd);
+  }
+  return true;
+}
+
+/** Deletes a run record: only for a start that failed right after claiming its id. */
+export function deleteRun(id: string, dir: string = stateDir()): void {
+  try {
+    unlinkSync(join(dir, `${id}.json`));
+  } catch {
+    // Already gone.
+  }
 }
 
 export function readRun(id: string, dir: string = stateDir()): TeamRun {
@@ -200,10 +255,28 @@ export function listRuns(dir: string = stateDir()): TeamRun[] {
   return runs.sort((a, b) => b.startedAt.localeCompare(a.startedAt));
 }
 
-/** `<folder>-<team>-NN`, one past the highest run number used for that base. */
-export function nextRunId(cwd: string, team: string, dir: string = stateDir()): string {
-  const base = `${basename(cwd) || 'root'}-${team}`;
-  return nextSessionName(base, listRuns(dir).map((r) => r.run));
+/**
+ * The folder part of a run id: the folder's name in lowercase letters, digits and single hyphens
+ * (as member and team names), accents dropped, or 'root'. Run ids end up in tmux names, attach commands and prompts.
+ */
+export function runFolderName(cwd: string): string {
+  const name = basename(cwd)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '') // Accents dropped: "projeção" → "projecao".
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return name || 'root';
+}
+
+/**
+ * `<folder>-<team>-NN`, one past the highest run number used for that base (or in `taken`). Ids are
+ * compared as their tmux names are made, so a run from before folder names were normalized
+ * (`my.app-team-01`, tmux `rein-my-app-team-01-…`) still holds its number.
+ */
+export function nextRunId(cwd: string, team: string, dir: string = stateDir(), taken: Iterable<string> = []): string {
+  const base = `${runFolderName(cwd)}-${team}`;
+  return nextSessionName(base, [...listRuns(dir).map((r) => r.run), ...taken].map(tmuxSafe));
 }
 
 /** Several teams run (or could be resumed) in this folder and none was named. */

@@ -65,7 +65,7 @@ async function main() {
                 if (team.kind === 'resume')
                     resumeTeam(team.run, catalog);
                 else if (team.confirmed)
-                    startTeam(team.def, team.name, catalog);
+                    startTeam(team.def, team.name, catalog, { projectFile: team.projectFile });
                 return;
             }
             const { options, confirmed } = result;

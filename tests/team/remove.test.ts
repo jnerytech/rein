@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { findMember, memberState, printStatus, removeMember } from '../../src/team/commands.js';
-import { alreadyUp, createRun, newMember, planResume, recordAdd, resolveAddTarget } from '../../src/team/launch.js';
+import { alreadyUp, claimNewRun, createRun, newMember, planResume, recordAdd, resolveAddTarget } from '../../src/team/launch.js';
 import { memberPreamble, teamDescription } from '../../src/team/member.js';
 import {
   activeMembers,
@@ -166,6 +166,21 @@ describe('dynamic teams', () => {
       expect(run.members).toEqual([]);
       expect(run.options.dynamic).toEqual({ max: 8, allow: ['tester'] });
       expect(createRun(teamFromPersonas(['tester']), 'team', '/repos/imgx').options.dynamic).toBeUndefined();
+    });
+
+    it('reserves a new run id, moving past ids another start took', () => {
+      const dir = process.env.XDG_STATE_HOME!;
+      const def = { ...teamFromPersonas([]), dynamic: {} };
+      const first = claimNewRun(def, 'dynamic', '/repos/imgx', dir);
+      expect(first.run).toBe('imgx-dynamic-01');
+      expect(readRun(first.run, dir).run).toBe('imgx-dynamic-01');
+      // A second start in the same folder never overwrites the first one's record.
+      expect(claimNewRun(def, 'dynamic', '/repos/imgx', dir).run).toBe('imgx-dynamic-02');
+      // A file the registry cannot read still holds its id: the start moves on instead of looping.
+      writeFileSync(join(dir, 'imgx-other-01.json'), '');
+      const next = claimNewRun(def, 'other', '/repos/imgx', dir);
+      expect(next.run).toBe('imgx-other-02');
+      expect(next.coordinator.session).toBe('imgx-other-02-coordinator-01');
     });
   });
 });
