@@ -6,6 +6,7 @@ import {
   bar,
   COMPACT_WARN,
   fmtDuration,
+  fmtK,
   fmtTokens,
   fmtUsd,
   IDLE_WARN_MS,
@@ -122,7 +123,13 @@ function columns(now: number, w: Words): Column[] {
         const ratio = ratioOf(row)
         if (ratio === undefined) return { text: '—', dim: true }
         const b = bar(ratio, BAR_CELLS)
-        return { text: `${b.filled}${b.empty} ${String(Math.round(ratio * 100)).padStart(3)}%`, color: signal(ratio) }
+        const cells = [...`${b.filled}${b.empty}`]
+        // Where it compacts, on the same scale: the session HUD's marker.
+        if (row.compact === 'on' && row.compactAt !== undefined) {
+          const at = row.compactAt / (row.contextLimit ?? modelWindow(row.model))
+          if (at < 1) cells[Math.min(BAR_CELLS - 1, Math.floor(at * BAR_CELLS))] = '┃'
+        }
+        return { text: `${cells.join('')} ${String(Math.round(ratio * 100)).padStart(3)}%`, color: signal(ratio) }
       },
     },
     {
@@ -142,14 +149,17 @@ function columns(now: number, w: Words): Column[] {
       id: 'compact',
       header: w.hCompact,
       align: 'left',
-      cap: 16,
+      cap: 24,
       cell: row => {
         if (row.compact === 'off') return { text: w.off, color: 'warning' }
-        if (row.compact !== 'on') return { text: w.auto, dim: true }
-        if (row.contextTokens === undefined || row.contextLimit === undefined) return { text: 'on', dim: true }
-        const left = row.contextLimit - row.contextTokens
-        const color = left <= 0 ? 'error' : left / row.contextLimit < COMPACT_WARN ? 'warning' : undefined
-        return { text: `on · ${fmtTokens(Math.max(0, left))} ${w.left}`, color, dim: color === undefined }
+        if (row.compact !== 'on' || row.compactAt === undefined) return { text: w.auto, dim: true }
+        const at = `on · @${fmtK(row.compactAt)}`
+        if (row.contextTokens === undefined) return { text: at, dim: true }
+        const left = row.compactAt - row.contextTokens
+        const color = left <= 0 ? 'error' : left / row.compactAt < COMPACT_WARN ? 'warning' : undefined
+        // The registry's setting is approximate: Claude Code compacts a little below it.
+        const approx = row.isCompactExact ? '' : '~'
+        return { text: `${at} · ${approx}${fmtK(Math.max(0, left))} ${w.left}`, color, dim: color === undefined }
       },
     },
     { id: 'model', header: w.hModel, align: 'left', cap: 12, cell: row => ({ text: row.model ? shortModel(row.model) : '—' }) },

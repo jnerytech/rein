@@ -41,7 +41,7 @@ type Ctx = {
   selfCompact?: 'on' | 'off'
 }
 
-/** The window this session compacts at, as the session HUD shows it; the model's when off. */
+/** Where this session compacts, as the session HUD shows it, and the model's window. */
 async function readSelfLimit($: EngineInterface, ctx: Ctx): Promise<void> {
   try {
     const usage = await $.session.usage({ breakdown: 'summary' })
@@ -49,7 +49,7 @@ async function readSelfLimit($: EngineInterface, ctx: Ctx): Promise<void> {
     if (!b) return
     const isOn = b.isAutoCompactEnabled && b.autoCompactThreshold !== undefined
     ctx.selfCompact = isOn ? 'on' : 'off'
-    ctx.selfLimit = isOn ? b.autoCompactThreshold : usage.context.window
+    ctx.selfLimit = isOn ? b.autoCompactThreshold : undefined
   } catch {
     // Keep the last reading; the registry's figure stands in until there is one.
   }
@@ -67,8 +67,11 @@ function applySelf(next: HubSnapshot, ctx: Ctx, usage: Usage): void {
   if (!self) return
   if (usage.context.tokens !== undefined) self.contextTokens = usage.context.tokens
   if (usage.cost) self.costUsd = usage.cost.usd
-  if (ctx.selfLimit) self.contextLimit = ctx.selfLimit
+  // Measured against the model's window, as every other row; the threshold goes to the compact column.
+  if (usage.context.window) self.contextLimit = usage.context.window
   if (ctx.selfCompact) self.compact = ctx.selfCompact
+  self.compactAt = ctx.selfLimit
+  self.isCompactExact = ctx.selfLimit !== undefined
   self.sessionStartedAt = usage.startedAt
   // Alive by definition: this is the session drawing the pane.
   const state = ctx.self ?? { state: 'idle' as const, since: usage.startedAt }

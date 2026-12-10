@@ -44,8 +44,10 @@ export function compactOf(autocompact: number | 'off' | undefined): Compact {
 /** Under this share of the limit left, the compact cell asks for attention. */
 export const COMPACT_WARN = 0.1
 
-export function contextLimitOf(autocompact: number | 'off' | undefined, model: string | undefined): number {
-  return typeof autocompact === 'number' ? autocompact : modelWindow(model)
+/** Tokens in round thousands, as a threshold reads: 367k, 1M, 1.5M. */
+export function fmtK(n: number): string {
+  if (n >= 1_000_000) return `${Number((n / 1_000_000).toFixed(1))}M`
+  return `${Math.round(n / 1_000)}k`
 }
 
 export const IDLE_WARN_MS = 5 * 60_000

@@ -4,7 +4,7 @@
 import type { EngineInterface } from 'claude-code'
 
 import type { HubRow, HubSnapshot } from '../types'
-import { addLine, compactOf, contextLimitOf, emptyTally, parseAutocompact, parseProcStart, stateOf, tallyCost, tallyOut } from './format'
+import { addLine, compactOf, emptyTally, modelWindow, parseAutocompact, parseProcStart, stateOf, tallyCost, tallyOut } from './format'
 import type { Tally } from './format'
 
 /** The parts of rein's `TeamRun` (src/team/registry.ts) the hub reads. */
@@ -183,11 +183,13 @@ export async function takeSnapshot(
       effort: w.effort,
     }
     const autocompact = parseAutocompact(w.autocompact)
-    row.contextLimit = contextLimitOf(autocompact, row.model)
     row.compact = compactOf(autocompact).mode
+    if (typeof autocompact === 'number') row.compactAt = autocompact
     if (live && row.state === 'unknown') row.rawStatus = live.status
+    row.contextLimit = modelWindow(row.model)
     if (tally) {
       row.contextTokens = tally.contextTokens
+      row.model = tally.model ?? row.model
       row.costUsd = tallyCost(tally) + (await subagentCost($, hub, projectDir, sessionId!))
       if (tally.hasUnknownPrice) row.hasUnknownPrice = true
       row.lastTool = tally.lastTool

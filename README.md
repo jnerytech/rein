@@ -400,9 +400,9 @@ Then come the columns:
 | `member` | The coordinator or the member's name. |
 | `persona` | The member's persona. |
 | `state` | `busy`, `idle`, `starting`, `exited`, `stopped` or `removed`; for busy and idle, for how long. |
-| `ctx` | Context used, as a bar and a percentage of the session's limit (its auto-compact window, `256000` by default; with compaction off, the model's context window). |
-| `tokens` | Context used and the limit, in tokens (for example `120.0k/256.0k`). |
-| `compact` | `on · Nk left` (tokens left before auto-compact), `off`, or `auto` (the team's record does not say; teams started before 0.13.0). The coordinator's own line uses Claude Code's actual threshold. |
+| `ctx` | Context used, as a bar and a percentage of the model's context window, the same scale on every line; `┃` marks where the session auto-compacts. |
+| `tokens` | Context used and the model's context window, in tokens (for example `270.8k/1.0M`). |
+| `compact` | `on · @256k · ~Nk left` (threshold and tokens left before auto-compact; `~` when it comes from the team's record, as Claude Code compacts a little earlier), `off`, or `auto` (the record does not say; teams started before 0.13.0). The coordinator's own line shows Claude Code's actual threshold, without `~`. |
 | `model`, `effort` | The session's model and effort. |
 | `cost` | Estimated cost of the session, from its token counts and list prices built into the hub. It is an estimate, not your bill; `*` marks a model the hub has no price for. |
 | `turns`, `tools`, `out` | Turns, tool calls and output tokens so far. |
@@ -413,7 +413,7 @@ When the pane is narrow, columns go in this order: `age`, `out`, `tools`, `turns
 `persona`, `tokens`, `model`, `compact`. `member`, `state`, `ctx` and `cost` always stay.
 
 Color only signals something: the state mark (yellow for a member idle more than 5 minutes); `ctx` in
-yellow from 50% of the limit and red above 80%; `compact` in yellow with less than 10% left; and a
+yellow from 50% of the window and red above 80%; `compact` in yellow with less than 10% left; and a
 usage limit in yellow from 80% and red from 95%. The summary line above the prompt repeats the team,
 the active and busy members, the exited ones, the estimated cost and the usage percentages.
 

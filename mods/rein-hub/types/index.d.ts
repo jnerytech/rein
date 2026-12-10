@@ -16,10 +16,14 @@ export type HubRow = {
   stateSince?: number
   /** Tokens in the live context window (last main-chain response's input + cache). */
   contextTokens?: number
-  /** What contextTokens is measured against: the run's auto-compact, or the model's window when off. */
+  /** What contextTokens is measured against: always the model's context window, so every row compares. */
   contextLimit?: number
-  /** How the session compacts: 'on' at contextLimit, 'off', or 'auto' (Claude Code decides; not in the registry). */
+  /** How the session compacts: 'on' at compactAt, 'off', or 'auto' (Claude Code decides; not in the registry). */
   compact?: 'on' | 'off' | 'auto'
+  /** The token count it compacts at: the engine's effective threshold for this session, else the registry's setting. */
+  compactAt?: number
+  /** compactAt is the engine's effective threshold, not the registry's setting (which lands a little lower). */
+  isCompactExact?: boolean
   /** Completed turns, tool calls and output tokens of the main conversation. */
   turns?: number
   tools?: number
