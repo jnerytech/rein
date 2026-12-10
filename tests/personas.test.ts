@@ -6,6 +6,7 @@ import {
   builtinPersonaDir,
   findProjectRoot,
   loadPersonas,
+  matchLang,
   parsePersonaFile,
   personaList,
   personaTuning,
@@ -150,6 +151,32 @@ describe('resolveVariant', () => {
     const persona = loadPersonas(root, '/nonexistent').get('solo')!;
     expect(resolveVariant(persona, 'en')).toMatchObject({ fellBack: false });
     expect(resolveVariant(persona, 'pt-BR')).toMatchObject({ fellBack: true, variant: { lang: 'en' } });
+  });
+
+  it('takes the same primary language, case ignored, without falling back', () => {
+    const root = mkdtempSync(join(tmpdir(), 'rein-res-'));
+    write(root, 'en', 'dev', 'english');
+    write(root, 'pt-PT', 'dev', 'europeu');
+    write(root, 'pt-BR', 'dev', 'brasileiro');
+    const persona = loadPersonas(root, '/nonexistent').get('dev')!;
+    expect(resolveVariant(persona, 'pt-PT')).toMatchObject({ fellBack: false, variant: { lang: 'pt-PT' } });
+    // Not exact: the first in name order with the same primary subtag.
+    for (const lang of ['pt', 'pt_br', 'PT-AO', 'pt-BR']) {
+      expect(resolveVariant(persona, lang)).toMatchObject({ fellBack: false, variant: { lang: 'pt-BR' } });
+    }
+    expect(resolveVariant(persona, 'fr')).toMatchObject({ fellBack: true, variant: { lang: 'en' } });
+    expect(resolveVariant(persona, 'en-US')).toMatchObject({ fellBack: false, variant: { lang: 'en' } });
+  });
+});
+
+describe('matchLang', () => {
+  it('takes the exact tag, then the first with the same primary subtag, else none', () => {
+    const langs = ['pt-PT', 'en', 'pt-BR'];
+    expect(matchLang('pt-PT', langs)).toBe('pt-PT');
+    expect(matchLang('pt', langs)).toBe('pt-BR');
+    expect(matchLang('PT_pt', langs)).toBe('pt-BR');
+    expect(matchLang('fr', langs)).toBeUndefined();
+    expect(matchLang('pt', [])).toBeUndefined();
   });
 });
 

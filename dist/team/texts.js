@@ -1,6 +1,5 @@
-import { existsSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
-import { builtinBlockDir, readBlock } from '../personas.js';
+import { readdirSync } from 'node:fs';
+import { builtinBlockDir, matchLang, readBlock } from '../personas.js';
 /** Every team text, one `blocks/<lang>/<name>.md` per language. */
 export const TEAM_TEXT_NAMES = [
     'team-preamble',
@@ -24,37 +23,29 @@ export const TEAM_TEXT_NAMES = [
     'team-revival',
     'team-revival-removed',
 ];
-/** Language subtags: `pt-BR` and `pt_BR` (as in `REIN_LANG=pt_BR`) share the primary `pt`. */
-function primarySubtag(lang) {
-    return lang.toLowerCase().split(/[-_]/)[0] ?? '';
-}
 /** `blockLang` per directory and language: the block directory does not change while rein runs. */
 const blockLangs = new Map();
 /**
- * The block language for `lang`: its own directory, else the first one (in name order) with the same
- * primary subtag, case ignored, so `pt`, `pt-PT`, `pt-br` and `pt_BR` get `pt-BR`; else `lang` itself,
- * which readBlock turns into English.
+ * The block language for `lang`, as personas pick theirs (matchLang): its own directory, else one
+ * with the same primary subtag; else `lang` itself, which readBlock turns into English.
  */
 function blockLang(lang, dir) {
     const key = `${dir}\0${lang}`;
     let found = blockLangs.get(key);
     if (found === undefined) {
-        found = existsSync(join(dir, lang)) ? lang : (sameLanguage(lang, dir) ?? lang);
+        found = matchLang(lang, blockDirs(dir)) ?? lang;
         blockLangs.set(key, found);
     }
     return found;
 }
-function sameLanguage(lang, dir) {
-    const primary = primarySubtag(lang);
+function blockDirs(dir) {
     try {
         return readdirSync(dir, { withFileTypes: true })
             .filter((e) => e.isDirectory())
-            .map((e) => e.name)
-            .sort()
-            .find((l) => primarySubtag(l) === primary);
+            .map((e) => e.name);
     }
     catch {
-        return undefined; // No block directory: readBlock reports the block as missing.
+        return []; // No block directory: readBlock reports the block as missing.
     }
 }
 /**

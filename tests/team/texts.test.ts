@@ -69,8 +69,8 @@ describe('team text blocks', () => {
   });
 
   it('use the blocks of the same primary language, case ignored', () => {
-    // Without personas: their descriptions follow resolveVariant, which wants the exact language.
-    const texts = (lang: string) => everyText(lang, new Map());
+    // With the personas too: their descriptions pick the language the same way (matchLang).
+    const texts = (lang: string) => everyText(lang);
     expect(texts('pt')).toEqual(texts('pt-BR'));
     expect(texts('pt-br')).toEqual(texts('pt-BR'));
     expect(texts('PT-PT')).toEqual(texts('pt-BR'));

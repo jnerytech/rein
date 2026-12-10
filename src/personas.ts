@@ -166,10 +166,28 @@ export interface ResolvedPersona {
   fellBack: boolean;
 }
 
-/** Picks the requested language, then English, then whatever exists. */
+/** Language subtags: `pt-BR` and `pt_BR` (as in `REIN_LANG=pt_BR`) share the primary `pt`. */
+function primarySubtag(lang: string): string {
+  return lang.toLowerCase().split(/[-_]/)[0] ?? '';
+}
+
+/**
+ * Which of `available` serves `lang`: the exact tag, else the first one (in name order) with the
+ * same primary subtag, case ignored, so `pt`, `pt-PT`, `pt-br` and `pt_BR` get `pt-BR`. Undefined
+ * when none does; the caller then falls back to English. Personas and team texts both use it, so a
+ * team never mixes languages.
+ */
+export function matchLang(lang: string, available: Iterable<string>): string | undefined {
+  const langs = [...available];
+  if (langs.includes(lang)) return lang;
+  const primary = primarySubtag(lang);
+  return langs.sort().find((l) => primarySubtag(l) === primary);
+}
+
+/** Picks the requested language (see matchLang), then English, then whatever exists. */
 export function resolveVariant(persona: Persona, lang: string): ResolvedPersona {
-  const exact = persona.variants.get(lang);
-  if (exact) return { variant: exact, fellBack: false };
+  const match = matchLang(lang, persona.variants.keys());
+  if (match !== undefined) return { variant: persona.variants.get(match)!, fellBack: false };
   const fallback = persona.variants.get(DEFAULT_LANG) ?? persona.variants.values().next().value;
   if (!fallback) throw new Error(`Persona "${persona.name}" has no files.`);
   return { variant: fallback, fellBack: true };
