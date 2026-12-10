@@ -1,0 +1,54 @@
+{
+  "run": "app-forge-01",
+  "team": "forge",
+  "cwd": "/home/user/projects/app",
+  "startedAt": "2026-12-10T13:11:24.500Z",
+  "coordinator": {
+    "persona": "coordinator",
+    "session": "app-forge-01-coordinator-01"
+  },
+  "members": [
+    {
+      "name": "architect-01",
+      "persona": "architect",
+      "session": "app-forge-01-architect-01",
+      "tmux": "rein-app-forge-01-architect-01",
+      "addedAt": "2026-12-10T13:11:24.500Z"
+    },
+    {
+      "name": "developer-01",
+      "persona": "developer",
+      "session": "app-forge-01-developer-01",
+      "tmux": "rein-app-forge-01-developer-01",
+      "addedAt": "2026-12-10T13:11:24.500Z"
+    },
+    {
+      "name": "sdd-01",
+      "persona": "sdd",
+      "session": "app-forge-01-sdd-01",
+      "tmux": "rein-app-forge-01-sdd-01",
+      "addedAt": "2026-12-10T13:11:24.500Z"
+    },
+    {
+      "name": "tech-writer-01",
+      "persona": "tech-writer",
+      "session": "app-forge-01-tech-writer-01",
+      "tmux": "rein-app-forge-01-tech-writer-01",
+      "addedAt": "2026-12-10T13:11:24.500Z"
+    },
+    {
+      "name": "frontend-01",
+      "persona": "frontend",
+      "session": "app-forge-01-frontend-01",
+      "tmux": "rein-app-forge-01-frontend-01",
+      "addedAt": "2026-12-10T18:33:51.728Z"
+    }
+  ],
+  "options": {
+    "lang": "pt-BR",
+    "permission": "yolo",
+    "model": "opus",
+    "effort": "medium"
+  },
+  "stoppedAt": null
+}

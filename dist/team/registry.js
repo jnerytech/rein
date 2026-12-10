@@ -4,10 +4,10 @@ import { basename, join } from 'node:path';
 import { UsageError } from '../args.js';
 import { isProcessAlive, nextSessionName } from '../session-name.js';
 import { writeJsonAtomic } from '../fs-util.js';
-/** Members that were not removed with `rein team remove`. */
-export function activeMembers(run) {
-    return run.members.filter((m) => !m.removedAt);
-}
+import { migrateRun, NewerRunError, RUN_SCHEMA_VERSION } from '../shared/run-record.js';
+export { activeMembers, NewerRunError, RUN_SCHEMA_VERSION } from '../shared/run-record.js';
+const permissionsMatch = true;
+void permissionsMatch;
 export function stateDir(env = process.env) {
     const stateHome = env.XDG_STATE_HOME || join(homedir(), '.local', 'state');
     return join(stateHome, 'rein', 'teams');
@@ -22,8 +22,20 @@ export function tmuxNameFor(run, member) {
 function tmuxSafe(name) {
     return name.replace(/[.:]/g, '-');
 }
+/**
+ * What goes on disk: the record at the current version (also set on `run`, so the record in memory
+ * matches the file). Refuses a record a newer rein wrote, which this one only reads (see `migrateRun`).
+ */
+function recordToWrite(run) {
+    const { newer, ...fields } = run;
+    if (newer)
+        throw new NewerRunError(run.run, run.schemaVersion ?? 0);
+    run.schemaVersion = RUN_SCHEMA_VERSION;
+    return { ...fields, schemaVersion: RUN_SCHEMA_VERSION };
+}
+/** Writes a run record, at the current version (`RUN_SCHEMA_VERSION`). */
 export function writeRun(run, dir = stateDir()) {
-    writeJsonAtomic(join(dir, `${run.run}.json`), run);
+    writeJsonAtomic(join(dir, `${run.run}.json`), recordToWrite(run));
 }
 /**
  * Writes a new run record only if no record has its id, and says whether it did. The id is
@@ -34,7 +46,7 @@ export function writeRun(run, dir = stateDir()) {
 export function claimRun(run, dir = stateDir()) {
     mkdirSync(dir, { recursive: true });
     const path = join(dir, `${run.run}.json`);
-    const text = `${JSON.stringify(run, null, 2)}\n`;
+    const text = `${JSON.stringify(recordToWrite(run), null, 2)}\n`;
     const tmp = `${path}.${process.pid}.tmp`;
     try {
         writeFileSync(tmp, text);
@@ -83,11 +95,12 @@ export function deleteRun(id, dir = stateDir()) {
         // Already gone.
     }
 }
+/** Reads a run record of any version (see `migrateRun`), without rewriting the file. */
 export function readRun(id, dir = stateDir()) {
     const path = join(dir, `${id}.json`);
     if (!existsSync(path))
         throw new UsageError(`No team run "${id}". See rein team list.`);
-    return JSON.parse(readFileSync(path, 'utf8'));
+    return migrateRun(JSON.parse(readFileSync(path, 'utf8')));
 }
 const LOCK_RETRY_MS = 50;
 function sleepSync(ms) {
@@ -160,18 +173,22 @@ export function withRunLock(id, fn, opts = {}) {
 }
 /**
  * Changes a run record safely: under the run's lock, rereads it from disk, applies `change` and
- * writes it back. Checks belong inside `change`, against the fresh record; if it throws, nothing is
- * written. Returns the fresh record and what `change` returned.
+ * writes it back, at the current version. Checks belong inside `change`, against the fresh record;
+ * if it throws, nothing is written. Returns the fresh record and what `change` returned. A record
+ * written by a newer rein is refused before `change` runs, as a `UsageError`.
  */
 export function updateRun(id, change, opts = {}) {
     const dir = opts.dir ?? stateDir();
     return withRunLock(id, () => {
         const run = readRun(id, dir);
+        if (run.newer)
+            throw new UsageError(new NewerRunError(run.run, run.schemaVersion).message);
         const result = change(run);
         writeRun(run, dir);
         return { run, result };
     }, { ...opts, dir });
 }
+/** Every run record of any version (see `migrateRun`), newest first; unreadable files are skipped. */
 export function listRuns(dir = stateDir()) {
     if (!existsSync(dir))
         return [];
@@ -180,7 +197,7 @@ export function listRuns(dir = stateDir()) {
         if (!file.endsWith('.json'))
             continue;
         try {
-            runs.push(JSON.parse(readFileSync(join(dir, file), 'utf8')));
+            runs.push(migrateRun(JSON.parse(readFileSync(join(dir, file), 'utf8'))));
         }
         catch {
             // Half-written or foreign file; skip it.

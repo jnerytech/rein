@@ -75,11 +75,21 @@ export function printStatus(run) {
     if (run.stoppedAt || isResumable(run))
         console.log(`Resume with: rein team resume ${run.run}`);
 }
+/**
+ * Marks the run stopped and kills its members' tmux sessions. A record written by a newer rein is
+ * not changed (this rein cannot write it back), but its sessions are still killed: a stop must work.
+ */
 export function stopRun(run) {
-    // Marked stopped under the lock first, so a concurrent add is either seen here or refused after.
-    const latest = updateRun(run.run, (r) => {
-        r.stoppedAt = new Date().toISOString();
-    }).run;
+    let latest = run;
+    if (run.newer) {
+        console.error(`rein: run ${run.run} was written by a newer rein; stopped its sessions without updating the record`);
+    }
+    else {
+        // Marked stopped under the lock first, so a concurrent add is either seen here or refused after.
+        latest = updateRun(run.run, (r) => {
+            r.stoppedAt = new Date().toISOString();
+        }).run;
+    }
     let stopped = 0;
     for (const m of latest.members)
         if (killSession(m.tmux))

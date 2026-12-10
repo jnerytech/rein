@@ -1,0 +1,82 @@
+{
+  "run": "app-dynamic-01",
+  "team": "dynamic",
+  "cwd": "/home/user/projects/app",
+  "startedAt": "2026-12-10T20:10:58.591Z",
+  "coordinator": {
+    "persona": "coordinator",
+    "session": "app-dynamic-01-coordinator-01",
+    "autocompact": "256000"
+  },
+  "members": [
+    {
+      "name": "architect-01",
+      "persona": "architect",
+      "session": "app-dynamic-01-architect-01",
+      "tmux": "rein-app-dynamic-01-architect-01",
+      "addedAt": "2026-12-10T20:11:31.544Z",
+      "autocompact": "256000"
+    },
+    {
+      "name": "developer-01",
+      "persona": "developer",
+      "session": "app-dynamic-01-developer-01",
+      "tmux": "rein-app-dynamic-01-developer-01",
+      "addedAt": "2026-12-10T20:16:50.150Z",
+      "autocompact": "256000"
+    },
+    {
+      "name": "reviewer-01",
+      "persona": "reviewer",
+      "session": "app-dynamic-01-reviewer-01",
+      "tmux": "rein-app-dynamic-01-reviewer-01",
+      "addedAt": "2026-12-10T20:21:52.533Z",
+      "autocompact": "256000"
+    },
+    {
+      "name": "tech-writer-01",
+      "persona": "tech-writer",
+      "session": "app-dynamic-01-tech-writer-01",
+      "tmux": "rein-app-dynamic-01-tech-writer-01",
+      "addedAt": "2026-12-10T20:43:00.886Z",
+      "autocompact": "256000"
+    },
+    {
+      "name": "persona-creator-01",
+      "persona": "persona-creator",
+      "session": "app-dynamic-01-persona-creator-01",
+      "tmux": "rein-app-dynamic-01-persona-creator-01",
+      "addedAt": "2026-12-10T20:48:08.236Z",
+      "autocompact": "256000"
+    },
+    {
+      "name": "developer-02",
+      "persona": "developer",
+      "session": "app-dynamic-01-developer-02",
+      "tmux": "rein-app-dynamic-01-developer-02",
+      "addedAt": "2026-12-10T22:35:34.495Z",
+      "autocompact": "256000"
+    },
+    {
+      "name": "developer-03",
+      "persona": "developer",
+      "session": "app-dynamic-01-developer-03",
+      "tmux": "rein-app-dynamic-01-developer-03",
+      "addedAt": "2026-12-10T22:35:34.571Z",
+      "autocompact": "256000"
+    }
+  ],
+  "options": {
+    "lang": "pt-BR",
+    "permission": "yolo",
+    "model": "opus",
+    "effort": "high",
+    "dynamic": {
+      "max": 8,
+      "effort": "medium"
+    },
+    "autocompact": "256000"
+  },
+  "stoppedAt": null,
+  "resumedAt": "2026-12-10T21:53:40.783Z"
+}

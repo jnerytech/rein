@@ -5,67 +5,15 @@ import { UsageError } from '../args.js';
 import type { PermissionMode } from '../options.js';
 import { isProcessAlive, nextSessionName } from '../session-name.js';
 import { writeJsonAtomic } from '../fs-util.js';
+import { migrateRun, NewerRunError, RUN_SCHEMA_VERSION, type ReadRun, type RunPermission, type TeamRun } from '../shared/run-record.js';
 
-export interface RunMember {
-  name: string;
-  persona: string;
-  /** Claude session name, the address teammates use with SendMessage. */
-  session: string;
-  /** Detached tmux session the member runs in. */
-  tmux: string;
-  model?: string;
-  effort?: string;
-  addedAt: string;
-  /** Set by `rein team remove`. The member stays in the record so its name is never reused. */
-  removedAt?: string;
-  /** Last time `rein team add` brought it back after a removal (informative). */
-  revivedAt?: string;
-  /**
-   * Auto-compact window its current process started with (same format as `options.autocompact`),
-   * recorded by the process itself on each start; absent until then.
-   */
-  autocompact?: string;
-}
+export { activeMembers, NewerRunError, RUN_SCHEMA_VERSION } from '../shared/run-record.js';
+export type { ReadRun, RunMember, TeamRun } from '../shared/run-record.js';
 
-/** A team that was started: the source of status, add, attach, stop and the coordinator's {{TEAM}}. */
-export interface TeamRun {
-  run: string;
-  team: string;
-  cwd: string;
-  startedAt: string;
-  coordinator: {
-    persona: string;
-    session: string;
-    model?: string;
-    effort?: string;
-    /** Auto-compact window its current process started with (same format as `options.autocompact`). */
-    autocompact?: string;
-  };
-  members: RunMember[];
-  options: {
-    lang: string;
-    permission: PermissionMode;
-    model?: string;
-    effort?: string;
-    /** Present in a dynamic team: the limits `rein team add` enforces, with `max` resolved. */
-    dynamic?: { max: number; allow?: string[]; model?: string; effort?: string };
-    /**
-     * The auto-compact window the sessions were started with: the value passed to --autocompact
-     * (REIN_AUTOCOMPACT verbatim, default '256000'), or 'off' when rein passes none. Absent in runs
-     * started before 0.13.0. The window of the team's start: each session records its own (see
-     * `RunMember.autocompact`), which the rein hub reads first.
-     */
-    autocompact?: string;
-  };
-  stoppedAt: string | null;
-  /** Last time `rein team resume` brought the team back (absent in runs never resumed). */
-  resumedAt?: string;
-}
-
-/** Members that were not removed with `rein team remove`. */
-export function activeMembers(run: TeamRun): RunMember[] {
-  return run.members.filter((m) => !m.removedAt);
-}
+// The record's permission values must stay those of the CLI (src/options.ts).
+type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+const permissionsMatch: Same<PermissionMode, RunPermission> = true;
+void permissionsMatch;
 
 export function stateDir(env: NodeJS.ProcessEnv = process.env): string {
   const stateHome = env.XDG_STATE_HOME || join(homedir(), '.local', 'state');
@@ -85,8 +33,20 @@ function tmuxSafe(name: string): string {
   return name.replace(/[.:]/g, '-');
 }
 
+/**
+ * What goes on disk: the record at the current version (also set on `run`, so the record in memory
+ * matches the file). Refuses a record a newer rein wrote, which this one only reads (see `migrateRun`).
+ */
+function recordToWrite(run: TeamRun): TeamRun {
+  const { newer, ...fields } = run as ReadRun;
+  if (newer) throw new NewerRunError(run.run, run.schemaVersion ?? 0);
+  run.schemaVersion = RUN_SCHEMA_VERSION;
+  return { ...fields, schemaVersion: RUN_SCHEMA_VERSION };
+}
+
+/** Writes a run record, at the current version (`RUN_SCHEMA_VERSION`). */
 export function writeRun(run: TeamRun, dir: string = stateDir()): void {
-  writeJsonAtomic(join(dir, `${run.run}.json`), run);
+  writeJsonAtomic(join(dir, `${run.run}.json`), recordToWrite(run));
 }
 
 /**
@@ -98,7 +58,7 @@ export function writeRun(run: TeamRun, dir: string = stateDir()): void {
 export function claimRun(run: TeamRun, dir: string = stateDir()): boolean {
   mkdirSync(dir, { recursive: true });
   const path = join(dir, `${run.run}.json`);
-  const text = `${JSON.stringify(run, null, 2)}\n`;
+  const text = `${JSON.stringify(recordToWrite(run), null, 2)}\n`;
   const tmp = `${path}.${process.pid}.tmp`;
   try {
     writeFileSync(tmp, text);
@@ -140,10 +100,11 @@ export function deleteRun(id: string, dir: string = stateDir()): void {
   }
 }
 
-export function readRun(id: string, dir: string = stateDir()): TeamRun {
+/** Reads a run record of any version (see `migrateRun`), without rewriting the file. */
+export function readRun(id: string, dir: string = stateDir()): ReadRun {
   const path = join(dir, `${id}.json`);
   if (!existsSync(path)) throw new UsageError(`No team run "${id}". See rein team list.`);
-  return JSON.parse(readFileSync(path, 'utf8')) as TeamRun;
+  return migrateRun(JSON.parse(readFileSync(path, 'utf8')));
 }
 
 export interface LockOptions {
@@ -224,8 +185,9 @@ export function withRunLock<T>(id: string, fn: () => T, opts: LockOptions = {}):
 
 /**
  * Changes a run record safely: under the run's lock, rereads it from disk, applies `change` and
- * writes it back. Checks belong inside `change`, against the fresh record; if it throws, nothing is
- * written. Returns the fresh record and what `change` returned.
+ * writes it back, at the current version. Checks belong inside `change`, against the fresh record;
+ * if it throws, nothing is written. Returns the fresh record and what `change` returned. A record
+ * written by a newer rein is refused before `change` runs, as a `UsageError`.
  */
 export function updateRun<T>(id: string, change: (run: TeamRun) => T, opts: LockOptions = {}): { run: TeamRun; result: T } {
   const dir = opts.dir ?? stateDir();
@@ -233,6 +195,7 @@ export function updateRun<T>(id: string, change: (run: TeamRun) => T, opts: Lock
     id,
     () => {
       const run = readRun(id, dir);
+      if (run.newer) throw new UsageError(new NewerRunError(run.run, run.schemaVersion).message);
       const result = change(run);
       writeRun(run, dir);
       return { run, result };
@@ -241,13 +204,14 @@ export function updateRun<T>(id: string, change: (run: TeamRun) => T, opts: Lock
   );
 }
 
-export function listRuns(dir: string = stateDir()): TeamRun[] {
+/** Every run record of any version (see `migrateRun`), newest first; unreadable files are skipped. */
+export function listRuns(dir: string = stateDir()): ReadRun[] {
   if (!existsSync(dir)) return [];
-  const runs: TeamRun[] = [];
+  const runs: ReadRun[] = [];
   for (const file of readdirSync(dir)) {
     if (!file.endsWith('.json')) continue;
     try {
-      runs.push(JSON.parse(readFileSync(join(dir, file), 'utf8')) as TeamRun);
+      runs.push(migrateRun(JSON.parse(readFileSync(join(dir, file), 'utf8'))));
     } catch {
       // Half-written or foreign file; skip it.
     }

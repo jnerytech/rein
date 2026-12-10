@@ -1,0 +1,157 @@
+/**
+ * The team run record (`<stateDir>/<run>.json`): its types and the one function every reader goes
+ * through. Pure: no Node or DOM imports, only `./x.js` siblings, so the rein hub can use a copy.
+ * See docs/adr/0001-versioned-run-record.md.
+ */
+
+/**
+ * The version rein writes. Raise it only for a change an older reader would misread; a new optional
+ * field does not raise it. Version 0 is a record without `schemaVersion` (rein up to 0.14.x).
+ */
+export const RUN_SCHEMA_VERSION = 1;
+
+/** Same values as `PERMISSION_MODES` in src/options.ts (registry.ts checks they stay equal). */
+export type RunPermission = 'yolo' | 'default' | 'acceptEdits' | 'plan';
+
+export interface RunMember {
+  name: string;
+  persona: string;
+  /** Claude session name, the address teammates use with SendMessage. */
+  session: string;
+  /** Detached tmux session the member runs in. */
+  tmux: string;
+  model?: string;
+  effort?: string;
+  addedAt: string;
+  /** Set by `rein team remove`. The member stays in the record so its name is never reused. */
+  removedAt?: string;
+  /** Last time `rein team add` brought it back after a removal (informative). */
+  revivedAt?: string;
+  /**
+   * Auto-compact window its current process started with (same format as `options.autocompact`),
+   * recorded by the process itself on each start; absent until then.
+   */
+  autocompact?: string;
+}
+
+/** A team that was started: the source of status, add, attach, stop and the coordinator's {{TEAM}}. */
+export interface TeamRun {
+  /**
+   * Format version of the record. Every record read through `migrateRun` has it; a record about to
+   * be written for the first time may not, and the registry writes `RUN_SCHEMA_VERSION`.
+   */
+  schemaVersion?: number;
+  run: string;
+  team: string;
+  cwd: string;
+  startedAt: string;
+  coordinator: {
+    persona: string;
+    session: string;
+    model?: string;
+    effort?: string;
+    /** Auto-compact window its current process started with (same format as `options.autocompact`). */
+    autocompact?: string;
+  };
+  members: RunMember[];
+  options: {
+    lang: string;
+    permission: RunPermission;
+    model?: string;
+    effort?: string;
+    /** Present in a dynamic team: the limits `rein team add` enforces, with `max` resolved. */
+    dynamic?: { max: number; allow?: string[]; model?: string; effort?: string };
+    /**
+     * The auto-compact window the sessions were started with: the value passed to --autocompact
+     * (REIN_AUTOCOMPACT verbatim, default '256000'), or 'off' when rein passes none. Absent in runs
+     * started before 0.13.0. The window of the team's start: each session records its own (see
+     * `RunMember.autocompact`), which the rein hub reads first.
+     */
+    autocompact?: string;
+  };
+  stoppedAt: string | null;
+  /** Last time `rein team resume` brought the team back (absent in runs never resumed). */
+  resumedAt?: string;
+}
+
+/** A record as read: always versioned; `newer` when a newer rein wrote it (read-only then). */
+export type ReadRun = TeamRun & { schemaVersion: number; readonly newer?: true };
+
+/** A record written by a newer rein than this one: it can be read, but not written back. */
+export class NewerRunError extends Error {
+  constructor(
+    readonly run: string,
+    readonly version: number,
+  ) {
+    super(`run ${run} was written by a newer rein; upgrade rein`);
+  }
+}
+
+type Fields = Record<string, unknown>;
+
+function isObject(value: unknown): value is Fields {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** The fields this version knows, for a record from a newer rein (anything else is dropped). */
+const KNOWN = {
+  run: ['schemaVersion', 'run', 'team', 'cwd', 'startedAt', 'coordinator', 'members', 'options', 'stoppedAt', 'resumedAt'],
+  coordinator: ['persona', 'session', 'model', 'effort', 'autocompact'],
+  member: ['name', 'persona', 'session', 'tmux', 'model', 'effort', 'addedAt', 'removedAt', 'revivedAt', 'autocompact'],
+  options: ['lang', 'permission', 'model', 'effort', 'dynamic', 'autocompact'],
+  dynamic: ['max', 'allow', 'model', 'effort'],
+} as const;
+
+function pick(from: Fields, keys: readonly string[]): Fields {
+  const out: Fields = {};
+  for (const key of keys) if (from[key] !== undefined) out[key] = from[key];
+  return out;
+}
+
+function knownFields(raw: Fields): Fields {
+  const options = pick(raw.options as Fields, KNOWN.options);
+  if (isObject(options.dynamic)) options.dynamic = pick(options.dynamic, KNOWN.dynamic);
+  return {
+    ...pick(raw, KNOWN.run),
+    coordinator: pick(raw.coordinator as Fields, KNOWN.coordinator),
+    members: (raw.members as Fields[]).map((m) => pick(m, KNOWN.member)),
+    options,
+  };
+}
+
+/**
+ * Reads a run record of any version: version 0 has no `schemaVersion`. Known versions keep every
+ * field and come back at `RUN_SCHEMA_VERSION` in memory (the file is not touched). A newer version
+ * is read leniently, known fields only, and marked `newer`. Throws on anything that is not a run
+ * record (`listRuns` skips those).
+ */
+export function migrateRun(raw: unknown): ReadRun {
+  if (
+    !isObject(raw) ||
+    typeof raw.run !== 'string' ||
+    typeof raw.startedAt !== 'string' ||
+    !isObject(raw.coordinator) ||
+    !isObject(raw.options) ||
+    !Array.isArray(raw.members) ||
+    !raw.members.every(isObject)
+  ) {
+    throw new Error('Not a rein team run record.');
+  }
+  const version = raw.schemaVersion ?? 0;
+  if (typeof version !== 'number' || !Number.isInteger(version) || version < 0) {
+    throw new Error(`Run ${raw.run} has an invalid schemaVersion.`);
+  }
+  if (version > RUN_SCHEMA_VERSION) {
+    // Lenient: the fields this version needs are not checked here. A v2 must keep every field a v1
+    // reader shows or acts on (members[].session and members[].tmux above all: status, attach and
+    // an emergency stop use them), or it must stop being readable by v1.
+    return { ...knownFields(raw), stoppedAt: raw.stoppedAt ?? null, schemaVersion: version, newer: true } as ReadRun;
+  }
+  // Versions 0 and 1 share the same fields: nothing to fill in but the version.
+  return { ...raw, stoppedAt: raw.stoppedAt ?? null, schemaVersion: RUN_SCHEMA_VERSION } as ReadRun;
+}
+
+/** Members that were not removed with `rein team remove`. */
+export function activeMembers(run: TeamRun): RunMember[] {
+  return run.members.filter((m) => !m.removedAt);
+}
