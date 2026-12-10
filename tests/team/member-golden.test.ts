@@ -1,0 +1,102 @@
+import { describe, expect, it } from 'vitest';
+import type { Persona, PersonaCatalog } from '../../src/personas.js';
+import { memberKickoff, memberPreamble, memberRevivalNotice, teamDescription, type ResumeNote } from '../../src/team/member.js';
+import type { RunMember, TeamRun } from '../../src/team/registry.js';
+
+/**
+ * Golden texts (invariant I3): what rein sends to Claude must stay byte for byte the same while the
+ * texts move from member.ts to blocks/. The catalog is fixed here, so a persona description change
+ * does not move these snapshots.
+ */
+
+function persona(name: string, descriptions: Record<string, string>): Persona {
+  const variants = new Map(
+    Object.entries(descriptions).map(([lang, description]) => [
+      lang,
+      { lang, source: 'built-in' as const, path: `/p/${lang}/${name}.md`, description, body: '', warnings: [] },
+    ]),
+  );
+  return { name, variants };
+}
+
+const catalog: PersonaCatalog = new Map([
+  ['reviewer', persona('reviewer', { en: 'Code reviewer', 'pt-BR': 'Revisor de código' })],
+  ['debugger', persona('debugger', { en: 'Debugger' })],
+  ['developer', persona('developer', { en: '', 'pt-BR': '' })],
+  ['coordinator', persona('coordinator', { en: 'Coordinator' })],
+]);
+
+function member(name: string, persona: string, extra: Partial<RunMember> = {}): RunMember {
+  return { name, persona, session: `golden-01-${name}`, tmux: `rein-golden-01-${name}`, addedAt: '2026-12-09T00:00:00Z', ...extra };
+}
+
+function makeRun(lang: string, extra: Partial<TeamRun['options']> = {}, members?: RunMember[]): TeamRun {
+  return {
+    run: 'golden-01',
+    team: 'golden',
+    cwd: '/repos/golden',
+    startedAt: '2026-12-09T00:00:00Z',
+    coordinator: { persona: 'coordinator', session: 'golden-01-coordinator' },
+    members: members ?? [
+      member('reviewer', 'reviewer'),
+      member('debugger', 'debugger', { model: 'sonnet' }),
+      member('developer', 'developer'),
+      member('gone', 'reviewer', { removedAt: '2026-12-09T01:00:00Z' }),
+    ],
+    options: { lang, permission: 'yolo', model: 'opus', effort: 'high', ...extra },
+    stoppedAt: null,
+  };
+}
+
+const LANGS = ['en', 'pt-BR'];
+const AT = new Date('2026-12-10T14:05:33Z');
+
+describe.each(LANGS)('golden team texts in %s', (lang) => {
+  it('memberPreamble', () => {
+    const run = makeRun(lang);
+    expect(memberPreamble(run, run.members[0]!, catalog)).toMatchSnapshot('with teammates');
+    const solo = makeRun(lang, {}, [member('reviewer', 'reviewer')]);
+    expect(memberPreamble(solo, solo.members[0]!, catalog)).toMatchSnapshot('alone');
+  });
+
+  it('teamDescription, static', () => {
+    expect(teamDescription(makeRun(lang), catalog)).toMatchSnapshot('static');
+    expect(teamDescription(makeRun(lang, {}, []), catalog)).toMatchSnapshot('no members');
+  });
+
+  it('teamDescription, dynamic', () => {
+    const variants: [string, Partial<TeamRun['options']>][] = [
+      ['team tuning, allow list', { dynamic: { max: 5, allow: ['developer', 'reviewer'] } }],
+      ['dynamic tuning only', { model: undefined, effort: undefined, dynamic: { max: 3, model: 'sonnet', effort: 'low' } }],
+      ['model only', { model: 'sonnet', effort: undefined, dynamic: { max: 4 } }],
+      ['effort only', { model: undefined, effort: 'medium', dynamic: { max: 4 } }],
+      ['no tuning', { model: undefined, effort: undefined, dynamic: { max: 6 } }],
+    ];
+    for (const [name, options] of variants) expect(teamDescription(makeRun(lang, options), catalog)).toMatchSnapshot(name);
+  });
+
+  it('teamDescription with a ResumeNote', () => {
+    const notes: [string, ResumeNote][] = [
+      ['nobody', { at: AT, restarted: [], fresh: [] }],
+      ['restarted', { at: AT, restarted: ['reviewer', 'debugger'], fresh: [] }],
+      ['fresh', { at: AT, restarted: [], fresh: ['developer'] }],
+      ['both', { at: AT, restarted: ['reviewer'], fresh: ['developer'] }],
+    ];
+    for (const [name, note] of notes) expect(teamDescription(makeRun(lang), catalog, note)).toMatchSnapshot(`static, resume ${name}`);
+    expect(teamDescription(makeRun(lang, { dynamic: { max: 5 } }), catalog, notes[3]![1])).toMatchSnapshot('dynamic, resume both');
+  });
+
+  it('memberKickoff', () => {
+    const run = makeRun(lang);
+    expect(memberKickoff(run, run.members[0]!)).toMatchSnapshot('initial');
+    expect(memberKickoff(run, member('late', 'developer', { addedAt: '2026-12-09T03:00:00Z' }))).toMatchSnapshot('late');
+  });
+
+  it('memberRevivalNotice', () => {
+    const run = makeRun(lang);
+    const m = run.members[0]!;
+    expect(memberRevivalNotice(run, m, '2026-12-09T01:02:03Z')).toMatchSnapshot('valid date');
+    expect(memberRevivalNotice(run, m, 'not a date')).toMatchSnapshot('invalid date');
+    expect(memberRevivalNotice(run, m)).toMatchSnapshot('no date');
+  });
+});
