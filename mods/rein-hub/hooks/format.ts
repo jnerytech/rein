@@ -1,22 +1,12 @@
 // Pure parts of the rein hub: pricing, transcript accounting and text. No `$`,
 // so tests call them directly.
 
+import { deriveMemberState, probeWithoutHost } from '../shared/member-state.js'
 import type { HubRow, MemberState } from '../types'
 
-/**
- * Tokens from the registry's auto-compact setting: a number, "256000", "256k"
- * or "1M"; 'off' for off, `undefined` for absent or unreadable.
- */
-export function parseAutocompact(value: unknown): number | 'off' | undefined {
-  if (typeof value === 'number') return value > 0 ? value : undefined
-  if (typeof value !== 'string') return undefined
-  const v = value.trim().toLowerCase()
-  if (v === 'off' || v === 'false' || v === 'none') return 'off'
-  const m = /^(\d+(?:\.\d+)?)\s*([km]?)$/.exec(v)
-  if (!m) return undefined
-  const n = Number(m[1]) * (m[2] === 'm' ? 1_000_000 : m[2] === 'k' ? 1000 : 1)
-  return n > 0 ? Math.round(n) : undefined
-}
+// Shared with rein (src/shared, copied by npm run sync:hub).
+export { parseProcStart } from '../shared/claude-paths.js'
+export { parseAutocompact } from '../shared/session-record.js'
 
 /** The model's own context window: 1M on the 5.x line and on `[1m]`, 200K before. */
 export function modelWindow(model: string | undefined): number {
@@ -219,14 +209,11 @@ export function addLine(t: Tally, line: string, isMain = true): void {
 
 // ---------------------------------------------------------------- liveness
 
-/** Field 22 of `/proc/<pid>/stat` (start time), counted after the command's last `)`. */
-export function parseProcStart(stat: string): string | undefined {
-  const close = stat.lastIndexOf(')')
-  if (close === -1) return undefined
-  return stat.slice(close + 2).split(' ')[19]
-}
-
-/** The state of a row from what is known about it. */
+/**
+ * The state of a row from what is known about it, as rein derives it (deriveMemberState). The hub
+ * cannot ask tmux, so it infers the host's answer from the stop and the start time; a Claude status
+ * other than busy or idle shows as `unknown`.
+ */
 export function stateOf(args: {
   removed: boolean
   stopped: boolean
@@ -235,12 +222,8 @@ export function stateOf(args: {
   startedAt: number
   now: number
 }): MemberState {
-  if (args.removed) return 'removed'
-  if (args.liveStatus !== undefined) {
-    return args.liveStatus === 'busy' ? 'busy' : args.liveStatus === 'idle' ? 'idle' : 'unknown'
-  }
-  if (args.stopped) return 'stopped'
-  return args.now - args.startedAt < 3 * 60_000 ? 'starting' : 'exited'
+  const live = args.liveStatus === undefined ? undefined : args.liveStatus === 'busy' || args.liveStatus === 'idle' ? args.liveStatus : 'unknown'
+  return deriveMemberState({ removed: args.removed, live, probe: probeWithoutHost(args) }) as MemberState
 }
 
 // ---------------------------------------------------------------- text

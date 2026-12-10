@@ -1,4 +1,4 @@
-import { expect, mock, test } from 'claude-code/testing'
+import { expect, mock, test, type TestBody } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
 import { addLine, costOf, emptyTally, fmtK, modelWindow, parseAutocompact, parseProcStart, stateOf, tallyCost } from '../hooks/format'
@@ -292,6 +292,45 @@ test("a member's own auto-compact wins, then the run's", async ($, on) => {
   } finally {
     FILES[path] = before
   }
+})
+
+// The auto-compact a row shows, with the run record and the session files as given.
+async function sddCompact($: Parameters<TestBody>[0], on: On, run: object, sessionFile?: object) {
+  const path = `${STATE}/rein-forge-01.json`
+  const file = `${STATE}/rein-forge-01/sessions/rein-forge-01-sdd-01.json`
+  const before = FILES[path]!
+  FILES[path] = JSON.stringify(run)
+  if (sessionFile) FILES[file] = JSON.stringify(sessionFile)
+  try {
+    world(on, TEAM_ENV)
+    await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+    const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
+    const row = (await ui.find({ type: 'Text', text: /sdd-01/ }))?.text
+    await ui.unmount()
+    return row
+  } finally {
+    FILES[path] = before
+    delete FILES[file]
+  }
+}
+
+const SDD_FILE = { schemaVersion: 1, session: 'rein-forge-01-sdd-01', startedAt: '2026-12-10T18:00:00.000Z', autocompact: '1M' }
+const withSdd = (autocompact: string | undefined) => RUN.members.map(m => ({ ...m, autocompact: m.name === 'sdd-01' ? autocompact : m.autocompact }))
+
+test("an older run (no schemaVersion, no sessions/ folder) shows the record's auto-compact", async ($, on) => {
+  expect(await sddCompact($, on, { ...RUN, members: withSdd('1M') })).toMatch(/ on · @1M /)
+})
+
+test("a newer run shows the same auto-compact from the session's own file", async ($, on) => {
+  expect(await sddCompact($, on, { ...RUN, schemaVersion: 1, members: withSdd(undefined) }, SDD_FILE)).toMatch(/ on · @1M /)
+})
+
+test("a session file naming another session is ignored: the record's figure stays", async ($, on) => {
+  expect(await sddCompact($, on, { ...RUN, members: withSdd('256000') }, { ...SDD_FILE, session: 'rein-forge-01-developer-01' })).toMatch(/ on · @256k /)
+})
+
+test("the session's own file wins over a figure the record holds from an older start", async ($, on) => {
+  expect(await sddCompact($, on, { ...RUN, schemaVersion: 1, members: withSdd('256000') }, SDD_FILE)).toMatch(/ on · @1M /)
 })
 
 test("a dynamic team's starting members show the team's model and effort, recruits their own", async ($, on) => {

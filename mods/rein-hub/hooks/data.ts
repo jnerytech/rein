@@ -3,41 +3,13 @@
 
 import type { EngineInterface } from 'claude-code'
 
+import { encodeProjectDir, parseProcStart } from '../shared/claude-paths.js'
+import { effectiveTuning } from '../shared/member-state.js'
+import { migrateRun, type TeamRun } from '../shared/run-record.js'
+import { parseAutocompact, parseSessionRecord, sessionRecordPath } from '../shared/session-record.js'
 import type { HubRow, HubSnapshot } from '../types'
-import { addLine, compactOf, emptyTally, modelWindow, parseAutocompact, parseProcStart, stateOf, tallyCost, tallyOut } from './format'
+import { addLine, compactOf, emptyTally, modelWindow, stateOf, tallyCost, tallyOut } from './format'
 import type { Tally } from './format'
-
-/** The parts of rein's `TeamRun` (src/team/registry.ts) the hub reads. */
-type RunMember = {
-  name: string
-  persona: string
-  session: string
-  model?: string
-  effort?: string
-  /** This session's `--autocompact`: tokens ("256000", "1M") or "off" (rein 0.13+). */
-  autocompact?: string | number
-  addedAt: string
-  removedAt?: string
-  revivedAt?: string
-}
-type TeamRun = {
-  run: string
-  team: string
-  cwd: string
-  startedAt: string
-  coordinator: { persona: string; session: string; model?: string; effort?: string; autocompact?: string | number }
-  members: RunMember[]
-  options: {
-    lang?: string
-    model?: string
-    effort?: string
-    dynamic?: { max: number; model?: string; effort?: string }
-    /** Effective auto-compact window in tokens; absent when off (rein 0.13+) or before the field. */
-    autocompact?: string | number
-  }
-  stoppedAt: string | null
-  resumedAt?: string
-}
 
 /** A `sessions/<pid>.json` file, as Claude Code writes it. */
 type SessionFile = {
@@ -66,10 +38,8 @@ export async function resolvePaths($: EngineInterface): Promise<Paths> {
   return { stateDir: `${stateHome}/rein/teams`, claudeDir }
 }
 
-/** Claude Code keeps a project's transcripts under its cwd with every non-alphanumeric char as `-`. */
-export function encodeProjectDir(cwd: string): string {
-  return cwd.replace(/[^a-zA-Z0-9]/g, '-')
-}
+// Shared with rein (src/shared): callers of the hub's data module kept their import.
+export { encodeProjectDir }
 
 /** One transcript being followed: how far it was read and what it added up to. */
 type Follow = { offset: number; rest: Uint8Array; tally: Tally }
@@ -105,7 +75,7 @@ export async function takeSnapshot(
   const now = await $.clock.now()
   let run: TeamRun
   try {
-    run = JSON.parse(await $.fs.read(`${hub.paths.stateDir}/${runId}.json`)) as TeamRun
+    run = migrateRun(JSON.parse(await $.fs.read(`${hub.paths.stateDir}/${runId}.json`)))
   } catch (err) {
     return { run: runId, team: '', rows: [], at: now, error: String((err as Error).message ?? err) }
   }
@@ -122,7 +92,7 @@ export async function takeSnapshot(
     effort?: string
     removed: boolean
     startedAt: number
-    /** The session's own auto-compact, else the run's; undefined on runs before rein 0.13.0. */
+    /** The auto-compact the run record holds: the session's, else the run's (none before rein 0.13.0). */
     autocompact: unknown
   }
   const who: Who[] = [
@@ -131,8 +101,7 @@ export async function takeSnapshot(
       persona: run.coordinator.persona,
       session: run.coordinator.session,
       isCoordinator: true,
-      model: run.coordinator.model ?? run.options.model,
-      effort: run.coordinator.effort ?? run.options.effort,
+      ...effectiveTuning(run, run.coordinator),
       removed: false,
       startedAt: Math.max(Date.parse(run.startedAt), resumedAt),
       autocompact: run.coordinator.autocompact ?? run.options.autocompact,
@@ -142,11 +111,8 @@ export async function takeSnapshot(
       persona: m.persona,
       session: m.session,
       isCoordinator: false,
-      // As rein launches it (memberLaunchOptions): each session's record holds the model and effort
-      // rein resolved when it was created (its own, the team's or the recruit's, else its
-      // persona's), so the hub never reads personas. Runs from before that record none: the team's.
-      model: m.model ?? run.options.model,
-      effort: m.effort ?? run.options.effort,
+      // As rein launches it, so the hub never reads personas.
+      ...effectiveTuning(run, m),
       removed: m.removedAt !== undefined,
       startedAt: Math.max(Date.parse(m.revivedAt ?? m.addedAt), resumedAt),
       autocompact: m.autocompact ?? run.options.autocompact,
@@ -185,7 +151,9 @@ export async function takeSnapshot(
       model: tally?.model ?? w.model,
       effort: w.effort,
     }
-    const autocompact = parseAutocompact(w.autocompact)
+    // The session's own file first (rein 0.15+), else the run record's fields.
+    const record = await sessionRecord($, hub, run.run, w.session)
+    const autocompact = parseAutocompact(record?.autocompact ?? w.autocompact)
     row.compact = compactOf(autocompact).mode
     if (typeof autocompact === 'number') row.compactAt = autocompact
     if (live && row.state === 'unknown') row.rawStatus = live.status
@@ -215,6 +183,16 @@ export async function takeSnapshot(
     stoppedAt: run.stoppedAt ?? undefined,
     rows,
     at: now,
+  }
+}
+
+/** What the session's process recorded about itself (`<run>/sessions/<session>.json`), if anything. */
+async function sessionRecord($: EngineInterface, hub: Hub, run: string, session: string) {
+  try {
+    const record = parseSessionRecord(JSON.parse(await $.fs.read(sessionRecordPath(hub.paths.stateDir, run, session))))
+    return record?.session === session ? record : undefined // Another session's file, copied or renamed: not this one's.
+  } catch {
+    return undefined // A run from before rein 0.15, or a session not started since.
   }
 }
 

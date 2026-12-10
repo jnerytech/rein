@@ -11,6 +11,7 @@ import { isDown, memberState } from './commands.js';
 import { coordinatorLaunchOptions, MEMBER_ENV, memberLaunchOptions, memberPreamble, teamDescription, } from './member.js';
 import { activeMembers, claimRun, deleteRun, nextRunId, readRun, sessionNameFor, stateDir, tmuxNameFor, updateRun, withRunLock, } from './registry.js';
 import { hubPluginArgs } from './hub.js';
+import { writeSessionRecord } from './session-record.js';
 import { attachCommand, hasSession, isPaneDead, killSession, newDetachedSession, requireTmux } from './tmux.js';
 import { isFolderTrusted } from './trust.js';
 /**
@@ -243,21 +244,22 @@ function requireTrusted(cwd) {
     }
 }
 /**
- * Records the auto-compact window a session starts with, for the rein hub. Each process records
- * its own when it starts, so members a resume left running keep theirs. Informative only: a lock
- * that stays busy must not keep the session from starting.
+ * Records the auto-compact window a session starts with, for the rein hub, in the session's own
+ * file (`<run>/sessions/<session>.json`): each process records its own when it starts, so members a
+ * resume left running keep theirs, and no session takes the run's lock to start. Informative only:
+ * a record that cannot be read or written must not keep the session from starting.
  */
 export function recordSessionAutocompact(runId, member, opts = {}, env = process.env) {
     const { autocompact } = withAutocompact(env);
+    const dir = opts.dir ?? stateDir();
     try {
-        updateRun(runId, (latest) => {
-            const target = member === null ? latest.coordinator : latest.members.find((m) => m.name === member);
-            if (target)
-                target.autocompact = autocompact;
-        }, opts);
+        const run = readRun(runId, dir);
+        const target = member === null ? run.coordinator : run.members.find((m) => m.name === member);
+        if (target)
+            writeSessionRecord(run.run, target.session, { autocompact }, dir);
     }
     catch {
-        // The hub falls back to options.autocompact.
+        // The hub falls back to the run record's fields.
     }
 }
 /** Runs the coordinator in this terminal, with the team's run id in its environment. */

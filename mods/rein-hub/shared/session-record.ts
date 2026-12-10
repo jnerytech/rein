@@ -1,0 +1,48 @@
+// Generated from src/shared by npm run sync:hub. Do not edit.
+// Pure: copied into the hub plugin (ADR 0001). What a session process records about itself, one
+// file per session, next to the run record: `<stateDir>/<run>/sessions/<session>.json`. Each file
+// has one writer (the session's own process) and is written whole, with no lock.
+
+/** The version rein writes; raised only for a change an older reader would misread. */
+export const SESSION_SCHEMA_VERSION = 1;
+
+export interface SessionRecord {
+  schemaVersion: number;
+  session: string;
+  /** When the session's current process started (ISO). */
+  startedAt: string;
+  /** Its `--autocompact`: what REIN_AUTOCOMPACT gave (tokens such as "256000" or "1M"), or 'off'. */
+  autocompact: string;
+}
+
+export function sessionRecordPath(stateDir: string, run: string, session: string): string {
+  return `${stateDir}/${run}/sessions/${session}.json`;
+}
+
+/**
+ * A session record of any version, known fields only; `undefined` when it is not one (the reader
+ * then falls back to the run record's fields).
+ */
+export function parseSessionRecord(raw: unknown): SessionRecord | undefined {
+  if (typeof raw !== 'object' || raw === null) return undefined;
+  const r = raw as Record<string, unknown>;
+  const version = r.schemaVersion;
+  if (typeof version !== 'number' || !Number.isInteger(version) || version < 1) return undefined;
+  if (typeof r.session !== 'string' || typeof r.startedAt !== 'string' || typeof r.autocompact !== 'string') return undefined;
+  return { schemaVersion: version, session: r.session, startedAt: r.startedAt, autocompact: r.autocompact };
+}
+
+/**
+ * Tokens from an auto-compact setting: a number, "256000", "256k" or "1M"; 'off' for off,
+ * `undefined` for absent or unreadable.
+ */
+export function parseAutocompact(value: unknown): number | 'off' | undefined {
+  if (typeof value === 'number') return value > 0 ? value : undefined;
+  if (typeof value !== 'string') return undefined;
+  const v = value.trim().toLowerCase();
+  if (v === 'off' || v === 'false' || v === 'none') return 'off';
+  const m = /^(\d+(?:\.\d+)?)\s*([km]?)$/.exec(v);
+  if (!m) return undefined;
+  const n = Number(m[1]) * (m[2] === 'm' ? 1_000_000 : m[2] === 'k' ? 1000 : 1);
+  return n > 0 ? Math.round(n) : undefined;
+}

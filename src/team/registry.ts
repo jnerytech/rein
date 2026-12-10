@@ -1,4 +1,4 @@
-import { closeSync, existsSync, linkSync, mkdirSync, openSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
+import { closeSync, existsSync, linkSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import { UsageError } from '../args.js';
@@ -91,8 +91,12 @@ export function claimRun(run: TeamRun, dir: string = stateDir()): boolean {
   return true;
 }
 
-/** Deletes a run record: only for a start that failed right after claiming its id. */
+/**
+ * Deletes a run record and its `<run>/` folder (session records): only for a start that failed
+ * right after claiming its id, so a start that reuses the id finds nothing of it.
+ */
 export function deleteRun(id: string, dir: string = stateDir()): void {
+  rmSync(join(dir, id), { recursive: true, force: true });
   try {
     unlinkSync(join(dir, `${id}.json`));
   } catch {

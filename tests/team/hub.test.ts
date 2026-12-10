@@ -7,6 +7,7 @@ import { teamFromPersonas } from '../../src/team/definition.js';
 import { hubDir, hubPluginArgs } from '../../src/team/hub.js';
 import { coordinatorArgs, createRun, memberArgs, recordSessionAutocompact } from '../../src/team/launch.js';
 import { readRun, writeRun } from '../../src/team/registry.js';
+import { readSessionRecord } from '../../src/team/session-record.js';
 
 const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
 
@@ -63,9 +64,11 @@ describe('rein hub', () => {
     // A later resume with auto-compact off restarts only the coordinator and the reviewer.
     recordSessionAutocompact(run.run, null, {}, { REIN_AUTOCOMPACT: 'off' });
     recordSessionAutocompact(run.run, 'reviewer-01', {}, { REIN_AUTOCOMPACT: 'off' });
+    // In each session's own file (rein 0.15+), not in the run record.
     const saved = readRun(run.run);
-    expect(saved.coordinator.autocompact).toBe('off');
-    expect(saved.members.map((m) => [m.name, m.autocompact])).toEqual([
+    const own = (session: string): string | undefined => readSessionRecord(run.run, session)?.autocompact;
+    expect(own(saved.coordinator.session)).toBe('off');
+    expect(saved.members.map((m) => [m.name, own(m.session)])).toEqual([
       ['tester-01', '256000'],
       ['reviewer-01', 'off'],
     ]);
