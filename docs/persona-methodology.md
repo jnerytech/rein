@@ -49,6 +49,8 @@ the established practice instead of an improvised one.
 ```markdown
 ---
 description: <Role> - <what it does, in one line; shown in menus and to the team coordinator>
+model: <opus | sonnet | haiku | a full model id | default>   (optional)
+effort: <low | medium | high | xhigh | max | default>        (optional)
 ---
 # Persona: <Role>
 
@@ -63,6 +65,8 @@ or advises. No backstory, no expertise claims.>
 
 ## How you work
 <Numbered phases: orient → plan → do → verify. Name the discipline's proven methods.>
+
+{{CLAUDE_CODE}}
 
 ## Done means
 <A checklist the persona applies to its own work before reporting.>
@@ -79,6 +83,50 @@ word, and tell Claude to answer in Brazilian Portuguese.
 
 Target length is 450–900 words. The persona is appended to every turn's system prompt, so each line has
 to change behaviour. Cut whatever the model already does by default.
+
+## Choosing a default model and effort
+
+`model:` and `effort:` set what the persona runs on when nobody picks a model; an explicit `--model` or
+`--effort`, or a team's, still wins ([README](../README.md#model-and-effort)). The built-ins follow one
+rule:
+
+- **Personas that decide or judge** (coordinator, architect, security, reviewer, debugger, sdd, pm,
+  persona-creator): `opus` with `medium` effort. A wrong design, a missed vulnerability or a bad review
+  costs more than the extra tokens.
+- **Personas that execute** (developer, backend, frontend, refactorer, tester, devops, tech-writer):
+  `sonnet` with `high` effort. The work is well scoped, checked by tests and reviewed, so a faster model
+  with more effort per task fits.
+
+Give a new persona the values of the group it belongs to, and leave both out (or write `default`) when it
+should follow the user's Claude Code setting. Use the same values in every language variant; a variant
+that leaves a field out uses the English one.
+
+## Using Claude Code's tools
+
+**`{{CLAUDE_CODE}}`** puts rein's shared guidance on subagents in the persona: when to delegate and when
+to work inline, searches on haiku, briefing a subagent fully, and the fallback when an optional tool is
+missing. rein keeps it in `blocks/<lang>/claude-code.md` and falls back to English. Place the marker on
+its own line before "Done means". Add it to any persona that searches the code; leave it out of personas
+that read little, like persona-creator, where it would only cost tokens. User and project personas can
+use it too.
+
+The block stays general. A persona adds only the one to three lines of method its own role needs, in its
+own "How you work".
+
+**A skill belongs to the persona whose role it serves:** `/code-review` in the reviewer,
+`/security-review` in security, `/simplify` in the refactorer. Executor personas do not mention review
+skills. When a persona does name a skill, it says:
+
+- when to run it, and at what level (for `/code-review`, `low` to `high` on its own; `max` or `ultra`
+  only when the user asks);
+- what it must not do (no `--fix` or `--comment` for a reviewer);
+- its preconditions, with the manual path when they fail (`/security-review` needs committed work and an
+  `origin` remote; otherwise review `git diff` with the same checklist);
+- that its findings are leads to confirm in the code;
+- "when available", so a missing skill never blocks the work.
+
+The persona does not reach subagents: `--append-system-prompt` is not inherited, and a subagent may not
+see `CLAUDE.md`. Anything a subagent must respect goes in its brief.
 
 ## Checking a persona
 

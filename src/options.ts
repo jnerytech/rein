@@ -8,6 +8,13 @@ export type SessionMode = (typeof SESSION_MODES)[number];
 
 export const DEFAULT_LANG = 'en';
 
+/** Effort levels Claude Code accepts with `--effort`. */
+export const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
+
+export function isEffort(value: string): boolean {
+  return (EFFORT_LEVELS as readonly string[]).includes(value);
+}
+
 /** Everything needed to build the `claude` command line, whichever mode produced it. */
 export interface LaunchOptions {
   persona?: string;

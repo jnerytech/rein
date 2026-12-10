@@ -147,6 +147,31 @@ describe('resumed sessions', () => {
   });
 });
 
+describe('dynamic policy', () => {
+  const policy = (lang: string, team: { model?: string; effort?: string }, recruit: { model?: string; effort?: string } = {}) => {
+    const run = makeRun(lang);
+    run.options = { ...run.options, model: team.model, effort: team.effort, dynamic: { max: 4, ...recruit } };
+    return teamDescription(run, catalog);
+  };
+
+  it('says which recruit values are explicit and which come from each persona', () => {
+    expect(policy('en', { model: 'opus', effort: 'high' })).toContain('recruits run with model opus and effort high.');
+    expect(policy('en', { effort: 'high' }, { model: 'sonnet' })).toContain('recruits run with model sonnet and effort high.');
+    expect(policy('en', {}, { model: 'sonnet' })).toContain("recruits run with model sonnet and each persona's default effort (see the personas list; Claude Code's when a persona sets none).");
+    expect(policy('en', { effort: 'low' })).toContain("recruits run with effort low and each persona's default model (see the personas list; Claude Code's when a persona sets none).");
+    expect(policy('en', {})).toContain("recruits run with each persona's default model and effort (see the personas list; Claude Code's when a persona sets none).");
+  });
+
+  it('says it in Portuguese in a pt-BR team', () => {
+    expect(policy('pt-BR', { model: 'opus', effort: 'high' })).toContain('recrutados rodam com modelo opus e effort high.');
+    expect(policy('pt-BR', {}, { model: 'sonnet' })).toContain('recrutados rodam com modelo sonnet e o effort padrão de cada persona (veja a lista de personas; o do Claude Code quando a persona não define).');
+    expect(policy('pt-BR', { effort: 'low' })).toContain('recrutados rodam com effort low e o modelo padrão de cada persona (veja a lista de personas; o do Claude Code quando a persona não define).');
+    expect(policy('pt-BR', {})).toContain(
+      'recrutados rodam com o modelo e o effort padrão de cada persona (veja a lista de personas; o do Claude Code quando a persona não define).',
+    );
+  });
+});
+
 describe('coordinator prompt', () => {
   it('lists the sessions it coordinates and how to open them', () => {
     const run = makeRun();

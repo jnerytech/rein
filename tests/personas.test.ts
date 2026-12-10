@@ -7,7 +7,11 @@ import {
   findProjectRoot,
   loadPersonas,
   parsePersonaFile,
+  personaList,
+  personaTuning,
+  pickTuning,
   projectPersonaDir,
+  readBlock,
   renderPersona,
   resolveVariant,
 } from '../src/personas.js';
@@ -22,11 +26,87 @@ describe('parsePersonaFile', () => {
     expect(parsePersonaFile('---\ndescription: "Hi there"\n---\n\nBody text\n')).toEqual({
       description: 'Hi there',
       body: 'Body text',
+      invalid: [],
     });
   });
 
   it('treats a file without frontmatter as all body', () => {
-    expect(parsePersonaFile('Just a prompt')).toEqual({ description: '', body: 'Just a prompt' });
+    expect(parsePersonaFile('Just a prompt')).toEqual({ description: '', body: 'Just a prompt', invalid: [] });
+  });
+
+  it('reads model and effort, with or without quotes, and `default`', () => {
+    expect(parsePersonaFile('---\ndescription: d\nmodel: opus\neffort: medium\n---\nBody')).toEqual({
+      description: 'd',
+      body: 'Body',
+      model: 'opus',
+      effort: 'medium',
+      invalid: [],
+    });
+    expect(parsePersonaFile(`---\nmodel: "claude-opus-5-5"\neffort: 'xhigh'\n---\nBody`)).toMatchObject({
+      model: 'claude-opus-5-5',
+      effort: 'xhigh',
+    });
+    expect(parsePersonaFile('---\nmodel: sonnet[1m]\n---\nBody').model).toBe('sonnet[1m]');
+    expect(parsePersonaFile('---\nmodel: default\neffort: default\n---\nBody')).toMatchObject({
+      model: 'default',
+      effort: 'default',
+    });
+  });
+
+  it('leaves out invalid values and says why', () => {
+    const parsed = parsePersonaFile('---\nmodel: opus 4\neffort: turbo\n---\nBody');
+    expect(parsed.model).toBeUndefined();
+    expect(parsed.effort).toBeUndefined();
+    expect(parsed.invalid).toEqual(['invalid model "opus 4"', 'invalid effort "turbo" (expected low, medium, high, xhigh, max)']);
+  });
+});
+
+describe('persona tuning', () => {
+  it('records frontmatter problems with the file path', () => {
+    const root = mkdtempSync(join(tmpdir(), 'rein-tune-'));
+    write(root, 'en', 'x', '---\nmodel: opus\neffort: turbo\n---\nbody');
+    const persona = loadPersonas(root, '/nonexistent').get('x')!;
+    const path = join(root, 'en', 'x.md');
+    expect(persona.variants.get('en')!.warnings).toEqual([
+      `${path}: invalid effort "turbo" (expected low, medium, high, xhigh, max); ignoring it`,
+    ]);
+    expect(personaTuning(persona, 'en')).toEqual({ model: 'opus', warnings: persona.variants.get('en')!.warnings });
+  });
+
+  it('falls back to the English variant per field, and `default` stops it', () => {
+    const root = mkdtempSync(join(tmpdir(), 'rein-tune-'));
+    write(root, 'en', 'x', '---\nmodel: opus\neffort: medium\n---\nbody');
+    write(root, 'pt-BR', 'x', '---\neffort: high\n---\ncorpo');
+    write(root, 'en', 'y', '---\nmodel: opus\neffort: medium\n---\nbody');
+    write(root, 'pt-BR', 'y', '---\nmodel: default\n---\ncorpo');
+    write(root, 'en', 'z', 'no frontmatter');
+    const catalog = loadPersonas(root, '/nonexistent');
+    expect(personaTuning(catalog.get('x')!, 'pt-BR')).toEqual({ model: 'opus', effort: 'high', warnings: [] });
+    expect(personaTuning(catalog.get('x')!, 'fr')).toEqual({ model: 'opus', effort: 'medium', warnings: [] });
+    expect(personaTuning(catalog.get('y')!, 'pt-BR')).toEqual({ effort: 'medium', warnings: [] });
+    expect(personaTuning(catalog.get('z')!, 'en')).toEqual({ warnings: [] });
+  });
+
+  it('takes only the winning variant of each language: a user file without a model drops the built-in one', () => {
+    const builtin = mkdtempSync(join(tmpdir(), 'rein-builtin-'));
+    const user = mkdtempSync(join(tmpdir(), 'rein-user-'));
+    write(builtin, 'en', 'architect', '---\nmodel: opus\neffort: medium\n---\nbuilt-in');
+    write(builtin, 'pt-BR', 'architect', '---\nmodel: opus\neffort: medium\n---\nembutido');
+    write(user, 'en', 'architect', 'my architect');
+    const architect = loadPersonas(builtin, user).get('architect')!;
+    expect(personaTuning(architect, 'en')).toEqual({ warnings: [] });
+    expect(personaTuning(architect, 'pt-BR')).toEqual({ model: 'opus', effort: 'medium', warnings: [] });
+  });
+
+  it('picks the first candidate that sets each field', () => {
+    expect(pickTuning({ model: 'sonnet' }, { model: 'opus', effort: 'low' }, { effort: 'high' })).toEqual({
+      model: 'sonnet',
+      effort: 'low',
+    });
+    expect(pickTuning(undefined, {}, { model: 'opus', effort: 'medium' })).toEqual({ model: 'opus', effort: 'medium' });
+    // `default` sets the field to nothing: later candidates are not consulted.
+    expect(pickTuning({ model: 'default' }, { model: 'opus', effort: 'high' })).toEqual({ effort: 'high' });
+    expect(pickTuning()).toEqual({});
   });
 });
 
@@ -35,7 +115,7 @@ describe('loadPersonas', () => {
     const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
     expect([...catalog.keys()]).toEqual([
       'architect', 'backend', 'coordinator', 'debugger', 'developer', 'devops', 'frontend',
-      'persona-creator', 'pm', 'refactorer', 'reviewer', 'sdd', 'security', 'tech-writer', 'tester',
+      'persona-creator', 'pm', 'refactorer', 'researcher', 'reviewer', 'sdd', 'security', 'tech-writer', 'tester',
     ]);
     for (const persona of catalog.values()) {
       expect([...persona.variants.keys()].sort()).toEqual(['en', 'pt-BR']);
@@ -123,5 +203,69 @@ describe('renderPersona', () => {
       catalog,
     });
     expect(text).toBe('/u | /p/.rein/personas\n- architect: en, pt-BR');
+  });
+
+  it('fills {{CLAUDE_CODE}} with the shared block in the session language, else English, else nothing', () => {
+    const blocks = mkdtempSync(join(tmpdir(), 'rein-blocks-'));
+    write(blocks, 'en', 'claude-code', '\nUse subagents wisely. Cost: $& and $1 stay as written.\n');
+    write(blocks, 'pt-BR', 'claude-code', 'Use subagents com critério.');
+    const catalog = loadPersonas(blocks, '/nonexistent');
+    const render = (lang?: string, blockDir = blocks) =>
+      renderPersona('Body.\n\n{{CLAUDE_CODE}}\n{{UNKNOWN}}', { userDir: '/u', projectDir: '/p', catalog, lang, blockDir });
+    expect(render()).toBe('Body.\n\nUse subagents wisely. Cost: $& and $1 stay as written.\n{{UNKNOWN}}');
+    expect(render('pt-BR')).toBe('Body.\n\nUse subagents com critério.\n{{UNKNOWN}}');
+    expect(render('fr')).toContain('Use subagents wisely.');
+    // No block (e.g. a user persona with the placeholder on an older install): it renders empty.
+    expect(render('en', mkdtempSync(join(tmpdir(), 'rein-blocks-')))).toBe('Body.\n\n\n{{UNKNOWN}}');
+    expect(readBlock('nope', 'en', blocks)).toBe('');
+  });
+
+  it('takes the block in the language of the persona text, before the other placeholders', () => {
+    const blocks = mkdtempSync(join(tmpdir(), 'rein-blocks-'));
+    write(blocks, 'en', 'claude-code', 'English block.');
+    write(blocks, 'pt-BR', 'claude-code', 'Bloco em português.');
+    const catalog = loadPersonas(blocks, '/nonexistent');
+    const context = { userDir: '/u', projectDir: '/p', catalog, blockDir: blocks };
+    // A pt-BR session on an English-only persona: the English block, matching the text around it.
+    expect(renderPersona('{{CLAUDE_CODE}}', { ...context, lang: 'pt-BR', textLang: 'en' })).toBe('English block.');
+    // Text that another placeholder inserts may quote the marker; it is not expanded.
+    expect(renderPersona('{{CLAUDE_CODE}}\n{{TEAM}}', { ...context, team: 'Use {{CLAUDE_CODE}} in a persona.' })).toBe(
+      'English block.\nUse {{CLAUDE_CODE}} in a persona.',
+    );
+  });
+
+  it('shows the model and effort each persona runs with in the session language', () => {
+    const root = mkdtempSync(join(tmpdir(), 'rein-render-'));
+    write(root, 'en', 'architect', '---\ndescription: Designs\nmodel: opus\neffort: medium\n---\na');
+    write(root, 'pt-BR', 'architect', '---\ndescription: Desenha\neffort: high\n---\na');
+    write(root, 'en', 'tester', '---\neffort: high\n---\nt');
+    write(root, 'en', 'plain', 'p');
+    const catalog = loadPersonas(root, '/nonexistent');
+    const render = (lang?: string) => renderPersona('{{PERSONAS}}', { userDir: '/u', projectDir: '/p', catalog, lang });
+    expect(render()).toBe(
+      '- architect: en, pt-BR (opus, medium) — Designs\n- plain: en\n- tester: en (default model, high)',
+    );
+    expect(render('pt-BR')).toContain('- architect: en, pt-BR (opus, high) — Designs');
+  });
+});
+
+describe('personaList', () => {
+  it('shows model·effort, `-` for a missing field and ⚠ for an ignored value', () => {
+    const root = mkdtempSync(join(tmpdir(), 'rein-list-'));
+    write(root, 'en', 'architect', '---\ndescription: Designs\nmodel: opus\neffort: medium\n---\na');
+    write(root, 'pt-BR', 'architect', '---\ndescription: Desenha\nmodel: opus\neffort: medium\n---\na');
+    write(root, 'en', 'broken', '---\ndescription: Broken\nmodel: sonnet\neffort: turbo\n---\nb');
+    write(root, 'en', 'plain', '---\ndescription: Plain\n---\np');
+    expect(personaList(loadPersonas(root, '/nonexistent'), 'en')).toEqual([
+      '  --architect  [en, pt-BR]  opus·medium  Designs',
+      '  --broken     [en]         sonnet·- ⚠   Broken',
+      '  --plain      [en]         -            Plain',
+    ]);
+  });
+
+  it('leaves the column out when no persona declares a model or effort', () => {
+    const root = mkdtempSync(join(tmpdir(), 'rein-list-'));
+    write(root, 'en', 'plain', '---\ndescription: Plain\n---\np');
+    expect(personaList(loadPersonas(root, '/nonexistent'), 'en')).toEqual(['  --plain  [en]  Plain']);
   });
 });

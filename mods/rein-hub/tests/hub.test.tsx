@@ -312,6 +312,30 @@ test("a dynamic team's starting members show the team's model and effort, recrui
   }
 })
 
+test("each member shows the model and effort rein recorded for it, persona defaults included", async ($, on) => {
+  const path = `${STATE}/rein-forge-01.json`
+  const before = FILES[path]!
+  // A run that sets no team model or effort: each session carries what its persona declares.
+  const [developer, sdd, qa] = RUN.members
+  const recruit = { name: 'tester-01', persona: 'tester', session: 'rein-forge-01-tester-01', tmux: 't4', model: 'sonnet', effort: 'high', addedAt: '2026-12-10T15:00:00.000Z' }
+  FILES[path] = JSON.stringify({
+    ...RUN,
+    coordinator: { ...RUN.coordinator, model: 'opus', effort: 'medium' },
+    members: [developer, { ...sdd, model: 'opus', effort: 'xhigh' }, qa, recruit],
+    options: { lang: 'pt-BR', permission: 'yolo', dynamic: { max: 6 } },
+  })
+  try {
+    world(on, TEAM_ENV)
+    await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+    const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
+    expect((await ui.find({ type: 'Text', text: /sdd-01/ }))?.text).toMatch(/ opus +xhigh /)
+    expect((await ui.find({ type: 'Text', text: /tester-01/ }))?.text).toMatch(/ sonnet +high /)
+    await ui.unmount()
+  } finally {
+    FILES[path] = before
+  }
+})
+
 // ------------------------------------------------------------------ compact, the account's limits, the second's tick
 
 const XWIDE = { ...PANE, props: { ...PANE.props, bodyColumns: 200 } }

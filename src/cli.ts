@@ -6,7 +6,7 @@ import { helpText } from './help.js';
 import { claudeBin, launch, prepare } from './launch.js';
 import { MenuCancelled, runInteractive } from './interactive.js';
 import type { LaunchOptions } from './options.js';
-import { loadPersonas, projectPersonaDir, resolveVariant, sourceTag, type PersonaCatalog } from './personas.js';
+import { loadPersonas, personaList, projectPersonaDir, type PersonaCatalog } from './personas.js';
 import { resumableSessions, timeAgo } from './session-name.js';
 import { runTeam } from './team/index.js';
 import { resumeTeam, startTeam } from './team/launch.js';
@@ -26,12 +26,7 @@ function printList(catalog: PersonaCatalog, lang: string): void {
     console.log('No personas found.');
     return;
   }
-  const width = Math.max(...[...catalog.keys()].map((n) => n.length));
-  for (const persona of catalog.values()) {
-    const { variant } = resolveVariant(persona, lang);
-    const langs = [...persona.variants.keys()].join(', ');
-    console.log(`  --${persona.name.padEnd(width)}  [${langs}]${sourceTag(variant.source)}  ${variant.description}`);
-  }
+  for (const line of personaList(catalog, lang)) console.log(line);
 }
 
 /** For --last: switch to resuming the newest saved session of the persona, if there is one. */

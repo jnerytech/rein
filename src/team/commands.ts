@@ -1,5 +1,6 @@
 import { UsageError } from '../args.js';
 import { liveSessionState, timeAgo } from '../session-name.js';
+import { tuningCell } from '../personas.js';
 import { listTeams } from './definition.js';
 import {
   activeMembers,
@@ -78,11 +79,18 @@ export function printStatus(run: TeamRun): void {
   if (run.options.dynamic) console.log(`  dynamic · ${activeMembers(run).length}/${run.options.dynamic.max} active members`);
   const width = Math.max('coordinator'.length, ...run.members.map((m) => m.name.length));
   const sessionWidth = Math.max(run.coordinator.session.length, ...run.members.map((m) => m.session.length));
-  console.log(`  ${'coordinator'.padEnd(width)}  ${run.coordinator.session.padEnd(sessionWidth)}  ${coordinator}`);
+  // What each session runs with, by the launch rule (memberLaunchOptions): its recorded values, else
+  // the team's (runs from before persona defaults recorded nothing per session).
+  const tuning = (s: { model?: string; effort?: string }) =>
+    tuningCell({ model: s.model ?? run.options.model, effort: s.effort ?? run.options.effort });
+  const tuningWidth = Math.max(tuning(run.coordinator).length, ...run.members.map((m) => tuning(m).length));
+  const cells = (name: string, s: { session: string; model?: string; effort?: string }) =>
+    `  ${name.padEnd(width)}  ${s.session.padEnd(sessionWidth)}  ${tuning(s).padEnd(tuningWidth)}`;
+  console.log(`${cells('coordinator', run.coordinator)}  ${coordinator}`);
   for (const m of run.members) {
     const state = m.removedAt ? `removed ${timeAgo(new Date(m.removedAt))}` : memberState(m);
     const attach = m.removedAt ? '' : `  ${attachCommand(m.tmux)}`;
-    console.log(`  ${m.name.padEnd(width)}  ${m.session.padEnd(sessionWidth)}  ${state.padEnd(8)}${attach}`.trimEnd());
+    console.log(`${cells(m.name, m)}  ${state.padEnd(8)}${attach}`.trimEnd());
   }
   if (run.stoppedAt || isResumable(run)) console.log(`Resume with: rein team resume ${run.run}`);
 }

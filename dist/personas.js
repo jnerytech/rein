@@ -2,12 +2,32 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DEFAULT_LANG } from './options.js';
+import { DEFAULT_LANG, EFFORT_LEVELS, isEffort } from './options.js';
 /** Persona names become CLI flags, so keep them flag-friendly. */
 const PERSONA_NAME = /^[a-z0-9][a-z0-9-]*$/;
 export function builtinPersonaDir() {
     // Works from both src/ (tests) and dist/ (installed), which sit next to personas/.
     return fileURLToPath(new URL('../personas/', import.meta.url));
+}
+/** Shared text that personas pull in with a placeholder: `<dir>/<lang>/<name>.md`, plain markdown. */
+export function builtinBlockDir() {
+    // Works from both src/ (tests) and dist/ (installed), which sit next to blocks/.
+    return fileURLToPath(new URL('../blocks/', import.meta.url));
+}
+/**
+ * A shared block in `lang`, else in English, else '' (a user persona with the placeholder on an
+ * install that has no such block still renders).
+ */
+export function readBlock(name, lang, dir = builtinBlockDir()) {
+    for (const candidate of new Set([lang, DEFAULT_LANG])) {
+        try {
+            return readFileSync(join(dir, candidate, `${name}.md`), 'utf8').trim();
+        }
+        catch {
+            // Not in this language; try the next.
+        }
+    }
+    return '';
 }
 export function userPersonaDir(env = process.env) {
     const configHome = env.XDG_CONFIG_HOME || join(homedir(), '.config');
@@ -33,15 +53,34 @@ export function findProjectRoot(cwd) {
 export function projectPersonaDir(cwd = process.cwd()) {
     return join(findProjectRoot(cwd), '.rein', 'personas');
 }
-/** Splits optional `---` frontmatter from the prompt body. Only `description:` is read. */
+/** Aliases (opus, sonnet[1m]), full ids (claude-opus-5-5): Claude Code checks the model itself. */
+const MODEL = /^[A-Za-z0-9][A-Za-z0-9._\-[\]]*$/;
+/** Splits optional `---` frontmatter from the prompt body. Reads `description:`, `model:` and `effort:`. */
 export function parsePersonaFile(text) {
     const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text);
     if (!match)
-        return { description: '', body: text.trim() };
+        return { description: '', body: text.trim(), invalid: [] };
     const [, header = '', body = ''] = match;
-    const line = header.split(/\r?\n/).find((l) => /^description\s*:/.test(l));
-    const description = line ? line.replace(/^description\s*:\s*/, '').replace(/^["']|["']$/g, '') : '';
-    return { description: description.trim(), body: body.trim() };
+    const field = (key) => {
+        const line = header.split(/\r?\n/).find((l) => new RegExp(`^${key}\\s*:`).test(l));
+        return line?.replace(new RegExp(`^${key}\\s*:\\s*`), '').replace(/^["']|["']$/g, '').trim();
+    };
+    const parsed = { description: field('description') ?? '', body: body.trim(), invalid: [] };
+    const model = field('model');
+    if (model) {
+        if (model === 'default' || MODEL.test(model))
+            parsed.model = model;
+        else
+            parsed.invalid.push(`invalid model "${model}"`);
+    }
+    const effort = field('effort');
+    if (effort) {
+        if (effort === 'default' || isEffort(effort))
+            parsed.effort = effort;
+        else
+            parsed.invalid.push(`invalid effort "${effort}" (expected ${EFFORT_LEVELS.join(', ')})`);
+    }
+    return parsed;
 }
 function listDirs(dir) {
     if (!existsSync(dir))
@@ -58,12 +97,13 @@ function addVariants(catalog, rootDir, source) {
             if (!PERSONA_NAME.test(name))
                 continue;
             const path = join(langDir, file);
-            const { description, body } = parsePersonaFile(readFileSync(path, 'utf8'));
+            const { description, body, model, effort, invalid } = parsePersonaFile(readFileSync(path, 'utf8'));
             if (!body)
                 continue;
             const persona = catalog.get(name) ?? { name, variants: new Map() };
+            const warnings = invalid.map((problem) => `${path}: ${problem}; ignoring it`);
             // Later layers replace an earlier variant of the same language.
-            persona.variants.set(lang, { lang, source, path, description, body });
+            persona.variants.set(lang, { lang, source, path, description, body, model, effort, warnings });
             catalog.set(name, persona);
         }
     }
@@ -90,24 +130,112 @@ export function resolveVariant(persona, lang) {
         throw new Error(`Persona "${persona.name}" has no files.`);
     return { variant: fallback, fellBack: true };
 }
+/**
+ * The model and effort a persona declares for sessions in `lang`, field by field: the variant the
+ * session uses, else the English one, else none. `default` in a variant means "no default" and
+ * stops the fallback (how an override drops a built-in's model). `warnings` are those of the
+ * variants consulted.
+ */
+export function personaTuning(persona, lang) {
+    const { variant } = resolveVariant(persona, lang);
+    const en = persona.variants.get(DEFAULT_LANG);
+    const warnings = [...variant.warnings];
+    const pick = (key) => {
+        let value = variant[key];
+        if (value === undefined && en && en !== variant) {
+            value = en[key];
+            for (const warning of en.warnings)
+                if (!warnings.includes(warning))
+                    warnings.push(warning);
+        }
+        return value === 'default' ? undefined : value;
+    };
+    const tuning = { warnings };
+    const model = pick('model');
+    const effort = pick('effort');
+    if (model)
+        tuning.model = model;
+    if (effort)
+        tuning.effort = effort;
+    return tuning;
+}
+/**
+ * Model and effort by precedence: for each field, the first candidate that sets it. `default` sets
+ * it to nothing (Claude Code's default), so later candidates are not consulted.
+ */
+export function pickTuning(...candidates) {
+    const pick = (key) => {
+        const value = candidates.find((c) => c?.[key] !== undefined)?.[key];
+        return value === 'default' ? undefined : value;
+    };
+    const tuning = {};
+    const model = pick('model');
+    const effort = pick('effort');
+    if (model)
+        tuning.model = model;
+    if (effort)
+        tuning.effort = effort;
+    return tuning;
+}
+/** `opus·medium` for a table column: `-` for a missing field, a lone `-` when both are. */
+export function tuningCell(tuning) {
+    if (!tuning.model && !tuning.effort)
+        return '-';
+    return `${tuning.model ?? '-'}·${tuning.effort ?? '-'}`;
+}
+/** `opus, medium` for a persona's tuning, or '' when it declares neither. */
+export function tuningLabel(tuning, separator = ', ') {
+    if (!tuning.model && !tuning.effort)
+        return '';
+    return [tuning.model ?? 'default model', tuning.effort ?? 'default effort'].join(separator);
+}
+/**
+ * `rein --list` lines: flag, languages and source, model·effort, description. The model·effort
+ * column shows only when some persona declares one; ⚠ marks a value rein ignores (launching the
+ * persona says which).
+ */
+export function personaList(catalog, lang) {
+    const rows = [...catalog.values()].map((persona) => {
+        const { variant } = resolveVariant(persona, lang);
+        const { warnings, ...tuning } = personaTuning(persona, lang);
+        return {
+            name: `--${persona.name}`,
+            langs: `[${[...persona.variants.keys()].join(', ')}]${sourceTag(variant.source)}`,
+            tuning: `${tuningCell(tuning)}${warnings.length ? ' ⚠' : ''}`,
+            declares: Boolean(tuning.model || tuning.effort || warnings.length),
+            description: variant.description,
+        };
+    });
+    const width = (key) => Math.max(...rows.map((r) => r[key].length));
+    const tuned = rows.some((r) => r.declares);
+    return rows.map((r) => {
+        const tuning = tuned ? `${r.tuning.padEnd(width('tuning'))}  ` : '';
+        return `  ${r.name.padEnd(width('name'))}  ${r.langs.padEnd(width('langs'))}  ${tuning}${r.description}`.trimEnd();
+    });
+}
 export function sourceTag(source) {
     return source === 'built-in' ? '' : ` (${source})`;
 }
 const NO_TEAM = 'This session is not part of a rein team. Start one with `rein team`.';
 /**
  * Fills the placeholders a persona can use: `{{USER_PERSONA_DIR}}`, `{{PROJECT_PERSONA_DIR}}`,
- * `{{PERSONAS}}` (one line per existing persona with its languages, source and description), `{{TEAM}}` and
- * `{{REIN_MANUAL}}`.
+ * `{{PERSONAS}}` (one line per existing persona with its languages, source, model and effort, and description), `{{TEAM}}`,
+ * `{{REIN_MANUAL}}` and `{{CLAUDE_CODE}}` (the shared guidance on using Claude Code's subagents, in the
+ * language of the persona text). Blocks go in first, as is, so a placeholder quoted by the text the
+ * other placeholders insert is left alone.
  */
 export function renderPersona(body, context) {
     const personas = [...context.catalog.values()]
         .map((p) => {
         const langs = [...p.variants.values()].map((v) => `${v.lang}${sourceTag(v.source)}`).join(', ');
         const description = (p.variants.get('en') ?? [...p.variants.values()][0])?.description;
-        return `- ${p.name}: ${langs}${description ? ` — ${description}` : ''}`;
+        const tuning = tuningLabel(personaTuning(p, context.lang ?? DEFAULT_LANG));
+        return `- ${p.name}: ${langs}${tuning ? ` (${tuning})` : ''}${description ? ` — ${description}` : ''}`;
     })
         .join('\n');
+    const textLang = context.textLang ?? context.lang ?? DEFAULT_LANG;
     return body
+        .replaceAll('{{CLAUDE_CODE}}', () => readBlock('claude-code', textLang, context.blockDir))
         .replaceAll('{{USER_PERSONA_DIR}}', context.userDir)
         .replaceAll('{{PROJECT_PERSONA_DIR}}', context.projectDir)
         .replaceAll('{{PERSONAS}}', personas || '(none)')

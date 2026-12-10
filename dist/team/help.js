@@ -24,8 +24,8 @@ Options for starting a team:
   --name <team>          Team name used in session names (default: team, or the saved team's name)
   --coordinator <p>      Coordinator persona (default: coordinator)
   --lang <tag>, --pt     Persona language for every session
-  --model <m>            Model for every session (a member in a team file can override it)
-  --effort <e>           Effort for every session
+  --model <m>            Model for every session (default: each persona's; a team file can set one per member)
+  --effort <e>           Effort for every session (default: each persona's)
   --safe, --mode <m>     Leave yolo mode for every session (default: yolo)
   --save <name>          Save the team definition (outside the repository by default)
   --project              With --save: save it to the project's .rein/teams instead
@@ -35,8 +35,8 @@ Options for a dynamic team (only with --dynamic):
   --members a,b,c        Starting members (optional; they count toward --max)
   --max <n>              Most active members at once (default: 8); rein team add refuses more
   --allow a,b,c          Personas the coordinator may recruit (default: any)
-  --recruit-model <m>    Model for recruits (default: the team's)
-  --recruit-effort <e>   Effort for recruits (default: the team's)
+  --recruit-model <m>    Model for recruits (default: the team's, else the persona's)
+  --recruit-effort <e>   Effort for recruits (default: the team's, else the persona's)
 
 The current terminal becomes the coordinator; members run in detached tmux sessions named
 rein-<run>-<member>. A run is <folder>-<team>-NN and a member <persona>-NN, so sessions are named

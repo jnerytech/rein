@@ -3,15 +3,17 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { buildClaudeArgs, formatCommand } from './command.js';
+import { withPersonaTuning } from './launch.js';
 import {
   DEFAULT_LANG,
+  EFFORT_LEVELS,
   isPermissionMode,
   SESSION_MODES,
   type LaunchOptions,
   type PermissionMode,
   type SessionMode,
 } from './options.js';
-import { resolveVariant, sourceTag, type PersonaCatalog } from './personas.js';
+import { personaTuning, resolveVariant, sourceTag, type PersonaCatalog, type Tuning } from './personas.js';
 import { resumableSessions, suggestSessionName, timeAgo } from './session-name.js';
 
 /** Choices remembered between runs and offered as defaults. */
@@ -66,7 +68,7 @@ export async function ask<T>(answer: Promise<T>): Promise<Exclude<T, symbol>> {
 const MAX_RESUME_CHOICES = 5;
 
 export const MODEL_CHOICES = [NONE, 'opus', 'sonnet', 'haiku'];
-export const EFFORT_CHOICES = [NONE, 'low', 'medium', 'high', 'xhigh', 'max'];
+export const EFFORT_CHOICES: string[] = [NONE, ...EFFORT_LEVELS];
 
 const SESSION_LABELS: Record<SessionMode, string> = {
   new: 'New session',
@@ -103,6 +105,11 @@ function validDefault<T>(value: T | undefined, allowed: readonly T[]): T | undef
 
 function label(value: string, fallback: string): string {
   return value === NONE ? fallback : value;
+}
+
+/** The "default" choice: the persona's value when it declares one (`default (persona: opus)`). */
+export function defaultLabel(personaValue: string | undefined): string {
+  return personaValue ? `default (persona: ${personaValue})` : 'default';
 }
 
 export interface InteractiveResult {
@@ -173,10 +180,12 @@ export async function runInteractive(
     }),
   );
 
+  // "default" leaves the field unset: the persona's value applies, else Claude Code's.
+  const declared: Tuning = persona ? personaTuning(catalog.get(persona)!, lang) : {};
   const model = await ask(
     select<string>({
       message: 'Model',
-      options: MODEL_CHOICES.map((value) => ({ value, label: label(value, 'default') })),
+      options: MODEL_CHOICES.map((value) => ({ value, label: label(value, defaultLabel(declared.model)) })),
       initialValue: validDefault(last.model ?? NONE, MODEL_CHOICES),
     }),
   );
@@ -184,7 +193,7 @@ export async function runInteractive(
   const effort = await ask(
     select<string>({
       message: 'Effort',
-      options: EFFORT_CHOICES.map((value) => ({ value, label: label(value, 'default') })),
+      options: EFFORT_CHOICES.map((value) => ({ value, label: label(value, defaultLabel(declared.effort)) })),
       initialValue: validDefault(last.effort ?? NONE, EFFORT_CHOICES),
     }),
   );
@@ -234,7 +243,8 @@ export async function runInteractive(
   };
 
   const promptLabel = persona ? `${persona} persona, ${resolveVariant(catalog.get(persona)!, lang).variant.lang}` : undefined;
-  const args = buildClaudeArgs(options, promptLabel ? 'persona' : undefined);
+  // The persona's model and effort as prepare() adds them; its warnings print at launch.
+  const args = buildClaudeArgs(withPersonaTuning(catalog, options).options, promptLabel ? 'persona' : undefined);
   note(formatCommand(claudeBin, args, promptLabel), 'Command');
 
   const confirmed = await ask(confirm({ message: 'Launch?', initialValue: true }));

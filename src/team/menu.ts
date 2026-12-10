@@ -1,8 +1,8 @@
 import { confirm, multiselect, note, outro, select, spinner, text } from '@clack/prompts';
-import { ask, EFFORT_CHOICES, LANG_LABELS, MODEL_CHOICES, NONE } from '../interactive.js';
+import { ask, defaultLabel, EFFORT_CHOICES, LANG_LABELS, MODEL_CHOICES, NONE } from '../interactive.js';
 import { claudeBin } from '../launch.js';
 import { DEFAULT_LANG } from '../options.js';
-import { resolveVariant, sourceTag, type PersonaCatalog } from '../personas.js';
+import { personaTuning, resolveVariant, sourceTag, type PersonaCatalog, type Tuning } from '../personas.js';
 import {
   COORDINATOR_NAME,
   DEFAULT_COORDINATOR,
@@ -94,16 +94,27 @@ export async function runTeamMenu(catalog: PersonaCatalog, cwd: string = process
   }
 
   const warnings = validateTeam(def, new Set(catalog.keys()));
-  note(summary(def, `${runFolderName(cwd)}-${name}-NN`, warnings), 'Team');
+  note(summary(def, `${runFolderName(cwd)}-${name}-NN`, warnings, catalog), 'Team');
 
   const confirmed = await ask(confirm({ message: 'Launch?', initialValue: true }));
   outro(confirmed ? 'Starting the team…' : 'Not launched.');
   return { kind: 'start', def, name, confirmed, ...(projectFile ? { projectFile } : {}) };
 }
 
-function summary(def: TeamDef, runPreview: string, warnings: string[]): string {
-  const tuning = (s: { model?: string; effort?: string }): string =>
-    [s.model ?? def.model ?? 'default model', s.effort ?? def.effort ?? 'default effort'].join(' · ');
+/** What a persona declares for the team's language; nothing for a persona that is not there. */
+function declaredTuning(catalog: PersonaCatalog, persona: string, lang: string): Tuning {
+  const found = catalog.get(persona);
+  return found ? personaTuning(found, lang) : {};
+}
+
+function summary(def: TeamDef, runPreview: string, warnings: string[], catalog: PersonaCatalog): string {
+  // As createRun resolves it: the session's value, the team's, then the persona's.
+  const tuning = (s: { persona: string; model?: string; effort?: string }): string => {
+    const declared = declaredTuning(catalog, s.persona, def.lang ?? DEFAULT_LANG);
+    const field = (explicit: string | undefined, persona: string | undefined, unset: string) =>
+      explicit ?? (persona ? `${persona} (persona default)` : unset);
+    return [field(s.model ?? def.model, declared.model, 'default model'), field(s.effort ?? def.effort, declared.effort, 'default effort')].join(' · ');
+  };
   const rows = [
     {
       name: 'coordinator',
@@ -142,7 +153,10 @@ function summary(def: TeamDef, runPreview: string, warnings: string[]): string {
 
 function dynamicSummary(def: TeamDef): string {
   const dynamic = def.dynamic!;
-  const recruits = [dynamic.model ?? def.model ?? 'default model', dynamic.effort ?? def.effort ?? 'default effort'].join(' · ');
+  const recruits = [
+    dynamic.model ?? def.model ?? "persona's or Claude Code's default model",
+    dynamic.effort ?? def.effort ?? "persona's or Claude Code's default effort",
+  ].join(' · ');
   return [
     `Dynamic: the coordinator recruits and removes members, up to ${dynamic.max ?? DEFAULT_DYNAMIC_MAX} active at once.`,
     `Recruits: ${dynamic.allow ? dynamic.allow.join(', ') : 'any persona'} (${recruits}).`,
@@ -245,32 +259,36 @@ async function buildTeam(
       initialValue: 'same',
     }),
   );
+  const declared = (persona: string): Tuning => declaredTuning(catalog, persona, lang);
   if (perSession === 'same') {
-    Object.assign(def, await chooseTuning('everyone'));
+    Object.assign(def, await chooseTuning('everyone', {}, "default (each persona's)"));
   } else {
-    Object.assign(def.coordinator, await chooseTuning(`the coordinator (${coordinator})`));
-    for (const member of def.members) Object.assign(member, await chooseTuning(member.name));
+    Object.assign(def.coordinator, await chooseTuning(`the coordinator (${coordinator})`, declared(coordinator)));
+    for (const member of def.members) Object.assign(member, await chooseTuning(member.name, declared(member.persona)));
   }
-  // Recruits follow the team's model and effort; chosen per session, the team has none of its own.
+  // Recruits follow the team's model and effort, else their persona's; chosen per session, the team has none of its own.
   if (policy) {
-    Object.assign(policy, await chooseTuning('recruits', perSession === 'same' ? 'same as the team' : "Claude Code's default"));
+    Object.assign(policy, await chooseTuning('recruits', {}, perSession === 'same' ? 'same as the team' : "default (each persona's)"));
   }
   return { def, claudeNames };
 }
 
-/** Model, then effort, for one session or for everyone; "default" leaves the field out. */
-async function chooseTuning(who: string, unset = 'default'): Promise<{ model?: string; effort?: string }> {
+/**
+ * Model, then effort, for one session or for everyone; "default" leaves the field out, so the
+ * persona's value (named in the label when there is one session) applies.
+ */
+async function chooseTuning(who: string, declared: Tuning, unset?: string): Promise<{ model?: string; effort?: string }> {
   const model = await ask(
     select<string>({
       message: `Model for ${who}`,
-      options: MODEL_CHOICES.map((value) => ({ value, label: value === NONE ? unset : value })),
+      options: MODEL_CHOICES.map((value) => ({ value, label: value === NONE ? (unset ?? defaultLabel(declared.model)) : value })),
       initialValue: NONE,
     }),
   );
   const effort = await ask(
     select<string>({
       message: `Effort for ${who}`,
-      options: EFFORT_CHOICES.map((value) => ({ value, label: value === NONE ? unset : value })),
+      options: EFFORT_CHOICES.map((value) => ({ value, label: value === NONE ? (unset ?? defaultLabel(declared.effort)) : value })),
       initialValue: NONE,
     }),
   );

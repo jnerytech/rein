@@ -82,7 +82,7 @@ rein team [...]             Start or manage a team of personas (see Teams)
 | `--safe` | Keep Claude's normal permission prompts |
 | `--mode <mode>` | `yolo` \| `default` \| `acceptEdits` \| `plan` |
 | `-i`, `--interactive` | Open the menu, even with other arguments |
-| `--list` | List personas |
+| `--list` | List personas, with their default model and effort |
 | `--last` | Resume this folder's latest saved session of the persona (new one if none) |
 | `--print-cmd` | Print the `claude` command instead of running it |
 | `-h`, `--help` | Show the help (`rein team --help` for teams) |
@@ -99,8 +99,44 @@ rein --pm -- --some-claude-flag           # anything after -- is never read by r
 Under the hood, `rein --architect` runs:
 
 ```sh
-claude --remote-control --dangerously-skip-permissions --append-system-prompt "<persona text>" --autocompact 256000 --name <folder>-architect-NN
+claude --remote-control --dangerously-skip-permissions --append-system-prompt "<persona text>" --model opus --effort medium --autocompact 256000 --name <folder>-architect-NN
 ```
+
+### Model and effort
+
+Every built-in persona has a default model and effort (see the [persona table](#personas) or
+`rein --list`), and rein passes them as `--model` and `--effort`. Each field is resolved on its own, and
+the first value set wins:
+
+1. What you chose: `--model`/`--effort` on the command line, the menu, a team's `--model`/`--effort`, a
+   member's `model`/`effort` in a team file, or `--recruit-model`/`--recruit-effort`.
+2. The persona's `model:`/`effort:` [frontmatter](#your-own-personas).
+3. Nothing: rein passes no flag and Claude Code's default applies.
+
+```sh
+rein --architect                  # --model opus --effort medium (the persona's)
+rein --architect --model sonnet   # --model sonnet --effort medium
+rein --developer --effort max     # --model sonnet --effort max
+rein --plain                      # no --model or --effort
+```
+
+The defaults also apply with `--last`, `-c` and `--resume`. A `--model` after `--` does not count as
+yours, so the persona's model is passed too.
+
+> **Changed: decision personas run on opus.** Up to rein 0.13, a session without `--model` ran on your
+> Claude Code default. Now the deciding personas (coordinator, architect, security, reviewer, debugger,
+> sdd, pm, persona-creator) run on **opus** with medium effort, in single sessions too, and the others
+> on sonnet with high effort. That can raise your usage.
+>
+> - A persona's default is passed as `--model`/`--effort`, so it wins over your Claude Code settings:
+>   the `model` in `settings.json` and `ANTHROPIC_MODEL`. If you pinned sonnet there,
+>   `rein --architect` now runs on opus, and so does `rein --architect --last`.
+> - A model you picked with `/model` inside a session lasts until the session ends. Resuming it with
+>   `--last`, `-c` or `--resume` passes the persona's default again; a team's `rein team resume` passes
+>   the value recorded in the run.
+> - To turn it off, pass `--model`/`--effort` yourself, or write your own copy of the persona in the
+>   user or project layer with `model: default` and `effort: default`
+>   (see [Your own personas](#your-own-personas)).
 
 ### Remote Control
 
@@ -135,7 +171,8 @@ To change it:
 
 - **Persona**: one Claude Code session. The menu then asks for the persona (or **None** for plain
   Claude Code), the language (when the persona has more than one), permissions, model, effort, the
-  session and, for a new persona session, its name.
+  session and, for a new persona session, its name. For model and effort, `default (persona: opus)`
+  keeps the persona's value.
 - **Team**: a coordinator plus members in the background. The menu continues as [`rein team`](#teams).
 
 The session step offers a new session, the persona's five most recent saved sessions in this folder
@@ -165,25 +202,26 @@ rein does not add a name when you pass `--name`, `-c`/`--continue`, `-r`/`--resu
 Built-in personas, each in English (`en`) and Brazilian Portuguese (`pt-BR`). Click a language to read
 the exact text rein appends to Claude's system prompt.
 
-| Flag | Role | Prompt |
-| --- | --- | --- |
-| `--architect` | Designs before coding: requirements, one recommended design with trade-offs, ADRs | [en](personas/en/architect.md) · [pt-BR](personas/pt-BR/architect.md) |
-| `--reviewer` | Code review focused on real bugs, security and regressions, each with `file:line` evidence | [en](personas/en/reviewer.md) · [pt-BR](personas/pt-BR/reviewer.md) |
-| `--debugger` | Root cause first: reproduce, ranked hypotheses, evidence, regression test | [en](personas/en/debugger.md) · [pt-BR](personas/pt-BR/debugger.md) |
-| `--pm` | Turns a request into problem, scope, acceptance criteria and small tasks | [en](personas/en/pm.md) · [pt-BR](personas/pt-BR/pm.md) |
-| `--sdd` | Spec-driven development: business intent split into single-responsibility EARS specs, backend and frontend apart, never the how | [en](personas/en/sdd.md) · [pt-BR](personas/pt-BR/sdd.md) |
-| `--developer` | Implements features and fixes end to end, with tests, following the project's conventions | [en](personas/en/developer.md) · [pt-BR](personas/pt-BR/developer.md) |
-| `--frontend` | Accessible, responsive UI on the project's design system; handles every UI state | [en](personas/en/frontend.md) · [pt-BR](personas/pt-BR/frontend.md) |
-| `--backend` | APIs, data models and services: contracts, validation, authorization, safe migrations | [en](personas/en/backend.md) · [pt-BR](personas/pt-BR/backend.md) |
-| `--tester` | Writes and runs tests that catch real bugs; reports failures with reproductions | [en](personas/en/tester.md) · [pt-BR](personas/pt-BR/tester.md) |
-| `--devops` | Builds, CI/CD, containers and infrastructure as code; no deploys without approval | [en](personas/en/devops.md) · [pt-BR](personas/pt-BR/devops.md) |
-| `--refactorer` | Improves structure without changing behaviour, in small steps verified by tests | [en](personas/en/refactorer.md) · [pt-BR](personas/pt-BR/refactorer.md) |
-| `--tech-writer` | READMEs, guides, API docs and changelogs, checked by running every example | [en](personas/en/tech-writer.md) · [pt-BR](personas/pt-BR/tech-writer.md) |
-| `--security` | Finds exploitable vulnerabilities with evidence and fixes them with tests | [en](personas/en/security.md) · [pt-BR](personas/pt-BR/security.md) |
-| `--persona-creator` | Reads the project, interviews you with Claude's question dialog and writes a new persona file | [en](personas/en/persona-creator.md) · [pt-BR](personas/pt-BR/persona-creator.md) |
-| `--coordinator` | Runs a rein team: splits the work, delegates to members and integrates; knows rein's commands | [en](personas/en/coordinator.md) · [pt-BR](personas/pt-BR/coordinator.md) |
+| Flag | Role | Model · effort | Prompt |
+| --- | --- | --- | --- |
+| `--architect` | Designs before coding: requirements, one recommended design with trade-offs, ADRs | opus · medium | [en](personas/en/architect.md) · [pt-BR](personas/pt-BR/architect.md) |
+| `--reviewer` | Code review focused on real bugs, security and regressions, each with `file:line` evidence | opus · medium | [en](personas/en/reviewer.md) · [pt-BR](personas/pt-BR/reviewer.md) |
+| `--debugger` | Root cause first: reproduce, ranked hypotheses, evidence, regression test | opus · medium | [en](personas/en/debugger.md) · [pt-BR](personas/pt-BR/debugger.md) |
+| `--pm` | Turns a request into problem, scope, acceptance criteria and small tasks | opus · medium | [en](personas/en/pm.md) · [pt-BR](personas/pt-BR/pm.md) |
+| `--sdd` | Spec-driven development: business intent split into single-responsibility EARS specs, backend and frontend apart, never the how | opus · medium | [en](personas/en/sdd.md) · [pt-BR](personas/pt-BR/sdd.md) |
+| `--researcher` | Answers a question with cited evidence from code, docs and the web, splitting it across parallel subagents; never changes code | opus · medium | [en](personas/en/researcher.md) · [pt-BR](personas/pt-BR/researcher.md) |
+| `--developer` | Implements features and fixes end to end, with tests, following the project's conventions | sonnet · high | [en](personas/en/developer.md) · [pt-BR](personas/pt-BR/developer.md) |
+| `--frontend` | Accessible, responsive UI on the project's design system; handles every UI state | sonnet · high | [en](personas/en/frontend.md) · [pt-BR](personas/pt-BR/frontend.md) |
+| `--backend` | APIs, data models and services: contracts, validation, authorization, safe migrations | sonnet · high | [en](personas/en/backend.md) · [pt-BR](personas/pt-BR/backend.md) |
+| `--tester` | Writes and runs tests that catch real bugs; reports failures with reproductions | sonnet · high | [en](personas/en/tester.md) · [pt-BR](personas/pt-BR/tester.md) |
+| `--devops` | Builds, CI/CD, containers and infrastructure as code; no deploys without approval | sonnet · high | [en](personas/en/devops.md) · [pt-BR](personas/pt-BR/devops.md) |
+| `--refactorer` | Improves structure without changing behaviour, in small steps verified by tests | sonnet · high | [en](personas/en/refactorer.md) · [pt-BR](personas/pt-BR/refactorer.md) |
+| `--tech-writer` | READMEs, guides, API docs and changelogs, checked by running every example | sonnet · high | [en](personas/en/tech-writer.md) · [pt-BR](personas/pt-BR/tech-writer.md) |
+| `--security` | Finds exploitable vulnerabilities with evidence and fixes them with tests | opus · medium | [en](personas/en/security.md) · [pt-BR](personas/pt-BR/security.md) |
+| `--persona-creator` | Reads the project, interviews you with Claude's question dialog and writes a new persona file | opus · medium | [en](personas/en/persona-creator.md) · [pt-BR](personas/pt-BR/persona-creator.md) |
+| `--coordinator` | Runs a rein team: splits the work, delegates to members and integrates; knows rein's commands | opus · medium | [en](personas/en/coordinator.md) · [pt-BR](personas/pt-BR/coordinator.md) |
 
-Thinking personas (architect, reviewer, debugger, pm, sdd) plan and judge; executor personas (developer,
+Thinking personas (architect, reviewer, debugger, pm, sdd, researcher) plan, investigate and judge; executor personas (developer,
 frontend, backend, tester, devops, refactorer, tech-writer, security) change code and report what they
 changed and how they verified it, which makes them good team members.
 
@@ -192,6 +230,14 @@ persona prompting: a one-line identity with no expertise claims, then focus and 
 with their reasons, a workflow naming the discipline's proven methods (OWASP, ISTQB, Fowler, Diátaxis,
 ADRs, WCAG and others), a definition of done, autonomy rules and a fixed report format. See
 [docs/persona-methodology.md](docs/persona-methodology.md).
+
+Personas also use Claude Code's own tools. Every built-in except persona-creator includes rein's
+[subagent guidance](blocks/en/claude-code.md): delegate wide searches and long reads to subagents, run
+searches on haiku (`model: haiku`, since Claude Code's Explore agent otherwise runs on the session's
+model), and work inline when a task takes a few tool calls. Three personas run a review skill on their
+own, without asking: the reviewer `/code-review` (from `low` up to `high`, never `--fix` or `--comment`),
+the security persona `/security-review` (only on committed work with an `origin` remote) and the
+refactorer `/simplify`. These skills add tokens to a review, while searches on haiku cost less than on the session's model.
 
 The `pt-BR` variants also tell Claude to answer in Brazilian Portuguese.
 
@@ -222,13 +268,46 @@ A persona file:
 ```markdown
 ---
 description: Shown by rein --list and in the menu
+model: sonnet
+effort: high
 ---
 Everything after the frontmatter is appended to Claude's system prompt.
 ```
 
+`model:` and `effort:` are optional and set the persona's default model and effort, which
+[your choices override](#model-and-effort):
+
+| Field | Values |
+| --- | --- |
+| `model` | A Claude Code alias (`opus`, `sonnet`, `haiku`, `opusplan`) or a full model id (`claude-opus-5-5`, with `[1m]` if you want it). rein does not check the name; Claude Code does when the session starts. |
+| `effort` | `low`, `medium`, `high`, `xhigh` or `max`. |
+| either | `default`: no default, so Claude Code's applies. |
+
+How a persona's default is found:
+
+- **Each file stands alone.** Your file replaces the built-in one of the same name and language, frontmatter
+  included: a user `en/architect.md` without `model:` runs on Claude Code's default, not on opus. To keep
+  the built-in's values, copy its `model:` and `effort:` lines.
+- **Languages fall back to English, per field.** A `pt-BR` file without `model:` uses the `model:` of the
+  `en` persona of the same name (the one `rein --list` shows); `model: default` in the `pt-BR` file stops
+  that.
+- **A wrong value is ignored with a warning,** and the session still starts:
+  `rein: <path>: invalid effort "turbo" (expected low, medium, high, xhigh, max); ignoring it`.
+  `rein --list` marks that persona with `⚠`.
+
+`rein --list` shows the defaults; `-` means none:
+
+```text
+  --architect        [en, pt-BR] (user)  -            My architect
+  --debugger         [en, pt-BR]         opus·medium  Debugger - finds the root cause with evidence before fixing, …
+  --mine             [en, pt-BR] (user)  sonnet·- ⚠   My persona
+```
+
 Persona text can use placeholders that rein fills in at launch: `{{USER_PERSONA_DIR}}`,
-`{{PROJECT_PERSONA_DIR}}`, `{{PERSONAS}}` (the existing personas with their languages, layers and
-descriptions), and for the coordinator `{{TEAM}}` and `{{REIN_MANUAL}}`.
+`{{PROJECT_PERSONA_DIR}}`, `{{PERSONAS}}` (the existing personas with their languages, layers,
+default model and effort, and descriptions), `{{CLAUDE_CODE}}` (rein's guidance on when to delegate to
+subagents and when to work inline, from [`blocks/<lang>/claude-code.md`](blocks/en/claude-code.md) in the
+persona's language, else English) and for the coordinator `{{TEAM}}` and `{{REIN_MANUAL}}`.
 
 ### Why `--append-system-prompt`
 
@@ -257,7 +336,7 @@ rein team --dynamic                        # the coordinator recruits members as
 rein team feature                          # start the saved team "feature"
 rein team add debugger                     # one more member in the background
 rein team attach reviewer                  # open a member here (detach: Ctrl+B then D)
-rein team status                           # members, session names, idle/busy, attach commands
+rein team status                           # members, session names, model·effort, idle/busy, attach commands
 rein team remove debugger                  # stop one member and drop it from the team
 rein team add debugger                     # ...and later bring it back with its conversation
 rein team stop                             # stop the background members
@@ -336,6 +415,24 @@ attach architect` and `rein team remove architect` work when only one active mem
 Above five members rein warns about the token cost; for a dynamic team it warns only above a limit of
 eight (see [Cost](#dynamic-teams)). `--save` refuses to save a team that would not start.
 
+**Model and effort per session.** Without `--model`/`--effort`, each session runs on its persona's
+default, so `rein team --members developer,reviewer` gives the coordinator and the reviewer opus·medium
+and the developer sonnet·high. `--model opus` puts every session on opus and leaves each persona's effort
+(the developer gets opus·high). For each field, a member's value in the team file wins over the team's,
+which wins over the persona's ([precedence](#model-and-effort)). rein resolves the values when it creates
+each session and records them in the run. `rein team status` shows them in a `model·effort` column
+(`-` when nothing was recorded), and the [hub](#watching-the-team-the-rein-hub) and `resume` use them too,
+so editing a persona's frontmatter does not change a running team:
+
+```text
+Team imgx-review-01 in /home/me/imgx
+  coordinator   imgx-review-01-coordinator-01  opus·medium  idle
+  developer-01  imgx-review-01-developer-01    sonnet·high  busy      tmux attach -t rein-imgx-review-01-developer-01
+  reviewer-01   imgx-review-01-reviewer-01     opus·medium  idle      tmux attach -t rein-imgx-review-01-reviewer-01
+```
+
+`--save` saves only what you typed, not the persona defaults.
+
 **Your repository stays clean.** Team definitions are saved outside it by default and running teams are
 tracked in your state folder:
 
@@ -345,7 +442,8 @@ tracked in your state folder:
 | Saved team (shared through git, opt-in) | `.rein/teams/<name>.json` in the project |
 | Running team | `~/.local/state/rein/teams/<run>.json` (`$XDG_STATE_HOME`) |
 
-A team file looks like this; a member's `model` or `effort` overrides the team's:
+A team file looks like this; a member's `model` or `effort` overrides the team's, and both override the
+persona's:
 
 ```json
 {
@@ -361,7 +459,7 @@ A team file looks like this; a member's `model` or `effort` overrides the team's
 
 A [dynamic team](#dynamic-teams) adds a `dynamic` object, and its `members` can be empty. Every field of
 `dynamic` is optional (`{}` means the defaults: up to 8 active members, any persona, recruits on the
-team's model and effort):
+team's model and effort, else their persona's):
 
 ```json
 {
@@ -446,13 +544,13 @@ rein team feature --dynamic                          # make a saved team dynamic
 | `--members a,b,c` | Starting members (optional). They count toward `--max`. |
 | `--max <n>` | Most active members at once, starting members included (default 8). Starting with more is an error. |
 | `--allow a,b,c` | Personas the coordinator may recruit (default: any). |
-| `--recruit-model <m>`, `--recruit-effort <e>` | Model and effort for recruits (default: the team's `--model`/`--effort`). |
+| `--recruit-model <m>`, `--recruit-effort <e>` | Model and effort for recruits (default: the team's `--model`/`--effort`, else each persona's). |
 
 `--max`, `--allow`, `--recruit-model` and `--recruit-effort` work only with `--dynamic`. In the
 [menu](#teams), **Dynamic team** asks for the coordinator, optional starting members, the limit (2 to 12, default 8),
 the allowed personas (any, or a list), the language, the model and effort, and the recruits' model and
 effort. The recruits' default is "same as the team" when the team has one model and effort for
-everyone, and "Claude Code's default" when you chose them per session.
+everyone, and each persona's default when you chose them per session.
 
 **The limits are enforced by `rein team add`, not only by the prompt.** In a dynamic team, `add`
 refuses a persona outside `--allow` (`Persona "<p>" is not allowed in team <run>.`) and a member beyond
@@ -474,7 +572,8 @@ with `--safe` or `--mode <mode>` and review its commands.
 lifecycle. It sizes the request first and goes only through the phases it needs: a small, clear fix
 goes straight to build and review, while a new feature or a risky change goes through all of them.
 
-1. Understand: requirements and acceptance criteria agreed with you (pm, sdd).
+1. Understand: requirements and acceptance criteria agreed with you (pm, sdd; researcher when the
+   answer needs investigation with sources).
 2. Design, for new components, interfaces, data or a hard-to-reverse choice (architect, with an ADR).
 3. Security, when the change touches authentication, user input, secrets, personal data or
    dependencies (security, on the design and on the final diff).
@@ -605,7 +704,11 @@ count, even when its PID now belongs to another process (checked on Linux throug
 only the PID is checked). This also applies to `status`, `list` and the menu.
 
 Model, effort, permission mode and language come from the run, so `--model`, `--effort`, `--mode` and
-`--lang` are rejected; change a model inside a session with `/model`.
+`--lang` are rejected. `/model` changes a model inside a session until it ends; resuming passes the
+recorded model again, when the run has one. Each session keeps the model and
+effort recorded when it was created, even if its persona's frontmatter changed since. Teams started
+before persona defaults existed (rein 0.13 and earlier) recorded none, so their sessions keep running
+without them; a member added later with `rein team add` gets its persona's default.
 
 Which team, without `<run>`:
 

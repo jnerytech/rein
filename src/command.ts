@@ -49,7 +49,7 @@ export function remoteControlEnabled(env: NodeJS.ProcessEnv = process.env): bool
 }
 
 /** Whether rein's arguments, before any `--`, include one of these flags (also as `--flag=value`). */
-function forwardsFlag(passthrough: string[], ...flags: string[]): boolean {
+export function forwardsFlag(passthrough: string[], ...flags: string[]): boolean {
   for (const arg of passthrough) {
     if (arg === '--') return false;
     if (flags.some((flag) => arg === flag || arg.startsWith(`${flag}=`))) return true;

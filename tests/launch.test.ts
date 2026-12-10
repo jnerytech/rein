@@ -1,0 +1,125 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { parseArgs } from '../src/args.js';
+import { prepare } from '../src/launch.js';
+import { loadPersonas, readBlock } from '../src/personas.js';
+
+/** `tuned` (opus, medium), `bare` (nothing), `broken` (an invalid effort) and `bilingual` (pt-BR keeps no model). */
+function catalog() {
+  const root = mkdtempSync(join(tmpdir(), 'rein-personas-'));
+  const write = (lang: string, name: string, text: string) => {
+    mkdirSync(join(root, lang), { recursive: true });
+    writeFileSync(join(root, lang, `${name}.md`), text);
+  };
+  write('en', 'tuned', '---\nmodel: opus\neffort: medium\n---\nTuned persona.');
+  write('en', 'bare', '---\ndescription: Bare\n---\nBare persona.');
+  write('en', 'broken', '---\nmodel: sonnet\neffort: turbo\n---\nBroken persona.');
+  write('en', 'bilingual', '---\nmodel: opus\neffort: high\n---\nEnglish.');
+  write('pt-BR', 'bilingual', '---\nmodel: default\n---\nPortuguês.');
+  write('pt-BR', 'tuned', 'Sem frontmatter.');
+  write('en', 'english', 'English only.\n\n{{CLAUDE_CODE}}');
+  return { root, catalog: loadPersonas(root, '/nonexistent') };
+}
+
+const { root, catalog: personas } = catalog();
+
+/** The claude argv `rein <argv>` builds, without the persona prompt. */
+function argv(...args: string[]): string[] {
+  const parsed = parseArgs(args, new Set(personas.keys()), {});
+  if (parsed.action !== 'launch') throw new Error(`expected launch, got ${parsed.action}`);
+  return prepare(personas, parsed.options);
+}
+
+function flag(args: string[], name: string): string[] {
+  return args.flatMap((a, i) => (a === name ? [args[i + 1]!] : a.startsWith(`${name}=`) ? [a.slice(name.length + 1)] : []));
+}
+
+describe('shared blocks in solo sessions', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('follow the language of the persona text, not the session one', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const prompt = (lang: string) => {
+      const args = argv('--english', '--lang', lang);
+      return args[args.indexOf('--append-system-prompt') + 1]!;
+    };
+    expect(prompt('pt-BR')).toContain(readBlock('claude-code', 'en'));
+    expect(prompt('pt-BR')).not.toContain(readBlock('claude-code', 'pt-BR'));
+    expect(prompt('en')).toContain(readBlock('claude-code', 'en'));
+  });
+});
+
+describe('persona model and effort in solo sessions', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('adds the persona defaults', () => {
+    const args = argv('--tuned');
+    expect(flag(args, '--model')).toEqual(['opus']);
+    expect(flag(args, '--effort')).toEqual(['medium']);
+  });
+
+  it('lets a forwarded --model win, once, with the persona effort; not after --', () => {
+    for (const given of [['--model', 'sonnet'], ['--model=sonnet']]) {
+      const args = argv('--tuned', ...given);
+      expect(flag(args, '--model')).toEqual(['sonnet']);
+      expect(flag(args, '--effort')).toEqual(['medium']);
+    }
+    const effort = argv('--tuned', '--effort', 'low');
+    expect(flag(effort, '--effort')).toEqual(['low']);
+    expect(flag(effort, '--model')).toEqual(['opus']);
+    // After `--` it is text for claude, not a flag: the persona's model still applies.
+    const quoted = argv('--tuned', '--', '--model', 'sonnet');
+    expect(quoted.indexOf('--model')).toBeLessThan(quoted.indexOf('--'));
+    expect(quoted[quoted.indexOf('--model') + 1]).toBe('opus');
+  });
+
+  it('lets the menu choice win, and "default" leave the persona model', () => {
+    const base = { persona: 'tuned', lang: 'en', permission: 'yolo', session: 'new', passthrough: [] } as const;
+    expect(flag(prepare(personas, { ...base, passthrough: [], model: 'haiku' }), '--model')).toEqual(['haiku']);
+    expect(flag(prepare(personas, { ...base, passthrough: [] }), '--model')).toEqual(['opus']);
+  });
+
+  it('applies to --continue and resumed sessions, but not to --plain', () => {
+    expect(flag(argv('--tuned', '--continue'), '--model')).toEqual(['opus']);
+    const resumed = prepare(personas, {
+      persona: 'tuned',
+      lang: 'en',
+      permission: 'yolo',
+      session: 'resume',
+      resumeId: 'a1b2c3d4-0000-4000-8000-000000000000',
+      passthrough: [],
+    });
+    expect(resumed).toContain('--resume');
+    expect(flag(resumed, '--model')).toEqual(['opus']);
+    expect(flag(argv('--plain'), '--model')).toEqual([]);
+  });
+
+  it('adds nothing for a persona that declares nothing', () => {
+    const args = argv('--bare');
+    expect(args).not.toContain('--model');
+    expect(args).not.toContain('--effort');
+  });
+
+  it('ignores an invalid effort with a warning naming the file, and starts', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const args = argv('--broken');
+    expect(flag(args, '--model')).toEqual(['sonnet']);
+    expect(args).not.toContain('--effort');
+    expect(error).toHaveBeenCalledWith(
+      `rein: ${join(root, 'en', 'broken.md')}: invalid effort "turbo" (expected low, medium, high, xhigh, max); ignoring it`,
+    );
+  });
+
+  it('falls back to the English variant per field, and `default` drops it', () => {
+    // pt-BR `tuned` declares nothing: the English values apply.
+    const tuned = argv('--tuned', '--lang', 'pt-BR');
+    expect(flag(tuned, '--model')).toEqual(['opus']);
+    expect(flag(tuned, '--effort')).toEqual(['medium']);
+    // pt-BR `bilingual` says `model: default`: no model, the English effort.
+    const bilingual = argv('--bilingual', '--lang', 'pt-BR');
+    expect(bilingual).not.toContain('--model');
+    expect(flag(bilingual, '--effort')).toEqual(['high']);
+  });
+});

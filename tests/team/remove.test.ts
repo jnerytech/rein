@@ -116,10 +116,30 @@ describe('dynamic teams', () => {
       model: 'sonnet',
       effort: 'low',
     });
-    // Fixed teams: add is unchanged (the member follows the team's settings at launch).
-    const fixed = newMember(makeRun([]), 'developer');
-    expect(fixed.model).toBeUndefined();
-    expect(fixed.effort).toBeUndefined();
+    // Fixed teams record the team's model and effort too.
+    expect(newMember(makeRun([]), 'developer')).toMatchObject({ model: 'opus', effort: 'high' });
+  });
+
+  it('record recruit, then team, then persona values, field by field', () => {
+    const tuningOf = (persona: string) => (persona === 'developer' ? { model: 'sonnet', effort: 'high' } : {});
+    const bare = (dynamic?: TeamRun['options']['dynamic']) => {
+      const run = makeRun([], dynamic);
+      run.options = { ...run.options, model: undefined, effort: undefined };
+      return run;
+    };
+    const now = new Date();
+    // Dynamic: the recruit model wins over the team's, which wins over the persona's; effort apart.
+    const run = makeRun([], { max: 4, model: 'haiku' });
+    run.options.effort = undefined;
+    expect(newMember(run, 'developer', undefined, now, tuningOf)).toMatchObject({ model: 'haiku', effort: 'high' });
+    expect(newMember(bare({ max: 4 }), 'developer', undefined, now, tuningOf)).toMatchObject({ model: 'sonnet', effort: 'high' });
+    expect(newMember(makeRun([], { max: 4 }), 'developer', undefined, now, tuningOf)).toMatchObject({ model: 'opus', effort: 'high' });
+    // `team add` in a fixed team applies the persona as well.
+    expect(newMember(bare(), 'developer', undefined, now, tuningOf)).toMatchObject({ model: 'sonnet', effort: 'high' });
+    // A persona that declares nothing records nothing: Claude Code decides.
+    const plain = newMember(bare(), 'tester', undefined, now, tuningOf);
+    expect(plain.model).toBeUndefined();
+    expect(plain.effort).toBeUndefined();
   });
 
   it('tell the coordinator the policy and the limits', () => {
@@ -129,10 +149,11 @@ describe('dynamic teams', () => {
     expect(team).toContain('This is a dynamic team');
     expect(team).toContain('at most 3 active members at once');
     expect(team).toContain('allowed personas: developer, reviewer');
-    expect(team).toContain('recruits run with sonnet, high');
+    expect(team).toContain('recruits run with model sonnet and effort high');
     expect(team).toContain('`rein team status` is the source of truth');
     expect(team).toContain('Lifecycle. Size the request first');
     expect(team).toContain('6. Review gate');
+    expect(team).toContain('sdd for precise specs, researcher when the answer depends on investigation with sources: code, docs, web)');
     expect(team).toContain('Bring back before recruiting new');
     expect(team).toContain('you may never remove anyone');
     expect(teamDescription(makeRun([], { max: 4 }), catalog)).toContain('allowed personas: any persona');
@@ -146,8 +167,9 @@ describe('dynamic teams', () => {
     expect(team).toContain('Esta é uma equipe dinâmica');
     expect(team).toContain('no máximo 8 membros ativos');
     expect(team).toContain('personas permitidas: qualquer persona');
-    expect(team).toContain('recrutados rodam com o modelo e o effort padrão do Claude Code');
+    expect(team).toContain('recrutados rodam com o modelo e o effort padrão de cada persona (veja a lista de personas; o do Claude Code quando a persona não define)');
     expect(team).toContain('6. Portão de revisão');
+    expect(team).toContain('sdd para especificações precisas, researcher quando a resposta depende de investigação com fontes: código, docs, web)');
     expect(team).not.toContain('Lifecycle');
   });
 
@@ -171,14 +193,14 @@ describe('dynamic teams', () => {
     it('reserves a new run id, moving past ids another start took', () => {
       const dir = process.env.XDG_STATE_HOME!;
       const def = { ...teamFromPersonas([]), dynamic: {} };
-      const first = claimNewRun(def, 'dynamic', '/repos/imgx', dir);
+      const first = claimNewRun(def, 'dynamic', '/repos/imgx', { dir });
       expect(first.run).toBe('imgx-dynamic-01');
       expect(readRun(first.run, dir).run).toBe('imgx-dynamic-01');
       // A second start in the same folder never overwrites the first one's record.
-      expect(claimNewRun(def, 'dynamic', '/repos/imgx', dir).run).toBe('imgx-dynamic-02');
+      expect(claimNewRun(def, 'dynamic', '/repos/imgx', { dir }).run).toBe('imgx-dynamic-02');
       // A file the registry cannot read still holds its id: the start moves on instead of looping.
       writeFileSync(join(dir, 'imgx-other-01.json'), '');
-      const next = claimNewRun(def, 'other', '/repos/imgx', dir);
+      const next = claimNewRun(def, 'other', '/repos/imgx', { dir });
       expect(next.run).toBe('imgx-other-02');
       expect(next.coordinator.session).toBe('imgx-other-02-coordinator-01');
     });
@@ -331,6 +353,30 @@ describe('rein team status', () => {
       const out = log.mock.calls.map((c) => c.join(' ')).join('\n');
       expect(out).toContain('dynamic · 0/8 active members');
       expect(out).toMatch(/sdd-01 .* removed 2 h ago/);
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it('shows the model and effort each session runs with', () => {
+    const run = makeRun([['sdd-01', 'sdd'], ['tester-01', 'tester'], ['old-01', 'tester']]);
+    run.options = { ...run.options, model: undefined, effort: undefined };
+    run.coordinator = { ...run.coordinator, model: 'opus', effort: 'medium' };
+    Object.assign(run.members[0]!, { model: 'opus', effort: 'medium' });
+    Object.assign(run.members[1]!, { effort: 'high' });
+    for (const m of run.members) m.removedAt = new Date().toISOString();
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      printStatus(run);
+      const out = log.mock.calls.map((c) => c.join(' ')).join('\n');
+      expect(out).toMatch(/coordinator +imgx-team-01-coordinator-01 +opus·medium +not running/);
+      expect(out).toMatch(/sdd-01 +\S+ +opus·medium +removed/);
+      expect(out).toMatch(/tester-01 +\S+ +-·high +removed/);
+      // Nothing recorded: what Claude Code decides.
+      expect(out).toMatch(/old-01 +\S+ +- +removed/);
+      // A run from before persona defaults: the team's values, as the session is launched.
+      printStatus(makeRun([['old-01', 'tester']]));
+      expect(log.mock.calls.map((c) => c.join(' ')).join('\n')).toMatch(/old-01 +\S+ +opus·high +/);
     } finally {
       log.mockRestore();
     }

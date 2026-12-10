@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,6 +11,7 @@ interface Asked {
 
 const asked: Asked[] = [];
 const headers: string[] = [];
+const notes: string[] = [];
 let answers: unknown[] = [];
 const CANCEL = Symbol('cancel');
 
@@ -22,7 +23,7 @@ vi.mock('@clack/prompts', () => {
   return {
     intro: (title: string) => headers.push(title),
     outro: () => {},
-    note: () => {},
+    note: (text: string) => notes.push(text),
     isCancel: (value: unknown) => value === CANCEL,
     select: answer,
     multiselect: answer,
@@ -43,6 +44,7 @@ const savedEnv = { ...process.env };
 beforeEach(() => {
   asked.length = 0;
   headers.length = 0;
+  notes.length = 0;
   cwd = mkdtempSync(join(tmpdir(), 'rein-cwd-'));
   process.env.XDG_CONFIG_HOME = mkdtempSync(join(tmpdir(), 'rein-config-'));
   process.env.CLAUDE_CONFIG_DIR = mkdtempSync(join(tmpdir(), 'rein-claude-'));
@@ -102,5 +104,60 @@ describe('main menu into the team menu', () => {
     await expect(runTeamMenu(catalog, cwd)).rejects.toBeInstanceOf(MenuCancelled);
     expect(asked.map((a) => a.message)).toEqual(['Start', 'Team']);
     expect(headers).toEqual(['rein']);
+  });
+});
+
+describe('persona model and effort in the menus', () => {
+  const labels = (message: string) => asked.find((a) => a.message === message)!.options!.map((o) => o.label);
+
+  it('names the persona default and shows it in the command; a choice replaces it', async () => {
+    // Start, Persona, Language, Permissions, Model, Effort, Session, Session name, Launch?
+    answers = ['persona', 'architect', 'en', 'yolo', NONE, NONE, 'new', '', false];
+    let result = await runInteractive(catalog, 'claude', cwd);
+    expect(labels('Model')[0]).toBe('default (persona: opus)');
+    expect(labels('Effort')[0]).toBe('default (persona: medium)');
+    expect(result.options.model).toBeUndefined();
+    expect(notes.at(-1)).toContain('--model opus --effort medium');
+
+    asked.length = 0;
+    answers = ['persona', 'architect', 'en', 'yolo', 'haiku', NONE, 'new', '', false];
+    result = await runInteractive(catalog, 'claude', cwd);
+    expect(result.options.model).toBe('haiku');
+    expect(notes.at(-1)).toContain('--model haiku --effort medium');
+    expect(notes.at(-1)).not.toContain('opus');
+  });
+
+  it('offers plain "default" without a persona', async () => {
+    answers = ['persona', NONE, 'yolo', NONE, NONE, 'new', false];
+    await runInteractive(catalog, 'claude', cwd);
+    expect(labels('Model')[0]).toBe('default');
+    expect(notes.at(-1)).not.toContain('--model');
+  });
+
+  it("names each session's persona default in the team menu", async () => {
+    // Team, Coordinator, starting members, max, recruits, Language, per session, coordinator model and effort.
+    answers = ['\u0000dynamic', 'coordinator', [], 4, 'all', 'en', 'each', NONE, NONE, CANCEL];
+    await expect(runTeamMenu(catalog, cwd)).rejects.toBeInstanceOf(MenuCancelled);
+    expect(labels('Model for the coordinator (coordinator)')[0]).toBe('default (persona: opus)');
+    expect(labels('Effort for the coordinator (coordinator)')[0]).toBe('default (persona: medium)');
+    expect(labels('Model for recruits')[0]).toBe("default (each persona's)");
+    // Recruits with no team or recruit value: their persona's, else Claude Code's.
+    answers = ['\u0000dynamic', 'coordinator', [], 4, 'all', 'en', 'same', NONE, NONE, NONE, NONE, 'mine', 'no', false];
+    asked.length = 0;
+    notes.length = 0;
+    const result = await runTeamMenu(catalog, cwd);
+    expect(result.kind).toBe('start');
+    expect(notes.at(-1)).toContain("Recruits: any persona (persona's or Claude Code's default model · persona's or Claude Code's default effort).");
+  });
+
+  it('shows the persona defaults in the team summary, under the team values', async () => {
+    const teams = join(process.env.XDG_CONFIG_HOME!, 'rein', 'teams');
+    mkdirSync(teams, { recursive: true });
+    const team = { coordinator: { persona: 'coordinator' }, members: [{ name: 'developer', persona: 'developer' }], model: 'haiku' };
+    writeFileSync(join(teams, 'mine.json'), JSON.stringify(team));
+    answers = ['mine', false];
+    await runTeamMenu(catalog, cwd);
+    expect(notes.at(-1)).toMatch(/coordinator +coordinator +\S+ +haiku · medium \(persona default\)/);
+    expect(notes.at(-1)).toMatch(/developer-01 +developer +\S+ +haiku · high \(persona default\)/);
   });
 });

@@ -72,6 +72,7 @@ const TEAM_WORDS = {
     'tech-writer': 'docs',
     security: 'security',
     sdd: 'specs',
+    researcher: 'research',
 };
 function trimName(name) {
     return name.slice(0, 40).replace(/-+$/, '');

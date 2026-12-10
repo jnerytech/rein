@@ -43,7 +43,7 @@ export function remoteControlEnabled(env = process.env) {
     return !value || !OFF_VALUES.has(value);
 }
 /** Whether rein's arguments, before any `--`, include one of these flags (also as `--flag=value`). */
-function forwardsFlag(passthrough, ...flags) {
+export function forwardsFlag(passthrough, ...flags) {
     for (const arg of passthrough) {
         if (arg === '--')
             return false;

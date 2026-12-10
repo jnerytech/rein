@@ -5,7 +5,7 @@ import { claudeBin, launch, prepare } from '../launch.js';
 import { findSavedSession, liveSessionState, nextSessionName, timeAgo } from '../session-name.js';
 import { reinManual } from '../manual.js';
 import { DEFAULT_LANG } from '../options.js';
-import type { PersonaCatalog } from '../personas.js';
+import { personaTuning, pickTuning, type PersonaCatalog, type Tuning } from '../personas.js';
 import {
   COORDINATOR_NAME,
   DEFAULT_DYNAMIC_MAX,
@@ -81,18 +81,54 @@ function memberCommand(run: string, member: string, revivedFrom?: string): strin
   return [process.execPath, cli, 'team', 'member', run, member, ...revived];
 }
 
+/** The model and effort a persona declares for sessions in a language (see `personaTuning`). */
+export type TuningOf = (persona: string, lang: string) => Tuning;
+
+const NO_TUNING: TuningOf = () => ({});
+
+/**
+ * Persona tuning from `catalog`, with its frontmatter warnings printed once each: the variant is
+ * being used to create a session, and the member's own pane is not where anyone looks.
+ */
+export function catalogTuning(catalog: PersonaCatalog): TuningOf {
+  const warned = new Set<string>();
+  return (name, lang) => {
+    const persona = catalog.get(name);
+    if (!persona) return {};
+    const { warnings, ...tuning } = personaTuning(persona, lang);
+    for (const warning of warnings) {
+      if (!warned.has(warning)) console.error(`rein: ${warning}`);
+      warned.add(warning);
+    }
+    return tuning;
+  };
+}
+
+/** Recorded tuning fields: only the ones that are set. */
+function tuningFields(tuning: Tuning): Tuning {
+  return { ...(tuning.model ? { model: tuning.model } : {}), ...(tuning.effort ? { effort: tuning.effort } : {}) };
+}
+
+export interface CreateRunOptions {
+  now?: Date;
+  /** Run ids to skip, besides those in the registry (taken by a concurrent start). */
+  taken?: string[];
+  dir?: string;
+  /** The persona's model and effort, recorded where the team leaves them unset (default: none). */
+  tuningOf?: TuningOf;
+}
+
 /**
  * Turns a definition into a run record for `cwd`, picking a run id whose tmux sessions are free,
- * past the ids in the registry and in `taken`.
+ * past the ids in the registry and in `taken`. The coordinator and each member record the model
+ * and effort they run with: their own in the definition, else the team's, else their persona's.
  */
-export function createRun(
-  def: TeamDef,
-  team: string,
-  cwd: string,
-  now: Date = new Date(),
-  taken: string[] = [],
-  dir: string = stateDir(),
-): TeamRun {
+export function createRun(def: TeamDef, team: string, cwd: string, opts: CreateRunOptions = {}): TeamRun {
+  const { now = new Date(), taken = [], dir = stateDir(), tuningOf = NO_TUNING } = opts;
+  const lang = def.lang ?? DEFAULT_LANG;
+  const teamTuning = { model: def.model, effort: def.effort };
+  const tuned = (session: { persona: string; model?: string; effort?: string }): Tuning =>
+    tuningFields(pickTuning({ model: session.model, effort: session.effort }, teamTuning, tuningOf(session.persona, lang)));
   const members = numberMembers(def.members);
   let id = nextRunId(cwd, team, dir, taken);
   // A leftover tmux session from an older run with the same id: move on to the next number.
@@ -106,15 +142,17 @@ export function createRun(
     team,
     cwd,
     startedAt: addedAt,
-    coordinator: { ...def.coordinator, session: sessionNameFor(id, COORDINATOR_NAME) },
+    coordinator: { persona: def.coordinator.persona, ...tuned(def.coordinator), session: sessionNameFor(id, COORDINATOR_NAME) },
     members: members.map((m) => ({
-      ...m,
+      name: m.name,
+      persona: m.persona,
+      ...tuned(m),
       session: sessionNameFor(id, m.name),
       tmux: tmuxNameFor(id, m.name),
       addedAt,
     })),
     options: {
-      lang: def.lang ?? DEFAULT_LANG,
+      lang,
       permission: def.permission ?? 'yolo',
       model: def.model,
       effort: def.effort,
@@ -129,10 +167,11 @@ export function createRun(
  * Creates the run and reserves its id in the registry. When another `rein team` took that id
  * meanwhile, moves on to the next number; the id that counts is the one reserved.
  */
-export function claimNewRun(def: TeamDef, team: string, cwd: string, dir: string = stateDir(), now: Date = new Date()): TeamRun {
+export function claimNewRun(def: TeamDef, team: string, cwd: string, opts: Omit<CreateRunOptions, 'taken'> = {}): TeamRun {
+  const dir = opts.dir ?? stateDir();
   const taken: string[] = [];
   for (;;) {
-    const run = createRun(def, team, cwd, now, taken, dir);
+    const run = createRun(def, team, cwd, { ...opts, dir, taken });
     if (claimRun(run, dir)) return run;
     taken.push(run.run);
   }
@@ -157,6 +196,7 @@ export function memberArgs(
   return prepare(catalog, memberLaunchOptions(run, member, resumeId, revival), {
     appendix: memberPreamble(run, member, catalog),
     manual: reinManual(run.cwd),
+    personaTuning: false,
   });
 }
 
@@ -175,6 +215,7 @@ export function coordinatorArgs(
   return prepare(catalog, { ...coordinatorLaunchOptions(run, resumeId), passthrough: hubPluginArgs() }, {
     team: teamDescription(run, catalog, note),
     manual: reinManual(run.cwd),
+    personaTuning: false,
   });
 }
 
@@ -202,8 +243,9 @@ export function startTeam(def: TeamDef, team: string, catalog: PersonaCatalog, o
   const bin = claudeBin();
 
   const members = def.members.length > 0;
+  const tuningOf = catalogTuning(catalog);
   if (opts.printCmd) {
-    const run = createRun(def, team, cwd);
+    const run = createRun(def, team, cwd, { tuningOf });
     for (const m of run.members) {
       console.log(`# ${m.name}: tmux session ${m.tmux}`);
       console.log(formatCommand('tmux', ['new-session', '-d', '-s', m.tmux, '-c', cwd, '--', ...memberCommand(run.run, m.name)]));
@@ -220,7 +262,7 @@ export function startTeam(def: TeamDef, team: string, catalog: PersonaCatalog, o
     requireTrusted(cwd);
   }
 
-  const run = claimNewRun(def, team, cwd);
+  const run = claimNewRun(def, team, cwd, { tuningOf });
   const started: string[] = [];
   try {
     for (const m of run.members) {
@@ -324,9 +366,10 @@ export function runMemberSession(runId: string, memberName: string, catalog: Per
 /**
  * The record of a member `rein team add` would start, or a UsageError. Its name is never one used
  * before in the run, removed members included: the name is what `findSavedSession` resumes by. In a
- * dynamic team the limits apply here, in code, and recruits get the recruit model and effort.
+ * dynamic team the limits apply here, in code. The member records the model and effort it runs
+ * with: the recruit's (dynamic teams), else the team's, else its persona's.
  */
-export function newMember(run: TeamRun, persona: string, name?: string, now: Date = new Date()): RunMember {
+export function newMember(run: TeamRun, persona: string, name?: string, now: Date = new Date(), tuningOf: TuningOf = NO_TUNING): RunMember {
   const dynamic = run.options.dynamic;
   if (dynamic) {
     if (dynamic.allow && !dynamic.allow.includes(persona)) {
@@ -339,15 +382,17 @@ export function newMember(run: TeamRun, persona: string, name?: string, now: Dat
   if (!isValidName(memberName) || /^coordinator(-\d+)?$/.test(memberName) || taken.includes(memberName)) {
     throw new UsageError(`Member name "${memberName}" is invalid or already in team ${run.run}.`);
   }
-  const model = dynamic ? (dynamic.model ?? run.options.model) : undefined;
-  const effort = dynamic ? (dynamic.effort ?? run.options.effort) : undefined;
+  const tuning = pickTuning(
+    dynamic ? { model: dynamic.model, effort: dynamic.effort } : undefined,
+    { model: run.options.model, effort: run.options.effort },
+    tuningOf(persona, run.options.lang),
+  );
   return {
     name: memberName,
     persona,
     session: sessionNameFor(run.run, memberName),
     tmux: tmuxNameFor(run.run, memberName),
-    ...(model ? { model } : {}),
-    ...(effort ? { effort } : {}),
+    ...tuningFields(tuning),
     addedAt: now.toISOString(),
   };
 }
@@ -427,10 +472,11 @@ export function recordAdd(
   opts: AddOptions,
   personas: ReadonlySet<string>,
   now: Date = new Date(),
+  tuningOf: TuningOf = NO_TUNING,
 ): Omit<AddResult, 'resumes'> {
   const resolved = resolveAddTarget(run, target, opts, personas, memberState, now);
   if (resolved.kind === 'new') {
-    const added = newMember(run, resolved.persona, opts.name, now);
+    const added = newMember(run, resolved.persona, opts.name, now, tuningOf);
     run.members.push(added);
     return { member: added, revived: false };
   }
@@ -454,7 +500,8 @@ export function recordAdd(
 export function addMember(run: TeamRun, target: string, opts: AddOptions, catalog: PersonaCatalog, now: Date = new Date()): AddResult {
   requireTmux();
   requireTrusted(run.cwd);
-  const { result } = updateRun(run.run, (latest) => recordAdd(latest, target, opts, new Set(catalog.keys()), now));
+  const tuningOf = catalogTuning(catalog);
+  const { result } = updateRun(run.run, (latest) => recordAdd(latest, target, opts, new Set(catalog.keys()), now, tuningOf));
   const { member, revived, removedAt } = result;
   // A leftover of a removal whose kill failed: nothing legitimate runs there.
   if (revived && hasSession(member.tmux)) killSession(member.tmux);

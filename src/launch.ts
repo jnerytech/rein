@@ -1,8 +1,10 @@
 import { spawn } from 'node:child_process';
 import { unknownPersona } from './args.js';
-import { buildClaudeArgs, shouldNameSession } from './command.js';
+import { buildClaudeArgs, forwardsFlag, shouldNameSession } from './command.js';
 import type { LaunchOptions } from './options.js';
 import {
+  personaTuning,
+  pickTuning,
   projectPersonaDir,
   renderPersona,
   resolveVariant,
@@ -58,11 +60,37 @@ export interface PrepareExtras {
   manual?: string;
   /** Appended after the persona text, e.g. a team member's preamble. */
   appendix?: string;
+  /**
+   * Whether the persona's model and effort fill what `options` leaves unset (default true). Team
+   * sessions pass false: their run records the values resolved when the member was created.
+   */
+  personaTuning?: boolean;
+}
+
+/**
+ * A solo session's model and effort: what the user chose (`options`, or `--model`/`--effort`
+ * forwarded to claude before any `--`), else the persona's. A forwarded flag is never doubled.
+ */
+export function withPersonaTuning(catalog: PersonaCatalog, options: LaunchOptions): { options: LaunchOptions; warnings: string[] } {
+  const persona = options.persona ? catalog.get(options.persona) : undefined;
+  if (!persona) return { options, warnings: [] };
+  const { warnings, ...declared } = personaTuning(persona, options.lang);
+  const forwarded = {
+    model: forwardsFlag(options.passthrough, '--model') ? 'default' : undefined,
+    effort: forwardsFlag(options.passthrough, '--effort') ? 'default' : undefined,
+  };
+  const tuning = pickTuning({ model: options.model, effort: options.effort }, forwarded, declared);
+  return { options: { ...options, model: tuning.model, effort: tuning.effort }, warnings };
 }
 
 /** Resolves the persona text and session name, then builds the claude argv. */
 export function prepare(catalog: PersonaCatalog, options: LaunchOptions, extras: PrepareExtras = {}): string[] {
   let prompt: string | undefined;
+  if (extras.personaTuning !== false) {
+    const tuned = withPersonaTuning(catalog, options);
+    for (const warning of tuned.warnings) console.error(`rein: ${warning}`);
+    options = tuned.options;
+  }
   if (options.persona) {
     const persona = catalog.get(options.persona);
     if (!persona) throw unknownPersona(options.persona, new Set(catalog.keys()));
@@ -80,6 +108,8 @@ export function prepare(catalog: PersonaCatalog, options: LaunchOptions, extras:
       catalog,
       team: extras.team,
       manual: extras.manual,
+      lang: options.lang,
+      textLang: variant.lang,
     });
   }
   if (extras.appendix) prompt = prompt ? `${prompt}\n\n${extras.appendix}` : extras.appendix;

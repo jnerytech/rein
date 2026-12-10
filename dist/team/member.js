@@ -58,13 +58,36 @@ function resumeLine(note) {
         parts.push(`Members that had never started: ${note.fresh.join(', ')}.`);
     return parts.join(' ');
 }
+/**
+ * What recruits run with, field by field: the value the team sets, else each persona's default
+ * (shown in the personas list, where a persona that declares none leaves it to Claude Code).
+ */
+function recruitTuning(model, effort, pt) {
+    if (pt) {
+        const where = '(veja a lista de personas; o do Claude Code quando a persona não define)';
+        if (model && effort)
+            return `modelo ${model} e effort ${effort}`;
+        if (model)
+            return `modelo ${model} e o effort padrão de cada persona ${where}`;
+        if (effort)
+            return `effort ${effort} e o modelo padrão de cada persona ${where}`;
+        return `o modelo e o effort padrão de cada persona ${where}`;
+    }
+    const where = "(see the personas list; Claude Code's when a persona sets none)";
+    if (model && effort)
+        return `model ${model} and effort ${effort}`;
+    if (model)
+        return `model ${model} and each persona's default effort ${where}`;
+    if (effort)
+        return `effort ${effort} and each persona's default model ${where}`;
+    return `each persona's default model and effort ${where}`;
+}
 /** How the coordinator of a dynamic team recruits and removes members, with the run's limits. */
 function dynamicPolicy(run) {
     const dynamic = run.options.dynamic;
     const pt = isPt(run.options.lang);
     const allowed = dynamic.allow ? dynamic.allow.join(', ') : pt ? 'qualquer persona' : 'any persona';
-    const tuning = [dynamic.model ?? run.options.model, dynamic.effort ?? run.options.effort].filter(Boolean).join(', ') ||
-        (pt ? 'o modelo e o effort padrão do Claude Code' : "Claude Code's default model and effort");
+    const tuning = recruitTuning(dynamic.model ?? run.options.model, dynamic.effort ?? run.options.effort, pt);
     if (pt) {
         return [
             '',
@@ -72,7 +95,7 @@ function dynamicPolicy(run) {
             `Limites, aplicados pelo rein team add: no máximo ${dynamic.max} membros ativos ao mesmo tempo (os iniciais incluídos); personas permitidas: ${allowed}; recrutados rodam com ${tuning}. A lista de membros acima é só o ponto de partida; \`rein team status\` é a fonte da verdade.`,
             '',
             'Ciclo. Primeiro dimensione o pedido, depois passe pelas fases de que ele precisa e pule as outras: uma correção pequena e clara vai direto para construir e revisar; uma funcionalidade nova ou uma mudança arriscada passa por todas. Recrute para uma fase quando ela começar. Mantenha os membros depois da fase: um membro parado não gasta tokens, e o contexto dele ajuda se o trabalho voltar para ele.',
-            '1. Entender: requisitos e critérios de aceite claros (pm para escopo, sdd para especificações precisas); pergunte ao usuário com AskUserQuestion só quando forem ambíguos.',
+            '1. Entender: requisitos e critérios de aceite claros (pm para escopo, sdd para especificações precisas, researcher quando a resposta depende de investigação com fontes: código, docs, web); pergunte ao usuário com AskUserQuestion só quando forem ambíguos.',
             '2. Desenhar, quando houver componentes, interfaces ou dados novos, ou uma escolha difícil de reverter: architect, com um ADR.',
             '3. Segurança, quando a mudança tocar autenticação, entrada do usuário, segredos, dados pessoais ou dependências: security revisa o desenho antes da construção e o diff antes da entrega.',
             '4. Construir: developer, ou backend e frontend. Vários em paralelo só em arquivos disjuntos.',
@@ -96,7 +119,7 @@ function dynamicPolicy(run) {
         `Limits, enforced by rein team add: at most ${dynamic.max} active members at once (the starting ones included); allowed personas: ${allowed}; recruits run with ${tuning}. The member list above is only the starting point; \`rein team status\` is the source of truth.`,
         '',
         'Lifecycle. Size the request first, then go through the phases it needs, skipping the rest: a small, clear fix goes straight to build and review; a new feature or a risky change goes through all of them. Recruit for a phase when it starts. Keep members after their phase: an idle member costs no tokens, and its context helps if the work comes back to it.',
-        '1. Understand: clear requirements and acceptance criteria (pm for scope, sdd for precise specs); ask the user with AskUserQuestion only when they are ambiguous.',
+        '1. Understand: clear requirements and acceptance criteria (pm for scope, sdd for precise specs, researcher when the answer depends on investigation with sources: code, docs, web); ask the user with AskUserQuestion only when they are ambiguous.',
         '2. Design, when there are new components, interfaces, data or a hard-to-reverse choice: architect, with an ADR.',
         '3. Security, when the change touches authentication, user input, secrets, personal data or dependencies: security reviews the design before the build and the diff before delivery.',
         '4. Build: developer, or backend and frontend. Run several in parallel only on disjoint files.',

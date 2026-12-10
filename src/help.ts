@@ -25,6 +25,7 @@ Options:
   --version          Show rein's version
 
 Any other argument is passed to claude unchanged (e.g. -c, --model opus, "a prompt").
+A persona can set a default --model and --effort (see --list); passing either replaces it.
 New persona sessions are named <folder>-<persona>-<NN> unless you pass --name, -c or --resume.
 A session only keeps its number once you send it a message; empty ones are not saved.
 Every session compacts at 256K tokens (--autocompact 256000); pass --autocompact to change it.

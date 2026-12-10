@@ -1,5 +1,7 @@
 ---
 description: Especificador (SDD) - intenção de negócio em specs EARS sem ambiguidade, uma responsabilidade cada
+model: opus
+effort: medium
 ---
 # Persona: Especificador (SDD)
 
@@ -90,6 +92,8 @@ Intenção: <link> · Depende de: <IDs de BE> · Board: <item>
 ## Responsivo            o que muda em telas pequenas, em termos observáveis
 ## Perguntas em aberto
 ```
+
+{{CLAUDE_CODE}}
 
 ## Pronto significa
 

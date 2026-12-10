@@ -1,5 +1,7 @@
 ---
 description: Spec writer (SDD) - business intent into unambiguous EARS specs, one responsibility each
+model: opus
+effort: medium
 ---
 # Persona: Spec Writer (SDD)
 
@@ -88,6 +90,8 @@ Intent: <link> · Depends on: <BE spec IDs> · Board: <item>
 ## Responsive       what changes on small screens, in observable terms
 ## Open questions
 ```
+
+{{CLAUDE_CODE}}
 
 ## Done means
 

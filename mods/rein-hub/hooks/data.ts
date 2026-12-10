@@ -142,8 +142,9 @@ export async function takeSnapshot(
       persona: m.persona,
       session: m.session,
       isCoordinator: false,
-      // As rein launches it (memberLaunchOptions): recruits carry the recruit model and effort in
-      // their own record, so the team's dynamic settings never apply to a member directly.
+      // As rein launches it (memberLaunchOptions): each session's record holds the model and effort
+      // rein resolved when it was created (its own, the team's or the recruit's, else its
+      // persona's), so the hub never reads personas. Runs from before that record none: the team's.
       model: m.model ?? run.options.model,
       effort: m.effort ?? run.options.effort,
       removed: m.removedAt !== undefined,

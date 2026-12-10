@@ -1,6 +1,6 @@
 {
   "name": "@jnerytech/rein",
-  "version": "0.13.2",
+  "version": "0.14.0",
   "description": "Launch Claude Code sessions with personas, yolo mode and per-project session names",
   "license": "MIT",
   "author": "jnerytech",
@@ -26,6 +26,7 @@
   "files": [
     "dist",
     "personas",
+    "blocks",
     "mods/rein-hub",
     "!mods/rein-hub/tests",
     "!mods/rein-hub/.claude-plugin/types",

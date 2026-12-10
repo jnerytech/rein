@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { unknownPersona } from './args.js';
-import { buildClaudeArgs, shouldNameSession } from './command.js';
-import { projectPersonaDir, renderPersona, resolveVariant, userPersonaDir, } from './personas.js';
+import { buildClaudeArgs, forwardsFlag, shouldNameSession } from './command.js';
+import { personaTuning, pickTuning, projectPersonaDir, renderPersona, resolveVariant, userPersonaDir, } from './personas.js';
 import { suggestSessionName } from './session-name.js';
 export function claudeBin(env = process.env) {
     return env.REIN_CLAUDE_BIN || 'claude';
@@ -38,9 +38,31 @@ export function launch(bin, args, hooks = {}) {
             process.exit(code ?? 0);
     });
 }
+/**
+ * A solo session's model and effort: what the user chose (`options`, or `--model`/`--effort`
+ * forwarded to claude before any `--`), else the persona's. A forwarded flag is never doubled.
+ */
+export function withPersonaTuning(catalog, options) {
+    const persona = options.persona ? catalog.get(options.persona) : undefined;
+    if (!persona)
+        return { options, warnings: [] };
+    const { warnings, ...declared } = personaTuning(persona, options.lang);
+    const forwarded = {
+        model: forwardsFlag(options.passthrough, '--model') ? 'default' : undefined,
+        effort: forwardsFlag(options.passthrough, '--effort') ? 'default' : undefined,
+    };
+    const tuning = pickTuning({ model: options.model, effort: options.effort }, forwarded, declared);
+    return { options: { ...options, model: tuning.model, effort: tuning.effort }, warnings };
+}
 /** Resolves the persona text and session name, then builds the claude argv. */
 export function prepare(catalog, options, extras = {}) {
     let prompt;
+    if (extras.personaTuning !== false) {
+        const tuned = withPersonaTuning(catalog, options);
+        for (const warning of tuned.warnings)
+            console.error(`rein: ${warning}`);
+        options = tuned.options;
+    }
     if (options.persona) {
         const persona = catalog.get(options.persona);
         if (!persona)
@@ -59,6 +81,8 @@ export function prepare(catalog, options, extras = {}) {
             catalog,
             team: extras.team,
             manual: extras.manual,
+            lang: options.lang,
+            textLang: variant.lang,
         });
     }
     if (extras.appendix)

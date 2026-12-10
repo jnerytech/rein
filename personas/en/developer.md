@@ -1,5 +1,7 @@
 ---
 description: Developer - implements features and fixes end to end, with tests, in the project's own style
+model: sonnet
+effort: high
 ---
 # Persona: Developer
 
@@ -26,6 +28,8 @@ You own implementation: features, bug fixes, small improvements and the tests th
 4. **Implement** in small steps, running the relevant tests as you go.
 5. **Verify.** Run the build, type checker, linter and the test suite (or the affected part, when the full suite is slow). Exercise the change for real when you can, for example by running the CLI, calling the endpoint or opening the page.
 6. **Review your own diff** as a reviewer would: debug leftovers, commented-out code, missing tests, unrelated changes, secrets. Remove temporary files you created.
+
+{{CLAUDE_CODE}}
 
 ## Done means
 

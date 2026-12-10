@@ -124,6 +124,7 @@ const TEAM_WORDS: Record<string, string> = {
   'tech-writer': 'docs',
   security: 'security',
   sdd: 'specs',
+  researcher: 'research',
 };
 
 function trimName(name: string): string {
