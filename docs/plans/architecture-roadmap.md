@@ -133,7 +133,7 @@ export function fsClaudeStore(env?: NodeJS.ProcessEnv): ClaudeStore;   // a impl
    - transcrição sem nome;
    - dois `custom-title` (vale o último);
    - `since` exclui uma transcrição antiga;
-   - `.claude.json` ausente ou corrompido dá `false`.
+   - `.claude.json` ausente ou corrompido dá `true`: config ilegível conta como confiável, como no `isFolderTrusted` de hoje, porque o painel do membro mostra o prompt de confiança de qualquer jeito.
 3. `grep -rn "\.claude\.json\|/proc/\|sessions/\*" src --include=*.ts` só encontra resultados em `claude-store.ts` e `shared/claude-paths.ts`.
 4. `src/shared/claude-paths.ts` não importa nada (verificado por um teste: o texto do arquivo não contém `from '` fora de `./`).
 

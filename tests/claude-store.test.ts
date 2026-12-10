@@ -1,0 +1,112 @@
+import { mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { fsClaudeStore, isSessionAlive } from '../src/claude-store.js';
+import { encodeProjectDir, lastCustomTitle, parseProcStart } from '../src/shared/claude-paths.js';
+
+const cwd = '/home/dev/repos/imgx';
+const name = 'imgx-team-01-coordinator-01';
+const pid = process.pid;
+// This process, with a known start time: a session file claiming another start is a reused pid.
+const alive = (p: number, procStart?: string) => isSessionAlive(p, procStart, () => 'T1');
+
+function setup() {
+  const claudeDir = mkdtempSync(join(tmpdir(), 'rein-store-'));
+  const sessions = join(claudeDir, 'sessions');
+  const project = join(claudeDir, 'projects', encodeProjectDir(cwd));
+  mkdirSync(sessions, { recursive: true });
+  mkdirSync(project, { recursive: true });
+  const session = (file: string, data: object | string) =>
+    writeFileSync(join(sessions, file), typeof data === 'string' ? data : JSON.stringify(data));
+  const transcript = (id: string, lines: object[], mtime = '2026-03-01') => {
+    const path = join(project, `${id}.jsonl`);
+    writeFileSync(path, lines.map((l) => JSON.stringify(l)).join('\n'));
+    utimesSync(path, new Date(mtime), new Date(mtime));
+  };
+  const title = (t: string) => ({ type: 'custom-title', customTitle: t });
+  const store = fsClaudeStore({}, { claudeDir, configPath: join(claudeDir, '.claude.json'), alive });
+  return { claudeDir, session, transcript, title, store };
+}
+
+describe('fsClaudeStore', () => {
+  it('lists a live session with its state', () => {
+    const { session, store } = setup();
+    session(`${pid}.json`, { pid, procStart: 'T1', sessionId: 's1', cwd, name, status: 'busy' });
+    session('broken.json', '{nope');
+    expect(store.liveSessions()).toEqual([{ id: 's1', pid, cwd, name, status: 'busy' }]);
+    expect(store.liveState(name)).toBe('busy');
+    expect(store.liveState('other')).toBeUndefined();
+  });
+
+  it('ignores a reused pid (procStart differs) and a dead one', () => {
+    const { session, transcript, title, store } = setup();
+    session(`${pid}.json`, { pid, procStart: 'OLD', sessionId: 's1', cwd, name, status: 'idle' });
+    session('2147483647.json', { pid: 2 ** 31 - 1, sessionId: 's2', cwd, name: 'gone', status: 'idle' });
+    transcript('s1', [title(name)]);
+    expect(store.liveSessions()).toEqual([]);
+    expect(store.liveState(name)).toBeUndefined();
+    // Not open, so it can be resumed.
+    expect(store.findSaved(cwd, name)?.id).toBe('s1');
+  });
+
+  it('skips a transcript without a name and keeps the last title', () => {
+    const { transcript, title, store } = setup();
+    transcript('plain', [{ type: 'user', message: `talking about ${name}` }]);
+    transcript('renamed', [title(name), title('my-notes')], '2026-03-02');
+    transcript('back', [title('my-notes'), title(name)], '2026-03-01');
+    expect(store.savedSessions(cwd).map((s) => [s.id, s.name])).toEqual([
+      ['renamed', 'my-notes'],
+      ['back', name],
+    ]);
+    expect(store.findSaved(cwd, name)?.id).toBe('back');
+    expect(store.savedSessions('/elsewhere')).toEqual([]);
+  });
+
+  it('excludes transcripts older than since, and open ones', () => {
+    const { session, transcript, title, store } = setup();
+    transcript('old-run', [title(name)], '2026-01-01');
+    expect(store.findSaved(cwd, name, new Date('2026-02-01'))).toBeUndefined();
+    expect(store.findSaved(cwd, name, new Date('2025-12-01'))?.id).toBe('old-run');
+    session(`${pid}.json`, { pid, procStart: 'T1', sessionId: 'old-run', cwd, name });
+    expect(store.findSaved(cwd, name)).toBeUndefined();
+  });
+
+  it('reads folder trust; unreadable or missing config counts as trusted', () => {
+    const { claudeDir, store } = setup();
+    const config = join(claudeDir, '.claude.json');
+    expect(store.isTrusted(cwd)).toBe(true); // missing
+    writeFileSync(config, '{nope');
+    expect(store.isTrusted(cwd)).toBe(true); // corrupt
+    writeFileSync(config, JSON.stringify({ projects: { '/home/dev': { hasTrustDialogAccepted: true } } }));
+    expect(store.isTrusted(cwd)).toBe(true);
+    expect(store.isTrusted('/elsewhere')).toBe(false);
+  });
+
+  it('follows CLAUDE_CONFIG_DIR', () => {
+    const { claudeDir, session } = setup();
+    session(`${pid}.json`, { pid, sessionId: 's1', cwd, name, status: 'idle' });
+    writeFileSync(join(claudeDir, '.claude.json'), JSON.stringify({ projects: { '/elsewhere': { hasTrustDialogAccepted: true } } }));
+    const store = fsClaudeStore({ CLAUDE_CONFIG_DIR: claudeDir });
+    expect(store.liveState(name)).toBe('idle');
+    expect(store.isTrusted(cwd)).toBe(false);
+    expect(store.isTrusted('/elsewhere')).toBe(true);
+  });
+});
+
+describe('shared/claude-paths', () => {
+  it('parses titles and proc start', () => {
+    expect(lastCustomTitle('{"type":"custom-title","customTitle":"a"}\n{"type":"custom-title", partial\n{"type":"custom-title","customTitle":"b"}')).toBe('b');
+    expect(lastCustomTitle('{"type":"user"}')).toBeUndefined();
+    const rest = Array.from({ length: 50 }, (_, i) => String(i + 3)).join(' ');
+    expect(parseProcStart(`1 (a) b) ${rest}`)).toBe('22');
+  });
+
+  it('imports nothing outside its folder (it is copied into the hub plugin)', () => {
+    const text = readFileSync(new URL('../src/shared/claude-paths.ts', import.meta.url), 'utf8');
+    const imports = [...text.matchAll(/\bfrom\s+['"]([^'"]+)['"]/g)].map((m) => m[1]);
+    expect(imports.filter((spec) => !spec!.startsWith('./'))).toEqual([]);
+    expect(text).not.toMatch(/\brequire\(|\bimport\(/);
+    expect(text).not.toMatch(/^\s*import\s+['"]/m);
+  });
+});
