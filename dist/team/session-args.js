@@ -13,7 +13,7 @@ export const RUN_ENV = 'REIN_TEAM_RUN';
  * Variables a member must see as rein saw them. tmux sessions inherit the tmux server's
  * environment, not this shell's, so these are passed explicitly.
  */
-const FORWARDED_ENV = [
+export const FORWARDED_ENV = [
     'XDG_STATE_HOME',
     'XDG_CONFIG_HOME',
     'CLAUDE_CONFIG_DIR',

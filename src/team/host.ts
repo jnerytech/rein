@@ -35,6 +35,8 @@ export interface SessionHost {
   attachHint(id: string): string;
   /** The commands `start` runs, one argv per command, for --print-cmd. Must be exactly what start executes. */
   describeStart(id: string, spec: HostSpec): string[][];
+  /** The commands `stop` runs, likewise: for --print-cmd and for telling a person how to end a session. */
+  describeStop(id: string): string[][];
 }
 
 /** The host of a kind; a kind this rein does not have (e.g. from a newer rein) is a UsageError. */

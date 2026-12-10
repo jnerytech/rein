@@ -142,7 +142,7 @@ describe('scenarios', () => {
 
     expect(() => addMember(run, 'reviewer', {}, catalog, LATER, ports)).toThrow(
       'A tmux session named rein-imgx-team-01-reviewer-01 already exists, so reviewer-01 was not added. ' +
-        'Close it (tmux kill-session -t rein-imgx-team-01-reviewer-01) and run the command again.',
+        'Close it (fake stop rein-imgx-team-01-reviewer-01) and run the command again.',
     );
     expect(ports.runs.read(run.run).members.map((m) => m.name)).toEqual(['tester-01']);
     expect(ports.host.sessions.get('rein-imgx-team-01-reviewer-01')!.spec.argv).toEqual(['foreign']);
@@ -160,7 +160,7 @@ describe('scenarios', () => {
 
     expect(() => addMember(run, 'tester-01', {}, catalog, LATER, ports)).toThrow(
       'A tmux session named rein-imgx-team-01-tester-01 already exists, so tester-01 was not brought back. ' +
-        'Close it (tmux kill-session -t rein-imgx-team-01-tester-01) and run the command again.',
+        'Close it (fake stop rein-imgx-team-01-tester-01) and run the command again.',
     );
     const back = ports.runs.read(run.run).members[0]!;
     expect(back.removedAt).toBe(NOW.toISOString());

@@ -61,8 +61,12 @@ export function isPaneDead(name) {
         return true;
     }
 }
+/** The `tmux` arguments that end a session (what `killSession` runs). */
+export function killSessionArgs(name) {
+    return ['kill-session', '-t', `=${name}`];
+}
 export function killSession(name) {
-    return spawnSync('tmux', ['kill-session', '-t', `=${name}`], { stdio: 'ignore' }).status === 0;
+    return spawnSync('tmux', killSessionArgs(name), { stdio: 'ignore' }).status === 0;
 }
 /** Opens a session in this terminal: switch-client inside tmux, attach outside. */
 export function attachSession(name, env = process.env) {

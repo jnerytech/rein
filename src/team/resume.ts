@@ -1,5 +1,4 @@
 import { UsageError } from '../args.js';
-import { formatCommand } from '../command.js';
 import { claudeBin } from '../launch.js';
 import type { PersonaCatalog } from '../personas.js';
 import { isDown, memberState } from './commands.js';
@@ -7,6 +6,7 @@ import type { SessionHost } from './host.js';
 import type { ResumeNote } from './member.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import { activeMembers, hostOf, type RunMember, type TeamRun } from './registry.js';
+import { coordinatorExec, describePlan, runPlan, type Plan, type Step } from './plan.js';
 import { coordinatorArgs, forwardedEnv, memberArgs, memberCommand, sessionResumeId } from './session-args.js';
 import { launchCoordinator, printMembers, requireTrusted } from './start.js';
 
@@ -115,33 +115,69 @@ function revivedList(resumed: string[], fresh: string[]): string {
   return parts.filter(Boolean).join(' · ') || 'no member needed reviving';
 }
 
+/**
+ * The steps that bring back the members `decision` says are down: the run is marked resumed, an
+ * exited member's session ends (only if still exited by then: another resume may have restarted
+ * it) and each starts again. A member another rein brought up meanwhile is reported, not an error.
+ */
+export function planResumeSteps(
+  run: TeamRun,
+  decision: ResumePlan,
+  catalog: PersonaCatalog,
+  resumedAt: string,
+  resumeIds: Map<string, string | undefined>,
+  ports: TeamPorts = realPorts(),
+): Plan {
+  const steps: Step[] = [
+    {
+      kind: 'update-run',
+      run: run.run,
+      describe: `team run ${run.run} resumed at ${resumedAt}`,
+      change: (latest) => {
+        latest.stoppedAt = null;
+        latest.resumedAt = resumedAt;
+      },
+    },
+  ];
+  const bin = claudeBin(ports.env);
+  for (const { member, state, action } of decision.members) {
+    if (action === 'keep') continue;
+    const hostId = hostOf(member).id;
+    const id = resumeIds.get(member.name);
+    if (action === 'restart') steps.push({ kind: 'stop-session', member, hostId, onlyIfExited: true });
+    steps.push({
+      kind: 'start-session',
+      member,
+      hostId,
+      // The member process makes the same resume-or-new choice itself (sessionResumeId).
+      spec: { cwd: run.cwd, argv: memberCommand(run.run, member.name), env: forwardedEnv(ports.env) },
+      note: `${member.name}: ${action} (${state}), ${id ? `resuming session ${id}` : 'as a new session'}`,
+      shows: () => ({ bin, args: memberArgs(run, member, catalog, id, undefined, ports), label: `${member.persona} persona + team preamble` }),
+    });
+  }
+  return { steps };
+}
+
 /** `rein team resume`: brings back the members that are down, then reopens the coordinator here. */
 export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOptions = {}, ports: TeamPorts = realPorts()): void {
   const { out } = ports;
   checkPersonas(run, catalog);
-  const plan = planResume(run, undefined, ports);
-  const revive = plan.members.filter((p) => p.action !== 'keep');
+  const decision = planResume(run, undefined, ports);
+  const revive = decision.members.filter((p) => p.action !== 'keep');
   const resumeIds = new Map(revive.map((p) => [p.member.name, sessionResumeId(run, p.member.session, ports)]));
-  const coordinatorId = plan.coordinator.action === 'open' ? sessionResumeId(run, run.coordinator.session, ports) : undefined;
-  const bin = claudeBin(ports.env);
+  const coordinatorId = decision.coordinator.action === 'open' ? sessionResumeId(run, run.coordinator.session, ports) : undefined;
+  const resumedAt = (opts.now ?? ports.now()).toISOString();
+  const plan = planResumeSteps(run, decision, catalog, resumedAt, resumeIds, ports);
 
   if (opts.printCmd) {
-    for (const { member, state, action } of plan.members) {
-      if (action === 'keep') {
-        out.info(`# ${member.name}: keep (${state})`);
-        continue;
-      }
-      const id = resumeIds.get(member.name);
-      out.info(`# ${member.name}: ${action} (${state}), ${id ? `resuming session ${id}` : 'as a new session'}`);
-      if (action === 'restart') out.info(formatCommand('tmux', ['kill-session', '-t', `=${hostOf(member).id}`]));
-      out.info(formatCommand('tmux', ['new-session', '-d', '-s', hostOf(member).id, '-c', run.cwd, '--', ...memberCommand(run.run, member.name)]));
-      out.info(`#   which runs: ${formatCommand(bin, memberArgs(run, member, catalog, id, undefined, ports), `${member.persona} persona + team preamble`)}`);
-    }
-    if (plan.coordinator.action === 'alive') {
-      out.info(`# coordinator: already open (${plan.coordinator.state}); not opened again`);
+    for (const { member, state, action } of decision.members) if (action === 'keep') out.info(`# ${member.name}: keep (${state})`);
+    for (const line of describePlan(plan, ports)) out.info(line);
+    if (decision.coordinator.action === 'alive') {
+      out.info(`# coordinator: already open (${decision.coordinator.state}); not opened again`);
     } else {
-      out.info(`# coordinator, in this terminal (cd ${run.cwd}):`);
-      out.info(formatCommand(bin, coordinatorArgs(run, catalog, coordinatorId, undefined, ports), `${run.coordinator.persona} persona + team`));
+      const args = coordinatorArgs(run, catalog, coordinatorId, undefined, ports);
+      const step = { ...coordinatorExec(run, claudeBin(ports.env), args, `${run.coordinator.persona} persona + team`), note: `coordinator, in this terminal (cd ${run.cwd}):` };
+      for (const line of describePlan({ steps: [step] }, ports)) out.info(line);
     }
     return;
   }
@@ -150,35 +186,17 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
     ports.host.check?.();
     requireTrusted(run.cwd, ports);
   }
-  const resumedAt = (opts.now ?? ports.now()).toISOString();
-  run = ports.runs.update(run.run, (latest) => {
-    latest.stoppedAt = null;
-    latest.resumedAt = resumedAt;
-  }).run;
-  // A member removed since the plan was made stays down.
-  const stillActive = new Set(activeMembers(run).map((m) => m.name));
-
-  const kept = plan.members.filter((p) => p.action === 'keep').map((p) => p.member.name);
-  const resumed: string[] = [];
-  const fresh: string[] = [];
-  for (const { member, action } of revive.filter((p) => stillActive.has(p.member.name))) {
-    const host = memberHost(member, ports);
-    const hostId = hostOf(member).id;
-    if (action === 'restart') {
-      if (!stillExited(hostId, undefined, host)) {
-        kept.push(member.name);
-        continue;
-      }
-      host.stop(hostId);
-    }
-    // The member process makes the same resume-or-new choice itself (sessionResumeId).
-    const spec = { cwd: run.cwd, argv: memberCommand(run.run, member.name), env: forwardedEnv(ports.env) };
-    if (host.start(hostId, spec) === 'exists') {
-      kept.push(member.name); // Another rein brought it up a moment ago.
-      continue;
-    }
-    (resumeIds.get(member.name) ? resumed : fresh).push(member.name);
-  }
+  const result = runPlan(plan, ports);
+  run = result.run!;
+  const started = new Set(result.started);
+  // Up already: kept from the start, or brought up by another rein since the plan was made.
+  const upMeanwhile = new Set([...result.running, ...result.existed]);
+  const kept = [
+    ...decision.members.filter((p) => p.action === 'keep').map((p) => p.member.name),
+    ...revive.filter((p) => upMeanwhile.has(p.member.name)).map((p) => p.member.name),
+  ];
+  const resumed = revive.filter((p) => started.has(p.member.name) && resumeIds.get(p.member.name)).map((p) => p.member.name);
+  const fresh = revive.filter((p) => started.has(p.member.name) && !resumeIds.get(p.member.name)).map((p) => p.member.name);
 
   const summary = [
     kept.length ? `kept ${kept.join(', ')}` : '',

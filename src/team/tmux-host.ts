@@ -6,6 +6,7 @@ import {
   hasSession,
   isPaneDead,
   killSession,
+  killSessionArgs,
   newDetachedSession,
   newSessionArgs,
   remainOnExitArgs,
@@ -48,5 +49,9 @@ export class TmuxHost implements SessionHost {
       ['tmux', ...newSessionArgs(id, spec.cwd, spec.argv, spec.env)],
       ['tmux', ...remainOnExitArgs(id)],
     ];
+  }
+
+  describeStop(id: string): string[][] {
+    return [['tmux', ...killSessionArgs(id)]];
   }
 }

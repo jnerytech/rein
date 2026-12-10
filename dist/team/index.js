@@ -6,6 +6,7 @@ import { attachMember, printList, printStatus, removeMember, resolveActiveRun, r
 import { AmbiguousRunError } from './registry.js';
 import { DEFAULT_COORDINATOR, findTeam, saveTeam, teamFromPersonas, validateTeam } from './definition.js';
 import { teamHelpText } from './help.js';
+import { describeAdd } from './add.js';
 import { addMember, resumeTeam, RUN_ENV, runMemberSession, startTeam } from './launch.js';
 import { runTeamMenu } from './menu.js';
 import { attachLine } from './member.js';
@@ -161,6 +162,11 @@ export async function runTeam(argv, catalog) {
             return;
         case 'add': {
             const run = await pickRun(args.run);
+            if (args.printCmd) {
+                for (const line of describeAdd(run, args.target, { fresh: args.fresh, name: args.name }, catalog))
+                    console.log(line);
+                return;
+            }
             const { member, revived, removedAt, resumes } = addMember(run, args.target, { fresh: args.fresh, name: args.name }, catalog);
             if (!revived) {
                 console.log(`Added ${member.name} (${member.persona}) to team ${run.run}.`);

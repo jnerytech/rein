@@ -21,8 +21,10 @@ describe('rein team arguments', () => {
       name: 'dbg',
       run: 'r1',
       fresh: false,
+      printCmd: false,
     });
-    expect(parseTeamArgs(['add', 'sdd'], {})).toEqual({ kind: 'add', target: 'sdd', name: undefined, run: undefined, fresh: false });
+    expect(parseTeamArgs(['add', 'sdd'], {})).toEqual({ kind: 'add', target: 'sdd', name: undefined, run: undefined, fresh: false, printCmd: false });
+    expect(parseTeamArgs(['add', 'sdd', '--print-cmd'], {})).toMatchObject({ target: 'sdd', printCmd: true });
     expect(parseTeamArgs(['add', 'sdd-01'], {})).toMatchObject({ target: 'sdd-01', fresh: false });
     expect(parseTeamArgs(['add', 'sdd', '--new'], {})).toMatchObject({ target: 'sdd', fresh: true });
     expect(parseTeamArgs(['add', 'sdd', '--new', '--name', 'x'], {})).toMatchObject({ target: 'sdd', fresh: true, name: 'x' });

@@ -1,4 +1,4 @@
-import { attachCommand, attachSession, hasSession, isPaneDead, killSession, newDetachedSession, newSessionArgs, remainOnExitArgs, requireTmux, } from './tmux.js';
+import { attachCommand, attachSession, hasSession, isPaneDead, killSession, killSessionArgs, newDetachedSession, newSessionArgs, remainOnExitArgs, requireTmux, } from './tmux.js';
 /** Member sessions in detached tmux sessions; the tmux session name is the id. */
 export class TmuxHost {
     kind = 'tmux';
@@ -29,5 +29,8 @@ export class TmuxHost {
             ['tmux', ...newSessionArgs(id, spec.cwd, spec.argv, spec.env)],
             ['tmux', ...remainOnExitArgs(id)],
         ];
+    }
+    describeStop(id) {
+        return [['tmux', ...killSessionArgs(id)]];
     }
 }

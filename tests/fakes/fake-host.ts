@@ -57,6 +57,10 @@ export class FakeHost implements SessionHost {
     return [['fake', 'start', id, '--', ...spec.argv]];
   }
 
+  describeStop(id: string): string[][] {
+    return [['fake', 'stop', id]];
+  }
+
   /** Test helper: the session's command ended (it stays, like tmux remain-on-exit). */
   exit(id: string): void {
     const session = this.sessions.get(id);

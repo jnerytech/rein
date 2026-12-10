@@ -45,11 +45,11 @@ export function parseTeamArgs(argv, env = process.env) {
             readSimple(rest, 0, 'rein team list');
             return { kind: 'list' };
         case 'add': {
-            const usage = 'rein team add <persona|member> [--new] [--name <member>] [--run <run>]';
-            const { positionals, run, name, on } = readSimple(rest, 1, usage, ['--new']);
+            const usage = 'rein team add <persona|member> [--new] [--name <member>] [--run <run>] [--print-cmd]';
+            const { positionals, run, name, on } = readSimple(rest, 1, usage, ['--new', '--print-cmd']);
             if (!positionals[0])
                 throw new UsageError(`Which persona? Usage: ${usage}`);
-            return { kind: 'add', target: positionals[0], name, run, fresh: on.has('--new') };
+            return { kind: 'add', target: positionals[0], name, run, fresh: on.has('--new'), printCmd: on.has('--print-cmd') };
         }
         case 'attach': {
             const usage = 'rein team attach <member> [--run <run>]';

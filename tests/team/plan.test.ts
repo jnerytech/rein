@@ -1,0 +1,214 @@
+import { mkdtempSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { formatCommand } from '../../src/command.js';
+import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
+import { removeMember } from '../../src/team/commands.js';
+import { teamFromPersonas } from '../../src/team/definition.js';
+import type { HostSpec } from '../../src/team/host.js';
+import { addMember, describeAdd } from '../../src/team/add.js';
+import { describePlan, runPlan, type Plan } from '../../src/team/plan.js';
+import { realPorts, type TeamPorts } from '../../src/team/ports.js';
+import { fsRunStore, type TeamRun } from '../../src/team/registry.js';
+import { resumeTeam } from '../../src/team/resume.js';
+import { claimNewRun } from '../../src/team/run-factory.js';
+import { planStart, startTeam } from '../../src/team/start.js';
+import { TmuxHost } from '../../src/team/tmux-host.js';
+import { fakePorts, type FakePorts } from '../fakes/ports.js';
+
+const CWD = '/repos/imgx';
+const NOW = new Date('2026-12-10T12:00:00Z');
+const LATER = new Date('2026-12-10T13:00:00Z');
+const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
+const ENV = { REIN_LANG: 'en', PATH: '/usr/bin:/bin' };
+
+/** The lines --print-cmd shows for the sessions the host was asked to start, one per host command. */
+function startLines(ports: FakePorts): string[] {
+  return ports.host.starts.flatMap(({ id, spec }) => ports.host.describeStart(id, spec).map(([bin, ...args]) => formatCommand(bin!, args)));
+}
+
+/** The lines of a description that a host start would run (the fake host's commands begin with `fake start`). */
+function describedStarts(lines: string[]): string[] {
+  return lines.filter((line) => line.startsWith('fake start '));
+}
+
+describe('a plan run and described', () => {
+  it('start: each session started is the one --print-cmd shows', () => {
+    const shown = fakePorts(NOW, ENV);
+    startTeam(teamFromPersonas(['tester', 'reviewer']), 'team', catalog, { cwd: CWD, printCmd: true }, shown);
+    const ran = fakePorts(NOW, ENV);
+    startTeam(teamFromPersonas(['tester', 'reviewer']), 'team', catalog, { cwd: CWD }, ran);
+
+    expect(ran.host.starts).toHaveLength(2);
+    expect(describedStarts(shown.info)).toEqual(startLines(ran));
+    // The coordinator is run as shown, with the run id in its environment.
+    const coordinator = shown.info[shown.info.indexOf('# coordinator, in this terminal:') + 1]!;
+    expect(coordinator.startsWith('REIN_TEAM_RUN=imgx-team-01 ')).toBe(true);
+    expect(ran.execs[0]!.hooks?.env).toEqual({ REIN_TEAM_RUN: 'imgx-team-01' });
+  });
+
+  it('start: the same plan object, described then run', () => {
+    const ports = fakePorts(NOW, ENV);
+    const run = claimNewRun(teamFromPersonas(['tester']), 'team', CWD, {}, fakePorts(NOW, ENV));
+    const plan: Plan = planStart(run, catalog, ports);
+    const lines = describePlan(plan, ports);
+    expect(ports.host.starts).toEqual([]);
+    runPlan(plan, ports);
+    expect(describedStarts(lines)).toEqual(startLines(ports));
+  });
+
+  function withRemovedTester(): { ports: FakePorts; run: TeamRun } {
+    const ports = fakePorts(NOW, ENV);
+    startTeam(teamFromPersonas(['tester']), 'team', catalog, { cwd: CWD }, ports);
+    const run = ports.runs.read('imgx-team-01');
+    removeMember(run, 'tester-01', undefined, {}, NOW, ports);
+    ports.host.starts.length = 0;
+    return { ports, run };
+  }
+
+  it('add: a new member and one brought back start as --print-cmd shows', () => {
+    for (const target of ['reviewer', 'tester-01']) {
+      const shown = withRemovedTester();
+      const lines = describeAdd(shown.run, target, {}, catalog, LATER, shown.ports);
+      const ran = withRemovedTester();
+      addMember(ran.run, target, {}, catalog, LATER, ran.ports);
+
+      expect(ran.ports.host.starts, target).toHaveLength(1);
+      expect(describedStarts(lines), target).toEqual(startLines(ran.ports));
+      // Described only: the record and the host are as they were.
+      expect(shown.ports.runs.read(shown.run.run)).toEqual(withRemovedTester().ports.runs.read(shown.run.run));
+      expect(shown.ports.host.starts).toEqual([]);
+    }
+    const back = describeAdd(withRemovedTester().run, 'tester-01', {}, catalog, LATER, withRemovedTester().ports);
+    expect(back.some((l) => l.includes(' --revived '))).toBe(true);
+  });
+
+  it('add: a leftover session of a member brought back is stopped first, as shown', () => {
+    const { ports, run } = withRemovedTester();
+    ports.host.sessions.set('rein-imgx-team-01-tester-01', { spec: { cwd: '/', argv: ['old'], env: {} }, state: 'exited' });
+    const lines = describeAdd(run, 'tester-01', {}, catalog, LATER, ports);
+    expect(lines).toContain('fake stop rein-imgx-team-01-tester-01');
+    expect(lines.indexOf('fake stop rein-imgx-team-01-tester-01')).toBeLessThan(lines.findIndex((l) => l.startsWith('fake start ')));
+  });
+
+  function downTeam(): { ports: FakePorts; run: TeamRun } {
+    const ports = fakePorts(LATER, ENV);
+    const run = claimNewRun(teamFromPersonas(['tester', 'reviewer', 'developer']), 'team', CWD, { now: NOW }, ports);
+    const [live, exited] = run.members;
+    ports.host.start(live!.tmux, { cwd: CWD, argv: ['old'], env: {} });
+    ports.claude.live.set(live!.session, 'idle');
+    ports.host.start(exited!.tmux, { cwd: CWD, argv: ['old'], env: {} });
+    ports.host.exit(exited!.tmux);
+    ports.host.starts.length = 0;
+    return { ports, run };
+  }
+
+  it('resume: the members brought back start as --print-cmd shows', () => {
+    const shown = downTeam();
+    resumeTeam(shown.run, catalog, { printCmd: true }, shown.ports);
+    const ran = downTeam();
+    resumeTeam(ran.run, catalog, { interactive: true }, ran.ports);
+
+    expect(ran.ports.host.starts).toHaveLength(2);
+    expect(describedStarts(shown.ports.info)).toEqual(startLines(ran.ports));
+    expect(shown.ports.info).toContain('# tester-01: keep (idle)');
+    expect(shown.ports.info).toContain('fake stop rein-imgx-team-01-reviewer-01');
+    expect(shown.ports.host.starts).toEqual([]);
+    expect(shown.ports.runs.read(shown.run.run).resumedAt).toBeUndefined();
+  });
+
+  it('resume: a member restarted by another rein meanwhile is kept, not killed', () => {
+    const { ports, run } = downTeam();
+    const stop = ports.host.stop.bind(ports.host);
+    let stops = 0;
+    ports.host.stop = (id) => {
+      stops++;
+      return stop(id);
+    };
+    // Between the decision and the restart, another rein brings the exited member back up.
+    const update = ports.runs.update.bind(ports.runs);
+    ports.runs.update = (id, change) => {
+      ports.host.sessions.get('rein-imgx-team-01-reviewer-01')!.state = 'running';
+      return update(id, change);
+    };
+    resumeTeam(run, catalog, { interactive: true }, ports);
+    expect(stops).toBe(0);
+    expect(ports.host.starts.map((s) => s.id)).toEqual(['rein-imgx-team-01-developer-01']);
+    expect(ports.info[0]).toBe('\n◇  Team imgx-team-01: kept tester-01, reviewer-01 · started fresh developer-01\n');
+  });
+});
+
+describe('--print-cmd with tmux', () => {
+  /** A tmux host that never reaches tmux: what it would run is recorded instead. */
+  class RecordingTmux extends TmuxHost {
+    readonly started: { id: string; spec: HostSpec }[] = [];
+    override probe(): 'absent' {
+      return 'absent';
+    }
+    override start(id: string, spec: HostSpec): 'started' {
+      this.started.push({ id, spec });
+      return 'started';
+    }
+  }
+
+  it('shows the forwarded environment and remain-on-exit, as TmuxHost runs them', () => {
+    const shown = { ...fakePorts(NOW, ENV), host: new RecordingTmux() };
+    startTeam(teamFromPersonas(['tester']), 'team', catalog, { cwd: CWD, printCmd: true }, shown);
+    const ran = { ...fakePorts(NOW, ENV), host: new RecordingTmux() };
+    startTeam(teamFromPersonas(['tester']), 'team', catalog, { cwd: CWD }, ran);
+
+    const [{ id, spec }] = ran.host.started as [{ id: string; spec: HostSpec }];
+    const expected = new TmuxHost().describeStart(id, spec).map(([bin, ...args]) => formatCommand(bin!, args));
+    expect(expected).toHaveLength(2);
+    for (const line of expected) expect(shown.info).toContain(line);
+    expect(expected[0]).toContain(' -e REIN_LANG=en -e PATH=/usr/bin:/bin -- ');
+    expect(expected[1]).toBe('tmux set-option -t =rein-imgx-team-01-tester-01: remain-on-exit on');
+  });
+});
+
+describe('--print-cmd writes nothing', () => {
+  /** Every file under `dir`, with its content and mtime. */
+  function tree(dir: string): Record<string, string> {
+    const out: Record<string, string> = {};
+    const walk = (at: string) => {
+      for (const entry of readdirSync(at, { withFileTypes: true })) {
+        const path = join(at, entry.name);
+        if (entry.isDirectory()) walk(path);
+        else out[path] = `${statSync(path).mtimeMs} ${readFileSync(path, 'utf8')}`;
+      }
+    };
+    walk(dir);
+    return out;
+  }
+
+  function realIn(): { ports: TeamPorts; state: string } {
+    const home = mkdtempSync(join(tmpdir(), 'rein-plan-'));
+    const env = { ...ENV, XDG_STATE_HOME: join(home, 'state'), CLAUDE_CONFIG_DIR: join(home, 'claude') };
+    const ports = { ...realPorts(env), host: new (class extends TmuxHost {
+      override probe(): 'absent' {
+        return 'absent';
+      }
+    })() };
+    return { ports, state: join(home, 'state') };
+  }
+
+  it('in start: no claim, no lock, no registry', () => {
+    const { ports, state } = realIn();
+    startTeam(teamFromPersonas(['tester']), 'team', catalog, { cwd: CWD, printCmd: true }, { ...ports, out: { info: () => {}, warn: () => {} } });
+    expect(() => readdirSync(state)).toThrow();
+  });
+
+  it('in add and resume: the registry stays as it was', () => {
+    const { ports, state } = realIn();
+    const quiet = { ...ports, out: { info: () => {}, warn: () => {} } };
+    const run = claimNewRun(teamFromPersonas(['tester']), 'team', CWD, { now: NOW }, quiet);
+    expect(fsRunStore({ dir: join(state, 'rein', 'teams') }).read(run.run).run).toBe(run.run);
+    const before = tree(state);
+
+    describeAdd(run, 'reviewer', {}, catalog, LATER, quiet);
+    resumeTeam(run, catalog, { printCmd: true }, quiet);
+
+    expect(tree(state)).toEqual(before);
+  });
+});

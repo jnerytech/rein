@@ -7,7 +7,7 @@ Usage:
   rein team <name> [options]             Start the saved team <name>
   rein team --members a,b,c [options]    Start an ad hoc team with these member personas
   rein team --dynamic [options]          Start a team whose coordinator recruits and removes members
-  rein team add <persona|member> [--new] [--name <n>] [--run <run>]
+  rein team add <persona|member> [--new] [--name <n>] [--run <run>] [--print-cmd]
                                          Start one more member, or bring back a removed one
   rein team attach <member> [--run <run>]
                                          Open a member in this terminal (tmux; detach with Ctrl+B then D)
@@ -29,7 +29,7 @@ Options for starting a team:
   --safe, --mode <m>     Leave yolo mode for every session (default: yolo)
   --save <name>          Save the team definition (outside the repository by default)
   --project              With --save: save it to the project's .rein/teams instead
-  --print-cmd            Print the tmux and claude commands instead of starting anything
+  --print-cmd            Print the commands it would run instead of starting anything (also: add, resume)
 
 Options for a dynamic team (only with --dynamic):
   --members a,b,c        Starting members (optional; they count toward --max)

@@ -12,6 +12,7 @@ vi.mock('node:child_process', async (original) => {
 const { execFileSync, spawnSync } = await import('node:child_process');
 const { UsageError } = await import('../../src/args.js');
 const { hostFor } = await import('../../src/team/host.js');
+const { existsError } = await import('../../src/team/plan.js');
 const { TmuxHost } = await import('../../src/team/tmux-host.js');
 const { hasTmux } = await import('../../src/team/tmux.js');
 
@@ -67,6 +68,12 @@ describe('TmuxHost', () => {
     expect(new TmuxHost().attachHint('rein-x')).toBe('tmux attach -t rein-x');
     expect(hostFor('tmux')).toBeInstanceOf(TmuxHost);
     expect(() => hostFor('termix')).toThrow(UsageError);
+  });
+
+  it('says how to close a session that is in the way', () => {
+    expect(existsError(new TmuxHost(), 'rein-x', 'team x was not started').message).toBe(
+      'A tmux session named rein-x already exists, so team x was not started. Close it (tmux kill-session -t =rein-x) and run the command again.',
+    );
   });
 });
 
