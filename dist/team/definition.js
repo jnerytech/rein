@@ -8,9 +8,11 @@ import { nextSessionName } from '../session-name.js';
 export const DEFAULT_COORDINATOR = 'coordinator';
 /** Above this many members rein warns about token cost. */
 export const MEMBER_WARNING_THRESHOLD = 5;
+/** Default limit of active members in a dynamic team. */
+export const DEFAULT_DYNAMIC_MAX = 4;
 const NAME = /^[a-z0-9][a-z0-9-]*$/;
 /** Words `rein team` reads as subcommands, so they cannot name a team. */
-export const RESERVED_TEAM_NAMES = new Set(['add', 'attach', 'status', 'stop', 'resume', 'list', 'member', 'help']);
+export const RESERVED_TEAM_NAMES = new Set(['add', 'attach', 'status', 'stop', 'resume', 'remove', 'list', 'member', 'help']);
 export function isValidName(name) {
     return NAME.test(name);
 }
@@ -91,8 +93,24 @@ export function validateTeam(def, personaNames) {
     if (!def.coordinator?.persona)
         throw new UsageError('The team has no coordinator persona.');
     checkPersona(def.coordinator.persona, 'the coordinator');
-    if (!Array.isArray(def.members) || def.members.length === 0) {
-        throw new UsageError('A team needs at least one member.');
+    if (!Array.isArray(def.members))
+        throw new UsageError('The team has no member list.');
+    if (def.members.length === 0 && !def.dynamic) {
+        throw new UsageError('A team needs at least one member (or be dynamic, so the coordinator recruits them).');
+    }
+    if (def.dynamic) {
+        const { max = DEFAULT_DYNAMIC_MAX, allow } = def.dynamic;
+        if (!Number.isInteger(max) || max < 1)
+            throw new UsageError(`The dynamic limit must be a whole number of at least 1, not ${max}.`);
+        if (def.members.length > max) {
+            throw new UsageError(`The team starts with ${def.members.length} members, above its dynamic limit of ${max}.`);
+        }
+        if (allow !== undefined) {
+            if (!Array.isArray(allow) || allow.length === 0)
+                throw new UsageError('The allowed personas of a dynamic team cannot be empty.');
+            for (const persona of allow)
+                checkPersona(persona, 'the allowed recruits');
+        }
     }
     const seen = new Set();
     for (const member of def.members) {
@@ -110,7 +128,11 @@ export function validateTeam(def, personaNames) {
         throw new UsageError(`Invalid permission "${def.permission}".`);
     }
     const warnings = [];
-    if (def.members.length > MEMBER_WARNING_THRESHOLD) {
+    const max = def.dynamic ? (def.dynamic.max ?? DEFAULT_DYNAMIC_MAX) : 0;
+    if (max > MEMBER_WARNING_THRESHOLD) {
+        warnings.push(`A dynamic limit of ${max} members allows ${max + 1} Claude sessions running at once; expect a high token cost.`);
+    }
+    else if (def.members.length > MEMBER_WARNING_THRESHOLD) {
         warnings.push(`${def.members.length} members means ${def.members.length + 1} Claude sessions running at once; expect a high token cost.`);
     }
     return warnings;

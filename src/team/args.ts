@@ -16,6 +16,12 @@ export interface StartArgs {
   save?: string;
   project: boolean;
   printCmd: boolean;
+  /** `--dynamic`: the coordinator recruits and removes members within these limits. */
+  dynamic: boolean;
+  max?: number;
+  allow?: string[];
+  recruitModel?: string;
+  recruitEffort?: string;
 }
 
 export type TeamArgs =
@@ -27,6 +33,7 @@ export type TeamArgs =
   | { kind: 'attach'; member: string; run?: string }
   | { kind: 'status'; run?: string }
   | { kind: 'stop'; run?: string }
+  | { kind: 'remove'; member: string; run?: string }
   | { kind: 'resume'; run?: string; printCmd: boolean }
   | { kind: 'member'; run: string; member: string };
 
@@ -85,6 +92,12 @@ export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.e
       if (!positionals[0]) throw new UsageError(`Which member? Usage: ${usage}`);
       return { kind: 'attach', member: positionals[0], run };
     }
+    case 'remove': {
+      const usage = 'rein team remove <member> [--run <run>]';
+      const { positionals, run } = readSimple(rest, 1, usage);
+      if (!positionals[0]) throw new UsageError(`Which member? Usage: ${usage}`);
+      return { kind: 'remove', member: positionals[0], run };
+    }
     case 'status':
     case 'stop': {
       const { positionals, run } = readSimple(rest, 1, `rein team ${first} [<run>]`);
@@ -101,7 +114,7 @@ export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.e
     }
   }
 
-  const start: StartArgs = { kind: 'start', project: false, printCmd: false, lang: env.REIN_LANG || undefined };
+  const start: StartArgs = { kind: 'start', project: false, printCmd: false, dynamic: false, lang: env.REIN_LANG || undefined };
   for (let i = 0; i < argv.length; i++) {
     const token = argv[i]!;
     const value = (flag: string): string => {
@@ -127,13 +140,25 @@ export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.e
     else if (is('--name')) start.name = value('--name');
     else if (token === '--project') start.project = true;
     else if (token === '--print-cmd') start.printCmd = true;
+    else if (token === '--dynamic') start.dynamic = true;
+    else if (is('--max')) {
+      const max = value('--max');
+      if (!/^[1-9]\d*$/.test(max)) throw new UsageError(`--max must be a whole number of at least 1, not "${max}".`);
+      start.max = Number(max);
+    } else if (is('--allow')) start.allow = value('--allow').split(',').map((s) => s.trim()).filter(Boolean);
+    else if (is('--recruit-model')) start.recruitModel = value('--recruit-model');
+    else if (is('--recruit-effort')) start.recruitEffort = value('--recruit-effort');
     else if (token.startsWith('-')) throw new UsageError(`Unknown option ${token}. See rein team --help.`);
     else if (!start.team) start.team = token;
     else throw new UsageError(`Unexpected argument "${token}". See rein team --help.`);
   }
 
-  if (!start.team && !start.members) {
-    throw new UsageError('Name a saved team or pass --members. See rein team --help.');
+  if (!start.dynamic) {
+    const flag = start.max !== undefined ? '--max' : start.allow ? '--allow' : start.recruitModel ? '--recruit-model' : start.recruitEffort ? '--recruit-effort' : undefined;
+    if (flag) throw new UsageError(`${flag} only applies together with --dynamic.`);
+  }
+  if (!start.team && !start.members && !start.dynamic) {
+    throw new UsageError('Name a saved team, or pass --members or --dynamic. See rein team --help.');
   }
   if (start.team && start.members) {
     throw new UsageError('Use either a saved team name or --members, not both.');

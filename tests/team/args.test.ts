@@ -25,6 +25,41 @@ describe('rein team arguments', () => {
     expect(parseTeamArgs(['member', 'r1', 'tester'], {})).toEqual({ kind: 'member', run: 'r1', member: 'tester' });
   });
 
+  it('parses remove', () => {
+    expect(parseTeamArgs(['remove', 'sdd-01'], {})).toEqual({ kind: 'remove', member: 'sdd-01', run: undefined });
+    expect(parseTeamArgs(['remove', 'sdd', '--run', 'r1'], {})).toEqual({ kind: 'remove', member: 'sdd', run: 'r1' });
+    expect(() => parseTeamArgs(['remove'], {})).toThrow(/Which member/);
+    expect(() => parseTeamArgs(['--members', 'a', '--name', 'remove'], {})).toThrow(/Invalid team name/);
+  });
+
+  it('parses dynamic teams', () => {
+    expect(parseTeamArgs(['--dynamic'], {})).toMatchObject({ kind: 'start', dynamic: true });
+    expect(
+      parseTeamArgs(
+        ['--dynamic', '--members', 'developer', '--max', '3', '--allow', 'developer, reviewer', '--recruit-model', 'sonnet', '--recruit-effort=medium'],
+        {},
+      ),
+    ).toMatchObject({
+      dynamic: true,
+      members: ['developer'],
+      max: 3,
+      allow: ['developer', 'reviewer'],
+      recruitModel: 'sonnet',
+      recruitEffort: 'medium',
+    });
+    expect(parseTeamArgs(['feature', '--dynamic'], {})).toMatchObject({ team: 'feature', dynamic: true });
+    expect(parseTeamArgs(['--members', 'a'], {})).toMatchObject({ dynamic: false });
+  });
+
+  it('rejects dynamic limits without --dynamic', () => {
+    expect(() => parseTeamArgs(['--members', 'a', '--max', '2'], {})).toThrow('--max only applies together with --dynamic.');
+    expect(() => parseTeamArgs(['--members', 'a', '--allow', 'b'], {})).toThrow('--allow only applies');
+    expect(() => parseTeamArgs(['--members', 'a', '--recruit-model', 'haiku'], {})).toThrow('--recruit-model only applies');
+    expect(() => parseTeamArgs(['--members', 'a', '--recruit-effort', 'low'], {})).toThrow('--recruit-effort only applies');
+    expect(() => parseTeamArgs(['--dynamic', '--max', '0'], {})).toThrow(/--max must be a whole number/);
+    expect(() => parseTeamArgs(['--dynamic', '--max', 'two'], {})).toThrow(/--max must be a whole number/);
+  });
+
   it('parses resume', () => {
     expect(parseTeamArgs(['resume'], {})).toEqual({ kind: 'resume', run: undefined, printCmd: false });
     expect(parseTeamArgs(['resume', 'imgx-team-01'], {})).toEqual({ kind: 'resume', run: 'imgx-team-01', printCmd: false });
@@ -40,6 +75,7 @@ describe('rein team arguments', () => {
   it('parses starting a team', () => {
     expect(parseTeamArgs(['--members', 'reviewer,tester', '--pt', '--model', 'sonnet', '--print-cmd'], {})).toEqual({
       kind: 'start',
+      dynamic: false,
       members: ['reviewer', 'tester'],
       lang: 'pt-BR',
       model: 'sonnet',
@@ -57,7 +93,7 @@ describe('rein team arguments', () => {
   });
 
   it('rejects bad combinations', () => {
-    expect(() => parseTeamArgs(['--pt'], {})).toThrow(/Name a saved team or pass --members/);
+    expect(() => parseTeamArgs(['--pt'], {})).toThrow(/Name a saved team, or pass --members or --dynamic/);
     expect(() => parseTeamArgs(['feature', '--members', 'a'], {})).toThrow(/either a saved team name or --members/);
     expect(() => parseTeamArgs(['--members', 'a', '--project'], {})).toThrow(/--project only applies/);
     expect(() => parseTeamArgs(['--members', 'a', '--mode', 'wild'], {})).toThrow(/--mode must be/);

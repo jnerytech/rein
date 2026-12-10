@@ -5,10 +5,10 @@ import { claudeBin, launch, prepare } from '../launch.js';
 import { findSavedSession, liveSessionState, nextSessionName } from '../session-name.js';
 import { reinManual } from '../manual.js';
 import { DEFAULT_LANG } from '../options.js';
-import { COORDINATOR_NAME, isValidName, memberNameFor, numberMembers, validateTeam } from './definition.js';
+import { COORDINATOR_NAME, DEFAULT_DYNAMIC_MAX, isValidName, memberNameFor, numberMembers, validateTeam, } from './definition.js';
 import { isDown, memberState } from './commands.js';
 import { coordinatorLaunchOptions, MEMBER_ENV, memberLaunchOptions, memberPreamble, teamDescription, } from './member.js';
-import { nextRunId, readRun, sessionNameFor, tmuxNameFor, writeRun, } from './registry.js';
+import { activeMembers, nextRunId, readRun, sessionNameFor, tmuxNameFor, updateRun, writeRun, } from './registry.js';
 import { attachCommand, hasSession, isPaneDead, killSession, newDetachedSession, requireTmux } from './tmux.js';
 import { isFolderTrusted } from './trust.js';
 /**
@@ -70,6 +70,7 @@ export function createRun(def, team, cwd, now = new Date()) {
             permission: def.permission ?? 'yolo',
             model: def.model,
             effort: def.effort,
+            ...(def.dynamic ? { dynamic: { ...def.dynamic, max: def.dynamic.max ?? DEFAULT_DYNAMIC_MAX } } : {}),
         },
         stoppedAt: null,
     };
@@ -95,9 +96,10 @@ function coordinatorArgs(run, catalog, resumeId = sessionResumeId(run, run.coord
     });
 }
 function printMembers(run) {
-    const nameWidth = Math.max(...run.members.map((m) => m.name.length));
-    const sessionWidth = Math.max(...run.members.map((m) => m.session.length));
-    for (const m of run.members) {
+    const members = activeMembers(run);
+    const nameWidth = Math.max(...members.map((m) => m.name.length));
+    const sessionWidth = Math.max(...members.map((m) => m.session.length));
+    for (const m of members) {
         console.log(`   ${m.name.padEnd(nameWidth)}   session ${m.session.padEnd(sessionWidth)}   ${attachCommand(m.tmux)}`);
     }
 }
@@ -108,6 +110,7 @@ export function startTeam(def, team, catalog, opts = {}) {
         console.error(`rein: ${warning}`);
     const run = createRun(def, team, cwd);
     const bin = claudeBin();
+    const members = run.members.length > 0;
     if (opts.printCmd) {
         for (const m of run.members) {
             console.log(`# ${m.name}: tmux session ${m.tmux}`);
@@ -118,15 +121,26 @@ export function startTeam(def, team, catalog, opts = {}) {
         console.log(formatCommand(bin, coordinatorArgs(run, catalog)));
         return;
     }
-    requireTmux();
-    requireTrusted(cwd);
+    // A dynamic team may start with the coordinator alone; `rein team add` checks tmux and trust later.
+    if (members) {
+        requireTmux();
+        requireTrusted(cwd);
+    }
     writeRun(run);
     for (const m of run.members)
         newDetachedSession(m.tmux, cwd, memberCommand(run.run, m.name), forwardedEnv());
     const mode = run.options.permission === 'yolo' ? 'yolo' : `${run.options.permission} mode`;
-    console.log(`\n◇  Team ${run.run}: ${run.members.length} member${run.members.length === 1 ? '' : 's'} started in the background (${mode}):\n`);
-    printMembers(run);
-    console.log('\n   Open a member in another terminal with its attach command (detach: Ctrl+B then D).');
+    const dynamic = run.options.dynamic;
+    if (members) {
+        console.log(`\n◇  Team ${run.run}: ${run.members.length} member${run.members.length === 1 ? '' : 's'} started in the background (${mode}):\n`);
+        printMembers(run);
+        console.log('\n   Open a member in another terminal with its attach command (detach: Ctrl+B then D).');
+    }
+    else {
+        console.log(`\n◇  Team ${run.run}: no members yet (${mode}).\n`);
+    }
+    if (dynamic)
+        console.log(`   Dynamic: the coordinator recruits and removes members, up to ${dynamic.max} active at once.`);
     console.log(`   Status: rein team status · Stop: rein team stop ${run.run}\n`);
     console.log('└  Starting the coordinator…\n');
     launchCoordinator(run, coordinatorArgs(run, catalog));
@@ -134,7 +148,7 @@ export function startTeam(def, team, catalog, opts = {}) {
 function requireTrusted(cwd) {
     if (!isFolderTrusted(cwd)) {
         throw new UsageError(`Claude Code has not trusted ${cwd} yet, and background members cannot answer its trust prompt. ` +
-            'Run "rein --plain" here once, accept the prompt, exit, and start the team again.');
+            'Run "rein --plain" here once, accept the prompt, exit, and run the command again.');
     }
 }
 /** Runs the coordinator in this terminal, with the team's run id in its environment. */
@@ -153,34 +167,69 @@ export function runMemberSession(runId, memberName, catalog) {
     const member = run.members.find((m) => m.name === memberName);
     if (!member)
         throw new UsageError(`Team ${runId} has no member "${memberName}".`);
+    if (member.removedAt)
+        throw new UsageError(`${memberName} was removed from team ${runId}.`);
     process.chdir(run.cwd);
     launch(claudeBin(), memberArgs(run, member, catalog), { env: { ...MEMBER_ENV, [RUN_ENV]: run.run } });
 }
 /** `rein team add`: one more member in the background of a running team. */
-export function addMember(run, persona, name, catalog) {
-    if (!catalog.has(persona)) {
-        throw new UsageError(`Unknown persona "${persona}". Available: ${[...catalog.keys()].join(', ')}.`);
+/**
+ * The record of a member `rein team add` would start, or a UsageError. Its name is never one used
+ * before in the run, removed members included: the name is what `findSavedSession` resumes by. In a
+ * dynamic team the limits apply here, in code, and recruits get the recruit model and effort.
+ */
+export function newMember(run, persona, name, now = new Date()) {
+    const dynamic = run.options.dynamic;
+    if (dynamic) {
+        if (dynamic.allow && !dynamic.allow.includes(persona)) {
+            throw new UsageError(`Persona "${persona}" is not allowed in team ${run.run}. Allowed: ${dynamic.allow.join(', ')}.`);
+        }
+        if (activeMembers(run).length >= dynamic.max) {
+            throw new UsageError(`Team ${run.run} already has ${dynamic.max} active members (its limit). Remove one with rein team remove <member> first.`);
+        }
     }
     const taken = run.members.map((m) => m.name);
     const memberName = name ? (/-\d+$/.test(name) ? name : nextSessionName(name, taken)) : memberNameFor(persona, taken);
     if (!isValidName(memberName) || /^coordinator(-\d+)?$/.test(memberName) || taken.includes(memberName)) {
         throw new UsageError(`Member name "${memberName}" is invalid or already in team ${run.run}.`);
     }
-    requireTmux();
-    const member = {
+    const model = dynamic ? (dynamic.model ?? run.options.model) : undefined;
+    const effort = dynamic ? (dynamic.effort ?? run.options.effort) : undefined;
+    return {
         name: memberName,
         persona,
         session: sessionNameFor(run.run, memberName),
         tmux: tmuxNameFor(run.run, memberName),
-        addedAt: new Date().toISOString(),
+        ...(model ? { model } : {}),
+        ...(effort ? { effort } : {}),
+        addedAt: now.toISOString(),
     };
-    run.members.push(member);
-    writeRun(run);
-    newDetachedSession(member.tmux, run.cwd, memberCommand(run.run, member.name), forwardedEnv());
+}
+export function addMember(run, persona, name, catalog) {
+    if (!catalog.has(persona)) {
+        throw new UsageError(`Unknown persona "${persona}". Available: ${[...catalog.keys()].join(', ')}.`);
+    }
+    requireTmux();
+    requireTrusted(run.cwd);
+    // Checked and recorded under the run's lock against the record on disk, so two adds at once
+    // cannot both pass the limit or overwrite each other. The session starts outside the lock.
+    const { result: member } = updateRun(run.run, (latest) => {
+        const added = newMember(latest, persona, name);
+        latest.members.push(added);
+        return added;
+    });
+    if (!newDetachedSession(member.tmux, run.cwd, memberCommand(run.run, member.name), forwardedEnv())) {
+        // Some other process owns a tmux session with this name: never record a member pointing at it.
+        updateRun(run.run, (latest) => {
+            latest.members = latest.members.filter((m) => m.name !== member.name);
+        });
+        throw new UsageError(`A tmux session named ${member.tmux} already exists, so ${member.name} was not added. ` +
+            `Close it (tmux kill-session -t ${member.tmux}) and run the command again.`);
+    }
     return member;
 }
 const LIVE_STATES = {
-    member: (m) => memberState(m.tmux, m.session),
+    member: (m) => memberState(m),
     coordinator: (session) => liveSessionState(session),
 };
 /**
@@ -191,7 +240,7 @@ export function planResume(run, states = LIVE_STATES) {
     const coordinatorState = states.coordinator(run.coordinator.session);
     return {
         coordinator: coordinatorState ? { action: 'alive', state: coordinatorState } : { action: 'open' },
-        members: run.members.map((member) => {
+        members: activeMembers(run).map((member) => {
             const state = states.member(member);
             const action = !isDown(state) ? 'keep' : state === 'exited' ? 'restart' : 'start';
             return { member, state, action };
@@ -199,7 +248,7 @@ export function planResume(run, states = LIVE_STATES) {
     };
 }
 function checkPersonas(run, catalog) {
-    for (const persona of [run.coordinator.persona, ...run.members.map((m) => m.persona)]) {
+    for (const persona of [run.coordinator.persona, ...activeMembers(run).map((m) => m.persona)]) {
         if (!catalog.has(persona)) {
             throw new UsageError(`Team ${run.run} uses the persona "${persona}", which no longer exists. Available: ${[...catalog.keys()].join(', ')}.`);
         }
@@ -260,13 +309,17 @@ export function resumeTeam(run, catalog, opts = {}) {
         requireTmux();
         requireTrusted(run.cwd);
     }
-    run.stoppedAt = null;
-    run.resumedAt = (opts.now ?? new Date()).toISOString();
-    writeRun(run);
+    const resumedAt = (opts.now ?? new Date()).toISOString();
+    run = updateRun(run.run, (latest) => {
+        latest.stoppedAt = null;
+        latest.resumedAt = resumedAt;
+    }).run;
+    // A member removed since the plan was made stays down.
+    const stillActive = new Set(activeMembers(run).map((m) => m.name));
     const kept = plan.members.filter((p) => p.action === 'keep').map((p) => p.member.name);
     const resumed = [];
     const fresh = [];
-    for (const { member, action } of revive) {
+    for (const { member, action } of revive.filter((p) => stillActive.has(p.member.name))) {
         if (action === 'restart') {
             if (!stillExited(member.tmux)) {
                 kept.push(member.name);
@@ -287,7 +340,7 @@ export function resumeTeam(run, catalog, opts = {}) {
         fresh.length ? `started fresh ${fresh.join(', ')}` : '',
     ].filter(Boolean);
     console.log(`\n◇  Team ${run.run}: ${summary.join(' · ') || 'no members'}\n`);
-    if (run.members.length)
+    if (activeMembers(run).length)
         printMembers(run);
     // Checked again right before opening: another terminal may have reopened it meanwhile.
     const coordinatorState = liveSessionState(run.coordinator.session);
@@ -304,6 +357,6 @@ export function resumeTeam(run, catalog, opts = {}) {
     }
     console.log(`\n└  ${coordinatorId ? 'Resuming' : 'Starting'} the coordinator…\n`);
     process.chdir(run.cwd);
-    const note = { at: new Date(run.resumedAt), restarted: resumed, fresh };
+    const note = { at: new Date(resumedAt), restarted: resumed, fresh };
     launchCoordinator(run, coordinatorArgs(run, catalog, coordinatorId, note));
 }

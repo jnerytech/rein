@@ -253,10 +253,12 @@ the **coordinator**; each **member** runs in its own detached tmux session with 
 ```sh
 rein team                                  # menu: pick a saved team or build one (also: rein → Team)
 rein team --members architect,reviewer     # ad hoc team, no menu
+rein team --dynamic                        # the coordinator recruits members as the work needs them
 rein team feature                          # start the saved team "feature"
 rein team add debugger                     # one more member in the background
 rein team attach reviewer                  # open a member here (detach: Ctrl+B then D)
 rein team status                           # members, session names, idle/busy, attach commands
+rein team remove debugger                  # stop one member and drop it from the team
 rein team stop                             # stop the background members
 rein team resume                           # bring a team back after its terminal closed or a reboot
 rein team list                             # saved, running and resumable teams
@@ -273,7 +275,7 @@ On start, rein prints each member's session name and `tmux attach` command, then
 
 **The menu** (`rein team`, or **Team** at the first step of `rein`) first asks for the team: one of
 this folder's teams to [resume](#resuming-a-team) (listed first, when there are any), a saved one, or
-**New team**. A new team asks for the coordinator, the members, the language, and the model and
+**New team** / **Dynamic team** ([below](#dynamic-teams)). A new team asks for the coordinator, the members, the language, and the model and
 effort, either the same for everyone or per session (e.g. opus for the coordinator, sonnet or haiku for
 members). Then it asks for the **team name**: Claude suggests a few (a quick haiku call with the folder,
 branch and personas; no tools, not saved as a session) next to rein's own ideas, or you type one, and
@@ -283,16 +285,23 @@ resuming starts right away, since it creates nothing new.
 **Names.** A run is `<folder>-<team>-NN` and members are numbered per persona, so session names look
 like `imgx-design-review-01-architect-01`, `imgx-design-review-01-reviewer-02` and
 `imgx-design-review-01-coordinator-01`. The team name comes from the menu, the saved team or `--name`
-(default `team`).
+(default `team`, or `dynamic` with `--dynamic`).
 
 **Several teams in one project** each get their own run number and sessions. Commands run inside a
 team's session (the coordinator's `rein team add`, for example) act on that team, through
 `REIN_TEAM_RUN`. From another terminal, `rein team status` shows every team running in the folder, and
-`add`, `attach` and `stop` ask which one (or take `--run <run>`). All teams share the working tree, so
+`add`, `attach`, `remove` and `stop` ask which one (or take `--run <run>`). All teams share the working tree, so
 keep them on separate parts of the code.
 
+**One change at a time per team.** `add`, `remove`, `resume` and `stop` take a lock on the team's record
+(`<run>.lock` next to it in the state folder), so two of them never overwrite each other's changes. A
+command waits up to 5 seconds for the lock, then fails with `Team <run> is busy: another rein team
+command (pid N) holds <path>. Try again in a moment.` A lock left by a process that died is taken over
+on its own. The lock works only on this machine.
+
 Tell the coordinator what you want. It splits the work, sends tasks to members, follows their reports,
-checks the result and reports back. It can bring in a specialist with `rein team add <persona>`.
+checks the result and reports back. It can bring in a specialist with `rein team add <persona>` and
+let go of a member with no work left with [`rein team remove`](#removing-a-member).
 
 **How they talk.** Sessions use Claude Code's own session messaging (the `SendMessage` and `ListAgents`
 tools), addressing each other by session name: `<run>-<member>` and `<run>-coordinator`. A message wakes
@@ -316,8 +325,9 @@ or `--mode <mode>` to change it for all of them, and run teams only in repositor
 **Options** for starting a team: `--members a,b,c`, `--name <team>`, `--coordinator <persona>`, `--lang <tag>`/`--pt`,
 `--model <m>`, `--effort <e>`, `--safe`/`--mode <m>`, `--save <name>` (with `--project` to save in the
 repository), and `--print-cmd` to see the tmux and claude commands without starting anything. `rein team
-attach architect` works when only one member has that persona. Above five members rein warns about the
-token cost.
+attach architect` and `rein team remove architect` work when only one active member has that persona.
+Above five members (or a dynamic limit above five) rein warns about the token cost. `--save` refuses to
+save a team that would not start.
 
 **Your repository stays clean.** Team definitions are saved outside it by default and running teams are
 tracked in your state folder:
@@ -342,6 +352,18 @@ A team file looks like this; a member's `model` or `effort` overrides the team's
 }
 ```
 
+A [dynamic team](#dynamic-teams) adds a `dynamic` object, and its `members` can be empty. Every field of
+`dynamic` is optional (`{}` means the defaults: up to 4 active members, any persona, recruits on the
+team's model and effort):
+
+```json
+{
+  "coordinator": { "persona": "coordinator", "model": "opus" },
+  "members": [],
+  "dynamic": { "max": 4, "allow": ["developer", "reviewer", "tester"], "model": "sonnet", "effort": "medium" }
+}
+```
+
 **Requirements and limits.**
 - tmux.
 - Claude Code must already trust the folder, because background members cannot answer the trust prompt.
@@ -349,7 +371,86 @@ A team file looks like this; a member's `model` or `effort` overrides the team's
 - Leaving the coordinator does not stop the members (their work may be half done); rein prints the
   `rein team stop` command. To reopen the coordinator later, use [`rein team resume`](#resuming-a-team).
 - Members share one working tree, so the coordinator keeps two members off the same files.
+- `rein team add` refuses a member whose tmux session name (`rein-<run>-<member>`) is already taken by
+  another tmux session, and tells you the `tmux kill-session` command to close it.
 - Teams depend on Claude Code's session messaging between local interactive sessions.
+
+### Dynamic teams
+
+In a dynamic team the coordinator decides who joins: it recruits members with `rein team add` when a
+line of work needs them and removes them with `rein team remove` when they have nothing left to do.
+Use it when you cannot tell up front which specialists the work needs; when you can, a fixed team
+with `--members` is simpler and more predictable.
+
+```sh
+rein team --dynamic                                  # the coordinator alone; up to 4 members, any persona
+rein team --dynamic --members developer              # a starting member, plus recruits
+rein team --dynamic --max 3 --allow developer,reviewer,tester --recruit-model sonnet --recruit-effort medium
+rein team feature --dynamic                          # make a saved team dynamic for this run
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--members a,b,c` | Starting members (optional). They count toward `--max`. |
+| `--max <n>` | Most active members at once, starting members included (default 4). Starting with more is an error. |
+| `--allow a,b,c` | Personas the coordinator may recruit (default: any). |
+| `--recruit-model <m>`, `--recruit-effort <e>` | Model and effort for recruits (default: the team's `--model`/`--effort`). |
+
+`--max`, `--allow`, `--recruit-model` and `--recruit-effort` work only with `--dynamic`. In the
+[menu](#teams), **Dynamic team** asks for the coordinator, optional starting members, the limit (2 to 6),
+the allowed personas (any, or a list), the language, the model and effort, and the recruits' model and
+effort. The recruits' default is "same as the team" when the team has one model and effort for
+everyone, and "Claude Code's default" when you chose them per session.
+
+**The limits are enforced by `rein team add`, not only by the prompt.** In a dynamic team, `add`
+refuses a persona outside `--allow` (`Persona "<p>" is not allowed in team <run>.`) and a member beyond
+`--max` (`Team <run> already has <max> active members (its limit). Remove one with rein team remove
+<member> first.`). The coordinator runs `add` in its Bash, so it sees the refusal there.
+
+Every member that was not removed counts toward `--max`, including one that is down (`stopped` or
+`exited` in `rein team status`). To free its place, remove it with `rein team remove <member>`; to bring
+it back instead, use [`rein team resume`](#resuming-a-team).
+
+The limits control cost; they are not a security boundary. In yolo mode the coordinator can run any
+command, so it could get around them, for example by editing the team's record or starting another
+team. Its policy forbids that, but only the prompt stops it. If you need a hard limit, run the team
+with `--safe` or `--mode <mode>` and review its commands.
+
+**The coordinator's policy.** Its system prompt adds the team's limits and these rules: start small;
+give work to an idle member before recruiting; use its own subagents for searches and short checks;
+brief each recruit fully, since a recruit has none of its history; remove members with no planned
+work after asking for their final report, and tell their teammates; announce every recruit or removal
+to you in one line (who, why, how many members are active of the limit), without asking for approval;
+and never work around a limit. Its member list is only the starting point: `rein team status` is the
+source of truth, and for a dynamic team it shows `dynamic · N/max active members`.
+
+**Cost.** Each member is a whole Claude Code session, so the limit is also a cost limit. An idle member
+waits for a message instead of working on its own, but it stays open (a process, a tmux session, an
+entry in `ListAgents`) until the coordinator removes it. rein never removes a member on its own; if
+idle members pile up, ask the coordinator to remove them, or run `rein team remove` yourself.
+
+### Removing a member
+
+`rein team remove <member>` stops one member of a running team, fixed or dynamic, and keeps the rest
+running:
+
+```sh
+rein team remove reviewer-01           # by member name
+rein team remove reviewer              # by persona, when only one active member has it
+rein team remove tester-01 --run imgx-review-01
+```
+
+The member stays in the team's record as removed:
+
+- `rein team status` shows it as `removed`, with no attach command; `attach` refuses it.
+- `rein team resume` does not bring it back. `rein team list`, the team prompt of a resumed coordinator
+  and the preamble of members started later leave it out.
+- Its name is never given to a new member: after removing `reviewer-01`, the next reviewer is
+  `reviewer-02`, a new conversation.
+
+To end the whole team, including the coordinator, use `rein team stop` (`rein team remove coordinator`
+says so). A removed member's session is gone, so its teammates can no longer message it; the coordinator
+tells them when it removes one.
 
 ### Resuming a team
 

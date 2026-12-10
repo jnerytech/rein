@@ -4,11 +4,14 @@ import { ask, EFFORT_CHOICES, LANG_LABELS, MODEL_CHOICES, NONE } from '../intera
 import { claudeBin } from '../launch.js';
 import { DEFAULT_LANG } from '../options.js';
 import { resolveVariant, sourceTag } from '../personas.js';
-import { COORDINATOR_NAME, DEFAULT_COORDINATOR, isValidName, listTeams, numberMembers, RESERVED_TEAM_NAMES, saveTeam, suggestTeamNames, teamFromPersonas, validateTeam, } from './definition.js';
+import { COORDINATOR_NAME, DEFAULT_COORDINATOR, isValidName, listTeams, numberMembers, RESERVED_TEAM_NAMES, DEFAULT_DYNAMIC_MAX, saveTeam, suggestTeamNames, teamFromPersonas, validateTeam, } from './definition.js';
 import { resumableHere, resumeHint } from './commands.js';
 import { suggestNamesWithClaude } from './names.js';
 import { sessionNameFor } from './registry.js';
 const NEW_TEAM = '\u0000new';
+const DYNAMIC_TEAM = '\u0000dynamic';
+/** Choices for the dynamic limit in the menu. */
+const MAX_CHOICES = [2, 3, 4, 5, 6];
 const RESUME = '\u0000resume:';
 const OTHER_NAME = '\u0000other';
 /**
@@ -23,10 +26,11 @@ export async function runTeamMenu(catalog, cwd = process.cwd()) {
         options: [
             ...resumable.map((r) => ({ value: `${RESUME}${r.run}`, label: `Resume ${r.run}`, hint: resumeHint(r) })),
             { value: NEW_TEAM, label: 'New team', hint: 'pick the coordinator and members' },
+            { value: DYNAMIC_TEAM, label: 'Dynamic team', hint: 'the coordinator recruits as needed' },
             ...saved.map((t) => ({
                 value: t.name,
                 label: `${t.name} (${t.source})`,
-                hint: t.def.members.map((m) => m.name).join(', '),
+                hint: [t.def.dynamic ? 'dynamic' : '', t.def.members.map((m) => m.name).join(', ')].filter(Boolean).join(' · '),
             })),
         ],
         initialValue: resumable.length ? `${RESUME}${resumable[0].run}` : saved.length ? saved[0].name : NEW_TEAM,
@@ -38,13 +42,13 @@ export async function runTeamMenu(catalog, cwd = process.cwd()) {
     }
     let def;
     let name;
-    if (choice !== NEW_TEAM) {
+    if (choice !== NEW_TEAM && choice !== DYNAMIC_TEAM) {
         def = { ...saved.find((t) => t.name === choice).def };
         def.members = numberMembers(def.members);
         name = choice;
     }
     else {
-        const built = await buildTeam(catalog, cwd);
+        const built = await buildTeam(catalog, cwd, choice === DYNAMIC_TEAM);
         def = built.def;
         name = await chooseName(def, saved, built.claudeNames);
         await chooseSave(def, name, cwd);
@@ -83,13 +87,22 @@ function summary(def, runPreview, warnings) {
             r.where,
         ].join('  ')),
         '',
+        ...(def.dynamic ? [dynamicSummary(def)] : []),
         (def.permission ?? 'yolo') === 'yolo'
             ? 'Every session runs in yolo mode: Claude edits files and runs commands without asking.'
             : `Every session runs in ${def.permission} mode.`,
         ...warnings,
     ].join('\n');
 }
-async function buildTeam(catalog, cwd) {
+function dynamicSummary(def) {
+    const dynamic = def.dynamic;
+    const recruits = [dynamic.model ?? def.model ?? 'default model', dynamic.effort ?? def.effort ?? 'default effort'].join(' · ');
+    return [
+        `Dynamic: the coordinator recruits and removes members, up to ${dynamic.max ?? DEFAULT_DYNAMIC_MAX} active at once.`,
+        `Recruits: ${dynamic.allow ? dynamic.allow.join(', ') : 'any persona'} (${recruits}).`,
+    ].join('\n');
+}
+async function buildTeam(catalog, cwd, dynamic = false) {
     const names = [...catalog.keys()];
     const description = (persona) => resolveVariant(catalog.get(persona), DEFAULT_LANG).variant.description;
     const label = (persona) => `${persona}${sourceTag(resolveVariant(catalog.get(persona), DEFAULT_LANG).variant.source)}`;
@@ -99,18 +112,48 @@ async function buildTeam(catalog, cwd) {
         initialValue: names.includes(DEFAULT_COORDINATOR) ? DEFAULT_COORDINATOR : names[0],
         maxItems: 10,
     }));
+    const memberOptions = names.filter((p) => p !== coordinator).map((p) => ({ value: p, label: label(p), hint: description(p) || undefined }));
     const members = await ask(multiselect({
-        message: 'Members (space to pick, enter to confirm)',
-        options: names.filter((p) => p !== coordinator).map((p) => ({ value: p, label: label(p), hint: description(p) || undefined })),
-        required: true,
+        message: dynamic
+            ? 'Starting members, optional (space to pick, enter to confirm; none = the coordinator alone)'
+            : 'Members (space to pick, enter to confirm)',
+        options: memberOptions,
+        required: !dynamic,
         maxItems: 10,
     }));
-    // Ask Claude for team names now, so the answer is ready by the name step.
-    const claudeNames = suggestNamesWithClaude(claudeBin(), {
-        cwd,
-        members: members.map((persona) => ({ persona, description: description(persona) })),
-    });
-    const langs = [...new Set([coordinator, ...members].flatMap((p) => [...catalog.get(p).variants.keys()]))];
+    let policy;
+    if (dynamic) {
+        const maxChoices = MAX_CHOICES.filter((n) => n >= members.length);
+        if (maxChoices.length === 0)
+            maxChoices.push(members.length);
+        const max = await ask(select({
+            message: 'Most active members at once (the starting ones included)',
+            options: maxChoices.map((n) => ({ value: n, label: String(n), hint: n === DEFAULT_DYNAMIC_MAX ? 'default' : undefined })),
+            initialValue: maxChoices.includes(DEFAULT_DYNAMIC_MAX) ? DEFAULT_DYNAMIC_MAX : maxChoices[0],
+        }));
+        const which = await ask(select({
+            message: 'Personas the coordinator may recruit',
+            options: [
+                { value: 'all', label: 'Any persona' },
+                { value: 'some', label: 'Choose them' },
+            ],
+            initialValue: 'all',
+        }));
+        policy = { max };
+        if (which === 'some') {
+            policy.allow = await ask(multiselect({ message: 'Allowed recruits (space to pick, enter to confirm)', options: memberOptions, required: true, maxItems: 10 }));
+        }
+    }
+    // Ask Claude for team names now, so the answer is ready by the name step. A dynamic team's
+    // members are not known yet, so it goes by "dynamic" and rein's own ideas.
+    const claudeNames = dynamic
+        ? Promise.resolve([])
+        : suggestNamesWithClaude(claudeBin(), {
+            cwd,
+            members: members.map((persona) => ({ persona, description: description(persona) })),
+        });
+    const recruitable = policy ? (policy.allow ?? names) : [];
+    const langs = [...new Set([coordinator, ...members, ...recruitable].flatMap((p) => [...catalog.get(p).variants.keys()]))];
     let lang = DEFAULT_LANG;
     if (langs.length > 1) {
         lang = await ask(select({
@@ -121,6 +164,8 @@ async function buildTeam(catalog, cwd) {
     }
     const def = teamFromPersonas(members, coordinator);
     def.lang = lang;
+    if (policy)
+        def.dynamic = policy;
     const perSession = await ask(select({
         message: 'Model and effort',
         options: [
@@ -137,18 +182,22 @@ async function buildTeam(catalog, cwd) {
         for (const member of def.members)
             Object.assign(member, await chooseTuning(member.name));
     }
+    // Recruits follow the team's model and effort; chosen per session, the team has none of its own.
+    if (policy) {
+        Object.assign(policy, await chooseTuning('recruits', perSession === 'same' ? 'same as the team' : "Claude Code's default"));
+    }
     return { def, claudeNames };
 }
 /** Model, then effort, for one session or for everyone; "default" leaves the field out. */
-async function chooseTuning(who) {
+async function chooseTuning(who, unset = 'default') {
     const model = await ask(select({
         message: `Model for ${who}`,
-        options: MODEL_CHOICES.map((value) => ({ value, label: value === NONE ? 'default' : value })),
+        options: MODEL_CHOICES.map((value) => ({ value, label: value === NONE ? unset : value })),
         initialValue: NONE,
     }));
     const effort = await ask(select({
         message: `Effort for ${who}`,
-        options: EFFORT_CHOICES.map((value) => ({ value, label: value === NONE ? 'default' : value })),
+        options: EFFORT_CHOICES.map((value) => ({ value, label: value === NONE ? unset : value })),
         initialValue: NONE,
     }));
     return { ...(model ? { model } : {}), ...(effort ? { effort } : {}) };
@@ -169,7 +218,7 @@ async function chooseName(def, saved, claudeNames) {
         fromClaude = await claudeNames;
     }
     const savedNames = new Set(saved.map((t) => t.name));
-    const local = suggestTeamNames(def);
+    const local = def.dynamic ? ['dynamic', ...suggestTeamNames(def)] : suggestTeamNames(def);
     const suggestions = [...new Set([...fromClaude, ...local])];
     const fromClaudeSet = new Set(fromClaude);
     const chosen = await ask(select({

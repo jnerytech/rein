@@ -1,9 +1,9 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, statSync, unlinkSync, writeSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import { UsageError } from '../args.js';
 import type { PermissionMode } from '../options.js';
-import { nextSessionName } from '../session-name.js';
+import { isProcessAlive, nextSessionName } from '../session-name.js';
 import { writeJsonAtomic } from './definition.js';
 
 export interface RunMember {
@@ -16,6 +16,8 @@ export interface RunMember {
   model?: string;
   effort?: string;
   addedAt: string;
+  /** Set by `rein team remove`. The member stays in the record so its name is never reused. */
+  removedAt?: string;
 }
 
 /** A team that was started: the source of status, add, attach, stop and the coordinator's {{TEAM}}. */
@@ -26,10 +28,22 @@ export interface TeamRun {
   startedAt: string;
   coordinator: { persona: string; session: string; model?: string; effort?: string };
   members: RunMember[];
-  options: { lang: string; permission: PermissionMode; model?: string; effort?: string };
+  options: {
+    lang: string;
+    permission: PermissionMode;
+    model?: string;
+    effort?: string;
+    /** Present in a dynamic team: the limits `rein team add` enforces, with `max` resolved. */
+    dynamic?: { max: number; allow?: string[]; model?: string; effort?: string };
+  };
   stoppedAt: string | null;
   /** Last time `rein team resume` brought the team back (absent in runs never resumed). */
   resumedAt?: string;
+}
+
+/** Members that were not removed with `rein team remove`. */
+export function activeMembers(run: TeamRun): RunMember[] {
+  return run.members.filter((m) => !m.removedAt);
 }
 
 export function stateDir(env: NodeJS.ProcessEnv = process.env): string {
@@ -54,6 +68,101 @@ export function readRun(id: string, dir: string = stateDir()): TeamRun {
   const path = join(dir, `${id}.json`);
   if (!existsSync(path)) throw new UsageError(`No team run "${id}". See rein team list.`);
   return JSON.parse(readFileSync(path, 'utf8')) as TeamRun;
+}
+
+export interface LockOptions {
+  dir?: string;
+  /** How long to wait for another rein holding the lock (default 5 s). */
+  timeoutMs?: number;
+  alive?: (pid: number) => boolean;
+}
+
+const LOCK_RETRY_MS = 50;
+
+function sleepSync(ms: number): void {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+/** The pid in a lock file, or undefined while its writer has not written it yet. */
+function lockHolder(path: string): { pid?: number; ageMs: number } | undefined {
+  try {
+    const pid = Number.parseInt(readFileSync(path, 'utf8'), 10);
+    return { pid: Number.isInteger(pid) ? pid : undefined, ageMs: Date.now() - statSync(path).mtimeMs };
+  } catch {
+    return undefined; // Released meanwhile.
+  }
+}
+
+/**
+ * Runs `fn` holding `<run>.lock` next to the run record, so commands that read, change and write
+ * the record (add, remove, resume, stop) never overwrite each other's changes. A lock left by a
+ * process that died is taken over; a live holder is waited for, up to `timeoutMs`.
+ */
+export function withRunLock<T>(id: string, fn: () => T, opts: LockOptions = {}): T {
+  const dir = opts.dir ?? stateDir();
+  const timeoutMs = opts.timeoutMs ?? 5000;
+  const alive = opts.alive ?? isProcessAlive;
+  const path = join(dir, `${id}.lock`);
+  mkdirSync(dir, { recursive: true });
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    try {
+      const fd = openSync(path, 'wx');
+      writeSync(fd, String(process.pid));
+      closeSync(fd);
+      break;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+    }
+    const holder = lockHolder(path);
+    // A dead holder, or one that never wrote its pid and is long gone, leaves a stale lock.
+    const stale = holder && (holder.pid !== undefined ? !alive(holder.pid) : holder.ageMs > timeoutMs);
+    if (stale) {
+      // Only remove the file if it is still the stale one: another rein may have just taken it over.
+      if (lockHolder(path)?.pid === holder.pid) {
+        try {
+          unlinkSync(path);
+        } catch {
+          // Another rein removed it first; try again.
+        }
+      }
+      continue;
+    }
+    if (Date.now() >= deadline) {
+      throw new UsageError(
+        `Team ${id} is busy: another rein team command (pid ${holder?.pid ?? '?'}) holds ${path}. Try again in a moment.`,
+      );
+    }
+    sleepSync(LOCK_RETRY_MS);
+  }
+  try {
+    return fn();
+  } finally {
+    try {
+      unlinkSync(path);
+    } catch {
+      // Already gone; nothing to release.
+    }
+  }
+}
+
+/**
+ * Changes a run record safely: under the run's lock, rereads it from disk, applies `change` and
+ * writes it back. Checks belong inside `change`, against the fresh record; if it throws, nothing is
+ * written. Returns the fresh record and what `change` returned.
+ */
+export function updateRun<T>(id: string, change: (run: TeamRun) => T, opts: LockOptions = {}): { run: TeamRun; result: T } {
+  const dir = opts.dir ?? stateDir();
+  return withRunLock(
+    id,
+    () => {
+      const run = readRun(id, dir);
+      const result = change(run);
+      writeRun(run, dir);
+      return { run, result };
+    },
+    { ...opts, dir },
+  );
 }
 
 export function listRuns(dir: string = stateDir()): TeamRun[] {

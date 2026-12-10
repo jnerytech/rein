@@ -63,9 +63,38 @@ describe('team definitions', () => {
     ).toThrow(/used twice/);
   });
 
+  it('validates dynamic teams', () => {
+    const core = (personas: string[], dynamic: TeamDef['dynamic']) => ({ ...teamFromPersonas(personas), dynamic });
+    // Zero members only in a dynamic team.
+    expect(validateTeam(core([], {}), personas)).toEqual([]);
+    expect(validateTeam(core(['tester'], { max: 1, allow: ['reviewer'] }), personas)).toEqual([]);
+    expect(() => validateTeam(core(['tester', 'reviewer', 'debugger'], { max: 2 }), personas)).toThrow(
+      'The team starts with 3 members, above its dynamic limit of 2.',
+    );
+    // The default limit is 4.
+    expect(() => validateTeam(core(['tester', 'tester', 'tester', 'tester', 'tester'], {}), personas)).toThrow(/limit of 4/);
+    expect(() => validateTeam(core([], { max: 0 }), personas)).toThrow(/at least 1/);
+    expect(() => validateTeam(core([], { max: 1.5 }), personas)).toThrow(/whole number/);
+    expect(() => validateTeam(core([], { allow: ['nope'] }), personas)).toThrow(/Unknown persona "nope" for the allowed recruits/);
+    expect(() => validateTeam(core([], { allow: [] }), personas)).toThrow(/cannot be empty/);
+  });
+
+  it('keeps the dynamic policy in a saved team file', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'rein-teams-'));
+    const def: TeamDef = { ...teamFromPersonas([]), dynamic: { max: 3, allow: ['tester'], model: 'sonnet', effort: 'medium' } };
+    saveTeam('lean', def, 'user', dir, dir);
+    expect(findTeam('lean', dir, dir)!.def.dynamic).toEqual({ max: 3, allow: ['tester'], model: 'sonnet', effort: 'medium' });
+    expect(findTeam('lean', dir, dir)!.def.members).toEqual([]);
+  });
+
   it('warns about large teams', () => {
     const big = teamFromPersonas(['tester', 'tester', 'tester', 'tester', 'tester', 'tester']);
     expect(validateTeam(big, personas)[0]).toMatch(/6 members means 7 Claude sessions/);
+    // A dynamic team is warned by its limit, which is what it can grow to.
+    expect(validateTeam({ ...teamFromPersonas([]), dynamic: { max: 6 } }, personas)[0]).toMatch(
+      /dynamic limit of 6 members allows 7 Claude sessions/,
+    );
+    expect(validateTeam({ ...teamFromPersonas([]), dynamic: {} }, personas)).toEqual([]);
   });
 
   it('saves to the user or project folder, and the project wins on lookup', () => {

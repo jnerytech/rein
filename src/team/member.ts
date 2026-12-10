@@ -1,7 +1,7 @@
 import type { LaunchOptions } from '../options.js';
 import { resolveVariant, type PersonaCatalog } from '../personas.js';
 import { attachCommand } from './tmux.js';
-import type { RunMember, TeamRun } from './registry.js';
+import { activeMembers, type RunMember, type TeamRun } from './registry.js';
 
 function describe(catalog: PersonaCatalog, persona: string, lang: string): string {
   const entry = catalog.get(persona);
@@ -13,7 +13,7 @@ function isPt(lang: string): boolean {
 }
 
 function teammateLines(run: TeamRun, catalog: PersonaCatalog, except?: string): string[] {
-  return run.members
+  return activeMembers(run)
     .filter((m) => m.name !== except)
     .map((m) => {
       const description = describe(catalog, m.persona, run.options.lang);
@@ -72,9 +72,31 @@ function resumeLine(note: ResumeNote): string {
   return parts.join(' ');
 }
 
+/** How the coordinator of a dynamic team recruits and removes members, with the run's limits. */
+function dynamicPolicy(run: TeamRun): string[] {
+  const dynamic = run.options.dynamic!;
+  const allowed = dynamic.allow ? dynamic.allow.join(', ') : 'any persona';
+  const tuning = [dynamic.model ?? run.options.model, dynamic.effort ?? run.options.effort].filter(Boolean).join(', ');
+  return [
+    '',
+    'This is a dynamic team: you recruit and remove members yourself.',
+    `Limits, enforced by rein team add: at most ${dynamic.max} active members at once (the starting ones included); allowed personas: ${allowed}; recruits run with ${tuning || "Claude Code's default model and effort"}.`,
+    'The member list above is only the starting point; `rein team status` is the source of truth.',
+    '1. Start small. Plan the board before recruiting. Recruit only for an independent, substantial line of work (several steps, its own files) that no current member covers well.',
+    '2. Reuse before recruiting. Give the task to an idle member with a close persona. Add a second member of the same persona only for two parallel lines of work in disjoint files.',
+    '3. Use subagents for small things. For searches, reading and short checks, use your native subagents, not `rein team add`.',
+    '4. Brief recruits fully. A recruit has none of your history: send the goal, the context, the files and the decisions already made.',
+    '5. Remove members with no planned work. When the board has nothing for a member, ask for its final report if anything is open, then run `rein team remove <member>`, and tell the members that worked with it.',
+    '6. Announce every change. For each recruit or removal, tell the user in one line: who, why, and how many members are active now (of the limit).',
+    '7. Respect the limits. If `rein team add` refuses because of the limit or the allowed personas, remove someone or do the work yourself; do not work around the limit.',
+    '8. Do not ask for approval to recruit or remove; announcing is enough. Removing is your call: rein never removes an idle member on its own.',
+  ];
+}
+
 /** The coordinator's `{{TEAM}}`: the run and, for each member, its session name and attach command. */
 export function teamDescription(run: TeamRun, catalog: PersonaCatalog, resume?: ResumeNote): string {
-  const members = run.members.map((m) => {
+  const active = activeMembers(run);
+  const members = active.map((m) => {
     const description = describe(catalog, m.persona, run.options.lang);
     return [
       `- ${m.name} (persona ${m.persona})${description ? `: ${description}` : ''}`,
@@ -84,9 +106,12 @@ export function teamDescription(run: TeamRun, catalog: PersonaCatalog, resume?: 
   });
   return [
     `You coordinate the rein team "${run.run}" in ${run.cwd}. Your own session is "${run.coordinator.session}".`,
-    `Members (${run.members.length}), each in its own Claude Code session running in the background:`,
+    active.length
+      ? `Members (${active.length}), each in its own Claude Code session running in the background:`
+      : 'No members yet.',
     ...members,
     'Message a member with SendMessage using its session name. Run `rein team status` for the current list and state (members can be added later with `rein team add`).',
+    ...(run.options.dynamic ? dynamicPolicy(run) : []),
     ...(resume ? [resumeLine(resume)] : []),
   ].join('\n');
 }

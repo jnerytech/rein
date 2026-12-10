@@ -2,9 +2,9 @@ import { UsageError } from '../args.js';
 import { parseTeamArgs } from './args.js';
 import { intro, select } from '@clack/prompts';
 import { ask } from '../interactive.js';
-import { attachMember, printList, printStatus, resolveActiveRun, resolveResumable, resumeHint, stopRun } from './commands.js';
+import { attachMember, printList, printStatus, removeMember, resolveActiveRun, resolveResumable, resumeHint, stopRun, } from './commands.js';
 import { AmbiguousRunError } from './registry.js';
-import { DEFAULT_COORDINATOR, findTeam, saveTeam, teamFromPersonas } from './definition.js';
+import { DEFAULT_COORDINATOR, findTeam, saveTeam, teamFromPersonas, validateTeam } from './definition.js';
 import { teamHelpText } from './help.js';
 import { addMember, resumeTeam, RUN_ENV, runMemberSession, startTeam } from './launch.js';
 import { runTeamMenu } from './menu.js';
@@ -22,6 +22,17 @@ function withOverrides(def, args) {
         next.effort = args.effort;
     if (args.permission)
         next.permission = args.permission;
+    if (args.dynamic) {
+        next.dynamic = { ...next.dynamic };
+        if (args.max !== undefined)
+            next.dynamic.max = args.max;
+        if (args.allow)
+            next.dynamic.allow = args.allow;
+        if (args.recruitModel)
+            next.dynamic.model = args.recruitModel;
+        if (args.recruitEffort)
+            next.dynamic.effort = args.recruitEffort;
+    }
     return next;
 }
 function start(args, catalog) {
@@ -35,13 +46,15 @@ function start(args, catalog) {
         name = saved.name;
     }
     else {
-        def = teamFromPersonas(args.members, args.coordinator ?? DEFAULT_COORDINATOR);
-        name = args.name ?? 'team';
+        def = teamFromPersonas(args.members ?? [], args.coordinator ?? DEFAULT_COORDINATOR);
+        name = args.name ?? (args.dynamic ? 'dynamic' : 'team');
     }
     if (args.team && args.name)
         name = args.name;
     def = withOverrides(def, args);
     if (args.save) {
+        // Never save a team that would not start; startTeam prints the warnings.
+        validateTeam(def, new Set(catalog.keys()));
         const path = saveTeam(args.save, def, args.project ? 'project' : 'user');
         console.error(`rein: saved team ${args.save} to ${path}`);
         name = args.save;
@@ -132,6 +145,12 @@ export async function runTeam(argv, catalog) {
         case 'resume':
             resumeTeam(await pickResumable(args.run), catalog, { printCmd: args.printCmd });
             return;
+        case 'remove': {
+            const run = await pickRun(args.run);
+            const member = removeMember(run, args.member);
+            console.log(`Removed ${member.name} from team ${run.run}.`);
+            return;
+        }
         case 'attach':
             process.exitCode = attachMember(await pickRun(args.run), args.member);
             return;

@@ -6,11 +6,14 @@ Usage:
   rein team                              Menu (also: rein → Team): pick a saved team or build one, then start it
   rein team <name> [options]             Start the saved team <name>
   rein team --members a,b,c [options]    Start an ad hoc team with these member personas
+  rein team --dynamic [options]          Start a team whose coordinator recruits and removes members
   rein team add <persona> [--name <n>] [--run <run>]
                                          Start one more member in the background
   rein team attach <member> [--run <run>]
                                          Open a member in this terminal (tmux; detach with Ctrl+B then D)
   rein team status [<run>]               Members, session names, state and attach commands
+  rein team remove <member> [--run <run>]
+                                         Stop one member and drop it from the team
   rein team stop [<run>]                 Stop the background members
   rein team resume [<run>] [--run <run>] [--print-cmd]
                                          Bring back a team: restart missing members, reopen the coordinator here
@@ -28,13 +31,24 @@ Options for starting a team:
   --project              With --save: save it to the project's .rein/teams instead
   --print-cmd            Print the tmux and claude commands instead of starting anything
 
+Options for a dynamic team (only with --dynamic):
+  --members a,b,c        Starting members (optional; they count toward --max)
+  --max <n>              Most active members at once (default: 4); rein team add refuses more
+  --allow a,b,c          Personas the coordinator may recruit (default: any)
+  --recruit-model <m>    Model for recruits (default: the team's)
+  --recruit-effort <e>   Effort for recruits (default: the team's)
+
 The current terminal becomes the coordinator; members run in detached tmux sessions named
 rein-<run>-<member>. A run is <folder>-<team>-NN and a member <persona>-NN, so sessions are named
 like imgx-review-01-architect-01 and imgx-review-01-coordinator-01; they talk through Claude
 Code's SendMessage tool using these names.
-Without --run, add/attach/status/stop act on the team of the session they run in ($REIN_TEAM_RUN),
-else on the team running in this folder; with several, status shows them all and the others ask
-which one. attach also takes a persona when only one member has it (rein team attach architect).
+Without --run, add/attach/remove/status/stop act on the team of the session they run in
+($REIN_TEAM_RUN), else on the team running in this folder; with several, status shows them all and
+the others ask which one. attach and remove also take a persona when only one member has it
+(rein team attach architect).
+remove stops one member and keeps it in the record as removed: resume skips it, and its name is
+never given to a new member. A dynamic team (default name "dynamic") can start with the coordinator
+alone; it recruits with rein team add within the limits above and announces each change.
 resume brings a team back after its terminal closed or the machine restarted: members that are
 down start again in tmux resuming their own conversation (or as new sessions if they never saved
 one), members still up are left alone, and the coordinator reopens here with its conversation, the
