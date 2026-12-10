@@ -1,0 +1,337 @@
+// Pure parts of the rein hub: pricing, transcript accounting and text. No `$`,
+// so tests call them directly.
+
+import type { HubRow, MemberState } from '../types'
+
+/**
+ * Tokens from the registry's auto-compact setting: a number, "256000", "256k"
+ * or "1M"; 'off' for off, `undefined` for absent or unreadable.
+ */
+export function parseAutocompact(value: unknown): number | 'off' | undefined {
+  if (typeof value === 'number') return value > 0 ? value : undefined
+  if (typeof value !== 'string') return undefined
+  const v = value.trim().toLowerCase()
+  if (v === 'off' || v === 'false' || v === 'none') return 'off'
+  const m = /^(\d+(?:\.\d+)?)\s*([km]?)$/.exec(v)
+  if (!m) return undefined
+  const n = Number(m[1]) * (m[2] === 'm' ? 1_000_000 : m[2] === 'k' ? 1000 : 1)
+  return n > 0 ? Math.round(n) : undefined
+}
+
+/** The model's own context window: 1M on the 5.x line and on `[1m]`, 200K before. */
+export function modelWindow(model: string | undefined): number {
+  const m = (model ?? '').toLowerCase()
+  if (m.includes('[1m]')) return 1_000_000
+  if (/haiku-4|sonnet-4|opus-4|claude-3/.test(m)) return 200_000
+  return 1_000_000
+}
+
+/**
+ * The limit a row's context is measured against: the run's auto-compact when
+ * the registry gives one in tokens; otherwise (off, absent on runs before rein
+ * 0.13.0, or unreadable) the model's own window, as Claude Code starts it.
+ */
+export function contextLimitOf(autocompact: number | 'off' | undefined, model: string | undefined): number {
+  return typeof autocompact === 'number' ? autocompact : modelWindow(model)
+}
+
+export const IDLE_WARN_MS = 5 * 60_000
+
+// ---------------------------------------------------------------- pricing
+
+/** USD per million tokens: input, output, cache read. Writes are 1.25x (5 min) and 2x (1 h) input. */
+type Price = { input: number; output: number; read: number }
+
+// List prices; the first id prefix that matches wins, so longer ids come first.
+const PRICES: ReadonlyArray<readonly [string, Price]> = [
+  ['claude-fable-5-2', { input: 8, output: 40, read: 0.2 }],
+  ['claude-mythos-5-2', { input: 8, output: 40, read: 0.2 }],
+  ['claude-fable-5-1', { input: 10, output: 50, read: 0.25 }],
+  ['claude-mythos-5-1', { input: 10, output: 50, read: 0.25 }],
+  ['claude-fable-5', { input: 10, output: 50, read: 1 }],
+  ['claude-mythos-5', { input: 10, output: 50, read: 1 }],
+  ['claude-opus-5-5', { input: 4, output: 20, read: 0.2 }],
+  ['claude-opus-5', { input: 5, output: 25, read: 0.5 }],
+  ['claude-opus-4-8', { input: 5, output: 25, read: 0.5 }],
+  ['claude-opus-4-7', { input: 5, output: 25, read: 0.5 }],
+  ['claude-opus-4-6', { input: 5, output: 25, read: 0.5 }],
+  ['claude-opus-4-5', { input: 5, output: 25, read: 0.5 }],
+  ['claude-opus-4', { input: 15, output: 75, read: 1.5 }],
+  ['claude-sonnet-5-5', { input: 2, output: 10, read: 0.1 }],
+  ['claude-sonnet-5', { input: 2, output: 10, read: 0.2 }],
+  ['claude-sonnet-4', { input: 3, output: 15, read: 0.3 }],
+  ['claude-haiku-5-5', { input: 0.1, output: 0.5, read: 0.01 }],
+  ['claude-haiku-4-5', { input: 1, output: 5, read: 0.1 }],
+]
+const FALLBACK = PRICES.find(([id]) => id === 'claude-opus-5-5')![1]
+
+/** Price of a model id as the API reports it (a `[1m]` suffix, a provider prefix or a date are fine). */
+export function priceOf(model: string): Price | undefined {
+  const id = model.toLowerCase()
+  return PRICES.find(([prefix]) => id.includes(prefix))?.[1]
+}
+
+export type Usage = {
+  input_tokens?: number
+  output_tokens?: number
+  cache_read_input_tokens?: number
+  cache_creation_input_tokens?: number
+  cache_creation?: { ephemeral_5m_input_tokens?: number; ephemeral_1h_input_tokens?: number }
+  speed?: string
+}
+
+/** USD of one response; unknown models go at Opus 5.5's rates. Fast mode doubles the rates. */
+export function costOf(model: string, u: Usage): { usd: number; isKnown: boolean } {
+  const known = priceOf(model)
+  const p = known ?? FALLBACK
+  const speed = u.speed === 'fast' ? 2 : 1
+  const w1h = u.cache_creation?.ephemeral_1h_input_tokens ?? 0
+  const w5m = Math.max(0, (u.cache_creation_input_tokens ?? 0) - w1h)
+  const usd =
+    ((u.input_tokens ?? 0) * p.input +
+      (u.output_tokens ?? 0) * p.output +
+      (u.cache_read_input_tokens ?? 0) * p.read +
+      w5m * p.input * 1.25 +
+      w1h * p.input * 2) *
+    speed /
+    1e6
+  return { usd, isKnown: known !== undefined }
+}
+
+// ---------------------------------------------------------------- transcripts
+
+/** What a transcript adds up to; built line by line as the file grows. */
+export type Tally = {
+  /** Cost per response id: a response spans several lines with the same usage. */
+  costs: Record<string, number>
+  hasUnknownPrice: boolean
+  contextTokens?: number
+  model?: string
+  lastTool?: string
+  lastToolAt?: number
+  lastTurnMs?: number
+  lastActivityAt?: number
+}
+
+export function emptyTally(): Tally {
+  return { costs: {}, hasUnknownPrice: false }
+}
+
+export function tallyCost(t: Tally): number {
+  let sum = 0
+  for (const id in t.costs) sum += t.costs[id]!
+  return sum
+}
+
+type Entry = {
+  type?: string
+  isSidechain?: boolean
+  subtype?: string
+  durationMs?: number
+  timestamp?: string
+  uuid?: string
+  message?: {
+    id?: string
+    model?: string
+    usage?: Usage
+    content?: ReadonlyArray<{ type?: string; name?: string }>
+  }
+}
+
+/**
+ * Folds one transcript line into the tally. `isMain` is false for a subagent's
+ * transcript: it adds cost but not context, model or activity.
+ */
+export function addLine(t: Tally, line: string, isMain = true): void {
+  // Cheap filter before JSON.parse: most lines are neither.
+  const isAssistant = line.includes('"type":"assistant"')
+  const isTurn = isMain && line.includes('"turn_duration"')
+  if (!isAssistant && !isTurn) return
+  let e: Entry
+  try {
+    e = JSON.parse(line) as Entry
+  } catch {
+    return
+  }
+  const at = e.timestamp ? Date.parse(e.timestamp) : NaN
+  if (isTurn && e.type === 'system' && e.subtype === 'turn_duration') {
+    if (typeof e.durationMs === 'number') t.lastTurnMs = e.durationMs
+    if (!Number.isNaN(at)) t.lastActivityAt = at
+    return
+  }
+  if (e.type !== 'assistant' || !e.message) return
+  const m = e.message
+  const model = m.model ?? ''
+  if (m.usage && model !== '<synthetic>') {
+    const { usd, isKnown } = costOf(model, m.usage)
+    t.costs[m.id ?? e.uuid ?? String(Object.keys(t.costs).length)] = usd
+    if (!isKnown) t.hasUnknownPrice = true
+  }
+  if (!isMain || e.isSidechain) return
+  if (m.usage && model !== '<synthetic>') {
+    const u = m.usage
+    t.contextTokens =
+      (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0)
+    t.model = model
+  }
+  for (const block of m.content ?? []) {
+    if (block.type === 'tool_use' && block.name) {
+      t.lastTool = block.name
+      if (!Number.isNaN(at)) t.lastToolAt = at
+    }
+  }
+  if (!Number.isNaN(at)) t.lastActivityAt = at
+}
+
+// ---------------------------------------------------------------- liveness
+
+/** Field 22 of `/proc/<pid>/stat` (start time), counted after the command's last `)`. */
+export function parseProcStart(stat: string): string | undefined {
+  const close = stat.lastIndexOf(')')
+  if (close === -1) return undefined
+  return stat.slice(close + 2).split(' ')[19]
+}
+
+/** The state of a row from what is known about it. */
+export function stateOf(args: {
+  removed: boolean
+  stopped: boolean
+  liveStatus?: string
+  /** Epoch ms the member was added or the team resumed, whichever is later. */
+  startedAt: number
+  now: number
+}): MemberState {
+  if (args.removed) return 'removed'
+  if (args.liveStatus !== undefined) {
+    return args.liveStatus === 'busy' ? 'busy' : args.liveStatus === 'idle' ? 'idle' : 'unknown'
+  }
+  if (args.stopped) return 'stopped'
+  return args.now - args.startedAt < 3 * 60_000 ? 'starting' : 'exited'
+}
+
+// ---------------------------------------------------------------- text
+
+/** 84123 → "84.1k", 1_000_000 → "1.0M". */
+export function fmtTokens(n: number): string {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
+  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}k`
+  return String(Math.round(n))
+}
+
+/** 42_000 → "42s", 300_000 → "5m", 3_900_000 → "1h05m". */
+export function fmtDuration(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000))
+  if (s < 60) return `${s}s`
+  const m = Math.floor(s / 60)
+  if (m < 60) return `${m}m`
+  const h = Math.floor(m / 60)
+  if (h < 48) return `${h}h${String(m % 60).padStart(2, '0')}m`
+  return `${Math.floor(h / 24)}d`
+}
+
+export function fmtUsd(usd: number): string {
+  return `$${usd < 10 ? usd.toFixed(2) : usd.toFixed(1)}`
+}
+
+/** "claude-opus-5-5[1m]" → "opus-5-5". */
+export function shortModel(model: string): string {
+  return model.replace(/^.*?claude-/, '').replace(/\[.*\]$/, '').replace(/-\d{8}$/, '')
+}
+
+export type Tone = 'success' | 'warning' | 'error'
+
+/** Green under 50% of the limit, yellow to 80%, red above. */
+export function tone(ratio: number): Tone {
+  if (ratio < 0.5) return 'success'
+  if (ratio <= 0.8) return 'warning'
+  return 'error'
+}
+
+export function bar(ratio: number, cells: number): { filled: string; empty: string } {
+  const n = Math.max(0, Math.min(cells, Math.round(ratio * cells)))
+  return { filled: '█'.repeat(n), empty: '░'.repeat(cells - n) }
+}
+
+/** The hub's labels: always English, whatever the team's language. */
+export const W = {
+  team: 'team',
+  coordinator: 'coordinator',
+  active: 'active',
+  busy: 'busy',
+  idle: 'idle',
+  starting: 'starting',
+  exited: 'exited',
+  stopped: 'stopped',
+  removed: 'removed',
+  unknown: '?',
+  for: 'for',
+  last: 'last',
+  turn: 'turn',
+  ago: 'ago',
+  total: 'total',
+  est: 'est.',
+  noTeam: 'No rein team: REIN_TEAM_RUN is not set in this session.',
+  noData: 'no transcript yet',
+  up: 'up',
+  updated: 'updated',
+  hMember: 'member',
+  hPersona: 'persona',
+  hState: 'state',
+  hCtx: 'ctx',
+  hTokens: 'tokens',
+  hModel: 'model',
+  hEffort: 'effort',
+  hCost: 'cost',
+  hLast: 'last',
+} as const
+
+export type Words = typeof W
+
+export function stateTone(state: MemberState): string | undefined {
+  switch (state) {
+    case 'busy':
+      return 'claude'
+    case 'idle':
+      return 'success'
+    case 'starting':
+      return 'warning'
+    case 'exited':
+      return 'error'
+    default:
+      return undefined
+  }
+}
+
+export const STATE_MARK: Record<MemberState, string> = {
+  busy: '●',
+  idle: '○',
+  starting: '◐',
+  exited: '✕',
+  stopped: '■',
+  removed: '–',
+  unknown: '?',
+}
+
+/** "idle 5m", "busy 12s", "exited". */
+
+/** The state in a table cell: "idle 6m", without the "for". */
+export function stateCell(row: HubRow, now: number, w: Words): string {
+  const label = row.state === 'unknown' ? (row.rawStatus ?? w.unknown) : w[row.state]
+  if ((row.state === 'busy' || row.state === 'idle' || row.state === 'unknown') && row.stateSince !== undefined) {
+    return `${label} ${fmtDuration(Math.max(0, now - row.stateSince))}`
+  }
+  return label
+}
+
+/** Members that count against the limit: not removed. */
+export function activeCount(rows: readonly HubRow[]): number {
+  return rows.filter(r => !r.isCoordinator && r.state !== 'removed').length
+}
+
+export function liveCount(rows: readonly HubRow[]): number {
+  return rows.filter(r => !r.isCoordinator && (r.state === 'busy' || r.state === 'idle' || r.state === 'unknown')).length
+}
+
+export function totalCost(rows: readonly HubRow[]): number {
+  return rows.reduce((sum, r) => sum + (r.costUsd ?? 0), 0)
+}

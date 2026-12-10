@@ -17,12 +17,27 @@ describe('rein team arguments', () => {
     expect(parseTeamArgs(['stop', 'imgx-team-01'], {})).toEqual({ kind: 'stop', run: 'imgx-team-01' });
     expect(parseTeamArgs(['add', 'debugger', '--name', 'dbg', '--run', 'r1'], {})).toEqual({
       kind: 'add',
-      persona: 'debugger',
+      target: 'debugger',
       name: 'dbg',
       run: 'r1',
+      fresh: false,
     });
+    expect(parseTeamArgs(['add', 'sdd'], {})).toEqual({ kind: 'add', target: 'sdd', name: undefined, run: undefined, fresh: false });
+    expect(parseTeamArgs(['add', 'sdd-01'], {})).toMatchObject({ target: 'sdd-01', fresh: false });
+    expect(parseTeamArgs(['add', 'sdd', '--new'], {})).toMatchObject({ target: 'sdd', fresh: true });
+    expect(parseTeamArgs(['add', 'sdd', '--new', '--name', 'x'], {})).toMatchObject({ target: 'sdd', fresh: true, name: 'x' });
+    expect(() => parseTeamArgs(['status', '--new'], {})).toThrow(/Unknown option --new/);
     expect(parseTeamArgs(['attach', 'tester'], {})).toEqual({ kind: 'attach', member: 'tester', run: undefined });
-    expect(parseTeamArgs(['member', 'r1', 'tester'], {})).toEqual({ kind: 'member', run: 'r1', member: 'tester' });
+    expect(parseTeamArgs(['member', 'r1', 'tester'], {})).toEqual({ kind: 'member', run: 'r1', member: 'tester', revived: false });
+    expect(parseTeamArgs(['member', 'r1', 'tester', '--revived', '2026-12-10T12:00:00.000Z'], {})).toEqual({
+      kind: 'member',
+      run: 'r1',
+      member: 'tester',
+      revived: true,
+      removedAt: '2026-12-10T12:00:00.000Z',
+    });
+    expect(parseTeamArgs(['member', 'r1', 'tester', '--revived'], {})).toEqual({ kind: 'member', run: 'r1', member: 'tester', revived: true });
+    expect(() => parseTeamArgs(['member', 'r1', 'tester', '--bogus'], {})).toThrow(/internal/);
   });
 
   it('parses remove', () => {

@@ -1,16 +1,16 @@
 import { takeValue, UsageError } from '../args.js';
 import { isValidName, RESERVED_TEAM_NAMES } from './definition.js';
 import { isPermissionMode, PERMISSION_MODES } from '../options.js';
-/** Reads `--run <id>` and at most `max` positionals (plus `--print-cmd` when allowed); rejects anything else. */
-function readSimple(argv, max, usage, allowPrintCmd = false) {
+/** Reads `--run <id>`, `--name <n>`, the boolean `switches` allowed and at most `max` positionals; rejects anything else. */
+function readSimple(argv, max, usage, switches = []) {
     const positionals = [];
     let run;
     let name;
-    let printCmd = false;
+    const on = new Set();
     for (let i = 0; i < argv.length; i++) {
         const token = argv[i];
-        if (allowPrintCmd && token === '--print-cmd') {
-            printCmd = true;
+        if (switches.includes(token)) {
+            on.add(token);
         }
         else if (token === '--run' || token.startsWith('--run=')) {
             const { value, used } = takeValue(argv, i, '--run');
@@ -31,7 +31,7 @@ function readSimple(argv, max, usage, allowPrintCmd = false) {
     }
     if (positionals.length > max)
         throw new UsageError(`Too many arguments. Usage: ${usage}`);
-    return { positionals, run, name, printCmd };
+    return { positionals, run, name, on };
 }
 /** Parses the arguments after `rein team`. */
 export function parseTeamArgs(argv, env = process.env) {
@@ -45,11 +45,11 @@ export function parseTeamArgs(argv, env = process.env) {
             readSimple(rest, 0, 'rein team list');
             return { kind: 'list' };
         case 'add': {
-            const usage = 'rein team add <persona> [--name <member>] [--run <run>]';
-            const { positionals, run, name } = readSimple(rest, 1, usage);
+            const usage = 'rein team add <persona|member> [--new] [--name <member>] [--run <run>]';
+            const { positionals, run, name, on } = readSimple(rest, 1, usage, ['--new']);
             if (!positionals[0])
                 throw new UsageError(`Which persona? Usage: ${usage}`);
-            return { kind: 'add', persona: positionals[0], name, run };
+            return { kind: 'add', target: positionals[0], name, run, fresh: on.has('--new') };
         }
         case 'attach': {
             const usage = 'rein team attach <member> [--run <run>]';
@@ -71,14 +71,21 @@ export function parseTeamArgs(argv, env = process.env) {
             return { kind: first, run: run ?? positionals[0] };
         }
         case 'resume': {
-            const { positionals, run, printCmd } = readSimple(rest, 1, 'rein team resume [<run>] [--print-cmd]', true);
-            return { kind: 'resume', run: run ?? positionals[0], printCmd };
+            const { positionals, run, on } = readSimple(rest, 1, 'rein team resume [<run>] [--print-cmd]', ['--print-cmd']);
+            return { kind: 'resume', run: run ?? positionals[0], printCmd: on.has('--print-cmd') };
         }
         case 'member': {
-            const [run, member] = rest;
+            const [run, member, flag, value] = rest;
+            const usage = 'Usage: rein team member <run> <member> [--revived [<iso>]] (internal)';
             if (!run || !member)
-                throw new UsageError('Usage: rein team member <run> <member> (internal)');
-            return { kind: 'member', run, member };
+                throw new UsageError(usage);
+            if (flag === undefined)
+                return { kind: 'member', run, member, revived: false };
+            if (flag === '--revived')
+                return { kind: 'member', run, member, revived: true, ...(value ? { removedAt: value } : {}) };
+            if (flag.startsWith('--revived='))
+                return { kind: 'member', run, member, revived: true, removedAt: flag.slice('--revived='.length) };
+            throw new UsageError(usage);
         }
     }
     const start = { kind: 'start', project: false, printCmd: false, dynamic: false, lang: env.REIN_LANG || undefined };

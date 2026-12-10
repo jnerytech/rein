@@ -6,7 +6,10 @@
 > numerados por persona, model/effort por sessão, nome da equipe sugerido pelo Claude, várias equipes na
 > mesma pasta via `REIN_TEAM_RUN`, passo **Start** no menu do `rein`, Remote Control e compactação em 256K
 > em toda sessão) e acrescentaram `rein team resume` (0.11.0, ver [team-resume.md](team-resume.md)), equipes dinâmicas
-> (`--dynamic`) e `rein team remove` (0.12.0, ver [dynamic-teams.md](dynamic-teams.md)). O
+> (`--dynamic`) e `rein team remove` (0.12.0, ver [dynamic-teams.md](dynamic-teams.md)), a reativação de
+> membros e o ciclo de vida da coordenadora (0.13.0, ver [coordinator-lifecycle.md](coordinator-lifecycle.md)) e o
+> rein hub, um painel ao lado do chat da coordenadora com o estado, o contexto e o custo de cada sessão
+> (0.13.0, [README](../../README.md#watching-the-team-the-rein-hub)). O
 > comportamento atual está no [README](../../README.md#teams) e em `rein team --help`.
 
 

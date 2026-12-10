@@ -259,6 +259,7 @@ rein team add debugger                     # one more member in the background
 rein team attach reviewer                  # open a member here (detach: Ctrl+B then D)
 rein team status                           # members, session names, idle/busy, attach commands
 rein team remove debugger                  # stop one member and drop it from the team
+rein team add debugger                     # ...and later bring it back with its conversation
 rein team stop                             # stop the background members
 rein team resume                           # bring a team back after its terminal closed or a reboot
 rein team list                             # saved, running and resumable teams
@@ -300,14 +301,17 @@ command (pid N) holds <path>. Try again in a moment.` A lock left by a process t
 on its own. The lock works only on this machine.
 
 Tell the coordinator what you want. It splits the work, sends tasks to members, follows their reports,
-checks the result and reports back. It can bring in a specialist with `rein team add <persona>` and
-let go of a member with no work left with [`rein team remove`](#removing-a-member).
+checks the result and reports back. It can bring in a specialist with `rein team add <persona>`,
+[bring back](#bringing-back-a-removed-member) a member it removed earlier, and let go of one it no longer
+needs with [`rein team remove`](#removing-a-member).
 
 **How they talk.** Sessions use Claude Code's own session messaging (the `SendMessage` and `ListAgents`
 tools), addressing each other by session name: `<run>-<member>` and `<run>-coordinator`. A message wakes
 an idle session. The coordinator's system prompt is generated at start: it lists the members, their
-session names and attach commands, plus a manual of rein's commands. Members get a preamble with their
-teammates and the team's rules, and introduce themselves to the coordinator when they start.
+session names and attach commands, plus a manual of rein's commands. To see every session's state,
+context and cost while they work, use the [rein hub](#watching-the-team-the-rein-hub) beside the
+coordinator's chat. Members get a preamble with their teammates and the team's rules, and introduce
+themselves to the coordinator when they start.
 
 **Same defaults as a single session.** The coordinator and every member start with
 [Remote Control](#remote-control) and [compaction at 256K](#context-window-compaction-at-256k), so you
@@ -318,16 +322,19 @@ settings as the terminal you start the team from.
 
 **Autonomy.** Every session runs in yolo mode by default and is told to work independently: members
 finish tasks without asking for approval of intermediate steps, and the coordinator only stops for a
-genuinely ambiguous requirement, to deliver, or before an irreversible action outside the repository
-(push, deploy, publish). That gives several sessions free rein over the repository at once; use `--safe`
+genuinely ambiguous requirement, a choice with real trade-offs, or before an irreversible action outside
+the repository (push, deploy, publish). The coordinator asks you with Claude Code's AskUserQuestion tool
+(two to four options, its recommendation first). Members never use that tool, because nobody watches
+their terminals and the question would block them: they ask the coordinator with `SendMessage`, and it
+asks you when the answer is yours to give. That gives several sessions free rein over the repository at once; use `--safe`
 or `--mode <mode>` to change it for all of them, and run teams only in repositories you trust.
 
 **Options** for starting a team: `--members a,b,c`, `--name <team>`, `--coordinator <persona>`, `--lang <tag>`/`--pt`,
 `--model <m>`, `--effort <e>`, `--safe`/`--mode <m>`, `--save <name>` (with `--project` to save in the
 repository), and `--print-cmd` to see the tmux and claude commands without starting anything. `rein team
 attach architect` and `rein team remove architect` work when only one active member has that persona.
-Above five members (or a dynamic limit above five) rein warns about the token cost. `--save` refuses to
-save a team that would not start.
+Above five members rein warns about the token cost; for a dynamic team it warns only above a limit of
+eight (see [Cost](#dynamic-teams)). `--save` refuses to save a team that would not start.
 
 **Your repository stays clean.** Team definitions are saved outside it by default and running teams are
 tracked in your state folder:
@@ -353,7 +360,7 @@ A team file looks like this; a member's `model` or `effort` overrides the team's
 ```
 
 A [dynamic team](#dynamic-teams) adds a `dynamic` object, and its `members` can be empty. Every field of
-`dynamic` is optional (`{}` means the defaults: up to 4 active members, any persona, recruits on the
+`dynamic` is optional (`{}` means the defaults: up to 8 active members, any persona, recruits on the
 team's model and effort):
 
 ```json
@@ -375,15 +382,37 @@ team's model and effort):
   another tmux session, and tells you the `tmux kill-session` command to close it.
 - Teams depend on Claude Code's session messaging between local interactive sessions.
 
+### Watching the team: the rein hub
+
+The coordinator's session shows the **rein hub**, a pane beside the chat with the whole team at a
+glance, plus a one-line summary above the prompt. For the coordinator and each member it shows:
+
+- **State:** busy, idle, starting, exited, stopped or removed.
+- **Context used**, against the run's auto-compact limit (`256000` by default; with
+  `REIN_AUTOCOMPACT=off`, against the model's context window).
+- **Model and effort.**
+- **Estimated cost**, per session and for the whole team. It comes from token counts and list prices
+  built into the hub, so it is an estimate, not your bill.
+- **Activity:** how long it has been idle, and the last tool it used.
+
+Type `/team` in the coordinator to show or hide the pane. The pane opens by itself at start only in a
+wide terminal (about 144 columns); `/team` opens it at any width. It refreshes every 5 seconds and
+only reads: it changes nothing in the team. The hub is in English, whatever the team's language.
+
+The hub is a Claude Code mod shipped inside the rein package (`mods/rein-hub`). rein loads it only into
+the coordinator, with `--plugin-dir`, when it starts or resumes a team; members and single sessions
+don't load it. Set `REIN_HUB=off` to start the coordinator without it; the team works the same.
+
 ### Dynamic teams
 
 In a dynamic team the coordinator decides who joins: it recruits members with `rein team add` when a
-line of work needs them and removes them with `rein team remove` when they have nothing left to do.
+phase of the work needs them, keeps them while idle, and removes them with `rein team remove` only when
+it needs the slot or a member clearly has no further role.
 Use it when you cannot tell up front which specialists the work needs; when you can, a fixed team
 with `--members` is simpler and more predictable.
 
 ```sh
-rein team --dynamic                                  # the coordinator alone; up to 4 members, any persona
+rein team --dynamic                                  # the coordinator alone; up to 8 members, any persona
 rein team --dynamic --members developer              # a starting member, plus recruits
 rein team --dynamic --max 3 --allow developer,reviewer,tester --recruit-model sonnet --recruit-effort medium
 rein team feature --dynamic                          # make a saved team dynamic for this run
@@ -392,12 +421,12 @@ rein team feature --dynamic                          # make a saved team dynamic
 | Option | Meaning |
 | --- | --- |
 | `--members a,b,c` | Starting members (optional). They count toward `--max`. |
-| `--max <n>` | Most active members at once, starting members included (default 4). Starting with more is an error. |
+| `--max <n>` | Most active members at once, starting members included (default 8). Starting with more is an error. |
 | `--allow a,b,c` | Personas the coordinator may recruit (default: any). |
 | `--recruit-model <m>`, `--recruit-effort <e>` | Model and effort for recruits (default: the team's `--model`/`--effort`). |
 
 `--max`, `--allow`, `--recruit-model` and `--recruit-effort` work only with `--dynamic`. In the
-[menu](#teams), **Dynamic team** asks for the coordinator, optional starting members, the limit (2 to 6),
+[menu](#teams), **Dynamic team** asks for the coordinator, optional starting members, the limit (2 to 12, default 8),
 the allowed personas (any, or a list), the language, the model and effort, and the recruits' model and
 effort. The recruits' default is "same as the team" when the team has one model and effort for
 everyone, and "Claude Code's default" when you chose them per session.
@@ -405,29 +434,60 @@ everyone, and "Claude Code's default" when you chose them per session.
 **The limits are enforced by `rein team add`, not only by the prompt.** In a dynamic team, `add`
 refuses a persona outside `--allow` (`Persona "<p>" is not allowed in team <run>.`) and a member beyond
 `--max` (`Team <run> already has <max> active members (its limit). Remove one with rein team remove
-<member> first.`). The coordinator runs `add` in its Bash, so it sees the refusal there.
+<member> first.`). The coordinator runs `add` in its Bash, so it sees the refusal there. Bringing back a
+removed member counts toward `--max` like a recruit, but skips `--allow`, since the member already
+joined the team once.
 
 Every member that was not removed counts toward `--max`, including one that is down (`stopped` or
-`exited` in `rein team status`). To free its place, remove it with `rein team remove <member>`; to bring
-it back instead, use [`rein team resume`](#resuming-a-team).
+`exited` in `rein team status`). To free its place, remove it with `rein team remove <member>`; to start
+it again instead, use [`rein team resume`](#resuming-a-team).
 
 The limits control cost; they are not a security boundary. In yolo mode the coordinator can run any
 command, so it could get around them, for example by editing the team's record or starting another
 team. Its policy forbids that, but only the prompt stops it. If you need a hard limit, run the team
 with `--safe` or `--mode <mode>` and review its commands.
 
-**The coordinator's policy.** Its system prompt adds the team's limits and these rules: start small;
-give work to an idle member before recruiting; use its own subagents for searches and short checks;
-brief each recruit fully, since a recruit has none of its history; remove members with no planned
-work after asking for their final report, and tell their teammates; announce every recruit or removal
-to you in one line (who, why, how many members are active of the limit), without asking for approval;
-and never work around a limit. Its member list is only the starting point: `rein team status` is the
-source of truth, and for a dynamic team it shows `dynamic · N/max active members`.
+**The coordinator's lifecycle.** Its system prompt adds the team's limits and an engineering
+lifecycle. It sizes the request first and goes only through the phases it needs: a small, clear fix
+goes straight to build and review, while a new feature or a risky change goes through all of them.
 
-**Cost.** Each member is a whole Claude Code session, so the limit is also a cost limit. An idle member
-waits for a message instead of working on its own, but it stays open (a process, a tmux session, an
-entry in `ListAgents`) until the coordinator removes it. rein never removes a member on its own; if
-idle members pile up, ask the coordinator to remove them, or run `rein team remove` yourself.
+1. Understand: requirements and acceptance criteria agreed with you (pm, sdd).
+2. Design, for new components, interfaces, data or a hard-to-reverse choice (architect, with an ADR).
+3. Security, when the change touches authentication, user input, secrets, personal data or
+   dependencies (security, on the design and on the final diff).
+4. Build (developer, or backend and frontend, in parallel only on separate files).
+5. Test (tester; debugger for failures nobody can explain).
+6. Review gate: a reviewer on every non-trivial diff; nothing is delivered with a blocking finding
+   open.
+7. Document, when what users see changes (tech-writer).
+8. Deliver: the coordinator runs the project's checks itself; devops for CI, release or deploy.
+
+It recruits for a phase when the phase starts, and follows these staffing rules:
+
+- Give work to an idle member before recruiting.
+- Bring a removed member back before recruiting a new one (`--new` when its old context would
+  mislead).
+- Use its own subagents for searches and short checks.
+- Brief each recruit fully, since a recruit has none of its history.
+- Keep idle members. Remove one only when it needs the slot near the limit or the member clearly has
+  no further role, and then the one whose context is least likely to be needed again.
+- Announce every recruit, return and removal to you in one line (who, why, how many members are active
+  of the limit), without asking for approval.
+- Never work around a limit.
+
+The personas a phase names are suggestions; the coordinator sees which ones you have. If `add` refuses
+(limit or `--allow`), it removes a member as above or does the work itself. Its member list is only the starting point:
+`rein team status` is the source of truth, and for a dynamic team it shows `dynamic · N/max active
+members`.
+
+**Cost.** An idle member costs no tokens: it waits for a message and does nothing until one arrives
+(in a test, an idle member's transcript stayed unchanged for about five minutes). What costs tokens is
+how many members work at the same time. Each open session also uses memory, about 250 MB per Claude
+Code process, so the default limit of 8 means up to nine sessions, around 2 GB. Above a limit of eight,
+rein warns: `A dynamic limit of <max> allows <max + 1> Claude sessions at once. Idle members cost no
+tokens, but each one that works does, and each session uses memory (about 250 MB).` On a machine with
+little memory, pass a lower `--max`. rein never removes a member on its own; to free memory, ask the
+coordinator to remove idle members, or run `rein team remove` yourself.
 
 ### Removing a member
 
@@ -442,15 +502,58 @@ rein team remove tester-01 --run imgx-review-01
 
 The member stays in the team's record as removed:
 
-- `rein team status` shows it as `removed`, with no attach command; `attach` refuses it.
+- `rein team status` shows it as `removed <time> ago` (for example `removed 2 h ago`), with no attach
+  command; `attach` refuses it.
 - `rein team resume` does not bring it back. `rein team list`, the team prompt of a resumed coordinator
   and the preamble of members started later leave it out.
-- Its name is never given to a new member: after removing `reviewer-01`, the next reviewer is
-  `reviewer-02`, a new conversation.
+- Its name is never given to a new member: after removing `reviewer-01`, a new reviewer
+  (`rein team add reviewer --new`) is `reviewer-02`, a new conversation. To get `reviewer-01` back
+  instead, see [below](#bringing-back-a-removed-member).
 
 To end the whole team, including the coordinator, use `rein team stop` (`rein team remove coordinator`
 says so). A removed member's session is gone, so its teammates can no longer message it; the coordinator
 tells them when it removes one.
+
+### Bringing back a removed member
+
+`rein team add` brings a removed member back by default, resuming its own conversation, so it keeps
+what it learned:
+
+```sh
+rein team add reviewer                 # the removed reviewer, when only one reviewer was removed
+rein team add reviewer-01              # that member, by name
+rein team add reviewer --new           # a new member instead (reviewer-02)
+```
+
+How `add` reads its argument:
+
+| You pass | What happens |
+| --- | --- |
+| A removed member's name (`reviewer-01`) | Brings that member back. |
+| An active member's name | Error: `reviewer-01 is already in team <run> (<state>).` |
+| A persona with no removed member | Starts a new member, as before. |
+| A persona with one removed member | Brings that member back. |
+| A persona with two or more removed members | Error listing them, e.g. `reviewer-01 (removed 3 h ago), reviewer-02 (removed 10 min ago)`, and suggesting `rein team add <name>` or `--new`. rein does not choose. |
+| A persona with `--new` or `--name <n>` | Starts a new member. With a member's name instead, `--new` and `--name` are errors. |
+| Neither a member nor a persona | Error: `Unknown persona or member "<x>". Personas: …` |
+
+The output says what happened:
+
+```text
+Brought back reviewer-01 (reviewer) to team imgx-review-01, resuming its conversation (removed 2 h ago).
+  session: imgx-review-01-reviewer-01  (it will tell imgx-review-01-coordinator-01 it is back)
+  open it: tmux attach -t rein-imgx-review-01-reviewer-01
+```
+
+The member's first new message is a one-time notice: it was brought back (with the removal time in
+UTC), the team may have changed, its current teammates are in its system prompt, and it must not
+continue earlier work on its own. It introduces itself to the coordinator and waits for a task. A
+member that never saved a conversation comes back `as a new session` and introduces itself like a new
+member. A later `rein team resume` does not repeat the notice.
+
+In a dynamic team, a member brought back counts toward `--max` again (`add` refuses it at the limit)
+but is not checked against `--allow`. It keeps the model and effort it had. If its persona no longer
+exists, `add` refuses it.
 
 ### Resuming a team
 
@@ -517,6 +620,7 @@ has to start.
 | `REIN_CLAUDE_BIN` | `claude` binary to run (default `claude`) |
 | `REIN_REMOTE_CONTROL` | `off` to start sessions without Remote Control (on by default) |
 | `REIN_AUTOCOMPACT` | Auto-compact window for every session (default `256000`; `off` to leave it to Claude Code) |
+| `REIN_HUB` | `off` to start a team's coordinator without the [rein hub](#watching-the-team-the-rein-hub) pane (on by default) |
 
 ## Development
 

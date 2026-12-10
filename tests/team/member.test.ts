@@ -7,6 +7,7 @@ import {
   MEMBER_ENV,
   memberLaunchOptions,
   memberPreamble,
+  memberRevivalNotice,
   teamDescription,
 } from '../../src/team/member.js';
 import { sessionNameFor, tmuxNameFor, type TeamRun } from '../../src/team/registry.js';
@@ -75,6 +76,15 @@ describe('member sessions', () => {
     expect(memberPreamble(run, run.members[0]!, catalog)).toContain('Você é "reviewer"');
   });
 
+  it('tell members to ask the coordinator, never AskUserQuestion', () => {
+    expect(memberPreamble(makeRun(), makeRun().members[0]!, catalog)).toContain(
+      'ask the coordinator with SendMessage, never with AskUserQuestion: nobody watches your terminal',
+    );
+    expect(memberPreamble(makeRun('pt-BR'), makeRun().members[0]!, catalog)).toContain(
+      'pergunte à coordenadora com SendMessage, nunca com AskUserQuestion: ninguém olha o seu terminal',
+    );
+  });
+
   it('keep the IDE connection out of background members', () => {
     expect(MEMBER_ENV).toMatchObject({ CLAUDE_CODE_AUTO_CONNECT_IDE: 'false', CLAUDE_CODE_SSE_PORT: undefined });
   });
@@ -98,6 +108,28 @@ describe('resumed sessions', () => {
     expect(options.session).toBe('new');
     expect(options.passthrough[0]).toMatch(/^Introduce yourself/);
     expect(buildClaudeArgs(options, undefined, undefined, {})).not.toContain('--resume');
+  });
+
+  it('give a member brought back with its conversation the notice, once', () => {
+    const run = makeRun();
+    const member = run.members[0]!;
+    const revived = memberLaunchOptions(run, member, 'abc-123', { removedAt: '2026-12-10T14:05:00Z' });
+    expect(revived.session).toBe('resume');
+    expect(revived.passthrough).toEqual([
+      'You were brought back to team imgx-team-01 with `rein team add` (you had been removed at 2026-12-10 14:05 UTC). ' +
+        'Your earlier conversation is above, but the team may have changed: your current teammates are in your system prompt. ' +
+        'Do not continue earlier work on your own. Introduce yourself to the coordinator (imgx-team-01-coordinator) in one line ' +
+        'with SendMessage, saying you are back, then wait for a task.',
+    ]);
+    // A later resume (no revival) repeats nothing; one with no saved conversation starts like a new member.
+    expect(memberLaunchOptions(run, member, 'abc-123').passthrough).toEqual([]);
+    expect(memberLaunchOptions(run, member, undefined, {}).passthrough[0]).toMatch(/^Introduce yourself/);
+    // Without a valid time, the notice leaves it out.
+    expect(memberRevivalNotice(run, member)).toMatch(/^You were brought back to team imgx-team-01 with `rein team add`\. Your/);
+    expect(memberRevivalNotice(run, member, 'garbage')).not.toContain('removed at');
+    expect(memberRevivalNotice(makeRun('pt-BR'), member, '2026-12-10T14:05:00Z')).toMatch(
+      /^Você foi trazido de volta à equipe imgx-team-01 com `rein team add` \(tinha sido dispensado em 2026-12-10 14:05 UTC\)\..*coordenadora \(imgx-team-01-coordinator\)/,
+    );
   });
 
   it('tell the reopened coordinator what was brought back', () => {

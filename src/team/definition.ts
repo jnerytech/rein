@@ -19,7 +19,7 @@ export interface MemberDef {
  * in `rein team add`. Every field is optional (`{}` means the defaults).
  */
 export interface DynamicDef {
-  /** Most active members at once, the starting ones included (default 4). */
+  /** Most active members at once, the starting ones included (default 8). */
   max?: number;
   /** Personas the coordinator may recruit (default: any). */
   allow?: string[];
@@ -53,7 +53,12 @@ export const DEFAULT_COORDINATOR = 'coordinator';
 /** Above this many members rein warns about token cost. */
 export const MEMBER_WARNING_THRESHOLD = 5;
 /** Default limit of active members in a dynamic team. */
-export const DEFAULT_DYNAMIC_MAX = 4;
+export const DEFAULT_DYNAMIC_MAX = 8;
+/**
+ * Above this dynamic limit rein warns. Idle members cost no tokens, so the limit is not the
+ * expected spend; warning at the default would only be noise.
+ */
+export const DYNAMIC_WARNING_THRESHOLD = 8;
 
 const NAME = /^[a-z0-9][a-z0-9-]*$/;
 /** Words `rein team` reads as subcommands, so they cannot name a team. */
@@ -176,9 +181,13 @@ export function validateTeam(def: TeamDef, personaNames: ReadonlySet<string>): s
   }
 
   const warnings: string[] = [];
-  const max = def.dynamic ? (def.dynamic.max ?? DEFAULT_DYNAMIC_MAX) : 0;
-  if (max > MEMBER_WARNING_THRESHOLD) {
-    warnings.push(`A dynamic limit of ${max} members allows ${max + 1} Claude sessions running at once; expect a high token cost.`);
+  if (def.dynamic) {
+    const max = def.dynamic.max ?? DEFAULT_DYNAMIC_MAX;
+    if (max > DYNAMIC_WARNING_THRESHOLD) {
+      warnings.push(
+        `A dynamic limit of ${max} allows ${max + 1} Claude sessions at once. Idle members cost no tokens, but each one that works does, and each session uses memory (about 250 MB).`,
+      );
+    }
   } else if (def.members.length > MEMBER_WARNING_THRESHOLD) {
     warnings.push(
       `${def.members.length} members means ${def.members.length + 1} Claude sessions running at once; expect a high token cost.`,

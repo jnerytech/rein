@@ -1,0 +1,285 @@
+import { expect, mock, test } from 'claude-code/testing'
+import type { On } from 'claude-code'
+
+import { addLine, contextLimitOf, costOf, emptyTally, parseAutocompact, parseProcStart, stateOf, tallyCost } from '../hooks/format'
+
+// ------------------------------------------------------------------ fixtures
+
+const NOW = Date.parse('2026-12-10T19:00:00.000Z')
+const HOME = '/home/u'
+const CWD = '/work/rein'
+const PROJECT = `${HOME}/.claude/projects/-work-rein`
+const STATE = `${HOME}/.local/state/rein/teams`
+
+const RUN = {
+  run: 'rein-forge-01',
+  team: 'forge',
+  cwd: CWD,
+  startedAt: '2026-12-10T13:00:00.000Z',
+  coordinator: { persona: 'coordinator', session: 'rein-forge-01-coordinator-01' },
+  members: [
+    { name: 'developer-01', persona: 'developer', session: 'rein-forge-01-developer-01', tmux: 't1', addedAt: '2026-12-10T13:00:00.000Z', autocompact: '256000' },
+    { name: 'sdd-01', persona: 'sdd', session: 'rein-forge-01-sdd-01', tmux: 't2', addedAt: '2026-12-10T13:00:00.000Z' },
+    { name: 'qa-01', persona: 'qa', session: 'rein-forge-01-qa-01', tmux: 't3', addedAt: '2026-12-10T13:00:00.000Z', removedAt: '2026-12-10T14:00:00.000Z' },
+  ],
+  options: { lang: 'pt-BR', permission: 'yolo', model: 'opus', effort: 'medium', dynamic: { max: 6 } },
+  stoppedAt: null,
+}
+
+const session = (pid: number, name: string, sessionId: string, status: string, procStart: string) =>
+  JSON.stringify({ pid, sessionId, cwd: CWD, name, status, procStart, updatedAt: NOW - 12_000, statusUpdatedAt: NOW - 12_000 })
+
+const assistant = (id: string, model: string, usage: object, content: object[], at: string, isSidechain = false) =>
+  JSON.stringify({ type: 'assistant', isSidechain, timestamp: at, message: { id, model, usage, content } })
+
+const DEV_USAGE_A = { input_tokens: 10, output_tokens: 1000, cache_read_input_tokens: 100_000, cache_creation_input_tokens: 2000, cache_creation: { ephemeral_1h_input_tokens: 2000, ephemeral_5m_input_tokens: 0 } }
+const DEV_USAGE_B = { input_tokens: 5, output_tokens: 500, cache_read_input_tokens: 102_000, cache_creation_input_tokens: 1000, cache_creation: { ephemeral_1h_input_tokens: 0, ephemeral_5m_input_tokens: 1000 } }
+
+const DEV_TRANSCRIPT = [
+  JSON.stringify({ type: 'custom-title', customTitle: 'rein-forge-01-developer-01' }),
+  // One response spans two lines with the same id and usage: counted once.
+  assistant('msg_a', 'claude-opus-5-5', DEV_USAGE_A, [{ type: 'thinking' }], '2026-12-10T18:58:00.000Z'),
+  assistant('msg_a', 'claude-opus-5-5', DEV_USAGE_A, [{ type: 'tool_use', name: 'Bash' }], '2026-12-10T18:58:00.000Z'),
+  JSON.stringify({ type: 'user', message: { role: 'user', content: 'ação ✓' } }),
+  assistant('msg_b', 'claude-opus-5-5', DEV_USAGE_B, [{ type: 'text' }], '2026-12-10T18:58:30.000Z'),
+  JSON.stringify({ type: 'system', subtype: 'turn_duration', durationMs: 65_000, timestamp: '2026-12-10T18:58:31.000Z' }),
+  '',
+].join('\n')
+
+const DEV_SUBAGENT = assistant('msg_s', 'claude-sonnet-5-5', { input_tokens: 1000, output_tokens: 1000 }, [{ type: 'text' }], '2026-12-10T18:57:00.000Z', true) + '\n'
+
+// developer: 0.05604 + 0.03542 + subagent 0.012 = 0.10346; context 5 + 102000 + 1000.
+const DEV_COST = 0.10346
+
+const FILES: Record<string, string> = {
+  [`${STATE}/rein-forge-01.json`]: JSON.stringify(RUN),
+  [`${HOME}/.claude/sessions/111.json`]: session(111, 'rein-forge-01-developer-01', 'dev-id', 'busy', '600'),
+  // Left behind by a crash: pid 222 is gone.
+  [`${HOME}/.claude/sessions/222.json`]: session(222, 'rein-forge-01-sdd-01', 'sdd-id', 'idle', '700'),
+  [`${PROJECT}/dev-id.jsonl`]: DEV_TRANSCRIPT,
+  [`${PROJECT}/dev-id/subagents/agent-1.jsonl`]: DEV_SUBAGENT,
+  '/proc/self/stat': '1 (claude) S 0',
+  '/proc/111/stat': `111 (claude) S ${'0 '.repeat(18)}600 0`,
+}
+
+const enc = new TextEncoder()
+const toBase64 = (bytes: Uint8Array): string => (bytes as unknown as { toBase64(): string }).toBase64()
+
+/** Answers `$.fs` from FILES, and the session's own nouns, beneath the plugin. */
+function world(on: On, env: Record<string, string>) {
+  const clock = mock.clock(on, { now: NOW })
+  mock.env(on, env)
+  mock.store(on)
+  const missing = (path: string) => new Error(`${path} failed: ENOENT`)
+  on('fs.read', (_, e) => {
+    const text = FILES[e.path]
+    if (text === undefined) throw missing(e.path)
+    if (e.as !== 'bytes') return { value: text }
+    const bytes = enc.encode(text)
+    const from = e.offset ?? 0
+    return { value: { base64: toBase64(bytes.subarray(from, from + (e.length ?? bytes.length))) } }
+  })
+  on('fs.stat', (_, e) => {
+    const text = FILES[e.path]
+    if (text === undefined) throw missing(e.path)
+    return { value: { kind: 'file', size: enc.encode(text).length, mtimeMs: NOW, isLink: false, version: 1 } }
+  })
+  on('fs.exists', (_, e) => ({ value: FILES[e.path] !== undefined }))
+  on('fs.list', (_, e) => {
+    const prefix = `${e.path}/`
+    const names = Object.keys(FILES)
+      .filter(p => p.startsWith(prefix) && !p.slice(prefix.length).includes('/'))
+      .map(p => p.slice(prefix.length))
+    if (names.length === 0) throw missing(e.path)
+    return { value: names.map(name => ({ name, kind: 'file', size: 1, mtimeMs: NOW, isLink: false })) }
+  })
+  on('session.id', () => ({ value: 'coord-id' }))
+  // The engine's own figures for this session (the coordinator): auto-compact at 367k, as `auto` settles it.
+  on('session.usage', (_, e) => ({
+    value: {
+      context: {
+        tokens: 50_000,
+        window: 1_000_000,
+        // Only the fields the hub reads; the rest of the breakdown is the engine's business.
+        ...(e?.breakdown ? { breakdown: { isAutoCompactEnabled: true, autoCompactThreshold: 367_000 } as never } : {}),
+      },
+      cost: { usd: 1.5 },
+      rateLimits: [],
+      startedAt: NOW - 60_000,
+    },
+  }))
+  on('command.register', () => ({ value: { command: 'team' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('ui.panes', () => ({ value: [] }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  return clock
+}
+
+const TEAM_ENV = { HOME, REIN_TEAM_RUN: 'rein-forge-01' }
+
+const PANE = {
+  plugin: 'rein-hub',
+  component: 'Pane',
+  requestId: 'rein-hub',
+  props: { title: 'rein', isFocused: false, bodyColumns: 70, placement: 'dock', scroll: { offset: 0, bodyRows: 40 }, view: {} },
+} as const
+
+const BAND = {
+  plugin: 'rein-hub',
+  component: 'AbovePrompt',
+  props: { isWorking: false, hasSurvey: false, isCollapsed: false, maxRows: 3, bodyColumns: 120, scroll: { offset: 0, bodyRows: 3 }, view: {} },
+} as const
+
+async function texts(ui: { find: (q: object) => Promise<{ text?: string } | undefined> }, patterns: RegExp[]) {
+  return Promise.all(patterns.map(async text => (await ui.find({ type: 'Text', text }))?.text))
+}
+
+// ------------------------------------------------------------------ the pane and the band
+
+const WIDE = { ...PANE, props: { ...PANE.props, bodyColumns: 140 } }
+
+test('the pane is a table: one line per member, columns aligned', async ($, on) => {
+  world(on, TEAM_ENV)
+  await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+
+  for (const surface of ['terminal', 'desktop'] as const) {
+    const ui = await $.ui.mount({ ...WIDE, surface })
+    const [top, head, coord, dev, sdd, qa] = await texts(ui, [/^team forge/, /^ +member/, /^○ +coordinator/, /developer-01/, /sdd-01/, /qa-01/])
+    expect(top).toBe(`team forge · rein-forge-01  │  2/6 active · 1 up · total $${(DEV_COST + 1.5).toFixed(2)} est.`)
+    expect(head).toBe('   member        persona      state     ctx                tokens  model     effort   cost  last')
+    // The coordinator's limit is the engine's (auto-compact at 367k); the developer's its own --autocompact.
+    expect(coord).toBe('○  coordinator   coordinator  idle 1m   █░░░░  14%   50.0k/367.0k  opus      medium  $1.50  —')
+    expect(dev).toBe(`●  developer-01  developer    busy 12s  ██░░░  40%  103.0k/256.0k  opus-5-5  medium  $${DEV_COST.toFixed(2)}  Bash 2m ago`)
+    expect(sdd).toBe('✕  sdd-01        sdd          exited    —                       —  opus      medium      —  —')
+    expect(qa).toBe('–  qa-01         qa           removed   —                       —  opus      medium      —  —')
+    await ui.unmount()
+  }
+})
+
+test('a narrow pane drops last, effort and persona before cutting a name', async ($, on) => {
+  world(on, TEAM_ENV)
+  await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+  const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 80 }, surface: 'terminal' })
+  const [head, dev] = await texts(ui, [/^ +member/, /developer-01/])
+  expect(head).toBe('   member        state     ctx                tokens  model      cost')
+  expect(dev).toBe(`●  developer-01  busy 12s  ██░░░  40%  103.0k/256.0k  opus-5-5  $${DEV_COST.toFixed(2)}`)
+  await ui.unmount()
+  const tiny = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 44 }, surface: 'terminal' })
+  expect((await tiny.find({ type: 'Text', text: /busy 12s/ }))?.text).toBe(`●  developer-01  busy 12s  ██░░░  40%  $${DEV_COST.toFixed(2)}`)
+  await tiny.unmount()
+  // Narrower still, the member column gives way last, cut with an ellipsis.
+  const tinier = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 38 }, surface: 'terminal' })
+  expect((await tinier.find({ type: 'Text', text: /busy 12s/ }))?.text).toBe(`●  devel…  busy 12s  ██░░░  40%  $${DEV_COST.toFixed(2)}`)
+  await tinier.unmount()
+})
+
+test("the coordinator's own row is this session, alive, even with no session file naming it", async ($, on) => {
+  world(on, TEAM_ENV)
+  await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+  // No session file names the coordinator here, yet the row is this session: idle, never "exited".
+  const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
+  expect((await ui.find({ type: 'Text', text: /^○ +coordinator/ }))?.text).toMatch(/^○ +coordinator +coordinator +idle 1m/)
+  await ui.unmount()
+})
+
+test('the band sums the team up above the prompt', async ($, on) => {
+  world(on, TEAM_ENV)
+  await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  const band = await ui.find({ type: 'Text', text: /team forge/ })
+  expect(band?.text).toBe(`team forge │ 2/6 active · 1 busy · 1 exited │ $${(DEV_COST + 1.5).toFixed(2)} est. │ /team`)
+  await ui.unmount()
+})
+
+test('the snapshot follows the clock: a new response shows on the next refresh', async ($, on) => {
+  const clock = world(on, TEAM_ENV)
+  await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+  const path = `${PROJECT}/dev-id.jsonl`
+  const before = FILES[path]!
+  FILES[path] = before + assistant('msg_c', 'claude-opus-5-5', { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 128_000 }, [], '2026-12-10T18:59:00.000Z') + '\n'
+  try {
+    await clock.advance(5000)
+    const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
+    expect((await ui.find({ type: 'Text', text: /128\.0k/ }))?.text).toMatch(/ 50% +128.0k\/256.0k /)
+    await ui.unmount()
+  } finally {
+    FILES[path] = before
+  }
+})
+
+test('without REIN_TEAM_RUN there is no band and /team says why', async ($, on) => {
+  world(on, { HOME })
+  on('ui.render', ($, e) => {
+    const { Text } = $.ui.resolve(e)
+    return <Text>engine</Text>
+  })
+  await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect((await ui.find({ type: 'Text' }))?.text).toBe('engine')
+  await ui.unmount()
+  const ran = await $.command.run({ command: 'team', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 120 }, args: '' })
+  expect(ran).toEqual(expect.objectContaining({ text: expect.stringContaining('REIN_TEAM_RUN') }))
+})
+
+// ------------------------------------------------------------------ the pure parts
+
+const round = (n: number): number => Math.round(n * 1e8) / 1e8
+
+test('cost follows list prices, cache lifetimes and fast mode', async () => {
+  expect(round(costOf('claude-opus-5-5', DEV_USAGE_A).usd)).toBe(round(0.05604))
+  expect(round(costOf('claude-opus-5-5[1m]', DEV_USAGE_B).usd)).toBe(round(0.03542))
+  expect(round(costOf('claude-opus-5-5', { output_tokens: 1_000_000, speed: 'fast' }).usd)).toBe(round(40))
+  expect(round(costOf('claude-sonnet-4-6', { input_tokens: 1_000_000 }).usd)).toBe(round(3))
+  expect(costOf('some-new-model', { input_tokens: 1_000_000 })).toEqual({ usd: 4, isKnown: false })
+})
+
+test('a transcript is tallied once per response, sidechains add cost only', async () => {
+  const t = emptyTally()
+  for (const line of DEV_TRANSCRIPT.split('\n')) addLine(t, line)
+  expect(round(tallyCost(t))).toBe(round(0.05604 + 0.03542))
+  expect(t.contextTokens).toBe(103_005)
+  expect(t.lastTool).toBe('Bash')
+  expect(t.lastTurnMs).toBe(65_000)
+  addLine(t, DEV_SUBAGENT.trim())
+  expect(t.contextTokens).toBe(103_005)
+})
+
+test('liveness and state', async () => {
+  expect(parseProcStart(`9 (a) b) S ${'0 '.repeat(18)}42 7`)).toBe('42')
+  const base = { removed: false, stopped: false, startedAt: NOW - 10 * 60_000, now: NOW }
+  expect(stateOf({ ...base, liveStatus: 'busy' })).toBe('busy')
+  expect(stateOf({ ...base, liveStatus: 'waiting' })).toBe('unknown')
+  expect(stateOf({ ...base })).toBe('exited')
+  expect(stateOf({ ...base, startedAt: NOW - 30_000 })).toBe('starting')
+  expect(stateOf({ ...base, stopped: true })).toBe('stopped')
+  expect(stateOf({ ...base, removed: true, liveStatus: 'idle' })).toBe('removed')
+})
+
+test("the limit follows the run's auto-compact, or the model's window when off", async () => {
+  expect(parseAutocompact('256000')).toBe(256_000)
+  expect(parseAutocompact('1M')).toBe(1_000_000)
+  expect(parseAutocompact('256k')).toBe(256_000)
+  expect(parseAutocompact('off')).toBe('off')
+  expect(parseAutocompact('lots')).toBeUndefined()
+  expect(parseAutocompact(undefined)).toBeUndefined()
+  // Absent (runs before rein 0.13.0) is Claude Code's default: the model's window, not 256K.
+  expect(contextLimitOf(undefined, 'claude-opus-5-5')).toBe(1_000_000)
+  expect(contextLimitOf(500_000, 'claude-opus-5-5')).toBe(500_000)
+  expect(contextLimitOf('off', 'claude-opus-5-5')).toBe(1_000_000)
+  expect(contextLimitOf('off', 'claude-haiku-4-5')).toBe(200_000)
+})
+
+test("a member's own auto-compact wins, then the run's", async ($, on) => {
+  const path = `${STATE}/rein-forge-01.json`
+  const before = FILES[path]!
+  FILES[path] = JSON.stringify({ ...RUN, options: { ...RUN.options, autocompact: '512k' }, members: RUN.members.map(m => ({ ...m, autocompact: m.name === 'sdd-01' ? '1M' : undefined })) })
+  try {
+    world(on, TEAM_ENV)
+    await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+    const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
+    expect((await ui.find({ type: 'Text', text: /103\.0k\// }))?.text).toMatch(/ 20% +103.0k\/512.0k /)
+    await ui.unmount()
+  } finally {
+    FILES[path] = before
+  }
+})

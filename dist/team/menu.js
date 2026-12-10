@@ -11,7 +11,7 @@ import { sessionNameFor } from './registry.js';
 const NEW_TEAM = '\u0000new';
 const DYNAMIC_TEAM = '\u0000dynamic';
 /** Choices for the dynamic limit in the menu. */
-const MAX_CHOICES = [2, 3, 4, 5, 6];
+const MAX_CHOICES = [2, 4, 6, 8, 10, 12];
 const RESUME = '\u0000resume:';
 const OTHER_NAME = '\u0000other';
 /**

@@ -34,5 +34,6 @@ Personas: built-in, then <lang>/<name>.md files in ${userPersonaDir()} (yours),
 then in .rein/personas of the current project (shared through its repository); later ones win.
 Environment: REIN_LANG (default persona language), REIN_CLAUDE_BIN (claude binary),
              REIN_AUTOCOMPACT (auto-compact window, default 256000; off = leave it to claude),
-             REIN_REMOTE_CONTROL (off = no Remote Control)`;
+             REIN_REMOTE_CONTROL (off = no Remote Control),
+             REIN_HUB (off = no team pane beside a team coordinator)`;
 }

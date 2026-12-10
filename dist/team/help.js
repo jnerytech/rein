@@ -7,8 +7,8 @@ Usage:
   rein team <name> [options]             Start the saved team <name>
   rein team --members a,b,c [options]    Start an ad hoc team with these member personas
   rein team --dynamic [options]          Start a team whose coordinator recruits and removes members
-  rein team add <persona> [--name <n>] [--run <run>]
-                                         Start one more member in the background
+  rein team add <persona|member> [--new] [--name <n>] [--run <run>]
+                                         Start one more member, or bring back a removed one
   rein team attach <member> [--run <run>]
                                          Open a member in this terminal (tmux; detach with Ctrl+B then D)
   rein team status [<run>]               Members, session names, state and attach commands
@@ -33,7 +33,7 @@ Options for starting a team:
 
 Options for a dynamic team (only with --dynamic):
   --members a,b,c        Starting members (optional; they count toward --max)
-  --max <n>              Most active members at once (default: 4); rein team add refuses more
+  --max <n>              Most active members at once (default: 8); rein team add refuses more
   --allow a,b,c          Personas the coordinator may recruit (default: any)
   --recruit-model <m>    Model for recruits (default: the team's)
   --recruit-effort <e>   Effort for recruits (default: the team's)
@@ -47,8 +47,11 @@ Without --run, add/attach/remove/status/stop act on the team of the session they
 the others ask which one. attach and remove also take a persona when only one member has it
 (rein team attach architect).
 remove stops one member and keeps it in the record as removed: resume skips it, and its name is
-never given to a new member. A dynamic team (default name "dynamic") can start with the coordinator
-alone; it recruits with rein team add within the limits above and announces each change.
+never given to a new member. add brings a removed member back with its conversation: by persona
+when only one of that persona was removed (add sdd), or by name (add sdd-01); --new starts a new
+member instead (sdd-02). A brought-back member counts toward a dynamic team's limit again.
+A dynamic team (default name "dynamic") can start with the coordinator alone; it recruits with
+rein team add within the limits above and announces each change.
 resume brings a team back after its terminal closed or the machine restarted: members that are
 down start again in tmux resuming their own conversation (or as new sessions if they never saved
 one), members still up are left alone, and the coordinator reopens here with its conversation, the
@@ -57,5 +60,7 @@ coordinator). Without <run> it acts on the session's own team ($REIN_TEAM_RUN), 
 team that has something down; a stopped team is resumed only when named with <run> or --run.
 Model, effort, mode and language come from the run.
 Every session gets rein's defaults (Remote Control, --autocompact 256000); REIN_* variables and
-CLAUDE_CODE_AUTO_COMPACT_WINDOW are passed to the members.`;
+CLAUDE_CODE_AUTO_COMPACT_WINDOW are passed to the members. The coordinator also loads the rein hub,
+a pane beside its chat with each member's state, context, model, cost and activity (REIN_HUB=off
+leaves it out).`;
 }

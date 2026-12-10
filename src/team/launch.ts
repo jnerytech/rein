@@ -1,8 +1,8 @@
 import { fileURLToPath } from 'node:url';
 import { UsageError } from '../args.js';
-import { formatCommand } from '../command.js';
+import { autocompactWindow, formatCommand } from '../command.js';
 import { claudeBin, launch, prepare } from '../launch.js';
-import { findSavedSession, liveSessionState, nextSessionName } from '../session-name.js';
+import { findSavedSession, liveSessionState, nextSessionName, timeAgo } from '../session-name.js';
 import { reinManual } from '../manual.js';
 import { DEFAULT_LANG } from '../options.js';
 import type { PersonaCatalog } from '../personas.js';
@@ -23,6 +23,7 @@ import {
   memberPreamble,
   teamDescription,
   type ResumeNote,
+  type Revival,
 } from './member.js';
 import {
   activeMembers,
@@ -31,10 +32,12 @@ import {
   sessionNameFor,
   tmuxNameFor,
   updateRun,
+  type LockOptions,
   writeRun,
   type RunMember,
   type TeamRun,
 } from './registry.js';
+import { hubPluginArgs } from './hub.js';
 import { attachCommand, hasSession, isPaneDead, killSession, newDetachedSession, requireTmux } from './tmux.js';
 import { isFolderTrusted } from './trust.js';
 
@@ -67,9 +70,11 @@ export function forwardedEnv(env: NodeJS.ProcessEnv = process.env): Record<strin
 }
 
 /** The command a member's tmux session runs: this same rein, in its internal member mode. */
-function memberCommand(run: string, member: string): string[] {
+function memberCommand(run: string, member: string, revivedFrom?: string): string[] {
   const cli = fileURLToPath(new URL('../cli.js', import.meta.url));
-  return [process.execPath, cli, 'team', 'member', run, member];
+  // A one-off event, passed to this process only, so a later resume does not repeat the notice.
+  const revived = revivedFrom === undefined ? [] : ['--revived', revivedFrom];
+  return [process.execPath, cli, 'team', 'member', run, member, ...revived];
 }
 
 /** Turns a definition into a run record for `cwd`, picking a run id whose tmux sessions are free. */
@@ -100,6 +105,7 @@ export function createRun(def: TeamDef, team: string, cwd: string, now: Date = n
       model: def.model,
       effort: def.effort,
       ...(def.dynamic ? { dynamic: { ...def.dynamic, max: def.dynamic.max ?? DEFAULT_DYNAMIC_MAX } } : {}),
+      ...withAutocompact(),
     },
     stoppedAt: null,
   };
@@ -114,25 +120,32 @@ export function sessionResumeId(run: TeamRun, session: string): string | undefin
   return findSavedSession(run.cwd, session, new Date(run.startedAt))?.id;
 }
 
-function memberArgs(
+export function memberArgs(
   run: TeamRun,
   member: RunMember,
   catalog: PersonaCatalog,
   resumeId: string | undefined = sessionResumeId(run, member.session),
+  revival?: Revival,
 ): string[] {
-  return prepare(catalog, memberLaunchOptions(run, member, resumeId), {
+  return prepare(catalog, memberLaunchOptions(run, member, resumeId, revival), {
     appendix: memberPreamble(run, member, catalog),
     manual: reinManual(run.cwd),
   });
 }
 
-function coordinatorArgs(
+/** The run's `autocompact` option: the window sessions start with now, or 'off' when rein sets none. */
+function withAutocompact(env: NodeJS.ProcessEnv = process.env): { autocompact: string } {
+  return { autocompact: autocompactWindow(env) ?? 'off' };
+}
+
+/** The coordinator's `claude` arguments: the only session that loads the rein hub pane. */
+export function coordinatorArgs(
   run: TeamRun,
   catalog: PersonaCatalog,
   resumeId: string | undefined = sessionResumeId(run, run.coordinator.session),
   note?: ResumeNote,
 ): string[] {
-  return prepare(catalog, coordinatorLaunchOptions(run, resumeId), {
+  return prepare(catalog, { ...coordinatorLaunchOptions(run, resumeId), passthrough: hubPluginArgs() }, {
     team: teamDescription(run, catalog, note),
     manual: reinManual(run.cwd),
   });
@@ -206,7 +219,29 @@ function requireTrusted(cwd: string): void {
 }
 
 /** Runs the coordinator in this terminal, with the team's run id in its environment. */
+/**
+ * Records the auto-compact window a session starts with, for the rein hub. Each process records
+ * its own when it starts, so members a resume left running keep theirs. Informative only: a lock
+ * that stays busy must not keep the session from starting.
+ */
+export function recordSessionAutocompact(runId: string, member: string | null, opts: LockOptions = {}, env = process.env): void {
+  const { autocompact } = withAutocompact(env);
+  try {
+    updateRun(
+      runId,
+      (latest) => {
+        const target = member === null ? latest.coordinator : latest.members.find((m) => m.name === member);
+        if (target) target.autocompact = autocompact;
+      },
+      opts,
+    );
+  } catch {
+    // The hub falls back to options.autocompact.
+  }
+}
+
 function launchCoordinator(run: TeamRun, args: string[]): void {
+  recordSessionAutocompact(run.run, null);
   launch(claudeBin(), args, {
     env: { [RUN_ENV]: run.run },
     onExit: () => {
@@ -217,13 +252,14 @@ function launchCoordinator(run: TeamRun, args: string[]): void {
 }
 
 /** Internal `rein team member <run> <member>`: what each member's tmux session runs. */
-export function runMemberSession(runId: string, memberName: string, catalog: PersonaCatalog): void {
+export function runMemberSession(runId: string, memberName: string, catalog: PersonaCatalog, revival?: Revival): void {
   const run = readRun(runId);
   const member = run.members.find((m) => m.name === memberName);
   if (!member) throw new UsageError(`Team ${runId} has no member "${memberName}".`);
   if (member.removedAt) throw new UsageError(`${memberName} was removed from team ${runId}.`);
   process.chdir(run.cwd);
-  launch(claudeBin(), memberArgs(run, member, catalog), { env: { ...MEMBER_ENV, [RUN_ENV]: run.run } });
+  recordSessionAutocompact(run.run, member.name);
+  launch(claudeBin(), memberArgs(run, member, catalog, undefined, revival), { env: { ...MEMBER_ENV, [RUN_ENV]: run.run } });
 }
 
 /** `rein team add`: one more member in the background of a running team. */
@@ -238,11 +274,7 @@ export function newMember(run: TeamRun, persona: string, name?: string, now: Dat
     if (dynamic.allow && !dynamic.allow.includes(persona)) {
       throw new UsageError(`Persona "${persona}" is not allowed in team ${run.run}. Allowed: ${dynamic.allow.join(', ')}.`);
     }
-    if (activeMembers(run).length >= dynamic.max) {
-      throw new UsageError(
-        `Team ${run.run} already has ${dynamic.max} active members (its limit). Remove one with rein team remove <member> first.`,
-      );
-    }
+    if (activeMembers(run).length >= dynamic.max) throw limitError(run, dynamic.max);
   }
   const taken = run.members.map((m) => m.name);
   const memberName = name ? (/-\d+$/.test(name) ? name : nextSessionName(name, taken)) : memberNameFor(persona, taken);
@@ -262,30 +294,132 @@ export function newMember(run: TeamRun, persona: string, name?: string, now: Dat
   };
 }
 
-export function addMember(run: TeamRun, persona: string, name: string | undefined, catalog: PersonaCatalog): RunMember {
-  if (!catalog.has(persona)) {
-    throw new UsageError(`Unknown persona "${persona}". Available: ${[...catalog.keys()].join(', ')}.`);
+/** What `rein team add <target>` means: a new member of a persona, or a removed member brought back. */
+export type AddTarget = { kind: 'new'; persona: string } | { kind: 'revive'; member: RunMember };
+
+export interface AddOptions {
+  /** `--new`: a new member even when one of that persona was removed. */
+  fresh?: boolean;
+  /** `--name`: a new member with this name. */
+  name?: string;
+}
+
+/**
+ * Resolves the target of `rein team add`: an exact member name first (member names end in -NN,
+ * personas do not), then a persona. A persona with one removed member brings it back, since its
+ * context is what a long-lived member is for; with several, rein lists them instead of choosing.
+ */
+export function resolveAddTarget(
+  run: TeamRun,
+  target: string,
+  opts: AddOptions,
+  personas: ReadonlySet<string>,
+  stateOf: (member: RunMember) => string = memberState,
+  now: Date = new Date(),
+): AddTarget {
+  const exact = run.members.find((m) => m.name === target);
+  if (exact) {
+    if (opts.fresh) {
+      throw new UsageError(`--new starts a new member; pass a persona (rein team add ${exact.persona} --new), not the member ${target}.`);
+    }
+    if (opts.name) {
+      throw new UsageError(`--name names a new member; pass a persona (rein team add ${exact.persona} --name ${opts.name}), not the member ${target}.`);
+    }
+    if (!exact.removedAt) throw new UsageError(`${target} is already in team ${run.run} (${stateOf(exact)}).`);
+    return { kind: 'revive', member: exact };
   }
+  if (!personas.has(target)) {
+    throw new UsageError(`Unknown persona or member "${target}". Personas: ${[...personas].join(', ')}.`);
+  }
+  if (opts.fresh || opts.name) return { kind: 'new', persona: target };
+  const removed = run.members.filter((m) => m.persona === target && m.removedAt);
+  if (removed.length === 0) return { kind: 'new', persona: target };
+  if (removed.length === 1) return { kind: 'revive', member: removed[0]! };
+  const list = removed.map((m) => `${m.name} (removed ${timeAgo(new Date(m.removedAt!), now)})`).join(', ');
+  throw new UsageError(
+    `Team ${run.run} has several removed ${target} members: ${list}. ` +
+      `Bring one back with rein team add <name>, or start a new one with rein team add ${target} --new.`,
+  );
+}
+
+export interface AddResult {
+  member: RunMember;
+  /** Brought back after a removal (rather than a new member). */
+  revived: boolean;
+  /** When a brought-back member had been removed. */
+  removedAt?: string;
+  /** Whether its session resumes a saved conversation. */
+  resumes: boolean;
+}
+
+function limitError(run: TeamRun, max: number): UsageError {
+  return new UsageError(
+    `Team ${run.run} already has ${max} active members (its limit). Remove one with rein team remove <member> first.`,
+  );
+}
+
+/**
+ * Resolves `rein team add` against `run` and records the result in it: a new member pushed, or a
+ * removed one active again. Bringing back ignores the allowed personas (it joined legitimately)
+ * but not the limit, which is the cost control.
+ */
+export function recordAdd(
+  run: TeamRun,
+  target: string,
+  opts: AddOptions,
+  personas: ReadonlySet<string>,
+  now: Date = new Date(),
+): Omit<AddResult, 'resumes'> {
+  const resolved = resolveAddTarget(run, target, opts, personas, memberState, now);
+  if (resolved.kind === 'new') {
+    const added = newMember(run, resolved.persona, opts.name, now);
+    run.members.push(added);
+    return { member: added, revived: false };
+  }
+  const member = resolved.member;
+  if (!personas.has(member.persona)) {
+    throw new UsageError(`${member.name} uses the persona "${member.persona}", which no longer exists.`);
+  }
+  const max = run.options.dynamic?.max;
+  if (max !== undefined && activeMembers(run).length >= max) throw limitError(run, max);
+  const removedAt = member.removedAt;
+  delete member.removedAt;
+  member.revivedAt = now.toISOString();
+  return { member, revived: true, removedAt };
+}
+
+/**
+ * `rein team add`: a new member, or a removed one brought back with its conversation. Resolved,
+ * checked and recorded under the run's lock against the record on disk, so concurrent adds cannot
+ * both pass the limit or overwrite each other; the session starts outside the lock.
+ */
+export function addMember(run: TeamRun, target: string, opts: AddOptions, catalog: PersonaCatalog, now: Date = new Date()): AddResult {
   requireTmux();
   requireTrusted(run.cwd);
-  // Checked and recorded under the run's lock against the record on disk, so two adds at once
-  // cannot both pass the limit or overwrite each other. The session starts outside the lock.
-  const { result: member } = updateRun(run.run, (latest) => {
-    const added = newMember(latest, persona, name);
-    latest.members.push(added);
-    return added;
-  });
-  if (!newDetachedSession(member.tmux, run.cwd, memberCommand(run.run, member.name), forwardedEnv())) {
+  const { result } = updateRun(run.run, (latest) => recordAdd(latest, target, opts, new Set(catalog.keys()), now));
+  const { member, revived, removedAt } = result;
+  // A leftover of a removal whose kill failed: nothing legitimate runs there.
+  if (revived && hasSession(member.tmux)) killSession(member.tmux);
+  if (!newDetachedSession(member.tmux, run.cwd, memberCommand(run.run, member.name, revived ? (removedAt ?? '') : undefined), forwardedEnv())) {
+    // A concurrent `rein team resume` started the member just brought back: it is up, only without
+    // the notice, so keep it.
+    if (revived && alreadyUp(member)) return { member, revived, removedAt, resumes: sessionResumeId(run, member.session) !== undefined };
     // Some other process owns a tmux session with this name: never record a member pointing at it.
     updateRun(run.run, (latest) => {
-      latest.members = latest.members.filter((m) => m.name !== member.name);
+      if (!revived) {
+        latest.members = latest.members.filter((m) => m.name !== member.name);
+        return;
+      }
+      const back = latest.members.find((m) => m.name === member.name)!;
+      back.removedAt = removedAt;
+      delete back.revivedAt;
     });
     throw new UsageError(
-      `A tmux session named ${member.tmux} already exists, so ${member.name} was not added. ` +
+      `A tmux session named ${member.tmux} already exists, so ${member.name} was not ${revived ? 'brought back' : 'added'}. ` +
         `Close it (tmux kill-session -t ${member.tmux}) and run the command again.`,
     );
   }
-  return member;
+  return { member, revived, removedAt, resumes: revived && sessionResumeId(run, member.session) !== undefined };
 }
 
 /** What `rein team resume` does with a member: leave it, start it, or kill its dead pane and start it. */
@@ -359,6 +493,18 @@ export interface PaneProbe {
  */
 export function stillExited(tmuxName: string, probe: PaneProbe = { hasSession, isPaneDead }): boolean {
   return !probe.hasSession(tmuxName) || probe.isPaneDead(tmuxName);
+}
+
+/** Whether a member's session is up: Claude reports it live, or its tmux pane is running. */
+export function alreadyUp(
+  member: RunMember,
+  probe: PaneProbe & { live: (session: string) => boolean } = {
+    hasSession,
+    isPaneDead,
+    live: (session) => liveSessionState(session) !== undefined,
+  },
+): boolean {
+  return probe.live(member.session) || !stillExited(member.tmux, probe);
 }
 
 function revivedList(resumed: string[], fresh: string[]): string {

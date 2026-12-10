@@ -71,8 +71,9 @@ describe('team definitions', () => {
     expect(() => validateTeam(core(['tester', 'reviewer', 'debugger'], { max: 2 }), personas)).toThrow(
       'The team starts with 3 members, above its dynamic limit of 2.',
     );
-    // The default limit is 4.
-    expect(() => validateTeam(core(['tester', 'tester', 'tester', 'tester', 'tester'], {}), personas)).toThrow(/limit of 4/);
+    // The default limit is 8.
+    expect(validateTeam(core(Array(8).fill('tester'), {}), personas)).toEqual([]);
+    expect(() => validateTeam(core(Array(9).fill('tester'), {}), personas)).toThrow(/limit of 8/);
     expect(() => validateTeam(core([], { max: 0 }), personas)).toThrow(/at least 1/);
     expect(() => validateTeam(core([], { max: 1.5 }), personas)).toThrow(/whole number/);
     expect(() => validateTeam(core([], { allow: ['nope'] }), personas)).toThrow(/Unknown persona "nope" for the allowed recruits/);
@@ -90,11 +91,14 @@ describe('team definitions', () => {
   it('warns about large teams', () => {
     const big = teamFromPersonas(['tester', 'tester', 'tester', 'tester', 'tester', 'tester']);
     expect(validateTeam(big, personas)[0]).toMatch(/6 members means 7 Claude sessions/);
-    // A dynamic team is warned by its limit, which is what it can grow to.
-    expect(validateTeam({ ...teamFromPersonas([]), dynamic: { max: 6 } }, personas)[0]).toMatch(
-      /dynamic limit of 6 members allows 7 Claude sessions/,
-    );
+    // A dynamic team is warned by its limit only above the default: idle members cost no tokens.
     expect(validateTeam({ ...teamFromPersonas([]), dynamic: {} }, personas)).toEqual([]);
+    expect(validateTeam({ ...teamFromPersonas([]), dynamic: { max: 8 } }, personas)).toEqual([]);
+    expect(validateTeam({ ...teamFromPersonas([]), dynamic: { max: 9 } }, personas)).toEqual([
+      'A dynamic limit of 9 allows 10 Claude sessions at once. Idle members cost no tokens, but each one that works does, and each session uses memory (about 250 MB).',
+    ]);
+    // Starting members of a dynamic team do not trigger the fixed-team warning.
+    expect(validateTeam({ ...teamFromPersonas(Array(6).fill('tester')), dynamic: { max: 8 } }, personas)).toEqual([]);
   });
 
   it('saves to the user or project folder, and the project wins on lookup', () => {

@@ -19,7 +19,7 @@ function hasBlocker(passthrough: string[]): boolean {
  */
 export const DEFAULT_AUTOCOMPACT = '256000';
 
-/** Values that turn one of rein's defaults off (`REIN_AUTOCOMPACT`, `REIN_REMOTE_CONTROL`). */
+/** Values that turn one of rein's defaults off (`REIN_AUTOCOMPACT`, `REIN_REMOTE_CONTROL`, `REIN_HUB`). */
 const OFF_VALUES = new Set(['off', 'none', '0', 'false']);
 
 /** The window rein sets, from `REIN_AUTOCOMPACT` or the default; `undefined` to set none. */
@@ -27,6 +27,15 @@ export function autocompactWindow(env: NodeJS.ProcessEnv = process.env): string 
   const value = env.REIN_AUTOCOMPACT?.trim();
   if (!value) return DEFAULT_AUTOCOMPACT;
   return OFF_VALUES.has(value.toLowerCase()) ? undefined : value;
+}
+
+/**
+ * Whether a team coordinator loads the rein hub, the pane beside its chat that shows the team.
+ * On by default; `REIN_HUB=off` turns it off.
+ */
+export function hubEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  const value = env.REIN_HUB?.trim().toLowerCase();
+  return !value || !OFF_VALUES.has(value);
 }
 
 /**

@@ -62,7 +62,7 @@ export function printStatus(run) {
     const sessionWidth = Math.max(run.coordinator.session.length, ...run.members.map((m) => m.session.length));
     console.log(`  ${'coordinator'.padEnd(width)}  ${run.coordinator.session.padEnd(sessionWidth)}  ${coordinator}`);
     for (const m of run.members) {
-        const state = memberState(m);
+        const state = m.removedAt ? `removed ${timeAgo(new Date(m.removedAt))}` : memberState(m);
         const attach = m.removedAt ? '' : `  ${attachCommand(m.tmux)}`;
         console.log(`  ${m.name.padEnd(width)}  ${m.session.padEnd(sessionWidth)}  ${state.padEnd(8)}${attach}`.trimEnd());
     }

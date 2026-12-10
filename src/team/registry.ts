@@ -18,6 +18,13 @@ export interface RunMember {
   addedAt: string;
   /** Set by `rein team remove`. The member stays in the record so its name is never reused. */
   removedAt?: string;
+  /** Last time `rein team add` brought it back after a removal (informative). */
+  revivedAt?: string;
+  /**
+   * Auto-compact window its current process started with (same format as `options.autocompact`),
+   * recorded by the process itself on each start; absent until then.
+   */
+  autocompact?: string;
 }
 
 /** A team that was started: the source of status, add, attach, stop and the coordinator's {{TEAM}}. */
@@ -26,7 +33,14 @@ export interface TeamRun {
   team: string;
   cwd: string;
   startedAt: string;
-  coordinator: { persona: string; session: string; model?: string; effort?: string };
+  coordinator: {
+    persona: string;
+    session: string;
+    model?: string;
+    effort?: string;
+    /** Auto-compact window its current process started with (same format as `options.autocompact`). */
+    autocompact?: string;
+  };
   members: RunMember[];
   options: {
     lang: string;
@@ -35,6 +49,13 @@ export interface TeamRun {
     effort?: string;
     /** Present in a dynamic team: the limits `rein team add` enforces, with `max` resolved. */
     dynamic?: { max: number; allow?: string[]; model?: string; effort?: string };
+    /**
+     * The auto-compact window the sessions were started with: the value passed to --autocompact
+     * (REIN_AUTOCOMPACT verbatim, default '256000'), or 'off' when rein passes none. Absent in runs
+     * started before 0.13.0. The window of the team's start: each session records its own (see
+     * `RunMember.autocompact`), which the rein hub reads first.
+     */
+    autocompact?: string;
   };
   stoppedAt: string | null;
   /** Last time `rein team resume` brought the team back (absent in runs never resumed). */

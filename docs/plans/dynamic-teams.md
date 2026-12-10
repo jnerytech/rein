@@ -1,6 +1,9 @@
 # Pesquisa e proposta: equipes dinâmicas (`rein team --dynamic`)
 
 > **Status:** implementado (0.12.0). Decisões na §9, plano na §8, desvios e pontos em aberto na §10.
+> **0.13.0** muda duas decisões daqui (ver [coordinator-lifecycle.md](coordinator-lifecycle.md)): a dispensa
+> deixa de ser agressiva — ociosos ficam (R6, substitui o item 5 da política e matiza D5) — e o teto padrão
+> sobe de 4 para 8 (R7, substitui D2). Também entra a reativação de dispensados (`rein team add`).
 > Documentação para o usuário: [README](../../README.md#dynamic-teams). Base: código de `src/team/`,
 > `personas/*/coordinator.md`, [teams.md](teams.md) e [team-resume.md](team-resume.md).
 
@@ -144,8 +147,8 @@ persistidos). Ambos são aditivos e opcionais, sem migração. O resto é de mã
    `rein team add`.
 4. **Briefing completo ao recrutar.** O recrutado não tem o histórico. Mande objetivo, contexto, arquivos e
    decisões já tomadas (o alerta da Cognition).
-5. **Dispense quem não tem trabalho planejado.** Quando o quadro não tiver nada para um membro, rode
-   `rein team remove <membro>`. Antes, peça a ele um relatório final se houver trabalho em aberto.
+5. ~~**Dispense quem não tem trabalho planejado.**~~ *Substituído na 0.13.0 (R6):* mantenha ociosos; dispense
+   só por vaga perto do limite ou quando o membro claramente não tiver mais papel.
 6. **Anuncie.** Para cada recrutamento ou dispensa, uma linha ao usuário: quem, por quê e quantos membros
    ativos agora (de `max`).
 7. **Respeite os limites.** Se o `add` recusar por `max` ou `allow`, dispense alguém ou faça você mesma; não
@@ -190,7 +193,8 @@ rein team remove <member> [--run <run>]     # dispensa um membro (equipes fixas 
 |---|---|
 | Tokens: cada membro é uma sessão inteira (relatos de 4× a 7× uma sessão; o Research da Anthropic gasta ~15×) | `max` em código; modelo mais barato para recrutados; política "reuse antes de recrutar" |
 | Partida a frio de cada recrutado (relê o projeto) | Recrutar para frentes longas; subagentes para o curto; briefing completo |
-| Membros ociosos | `remove`. No rein, um membro ocioso **não** faz turnos sozinho (só acorda com mensagem); o custo é sobretudo memória do processo e ruído no `ListAgents`. *Suposição a confirmar*: as notificações de agent teams que acordam ociosos não se aplicam às sessões independentes do rein |
+| Membros ociosos | No rein, um membro ocioso **não** faz turnos sozinho (só acorda com mensagem): **premissa adotada pelo usuário na 0.13.0** (R6) e verificada no e2e da 0.13.0
+(transcript de um ocioso inalterado por ~5 min). O custo é memória (~200–330 MB por processo `claude`) e ruído no `ListAgents`; por isso, a partir da 0.13.0, ociosos ficam e `remove` é para liberar vaga |
 | Conflito de arquivos com mais escritores | Regra já existente "combine antes de editar"; política: segundo membro da mesma persona só com arquivos disjuntos. Worktree por membro continua no IDEAS |
 | Prompt fixo da coordenadora (`{{TEAM}}` desatualiza) | Ela já usa `rein team status`; num run dinâmico, o `{{TEAM}}` diz explicitamente que a lista inicial muda e que `status` é a fonte |
 | Preâmbulo dos membros desatualiza | Já acontece com `add`: novos membros se apresentam. Com `remove`, a coordenadora avisa quem ainda falaria com o removido (instrução na política) |
@@ -274,7 +278,7 @@ equipes fixas.
 - **Consequências:** o controle do usuário está nos limites e no anúncio; menos superfície.
 
 ### D2. Teto padrão de 4 membros ativos
-- **Status:** aceita. `max` conta membros não removidos, núcleo incluído; `--max` ajusta.
+- **Status:** substituída na 0.13.0 por R7 (padrão 8). Texto original: `max` conta membros não removidos, núcleo incluído; `--max` ajusta.
 
 ### D3. Recrutados herdam modelo e effort da equipe
 - **Status:** aceita. `--recruit-model`/`--recruit-effort` (e `dynamic.model`/`dynamic.effort`) trocam só
@@ -288,6 +292,8 @@ equipes fixas.
 - **Status:** aceita (decisão da coordenadora da equipe, seguindo a recomendação).
 - **Decisão:** sem dispensa automática por ociosidade; o rein não ganha supervisor.
 - **Consequências:** ociosos dependem da política do prompt; revisitar se o e2e mostrar acúmulo.
+- **0.13.0 (R6):** continua sem dispensa automática, e a política passa a **manter** ociosos; dispensar só
+  por vaga ou falta de papel.
 
 ### D6. `rein team remove` vale para equipes fixas e dinâmicas
 - **Status:** aceita (decisão da coordenadora da equipe, seguindo a recomendação).
@@ -334,10 +340,11 @@ equipes fixas.
   comando; dois starts simultâneos na mesma pasta ainda dependem só do `nextRunId`.
 - **A trava é só local.** É um arquivo no state dir desta máquina; não protege state compartilhado entre
   máquinas (por exemplo, em pasta de rede).
-
 - **`nextRunId` pode reaproveitar um id de run** se `~/.local/state/rein/teams/` for apagado (mesmo ponto
   de [team-resume.md](team-resume.md) §13).
 - **Dispensa depende do LLM.** No e2e, a coordenadora só dispensou um membro ocioso quando o usuário
-  pediu, apesar do item 5 da política. D5 manda revisitar se ociosos se acumularem.
-- **Custo de membros ociosos não medido.** A suposição da §7, de que um membro ocioso não gasta tokens
-  sem receber mensagem, não foi medida.
+  pediu, apesar do item 5 da política. D5 manda revisitar se ociosos se acumularem. Na 0.13.0 a política
+  passou a manter ociosos (R6), então isso deixou de ser um problema.
+- ~~**Custo de membros ociosos não medido.**~~ *Verificado na 0.13.0:* no e2e, o transcript de um membro
+  ocioso ficou inalterado por ~5 min, então ele não gasta tokens sem receber mensagem (premissa da §7 e
+  de R6 confirmada).

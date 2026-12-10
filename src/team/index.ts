@@ -19,6 +19,7 @@ import { teamHelpText } from './help.js';
 import { addMember, resumeTeam, RUN_ENV, runMemberSession, startTeam } from './launch.js';
 import { runTeamMenu } from './menu.js';
 import { attachCommand } from './tmux.js';
+import { timeAgo } from '../session-name.js';
 
 /** Applies command-line overrides to a team definition. */
 function withOverrides(def: TeamDef, args: StartArgs): TeamDef {
@@ -154,14 +155,23 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog): Promise<
       return;
     case 'add': {
       const run = await pickRun(args.run);
-      const member = addMember(run, args.persona, args.name, catalog);
-      console.log(`Added ${member.name} (${member.persona}) to team ${run.run}.`);
-      console.log(`  session: ${member.session}  (message it with SendMessage; it will introduce itself to ${run.coordinator.session})`);
+      const { member, revived, removedAt, resumes } = addMember(run, args.target, { fresh: args.fresh, name: args.name }, catalog);
+      if (!revived) {
+        console.log(`Added ${member.name} (${member.persona}) to team ${run.run}.`);
+        console.log(`  session: ${member.session}  (message it with SendMessage; it will introduce itself to ${run.coordinator.session})`);
+      } else {
+        const how = resumes
+          ? `resuming its conversation${removedAt ? ` (removed ${timeAgo(new Date(removedAt))})` : ''}`
+          : 'as a new session (it had never saved a conversation)';
+        console.log(`Brought back ${member.name} (${member.persona}) to team ${run.run}, ${how}.`);
+        const next = resumes ? `it will tell ${run.coordinator.session} it is back` : `it will introduce itself to ${run.coordinator.session}`;
+        console.log(`  session: ${member.session}  (${next})`);
+      }
       console.log(`  open it: ${attachCommand(member.tmux)}`);
       return;
     }
     case 'member':
-      runMemberSession(args.run, args.member, catalog);
+      runMemberSession(args.run, args.member, catalog, args.revived ? { removedAt: args.removedAt } : undefined);
       return;
   }
 }
