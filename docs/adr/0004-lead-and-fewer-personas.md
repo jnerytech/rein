@@ -4,10 +4,10 @@ title: "A lead that only coordinates, and 12 personas instead of 16"
 status: accepted
 implementation: done
 date: 2026-12-11
-related: ["0001", "0003"]
+related: ["0001", "0002", "0003", "0005", "0006", "0007"]
 supersedes: []
 superseded-by: null
-refs: ["docs/persona-methodology.md", "IDEAS.md"]
+refs: ["docs/persona-methodology.md", ".archive/plans/persona-defaults.md"]
 ---
 # ADR 0004: A lead that only coordinates, and 12 personas instead of 16
 
@@ -107,7 +107,8 @@ Code 2.1.345 in bypassPermissions mode (`--dangerously-skip-permissions`, `-p`, 
    - Tested: a write outside the folder is **blocked** and the model sees the message; a write inside
      the folder **succeeds**; a `..` path back into the project **is blocked**.
 2. **Deny rules on the project's files** (defence in depth, for example when the user's settings
-   disable hooks): `Edit(//<root>/**)`, `Write(//<root>/**)`, `NotebookEdit(//<root>/**)`.
+   disable hooks): `Edit(//<root>/**)`, `Write(//<root>/**)`, `NotebookEdit(//<root>/**)`. (Shipped as
+   one `Edit(//<root>/**)` rule: see "Decided after review".)
    - Tested: **deny holds in bypass mode** ("File is in a directory that is denied by your permission
      settings"), and a write outside `<root>` is not affected.
 3. **Bash deny rules** for integration and destructive git: `git commit`, `git push`, `git merge`,
@@ -269,7 +270,6 @@ the already-restricted lead, and its write exception is ready for it.
    - `leadSettings(root, writable)` builds the settings JSON.
    - `leadArgs` always passes `--settings` and sets `REIN_LEAD_WRITABLE` (every team leader is the lead,
      including a user or project `lead.md`).
-     persona.
    - Tests:
      - the guard script: inside the folder, outside it, `..`, a symlink out of the folder, a missing
        `file_path`;
@@ -285,3 +285,16 @@ the already-restricted lead, and its write exception is ready for it.
 - **The file deny is one rule, `Edit(//<root>/**)`** (implementation, 2026-12-11). Claude Code 2.1.345
   warns that `Write(...)` and `NotebookEdit(...)` path rules do not match, and an `Edit(...)` rule covers
   every file-editing tool (developer-03's probes). Section 2, layer 2, is implemented with that one rule.
+
+## Notes (2026-12-11)
+
+- **IDEAS.md** no longer holds the lead idea (removed in `339a100`, once this ADR shipped). The
+  mentions of IDEAS.md above are its history. `persona-defaults.md` is now
+  `.archive/plans/persona-defaults.md`.
+- **The board's place (ADR 0007).** The table in section 1 puts the board at
+  `<stateDir>/<run>/board.md`. In repo mode it is `<root>/.rein/runs/<run>/board.md`; a run records
+  its folder as `options.workDir` at its start. The lead still only reads it.
+- **`<root>` of the deny rule** is meant as the git repository (the main checkout), so a lead started
+  in a linked worktree cannot edit the main checkout. The code takes the checkout's top folder
+  (`src/team/lead-settings.ts:34`), which differs in a linked worktree; board B3 fixes the code to
+  match this ADR.

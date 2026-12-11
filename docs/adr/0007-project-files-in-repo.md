@@ -4,10 +4,10 @@ title: "A project's rein files inside the repository, in .rein/, by choice"
 status: accepted
 implementation: done
 date: 2026-12-11
-related: ["0001", "0003", "0004", "0005", "0006"]
+related: ["0001", "0002", "0003", "0004", "0005", "0006"]
 supersedes: []
 superseded-by: null
-refs: ["src/context.ts", "src/project.ts", "src/personas.ts", "src/team/registry.ts", "src/team/lead-settings.ts", "src/interactive.ts"]
+refs: ["src/context.ts", "src/project.ts", "src/storage.ts", "src/personas.ts", "src/team/registry.ts", "src/team/lead-settings.ts", "src/interactive.ts"]
 ---
 # ADR 0007: A project's rein files inside the repository, in .rein/, by choice
 

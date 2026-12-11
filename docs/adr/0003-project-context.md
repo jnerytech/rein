@@ -4,7 +4,7 @@ title: "Project context, appended per role"
 status: accepted
 implementation: done
 date: 2026-12-11
-related: ["0001", "0002", "0004"]
+related: ["0001", "0002", "0004", "0007"]
 supersedes: []
 superseded-by: null
 refs: [".archive/plans/architecture-roadmap.md"]
@@ -404,3 +404,14 @@ shipped: **step 5 came before step 4**, because the interview suggests `rein con
 
 - Whether layer 3 should be able to *disable* a user-layer file. Proposed answer: no. The order already
   lets the team speak last, and a user removes their own files.
+
+## Notes (2026-12-11)
+
+- **Amended by ADR 0007.** `promote` also takes `--replace`, for a file the user approved to take
+  the place of the repository's. In repo mode the lead still writes layer 2 first, then runs
+  `rein context promote --replace` to move it into `.rein/context/`; layer 2 stays the default
+  destination only in external mode.
+- **Where `$XDG_CONFIG_HOME` points** (lead, board D77): `XDG_CONFIG_HOME` wins when it is set;
+  otherwise rein uses `os.homedir()` + `.config`. The same rule holds for `XDG_STATE_HOME` and
+  `.local/state` (ADR 0001's state folder). One module computes both (board R2, `locations.ts`),
+  so every folder rein reads agrees.

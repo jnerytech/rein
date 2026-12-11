@@ -4,7 +4,7 @@ title: "`SessionHost`: where member sessions run"
 status: accepted
 implementation: done
 date: 2026-12-10
-related: ["0001"]
+related: ["0001", "0004", "0008"]
 supersedes: []
 superseded-by: null
 refs: [".archive/plans/architecture-roadmap.md (steps 5, 7a and 7b)"]
@@ -82,3 +82,12 @@ without touching the domain code. Without tmux there are no teams at all.
 - `--print-cmd` and execution share `describeStart`/`start`, so they cannot diverge.
 - **One-way:** the `host` field and the `start` exclusivity contract.
 - The `tmux` field is kept as a mirror for now: a little redundancy in exchange for downgrade safety.
+
+## Notes (2026-12-11)
+
+- "Coordinator" in this ADR is the lead (renamed by ADR 0004).
+- Decision 4 said dropping `tmux` "would need schema version 2". Version 2 and 3 were since used for
+  other changes (ADR 0001, notes). ADR 0008 (accepted) drops `tmux` in version 4 and makes `host`
+  required.
+- The port in `src/team/host.ts` grew since this ADR: `check?`, `stopIfExited?` and `describeStop`,
+  and `HostProbe` moved to `src/shared/host-probe.ts`. The decisions are unchanged.

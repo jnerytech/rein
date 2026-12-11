@@ -4,7 +4,7 @@ title: "Versioned run record, shared with the rein hub"
 status: accepted
 implementation: done
 date: 2026-12-10
-related: []
+related: ["0002", "0004", "0005", "0008"]
 supersedes: []
 superseded-by: null
 refs: [".archive/plans/architecture-roadmap.md (step 4)"]
@@ -49,7 +49,7 @@ plugin**".
 ## Decision
 
 1. **Version field.** `TeamRun` gains `schemaVersion: number`. Records without it are version 0, which
-   covers every run written up to 0.14.x. rein writes `1`. The version is raised only for a change that
+   covers every run written up to 0.14.x. rein writes `1` (now `3`; see "Later versions" below). The version is raised only for a change that
    an older reader would misread. A new optional field does not raise it.
 2. **One reader.** Every read (`readRun`, `listRuns`, the hub) goes through a pure
    `migrateRun(raw: unknown): TeamRun`, which fills defaults for older versions. If a record is newer
@@ -97,3 +97,16 @@ plugin**".
   0 and 1. The per-session folder layout is also a long-lived contract with the hub.
 - Runs started by older rein keep working: version 0 is migrated on read, and the hub falls back to the
   record's fields.
+
+## Later versions (notes, 2026-12-11)
+
+The mechanism above is unchanged; the number moved:
+
+- **Version 2** renamed `coordinator` to `lead` (ADR 0004). Versions 0 and 1 are read as `older`:
+  listed and stopped, not resumed.
+- **Version 3** added `RunMember.worktree` (ADR 0005). A version 2 record is read as it is.
+- `RUN_SCHEMA_VERSION` in `src/shared/run-record.ts:15` is the number in force.
+- ADR 0008 (accepted) replaces the "keep reading versions 0 and 1" consequence with version 4 and
+  no reading of older records.
+- `$XDG_STATE_HOME` follows the rule recorded in ADR 0003's notes (board D77): the variable when it
+  is set, else `os.homedir()` + `.local/state`.

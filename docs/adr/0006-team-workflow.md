@@ -2,9 +2,9 @@
 id: "0006"
 title: "The team's handoff loop, written once for every role"
 status: accepted
-implementation: not-started
+implementation: done
 date: 2026-12-11
-related: ["0004", "0005"]
+related: ["0001", "0003", "0004", "0005", "0007"]
 supersedes: []
 superseded-by: null
 refs: ["docs/persona-methodology.md", "blocks/en/team-dynamic-policy.md", "personas/en/lead.md"]
@@ -269,7 +269,7 @@ The roles that are called only when needed, and what triggers each:
   - Every role sees the whole loop and finds its own rows by role name, which covers custom personas
     too.
   - A placeholder `{{HANDOFF}}` renders the handoff unit: "a commit hash on your branch" with worktrees,
-    "the list of files you changed" without them (ADR 0005, section 8).
+    a fingerprint of your diff without them (section 3, "The handoff id"; ADR 0005, section 8).
 - **`team-dynamic-policy` keeps only staffing:** the limits, recruiting, bringing back, removing. Its
   8-phase lifecycle moves into `team-workflow`, so a static team gets it too and there is one lifecycle,
   not two.
@@ -489,6 +489,8 @@ Each step ships alone, changes en and pt-BR together, and passes `npm run typech
     and persona-creator (lead, 2026-12-11).
   - Final caps (lead, 2026-12-11): lead 1040, devops 1090, persona-creator 1012. Security stays at
     1000 and the developer is back to 1000 (ADR 0005). The architect stays at 1050 and the pm at 1350.
+  - ADR 0007 step 4 then raised devops to 1115 under this same rule (`b14c2f7`). The caps in force
+    are the ones in `tests/persona-structure.test.ts` (`WORD_CAPS`); this list is their history.
 
 ## Review fixes (reviewer-01, 2026-12-11)
 
@@ -518,3 +520,11 @@ Second pass (reviewer-01, 2026-12-11; approved once the fingerprint changes):
 - **N2:** ADR 0005 section 3 no longer says the lead passes the hash on.
 - **N3:** D9 was marked pending until the user confirmed it (2026-12-11).
 - **N4:** the architect's pt-BR count is 1011 (the test strips placeholders first).
+
+From the audit (board D3, 2026-12-11):
+
+- **`implementation: done`** (user, 2026-12-11). Steps 1 to 4 shipped (`d31273c`, `1644167`,
+  `8d3d143`). The manual end-to-end run is left to the user, outside this ADR's status.
+- Section 5 said `{{HANDOFF}}` renders "the list of files you changed" without worktrees. It renders
+  the diff fingerprint of section 3; section 5 now says so.
+- The devops cap is 1115, not 1090 (D9).

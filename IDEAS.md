@@ -15,7 +15,6 @@ teams, the lead ([ADR 0004](docs/adr/0004-lead-and-fewer-personas.md)). Left out
 
 ## The hub, next steps
 
-- A transcript over about 512 MB is skipped by `findSaved` without a word.
 - The hub follows a transcript by its size: a file rewritten at the same size or a larger one goes unnoticed.
 - The first refresh runs inside `session.start`, so a very large transcript (0.8 s at 214 MB) holds the hook.
   Starting it in the background needs a way for tests to wait for it.

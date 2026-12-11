@@ -2,9 +2,9 @@
 id: "0005"
 title: "A git worktree per member, cleaned up by rein"
 status: accepted
-implementation: not-started
+implementation: done
 date: 2026-12-11
-related: ["0001", "0002", "0003", "0004"]
+related: ["0001", "0002", "0003", "0004", "0006", "0007"]
 supersedes: []
 superseded-by: null
 refs: ["IDEAS.md", ".archive/plans/architecture-roadmap.md (step 9)"]
@@ -43,7 +43,7 @@ worktrees" (`personas/en/devops.md:43`).
 |---|---|
 | `claude` started in a `git worktree` of the trusted rein repo, placed under an untrusted `/tmp/...` folder | **no trust prompt**: Claude Code trusts a worktree of a trusted repository |
 | `claude` started in a plain untrusted folder next to it | trust prompt (control) |
-| rein's own `isTrusted` (`src/claude-store.ts:274`) | walks parent folders only, so it would **refuse** that worktree. It must look at the main worktree's root |
+| rein's own `isTrusted` (`src/claude-store.ts:274`, then) | walked parent folders only, so it would **refuse** that worktree. It must look at the main worktree's root. T13 changed it (section 6) |
 | `claude -w probe` | creates `<repo>/.claude/worktrees/probe` on branch `worktree-probe`, locked, and **not ignored** (`git status` shows `?? .claude/`) |
 | a conversation in a worktree | saved under `~/.claude/projects/<encoded worktree path>`, not the main checkout's folder |
 | `.worktreeinclude` listing `.env`, then `claude -w inc` | the ignored `.env` **is copied** into the new worktree |
@@ -331,10 +331,22 @@ installed dependencies, build output or submodules.
   - the hub's transcript folder per row.
 
   The lead keeps `run.cwd`.
-- **Trust (review S3):** `requireTrusted` accepts `isTrusted(run.cwd) || isTrusted(mainRoot)`.
-  `mainRoot` is the main worktree's root, the same root ADR 0003 computes. The first check keeps
-  today's behaviour for a trusted subfolder.
-  - What is not known yet: whether Claude Code asks about trust in a worktree when only a **subfolder**
+- **Trust, as shipped (T13):** every member, in a worktree or not, needs `requireTrusted(run.cwd)`
+  (`src/team/start.ts:28`, `requireTrustedMembers` at `:38`). `isTrusted` (`src/claude-store.ts:323`)
+  answers like Claude Code 2.1.345:
+  - in git, only the accepted entry of the main repository root (`repositoryRoot`) counts. A
+    worktree, a subfolder and `run.cwd` all share that root, so one check covers every member;
+  - a trusted parent folder of the repository does not count, nor does a subfolder's own entry
+    under a root that is not accepted;
+  - outside git, the folder or a parent counts.
+
+  The bullets below are the history of how this rule was reached. Where they say otherwise
+  (`isTrusted(run.cwd) || isTrusted(mainRoot)`, `contextRoot`, "a trusted subfolder still passes"),
+  this rule replaces them.
+- **Trust, first design (review S3, replaced):** `requireTrusted` accepted
+  `isTrusted(run.cwd) || isTrusted(mainRoot)`. `mainRoot` is the main worktree's root, the same root
+  ADR 0003 computes. The first check kept the behaviour for a trusted subfolder.
+  - What was not known then: whether Claude Code asks about trust in a worktree when only a **subfolder**
     of the main checkout is trusted. If it asks, the member hangs in the background on the prompt.
   - Step 3 settles this with a probe: trust only `repo/pkg`, then start `claude` in
     `<worktree>/pkg`.
@@ -346,9 +358,10 @@ installed dependencies, build output or submodules.
       repository and takes the root's trust.
     - The root has no entry of its own and only a parent folder is trusted (`/home/dev/repos`): Claude
       Code shows the dialog in the root and in its worktrees.
-    - Step 3 ships the stricter rule: members with a worktree need `isTrusted(contextRoot(run.cwd))`
-      (`requireTrustedMembers`); members in the main checkout still need `run.cwd`.
-    - `isTrusted` walks up the parents, so it answers "trusted" in the second case, where Claude
+    - Step 3 first shipped a stricter rule: members with a worktree needed
+      `isTrusted(contextRoot(run.cwd))`; members in the main checkout still needed `run.cwd`. T13
+      replaced it with the single check above.
+    - `isTrusted` walked up the parents, so it answered "trusted" in the second case, where Claude
       Code asks. Decided (lead, 2026-12-11): `isTrusted` changes to match Claude Code, which takes a
       repository root's trust for its worktrees but not a parent folder's. This is a task of its own,
       board T13.
@@ -456,15 +469,16 @@ persona step of ADR 0006 (its step 3). The hub's branch column (section 6) is bu
   - Every `run.cwd` that means a member's folder goes through `memberCwd`: `spec.cwd` in start, add,
     resume and refresh; `sessionResumeId`/`findSaved`; `memberArgs` (`cwd`, `manual`); the hub's
     transcript folder for each row.
-  - `requireTrusted` accepts `isTrusted(run.cwd) || isTrusted(mainRoot)` (S3).
+  - `requireTrusted` accepts `isTrusted(run.cwd) || isTrusted(mainRoot)` (S3; replaced by T13,
+    section 6).
 - **Observable result:**
   - A team starts, resumes and refreshes exactly as before.
   - A v2 record is read as it is, held as v3 in memory and written as v3 on its first change, so it
     still resumes. Only versions below 2 are `older` and refused (lead, 2026-12-11). An older rein
     (v2) reads a v3 record as `newer`, read-only.
   - A record with `worktree.cwd` set makes `--print-cmd` show that folder for the member.
-  - A member folder that is a worktree of a trusted repository passes `requireTrusted`, and a
-    trusted subfolder still passes as today.
+  - A member folder that is a worktree of a trusted repository passes `requireTrusted`. (Step 1
+    also let a trusted subfolder pass; T13 removed that, section 6.)
   - The hub reads a member's transcripts from `worktree.cwd`.
 - **Out of scope:** creating worktrees, the `workspace` key, texts, the guard.
 
@@ -631,7 +645,7 @@ Gaps found in the design review, now part of the sections and steps cited. D1 to
   (section 4, step 4).
 - **S2:** the sweep's resets and removals run under the run's lock (section 4, step 4).
 - **S3:** trust is `isTrusted(run.cwd) || isTrusted(mainRoot)`, with a probe for a trusted subfolder
-  (section 6, steps 1 and 3).
+  (section 6, steps 1 and 3). Replaced after the probe by T13: the repository root's own entry only.
 - **S4:** submodules are counted in the clean check, and `remove --force` is only a retry for a submodule after it
   (section 4, step 2).
 - **S5:** remove and stop end the session before sweeping (section 4, step 4).
@@ -670,3 +684,11 @@ From steps 3 and 4 (lead, 2026-12-11):
   this project's `all.md` on 2026-12-11.
 - **Trust probe (S3):** Claude Code takes the repository root's trust for its worktrees, but not a
   parent folder's (section 6). `isTrusted` is changed to match, in board T13.
+
+From the audit (board D3, 2026-12-11):
+
+- **`implementation: done`** (user, 2026-12-11). Steps 1 to 5 shipped in 0.31.0. The manual
+  end-to-end runs of step 5 are left to the user, outside this ADR's status.
+- **Trust:** section 6 now states the rule T13 shipped first, and marks the earlier ones (S3,
+  `contextRoot`, "a trusted subfolder still passes") as replaced. The code was right; the ADR had
+  drifted.
