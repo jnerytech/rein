@@ -1,6 +1,6 @@
 {
   "name": "@jnerytech/rein",
-  "version": "0.32.2",
+  "version": "0.32.3",
   "description": "Launch Claude Code sessions with personas, yolo mode and per-project session names",
   "license": "MIT",
   "author": "jnerytech",
