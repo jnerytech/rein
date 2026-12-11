@@ -475,6 +475,39 @@ describe('Project settings (ADR 0007, step 3)', () => {
     expect(asked.map((a) => a.message)).toEqual(['Start', 'Project settings', 'Project settings', 'Start']);
   });
 
+  it('when another rule ignores .rein/, the label says so and Enter explains without touching anything', async () => {
+    execFileSync('git', ['init', '-q'], { cwd });
+    project();
+    writeFileSync(join(cwd, '.gitignore'), '.rein/\n');
+    answers = around('ignore');
+    await runInteractive(catalog, 'claude', cwd);
+    expect(asked[1]!.options![1]).toMatchObject({ label: 'Git ignores .rein/: yes (by another rule)' });
+    expect(notes.join('\n')).toContain("rein: git ignores .rein/ by a rule that is not rein's (.gitignore:1); rein does not edit it");
+    expect(existsSync(join(cwd, '.rein', '.gitignore'))).toBe(false);
+
+    notes.length = 0;
+    asked.length = 0;
+    answers = around('ignore');
+    await runInteractive(catalog, 'claude', cwd, { language: menuLanguage('pt-BR') });
+    expect(asked[1]!.options![1]).toMatchObject({ label: 'Git ignora .rein/: sim (por outra regra)' });
+    expect(notes.join('\n')).toContain('o git ignora o .rein/ por uma regra que não é do rein (.gitignore:1)');
+  });
+
+  it("with rein's file and another rule both there, turning it off says git still ignores .rein/", async () => {
+    execFileSync('git', ['init', '-q'], { cwd });
+    project();
+    writeFileSync(join(cwd, '.gitignore'), '.rein/\n');
+    answers = around();
+    await runInteractive(catalog, 'claude', cwd);
+    writeFileSync(join(cwd, '.rein', '.gitignore'), '# Written by rein (rein project store --gitignore). Delete this file to track .rein/ again.\n*\n');
+    asked.length = 0;
+    answers = around('ignore');
+    await runInteractive(catalog, 'claude', cwd);
+    expect(asked[1]!.options![1]).toMatchObject({ label: 'Git ignores .rein/: yes' });
+    expect(notes.join('\n')).toContain('rein: deleted .rein/.gitignore, but git still ignores .rein/ by another rule (.gitignore:1)');
+    expect(asked[2]!.options![1]).toMatchObject({ label: 'Git ignores .rein/: yes (by another rule)' });
+  });
+
   it('says so when there is nothing to move', async () => {
     project();
     answers = around('files', false);

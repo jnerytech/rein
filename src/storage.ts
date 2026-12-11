@@ -131,6 +131,15 @@ export function ignoreState(root: string): IgnoreState {
   return git(root, 'ls-files', '--', REIN_DIR) ? 'ignored-tracked' : 'ignored';
 }
 
+/**
+ * The rule that ignores `.rein/`, as `file:line` (`git check-ignore -v`), or '' when none does or
+ * git does not say. Used to tell the user whose rule it is when it is not rein's file.
+ */
+export function ignoreRule(root: string): string {
+  const found = /^(.*?):(\d+):[^\t]*\t/.exec(git(root, 'check-ignore', '-v', '--no-index', '--', `${REIN_DIR}/config.json`));
+  return found ? `${found[1]}:${found[2]}` : '';
+}
+
 /** The task boards of a project's runs, ignored by git whatever the rest of `.rein/` does. */
 const RUNS_GITIGNORE = '# Written by rein: boards change all the time, so git never sees them.\n*\n';
 

@@ -1247,6 +1247,27 @@ describe('setGitignore', () => {
     mkdirSync(plain);
     expect(() => setGitignore(plain, true, { env })).toThrow('is not in a project');
   });
+
+  it('says when another rule still ignores .rein/ after rein deletes its file', () => {
+    const { root, env, repoDir } = storeSandbox();
+    write(join(root, '.gitignore'), 'node_modules\n.rein/\n');
+    setGitignore(root, true, { env });
+    expect(storageState(root, env)).toMatchObject({ ignore: 'ignored', ignoreFile: 'rein' });
+    expect(storageState(root, env).otherRule).toBeUndefined();
+    expect(setGitignore(root, false, { env })).toEqual(['rein: deleted .rein/.gitignore, but git still ignores .rein/ by another rule (.gitignore:2); rein does not edit it.']);
+    expect(existsSync(join(repoDir, '.gitignore'))).toBe(false);
+    expect(setGitignore(root, true, { env, texts: textsFor('pt-BR').storage }).length).toBeGreaterThan(0);
+    expect(setGitignore(root, false, { env, texts: textsFor('pt-BR').storage })).toEqual([
+      'rein: apaguei .rein/.gitignore, mas o git ainda ignora o .rein/ por outra regra (.gitignore:2); o rein não mexe nela.',
+    ]);
+  });
+
+  it('storageState names the rule when rein has no file of its own and .rein/ is ignored', () => {
+    const { root, env } = storeSandbox();
+    expect(storageState(root, env).otherRule).toBeUndefined();
+    write(join(root, '.gitignore'), '.rein/\n');
+    expect(storageState(root, env)).toMatchObject({ ignore: 'ignored', ignoreFile: 'none', otherRule: '.gitignore:1' });
+  });
 });
 
 describe('rein project store in pt-BR', () => {

@@ -41,6 +41,7 @@ import {
   assertReinPath,
   PathRefusal,
   type ConfigProblem,
+  ignoreRule,
   ignoreState,
   isStorageMode,
   readStorage,
@@ -360,12 +361,16 @@ export interface StorageState extends ProjectStorage {
   /** What git says of `.rein/`. */
   ignore: IgnoreState;
   ignoreFile: IgnoreFile;
+  /** Set when git ignores `.rein/` and rein's own `.gitignore` is not there: `file:line` of the rule, or '' if git does not say. */
+  otherRule?: string;
 }
 
 /** Where a project's files are kept, and whether git ignores `.rein/`. Writes nothing, and works outside a project too. */
 export function storageState(cwd: string, env: NodeJS.ProcessEnv = process.env, t: StorageTexts = EN): StorageState {
   const storage = projectStorage(cwd, env, t);
-  return { ...storage, ignore: ignoreState(storage.root), ignoreFile: ignoreFileOf(storage.root) };
+  const ignore = ignoreState(storage.root);
+  const ignoreFile = ignoreFileOf(storage.root);
+  return { ...storage, ignore, ignoreFile, ...(ignore !== 'tracked' && ignoreFile === 'none' ? { otherRule: ignoreRule(storage.root) } : {}) };
 }
 
 /** Where the project files of a mode are: the context and ADRs the setup and the architect write. */
@@ -550,7 +555,8 @@ function applyGitignore(root: string, on: boolean, t: StorageTexts): string[] {
     if (['teams', 'personas'].some((name) => existsSync(join(reinDir, name)))) lines.push(t.teamsPersonasLeave);
   } else if (ignoreFileOf(root) === 'rein') {
     unlinkSync(join(root, file));
-    lines.push(t.deletedIgnore(file));
+    // Another rule (the user's own .gitignore, a global one) can ignore .rein/ still: say so, not "tracks again".
+    lines.push(ignoreState(root) === 'tracked' ? t.deletedIgnore(file) : t.deletedStillIgnored(file, ignoreRule(root)));
   }
   return lines;
 }

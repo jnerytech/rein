@@ -299,7 +299,7 @@ async function settingsMenu(cwd: string, t: MenuTexts): Promise<void> {
         // No "Back" item here: the footer says Esc goes back, and it does.
         options: [
           { value: 'files', label: t.settings.filesState(t.settings.modes[state.mode]) },
-          { value: 'ignore', label: t.settings.ignoreState[state.ignore] },
+          { value: 'ignore', label: (state.otherRule === undefined ? t.settings.ignoreState : t.settings.ignoreOther)[state.ignore] },
         ],
         initialValue: at,
       }),
@@ -309,6 +309,11 @@ async function settingsMenu(cwd: string, t: MenuTexts): Promise<void> {
     at = picked;
     try {
       if (picked === 'ignore') {
+        // Not rein's rule: there is no file of rein's to write or delete, so say whose rule it is.
+        if (state.otherRule !== undefined) {
+          note(t.storage.ignoredByOther(state.otherRule), t.settings.message);
+          continue;
+        }
         // Only .rein/.gitignore: the mode the file asks for, accepted or not, stays as it is.
         note(setGitignore(state.root, !isIgnoring, { texts: t.storage }).join('\n'), t.settings.done);
         continue;

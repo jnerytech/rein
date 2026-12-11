@@ -36,6 +36,12 @@ const en = {
     filesState: (mode: string): string => `Files: ${mode}`,
     /** The git item reads as a state too (Enter toggles). */
     ignoreState: { tracked: 'Git ignores .rein/: no', ignored: 'Git ignores .rein/: yes', 'ignored-tracked': 'Git ignores .rein/: yes, but some files are still tracked' },
+    /** The label when the rule that ignores `.rein/` is not rein's own file. */
+    ignoreOther: {
+      tracked: 'Git ignores .rein/: no',
+      ignored: 'Git ignores .rein/: yes (by another rule)',
+      'ignored-tracked': 'Git ignores .rein/: yes (by another rule), but some files are still tracked',
+    },
     modes: { external: 'outside the repository', repo: 'in the repository (.rein/)' },
     ignored: { tracked: 'tracked', ignored: 'ignored', 'ignored-tracked': 'ignored, files still tracked' },
     moves: 'Moves',
@@ -77,6 +83,10 @@ const en = {
     wroteIgnore: (path: string): string => `rein: wrote ${path}: git ignores .rein/ now.`,
     ignoreExists: (path: string): string => `rein: ${path} is there already; left as it is.`,
     deletedIgnore: (path: string): string => `rein: deleted ${path}: git tracks .rein/ again.`,
+    deletedStillIgnored: (path: string, rule: string): string =>
+      `rein: deleted ${path}, but git still ignores .rein/ by another rule${rule ? ` (${rule})` : ''}; rein does not edit it.`,
+    ignoredByOther: (rule: string): string =>
+      `rein: git ignores .rein/ by a rule that is not rein's${rule ? ` (${rule})` : ''}; rein does not edit it, so there is nothing to turn on or off here.`,
     stillTracked: 'rein: these files in .rein/ are tracked still, so git shows their changes:',
     untrack: 'rein: run `git rm -r --cached .rein` and commit, to stop tracking them. rein does not run it for you.',
     teamsPersonasLeave: 'rein: .rein/teams and .rein/personas leave git too, since git ignores the whole .rein/.',
@@ -341,6 +351,11 @@ const ptBR: MenuTexts = {
     message: 'Configurações do projeto',
     filesState: (mode: string): string => `Arquivos: ${mode}`,
     ignoreState: { tracked: 'Git ignora .rein/: não', ignored: 'Git ignora .rein/: sim', 'ignored-tracked': 'Git ignora .rein/: sim, mas há arquivos ainda rastreados' },
+    ignoreOther: {
+      tracked: 'Git ignora .rein/: não',
+      ignored: 'Git ignora .rein/: sim (por outra regra)',
+      'ignored-tracked': 'Git ignora .rein/: sim (por outra regra), mas há arquivos ainda rastreados',
+    },
     modes: { external: 'fora do repositório', repo: 'no repositório (.rein/)' },
     ignored: { tracked: 'rastreado', ignored: 'ignorado', 'ignored-tracked': 'ignorado, arquivos ainda rastreados' },
     moves: 'Movimentos',
@@ -380,6 +395,10 @@ const ptBR: MenuTexts = {
     wroteIgnore: (path: string): string => `rein: escrevi ${path}: o git ignora o .rein/ agora.`,
     ignoreExists: (path: string): string => `rein: ${path} já existe; deixei como está.`,
     deletedIgnore: (path: string): string => `rein: apaguei ${path}: o git volta a rastrear o .rein/.`,
+    deletedStillIgnored: (path: string, rule: string): string =>
+      `rein: apaguei ${path}, mas o git ainda ignora o .rein/ por outra regra${rule ? ` (${rule})` : ''}; o rein não mexe nela.`,
+    ignoredByOther: (rule: string): string =>
+      `rein: o git ignora o .rein/ por uma regra que não é do rein${rule ? ` (${rule})` : ''}; o rein não mexe nela, então não há o que ligar ou desligar aqui.`,
     stillTracked: 'rein: estes arquivos do .rein/ ainda são rastreados, então o git mostra as mudanças deles:',
     untrack: 'rein: rode `git rm -r --cached .rein` e faça commit para parar de rastreá-los. O rein não roda isso por você.',
     teamsPersonasLeave: 'rein: .rein/teams e .rein/personas também saem do git, pois o git ignora todo o .rein/.',
