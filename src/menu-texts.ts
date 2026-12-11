@@ -316,10 +316,21 @@ const en = {
       `${members} members means ${members + 1} Claude sessions running at once; expect a high token cost.`,
     unreadable: (path: string, reason: string): string => `Could not read team file ${path}: ${reason}`,
     notATeam: 'The file is not a valid team definition.',
+    repoFile: {
+      skipping: (path: string, why: string): string => `skipping context file ${path}: ${why}`,
+      link: (path: string): string => `${path} is a symbolic link, and rein does not read repository files through one`,
+      leaves: (path: string, real: string): string => `${path} leads outside the repository (to ${real}), and rein does not read there`,
+      notFile: 'not a file',
+      tooBig: 'over 64 KB',
+      nul: 'has a NUL byte',
+    },
   },
 };
 
 export type MenuTexts = typeof en;
+
+/** How a repository file that rein does not read is worded: a context file's warning, or a team file's error. */
+export type RepoFileTexts = MenuTexts['problems']['repoFile'];
 
 const FORMATS_PT = 'tokens a partir de 100k (ex.: 200000, 500k, 1M), auto ou off (deixa com o Claude Code)';
 
@@ -614,6 +625,14 @@ const ptBR: MenuTexts = {
     manyMembers: (members) => `${members} membros são ${members + 1} sessões do Claude rodando ao mesmo tempo; espere um custo alto de tokens.`,
     unreadable: (path, reason) => `Não foi possível ler o arquivo de equipe ${path}: ${reason}`,
     notATeam: 'O arquivo não é uma definição de equipe válida.',
+    repoFile: {
+      skipping: (path, why) => `ignorando o arquivo de contexto ${path}: ${why}`,
+      link: (path) => `${path} é um link simbólico, e o rein não lê arquivos do repositório através de um`,
+      leaves: (path, real) => `${path} leva para fora do repositório (para ${real}), e o rein não lê lá`,
+      notFile: 'não é um arquivo',
+      tooBig: 'passa de 64 KB',
+      nul: 'tem um byte NUL',
+    },
   },
 };
 

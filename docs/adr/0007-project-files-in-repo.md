@@ -136,7 +136,9 @@ decides only where rein and its sessions **write**.
 **Safety checks before any write** (review S2). Git commits symbolic links, so a repository could ship
 `.rein/runs` or `.rein/context` as a link to `~/.ssh` or `/tmp/x`. Before writing, moving or creating
 anything under `.rein/`, rein runs `lstat` on `.rein` and on each subfolder it uses. It refuses when one
-is a symbolic link, or when its real path leaves `<mainRoot>`, and names the path.
+is a symbolic link, or when its real path leaves `<mainRoot>`, and names the path. Reading follows the
+same rule (audit A3, S1): a context file, persona or team under `.rein/` that is a link, or sits below one,
+is skipped with a warning, so a committed link cannot put a private file into a system prompt.
 
 - **Task board and specs** go to `<mainRoot>/.rein/runs/<run>/`, an absolute path, for every member
   wherever its worktree is. A board is shared live, so each member cannot have its own copy.

@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { projectReinDir } from './context.js';
+import { describeProblem, layerPathProblem, projectReinDir, repoFileProblem } from './context.js';
 import { DEFAULT_LANG, DEFAULT_TIER, EFFORT_LEVELS, isEffort, TIERS, type Tier } from './options.js';
 
 export type PersonaSource = 'built-in' | 'user' | 'project';
@@ -211,12 +211,29 @@ function refusal(stem: string, declared: string | undefined): string | undefined
 }
 
 function addVariants(catalog: PersonaCatalog, refused: string[], rootDir: string, source: PersonaSource): void {
+  // The repository chose the project's files, and git commits links: none is read through one.
+  const project = source === 'project';
+  const rootProblem = project ? layerPathProblem(rootDir) : undefined;
+  if (rootProblem) {
+    refused.push(`${rootDir}: ${describeProblem(rootProblem)}; not loading its personas`);
+    return;
+  }
   for (const lang of listDirs(rootDir)) {
     const langDir = join(rootDir, lang);
+    const langProblem = project ? layerPathProblem(rootDir, lang) : undefined;
+    if (langProblem) {
+      refused.push(`${langDir}: ${describeProblem(langProblem)}; not loading its personas`);
+      continue;
+    }
     for (const file of readdirSync(langDir)) {
       if (!file.endsWith('.md')) continue;
       const name = file.slice(0, -3);
       const path = join(langDir, file);
+      const problem = project ? repoFileProblem(rootDir, lang, file) : undefined;
+      if (problem) {
+        refused.push(`${path}: ${describeProblem(problem)}; not loading it`);
+        continue;
+      }
       const { name: declared, description, body, model, effort, tiers, workspace, invalid } = parsePersonaFile(readFileSync(path, 'utf8'));
       const why = refusal(name, declared);
       if (why) {

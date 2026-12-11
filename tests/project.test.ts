@@ -615,7 +615,7 @@ describe('rein context promote', () => {
     mkdirSync(dirs.repo, { recursive: true });
     symlinkSync(elsewhere, to);
 
-    expect(() => run(['promote', 'all'])).toThrow('already exists');
+    expect(() => run(['promote', 'all'])).toThrow(`${to} is a symbolic link`);
     expect(lstatSync(to).isSymbolicLink()).toBe(true);
     expect(existsSync(elsewhere)).toBe(false);
     expect(existsSync(from)).toBe(true);
@@ -678,6 +678,44 @@ describe('rein context promote', () => {
     expect(readdirSync(elsewhere)).toEqual([]);
     expect(existsSync(join(dirs.project, 'developer.md'))).toBe(true);
     expect(root).toBeTruthy();
+  });
+});
+
+describe('rein context through links in .rein', () => {
+  /** The repository's `.rein` set up so that `via` (`context`, or `.rein` itself) is a link to a folder elsewhere. */
+  const linked = (via: 'context' | 'rein') => {
+    const box = contextSandbox();
+    const elsewhere = join(box.base, 'elsewhere');
+    mkdirSync(join(elsewhere, 'context'), { recursive: true });
+    mkdirSync(via === 'rein' ? box.root : join(box.root, '.rein'), { recursive: true });
+    symlinkSync(via === 'rein' ? elsewhere : join(elsewhere, 'context'), via === 'rein' ? join(box.root, '.rein') : box.dirs.repo);
+    return { ...box, elsewhere };
+  };
+
+  it.each(['context', 'rein'] as const)('refuses to edit the repository\'s file through a link at %s, writing and opening nothing', (via) => {
+    const { run, fake, edited, elsewhere } = linked(via);
+    expect(() => run(['edit', 'developer', '--repo'], { EDITOR: fake('ed', 'echo Rule. >> "$1"') })).toThrow(/is a symbolic link, and rein does not write through one/);
+    expect(readdirSync(join(elsewhere, 'context'))).toEqual([]);
+    expect(edited()).toEqual([]);
+  });
+
+  it.each(['context', 'rein'] as const)('refuses to promote through a link at %s, and keeps the private file', (via) => {
+    const { run, dirs, elsewhere } = linked(via);
+    write(join(dirs.project, 'all.md'), 'Mine.\n');
+    expect(() => run(['promote', 'all'])).toThrow(RefusedError);
+    expect(() => run(['promote', 'all'])).toThrow(/is a symbolic link, and rein does not write through one\. Nothing changed\./);
+    expect(readdirSync(join(elsewhere, 'context'))).toEqual([]);
+    expect(readFileSync(join(dirs.project, 'all.md'), 'utf8')).toBe('Mine.\n');
+  });
+
+  it('does not announce a repository file that is a link', async () => {
+    const { base, repo, open, said } = sandbox();
+    const root = repo('shop');
+    write(join(base, 'secret.md'), 'PRIVATE KEY');
+    mkdirSync(join(root, '.rein', 'context'), { recursive: true });
+    symlinkSync(join(base, 'secret.md'), join(root, '.rein', 'context', 'all.md'));
+    await open(root);
+    expect(said).toEqual([]);
   });
 });
 

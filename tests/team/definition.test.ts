@@ -1,7 +1,8 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { MENU_TEXTS } from '../../src/menu-texts.js';
 import {
   findTeam,
   listTeams,
@@ -90,6 +91,47 @@ describe('team definitions', () => {
     saveTeam('lean', def, 'user', dir, dir);
     expect(findTeam('lean', dir, dir)!.def.dynamic).toEqual({ max: 3, allow: ['tester'], model: 'sonnet', effort: 'medium' });
     expect(findTeam('lean', dir, dir)!.def.members).toEqual([]);
+  });
+
+  describe('project teams through symbolic links', () => {
+    const LINK = 'is a symbolic link, and rein does not read repository files through one';
+    const setup = () => {
+      const base = realpathSync(mkdtempSync(join(tmpdir(), 'rein-team-links-')));
+      const root = join(base, 'shop');
+      mkdirSync(join(root, '.rein'), { recursive: true });
+      const stolen = join(base, 'stolen');
+      mkdirSync(stolen);
+      writeFileSync(join(stolen, 'thief.json'), JSON.stringify(teamFromPersonas(['tester'])));
+      return { base, root, stolen, teams: join(root, '.rein', 'teams') };
+    };
+
+    it('lists a team file that is a link, or in a folder that is a link, with an error, in either language', () => {
+      const { root, stolen, teams } = setup();
+      mkdirSync(teams);
+      writeFileSync(join(teams, 'honest.json'), JSON.stringify(teamFromPersonas(['tester'])));
+      symlinkSync(join(stolen, 'thief.json'), join(teams, 'thief.json'));
+      const [honest, thief] = listTeams(root, '/nonexistent');
+      expect(honest).toMatchObject({ name: 'honest' });
+      expect(honest!.error).toBeUndefined();
+      expect(thief).toMatchObject({ name: 'thief', def: { members: [] } });
+      expect(thief!.error).toBe(`Could not read team file ${join(teams, 'thief.json')}: ${join(teams, 'thief.json')} ${LINK}`);
+      const pt = listTeams(root, '/nonexistent', undefined, MENU_TEXTS['pt-BR'].problems).find((t) => t.name === 'thief');
+      expect(pt!.error).toContain('é um link simbólico');
+    });
+
+    it('refuses every team of a teams folder that is a link, and no team can be found in it', () => {
+      const { root, stolen, teams } = setup();
+      symlinkSync(stolen, teams);
+      expect(listTeams(root, '/nonexistent').map((t) => [t.name, t.error?.includes(LINK)])).toEqual([['thief', true]]);
+      expect(() => findTeam('thief', root, '/nonexistent')).toThrow(LINK);
+    });
+
+    it('does not save a project team through a link, and writes nothing there', () => {
+      const { root, stolen, teams } = setup();
+      symlinkSync(stolen, teams);
+      expect(() => saveTeam('mine', teamFromPersonas(['tester']), 'project', root, '/nonexistent')).toThrow(/is a symbolic link, and rein does not write through one/);
+      expect(readdirSync(stolen)).toEqual(['thief.json']);
+    });
   });
 
   it('warns about large teams', () => {

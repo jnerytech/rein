@@ -3,7 +3,8 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { UsageError } from '../args.js';
 import { parseWindow } from '../command.js';
-import { projectReinDir } from '../context.js';
+import { describeProblem, projectReinDir, repoFileProblem } from '../context.js';
+import { assertReinLayerPath } from '../storage.js';
 import { writeJsonAtomic } from '../fs-util.js';
 import { MENU_TEXTS, type MenuTexts } from '../menu-texts.js';
 import { isPermissionMode, isTier, type PermissionMode, type Tier } from '../options.js';
@@ -268,7 +269,11 @@ function listDir(dir: string, source: TeamSource, texts: MenuTexts['problems'], 
     .filter((file) => file.endsWith('.json') && isValidName(file.slice(0, -5)))
     .map((file) => {
       const path = join(dir, file);
-      const { def, error } = readTeamFile(path, texts);
+      // A project's team is the repository's choice, and git commits links: none is read through one.
+      const problem = source === 'project' ? repoFileProblem(dir, file) : undefined;
+      const { def, error } = problem
+        ? { def: { members: [] }, error: texts.unreadable(path, describeProblem(problem, texts.repoFile)) }
+        : readTeamFile(path, texts);
       const invalid = error ?? (personas ? invalidReason(def, personas, texts) : undefined);
       return { name: file.slice(0, -5), source, path, def, ...(invalid ? { error: invalid } : {}) };
     });
@@ -324,6 +329,7 @@ export function saveTeam(
   }
   const dir = where === 'project' ? projectTeamDir(cwd) : userDir;
   const path = join(dir, `${name}.json`);
+  if (where === 'project') assertReinLayerPath(dir, `${name}.json`);
   writeJsonAtomic(path, def);
   return path;
 }

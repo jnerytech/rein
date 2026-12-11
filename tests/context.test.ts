@@ -212,6 +212,59 @@ describe('loadContext', () => {
   });
 });
 
+describe('the repository\'s context through symbolic links', () => {
+  const SECRET = 'PRIVATE KEY';
+  /** The repository's `.rein` set up so the link is `via`: the file itself, its `context` folder, or `.rein`. */
+  const linked = (via: 'file' | 'folder' | 'rein') => {
+    const { base, root, env, key } = project();
+    const stolen = join(base, 'stolen');
+    write(join(stolen, 'context', 'all.md'), SECRET);
+    const link = { file: join(root, '.rein', 'context', 'all.md'), folder: join(root, '.rein', 'context'), rein: join(root, '.rein') }[via];
+    mkdirSync(dirname(link), { recursive: true });
+    symlinkSync({ file: join(stolen, 'context', 'all.md'), folder: join(stolen, 'context'), rein: stolen }[via], link);
+    return { root, env, key, link };
+  };
+
+  it.each(['file', 'folder', 'rein'] as const)('skips a file whose %s is a link, naming it', (via) => {
+    const { root, env, key, link } = linked(via);
+    const context = loadContext(root, key, 'developer', env);
+    expect(context.files).toEqual([]);
+    expect(context.warnings).toEqual([
+      `skipping context file ${join(root, '.rein', 'context', 'all.md')}: ${link} is a symbolic link, and rein does not read repository files through one`,
+    ]);
+    expect(JSON.stringify(context)).not.toContain(SECRET);
+  });
+
+  it('says so in the language of the session, and the key stays out of its prompt', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { root, env, link } = linked('folder');
+    const pt = mkdtempSync(join(tmpdir(), 'rein-context-pt-'));
+    write(join(pt, 'pt-BR', 'developer.md'), personaText('developer', 'O persona developer.'));
+    const args = prepare(loadPersonas(pt, '/nonexistent'), { persona: 'developer', lang: 'pt-BR', permission: 'yolo', session: 'new', passthrough: [] }, { cwd: root, env });
+    expect(prompt(args)).not.toContain(SECRET);
+    expect(error).toHaveBeenCalledWith(
+      `rein: ignorando o arquivo de contexto ${join(root, '.rein', 'context', 'all.md')}: ${link} é um link simbólico, e o rein não lê arquivos do repositório através de um`,
+    );
+    vi.restoreAllMocks();
+  });
+
+  it('still follows a link in the user\'s own layers, which are theirs to arrange', () => {
+    const { base, root, env, key, paths } = project();
+    const target = join(base, 'dotfiles', 'all.md');
+    write(target, 'mine');
+    const [global] = paths('developer');
+    mkdirSync(dirname(global!), { recursive: true });
+    symlinkSync(target, global!);
+    expect(loadContext(root, key, 'developer', env).files.map((f) => f.text)).toEqual(['mine']);
+  });
+
+  it('skips a repository file that is not a regular file', () => {
+    const { root, env, key } = project();
+    mkdirSync(join(root, '.rein', 'context', 'all.md'), { recursive: true });
+    expect(loadContext(root, key, 'developer', env).warnings).toEqual([`skipping context file ${join(root, '.rein', 'context', 'all.md')}: not a file`]);
+  });
+});
+
 describe('contextBlock', () => {
   const files = [
     { path: '/home/u/.config/rein/context/all.md', layer: 'global', lines: 1, text: 'one' },

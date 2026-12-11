@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { unknownPersona } from './args.js';
 import { buildClaudeArgs, forwardsFlag, shouldNameSession } from './command.js';
 import { checkoutRoot, contextBlock, linesLabel, loadContext, MAX_CONTEXT_LINES, type ContextFile } from './context.js';
+import { textsFor } from './menu-texts.js';
 import type { LaunchOptions, Tier } from './options.js';
 import {
   personaTuning,
@@ -71,7 +72,7 @@ function withProjectContext(
   extras: PrepareExtras,
 ): { prompt: string; files: string[] } {
   const cwd = extras.cwd ?? process.cwd();
-  const { files, warnings } = loadContext(checkoutRoot(cwd), key, persona, extras.env);
+  const { files, warnings } = loadContext(checkoutRoot(cwd), key, persona, extras.env, textsFor(textLang).problems.repoFile);
   for (const warning of warnings) console.error(`rein: ${warning}`);
   const compose = (taken: ContextFile[]) =>
     [prompt, contextBlock(taken, textLang, extras.env), extras.appendix].filter(Boolean).join('\n\n');

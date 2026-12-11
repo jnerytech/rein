@@ -15,7 +15,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { LocalizedError, RefusedError, unknownPersona, UsageError } from './args.js';
 import {
   type ContextLayer,
@@ -38,6 +38,7 @@ import { writeJsonAtomic } from './fs-util.js';
 import { MENU_TEXTS, type MenuTexts } from './menu-texts.js';
 import { findProjectRoot } from './personas.js';
 import {
+  assertReinLayerPath,
   assertReinPath,
   PathRefusal,
   type ConfigProblem,
@@ -735,6 +736,7 @@ function editContext(cwd: string, name: string, layer: ContextLayer, env: NodeJS
   const { paths, notes } = contextFiles(cwd, name, env);
   if (layer === 'project') notes.forEach(out);
   const path = paths[layer];
+  if (layer === 'repo') assertReinLayerPath(dirname(path), basename(path));
   const madeDir = mkdirSync(dirname(path), { recursive: true });
   const created = createFile(path);
   out(`rein: editing ${path}`);
@@ -767,6 +769,7 @@ function promoteContext(cwd: string, name: string, replace: boolean, env: NodeJS
     return;
   }
   const to = paths.repo;
+  assertReinLayerPath(dirname(to), basename(to));
   mkdirSync(dirname(to), { recursive: true });
   try {
     // Fails when anything is there, even a broken link. A rename would replace it, and cannot cross filesystems.

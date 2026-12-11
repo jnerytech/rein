@@ -555,7 +555,9 @@ key or `"external"` means outside). It is made in three places, which all do the
 Switching moves each file, checks the copy and only then deletes the original. It refuses and moves
 nothing when a file is already at the destination (merging two files is a hand edit), and while another
 team of the project is running (`rein team stop <run>` first). A team started before a switch keeps its
-board where it was. It also refuses to write through a symbolic link under `.rein/`.
+board where it was. It also refuses to write through a symbolic link under `.rein/`, and never reads a
+context file, persona or team of `.rein/` through one (it skips the file and says why), because a repository
+can commit a link that points at a private file.
 
 **A repository can ask for `repo`, but you accept.** `.rein/config.json` is meant to be committed, so a
 repository you cloned could ask for it. Until you run `rein project store repo` on this machine, rein

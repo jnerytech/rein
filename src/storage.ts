@@ -4,10 +4,10 @@
  * checks a `.rein/` path before rein writes there. Which mode rein is in also depends on what this
  * machine's user accepted (`projectStorage`, src/project.ts).
  */
-import { lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, resolve, sep } from 'node:path';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
 import { RefusedError } from './args.js';
-import { git, realRoot } from './context.js';
+import { git, reinPathProblem } from './context.js';
 import { writeJsonAtomic } from './fs-util.js';
 
 /** `external`: rein's project files are in the user's folders (today's way); `repo`: in `.rein/` of the repository. */
@@ -87,23 +87,18 @@ export function readStorage(root: string): StorageConfig {
  * anywhere (ADR 0007, section 4). What does not exist yet is fine, since it is about to be made.
  */
 export function assertReinPath(root: string, ...parts: string[]): void {
-  const top = realRoot(root);
-  let path = root;
-  for (const part of [REIN_DIR, ...parts]) {
-    path = join(path, part);
-    let link: boolean;
-    try {
-      link = lstatSync(path).isSymbolicLink();
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return; // Nothing below can exist either.
-      throw err;
-    }
-    if (link) throw new PathRefusal(`${path} is a symbolic link, and rein does not write through one. Nothing changed.`, 'link', path, root);
-    const real = realpathSync(path);
-    if (real !== top && !real.startsWith(`${top}${sep}`)) {
-      throw new PathRefusal(`${path} leaves ${root} (it is ${real}), and rein does not write there. Nothing changed.`, 'leaves', path, root, real);
-    }
+  const problem = reinPathProblem(root, ...parts);
+  if (problem?.reason === 'link') {
+    throw new PathRefusal(`${problem.path} is a symbolic link, and rein does not write through one. Nothing changed.`, 'link', problem.path, root);
   }
+  if (problem) {
+    throw new PathRefusal(`${problem.path} leaves ${root} (it is ${problem.real}), and rein does not write there. Nothing changed.`, 'leaves', problem.path, root, problem.real);
+  }
+}
+
+/** `assertReinPath` for the file `parts` name in a layer's folder, `<root>/.rein/<kind>` (`layerDir`). */
+export function assertReinLayerPath(layerDir: string, ...parts: string[]): void {
+  assertReinPath(dirname(dirname(layerDir)), basename(layerDir), ...parts);
 }
 
 /**
