@@ -10,6 +10,12 @@ function hasBlocker(passthrough) {
     }
     return false;
 }
+/** Forwarded flags that open a conversation that already exists. */
+const RESUME_FLAGS = ['-c', '--continue', '-r', '--resume', '--from-pr'];
+/** Whether the session goes on with a saved conversation, by rein's choice or a forwarded flag. */
+export function resumesConversation(options) {
+    return options.session !== 'new' || forwardsFlag(options.passthrough, ...RESUME_FLAGS);
+}
 /**
  * Auto-compact window rein passes to every session: how full the context gets before Claude Code
  * compacts it. Claude Code caps it at the model's own window, so it applies to every model.
@@ -88,11 +94,11 @@ export function buildClaudeArgs(options, personaPrompt, sessionName, env = proce
         args.push('--autocompact', window);
     if (options.session === 'continue')
         args.push('--continue');
-    else if (options.session === 'resume') {
+    else if (options.session === 'resume')
         args.push('--resume', ...(options.resumeId ? [options.resumeId] : []));
-        // A forwarded --system-prompt-snapshot wins, as --autocompact does.
-        if (options.refreshPrompt && !forwardsFlag(options.passthrough, '--system-prompt-snapshot'))
-            args.push('--system-prompt-snapshot', 'off');
+    // A forwarded --system-prompt-snapshot wins, as --autocompact does.
+    if (options.refreshPrompt && resumesConversation(options) && !forwardsFlag(options.passthrough, '--system-prompt-snapshot')) {
+        args.push('--system-prompt-snapshot', 'off');
     }
     const name = options.name ?? sessionName;
     if (name)

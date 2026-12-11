@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -10,6 +11,12 @@ import { loadPersonas } from '../src/personas.js';
 import { linkProject, lookupProject, normalizeRemote, openProject, runContext } from '../src/project.js';
 
 const URL = 'https://github.com/acme/shop.git';
+const PERSONAS = new Set(['developer', 'lead', 'reviewer']);
+
+function write(path: string, text: string): void {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, text);
+}
 
 function git(cwd: string, ...args: string[]): void {
   execFileSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { stdio: 'ignore' });
@@ -254,7 +261,7 @@ describe('linkProject', () => {
     await open(two);
     const taken = key(one);
     const own = key(two);
-    expect(() => runContext(['link', taken], two, env)).toThrow(
+    expect(() => runContext(['link', taken], PERSONAS, two, env)).toThrow(
       `${taken} belongs to ${one}, which still exists; run it there, or move that folder first`,
     );
     expect([key(one), key(two)]).toEqual([taken, own]);
@@ -285,7 +292,7 @@ describe('rein context link', () => {
     renameSync(was, now);
     const out: string[] = [];
 
-    runContext(['link', old], now, env, (line) => out.push(line));
+    runContext(['link', old], PERSONAS, now, env, (line) => out.push(line));
     expect(out).toEqual([`rein: ${now} now uses the private context of ${old}.`]);
     expect(key(now)).toBe(old);
     expect(record(old)).toEqual({ name: 'moved', path: now });
@@ -294,10 +301,162 @@ describe('rein context link', () => {
   it('refuses a key that does not exist, and any other use', () => {
     const { env, projects, repo } = sandbox();
     const root = repo('shop');
-    expect(() => runContext(['link', 'shop-00000000'], root, env)).toThrow(`No project "shop-00000000" in ${projects}.`);
-    for (const argv of [[], ['link'], ['link', 'a', 'b'], ['edit', 'a']]) {
-      expect(() => runContext(argv, root, env)).toThrow('Usage: rein context link <key>');
+    expect(() => runContext(['link', 'shop-00000000'], PERSONAS, root, env)).toThrow(`No project "shop-00000000" in ${projects}.`);
+    for (const argv of [['link'], ['link', 'a', 'b'], ['edit', 'a'], ['status', 'developer', 'x']]) {
+      expect(() => runContext(argv, PERSONAS, root, env)).toThrow('Usage: rein context [status [<persona>]] | rein context link <key>');
     }
+  });
+});
+
+describe('new repository context', () => {
+  const notice = (file: string, lines: string, sessions = 'every session') =>
+    `rein: the repository adds project context ${file} (${lines}). It applies to ${sessions} here. Review it before you continue.`;
+
+  it('is announced when new or changed, once, and its hash recorded', async () => {
+    const { repo, open, said, record, key } = sandbox();
+    const root = repo('shop');
+    const all = join(root, '.rein', 'context', 'all.md');
+    write(all, 'one\ntwo\n');
+    write(join(root, '.rein', 'context', 'developer.md'), 'three');
+    // Never loaded by a session, so never announced.
+    write(join(root, '.rein', 'context', 'README.md'), 'about this folder');
+
+    await open(root);
+    expect(said).toEqual([notice('.rein/context/all.md', '2 lines'), notice('.rein/context/developer.md', '1 line', 'every developer session')]);
+    const seen = record(key(root)).seenRepo;
+    expect(seen).toEqual({
+      '.rein/context/all.md': createHash('sha256').update('one\ntwo').digest('hex'),
+      '.rein/context/developer.md': createHash('sha256').update('three').digest('hex'),
+    });
+
+    said.length = 0;
+    await open(root);
+    expect(said).toEqual([]);
+
+    write(all, 'one\nchanged\n');
+    await open(root);
+    expect(said).toEqual([notice('.rein/context/all.md', '2 lines')]);
+    expect(record(key(root)).seenRepo['.rein/context/developer.md']).toBe(seen['.rein/context/developer.md']);
+  });
+
+  it('is that of the checkout the session opens in', async () => {
+    const { base, repo, open, said } = sandbox();
+    const root = repo('shop');
+    git(root, 'commit', '--quiet', '--allow-empty', '-m', 'init');
+    const worktree = join(base, 'feature');
+    git(root, 'worktree', 'add', '--quiet', worktree);
+    write(join(worktree, '.rein', 'context', 'all.md'), 'branch rule');
+    await open(root);
+    expect(said).toEqual([]);
+    await open(worktree);
+    expect(said).toEqual([notice('.rein/context/all.md', '1 line')]);
+  });
+
+  it('is announced without recording while the move question is open', async () => {
+    const { base, repo, open, said, keys } = sandbox();
+    const was = repo('shop');
+    await open(was);
+    const now = join(base, 'moved');
+    renameSync(was, now);
+    write(join(now, '.rein', 'context', 'all.md'), 'rule');
+    const before = keys();
+
+    await open(now);
+    expect(said).toContain(notice('.rein/context/all.md', '1 line'));
+    expect(keys()).toEqual(before);
+  });
+
+  it('goes to the old key when the answer is that the project moved', async () => {
+    const { base, repo, open, record, said, key } = sandbox();
+    const was = repo('shop');
+    write(join(was, '.rein', 'context', 'all.md'), 'rule');
+    await open(was);
+    const old = key(was);
+    const now = join(base, 'moved');
+    renameSync(was, now);
+    said.length = 0;
+
+    await open(now, true);
+    expect(said).toEqual([]);
+    expect(Object.keys(record(old).seenRepo)).toEqual(['.rein/context/all.md']);
+  });
+});
+
+describe('rein context status', () => {
+  function shop() {
+    const box = sandbox();
+    const root = box.repo('shop');
+    const key = projectKey(root);
+    const config = join(box.env.XDG_CONFIG_HOME, 'rein');
+    const dirs = { global: join(config, 'context'), project: join(config, 'projects', key, 'context'), repo: join(root, '.rein', 'context') };
+    const status = (...argv: string[]) => {
+      const out: string[] = [];
+      runContext(argv, PERSONAS, root, box.env, (line) => out.push(line));
+      return out;
+    };
+    return { ...box, root, key, dirs, status };
+  }
+
+  it('is what `rein context` shows: key, root, each layer\'s files and the size per persona', () => {
+    const { root, key, dirs, status, keys } = shop();
+    write(join(dirs.global, 'all.md'), 'a\nb');
+    write(join(dirs.repo, 'developer.md'), Array(90).fill('rule').join('\n'));
+    write(join(dirs.repo, 'lead.md'), 'c');
+    write(join(dirs.repo, 'notes.md'), 'not a persona');
+
+    expect(status()).toEqual([
+      `Project: ${key}`,
+      `Root:    ${root}`,
+      '',
+      `global   ${dirs.global}`,
+      '         all.md          2 lines',
+      `project  ${dirs.project}`,
+      '         (no files)',
+      `repo     ${dirs.repo}`,
+      '         developer.md   90 lines',
+      '         lead.md         1 line',
+      '',
+      'Composed context per persona:',
+      '  developer          92 lines  (over 80: consider trimming it)',
+      '  lead                3 lines',
+      '  any other persona   2 lines',
+    ]);
+    expect(status('status')).toEqual(status());
+    // Looking writes nothing.
+    expect(keys()).toEqual([]);
+  });
+
+  it('for one persona, shows only the files its sessions load', () => {
+    const { key, root, dirs, status } = shop();
+    write(join(dirs.global, 'all.md'), 'a');
+    write(join(dirs.project, 'reviewer.md'), 'b');
+    write(join(dirs.repo, 'developer.md'), 'x'.repeat(64 * 1024 + 1));
+
+    expect(status('status', 'developer')).toEqual([
+      `Project: ${key}`,
+      `Root:    ${root}`,
+      '',
+      `global   ${dirs.global}`,
+      '         all.md          1 line',
+      `project  ${dirs.project}`,
+      '         (no files)',
+      `repo     ${dirs.repo}`,
+      '         developer.md   skipped: over 64 KB',
+      '',
+      'Composed context per persona:',
+      '  developer           1 line',
+    ]);
+  });
+
+  it('refuses a persona that does not exist, and says when the project seems to have moved', async () => {
+    const { base, env, root, status, open, key: oldKey } = shop();
+    expect(() => status('status', 'nobody')).toThrow('Unknown persona "nobody"');
+    await open(root);
+    const now = join(base, 'moved');
+    renameSync(root, now);
+    const out: string[] = [];
+    runContext([], PERSONAS, now, env, (line) => out.push(line));
+    expect(out).toContain(`This looks like the project formerly at ${root}; to keep its context: rein context link ${oldKey}`);
   });
 });
 
@@ -335,6 +494,6 @@ describe('a session', () => {
 
     const options = { persona: 'developer', lang: 'en', permission: 'yolo', session: 'new', name: 'x', passthrough: [] } as const;
     const args = prepare(loadPersonas(personas, '/nonexistent'), { ...options, passthrough: [] }, { cwd: now, env });
-    expect(args[args.indexOf('--append-system-prompt') + 1]).toBe('The developer.\n\nPRIVATE RULE');
+    expect(args[args.indexOf('--append-system-prompt') + 1]).toMatch(/^The developer\.\n\n## Project context\n.*\n\nPRIVATE RULE$/);
   });
 });

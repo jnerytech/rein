@@ -2,10 +2,12 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, dirname, join, resolve } from 'node:path';
-import { findProjectRoot } from './personas.js';
+import { basename, dirname, join, resolve, sep } from 'node:path';
+import { findProjectRoot, readBlock } from './personas.js';
 /** A bigger file is skipped: most likely a log pasted by mistake (ADR 0003, section 5). */
 const MAX_FILE_BYTES = 64 * 1024;
+/** A session whose context is longer gets a warning; nothing is cut (ADR 0003, section 5). */
+export const MAX_CONTEXT_LINES = 80;
 /** `root` with links resolved, as project keys and records have it. */
 export function realRoot(root) {
     try {
@@ -78,46 +80,82 @@ export function projectKey(root, attempt = 1) {
 export function reinConfigDir(env = process.env) {
     return join(env.XDG_CONFIG_HOME || join(env.HOME || homedir(), '.config'), 'rein');
 }
+/** Where each layer's files are, from general to specific: the order they are read in. */
+export function contextDirs(checkout, key, env = process.env) {
+    const config = reinConfigDir(env);
+    return [
+        ['global', join(config, 'context')],
+        ['project', join(config, 'projects', key, 'context')],
+        ['repo', join(checkout, '.rein', 'context')],
+    ];
+}
+/**
+ * A context file's text, trimmed; undefined when there is none. Throws for one that is there but
+ * cannot be used.
+ */
+export function readContextFile(path) {
+    try {
+        const stat = statSync(path);
+        // A link to a device would never end.
+        if (!stat.isFile())
+            throw new Error('not a file');
+        if (stat.size > MAX_FILE_BYTES)
+            throw new Error('over 64 KB');
+        const text = readFileSync(path, 'utf8').trim();
+        // No argument can carry one, so claude would not start. A UTF-16 file has them.
+        if (text.includes('\0'))
+            throw new Error('has a NUL byte');
+        return text || undefined;
+    }
+    catch (err) {
+        const { code } = err;
+        if (code === 'ENOENT' || code === 'ENOTDIR')
+            return undefined;
+        throw err;
+    }
+}
+export function lineCount(text) {
+    return text.split('\n').length;
+}
+export function linesLabel(lines) {
+    return `${lines} line${lines === 1 ? '' : 's'}`;
+}
 /**
  * A session's project context (ADR 0003, section 1), from general to specific: the user's for every
  * project, the user's for this one (`key`), then the repository's under `checkout`; in each, `all.md`
  * and then `<persona>.md`. Missing and empty files are skipped.
  */
 export function loadContext(checkout, key, persona, env = process.env) {
-    const config = reinConfigDir(env);
-    const layers = [
-        ['global', join(config, 'context')],
-        ['project', join(config, 'projects', key, 'context')],
-        ['repo', join(checkout, '.rein', 'context')],
-    ];
-    const texts = [];
     const files = [];
     const warnings = [];
-    for (const [layer, dir] of layers) {
+    for (const [layer, dir] of contextDirs(checkout, key, env)) {
         for (const name of new Set(['all', persona])) {
             const path = join(dir, `${name}.md`);
             try {
-                const stat = statSync(path);
-                // A link to a device would never end.
-                if (!stat.isFile())
-                    throw new Error('not a file');
-                if (stat.size > MAX_FILE_BYTES)
-                    throw new Error('over 64 KB');
-                const text = readFileSync(path, 'utf8').trim();
-                // No argument can carry one, so claude would not start. A UTF-16 file has them.
-                if (text.includes('\0'))
-                    throw new Error('has a NUL byte');
-                if (!text)
-                    continue;
-                texts.push(text);
-                files.push({ path, layer, lines: text.split('\n').length });
+                const text = readContextFile(path);
+                if (text !== undefined)
+                    files.push({ path, layer, lines: lineCount(text), text });
             }
             catch (err) {
-                const { code, message } = err;
-                if (code !== 'ENOENT' && code !== 'ENOTDIR')
-                    warnings.push(`skipping context file ${path}: ${message}`);
+                warnings.push(`skipping context file ${path}: ${err.message}`);
             }
         }
     }
-    return { text: texts.join('\n\n'), files, warnings };
+    return { files, warnings };
+}
+/** `path` with the user's home written as `~`. */
+function tildePath(path, env) {
+    const home = env.HOME || homedir();
+    return path.startsWith(`${home}${sep}`) ? `~${path.slice(home.length)}` : path;
+}
+/**
+ * What a session's system prompt gets from `files`: a header in `lang` that names them, so the model
+ * can cite them, then their texts. '' without files.
+ */
+export function contextBlock(files, lang, env = process.env) {
+    if (!files.length)
+        return '';
+    const sources = files.map((file) => tildePath(file.path, env)).join(', ');
+    const header = readBlock('project-context', lang).replace('{{FILES}}', () => sources);
+    return [header, ...files.map((file) => file.text)].join('\n\n');
 }

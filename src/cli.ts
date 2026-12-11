@@ -62,7 +62,7 @@ async function main(): Promise<void> {
       await runTeam(parsed.argv, catalog);
       return;
     case 'context':
-      runContext(parsed.argv);
+      runContext(parsed.argv, new Set(catalog.keys()));
       return;
     case 'interactive': {
       if (!process.stdin.isTTY || !process.stdout.isTTY) {

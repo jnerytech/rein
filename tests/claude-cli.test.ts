@@ -2,7 +2,9 @@ import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { parseArgs } from '../src/args.js';
 import { claudeSupports, withPromptRefresh } from '../src/claude-cli.js';
+import { buildClaudeArgs } from '../src/command.js';
 import type { LaunchOptions } from '../src/options.js';
 
 /** A fake `claude` whose `--help` prints `help`, counting its runs in `<dir>/runs`. */
@@ -29,7 +31,7 @@ describe('claudeSupports', () => {
   });
 });
 
-describe('withPromptRefresh (rein --last)', () => {
+describe('withPromptRefresh (a resumed solo session)', () => {
   const solo: LaunchOptions = { persona: 'developer', lang: 'en', permission: 'default', session: 'resume', resumeId: 'abc', passthrough: [] };
   const current = fakeClaude('  --system-prompt-snapshot <on|off>   Record').bin;
   const older = fakeClaude('  --resume [id]   Resume').bin;
@@ -42,5 +44,37 @@ describe('withPromptRefresh (rein --last)', () => {
     expect(withPromptRefresh(solo, older).refreshPrompt).toBe(false);
     expect(withPromptRefresh(solo, '/nonexistent/claude').refreshPrompt).toBe(false);
     expect(withPromptRefresh({ ...solo, session: 'new', resumeId: undefined }, current).refreshPrompt).toBeUndefined();
+  });
+
+  const argv = (bin: string, ...given: string[]) => {
+    const parsed = parseArgs(given, new Set(['developer']), {});
+    if (parsed.action !== 'launch') throw new Error(parsed.action);
+    return buildClaudeArgs(withPromptRefresh(parsed.options, bin), parsed.options.persona ? 'PROMPT' : undefined, undefined, {});
+  };
+
+  it.each([['--continue'], ['-c'], ['--resume'], ['--resume', 'abc'], ['--resume=abc'], ['-r', 'abc'], ['--from-pr', '7']])(
+    'rein --developer %s %s asks for this launch\'s prompt, once',
+    (...flags) => {
+      const args = argv(current, '--developer', ...flags);
+      expect(args.filter((a) => a === '--system-prompt-snapshot')).toHaveLength(1);
+      expect(args[args.indexOf('--system-prompt-snapshot') + 1]).toBe('off');
+      // The forwarded flags stay together, after rein's.
+      expect(args.slice(args.indexOf('--system-prompt-snapshot') + 2)).toEqual(expect.arrayContaining(flags));
+      expect(argv(older, '--developer', ...flags)).not.toContain('--system-prompt-snapshot');
+    },
+  );
+
+  it('also for the menu\'s "continue" and "resume" choices', () => {
+    for (const session of ['continue', 'resume'] as const) {
+      const options = withPromptRefresh({ ...solo, session, resumeId: undefined }, current);
+      expect(buildClaudeArgs(options, 'PROMPT', undefined, {})).toContain('--system-prompt-snapshot');
+    }
+  });
+
+  it('leaves alone a new session, one without a persona, text after --, and the user\'s own choice', () => {
+    expect(argv(current, '--developer')).not.toContain('--system-prompt-snapshot');
+    expect(argv(current, '--continue')).not.toContain('--system-prompt-snapshot');
+    expect(argv(current, '--developer', '--', '--continue')).not.toContain('--system-prompt-snapshot');
+    expect(argv(current, '--developer', '-c', '--system-prompt-snapshot', 'on').filter((a) => a === '--system-prompt-snapshot')).toHaveLength(1);
   });
 });

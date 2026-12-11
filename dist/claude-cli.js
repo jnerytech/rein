@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { resumesConversation } from './command.js';
 /** `claude --help` per binary (undefined: it did not run): read once per rein process. */
 const helps = new Map();
 /**
@@ -18,12 +19,13 @@ export function claudeSupports(bin, flag) {
 /** The flag that makes a resumed conversation see the system prompt of this launch (Claude Code 2.1.345+). */
 export const SNAPSHOT_FLAG = '--system-prompt-snapshot';
 /**
- * A solo launch that resumes a conversation (`rein --last`) renders the persona prompt anew when
- * the `claude` at `bin` can: otherwise it would keep the one recorded when the conversation began.
- * Without the flag it goes on as before, quietly: a solo prompt rarely changes between launches.
+ * A solo persona launch that resumes a conversation (`--last`, `--continue`, `--resume`, the menu)
+ * renders the system prompt anew when the `claude` at `bin` can: otherwise it would keep the one
+ * recorded when the conversation began, without today's project context. Without the flag it goes
+ * on as before, quietly.
  */
 export function withPromptRefresh(options, bin) {
-    if (options.session !== 'resume')
+    if (!options.persona || !resumesConversation(options))
         return options;
     return { ...options, refreshPrompt: claudeSupports(bin, SNAPSHOT_FLAG) === true };
 }

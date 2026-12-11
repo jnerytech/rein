@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEFAULT_LANG, EFFORT_LEVELS, isEffort } from './options.js';
 /** Persona names become CLI flags, so keep them flag-friendly. */
-const PERSONA_NAME = /^[a-z0-9][a-z0-9-]*$/;
+export const PERSONA_NAME = /^[a-z0-9][a-z0-9-]*$/;
 export function builtinPersonaDir() {
     // Works from both src/ (tests) and dist/ (installed), which sit next to personas/.
     return fileURLToPath(new URL('../personas/', import.meta.url));

@@ -2,6 +2,7 @@ import { confirm, intro, isCancel, note, outro, select, text } from '@clack/prom
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { withPromptRefresh } from './claude-cli.js';
 import { buildClaudeArgs, formatCommand } from './command.js';
 import { withPersonaTuning } from './launch.js';
 import {
@@ -247,7 +248,7 @@ export async function runInteractive(
       ).trim() || undefined;
   }
 
-  const options: LaunchOptions = {
+  const chosen: LaunchOptions = {
     persona: persona || undefined,
     lang,
     permission,
@@ -258,6 +259,8 @@ export async function runInteractive(
     name,
     passthrough: [],
   };
+  // Here, so the command shown below is the one that runs.
+  const options = withPromptRefresh(chosen, claudeBin);
 
   const promptLabel = persona ? `${persona} persona, ${resolveVariant(catalog.get(persona)!, lang).variant.lang}` : undefined;
   // The persona's model and effort as prepare() adds them; its warnings print at launch.

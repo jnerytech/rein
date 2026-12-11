@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { unknownPersona } from './args.js';
 import { buildClaudeArgs, forwardsFlag, shouldNameSession } from './command.js';
-import { checkoutRoot, loadContext } from './context.js';
+import { checkoutRoot, contextBlock, linesLabel, loadContext, MAX_CONTEXT_LINES, type ContextFile } from './context.js';
 import type { LaunchOptions } from './options.js';
 import {
   personaTuning,
@@ -53,6 +53,37 @@ export function launch(bin: string, args: string[], hooks: LaunchHooks = {}): vo
     if (signal) process.kill(process.pid, signal);
     else process.exit(code ?? 0);
   });
+}
+
+/** The most bytes one argument can carry on Linux (MAX_ARG_STRLEN, less the final NUL). */
+const MAX_ARG_BYTES = 128 * 1024 - 1;
+
+/**
+ * `prompt`, then the project context of `persona`, then `appendix`: the system prompt argument. The
+ * files it takes are listed on stderr. One that would make the argument too long for claude to start
+ * is left out whole, with those after it.
+ */
+function withProjectContext(prompt: string, persona: string, textLang: string, extras: PrepareExtras): string {
+  const cwd = extras.cwd ?? process.cwd();
+  const { files, warnings } = loadContext(checkoutRoot(cwd), lookupProject(cwd, extras.env).key, persona, extras.env);
+  for (const warning of warnings) console.error(`rein: ${warning}`);
+  const compose = (taken: ContextFile[]) =>
+    [prompt, contextBlock(taken, textLang, extras.env), extras.appendix].filter(Boolean).join('\n\n');
+  let fit = files.length;
+  while (fit > 0 && Buffer.byteLength(compose(files.slice(0, fit))) > MAX_ARG_BYTES) fit--;
+  const taken = files.slice(0, fit);
+  for (const file of taken) console.error(`rein: context ${file.path} (${file.layer}, ${linesLabel(file.lines)})`);
+  for (const file of files.slice(fit)) {
+    console.error(`rein: skipping context file ${file.path}: the system prompt would pass the ${MAX_ARG_BYTES} bytes one argument can carry`);
+  }
+  const lines = taken.reduce((sum, file) => sum + file.lines, 0);
+  if (lines > MAX_CONTEXT_LINES) {
+    console.error(
+      `rein: the project context of this session is ${linesLabel(lines)}, over ${MAX_CONTEXT_LINES}; ` +
+        `nothing is cut, but consider trimming it (rein context status ${persona})`,
+    );
+  }
+  return compose(taken);
 }
 
 export interface PrepareExtras {
@@ -108,7 +139,7 @@ export function prepare(catalog: PersonaCatalog, options: LaunchOptions, extras:
       // Project personas come from the repository; say so, since they shape a session that may run in yolo mode.
       console.error(`rein: using project persona ${variant.path}`);
     }
-    prompt = renderPersona(variant.body, {
+    const rendered = renderPersona(variant.body, {
       userDir: userPersonaDir(),
       projectDir: projectPersonaDir(),
       catalog,
@@ -117,14 +148,10 @@ export function prepare(catalog: PersonaCatalog, options: LaunchOptions, extras:
       lang: options.lang,
       textLang: variant.lang,
     });
-    const cwd = extras.cwd ?? process.cwd();
-    const context = loadContext(checkoutRoot(cwd), lookupProject(cwd, extras.env).key, persona.name, extras.env);
-    for (const warning of context.warnings) console.error(`rein: ${warning}`);
-    // Like a project persona, these come from the repository: say so.
-    for (const file of context.files) if (file.layer === 'repo') console.error(`rein: using project context ${file.path}`);
-    if (context.text) prompt = `${prompt}\n\n${context.text}`;
+    prompt = withProjectContext(rendered, persona.name, variant.lang, extras);
+  } else {
+    prompt = extras.appendix;
   }
-  if (extras.appendix) prompt = prompt ? `${prompt}\n\n${extras.appendix}` : extras.appendix;
   const name =
     !options.name && shouldNameSession(options) ? suggestSessionName(process.cwd(), options.persona!) : undefined;
   return buildClaudeArgs(options, prompt, name);

@@ -73,6 +73,7 @@ rein --<persona> [args...]  Start claude with that persona (yolo by default)
 rein --<persona> --last     Resume this folder's latest session of that persona
 rein --plain [args...]      Start claude with rein's defaults, no persona
 rein team [...]             Start or manage a team of personas (see Teams)
+rein context [...]          Show this project's context files (see Project context)
 ```
 
 | Option | Meaning |
@@ -336,9 +337,19 @@ In each folder, `all.md` is for every persona and `<persona>.md` (for example `d
 one. Missing files are skipped; a file over 64 KB, or with a NUL byte (as UTF-16 has), is skipped with an
 error. `rein --plain` gets none. `$XDG_CONFIG_HOME` is respected.
 
+In the prompt the files follow a header, `## Project context`, that names them. When a session opens, rein
+prints one line per file it loaded, with its layer (`global`, `project` or `repo`, as in the table) and line
+count; in a team, each member prints its own in its pane. Past 80 lines of context rein warns; nothing is
+ever cut. The system prompt is a single argument, which Linux caps at 131071 bytes: a file that would pass
+it is left out whole, with the ones after it, each named in an error.
+
+```sh
+rein context                    # the key, each layer's files and the lines each persona gets
+rein context status developer   # only what a developer session loads
+```
+
 The repository's files are those of the checkout you are in, so each worktree reads its own branch's;
-outside git, `.rein/context/` is in the same folder as project personas. rein prints the path of each one it
-uses.
+outside git, `.rein/context/` is in the same folder as project personas.
 
 Your private files for a project are shared by all its worktrees: `<key>` is the folder name of the
 **project root** and the first 8 hex digits of the SHA-256 of its real path, for example `shop-3fa9c1e2`.
@@ -365,6 +376,10 @@ Sessions already running keep what they started with.
 > Like a project persona, `.rein/context` is instructions from the repository. In repositories you do not
 > trust, check it or use `--safe`.
 
+The first time you open a session or start a team where a file of `.rein/context/` is new, and again after it
+changes, rein says so (`the repository adds project context …`) and remembers it in `project.json`. It does
+not stop the session.
+
 ### Why `--append-system-prompt`
 
 A persona is appended to Claude Code's own system prompt instead of replacing it:
@@ -372,7 +387,9 @@ A persona is appended to Claude Code's own system prompt instead of replacing it
 - **Not `--system-prompt`:** replacing the prompt would drop Claude Code's built-in instructions for its
   tools, editing, git and safety. Appending keeps all of that and only changes the stance.
 - **Not a first message:** the system prompt carries more weight, lasts the whole session and survives
-  context compaction; rein sends it again when you resume with `--last`.
+  context compaction; rein sends it again when you resume with `--last`, `--continue`, `--resume` or the
+  menu, with your context files as they are now (`--system-prompt-snapshot off`, when your Claude Code has
+  it). Switching conversations with `/resume` inside a session keeps the prompt that session started with.
 - **Not `CLAUDE.md`:** `CLAUDE.md` applies to the whole project. A persona is per session, so an
   architect and a reviewer can run side by side in the same repository, with `CLAUDE.md` still applying
   to both and no project files touched.

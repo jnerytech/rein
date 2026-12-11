@@ -9,6 +9,8 @@ Usage:
   rein --<persona> [args...]  Start claude with that persona (yolo by default)
   rein --plain [args...]      Start claude with rein's defaults, no persona
   rein team [...]             Start or manage a team of personas (rein team --help)
+  rein context [status [<persona>]]
+                              Show this project's context files and their size
   rein context link <key>     Use that project's private context in this one, e.g. after it moved
 
 Options:

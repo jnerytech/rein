@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -117,6 +117,19 @@ describe('main menu into the team menu', () => {
     expect(asked.map((a) => a.message)).toEqual(['Start', 'Team', 'Start']);
     expect(asked[2]!.initialValue).toBe('team');
     expect(headers).toEqual(['rein']);
+  });
+});
+
+describe('resuming from the menu', () => {
+  it.each(['continue', 'resume'])('"%s" asks for this launch\'s system prompt, and shows it in the command', async (session) => {
+    const claude = join(cwd, 'claude');
+    writeFileSync(claude, "#!/bin/sh\necho '  --system-prompt-snapshot <on|off>'\n");
+    chmodSync(claude, 0o755);
+    // Start, Persona, Language, Permissions, Model, Effort, Session, Launch?
+    answers = ['persona', 'architect', 'en', 'yolo', NONE, NONE, session, false];
+    const { options } = await runInteractive(catalog, claude, cwd);
+    expect(options.refreshPrompt).toBe(true);
+    expect(notes.at(-1)).toContain('--system-prompt-snapshot off');
   });
 });
 

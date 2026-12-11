@@ -35,7 +35,7 @@ export interface Persona {
 export type PersonaCatalog = Map<string, Persona>;
 
 /** Persona names become CLI flags, so keep them flag-friendly. */
-const PERSONA_NAME = /^[a-z0-9][a-z0-9-]*$/;
+export const PERSONA_NAME = /^[a-z0-9][a-z0-9-]*$/;
 
 export function builtinPersonaDir(): string {
   // Works from both src/ (tests) and dist/ (installed), which sit next to personas/.

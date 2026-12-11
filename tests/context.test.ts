@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { checkoutRoot, contextRoot, loadContext, projectKey } from '../src/context.js';
+import { checkoutRoot, contextBlock, contextRoot, loadContext, projectKey } from '../src/context.js';
 import { prepare } from '../src/launch.js';
 import { loadPersonas } from '../src/personas.js';
 import { teamFromPersonas } from '../src/team/definition.js';
@@ -161,7 +161,7 @@ describe('loadContext', () => {
     write(join(root, '.rein', 'context', 'tester.md'), 'not for this persona');
 
     const context = loadContext(root, key, 'developer', env);
-    expect(context.text).toBe('rule 0\n\nrule 1\n\nrule 2\n\nrule 3\n\nrule 4\n\nrule 5');
+    expect(context.files.map((f) => f.text)).toEqual([0, 1, 2, 3, 4, 5].map((i) => `rule ${i}`));
     expect(context.files.map((f) => f.path)).toEqual(paths('developer'));
     expect(context.files.map((f) => f.layer)).toEqual(['global', 'global', 'project', 'project', 'repo', 'repo']);
     expect(context.warnings).toEqual([]);
@@ -169,13 +169,12 @@ describe('loadContext', () => {
 
   it('skips missing and empty files', () => {
     const { root, env, key, paths } = project();
-    expect(loadContext(root, key, 'developer', env)).toEqual({ text: '', files: [], warnings: [] });
+    expect(loadContext(root, key, 'developer', env)).toEqual({ files: [], warnings: [] });
 
     write(paths('developer')[1]!, '\n  \n');
     write(paths('developer')[3]!, '- one\n- two\n');
     expect(loadContext(root, key, 'developer', env)).toEqual({
-      text: '- one\n- two',
-      files: [{ path: paths('developer')[3], layer: 'project', lines: 2 }],
+      files: [{ path: paths('developer')[3], layer: 'project', lines: 2, text: '- one\n- two' }],
       warnings: [],
     });
   });
@@ -195,7 +194,7 @@ describe('loadContext', () => {
     write(plain!, 'rule');
 
     const context = loadContext(root, key, 'developer', env);
-    expect(context.text).toBe('rule');
+    expect(context.files.map((f) => f.text)).toEqual(['rule']);
     expect(context.warnings).toEqual([`skipping context file ${utf16}: has a NUL byte`]);
   });
 
@@ -212,6 +211,30 @@ describe('loadContext', () => {
   });
 });
 
+describe('contextBlock', () => {
+  const files = [
+    { path: '/home/u/.config/rein/context/all.md', layer: 'global', lines: 1, text: 'one' },
+    { path: '/repos/shop/.rein/context/developer.md', layer: 'repo', lines: 1, text: 'two' },
+  ] as const;
+
+  it('names the files, with the home as ~, then gives their texts', () => {
+    expect(contextBlock([...files], 'en', { HOME: '/home/u' })).toBe(
+      '## Project context\n(loaded by rein from: ~/.config/rein/context/all.md, /repos/shop/.rein/context/developer.md)\n\none\n\ntwo',
+    );
+  });
+
+  it('has its header in the language of the shared blocks, else English', () => {
+    expect(contextBlock([files[0]], 'pt-BR', { HOME: '/home/u' })).toBe(
+      '## Contexto do projeto\n(carregado pelo rein de: ~/.config/rein/context/all.md)\n\none',
+    );
+    expect(contextBlock([files[0]], 'es', {})).toContain('## Project context');
+  });
+
+  it('is empty without files', () => {
+    expect(contextBlock([], 'en', {})).toBe('');
+  });
+});
+
 describe('project context in a session', () => {
   let error: ReturnType<typeof vi.spyOn>;
   beforeEach(() => {
@@ -225,8 +248,10 @@ describe('project context in a session', () => {
 
   it('follows the persona and comes before the appendix', () => {
     const { root, env } = project();
-    write(join(root, '.rein', 'context', 'all.md'), 'Run `make check`.');
-    expect(solo(root, env, 'developer', 'THE APPENDIX')).toMatch(/^The developer persona\.[\s\S]*\n\nRun `make check`\.\n\nTHE APPENDIX$/);
+    const path = join(root, '.rein', 'context', 'all.md');
+    write(path, 'Run `make check`.');
+    expect(solo(root, env, 'developer', 'THE APPENDIX')).toMatch(/^The developer persona\.[\s\S]*\n\n## Project context\n[\s\S]*\n\nRun `make check`\.\n\nTHE APPENDIX$/);
+    expect(solo(root, env, 'developer')).toContain(`(loaded by rein from: ${path})\n\nRun \`make check\`.`);
   });
 
   it('is not given to a session without a persona', () => {
@@ -244,11 +269,59 @@ describe('project context in a session', () => {
     expect(error).toHaveBeenCalledWith(`rein: skipping context file ${path}: over 64 KB`);
   });
 
-  it('names each file it takes from the repository on stderr, and only those', () => {
+  it('lists each file it loads on stderr, with its layer and lines', () => {
     const { root, env, paths } = project();
     for (const path of paths('developer')) write(path, 'rule');
+    const [first] = paths('developer');
+    write(first!, 'one\ntwo\n');
     solo(root, env, 'developer');
-    expect(error.mock.calls).toEqual(paths('developer').slice(4).map((path) => [`rein: using project context ${path}`]));
+    const layers = ['global', 'global', 'project', 'project', 'repo', 'repo'];
+    expect(error.mock.calls).toEqual(
+      paths('developer').map((path, i) => [`rein: context ${path} (${layers[i]}, ${i === 0 ? '2 lines' : '1 line'})`]),
+    );
+  });
+
+  it('warns when the context is over 80 lines, and cuts nothing', () => {
+    const { root, env } = project();
+    const path = join(root, '.rein', 'context', 'all.md');
+    const rules = (n: number) => Array.from({ length: n }, (_, i) => `rule ${i + 1}`).join('\n');
+    const warning = 'rein: the project context of this session is 81 lines, over 80; nothing is cut, but consider trimming it (rein context status developer)';
+
+    write(path, rules(80));
+    solo(root, env, 'developer');
+    expect(error.mock.calls.flat().join()).not.toContain('over 80');
+
+    write(path, rules(81));
+    expect(solo(root, env, 'developer')).toContain(rules(81));
+    expect(error).toHaveBeenCalledWith(warning);
+  });
+
+  it('leaves out whole the file that would pass what one argument can carry, and those after it', () => {
+    const { root, env, paths } = project();
+    const [big, second, third] = paths('developer');
+    write(big!, 'a'.repeat(64 * 1024));
+    write(second!, 'b'.repeat(64 * 1024));
+    write(third!, 'small, but after the one that does not fit');
+
+    const got = solo(root, env, 'developer', 'THE APPENDIX')!;
+    expect(Buffer.byteLength(got)).toBeLessThanOrEqual(131_071);
+    expect(got).toContain('a'.repeat(64 * 1024));
+    expect(got).not.toContain('bbbb');
+    expect(got).not.toContain('small, but');
+    expect(got.endsWith('THE APPENDIX')).toBe(true);
+    // The header names only what is in the prompt.
+    expect(got).toContain(`(loaded by rein from: ${big})`);
+    const skipped = (path: string) => [`rein: skipping context file ${path}: the system prompt would pass the 131071 bytes one argument can carry`];
+    expect(error.mock.calls).toEqual([[`rein: context ${big} (global, 1 line)`], skipped(second!), skipped(third!)]);
+  });
+
+  it('counts the bytes, not the characters, of persona, context and appendix together', () => {
+    const { root, env, paths } = project();
+    const [path] = paths('developer');
+    // 30 000 characters of 2 bytes each fit alone; with an appendix of 80 000 bytes they do not.
+    write(path!, 'é'.repeat(30_000));
+    expect(solo(root, env, 'developer')).toContain('ééé');
+    expect(solo(root, env, 'developer', 'x'.repeat(80_000))).not.toContain('ééé');
   });
 
   it.each(['a linked worktree', 'a worktree of a bare repository'])('in %s, reads that checkout\'s files and the shared private ones', (kind) => {

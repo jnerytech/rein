@@ -1,8 +1,10 @@
+import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { UsageError } from './args.js';
-import { contextRoot, git, projectKey, projectName, realRoot, reinConfigDir } from './context.js';
+import { unknownPersona, UsageError } from './args.js';
+import { checkoutRoot, contextDirs, contextRoot, git, lineCount, linesLabel, MAX_CONTEXT_LINES, projectKey, projectName, readContextFile, realRoot, reinConfigDir, } from './context.js';
 import { writeJsonAtomic } from './fs-util.js';
+import { PERSONA_NAME } from './personas.js';
 /**
  * `host/owner/repo` from any form of a git URL: no scheme, credentials, query or `.git`, the host in
  * lower case, and no port for ssh, so every way to clone a repository gives the same.
@@ -140,17 +142,110 @@ export function linkProject(cwd, key, env = process.env) {
     }
     return root;
 }
+/** The context files in `dir` that some session would load: `all.md` first, then one per persona. */
+function contextNames(dir, isPersona) {
+    let files;
+    try {
+        files = readdirSync(dir);
+    }
+    catch {
+        return [];
+    }
+    const names = files.filter((f) => f.endsWith('.md')).map((f) => f.slice(0, -3));
+    return [...(names.includes('all') ? ['all'] : []), ...names.filter((n) => n !== 'all' && isPersona(n)).sort()];
+}
+/** What `rein context status` shows: the key, each layer's files and the lines each persona gets. */
+function contextStatus(cwd, personas, only, env) {
+    const { root, key, moved, warnings } = lookupProject(cwd, env);
+    const out = [...warnings, `Project: ${key}`, `Root:    ${root}`];
+    if (moved)
+        out.push(`This looks like the project formerly at ${moved.path}; to keep its context: rein context link ${moved.key}`);
+    out.push('');
+    const wanted = (name) => (only === undefined ? personas.has(name) : name === only);
+    // Counts up to 99 line up.
+    const count = (lines) => `${lines < 10 ? ' ' : ''}${linesLabel(lines)}`;
+    /** Lines of each name's files, in every layer together. */
+    const sizes = new Map();
+    for (const [layer, dir] of contextDirs(checkoutRoot(cwd), key, env)) {
+        out.push(`${layer.padEnd(9)}${dir}`);
+        const rows = [];
+        for (const name of contextNames(dir, wanted)) {
+            const row = (text) => rows.push(`         ${`${name}.md`.padEnd(14)} ${text}`);
+            try {
+                const text = readContextFile(join(dir, `${name}.md`));
+                if (text === undefined)
+                    continue;
+                const lines = lineCount(text);
+                sizes.set(name, (sizes.get(name) ?? 0) + lines);
+                row(count(lines));
+            }
+            catch (err) {
+                row(`skipped: ${err.message}`);
+            }
+        }
+        out.push(...(rows.length ? rows : ['         (no files)']));
+    }
+    const shared = sizes.get('all') ?? 0;
+    const row = (name, lines) => {
+        const over = lines > MAX_CONTEXT_LINES ? `  (over ${MAX_CONTEXT_LINES}: consider trimming it)` : '';
+        return `  ${name.padEnd(18)} ${count(lines)}${over}`;
+    };
+    out.push('', 'Composed context per persona:');
+    const own = only === undefined ? [...sizes.keys()].filter((name) => name !== 'all').sort() : [only];
+    for (const name of own)
+        out.push(row(name, shared + (sizes.get(name) ?? 0)));
+    if (only === undefined)
+        out.push(row('any other persona', shared));
+    return out;
+}
 /** `rein context …`, from the arguments after "context". */
-export function runContext(argv, cwd = process.cwd(), env = process.env, out = (line) => console.log(line)) {
-    const [command, key, ...rest] = argv;
-    if (command !== 'link' || key === undefined || rest.length)
-        throw new UsageError('Usage: rein context link <key>');
-    const root = linkProject(cwd, key, env);
-    out(`rein: ${root} now uses the private context of ${key}.`);
+export function runContext(argv, personas, cwd = process.cwd(), env = process.env, out = (line) => console.log(line)) {
+    const [command = 'status', argument, ...rest] = argv;
+    if (!rest.length && command === 'status') {
+        if (argument !== undefined && !personas.has(argument))
+            throw unknownPersona(argument, personas);
+        for (const line of contextStatus(cwd, personas, argument, env))
+            out(line);
+        return;
+    }
+    if (!rest.length && command === 'link' && argument !== undefined) {
+        const root = linkProject(cwd, argument, env);
+        out(`rein: ${root} now uses the private context of ${argument}.`);
+        return;
+    }
+    throw new UsageError('Usage: rein context [status [<persona>]] | rein context link <key>');
 }
 /**
- * Records the project of `cwd` as a session opens in it. A project that seems to have moved is asked
- * about once; with nobody to ask, nothing is recorded, so the question stays for a terminal.
+ * Tells of each repository context file that is new or changed since the user was last told (ADR
+ * 0003, section 6), and returns the hashes of those, to record.
+ */
+function announceRepoContext(checkout, seen, warn) {
+    const news = {};
+    const dir = join(checkout, '.rein', 'context');
+    for (const name of contextNames(dir, (n) => PERSONA_NAME.test(n))) {
+        let text;
+        try {
+            text = readContextFile(join(dir, `${name}.md`));
+        }
+        catch {
+            continue; // The session that would load it says why it does not.
+        }
+        if (text === undefined)
+            continue;
+        const file = `.rein/context/${name}.md`;
+        const hash = createHash('sha256').update(text).digest('hex');
+        if (seen?.[file] === hash)
+            continue;
+        news[file] = hash;
+        const sessions = name === 'all' ? 'every session' : `every ${name} session`;
+        warn(`rein: the repository adds project context ${file} (${linesLabel(lineCount(text))}). It applies to ${sessions} here. Review it before you continue.`);
+    }
+    return news;
+}
+/**
+ * Records the project of `cwd` as a session opens in it, and tells of new repository context. A
+ * project that seems to have moved is asked about once; with nobody to ask, nothing is recorded, so
+ * the question stays for a terminal.
  */
 export async function openProject(cwd, opts = {}) {
     const { env = process.env, confirm, warn = (line) => console.error(line) } = opts;
@@ -163,23 +258,34 @@ export async function openProject(cwd, opts = {}) {
     const save = (write) => {
         try {
             write();
+            return true;
         }
         catch (err) {
             warn(`rein: could not record this project: ${err.message}`);
+            return false;
         }
+    };
+    const announce = (record) => {
+        // A key given here was just written, so its record reads.
+        const seen = record === undefined ? undefined : readRecord(recordFile(env, record))?.seenRepo;
+        const news = announceRepoContext(checkoutRoot(cwd), seen, warn);
+        if (record && Object.keys(news).length)
+            save(() => writeRecord(env, record, { seenRepo: { ...seen, ...news } }));
     };
     if (moved) {
         if (!confirm) {
             warn(`rein: this looks like the project formerly at ${moved.path}; to keep its context, run: rein context link ${moved.key}`);
+            announce(undefined);
             return;
         }
         if (await confirm(`Is this the project formerly at ${moved.path}?`)) {
-            save(() => linkProject(root, moved.key, env));
+            announce(save(() => linkProject(root, moved.key, env)) ? moved.key : undefined);
             return;
         }
     }
-    save(() => writeRecord(env, key, { name: projectName(root), path: root, remote: originRemote(root) }));
+    const saved = save(() => writeRecord(env, key, { name: projectName(root), path: root, remote: originRemote(root) }));
     if (!recorded && !git(root, 'rev-parse', '--git-dir')) {
         warn(`rein: ${root} is not in git, so a move is not noticed: after moving it, run: rein context link ${key}`);
     }
+    announce(saved ? key : undefined);
 }
