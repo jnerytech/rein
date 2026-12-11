@@ -300,7 +300,7 @@ describe('scenarios', () => {
     expect(said).toMatch(/reviewer-01 +sessão /);
     expect(said).toContain('Abra um membro em outro terminal');
     expect(said).toMatch(/Situação: rein team status · Parar: rein team stop \S+/);
-    expect(said).toContain('Iniciando o líder…');
+    expect(said).toContain('Iniciando a líder…');
     expect(said).not.toMatch(/started|Starting|Stop:/);
 
     ports.execs[0]!.hooks!.onExit!();

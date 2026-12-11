@@ -560,7 +560,7 @@ describe('team menu: in pt-BR', () => {
     const result = await runTeamMenu(catalog, cwd, { back: true, language: language() });
     expect(result).toMatchObject({ kind: 'start', confirmed: true, def: { lang: 'pt-BR' } });
     expect(messages()).not.toContain('Idioma');
-    expect(step('Modelo para o líder').options![0]!.label).toBe('padrão (persona: opus)');
+    expect(step('Modelo para a líder').options![0]!.label).toBe('padrão (persona: opus)');
     expect(step('Modelo para os recrutas').options![0]!.label).toBe('padrão (o de cada persona)');
     expect(step('Ajustar qual?').options!.map((o) => o.label)).toEqual(['Pronto', 'Worktrees do git', 'todos', 'lead', 'developer-01', 'recrutas', '← Voltar']);
     const review = notes.find((n) => n.includes('Idioma: Português (Brasil).'))!;
@@ -641,7 +641,7 @@ describe('team menu: in pt-BR', () => {
     const claimed = claimNewRun(teamFromPersonas(['developer']), 'team', cwd, {}, realPorts());
     answers = ['resume', claimed.run];
     await run();
-    expect(step('Retomar uma equipe').options![0]!.hint).toContain('líder parado · 1/1 membro parado · agora há pouco');
+    expect(step('Retomar uma equipe').options![0]!.hint).toContain('líder parada · 1/1 membro parado · agora há pouco');
 
     asked.length = 0;
     answers = ['build', 'fixed', ['developer'], 'medium', 'open', 'everyone', NONE, NONE, '\u0000other', CANCEL];

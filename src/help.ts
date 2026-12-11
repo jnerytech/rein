@@ -1,15 +1,8 @@
 import { userPersonaDir } from './personas.js';
 
-/** rein's main help, also embedded in the lead's manual. */
-export function helpText(): string {
-  return `rein - launch Claude Code with a persona
-
-Usage:
-  rein                        Interactive menu: one persona session or a team
-  rein --<persona> [args...]  Start claude with that persona (yolo by default)
-  rein --plain [args...]      Start claude with rein's defaults, no persona
-  rein team [...]             Start or manage a team of personas (rein team --help)
-  rein context [status [<persona>]]
+/** The `rein context` and `rein project` lines of the help, which the lead's manual shares. */
+export function contextHelpText(): string {
+  return `  rein context [status [<persona>]]
                               Show this project's context files and their size
   rein context edit <all|persona> [--repo|--global]
                               Edit a context file: yours for this project, the repository's,
@@ -22,7 +15,19 @@ Usage:
                               Do not have a team's lead set this project up (--undo: offer it again)
   rein project store [repo|external] [--gitignore|--no-gitignore]
                               Show where this project's rein files are kept, or move them: outside
-                              the repository, or in its .rein/ (--gitignore: git ignores .rein/)
+                              the repository, or in its .rein/ (--gitignore: git ignores .rein/)`;
+}
+
+/** rein's main help, also embedded in the lead's manual. */
+export function helpText(): string {
+  return `rein - launch Claude Code with a persona
+
+Usage:
+  rein                        Interactive menu: one persona session or a team
+  rein --<persona> [args...]  Start claude with that persona (yolo by default)
+  rein --plain [args...]      Start claude with rein's defaults, no persona
+  rein team [...]             Start or manage a team of personas (rein team --help)
+${contextHelpText()}
 
 Options:
   --persona <name>   Same as --<name>
@@ -35,7 +40,7 @@ Options:
   -i, --interactive  Open the menu even with other arguments
   --list             List available personas, with their model and effort in each team cost tier
                      and where a team member with it works
-  --last             Resume this folder's latest saved session of the persona
+  --last             With a persona: resume this folder's latest saved session of it
                      (starts a new one if there is none)
   --print-cmd        Print the claude command instead of running it
   -h, --help         Show this help
