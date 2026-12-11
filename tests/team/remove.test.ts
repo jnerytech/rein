@@ -153,9 +153,9 @@ describe('dynamic teams', () => {
     expect(team).toContain('allowed personas: developer, reviewer');
     expect(team).toContain('recruits run with model sonnet and effort high');
     expect(team).toContain('`rein team status` is the source of truth');
-    expect(team).toContain('Lifecycle. Size the request first');
-    expect(team).toContain('6. Review gate');
-    expect(team).toContain('pm for scope and specs (EARS), researcher when the answer depends on investigation with sources: code, docs, web)');
+    // The phases moved to the team workflow, which a static team gets too: it is in the prompt once.
+    expect(team).not.toContain('Lifecycle');
+    expect(team.match(/# Team workflow/g)).toHaveLength(1);
     expect(team).toContain('Bring back before recruiting new');
     expect(team).toContain('you may never remove anyone');
     expect(teamDescription(makeRun([], { max: 4 }), catalog, BOARD)).toContain('allowed personas: any persona');
@@ -170,9 +170,8 @@ describe('dynamic teams', () => {
     expect(team).toContain('no máximo 8 membros ativos');
     expect(team).toContain('personas permitidas: qualquer persona');
     expect(team).toContain('recrutados rodam com o modelo e o effort padrão de cada persona (veja a lista de personas; o do Claude Code quando a persona não define)');
-    expect(team).toContain('6. Portão de revisão');
-    expect(team).toContain('pm para escopo e especificações (EARS), researcher quando a resposta depende de investigação com fontes: código, docs, web)');
-    expect(team).not.toContain('Lifecycle');
+    expect(team).not.toContain('Ciclo.');
+    expect(team.match(/# Fluxo da equipe/g)).toHaveLength(1);
   });
 
   describe('createRun', () => {

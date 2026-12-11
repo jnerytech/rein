@@ -59,11 +59,14 @@ describe.each(LANGS)('golden team texts in %s', (lang) => {
     expect(memberPreamble(run, run.members[0]!, catalog, BOARD)).toMatchSnapshot('with teammates');
     const solo = makeRun(lang, {}, [member('reviewer', 'reviewer')]);
     expect(memberPreamble(solo, solo.members[0]!, catalog, BOARD)).toMatchSnapshot('alone');
+    const worktrees = makeRun(lang, { worktrees: { base: 'main' } });
+    expect(memberPreamble(worktrees, worktrees.members[0]!, catalog, BOARD)).toMatchSnapshot('with worktrees');
   });
 
   it('teamDescription, static', () => {
     expect(teamDescription(makeRun(lang), catalog, BOARD)).toMatchSnapshot('static');
     expect(teamDescription(makeRun(lang, {}, []), catalog, BOARD)).toMatchSnapshot('no members');
+    expect(teamDescription(makeRun(lang, { worktrees: { base: 'main' } }), catalog, BOARD)).toMatchSnapshot('with worktrees');
   });
 
   it('teamDescription, dynamic', () => {

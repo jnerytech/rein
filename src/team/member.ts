@@ -20,11 +20,25 @@ function teammateLines(run: TeamRun, catalog: PersonaCatalog, except?: string): 
     });
 }
 
+/**
+ * What a handoff id is in this run (ADR 0006, section 3): the commit hash of the member's branch when
+ * members have worktrees, else a fingerprint of the diff, which every verifier and devops recompute.
+ */
+export function handoffRule(run: TeamRun): string {
+  const { lang, worktrees } = run.options;
+  return worktrees ? teamText('team-handoff-worktree', lang, { BASE: worktrees.base }) : teamText('team-handoff-fingerprint', lang);
+}
+
+/** The team's workflow, who hands work to whom and how (ADR 0006): the end of every member's preamble and of the lead's description. */
+export function teamWorkflow(run: TeamRun): string {
+  return teamText('team-workflow', run.options.lang, { HANDOFF: handoffRule(run) });
+}
+
 /** Appended to a member's persona: who it is, who its teammates are and how the team works. */
 export function memberPreamble(run: TeamRun, member: RunMember, catalog: PersonaCatalog, board: string): string {
   const lang = run.options.lang;
   const others = teammateLines(run, catalog, member.name);
-  return teamText('team-preamble', lang, {
+  const preamble = teamText('team-preamble', lang, {
     NAME: member.name,
     RUN: run.run,
     SESSION: member.session,
@@ -34,6 +48,7 @@ export function memberPreamble(run: TeamRun, member: RunMember, catalog: Persona
       ? teamText('team-preamble-teammates', lang, { LIST: others.join('\n') })
       : teamText('team-preamble-alone', lang),
   });
+  return `${preamble}\n\n${teamWorkflow(run)}`;
 }
 
 /** What `rein team resume` did, told to the reopened lead. */
@@ -120,6 +135,8 @@ export function teamDescription(run: TeamRun, catalog: PersonaCatalog, board: st
       MEMBERS: [header, ...members].join('\n'),
     }),
     ...(run.options.dynamic ? ['', dynamicPolicy(run)] : []),
+    '',
+    teamWorkflow(run),
     ...(resume ? [resumeLine(resume, lang)] : []),
   ].join('\n');
 }
