@@ -117,7 +117,7 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog): Promise<
       intro('rein team');
       const result = await runTeamMenu(catalog);
       if (result.kind === 'resume') resumeTeam(result.run, catalog);
-      else if (result.confirmed) startTeam(result.def, result.name, catalog, { projectFile: result.projectFile });
+      else if (result.kind === 'start' && result.confirmed) startTeam(result.def, result.name, catalog, { projectFile: result.projectFile });
       return;
     }
     case 'start':

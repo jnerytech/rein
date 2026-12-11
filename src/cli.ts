@@ -64,9 +64,14 @@ async function main(): Promise<void> {
         console.log(helpText());
         return;
       }
-      const result = await runInteractive(catalog, bin);
-      if (result.startTeam) {
-        const team = await runTeamMenu(catalog);
+      let result = await runInteractive(catalog, bin);
+      while (result.startTeam) {
+        const team = await runTeamMenu(catalog, process.cwd(), { back: true });
+        // "← Back" on the team menu's first screen: the Start step again, under the same header.
+        if (team.kind === 'back') {
+          result = await runInteractive(catalog, bin, process.cwd(), { header: false });
+          continue;
+        }
         if (team.kind === 'resume') resumeTeam(team.run, catalog);
         else if (team.confirmed) startTeam(team.def, team.name, catalog, { projectFile: team.projectFile });
         return;

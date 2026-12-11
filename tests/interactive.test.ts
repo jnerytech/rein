@@ -105,6 +105,19 @@ describe('main menu into the team menu', () => {
     expect(asked.map((a) => a.message)).toEqual(['Start', 'Team']);
     expect(headers).toEqual(['rein']);
   });
+
+  it('"← Back" on the team menu returns to Start, under the same header', async () => {
+    const { BACK } = await import('../src/team/menu.js');
+    answers = ['team', BACK, 'team'];
+    expect((await runInteractive(catalog, 'claude', cwd)).startTeam).toBe(true);
+    expect(await runTeamMenu(catalog, cwd, { back: true })).toEqual({ kind: 'back' });
+    // What cli.ts does on 'back': the Start step again, without a second header.
+    const again = await runInteractive(catalog, 'claude', cwd, { header: false });
+    expect(again.startTeam).toBe(true);
+    expect(asked.map((a) => a.message)).toEqual(['Start', 'Team', 'Start']);
+    expect(asked[2]!.initialValue).toBe('team');
+    expect(headers).toEqual(['rein']);
+  });
 });
 
 describe('persona model and effort in the menus', () => {
@@ -135,14 +148,14 @@ describe('persona model and effort in the menus', () => {
   });
 
   it("names each session's persona default in the team menu", async () => {
-    // Team, Coordinator, starting members, max, recruits, Language, per session, coordinator model and effort.
-    answers = ['\u0000dynamic', 'coordinator', [], 4, 'all', 'en', 'each', NONE, NONE, CANCEL];
+    // Team, kind, Coordinator, starting members, max, recruits, Language, per session, coordinator model and effort.
+    answers = ['build', 'dynamic', 'coordinator', [], 4, 'all', 'en', 'each', NONE, NONE, CANCEL];
     await expect(runTeamMenu(catalog, cwd)).rejects.toBeInstanceOf(MenuCancelled);
     expect(labels('Model for the coordinator (coordinator)')[0]).toBe('default (persona: opus)');
     expect(labels('Effort for the coordinator (coordinator)')[0]).toBe('default (persona: medium)');
     expect(labels('Model for recruits')[0]).toBe("default (each persona's)");
     // Recruits with no team or recruit value: their persona's, else Claude Code's.
-    answers = ['\u0000dynamic', 'coordinator', [], 4, 'all', 'en', 'same', NONE, NONE, NONE, NONE, 'mine', 'no', false];
+    answers = ['build', 'dynamic', 'coordinator', [], 4, 'all', 'en', 'same', NONE, NONE, NONE, NONE, 'mine', 'none', 'cancel'];
     asked.length = 0;
     notes.length = 0;
     const result = await runTeamMenu(catalog, cwd);
@@ -155,7 +168,7 @@ describe('persona model and effort in the menus', () => {
     mkdirSync(teams, { recursive: true });
     const team = { coordinator: { persona: 'coordinator' }, members: [{ name: 'developer', persona: 'developer' }], model: 'haiku' };
     writeFileSync(join(teams, 'mine.json'), JSON.stringify(team));
-    answers = ['mine', false];
+    answers = ['saved', 'mine', 'cancel'];
     await runTeamMenu(catalog, cwd);
     expect(notes.at(-1)).toMatch(/coordinator +coordinator +\S+ +haiku · medium \(persona default\)/);
     expect(notes.at(-1)).toMatch(/developer-01 +developer +\S+ +haiku · high \(persona default\)/);

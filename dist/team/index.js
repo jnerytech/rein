@@ -116,7 +116,7 @@ export async function runTeam(argv, catalog) {
             const result = await runTeamMenu(catalog);
             if (result.kind === 'resume')
                 resumeTeam(result.run, catalog);
-            else if (result.confirmed)
+            else if (result.kind === 'start' && result.confirmed)
                 startTeam(result.def, result.name, catalog, { projectFile: result.projectFile });
             return;
         }

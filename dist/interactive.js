@@ -77,10 +77,12 @@ export function defaultLabel(personaValue) {
     return personaValue ? `default (persona: ${personaValue})` : 'default';
 }
 /** Walks the user through the session settings. Throws `MenuCancelled` on Ctrl+C or Esc. */
-export async function runInteractive(catalog, claudeBin, cwd = process.cwd()) {
+export async function runInteractive(catalog, claudeBin, cwd = process.cwd(), { header = true } = {}) {
     const lastPath = lastChoicesPath();
     const last = readLastChoices(lastPath);
-    intro('rein');
+    // Off when the user comes back from the team menu: the header is already on screen.
+    if (header)
+        intro('rein');
     const start = await ask(select({
         message: 'Start',
         options: START_CHOICES,

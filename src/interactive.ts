@@ -125,11 +125,13 @@ export async function runInteractive(
   catalog: PersonaCatalog,
   claudeBin: string,
   cwd: string = process.cwd(),
+  { header = true }: { header?: boolean } = {},
 ): Promise<InteractiveResult> {
   const lastPath = lastChoicesPath();
   const last = readLastChoices(lastPath);
 
-  intro('rein');
+  // Off when the user comes back from the team menu: the header is already on screen.
+  if (header) intro('rein');
 
   const start = await ask(
     select<StartChoice>({
