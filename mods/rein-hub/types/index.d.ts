@@ -34,6 +34,8 @@ export type HubRow = {
   sessionStartedAt?: number
   model?: string
   effort?: string
+  /** The member's git branch (ADR 0005), when its record has a worktree. */
+  branch?: string
   /** Estimated USD over the session's transcript and its subagents. */
   costUsd?: number
   /** True when some response used a model with no known price. */
@@ -57,6 +59,21 @@ export type HubRateLimit = {
   resetsAt?: number
 }
 
+/** What the team used of one model, over every session's transcript and its subagents. */
+export type HubModelUse = {
+  /** As the table names it: "opus-5-5". */
+  model: string
+  input: number
+  output: number
+  /** Cache writes, the 5 min and 1 h ones together. */
+  cacheWrite: number
+  cacheRead: number
+  /** Estimated USD. */
+  usd: number
+  /** True when the model has no known price: the cost is at a fallback's rates. */
+  hasUnknownPrice?: boolean
+}
+
 export type HubSnapshot = {
   run: string
   team: string
@@ -68,6 +85,8 @@ export type HubSnapshot = {
   autocompact?: number | 'off'
   stoppedAt?: string
   rows: HubRow[]
+  /** What the whole team used, per model, removed members included. Empty until a response is written. */
+  models: HubModelUse[]
   /** Epoch ms of this snapshot. */
   at: number
   /** Why the run could not be read, when it could not. */

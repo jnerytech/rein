@@ -862,6 +862,7 @@ Then come the columns:
 | --- | --- |
 | `member` | `lead` or the member's name. A `!` after it means its [context is out of date](#project-context): its context files changed since it started. The pane's last line says so. |
 | `persona` | The member's persona. |
+| `branch` | The member's git branch, when it works in its own worktree. The column shows only when some member has one; a long branch loses its start, not its end. |
 | `state` | `busy`, `idle`, `starting`, `exited` or `stopped`; for busy and idle, for how long. |
 | `ctx` | Context used, as a bar and a percentage of where the session auto-compacts when the compact column shows a figure (capped at the model's window), else of the model's window; stops at 100%. |
 | `tokens` | Context used and the model's context window, in tokens (for example `270.8k/1.0M`). |
@@ -876,8 +877,17 @@ Then come the columns:
 Columns with several parts (`state`, `tokens`, `compact` and `last`) align each part with the lines
 above and below. When the pane is narrow, the tool name in `last` is shortened first (`Send… 2m ago`),
 and its age is never cut. If that is not enough, columns go in this order: `age`, `out`, `tools`,
-`turns`, `last`, `effort`, `persona`, `tokens`, `model`, `compacted`, `compact`. `member`, `state`, `ctx` and `cost`
+`turns`, `last`, `effort`, `persona`, `branch`, `tokens`, `model`, `compacted`, `compact`. `member`, `state`, `ctx` and `cost`
 always stay.
+
+Under the table, the **totals per model** show what the whole team used: one line per model, with
+`in`, `out`, `cache wr` (tokens written to the cache) and `cache rd` (tokens read from it) apart, since
+cache reads are usually most of the tokens, and the estimated `cost`; a `sum` line adds them up once
+there are two models (it can differ a little from the `total` in the top line, which uses the lead's cost as Claude Code reports it). They count every session of the run, the lead and the removed members included,
+and the subagents, each response once under the model that produced it. When the pane is short, the
+totals go after the blank lines and the rule and before any member, and the last line says `totals hidden`.
+The hub finds a session's transcript through `~/.claude/sessions/`, which Claude Code may clear when a
+session ends: a member that left before the hub was loaded, or reloaded, can be missing from the totals.
 
 A busy member stands out: its name and state in bold orange, and nothing on its line in grey. A name
 that is yellow for an out-of-date context stays yellow.

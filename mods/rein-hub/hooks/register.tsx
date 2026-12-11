@@ -5,7 +5,7 @@ import type { HubRow, HubSnapshot } from '../types'
 import { newHub, resolvePaths, takeSnapshot } from './data'
 import type { Hub } from './data'
 import { activeCount, CONTEXT_MARK, fmtDuration, fmtUsd, liveCount, removedCount, totalCost, W } from './format'
-import { fitPane, limitParts, orderRows, paneRows, table, topLines } from './table'
+import { fitPane, limitParts, modelLines, modelTable, orderRows, paneRows, table, topLines } from './table'
 import type { Segment } from './table'
 
 const PANE = 'rein-hub'
@@ -15,7 +15,7 @@ const TICK_MS = 1000
 
 // Change the tag when HubSnapshot changes: a value an earlier version stored
 // outlives a reload and is declined instead of drawn wrong.
-const snapshot = atom({ plugin: 'rein-hub', key: 'snapshot' } as const, null, { shape: 'snapshot-5' })
+const snapshot = atom({ plugin: 'rein-hub', key: 'snapshot' } as const, null, { shape: 'snapshot-6' })
 const clock = atom({ plugin: 'rein-hub', key: 'clock' } as const, 0, { shape: 'clock-1' })
 /** Whether the pane is on screen. The engine's list of panes redraws nothing, so the band reads this. */
 const isPaneUp = atom({ plugin: 'rein-hub', key: 'isPaneUp' } as const, false)
@@ -33,12 +33,17 @@ function shownRows(s: HubSnapshot): HubRow[] {
   return s.rows.filter(r => r.state !== 'removed')
 }
 
+/** The rows the pane asks for: the members' lines and the totals per model. */
+function wantedRows(s: HubSnapshot): number {
+  return paneRows(shownRows(s).length, modelLines(s.models))
+}
+
 /**
  * Opens the pane (or retitles it) asking for the rows the whole team needs:
  * left out, an inline pane gets a third of the terminal and cuts the table.
  */
 async function openPane($: EngineInterface, ctx: Ctx, s: HubSnapshot | null, raise = false): Promise<void> {
-  ctx.paneRows = s && !s.error ? paneRows(shownRows(s).length) : undefined
+  ctx.paneRows = s && !s.error ? wantedRows(s) : undefined
   // `focus` is what brings a pane from behind another's tab: opening it again alone does not.
   await $.ui.open({ id: PANE, title: title(s), ...(ctx.paneRows ? { rows: ctx.paneRows } : {}), ...(raise ? { focus: true as const } : {}) })
   await syncPane($)
@@ -150,7 +155,7 @@ async function refresh($: EngineInterface, ctx: Ctx): Promise<void> {
     // This session's own figures come from the engine, as the session HUD shows them.
     applySelf(next, ctx, await $.session.usage())
     await update($, snapshot, () => next)
-    if (!next.error && paneRows(shownRows(next).length) !== ctx.paneRows) {
+    if (!next.error && wantedRows(next) !== ctx.paneRows) {
       const panes = await $.ui.panes()
       if (panes.some(p => p.id === PANE)) await openPane($, ctx, next)
     }
@@ -261,11 +266,15 @@ export const register: Register = on => {
     )
     // Short of room (the person sized the pane, or the layout spares less than it asked) the pane
     // drops its blank lines, then members, and says how many: never a silent cut.
-    const fitted = fitPane(orderRows(shownRows(s)), e.props.scroll.bodyRows - (top.length - 1))
+    const totals = modelLines(s.models)
+    const fitted = fitPane(orderRows(shownRows(s)), e.props.scroll.bodyRows - (top.length - 1), totals)
     const t = table(fitted.rows, now, columns, w)
     const rule: Segment[] = [{ text: '─'.repeat(t.width), dim: true }]
     const lines = fitted.hasRule ? [...t.lines.slice(0, 1), rule, ...t.lines.slice(1)] : t.lines
+    const perModel = fitted.hasModels ? modelTable(s.models, columns, w) : undefined
     const more = fitted.hidden > 0 ? `+${fitted.hidden} ${w.more} · ` : ''
+    // Never a silent cut: the totals that did not fit say so, as the members do.
+    const noTotals = totals > 0 && !fitted.hasModels ? `${w.totalsHidden} · ` : ''
     const isOutOfDate = shownRows(s).some(r => r.isContextOutOfDate)
     return (
       <Box flexDirection="column">
@@ -274,9 +283,16 @@ export const register: Register = on => {
           {line(Text, t.header)}
           {lines.map(l => line(Text, l))}
         </Box>
+        {perModel && (
+          <Box marginTop={fitted.hasGaps ? 1 : 0} flexDirection="column">
+            {line(Text, perModel.header)}
+            {perModel.lines.map(l => line(Text, l))}
+          </Box>
+        )}
         <Box marginTop={fitted.hasGaps ? 1 : 0}>
           <Text wrap="truncate-end">
             {more && <Text color="warning">{more}</Text>}
+            {noTotals && <Text color="warning">{noTotals}</Text>}
             {isOutOfDate && <Text color="warning">{`${CONTEXT_MARK} ${w.contextOutOfDate} · `}</Text>}
             <Text dimColor>{`${w.updated} ${fmtDuration(Math.max(0, now - s.at))} · /team`}</Text>
           </Text>

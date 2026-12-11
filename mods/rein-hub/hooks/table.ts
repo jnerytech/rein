@@ -1,7 +1,7 @@
 // The pane's table: one line per member, columns aligned, the less important
 // ones dropped first when the pane is narrow. Pure, so tests call it directly.
 
-import type { HubRateLimit, HubRow } from '../types'
+import type { HubModelUse, HubRateLimit, HubRow } from '../types'
 import {
   bar,
   COMPACT_WARN,
@@ -38,6 +38,7 @@ type ColumnId =
   | 'mark'
   | 'member'
   | 'persona'
+  | 'branch'
   | 'state'
   | 'ctx'
   | 'tokens'
@@ -61,6 +62,8 @@ type Column = {
    * In a column with parts, only the `shrink` part is cut to keep under it.
    */
   cap: number
+  /** A cell over the cap loses its start, not its end: the end is what tells the rows apart (a branch). */
+  isCutAtStart?: boolean
   parts?: Parts
   cell: (row: HubRow) => Cell
 }
@@ -77,6 +80,7 @@ const DROP_ORDER: readonly ColumnId[] = [
   'last',
   'effort',
   'persona',
+  'branch',
   'tokens',
   'model',
   'compactions',
@@ -145,6 +149,8 @@ function columns(now: number, w: Words): Column[] {
       },
     },
     { id: 'persona', header: w.hPersona, align: 'left', cap: 12, cell: row => ({ text: row.persona, dim: true }) },
+    // The member's worktree branch (ADR 0005); the column exists only while some member has one.
+    { id: 'branch', header: w.hBranch, align: 'left', cap: 34, isCutAtStart: true, cell: row => ({ text: row.branch ?? '', dim: true }) },
     {
       id: 'state',
       header: w.hState,
@@ -281,9 +287,10 @@ export function limitParts(limits: readonly HubRateLimit[] | undefined, now: num
   return out
 }
 
-function fit(text: string, width: number, align: Align): string {
+function fit(text: string, width: number, align: Align, isCutAtStart = false): string {
   const chars = [...text]
-  const cut = chars.length > width ? chars.slice(0, Math.max(0, width - 1)).join('') + '…' : text
+  const room = Math.max(0, width - 1)
+  const cut = chars.length <= width ? text : isCutAtStart ? '…' + chars.slice(chars.length - room).join('') : chars.slice(0, room).join('') + '…'
   const pad = ' '.repeat(Math.max(0, width - [...cut].length))
   return align === 'right' ? pad + cut : cut + pad
 }
@@ -303,7 +310,9 @@ export type Table = {
  */
 export function table(rows: readonly HubRow[], now: number, width: number, w: Words): Table {
   // The count takes no room until a session has compacted.
-  const all = columns(now, w).filter(c => c.id !== 'compactions' || rows.some(r => r.compactions))
+  const all = columns(now, w).filter(
+    c => (c.id !== 'compactions' || rows.some(r => r.compactions)) && (c.id !== 'branch' || rows.some(r => r.branch)),
+  )
   // So whoever works shows at a glance, a busy row has nothing grey. The other rows are as the columns say.
   const cells = rows.map(row => all.map(c => (row.state === 'busy' ? { ...c.cell(row), dim: false } : c.cell(row))))
   const len = (s: string) => [...s].length
@@ -366,7 +375,7 @@ export function table(rows: readonly HubRow[], now: number, width: number, w: Wo
   const line = (segs: (i: number) => Cell): Segment[] =>
     keep.flatMap(({ c, i }, k) => {
       const { parts, ...seg } = segs(i)
-      const text = fit(parts ? joined(i, parts) : seg.text, widths[i]!, c.align)
+      const text = fit(parts ? joined(i, parts) : seg.text, widths[i]!, c.align, c.isCutAtStart)
       // The last column needs no padding: no trailing blanks at the line's end.
       const out: Segment = { ...seg, text: k === keep.length - 1 ? text.trimEnd() : text }
       return k === 0 ? [out] : [{ text: GAP }, out]
@@ -403,9 +412,12 @@ const PANE_FRAME = 3
 /** The blank lines around the table, the first thing to go when the pane is short. */
 const PANE_GAPS = 2
 
-/** The rows the pane wants for `members` lines: all of them, with the blank lines and the rule under the lead. */
-export function paneRows(members: number): number {
-  return PANE_FRAME + PANE_GAPS + members + (members > 1 ? 1 : 0)
+/**
+ * The rows the pane wants for `members` lines and `models` lines of totals: all of them, with the
+ * blank lines and the rule under the lead.
+ */
+export function paneRows(members: number, models = 0): number {
+  return PANE_FRAME + PANE_GAPS + members + (members > 1 ? 1 : 0) + models + (models > 0 ? 1 : 0)
 }
 
 /** Where a state's group stands in the table: working on top, then coming up, waiting, gone. */
@@ -437,17 +449,68 @@ export type PaneFit = {
   hasGaps: boolean
   /** Whether a rule under the lead sets it apart from the members. */
   hasRule: boolean
+  /** Whether the team's totals per model stay under the table. */
+  hasModels: boolean
 }
 
 /**
  * Fits the rows, in orderRows' order, in `room` lines, never cutting silently: the blank lines go
- * first, then the rule under the lead, then the last rows (exited, then the longest idle; the lead
+ * first, then the rule under the lead, then the totals per model, then the last rows (exited, then the longest idle; the lead
  * and busy ones last of all), and the last line counts those left out.
  */
-export function fitPane(rows: readonly HubRow[], room: number): PaneFit {
+export function fitPane(rows: readonly HubRow[], room: number, models = 0): PaneFit {
   // Only with someone to set the lead apart from.
   const isLed = rows.length > 1 && rows[0]!.isLead
-  if (paneRows(rows.length) <= room) return { rows: [...rows], hidden: 0, hasGaps: true, hasRule: isLed }
+  if (paneRows(rows.length, models) <= room) return { rows: [...rows], hidden: 0, hasGaps: true, hasRule: isLed, hasModels: models > 0 }
   const fits = Math.max(0, room - PANE_FRAME)
-  return { rows: rows.slice(0, fits), hidden: Math.max(0, rows.length - fits), hasGaps: false, hasRule: isLed && fits > rows.length }
+  // The totals give way after the rule and before a member: without room for every member, the rule
+  // and them, they go.
+  if (models > 0 && rows.length + (isLed ? 1 : 0) + models <= fits) {
+    return { rows: [...rows], hidden: 0, hasGaps: false, hasRule: isLed, hasModels: true }
+  }
+  return { rows: rows.slice(0, fits), hidden: Math.max(0, rows.length - fits), hasGaps: false, hasRule: isLed && fits > rows.length, hasModels: false }
+}
+
+/** The lines the totals per model take: a header, a line per model, and a sum once there are two or more. */
+export function modelLines(models: readonly HubModelUse[]): number {
+  return models.length === 0 ? 0 : models.length + 1 + (models.length > 1 ? 1 : 0)
+}
+
+/**
+ * What the team used per model, one line each, columns aligned: input, output, cache writes, cache
+ * reads and cost, with a line that sums them once there are two models. Tokens are told apart because
+ * cache reads dwarf the rest. A model with no known price has its cost starred, as a member's is.
+ * Short of room only the model's name gives way; a line still too wide is cut at the pane's edge.
+ */
+export function modelTable(models: readonly HubModelUse[], width: number, w: Words): { header: Segment[]; lines: Segment[][] } | undefined {
+  if (models.length === 0) return undefined
+  const sum: HubModelUse = { model: w.sum, input: 0, output: 0, cacheWrite: 0, cacheRead: 0, usd: 0 }
+  for (const m of models) {
+    sum.input += m.input
+    sum.output += m.output
+    sum.cacheWrite += m.cacheWrite
+    sum.cacheRead += m.cacheRead
+    sum.usd += m.usd
+    if (m.hasUnknownPrice) sum.hasUnknownPrice = true
+  }
+  const shown = models.length > 1 ? [...models, sum] : [...models]
+  const heads = [w.hModel, w.hIn, w.hOut, w.hCacheWrite, w.hCacheRead, w.hCost]
+  const cells = shown.map(m => [
+    m.model,
+    fmtTokens(m.input),
+    fmtTokens(m.output),
+    fmtTokens(m.cacheWrite),
+    fmtTokens(m.cacheRead),
+    fmtUsd(m.usd) + (m.hasUnknownPrice ? '*' : ''),
+  ])
+  const widths = heads.map((h, i) => Math.max([...h].length, ...cells.map(c => [...c[i]!].length)))
+  const rest = widths.slice(1).reduce((n, x) => n + x + GAP.length, 0)
+  widths[0] = Math.max(6, Math.min(widths[0]!, width - rest))
+  const line = (parts: readonly string[], style: Omit<Segment, 'text'>): Segment[] =>
+    parts.map((part, i) => ({ ...style, text: (i === 0 ? '' : GAP) + fit(part, widths[i]!, i === 0 ? 'left' : 'right') }))
+  const isSum = (k: number) => models.length > 1 && k === shown.length - 1
+  return {
+    header: line(heads, { dim: true, bold: true }),
+    lines: cells.map((c, k) => line(c, isSum(k) ? { bold: true } : {})),
+  }
 }

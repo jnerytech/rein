@@ -9,7 +9,7 @@ import { effectiveTuning } from '../shared/member-state.js'
 import { memberCwd, migrateRun, type TeamRun } from '../shared/run-record.js'
 import { parseAutocompact, parseSessionRecord, sessionRecordPath } from '../shared/session-record.js'
 import type { HubRow, HubSnapshot } from '../types'
-import { addLine, compactOf, emptyTally, modelWindow, stateOf, tallyCost, tallyOut } from './format'
+import { addLine, compactOf, emptyTally, modelWindow, stateOf, tallyCost, tallyModels, tallyOut } from './format'
 import type { Tally } from './format'
 
 /** A `sessions/<pid>.json` file, as Claude Code writes it. */
@@ -78,7 +78,7 @@ export async function takeSnapshot(
   try {
     run = migrateRun(JSON.parse(await $.fs.read(`${hub.paths.stateDir}/${runId}.json`)))
   } catch (err) {
-    return { run: runId, team: '', rows: [], at: now, error: String((err as Error).message ?? err) }
+    return { run: runId, team: '', rows: [], models: [], at: now, error: String((err as Error).message ?? err) }
   }
   const sessions = await sessionFiles($, hub)
   const resumedAt = run.resumedAt ? Date.parse(run.resumedAt) : 0
@@ -89,6 +89,8 @@ export async function takeSnapshot(
     session: string
     /** The folder it runs in, which names its transcripts' folder. */
     cwd: string
+    /** Its worktree's branch, when it has one. */
+    branch?: string
     isLead: boolean
     model?: string
     effort?: string
@@ -114,6 +116,7 @@ export async function takeSnapshot(
       persona: m.persona,
       session: m.session,
       cwd: memberCwd(run, m),
+      branch: m.worktree?.branch,
       isLead: false,
       // As rein launches it, so the hub never reads personas.
       ...effectiveTuning(run, m),
@@ -124,6 +127,8 @@ export async function takeSnapshot(
   ]
 
   const rows: HubRow[] = []
+  // Every transcript the team wrote, a removed member's and the subagents' too: the totals per model.
+  const tallies: Tally[] = []
   // Members share most context files: each is read once per snapshot.
   const texts = new Map<string, Promise<string | undefined>>()
   const textOf = (path: string) => {
@@ -147,6 +152,7 @@ export async function takeSnapshot(
     // Claude Code saves a conversation under the folder the session ran in: a member's own.
     const projectDir = `${hub.paths.claudeDir}/projects/${encodeProjectDir(w.cwd)}`
     const tally = sessionId ? await follow($, hub, `${projectDir}/${sessionId}.jsonl`, true) : undefined
+    if (tally) tallies.push(tally)
     const row: HubRow = {
       name: w.name,
       persona: w.persona,
@@ -163,6 +169,7 @@ export async function takeSnapshot(
       stateSince: live?.statusUpdatedAt,
       model: tally?.model ?? w.model,
       effort: w.effort,
+      ...(w.branch ? { branch: w.branch } : {}),
     }
     // The session's own file first (rein 0.15+), else the run record's fields.
     const record = await sessionRecord($, hub, run.run, w.session)
@@ -178,7 +185,9 @@ export async function takeSnapshot(
     if (tally) {
       row.contextTokens = tally.contextTokens
       row.model = tally.model ?? row.model
-      row.costUsd = tallyCost(tally) + (await subagentCost($, hub, projectDir, sessionId!))
+      const subagents = await subagentTallies($, hub, projectDir, sessionId!)
+      tallies.push(...subagents)
+      row.costUsd = tallyCost(tally) + subagents.reduce((sum, t) => sum + tallyCost(t), 0)
       if (tally.hasUnknownPrice) row.hasUnknownPrice = true
       row.lastTool = tally.lastTool
       row.lastToolAt = tally.lastToolAt
@@ -200,6 +209,7 @@ export async function takeSnapshot(
     max: run.options.dynamic?.max,
     stoppedAt: run.stoppedAt ?? undefined,
     rows,
+    models: tallyModels(tallies),
     at: now,
   }
 }
@@ -268,16 +278,17 @@ async function liveOf($: EngineInterface, hub: Hub, files: SessionFile[]): Promi
   return undefined
 }
 
-async function subagentCost($: EngineInterface, hub: Hub, projectDir: string, sessionId: string): Promise<number> {
+/** The tallies of a session's subagents' transcripts. */
+async function subagentTallies($: EngineInterface, hub: Hub, projectDir: string, sessionId: string): Promise<Tally[]> {
   const dir = `${projectDir}/${sessionId}/subagents`
   const entries = await $.fs.list(dir).catch(() => [])
-  let sum = 0
+  const tallies: Tally[] = []
   for (const entry of entries) {
     if (entry.kind !== 'file' || !entry.name.endsWith('.jsonl')) continue
     const tally = await follow($, hub, `${dir}/${entry.name}`, false)
-    if (tally) sum += tallyCost(tally)
+    if (tally) tallies.push(tally)
   }
-  return sum
+  return tallies
 }
 
 /** Reads what the file gained since the last call and folds it into its tally. */

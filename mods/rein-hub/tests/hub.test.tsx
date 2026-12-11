@@ -1,8 +1,8 @@
 import { expect, mock, test, type TestBody } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
-import { addLine, costOf, emptyTally, fmtK, modelWindow, parseAutocompact, parseProcStart, stateOf, tallyCost, W } from '../hooks/format'
-import { orderRows, table } from '../hooks/table'
+import { addLine, costOf, emptyTally, fmtK, modelWindow, parseAutocompact, parseProcStart, stateOf, tallyCost, tallyModels, W } from '../hooks/format'
+import { fitPane, modelLines, modelTable, orderRows, paneRows, table } from '../hooks/table'
 import { contextDigest } from '../shared/context-digest.js'
 import type { HubRow } from '../types'
 
@@ -311,7 +311,7 @@ test('the pane draws the team in that order', async ($, on) => {
     const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
     const { lines } = await paneLines(ui)
     await ui.unmount()
-    const members = lines.slice(2, -1).filter(l => !l.startsWith('─')).map(l => l.split(/ +/)[1])
+    const members = lines.filter(l => /^[○●✕◌?] /.test(l)).map(l => l.split(/ +/)[1])
     // The lead; the busy, both busy 12s, in the team's order; the idle; the exited in the team's order.
     expect(members).toEqual(['lead', 'developer-01', 'developer-03', 'architect-01', 'sdd-01', 'reviewer-01', 'tech-writer-01', 'developer-02', 'refactorer-01'])
   })
@@ -396,11 +396,12 @@ test('the pane asks for the rows the whole team needs, and shows every member wh
     world(on, TEAM_ENV, { opens })
     await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
     // Nine lines (the lead and eight members), the rule under the lead, the team line, the table's
-    // header, the "updated" line and two blank lines: without asking, an inline pane got a third of the terminal.
-    expect(opens.at(-1)).toMatchObject({ id: 'rein-hub', rows: 15 })
-    const ui = await $.ui.mount({ ...WIDE, props: { ...WIDE.props, scroll: { offset: 0, bodyRows: 15 } }, surface: 'terminal' })
+    // header, the "updated" line and two blank lines, then the totals per model (two models here: their
+    // header, a line each and the sum, and a blank line): without asking, an inline pane got a third of the terminal.
+    expect(opens.at(-1)).toMatchObject({ id: 'rein-hub', rows: 20 })
+    const ui = await $.ui.mount({ ...WIDE, props: { ...WIDE.props, scroll: { offset: 0, bodyRows: 20 } }, surface: 'terminal' })
     const { lines, height } = await paneLines(ui)
-    expect(height).toBe(15)
+    expect(height).toBe(20)
     expect(lines.filter(l => /^[○●✕◌?·] /.test(l))).toHaveLength(9)
     expect(lines.at(-1)).toMatch(/^updated .* · \/team$/)
     await ui.unmount()
@@ -417,7 +418,7 @@ test('a pane shorter than the team drops its blank lines, then its last rows, an
     let ui = await mount(14)
     let drawn = await paneLines(ui)
     expect(drawn.height).toBe(13)
-    expect(drawn.lines.at(-1)).toMatch(/^updated /)
+    expect(drawn.lines.at(-1)).toMatch(/^totals hidden · updated /)
     await ui.unmount()
 
     // Then the rule goes, before any member.
@@ -425,7 +426,7 @@ test('a pane shorter than the team drops its blank lines, then its last rows, an
     drawn = await paneLines(ui)
     expect(drawn.height).toBe(12)
     expect(drawn.lines.filter(l => l.startsWith('─'))).toEqual([])
-    expect(drawn.lines.at(-1)).toMatch(/^updated /)
+    expect(drawn.lines.at(-1)).toMatch(/^totals hidden · updated /)
     await ui.unmount()
 
     // The screenshot's eight rows: five lines fit, the working and the exited ones among them, and
@@ -438,7 +439,7 @@ test('a pane shorter than the team drops its blank lines, then its last rows, an
     expect(members[0]).toMatch(/^○ +lead +lead +idle/)
     expect(members.some(l => /developer-01 +developer +busy/.test(l))).toBe(true)
     expect(members.some(l => /sdd-01 +sdd +exited/.test(l))).toBe(true)
-    expect(drawn.lines.at(-1)).toMatch(/^\+4 more · updated .* · \/team$/)
+    expect(drawn.lines.at(-1)).toMatch(/^\+4 more · totals hidden · updated .* · \/team$/)
     const more = await ui.find({ type: 'Text', text: /^\+4 more · $/ })
     expect(more?.props.color).toBe('warning')
     await ui.unmount()
@@ -1124,4 +1125,158 @@ test("a top line wider than the pane goes on to the next, limits first, each gro
   const short = await top(90, 9)
   expect(short.height).toBeLessThanOrEqual(9)
   expect(short.lines.filter(l => /^[○●✕] /.test(l))).toHaveLength(3)
+})
+
+// ------------------------------------------------------------------ the team's tokens per model
+
+const use = (input: number, output: number, cacheRead = 0, cacheWrite = 0) => ({
+  input_tokens: input,
+  output_tokens: output,
+  cache_read_input_tokens: cacheRead,
+  cache_creation_input_tokens: cacheWrite,
+})
+
+test('tokens are summed per model, a response once, each under the model that produced it', () => {
+  const t = emptyTally()
+  const lines = [
+    // One response over two lines: once. The `[1m]` and dated ids are the same model as the plain one.
+    assistant('m1', 'claude-opus-5-5', use(10, 100, 5000, 200), [{ type: 'thinking' }], '2026-12-10T18:00:00.000Z'),
+    assistant('m1', 'claude-opus-5-5', use(10, 100, 5000, 200), [{ type: 'text' }], '2026-12-10T18:00:00.000Z'),
+    assistant('m2', 'claude-opus-5-5[1m]', use(20, 300, 7000, 0), [{ type: 'text' }], '2026-12-10T18:01:00.000Z'),
+    // The session switches model mid-conversation: this response is the haiku's.
+    assistant('m3', 'claude-haiku-5-5', use(1000, 50), [{ type: 'text' }], '2026-12-10T18:02:00.000Z'),
+    assistant('m4', '<synthetic>', use(9, 9), [{ type: 'text' }], '2026-12-10T18:03:00.000Z'),
+  ]
+  for (const line of lines) addLine(t, line)
+  const models = tallyModels([t])
+  // Opus: the two ids are one model and the response over two lines counts once; haiku: its own response.
+  expect(models.map(m => [m.model, m.input, m.output, m.cacheRead, m.cacheWrite, round(m.usd)])).toEqual([
+    ['opus-5-5', 30, 400, 12_000, 200, round(costOf('claude-opus-5-5', use(10, 100, 5000, 200)).usd + costOf('claude-opus-5-5', use(20, 300, 7000, 0)).usd)],
+    ['haiku-5-5', 1000, 50, 0, 0, round(0.000125)],
+  ])
+})
+
+test("tallies add up across sessions and subagents, and a model with no price says so", () => {
+  const a = emptyTally()
+  const b = emptyTally()
+  addLine(a, assistant('x', 'claude-sonnet-5-5', use(1000, 1000), [], '2026-12-10T18:00:00.000Z'))
+  // The same response id in another transcript is another response.
+  addLine(b, assistant('x', 'claude-sonnet-5-5', use(1000, 1000), [], '2026-12-10T18:00:00.000Z'), false)
+  addLine(b, assistant('y', 'some-new-model', use(1_000_000, 0), [], '2026-12-10T18:00:00.000Z'), false)
+  const models = tallyModels([a, b])
+  expect(models.map(m => [m.model, m.input, m.output, m.hasUnknownPrice])).toEqual([
+    ['some-new-model', 1_000_000, 0, true],
+    ['sonnet-5-5', 2000, 2000, undefined],
+  ])
+  expect(tallyModels([emptyTally()])).toEqual([])
+})
+
+test('a line per model: input, output and cache apart, a sum line from two models, a star for an unknown price', () => {
+  const models = [
+    { model: 'opus-5-5', input: 1035, output: 3530, cacheWrite: 3100, cacheRead: 207_000, usd: 0.13764 },
+    { model: 'some-new-model', input: 1_000_000, output: 0, cacheWrite: 0, cacheRead: 0, usd: 4, hasUnknownPrice: true },
+  ]
+  const text = (t: ReturnType<typeof modelTable>) => [t!.header, ...t!.lines].map(l => l.map(s => s.text).join(''))
+  expect(text(modelTable(models, 80, W))).toEqual([
+    'model             in   out  cache wr  cache rd    cost',
+    'opus-5-5        1.0k  3.5k      3.1k    207.0k   $0.14',
+    'some-new-model  1.0M     0         0         0  $4.00*',
+    'sum             1.0M  3.5k      3.1k    207.0k  $4.14*',
+  ])
+  // One model needs no sum; none, no table.
+  expect(text(modelTable(models.slice(0, 1), 80, W))).toHaveLength(2)
+  expect(modelTable([], 80, W)).toBeUndefined()
+  // Short of room only the model's name gives way.
+  const narrow = text(modelTable(models, 50, W))
+  expect(narrow[2]).toMatch(/^some-new-… +1\.0M/)
+  expect(modelLines(models)).toBe(4)
+  expect(modelLines(models.slice(0, 1))).toBe(2)
+  expect(modelLines([])).toBe(0)
+})
+
+test('the totals give way after the rule and before a member', () => {
+  const rows: HubRow[] = ['lead', 'a-01', 'b-01'].map((name, i) => ({ name, persona: name, session: name, isLead: i === 0, isSelf: false, state: 'idle' }))
+  // Three lines, the rule, five lines of frame and gaps, and two models' totals (4 lines and a blank).
+  expect(paneRows(3, 4)).toBe(paneRows(3) + 5)
+  expect(fitPane(rows, paneRows(3, 4), 4)).toMatchObject({ hasGaps: true, hasRule: true, hasModels: true, hidden: 0 })
+  // Short of the blank lines only.
+  expect(fitPane(rows, paneRows(3, 4) - 1, 4)).toMatchObject({ hasGaps: false, hasRule: true, hasModels: true, hidden: 0 })
+  // Short of the totals: they go, the members and the rule stay; then the rule; then the members.
+  expect(fitPane(rows, 3 + 3 + 4 + 1, 4)).toMatchObject({ hasRule: true, hasModels: true, hidden: 0 })
+  expect(fitPane(rows, 3 + 3 + 4, 4)).toMatchObject({ hasRule: true, hasModels: false, hidden: 0 })
+  expect(fitPane(rows, 3 + 3, 4)).toMatchObject({ hasRule: false, hasModels: false, hidden: 0 })
+  expect(fitPane(rows, 3 + 2, 4)).toMatchObject({ hasModels: false, hidden: 1 })
+})
+
+test("the pane totals the whole team per model: the lead, subagents, a removed member, a switch of model", async ($, on) => {
+  const LEAD = [
+    assistant('c1', 'claude-opus-5-5', use(20, 30, 5000, 100), [{ type: 'text' }], '2026-12-10T18:59:00.000Z'),
+    assistant('c2', 'claude-haiku-5-5', use(1000, 500), [{ type: 'text' }], '2026-12-10T18:59:30.000Z'),
+  ].join('\n')
+  await withFiles({ ...QA_FILES, [`${PROJECT}/coord-id.jsonl`]: `${LEAD}\n` }, async () => {
+    world(on, TEAM_ENV)
+    await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+    const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
+    const { lines } = await paneLines(ui)
+    await ui.unmount()
+    const at = lines.findIndex(l => /^model +in +out/.test(l))
+    // Opus: the developer's two responses, the removed qa's and the lead's first; sonnet: the developer's
+    // subagent; haiku: the lead's second. Biggest cost first, the cache apart from the rest.
+    expect(lines.slice(at, at + 5)).toEqual([
+      'model         in   out  cache wr  cache rd   cost',
+      'opus-5-5    1.0k  3.5k      3.1k    207.0k  $0.14',
+      'sonnet-5-5  1.0k  1.0k         0         0  $0.01',
+      'haiku-5-5   1.0k   500         0         0  $0.00',
+      'sum         3.0k  5.0k      3.1k    207.0k  $0.15',
+    ])
+    expect(lines.at(-1)).toMatch(/^updated /)
+  })
+})
+
+test('no response yet: no totals, and no error', async ($, on) => {
+  await withFiles({ [`${PROJECT}/dev-id.jsonl`]: '', [`${PROJECT}/dev-id/subagents/agent-1.jsonl`]: '' }, async () => {
+    world(on, TEAM_ENV)
+    await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+    const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
+    const { lines } = await paneLines(ui)
+    await ui.unmount()
+    expect(lines.some(l => /^model +in +out/.test(l))).toBe(false)
+    expect(lines.at(-1)).toMatch(/^updated /)
+  })
+})
+
+test('a member in a worktree shows its branch; one without has an empty cell', async ($, on) => {
+  const branch = 'rein/rein-forge-01/developer-01'
+  const worktree = '/state/worktrees/rein-forge-01/developer-01'
+  const run = { ...RUN, members: RUN.members.map(m => (m.name === 'developer-01' ? { ...m, worktree: { root: worktree, cwd: worktree, branch } } : m)) }
+  const moved = `${HOME}/.claude/projects/-state-worktrees-rein-forge-01-developer-01`
+  await withFiles({ [`${STATE}/rein-forge-01.json`]: JSON.stringify(run), [`${moved}/dev-id.jsonl`]: DEV_TRANSCRIPT }, async () => {
+    world(on, TEAM_ENV)
+    await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+    const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
+    const [head, coord, dev, sdd] = await texts(ui, [/^ +member/, /^○ +lead/, /developer-01/, /sdd-01/])
+    expect(head).toMatch(/persona +branch +state/)
+    expect(dev).toContain(`developer  ${branch}  busy`)
+    // No worktree: the cell is empty, the line as it was.
+    expect(coord).not.toContain('rein/')
+    expect(sdd).toMatch(/sdd-01 +sdd +exited/)
+    await ui.unmount()
+  })
+})
+
+test('a branch too long for its column loses its start: the end tells the members apart', () => {
+  const now = Date.parse('2026-12-10T19:00:00.000Z')
+  const row = (name: string): HubRow => ({ name, persona: 'developer', session: name, isLead: false, isSelf: false, state: 'idle', branch: `rein/backend-refactor-team-07/${name}` })
+  const lines = table([row('developer-01'), row('developer-02')], now, 200, W).lines.map(l => l.map(s => s.text).join(''))
+  // 41 columns in a column of 34: the head goes, with an ellipsis; both lines still end in the member's name.
+  expect(lines[0]).toContain('  …end-refactor-team-07/developer-01  ')
+  expect(lines[1]).toContain('  …end-refactor-team-07/developer-02  ')
+})
+
+test('a team with no worktree has no branch column', async ($, on) => {
+  world(on, TEAM_ENV)
+  await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+  const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
+  expect((await texts(ui, [/^ +member/]))[0]).not.toContain('branch')
+  await ui.unmount()
 })

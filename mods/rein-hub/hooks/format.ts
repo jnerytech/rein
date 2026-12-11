@@ -2,7 +2,7 @@
 // so tests call them directly.
 
 import { deriveMemberState, probeWithoutHost } from '../shared/member-state.js'
-import type { HubRow, MemberState } from '../types'
+import type { HubModelUse, HubRow, MemberState } from '../types'
 
 // Shared with rein (src/shared, copied by npm run sync:hub).
 export { parseProcStart } from '../shared/claude-paths.js'
@@ -100,10 +100,13 @@ export function costOf(model: string, u: Usage): { usd: number; isKnown: boolean
 
 // ---------------------------------------------------------------- transcripts
 
+/** What one response used, under the model that produced it. Cache writes are the 5 min and 1 h ones together. */
+type Use = { model: string; input: number; output: number; cacheWrite: number; cacheRead: number; usd: number; isKnown: boolean }
+
 /** What a transcript adds up to; built line by line as the file grows. */
 export type Tally = {
-  /** Cost per response id: a response spans several lines with the same usage. */
-  costs: Record<string, number>
+  /** What each response used, by response id: a response spans several lines with the same usage. */
+  uses: Record<string, Use>
   hasUnknownPrice: boolean
   contextTokens?: number
   model?: string
@@ -124,7 +127,7 @@ export type Tally = {
 }
 
 export function emptyTally(): Tally {
-  return { costs: {}, hasUnknownPrice: false, turns: 0, tools: 0, compactions: 0, outs: {} }
+  return { uses: {}, hasUnknownPrice: false, turns: 0, tools: 0, compactions: 0, outs: {} }
 }
 
 /** Output tokens of the main conversation, each response once. */
@@ -136,8 +139,32 @@ export function tallyOut(t: Tally): number {
 
 export function tallyCost(t: Tally): number {
   let sum = 0
-  for (const id in t.costs) sum += t.costs[id]!
+  for (const id in t.uses) sum += t.uses[id]!.usd
   return sum
+}
+
+/**
+ * What the tallies used, per model, each response once: the team's totals when given every session's
+ * tally and its subagents'. Models are named as the table names them, so `[1m]` and a date do not split
+ * one. Biggest cost first.
+ */
+export function tallyModels(tallies: readonly Tally[]): HubModelUse[] {
+  const byModel = new Map<string, HubModelUse>()
+  for (const t of tallies) {
+    for (const id in t.uses) {
+      const u = t.uses[id]!
+      const key = u.model === '' ? W.unknown : shortModel(u.model)
+      const sum = byModel.get(key) ?? { model: key, input: 0, output: 0, cacheWrite: 0, cacheRead: 0, usd: 0 }
+      sum.input += u.input
+      sum.output += u.output
+      sum.cacheWrite += u.cacheWrite
+      sum.cacheRead += u.cacheRead
+      sum.usd += u.usd
+      if (!u.isKnown) sum.hasUnknownPrice = true
+      byModel.set(key, sum)
+    }
+  }
+  return [...byModel.values()].sort((a, b) => b.usd - a.usd || a.model.localeCompare(b.model))
 }
 
 type Entry = {
@@ -189,7 +216,16 @@ export function addLine(t: Tally, line: string, isMain = true): void {
   const model = m.model ?? ''
   if (m.usage && model !== '<synthetic>') {
     const { usd, isKnown } = costOf(model, m.usage)
-    t.costs[m.id ?? e.uuid ?? String(Object.keys(t.costs).length)] = usd
+    const u = m.usage
+    t.uses[m.id ?? e.uuid ?? String(Object.keys(t.uses).length)] = {
+      model,
+      input: u.input_tokens ?? 0,
+      output: u.output_tokens ?? 0,
+      cacheWrite: u.cache_creation_input_tokens ?? 0,
+      cacheRead: u.cache_read_input_tokens ?? 0,
+      usd,
+      isKnown,
+    }
     if (!isKnown) t.hasUnknownPrice = true
   }
   if (!isMain || e.isSidechain) return
@@ -300,6 +336,8 @@ export const W = {
   turn: 'turn',
   ago: 'ago',
   total: 'total',
+  sum: 'sum',
+  totalsHidden: 'totals hidden',
   est: 'est.',
   noTeam: 'No rein team: REIN_TEAM_RUN is not set in this session.',
   noData: 'no transcript yet',
@@ -314,6 +352,10 @@ export const W = {
   hModel: 'model',
   hEffort: 'effort',
   hCost: 'cost',
+  hBranch: 'branch',
+  hIn: 'in',
+  hCacheWrite: 'cache wr',
+  hCacheRead: 'cache rd',
   hLast: 'last',
   hCompact: 'compact',
   hCompactions: 'compacted',
