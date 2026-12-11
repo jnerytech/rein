@@ -29,6 +29,12 @@ export interface LaunchOptions {
   name?: string;
   /** Arguments forwarded to `claude` untouched. */
   passthrough: string[];
+  /**
+   * With `session: 'resume'`, renders the system prompt anew (`--system-prompt-snapshot off`):
+   * otherwise Claude Code resends the one recorded on the conversation's first request, and the
+   * persona and team text of this launch never reach the model.
+   */
+  refreshPrompt?: boolean;
 }
 
 export function isPermissionMode(value: string): value is PermissionMode {

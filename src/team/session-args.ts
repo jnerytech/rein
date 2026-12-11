@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { prepare } from '../launch.js';
 import { reinManual } from '../manual.js';
 import type { PersonaCatalog } from '../personas.js';
+import { SNAPSHOT_FLAG } from '../claude-cli.js';
 import { hubPluginArgs } from './hub.js';
 import { coordinatorLaunchOptions, memberLaunchOptions, memberPreamble, teamDescription, type ResumeNote, type Revival } from './member.js';
 import { realPorts, type TeamPorts } from './ports.js';
@@ -52,6 +53,26 @@ export function sessionResumeId(run: TeamRun, session: string, ports: TeamPorts 
   return ports.claude.findSaved(run.cwd, session, new Date(run.startedAt))?.id;
 }
 
+/**
+ * Whether a resumed team session can see this launch's system prompt: Claude Code records the
+ * prompt on a conversation's first request and resends that record on every resume unless told
+ * `--system-prompt-snapshot off`. Only resumes take it, so a plain `claude --resume` of a team
+ * session still has the prompt it started with; and every resume rein makes does, since a resume
+ * without it goes back to the record.
+ */
+export function canRefreshPrompt(ports: TeamPorts): boolean {
+  return ports.claudeSupports(SNAPSHOT_FLAG) === true;
+}
+
+/**
+ * Says once, before sessions resume, that they will keep the prompt they started with: no resume
+ * note, no current teammates. Only for a `claude` known to lack the flag: one that does not run
+ * fails the launch with its own error.
+ */
+export function warnIfStalePrompt(ports: TeamPorts): void {
+  if (ports.claudeSupports(SNAPSHOT_FLAG) === false) ports.out.warn('rein: this Claude Code cannot refresh the system prompt on resume; update it');
+}
+
 /** A member's `claude` arguments; without `resumeId`, it resumes its saved conversation if any. */
 export function memberArgs(
   run: TeamRun,
@@ -61,7 +82,9 @@ export function memberArgs(
   revival?: Revival,
   ports: TeamPorts = realPorts(),
 ): string[] {
-  return prepare(catalog, memberLaunchOptions(run, member, resumeId ?? sessionResumeId(run, member.session, ports), revival), {
+  const id = resumeId ?? sessionResumeId(run, member.session, ports);
+  const options = memberLaunchOptions(run, member, id, revival);
+  return prepare(catalog, { ...options, refreshPrompt: id !== undefined && canRefreshPrompt(ports) }, {
     appendix: memberPreamble(run, member, catalog),
     manual: reinManual(run.cwd),
     personaTuning: false,
@@ -77,7 +100,8 @@ export function coordinatorArgs(
   ports: TeamPorts = realPorts(),
 ): string[] {
   const id = resumeId ?? sessionResumeId(run, run.coordinator.session, ports);
-  return prepare(catalog, { ...coordinatorLaunchOptions(run, id), passthrough: hubPluginArgs() }, {
+  const options = { ...coordinatorLaunchOptions(run, id), passthrough: hubPluginArgs() };
+  return prepare(catalog, { ...options, refreshPrompt: id !== undefined && canRefreshPrompt(ports) }, {
     team: teamDescription(run, catalog, note, ports.host),
     manual: reinManual(run.cwd),
     personaTuning: false,

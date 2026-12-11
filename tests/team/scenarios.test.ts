@@ -8,6 +8,7 @@ import { removeMember, stopRun } from '../../src/team/commands.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { addMember, claimNewRun, resumeTeam, startTeam } from '../../src/team/launch.js';
 import type { TeamRun } from '../../src/team/registry.js';
+import { memberArgs } from '../../src/team/session-args.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 
 // Whole team use cases over fakes only: no tmux, no Claude files, no registry on disk.
@@ -197,6 +198,75 @@ describe('scenarios', () => {
     expect(ports.chdirs).toEqual([CWD]);
     expect(ports.execs).toHaveLength(1);
     expect(argAfter(ports.execs[0]!.args, '--name')).toBe('imgx-team-01-coordinator-01');
+  });
+
+  it('resume renders the system prompt anew in every resumed session, and only there', () => {
+    const ports = fakePorts(LATER);
+    const run = claimNewRun(teamFromPersonas(['reviewer', 'developer']), 'team', CWD, { now: NOW }, ports);
+    const [resumed, fresh] = run.members;
+    ports.claude.save(CWD, resumed!.session, 'conv-reviewer', LATER);
+    ports.claude.save(CWD, run.coordinator.session, 'conv-coordinator', LATER);
+
+    resumeTeam(run, catalog, { interactive: true }, ports);
+
+    // Claude Code resends the prompt recorded on a conversation's first request unless told otherwise:
+    // the resume note and the current teammates would never reach the coordinator.
+    const coordinator = ports.execs[0]!.args;
+    expect(argAfter(coordinator, '--resume')).toBe('conv-coordinator');
+    expect(argAfter(coordinator, '--system-prompt-snapshot')).toBe('off');
+    expect(argAfter(memberArgs(run, resumed!, catalog, undefined, undefined, ports), '--system-prompt-snapshot')).toBe('off');
+    // A new conversation records its prompt as Claude Code does by default.
+    expect(memberArgs(run, fresh!, catalog, undefined, undefined, ports)).not.toContain('--system-prompt-snapshot');
+    expect(ports.warnings).toEqual([]);
+  });
+
+  it('resume with a Claude Code that lacks --system-prompt-snapshot leaves it out and says so once', () => {
+    const ports = fakePorts(LATER);
+    ports.unsupported.add('--system-prompt-snapshot');
+    const run = claimNewRun(teamFromPersonas(['reviewer']), 'team', CWD, { now: NOW }, ports);
+    ports.claude.save(CWD, run.members[0]!.session, 'conv-reviewer', LATER);
+    ports.claude.save(CWD, run.coordinator.session, 'conv-coordinator', LATER);
+
+    resumeTeam(run, catalog, { interactive: true }, ports);
+
+    expect(ports.execs[0]!.args).toContain('--resume');
+    expect(ports.execs[0]!.args).not.toContain('--system-prompt-snapshot');
+    expect(memberArgs(run, run.members[0]!, catalog, undefined, undefined, ports)).not.toContain('--system-prompt-snapshot');
+    expect(ports.warnings).toEqual(['rein: this Claude Code cannot refresh the system prompt on resume; update it']);
+  });
+
+  it('resume with a claude that does not run neither passes the flag nor blames its version', () => {
+    const ports = fakePorts(LATER);
+    ports.isUnrunnable = true;
+    const run = claimNewRun(teamFromPersonas(['reviewer']), 'team', CWD, { now: NOW }, ports);
+    ports.claude.save(CWD, run.coordinator.session, 'conv-coordinator', LATER);
+
+    resumeTeam(run, catalog, { interactive: true }, ports);
+
+    expect(ports.execs[0]!.args).not.toContain('--system-prompt-snapshot');
+    expect(ports.warnings).toEqual([]);
+  });
+
+  it('add that brings back a member with its conversation warns about an older claude, once', () => {
+    const { ports, run } = started(['tester']);
+    const tester = run.members[0]!;
+    removeMember(run, tester.name, undefined, {}, NOW, ports);
+    ports.claude.save(CWD, tester.session, 'conv-tester', LATER);
+    ports.unsupported.add('--system-prompt-snapshot');
+
+    addMember(run, 'tester', {}, catalog, LATER, ports);
+
+    expect(ports.warnings).toEqual(['rein: this Claude Code cannot refresh the system prompt on resume; update it']);
+  });
+
+  it('resume --print-cmd shows the flag on the resumed coordinator', () => {
+    const ports = fakePorts(LATER);
+    const run = claimNewRun(teamFromPersonas(['reviewer']), 'team', CWD, { now: NOW }, ports);
+    ports.claude.save(CWD, run.coordinator.session, 'conv-coordinator', LATER);
+
+    resumeTeam(run, catalog, { printCmd: true }, ports);
+
+    expect(ports.info.some((l) => l.includes('--resume conv-coordinator') && l.includes('--system-prompt-snapshot off'))).toBe(true);
   });
 
   it('resume of a run recorded by rein 0.13 brings back the same conversations, by session name (I2)', () => {

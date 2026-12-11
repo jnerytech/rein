@@ -88,8 +88,12 @@ export function buildClaudeArgs(options, personaPrompt, sessionName, env = proce
         args.push('--autocompact', window);
     if (options.session === 'continue')
         args.push('--continue');
-    else if (options.session === 'resume')
+    else if (options.session === 'resume') {
         args.push('--resume', ...(options.resumeId ? [options.resumeId] : []));
+        // A forwarded --system-prompt-snapshot wins, as --autocompact does.
+        if (options.refreshPrompt && !forwardsFlag(options.passthrough, '--system-prompt-snapshot'))
+            args.push('--system-prompt-snapshot', 'off');
+    }
     const name = options.name ?? sessionName;
     if (name)
         args.push('--name', name);

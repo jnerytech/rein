@@ -4,7 +4,7 @@ import { isDown, memberState } from './commands.js';
 import { memberHost, realPorts } from './ports.js';
 import { activeMembers, hostOf } from './registry.js';
 import { coordinatorExec, describePlan, runPlan } from './plan.js';
-import { coordinatorArgs, forwardedEnv, memberArgs, memberCommand, sessionResumeId } from './session-args.js';
+import { coordinatorArgs, forwardedEnv, memberArgs, memberCommand, sessionResumeId, warnIfStalePrompt } from './session-args.js';
 import { launchCoordinator, printMembers, requireTrusted } from './start.js';
 function liveStates(ports) {
     return {
@@ -120,6 +120,8 @@ export function resumeTeam(run, catalog, opts = {}, ports = realPorts()) {
     const coordinatorId = decision.coordinator.action === 'open' ? sessionResumeId(run, run.coordinator.session, ports) : undefined;
     const resumedAt = (opts.now ?? ports.now()).toISOString();
     const plan = planResumeSteps(run, decision, catalog, resumedAt, resumeIds, ports);
+    if (coordinatorId !== undefined || [...resumeIds.values()].some((id) => id !== undefined))
+        warnIfStalePrompt(ports);
     if (opts.printCmd) {
         for (const { member, state, action } of decision.members)
             if (action === 'keep')

@@ -1,6 +1,7 @@
 import { fsClaudeStore } from '../claude-store.js';
 import { autocompactWindow } from '../command.js';
-import { launch } from '../launch.js';
+import { claudeBin, launch } from '../launch.js';
+import { claudeSupports } from '../claude-cli.js';
 import { hostForMember } from './host.js';
 import { fsRunStore, readRun, stateDir } from './registry.js';
 import { writeSessionRecord } from './session-record.js';
@@ -42,6 +43,7 @@ export function realPorts(env = process.env) {
         chdir: (to) => process.chdir(to),
         // Looked up on each call, so a spy on console sees it.
         out: { info: (line) => console.log(line), warn: (line) => console.error(line) },
+        claudeSupports: (flag) => claudeSupports(claudeBin(env), flag),
         now: () => new Date(),
         env,
     };

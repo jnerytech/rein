@@ -7,7 +7,7 @@ import type { ResumeNote } from './member.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import { activeMembers, hostOf, type RunMember, type TeamRun } from './registry.js';
 import { coordinatorExec, describePlan, runPlan, type Plan, type Step } from './plan.js';
-import { coordinatorArgs, forwardedEnv, memberArgs, memberCommand, sessionResumeId } from './session-args.js';
+import { coordinatorArgs, forwardedEnv, memberArgs, memberCommand, sessionResumeId, warnIfStalePrompt } from './session-args.js';
 import { launchCoordinator, printMembers, requireTrusted } from './start.js';
 
 /** What `rein team resume` does with a member: leave it, start it, or kill its dead pane and start it. */
@@ -168,6 +168,7 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
   const coordinatorId = decision.coordinator.action === 'open' ? sessionResumeId(run, run.coordinator.session, ports) : undefined;
   const resumedAt = (opts.now ?? ports.now()).toISOString();
   const plan = planResumeSteps(run, decision, catalog, resumedAt, resumeIds, ports);
+  if (coordinatorId !== undefined || [...resumeIds.values()].some((id) => id !== undefined)) warnIfStalePrompt(ports);
 
   if (opts.printCmd) {
     for (const { member, state, action } of decision.members) if (action === 'keep') out.info(`# ${member.name}: keep (${state})`);

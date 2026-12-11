@@ -43,6 +43,17 @@ describe('buildClaudeArgs', () => {
     expect(args).toEqual(['--dangerously-skip-permissions', '--model', 'opus', '--effort', 'high', '--continue', '--name', 'mine']);
     expect(buildClaudeArgs(opts({ session: 'resume', permission: 'default' }))).toEqual(['--resume']);
     expect(buildClaudeArgs(opts({ session: 'resume', resumeId: 'abc', permission: 'default' }))).toEqual(['--resume', 'abc']);
+    // refreshPrompt asks for this launch's system prompt instead of the recorded one; only on a resume.
+    expect(buildClaudeArgs(opts({ session: 'resume', resumeId: 'abc', permission: 'default', refreshPrompt: true }))).toEqual([
+      '--resume',
+      'abc',
+      '--system-prompt-snapshot',
+      'off',
+    ]);
+    expect(buildClaudeArgs(opts({ session: 'new', permission: 'default', refreshPrompt: true }))).not.toContain('--system-prompt-snapshot');
+    // A forwarded one wins: never twice.
+    const forwarded = buildClaudeArgs(opts({ session: 'resume', resumeId: 'abc', permission: 'default', refreshPrompt: true, passthrough: ['--system-prompt-snapshot=on'] }));
+    expect(forwarded.filter((a) => a.startsWith('--system-prompt-snapshot'))).toEqual(['--system-prompt-snapshot=on']);
   });
 
   it('prefers a user-given name over the derived one', () => {

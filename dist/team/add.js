@@ -7,7 +7,7 @@ import { activeMembers, hostOf } from './registry.js';
 import { alreadyUp } from './resume.js';
 import { catalogTuning, limitError, newMember, NO_TUNING } from './run-factory.js';
 import { describePlan, existsError, runPlan } from './plan.js';
-import { forwardedEnv, memberArgs, memberCommand, sessionResumeId } from './session-args.js';
+import { forwardedEnv, memberArgs, memberCommand, sessionResumeId, warnIfStalePrompt } from './session-args.js';
 import { requireTrusted } from './start.js';
 /**
  * Resolves the target of `rein team add`: an exact member name first (member names end in -NN,
@@ -116,6 +116,9 @@ export function addMember(run, target, opts, catalog, now, ports = realPorts()) 
     const tuningOf = catalogTuning(catalog, ports);
     const { result } = ports.runs.update(run.run, (latest) => recordAdd(latest, target, opts, new Set(catalog.keys()), at, tuningOf, ports));
     const { member, revived, removedAt } = result;
+    // One brought back resumes its conversation: with an older claude it keeps its old prompt.
+    if (revived && sessionResumeId(run, member.session, ports) !== undefined)
+        warnIfStalePrompt(ports);
     const { existed } = runPlan(planAdd(run, result, catalog, ports), ports);
     if (existed.length) {
         // A concurrent `rein team resume` started the member just brought back: it is up, only without

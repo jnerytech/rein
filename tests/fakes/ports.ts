@@ -16,6 +16,10 @@ export interface FakePorts extends TeamPorts {
   records: string[];
   info: string[];
   warnings: string[];
+  /** Flags the fake `claude` lacks; every other one it takes. */
+  unsupported: Set<string>;
+  /** True: the fake `claude` does not run, so nothing is known of its flags. */
+  isUnrunnable: boolean;
 }
 
 export function fakePorts(now: Date = new Date('2026-12-10T12:00:00Z'), env: NodeJS.ProcessEnv = {}): FakePorts {
@@ -24,6 +28,7 @@ export function fakePorts(now: Date = new Date('2026-12-10T12:00:00Z'), env: Nod
   const records: string[] = [];
   const info: string[] = [];
   const warnings: string[] = [];
+  const unsupported = new Set<string>();
   return {
     runs: new FakeRunStore(),
     claude: new FakeClaudeStore(),
@@ -32,6 +37,9 @@ export function fakePorts(now: Date = new Date('2026-12-10T12:00:00Z'), env: Nod
     exec: (bin, args, hooks) => execs.push({ bin, args, hooks }),
     chdir: (dir) => chdirs.push(dir),
     out: { info: (line) => info.push(line), warn: (line) => warnings.push(line) },
+    claudeSupports(flag) {
+      return this.isUnrunnable ? undefined : !unsupported.has(flag);
+    },
     now: () => now,
     env,
     execs,
@@ -39,5 +47,7 @@ export function fakePorts(now: Date = new Date('2026-12-10T12:00:00Z'), env: Nod
     records,
     info,
     warnings,
+    unsupported,
+    isUnrunnable: false,
   };
 }

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs';
 import { parseArgs, UsageError } from './args.js';
+import { withPromptRefresh } from './claude-cli.js';
 import { formatCommand } from './command.js';
 import { helpText } from './help.js';
 import { claudeBin, launch, prepare } from './launch.js';
@@ -78,7 +79,7 @@ async function main() {
         case 'launch': {
             if (parsed.last)
                 resumeLast(parsed.options);
-            const args = prepare(catalog, parsed.options);
+            const args = prepare(catalog, withPromptRefresh(parsed.options, bin));
             if (parsed.printCmd)
                 console.log(formatCommand(bin, args));
             else

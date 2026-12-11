@@ -1,6 +1,7 @@
 import { fsClaudeStore, type ClaudeStore } from '../claude-store.js';
 import { autocompactWindow } from '../command.js';
-import { launch, type LaunchHooks } from '../launch.js';
+import { claudeBin, launch, type LaunchHooks } from '../launch.js';
+import { claudeSupports } from '../claude-cli.js';
 import { hostForMember, type SessionHost } from './host.js';
 import { fsRunStore, readRun, stateDir, type RunMember, type TeamRun } from './registry.js';
 import { writeSessionRecord } from './session-record.js';
@@ -35,6 +36,8 @@ export interface TeamPorts {
   /** Moves this process to the folder the coordinator runs in. */
   chdir(dir: string): void;
   out: { info(line: string): void; warn(line: string): void };
+  /** Whether the `claude` that `env` names takes `flag`; undefined when it does not run (see `claudeSupports`). */
+  claudeSupports(flag: string): boolean | undefined;
   now(): Date;
   env: NodeJS.ProcessEnv;
 }
@@ -78,6 +81,7 @@ export function realPorts(env: NodeJS.ProcessEnv = process.env): TeamPorts {
     chdir: (to) => process.chdir(to),
     // Looked up on each call, so a spy on console sees it.
     out: { info: (line) => console.log(line), warn: (line) => console.error(line) },
+    claudeSupports: (flag) => claudeSupports(claudeBin(env), flag),
     now: () => new Date(),
     env,
   };
