@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { builtinPersonaDir } from '../src/personas.js';
+import { builtinBlockDir, builtinPersonaDir } from '../src/personas.js';
 import { LEAD_DENIED_COMMANDS } from '../src/team/lead-settings.js';
 
 // ADR 0004, sections 2 and 3: the lead only coordinates, the pm keeps the board, devops integrates.
@@ -34,6 +34,20 @@ describe.each(['en', 'pt-BR'])('roles in %s', (lang) => {
     const pm = read(lang, 'pm');
     expect(pm).toContain(BOARD);
     expect(pm).toContain('todo, doing, review, done, blocked');
+  });
+
+  it('the pm writes short specs next to the board in a team, and the full guide only on request', () => {
+    const pm = read(lang, 'pm');
+    expect(pm).toContain('`<run>/specs/`');
+    expect(pm).toMatch(pt ? /sem desenho de implementação/ : /no implementation design/);
+    expect(pm).toMatch(pt ? /pedirem a spec completa/ : /asks for the full spec/);
+  });
+
+  it('the lead and the members are told where the specs are, like the board', () => {
+    for (const block of ['team-description', 'team-preamble']) {
+      const text = readFileSync(join(builtinBlockDir(), lang, `${block}.md`), 'utf8');
+      expect(text, block).toMatch(/\{\{BOARD\}\}.*\n.*specs\//);
+    }
   });
 
   it('devops integrates, only with the approval that came through the lead', () => {

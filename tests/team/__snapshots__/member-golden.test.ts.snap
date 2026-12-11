@@ -8,6 +8,7 @@ exports[`golden team texts in en > memberPreamble > alone 1`] = `
 "# Team
 You are "reviewer", a member of the rein team "golden-01", running in your own Claude Code session named "golden-01-reviewer". Your lead is the session "golden-01-lead".
 Task board: /state/rein/teams/golden-01/board.md (kept by the pm).
+Short specs: the specs/ folder next to the board (written by the pm).
 You have no teammates besides the lead yet.
 Work with them through the SendMessage tool, addressing sessions by the names above; use ListAgents to see who is online. Members added later introduce themselves by message.
 - As soon as you start, send the lead a one-line introduction and wait for work.
@@ -21,6 +22,7 @@ exports[`golden team texts in en > memberPreamble > with teammates 1`] = `
 "# Team
 You are "reviewer", a member of the rein team "golden-01", running in your own Claude Code session named "golden-01-reviewer". Your lead is the session "golden-01-lead".
 Task board: /state/rein/teams/golden-01/board.md (kept by the pm).
+Short specs: the specs/ folder next to the board (written by the pm).
 Teammates (session name, role):
 - golden-01-debugger — debugger (debugger): Debugger
 - golden-01-developer — developer (developer)
@@ -41,6 +43,7 @@ exports[`golden team texts in en > memberRevivalNotice > valid date 1`] = `"You 
 exports[`golden team texts in en > teamDescription with a ResumeNote > dynamic, resume both 1`] = `
 "You coordinate the rein team "golden-01" in /repos/golden. Your own session is "golden-01-lead".
 Task board: /state/rein/teams/golden-01/board.md (kept by the pm).
+Short specs: the specs/ folder next to the board (written by the pm).
 Members (3), each in its own Claude Code session running in the background:
 - reviewer (persona reviewer): Code reviewer
   session: golden-01-reviewer
@@ -79,6 +82,7 @@ This session was resumed with rein team resume at 2026-12-10 14:05 UTC. Restarte
 exports[`golden team texts in en > teamDescription with a ResumeNote > static, resume both 1`] = `
 "You coordinate the rein team "golden-01" in /repos/golden. Your own session is "golden-01-lead".
 Task board: /state/rein/teams/golden-01/board.md (kept by the pm).
+Short specs: the specs/ folder next to the board (written by the pm).
 Members (3), each in its own Claude Code session running in the background:
 - reviewer (persona reviewer): Code reviewer
   session: golden-01-reviewer
@@ -96,6 +100,7 @@ This session was resumed with rein team resume at 2026-12-10 14:05 UTC. Restarte
 exports[`golden team texts in en > teamDescription with a ResumeNote > static, resume fresh 1`] = `
 "You coordinate the rein team "golden-01" in /repos/golden. Your own session is "golden-01-lead".
 Task board: /state/rein/teams/golden-01/board.md (kept by the pm).
+Short specs: the specs/ folder next to the board (written by the pm).
 Members (3), each in its own Claude Code session running in the background:
 - reviewer (persona reviewer): Code reviewer
   session: golden-01-reviewer
@@ -113,6 +118,7 @@ This session was resumed with rein team resume at 2026-12-10 14:05 UTC. Members 
 exports[`golden team texts in en > teamDescription with a ResumeNote > static, resume nobody 1`] = `
 "You coordinate the rein team "golden-01" in /repos/golden. Your own session is "golden-01-lead".
 Task board: /state/rein/teams/golden-01/board.md (kept by the pm).
+Short specs: the specs/ folder next to the board (written by the pm).
 Members (3), each in its own Claude Code session running in the background:
 - reviewer (persona reviewer): Code reviewer
   session: golden-01-reviewer
@@ -130,6 +136,7 @@ This session was resumed with rein team resume at 2026-12-10 14:05 UTC."
 exports[`golden team texts in en > teamDescription with a ResumeNote > static, resume restarted 1`] = `
 "You coordinate the rein team "golden-01" in /repos/golden. Your own session is "golden-01-lead".
 Task board: /state/rein/teams/golden-01/board.md (kept by the pm).
+Short specs: the specs/ folder next to the board (written by the pm).
 Members (3), each in its own Claude Code session running in the background:
 - reviewer (persona reviewer): Code reviewer
   session: golden-01-reviewer
@@ -147,6 +154,7 @@ This session was resumed with rein team resume at 2026-12-10 14:05 UTC. Restarte
 exports[`golden team texts in en > teamDescription, dynamic > dynamic tuning only 1`] = `
 "You coordinate the rein team "golden-01" in /repos/golden. Your own session is "golden-01-lead".
 Task board: /state/rein/teams/golden-01/board.md (kept by the pm).
+Short specs: the specs/ folder next to the board (written by the pm).
 Members (3), each in its own Claude Code session running in the background:
 - reviewer (persona reviewer): Code reviewer
   session: golden-01-reviewer
@@ -184,6 +192,7 @@ Staffing rules:
 exports[`golden team texts in en > teamDescription, dynamic > effort only 1`] = `
 "You coordinate the rein team "golden-01" in /repos/golden. Your own session is "golden-01-lead".
 Task board: /state/rein/teams/golden-01/board.md (kept by the pm).
+Short specs: the specs/ folder next to the board (written by the pm).
 Members (3), each in its own Claude Code session running in the background:
 - reviewer (persona reviewer): Code reviewer
   session: golden-01-reviewer
@@ -221,6 +230,7 @@ Staffing rules:
 exports[`golden team texts in en > teamDescription, dynamic > model only 1`] = `
 "You coordinate the rein team "golden-01" in /repos/golden. Your own session is "golden-01-lead".
 Task board: /state/rein/teams/golden-01/board.md (kept by the pm).
+Short specs: the specs/ folder next to the board (written by the pm).
 Members (3), each in its own Claude Code session running in the background:
 - reviewer (persona reviewer): Code reviewer
   session: golden-01-reviewer
@@ -258,6 +268,7 @@ Staffing rules:
 exports[`golden team texts in en > teamDescription, dynamic > no tuning 1`] = `
 "You coordinate the rein team "golden-01" in /repos/golden. Your own session is "golden-01-lead".
 Task board: /state/rein/teams/golden-01/board.md (kept by the pm).
+Short specs: the specs/ folder next to the board (written by the pm).
 Members (3), each in its own Claude Code session running in the background:
 - reviewer (persona reviewer): Code reviewer
   session: golden-01-reviewer
@@ -295,6 +306,7 @@ Staffing rules:
 exports[`golden team texts in en > teamDescription, dynamic > team tuning, allow list 1`] = `
 "You coordinate the rein team "golden-01" in /repos/golden. Your own session is "golden-01-lead".
 Task board: /state/rein/teams/golden-01/board.md (kept by the pm).
+Short specs: the specs/ folder next to the board (written by the pm).
 Members (3), each in its own Claude Code session running in the background:
 - reviewer (persona reviewer): Code reviewer
   session: golden-01-reviewer
@@ -332,6 +344,7 @@ Staffing rules:
 exports[`golden team texts in en > teamDescription, static > no members 1`] = `
 "You coordinate the rein team "golden-01" in /repos/golden. Your own session is "golden-01-lead".
 Task board: /state/rein/teams/golden-01/board.md (kept by the pm).
+Short specs: the specs/ folder next to the board (written by the pm).
 No members yet.
 Message a member with SendMessage using its session name. Run \`rein team status\` for the current list and state (members can be added later with \`rein team add\`)."
 `;
@@ -339,6 +352,7 @@ Message a member with SendMessage using its session name. Run \`rein team status
 exports[`golden team texts in en > teamDescription, static > static 1`] = `
 "You coordinate the rein team "golden-01" in /repos/golden. Your own session is "golden-01-lead".
 Task board: /state/rein/teams/golden-01/board.md (kept by the pm).
+Short specs: the specs/ folder next to the board (written by the pm).
 Members (3), each in its own Claude Code session running in the background:
 - reviewer (persona reviewer): Code reviewer
   session: golden-01-reviewer
@@ -360,6 +374,7 @@ exports[`golden team texts in pt-BR > memberPreamble > alone 1`] = `
 "# Equipe
 Você é "reviewer", membro da equipe rein "golden-01", rodando na sua própria sessão do Claude Code chamada "golden-01-reviewer". Sua líder é a sessão "golden-01-lead".
 Board de tarefas: /state/rein/teams/golden-01/board.md (mantido pelo pm).
+Specs curtas: pasta specs/ ao lado do board (escritas pelo pm).
 Você ainda não tem outros colegas além da líder.
 Trabalhe com eles pela ferramenta SendMessage, endereçando as sessões pelos nomes acima; use ListAgents para ver quem está online. Membros adicionados depois se apresentam por mensagem.
 - Assim que começar, mande à líder uma apresentação de uma linha e aguarde trabalho.
@@ -373,6 +388,7 @@ exports[`golden team texts in pt-BR > memberPreamble > with teammates 1`] = `
 "# Equipe
 Você é "reviewer", membro da equipe rein "golden-01", rodando na sua própria sessão do Claude Code chamada "golden-01-reviewer". Sua líder é a sessão "golden-01-lead".
 Board de tarefas: /state/rein/teams/golden-01/board.md (mantido pelo pm).
+Specs curtas: pasta specs/ ao lado do board (escritas pelo pm).
 Colegas (nome da sessão, papel):
 - golden-01-debugger — debugger (debugger): Debugger
 - golden-01-developer — developer (developer)
@@ -391,19 +407,20 @@ exports[`golden team texts in pt-BR > memberRevivalNotice > no date 1`] = `"Voc�
 exports[`golden team texts in pt-BR > memberRevivalNotice > valid date 1`] = `"Você foi trazido de volta à equipe golden-01 com \`rein team add\` (tinha sido dispensado em 2026-12-09 01:02 UTC). Sua conversa anterior está acima, mas a equipe pode ter mudado: os colegas atuais estão no seu prompt de sistema. Não retome sozinho o trabalho anterior. Apresente-se em uma linha à líder (golden-01-lead) com SendMessage, dizendo que voltou, e aguarde uma tarefa."`;
 
 exports[`golden team texts in pt-BR > teamDescription with a ResumeNote > dynamic, resume both 1`] = `
-"You coordinate the rein team "golden-01" in /repos/golden. Your own session is "golden-01-lead".
-Task board: /state/rein/teams/golden-01/board.md (kept by the pm).
-Members (3), each in its own Claude Code session running in the background:
+"Você coordena a equipe rein "golden-01" em /repos/golden. A sua sessão é "golden-01-lead".
+Board de tarefas: /state/rein/teams/golden-01/board.md (mantido pelo pm).
+Specs curtas: pasta specs/ ao lado do board (escritas pelo pm).
+Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plano:
 - reviewer (persona reviewer): Revisor de código
-  session: golden-01-reviewer
-  open it in a terminal: tmux attach -t rein-golden-01-reviewer
+  sessão: golden-01-reviewer
+  abrir num terminal: tmux attach -t rein-golden-01-reviewer
 - debugger (persona debugger): Debugger
-  session: golden-01-debugger
-  open it in a terminal: tmux attach -t rein-golden-01-debugger
+  sessão: golden-01-debugger
+  abrir num terminal: tmux attach -t rein-golden-01-debugger
 - developer (persona developer)
-  session: golden-01-developer
-  open it in a terminal: tmux attach -t rein-golden-01-developer
-Message a member with SendMessage using its session name. Run \`rein team status\` for the current list and state (members can be added later with \`rein team add\`).
+  sessão: golden-01-developer
+  abrir num terminal: tmux attach -t rein-golden-01-developer
+Mande mensagem a um membro com SendMessage, pelo nome da sessão. Rode \`rein team status\` para ver a lista e o estado atuais (membros podem ser adicionados depois com \`rein team add\`).
 
 Esta é uma equipe dinâmica: você recruta, traz de volta e dispensa membros, e conduz com eles o ciclo inteiro de engenharia.
 Limites, aplicados pelo rein team add: no máximo 5 membros ativos ao mesmo tempo (os iniciais incluídos); personas permitidas: qualquer persona; recrutados rodam com modelo opus e effort high. A lista de membros acima é só o ponto de partida; \`rein team status\` é a fonte da verdade.
@@ -425,91 +442,96 @@ Regras de equipe:
 - Anuncie ao usuário, em uma linha, cada recrutamento, retorno e dispensa: quem, por quê e quantos ativos do limite. Não peça aprovação; anunciar basta.
 - Dispense um membro só quando precisar da vaga perto do limite, ou quando ele claramente não tiver mais papel neste pedido; você pode nunca dispensar ninguém. Prefira dispensar quem tem o contexto com menos chance de ser útil de novo.
 - Se o rein team add recusar (limite ou personas permitidas), dispense alguém como acima ou passe a tarefa a um membro ocioso; não contorne o limite e não faça o trabalho você mesma.
-This session was resumed with rein team resume at 2026-12-10 14:05 UTC. Restarted members: reviewer (their in-flight work may have been interrupted; check with rein team status and re-send what is missing). Members that had never started: developer."
+Esta sessão foi retomada com rein team resume em 2026-12-10 14:05 UTC. Membros reiniciados: reviewer (o trabalho em andamento pode ter sido interrompido; confira com rein team status e reenvie o que faltar). Membros que nunca tinham iniciado: developer."
 `;
 
 exports[`golden team texts in pt-BR > teamDescription with a ResumeNote > static, resume both 1`] = `
-"You coordinate the rein team "golden-01" in /repos/golden. Your own session is "golden-01-lead".
-Task board: /state/rein/teams/golden-01/board.md (kept by the pm).
-Members (3), each in its own Claude Code session running in the background:
+"Você coordena a equipe rein "golden-01" em /repos/golden. A sua sessão é "golden-01-lead".
+Board de tarefas: /state/rein/teams/golden-01/board.md (mantido pelo pm).
+Specs curtas: pasta specs/ ao lado do board (escritas pelo pm).
+Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plano:
 - reviewer (persona reviewer): Revisor de código
-  session: golden-01-reviewer
-  open it in a terminal: tmux attach -t rein-golden-01-reviewer
+  sessão: golden-01-reviewer
+  abrir num terminal: tmux attach -t rein-golden-01-reviewer
 - debugger (persona debugger): Debugger
-  session: golden-01-debugger
-  open it in a terminal: tmux attach -t rein-golden-01-debugger
+  sessão: golden-01-debugger
+  abrir num terminal: tmux attach -t rein-golden-01-debugger
 - developer (persona developer)
-  session: golden-01-developer
-  open it in a terminal: tmux attach -t rein-golden-01-developer
-Message a member with SendMessage using its session name. Run \`rein team status\` for the current list and state (members can be added later with \`rein team add\`).
-This session was resumed with rein team resume at 2026-12-10 14:05 UTC. Restarted members: reviewer (their in-flight work may have been interrupted; check with rein team status and re-send what is missing). Members that had never started: developer."
+  sessão: golden-01-developer
+  abrir num terminal: tmux attach -t rein-golden-01-developer
+Mande mensagem a um membro com SendMessage, pelo nome da sessão. Rode \`rein team status\` para ver a lista e o estado atuais (membros podem ser adicionados depois com \`rein team add\`).
+Esta sessão foi retomada com rein team resume em 2026-12-10 14:05 UTC. Membros reiniciados: reviewer (o trabalho em andamento pode ter sido interrompido; confira com rein team status e reenvie o que faltar). Membros que nunca tinham iniciado: developer."
 `;
 
 exports[`golden team texts in pt-BR > teamDescription with a ResumeNote > static, resume fresh 1`] = `
-"You coordinate the rein team "golden-01" in /repos/golden. Your own session is "golden-01-lead".
-Task board: /state/rein/teams/golden-01/board.md (kept by the pm).
-Members (3), each in its own Claude Code session running in the background:
+"Você coordena a equipe rein "golden-01" em /repos/golden. A sua sessão é "golden-01-lead".
+Board de tarefas: /state/rein/teams/golden-01/board.md (mantido pelo pm).
+Specs curtas: pasta specs/ ao lado do board (escritas pelo pm).
+Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plano:
 - reviewer (persona reviewer): Revisor de código
-  session: golden-01-reviewer
-  open it in a terminal: tmux attach -t rein-golden-01-reviewer
+  sessão: golden-01-reviewer
+  abrir num terminal: tmux attach -t rein-golden-01-reviewer
 - debugger (persona debugger): Debugger
-  session: golden-01-debugger
-  open it in a terminal: tmux attach -t rein-golden-01-debugger
+  sessão: golden-01-debugger
+  abrir num terminal: tmux attach -t rein-golden-01-debugger
 - developer (persona developer)
-  session: golden-01-developer
-  open it in a terminal: tmux attach -t rein-golden-01-developer
-Message a member with SendMessage using its session name. Run \`rein team status\` for the current list and state (members can be added later with \`rein team add\`).
-This session was resumed with rein team resume at 2026-12-10 14:05 UTC. Members that had never started: developer."
+  sessão: golden-01-developer
+  abrir num terminal: tmux attach -t rein-golden-01-developer
+Mande mensagem a um membro com SendMessage, pelo nome da sessão. Rode \`rein team status\` para ver a lista e o estado atuais (membros podem ser adicionados depois com \`rein team add\`).
+Esta sessão foi retomada com rein team resume em 2026-12-10 14:05 UTC. Membros que nunca tinham iniciado: developer."
 `;
 
 exports[`golden team texts in pt-BR > teamDescription with a ResumeNote > static, resume nobody 1`] = `
-"You coordinate the rein team "golden-01" in /repos/golden. Your own session is "golden-01-lead".
-Task board: /state/rein/teams/golden-01/board.md (kept by the pm).
-Members (3), each in its own Claude Code session running in the background:
+"Você coordena a equipe rein "golden-01" em /repos/golden. A sua sessão é "golden-01-lead".
+Board de tarefas: /state/rein/teams/golden-01/board.md (mantido pelo pm).
+Specs curtas: pasta specs/ ao lado do board (escritas pelo pm).
+Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plano:
 - reviewer (persona reviewer): Revisor de código
-  session: golden-01-reviewer
-  open it in a terminal: tmux attach -t rein-golden-01-reviewer
+  sessão: golden-01-reviewer
+  abrir num terminal: tmux attach -t rein-golden-01-reviewer
 - debugger (persona debugger): Debugger
-  session: golden-01-debugger
-  open it in a terminal: tmux attach -t rein-golden-01-debugger
+  sessão: golden-01-debugger
+  abrir num terminal: tmux attach -t rein-golden-01-debugger
 - developer (persona developer)
-  session: golden-01-developer
-  open it in a terminal: tmux attach -t rein-golden-01-developer
-Message a member with SendMessage using its session name. Run \`rein team status\` for the current list and state (members can be added later with \`rein team add\`).
-This session was resumed with rein team resume at 2026-12-10 14:05 UTC."
+  sessão: golden-01-developer
+  abrir num terminal: tmux attach -t rein-golden-01-developer
+Mande mensagem a um membro com SendMessage, pelo nome da sessão. Rode \`rein team status\` para ver a lista e o estado atuais (membros podem ser adicionados depois com \`rein team add\`).
+Esta sessão foi retomada com rein team resume em 2026-12-10 14:05 UTC."
 `;
 
 exports[`golden team texts in pt-BR > teamDescription with a ResumeNote > static, resume restarted 1`] = `
-"You coordinate the rein team "golden-01" in /repos/golden. Your own session is "golden-01-lead".
-Task board: /state/rein/teams/golden-01/board.md (kept by the pm).
-Members (3), each in its own Claude Code session running in the background:
+"Você coordena a equipe rein "golden-01" em /repos/golden. A sua sessão é "golden-01-lead".
+Board de tarefas: /state/rein/teams/golden-01/board.md (mantido pelo pm).
+Specs curtas: pasta specs/ ao lado do board (escritas pelo pm).
+Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plano:
 - reviewer (persona reviewer): Revisor de código
-  session: golden-01-reviewer
-  open it in a terminal: tmux attach -t rein-golden-01-reviewer
+  sessão: golden-01-reviewer
+  abrir num terminal: tmux attach -t rein-golden-01-reviewer
 - debugger (persona debugger): Debugger
-  session: golden-01-debugger
-  open it in a terminal: tmux attach -t rein-golden-01-debugger
+  sessão: golden-01-debugger
+  abrir num terminal: tmux attach -t rein-golden-01-debugger
 - developer (persona developer)
-  session: golden-01-developer
-  open it in a terminal: tmux attach -t rein-golden-01-developer
-Message a member with SendMessage using its session name. Run \`rein team status\` for the current list and state (members can be added later with \`rein team add\`).
-This session was resumed with rein team resume at 2026-12-10 14:05 UTC. Restarted members: reviewer, debugger (their in-flight work may have been interrupted; check with rein team status and re-send what is missing)."
+  sessão: golden-01-developer
+  abrir num terminal: tmux attach -t rein-golden-01-developer
+Mande mensagem a um membro com SendMessage, pelo nome da sessão. Rode \`rein team status\` para ver a lista e o estado atuais (membros podem ser adicionados depois com \`rein team add\`).
+Esta sessão foi retomada com rein team resume em 2026-12-10 14:05 UTC. Membros reiniciados: reviewer, debugger (o trabalho em andamento pode ter sido interrompido; confira com rein team status e reenvie o que faltar)."
 `;
 
 exports[`golden team texts in pt-BR > teamDescription, dynamic > dynamic tuning only 1`] = `
-"You coordinate the rein team "golden-01" in /repos/golden. Your own session is "golden-01-lead".
-Task board: /state/rein/teams/golden-01/board.md (kept by the pm).
-Members (3), each in its own Claude Code session running in the background:
+"Você coordena a equipe rein "golden-01" em /repos/golden. A sua sessão é "golden-01-lead".
+Board de tarefas: /state/rein/teams/golden-01/board.md (mantido pelo pm).
+Specs curtas: pasta specs/ ao lado do board (escritas pelo pm).
+Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plano:
 - reviewer (persona reviewer): Revisor de código
-  session: golden-01-reviewer
-  open it in a terminal: tmux attach -t rein-golden-01-reviewer
+  sessão: golden-01-reviewer
+  abrir num terminal: tmux attach -t rein-golden-01-reviewer
 - debugger (persona debugger): Debugger
-  session: golden-01-debugger
-  open it in a terminal: tmux attach -t rein-golden-01-debugger
+  sessão: golden-01-debugger
+  abrir num terminal: tmux attach -t rein-golden-01-debugger
 - developer (persona developer)
-  session: golden-01-developer
-  open it in a terminal: tmux attach -t rein-golden-01-developer
-Message a member with SendMessage using its session name. Run \`rein team status\` for the current list and state (members can be added later with \`rein team add\`).
+  sessão: golden-01-developer
+  abrir num terminal: tmux attach -t rein-golden-01-developer
+Mande mensagem a um membro com SendMessage, pelo nome da sessão. Rode \`rein team status\` para ver a lista e o estado atuais (membros podem ser adicionados depois com \`rein team add\`).
 
 Esta é uma equipe dinâmica: você recruta, traz de volta e dispensa membros, e conduz com eles o ciclo inteiro de engenharia.
 Limites, aplicados pelo rein team add: no máximo 3 membros ativos ao mesmo tempo (os iniciais incluídos); personas permitidas: qualquer persona; recrutados rodam com modelo sonnet e effort low. A lista de membros acima é só o ponto de partida; \`rein team status\` é a fonte da verdade.
@@ -534,19 +556,20 @@ Regras de equipe:
 `;
 
 exports[`golden team texts in pt-BR > teamDescription, dynamic > effort only 1`] = `
-"You coordinate the rein team "golden-01" in /repos/golden. Your own session is "golden-01-lead".
-Task board: /state/rein/teams/golden-01/board.md (kept by the pm).
-Members (3), each in its own Claude Code session running in the background:
+"Você coordena a equipe rein "golden-01" em /repos/golden. A sua sessão é "golden-01-lead".
+Board de tarefas: /state/rein/teams/golden-01/board.md (mantido pelo pm).
+Specs curtas: pasta specs/ ao lado do board (escritas pelo pm).
+Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plano:
 - reviewer (persona reviewer): Revisor de código
-  session: golden-01-reviewer
-  open it in a terminal: tmux attach -t rein-golden-01-reviewer
+  sessão: golden-01-reviewer
+  abrir num terminal: tmux attach -t rein-golden-01-reviewer
 - debugger (persona debugger): Debugger
-  session: golden-01-debugger
-  open it in a terminal: tmux attach -t rein-golden-01-debugger
+  sessão: golden-01-debugger
+  abrir num terminal: tmux attach -t rein-golden-01-debugger
 - developer (persona developer)
-  session: golden-01-developer
-  open it in a terminal: tmux attach -t rein-golden-01-developer
-Message a member with SendMessage using its session name. Run \`rein team status\` for the current list and state (members can be added later with \`rein team add\`).
+  sessão: golden-01-developer
+  abrir num terminal: tmux attach -t rein-golden-01-developer
+Mande mensagem a um membro com SendMessage, pelo nome da sessão. Rode \`rein team status\` para ver a lista e o estado atuais (membros podem ser adicionados depois com \`rein team add\`).
 
 Esta é uma equipe dinâmica: você recruta, traz de volta e dispensa membros, e conduz com eles o ciclo inteiro de engenharia.
 Limites, aplicados pelo rein team add: no máximo 4 membros ativos ao mesmo tempo (os iniciais incluídos); personas permitidas: qualquer persona; recrutados rodam com effort medium e o modelo padrão de cada persona (veja a lista de personas; o do Claude Code quando a persona não define). A lista de membros acima é só o ponto de partida; \`rein team status\` é a fonte da verdade.
@@ -571,19 +594,20 @@ Regras de equipe:
 `;
 
 exports[`golden team texts in pt-BR > teamDescription, dynamic > model only 1`] = `
-"You coordinate the rein team "golden-01" in /repos/golden. Your own session is "golden-01-lead".
-Task board: /state/rein/teams/golden-01/board.md (kept by the pm).
-Members (3), each in its own Claude Code session running in the background:
+"Você coordena a equipe rein "golden-01" em /repos/golden. A sua sessão é "golden-01-lead".
+Board de tarefas: /state/rein/teams/golden-01/board.md (mantido pelo pm).
+Specs curtas: pasta specs/ ao lado do board (escritas pelo pm).
+Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plano:
 - reviewer (persona reviewer): Revisor de código
-  session: golden-01-reviewer
-  open it in a terminal: tmux attach -t rein-golden-01-reviewer
+  sessão: golden-01-reviewer
+  abrir num terminal: tmux attach -t rein-golden-01-reviewer
 - debugger (persona debugger): Debugger
-  session: golden-01-debugger
-  open it in a terminal: tmux attach -t rein-golden-01-debugger
+  sessão: golden-01-debugger
+  abrir num terminal: tmux attach -t rein-golden-01-debugger
 - developer (persona developer)
-  session: golden-01-developer
-  open it in a terminal: tmux attach -t rein-golden-01-developer
-Message a member with SendMessage using its session name. Run \`rein team status\` for the current list and state (members can be added later with \`rein team add\`).
+  sessão: golden-01-developer
+  abrir num terminal: tmux attach -t rein-golden-01-developer
+Mande mensagem a um membro com SendMessage, pelo nome da sessão. Rode \`rein team status\` para ver a lista e o estado atuais (membros podem ser adicionados depois com \`rein team add\`).
 
 Esta é uma equipe dinâmica: você recruta, traz de volta e dispensa membros, e conduz com eles o ciclo inteiro de engenharia.
 Limites, aplicados pelo rein team add: no máximo 4 membros ativos ao mesmo tempo (os iniciais incluídos); personas permitidas: qualquer persona; recrutados rodam com modelo sonnet e o effort padrão de cada persona (veja a lista de personas; o do Claude Code quando a persona não define). A lista de membros acima é só o ponto de partida; \`rein team status\` é a fonte da verdade.
@@ -608,19 +632,20 @@ Regras de equipe:
 `;
 
 exports[`golden team texts in pt-BR > teamDescription, dynamic > no tuning 1`] = `
-"You coordinate the rein team "golden-01" in /repos/golden. Your own session is "golden-01-lead".
-Task board: /state/rein/teams/golden-01/board.md (kept by the pm).
-Members (3), each in its own Claude Code session running in the background:
+"Você coordena a equipe rein "golden-01" em /repos/golden. A sua sessão é "golden-01-lead".
+Board de tarefas: /state/rein/teams/golden-01/board.md (mantido pelo pm).
+Specs curtas: pasta specs/ ao lado do board (escritas pelo pm).
+Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plano:
 - reviewer (persona reviewer): Revisor de código
-  session: golden-01-reviewer
-  open it in a terminal: tmux attach -t rein-golden-01-reviewer
+  sessão: golden-01-reviewer
+  abrir num terminal: tmux attach -t rein-golden-01-reviewer
 - debugger (persona debugger): Debugger
-  session: golden-01-debugger
-  open it in a terminal: tmux attach -t rein-golden-01-debugger
+  sessão: golden-01-debugger
+  abrir num terminal: tmux attach -t rein-golden-01-debugger
 - developer (persona developer)
-  session: golden-01-developer
-  open it in a terminal: tmux attach -t rein-golden-01-developer
-Message a member with SendMessage using its session name. Run \`rein team status\` for the current list and state (members can be added later with \`rein team add\`).
+  sessão: golden-01-developer
+  abrir num terminal: tmux attach -t rein-golden-01-developer
+Mande mensagem a um membro com SendMessage, pelo nome da sessão. Rode \`rein team status\` para ver a lista e o estado atuais (membros podem ser adicionados depois com \`rein team add\`).
 
 Esta é uma equipe dinâmica: você recruta, traz de volta e dispensa membros, e conduz com eles o ciclo inteiro de engenharia.
 Limites, aplicados pelo rein team add: no máximo 6 membros ativos ao mesmo tempo (os iniciais incluídos); personas permitidas: qualquer persona; recrutados rodam com o modelo e o effort padrão de cada persona (veja a lista de personas; o do Claude Code quando a persona não define). A lista de membros acima é só o ponto de partida; \`rein team status\` é a fonte da verdade.
@@ -645,19 +670,20 @@ Regras de equipe:
 `;
 
 exports[`golden team texts in pt-BR > teamDescription, dynamic > team tuning, allow list 1`] = `
-"You coordinate the rein team "golden-01" in /repos/golden. Your own session is "golden-01-lead".
-Task board: /state/rein/teams/golden-01/board.md (kept by the pm).
-Members (3), each in its own Claude Code session running in the background:
+"Você coordena a equipe rein "golden-01" em /repos/golden. A sua sessão é "golden-01-lead".
+Board de tarefas: /state/rein/teams/golden-01/board.md (mantido pelo pm).
+Specs curtas: pasta specs/ ao lado do board (escritas pelo pm).
+Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plano:
 - reviewer (persona reviewer): Revisor de código
-  session: golden-01-reviewer
-  open it in a terminal: tmux attach -t rein-golden-01-reviewer
+  sessão: golden-01-reviewer
+  abrir num terminal: tmux attach -t rein-golden-01-reviewer
 - debugger (persona debugger): Debugger
-  session: golden-01-debugger
-  open it in a terminal: tmux attach -t rein-golden-01-debugger
+  sessão: golden-01-debugger
+  abrir num terminal: tmux attach -t rein-golden-01-debugger
 - developer (persona developer)
-  session: golden-01-developer
-  open it in a terminal: tmux attach -t rein-golden-01-developer
-Message a member with SendMessage using its session name. Run \`rein team status\` for the current list and state (members can be added later with \`rein team add\`).
+  sessão: golden-01-developer
+  abrir num terminal: tmux attach -t rein-golden-01-developer
+Mande mensagem a um membro com SendMessage, pelo nome da sessão. Rode \`rein team status\` para ver a lista e o estado atuais (membros podem ser adicionados depois com \`rein team add\`).
 
 Esta é uma equipe dinâmica: você recruta, traz de volta e dispensa membros, e conduz com eles o ciclo inteiro de engenharia.
 Limites, aplicados pelo rein team add: no máximo 5 membros ativos ao mesmo tempo (os iniciais incluídos); personas permitidas: developer, reviewer; recrutados rodam com modelo opus e effort high. A lista de membros acima é só o ponto de partida; \`rein team status\` é a fonte da verdade.
@@ -682,24 +708,26 @@ Regras de equipe:
 `;
 
 exports[`golden team texts in pt-BR > teamDescription, static > no members 1`] = `
-"You coordinate the rein team "golden-01" in /repos/golden. Your own session is "golden-01-lead".
-Task board: /state/rein/teams/golden-01/board.md (kept by the pm).
-No members yet.
-Message a member with SendMessage using its session name. Run \`rein team status\` for the current list and state (members can be added later with \`rein team add\`)."
+"Você coordena a equipe rein "golden-01" em /repos/golden. A sua sessão é "golden-01-lead".
+Board de tarefas: /state/rein/teams/golden-01/board.md (mantido pelo pm).
+Specs curtas: pasta specs/ ao lado do board (escritas pelo pm).
+Nenhum membro ainda.
+Mande mensagem a um membro com SendMessage, pelo nome da sessão. Rode \`rein team status\` para ver a lista e o estado atuais (membros podem ser adicionados depois com \`rein team add\`)."
 `;
 
 exports[`golden team texts in pt-BR > teamDescription, static > static 1`] = `
-"You coordinate the rein team "golden-01" in /repos/golden. Your own session is "golden-01-lead".
-Task board: /state/rein/teams/golden-01/board.md (kept by the pm).
-Members (3), each in its own Claude Code session running in the background:
+"Você coordena a equipe rein "golden-01" em /repos/golden. A sua sessão é "golden-01-lead".
+Board de tarefas: /state/rein/teams/golden-01/board.md (mantido pelo pm).
+Specs curtas: pasta specs/ ao lado do board (escritas pelo pm).
+Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plano:
 - reviewer (persona reviewer): Revisor de código
-  session: golden-01-reviewer
-  open it in a terminal: tmux attach -t rein-golden-01-reviewer
+  sessão: golden-01-reviewer
+  abrir num terminal: tmux attach -t rein-golden-01-reviewer
 - debugger (persona debugger): Debugger
-  session: golden-01-debugger
-  open it in a terminal: tmux attach -t rein-golden-01-debugger
+  sessão: golden-01-debugger
+  abrir num terminal: tmux attach -t rein-golden-01-debugger
 - developer (persona developer)
-  session: golden-01-developer
-  open it in a terminal: tmux attach -t rein-golden-01-developer
-Message a member with SendMessage using its session name. Run \`rein team status\` for the current list and state (members can be added later with \`rein team add\`)."
+  sessão: golden-01-developer
+  abrir num terminal: tmux attach -t rein-golden-01-developer
+Mande mensagem a um membro com SendMessage, pelo nome da sessão. Rode \`rein team status\` para ver a lista e o estado atuais (membros podem ser adicionados depois com \`rein team add\`)."
 `;

@@ -12,7 +12,7 @@ export function stateDir(env = process.env) {
     const stateHome = env.XDG_STATE_HOME || join(homedir(), '.local', 'state');
     return join(stateHome, 'rein', 'teams');
 }
-/** A run's folder, next to its record: its session records and its task board live there. */
+/** A run's folder, next to its record: its session records, task board and specs live there. */
 export function runDir(run, env = process.env) {
     return join(stateDir(env), run);
 }

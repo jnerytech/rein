@@ -1,1 +1,1 @@
-Members ({{COUNT}}), each in its own Claude Code session running in the background:
+Membros ({{COUNT}}), cada um na própria sessão do Claude Code, rodando em segundo plano:

@@ -1,3 +1,3 @@
 - {{NAME}} (persona {{PERSONA}}){{DESCRIPTION}}
-  session: {{SESSION}}
-  open it in a terminal: {{ATTACH}}
+  sessão: {{SESSION}}
+  abrir num terminal: {{ATTACH}}

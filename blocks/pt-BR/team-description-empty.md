@@ -1,1 +1,1 @@
-No members yet.
+Nenhum membro ainda.

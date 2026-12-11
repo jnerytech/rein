@@ -1,1 +1,1 @@
-This session was resumed with rein team resume at {{AT}}.
+Esta sessão foi retomada com rein team resume em {{AT}}.

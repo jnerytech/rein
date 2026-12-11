@@ -208,7 +208,7 @@ the exact text rein appends to Claude's system prompt.
 | `--architect` | Designs before coding: requirements, one recommended design with trade-offs, ADRs | opus · medium | [en](personas/en/architect.md) · [pt-BR](personas/pt-BR/architect.md) |
 | `--reviewer` | Code review focused on real bugs, security and regressions, each with `file:line` evidence | opus · medium | [en](personas/en/reviewer.md) · [pt-BR](personas/pt-BR/reviewer.md) |
 | `--debugger` | Root cause first: reproduce, ranked hypotheses, evidence, regression test | opus · medium | [en](personas/en/debugger.md) · [pt-BR](personas/pt-BR/debugger.md) |
-| `--pm` | Turns a request into problem, scope, acceptance criteria and small tasks; keeps a team's task board; writes EARS specs when you ask for specs | opus · medium | [en](personas/en/pm.md) · [pt-BR](personas/pt-BR/pm.md) |
+| `--pm` | Turns a request into problem, scope, acceptance criteria and small tasks; keeps a team's task board and one short spec per item; writes full EARS specs when you ask for them | opus · medium | [en](personas/en/pm.md) · [pt-BR](personas/pt-BR/pm.md) |
 | `--researcher` | Answers a question with cited evidence from code, docs and the web, splitting it across parallel subagents; never changes code | opus · medium | [en](personas/en/researcher.md) · [pt-BR](personas/pt-BR/researcher.md) |
 | `--developer` | Implements features and fixes end to end, with tests, following the project's conventions; has modes for server-side changes, UI and refactoring | sonnet · high | [en](personas/en/developer.md) · [pt-BR](personas/pt-BR/developer.md) |
 | `--tester` | Writes and runs tests that catch real bugs; reports failures with reproductions | sonnet · high | [en](personas/en/tester.md) · [pt-BR](personas/pt-BR/tester.md) |
@@ -557,6 +557,7 @@ The lead plans, delegates, follows up, talks to you and decides. The work goes t
 | Verification | the reviewer reads the diff; the tester runs the tests. The lead may run read-only checks (`git diff`, `git log`, a test command) |
 | Integration: commit, push, release | devops, with the lead's approval |
 | The task board | the pm, in `~/.local/state/rein/teams/<run>/board.md` (`$XDG_STATE_HOME`), outside the repository; in a small team, the lead keeps it in its conversation |
+| Short specs | the pm, one per item of work, in `~/.local/state/rein/teams/<run>/specs/` |
 
 In a team, rein enforces this when it opens the lead, with Claude Code settings passed as
 `--settings` (`--print-cmd` shows them as `<lead guard>`; see **See the commands first** below):
@@ -1032,7 +1033,7 @@ first, and you mark the ones to delete with Space:
 Each line shows the run, its state (`stopped`, `resumable` or `running`) and the time since it last
 started, resumed or stopped; with `--all`, the folder comes after the run
 (`other-team-01 · ~/other · stopped · 20 d ago`). Then rein lists the chosen runs and asks
-`Delete these team runs?`, saying `Deletes rein's records and task boards. Claude Code conversations are kept.`
+`Delete these team runs?`, saying `Deletes rein's records, task boards and specs. Claude Code conversations are kept.`
 `--yes` skips this question. Picking needs an interactive terminal; elsewhere, name the runs and add
 `--yes`.
 
@@ -1046,7 +1047,7 @@ started, resumed or stopped; with `--all`, the folder comes after the run
 What it deletes and what it keeps:
 
 - **Deleted:** rein's files for the run in the state folder: `<run>.json`, the `<run>/` folder (session
-  files and the pm's `board.md`) and `<run>.lock`. The run no longer appears in `list`, `status`, the menu or the hub, and cannot be
+  files, the pm's `board.md` and `specs/`) and `<run>.lock`. The run no longer appears in `list`, `status`, the menu or the hub, and cannot be
   resumed.
 - **Kept:** everything of Claude Code: the conversations (you can still open one with `claude
   --resume`), `~/.claude.json` and session titles. Saved team definitions are not touched either.
@@ -1056,7 +1057,7 @@ What it deletes and what it keeps:
   team stop <run> first`. Run `rein team stop <run>` first; `prune` never stops a live session.
 - **Dead tmux sessions are closed.** A run that crashed can leave tmux sessions whose program has
   exited. They do not block `prune`: the list adds `· 1 dead session`, the confirmation says
-  `Deletes rein's records and task boards, and closes 1 tmux session whose program has exited.
+  `Deletes rein's records, task boards and specs, and closes 1 tmux session whose program has exited.
   Claude Code conversations are kept.`, and rein closes them along with the files
   (`Deleted team run proj-team-01 and closed rein-proj-team-01-developer-01.`). `--dry-run` names them
   (`… · 1 dead session, closing rein-proj-team-01-developer-01`).

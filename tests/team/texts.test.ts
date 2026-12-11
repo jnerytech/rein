@@ -86,23 +86,9 @@ describe('team text blocks', () => {
   });
 });
 
-const COPIED_FROM_ENGLISH = [
-  'team-description',
-  'team-description-members',
-  'team-description-empty',
-  'team-description-member',
-  'team-resume',
-  'team-resume-restarted',
-  'team-resume-fresh',
-];
-
-it.each(COPIED_FROM_ENGLISH)('pt-BR %s is still the English text', (name) => {
+it.each(TEAM_TEXT_NAMES)('pt-BR %s is translated, not a copy of the English text', (name) => {
   const read = (lang: string) => readFileSync(join(builtinBlockDir(), lang, `${name}.md`), 'utf8');
-  expect(
-    read('pt-BR'),
-    `blocks/pt-BR/${name}.md is a copy of the English block on purpose: the lead's {{TEAM}} and resume note ` +
-      'are in English in every language (invariant I3) until they are translated. When translating it, drop it from COPIED_FROM_ENGLISH.',
-  ).toBe(read('en'));
+  expect(read('pt-BR')).not.toBe(read('en'));
 });
 
 describe('teamText', () => {

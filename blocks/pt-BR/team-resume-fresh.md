@@ -1,1 +1,1 @@
-Members that had never started: {{MEMBERS}}.
+Membros que nunca tinham iniciado: {{MEMBERS}}.
