@@ -16,7 +16,11 @@ export function activeRuns(root: string, ports: TeamPorts = realPorts()): string
     .map((run) => run.run);
 }
 
-/** How many members of run `id` are active (not removed). */
+/** How many members of run `id` are active (not removed); none when its record is not in this state folder. */
 export function activeMemberCount(id: string, ports: TeamPorts = realPorts()): number {
-  return activeMembers(ports.runs.read(id)).length;
+  try {
+    return activeMembers(ports.runs.read(id)).length;
+  } catch {
+    return 0;
+  }
 }

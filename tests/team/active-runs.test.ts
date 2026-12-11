@@ -33,4 +33,8 @@ describe('activeRuns', () => {
     });
     expect(activeMemberCount(run.run, ports)).toBe(1);
   });
+
+  it('counts none for a run whose record is not here', () => {
+    expect(activeMemberCount('imgx-gone-01', fakePorts(NOW))).toBe(0);
+  });
 });

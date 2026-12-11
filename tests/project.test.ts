@@ -1124,6 +1124,18 @@ describe('setStorage', () => {
     expect(asked(2, 'external')).not.toContain(line);
   });
 
+  it('succeeds without a refresh line when the caller\'s own run has no record, or the count fails', () => {
+    for (const count of [() => 0, () => { throw new Error('No team run "shop-team-01"'); }]) {
+      const box = storeSandbox();
+      box.seed();
+      const env = { ...box.env, REIN_TEAM_RUN: 'shop-team-01' };
+      const lines = setStorage(box.root, 'repo', { activeRuns: () => [], activeMembers: count, env });
+      expect(lines.some((l) => l.includes('refresh'))).toBe(false);
+      expect(readFileSync(join(box.repoDir, 'context', 'all.md'), 'utf8')).toBe('All.\n');
+      expect(existsSync(join(box.keyDir, 'context', 'all.md'))).toBe(false);
+    }
+  });
+
   it('holds the project lock: a second switch refuses while another rein has it', () => {
     const { root, keyDir, env } = storeSandbox();
     mkdirSync(keyDir, { recursive: true });

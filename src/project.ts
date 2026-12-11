@@ -554,6 +554,16 @@ function applyStorage(root: string, mode: StorageMode, opts: StorageOptions, pro
   // Checked again under the lock: what it saw may have changed while the lock was waited for.
   const { from, moves } = planStorage(root, mode, opts);
   const ignoreBefore = ignoreState(root);
+  // Asked before anything moves: only the note below depends on it, and it must not fail a switch that worked.
+  const own = env.REIN_TEAM_RUN;
+  let members = 0;
+  if (from !== mode && own) {
+    try {
+      members = opts.activeMembers?.(own) ?? 0;
+    } catch {
+      members = 0;
+    }
+  }
   const made = copyMoves(root, moves);
 
   // From here the new mode is the project's, and the old files are only duplicates.
@@ -585,8 +595,7 @@ function applyStorage(root: string, mode: StorageMode, opts: StorageOptions, pro
   } else {
     lines.unshift(`rein: this project's files are kept ${WHERE[mode]} now; there was nothing to move.`);
   }
-  const own = env.REIN_TEAM_RUN;
-  if (from !== mode && own && opts.activeMembers?.(own)) {
+  if (members > 0 && own) {
     lines.push(`rein: the members of ${own} still read the files in the old place: run rein team refresh --all.`);
   }
   return lines;
