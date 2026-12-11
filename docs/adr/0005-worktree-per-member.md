@@ -340,7 +340,8 @@ installed dependencies, build output or submodules.
   - If the prompt appears, `requireTrusted` for a team with worktrees requires `isTrusted(mainRoot)`
     and says so: "trust the repository root, not only a subfolder".
 - **Hub:** each row reads its transcripts from `memberCwd`, and the member row shows the branch. The
-  hub has no git, so "ahead of the base" is not shown.
+  hub has no git, so "ahead of the base" is not shown. The branch column is built in the hub task
+  (board T11), on its own (lead, 2026-12-11).
 - **New module `src/team/worktree.ts`:** create, state (section 4's table), reset, remove. It runs
   `git` through the ports, so tests use real temporary repositories.
 - **Lead guard (ADR 0004):** the deny rules gain `Edit(//<stateDir>/worktrees/<run>/**)`. The hook
@@ -421,7 +422,10 @@ setup and one merge, which `--no-worktrees` avoids.
 
 Each step ships alone, passes `npm run typecheck`, `npm test` and `npm run build`, and leaves rein
 working. Steps 3 and 4 ship in the **same release**, so no released rein creates worktrees it does not
-clean up. Steps 1 and 2 can be built in parallel. Steps 3, 4 and 5 follow in order.
+clean up. Steps 1 and 2 can be built in parallel. Steps 3 and 4 are built in parallel, by two
+developers, and ship in the same release (lead, 2026-12-11). Step 5 (documentation) comes after the
+persona step of ADR 0006 (its step 3). The hub's branch column (section 6) is built in the hub task
+(board T11), not in these steps (lead, 2026-12-11).
 
 ### Step 1: a folder per member, still the same folder for all
 
