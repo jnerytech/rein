@@ -43,9 +43,9 @@ export function launch(bin, args, hooks = {}) {
 /** The most bytes one argument can carry on Linux (MAX_ARG_STRLEN, less the final NUL). */
 const MAX_ARG_BYTES = 128 * 1024 - 1;
 /**
- * `prompt`, then the project context of `persona`, then `appendix`: the system prompt argument. The
- * files it takes are listed on stderr. One that would make the argument too long for claude to start
- * is left out whole, with those after it.
+ * `prompt`, then the project context of `persona`, then `appendix`: the system prompt argument, and
+ * the context files it takes, which are also listed on stderr. One that would make the argument too
+ * long for claude to start is left out whole, with those after it.
  */
 function withProjectContext(prompt, persona, textLang, extras) {
     const cwd = extras.cwd ?? process.cwd();
@@ -67,7 +67,7 @@ function withProjectContext(prompt, persona, textLang, extras) {
         console.error(`rein: the project context of this session is ${linesLabel(lines)}, over ${MAX_CONTEXT_LINES}; ` +
             `nothing is cut, but consider trimming it (rein context status ${persona})`);
     }
-    return compose(taken);
+    return { prompt: compose(taken), files: taken.map((file) => file.path) };
 }
 /**
  * A solo session's model and effort: what the user chose (`options`, or `--model`/`--effort`
@@ -88,6 +88,7 @@ export function withPersonaTuning(catalog, options) {
 /** Resolves the persona text, its project context and the session name, then builds the claude argv. */
 export function prepare(catalog, options, extras = {}) {
     let prompt;
+    let files = [];
     if (extras.personaTuning !== false) {
         const tuned = withPersonaTuning(catalog, options);
         for (const warning of tuned.warnings)
@@ -115,11 +116,13 @@ export function prepare(catalog, options, extras = {}) {
             lang: options.lang,
             textLang: variant.lang,
         });
-        prompt = withProjectContext(rendered, persona.name, variant.lang, extras);
+        ({ prompt, files } = withProjectContext(rendered, persona.name, variant.lang, extras));
     }
     else {
         prompt = extras.appendix;
     }
+    if (extras.passthrough)
+        options = { ...options, passthrough: extras.passthrough(files) };
     const name = !options.name && shouldNameSession(options) ? suggestSessionName(process.cwd(), options.persona) : undefined;
     return buildClaudeArgs(options, prompt, name);
 }

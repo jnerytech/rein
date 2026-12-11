@@ -6,4 +6,4 @@ Project setup. If {{CONTEXT}} already has files, the setup is done: skip to step
 4. Show the proposed files and write them only after the user approves, in {{CONTEXT}} (the one place you write, never the repository). If the user declines the setup, run `rein context decline` and go on with the request.
 5. Later, when a mistake repeats, you may propose one new line, without exploring again, and write it only after the user approves.
 
-Members already running do not see what you write: tell them by message. Sessions started or resumed afterwards load it.
+Members already running do not see what you write until they are refreshed. After changing a context file, refresh the affected members once they are idle, with `rein team refresh <member>...`: a change to `all.md` affects everyone, one to `<persona>.md` the members of that persona. For a member that stays busy, send it the change by message as a stopgap and refresh it later. Sessions started or resumed afterwards load the files.

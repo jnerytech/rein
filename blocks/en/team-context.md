@@ -1,0 +1,3 @@
+Project context. rein puts the project's context files in the system prompt of every session here. When a mistake repeats, you may propose one new line for {{CONTEXT}} (`all.md` for everyone, `<persona>.md` for one role), and write it only after the user approves, never in the repository.
+
+After changing a context file, refresh the affected members once they are idle, with `rein team refresh <member>...`: a change to `all.md` affects everyone, one to `<persona>.md` the members of that persona. For a member that stays busy, send it the change by message as a stopgap and refresh it later. Your own prompt takes the change at the next `rein team resume`.

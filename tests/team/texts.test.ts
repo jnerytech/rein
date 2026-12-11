@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { builtinBlockDir, builtinPersonaDir, loadPersonas, type PersonaCatalog } from '../../src/personas.js';
-import { memberKickoff, memberPreamble, memberRevivalNotice, projectSetup, teamDescription } from '../../src/team/member.js';
+import { memberKickoff, memberPreamble, memberRefreshNotice, memberRevivalNotice, projectContext, projectSetup, teamDescription } from '../../src/team/member.js';
 import type { RunMember, TeamRun } from '../../src/team/registry.js';
 import { TEAM_TEXT_NAMES, teamText } from '../../src/team/texts.js';
 
@@ -52,6 +52,9 @@ function everyText(lang: string, personas: PersonaCatalog = catalog): string[] {
     memberRevivalNotice(run, run.members[0]!),
     projectSetup(lang, { context: '/c/' }),
     projectSetup(lang, { context: '/c/', global: '/g/' }),
+    projectContext(lang, '/c/'),
+    memberRefreshNotice(run, ['/c/all.md', '/c/developer.md']),
+    memberRefreshNotice(run, []),
   ];
 }
 

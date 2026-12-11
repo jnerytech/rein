@@ -1,11 +1,11 @@
 import { fileURLToPath } from 'node:url';
 import { prepare } from '../launch.js';
 import { reinManual } from '../manual.js';
-import { pendingSetup } from '../project.js';
+import { contextInUse, pendingSetup } from '../project.js';
 import { SNAPSHOT_FLAG } from '../claude-cli.js';
 import { hubPluginArgs } from './hub.js';
 import { leadSettings, projectRoot } from './lead-settings.js';
-import { leadLaunchOptions, memberLaunchOptions, memberPreamble, projectSetup, teamDescription } from './member.js';
+import { leadLaunchOptions, memberLaunchOptions, memberPreamble, projectContext, projectSetup, teamDescription, } from './member.js';
 import { realPorts } from './ports.js';
 import { boardPath } from './registry.js';
 /**
@@ -70,11 +70,16 @@ export function warnIfStalePrompt(ports) {
         ports.out.warn('rein: this Claude Code cannot refresh the system prompt on resume; update it');
 }
 /** A member's `claude` arguments; without `resumeId`, it resumes its saved conversation if any. */
-export function memberArgs(run, member, catalog, resumeId, revival, ports = realPorts()) {
+export function memberArgs(run, member, catalog, resumeId, event, ports = realPorts()) {
     const id = resumeId ?? sessionResumeId(run, member.session, ports);
-    const options = memberLaunchOptions(run, member, id, revival);
+    const options = memberLaunchOptions(run, member, id, event);
+    // A refreshed member is told which context files its new prompt took.
+    const passthrough = event && 'refreshed' in event
+        ? (files) => memberLaunchOptions(run, member, id, { ...event, files }).passthrough
+        : undefined;
     return prepare(catalog, { ...options, refreshPrompt: id !== undefined && canRefreshPrompt(ports) }, {
         appendix: memberPreamble(run, member, catalog, boardPath(run.run, ports.env)),
+        passthrough,
         manual: reinManual(run.cwd),
         personaTuning: false,
         cwd: run.cwd,
@@ -86,10 +91,14 @@ export function leadArgs(run, catalog, resumeId, note, ports = realPorts()) {
     const id = resumeId ?? sessionResumeId(run, run.lead.session, ports);
     // The guard that keeps a team's lead from editing the project's repository (ADR 0004); a solo `rein --lead` has none.
     const options = { ...leadLaunchOptions(run, id), passthrough: [...hubPluginArgs(), '--settings', JSON.stringify(leadSettings(projectRoot(run.cwd)))] };
-    const setup = pendingSetup(run.cwd, new Set(catalog.keys()), ports.env);
+    const personas = new Set(catalog.keys());
+    const setup = pendingSetup(run.cwd, personas, ports.env);
+    const inUse = setup ? undefined : contextInUse(run.cwd, personas, ports.env);
     const team = [teamDescription(run, catalog, boardPath(run.run, ports.env), note, ports.host)];
     if (setup)
         team.push(projectSetup(run.options.lang, setup));
+    if (inUse !== undefined)
+        team.push(projectContext(run.options.lang, inUse));
     return prepare(catalog, { ...options, refreshPrompt: id !== undefined && canRefreshPrompt(ports) }, {
         team: team.join('\n\n'),
         manual: reinManual(run.cwd),

@@ -123,6 +123,17 @@ export function memberKickoff(run, member) {
     const late = member.addedAt > run.startedAt;
     return teamText(late ? 'team-kickoff-late' : 'team-kickoff', run.options.lang, { LEAD: run.lead.session });
 }
+/** First message of a member restarted by `rein team refresh`. */
+export function memberRefreshNotice(run, files) {
+    const lang = run.options.lang;
+    return teamText('team-refresh', lang, {
+        FILES: files.length ? ` ${teamText('team-refresh-files', lang, { FILES: files.join(', ') })}` : '',
+    });
+}
+/** What the lead of a project with context does about it, after the setup (ADR 0003, section 4). */
+export function projectContext(lang, context) {
+    return teamText('team-context', lang, { CONTEXT: context });
+}
 /** First message of a member brought back with its conversation (once: resume does not repeat it). */
 export function memberRevivalNotice(run, member, removedAt) {
     const lang = run.options.lang;
@@ -136,11 +147,16 @@ export function memberRevivalNotice(run, member, removedAt) {
 }
 /**
  * Launch options for a member session in the team's mode: a saved conversation resumed with no first
- * message (or, when it was just brought back, with the notice that it is back); without one, a new
- * named session that introduces itself.
+ * message (or, when it was just brought back or refreshed, with the notice that says so); without
+ * one, a new named session that introduces itself.
  */
-export function memberLaunchOptions(run, member, resumeId, revival) {
-    const first = resumeId ? (revival ? [memberRevivalNotice(run, member, revival.removedAt)] : []) : [memberKickoff(run, member)];
+export function memberLaunchOptions(run, member, resumeId, event) {
+    const notice = () => {
+        if (!event)
+            return [];
+        return ['refreshed' in event ? memberRefreshNotice(run, event.files ?? []) : memberRevivalNotice(run, member, event.removedAt)];
+    };
+    const first = resumeId ? notice() : [memberKickoff(run, member)];
     return {
         persona: member.persona,
         lang: run.options.lang,

@@ -4,7 +4,7 @@
 import { UsageError } from '../args.js';
 import { claudeBin } from '../launch.js';
 import type { PersonaCatalog } from '../personas.js';
-import { MEMBER_ENV, type Revival } from './member.js';
+import { MEMBER_ENV, type MemberEvent } from './member.js';
 import { fsSessionRecords, realPorts, type TeamPorts } from './ports.js';
 import { readRun, refuseOlder, stateDir, type LockOptions } from './registry.js';
 import { memberArgs, RUN_ENV } from './session-args.js';
@@ -22,6 +22,7 @@ export {
   type ResumePlan,
   type SessionStates,
 } from './resume.js';
+export { refreshMembers, type RefreshOptions } from './refresh.js';
 export { catalogTuning, claimNewRun, createRun, newMember, type CreateRunOptions, type TuningOf } from './run-factory.js';
 export { leadArgs, forwardedEnv, memberArgs, RUN_ENV, sessionResumeId } from './session-args.js';
 export { startTeam, type StartOptions } from './start.js';
@@ -49,7 +50,7 @@ export function runMemberSession(
   runId: string,
   memberName: string,
   catalog: PersonaCatalog,
-  revival?: Revival,
+  event?: MemberEvent,
   ports: TeamPorts = realPorts(),
 ): void {
   const run = ports.runs.read(runId);
@@ -59,7 +60,7 @@ export function runMemberSession(
   if (member.removedAt) throw new UsageError(`${memberName} was removed from team ${runId}.`);
   ports.chdir(run.cwd);
   ports.sessions.record(run.run, member.session);
-  ports.exec(claudeBin(ports.env), memberArgs(run, member, catalog, undefined, revival, ports), {
+  ports.exec(claudeBin(ports.env), memberArgs(run, member, catalog, undefined, event, ports), {
     env: { ...MEMBER_ENV, [RUN_ENV]: run.run },
   });
 }

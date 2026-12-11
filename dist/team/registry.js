@@ -138,7 +138,7 @@ export function readRun(id, dir = stateDir()) {
 export class RunBusyError extends UsageError {
 }
 const LOCK_RETRY_MS = 50;
-function sleepSync(ms) {
+export function sleepSync(ms) {
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 /** The pid in a lock file, or undefined while its writer has not written it yet. */

@@ -4,7 +4,7 @@ import { autocompactWindow } from '../command.js';
 import { claudeBin, launch, type LaunchHooks } from '../launch.js';
 import { claudeSupports } from '../claude-cli.js';
 import { hostForMember, type SessionHost } from './host.js';
-import { fsRunStore, readRun, stateDir, type RunMember, type TeamRun } from './registry.js';
+import { fsRunStore, readRun, sleepSync, stateDir, type RunMember, type TeamRun } from './registry.js';
 import { isContextOutOfDate, readSessionRecord, sessionContext, writeSessionRecord } from './session-record.js';
 import { TmuxHost } from './tmux-host.js';
 
@@ -47,6 +47,8 @@ export interface TeamPorts {
   /** Whether the `claude` that `env` names takes `flag`; undefined when it does not run (see `claudeSupports`). */
   claudeSupports(flag: string): boolean | undefined;
   now(): Date;
+  /** Blocks this process (a command waiting for a session to close). */
+  sleep(ms: number): void;
   env: NodeJS.ProcessEnv;
 }
 
@@ -96,6 +98,7 @@ export function realPorts(env: NodeJS.ProcessEnv = process.env): TeamPorts {
     out: { info: (line) => console.log(line), warn: (line) => console.error(line) },
     claudeSupports: (flag) => claudeSupports(claudeBin(env), flag),
     now: () => new Date(),
+    sleep: sleepSync,
     env,
   };
 }

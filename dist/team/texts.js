@@ -24,6 +24,9 @@ export const TEAM_TEXT_NAMES = [
     'team-kickoff-late',
     'team-revival',
     'team-revival-removed',
+    'team-refresh',
+    'team-refresh-files',
+    'team-context',
 ];
 /** `blockLang` per directory and language: the block directory does not change while rein runs. */
 const blockLangs = new Map();

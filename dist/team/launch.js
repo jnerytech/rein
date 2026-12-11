@@ -8,6 +8,7 @@ import { readRun, refuseOlder, stateDir } from './registry.js';
 import { memberArgs, RUN_ENV } from './session-args.js';
 export { addMember, recordAdd, resolveAddTarget } from './add.js';
 export { alreadyUp, leadStep, planResume, resumeTeam, stillExited, } from './resume.js';
+export { refreshMembers } from './refresh.js';
 export { catalogTuning, claimNewRun, createRun, newMember } from './run-factory.js';
 export { leadArgs, forwardedEnv, memberArgs, RUN_ENV, sessionResumeId } from './session-args.js';
 export { startTeam } from './start.js';
@@ -31,7 +32,7 @@ export function recordSessionAutocompact(runId, member, opts = {}, env = process
         fsSessionRecords(dir, env).record(runId, session);
 }
 /** Internal `rein team member <run> <member>`: what each member's tmux session runs. */
-export function runMemberSession(runId, memberName, catalog, revival, ports = realPorts()) {
+export function runMemberSession(runId, memberName, catalog, event, ports = realPorts()) {
     const run = ports.runs.read(runId);
     refuseOlder(run);
     const member = run.members.find((m) => m.name === memberName);
@@ -41,7 +42,7 @@ export function runMemberSession(runId, memberName, catalog, revival, ports = re
         throw new UsageError(`${memberName} was removed from team ${runId}.`);
     ports.chdir(run.cwd);
     ports.sessions.record(run.run, member.session);
-    ports.exec(claudeBin(ports.env), memberArgs(run, member, catalog, undefined, revival, ports), {
+    ports.exec(claudeBin(ports.env), memberArgs(run, member, catalog, undefined, event, ports), {
         env: { ...MEMBER_ENV, [RUN_ENV]: run.run },
     });
 }

@@ -46,6 +46,12 @@ describe('rein team arguments', () => {
     });
     expect(parseTeamArgs(['member', 'r1', 'tester', '--revived'], {})).toEqual({ kind: 'member', run: 'r1', member: 'tester', revived: true });
     expect(() => parseTeamArgs(['member', 'r1', 'tester', '--bogus'], {})).toThrow(/internal/);
+    expect(parseTeamArgs(['member', 'r1', 'tester', '--refreshed'], {})).toEqual({ kind: 'member', run: 'r1', member: 'tester', revived: false, refreshed: true });
+    const refresh = { kind: 'refresh', all: false, force: false, run: undefined };
+    expect(parseTeamArgs(['refresh', 'tester', 'developer-01'], {})).toEqual({ ...refresh, members: ['tester', 'developer-01'] });
+    expect(parseTeamArgs(['refresh', '--all', '--force', '--run', 'r1'], {})).toEqual({ ...refresh, members: [], all: true, force: true, run: 'r1' });
+    expect(() => parseTeamArgs(['refresh'], {})).toThrow(/Which member/);
+    expect(() => parseTeamArgs(['refresh', 'tester', '--all'], {})).toThrow(/not both/);
   });
 
   it('parses remove', () => {

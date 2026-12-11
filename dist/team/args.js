@@ -74,6 +74,15 @@ export function parseTeamArgs(argv, env = process.env) {
             const { positionals, run, on } = readSimple(rest, 1, 'rein team resume [<run>] [--print-cmd]', ['--print-cmd']);
             return { kind: 'resume', run: run ?? positionals[0], printCmd: on.has('--print-cmd') };
         }
+        case 'refresh': {
+            const usage = 'rein team refresh <member>... | --all [--force] [--run <run>]';
+            const { positionals, run, on } = readSimple(rest, Infinity, usage, ['--all', '--force']);
+            if (positionals.length && on.has('--all'))
+                throw new UsageError(`Name members or pass --all, not both. Usage: ${usage}`);
+            if (!positionals.length && !on.has('--all'))
+                throw new UsageError(`Which member? Usage: ${usage}`);
+            return { kind: 'refresh', members: positionals, all: on.has('--all'), force: on.has('--force'), run };
+        }
         case 'prune': {
             const usage = 'rein team prune [<run>... | --all] [--yes] [--dry-run]';
             const { positionals, run, on } = readSimple(rest, Infinity, usage, ['--all', '--yes', '--dry-run']);
@@ -84,11 +93,13 @@ export function parseTeamArgs(argv, env = process.env) {
         }
         case 'member': {
             const [run, member, flag, value] = rest;
-            const usage = 'Usage: rein team member <run> <member> [--revived [<iso>]] (internal)';
+            const usage = 'Usage: rein team member <run> <member> [--revived [<iso>] | --refreshed] (internal)';
             if (!run || !member)
                 throw new UsageError(usage);
             if (flag === undefined)
                 return { kind: 'member', run, member, revived: false };
+            if (flag === '--refreshed')
+                return { kind: 'member', run, member, revived: false, refreshed: true };
             if (flag === '--revived')
                 return { kind: 'member', run, member, revived: true, ...(value ? { removedAt: value } : {}) };
             if (flag.startsWith('--revived='))

@@ -14,6 +14,8 @@ Usage:
   rein team status [<run>]               Members, session names, state and attach commands
   rein team remove <member> [--run <run>]
                                          Stop one member and drop it from the team
+  rein team refresh <member>... | --all [--force] [--run <run>]
+                                         Restart idle members so they take the current project context
   rein team stop [<run>]                 Stop the background members
   rein team resume [<run>] [--run <run>] [--print-cmd]
                                          Bring back a team: restart missing members, reopen the lead here
@@ -53,6 +55,10 @@ remove stops one member and keeps it in the record as removed: resume skips it, 
 never given to a new member. add brings a removed member back with its conversation: by persona
 when only one of that persona was removed (add tester), or by name (add tester-01); --new starts a new
 member instead (tester-02). A brought-back member counts toward a dynamic team's limit again.
+refresh restarts members with their own conversation so their system prompt is composed again, after a
+project context file changed (see rein context). Only idle or exited members restart: a busy one is
+refused unless --force, which interrupts its work. --all takes every active member. The lead is not
+restarted: its new context applies at its next rein team resume.
 A dynamic team (default name "dynamic") can start with the lead alone; it recruits with
 rein team add within the limits above and announces each change.
 resume brings a team back after its terminal closed or the machine restarted: members that are

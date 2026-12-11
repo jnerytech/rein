@@ -22,6 +22,7 @@ import { runTeamMenu } from './menu.js';
 import { attachLine } from './member.js';
 import { realPorts } from './ports.js';
 import { prune } from './prune.js';
+import { refreshMembers } from './refresh.js';
 import { timeAgo } from '../session-name.js';
 
 /** Applies command-line overrides to a team definition. */
@@ -157,6 +158,11 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog): Promise<
       resumeTeam(run, catalog, { printCmd: args.printCmd });
       return;
     }
+    case 'refresh': {
+      const run = await pickRun(args.run);
+      refreshMembers(run, args.members, { all: args.all, force: args.force }, catalog);
+      return;
+    }
     case 'remove': {
       const run = await pickRun(args.run);
       const member = removeMember(run, args.member);
@@ -190,8 +196,10 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog): Promise<
     case 'prune':
       await prune(args);
       return;
-    case 'member':
-      runMemberSession(args.run, args.member, catalog, args.revived ? { removedAt: args.removedAt } : undefined);
+    case 'member': {
+      const event = args.refreshed ? { refreshed: true as const } : args.revived ? { removedAt: args.removedAt } : undefined;
+      runMemberSession(args.run, args.member, catalog, event);
       return;
+    }
   }
 }

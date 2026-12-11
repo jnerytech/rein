@@ -35,10 +35,15 @@ export type TeamArgs =
   | { kind: 'stop'; run?: string }
   | { kind: 'remove'; member: string; run?: string }
   | { kind: 'resume'; run?: string; printCmd: boolean }
+  /** `members` is empty with `all`. */
+  | { kind: 'refresh'; members: string[]; all: boolean; force: boolean; run?: string }
   /** `runs` empty: pick this folder's runs in a terminal. */
   | { kind: 'prune'; runs: string[]; all: boolean; yes: boolean; dryRun: boolean }
-  /** Internal. `revived`: brought back by `rein team add`; `removedAt` is when it had been removed. */
-  | { kind: 'member'; run: string; member: string; revived: boolean; removedAt?: string };
+  /**
+   * Internal. `revived`: brought back by `rein team add`; `removedAt` is when it had been removed.
+   * `refreshed`: restarted by `rein team refresh`.
+   */
+  | { kind: 'member'; run: string; member: string; revived: boolean; removedAt?: string; refreshed?: boolean };
 
 /** Reads `--run <id>`, `--name <n>`, the boolean `switches` allowed and at most `max` positionals; rejects anything else. */
 function readSimple(
@@ -110,6 +115,13 @@ export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.e
       const { positionals, run, on } = readSimple(rest, 1, 'rein team resume [<run>] [--print-cmd]', ['--print-cmd']);
       return { kind: 'resume', run: run ?? positionals[0], printCmd: on.has('--print-cmd') };
     }
+    case 'refresh': {
+      const usage = 'rein team refresh <member>... | --all [--force] [--run <run>]';
+      const { positionals, run, on } = readSimple(rest, Infinity, usage, ['--all', '--force']);
+      if (positionals.length && on.has('--all')) throw new UsageError(`Name members or pass --all, not both. Usage: ${usage}`);
+      if (!positionals.length && !on.has('--all')) throw new UsageError(`Which member? Usage: ${usage}`);
+      return { kind: 'refresh', members: positionals, all: on.has('--all'), force: on.has('--force'), run };
+    }
     case 'prune': {
       const usage = 'rein team prune [<run>... | --all] [--yes] [--dry-run]';
       const { positionals, run, on } = readSimple(rest, Infinity, usage, ['--all', '--yes', '--dry-run']);
@@ -119,9 +131,10 @@ export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.e
     }
     case 'member': {
       const [run, member, flag, value] = rest;
-      const usage = 'Usage: rein team member <run> <member> [--revived [<iso>]] (internal)';
+      const usage = 'Usage: rein team member <run> <member> [--revived [<iso>] | --refreshed] (internal)';
       if (!run || !member) throw new UsageError(usage);
       if (flag === undefined) return { kind: 'member', run, member, revived: false };
+      if (flag === '--refreshed') return { kind: 'member', run, member, revived: false, refreshed: true };
       if (flag === '--revived') return { kind: 'member', run, member, revived: true, ...(value ? { removedAt: value } : {}) };
       if (flag.startsWith('--revived=')) return { kind: 'member', run, member, revived: true, removedAt: flag.slice('--revived='.length) };
       throw new UsageError(usage);

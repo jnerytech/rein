@@ -395,15 +395,40 @@ delegates: it explores the project with read-only subagents, asks you only what 
 files it proposes and writes them to your folder for the project once you approve. It never writes your
 files for every project: while `~/.config/rein/context/` does not exist, it suggests `rein context edit all
 --global`. If you decline, it runs `rein context decline`, which you can also run yourself, so the setup is
-not offered here again; `rein context decline --undo` takes that back. Members, solo sessions (`rein lead` included) and a project rein takes for a moved
-one (above) get no setup step.
+not offered here again; `rein context decline --undo` takes that back. Members, solo sessions (`rein
+--lead` included) and a project rein takes for a moved one (above) get no setup step. Once sessions here
+take some context, the lead's prompt says instead how to keep it up: propose a line when a mistake repeats,
+write it only with your approval, and refresh the members it affects.
 
 **Context out of date.** A running session keeps the context it started with. Each session of a team records
 which files it took; once they differ from the files on disk, `rein team status` marks it `(context out of
 date)` and the [rein hub](#watching-the-team-the-rein-hub) puts `!` beside its name. A session that starts
-or resumes loads the current files, so the lead gets them when you close it and run `rein team resume`. To
-start one member again, remove it and add it back (`rein team remove developer-01`, then `rein team add
-developer-01`): it resumes its conversation.
+or resumes loads the current files: members through `rein team refresh` (below), and the lead when you close
+it and run `rein team resume`.
+
+**Refreshing members.** `rein team refresh` restarts members so they take the current files, each one
+resuming its own conversation:
+
+```sh
+rein team refresh developer-01         # by member name (or persona, when only one member has it)
+rein team refresh developer reviewer   # several
+rein team refresh --all                # every active member
+rein team refresh developer --force    # even while it works, which interrupts it
+```
+
+- Only a member that is idle, or whose program has exited, restarts. Any other is refused
+  (`developer-01 is busy: try again when it is idle.`) and the rest still restart; `--force` restarts it.
+- If a member is stopped but cannot start again, `rein team resume` brings it back, and the members
+  after it are not tried, so a broken tmux does not stop them all.
+- The restarted member's first message says its system prompt was refreshed and which context files it
+  has; it waits for work instead of continuing on its own.
+- A member that is not running is left alone, since `rein team resume` starts it with the current files.
+  A removed one cannot be refreshed, and `--all` skips it.
+- The lead is not restarted, as it is the terminal you are in.
+- It needs a Claude Code that can compose a resumed session's prompt again (`--system-prompt-snapshot`);
+  with an older one nothing is restarted.
+- A restart loses the member's prompt cache: its next request writes the whole conversation to the cache
+  again, which for a long one is the main cost. Refresh the members whose files changed, not everyone.
 
 ### Why `--append-system-prompt`
 
@@ -438,6 +463,7 @@ rein team attach reviewer                  # open a member here (detach: Ctrl+B 
 rein team status                           # members, session names, model·effort, idle/busy, attach commands
 rein team remove debugger                  # stop one member and drop it from the team
 rein team add debugger                     # ...and later bring it back with its conversation
+rein team refresh developer                # restart a member so it takes changed project context
 rein team stop                             # stop the background members
 rein team resume                           # bring a team back after its terminal closed or a reboot
 rein team list                             # saved, running and resumable teams
@@ -493,7 +519,7 @@ like `imgx-design-review-01-architect-01`, `imgx-design-review-01-reviewer-02` a
 **Several teams in one project** each get their own run number and sessions. Commands run inside a
 team's session (the lead's `rein team add`, for example) act on that team, through
 `REIN_TEAM_RUN`. From another terminal, `rein team status` shows every team running in the folder, and
-`add`, `attach`, `remove` and `stop` ask which one (or take `--run <run>`). All teams share the working tree, so
+`add`, `attach`, `remove`, `refresh` and `stop` ask which one (or take `--run <run>`). All teams share the working tree, so
 keep them on separate parts of the code.
 
 **One change at a time per team.** `add`, `remove`, `resume` and `stop` take a lock on the team's record
@@ -709,7 +735,7 @@ Then come the columns:
 | `member` | `lead` or the member's name. A `!` after it means its [context is out of date](#project-context): its context files changed since it started. The pane's last line says so. |
 | `persona` | The member's persona. |
 | `state` | `busy`, `idle`, `starting`, `exited` or `stopped`; for busy and idle, for how long. |
-| `ctx` | Context used, as a bar and a percentage of the model's context window, the same scale on every line; `┃` marks where the session auto-compacts. |
+| `ctx` | Context used, as a bar and a percentage of where the session auto-compacts when the compact column shows a figure (capped at the model's window), else of the model's window; stops at 100%. |
 | `tokens` | Context used and the model's context window, in tokens (for example `270.8k/1.0M`). |
 | `compact` | `on · @256k · ~Nk left` (threshold and tokens left before auto-compact; `~` when it comes from what rein recorded for the session, as Claude Code compacts a little earlier), `off`, or `auto` (nothing recorded; teams started before 0.13.0). The lead's own line shows Claude Code's actual threshold, without `~`. |
 | `model`, `effort` | The session's model and effort. |
@@ -726,7 +752,7 @@ always stay.
 
 Color only signals something: the state mark (yellow for a member idle more than 5 minutes); a member's name and its `!`
 in yellow when its context is out of date; `ctx` in
-yellow from 50% of the window and red above 80%; `compact` in yellow with less than 10% left; and a
+yellow from 50% and red above 80%; `compact` in yellow with less than 10% left; and a
 usage limit in yellow from 80% and red from 95%. The summary line above the prompt repeats the team,
 the active and busy members, the exited ones, the estimated cost and the usage percentages.
 

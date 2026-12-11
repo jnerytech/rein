@@ -103,6 +103,33 @@ describe('the project setup of a team lead', () => {
     expect(lead()).toContain('Project setup.');
   });
 
+  it.each(['en', 'pt-BR'])('says how to get a changed context to the running members (%s)', (lang) => {
+    const { lead } = sandbox();
+    expect(lead(lang)).toContain('`rein team refresh <');
+  });
+
+  it.each([
+    ['project', 'all.md'],
+    ['repo', 'developer.md'],
+  ] as const)('gives way, once the %s layer has %s, to what the lead does when the context changes', (layer, file) => {
+    const { lead, member, dirs } = sandbox();
+    expect(lead()).not.toContain('Project context.');
+    write(join(dirs[layer], file), 'A rule.');
+    const prompt = lead();
+    // The folder to write in is the private one, whichever layer already has files.
+    expect(prompt).toContain(`propose one new line for ${dirs.project}/`);
+    expect(prompt).toContain('write it only after the user approves');
+    expect(prompt).toContain('refresh the affected members once they are idle, with `rein team refresh <member>...`');
+    expect(prompt).toContain('a change to `all.md` affects everyone');
+    expect(prompt).toContain('send it the change by message as a stopgap');
+    expect(prompt).not.toContain('Project setup.');
+    expect(prompt.indexOf('Message a member with SendMessage')).toBeLessThan(prompt.indexOf('Project context.'));
+    expect(prompt.indexOf('Project context.')).toBeLessThan(prompt.indexOf('## Focus'));
+    expect(prompt).not.toContain('{{');
+    expect(lead('pt-BR')).toContain(`propor uma linha nova para ${dirs.project}/`);
+    expect(member()).not.toContain('rein team refresh <member>...');
+  });
+
   it('counts a file that is there but cannot be loaded as context', () => {
     const { lead, dirs } = sandbox();
     write(join(dirs.repo, 'all.md'), 'x'.repeat(64 * 1024 + 1));

@@ -4,7 +4,7 @@ import { autocompactWindow } from '../command.js';
 import { claudeBin, launch } from '../launch.js';
 import { claudeSupports } from '../claude-cli.js';
 import { hostForMember } from './host.js';
-import { fsRunStore, readRun, stateDir } from './registry.js';
+import { fsRunStore, readRun, sleepSync, stateDir } from './registry.js';
 import { isContextOutOfDate, readSessionRecord, sessionContext, writeSessionRecord } from './session-record.js';
 import { TmuxHost } from './tmux-host.js';
 /** The host a member's session runs in (see `hostForMember`); a host this rein lacks is a UsageError. */
@@ -51,6 +51,7 @@ export function realPorts(env = process.env) {
         out: { info: (line) => console.log(line), warn: (line) => console.error(line) },
         claudeSupports: (flag) => claudeSupports(claudeBin(env), flag),
         now: () => new Date(),
+        sleep: sleepSync,
         env,
     };
 }

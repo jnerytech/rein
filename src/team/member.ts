@@ -144,6 +144,28 @@ export interface Revival {
   removedAt?: string;
 }
 
+/** A member restarted by `rein team refresh`; `files` are the context files in its new prompt. */
+export interface Refresh {
+  refreshed: true;
+  files?: string[];
+}
+
+/** Why a member's process starts, when its first message says so. */
+export type MemberEvent = Revival | Refresh;
+
+/** First message of a member restarted by `rein team refresh`. */
+export function memberRefreshNotice(run: TeamRun, files: string[]): string {
+  const lang = run.options.lang;
+  return teamText('team-refresh', lang, {
+    FILES: files.length ? ` ${teamText('team-refresh-files', lang, { FILES: files.join(', ') })}` : '',
+  });
+}
+
+/** What the lead of a project with context does about it, after the setup (ADR 0003, section 4). */
+export function projectContext(lang: string, context: string): string {
+  return teamText('team-context', lang, { CONTEXT: context });
+}
+
 /** First message of a member brought back with its conversation (once: resume does not repeat it). */
 export function memberRevivalNotice(run: TeamRun, member: RunMember, removedAt?: string): string {
   const lang = run.options.lang;
@@ -158,11 +180,15 @@ export function memberRevivalNotice(run: TeamRun, member: RunMember, removedAt?:
 
 /**
  * Launch options for a member session in the team's mode: a saved conversation resumed with no first
- * message (or, when it was just brought back, with the notice that it is back); without one, a new
- * named session that introduces itself.
+ * message (or, when it was just brought back or refreshed, with the notice that says so); without
+ * one, a new named session that introduces itself.
  */
-export function memberLaunchOptions(run: TeamRun, member: RunMember, resumeId?: string, revival?: Revival): LaunchOptions {
-  const first = resumeId ? (revival ? [memberRevivalNotice(run, member, revival.removedAt)] : []) : [memberKickoff(run, member)];
+export function memberLaunchOptions(run: TeamRun, member: RunMember, resumeId?: string, event?: MemberEvent): LaunchOptions {
+  const notice = () => {
+    if (!event) return [];
+    return ['refreshed' in event ? memberRefreshNotice(run, event.files ?? []) : memberRevivalNotice(run, member, event.removedAt)];
+  };
+  const first = resumeId ? notice() : [memberKickoff(run, member)];
   return {
     persona: member.persona,
     lang: run.options.lang,

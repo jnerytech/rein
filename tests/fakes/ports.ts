@@ -20,6 +20,8 @@ export interface FakePorts extends TeamPorts {
   outdated: Set<string>;
   info: string[];
   warnings: string[];
+  /** Every `sleep`, in order; the fakes never wait. */
+  sleeps: number[];
   /** Flags the fake `claude` lacks; every other one it takes. */
   unsupported: Set<string>;
   /** True: the fake `claude` does not run, so nothing is known of its flags. */
@@ -34,6 +36,7 @@ export function fakePorts(now: Date = new Date('2026-12-10T12:00:00Z'), env: Nod
   const outdated = new Set<string>();
   const info: string[] = [];
   const warnings: string[] = [];
+  const sleeps: number[] = [];
   const unsupported = new Set<string>();
   return {
     runs: new FakeRunStore(),
@@ -51,6 +54,7 @@ export function fakePorts(now: Date = new Date('2026-12-10T12:00:00Z'), env: Nod
       return this.isUnrunnable ? undefined : !unsupported.has(flag);
     },
     now: () => now,
+    sleep: (ms) => sleeps.push(ms),
     env,
     execs,
     chdirs,
@@ -59,6 +63,7 @@ export function fakePorts(now: Date = new Date('2026-12-10T12:00:00Z'), env: Nod
     outdated,
     info,
     warnings,
+    sleeps,
     unsupported,
     isUnrunnable: false,
   };

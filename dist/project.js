@@ -309,6 +309,10 @@ function hasContent(path) {
         return true;
     }
 }
+/** Whether `dir` holds context that some session here would take. */
+function isUsed(dir, personas) {
+    return contextNames(dir, (n) => personas.has(n)).some((name) => hasContent(join(dir, `${name}.md`)));
+}
 /**
  * The setup a team in `cwd` should be offered, or undefined: the project has context already, private
  * or in the repository, the user declined, or it seems to have moved and its context is under another
@@ -319,13 +323,26 @@ export function pendingSetup(cwd, personas, env = process.env) {
     if (moved || readRecords(env).get(key)?.setup === 'declined')
         return undefined;
     const dirs = Object.fromEntries(contextDirs(checkoutRoot(cwd), key, env));
-    const isUsed = (dir) => contextNames(dir, (n) => personas.has(n)).some((name) => hasContent(join(dir, `${name}.md`)));
-    if (isUsed(dirs.project) || isUsed(dirs.repo))
+    if (isUsed(dirs.project, personas) || isUsed(dirs.repo, personas))
         return undefined;
     return {
         context: `${dirs.project}${sep}`,
         global: existsSync(dirs.global) ? undefined : `${dirs.global}${sep}`,
     };
+}
+/**
+ * The folder of the user's context for this project, when sessions here already take some context
+ * (from any layer); undefined while they take none, or while the project looks moved (a file written
+ * under the new key would be left behind).
+ */
+export function contextInUse(cwd, personas, env = process.env) {
+    const { key, moved } = lookupProject(cwd, env);
+    if (moved)
+        return undefined;
+    const dirs = contextDirs(checkoutRoot(cwd), key, env);
+    if (!dirs.some(([, dir]) => isUsed(dir, personas)))
+        return undefined;
+    return `${dirs.find(([layer]) => layer === 'project')[1]}${sep}`;
 }
 /** What `rein context status` shows: the key, each layer's files and the lines each persona gets. */
 function contextStatus(cwd, personas, only, env) {

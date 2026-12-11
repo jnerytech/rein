@@ -25,6 +25,9 @@ export const TEAM_TEXT_NAMES = [
   'team-kickoff-late',
   'team-revival',
   'team-revival-removed',
+  'team-refresh',
+  'team-refresh-files',
+  'team-context',
 ] as const;
 
 export type TeamTextName = (typeof TEAM_TEXT_NAMES)[number];

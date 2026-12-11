@@ -348,6 +348,11 @@ function hasContent(path: string): boolean {
   }
 }
 
+/** Whether `dir` holds context that some session here would take. */
+function isUsed(dir: string, personas: ReadonlySet<string>): boolean {
+  return contextNames(dir, (n) => personas.has(n)).some((name) => hasContent(join(dir, `${name}.md`)));
+}
+
 /** What the lead of a team needs to set a project up (ADR 0003, section 3). */
 export interface ProjectSetup {
   /** The private context folder of the project, where the lead writes. */
@@ -365,12 +370,24 @@ export function pendingSetup(cwd: string, personas: ReadonlySet<string>, env: No
   const { key, moved } = lookupProject(cwd, env);
   if (moved || readRecords(env).get(key)?.setup === 'declined') return undefined;
   const dirs = Object.fromEntries(contextDirs(checkoutRoot(cwd), key, env)) as Record<ContextLayer, string>;
-  const isUsed = (dir: string) => contextNames(dir, (n) => personas.has(n)).some((name) => hasContent(join(dir, `${name}.md`)));
-  if (isUsed(dirs.project) || isUsed(dirs.repo)) return undefined;
+  if (isUsed(dirs.project, personas) || isUsed(dirs.repo, personas)) return undefined;
   return {
     context: `${dirs.project}${sep}`,
     global: existsSync(dirs.global) ? undefined : `${dirs.global}${sep}`,
   };
+}
+
+/**
+ * The folder of the user's context for this project, when sessions here already take some context
+ * (from any layer); undefined while they take none, or while the project looks moved (a file written
+ * under the new key would be left behind).
+ */
+export function contextInUse(cwd: string, personas: ReadonlySet<string>, env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const { key, moved } = lookupProject(cwd, env);
+  if (moved) return undefined;
+  const dirs = contextDirs(checkoutRoot(cwd), key, env);
+  if (!dirs.some(([, dir]) => isUsed(dir, personas))) return undefined;
+  return `${dirs.find(([layer]) => layer === 'project')![1]}${sep}`;
 }
 
 /** What `rein context status` shows: the key, each layer's files and the lines each persona gets. */

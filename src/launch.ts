@@ -59,11 +59,16 @@ export function launch(bin: string, args: string[], hooks: LaunchHooks = {}): vo
 const MAX_ARG_BYTES = 128 * 1024 - 1;
 
 /**
- * `prompt`, then the project context of `persona`, then `appendix`: the system prompt argument. The
- * files it takes are listed on stderr. One that would make the argument too long for claude to start
- * is left out whole, with those after it.
+ * `prompt`, then the project context of `persona`, then `appendix`: the system prompt argument, and
+ * the context files it takes, which are also listed on stderr. One that would make the argument too
+ * long for claude to start is left out whole, with those after it.
  */
-function withProjectContext(prompt: string, persona: string, textLang: string, extras: PrepareExtras): string {
+function withProjectContext(
+  prompt: string,
+  persona: string,
+  textLang: string,
+  extras: PrepareExtras,
+): { prompt: string; files: string[] } {
   const cwd = extras.cwd ?? process.cwd();
   const { files, warnings } = loadContext(checkoutRoot(cwd), lookupProject(cwd, extras.env).key, persona, extras.env);
   for (const warning of warnings) console.error(`rein: ${warning}`);
@@ -83,7 +88,7 @@ function withProjectContext(prompt: string, persona: string, textLang: string, e
         `nothing is cut, but consider trimming it (rein context status ${persona})`,
     );
   }
-  return compose(taken);
+  return { prompt: compose(taken), files: taken.map((file) => file.path) };
 }
 
 export interface PrepareExtras {
@@ -102,6 +107,8 @@ export interface PrepareExtras {
    * sessions pass false: their run records the values resolved when the member was created.
    */
   personaTuning?: boolean;
+  /** Replaces `options.passthrough` when it depends on the context files the system prompt took. */
+  passthrough?: (contextFiles: string[]) => string[];
 }
 
 /**
@@ -123,6 +130,7 @@ export function withPersonaTuning(catalog: PersonaCatalog, options: LaunchOption
 /** Resolves the persona text, its project context and the session name, then builds the claude argv. */
 export function prepare(catalog: PersonaCatalog, options: LaunchOptions, extras: PrepareExtras = {}): string[] {
   let prompt: string | undefined;
+  let files: string[] = [];
   if (extras.personaTuning !== false) {
     const tuned = withPersonaTuning(catalog, options);
     for (const warning of tuned.warnings) console.error(`rein: ${warning}`);
@@ -148,10 +156,11 @@ export function prepare(catalog: PersonaCatalog, options: LaunchOptions, extras:
       lang: options.lang,
       textLang: variant.lang,
     });
-    prompt = withProjectContext(rendered, persona.name, variant.lang, extras);
+    ({ prompt, files } = withProjectContext(rendered, persona.name, variant.lang, extras));
   } else {
     prompt = extras.appendix;
   }
+  if (extras.passthrough) options = { ...options, passthrough: extras.passthrough(files) };
   const name =
     !options.name && shouldNameSession(options) ? suggestSessionName(process.cwd(), options.persona!) : undefined;
   return buildClaudeArgs(options, prompt, name);

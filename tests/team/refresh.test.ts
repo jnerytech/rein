@@ -1,0 +1,315 @@
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { RefusedError } from '../../src/args.js';
+import { SNAPSHOT_FLAG } from '../../src/claude-cli.js';
+import { projectKey, reinConfigDir } from '../../src/context.js';
+import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
+import { removeMember } from '../../src/team/commands.js';
+import { teamFromPersonas } from '../../src/team/definition.js';
+import { addMember, refreshMembers, runMemberSession, startTeam, type RefreshOptions } from '../../src/team/launch.js';
+import { realPorts, type TeamPorts } from '../../src/team/ports.js';
+import { fsRunStore, stateDir } from '../../src/team/registry.js';
+import { fakePorts, type FakePorts } from '../fakes/ports.js';
+
+const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
+const RUN = 'shop-team-01';
+const NOW = new Date('2026-12-11T12:00:00Z');
+
+/**
+ * A started team in a real folder, with its records and context on disk and everything else faked.
+ * Its members are idle, each with a saved conversation, and stopping a session closes its Claude.
+ */
+function team(personas: string[] = ['developer'], lang = 'en') {
+  const base = realpathSync(mkdtempSync(join(tmpdir(), 'rein-refresh-')));
+  const cwd = join(base, 'shop');
+  mkdirSync(cwd);
+  const env: NodeJS.ProcessEnv = { XDG_CONFIG_HOME: join(base, 'config'), XDG_STATE_HOME: join(base, 'state'), HOME: base };
+  const fake: FakePorts = fakePorts(NOW, env);
+  const { runs, sessions } = realPorts(env);
+  const ports: TeamPorts = { ...fake, runs, sessions };
+  startTeam({ ...teamFromPersonas(personas), lang }, 'team', catalog, { cwd }, ports);
+  const run = () => ports.runs.read(RUN);
+  const session = (name: string) => run().members.find((m) => m.name === name)!.session;
+  const id = (name: string) => run().members.find((m) => m.name === name)!.host!.id;
+  for (const { name } of run().members) {
+    fake.claude.live.set(session(name), 'idle');
+    fake.claude.save(cwd, session(name), `conversation-of-${name}`, NOW);
+  }
+  const stop = fake.host.stop.bind(fake.host);
+  fake.host.stop = (hostId) => {
+    const member = run().members.find((m) => m.host!.id === hostId);
+    if (member) fake.claude.live.delete(member.session);
+    return stop(hostId);
+  };
+  fake.info.length = 0;
+  fake.execs.length = 0;
+  fake.host.starts.length = 0;
+  const context = join(reinConfigDir(env), 'projects', projectKey(cwd), 'context');
+  const write = (file: string, text: string) => {
+    mkdirSync(dirname(join(context, file)), { recursive: true });
+    writeFileSync(join(context, file), text);
+  };
+  const refresh = (names: string[], opts: RefreshOptions = {}) => refreshMembers(run(), names, opts, catalog, ports);
+  const started = () => fake.host.starts.map((s) => s.id);
+  return { cwd, env, fake, ports, run, session, id, context, write, refresh, started };
+}
+
+describe('rein team refresh', () => {
+  beforeEach(() => vi.spyOn(console, 'error').mockImplementation(() => {}));
+  afterEach(() => vi.restoreAllMocks());
+
+  it('restarts an idle member with its own conversation, the new prompt and a first message that says why', () => {
+    const { cwd, fake, ports, run, session, id, context, write, refresh } = team();
+    write('developer.md', 'Always run the linter.');
+
+    refresh(['developer-01']);
+    expect(fake.info).toEqual(['Refreshed developer-01: its conversation resumes with the current context.']);
+    expect(fake.host.starts).toHaveLength(1);
+    const { spec } = fake.host.starts[0]!;
+    expect(fake.host.starts[0]!.id).toBe(id('developer-01'));
+    expect(spec.cwd).toBe(cwd);
+    expect(spec.argv.slice(2)).toEqual(['team', 'member', RUN, 'developer-01', '--refreshed']);
+
+    // What that command then runs.
+    runMemberSession(run().run, 'developer-01', catalog, { refreshed: true }, ports);
+    const { args } = fake.execs[0]!;
+    expect(args[args.indexOf('--resume') + 1]).toBe('conversation-of-developer-01');
+    expect(args[args.indexOf(SNAPSHOT_FLAG) + 1]).toBe('off');
+    expect(args).toContain(session('developer-01'));
+    expect(args[args.indexOf('--append-system-prompt') + 1]).toContain('Always run the linter.');
+    expect(args.at(-1)).toBe(
+      'Your system prompt was refreshed with `rein team refresh` because the project context changed ' +
+        `(context files in it now: ${join(context, 'developer.md')}). Your earlier conversation is above. ` +
+        'Do not continue earlier work on your own: wait for work.',
+    );
+  });
+
+  it('tells the member in the language of the team', () => {
+    const { fake, ports, refresh } = team(['developer'], 'pt-BR');
+    refresh(['developer']);
+    runMemberSession(RUN, 'developer-01', catalog, { refreshed: true }, ports);
+    expect(fake.execs[0]!.args.at(-1)).toBe(
+      'Seu prompt de sistema foi atualizado com `rein team refresh` porque o contexto do projeto mudou. ' +
+        'Sua conversa anterior está acima. Não retome sozinho o trabalho anterior: aguarde trabalho.',
+    );
+  });
+
+  it('introduces itself, instead, when it never saved a conversation', () => {
+    const { fake, ports, refresh } = team();
+    fake.claude.saved.length = 0;
+    refresh(['developer-01']);
+    expect(fake.info).toEqual(['Refreshed developer-01: as a new session (it had never saved a conversation).']);
+    runMemberSession(RUN, 'developer-01', catalog, { refreshed: true }, ports);
+    expect(fake.execs[0]!.args).not.toContain('--resume');
+    expect(fake.execs[0]!.args.at(-1)).not.toContain('refreshed');
+  });
+
+  it('records the context the member now has, so it is no longer out of date', () => {
+    const { ports, session, write, refresh } = team();
+    runMemberSession(RUN, 'developer-01', catalog, undefined, ports);
+    write('developer.md', 'A new rule.');
+    expect(ports.sessions.isContextOutOfDate(RUN, session('developer-01'))).toBe(true);
+    refresh(['developer-01']);
+    expect(ports.sessions.isContextOutOfDate(RUN, session('developer-01'))).toBe(false);
+  });
+
+  it.each(['busy', 'shell', 'waiting', undefined])('does not stop a member that is not idle (%s), unless --force', (status) => {
+    const { fake, session, id, refresh, started } = team();
+    // Undefined: its session runs but Claude has not reported yet.
+    if (status) fake.claude.live.set(session('developer-01'), status);
+    else fake.claude.live.delete(session('developer-01'));
+
+    expect(() => refresh(['developer-01'])).toThrow(new RefusedError('developer-01 is busy: try again when it is idle.'));
+    expect(fake.host.probe(id('developer-01'))).toBe('running');
+    expect(started()).toEqual([]);
+
+    refresh(['developer-01'], { force: true });
+    expect(started()).toEqual([id('developer-01')]);
+  });
+
+  it('restarts a member whose command has exited', () => {
+    const { fake, session, id, refresh, started } = team();
+    fake.claude.live.delete(session('developer-01'));
+    fake.host.exit(id('developer-01'));
+    refresh(['developer-01']);
+    expect(started()).toEqual([id('developer-01')]);
+    expect(fake.host.probe(id('developer-01'))).toBe('running');
+  });
+
+  it('leaves a member with no session for resume to start', () => {
+    const { fake, session, id, refresh, started } = team();
+    fake.host.stop(id('developer-01'));
+    fake.claude.live.delete(session('developer-01'));
+    refresh(['developer-01']);
+    expect(fake.info).toEqual(['developer-01 is not running: rein team resume starts it with the current context.']);
+    expect(started()).toEqual([]);
+  });
+
+  it('starts no second process for a conversation open outside the member session', () => {
+    const { fake, session, id, refresh, started } = team();
+    fake.host.sessions.delete(id('developer-01'));
+    expect(fake.claude.live.get(session('developer-01'))).toBe('idle');
+    expect(() => refresh(['developer-01'], { force: true })).toThrow('developer-01 is open outside its tmux session');
+    expect(started()).toEqual([]);
+  });
+
+  it('waits for the old Claude Code to close before it starts the new one', () => {
+    const { fake, ports, session, id, refresh, started } = team();
+    // Still listed as open for a moment after its session is gone.
+    const stop = fake.host.stop;
+    fake.host.stop = (hostId) => {
+      const stopped = stop(hostId);
+      fake.claude.live.set(session('developer-01'), 'idle');
+      return stopped;
+    };
+    let polls = 0;
+    ports.sleep = () => {
+      if (++polls === 3) fake.claude.live.delete(session('developer-01'));
+    };
+    refresh(['developer-01']);
+    expect(polls).toBe(3);
+    expect(started()).toEqual([id('developer-01')]);
+    expect(fake.info).toEqual(['Refreshed developer-01: its conversation resumes with the current context.']);
+  });
+
+  it('starts nothing while the old Claude Code stays open, and gives up before the run lock would', () => {
+    const { fake, ports, session, refresh, started } = team();
+    const stop = fake.host.stop;
+    fake.host.stop = (hostId) => {
+      const stopped = stop(hostId);
+      fake.claude.live.set(session('developer-01'), 'idle');
+      return stopped;
+    };
+    let waited = 0;
+    ports.sleep = (ms) => {
+      waited += ms;
+    };
+    expect(() => refresh(['developer-01'])).toThrow('developer-01 was stopped, but its Claude Code has not closed yet');
+    expect(waited).toBe(4000);
+    expect(started()).toEqual([]);
+  });
+
+  it('does not restart the member it runs in', () => {
+    const { env, fake, refresh, started } = team();
+    env.CLAUDE_CODE_SESSION_ID = fake.claude.liveSessions()[0]!.id;
+    expect(() => refresh(['developer-01'], { force: true })).toThrow('developer-01 cannot refresh itself');
+    expect(started()).toEqual([]);
+  });
+
+  it('says so when another rein started the member meanwhile', () => {
+    const { fake, id, session, refresh } = team();
+    // A concurrent resume starts it between the stop and the start.
+    const stop = fake.host.stop;
+    fake.host.stop = (hostId) => {
+      const stopped = stop(hostId);
+      fake.host.sessions.set(hostId, { spec: { cwd: '/', argv: [], env: {} }, state: 'running' });
+      return stopped;
+    };
+    refresh(['developer-01']);
+    expect(fake.info).toEqual(['developer-01 was started by another rein meanwhile, so it was not restarted again.']);
+    expect(fake.host.probe(id('developer-01'))).toBe('running');
+    expect(fake.claude.live.has(session('developer-01'))).toBe(false);
+  });
+
+  it('--all refreshes every active member, skipping removed ones, and reports the busy ones after the others', () => {
+    const { fake, ports, run, session, id, refresh, started } = team(['developer', 'reviewer', 'tester']);
+    removeMember(run(), 'tester-01', undefined, {}, NOW, ports);
+    fake.claude.live.set(session('developer-01'), 'busy');
+
+    expect(() => refresh([], { all: true })).toThrow('developer-01 is busy: try again when it is idle.');
+    expect(started()).toEqual([id('reviewer-01')]);
+    expect(fake.info).toEqual(['Refreshed reviewer-01: its conversation resumes with the current context.']);
+    expect(fake.host.probe(id('developer-01'))).toBe('running');
+    expect(fake.host.probe(id('tester-01'))).toBe('absent');
+  });
+
+  it('says why a member it stopped did not start again, and does not try the ones after it', () => {
+    const { fake, session, id, refresh, started } = team(['developer', 'reviewer', 'tester', 'developer']);
+    fake.claude.live.set(session('developer-01'), 'busy');
+    // As tmux fails: the reason is on stderr; the message repeats the whole command.
+    fake.host.failNextStart(Object.assign(new Error('Command failed: tmux new-session -e PATH=/usr/bin'), { stderr: 'server exited unexpectedly\n' }));
+
+    expect(() => refresh([], { all: true })).toThrow(
+      new RefusedError(
+        'developer-01 is busy: try again when it is idle.\n' +
+          'reviewer-01 was stopped, but could not start again (server exited unexpectedly): run rein team resume.\n' +
+          'not tried: tester-01, developer-02 (fix tmux and run rein team refresh again)',
+      ),
+    );
+    expect(started()).toEqual([id('reviewer-01')]);
+    expect(fake.host.probe(id('reviewer-01'))).toBe('absent');
+    // The members after it were not stopped.
+    expect(fake.host.probe(id('tester-01'))).toBe('running');
+    expect(fake.host.probe(id('developer-02'))).toBe('running');
+    expect(fake.info).toEqual([]);
+  });
+
+  it('names in the first message only the context files that fit in the new prompt', () => {
+    const { fake, ports, context, write, refresh } = team();
+    // Each within the size of one file; both together past what one argument can carry.
+    write('all.md', 'a'.repeat(64 * 1024));
+    write('developer.md', 'b'.repeat(64 * 1024));
+    refresh(['developer-01']);
+    runMemberSession(RUN, 'developer-01', catalog, { refreshed: true }, ports);
+    const { args } = fake.execs[0]!;
+    const prompt = args[args.indexOf('--append-system-prompt') + 1]!;
+    expect(prompt).toContain('a'.repeat(64 * 1024));
+    expect(prompt).not.toContain('b'.repeat(64 * 1024));
+    expect(args.at(-1)).toContain(`(context files in it now: ${join(context, 'all.md')}).`);
+    expect(args.at(-1)).not.toContain('developer.md');
+  });
+
+  it('refuses a removed member, and checks every name before it stops anything', () => {
+    const { ports, run, refresh, started } = team(['developer', 'reviewer']);
+    removeMember(run(), 'reviewer-01', undefined, {}, NOW, ports);
+    expect(() => refresh(['developer-01', 'reviewer-01'])).toThrow('reviewer-01 was removed from team shop-team-01');
+    expect(() => refresh(['developer-01', 'ghost'])).toThrow('has no member "ghost"');
+    expect(started()).toEqual([]);
+  });
+
+  it.each(['lead', 'lead-01', 'shop-team-01-lead-01'])('does not restart the lead (%s)', (name) => {
+    const { refresh, started } = team();
+    expect(() => refresh(['developer-01', name])).toThrow('refresh does not restart the lead');
+    expect(() => refresh([name])).toThrow('its new context applies at the next rein team resume');
+    expect(started()).toEqual([]);
+  });
+
+  it('restarts a member named twice once', () => {
+    const { id, refresh, started } = team();
+    refresh(['developer', 'developer-01']);
+    expect(started()).toEqual([id('developer-01')]);
+  });
+
+  it('refuses with a Claude Code that cannot refresh a prompt, and stops nothing', () => {
+    const { fake, id, refresh, started } = team();
+    fake.unsupported.add(SNAPSHOT_FLAG);
+    expect(() => refresh(['developer-01'])).toThrow(new RefusedError("Claude Code is too old to refresh a session's prompt"));
+    expect(fake.host.probe(id('developer-01'))).toBe('running');
+    expect(started()).toEqual([]);
+  });
+
+  it('holds the run lock while it stops and starts a member, so a concurrent add waits', () => {
+    const { env, fake, ports, run, refresh } = team();
+    // Another rein that gives up on the lock quickly instead of after its 5 seconds.
+    const other: TeamPorts = { ...ports, runs: fsRunStore({ dir: stateDir(env), timeoutMs: 20 }) };
+    const add = () => addMember(run(), 'reviewer', {}, catalog, undefined, other);
+    const waited: string[] = [];
+    const { stop, start } = fake.host;
+    fake.host.stop = (hostId) => {
+      expect(add).toThrow(/Team shop-team-01 is busy/);
+      waited.push('stop');
+      return stop(hostId);
+    };
+    fake.host.start = (hostId, spec) => {
+      expect(add).toThrow(/Team shop-team-01 is busy/);
+      waited.push('start');
+      return start.call(fake.host, hostId, spec);
+    };
+    refresh(['developer-01']);
+    expect(waited).toEqual(['stop', 'start']);
+    fake.host.start = start;
+    expect(add().member.name).toBe('reviewer-01');
+  });
+});

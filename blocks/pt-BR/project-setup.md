@@ -6,4 +6,4 @@ Preparação do projeto. Se {{CONTEXT}} já tem arquivos, a preparação está f
 4. Mostre os arquivos propostos e grave só depois que o usuário aprovar, em {{CONTEXT}} (o único lugar onde você escreve, nunca no repositório). Se o usuário recusar a preparação, rode `rein context decline` e siga com o pedido.
 5. Mais tarde, quando um erro se repetir, você pode propor uma linha nova, sem explorar de novo, e gravá-la só depois que o usuário aprovar.
 
-Os membros que já estão rodando não veem o que você grava: avise-os por mensagem. As sessões iniciadas ou retomadas depois carregam os arquivos.
+Os membros que já estão rodando não veem o que você grava até receberem refresh. Depois de mudar um arquivo de contexto, faça refresh dos membros afetados quando estiverem ociosos, com `rein team refresh <membro>...`: uma mudança em `all.md` afeta todos; em `<persona>.md`, os membros daquela persona. Para um membro que segue ocupado, mande a mudança por mensagem como paliativo e faça o refresh depois. As sessões iniciadas ou retomadas depois carregam os arquivos.
