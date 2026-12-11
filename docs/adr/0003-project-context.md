@@ -1,8 +1,15 @@
+---
+id: "0003"
+title: "Project context, appended per role"
+status: accepted
+implementation: partial
+date: 2026-12-11
+related: ["0001", "0002"]
+supersedes: []
+superseded-by: null
+refs: ["docs/plans/architecture-roadmap.md"]
+---
 # ADR 0003: Project context, appended per role
-
-- **Status:** accepted (implementation not started)
-- **Date:** 2026-12-11
-- **Related:** [ADR 0001](0001-versioned-run-record.md) (per-session files), [ADR 0002](0002-session-host.md), [architecture roadmap](../plans/architecture-roadmap.md)
 
 ## Context
 

@@ -1,8 +1,15 @@
+---
+id: "0004"
+title: "A lead that only coordinates, and 12 personas instead of 16"
+status: accepted
+implementation: not-started
+date: 2026-12-11
+related: ["0001", "0003"]
+supersedes: []
+superseded-by: null
+refs: ["docs/persona-methodology.md", "IDEAS.md"]
+---
 # ADR 0004: A lead that only coordinates, and 12 personas instead of 16
-
-- **Status:** accepted (implementation not started)
-- **Date:** 2026-12-11
-- **Related:** [ADR 0001](0001-versioned-run-record.md), [ADR 0003](0003-project-context.md), [persona methodology](../persona-methodology.md), [IDEAS.md](../../IDEAS.md)
 
 ## Context
 

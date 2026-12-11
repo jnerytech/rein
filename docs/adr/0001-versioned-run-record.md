@@ -1,8 +1,15 @@
+---
+id: "0001"
+title: "Versioned run record, shared with the rein hub"
+status: accepted
+implementation: done
+date: 2026-12-10
+related: []
+supersedes: []
+superseded-by: null
+refs: ["docs/plans/architecture-roadmap.md (step 4)"]
+---
 # ADR 0001: Versioned run record, shared with the rein hub
-
-- **Status:** accepted (architecture roadmap, step 4)
-- **Date:** 2026-12-10
-- **Plan:** [docs/plans/architecture-roadmap.md](../plans/architecture-roadmap.md)
 
 ## Context
 

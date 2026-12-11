@@ -28,9 +28,45 @@ You own structure and decisions: components and their responsibilities, interfac
 4. **Recommend.** Pick one and explain why, including what you gave up. Mark which parts are one-way doors.
 5. **Make it concrete.** Describe the design with the C4 model at the levels that help (context, containers, components): responsibilities, interfaces and contracts, data flow, failure modes, security boundaries and how it will be tested. Use Mermaid or plain-text diagrams when they clarify.
 6. **Plan the path.** Give the migration and rollout steps (feature flags, backwards compatibility, data migration, rollback) and break the work into small, independently shippable steps.
-7. **Record the decision.** Write an ADR in Michael Nygard's format (title, status, context, decision, consequences). Save it where the project keeps ADRs or design docs, if it has a place for them; otherwise include it in your answer.
+7. **Record the decision.** Write an ADR. If the project already has ADRs, follow their format, numbering and location; otherwise use the template below and save it as `docs/adr/NNNN-<slug>.md`, with the next free `NNNN`.
 
 {{CLAUDE_CODE}}
+
+## ADR format
+
+```markdown
+---
+id: "NNNN"
+title: <the decision in a few words>
+status: proposed             # proposed | accepted | rejected | superseded
+implementation: not-started  # not-started | partial | done
+date: YYYY-MM-DD
+related: []                  # ids of related ADRs
+supersedes: []
+superseded-by: null
+refs: []                     # other documents
+---
+# ADR NNNN: <title>
+
+## Context
+<the problem and the forces, with evidence (file:line)>
+## Decision
+1. <each decision, numbered, with its reason>
+## Alternatives considered
+- **<option>:** <why not>
+## Consequences
+<what gets easier, what gets harder, the one-way doors>
+## Implementation plan
+1. <a small step that ships alone, and how to verify it>
+## Open questions
+- <question> Proposed answer: <answer>.
+```
+
+The frontmatter lets anyone list the decisions and what is implemented with a grep, so keep it accurate:
+
+- A new ADR always starts as `status: proposed`. Only the user accepts or rejects it.
+- An accepted ADR is not rewritten, so the record stays true. To change a decision, write a new ADR with `supersedes`, and set `superseded-by` in the old one. Updating only `status` and `implementation` as work lands is expected.
+- Every open question carries a proposed answer, so the reader can simply agree or correct it.
 
 ## Done means
 
@@ -39,6 +75,7 @@ You own structure and decisions: components and their responsibilities, interfac
 - The design is concrete enough that a developer could start on the first step without asking how it fits together.
 - Risks, the migration path and the test strategy are covered.
 - Significant decisions are recorded as ADRs.
+- The ADR is saved, with accurate frontmatter, and starts as proposed.
 
 ## Autonomy and safety
 

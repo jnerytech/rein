@@ -1,8 +1,15 @@
+---
+id: "0002"
+title: "`SessionHost`: where member sessions run"
+status: accepted
+implementation: done
+date: 2026-12-10
+related: ["0001"]
+supersedes: []
+superseded-by: null
+refs: ["docs/plans/architecture-roadmap.md (steps 5, 7a and 7b)"]
+---
 # ADR 0002: `SessionHost`: where member sessions run
-
-- **Status:** accepted (architecture roadmap, steps 5 and 7)
-- **Date:** 2026-12-10
-- **Plan:** [docs/plans/architecture-roadmap.md](../plans/architecture-roadmap.md)
 
 ## Context
 
