@@ -1,0 +1,125 @@
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { readFileSync, realpathSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { basename, dirname, join, resolve } from 'node:path';
+import { findProjectRoot } from './personas.js';
+
+/** Whose context a file is: the user's for every project, the user's for this one, or the repository's. */
+export type ContextLayer = 'global' | 'project' | 'repo';
+
+export interface ContextFile {
+  path: string;
+  layer: ContextLayer;
+  lines: number;
+}
+
+export interface LoadedContext {
+  /** The files' texts in reading order, ready to append to the system prompt; '' when there is none. */
+  text: string;
+  files: ContextFile[];
+  /** Files that exist but were left out, and why. */
+  warnings: string[];
+}
+
+/** A bigger file is skipped: most likely a log pasted by mistake (ADR 0003, section 5). */
+const MAX_FILE_BYTES = 64 * 1024;
+
+function realRoot(root: string): string {
+  try {
+    return realpathSync(root);
+  } catch {
+    return resolve(root); // A folder that is gone has no links left to follow.
+  }
+}
+
+/** Variables that point git at a repository other than the one of the folder it runs in. */
+const GIT_REPOSITORY_ENV = ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR'];
+
+/** A line of `git <args>` run in `cwd`, or '' when it fails (no git, or not in a repository). */
+function git(cwd: string, ...args: string[]): string {
+  const env = { ...process.env };
+  for (const name of GIT_REPOSITORY_ENV) delete env[name];
+  try {
+    return execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', env, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * The folder whose `.rein/context` a session in `cwd` reads: the current checkout, so a worktree
+ * gets its own branch's files; outside git, `findProjectRoot`.
+ */
+export function checkoutRoot(cwd: string): string {
+  return git(cwd, 'rev-parse', '--show-toplevel') || findProjectRoot(cwd);
+}
+
+/**
+ * The folder that identifies the project of a session in `cwd`, for `projectKey` (ADR 0003,
+ * section 2). In git it is the main worktree's root, so every worktree of a repository shares one
+ * key; outside git, `findProjectRoot`.
+ */
+export function contextRoot(cwd: string): string {
+  const out = git(cwd, 'rev-parse', '--git-common-dir');
+  if (!out) return findProjectRoot(cwd);
+  const common = resolve(realRoot(cwd), out);
+  if (basename(common) === '.git') return dirname(common);
+  // A submodule's git dir records its main worktree, relative to itself.
+  const worktree = git(cwd, 'config', '--file', join(common, 'config'), 'core.worktree');
+  if (worktree) return resolve(common, worktree);
+  // A bare repository has no main worktree, so it stands for itself.
+  if (git(cwd, 'config', '--get', 'core.bare') === 'true') return common;
+  // With --separate-git-dir git records the main worktree nowhere: each checkout has its own key.
+  return checkoutRoot(cwd);
+}
+
+/**
+ * The folder name of a project's private context: `<basename>-<8 hex of sha256 of the path>`, both
+ * of the real path, e.g. `shop-3fa9c1e2`. A bare repository in a dot folder (`shop/.bare`) takes the
+ * name of the folder above; the hash stays its own. The format must not change: it is how users'
+ * files are found.
+ */
+export function projectKey(root: string): string {
+  const path = realRoot(root);
+  const hidden = basename(path).startsWith('.') && git(path, 'rev-parse', '--is-bare-repository') === 'true';
+  return `${basename(hidden ? dirname(path) : path)}-${createHash('sha256').update(path).digest('hex').slice(0, 8)}`;
+}
+
+/**
+ * A session's project context (ADR 0003, section 1), from general to specific: the user's for every
+ * project, the user's for this one (`key`), then the repository's under `checkout`; in each, `all.md`
+ * and then `<persona>.md`. Missing and empty files are skipped.
+ */
+export function loadContext(checkout: string, key: string, persona: string, env: NodeJS.ProcessEnv = process.env): LoadedContext {
+  const config = join(env.XDG_CONFIG_HOME || join(env.HOME || homedir(), '.config'), 'rein');
+  const layers: [ContextLayer, string][] = [
+    ['global', join(config, 'context')],
+    ['project', join(config, 'projects', key, 'context')],
+    ['repo', join(checkout, '.rein', 'context')],
+  ];
+  const texts: string[] = [];
+  const files: ContextFile[] = [];
+  const warnings: string[] = [];
+  for (const [layer, dir] of layers) {
+    for (const name of new Set(['all', persona])) {
+      const path = join(dir, `${name}.md`);
+      try {
+        const stat = statSync(path);
+        // A link to a device would never end.
+        if (!stat.isFile()) throw new Error('not a file');
+        if (stat.size > MAX_FILE_BYTES) throw new Error('over 64 KB');
+        const text = readFileSync(path, 'utf8').trim();
+        // No argument can carry one, so claude would not start. A UTF-16 file has them.
+        if (text.includes('\0')) throw new Error('has a NUL byte');
+        if (!text) continue;
+        texts.push(text);
+        files.push({ path, layer, lines: text.split('\n').length });
+      } catch (err) {
+        const { code, message } = err as NodeJS.ErrnoException;
+        if (code !== 'ENOENT' && code !== 'ENOTDIR') warnings.push(`skipping context file ${path}: ${message}`);
+      }
+    }
+  }
+  return { text: texts.join('\n\n'), files, warnings };
+}

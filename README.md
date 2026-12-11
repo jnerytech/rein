@@ -321,6 +321,38 @@ persona's language, else English), `{{EARS_GUIDE}}` (the path of the EARS spec g
 [`guides/<lang>/ears-specs.md`](guides/en/ears-specs.md), in the persona's language) and for the lead
 `{{TEAM}}` and `{{REIN_MANUAL}}`.
 
+### Project context
+
+To tell a persona about your project without replacing it, write context files. rein appends them to the
+system prompt after the persona (and before a team member's team text), from general to specific:
+
+| Layer | Folder | Shared |
+| --- | --- | --- |
+| You, in every project | `~/.config/rein/context/` | no |
+| You, in this project | `~/.config/rein/projects/<key>/context/` | no, outside the repository |
+| Everyone on the project | `.rein/context/` in the repository | yes, through the repository |
+
+In each folder, `all.md` is for every persona and `<persona>.md` (for example `developer.md`) for that
+one. Missing files are skipped; a file over 64 KB, or with a NUL byte (as UTF-16 has), is skipped with an
+error. `rein --plain` gets none. `$XDG_CONFIG_HOME` is respected.
+
+The repository's files are those of the checkout you are in, so each worktree reads its own branch's;
+outside git, `.rein/context/` is in the same folder as project personas. rein prints the path of each one it
+uses.
+
+Your private files for a project are shared by all its worktrees: `<key>` is the folder name of the
+**project root** and the first 8 hex digits of the SHA-256 of its real path, for example `shop-3fa9c1e2`.
+In git the project root is the main worktree (the repository itself when it is bare); with
+`--separate-git-dir`, each checkout has its own key. A bare repository in a dot folder, as in `shop/.bare`,
+takes the name of the folder above (`shop-…`).
+
+```sh
+printf %s "$(realpath .)" | sha256sum | cut -c1-8   # run in the project root
+```
+
+> Like a project persona, `.rein/context` is instructions from the repository. In repositories you do not
+> trust, check it or use `--safe`.
+
 ### Why `--append-system-prompt`
 
 A persona is appended to Claude Code's own system prompt instead of replacing it:

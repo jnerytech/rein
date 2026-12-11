@@ -76,6 +76,8 @@ export function memberArgs(run, member, catalog, resumeId, revival, ports = real
         appendix: memberPreamble(run, member, catalog, boardPath(run.run, ports.env)),
         manual: reinManual(run.cwd),
         personaTuning: false,
+        cwd: run.cwd,
+        env: ports.env,
     });
 }
 /** The lead's `claude` arguments: the only session that loads the rein hub pane. */
@@ -87,5 +89,7 @@ export function leadArgs(run, catalog, resumeId, note, ports = realPorts()) {
         team: teamDescription(run, catalog, boardPath(run.run, ports.env), note, ports.host),
         manual: reinManual(run.cwd),
         personaTuning: false,
+        cwd: run.cwd,
+        env: ports.env,
     });
 }

@@ -89,6 +89,8 @@ export function memberArgs(
     appendix: memberPreamble(run, member, catalog, boardPath(run.run, ports.env)),
     manual: reinManual(run.cwd),
     personaTuning: false,
+    cwd: run.cwd,
+    env: ports.env,
   });
 }
 
@@ -107,5 +109,7 @@ export function leadArgs(
     team: teamDescription(run, catalog, boardPath(run.run, ports.env), note, ports.host),
     manual: reinManual(run.cwd),
     personaTuning: false,
+    cwd: run.cwd,
+    env: ports.env,
   });
 }

@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { unknownPersona } from './args.js';
 import { buildClaudeArgs, forwardsFlag, shouldNameSession } from './command.js';
+import { checkoutRoot, contextRoot, loadContext, projectKey } from './context.js';
 import { personaTuning, pickTuning, projectPersonaDir, renderPersona, resolveVariant, userPersonaDir, } from './personas.js';
 import { suggestSessionName } from './session-name.js';
 export function claudeBin(env = process.env) {
@@ -54,7 +55,7 @@ export function withPersonaTuning(catalog, options) {
     const tuning = pickTuning({ model: options.model, effort: options.effort }, forwarded, declared);
     return { options: { ...options, model: tuning.model, effort: tuning.effort }, warnings };
 }
-/** Resolves the persona text and session name, then builds the claude argv. */
+/** Resolves the persona text, its project context and the session name, then builds the claude argv. */
 export function prepare(catalog, options, extras = {}) {
     let prompt;
     if (extras.personaTuning !== false) {
@@ -84,6 +85,16 @@ export function prepare(catalog, options, extras = {}) {
             lang: options.lang,
             textLang: variant.lang,
         });
+        const cwd = extras.cwd ?? process.cwd();
+        const context = loadContext(checkoutRoot(cwd), projectKey(contextRoot(cwd)), persona.name, extras.env);
+        for (const warning of context.warnings)
+            console.error(`rein: ${warning}`);
+        // Like a project persona, these come from the repository: say so.
+        for (const file of context.files)
+            if (file.layer === 'repo')
+                console.error(`rein: using project context ${file.path}`);
+        if (context.text)
+            prompt = `${prompt}\n\n${context.text}`;
     }
     if (extras.appendix)
         prompt = prompt ? `${prompt}\n\n${extras.appendix}` : extras.appendix;

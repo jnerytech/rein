@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { unknownPersona } from './args.js';
 import { buildClaudeArgs, forwardsFlag, shouldNameSession } from './command.js';
+import { checkoutRoot, contextRoot, loadContext, projectKey } from './context.js';
 import type { LaunchOptions } from './options.js';
 import {
   personaTuning,
@@ -58,8 +59,12 @@ export interface PrepareExtras {
   team?: string;
   /** Text for the `{{REIN_MANUAL}}` placeholder. */
   manual?: string;
-  /** Appended after the persona text, e.g. a team member's preamble. */
+  /** Appended after the persona text and the project context, e.g. a team member's preamble. */
   appendix?: string;
+  /** The session's folder, whose project context it gets (default: the current one). Team sessions pass their run's. */
+  cwd?: string;
+  /** Where the user's context files are found from (default: `process.env`). */
+  env?: NodeJS.ProcessEnv;
   /**
    * Whether the persona's model and effort fill what `options` leaves unset (default true). Team
    * sessions pass false: their run records the values resolved when the member was created.
@@ -83,7 +88,7 @@ export function withPersonaTuning(catalog: PersonaCatalog, options: LaunchOption
   return { options: { ...options, model: tuning.model, effort: tuning.effort }, warnings };
 }
 
-/** Resolves the persona text and session name, then builds the claude argv. */
+/** Resolves the persona text, its project context and the session name, then builds the claude argv. */
 export function prepare(catalog: PersonaCatalog, options: LaunchOptions, extras: PrepareExtras = {}): string[] {
   let prompt: string | undefined;
   if (extras.personaTuning !== false) {
@@ -111,6 +116,12 @@ export function prepare(catalog: PersonaCatalog, options: LaunchOptions, extras:
       lang: options.lang,
       textLang: variant.lang,
     });
+    const cwd = extras.cwd ?? process.cwd();
+    const context = loadContext(checkoutRoot(cwd), projectKey(contextRoot(cwd)), persona.name, extras.env);
+    for (const warning of context.warnings) console.error(`rein: ${warning}`);
+    // Like a project persona, these come from the repository: say so.
+    for (const file of context.files) if (file.layer === 'repo') console.error(`rein: using project context ${file.path}`);
+    if (context.text) prompt = `${prompt}\n\n${context.text}`;
   }
   if (extras.appendix) prompt = prompt ? `${prompt}\n\n${extras.appendix}` : extras.appendix;
   const name =
