@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -148,11 +148,9 @@ describe('team menu: building a team', () => {
     ['Personas the lead may recruit', 'some'],
     ['Allowed recruits (space to pick, enter to confirm)', ['tester']],
     ['Language', 'en'],
-    ['Model and effort', 'same'],
     ['Model for everyone', 'opus'],
     ['Effort for everyone', NONE],
-    ['Model for recruits', NONE],
-    ['Effort for recruits', 'low'],
+    ['Advanced options', 'skip'],
     ['Team name (used in session names)', 'dynamic'],
     ['Save the team "dynamic"?', 'none'],
     ['Launch?', 'cancel'],
@@ -170,7 +168,7 @@ describe('team menu: building a team', () => {
         members: [{ name: 'developer-01', persona: 'developer' }],
         lang: 'en',
         model: 'opus',
-        dynamic: { max: 4, allow: ['tester'], effort: 'low' },
+        dynamic: { max: 4, allow: ['tester'] },
       },
     });
     expect(notes.at(-1)).toContain('Not saved.');
@@ -202,10 +200,10 @@ describe('team menu: building a team', () => {
 
   /** A fixed team with per-session model and effort, up to the review. */
   const fixedWalk: unknown[] = [
-    'build', 'fixed', ['developer'], 'en', 'each',
-    'opus', NONE, // lead
-    'sonnet', 'high', // developer-01
-    'idea', 'none',
+    'build', 'fixed', ['developer'], 'en', NONE, NONE, 'open',
+    'lead', 'opus', NONE, NONE,
+    'developer-01', 'sonnet', 'high', NONE,
+    'done', 'idea', 'none',
   ];
 
   it('the review lists what can change', async () => {
@@ -216,7 +214,8 @@ describe('team menu: building a team', () => {
       'Change kind (fixed or dynamic)',
       'Change members',
       'Change language',
-      'Change model and effort',
+      'Change model and effort for everyone',
+      'Change advanced options',
       'Change name or saving',
       'Cancel',
       '← Back',
@@ -255,14 +254,20 @@ describe('team menu: building a team', () => {
     expect(result).toMatchObject({ kind: 'start', name: 'idea', confirmed: true });
   });
 
-  it('changing the model and effort asks those again, and keeps the members', async () => {
-    answers = [...fixedWalk, 'tuning', 'same', 'haiku', 'max', 'launch'];
+  it("changing everyone's model and effort asks those again, and keeps what each session has", async () => {
+    answers = [...fixedWalk, 'tuning', 'haiku', 'max', 'launch'];
     const result = await runTeamMenu(catalog, cwd);
     expect(result).toEqual({
       kind: 'start',
       name: 'idea',
       confirmed: true,
-      def: { members: [{ name: 'developer-01', persona: 'developer' }], lang: 'en', model: 'haiku', effort: 'max' },
+      def: {
+        lead: { model: 'opus' },
+        members: [{ name: 'developer-01', persona: 'developer', model: 'sonnet', effort: 'high' }],
+        lang: 'en',
+        model: 'haiku',
+        effort: 'max',
+      },
     });
   });
 
@@ -280,7 +285,7 @@ describe('team menu: building a team', () => {
     expect(notes.some((n) => n.includes('Saved'))).toBe(false);
     await runTeamMenu(catalog, cwd);
     expect(existsSync(join(userTeams(), 'idea.json'))).toBe(true);
-    expect(notes.find((n) => n.startsWith('lead'))).toContain(
+    expect(notes.find((n) => n.startsWith('name'))).toContain(
       'Will be saved as "idea" for you, ~/.config/rein/teams, on Launch or Cancel (Esc saves nothing).',
     );
   });
@@ -301,7 +306,7 @@ describe('team menu: building a team', () => {
     expect(notes.at(-1)).toContain('Dynamic: the lead recruits');
 
     asked.length = 0;
-    const dynamicAnswers = ['build', 'dynamic', [], 4, 'all', 'en', 'same', NONE, NONE, NONE, NONE, 'idea', 'none'];
+    const dynamicAnswers = ['build', 'dynamic', [], 4, 'all', 'en', NONE, NONE, 'skip', 'idea', 'none'];
     answers = [...dynamicAnswers, 'kind', 'fixed', ['reviewer'], 'cancel'];
     result = await runTeamMenu(catalog, cwd);
     expect(messages().slice(-4)).toEqual(['Launch?', 'Build a new team', 'Members (space to pick, enter to confirm)', 'Launch?']);
@@ -314,5 +319,120 @@ describe('team menu: building a team', () => {
     answers = [...fixedWalk.slice(0, -1), 'user', CANCEL];
     await expect(runTeamMenu(catalog, cwd)).rejects.toBeInstanceOf(MenuCancelled);
     expect(existsSync(join(userTeams(), 'idea.json'))).toBe(false);
+  });
+});
+
+describe('team menu: advanced options', () => {
+  /** A dynamic team with one member, up to the advanced options. */
+  const upTo = ['build', 'dynamic', ['developer'], 4, 'all', 'en', NONE, NONE];
+  const built = (result: unknown) => (result as { def: Record<string, unknown> }).def;
+
+  beforeEach(() => {
+    delete process.env.REIN_AUTOCOMPACT;
+  });
+
+  it('are closed by default, and a team that skips them chooses no window', async () => {
+    answers = [...upTo, 'skip', 'dynamic', 'none', 'cancel'];
+    const result = await runTeamMenu(catalog, cwd);
+    expect(asked.find((a) => a.message === 'Advanced options')!.initialValue).toBe('skip');
+    expect(messages()).not.toContain('Set which?');
+    expect(JSON.stringify(built(result))).not.toContain('autocompact');
+    // The review shows the window of each session and of recruits.
+    expect(notes.at(-1)!.match(/ 256k$/gm)).toHaveLength(2);
+    expect(notes.at(-1)).toMatch(/Recruits: any persona \(.*compaction: 256k\)\./);
+  });
+
+  it('set the window for everyone, for each session and for recruits, and the team file keeps them', async () => {
+    answers = [
+      ...upTo, 'open',
+      'everyone', '500k',
+      'lead', NONE, NONE, '1M',
+      'developer-01', NONE, NONE, 'off',
+      'recruits', 'haiku', 'low', '\u0000other', '300k',
+      'done', 'dynamic', 'user', 'launch',
+    ];
+    const result = await runTeamMenu(catalog, cwd);
+    const def = {
+      autocompact: '500k',
+      lead: { autocompact: '1M' },
+      members: [{ name: 'developer-01', persona: 'developer', autocompact: 'off' }],
+      dynamic: { max: 4, autocompact: '300k', model: 'haiku', effort: 'low' },
+      lang: 'en',
+    };
+    expect(built(result)).toEqual(def);
+    expect(JSON.parse(readFileSync(join(userTeams(), 'dynamic.json'), 'utf8'))).toEqual(def);
+    const review = notes.find((n) => n.startsWith('name'))!;
+    expect(review).toMatch(/^name +persona +model·effort +compaction$/m);
+    expect(review).toMatch(/^lead .* 1M$/m);
+    expect(review).toMatch(/^developer-01 .* claude's$/m);
+    expect(review).toContain('Sessions: ');
+    expect(review).toMatch(/Recruits: any persona \(haiku · low · compaction: 300k\)\./);
+    // Inherited values say what they are.
+    const ofLead = asked.find((a) => a.message === 'Auto-compact window for the lead')!;
+    expect(ofLead.options![0]!.label).toBe('same as everyone (500k)');
+    expect(labels(asked.find((a) => a.message === 'Auto-compact window for everyone')!)[0]).toBe('default (256k)');
+  });
+
+  it('show REIN_AUTOCOMPACT as the default, and refuse a bad one before asking anything', async () => {
+    process.env.REIN_AUTOCOMPACT = '400k';
+    answers = [...upTo, 'open', 'everyone'];
+    await expect(runTeamMenu(catalog, cwd)).rejects.toBeInstanceOf(MenuCancelled);
+    expect(labels(asked.at(-1)!)[0]).toBe('default (400k)');
+
+    process.env.REIN_AUTOCOMPACT = 'big';
+    asked.length = 0;
+    answers = ['build'];
+    await expect(runTeamMenu(catalog, cwd)).rejects.toThrow('Invalid auto-compact window "big" in REIN_AUTOCOMPACT.');
+    expect(messages()).toEqual(['Team']);
+  });
+
+  it('refuse a typed size that is not a window, naming the formats', async () => {
+    answers = [...upTo, 'open', 'everyone', '\u0000other'];
+    await expect(runTeamMenu(catalog, cwd)).rejects.toBeInstanceOf(MenuCancelled);
+    const typed = asked.at(-1) as Asked & { validate: (value: string) => string | undefined };
+    expect(typed.validate('50k')).toContain('Use tokens from 100k (e.g. 200000, 500k, 1M), auto, or off');
+    expect(typed.validate('300k')).toBeUndefined();
+  });
+
+  it('"← Back" leaves a session as it was, and leaving the list asks whether to open it', async () => {
+    answers = [...upTo, 'open', 'lead', 'opus', BACK, BACK, BACK, 'done', BACK, 'skip', 'dynamic', 'none', 'cancel'];
+    const result = await runTeamMenu(catalog, cwd);
+    // Effort, back to the model, back out of the lead.
+    expect(messages().slice(upTo.length, upTo.length + 7)).toEqual([
+      'Advanced options', 'Set which?', 'Model for the lead', 'Effort for the lead', 'Model for the lead', 'Set which?', 'Advanced options',
+    ]);
+    expect(built(result).lead).toBeUndefined();
+  });
+
+  it('are offered again at the review, and going back out leaves the team as it was', async () => {
+    answers = [...upTo, 'skip', 'dynamic', 'none', 'advanced', 'everyone', '500k', BACK, 'advanced', 'developer-01', NONE, NONE, '1M', 'done', 'launch'];
+    const result = await runTeamMenu(catalog, cwd);
+    expect(built(result).autocompact).toBeUndefined();
+    expect(built(result).members).toEqual([{ name: 'developer-01', persona: 'developer', autocompact: '1M' }]);
+  });
+
+  it('write every window in its short form', async () => {
+    process.env.REIN_AUTOCOMPACT = '1500000';
+    saveTeamFile(userTeams(), 'sizes', {
+      lead: { autocompact: '200000' },
+      members: [
+        { name: 'developer-01', persona: 'developer', autocompact: '1000000' },
+        { name: 'tester-01', persona: 'tester', autocompact: 'auto' },
+        { name: 'reviewer-01', persona: 'reviewer' },
+      ],
+    });
+    answers = ['saved', 'sizes', 'cancel'];
+    await runTeamMenu(catalog, cwd);
+    const rows = notes.at(-1)!.split('\n').slice(1, 5);
+    expect(rows.map((row) => row.split(' ').at(-1))).toEqual(['200k', '1M', 'auto', '1.5M']);
+  });
+
+  it('keep the table within an 80-column terminal, with the longest persona name', async () => {
+    saveTeamFile(userTeams(), 'wide', { members: [{ name: 'persona-creator-01', persona: 'persona-creator', autocompact: 'off' }] });
+    answers = ['saved', 'wide', 'cancel'];
+    await runTeamMenu(catalog, cwd);
+    const table = notes.at(-1)!.split('\n\n')[0]!.split('\n');
+    // The note's box takes 6 columns.
+    expect(Math.max(...table.map((row) => row.length))).toBeLessThanOrEqual(74);
   });
 });

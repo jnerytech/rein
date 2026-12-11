@@ -22,6 +22,8 @@ export interface LaunchOptions {
   permission: PermissionMode;
   model?: string;
   effort?: string;
+  /** A team session's recorded auto-compact window ('off' = none); unset: REIN_AUTOCOMPACT or the default. */
+  autocompact?: string;
   session: SessionMode;
   /** With `session: 'resume'`, the session to resume; without it claude shows its picker. */
   resumeId?: string;

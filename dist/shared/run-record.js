@@ -32,7 +32,7 @@ const KNOWN = {
     lead: ['persona', 'session', 'model', 'effort', 'autocompact'],
     member: ['name', 'persona', 'session', 'tmux', 'host', 'model', 'effort', 'addedAt', 'removedAt', 'revivedAt', 'autocompact'],
     options: ['lang', 'permission', 'model', 'effort', 'dynamic', 'autocompact'],
-    dynamic: ['max', 'allow', 'model', 'effort'],
+    dynamic: ['max', 'allow', 'model', 'effort', 'autocompact'],
 };
 function pick(from, keys) {
     const out = {};

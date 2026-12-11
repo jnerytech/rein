@@ -49,7 +49,7 @@ export function resolveAddTarget(run, target, opts, personas, stateOf = (m) => m
 export function recordAdd(run, target, opts, personas, now = new Date(), tuningOf = NO_TUNING, ports = realPorts()) {
     const resolved = resolveAddTarget(run, target, opts, personas, (m) => memberState(m, ports), now);
     if (resolved.kind === 'new') {
-        const added = newMember(run, resolved.persona, opts.name, now, tuningOf, ports.host.kind);
+        const added = newMember(run, resolved.persona, opts.name, now, tuningOf, ports.host.kind, ports.env);
         run.members.push(added);
         return { member: added, revived: false };
     }

@@ -11,23 +11,21 @@ import { TmuxHost } from './tmux-host.js';
 export function memberHost(member, ports) {
     return hostForMember(member, ports.host);
 }
-/** The run's `autocompact` option: the window sessions start with now, or 'off' when rein sets none. */
-export function withAutocompact(env = process.env) {
-    return { autocompact: autocompactWindow(env) ?? 'off' };
-}
 /**
- * Session records on disk (`<dir>/<run>/sessions/<session>.json`), with the auto-compact window of
- * `env` and the project context of the session's persona in the run's folder. Only for a run that
- * exists; and best effort, since the hub falls back to the run record.
+ * Session records on disk (`<dir>/<run>/sessions/<session>.json`), with the auto-compact window the
+ * run gives the session (a run that gives none: that of `env`) and the project context of its persona
+ * in the run's folder. Only for a run that exists; and best effort, since the hub falls back to the
+ * run record.
  */
 export function fsSessionRecords(dir, env) {
     return {
         record(run, session) {
             try {
-                const { cwd, lead, members } = readRun(run, dir);
-                const persona = [lead, ...members].find((s) => s.session === session)?.persona;
-                const context = persona === undefined ? undefined : sessionContext(cwd, persona, env);
-                writeSessionRecord(run, session, { ...withAutocompact(env), context }, dir);
+                const { cwd, lead, members, options } = readRun(run, dir);
+                const found = [lead, ...members].find((s) => s.session === session);
+                const autocompact = found?.autocompact ?? options.autocompact ?? autocompactWindow(env) ?? 'off';
+                const context = found === undefined ? undefined : sessionContext(cwd, found.persona, env);
+                writeSessionRecord(run, session, { autocompact, context }, dir);
             }
             catch {
                 // The hub falls back to the run record's fields.

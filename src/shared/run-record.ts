@@ -34,8 +34,9 @@ export interface RunMember {
   /** Last time `rein team add` brought it back after a removal (informative). */
   revivedAt?: string;
   /**
-   * Auto-compact window its current process started with (same format as `options.autocompact`),
-   * recorded by the process itself on each start; absent until then.
+   * The auto-compact window it starts with, on every start: the value passed to --autocompact, or
+   * 'off' when rein passes none. Resolved when the member was created; absent in older runs, which
+   * use `options.autocompact`.
    */
   autocompact?: string;
 }
@@ -62,7 +63,7 @@ export interface TeamRun {
     session: string;
     model?: string;
     effort?: string;
-    /** Auto-compact window its current process started with (same format as `options.autocompact`). */
+    /** The auto-compact window it starts with, as `RunMember.autocompact`. */
     autocompact?: string;
   };
   members: RunMember[];
@@ -72,12 +73,11 @@ export interface TeamRun {
     model?: string;
     effort?: string;
     /** Present in a dynamic team: the limits `rein team add` enforces, with `max` resolved. */
-    dynamic?: { max: number; allow?: string[]; model?: string; effort?: string };
+    dynamic?: { max: number; allow?: string[]; model?: string; effort?: string; autocompact?: string };
     /**
-     * The auto-compact window the sessions were started with: the value passed to --autocompact
-     * (REIN_AUTOCOMPACT verbatim, default '256000'), or 'off' when rein passes none. Absent in runs
-     * started before 0.13.0. The window of the team's start: each session records its own (see
-     * `RunMember.autocompact`), which the rein hub reads first.
+     * The team's auto-compact window for sessions with none of their own, recruits included; absent
+     * when the team chose none. Runs from before sessions recorded their own (see
+     * `RunMember.autocompact`) hold the window of the team's start; before 0.13.0, nothing.
      */
     autocompact?: string;
   };
@@ -119,7 +119,7 @@ const KNOWN = {
   lead: ['persona', 'session', 'model', 'effort', 'autocompact'],
   member: ['name', 'persona', 'session', 'tmux', 'host', 'model', 'effort', 'addedAt', 'removedAt', 'revivedAt', 'autocompact'],
   options: ['lang', 'permission', 'model', 'effort', 'dynamic', 'autocompact'],
-  dynamic: ['max', 'allow', 'model', 'effort'],
+  dynamic: ['max', 'allow', 'model', 'effort', 'autocompact'],
 } as const;
 
 function pick(from: Fields, keys: readonly string[]): Fields {

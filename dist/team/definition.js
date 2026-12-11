@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { UsageError } from '../args.js';
+import { parseWindow } from '../command.js';
 import { writeJsonAtomic } from '../fs-util.js';
 import { isPermissionMode } from '../options.js';
 import { findProjectRoot } from '../personas.js';
@@ -95,7 +96,7 @@ export function validateTeam(def, personaNames) {
         }
     };
     if ('coordinator' in def || (def.lead !== undefined && 'persona' in def.lead)) {
-        throw new UsageError('A team cannot choose its leader: the lead always leads. Keep only lead: { model, effort }.');
+        throw new UsageError('A team cannot choose its leader: the lead always leads. Keep only lead: { model, effort, autocompact }.');
     }
     checkPersona(LEAD_PERSONA, 'the lead');
     if (!Array.isArray(def.members))
@@ -132,6 +133,15 @@ export function validateTeam(def, personaNames) {
     if (def.permission !== undefined && !isPermissionMode(def.permission)) {
         throw new UsageError(`Invalid permission "${def.permission}".`);
     }
+    const windows = [
+        [def.autocompact, 'for the team'],
+        [def.lead?.autocompact, 'for the lead'],
+        ...def.members.map((m) => [m.autocompact, `for member "${m.name}"`]),
+        [def.dynamic?.autocompact, 'for recruits'],
+    ];
+    for (const [window, who] of windows)
+        if (window !== undefined)
+            parseWindow(window, who);
     const warnings = [];
     if (def.dynamic) {
         const max = def.dynamic.max ?? DEFAULT_DYNAMIC_MAX;

@@ -161,19 +161,19 @@ describe('persona model and effort in the menus', () => {
   });
 
   it("names each session's persona default in the team menu", async () => {
-    // Team, kind, starting members, max, recruits, Language, per session, lead model and effort.
-    answers = ['build', 'dynamic', [], 4, 'all', 'en', 'each', NONE, NONE, CANCEL];
+    // Team, kind, starting members, max, recruits, Language, everyone, advanced options, then the lead and recruits.
+    answers = ['build', 'dynamic', [], 4, 'all', 'en', NONE, NONE, 'open', 'lead', NONE, NONE, NONE, 'recruits', CANCEL];
     await expect(runTeamMenu(catalog, cwd)).rejects.toBeInstanceOf(MenuCancelled);
     expect(labels('Model for the lead')[0]).toBe('default (persona: opus)');
     expect(labels('Effort for the lead')[0]).toBe('default (persona: medium)');
     expect(labels('Model for recruits')[0]).toBe("default (each persona's)");
     // Recruits with no team or recruit value: their persona's, else Claude Code's.
-    answers = ['build', 'dynamic', [], 4, 'all', 'en', 'same', NONE, NONE, NONE, NONE, 'mine', 'none', 'cancel'];
+    answers = ['build', 'dynamic', [], 4, 'all', 'en', NONE, NONE, 'skip', 'mine', 'none', 'cancel'];
     asked.length = 0;
     notes.length = 0;
     const result = await runTeamMenu(catalog, cwd);
     expect(result.kind).toBe('start');
-    expect(notes.at(-1)).toContain("Recruits: any persona (persona's or Claude Code's default model · persona's or Claude Code's default effort).");
+    expect(notes.at(-1)).toContain("Recruits: any persona (persona's or Claude Code's default model · persona's or Claude Code's default effort · compaction: 256k).");
   });
 
   it('shows the persona defaults in the team summary, under the team values', async () => {
@@ -183,7 +183,8 @@ describe('persona model and effort in the menus', () => {
     writeFileSync(join(teams, 'mine.json'), JSON.stringify(team));
     answers = ['saved', 'mine', 'cancel'];
     await runTeamMenu(catalog, cwd);
-    expect(notes.at(-1)).toMatch(/lead +lead +\S+ +haiku · medium \(persona default\)/);
-    expect(notes.at(-1)).toMatch(/developer-01 +developer +\S+ +haiku · high \(persona default\)/);
+    expect(notes.at(-1)).toMatch(/^lead +lead +haiku·medium\* +256k$/m);
+    expect(notes.at(-1)).toMatch(/^developer-01 +developer +haiku·high\* +256k$/m);
+    expect(notes.at(-1)).toContain("* the persona's default");
   });
 });

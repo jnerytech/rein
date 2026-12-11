@@ -1,4 +1,5 @@
 import { takeValue, UsageError } from '../args.js';
+import { parseWindow } from '../command.js';
 import { isValidName, RESERVED_TEAM_NAMES } from './definition.js';
 import { isPermissionMode, PERMISSION_MODES } from '../options.js';
 /** Reads `--run <id>`, `--name <n>`, the boolean `switches` allowed and at most `max` positionals; rejects anything else. */
@@ -127,6 +128,8 @@ export function parseTeamArgs(argv, env = process.env) {
             start.model = value('--model');
         else if (is('--effort'))
             start.effort = value('--effort');
+        else if (is('--autocompact'))
+            start.autocompact = parseWindow(value('--autocompact'), 'for --autocompact');
         else if (token === '--safe')
             start.permission = 'default';
         else if (is('--mode')) {

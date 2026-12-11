@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { UsageError } from '../args.js';
+import { parseWindow } from '../command.js';
 import { writeJsonAtomic } from '../fs-util.js';
 import { isPermissionMode, type PermissionMode } from '../options.js';
 import { findProjectRoot } from '../personas.js';
@@ -13,6 +14,8 @@ export interface MemberDef {
   persona: string;
   model?: string;
   effort?: string;
+  /** Auto-compact window of this member (see `parseWindow`). */
+  autocompact?: string;
 }
 
 /**
@@ -24,21 +27,24 @@ export interface DynamicDef {
   max?: number;
   /** Personas the lead may recruit (default: any). */
   allow?: string[];
-  /** Model and effort for recruits (default: the team's). */
+  /** Model, effort and auto-compact window for recruits (default: the team's). */
   model?: string;
   effort?: string;
+  autocompact?: string;
 }
 
 /** A saved (or ad hoc) team: who is in it and how every session starts. */
 export interface TeamDef {
   /** The lead's tuning. Its persona is always `lead` (a user or project `lead.md` overrides it). */
-  lead?: { model?: string; effort?: string };
+  lead?: { model?: string; effort?: string; autocompact?: string };
   /** The starting members; may be empty only in a dynamic team. */
   members: MemberDef[];
   dynamic?: DynamicDef;
   lang?: string;
   model?: string;
   effort?: string;
+  /** Auto-compact window of every session that sets none of its own. */
+  autocompact?: string;
   permission?: PermissionMode;
 }
 
@@ -152,7 +158,7 @@ export function validateTeam(def: TeamDef, personaNames: ReadonlySet<string>): s
   };
 
   if ('coordinator' in def || (def.lead !== undefined && 'persona' in def.lead)) {
-    throw new UsageError('A team cannot choose its leader: the lead always leads. Keep only lead: { model, effort }.');
+    throw new UsageError('A team cannot choose its leader: the lead always leads. Keep only lead: { model, effort, autocompact }.');
   }
   checkPersona(LEAD_PERSONA, 'the lead');
   if (!Array.isArray(def.members)) throw new UsageError('The team has no member list.');
@@ -183,6 +189,13 @@ export function validateTeam(def: TeamDef, personaNames: ReadonlySet<string>): s
   if (def.permission !== undefined && !isPermissionMode(def.permission)) {
     throw new UsageError(`Invalid permission "${def.permission}".`);
   }
+  const windows: [string | undefined, string][] = [
+    [def.autocompact, 'for the team'],
+    [def.lead?.autocompact, 'for the lead'],
+    ...def.members.map((m): [string | undefined, string] => [m.autocompact, `for member "${m.name}"`]),
+    [def.dynamic?.autocompact, 'for recruits'],
+  ];
+  for (const [window, who] of windows) if (window !== undefined) parseWindow(window, who);
 
   const warnings: string[] = [];
   if (def.dynamic) {

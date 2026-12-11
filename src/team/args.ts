@@ -1,4 +1,5 @@
 import { takeValue, UsageError } from '../args.js';
+import { parseWindow } from '../command.js';
 import { isValidName, RESERVED_TEAM_NAMES } from './definition.js';
 import { isPermissionMode, PERMISSION_MODES, type PermissionMode } from '../options.js';
 
@@ -9,6 +10,8 @@ export interface StartArgs {
   lang?: string;
   model?: string;
   effort?: string;
+  /** `--autocompact`: the window of every session that sets none of its own. */
+  autocompact?: string;
   permission?: PermissionMode;
   /** Team name for the run id of an ad hoc team (default `team`). */
   name?: string;
@@ -157,6 +160,7 @@ export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.e
     else if (token === '--pt') start.lang = 'pt-BR';
     else if (is('--model')) start.model = value('--model');
     else if (is('--effort')) start.effort = value('--effort');
+    else if (is('--autocompact')) start.autocompact = parseWindow(value('--autocompact'), 'for --autocompact');
     else if (token === '--safe') start.permission = 'default';
     else if (is('--mode')) {
       const mode = value('--mode');

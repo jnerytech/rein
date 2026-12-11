@@ -31,6 +31,8 @@ Options for starting a team:
   --lang <tag>, --pt     Persona language for every session
   --model <m>            Model for every session (default: each persona's; a team file can set one per member)
   --effort <e>           Effort for every session (default: each persona's)
+  --autocompact <w>      Auto-compact window for every session: tokens from 100k, auto or off
+                         (default: $REIN_AUTOCOMPACT, else 256000; a team file can set one per session)
   --safe, --mode <m>     Leave yolo mode for every session (default: yolo)
   --save <name>          Save the team definition (outside the repository by default)
   --project              With --save: save it to the project's .rein/teams instead
@@ -67,9 +69,12 @@ one), members still up are left alone, and the lead reopens here with its conver
 team prompt and REIN_TEAM_RUN (outside a terminal it only revives members and says how to open the
 lead). Without <run> it acts on the session's own team ($REIN_TEAM_RUN), else this folder's
 team that has something down; a stopped team is resumed only when named with <run> or --run.
-Model, effort, mode and language come from the run.
+Model, effort, window, mode and language come from the run.
 Every session gets rein's defaults (Remote Control, --autocompact 256000); REIN_* variables and
-CLAUDE_CODE_AUTO_COMPACT_WINDOW are passed to the members. The lead also loads the rein hub,
+CLAUDE_CODE_AUTO_COMPACT_WINDOW are passed to the members. A session's auto-compact window is the
+first of: its own (team file, or the menu's advanced options; for a recruit, the recruits'), the
+team's (--autocompact, the menu or the file), REIN_AUTOCOMPACT, 256000. It is recorded in the run
+and kept by resume and refresh. The lead also loads the rein hub,
 a pane beside its chat with each member's state, context, model, cost and activity (REIN_HUB=off
 leaves it out).`;
 }

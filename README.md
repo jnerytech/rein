@@ -164,6 +164,8 @@ To change it:
 - `REIN_AUTOCOMPACT=500k` (any size Claude Code accepts, or `auto` for Claude Code's tuned window) changes
   rein's value; `REIN_AUTOCOMPACT=off` makes rein leave the flag out, so your Claude Code settings apply.
 - `rein --architect --autocompact 1M` for one session: a forwarded `--autocompact` replaces rein's.
+- A team can choose a window for everyone and one per session: see
+  [Compaction window per session](#compaction-window-per-session).
 - Claude Code's own `CLAUDE_CODE_AUTO_COMPACT_WINDOW` variable takes precedence over the flag.
 
 ### Interactive mode
@@ -505,20 +507,23 @@ only the choices that exist:
 - **Build a new team**: **Fixed members** (you pick the members now) or **Dynamic** (the lead
   recruits as needed; see [below](#dynamic-teams)).
 
-A new team asks for the members (the lead is always there), the language, and the model and effort,
-either the same for everyone or per session (e.g. opus for the lead, sonnet or haiku for members). Then it
-asks for the **team name**: Claude suggests a few (a quick haiku call with the folder, branch and
+A new team asks for the members (the lead is always there), the language, and the model and effort for
+everyone. **Advanced options** come next, closed by default (**Skip**). **Open** lists what you can set,
+until **Done**: the [compaction window](#compaction-window-per-session) for everyone, and the model, effort
+and window of the lead, of each member (e.g. opus for the lead, sonnet or haiku for members) and, in a
+dynamic team, of recruits. Then it asks for the **team name**: Claude suggests a few (a quick haiku call with the folder, branch and
 personas; no tools, not saved as a session) next to rein's own ideas, or you type one, and where to save
 the team.
 
-Before launching, rein shows a summary: each session with its persona, session name, model and effort,
-the permission mode, the language (`Language: English.`) and, for a team you chose to save, `Will be
+Before launching, rein shows a summary: a table with each session's persona, model·effort (`*` marks the
+persona's default) and compaction window (`256k`; `claude's` when rein passes none), how the session names
+are formed, the recruits' choices (dynamic team), the permission mode, the language (`Language: English.`) and, for a team you chose to save, `Will be
 saved as "<name>" … on Launch or Cancel (Esc saves nothing).` Then it asks:
 
 | Choice | What it does |
 | --- | --- |
 | **Launch** | Starts the team. |
-| **Change kind (fixed or dynamic)**, **Change members** (**Change starting members** in a dynamic team), **Change recruiting** (dynamic team), **Change language**, **Change model and effort**, **Change name or saving** | Asks only that part again, then comes back to the summary. New teams only. |
+| **Change kind (fixed or dynamic)**, **Change members** (**Change starting members** in a dynamic team), **Change recruiting** (dynamic team), **Change language**, **Change model and effort for everyone**, **Change advanced options**, **Change name or saving** | Asks only that part again, then comes back to the summary. New teams only. |
 | **Cancel** | Leaves without starting anything. |
 
 A new team is saved when you leave the summary, with **Launch** or **Cancel**. Esc cancels without
@@ -591,7 +596,8 @@ themselves to the lead when they start.
 
 **Same defaults as a single session.** The lead and every member start with
 [Remote Control](#remote-control) and [compaction at 256K](#context-window-compaction-at-256k), so you
-can follow any member from claude.ai or the Claude app. rein passes `REIN_AUTOCOMPACT`,
+can follow any member from claude.ai or the Claude app (a team can choose other
+[compaction windows](#compaction-window-per-session)). rein passes `REIN_AUTOCOMPACT`,
 `REIN_REMOTE_CONTROL` and `CLAUDE_CODE_AUTO_COMPACT_WINDOW` (with `REIN_LANG`, `REIN_CLAUDE_BIN`,
 `CLAUDE_CONFIG_DIR`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and `PATH`) to the members' tmux sessions, so
 they see the same settings as the terminal you start the team from. rein passes no other variable;
@@ -656,6 +662,21 @@ Team imgx-review-01 in /home/me/imgx
 
 `--save` saves only what you typed, not the persona defaults.
 
+#### Compaction window per session
+
+Each session of a team has its own auto-compact window. The first of these that is set wins:
+
+1. the session's own: `autocompact` in a member (or in `lead`) of the team file, or the menu's advanced
+   options. For a recruit, the recruits' window (`dynamic.autocompact`);
+2. the team's, for everyone: `rein team --autocompact <window>`, the menu, or `autocompact` in the team file;
+3. `REIN_AUTOCOMPACT`;
+4. `256000`.
+
+A window is tokens from 100k (`200000`, `500k`, `1M`), `auto`, or `off`, which passes no `--autocompact` and
+leaves it to Claude Code. Anything else is refused, with the accepted formats, before anything starts. rein
+records each session's window in the run when it creates the session, so `resume` and `refresh` keep it even
+if `REIN_AUTOCOMPACT` changed since. Changing it means starting a new team or member.
+
 **Your repository stays clean.** Team definitions are saved outside it by default and running teams are
 tracked in your state folder:
 
@@ -688,8 +709,9 @@ warns and still drops the member from the team;
 reopens the lead.
 
 A team file looks like this; a member's `model` or `effort` overrides the team's, and both override the
-persona's. The lead is always the `lead` persona: the optional `lead` object holds only its `model` and
-`effort`.
+persona's. The lead is always the `lead` persona: the optional `lead` object holds only its `model`,
+`effort` and `autocompact`. `autocompact` ([window](#compaction-window-per-session)) is also valid for the
+team, a member and `dynamic`.
 
 ```json
 {
@@ -699,7 +721,8 @@ persona's. The lead is always the `lead` persona: the optional `lead` object hol
     { "name": "reviewer-01", "persona": "reviewer", "model": "sonnet", "effort": "high" }
   ],
   "lang": "en",
-  "model": "opus"
+  "model": "opus",
+  "autocompact": "500k"
 }
 ```
 
@@ -716,7 +739,7 @@ team's model and effort, else their persona's):
 ```
 
 A team file with a `coordinator` key, or with a `persona` in `lead`, is invalid: `A team cannot choose
-its leader: the lead always leads. Keep only lead: { model, effort }.` (`rein team list` shows it as
+its leader: the lead always leads. Keep only lead: { model, effort, autocompact }.` (`rein team list` shows it as
 `invalid`).
 
 **Requirements and limits.**
@@ -804,9 +827,9 @@ rein team feature --dynamic                          # make a saved team dynamic
 
 `--max`, `--allow`, `--recruit-model` and `--recruit-effort` work only with `--dynamic`. In the
 [menu](#teams), **Build a new team** → **Dynamic** asks for optional starting members, the limit (2 to 12, default 8),
-the allowed personas (any, or a list), the language, the model and effort, and the recruits' model and
-effort. The recruits' default is "same as the team" when the team has one model and effort for
-everyone, and each persona's default when you chose them per session.
+the allowed personas (any, or a list), the language and the model and effort for everyone. The recruits'
+model, effort and [compaction window](#compaction-window-per-session) are in **Advanced options**; by default
+they are everyone's, else each persona's (and the default window).
 
 **The limits are enforced by `rein team add`, not only by the prompt.** In a dynamic team, `add`
 refuses a persona outside `--allow` (`Persona "<p>" is not allowed in team <run>.`) and a member beyond
@@ -944,7 +967,7 @@ member that never saved a conversation comes back `as a new session` and introdu
 member. A later `rein team resume` does not repeat the notice.
 
 In a dynamic team, a member brought back counts toward `--max` again (`add` refuses it at the limit)
-but is not checked against `--allow`. It keeps the model and effort it had. If its persona no longer
+but is not checked against `--allow`. It keeps the model, effort and compaction window it had. If its persona no longer
 exists, `add` refuses it.
 
 ### Resuming a team
@@ -973,8 +996,8 @@ Claude Code process runs: after a crash or reboot, the session file Claude Code 
 count, even when its PID now belongs to another process (checked on Linux through `/proc`; elsewhere
 only the PID is checked). This also applies to `status`, `list` and the menu.
 
-Model, effort, permission mode and language come from the run, so `--model`, `--effort`, `--mode` and
-`--lang` are rejected. `/model` changes a model inside a session until it ends; resuming passes the
+Model, effort, compaction window, permission mode and language come from the run, so `--model`, `--effort`, `--autocompact`,
+`--mode` and `--lang` are rejected. `/model` changes a model inside a session until it ends; resuming passes the
 recorded model again, when the run has one. Each session keeps the model and
 effort recorded when it was created, even if its persona's frontmatter changed since. Teams started
 before persona defaults existed (rein 0.13 and earlier) recorded none, so their sessions keep running
@@ -1071,7 +1094,7 @@ What it deletes and what it keeps:
 | `REIN_LANG` | Default persona language |
 | `REIN_CLAUDE_BIN` | `claude` binary to run (default `claude`) |
 | `REIN_REMOTE_CONTROL` | `off` to start sessions without Remote Control (on by default) |
-| `REIN_AUTOCOMPACT` | Auto-compact window for every session (default `256000`; `off` to leave it to Claude Code) |
+| `REIN_AUTOCOMPACT` | Auto-compact window for every session (default `256000`; `off` to leave it to Claude Code); a team's [own windows](#compaction-window-per-session) win over it |
 | `REIN_HUB` | `off` to start a team's lead without the [rein hub](#watching-the-team-the-rein-hub) pane (on by default) |
 
 ## Development

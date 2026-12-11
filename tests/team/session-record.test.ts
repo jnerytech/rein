@@ -93,9 +93,10 @@ describe('session records', () => {
     expect(lock.updateRun).not.toHaveBeenCalled();
     expect(existsSync(join(stateDir(), `${run.run}.lock`))).toBe(false);
     expect(existsSync(join(stateDir(), `${run.run}.json.lock`))).toBe(false);
-    // The run record is left as it was; the session's window is in its own file.
+    // The run record is left as it was; the session's window is in its own file, and it is the one
+    // the member was created with, not the one this environment would give.
     expect(readFileSync(join(stateDir(), `${run.run}.json`), 'utf8')).toBe(before);
-    expect(readSessionRecord(run.run, run.members[0]!.session)?.autocompact).toBe('500000');
+    expect(readSessionRecord(run.run, run.members[0]!.session)?.autocompact).toBe('256000');
   });
 
   it('go with the run when a failed start deletes it, so a reused id starts clean', () => {

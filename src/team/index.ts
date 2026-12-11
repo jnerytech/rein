@@ -31,6 +31,7 @@ function withOverrides(def: TeamDef, args: StartArgs): TeamDef {
   if (args.lang) next.lang = args.lang;
   if (args.model) next.model = args.model;
   if (args.effort) next.effort = args.effort;
+  if (args.autocompact) next.autocompact = args.autocompact;
   if (args.permission) next.permission = args.permission;
   if (args.dynamic) {
     next.dynamic = { ...next.dynamic };

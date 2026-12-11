@@ -1,9 +1,10 @@
 import { UsageError } from '../args.js';
+import { parseWindow, resolveWindow } from '../command.js';
 import { DEFAULT_LANG } from '../options.js';
 import { personaTuning, pickTuning } from '../personas.js';
 import { nextSessionName } from '../session-name.js';
 import { LEAD_NAME, LEAD_PERSONA, DEFAULT_DYNAMIC_MAX, isValidName, memberNameFor, numberMembers } from './definition.js';
-import { realPorts, withAutocompact } from './ports.js';
+import { realPorts } from './ports.js';
 import { activeMembers, fsRunStore, runIdAfter, sessionNameFor, tmuxNameFor } from './registry.js';
 export const NO_TUNING = () => ({});
 /**
@@ -45,7 +46,8 @@ function runsFor(dir, ports) {
 /**
  * Turns a definition into a run record for `cwd`, picking a run id whose host sessions are free,
  * past the ids in the registry and in `taken`. The lead and each member record the model
- * and effort they run with: their own in the definition, else the team's, else their persona's.
+ * and effort they run with: their own in the definition, else the team's, else their persona's;
+ * and their auto-compact window: their own, else the team's, else REIN_AUTOCOMPACT or the default.
  */
 export function createRun(def, team, cwd, opts = {}, ports = realPorts()) {
     const { taken = [], tuningOf = NO_TUNING } = opts;
@@ -66,11 +68,17 @@ export function createRun(def, team, cwd, opts = {}, ports = realPorts()) {
         team,
         cwd,
         startedAt: addedAt,
-        lead: { persona: LEAD_PERSONA, ...tuned({ persona: LEAD_PERSONA, ...def.lead }), session: sessionNameFor(id, LEAD_NAME) },
+        lead: {
+            persona: LEAD_PERSONA,
+            ...tuned({ persona: LEAD_PERSONA, ...def.lead }),
+            session: sessionNameFor(id, LEAD_NAME),
+            autocompact: resolveWindow(ports.env, def.lead?.autocompact, def.autocompact),
+        },
         members: members.map((m) => ({
             name: m.name,
             persona: m.persona,
             ...tuned(m),
+            autocompact: resolveWindow(ports.env, m.autocompact, def.autocompact),
             session: sessionNameFor(id, m.name),
             ...hostFields(ports.host.kind, tmuxNameFor(id, m.name)),
             addedAt,
@@ -81,7 +89,7 @@ export function createRun(def, team, cwd, opts = {}, ports = realPorts()) {
             model: def.model,
             effort: def.effort,
             ...(def.dynamic ? { dynamic: { ...def.dynamic, max: def.dynamic.max ?? DEFAULT_DYNAMIC_MAX } } : {}),
-            ...withAutocompact(ports.env),
+            ...(def.autocompact !== undefined ? { autocompact: parseWindow(def.autocompact, 'for the team') } : {}),
         },
         stoppedAt: null,
     };
@@ -107,9 +115,10 @@ export function limitError(run, max) {
  * The record of a member `rein team add` would start, or a UsageError. Its name is never one used
  * before in the run, removed members included: the name is what `findSaved` resumes by. In a
  * dynamic team the limits apply here, in code. The member records the model and effort it runs
- * with: the recruit's (dynamic teams), else the team's, else its persona's.
+ * with: the recruit's (dynamic teams), else the team's, else its persona's; and its auto-compact
+ * window: the recruits', else the team's, else REIN_AUTOCOMPACT or the default.
  */
-export function newMember(run, persona, name, now = new Date(), tuningOf = NO_TUNING, hostKind = 'tmux') {
+export function newMember(run, persona, name, now = new Date(), tuningOf = NO_TUNING, hostKind = 'tmux', env = process.env) {
     const dynamic = run.options.dynamic;
     if (dynamic) {
         if (dynamic.allow && !dynamic.allow.includes(persona)) {
@@ -130,6 +139,7 @@ export function newMember(run, persona, name, now = new Date(), tuningOf = NO_TU
         session: sessionNameFor(run.run, memberName),
         ...hostFields(hostKind, tmuxNameFor(run.run, memberName)),
         ...tuningFields(tuning),
+        autocompact: resolveWindow(env, dynamic?.autocompact, run.options.autocompact),
         addedAt: now.toISOString(),
     };
 }

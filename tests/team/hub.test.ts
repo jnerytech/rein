@@ -48,11 +48,15 @@ describe('rein hub', () => {
   });
 
   it('records the auto-compact window the sessions start with', () => {
-    expect(createRun(teamFromPersonas(['tester']), 'team', '/repos/imgx').options.autocompact).toBe('256000');
+    const windows = () => {
+      const run = createRun(teamFromPersonas(['tester']), 'team', '/repos/imgx');
+      return [run.lead.autocompact, run.members[0]!.autocompact];
+    };
+    expect(windows()).toEqual(['256000', '256000']);
     process.env.REIN_AUTOCOMPACT = '500000';
-    expect(createRun(teamFromPersonas(['tester']), 'team', '/repos/imgx').options.autocompact).toBe('500000');
+    expect(windows()).toEqual(['500000', '500000']);
     process.env.REIN_AUTOCOMPACT = 'off';
-    expect(createRun(teamFromPersonas(['tester']), 'team', '/repos/imgx').options.autocompact).toBe('off');
+    expect(windows()).toEqual(['off', 'off']);
   });
 
   it('records each session its own window when it starts, leaving the others as they were', () => {
@@ -61,19 +65,18 @@ describe('rein hub', () => {
     recordSessionAutocompact(run.run, null, {}, {});
     recordSessionAutocompact(run.run, 'tester-01', {}, {});
     recordSessionAutocompact(run.run, 'reviewer-01', {}, {});
-    // A later resume with auto-compact off restarts only the lead and the reviewer.
+    // A later resume from a shell with auto-compact off restarts only the lead and the reviewer:
+    // each keeps the window it was created with.
     recordSessionAutocompact(run.run, null, {}, { REIN_AUTOCOMPACT: 'off' });
     recordSessionAutocompact(run.run, 'reviewer-01', {}, { REIN_AUTOCOMPACT: 'off' });
     // In each session's own file (rein 0.15+), not in the run record.
     const saved = readRun(run.run);
     const own = (session: string): string | undefined => readSessionRecord(run.run, session)?.autocompact;
-    expect(own(saved.lead.session)).toBe('off');
+    expect(own(saved.lead.session)).toBe('256000');
     expect(saved.members.map((m) => [m.name, own(m.session)])).toEqual([
       ['tester-01', '256000'],
-      ['reviewer-01', 'off'],
+      ['reviewer-01', '256000'],
     ]);
-    // The team-wide value stays the one of its start.
-    expect(saved.options.autocompact).toBe('256000');
     // A run that cannot be read or locked does not keep the session from starting.
     expect(() => recordSessionAutocompact('missing-run-01', null, {}, {})).not.toThrow();
   });

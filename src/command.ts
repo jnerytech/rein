@@ -1,4 +1,6 @@
+import { UsageError } from './args.js';
 import type { LaunchOptions } from './options.js';
+import { parseAutocompact } from './shared/session-record.js';
 
 /** Forwarded flags that mean the session already has a name or is not a new interactive one. */
 const NAMING_BLOCKERS = new Set(['-n', '--name', '-c', '--continue', '-r', '--resume', '--from-pr', '-p', '--print']);
@@ -35,6 +37,38 @@ export function autocompactWindow(env: NodeJS.ProcessEnv = process.env): string 
   const value = env.REIN_AUTOCOMPACT?.trim();
   if (!value) return DEFAULT_AUTOCOMPACT;
   return OFF_VALUES.has(value.toLowerCase()) ? undefined : value;
+}
+
+/** The smallest window Claude Code takes. */
+const MIN_AUTOCOMPACT = 100_000;
+
+export const AUTOCOMPACT_FORMATS = 'tokens from 100k (e.g. 200000, 500k, 1M), auto, or off (leave it to Claude Code)';
+
+/**
+ * A window as rein records and passes it: tokens as written, 'auto', or 'off'. Anything else is a
+ * UsageError that says where it came from (`source`) and what is accepted.
+ */
+export function parseWindow(value: unknown, source: string): string {
+  const text = String(value).trim();
+  const lower = text.toLowerCase();
+  if (OFF_VALUES.has(lower)) return 'off';
+  if (lower === 'auto') return 'auto';
+  // Claude Code reads a number under 1000 as thousands.
+  const written = /^\d{1,3}$/.test(text) ? `${text}k` : text;
+  const tokens = parseAutocompact(written);
+  if (typeof tokens === 'number' && tokens >= MIN_AUTOCOMPACT) return written;
+  throw new UsageError(`Invalid auto-compact window "${text}" ${source}. Use ${AUTOCOMPACT_FORMATS}.`);
+}
+
+/**
+ * The window a team session starts with: the first of `chosen` that is set (its own, then the
+ * team's), else REIN_AUTOCOMPACT, else the default.
+ */
+export function resolveWindow(env: NodeJS.ProcessEnv, ...chosen: (string | undefined)[]): string {
+  const set = chosen.find((window) => window !== undefined);
+  if (set !== undefined) return parseWindow(set, 'in the team');
+  const fromEnv = env.REIN_AUTOCOMPACT?.trim();
+  return fromEnv ? parseWindow(fromEnv, 'in REIN_AUTOCOMPACT') : DEFAULT_AUTOCOMPACT;
 }
 
 /**
@@ -98,8 +132,8 @@ export function buildClaudeArgs(
   if (options.model) args.push('--model', options.model);
   if (options.effort) args.push('--effort', options.effort);
 
-  // A forwarded --autocompact wins over rein's default.
-  const window = autocompactWindow(env);
+  // A forwarded --autocompact wins over rein's window.
+  const window = autocompactWindow(options.autocompact === undefined ? env : { REIN_AUTOCOMPACT: options.autocompact });
   if (window && !forwardsFlag(options.passthrough, '--autocompact')) args.push('--autocompact', window);
 
   if (options.session === 'continue') args.push('--continue');
