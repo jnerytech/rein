@@ -130,8 +130,12 @@ export function buildClaudeArgs(
 ): string[] {
   const args: string[] = [];
 
-  if (options.permission === 'yolo') args.push('--dangerously-skip-permissions');
-  else if (options.permission !== 'default') args.push('--permission-mode', options.permission);
+  // A forwarded permission flag decides alone: claude runs in bypass whenever it also sees
+  // --dangerously-skip-permissions, whatever the order.
+  if (!forwardsFlag(options.passthrough, '--permission-mode', '--dangerously-skip-permissions')) {
+    if (options.permission === 'yolo') args.push('--dangerously-skip-permissions');
+    else if (options.permission !== 'default') args.push('--permission-mode', options.permission);
+  }
 
   if (personaPrompt) args.push('--append-system-prompt', personaPrompt);
   if (options.model) args.push('--model', options.model);

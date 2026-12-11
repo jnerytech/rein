@@ -17,6 +17,7 @@ rein team --members architect,reviewer   # a lead here, two members in the backg
 > **Yolo by default.** rein starts Claude Code with `--dangerously-skip-permissions`, so Claude runs
 > commands and edits files without asking. Use `--safe` or `--mode <mode>` (or pick another mode in the
 > menu) when you want approval prompts, and prefer yolo in repositories you trust.
+> A `--permission-mode <mode>` or `--dangerously-skip-permissions` you pass on to claude replaces rein's own choice.
 
 ## Install
 

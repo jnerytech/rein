@@ -38,6 +38,21 @@ describe('buildClaudeArgs', () => {
     expect(buildClaudeArgs(opts({ permission: 'plan' }))).toEqual(['--permission-mode', 'plan']);
   });
 
+  it('lets a forwarded permission flag decide alone', () => {
+    for (const passthrough of [['--permission-mode', 'plan'], ['--permission-mode=acceptEdits'], ['--dangerously-skip-permissions']]) {
+      for (const permission of ['yolo', 'plan', 'default'] as const) {
+        expect(buildClaudeArgs(opts({ permission, passthrough }))).toEqual(passthrough);
+      }
+    }
+    // Only before `--`: after it the flag belongs to the prompt, and rein's own mode stays.
+    expect(buildClaudeArgs(opts({ passthrough: ['--', '--permission-mode', 'plan'] }))).toEqual([
+      '--dangerously-skip-permissions',
+      '--',
+      '--permission-mode',
+      'plan',
+    ]);
+  });
+
   it('adds the menu choices', () => {
     const args = buildClaudeArgs(opts({ model: 'opus', effort: 'high', session: 'continue', name: 'mine' }));
     expect(args).toEqual(['--dangerously-skip-permissions', '--model', 'opus', '--effort', 'high', '--continue', '--name', 'mine']);
