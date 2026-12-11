@@ -1,6 +1,6 @@
 import { textsFor } from '../menu-texts.js';
 import { UsageError } from '../args.js';
-import { formatCommand } from '../command.js';
+import { formatCommand, shellQuote } from '../command.js';
 import { isRepoRunDir, prepareRunDir } from '../storage.js';
 import type { HostSpec, SessionHost } from './host.js';
 import { leadEnv, leadWritableDir } from './lead-settings.js';
@@ -235,7 +235,7 @@ export function describePlan(plan: Plan, ports: TeamPorts): string[] {
         if (!spec) break;
         const git = (args: string[]) => formatCommand('git', ['-C', spec.repo, ...args]);
         const existing = step.mode === 'again';
-        lines.push(`# ${step.member.name}: its own git worktree on branch ${spec.branch}${existing ? ' (made again if it is gone)' : ` from ${spec.base}`}`);
+        lines.push(`# ${step.member.name}: its own git worktree on branch ${shellQuote(spec.branch)}${existing ? ' (made again if it is gone)' : ` from ${shellQuote(spec.base)}`}`);
         lines.push(git(existing ? ['worktree', 'add', spec.path, spec.branch] : ['worktree', 'add', '-b', spec.branch, spec.path, spec.base]));
         lines.push(git(['worktree', 'lock', '--reason', `rein team ${step.run.run}`, spec.path]));
         break;

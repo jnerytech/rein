@@ -5,7 +5,7 @@
  * machine's user accepted (`projectStorage`, src/project.ts).
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { RefusedError } from './args.js';
 import { git, reinPathProblem } from './context.js';
 import { writeJsonAtomic } from './fs-util.js';
@@ -133,6 +133,17 @@ export function ignoreState(root: string): IgnoreState {
 export function ignoreRule(root: string): string {
   const found = /^(.*?):(\d+):[^\t]*\t/.exec(git(root, 'check-ignore', '-v', '--no-index', '--', `${REIN_DIR}/config.json`));
   return found ? `${found[1]}:${found[2]}` : '';
+}
+
+/**
+ * Whether a rule from `ignoreRule` (`file:line`) is local to this machine: git's own exclude file, or a global one
+ * outside the repository. A `.gitignore` in the working tree travels with the repository.
+ */
+export function isLocalRule(root: string, rule: string): boolean {
+  const file = rule.replace(/:\d+$/, '');
+  if (!file) return false;
+  const inside = relative(root, resolve(root, file));
+  return inside.startsWith('..') || isAbsolute(inside) || inside.split(sep).includes('.git');
 }
 
 /** The task boards of a project's runs, ignored by git whatever the rest of `.rein/` does. */

@@ -22,7 +22,8 @@ export type ParsedArgs =
   | { action: 'list'; lang: string }
   /** `lang` is what `--lang`/`--pt` asked for; REIN_LANG is the menu's to read. */
   | { action: 'interactive'; lang?: string }
-  | { action: 'team'; argv: string[] }
+  /** `lang` is what `--lang`/`--pt` asked for before `team`; the arguments after it may ask again. */
+  | { action: 'team'; argv: string[]; lang?: string }
   | { action: 'context'; argv: string[] }
   /** `lang` is what `--lang`/`--pt` asked for, taken out of `argv`. */
   | { action: 'project'; argv: string[]; lang?: string }
@@ -64,6 +65,22 @@ export function languageOnly(argv: string[]): string | undefined {
   return lang;
 }
 
+/** The `--lang`/`--pt` flags that open `argv`, and what follows them: `rein --pt project store` is `project store` in Portuguese. */
+function leadingLanguage(argv: string[]): { lang?: string; rest: string[] } {
+  let lang: string | undefined;
+  let i = 0;
+  for (; i < argv.length; i++) {
+    const token = argv[i]!;
+    if (token === '--pt') lang = 'pt-BR';
+    else if (token === '--lang' || token.startsWith('--lang=')) {
+      const taken = takeValue(argv, i, '--lang');
+      lang = taken.value;
+      i += taken.used;
+    } else break;
+  }
+  return { ...(lang !== undefined ? { lang } : {}), rest: argv.slice(i) };
+}
+
 /**
  * Turns rein's argv into an action. rein's own flags and `--<persona>` are consumed;
  * everything else is forwarded to `claude` in the original order.
@@ -74,25 +91,27 @@ export function parseArgs(
   env: NodeJS.ProcessEnv = process.env,
 ): ParsedArgs {
   if (argv.length === 0) return { action: 'interactive' };
-  // Only a leading "team" is the subcommand, so `rein --architect team` still sends "team" to claude.
-  if (argv[0] === 'team') return { action: 'team', argv: argv.slice(1) };
-  if (argv[0] === 'context' || argv[0] === 'project') {
+  // Only a leading "team" is the subcommand (after any language flags), so `rein --architect team` still sends "team" to claude.
+  const leading = leadingLanguage(argv);
+  const [command, ...after] = leading.rest;
+  if (command === 'team') return { action: 'team', argv: after, ...(leading.lang !== undefined ? { lang: leading.lang } : {}) };
+  if (command === 'context' || command === 'project') {
     if (argv.includes('-h') || argv.includes('--help')) return { action: 'help' };
-    if (argv[0] === 'project') {
+    if (command === 'project') {
       const rest: string[] = [];
-      let lang: string | undefined;
-      for (let i = 1; i < argv.length; i++) {
-        const token = argv[i]!;
+      let lang = leading.lang;
+      for (let i = 0; i < after.length; i++) {
+        const token = after[i]!;
         if (token === '--pt') lang = 'pt-BR';
         else if (token === '--lang' || token.startsWith('--lang=')) {
-          const taken = takeValue(argv, i, '--lang');
+          const taken = takeValue(after, i, '--lang');
           lang = taken.value;
           i += taken.used;
         } else rest.push(token);
       }
       return { action: 'project', argv: rest, ...(lang !== undefined ? { lang } : {}) };
     }
-    return { action: 'context', argv: argv.slice(1) };
+    return { action: 'context', argv: after };
   }
   const menuLang = languageOnly(argv);
   if (menuLang) return { action: 'interactive', lang: menuLang };

@@ -103,9 +103,9 @@ function readSimple(
 }
 
 /** Parses the arguments after `rein team`. */
-export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.env): TeamArgs {
+export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.env, lang?: string): TeamArgs {
   const [first, ...rest] = argv;
-  if (first === undefined) return { kind: 'menu' };
+  if (first === undefined) return { kind: 'menu', ...(lang !== undefined ? { lang } : {}) };
   const menuLang = languageOnly(argv);
   if (menuLang) return { kind: 'menu', lang: menuLang };
   if (first === '-h' || first === '--help' || first === 'help') return { kind: 'help' };
@@ -173,7 +173,7 @@ export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.e
     }
   }
 
-  const start: StartArgs = { kind: 'start', project: false, printCmd: false, dynamic: false, lang: env.REIN_LANG || undefined };
+  const start: StartArgs = { kind: 'start', project: false, printCmd: false, dynamic: false, lang: lang ?? (env.REIN_LANG || undefined) };
   for (let i = 0; i < argv.length; i++) {
     const token = argv[i]!;
     const value = (flag: string): string => {

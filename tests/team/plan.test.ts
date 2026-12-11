@@ -65,6 +65,19 @@ describe('a plan run and described', () => {
     expect(describedStarts(lines)).toEqual(startLines(ports));
   });
 
+  it('--print-cmd quotes the base branch and the branch for the shell, like the other values', () => {
+    const ports = fakePorts(NOW, ENV);
+    const run = claimNewRun(teamFromPersonas(['developer']), 'team', CWD, {}, ports);
+    const member = run.members[0]!;
+    const base = "feature/it's a $base";
+    member.worktree = { root: '/state/worktrees/x/developer-01', cwd: '/state/worktrees/x/developer-01', branch: 'rein/x/developer-01' };
+    run.options.worktrees = { base };
+    const lines = describePlan({ steps: [{ kind: 'create-worktree', run, member, mode: 'new' }] }, ports);
+    expect(lines[0]).toBe(`# developer-01: its own git worktree on branch rein/x/developer-01 from ${formatCommand(base, [])}`);
+    expect(lines[1]).toContain(` worktree add -b rein/x/developer-01 /state/worktrees/x/developer-01 ${formatCommand(base, [])}`);
+    expect(lines[0]).not.toContain(` from ${base}`);
+  });
+
   function withRemovedTester(): { ports: FakePorts; run: TeamRun } {
     const ports = fakePorts(NOW, ENV);
     startTeam(teamFromPersonas(['tester']), 'team', catalog, { cwd: CWD }, ports);

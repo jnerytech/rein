@@ -213,7 +213,8 @@ function refusal(stem: string, declared: string | undefined): string | undefined
 function addVariants(catalog: PersonaCatalog, refused: string[], rootDir: string, source: PersonaSource): void {
   // The repository chose the project's files, and git commits links: none is read through one.
   const project = source === 'project';
-  const rootProblem = project ? layerPathProblem(rootDir) : undefined;
+  // Said only when there is a personas folder to refuse: a `.rein` link to a folder without one has nothing to warn about.
+  const rootProblem = project && existsSync(rootDir) ? layerPathProblem(rootDir) : undefined;
   if (rootProblem) {
     refused.push(`${rootDir}: ${describeProblem(rootProblem)}; not loading its personas`);
     return;
@@ -416,7 +417,11 @@ export interface PersonaContext {
   catalog: PersonaCatalog;
   /** Text for `{{TEAM}}`: the team this session belongs to. */
   team?: string;
-  /** Text for `{{ADR_DIR}}`: where ADRs go when the repository does not keep them (default: a generic path). */
+  /**
+   * Text for `{{ADR_DIR}}`: where the architect writes ADRs. In repo mode, `docs/adr` when the repository has it, else
+   * `.rein/adr`: relative when `.rein/` is committed, absolute in the main checkout when git ignores it. In external
+   * mode, the project's private folder. Default: a generic private path.
+   */
   adrDir?: string;
   /** The team's board file, for `{{BOARD}}` and `{{SPECS_DIR}}` (`specs/` beside it); outside a team they read as the team's board in general. */
   board?: string;
@@ -450,7 +455,7 @@ const NO_BOARD: Record<string, [board: string, specs: string]> = {
  * `{{PERSONAS}}` (one line per existing persona with its languages, source, model and effort, and description), `{{TEAM}}`,
  * `{{REIN_MANUAL}}`, `{{CLAUDE_CODE}}` (the shared guidance on using Claude Code's subagents, in the
  * language of the persona text), `{{EARS_GUIDE}}` (the path of the spec-writing guide, in that language) and
- * `{{ADR_DIR}}` (the project's own folder for ADRs, outside the repository), `{{BOARD}}` and `{{SPECS_DIR}}` (where the
+ * `{{ADR_DIR}}` (where the architect writes ADRs: `docs/adr`, `.rein/adr`, or a private folder in external mode), `{{BOARD}}` and `{{SPECS_DIR}}` (where the
  * team's board and short specs are, as the run recorded them; plain words outside a team, as they are not in one). Blocks go in first, as is, so a placeholder quoted by the text the
  * other placeholders insert is left alone.
  */
@@ -468,12 +473,12 @@ export function renderPersona(body: string, context: PersonaContext): string {
   return body
     .replaceAll('{{CLAUDE_CODE}}', () => readBlock('claude-code', textLang, context.blockDir))
     .replaceAll('{{EARS_GUIDE}}', () => guidePath('ears-specs', textLang, context.guideDir))
-    .replaceAll('{{ADR_DIR}}', context.adrDir ?? NO_ADR_DIR)
-    .replaceAll('{{BOARD}}', context.board === undefined ? noBoard[0] : `\`${context.board}\``)
-    .replaceAll('{{SPECS_DIR}}', context.board === undefined ? noBoard[1] : `\`${join(dirname(context.board), 'specs')}/\``)
-    .replaceAll('{{USER_PERSONA_DIR}}', context.userDir)
-    .replaceAll('{{PROJECT_PERSONA_DIR}}', context.projectDir)
-    .replaceAll('{{PERSONAS}}', personas || '(none)')
-    .replaceAll('{{TEAM}}', context.team ?? NO_TEAM)
-    .replaceAll('{{REIN_MANUAL}}', context.manual ?? '');
+    .replaceAll('{{ADR_DIR}}', () => context.adrDir ?? NO_ADR_DIR)
+    .replaceAll('{{BOARD}}', () => (context.board === undefined ? noBoard[0] : `\`${context.board}\``))
+    .replaceAll('{{SPECS_DIR}}', () => (context.board === undefined ? noBoard[1] : `\`${join(dirname(context.board), 'specs')}/\``))
+    .replaceAll('{{USER_PERSONA_DIR}}', () => context.userDir)
+    .replaceAll('{{PROJECT_PERSONA_DIR}}', () => context.projectDir)
+    .replaceAll('{{PERSONAS}}', () => personas || '(none)')
+    .replaceAll('{{TEAM}}', () => context.team ?? NO_TEAM)
+    .replaceAll('{{REIN_MANUAL}}', () => context.manual ?? '');
 }

@@ -9,6 +9,14 @@ describe('rein team arguments', () => {
     expect(forwarded.action === 'launch' && forwarded.options.passthrough).toEqual(['team']);
   });
 
+  it('takes the language given before the subcommand, for the menu and for start', () => {
+    expect(parseTeamArgs([], {}, 'pt-BR')).toEqual({ kind: 'menu', lang: 'pt-BR' });
+    expect(parseTeamArgs(['--members', 'developer'], {}, 'pt-BR')).toMatchObject({ kind: 'start', lang: 'pt-BR' });
+    // A flag after the subcommand wins; the subcommands that take no language are unchanged.
+    expect(parseTeamArgs(['--lang', 'es'], {}, 'pt-BR')).toEqual({ kind: 'menu', lang: 'es' });
+    expect(parseTeamArgs(['list'], {}, 'pt-BR')).toEqual({ kind: 'list' });
+  });
+
   it('takes --no-worktrees to start a team in the shared folder', () => {
     expect(parseTeamArgs(['--members', 'developer'], {})).not.toHaveProperty('noWorktrees');
     expect(parseTeamArgs(['--members', 'developer', '--no-worktrees'], {})).toMatchObject({ kind: 'start', noWorktrees: true });

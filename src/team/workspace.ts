@@ -1,6 +1,6 @@
 import { existsSync, rmdirSync } from 'node:fs';
 import { basename, dirname, join, relative } from 'node:path';
-import { UsageError } from '../args.js';
+import { RefusedError } from '../args.js';
 import { checkoutRoot, contextRoot, realRoot } from '../context.js';
 import { personaWorkspace, type PersonaCatalog, type Workspace } from '../personas.js';
 import type { TeamPorts } from './ports.js';
@@ -96,8 +96,8 @@ export function worktreeSpec(run: TeamRun, member: RunMember, ports: TeamPorts):
   return { repo: repoRootOf(run.cwd, ports), path: member.worktree.root, branch: member.worktree.branch, base: worktrees.base };
 }
 
-/** A worktree rein could not make: a UsageError, for the person to fix. */
-export class WorktreeError extends UsageError {}
+/** A worktree rein could not make: refused like a usage error, for the person to fix, with no pointer to the help. */
+export class WorktreeError extends RefusedError {}
 
 /**
  * Whether anything of a run is left in the repository or the state folder: a branch `rein/<run>/…`

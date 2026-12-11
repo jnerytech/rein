@@ -44,6 +44,7 @@ import {
   type ConfigProblem,
   ignoreRule,
   ignoreState,
+  isLocalRule,
   isStorageMode,
   readStorage,
   REIN_DIR,
@@ -148,7 +149,7 @@ function readRecord(file: string): ProjectRecord | undefined {
     !text(record.remote) ||
     (record.storageSeen !== undefined && !isStorageMode(record.storageSeen))
   ) {
-    throw new Error(`${file}: not a project record; fix or delete it`);
+    throw new RefusedError(`${file}: not a project record; fix or delete it`);
   }
   return record;
 }
@@ -364,6 +365,8 @@ export interface StorageState extends ProjectStorage {
   ignoreFile: IgnoreFile;
   /** Set when git ignores `.rein/` and rein's own `.gitignore` is not there: `file:line` of the rule, or '' if git does not say. */
   otherRule?: string;
+  /** With `otherRule`: the rule is only on this machine (git's exclude file), so the repository's other clones would track `.rein/`. */
+  otherLocal?: boolean;
 }
 
 /** Where a project's files are kept, and whether git ignores `.rein/`. Writes nothing, and works outside a project too. */
@@ -371,7 +374,9 @@ export function storageState(cwd: string, env: NodeJS.ProcessEnv = process.env, 
   const storage = projectStorage(cwd, env, t);
   const ignore = ignoreState(storage.root);
   const ignoreFile = ignoreFileOf(storage.root);
-  return { ...storage, ignore, ignoreFile, ...(ignore !== 'tracked' && ignoreFile === 'none' ? { otherRule: ignoreRule(storage.root) } : {}) };
+  if (ignore === 'tracked' || ignoreFile !== 'none') return { ...storage, ignore, ignoreFile };
+  const otherRule = ignoreRule(storage.root);
+  return { ...storage, ignore, ignoreFile, otherRule, ...(isLocalRule(storage.root, otherRule) ? { otherLocal: true } : {}) };
 }
 
 /** Where the project files of a mode are: the context and ADRs the setup and the architect write. */
@@ -680,7 +685,7 @@ function openEditor(path: string, env: NodeJS.ProcessEnv): void {
   const { status, error } = spawnSync('sh', ['-c', `${editor} "$@"`, editor, path], { stdio: 'inherit', env });
   process.off('SIGINT', ignore);
   if (error) throw error;
-  if (status !== 0) throw new Error(`the editor "${editor}" failed; check VISUAL and EDITOR`);
+  if (status !== 0) throw new RefusedError(`the editor "${editor}" failed; check VISUAL and EDITOR`);
 }
 
 /** Writes a project record, or says why not: that must not keep the user from what they came to do. */

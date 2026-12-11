@@ -115,8 +115,8 @@ async function pickResumable(id: string | undefined): Promise<TeamRun> {
 }
 
 /** Entry point for `rein team ...`. */
-export async function runTeam(argv: string[], catalog: PersonaCatalog): Promise<void> {
-  const args = parseTeamArgs(argv);
+export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: string): Promise<void> {
+  const args = parseTeamArgs(argv, process.env, lang);
   switch (args.kind) {
     case 'help':
       console.log(teamHelpText());

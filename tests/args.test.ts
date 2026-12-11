@@ -122,6 +122,25 @@ describe('parseArgs', () => {
   });
 });
 
+describe('a language before a subcommand', () => {
+  it('goes to the team, and stays out of the way of the argv', () => {
+    expect(parseArgs(['--pt', 'team'], personas, env)).toEqual({ action: 'team', argv: [], lang: 'pt-BR' });
+    expect(parseArgs(['--lang', 'es', 'team', 'list'], personas, env)).toEqual({ action: 'team', argv: ['list'], lang: 'es' });
+    expect(parseArgs(['--lang=pt-BR', 'team', 'list'], personas, env)).toEqual({ action: 'team', argv: ['list'], lang: 'pt-BR' });
+    expect(parseArgs(['team', 'list'], personas, env)).toEqual({ action: 'team', argv: ['list'] });
+  });
+
+  it('runs context and project in the subcommand, not as a launch', () => {
+    expect(parseArgs(['--pt', 'context'], personas, env)).toMatchObject({ action: 'context', argv: [] });
+    expect(parseArgs(['--pt', 'project', 'store'], personas, env)).toMatchObject({ action: 'project', lang: 'pt-BR' });
+    expect(parseArgs(['project', 'store', '--pt'], personas, env)).toMatchObject({ action: 'project', lang: 'pt-BR' });
+  });
+
+  it('is still a launch when no subcommand follows', () => {
+    expect(launch(['--pt', '--architect']).options).toMatchObject({ lang: 'pt-BR', persona: 'architect' });
+  });
+});
+
 describe('languageFlag', () => {
   it('finds --lang or --pt wherever they are, and nothing after --', () => {
     expect(languageFlag(['team', 'build', '--pt'])).toBe('pt-BR');

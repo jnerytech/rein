@@ -42,6 +42,14 @@ const en = {
       ignored: 'Git ignores .rein/: yes (by another rule)',
       'ignored-tracked': 'Git ignores .rein/: yes (by another rule), but some files are still tracked',
     },
+    /** The label when the only rule that ignores `.rein/` lives on this machine (git's exclude file): it does not reach the repository's other clones. */
+    ignoreLocal: {
+      tracked: 'Git ignores .rein/: no',
+      ignored: 'Git ignores .rein/: yes (only on this machine)',
+      'ignored-tracked': 'Git ignores .rein/: yes (only on this machine), but some files are still tracked',
+    },
+    /** The question after the note about a rule that is only on this machine. */
+    writeIgnore: 'Write .rein/.gitignore, so git ignores .rein/ in every clone?',
     modes: { external: 'outside the repository', repo: 'in the repository (.rein/)' },
     ignored: { tracked: 'tracked', ignored: 'ignored', 'ignored-tracked': 'ignored, files still tracked' },
     moves: 'Moves',
@@ -87,6 +95,8 @@ const en = {
       `rein: deleted ${path}, but git still ignores .rein/ by another rule${rule ? ` (${rule})` : ''}; rein does not edit it.`,
     ignoredByOther: (rule: string): string =>
       `rein: git ignores .rein/ by a rule that is not rein's${rule ? ` (${rule})` : ''}; rein does not edit it, so there is nothing to turn on or off here.`,
+    ignoredOnlyHere: (rule: string): string =>
+      `rein: git ignores .rein/ by a rule that is only on this machine${rule ? ` (${rule})` : ''}, so another clone of this repository would track it.`,
     stillTracked: 'rein: these files in .rein/ are tracked still, so git shows their changes:',
     untrack: 'rein: run `git rm -r --cached .rein` and commit, to stop tracking them. rein does not run it for you.',
     teamsPersonasLeave: 'rein: .rein/teams and .rein/personas leave git too, since git ignores the whole .rein/.',
@@ -367,6 +377,12 @@ const ptBR: MenuTexts = {
       ignored: 'Git ignora .rein/: sim (por outra regra)',
       'ignored-tracked': 'Git ignora .rein/: sim (por outra regra), mas há arquivos ainda rastreados',
     },
+    ignoreLocal: {
+      tracked: 'Git ignora .rein/: não',
+      ignored: 'Git ignora .rein/: sim (só nesta máquina)',
+      'ignored-tracked': 'Git ignora .rein/: sim (só nesta máquina), mas há arquivos ainda rastreados',
+    },
+    writeIgnore: 'Escrever o .rein/.gitignore, para o git ignorar o .rein/ em todo clone?',
     modes: { external: 'fora do repositório', repo: 'no repositório (.rein/)' },
     ignored: { tracked: 'rastreado', ignored: 'ignorado', 'ignored-tracked': 'ignorado, arquivos ainda rastreados' },
     moves: 'Movimentos',
@@ -410,6 +426,8 @@ const ptBR: MenuTexts = {
       `rein: apaguei ${path}, mas o git ainda ignora o .rein/ por outra regra${rule ? ` (${rule})` : ''}; o rein não mexe nela.`,
     ignoredByOther: (rule: string): string =>
       `rein: o git ignora o .rein/ por uma regra que não é do rein${rule ? ` (${rule})` : ''}; o rein não mexe nela, então não há o que ligar ou desligar aqui.`,
+    ignoredOnlyHere: (rule: string): string =>
+      `rein: o git ignora o .rein/ por uma regra que existe só nesta máquina${rule ? ` (${rule})` : ''}, então outro clone deste repositório o rastrearia.`,
     stillTracked: 'rein: estes arquivos do .rein/ ainda são rastreados, então o git mostra as mudanças deles:',
     untrack: 'rein: rode `git rm -r --cached .rein` e faça commit para parar de rastreá-los. O rein não roda isso por você.',
     teamsPersonasLeave: 'rein: .rein/teams e .rein/personas também saem do git, pois o git ignora todo o .rein/.',

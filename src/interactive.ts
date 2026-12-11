@@ -208,9 +208,17 @@ export function lastChoicesPath(env: NodeJS.ProcessEnv = process.env): string {
   return join(configHome, 'rein', 'last.json');
 }
 
+/** The remembered choices; a file that is damaged, or whose values are not text, counts as not there. */
 function readLastChoices(path: string): LastChoices {
   try {
-    return JSON.parse(readFileSync(path, 'utf8')) as LastChoices;
+    const raw: unknown = JSON.parse(readFileSync(path, 'utf8'));
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return {};
+    const choices: Record<string, string> = {};
+    for (const key of ['start', 'persona', 'lang', 'permission', 'model', 'effort', 'session']) {
+      const value = (raw as Record<string, unknown>)[key];
+      if (typeof value === 'string') choices[key] = value;
+    }
+    return choices as LastChoices;
   } catch {
     return {};
   }
@@ -299,7 +307,7 @@ async function settingsMenu(cwd: string, t: MenuTexts): Promise<void> {
         // No "Back" item here: the footer says Esc goes back, and it does.
         options: [
           { value: 'files', label: t.settings.filesState(t.settings.modes[state.mode]) },
-          { value: 'ignore', label: (state.otherRule === undefined ? t.settings.ignoreState : t.settings.ignoreOther)[state.ignore] },
+          { value: 'ignore', label: (state.otherLocal ? t.settings.ignoreLocal : state.otherRule === undefined ? t.settings.ignoreState : t.settings.ignoreOther)[state.ignore] },
         ],
         initialValue: at,
       }),
@@ -309,6 +317,13 @@ async function settingsMenu(cwd: string, t: MenuTexts): Promise<void> {
     at = picked;
     try {
       if (picked === 'ignore') {
+        // A rule that is only on this machine does not reach other clones: offer rein's own file, which does.
+        if (state.otherLocal) {
+          note(t.storage.ignoredOnlyHere(state.otherRule ?? ''), t.settings.message);
+          const yes = await askStep(confirm({ message: t.settings.writeIgnore, initialValue: true, active: t.yes, inactive: t.no }), t);
+          if (yes !== BACK && yes) note(setGitignore(state.root, true, { texts: t.storage }).join('\n'), t.settings.done);
+          continue;
+        }
         // Not rein's rule: there is no file of rein's to write or delete, so say whose rule it is.
         if (state.otherRule !== undefined) {
           note(t.storage.ignoredByOther(state.otherRule), t.settings.message);

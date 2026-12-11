@@ -477,6 +477,36 @@ describe('rein context edit', () => {
     expect(edited()).toEqual([`visual --wait ${file}`, `ed ${file}`, `vi ${file}`]);
   });
 
+  it('refuses an editor that fails as a user mistake, not a crash', () => {
+    const { run, fake } = contextSandbox();
+    const failed = (): unknown => {
+      try {
+        run(['edit', 'all'], { EDITOR: fake('bad', 'exit 3') });
+      } catch (err) {
+        return err;
+      }
+    };
+    expect(failed()).toBeInstanceOf(RefusedError);
+    expect((failed() as Error).message).toContain('check VISUAL and EDITOR');
+  });
+
+  it('refuses a record it cannot read as a user mistake, not a crash', () => {
+    const { env, repo, projects } = sandbox();
+    const root = repo('shop');
+    const key = 'shop-0000';
+    mkdirSync(join(projects, key), { recursive: true });
+    writeFileSync(join(projects, key, 'project.json'), '[]');
+    const failed = (): unknown => {
+      try {
+        linkProject(root, key, env);
+      } catch (err) {
+        return err;
+      }
+    };
+    expect(failed()).toBeInstanceOf(RefusedError);
+    expect((failed() as Error).message).toContain('not a project record; fix or delete it');
+  });
+
   it.each([
     ['nothing written', 'true'],
     ['only blank lines written', 'echo >> "$1"'],
@@ -1305,6 +1335,38 @@ describe('setGitignore', () => {
     expect(storageState(root, env).otherRule).toBeUndefined();
     write(join(root, '.gitignore'), '.rein/\n');
     expect(storageState(root, env)).toMatchObject({ ignore: 'ignored', ignoreFile: 'none', otherRule: '.gitignore:1' });
+  });
+});
+
+describe('storageState with a rule only on this machine', () => {
+  it('marks the rule of .git/info/exclude and of a global excludes file, not one of the repository', () => {
+    const { root, env, base } = storeSandbox();
+    expect(storageState(root, env).otherLocal).toBeUndefined();
+
+    write(join(root, '.gitignore'), '.rein/\n');
+    expect(storageState(root, env)).toMatchObject({ ignore: 'ignored', otherRule: '.gitignore:1' });
+    expect(storageState(root, env).otherLocal).toBeUndefined();
+
+    rmSync(join(root, '.gitignore'));
+    write(join(root, '.git', 'info', 'exclude'), '.rein/\n');
+    expect(storageState(root, env)).toMatchObject({ ignore: 'ignored', otherRule: '.git/info/exclude:1', otherLocal: true });
+
+    write(join(root, '.git', 'info', 'exclude'), '');
+    const global = join(base, 'global-ignore');
+    write(global, '.rein/\n');
+    git(root, 'config', 'core.excludesFile', global);
+    expect(storageState(root, env)).toMatchObject({ ignore: 'ignored', otherRule: `${global}:1`, otherLocal: true });
+  });
+
+  it('is no longer "only here" once rein writes its own file', () => {
+    const { root, env } = storeSandbox();
+    write(join(root, '.git', 'info', 'exclude'), '.rein/\n');
+    expect(storageState(root, env).otherLocal).toBe(true);
+    setGitignore(root, true, { env });
+    const state = storageState(root, env);
+    expect(state).toMatchObject({ ignore: 'ignored', ignoreFile: 'rein' });
+    expect(state.otherRule).toBeUndefined();
+    expect(state.otherLocal).toBeUndefined();
   });
 });
 

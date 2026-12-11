@@ -1,7 +1,7 @@
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 interface Asked {
@@ -103,6 +103,39 @@ describe('runInteractive start step', () => {
     expect(JSON.parse(readFileSync(lastChoicesPath(), 'utf8')).start).toBe('team');
 
     asked.length = 0;
+    answers = ['team'];
+    await runInteractive(catalog, 'claude', cwd);
+    expect(asked[0]!.initialValue).toBe('team');
+  });
+
+  it.each([
+    ['an array', '["team"]'],
+    ['a number', '7'],
+    ['null', 'null'],
+    ['a text', '"team"'],
+    ['broken JSON', '{ nope'],
+  ])('ignores a last.json that is %s, as if it were not there', async (_name, text) => {
+    mkdirSync(dirname(lastChoicesPath()), { recursive: true });
+    writeFileSync(lastChoicesPath(), text);
+    answers = ['team'];
+    await runInteractive(catalog, 'claude', cwd);
+    expect(asked[0]!.initialValue).toBe('persona');
+    expect(JSON.parse(readFileSync(lastChoicesPath(), 'utf8')).start).toBe('team');
+  });
+
+  it('words the menu in English when last.json is not a plain object', () => {
+    mkdirSync(dirname(lastChoicesPath()), { recursive: true });
+    for (const text of ['["pt-BR"]', '"pt-BR"', '{ "lang": 5 }', '{ nope']) {
+      writeFileSync(lastChoicesPath(), text);
+      expect(menuLanguage().lang).toBe('en');
+    }
+    writeFileSync(lastChoicesPath(), '{ "lang": "pt-BR" }');
+    expect(menuLanguage().lang).toBe('pt-BR');
+  });
+
+  it('keeps the remembered values that are text, and drops the others', async () => {
+    mkdirSync(dirname(lastChoicesPath()), { recursive: true });
+    writeFileSync(lastChoicesPath(), JSON.stringify({ start: 'team', persona: 5, lang: ['en'], model: null }));
     answers = ['team'];
     await runInteractive(catalog, 'claude', cwd);
     expect(asked[0]!.initialValue).toBe('team');
@@ -491,6 +524,39 @@ describe('Project settings (ADR 0007, step 3)', () => {
     await runInteractive(catalog, 'claude', cwd, { language: menuLanguage('pt-BR') });
     expect(asked[1]!.options![1]).toMatchObject({ label: 'Git ignora .rein/: sim (por outra regra)' });
     expect(notes.join('\n')).toContain('o git ignora o .rein/ por uma regra que não é do rein (.gitignore:1)');
+  });
+
+  it('when only a rule on this machine ignores .rein/, the label says so and Enter offers rein\'s own file', async () => {
+    execFileSync('git', ['init', '-q'], { cwd });
+    project();
+    writeFileSync(join(cwd, '.git', 'info', 'exclude'), '.rein/\n');
+    const file = join(cwd, '.rein', '.gitignore');
+
+    // Declined: nothing is written.
+    answers = around('ignore', false);
+    await runInteractive(catalog, 'claude', cwd);
+    expect(asked[1]!.options![1]).toMatchObject({ label: 'Git ignores .rein/: yes (only on this machine)' });
+    expect(notes.join('\n')).toContain('rein: git ignores .rein/ by a rule that is only on this machine (.git/info/exclude:1)');
+    expect(asked[2]).toMatchObject({ message: 'Write .rein/.gitignore, so git ignores .rein/ in every clone?', initialValue: true });
+    expect(existsSync(file)).toBe(false);
+
+    // Accepted: rein's file is written, and the label no longer names a rule that is not rein's.
+    asked.length = 0;
+    answers = around('ignore', true);
+    await runInteractive(catalog, 'claude', cwd);
+    expect(readFileSync(file, 'utf8')).toMatch(/\*/);
+    expect(asked[3]!.options![1]).toMatchObject({ label: 'Git ignores .rein/: yes' });
+  });
+
+  it('says the same in pt-BR', async () => {
+    execFileSync('git', ['init', '-q'], { cwd });
+    project();
+    writeFileSync(join(cwd, '.git', 'info', 'exclude'), '.rein/\n');
+    answers = around('ignore', false);
+    await runInteractive(catalog, 'claude', cwd, { language: menuLanguage('pt-BR') });
+    expect(asked[1]!.options![1]).toMatchObject({ label: 'Git ignora .rein/: sim (só nesta máquina)' });
+    expect(notes.join('\n')).toContain('o git ignora o .rein/ por uma regra que existe só nesta máquina (.git/info/exclude:1)');
+    expect(asked[2]!.message).toBe('Escrever o .rein/.gitignore, para o git ignorar o .rein/ em todo clone?');
   });
 
   it("with rein's file and another rule both there, turning it off says git still ignores .rein/", async () => {

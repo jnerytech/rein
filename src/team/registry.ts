@@ -1,7 +1,7 @@
 import { closeSync, existsSync, linkSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
-import { UsageError } from '../args.js';
+import { RefusedError, UsageError } from '../args.js';
 import type { PermissionMode, Tier } from '../options.js';
 import { isSessionAlive, nextSessionName, procStartTime } from '../session-name.js';
 import { writeJsonAtomic } from '../fs-util.js';
@@ -154,7 +154,7 @@ export function stoppedMessage(run: string): string {
 }
 
 /** Another rein held the run's lock for longer than the wait allowed. */
-export class RunBusyError extends UsageError {}
+export class RunBusyError extends RefusedError {}
 
 export interface LockOptions {
   dir?: string;

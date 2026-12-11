@@ -65,7 +65,7 @@ async function main(): Promise<void> {
       printList(catalog, parsed.lang);
       return;
     case 'team':
-      await runTeam(parsed.argv, catalog);
+      await runTeam(parsed.argv, catalog, parsed.lang);
       return;
     case 'context':
       runContext(parsed.argv, new Set(catalog.keys()));

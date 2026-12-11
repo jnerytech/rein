@@ -265,6 +265,17 @@ describe('project personas through symbolic links', () => {
     expect(catalog.refused).toEqual([`${join(root, '.rein', 'personas')}: ${join(root, '.rein')} ${LINK}; not loading its personas`]);
   });
 
+  it('says nothing when .rein is a link to a folder with no personas', () => {
+    const { base } = setup();
+    write(join(base, 'real-rein', 'context'), 'en', 'all', 'Context.');
+    const root = join(base, 'other');
+    mkdirSync(root);
+    symlinkSync(join(base, 'real-rein'), join(root, '.rein'));
+    const catalog = loadPersonas('/nonexistent', '/nonexistent', join(root, '.rein', 'personas'));
+    expect([...catalog.keys()]).toEqual([]);
+    expect(catalog.refused).toEqual([]);
+  });
+
   it('still follows a link in the user\'s own folder', () => {
     const { base, stolen } = setup();
     const user = join(base, 'user');
@@ -360,6 +371,16 @@ describe('renderPersona', () => {
       catalog,
     });
     expect(text).toBe('/u | /p/.rein/personas\n- architect: en, pt-BR');
+  });
+
+  it('puts a value with $ patterns in the text as it is', () => {
+    const catalog = loadPersonas(mkdtempSync(join(tmpdir(), 'rein-render-')), '/nonexistent');
+    const context = { userDir: '/u', projectDir: '/p', catalog };
+    const tricky = "/work/$&/$'/$`/$$/$1";
+    expect(renderPersona('adr {{ADR_DIR}}; user {{USER_PERSONA_DIR}}; project {{PROJECT_PERSONA_DIR}}', { ...context, adrDir: tricky, userDir: tricky, projectDir: tricky })).toBe(
+      `adr ${tricky}; user ${tricky}; project ${tricky}`,
+    );
+    expect(renderPersona('{{BOARD}} {{SPECS_DIR}}', { ...context, board: '/r/$&/board.md' })).toBe('`/r/$&/board.md` `/r/$&/specs/`');
   });
 
   it('fills {{ADR_DIR}} with the folder it is given, else a generic path', () => {
