@@ -4,7 +4,7 @@ import { UsageError } from '../args.js';
 import { claudeBin } from '../launch.js';
 import { MEMBER_ENV } from './member.js';
 import { fsSessionRecords, realPorts } from './ports.js';
-import { readRun, refuseOlder, stateDir } from './registry.js';
+import { memberCwd, readRun, refuseOlder, stateDir } from './registry.js';
 import { memberArgs, RUN_ENV } from './session-args.js';
 export { addMember, recordAdd, resolveAddTarget } from './add.js';
 export { alreadyUp, leadStep, planResume, resumeTeam, stillExited, } from './resume.js';
@@ -40,7 +40,7 @@ export function runMemberSession(runId, memberName, catalog, event, ports = real
         throw new UsageError(`Team ${runId} has no member "${memberName}".`);
     if (member.removedAt)
         throw new UsageError(`${memberName} was removed from team ${runId}.`);
-    ports.chdir(run.cwd);
+    ports.chdir(memberCwd(run, member));
     ports.sessions.record(run.run, member.session);
     ports.exec(claudeBin(ports.env), memberArgs(run, member, catalog, undefined, event, ports), {
         env: { ...MEMBER_ENV, [RUN_ENV]: run.run },

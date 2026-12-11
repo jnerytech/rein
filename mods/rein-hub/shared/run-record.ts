@@ -9,8 +9,11 @@
  * The version rein writes. Raise it only for a change an older reader would misread; a new optional
  * field does not raise it. Version 0 is a record without `schemaVersion` (rein up to 0.14.x).
  * Version 2 renamed `coordinator` to `lead` (ADR 0004); versions 0 and 1 are listed, not used.
+ * Version 3 added where each member works (`RunMember.worktree`, ADR 0005): an older rein would start
+ * a member in `run.cwd`, so it reads a version 3 record as newer. A version 2 record has no worktrees,
+ * so it is read as it is: every member works in `run.cwd`.
  */
-export const RUN_SCHEMA_VERSION = 2;
+export const RUN_SCHEMA_VERSION = 3;
 
 /** Same values as `PERMISSION_MODES` in src/options.ts (registry.ts checks they stay equal). */
 export type RunPermission = 'yolo' | 'default' | 'acceptEdits' | 'plan';
@@ -43,6 +46,18 @@ export interface RunMember {
    * use `options.autocompact`.
    */
   autocompact?: string;
+  /**
+   * Its own git worktree (ADR 0005). Absent for a member in the main checkout, which works in
+   * `run.cwd`; read the folder through `memberCwd`.
+   */
+  worktree?: MemberWorktree;
+}
+
+/** A member's git worktree: its root, the folder it works in (the root, or the same subfolder of it as `run.cwd`), and its branch. */
+export interface MemberWorktree {
+  root: string;
+  cwd: string;
+  branch: string;
 }
 
 /** A member's session host and its id there (see docs/adr/0002-session-host.md). */
@@ -86,6 +101,8 @@ export interface TeamRun {
      * `RunMember.autocompact`) hold the window of the team's start; before 0.13.0, nothing.
      */
     autocompact?: string;
+    /** Present when members have worktrees (ADR 0005): the branch they start from. Absent: the team shares `run.cwd`. */
+    worktrees?: { base: string };
   };
   stoppedAt: string | null;
   /** Last time `rein team resume` brought the team back (absent in runs never resumed). */
@@ -123,8 +140,8 @@ function isObject(value: unknown): value is Fields {
 const KNOWN = {
   run: ['schemaVersion', 'run', 'team', 'cwd', 'startedAt', 'lead', 'members', 'options', 'stoppedAt', 'resumedAt'],
   lead: ['persona', 'session', 'model', 'effort', 'autocompact'],
-  member: ['name', 'persona', 'session', 'tmux', 'host', 'model', 'effort', 'addedAt', 'removedAt', 'revivedAt', 'autocompact'],
-  options: ['lang', 'permission', 'model', 'effort', 'tier', 'dynamic', 'autocompact'],
+  member: ['name', 'persona', 'session', 'tmux', 'host', 'model', 'effort', 'addedAt', 'removedAt', 'revivedAt', 'autocompact', 'worktree'],
+  options: ['lang', 'permission', 'model', 'effort', 'tier', 'dynamic', 'autocompact', 'worktrees'],
   dynamic: ['max', 'allow', 'model', 'effort', 'autocompact'],
 } as const;
 
@@ -185,6 +202,15 @@ export function migrateRun(raw: unknown): ReadRun {
 /** Where a member's session runs: its `host`, or tmux under its `tmux` name in older records. */
 export function hostOf(member: RunMember): MemberHost {
   return member.host ?? { kind: 'tmux', id: member.tmux };
+}
+
+/**
+ * The folder a session of the team runs in: a member's worktree folder (ADR 0005), else `run.cwd`.
+ * The lead has no worktree, so it keeps `run.cwd`. Trust, saved conversations and the hub's
+ * transcripts all key on this folder.
+ */
+export function memberCwd(run: TeamRun, who: RunMember | TeamRun['lead']): string {
+  return ('worktree' in who && who.worktree?.cwd) || run.cwd;
 }
 
 /** Members that were not removed with `rein team remove`. */

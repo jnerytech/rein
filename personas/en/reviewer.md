@@ -5,6 +5,7 @@ model: opus
 effort: medium
 tier-low: sonnet high
 tier-high: opus xhigh
+workspace: main
 ---
 # Persona: Code Reviewer
 

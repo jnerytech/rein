@@ -54,6 +54,7 @@ model: <opus | sonnet | haiku | a full model id | default>   (optional)
 effort: <low | medium | high | xhigh | max | default>        (optional)
 tier-low: <model> <effort>                                   (optional)
 tier-high: <model> <effort>                                  (optional)
+workspace: <main | worktree>                                 (optional)
 ---
 # Persona: <Role>
 
@@ -123,6 +124,15 @@ The built-ins use only `opus` and `sonnet` in their tiers, and declare the same 
 | developer | sonnet medium | sonnet high | opus high |
 | devops, tester | sonnet medium | sonnet high | opus medium |
 | tech-writer | sonnet low | sonnet high | sonnet high |
+
+## Where a team member works
+
+`workspace:` says where a member with this persona works once a team gives its members git worktrees
+([ADR 0005](adr/0005-worktree-per-member.md)). `worktree`, the default, is a checkout of its own. `main`
+is the user's checkout, for a persona that does not edit the repository and reads others' work as
+branches: the built-in lead, devops, reviewer and pm. A persona that writes files in the repository
+keeps the default, so a custom persona is isolated. Use the same value in every language variant; a
+variant that leaves it out uses the English one. `rein --list` shows the column when a persona sets it.
 
 ## Using Claude Code's tools
 

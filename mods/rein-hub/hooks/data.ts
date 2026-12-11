@@ -6,7 +6,7 @@ import type { EngineInterface } from 'claude-code'
 import { encodeProjectDir, parseProcStart } from '../shared/claude-paths.js'
 import { contextDigest, contextText, MAX_CONTEXT_FILE_BYTES, type SessionContext } from '../shared/context-digest.js'
 import { effectiveTuning } from '../shared/member-state.js'
-import { migrateRun, type TeamRun } from '../shared/run-record.js'
+import { memberCwd, migrateRun, type TeamRun } from '../shared/run-record.js'
 import { parseAutocompact, parseSessionRecord, sessionRecordPath } from '../shared/session-record.js'
 import type { HubRow, HubSnapshot } from '../types'
 import { addLine, compactOf, emptyTally, modelWindow, stateOf, tallyCost, tallyOut } from './format'
@@ -81,13 +81,14 @@ export async function takeSnapshot(
     return { run: runId, team: '', rows: [], at: now, error: String((err as Error).message ?? err) }
   }
   const sessions = await sessionFiles($, hub)
-  const projectDir = `${hub.paths.claudeDir}/projects/${encodeProjectDir(run.cwd)}`
   const resumedAt = run.resumedAt ? Date.parse(run.resumedAt) : 0
 
   type Who = {
     name: string
     persona: string
     session: string
+    /** The folder it runs in, which names its transcripts' folder. */
+    cwd: string
     isLead: boolean
     model?: string
     effort?: string
@@ -101,6 +102,7 @@ export async function takeSnapshot(
       name: 'lead',
       persona: run.lead.persona,
       session: run.lead.session,
+      cwd: run.cwd,
       isLead: true,
       ...effectiveTuning(run, run.lead),
       removed: false,
@@ -111,6 +113,7 @@ export async function takeSnapshot(
       name: m.name,
       persona: m.persona,
       session: m.session,
+      cwd: memberCwd(run, m),
       isLead: false,
       // As rein launches it, so the hub never reads personas.
       ...effectiveTuning(run, m),
@@ -141,6 +144,8 @@ export async function takeSnapshot(
       hub.known.set(w.session, selfId)
     }
     const sessionId = hub.known.get(w.session)
+    // Claude Code saves a conversation under the folder the session ran in: a member's own.
+    const projectDir = `${hub.paths.claudeDir}/projects/${encodeProjectDir(w.cwd)}`
     const tally = sessionId ? await follow($, hub, `${projectDir}/${sessionId}.jsonl`, true) : undefined
     const row: HubRow = {
       name: w.name,

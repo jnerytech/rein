@@ -17,7 +17,7 @@ import {
   type ResumeNote,
 } from './member.js';
 import { realPorts, type TeamPorts } from './ports.js';
-import { boardPath, type RunMember, type TeamRun } from './registry.js';
+import { boardPath, memberCwd, type RunMember, type TeamRun } from './registry.js';
 
 /**
  * Set in every session of a team (lead and members), so `rein team add/status/...` run from
@@ -59,8 +59,9 @@ export function memberCommand(run: string, member: string, revivedFrom?: string)
  * since the run started. Undefined means a new session under that name. Start, add, member and
  * resume all go through here, so a session is resumed whenever it has something to resume.
  */
-export function sessionResumeId(run: TeamRun, session: string, ports: TeamPorts = realPorts()): string | undefined {
-  return ports.claude.findSaved(run.cwd, session, new Date(run.startedAt))?.id;
+export function sessionResumeId(run: TeamRun, who: RunMember | TeamRun['lead'], ports: TeamPorts = realPorts()): string | undefined {
+  // Claude Code saves a conversation under the folder it ran in: a member's own, if it has one.
+  return ports.claude.findSaved(memberCwd(run, who), who.session, new Date(run.startedAt))?.id;
 }
 
 /**
@@ -92,7 +93,7 @@ export function memberArgs(
   event?: MemberEvent,
   ports: TeamPorts = realPorts(),
 ): string[] {
-  const id = resumeId ?? sessionResumeId(run, member.session, ports);
+  const id = resumeId ?? sessionResumeId(run, member, ports);
   const options = memberLaunchOptions(run, member, id, event);
   // A refreshed member is told which context files its new prompt took.
   const passthrough =
@@ -102,9 +103,9 @@ export function memberArgs(
   return prepare(catalog, { ...options, refreshPrompt: id !== undefined && canRefreshPrompt(ports) }, {
     appendix: memberPreamble(run, member, catalog, boardPath(run.run, ports.env)),
     passthrough,
-    manual: reinManual(run.cwd),
+    manual: reinManual(memberCwd(run, member)),
     personaTuning: false,
-    cwd: run.cwd,
+    cwd: memberCwd(run, member),
     env: ports.env,
   });
 }
@@ -117,7 +118,7 @@ export function leadArgs(
   note?: ResumeNote,
   ports: TeamPorts = realPorts(),
 ): string[] {
-  const id = resumeId ?? sessionResumeId(run, run.lead.session, ports);
+  const id = resumeId ?? sessionResumeId(run, run.lead, ports);
   // The guard that keeps a team's lead from editing the project's repository (ADR 0004); a solo `rein --lead` has none.
   const options = { ...leadLaunchOptions(run, id), passthrough: [...hubPluginArgs(), '--settings', JSON.stringify(leadSettings(projectRoot(run.cwd)))] };
   const personas = new Set(catalog.keys());

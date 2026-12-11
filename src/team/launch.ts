@@ -6,7 +6,7 @@ import { claudeBin } from '../launch.js';
 import type { PersonaCatalog } from '../personas.js';
 import { MEMBER_ENV, type MemberEvent } from './member.js';
 import { fsSessionRecords, realPorts, type TeamPorts } from './ports.js';
-import { readRun, refuseOlder, stateDir, type LockOptions } from './registry.js';
+import { memberCwd, readRun, refuseOlder, stateDir, type LockOptions } from './registry.js';
 import { memberArgs, RUN_ENV } from './session-args.js';
 
 export { addMember, recordAdd, resolveAddTarget, type AddOptions, type AddResult, type AddTarget } from './add.js';
@@ -58,7 +58,7 @@ export function runMemberSession(
   const member = run.members.find((m) => m.name === memberName);
   if (!member) throw new UsageError(`Team ${runId} has no member "${memberName}".`);
   if (member.removedAt) throw new UsageError(`${memberName} was removed from team ${runId}.`);
-  ports.chdir(run.cwd);
+  ports.chdir(memberCwd(run, member));
   ports.sessions.record(run.run, member.session);
   ports.exec(claudeBin(ports.env), memberArgs(run, member, catalog, undefined, event, ports), {
     env: { ...MEMBER_ENV, [RUN_ENV]: run.run },

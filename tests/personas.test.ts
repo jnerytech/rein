@@ -10,6 +10,7 @@ import {
   parsePersonaFile,
   personaList,
   personaTuning,
+  personaWorkspace,
   pickTuning,
   projectPersonaDir,
   readBlock,
@@ -444,5 +445,71 @@ describe('personaList', () => {
     const root = mkdtempSync(join(tmpdir(), 'rein-list-'));
     write(root, 'en', 'simple', '---\ndescription: Simple\n---\np');
     expect(personaList(loadPersonas(root, '/nonexistent'), 'en')).toEqual(['  --simple  [en]  Simple']);
+  });
+});
+
+describe('persona workspace', () => {
+  it('reads `workspace:` and refuses a value that is neither main nor worktree', () => {
+    expect(parsePersonaFile('---\nname: x\nworkspace: main\n---\nx')).toMatchObject({ workspace: 'main', invalid: [] });
+    expect(parsePersonaFile('---\nname: x\nworkspace: worktree\n---\nx')).toMatchObject({ workspace: 'worktree', invalid: [] });
+    const parsed = parsePersonaFile('---\nname: x\nworkspace: shared\n---\nx');
+    expect(parsed.workspace).toBeUndefined();
+    expect(parsed.invalid).toEqual(['invalid workspace "shared" (expected main, worktree)']);
+  });
+
+  it('is `worktree` unless a file says `main`, so a custom persona is isolated', () => {
+    const root = mkdtempSync(join(tmpdir(), 'rein-workspace-'));
+    write(root, 'en', 'basic', '---\ndescription: Basic\n---\np');
+    write(root, 'en', 'reader', '---\ndescription: Reader\nworkspace: main\n---\np');
+    const catalog = loadPersonas(root, '/nonexistent');
+    expect(personaWorkspace(catalog.get('basic')!, 'en')).toEqual({ workspace: 'worktree', declared: false });
+    expect(personaWorkspace(catalog.get('reader')!, 'en')).toEqual({ workspace: 'main', declared: true });
+  });
+
+  it('falls back to the English file, as the model does, and a wrong value warns and leaves the default', () => {
+    const root = mkdtempSync(join(tmpdir(), 'rein-workspace-'));
+    write(root, 'en', 'reader', '---\ndescription: Reader\nworkspace: main\n---\np');
+    write(root, 'pt-BR', 'reader', '---\ndescription: Leitor\n---\np');
+    write(root, 'en', 'broken', '---\ndescription: Broken\nworkspace: shared\n---\np');
+    const catalog = loadPersonas(root, '/nonexistent');
+    expect(personaWorkspace(catalog.get('reader')!, 'pt-BR').workspace).toBe('main');
+    expect(personaWorkspace(catalog.get('broken')!, 'en')).toEqual({ workspace: 'worktree', declared: false });
+    expect(catalog.get('broken')!.variants.get('en')!.warnings).toEqual([
+      expect.stringContaining('invalid workspace "shared" (expected main, worktree); ignoring it'),
+    ]);
+  });
+
+  it('is `main` for the personas that only read the repository, in every language', () => {
+    const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
+    for (const lang of ['en', 'pt-BR']) {
+      const places = Object.fromEntries([...catalog.values()].map((p) => [p.name, personaWorkspace(p, lang).workspace]));
+      expect(Object.keys(places).filter((name) => places[name] === 'main').sort()).toEqual(['devops', 'lead', 'pm', 'reviewer']);
+    }
+    // Declared in each file, so a user's file in one language does not borrow the other's.
+    for (const name of ['devops', 'lead', 'pm', 'reviewer']) {
+      for (const lang of ['en', 'pt-BR']) expect(catalog.get(name)!.variants.get(lang)!.workspace).toBe('main');
+    }
+  });
+
+  it('is a column of `rein --list` once some persona declares it', () => {
+    const root = mkdtempSync(join(tmpdir(), 'rein-list-'));
+    write(root, 'en', 'dev', '---\ndescription: Builds\nmodel: sonnet\neffort: high\n---\na');
+    write(root, 'en', 'reader', '---\ndescription: Reads\nmodel: opus\neffort: medium\nworkspace: main\n---\na');
+    expect(personaList(loadPersonas(root, '/nonexistent'), 'en')).toEqual([
+      '                  low          medium       high         workspace',
+      '  --dev     [en]  sonnet·high  sonnet·high  sonnet·high  worktree   Builds',
+      '  --reader  [en]  opus·medium  opus·medium  opus·medium  main       Reads',
+    ]);
+  });
+
+  it('is the only column when no persona declares a model or effort', () => {
+    const root = mkdtempSync(join(tmpdir(), 'rein-list-'));
+    write(root, 'en', 'dev', '---\ndescription: Builds\n---\na');
+    write(root, 'en', 'reader', '---\ndescription: Reads\nworkspace: main\n---\na');
+    expect(personaList(loadPersonas(root, '/nonexistent'), 'en')).toEqual([
+      '                  workspace',
+      '  --dev     [en]  worktree   Builds',
+      '  --reader  [en]  main       Reads',
+    ]);
   });
 });

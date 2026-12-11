@@ -1,4 +1,5 @@
 import { UsageError } from '../args.js';
+import { contextRoot } from '../context.js';
 import { claudeBin } from '../launch.js';
 import { textsFor } from '../menu-texts.js';
 import { DEFAULT_LANG } from '../options.js';
@@ -6,7 +7,7 @@ import type { PersonaCatalog } from '../personas.js';
 import { projectTeamNotice, validateTeam, type TeamDef } from './definition.js';
 import { attachLine } from './member.js';
 import { realPorts, type TeamPorts } from './ports.js';
-import { activeMembers, hostOf, type TeamRun } from './registry.js';
+import { activeMembers, hostOf, memberCwd, type TeamRun } from './registry.js';
 import { ClaimTakenError, leadExec, describePlan, runPlan, type Plan, type Step } from './plan.js';
 import { catalogTuning, createRun } from './run-factory.js';
 import { leadArgs, forwardedEnv, memberArgs, memberCommand } from './session-args.js';
@@ -18,9 +19,13 @@ export interface StartOptions {
   projectFile?: string;
 }
 
-/** Background members can not answer Claude Code's trust prompt, so their folder must be trusted. */
+/**
+ * Background members can not answer Claude Code's trust prompt, so their folder must be trusted: the
+ * folder itself or a parent, or the main worktree's root, since Claude Code trusts a worktree of a
+ * trusted repository (ADR 0005, section 6).
+ */
 export function requireTrusted(cwd: string, ports: TeamPorts = realPorts()): void {
-  if (!ports.claude.isTrusted(cwd)) {
+  if (!ports.claude.isTrusted(cwd) && !ports.claude.isTrusted(contextRoot(cwd))) {
     throw new UsageError(
       `Claude Code has not trusted ${cwd} yet, and background members cannot answer its trust prompt. ` +
         'Run "rein --plain" here once, accept the prompt, exit, and run the command again.',
@@ -49,7 +54,7 @@ export function planStart(run: TeamRun, catalog: PersonaCatalog, ports: TeamPort
     kind: 'start-session',
     member: m,
     hostId: hostOf(m).id,
-    spec: { cwd: run.cwd, argv: memberCommand(run.run, m.name), env: forwardedEnv(ports.env) },
+    spec: { cwd: memberCwd(run, m), argv: memberCommand(run.run, m.name), env: forwardedEnv(ports.env) },
     // Some other process took a session with this name since createRun checked.
     ifExists: `team ${run.run} was not started`,
     shows: () => ({ bin, args: memberArgs(run, m, catalog, undefined, undefined, ports), label: `${m.persona} persona + team preamble` }),

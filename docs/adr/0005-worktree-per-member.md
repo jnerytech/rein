@@ -59,7 +59,8 @@ worktrees" (`personas/en/devops.md:43`).
 - **Generic.** Any git project: any package manager, ignored files like `.env`, generated files that
   are committed (this repo commits `dist/`), and runs started from a subfolder.
 - **Cost:** each worktree adds a setup (install dependencies) once per member, not once per task.
-- **Breaking changes are fine** (no users yet): no migration of older runs.
+- **Breaking changes are fine** (no users yet): no migration of older runs. A v2 record is still read,
+  because v3 only adds optional fields (section 6).
 
 ## Decision
 
@@ -148,9 +149,14 @@ sequenceDiagram
   O-->>L: report: merge commit, swept / kept
 ```
 
+> **Amended by ADR 0006.** The diagram above shows the lead passing the hash on. ADR 0006 replaces that:
+> the author sends "ready at `<hash>`" straight to each verifier and to the lead, findings go back to
+> the author, and the verifiers send "verified at `<hash>`" to the lead. The lead's integrate message is
+> devops' go. The rest of this section (rebase, merge, conflicts, generated files) still holds.
+
 - **The unit of hand-off is a commit hash on the member's branch.** Members commit in their own
-  branch (they always could in a worktree). Their report names the branch and the hash. The lead
-  passes that hash on, so the reviewer and the tester check exactly what devops will merge.
+  branch (they always could in a worktree). Their handoff names the branch and the hash, so the
+  reviewer and the tester check exactly what devops will merge (who sends it to whom: ADR 0006).
 - **Before handing off**, the author rebases on the current base: `git rebase <base>`. The branch is
   theirs and nobody else has it, so a rebase is safe. After a rebase that follows a review, the
   reviewer checks `git range-diff`, not the whole diff again.
@@ -177,9 +183,10 @@ looks at each member's worktree and finds it in one of these states:
 
 | State | How it is decided | Member active | Member removed, or team stopping |
 |---|---|---|---|
-| **merged and clean** | the worktree has no changes (tracked or untracked, ignored files excepted, submodules included: `git status --porcelain --ignore-submodules=none` is empty), and the checked tip `T` adds nothing to the base. That means `T` is an ancestor of the base, **or** `git merge-tree --write-tree <base> T` gives the base's own tree, which also catches squash and rebase merges | **reset**, only while the member is **idle** (below). The worktree stays, because it is the member's cwd and holds its installed dependencies | **removed:** `git worktree unlock`, then `git worktree remove --force` (needed for worktrees with submodules, and safe only because rein's own clean check just passed), then `git branch -D <branch>` (the content is in the base, checked just before) |
+| **merged and clean** | the worktree has no changes (tracked or untracked, ignored files excepted, submodules included: `git status --porcelain --ignore-submodules=none` is empty), and the checked tip `T` adds nothing to the base. That means `T` is an ancestor of the base, **or** `git merge-tree --write-tree <base> T` gives the base's own tree, which also catches squash and rebase merges | **reset**, only while the member is **idle** (below). The worktree stays, because it is the member's cwd and holds its installed dependencies | **removed:** `git worktree unlock`, then `git worktree remove` without `--force`. Only if git refuses because of a submodule, and only after rein's own clean check passed, does it retry with `--force`. Then `git branch -D <branch>` (the content is in the base, checked just before) |
 | **has new commits** | the branch adds content to the base | kept as it is: work in progress | **kept**, reported as unmerged work |
 | **has uncommitted changes** | the `git status` above is not empty | kept: work in progress | **kept**, reported as uncommitted work |
+| **elsewhere** | the worktree is clean, but its `HEAD` is not on the member's branch (for example a tester's `git switch --detach <hash>`). Checked after the changes and before the commits | kept: work in progress (`HEAD` off the branch) | **kept**, reported as in progress, with where `HEAD` is |
 
 Note: ignored files such as `node_modules` or a copied `.env` do not count as changes. They are
 removed with the worktree.
@@ -312,6 +319,9 @@ installed dependencies, build output or submodules.
   - The version goes up because an older rein would misread the record: it would start a member in
     `run.cwd` instead of its worktree. Under ADR 0001 a newer record is read leniently and is
     read-only, so an older rein can still list, attach and stop the team, but not resume it.
+  - **A v2 record is read as v3 without worktrees** (lead, 2026-12-11): every v2 field means the same in
+    v3, and a member without `worktree` works in `run.cwd`. It is written as v3 on its first change. `older` is only for versions below 2. So a
+    team started before this change, such as the one building it, can still be resumed.
 - **One function, `memberCwd(run, member)`** in `src/shared/`, replaces `run.cwd` wherever a
   *member's* folder is meant:
   - the host `spec.cwd` (start, add, resume, refresh);
@@ -344,15 +354,17 @@ installed dependencies, build output or submodules.
 - **`team-preamble`:**
   - **With a worktree:** "You work in your own git worktree `{{WORKTREE}}`, on branch `{{BRANCH}}`,
     based on `{{BASE}}`. Other members cannot see your uncommitted changes. Commit your work there,
-    rebase on `{{BASE}}` before you hand off, and report the branch and the commit hash. Leave
-    generated files out of your commits. After your branch is merged, rein resets it to `{{BASE}}`."
+    rebase on `{{BASE}}` before you hand off. Leave generated files out of your commits. After your
+    branch is merged, rein resets it to `{{BASE}}`." How to hand off is `{{HANDOFF}}`, in the team
+    workflow block of ADR 0006, which ships first (ADR 0006 D7); this text adds no sentence of its own.
     - The line "agree before editing a file another member may be editing" is dropped for these
       members.
   - **In the main checkout:** "You work in the main checkout. Members' work is on branches
     `rein/{{RUN}}/<member>`. Read it with `git diff {{BASE}}...<hash>`, and do not edit files that are
     there."
 - **`team-description-member`** (the lead) gains the branch.
-- **`team-description`** gains how hand-off works (by hash) and that devops sweeps after merging.
+- **`team-description`** gains that devops sweeps after merging. How hand-off works comes from ADR
+  0006's block.
 - **Personas:** devops replaces the "when rein gives each its own" line with the merge, regenerate and
   sweep steps. The lead gains `--discard` only with the user's approval. reviewer, tester and developer
   get one line each on reading or checking out a branch.
@@ -422,7 +434,9 @@ clean up. Steps 1 and 2 can be built in parallel. Steps 3, 4 and 5 follow in ord
   - `requireTrusted` accepts `isTrusted(run.cwd) || isTrusted(mainRoot)` (S3).
 - **Observable result:**
   - A team starts, resumes and refreshes exactly as before.
-  - A v2 record is listed and refused like a v1 one.
+  - A v2 record is read as it is, held as v3 in memory and written as v3 on its first change, so it
+    still resumes. Only versions below 2 are `older` and refused (lead, 2026-12-11). An older rein
+    (v2) reads a v3 record as `newer`, read-only.
   - A record with `worktree.cwd` set makes `--print-cmd` show that folder for the member.
   - A member folder that is a worktree of a trusted repository passes `requireTrusted`, and a
     trusted subfolder still passes as today.
@@ -437,12 +451,14 @@ clean up. Steps 1 and 2 can be built in parallel. Steps 3, 4 and 5 follow in ord
     - `state`: merged and clean, has new commits, or has uncommitted changes, by ancestry or by
       `merge-tree --write-tree` (falling back to ancestry before git 2.38);
     - `state` reads the tip `T`, and checks cleanliness with
-      `status --porcelain --ignore-submodules=none`;
+      `status --porcelain --ignore-submodules=none`. Its order: changes, then `elsewhere` (`HEAD` not on
+      the member's branch), then commits, then merged;
     - `reset(T)`: `merge --ff-only <base>` when `T` is an ancestor. Otherwise `read-tree -m -u T <base>`
       with `HEAD` still at `T`, then `update-ref refs/heads/<branch> <base> T`, and on a failed swap
       `read-tree -m -u <base> HEAD` (B1, N1). Never `switch -C`;
-    - `remove`, which unlocks first, uses `worktree remove --force` only after its own clean check (S4),
-      and handles a folder that was deleted by hand.
+    - `remove`, which unlocks first, runs `worktree remove` without `--force`, and retries with
+      `--force` only when git refuses because of a submodule, after its own clean check (S4). It
+      handles a folder that was deleted by hand.
 
     It runs git through the ports.
   - The persona frontmatter key `workspace: main | worktree` (default `worktree`), with `main` in the
@@ -480,7 +496,9 @@ clean up. Steps 1 and 2 can be built in parallel. Steps 3, 4 and 5 follow in ord
   - Texts, en and pt-BR:
     - `team-preamble` with the two variants (worktree, main checkout);
     - the branch in `team-description-member`;
-    - hand-off by hash in `team-description`.
+    - the sweep in `team-description`. Hand-off uses ADR 0006's `{{HANDOFF}}`, with no sentence of its
+      own.
+  - **Prerequisite:** ADR 0006 step 1 is integrated (ADR 0006 D7).
 - **Observable result:**
   - `rein team … --print-cmd` shows `git worktree add`/`lock` for writers and none for reviewer, pm
     and devops.
@@ -510,8 +528,9 @@ clean up. Steps 1 and 2 can be built in parallel. Steps 3, 4 and 5 follow in ord
   - `--discard` on `remove` and `prune`, which prints what it deletes.
   - `rein team status` shows the worktree count.
   - Personas, en and pt-BR:
-    - devops: merge, regenerate the committed outputs, check, sweep, report;
-    - lead: hand-off by hash, `--discard` only after asking the user;
+    - devops: merge, regenerate the committed outputs, check, sweep, report (ADR 0006 step 3 later
+      joins its own devops line to this one, ADR 0006 D8);
+    - lead: `--discard` only after asking the user (hand-off by hash comes from ADR 0006's block);
     - developer, tester and reviewer: one line each on branches, rebasing and `switch --detach`.
 - **Observable result:**
   - After devops merges a branch and runs `sweep <member>`, an idle member's branch points at the
@@ -523,7 +542,8 @@ clean up. Steps 1 and 2 can be built in parallel. Steps 3, 4 and 5 follow in ord
     their conversations resumed.
   - Unmerged or uncommitted work survives remove, stop and prune, and the command output names it.
   - `--discard` deletes it.
-  - The persona structure test passes.
+  - The persona structure test passes. If devops or the lead goes over its cap, the cap rises only
+    as far as needed and the number is in the commit message (ADR 0006 D9).
 - **Out of scope:** README; any automatic merge (devops still merges by hand, with git).
 
 ### Step 5: documentation and an end-to-end check
@@ -583,7 +603,7 @@ Gaps found in the design review, now part of the sections and steps cited. D1 to
 - **S2:** the sweep's resets and removals run under the run's lock (section 4, step 4).
 - **S3:** trust is `isTrusted(run.cwd) || isTrusted(mainRoot)`, with a probe for a trusted subfolder
   (section 6, steps 1 and 3).
-- **S4:** submodules are counted in the clean check, and `remove --force` comes only after it
+- **S4:** submodules are counted in the clean check, and `remove --force` is only a retry for a submodule after it
   (section 4, step 2).
 - **S5:** remove and stop end the session before sweeping (section 4, step 4).
 - **S6:** refresh recreates a missing worktree, or fails clearly (section 4, step 3).
@@ -601,3 +621,10 @@ Second pass (reviewer-01, 2026-12-11; no blocking issues):
   outside the lock, and only the reset and the removal run inside it, within the 5 s lock wait
   (section 4, steps 3 and 4).
 - **Nit:** the plan's `undo` uses the same clean check before removing (section 2, step 3).
+
+From the step 2 implementation (developer-02, 2026-12-11):
+
+- **`elsewhere`:** a clean worktree whose `HEAD` is off the member's branch is kept and reported as in
+  progress, with the member active and on remove and stop (section 4 table, step 2).
+- **`remove` without `--force` first:** `--force` is only a retry for a submodule, after the clean
+  check, which narrows the window between the check and the removal (section 4, step 2).

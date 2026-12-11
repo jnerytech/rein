@@ -30,6 +30,7 @@ Options:
   --mode <mode>      yolo | default | acceptEdits | plan
   -i, --interactive  Open the menu even with other arguments
   --list             List available personas, with their model and effort in each team cost tier
+                     and where a team member with it works
   --last             Resume this folder's latest saved session of the persona
                      (starts a new one if there is none)
   --print-cmd        Print the claude command instead of running it

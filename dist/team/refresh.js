@@ -3,7 +3,7 @@ import { SNAPSHOT_FLAG } from '../claude-cli.js';
 import { claudeBin } from '../launch.js';
 import { findMember } from './commands.js';
 import { memberHost, realPorts } from './ports.js';
-import { activeMembers, hostOf, refuseOlder } from './registry.js';
+import { activeMembers, hostOf, memberCwd, refuseOlder } from './registry.js';
 import { forwardedEnv, memberCommand, sessionResumeId } from './session-args.js';
 import { requireTrusted } from './start.js';
 /**
@@ -88,8 +88,8 @@ function refreshMember(run, name, force, catalog, ports) {
     if (!waitUntilClosed(member.session, ports)) {
         return { refused: `${name} was stopped, but its Claude Code has not closed yet: run rein team resume once it has.` };
     }
-    const resumes = sessionResumeId(run, member.session, ports) !== undefined;
-    const spec = { cwd: run.cwd, argv: [...memberCommand(run.run, name), '--refreshed'], env: forwardedEnv(ports.env) };
+    const resumes = sessionResumeId(run, member, ports) !== undefined;
+    const spec = { cwd: memberCwd(run, member), argv: [...memberCommand(run.run, name), '--refreshed'], env: forwardedEnv(ports.env) };
     try {
         if (host.start(id, spec) === 'exists')
             return elsewhere;

@@ -5,6 +5,7 @@ model: opus
 effort: medium
 tier-low: sonnet medium
 tier-high: opus high
+workspace: main
 ---
 # Persona: Product Manager
 

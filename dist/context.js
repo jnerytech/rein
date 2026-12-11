@@ -17,7 +17,7 @@ export function realRoot(root) {
     }
 }
 /** Variables that point git at a repository other than the one of the folder it runs in. */
-const GIT_REPOSITORY_ENV = ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR'];
+export const GIT_REPOSITORY_ENV = ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR'];
 /** A line of `git <args>` run in `cwd`, or '' when it fails (no git, or not in a repository). */
 export function git(cwd, ...args) {
     const env = { ...process.env };

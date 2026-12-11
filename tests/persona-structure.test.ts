@@ -89,7 +89,7 @@ describe('built-in personas', () => {
   for (const { lang, name, text } of files) {
     describe(`${lang}/${name}`, () => {
       it('has a short description and the method sections', () => {
-        const description = /^---\nname: .+\ndescription: (.+)\nmodel: .+\neffort: .+\ntier-low: .+\ntier-high: .+\n---\n/.exec(text)?.[1];
+        const description = /^---\nname: .+\ndescription: (.+)\nmodel: .+\neffort: .+\ntier-low: .+\ntier-high: .+\n(?:workspace: .+\n)?---\n/.exec(text)?.[1];
         expect(description).toBeDefined();
         expect(description!.length).toBeLessThanOrEqual(120);
         expect(description).toMatch(/^[^-]+ - /);

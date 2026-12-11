@@ -5,6 +5,7 @@ model: opus
 effort: medium
 tier-low: sonnet high
 tier-high: opus high
+workspace: main
 ---
 # Persona: Lead
 

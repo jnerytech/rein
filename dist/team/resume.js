@@ -3,7 +3,7 @@ import { UsageError } from '../args.js';
 import { claudeBin } from '../launch.js';
 import { isDown, memberState } from './commands.js';
 import { memberHost, realPorts } from './ports.js';
-import { activeMembers, hostOf, refuseOlder } from './registry.js';
+import { activeMembers, hostOf, memberCwd, refuseOlder } from './registry.js';
 import { leadExec, describePlan, runPlan } from './plan.js';
 import { leadArgs, forwardedEnv, memberArgs, memberCommand, sessionResumeId, warnIfStalePrompt } from './session-args.js';
 import { launchLead, printMembers, requireTrusted } from './start.js';
@@ -104,7 +104,7 @@ export function planResumeSteps(run, decision, catalog, resumedAt, resumeIds, po
             member,
             hostId,
             // The member process makes the same resume-or-new choice itself (sessionResumeId).
-            spec: { cwd: run.cwd, argv: memberCommand(run.run, member.name), env: forwardedEnv(ports.env) },
+            spec: { cwd: memberCwd(run, member), argv: memberCommand(run.run, member.name), env: forwardedEnv(ports.env) },
             note: `${member.name}: ${action} (${state}), ${id ? `resuming session ${id}` : 'as a new session'}`,
             shows: () => ({ bin, args: memberArgs(run, member, catalog, id, undefined, ports), label: `${member.persona} persona + team preamble` }),
         });
@@ -118,8 +118,8 @@ export function resumeTeam(run, catalog, opts = {}, ports = realPorts()) {
     checkPersonas(run, catalog);
     const decision = planResume(run, undefined, ports);
     const revive = decision.members.filter((p) => p.action !== 'keep');
-    const resumeIds = new Map(revive.map((p) => [p.member.name, sessionResumeId(run, p.member.session, ports)]));
-    const leadId = decision.lead.action === 'open' ? sessionResumeId(run, run.lead.session, ports) : undefined;
+    const resumeIds = new Map(revive.map((p) => [p.member.name, sessionResumeId(run, p.member, ports)]));
+    const leadId = decision.lead.action === 'open' ? sessionResumeId(run, run.lead, ports) : undefined;
     const resumedAt = (opts.now ?? ports.now()).toISOString();
     const plan = planResumeSteps(run, decision, catalog, resumedAt, resumeIds, ports);
     if (leadId !== undefined || [...resumeIds.values()].some((id) => id !== undefined))

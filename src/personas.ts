@@ -12,6 +12,16 @@ export interface Tuning {
   effort?: string;
 }
 
+/**
+ * Where a team member with this persona works: the user's checkout (`main`), or a git worktree of
+ * its own (`worktree`). A persona that writes files in the repository gets a worktree (ADR 0005, section 1).
+ */
+export const WORKSPACES = ['main', 'worktree'] as const;
+export type Workspace = (typeof WORKSPACES)[number];
+export const DEFAULT_WORKSPACE: Workspace = 'worktree';
+
+const isWorkspace = (value: string): value is Workspace => (WORKSPACES as readonly string[]).includes(value);
+
 /** What a persona declares for the cost tiers other than `medium`. */
 export type TierTunings = Partial<Record<Exclude<Tier, typeof DEFAULT_TIER>, Tuning>>;
 
@@ -27,6 +37,8 @@ export interface PersonaVariant {
   effort?: string;
   /** Frontmatter `tier-low:`/`tier-high:`, the team cost tiers besides `model:`/`effort:`. */
   tiers?: TierTunings;
+  /** Frontmatter `workspace:`; see `personaWorkspace` for the default. */
+  workspace?: Workspace;
   /** Problems in the frontmatter, ignored fields: `<path>: invalid …; ignoring it`. */
   warnings: string[];
 }
@@ -121,6 +133,7 @@ export interface ParsedPersona extends Tuning {
   description: string;
   body: string;
   tiers?: TierTunings;
+  workspace?: Workspace;
   /** Fields with a value rein cannot use, e.g. `invalid effort "turbo" (expected …)`; left out. */
   invalid: string[];
 }
@@ -128,7 +141,7 @@ export interface ParsedPersona extends Tuning {
 /** Aliases (opus, sonnet[1m]), full ids (claude-opus-5-5): Claude Code checks the model itself. */
 const MODEL = /^[A-Za-z0-9][A-Za-z0-9._\-[\]]*$/;
 
-/** Splits `---` frontmatter from the prompt body. Reads `name:`, `description:`, `model:`, `effort:` and the `tier-*:` lines. */
+/** Splits `---` frontmatter from the prompt body. Reads `name:`, `description:`, `model:`, `effort:`, `workspace:` and the `tier-*:` lines. */
 export function parsePersonaFile(text: string): ParsedPersona {
   // Some editors start a file with a byte order mark, which would hide the frontmatter.
   const match = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text);
@@ -155,6 +168,11 @@ export function parsePersonaFile(text: string): ParsedPersona {
     return tuning;
   };
   Object.assign(parsed, checked(field('model'), field('effort')));
+  const workspace = field('workspace');
+  if (workspace) {
+    if (isWorkspace(workspace)) parsed.workspace = workspace;
+    else parsed.invalid.push(`invalid workspace "${workspace}" (expected ${WORKSPACES.join(', ')})`);
+  }
   for (const tier of TIERS) {
     if (tier === DEFAULT_TIER) continue;
     const line = field(`tier-${tier}`);
@@ -198,7 +216,7 @@ function addVariants(catalog: PersonaCatalog, refused: string[], rootDir: string
       if (!file.endsWith('.md')) continue;
       const name = file.slice(0, -3);
       const path = join(langDir, file);
-      const { name: declared, description, body, model, effort, tiers, invalid } = parsePersonaFile(readFileSync(path, 'utf8'));
+      const { name: declared, description, body, model, effort, tiers, workspace, invalid } = parsePersonaFile(readFileSync(path, 'utf8'));
       const why = refusal(name, declared);
       if (why) {
         // Left out of the catalog, so an earlier layer's file of this name and language stays.
@@ -212,7 +230,7 @@ function addVariants(catalog: PersonaCatalog, refused: string[], rootDir: string
       const persona = catalog.get(name) ?? { name, variants: new Map() };
       const warnings = invalid.map((problem) => `${path}: ${problem}; ignoring it`);
       // Later layers replace an earlier variant of the same language.
-      persona.variants.set(lang, { lang, source, path, description, body, model, effort, tiers, warnings });
+      persona.variants.set(lang, { lang, source, path, description, body, model, effort, tiers, workspace, warnings });
       catalog.set(name, persona);
     }
   }
@@ -305,6 +323,16 @@ export function pickTuning(...candidates: (Tuning | undefined)[]): Tuning {
   return tuning;
 }
 
+/**
+ * Where a member with this persona works in a team: the `workspace:` of the variant the session
+ * uses, else of the English one (as for the model), else `worktree`, so a custom persona is isolated.
+ * `declared` says whether a file set it.
+ */
+export function personaWorkspace(persona: Persona, lang: string): { workspace: Workspace; declared: boolean } {
+  const workspace = resolveVariant(persona, lang).variant.workspace ?? persona.variants.get(DEFAULT_LANG)?.workspace;
+  return { workspace: workspace ?? DEFAULT_WORKSPACE, declared: workspace !== undefined };
+}
+
 /** `opus·medium` for a table column: `-` for a missing field, a lone `-` when both are. */
 export function tuningCell(tuning: Tuning): string {
   if (!tuning.model && !tuning.effort) return '-';
@@ -318,36 +346,45 @@ export function tuningLabel(tuning: Tuning, separator = ', '): string {
 }
 
 /**
- * `rein --list` lines: flag, languages and source, model·effort in each cost tier, description. The
- * tier columns and their header show only when some persona declares a model or effort; ⚠ marks a
- * value rein ignores (launching the persona says which).
+ * `rein --list` lines: flag, languages and source, model·effort in each cost tier, where the persona
+ * works in a team, description. The tier columns and their header show only when some persona declares
+ * a model or effort, and the workspace column only when some declares a `workspace:`; ⚠ marks a value
+ * rein ignores (launching the persona says which).
  */
 export function personaList(catalog: PersonaCatalog, lang: string): string[] {
   const rows = [...catalog.values()].map((persona) => {
     const { variant } = resolveVariant(persona, lang);
     const tunings = TIERS.map((tier) => personaTuning(persona, lang, tier));
+    const { workspace, declared } = personaWorkspace(persona, lang);
     return {
       name: `--${persona.name}`,
       langs: `[${[...persona.variants.keys()].join(', ')}]${sourceTag(variant.source)}`,
       cells: tunings.map(tuningCell),
+      workspace,
       warns: tunings.some((t) => t.warnings.length),
       declares: tunings.some((t) => t.model || t.effort || t.warnings.length),
+      declaresWorkspace: declared,
       description: variant.description,
     };
   });
   const width = (texts: string[]) => Math.max(...texts.map((t) => t.length));
   const nameWidth = width(rows.map((r) => r.name));
   const langsWidth = width(rows.map((r) => r.langs));
-  const cellWidths = TIERS.map((tier, i) => width([tier, ...rows.map((r) => r.cells[i]!)]));
   const tuned = rows.some((r) => r.declares);
+  const placed = rows.some((r) => r.declaresWorkspace);
   const warned = rows.some((r) => r.warns);
+  // The table columns, each as its header and a cell per row.
+  const columns = [
+    ...(tuned ? TIERS.map((tier, i) => ({ head: tier, cells: rows.map((r) => r.cells[i]!) })) : []),
+    ...(placed ? [{ head: 'workspace', cells: rows.map((r) => r.workspace) }] : []),
+  ].map((column) => ({ ...column, width: width([column.head, ...column.cells]) }));
   const line = (name: string, langs: string, cells: readonly string[], mark: string, description: string): string => {
-    const columns = tuned ? cells.map((cell, i) => `${cell.padEnd(cellWidths[i]!)}  `).join('') : '';
-    return `  ${name.padEnd(nameWidth)}  ${langs.padEnd(langsWidth)}  ${columns}${warned ? `${mark.padEnd(1)}  ` : ''}${description}`.trimEnd();
+    const table = columns.map((column, i) => `${cells[i]!.padEnd(column.width)}  `).join('');
+    return `  ${name.padEnd(nameWidth)}  ${langs.padEnd(langsWidth)}  ${table}${warned ? `${mark.padEnd(1)}  ` : ''}${description}`.trimEnd();
   };
   return [
-    ...(tuned && rows.length ? [line('', '', TIERS, '', '')] : []),
-    ...rows.map((r) => line(r.name, r.langs, r.cells, r.warns ? '⚠' : '', r.description)),
+    ...(columns.length && rows.length ? [line('', '', columns.map((c) => c.head), '', '')] : []),
+    ...rows.map((r, row) => line(r.name, r.langs, columns.map((c) => c.cells[row]!), r.warns ? '⚠' : '', r.description)),
   ];
 }
 

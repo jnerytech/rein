@@ -5,6 +5,7 @@ model: sonnet
 effort: high
 tier-low: sonnet medium
 tier-high: opus medium
+workspace: main
 ---
 # Persona: DevOps
 

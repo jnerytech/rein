@@ -3,7 +3,7 @@ import { claudeBin } from '../launch.js';
 import { timeAgo } from '../session-name.js';
 import { memberState } from './commands.js';
 import { memberHost, realPorts } from './ports.js';
-import { activeMembers, hostOf, refuseOlder } from './registry.js';
+import { activeMembers, hostOf, memberCwd, refuseOlder } from './registry.js';
 import { alreadyUp } from './resume.js';
 import { catalogTuning, limitError, newMember, NO_TUNING } from './run-factory.js';
 import { describePlan, existsError, runPlan } from './plan.js';
@@ -89,7 +89,7 @@ export function planAdd(run, added, catalog, ports = realPorts()) {
         kind: 'start-session',
         member,
         hostId,
-        spec: { cwd: run.cwd, argv: memberCommand(run.run, member.name, revived ? (removedAt ?? '') : undefined), env: forwardedEnv(ports.env) },
+        spec: { cwd: memberCwd(run, member), argv: memberCommand(run.run, member.name, revived ? (removedAt ?? '') : undefined), env: forwardedEnv(ports.env) },
         note: `${member.name} (${member.persona}): ${revived ? 'brought back' : 'new member'}, ${host.kind} session ${hostId}`,
         shows: () => ({
             bin: claudeBin(ports.env),
@@ -122,14 +122,14 @@ export function addMember(run, target, opts, catalog, now, ports = realPorts()) 
     const { result } = ports.runs.update(run.run, (latest) => recordAdd(latest, target, opts, new Set(catalog.keys()), at, tuningOf, ports));
     const { member, revived, removedAt } = result;
     // One brought back resumes its conversation: with an older claude it keeps its old prompt.
-    if (revived && sessionResumeId(run, member.session, ports) !== undefined)
+    if (revived && sessionResumeId(run, member, ports) !== undefined)
         warnIfStalePrompt(ports);
     const { existed } = runPlan(planAdd(run, result, catalog, ports), ports);
     if (existed.length) {
         // A concurrent `rein team resume` started the member just brought back: it is up, only without
         // the notice, so keep it.
         if (revived && alreadyUp(member, undefined, ports)) {
-            return { member, revived, removedAt, resumes: sessionResumeId(run, member.session, ports) !== undefined };
+            return { member, revived, removedAt, resumes: sessionResumeId(run, member, ports) !== undefined };
         }
         // Some other process owns a session with this name: never record a member pointing at it.
         ports.runs.update(run.run, (latest) => {
@@ -149,5 +149,5 @@ export function addMember(run, target, opts, catalog, now, ports = realPorts()) 
         });
         throw existsError(memberHost(member, ports), hostOf(member).id, `${member.name} was not ${revived ? 'brought back' : 'added'}`);
     }
-    return { member, revived, removedAt, resumes: revived && sessionResumeId(run, member.session, ports) !== undefined };
+    return { member, revived, removedAt, resumes: revived && sessionResumeId(run, member, ports) !== undefined };
 }

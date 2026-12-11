@@ -15,7 +15,7 @@ const PROJECT = `${HOME}/.claude/projects/-work-rein`
 const STATE = `${HOME}/.local/state/rein/teams`
 
 const RUN = {
-  schemaVersion: 2,
+  schemaVersion: 3,
   run: 'rein-forge-01',
   team: 'forge',
   cwd: CWD,
@@ -490,6 +490,30 @@ test('a member brought back with rein team add shows again, and nothing counts a
     expect(qa).toMatch(/^✕  qa-01 +qa +exited /)
     await ui.unmount()
   })
+})
+
+test("a member's transcripts are read from its own folder: its worktree's, when the record has one", async ($, on) => {
+  const worktree = '/state/worktrees/rein-forge-01/developer-01'
+  const run = { ...RUN, members: RUN.members.map(m => (m.name === 'developer-01' ? { ...m, worktree: { root: worktree, cwd: worktree, branch: 'rein/rein-forge-01/developer-01' } } : m)) }
+  const moved = `${HOME}/.claude/projects/-state-worktrees-rein-forge-01-developer-01`
+  await withFiles(
+    {
+      [`${STATE}/rein-forge-01.json`]: JSON.stringify(run),
+      // Nothing under the run's folder any more: the row can only come from the worktree's.
+      [`${PROJECT}/dev-id.jsonl`]: '',
+      [`${PROJECT}/dev-id/subagents/agent-1.jsonl`]: '',
+      [`${moved}/dev-id.jsonl`]: DEV_TRANSCRIPT,
+      [`${moved}/dev-id/subagents/agent-1.jsonl`]: DEV_SUBAGENT,
+    },
+    async () => {
+      world(on, TEAM_ENV)
+      await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+      const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 80 }, surface: 'terminal' })
+      const [dev] = await texts(ui, [/developer-01/])
+      expect(dev).toBe(`●  developer-01  busy 12s  ██░░░  40%  on · @256k · ~153k left  opus-5-5  $${DEV_COST.toFixed(2)}`)
+      await ui.unmount()
+    },
+  )
 })
 
 test('a narrow pane drops activity, then last, effort and persona, before cutting a name', async ($, on) => {
