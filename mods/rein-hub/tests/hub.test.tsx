@@ -69,6 +69,8 @@ const FILES: Record<string, string> = {
 const enc = new TextEncoder()
 /** How many directory listings the hub made: one round per collection. */
 let listings = 0
+/** The paths the hub read through `fs.read`, in order. */
+const reads: string[] = []
 const toBase64 = (bytes: Uint8Array): string => (bytes as unknown as { toBase64(): string }).toBase64()
 
 /** Answers `$.fs` from FILES, and the session's own nouns, beneath the plugin. */
@@ -86,6 +88,7 @@ function world(on: On, env: Record<string, string>, opts: World = {}) {
   mock.store(on)
   const missing = (path: string) => new Error(`${path} failed: ENOENT`)
   on('fs.read', (_, e) => {
+    reads.push(e.path)
     const text = FILES[e.path]
     if (text === undefined) throw missing(e.path)
     if (e.as !== 'bytes') return { value: text }
@@ -107,7 +110,14 @@ function world(on: On, env: Record<string, string>, opts: World = {}) {
       .filter(p => p.startsWith(prefix) && !p.slice(prefix.length).includes('/'))
       .map(p => p.slice(prefix.length))
     if (names.length === 0) throw missing(e.path)
-    return { value: names.map(name => ({ name, kind: 'file', size: 1, mtimeMs: NOW, isLink: false })) }
+    // A file written again shows a new time, as on disk: here, one that follows its text.
+    const written = (text: string) => NOW + [...text].reduce((sum, ch) => sum + ch.charCodeAt(0), 0)
+    return {
+      value: names.map(name => {
+        const text = FILES[`${prefix}${name}`]!
+        return { name, kind: 'file', size: enc.encode(text).length, mtimeMs: written(text), isLink: false }
+      }),
+    }
   })
   on('session.id', () => ({ value: 'coord-id' }))
   // The engine's own figures for this session (the lead): auto-compact at 367k, as `auto` settles it.
@@ -566,6 +576,70 @@ test('the snapshot follows the clock: a new response shows on the next refresh',
   } finally {
     FILES[path] = before
   }
+})
+
+test('a session file whose process is gone is read once, then kept; one that vanishes is forgotten', async ($, on) => {
+  const gone = `${HOME}/.claude/sessions/222.json`
+  const live = `${HOME}/.claude/sessions/111.json`
+  const text0 = FILES[gone]!
+  const clock = world(on, TEAM_ENV)
+  reads.length = 0
+  await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+  const count = (path: string) => reads.filter(p => p === path).length
+  expect(count(gone)).toBe(1)
+  expect(count(live)).toBe(1)
+  await clock.advance(5000)
+  await clock.advance(5000)
+  // The live file changes between refreshes, so it is read each time; the dead one never again.
+  expect(count(gone)).toBe(1)
+  expect(count(live)).toBe(3)
+  const rows = async () => {
+    const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
+    const lines = await texts(ui, [/sdd-01/])
+    await ui.unmount()
+    return lines[0]
+  }
+  expect(await rows()).toMatch(/exited/)
+  try {
+    // A new process with the pid of the dead one rewrites its file: the file is read again, and it is live.
+    FILES[gone] = session(222, 'rein-forge-01-sdd-01', 'sdd-id', 'busy', '710')
+    FILES['/proc/222/stat'] = `222 (claude) S ${'0 '.repeat(18)}710 0`
+    await clock.advance(5000)
+    expect(count(gone)).toBe(2)
+    expect(await rows()).not.toMatch(/exited/)
+    // Dead again and left as it was: read once more, then not at all.
+    FILES[gone] = text0
+    Reflect.deleteProperty(FILES, '/proc/222/stat')
+    await clock.advance(5000)
+    expect(await rows()).toMatch(/exited/)
+    reads.length = 0
+    await clock.advance(5000)
+    expect(count(gone)).toBe(0)
+    // The file goes, and comes back as a live session under the same name: it is read again.
+    Reflect.deleteProperty(FILES, gone)
+    await clock.advance(5000)
+    FILES[gone] = session(222, 'rein-forge-01-sdd-01', 'sdd-id', 'idle', '700')
+    FILES['/proc/222/stat'] = `222 (claude) S ${'0 '.repeat(18)}700 0`
+    await clock.advance(5000)
+    expect(count(gone)).toBe(1)
+    expect(await rows()).not.toMatch(/exited/)
+  } finally {
+    FILES[gone] = text0
+    Reflect.deleteProperty(FILES, '/proc/222/stat')
+  }
+})
+
+test('a line too long to be a response is left out, and the lines after it still count', async ($, on) => {
+  const path = `${PROJECT}/dev-id.jsonl`
+  const huge = 'x'.repeat(33 * 1024 * 1024)
+  const last = assistant('msg_c', 'claude-opus-5-5', { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 128_000 }, [], '2026-12-10T18:59:00.000Z')
+  await withFiles({ [path]: `${DEV_TRANSCRIPT}${huge}\n${last}\n` }, async () => {
+    world(on, TEAM_ENV)
+    await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+    const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
+    expect((await ui.find({ type: 'Text', text: /128\.0k/ }))?.text).toBeDefined()
+    await ui.unmount()
+  })
 })
 
 /** What stands above the prompt: the hub's band, or "engine" when the hub leaves it to the others. */

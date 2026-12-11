@@ -42,10 +42,18 @@ export async function resolvePaths($: EngineInterface): Promise<Paths> {
 // Shared with rein (src/shared): callers of the hub's data module kept their import.
 export { encodeProjectDir }
 
-/** One transcript being followed: how far it was read and what it added up to. */
-type Follow = { offset: number; rest: Uint8Array; tally: Tally }
+/** A session file, and whether its process is gone. */
+type Seen = SessionFile & { isDead: boolean; mtimeMs?: number; size?: number }
+
+/**
+ * One transcript being followed: how far it was read and what it added up to. `isSkipping` is set
+ * while the rest of a line over MAX_LINE goes unread.
+ */
+type Follow = { offset: number; rest: Uint8Array; tally: Tally; isSkipping?: boolean }
 
 const CHUNK = 2 * 1024 * 1024
+/** A line longer than this is not a response to count: it is left out instead of kept whole in memory. */
+const MAX_LINE = 32 * 1024 * 1024
 
 // The environment has Uint8Array.fromBase64; the bundled lib types may not.
 const fromBase64 = (b64: string): Uint8Array =>
@@ -60,11 +68,17 @@ export type Hub = {
   follows: Map<string, Follow>
   /** Last session id seen per session name, so an exited member keeps its figures. */
   known: Map<string, string>
+  /**
+   * The session files already read, by file name. Claude Code never cleans up the ones a crash left, so
+   * a file whose process is gone is read once and then kept as it was: a dead process stays dead.
+   * A new process with the same pid rewrites the file: its time or size changes and it is read again.
+   */
+  dead: Map<string, Seen>
   hasProc?: boolean
 }
 
 export function newHub(paths: Paths): Hub {
-  return { paths, follows: new Map(), known: new Map() }
+  return { paths, follows: new Map(), known: new Map(), dead: new Map() }
 }
 
 export async function takeSnapshot(
@@ -138,7 +152,7 @@ export async function takeSnapshot(
   }
   for (const w of who) {
     const mine = sessions.filter(s => s.name === w.session)
-    const live = await liveOf($, hub, mine)
+    const live = liveOf(mine)
     // The newest file of that name, live or left behind, names the transcript.
     const newest = live ?? [...mine].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))[0]
     if (newest?.sessionId) hub.known.set(w.session, newest.sessionId)
@@ -244,16 +258,31 @@ async function isOutOfDate(context: SessionContext, textOf: (path: string) => Pr
   return contextDigest(taken) !== context.digest
 }
 
-async function sessionFiles($: EngineInterface, hub: Hub): Promise<SessionFile[]> {
+/**
+ * The session files, each read again unless its process is known to be gone. A live one changes (status,
+ * update time), so it is read every refresh; a dead one is read once. Entries of files that vanished go.
+ */
+async function sessionFiles($: EngineInterface, hub: Hub): Promise<Seen[]> {
   const dir = `${hub.paths.claudeDir}/sessions`
   const entries = await $.fs.list(dir).catch(() => [])
-  const files: SessionFile[] = []
-  for (const entry of entries) {
-    if (!entry.name.endsWith('.json')) continue
+  if (hub.hasProc === undefined) hub.hasProc = await $.fs.exists('/proc/self/stat').catch(() => false)
+  const names = new Set(entries.map(entry => entry.name))
+  for (const name of hub.dead.keys()) if (!names.has(name)) hub.dead.delete(name)
+  const files: Seen[] = []
+  for (const { name, mtimeMs, size } of entries) {
+    if (!name.endsWith('.json')) continue
+    const known = hub.dead.get(name)
+    if (known && known.mtimeMs === mtimeMs && known.size === size) {
+      files.push(known)
+      continue
+    }
     try {
-      const data = JSON.parse(await $.fs.read(`${dir}/${entry.name}`)) as SessionFile
-      if (typeof data.pid !== 'number') data.pid = Number.parseInt(entry.name, 10)
-      files.push(data)
+      const data = JSON.parse(await $.fs.read(`${dir}/${name}`)) as SessionFile
+      if (typeof data.pid !== 'number') data.pid = Number.parseInt(name, 10)
+      const file: Seen = { ...data, isDead: hub.hasProc ? await isGone($, data) : false, mtimeMs, size }
+      if (file.isDead) hub.dead.set(name, file)
+      else hub.dead.delete(name)
+      files.push(file)
     } catch {
       // Half-written or foreign; skip it.
     }
@@ -261,21 +290,21 @@ async function sessionFiles($: EngineInterface, hub: Hub): Promise<SessionFile[]
   return files
 }
 
-/** The file whose process still runs, checked by pid and start time where /proc exists. */
-async function liveOf($: EngineInterface, hub: Hub, files: SessionFile[]): Promise<SessionFile | undefined> {
-  if (hub.hasProc === undefined) hub.hasProc = await $.fs.exists('/proc/self/stat').catch(() => false)
-  for (const f of [...files].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))) {
-    if (!hub.hasProc) return f // No way to tell (macOS): trust the newest file.
-    let stat: string
-    try {
-      stat = await $.fs.read(`/proc/${f.pid}/stat`)
-    } catch {
-      continue // The process is gone: the file was left by a crash.
-    }
-    const start = parseProcStart(stat)
-    if (f.procStart === undefined || start === undefined || start === String(f.procStart)) return f
+/** Whether the file's process is gone, by pid and start time where /proc exists: the file was left by a crash. */
+async function isGone($: EngineInterface, f: SessionFile): Promise<boolean> {
+  let stat: string
+  try {
+    stat = await $.fs.read(`/proc/${f.pid}/stat`)
+  } catch {
+    return true
   }
-  return undefined
+  const start = parseProcStart(stat)
+  return !(f.procStart === undefined || start === undefined || start === String(f.procStart))
+}
+
+/** The newest file whose process still runs. Where there is no /proc to tell (macOS), the newest file. */
+function liveOf(files: Seen[]): Seen | undefined {
+  return [...files].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0)).find(f => !f.isDead)
 }
 
 /** The tallies of a session's subagents' transcripts. */
@@ -310,13 +339,26 @@ async function follow($: EngineInterface, hub: Hub, path: string, isMain: boolea
     const bytes = fromBase64(base64)
     if (bytes.length === 0) break
     f.offset += bytes.length
+    let chunk = bytes
+    if (f.isSkipping) {
+      // The rest of a line that was too long: nothing of it counts, up to its end.
+      const end = bytes.indexOf(0x0a)
+      if (end < 0) continue
+      f.isSkipping = false
+      chunk = bytes.subarray(end + 1)
+    }
     // Decode only whole lines: a '\n' never sits inside a UTF-8 sequence, so
     // the bytes after the last one wait for the next chunk.
-    const all = new Uint8Array(f.rest.length + bytes.length)
+    const all = new Uint8Array(f.rest.length + chunk.length)
     all.set(f.rest)
-    all.set(bytes, f.rest.length)
+    all.set(chunk, f.rest.length)
     const cut = all.lastIndexOf(0x0a)
     f.rest = all.slice(cut + 1)
+    if (f.rest.length > MAX_LINE) {
+      // Copying a growing line on every chunk adds up to the square of its length.
+      f.rest = new Uint8Array(0)
+      f.isSkipping = true
+    }
     if (cut < 0) continue
     const lines = new TextDecoder().decode(all.subarray(0, cut)).split('\n')
     for (const line of lines) addLine(f.tally, line, isMain)
