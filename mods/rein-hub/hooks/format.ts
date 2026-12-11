@@ -210,6 +210,17 @@ export function addLine(t: Tally, line: string, isMain = true): void {
 // ---------------------------------------------------------------- liveness
 
 /**
+ * Claude Code's session statuses the hub knows. `shell` is a session whose turn ended while a
+ * background shell it started still runs (Bash with run_in_background, a Monitor): it waits, as
+ * idle, to be woken when that ends.
+ */
+const LIVE_STATES = new Map<string, 'busy' | 'idle'>([
+  ['busy', 'busy'],
+  ['idle', 'idle'],
+  ['shell', 'idle'],
+])
+
+/**
  * The state of a row from what is known about it, as rein derives it (deriveMemberState). The hub
  * cannot ask tmux, so it infers the host's answer from the stop and the start time; a Claude status
  * other than busy or idle shows as `unknown`.
@@ -222,7 +233,7 @@ export function stateOf(args: {
   startedAt: number
   now: number
 }): MemberState {
-  const live = args.liveStatus === undefined ? undefined : args.liveStatus === 'busy' || args.liveStatus === 'idle' ? args.liveStatus : 'unknown'
+  const live = args.liveStatus === undefined ? undefined : (LIVE_STATES.get(args.liveStatus) ?? 'unknown')
   return deriveMemberState({ removed: args.removed, live, probe: probeWithoutHost(args) }) as MemberState
 }
 
@@ -291,6 +302,7 @@ export const W = {
   noData: 'no transcript yet',
   up: 'up',
   updated: 'updated',
+  more: 'more',
   hMember: 'member',
   hPersona: 'persona',
   hState: 'state',

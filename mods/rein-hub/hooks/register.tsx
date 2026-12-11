@@ -5,7 +5,7 @@ import type { HubRow, HubSnapshot } from '../types'
 import { newHub, resolvePaths, takeSnapshot } from './data'
 import type { Hub } from './data'
 import { activeCount, fmtDuration, fmtUsd, liveCount, removedCount, totalCost, W } from './format'
-import { limitParts, table } from './table'
+import { fitPane, limitParts, paneRows, table } from './table'
 import type { Segment } from './table'
 
 const PANE = 'rein-hub'
@@ -26,6 +26,20 @@ function title(s: HubSnapshot | null): string {
   return s?.team ? `rein · ${s.team}` : 'rein'
 }
 
+/** The members with a line: a removed one has none (rein team status lists it). */
+function shownRows(s: HubSnapshot): HubRow[] {
+  return s.rows.filter(r => r.state !== 'removed')
+}
+
+/**
+ * Opens the pane (or retitles it) asking for the rows the whole team needs:
+ * left out, an inline pane gets a third of the terminal and cuts the table.
+ */
+async function openPane($: EngineInterface, ctx: Ctx, s: HubSnapshot | null): Promise<void> {
+  ctx.paneRows = s && !s.error ? paneRows(shownRows(s).length) : undefined
+  await $.ui.open({ id: PANE, title: title(s), ...(ctx.paneRows ? { rows: ctx.paneRows } : {}) })
+}
+
 /**
  * What the module keeps between hooks; a reload starts it over. `self` is this
  * session's own state from its turns, and `selfLimit` the auto-compact window
@@ -39,6 +53,8 @@ type Ctx = {
   self?: { state: 'busy' | 'idle'; since: number }
   selfLimit?: number
   selfCompact?: 'on' | 'off'
+  /** The rows the pane was last opened asking for; a team that grows asks again. */
+  paneRows?: number
 }
 
 /** Where this session compacts, as the session HUD shows it, and the model's window. */
@@ -121,6 +137,10 @@ async function refresh($: EngineInterface, ctx: Ctx): Promise<void> {
     // This session's own figures come from the engine, as the session HUD shows them.
     applySelf(next, ctx, await $.session.usage())
     await update($, snapshot, () => next)
+    if (!next.error && paneRows(shownRows(next).length) !== ctx.paneRows) {
+      const panes = await $.ui.panes()
+      if (panes.some(p => p.id === PANE)) await openPane($, ctx, next)
+    }
   } catch (err) {
     $.ui.log(`rein-hub: ${String(err)}`)
   } finally {
@@ -141,7 +161,7 @@ export const register: Register = on => {
       ctx.second = $.clock.every(TICK_MS, () => second($, ctx))
       await readSelfLimit($, ctx)
       await refresh($, ctx)
-      void $.ui.open({ id: PANE, title: title(await read($, snapshot)) })
+      void openPane($, ctx, await read($, snapshot))
     }
     return result
   })
@@ -172,7 +192,7 @@ export const register: Register = on => {
       await $.ui.close({ id: PANE })
       return { text: 'rein hub: closed.' }
     }
-    await $.ui.open({ id: PANE, title: title(s) })
+    await openPane($, ctx, s)
     return { text: 'rein hub: opened.' }
   })
 
@@ -196,9 +216,12 @@ export const register: Register = on => {
     }
 
     const max = s.max !== undefined ? `/${s.max}` : ''
-    // A removed member has no line (rein team status lists it); its cost stays in the total, which
-    // the header says by counting it.
-    const t = table(s.rows.filter(r => r.state !== 'removed'), now, columns, w)
+    // A removed member has no line; its cost stays in the total, which the header says by counting it.
+    // Short of room (the person sized the pane, or the layout spares less than it asked) the pane
+    // drops its blank lines, then members, and says how many: never a silent cut.
+    const fitted = fitPane(shownRows(s), e.props.scroll.bodyRows)
+    const t = table(fitted.rows, now, columns, w)
+    const more = fitted.hidden > 0 ? `+${fitted.hidden} ${w.more} · ` : ''
     const removed = removedCount(s.rows)
     const limits = limitParts(s.rateLimits, now, true)
     return (
@@ -220,12 +243,15 @@ export const register: Register = on => {
             </Text>
           ))}
         </Text>
-        <Box marginTop={1} flexDirection="column">
+        <Box marginTop={fitted.hasGaps ? 1 : 0} flexDirection="column">
           {line(Text, t.header)}
           {t.lines.map(l => line(Text, l))}
         </Box>
-        <Box marginTop={1}>
-          <Text dimColor>{`${w.updated} ${fmtDuration(Math.max(0, now - s.at))} · /team`}</Text>
+        <Box marginTop={fitted.hasGaps ? 1 : 0}>
+          <Text wrap="truncate-end">
+            {more && <Text color="warning">{more}</Text>}
+            <Text dimColor>{`${w.updated} ${fmtDuration(Math.max(0, now - s.at))} · /team`}</Text>
+          </Text>
         </Box>
       </Box>
     )

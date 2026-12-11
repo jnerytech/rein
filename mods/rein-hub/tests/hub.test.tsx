@@ -70,7 +70,7 @@ let listings = 0
 const toBase64 = (bytes: Uint8Array): string => (bytes as unknown as { toBase64(): string }).toBase64()
 
 /** Answers `$.fs` from FILES, and the session's own nouns, beneath the plugin. */
-type World = { rateLimits?: { kind: string; percentUsed: number; resetsAt?: string }[]; isPaneOpen?: boolean }
+type World = { rateLimits?: { kind: string; percentUsed: number; resetsAt?: string }[]; isPaneOpen?: boolean; opens?: object[] }
 
 function world(on: On, env: Record<string, string>, opts: World = {}) {
   const clock = mock.clock(on, { now: NOW })
@@ -116,7 +116,10 @@ function world(on: On, env: Record<string, string>, opts: World = {}) {
     },
   }))
   on('command.register', () => ({ value: { command: 'team' } }))
-  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('ui.open', (_, e) => {
+    opts.opens?.push(e)
+    return { value: { isPlaced: true } }
+  })
   on('ui.panes', () => ({ value: opts.isPaneOpen ? [{ id: 'rein-hub', title: 'rein', isPlaced: true }] : [] }) as never)
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   return clock
@@ -277,6 +280,76 @@ test('a removed member has no line, but its cost stays in the total and the head
   })
 })
 
+// A team of eight with lines: the developer (busy), the sdd (exited) and six more with no session file.
+const BIG_RUN = {
+  ...RUN,
+  members: [
+    ...RUN.members,
+    ...['architect', 'reviewer', 'tech-writer', 'developer', 'developer', 'refactorer'].map((persona, k) => ({
+      name: `${persona}-0${k === 4 ? 3 : k === 3 ? 2 : 1}`,
+      persona,
+      session: `rein-forge-01-extra-${k}`,
+      tmux: `x${k}`,
+      addedAt: '2026-12-10T13:00:00.000Z',
+    })),
+  ],
+}
+const BIG_FILES = { [`${STATE}/rein-forge-01.json`]: JSON.stringify(BIG_RUN) }
+
+/** The pane's lines as drawn: each line is a Text cut at the edge, and each blank line a Box's top margin. */
+async function paneLines(ui: { findAll: (q: object) => Promise<{ props: Record<string, unknown>; text: string }[]> }) {
+  const lines = (await ui.findAll({ type: 'Text' })).filter(t => t.props.wrap === 'truncate-end').map(t => t.text)
+  const gaps = (await ui.findAll({ type: 'Box' })).reduce((n, b) => n + (Number(b.props.marginTop) || 0), 0)
+  return { lines, height: lines.length + gaps }
+}
+
+test('the pane asks for the rows the whole team needs, and shows every member when it gets them', async ($, on) => {
+  await withFiles(BIG_FILES, async () => {
+    const opens: object[] = []
+    world(on, TEAM_ENV, { opens })
+    await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+    // Nine lines (the coordinator and eight members), the team line, the table's header, the
+    // "updated" line and two blank lines: without asking, an inline pane got a third of the terminal.
+    expect(opens.at(-1)).toMatchObject({ id: 'rein-hub', rows: 14 })
+    const ui = await $.ui.mount({ ...WIDE, props: { ...WIDE.props, scroll: { offset: 0, bodyRows: 14 } }, surface: 'terminal' })
+    const { lines, height } = await paneLines(ui)
+    expect(height).toBe(14)
+    expect(lines.filter(l => /^[○●✕◌?·] /.test(l))).toHaveLength(9)
+    expect(lines.at(-1)).toMatch(/^updated .* · \/team$/)
+    await ui.unmount()
+  })
+})
+
+test('a pane shorter than the team drops its blank lines, then idle members, and says how many', async ($, on) => {
+  await withFiles(BIG_FILES, async () => {
+    world(on, TEAM_ENV)
+    await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+    const mount = (bodyRows: number) => $.ui.mount({ ...WIDE, props: { ...WIDE.props, scroll: { offset: 0, bodyRows } }, surface: 'terminal' })
+
+    // One short: the blank lines go, every member stays.
+    let ui = await mount(13)
+    let drawn = await paneLines(ui)
+    expect(drawn.height).toBe(12)
+    expect(drawn.lines.at(-1)).toMatch(/^updated /)
+    await ui.unmount()
+
+    // The screenshot's eight rows: five lines fit, the working and the exited ones among them, and
+    // the coordinator's, idle but never cut, ahead of six exited members.
+    ui = await mount(8)
+    drawn = await paneLines(ui)
+    expect(drawn.height).toBeLessThanOrEqual(8)
+    const members = drawn.lines.slice(2, -1)
+    expect(members).toHaveLength(5)
+    expect(members[0]).toMatch(/^○ +coordinator +coordinator +idle/)
+    expect(members.some(l => /developer-01 +developer +busy/.test(l))).toBe(true)
+    expect(members.some(l => /sdd-01 +sdd +exited/.test(l))).toBe(true)
+    expect(drawn.lines.at(-1)).toMatch(/^\+4 more · updated .* · \/team$/)
+    const more = await ui.find({ type: 'Text', text: /^\+4 more · $/ })
+    expect(more?.props.color).toBe('warning')
+    await ui.unmount()
+  })
+})
+
 test('a member brought back with rein team add shows again, and nothing counts as removed', async ($, on) => {
   const path = `${STATE}/rein-forge-01.json`
   const revived = RUN.members.map(({ removedAt: _, ...m }) => (m.name === 'qa-01' ? { ...m, revivedAt: '2026-12-10T18:00:00.000Z' } : m))
@@ -385,6 +458,8 @@ test('liveness and state', async () => {
   const base = { removed: false, stopped: false, startedAt: NOW - 10 * 60_000, now: NOW }
   expect(stateOf({ ...base, liveStatus: 'busy' })).toBe('busy')
   expect(stateOf({ ...base, liveStatus: 'waiting' })).toBe('unknown')
+  // Turn over, a background shell still running: waiting to be woken, as idle.
+  expect(stateOf({ ...base, liveStatus: 'shell' })).toBe('idle')
   expect(stateOf({ ...base })).toBe('exited')
   expect(stateOf({ ...base, startedAt: NOW - 30_000 })).toBe('starting')
   expect(stateOf({ ...base, stopped: true })).toBe('stopped')

@@ -349,3 +349,59 @@ export function table(rows: readonly HubRow[], now: number, width: number, w: Wo
     shown: keep.map(({ c }) => c.id),
   }
 }
+
+/** The pane's lines besides the members': the team line, the table's header and the "updated" line. */
+const PANE_FRAME = 3
+/** The blank lines around the table, the first thing to go when the pane is short. */
+const PANE_GAPS = 2
+
+/** The rows the pane wants for `members` lines: all of them, with the blank lines. */
+export function paneRows(members: number): number {
+  return PANE_FRAME + PANE_GAPS + members
+}
+
+/** Who keeps a line when not all fit: the coordinator always, then working, dead, starting or unclear, idle. */
+function linePriority(row: HubRow): number {
+  if (row.isCoordinator) return -1
+  switch (row.state) {
+    case 'busy':
+      return 0
+    case 'exited':
+      return 1
+    case 'starting':
+    case 'unknown':
+      return 2
+    case 'idle':
+      return 3
+    default:
+      return 4
+  }
+}
+
+export type PaneFit = {
+  /** The members that get a line, in the table's order. */
+  rows: HubRow[]
+  /** How many did not fit: the "updated" line says "+N more". */
+  hidden: number
+  /** Whether the blank lines around the table stay. */
+  hasGaps: boolean
+}
+
+/**
+ * Fits the pane in `room` lines, never cutting it silently: the blank lines go
+ * first, then members, by linePriority (ties keep the table's order), and the
+ * last line counts those left out.
+ */
+export function fitPane(rows: readonly HubRow[], room: number): PaneFit {
+  if (paneRows(rows.length) <= room) return { rows: [...rows], hidden: 0, hasGaps: true }
+  const fits = Math.max(0, room - PANE_FRAME)
+  if (rows.length <= fits) return { rows: [...rows], hidden: 0, hasGaps: false }
+  const kept = new Set(
+    rows
+      .map((row, i) => ({ row, i }))
+      .sort((a, b) => linePriority(a.row) - linePriority(b.row) || a.i - b.i)
+      .slice(0, fits)
+      .map(({ row }) => row),
+  )
+  return { rows: rows.filter(r => kept.has(r)), hidden: rows.length - kept.size, hasGaps: false }
+}
