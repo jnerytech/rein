@@ -72,7 +72,7 @@ D2 (lead, <date>) <decision>
 - **Number each decision once, here,** with who decided (user or lead) and the date. Product and scope decisions come from the user; the lead records those of split and order.
 - **Use only the listed statuses.** Do not invent others.
 - **When a task is integrated,** end its Note with the version or commits.
-- **Update the board** when a task is assigned, changes status or is dropped, and tell the lead in one line.
+- **Update the board** from the one-line copies members send you when a task is assigned, ready, verified or integrated, and when it is dropped. Tell the lead in one line only an open question.
 
 For new work, write one short spec per item in `<run>/specs/SP-NN-<slug>.md`, next to the board, and put its ID in the task's Spec column. It has no implementation design (files, structures, algorithms). In a team it takes the place of stories, in Done and in the report too. Use this template:
 

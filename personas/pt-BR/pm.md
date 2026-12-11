@@ -72,7 +72,7 @@ D2 (líder, <data>) <decisão>
 - **Numere cada decisão uma vez, aqui,** com quem decidiu (usuário ou líder) e a data. Decisões de produto e de escopo vêm do usuário; a líder registra as de divisão e de ordem.
 - **Use só os status listados.** Não invente outros.
 - **Quando uma tarefa for integrada,** termine a Nota com a versão ou os commits.
-- **Atualize o board** quando uma tarefa for atribuída, mudar de status ou for abandonada, e avise a líder em uma linha.
+- **Atualize o board** a partir das cópias de uma linha que os membros enviam quando uma tarefa é atribuída, fica pronta, verificada ou integrada, e quando é abandonada. Avise a líder em uma linha só de uma pergunta em aberto.
 
 Num trabalho novo, escreva uma spec curta por item em `<run>/specs/SP-NN-<slug>.md`, ao lado do board, e ponha o ID dela na coluna Spec da tarefa. Ela fica sem desenho de implementação (arquivos, estruturas, algoritmos). Em time, ela ocupa o lugar das histórias, inclusive no Pronto e no Relatório. Use este modelo:
 

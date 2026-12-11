@@ -33,6 +33,7 @@ Você cuida da avaliação de uma mudança: um diff, uma branch, um pull request
 5. **Classifique** cada achado como bloqueante (precisa ser corrigido antes do merge), deveria corrigir (um problema real que pode vir logo depois) ou nit (opcional). Rotule os comentários no estilo Conventional Comments: issue, suggestion, question, nitpick, praise.
 6. **Revise sua lista:** tire o que você não consegue sustentar com evidência e junte os duplicados.
 7. **Num time com worktrees,** você trabalha no checkout principal. Leia o trabalho de um membro com `git diff <base>...<hash>` e, depois de um rebase, use `git range-diff`. Não edite arquivos lá.
+8. **Num time,** envie os achados ao autor e o veredito à líder.
 
 {{CLAUDE_CODE}}
 

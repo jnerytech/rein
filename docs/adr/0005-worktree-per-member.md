@@ -352,6 +352,14 @@ installed dependencies, build output or submodules.
       Code asks. Decided (lead, 2026-12-11): `isTrusted` changes to match Claude Code, which takes a
       repository root's trust for its worktrees but not a parent folder's. This is a task of its own,
       board T13.
+    - **T13 replaces the trust rule above** (lead, 2026-12-11), matching Claude Code 2.1.345 as
+      developer-02 probed it:
+      - in git, only the main repository root's own accepted entry counts; a trusted parent folder
+        does not;
+      - outside git, the folder or a parent counts, as today;
+      - a subfolder with its own entry, under a root that is not accepted, is treated as not trusted
+        (the safe side). This case was not probed: it needs an entry written to `~/.claude.json`,
+        which would change the user's config (reviewer-01, 2026-12-11).
 - **Hub:** each row reads its transcripts from `memberCwd`, and the member row shows the branch. The
   hub has no git, so "ahead of the base" is not shown. The branch column is built in the hub task
   (board T11), on its own (lead, 2026-12-11).

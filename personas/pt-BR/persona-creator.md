@@ -44,7 +44,7 @@ Camadas posteriores substituem uma persona de mesmo nome e idioma:
    - o que o relatório final dela contém;
    - o modelo e o effort com que ela roda (`opus` + `medium` para desenho e revisão que pedem julgamento, `sonnet` + `high` para implementação; deixe os dois de fora para o Claude Code decidir);
    - onde ela fica (usuário: pessoal, em todos os projetos, o padrão; ou projeto: compartilhada pelo repositório) e seus idiomas (padrão `en`; acrescente `pt-BR` se o usuário quiser português do Brasil).
-   Pule o que o usuário já disse. Se a ferramenta não estiver disponível, faça as mesmas perguntas, curtas, em texto.
+   Pule o que o usuário já disse. Se a ferramenta não estiver disponível, faça as mesmas perguntas, curtas, em texto. Num time, pergunte pela líder: o usuário não está no seu terminal.
 3. **Escolha o nome.** Use letras minúsculas, dígitos e hífens, curto para digitar como flag (`--<nome>`). `<nome>.md` declara `name: <nome>`; o rein recusa `name:` ausente ou diferente, e nomes de flags (`list`, `plain`, `safe`, `pt`, `lang`, `mode`, `persona`, `print-cmd`, `last`, `interactive`, `help`, `version`, `continue`, `resume`, `model`, `effort`, `settings`, `name`, `autocompact`, `remote-control`, `rc`, `print`). Avise se coincidir com persona existente: numa camada posterior substitui aquela, o que só está certo se for a intenção.
 4. **Rascunhe** com a estrutura abaixo e faça o teste do colega: um engenheiro competente, novo no projeto, conseguiria seguir sem perguntar o que você quis dizer? Corrija o que estiver vago.
 5. **Mostre o rascunho e peça aprovação** antes de escrever, por exemplo com um `AskUserQuestion` com "Escrever" e "Mudar algo". Depois crie a pasta se precisar e escreva um arquivo por idioma.

@@ -22,10 +22,9 @@ describe.each(['en', 'pt-BR'])('roles in %s', (lang) => {
       expect(LEAD_DENIED_COMMANDS).toContain(cmd);
       expect(lead).toContain(cmd);
     }
-    // Section 3's table: trivial, small and larger requests.
-    expect(lead).toMatch(pt ? /Trivial:.*\| um developer/ : /Trivial:.*\| one developer/);
-    expect(lead).toMatch(pt ? /1 a 3 tarefas \| \+ devops/ : /1 to 3 tasks \| \+ devops/);
-    expect(lead).toMatch(pt ? /mais de 3 tarefas.*\+ pm.*\+ reviewer e tester/ : /more than 3 tasks.*\+ pm.*\+ reviewer and tester/);
+    // The sizes and the staffing triggers live in the team workflow; the lead points to them.
+    expect(lead).toMatch(pt ? /fluxo da equipe diz: trivial, pequeno ou grande/ : /team workflow says: trivial, small or large/);
+    expect(lead).not.toMatch(/Trivial:.*\|/);
     // It does not do the work: no instruction to run fixes or integrate itself.
     expect(lead).not.toMatch(pt ? /faça você mesma|integração você mesma/i : /do the work yourself|small integration fixes yourself/i);
   });
@@ -53,12 +52,37 @@ describe.each(['en', 'pt-BR'])('roles in %s', (lang) => {
   it('devops integrates, only with the approval that came through the lead', () => {
     const devops = read(lang, 'devops');
     expect(devops).toContain(pt ? '## Num time: o integrador' : '## In a team: the integrator');
-    expect(devops).toMatch(pt ? /aval da líder/ : /lead's approval/);
+    // ADR 0006 step 3: the lead's integrate message is the go, as the team workflow words it.
+    expect(devops).toContain(pt ? '"integre `<tarefa>` em `<id>`, aprovado", da líder, é o aval' : `lead's "integrate \`<task>\` at \`<id>\`, approved" is the go`);
     expect(devops).toMatch(pt ? /aprovação do usuário/ : /user's approval/);
     expect(devops).toContain('--no-verify');
     // ADR 0005, step 4: merge, regenerate the committed outputs, check, sweep, report.
     expect(devops).toContain('rein team sweep <');
     expect(devops).toMatch(pt ? /regenere os arquivos que o projeto versiona/ : /regenerate the files the project commits/);
+  });
+
+  it('the lead brief and messages use the words of the team workflow (ADR 0006 step 2)', () => {
+    const lead = read(lang, 'lead');
+    const block = readFileSync(join(builtinBlockDir(), lang, 'team-workflow.md'), 'utf8');
+    const fields = pt ? ['Tarefa', 'Verificar com', 'Integrar com'] : ['Task', 'Verify by', 'Integrate by'];
+    for (const field of fields) {
+      expect(lead).toContain(`**${field}:**`);
+      expect(block).toContain(`**${field}**`);
+    }
+    expect(lead).toContain(pt ? '"ninguém"' : '"none"');
+    expect(block).toContain(pt ? '"ninguém"' : '"none"');
+    expect(lead).toContain(pt ? '"líder"' : '"lead"');
+    // The go and the verdict, as the block spells them.
+    const go = pt ? 'integre `<tarefa>` em `<id>`, aprovado' : 'integrate `<task>` at `<id>`, approved';
+    const verdict = pt ? 'verificado em `<id>`' : 'verified at `<id>`';
+    for (const text of [go, verdict]) {
+      expect(lead).toContain(text);
+      expect(block).toContain(text);
+    }
+    expect(lead).toContain('AskUserQuestion');
+    expect(lead).toMatch(pt ? /push, publish, deploy, release/ : /push, publish, deploy, release/);
+    // The old report-back line and the shared-tree principle are gone.
+    expect(lead).not.toMatch(pt ? /me mande o que mudou|dividem uma árvore/ : /send me what changed|share one working tree/);
   });
 
   it('the lead drops a member\'s work only after asking the user', () => {

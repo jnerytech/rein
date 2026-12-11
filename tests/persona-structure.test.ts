@@ -34,9 +34,11 @@ const BUILTIN_TUNING: Record<string, Row> = {
 // its short spec) that its prompt must hold in full, so its fenced templates count and its cap is higher.
 // The architect's is a little higher too: its ADR folder rules take words, and Portuguese needs more.
 // The lead and the devops carry the worktree rules of ADR 0005 (merge, sweep, --discard), and
-// Portuguese needs more words for them: each cap is just above the longest of its two languages.
+// Portuguese needs more words for them. The devops and the persona-creator also carry the team
+// workflow of ADR 0006 (the integrate message, asking through the lead). Each cap is just above the
+// longest of its two languages.
 const WORD_CAP = 1000;
-const WORD_CAPS: Record<string, number> = { pm: 1350, architect: 1050, lead: 1040, devops: 1065 };
+const WORD_CAPS: Record<string, number> = { pm: 1350, architect: 1050, lead: 1040, devops: 1090, 'persona-creator': 1012 };
 
 const dir = builtinPersonaDir();
 const files = Object.keys(HEADINGS).flatMap((lang) =>

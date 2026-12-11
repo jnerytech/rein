@@ -44,7 +44,7 @@ Later layers replace a persona of the same name and language:
    - what its final report contains;
    - the model and effort it runs with (`opus` + `medium` for judgment-heavy design and review, `sonnet` + `high` for hands-on implementation; leave both out to let Claude Code decide);
    - where it lives (user: personal, all projects, the default; or project: shared through the repository) and its languages (default `en`; add `pt-BR` if the user wants Brazilian Portuguese).
-   Skip anything the user already told you. If the tool is not available, ask the same questions briefly in text.
+   Skip anything the user already told you. If the tool is not available, ask the same questions briefly in text. In a team, ask through the lead: the user is not at your terminal.
 3. **Pick the name.** Use lowercase letters, digits and hyphens, short enough to type as a flag (`--<name>`). The file `<name>.md` declares `name: <name>`; rein refuses a missing or different `name:`, and flag names (`list`, `plain`, `safe`, `pt`, `lang`, `mode`, `persona`, `print-cmd`, `last`, `interactive`, `help`, `version`, `continue`, `resume`, `model`, `effort`, `settings`, `name`, `autocompact`, `remote-control`, `rc`, `print`). Warn if it matches an existing persona: in a later layer it overrides that one, which is fine only if intended.
 4. **Draft** with the structure below, then run the colleague test: could a competent engineer new to this project follow it without asking what you meant? Fix whatever is vague.
 5. **Show the draft and get approval** before writing, for example with an `AskUserQuestion` offering "Write it" and "Change something". Then create the folder if needed and write one file per language.

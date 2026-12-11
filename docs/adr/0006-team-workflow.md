@@ -485,6 +485,10 @@ Each step ships alone, changes en and pt-BR together, and passes `npm run typech
   2026-12-11). Where a persona goes over
   its cap with ADRs 0005 and 0006 together, its cap rises to fit, and the number is recorded, instead
   of cuts that remove meaning. This changes D6, and the user confirmed the change.
+  - It applies to every persona that goes over, not only devops and the lead: lead, devops, security
+    and persona-creator (lead, 2026-12-11).
+  - Final caps (lead, 2026-12-11): lead 1040, devops 1090, persona-creator 1012. Security stays at
+    1000 and the developer is back to 1000 (ADR 0005). The architect stays at 1050 and the pm at 1350.
 
 ## Review fixes (reviewer-01, 2026-12-11)
 
