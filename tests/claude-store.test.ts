@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { fsClaudeStore, isSessionAlive } from '../src/claude-store.js';
+import { fsClaudeStore, isSessionAlive, scanSessions } from '../src/claude-store.js';
 import { encodeProjectDir, lastCustomTitle, parseProcStart } from '../src/shared/claude-paths.js';
 
 const cwd = '/home/dev/repos/imgx';
@@ -26,7 +26,7 @@ function setup() {
   };
   const title = (t: string) => ({ type: 'custom-title', customTitle: t });
   const store = fsClaudeStore({}, { claudeDir, configPath: join(claudeDir, '.claude.json'), alive });
-  return { claudeDir, session, transcript, title, store };
+  return { claudeDir, project, session, transcript, title, store };
 }
 
 describe('fsClaudeStore', () => {
@@ -70,6 +70,64 @@ describe('fsClaudeStore', () => {
     expect(store.findSaved(cwd, name, new Date('2025-12-01'))?.id).toBe('old-run');
     session(`${pid}.json`, { pid, procStart: 'T1', sessionId: 'old-run', cwd, name });
     expect(store.findSaved(cwd, name)).toBeUndefined();
+  });
+
+  it('finds a title in a transcript searched as bytes: non-ASCII, a last line without newline, a name in the conversation', () => {
+    const { project, transcript, title, store } = setup();
+    transcript('chat', [{ type: 'user', message: `please resume ${name}` }, { type: 'user', message: 'ação ✓' }]);
+    transcript('named', [{ type: 'user', message: 'olá, não há título ainda ✓' }, title('café-01'), title(name)]);
+    expect(project).toContain('projects');
+    // The title is the last line and the file has no trailing newline; the name also appears in `chat`.
+    expect(store.findSaved(cwd, name)?.id).toBe('named');
+    expect(store.savedSessions(cwd).map((s) => [s.id, s.name])).toEqual([['named', name]]);
+    expect(store.findSaved(cwd, 'café-01')).toBeUndefined();
+  });
+
+  it('reads the titles of a transcript like customTitles does, partial lines included', () => {
+    const { project, store } = setup();
+    const lines = [
+      JSON.stringify({ type: 'user', message: 'x "custom-title" is only quoted here' }),
+      '{"type":"custom-title","customTitle":"cut',
+      JSON.stringify({ type: 'custom-title', customTitle: name }),
+      '',
+    ].join('\n');
+    writeFileSync(join(project, 'mixed.jsonl'), lines);
+    expect(store.savedSessions(cwd).map((s) => s.name)).toEqual([name]);
+    expect(lastCustomTitle(lines)).toBe(name);
+  });
+
+  it('does not read a transcript changed before since', () => {
+    const { claudeDir, transcript, title } = setup();
+    transcript('old-run', [title(`${name}-old`)], '2026-01-01');
+    transcript('new-run', [title(name)], '2026-03-01');
+    const since = new Date('2026-02-01');
+    // The old transcript adds nothing to the scan: not its name, not a saved session.
+    const scan = scanSessions(claudeDir, cwd, 'imgx-team-01', alive, since);
+    expect([...scan.names]).toEqual([name]);
+    expect(scan.saved.map((s) => s.id)).toEqual(['new-run']);
+    expect([...scanSessions(claudeDir, cwd, 'imgx-team-01', alive).names].sort()).toEqual([name, `${name}-old`]);
+  });
+
+  it('liveStates reads every open session once: names with their state, dead and unnamed ones left out', () => {
+    const { session, store } = setup();
+    session(`${pid}.json`, { pid, procStart: 'T1', sessionId: 's1', cwd, name, status: 'busy' });
+    session('2147483647.json', { pid: 2 ** 31 - 1, sessionId: 's2', cwd, name: 'gone', status: 'idle' });
+    session('unnamed.json', { pid, procStart: 'T1', sessionId: 's3', cwd });
+    session('nostatus.json', { pid, procStart: 'T1', sessionId: 's4', cwd, name: 'quiet' });
+    session('broken.json', '{nope');
+    expect(store.liveStates()).toEqual(new Map([[name, 'busy'], ['quiet', 'running']]));
+    for (const [n, state] of store.liveStates()) expect(store.liveState(n)).toBe(state);
+  });
+
+  it('liveStates checks each session file once, however many names are asked', () => {
+    const claudeDir = mkdtempSync(join(tmpdir(), 'rein-store-'));
+    const sessions = join(claudeDir, 'sessions');
+    mkdirSync(sessions, { recursive: true });
+    for (const n of ['a', 'b', 'c']) writeFileSync(join(sessions, `${n}.json`), JSON.stringify({ pid, sessionId: n, cwd, name: n }));
+    let checked = 0;
+    const store = fsClaudeStore({}, { claudeDir, alive: () => (checked++, true) });
+    expect([...store.liveStates().keys()].sort()).toEqual(['a', 'b', 'c']);
+    expect(checked).toBe(3);
   });
 
   it('reads folder trust; unreadable or missing config counts as trusted', () => {

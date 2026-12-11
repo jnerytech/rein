@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { languageFlag, LocalizedError, parseArgs, RefusedError, UsageError } from './args.js';
 import { withPromptRefresh } from './claude-cli.js';
-import { formatCommand } from './command.js';
+import { formatCommand, shouldNameSession } from './command.js';
 import { helpText } from './help.js';
 import { claudeBin, launch, prepare } from './launch.js';
 import { menuLanguage, MenuCancelled, openSessionProject, runInteractive } from './interactive.js';
@@ -10,7 +10,7 @@ import { MENU_TEXTS } from './menu-texts.js';
 import type { LaunchOptions } from './options.js';
 import { loadPersonas, personaList, projectPersonaDir, type PersonaCatalog } from './personas.js';
 import { runContext } from './project.js';
-import { resumableSessions, timeAgo } from './session-name.js';
+import { latestOrNewSession, timeAgo } from './session-name.js';
 import { runTeam } from './team/index.js';
 import { resumeTeam, startTeam } from './team/launch.js';
 import { runTeamMenu } from './team/menu.js';
@@ -34,9 +34,11 @@ function printList(catalog: PersonaCatalog, lang: string): void {
 
 /** For --last: switch to resuming the newest saved session of the persona, if there is one. */
 function resumeLast(options: LaunchOptions): void {
-  const [latest] = resumableSessions(process.cwd(), options.persona!);
+  const { latest, nextName } = latestOrNewSession(process.cwd(), options.persona!);
   if (!latest) {
     console.error(`rein: no saved ${options.persona} session in this folder; starting a new one.`);
+    // Named here, from the same scan, so the launch does not read the folder again to pick the name.
+    if (!options.name && shouldNameSession(options)) options.name = nextName;
     return;
   }
   console.error(`rein: resuming ${latest.name} (${timeAgo(latest.updatedAt)}).`);

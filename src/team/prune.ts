@@ -49,20 +49,33 @@ function probeOf(member: RunMember, ports: TeamPorts): HostProbe {
   }
 }
 
+/** Asks a member's host once: a later question about the same member in the same pass reuses the answer. */
+type Probe = (member: RunMember) => HostProbe;
+
+function probeOnce(ports: TeamPorts): Probe {
+  const seen = new Map<RunMember, HostProbe>();
+  return (member) => {
+    let probe = seen.get(member);
+    if (probe === undefined) seen.set(member, (probe = probeOf(member, ports)));
+    return probe;
+  };
+}
+
 /**
  * The host sessions of members whose program has exited. Removed members count on purpose, here
  * and in `stateOf`: `remove` stops a member's session, but one left behind is still rein's.
  */
-function deadSessions(run: TeamRun, ports: TeamPorts): string[] {
-  return run.members.filter((m) => probeOf(m, ports) === 'exited').map((m) => hostOf(m).id);
+function deadSessions(run: TeamRun, probe: Probe): string[] {
+  return run.members.filter((m) => probe(m) === 'exited').map((m) => hostOf(m).id);
 }
 
 /**
  * Running while its lead is open or a member's program runs, even after `stop` marked it
  * stopped. A session whose program exited does not count: it closes with the run.
  */
-function stateOf(run: TeamRun, ports: TeamPorts): PruneState {
-  const up = ports.claude.liveState(run.lead.session) !== undefined || run.members.some((m) => probeOf(m, ports) === 'running');
+function stateOf(run: TeamRun, ports: TeamPorts, probe: Probe = probeOnce(ports), live?: ReadonlyMap<string, string>): PruneState {
+  const leadUp = live ? live.has(run.lead.session) : ports.claude.liveState(run.lead.session) !== undefined;
+  const up = leadUp || run.members.some((m) => probe(m) === 'running');
   if (up) return 'running';
   return run.stoppedAt ? 'stopped' : 'resumable';
 }
@@ -79,17 +92,20 @@ function deadNote(dead: string[]): string[] {
  */
 const RUN_ID = /^[^/\\\0-][^/\\\0]*-\d+$/;
 
-export function pruneEntry(run: TeamRun, ports: TeamPorts): PruneEntry {
-  const state = stateOf(run, ports);
-  return { run, state, lastActivity: lastActivity(run), dead: state === 'running' ? [] : deadSessions(run, ports) };
+/** `live` is the open sessions by name, when the caller already read them for several runs. */
+export function pruneEntry(run: TeamRun, ports: TeamPorts, live?: ReadonlyMap<string, string>): PruneEntry {
+  const probe = probeOnce(ports);
+  const state = stateOf(run, ports, probe, live);
+  return { run, state, lastActivity: lastActivity(run), dead: state === 'running' ? [] : deadSessions(run, probe) };
 }
 
 /** This folder's runs (see `sameProject`), or every run without `cwd`; least recently active first. */
 export function pruneCandidates(cwd: string | undefined, ports: TeamPorts = realPorts()): PruneEntry[] {
+  const live = ports.claude.liveStates();
   return ports.runs
     .list()
     .filter((r) => cwd === undefined || sameProject(r.cwd, cwd))
-    .map((r) => pruneEntry(r, ports))
+    .map((r) => pruneEntry(r, ports, live))
     .sort((a, b) => a.lastActivity.getTime() - b.lastActivity.getTime());
 }
 
@@ -133,9 +149,10 @@ export function namedRuns(ids: string[], ports: TeamPorts = realPorts()): PruneE
  * closed goes to `notClosed`, with how to close it.
  */
 function keepOrCloseDead(run: TeamRun, ports: TeamPorts, closed: string[], notClosed: string[]): boolean {
-  if (stateOf(run, ports) === 'running') return true;
+  const probe = probeOnce(ports);
+  if (stateOf(run, ports, probe) === 'running') return true;
   for (const m of run.members) {
-    if (probeOf(m, ports) !== 'exited') continue;
+    if (probe(m) !== 'exited') continue;
     const host = memberHost(m, ports);
     const id = hostOf(m).id;
     if (host.stopIfExited?.(id)) closed.push(id);

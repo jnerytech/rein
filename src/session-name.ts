@@ -64,6 +64,25 @@ export function resumableSessions(
 }
 
 /**
+ * What `--last` needs from one scan of the folder: the newest saved session of the persona that is
+ * not open (if any) and the name a new one would take.
+ */
+export function latestOrNewSession(
+  cwd: string,
+  persona: string,
+  claudeDir: string = claudeConfigDir(),
+  alive?: SessionAlive,
+): { latest?: SavedSession; nextName: string } {
+  const base = sessionBase(cwd, persona);
+  const pattern = basePattern(base);
+  const { names, openIds, saved } = scanSessions(claudeDir, cwd, base, alive);
+  const [latest] = saved
+    .filter((s) => pattern.test(s.name) && !openIds.has(s.id))
+    .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
+  return { latest, nextName: nextSessionName(base, names) };
+}
+
+/**
  * The saved session named exactly `name` in `cwd` that is not open right now, changed at or after
  * `since` (so a transcript of an older run with the same name is ignored); the newest one wins.
  */

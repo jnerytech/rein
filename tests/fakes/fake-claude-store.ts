@@ -33,6 +33,10 @@ export class FakeClaudeStore implements ClaudeStore {
     return this.live.get(name);
   }
 
+  liveStates(): Map<string, string> {
+    return new Map(this.live);
+  }
+
   isTrusted(cwd: string): boolean {
     return !this.untrusted.has(cwd);
   }

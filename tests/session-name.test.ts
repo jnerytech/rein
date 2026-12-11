@@ -6,6 +6,7 @@ import {
   encodeProjectDir,
   findSavedSession,
   isSessionAlive,
+  latestOrNewSession,
   liveSessionState,
   parseProcStart,
   procStartTime,
@@ -105,6 +106,24 @@ describe('resumableSessions', () => {
       ['old', 'imgx-architect-01'],
     ]);
     expect(suggestSessionName(cwd, 'architect', claudeDir, alive)).toBe('imgx-architect-05');
+  });
+});
+
+describe('latestOrNewSession', () => {
+  it('gives the newest saved session and the next name from one scan', () => {
+    const claudeDir = mkdtempSync(join(tmpdir(), 'rein-claude-'));
+    const cwd = '/home/dev/repos/imgx';
+    const project = join(claudeDir, 'projects', encodeProjectDir(cwd));
+    mkdirSync(project, { recursive: true });
+    const title = (name: string) => JSON.stringify({ type: 'custom-title', customTitle: name });
+    writeFileSync(join(project, 'a.jsonl'), title('imgx-architect-01'));
+    writeFileSync(join(project, 'b.jsonl'), title('imgx-architect-02'));
+    utimesSync(join(project, 'a.jsonl'), new Date('2026-01-01'), new Date('2026-01-01'));
+    utimesSync(join(project, 'b.jsonl'), new Date('2026-02-01'), new Date('2026-02-01'));
+
+    const found = latestOrNewSession(cwd, 'architect', claudeDir, alive);
+    expect([found.latest?.id, found.nextName]).toEqual(['b', 'imgx-architect-03']);
+    expect(latestOrNewSession(cwd, 'reviewer', claudeDir, alive)).toEqual({ latest: undefined, nextName: 'imgx-reviewer-01' });
   });
 });
 

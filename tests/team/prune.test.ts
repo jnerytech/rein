@@ -94,6 +94,26 @@ describe('rein team prune', () => {
     expect(ports.runs.records.has('imgx-old-01')).toBe(true);
   });
 
+  it('reads the open sessions once for all runs, and asks each member\'s host once', () => {
+    const ports = machine();
+    const readStates = vi.spyOn(ports.claude, 'liveStates');
+    const readState = vi.spyOn(ports.claude, 'liveState');
+    const probe = vi.spyOn(ports.host, 'probe');
+    const old = ports.runs.read('imgx-old-01');
+    ports.host.start(old.members[1]!.tmux, { argv: ['claude'], cwd: CWD, env: {} } as never);
+    ports.host.sessions.get(old.members[1]!.tmux)!.state = 'exited';
+    probe.mockClear();
+
+    const entries = pruneCandidates(CWD, ports);
+    expect(entries[0]!.dead).toEqual([old.members[1]!.tmux]);
+    expect(readStates).toHaveBeenCalledTimes(1);
+    expect(readState).not.toHaveBeenCalled();
+    // The stopped run is not running, so every member is probed to see which are dead: once each.
+    const probed = probe.mock.calls.map(([id]) => id);
+    expect(probed.filter((id) => id === old.members[1]!.tmux)).toHaveLength(1);
+    expect(new Set(probed).size).toBe(probed.length);
+  });
+
   it('a stopped run whose lead is still open counts as running', () => {
     const ports = machine();
     ports.claude.live.set(ports.runs.read('imgx-old-01').lead.session, 'idle');

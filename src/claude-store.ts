@@ -37,6 +37,11 @@ export interface ClaudeStore {
   /** State of the open session with this name (`idle`, `busy`...); undefined when no live process carries it. */
   liveState(name: string): string | undefined;
   /**
+   * `liveState` of every open session that has a name, from one read of the session files: for a
+   * command that asks about many sessions. A name is absent when no live process carries it.
+   */
+  liveStates(): Map<string, string>;
+  /**
    * Whether Claude Code would start in `cwd` without its trust prompt: in a git repository (a
    * worktree included) the repository's root must have accepted it, wherever `cwd` is; outside git,
    * `cwd` or a parent folder. Unreadable or missing config counts as trusted: the member's pane shows
@@ -68,6 +73,14 @@ export function claudeGlobalConfigPath(env: NodeJS.ProcessEnv = process.env): st
 function safeRead(path: string): string | undefined {
   try {
     return readFileSync(path, 'utf8');
+  } catch {
+    return undefined;
+  }
+}
+
+function safeReadBytes(path: string): Buffer | undefined {
+  try {
+    return readFileSync(path);
   } catch {
     return undefined;
   }
@@ -159,25 +172,47 @@ interface Transcript {
   updatedAt: Date;
 }
 
+const CUSTOM_TITLE = Buffer.from('"custom-title"');
+
 /**
- * The transcripts (`projects/<cwd>/*.jsonl`) of `cwd` whose text contains `needle`. Claude only saves
- * a transcript once the first message is sent, so an empty session leaves no trace.
+ * Every `custom-title` of a transcript, in order, like `customTitles`, but decoding only the lines
+ * that carry one: a transcript is mostly conversation, megabytes of text that never need decoding.
  */
-function readTranscripts(claudeDir: string, cwd: string, needle = '"custom-title"'): Transcript[] {
+function customTitlesOf(buf: Buffer): string[] {
+  const lines: string[] = [];
+  for (let at = buf.indexOf(CUSTOM_TITLE); at !== -1; ) {
+    const start = buf.lastIndexOf(0x0a, at) + 1;
+    const newline = buf.indexOf(0x0a, at);
+    const end = newline === -1 ? buf.length : newline;
+    lines.push(buf.toString('utf8', start, end));
+    at = newline === -1 ? -1 : buf.indexOf(CUSTOM_TITLE, newline);
+  }
+  return customTitles(lines.join('\n'));
+}
+
+/**
+ * The transcripts (`projects/<cwd>/*.jsonl`) of `cwd` whose bytes contain `needle`, changed at or
+ * after `since` when given (older ones are not even read). A transcript is searched as bytes, not
+ * decoded: that is what keeps a folder with hundreds of megabytes of conversation fast. Claude only
+ * saves a transcript once the first message is sent, so an empty session leaves no trace.
+ */
+function readTranscripts(claudeDir: string, cwd: string, needle = '"custom-title"', since?: Date): Transcript[] {
   const projectDir = join(claudeDir, 'projects', encodeProjectDir(cwd));
+  const needleBytes = Buffer.from(needle);
   const transcripts: Transcript[] = [];
   for (const file of safeList(projectDir)) {
     if (!file.endsWith('.jsonl')) continue;
     const path = join(projectDir, file);
-    const text = safeRead(path);
-    if (!text?.includes(needle)) continue;
     let updatedAt = new Date(0);
     try {
       updatedAt = statSync(path).mtime;
     } catch {
       // Keep the epoch; it only affects ordering.
     }
-    transcripts.push({ id: file.slice(0, -'.jsonl'.length), titles: customTitles(text), updatedAt });
+    if (since && updatedAt < since) continue;
+    const bytes = safeReadBytes(path);
+    if (!bytes || bytes.indexOf(needleBytes) === -1) continue;
+    transcripts.push({ id: file.slice(0, -'.jsonl'.length), titles: customTitlesOf(bytes), updatedAt });
   }
   return transcripts;
 }
@@ -194,13 +229,15 @@ export interface SessionScan {
 /**
  * Finds sessions of `cwd` whose name contains `needle`: open ones (only when their process is still
  * alive) and saved ones (last custom-title of a transcript). Read-only and best effort: anything
- * unreadable is skipped.
+ * unreadable is skipped. With `since`, transcripts changed before it are not read, so they add
+ * neither names nor saved sessions.
  */
 export function scanSessions(
   claudeDir: string,
   cwd: string,
   needle: string,
   alive: SessionAlive = isSessionAlive,
+  since?: Date,
 ): SessionScan {
   const names = new Set<string>();
   const openIds = new Set<string>();
@@ -213,7 +250,7 @@ export function scanSessions(
     if (typeof data.sessionId === 'string') openIds.add(data.sessionId);
   }
 
-  for (const transcript of readTranscripts(claudeDir, cwd, needle)) {
+  for (const transcript of readTranscripts(claudeDir, cwd, needle, since)) {
     for (const title of transcript.titles) names.add(title);
     const title = transcript.titles.at(-1);
     if (title?.includes(needle)) saved.push({ id: transcript.id, name: title, updatedAt: transcript.updatedAt });
@@ -259,9 +296,9 @@ export function fsClaudeStore(env: NodeJS.ProcessEnv = process.env, options: FsC
     },
 
     findSaved(cwd, name, since) {
-      const { openIds, saved } = scanSessions(claudeDir, cwd, name, alive);
+      const { openIds, saved } = scanSessions(claudeDir, cwd, name, alive, since);
       return saved
-        .filter((s) => s.name === name && !openIds.has(s.id) && (!since || s.updatedAt >= since))
+        .filter((s) => s.name === name && !openIds.has(s.id))
         .sort(newestFirst)[0];
     },
 
@@ -272,6 +309,15 @@ export function fsClaudeStore(env: NodeJS.ProcessEnv = process.env, options: FsC
         }
       }
       return undefined;
+    },
+
+    liveStates() {
+      const states = new Map<string, string>();
+      for (const data of readSessionFiles(claudeDir)) {
+        if (typeof data.name !== 'string' || states.has(data.name) || !alive(data.pid, data.procStart)) continue;
+        states.set(data.name, typeof data.status === 'string' ? data.status : 'running');
+      }
+      return states;
     },
 
     isTrusted(cwd) {
