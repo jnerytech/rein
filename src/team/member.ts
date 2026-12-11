@@ -34,6 +34,14 @@ export function teamWorkflow(run: TeamRun): string {
   return teamText('team-workflow', run.options.lang, { HANDOFF: handoffRule(run) });
 }
 
+/** Where the member works, in its preamble (ADR 0005, section 7): its own worktree, the main checkout beside members' worktrees, or the shared folder. */
+function workspaceLine(run: TeamRun, member: RunMember): string {
+  const { lang, worktrees } = run.options;
+  if (!worktrees) return teamText('team-preamble-shared', lang);
+  if (!member.worktree) return teamText('team-preamble-main', lang, { RUN: run.run, BASE: worktrees.base });
+  return teamText('team-preamble-worktree', lang, { WORKTREE: member.worktree.cwd, BRANCH: member.worktree.branch, BASE: worktrees.base });
+}
+
 /** Appended to a member's persona: who it is, who its teammates are and how the team works. */
 export function memberPreamble(run: TeamRun, member: RunMember, catalog: PersonaCatalog, board: string): string {
   const lang = run.options.lang;
@@ -44,6 +52,7 @@ export function memberPreamble(run: TeamRun, member: RunMember, catalog: Persona
     SESSION: member.session,
     LEAD: run.lead.session,
     BOARD: board,
+    WORKSPACE: workspaceLine(run, member),
     TEAMMATES: others.length
       ? teamText('team-preamble-teammates', lang, { LIST: others.join('\n') })
       : teamText('team-preamble-alone', lang),
@@ -115,13 +124,14 @@ export function teamDescription(run: TeamRun, catalog: PersonaCatalog, board: st
   const active = activeMembers(run);
   const members = active.map((m) => {
     const description = describe(catalog, m.persona, lang);
-    return teamText('team-description-member', lang, {
+    const line = teamText('team-description-member', lang, {
       NAME: m.name,
       PERSONA: m.persona,
       DESCRIPTION: description ? `: ${description}` : '',
       SESSION: m.session,
       ATTACH: attachLine(m, host, lang),
     });
+    return m.worktree ? `${line}\n  ${teamText('team-description-member-worktree', lang, { BRANCH: m.worktree.branch })}` : line;
   });
   const header = active.length
     ? teamText('team-description-members', lang, { COUNT: String(active.length) })
@@ -133,6 +143,11 @@ export function teamDescription(run: TeamRun, catalog: PersonaCatalog, board: st
       LEAD: run.lead.session,
       BOARD: board,
       MEMBERS: [header, ...members].join('\n'),
+    }),
+    teamText(run.options.worktrees ? 'team-description-worktrees' : 'team-description-shared', lang, {
+      RUN: run.run,
+      BASE: run.options.worktrees?.base ?? '',
+      CWD: run.cwd,
     }),
     ...(run.options.dynamic ? ['', dynamicPolicy(run)] : []),
     '',

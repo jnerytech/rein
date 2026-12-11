@@ -1,0 +1,1 @@
+Members that write code each work in their own git worktree, on a branch `rein/{{RUN}}/<member>` based on `{{BASE}}`. After devops merges a member's branch, devops runs `rein team sweep <member>`, which resets that branch to `{{BASE}}`.

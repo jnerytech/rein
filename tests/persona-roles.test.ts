@@ -56,6 +56,20 @@ describe.each(['en', 'pt-BR'])('roles in %s', (lang) => {
     expect(devops).toMatch(pt ? /aval da líder/ : /lead's approval/);
     expect(devops).toMatch(pt ? /aprovação do usuário/ : /user's approval/);
     expect(devops).toContain('--no-verify');
-    expect(devops).toMatch(/worktrees/);
+    // ADR 0005, step 4: merge, regenerate the committed outputs, check, sweep, report.
+    expect(devops).toContain('rein team sweep <');
+    expect(devops).toMatch(pt ? /regenere os arquivos que o projeto versiona/ : /regenerate the files the project commits/);
+  });
+
+  it('the lead drops a member\'s work only after asking the user', () => {
+    const lead = read(lang, 'lead');
+    expect(lead).toContain('rein team remove <');
+    expect(lead).toContain('--discard');
+    expect(lead).toContain('rein team prune --discard');
+  });
+
+  it('tester and reviewer know their way around branches (the developer gets it from the team preamble)', () => {
+    expect(read(lang, 'tester')).toContain('git switch --detach <hash>');
+    expect(read(lang, 'reviewer')).toContain('git diff <base>...<hash>');
   });
 });

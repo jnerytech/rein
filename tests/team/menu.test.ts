@@ -491,6 +491,13 @@ describe('team menu: advanced options', () => {
     expect(built(result).lead).toBeUndefined();
   });
 
+  it('turn git worktrees off for the team, and leave them on unless asked', async () => {
+    answers = [...upTo, 'open', 'worktrees', false, 'done', 'dynamic', 'user', 'launch'];
+    expect(built(await runTeamMenu(catalog, cwd)).worktrees).toBe(false);
+    answers = [...upTo, 'open', 'worktrees', BACK, 'done', 'dynamic', 'user', 'launch'];
+    expect(built(await runTeamMenu(catalog, cwd)).worktrees).toBeUndefined();
+  });
+
   it('are offered again at the review, and going back out leaves the team as it was', async () => {
     answers = [...upTo, 'skip', 'dynamic', 'none', 'advanced', 'everyone', NONE, NONE, '500k', BACK, 'advanced', 'developer-01', NONE, NONE, '1M', 'done', 'launch'];
     const result = await runTeamMenu(catalog, cwd);
@@ -555,7 +562,7 @@ describe('team menu: in pt-BR', () => {
     expect(messages()).not.toContain('Idioma');
     expect(step('Modelo para o líder').options![0]!.label).toBe('padrão (persona: opus)');
     expect(step('Modelo para os recrutas').options![0]!.label).toBe('padrão (o de cada persona)');
-    expect(step('Ajustar qual?').options!.map((o) => o.label)).toEqual(['Pronto', 'todos', 'lead', 'developer-01', 'recrutas', '← Voltar']);
+    expect(step('Ajustar qual?').options!.map((o) => o.label)).toEqual(['Pronto', 'Worktrees do git', 'todos', 'lead', 'developer-01', 'recrutas', '← Voltar']);
     const review = notes.find((n) => n.includes('Idioma: Português (Brasil).'))!;
     expect(review).toMatch(/^nome +persona +modelo·effort +compactação$/m);
     expect(review).toContain('Um limite dinâmico de 10');

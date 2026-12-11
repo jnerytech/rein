@@ -540,9 +540,39 @@ describe('remove', () => {
   it('says so when the worktree is gone but its branch could not be deleted', () => {
     const f = made();
     const failing: Git = (cwd, args, input) =>
-      args[0] === 'branch' ? { ok: false, out: '', err: 'fatal: nope' } : git(cwd, args, input);
-    expect(remove(failing, f.spec)).toEqual({ removed: true, warning: expect.stringContaining('git branch -D rein/run/dev failed: fatal: nope') });
+      args[0] === 'update-ref' ? { ok: false, out: '', err: 'fatal: nope' } : git(cwd, args, input);
+    expect(remove(failing, f.spec)).toEqual({ removed: true, warning: expect.stringContaining('git update-ref -d refs/heads/rein/run/dev failed: fatal: nope') });
     expect(existsSync(f.wt)).toBe(false);
+  });
+
+  it('looks again before it retries with --force for a submodule, and keeps what came in between', () => {
+    const f = made();
+    let forced = false;
+    const racing: Git = (cwd, args, input) => {
+      if (args[0] === 'worktree' && args[1] === 'remove' && !args.includes('--force')) {
+        writeFileSync(join(f.wt, 'late.txt'), 'late');
+        return { ok: false, out: '', err: 'fatal: working trees containing submodules cannot be moved or removed' };
+      }
+      if (args.includes('--force')) forced = true;
+      return git(cwd, args, input);
+    };
+    const result = remove(racing, f.spec);
+    expect(result).toMatchObject({ removed: false, state: { kind: 'changes' } });
+    expect(forced).toBe(false);
+    expect(readFileSync(join(f.wt, 'late.txt'), 'utf8')).toBe('late');
+    expect(worktrees(f.repo)).toContain('locked rein team run');
+  });
+
+  it('keeps the branch when a commit landed on it after the check', () => {
+    const f = made();
+    let late = '';
+    const racing: Git = (cwd, args, input) => {
+      if (!late && args[0] === 'worktree' && args[1] === 'unlock') late = commit(f.wt, 'late.txt', 'late');
+      return git(cwd, args, input);
+    };
+    expect(remove(racing, f.spec)).toEqual({ removed: true, kept: late });
+    expect(existsSync(f.wt)).toBe(false);
+    expect(sh(f.repo, 'rev-parse', f.spec.branch)).toBe(late);
   });
 
   it('is done when there is neither a branch nor a folder', () => {

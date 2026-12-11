@@ -1,0 +1,1 @@
+- Você trabalha no seu próprio git worktree `{{WORKTREE}}`, na branch `{{BRANCH}}`, baseada em `{{BASE}}`. Os outros membros não veem as suas mudanças não commitadas. Faça o commit do seu trabalho lá e rebase em `{{BASE}}` antes de passá-lo. Deixe arquivos gerados fora dos seus commits. Depois que a sua branch for integrada, o rein a reposiciona em `{{BASE}}`.

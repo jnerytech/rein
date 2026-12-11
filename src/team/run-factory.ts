@@ -2,9 +2,11 @@ import { UsageError } from '../args.js';
 import { parseWindow, resolveWindow } from '../command.js';
 import { DEFAULT_LANG, type Tier } from '../options.js';
 import { personaTuning, pickTuning, type PersonaCatalog, type Tuning } from '../personas.js';
+import { contextRoot } from '../context.js';
 import { nextSessionName } from '../session-name.js';
 import { LEAD_NAME, LEAD_PERSONA, DEFAULT_DYNAMIC_MAX, isValidName, memberNameFor, numberMembers, type TeamDef } from './definition.js';
 import { realPorts, type RunStore, type TeamPorts } from './ports.js';
+import { ALL_WORKTREES, hasLeftovers, memberWorktree, worktreeBase, type WorkspaceOf } from './workspace.js';
 import { activeMembers, fsRunStore, runIdAfter, sessionNameFor, tmuxNameFor, type MemberHost, type RunMember, type TeamRun } from './registry.js';
 
 /** The model and effort a persona declares for sessions in a language and cost tier (see `personaTuning`). */
@@ -53,6 +55,8 @@ export interface CreateRunOptions {
   dir?: string;
   /** The persona's model and effort, recorded where the team leaves them unset (default: none). */
   tuningOf?: TuningOf;
+  /** Which personas work in a worktree of their own (default: all). Without git, or with `def.worktrees` false, none do. */
+  workspaceOf?: WorkspaceOf;
 }
 
 function runsFor(dir: string | undefined, ports: TeamPorts): RunStore {
@@ -67,16 +71,17 @@ function runsFor(dir: string | undefined, ports: TeamPorts): RunStore {
  * and their auto-compact window: their own, else the team's, else REIN_AUTOCOMPACT or the default.
  */
 export function createRun(def: TeamDef, team: string, cwd: string, opts: CreateRunOptions = {}, ports: TeamPorts = realPorts()): TeamRun {
-  const { taken = [], tuningOf = NO_TUNING } = opts;
+  const { taken = [], tuningOf = NO_TUNING, workspaceOf = ALL_WORKTREES } = opts;
   const now = opts.now ?? ports.now();
   const lang = def.lang ?? DEFAULT_LANG;
   const teamTuning = { model: def.model, effort: def.effort };
   const tuned = (session: { persona: string; model?: string; effort?: string }): Tuning =>
     tuningFields(pickTuning({ model: session.model, effort: session.effort }, teamTuning, tuningOf(session.persona, lang, def.tier)));
   const members = numberMembers(def.members);
+  const base = worktreeBase(cwd, def.worktrees !== false, ports.git);
   let id = runIdAfter(cwd, team, [...runsFor(opts.dir, ports).list().map((r) => r.run), ...taken]);
-  // A leftover host session from an older run with the same id: move on to the next number.
-  while (members.some((m) => ports.host.probe(tmuxNameFor(id, m.name)) !== 'absent')) {
+  // A leftover host session, or a branch or worktree folder, from an older run with the same id: move on to the next number.
+  while (members.some((m) => ports.host.probe(tmuxNameFor(id, m.name)) !== 'absent') || ('base' in base && hasLeftovers(id, base.repo, ports))) {
     const n = Number(/-(\d+)$/.exec(id)?.[1] ?? '0') + 1;
     id = id.replace(/-\d+$/, `-${String(n).padStart(2, '0')}`);
   }
@@ -99,6 +104,7 @@ export function createRun(def: TeamDef, team: string, cwd: string, opts: CreateR
       autocompact: resolveWindow(ports.env, m.autocompact, def.autocompact),
       session: sessionNameFor(id, m.name),
       ...hostFields(ports.host.kind, tmuxNameFor(id, m.name)),
+      ...('base' in base && workspaceOf(m.persona, lang) === 'worktree' ? { worktree: memberWorktree(id, m.name, cwd, base.repo, ports.env) } : {}),
       addedAt,
     })),
     options: {
@@ -107,6 +113,7 @@ export function createRun(def: TeamDef, team: string, cwd: string, opts: CreateR
       model: def.model,
       effort: def.effort,
       ...(def.tier !== undefined ? { tier: def.tier } : {}),
+      ...('base' in base ? { worktrees: { base: base.base } } : {}),
       ...(def.dynamic ? { dynamic: { ...def.dynamic, max: def.dynamic.max ?? DEFAULT_DYNAMIC_MAX } } : {}),
       ...(def.autocompact !== undefined ? { autocompact: parseWindow(def.autocompact, 'for the team') } : {}),
     },
@@ -157,6 +164,7 @@ export function newMember(
   hostKind = 'tmux',
   env: NodeJS.ProcessEnv = process.env,
   autocompact?: string,
+  workspaceOf: WorkspaceOf = ALL_WORKTREES,
 ): RunMember {
   const dynamic = run.options.dynamic;
   if (dynamic) {
@@ -182,6 +190,9 @@ export function newMember(
     ...hostFields(hostKind, tmuxNameFor(run.run, memberName)),
     ...tuningFields(tuning),
     autocompact: resolveWindow(env, autocompact, dynamic?.autocompact, run.options.autocompact),
+    ...(run.options.worktrees && workspaceOf(persona, run.options.lang) === 'worktree'
+      ? { worktree: memberWorktree(run.run, memberName, run.cwd, contextRoot(run.cwd), env) }
+      : {}),
     addedAt: now.toISOString(),
   };
 }

@@ -29,6 +29,8 @@ export interface StartArgs {
   recruitEffort?: string;
   /** `--recruit-autocompact`: the window of recruits that set none of their own. */
   recruitAutocompact?: string;
+  /** `--no-worktrees`: the members share the folder (ADR 0005, section 8). */
+  noWorktrees?: boolean;
 }
 
 export type TeamArgs =
@@ -42,12 +44,15 @@ export type TeamArgs =
   | { kind: 'attach'; member: string; run?: string }
   | { kind: 'status'; run?: string }
   | { kind: 'stop'; run?: string }
-  | { kind: 'remove'; member: string; run?: string }
+  /** `discard`: remove the worktree and branch even with work in them. */
+  | { kind: 'remove'; member: string; run?: string; discard: boolean }
+  /** `members` empty: every member with a worktree. */
+  | { kind: 'sweep'; members: string[]; run?: string }
   | { kind: 'resume'; run?: string; printCmd: boolean }
   /** `members` is empty with `all`. */
   | { kind: 'refresh'; members: string[]; all: boolean; force: boolean; run?: string }
   /** `runs` empty: pick this folder's runs in a terminal. */
-  | { kind: 'prune'; runs: string[]; all: boolean; yes: boolean; dryRun: boolean }
+  | { kind: 'prune'; runs: string[]; all: boolean; yes: boolean; dryRun: boolean; discard: boolean }
   /**
    * Internal. `revived`: brought back by `rein team add`; `removedAt` is when it had been removed.
    * `refreshed`: restarted by `rein team refresh`.
@@ -124,10 +129,14 @@ export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.e
       return { kind: 'attach', member: positionals[0], run };
     }
     case 'remove': {
-      const usage = 'rein team remove <member> [--run <run>]';
-      const { positionals, run } = readSimple(rest, 1, usage);
+      const usage = 'rein team remove <member> [--discard] [--run <run>]';
+      const { positionals, run, on } = readSimple(rest, 1, usage, ['--discard']);
       if (!positionals[0]) throw new UsageError(`Which member? Usage: ${usage}`);
-      return { kind: 'remove', member: positionals[0], run };
+      return { kind: 'remove', member: positionals[0], run, discard: on.has('--discard') };
+    }
+    case 'sweep': {
+      const { positionals, run } = readSimple(rest, Infinity, 'rein team sweep [<member>...] [--run <run>]');
+      return { kind: 'sweep', members: positionals, run };
     }
     case 'status':
     case 'stop': {
@@ -146,11 +155,11 @@ export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.e
       return { kind: 'refresh', members: positionals, all: on.has('--all'), force: on.has('--force'), run };
     }
     case 'prune': {
-      const usage = 'rein team prune [<run>... | --all] [--yes] [--dry-run]';
-      const { positionals, run, on } = readSimple(rest, Infinity, usage, ['--all', '--yes', '--dry-run']);
+      const usage = 'rein team prune [<run>... | --all] [--yes] [--dry-run] [--discard]';
+      const { positionals, run, on } = readSimple(rest, Infinity, usage, ['--all', '--yes', '--dry-run', '--discard']);
       const runs = run ? [...positionals, run] : positionals;
       if (runs.length && on.has('--all')) throw new UsageError(`Name runs or pass --all, not both. Usage: ${usage}`);
-      return { kind: 'prune', runs, all: on.has('--all'), yes: on.has('--yes'), dryRun: on.has('--dry-run') };
+      return { kind: 'prune', runs, all: on.has('--all'), yes: on.has('--yes'), dryRun: on.has('--dry-run'), discard: on.has('--discard') };
     }
     case 'member': {
       const [run, member, flag, value] = rest;
@@ -194,6 +203,7 @@ export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.e
     else if (is('--name')) start.name = value('--name');
     else if (token === '--project') start.project = true;
     else if (token === '--print-cmd') start.printCmd = true;
+    else if (token === '--no-worktrees') start.noWorktrees = true;
     else if (token === '--dynamic') start.dynamic = true;
     else if (is('--max')) {
       const max = value('--max');

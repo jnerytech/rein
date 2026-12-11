@@ -370,6 +370,8 @@ interface Draft {
   allow: string[];
   lang: string;
   tier: Tier;
+  /** Whether members that write code get a git worktree each (ADR 0005, section 8). */
+  worktrees: boolean;
   /** Model, effort and window by who: 'everyone', 'lead', a member name or 'recruits'. */
   chosen: Record<string, SessionChoice>;
   name?: string;
@@ -381,6 +383,7 @@ function draftDef(d: Draft): TeamDef {
   const def = teamFromPersonas(d.members);
   def.lang = d.lang;
   def.tier = d.tier;
+  if (!d.worktrees) def.worktrees = false;
   if (d.dynamic) def.dynamic = { max: d.max, ...(d.recruits === 'some' ? { allow: [...d.allow] } : {}) };
   const set = (who: string): SessionChoice =>
     Object.fromEntries(Object.entries(d.chosen[who] ?? {}).filter(([, value]) => value !== NONE));
@@ -443,6 +446,7 @@ async function buildTeam(
     allow: [],
     lang: language.lang,
     tier: DEFAULT_TIER,
+    worktrees: true,
     chosen: {},
     save: 'user',
   };
@@ -663,6 +667,7 @@ async function buildTeam(
         words.setWhich,
         [
           { value: 'done', label: words.done },
+          { value: 'worktrees', label: words.worktrees, hint: d.worktrees ? undefined : words.worktreesOff },
           ...entries.map(({ key, label }) => ({
             value: key,
             label,
@@ -674,6 +679,19 @@ async function buildTeam(
       );
       if (picked === BACK) return 'back';
       if (picked === 'done') return 'done';
+      if (picked === 'worktrees') {
+        const on = await choose<boolean>(
+          t,
+          words.worktreesFor,
+          [
+            { value: true, label: words.worktreesOn },
+            { value: false, label: words.worktreesOff },
+          ],
+          d.worktrees,
+        );
+        if (on !== BACK) d.worktrees = on;
+        continue;
+      }
       const { key, who, persona } = entries.find((e) => e.key === picked)!;
       const questions = [
         ...(['model', 'effort'] as const).map((field) => tuningQuestion(key, who, field, persona)),

@@ -1,0 +1,254 @@
+import { existsSync } from 'node:fs';
+import type { TeamPorts } from './ports.js';
+import type { ReadRun, RunMember, TeamRun } from './registry.js';
+import { worktreeSpec } from './workspace.js';
+import { discard, remove, reset, state, type Git, type WorktreeSpec, type WorktreeState } from './worktree.js';
+
+/**
+ * The sweep (ADR 0005, section 4 and step 4): looks at each member's worktree and, without losing
+ * work, resets it to the base after its branch was merged, removes it when its member is leaving, or
+ * keeps it and says what is there. The checks only read, so they run outside the run's lock; the reset,
+ * the removal and the discard run inside it, one member at a time, to keep each lock short.
+ */
+
+export interface SweepOptions {
+  /** Record names of the members to look at (`findMember` resolves what the user typed). Default: every member with a worktree. */
+  members?: string[];
+  /** Every member is leaving (`stop`, `prune`): a merged worktree is removed, not reset. A removed member always leaves. */
+  leaving?: boolean;
+  /** Removes the worktree and the branch even with work in them (`remove --discard`, `prune --discard`). */
+  discard?: boolean;
+  /** Only decides: nothing is changed or printed. */
+  dryRun?: boolean;
+  /** Default: the ports' git. */
+  git?: Git;
+}
+
+/** What happened to one member's worktree. */
+export type SweepOutcome =
+  /** The branch and its files moved to the base; the worktree stays. */
+  | 'reset'
+  /** Merged, clean, and already at the base: nothing to do. */
+  | 'unchanged'
+  /** The worktree and its branch are gone, after the merge. */
+  | 'removed'
+  /** The worktree and its branch are gone, with the work they held. */
+  | 'discarded'
+  /** Merged and clean, but its member is busy: the next sweep resets it. */
+  | 'busy'
+  /** Left as it is: work in progress, work that is not merged, or a git failure (`note`). */
+  | 'kept';
+
+export interface SweepEntry {
+  member: string;
+  path: string;
+  branch: string;
+  outcome: SweepOutcome;
+  /** Work that only the worktree has: "3 commits not in main, 2 changed files". */
+  work?: string;
+  /** Why it was kept or could not be changed. */
+  note?: string;
+  /** The member is leaving, so a kept worktree is work that would have been lost. */
+  leaving: boolean;
+}
+
+type Action = 'reset' | 'unchanged' | 'remove' | 'discard' | 'busy' | 'keep';
+
+/** What the checks found for a member, before anything changes. */
+interface Decision {
+  member: RunMember;
+  spec: WorktreeSpec;
+  action: Action;
+  leaving: boolean;
+  /** The state the checks read; absent when the worktree is gone or could not be read. */
+  checked?: WorktreeState;
+  work?: string;
+  note?: string;
+}
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/** What a worktree holds that the base does not: "3 commits not in main, 2 changed files, HEAD at 1a2b3c4". */
+function describeWork(git: Git, spec: WorktreeSpec, found: WorktreeState): string | undefined {
+  const parts: string[] = [];
+  if (found.ahead) parts.push(`${plural(found.ahead, 'commit')} not in ${spec.base}`);
+  else if (found.kind === 'commits') parts.push(`content not in ${spec.base}`);
+  if (found.changes.length) parts.push(plural(found.changes.length, 'changed file'));
+  if (found.kind === 'elsewhere') {
+    const head = git(spec.path, ['rev-parse', '--short', 'HEAD']);
+    parts.push(`HEAD at ${head.ok ? head.out.trim() : 'another commit'}, not on ${spec.branch}`);
+  }
+  return parts.length ? parts.join(', ') : undefined;
+}
+
+/** An open session counts as idle only when Claude says so; one that is not open (stopped) counts as idle too. */
+function isIdle(ports: TeamPorts, member: RunMember): boolean {
+  const live = ports.claude.liveState(member.session);
+  return live === undefined || live === 'idle';
+}
+
+/** Said of a worktree that is not removed because its member's session is open: its folder would go from under it. */
+const SESSION_OPEN = 'its session is still open';
+
+/**
+ * Whether the member's session is closed. A session that was just stopped may take a moment to exit,
+ * so this waits a little (`remove` and `stop` stop it first); one still open after that is not ours to pull the folder from.
+ */
+function sessionClosed(ports: TeamPorts, member: RunMember): boolean {
+  for (let tries = 0; tries < 10; tries++) {
+    if (ports.claude.liveState(member.session) === undefined) return true;
+    ports.sleep(200);
+  }
+  return false;
+}
+
+function decide(run: TeamRun, member: RunMember, spec: WorktreeSpec, ports: TeamPorts, git: Git, opts: SweepOptions): Decision {
+  const leaving = Boolean(opts.leaving || opts.discard || member.removedAt);
+  const base: Decision = { member, spec, leaving, action: 'keep' };
+  const hasBranch = git(spec.repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${spec.branch}`]).ok;
+  if (!hasBranch && !existsSync(spec.path)) {
+    // Gone already (removed by hand, or by an earlier sweep that was cut short): git's own list is cleaned.
+    return leaving
+      ? { ...base, action: 'remove' }
+      : { ...base, note: 'its worktree is gone; rein team resume or add creates it again' };
+  }
+  // Removing or discarding takes the folder away, so only a member whose session is closed.
+  const goes = (from: Decision, action: 'remove' | 'discard'): Decision =>
+    sessionClosed(ports, member) ? { ...from, action } : { ...from, action: 'keep', note: SESSION_OPEN };
+  let found: WorktreeState;
+  try {
+    found = state(git, spec);
+  } catch (err) {
+    const note = err instanceof Error ? err.message : String(err);
+    return opts.discard ? goes({ ...base, note }, 'discard') : { ...base, note };
+  }
+  const work = describeWork(git, spec, found);
+  const read = { ...base, checked: found, work };
+  if (opts.discard) return goes(read, 'discard');
+  if (found.kind !== 'merged') return { ...read, action: 'keep' };
+  if (leaving) return goes(read, 'remove');
+  if (!isIdle(ports, member)) return { ...read, action: 'busy' };
+  return { ...read, action: found.tip === found.base ? 'unchanged' : 'reset' };
+}
+
+function entry(d: Decision, outcome: SweepOutcome, note?: string): SweepEntry {
+  return {
+    member: d.member.name,
+    path: d.spec.path,
+    branch: d.spec.branch,
+    outcome,
+    leaving: d.leaving,
+    ...(d.work ? { work: d.work } : {}),
+    ...((note ?? d.note) ? { note: note ?? d.note } : {}),
+  };
+}
+
+/** What the sweep would do, per member, as it would report it. */
+const PLANNED: Record<Action, SweepOutcome> = {
+  reset: 'reset',
+  unchanged: 'unchanged',
+  remove: 'removed',
+  discard: 'discarded',
+  busy: 'busy',
+  keep: 'kept',
+};
+
+/** Changes the worktree as `d` decided, inside the run's lock; every step checks again and fails instead of losing work. */
+function apply(d: Decision, latest: TeamRun, ports: TeamPorts, git: Git): SweepEntry {
+  // A session that opened since the checks (a resume) keeps its folder; a worktree that is gone has nothing to pull away.
+  if ((d.action === 'remove' || d.action === 'discard') && existsSync(d.spec.path) && ports.claude.liveState(d.member.session) !== undefined) {
+    return entry(d, 'kept', SESSION_OPEN);
+  }
+  switch (d.action) {
+    case 'remove': {
+      // `remove` reads the worktree again, so a commit or a file that came after the checks keeps it.
+      const done = remove(git, d.spec);
+      if (done.removed && done.kept) {
+        return entry({ ...d, work: 'a commit made while the sweep ran' }, 'kept', 'its worktree is removed, its branch keeps the commit; rein team resume or add recreates the worktree');
+      }
+      if (done.removed) return entry(d, 'removed', done.warning);
+      if ('state' in done) return entry({ ...d, work: describeWork(git, d.spec, done.state) }, 'kept', 'it changed while the sweep ran');
+      return entry(d, 'kept', done.error);
+    }
+    case 'discard': {
+      const done = discard(git, d.spec);
+      return done.ok ? entry(d, 'discarded', done.warning) : entry(d, 'kept', done.error);
+    }
+    case 'reset': {
+      // The member may have started working since the checks; the reset only moves a branch that is still at the checked tip.
+      const now = latest.members.find((m) => m.name === d.member.name) ?? d.member;
+      if (!isIdle(ports, now)) return entry(d, 'busy');
+      const done = reset(git, d.spec, d.checked!);
+      return done.ok ? entry(d, 'reset') : entry(d, 'kept', done.reason);
+    }
+    default:
+      return entry(d, PLANNED[d.action]);
+  }
+}
+
+/** One line per worktree, for the lead to read. */
+export function describeEntry(e: SweepEntry, base: string): string {
+  const where = `${e.path} on ${e.branch}`;
+  switch (e.outcome) {
+    case 'reset':
+      return `${e.member}: reset to ${base} (merged); its worktree stays`;
+    case 'unchanged':
+      return `${e.member}: already at ${base}`;
+    case 'removed':
+      return `${e.member}: removed its worktree and branch (merged)${e.note ? `; ${e.note}` : ''}`;
+    case 'discarded':
+      return `${e.member}: discarded its worktree and branch${e.work ? ` with ${e.work}` : ''} (${where})${e.note ? `; ${e.note}` : ''}`;
+    case 'busy':
+      return `${e.member}: merged, but busy; a later sweep resets it`;
+    case 'kept': {
+      const what = e.work ? `${e.work}` : e.note ?? 'not changed';
+      const why = e.work && e.note ? `; ${e.note}` : '';
+      return `${e.member}: kept ${e.leaving ? 'unmerged work' : 'in progress'} (${what}${why}) in ${where}`;
+    }
+  }
+}
+
+/** A worktree that is kept with something in it that would be lost, or that git refused to change. */
+export function keptWork(entries: SweepEntry[]): SweepEntry[] {
+  return entries.filter((e) => e.outcome === 'kept' && e.leaving);
+}
+
+/**
+ * Sweeps the worktrees of run `id`, prints one line for each (kept work to `warn`, the rest to `info`)
+ * and returns what happened. A member without a worktree is skipped, and so is a run without worktrees.
+ * A record from a newer rein is not touched: this rein cannot tell what it means.
+ */
+export function sweepRun(id: string, ports: TeamPorts, opts: SweepOptions = {}): SweepEntry[] {
+  const run = ports.runs.read(id) as ReadRun;
+  if (run.newer) {
+    if (!opts.dryRun) ports.out.warn(`rein: run ${run.run} was written by a newer rein; its worktrees were not swept`);
+    return [];
+  }
+  if (!run.options.worktrees) return [];
+  const git = opts.git ?? ports.git;
+  const wanted = opts.members ? new Set(opts.members) : undefined;
+  const decisions = run.members
+    .filter((m) => !wanted || wanted.has(m.name))
+    .flatMap((m) => {
+      const spec = worktreeSpec(run, m);
+      return spec ? [decide(run, m, spec, ports, git, opts)] : [];
+    });
+  if (opts.dryRun) return decisions.map((d) => entry(d, PLANNED[d.action]));
+
+  const entries: SweepEntry[] = [];
+  for (const d of decisions) {
+    const needsLock = d.action === 'reset' || d.action === 'remove' || d.action === 'discard';
+    let done: SweepEntry;
+    try {
+      done = needsLock ? ports.runs.update(id, (latest) => apply(d, latest, ports, git)).result : apply(d, run, ports, git);
+    } catch (err) {
+      // Busy lock, a record that changed under us: the worktree is as it was.
+      done = entry(d, 'kept', err instanceof Error ? err.message : String(err));
+    }
+    entries.push(done);
+    const line = describeEntry(done, d.spec.base);
+    if (done.outcome === 'kept' && (done.leaving || done.note)) ports.out.warn(`rein: ${line}`);
+    else ports.out.info(line);
+  }
+  return entries;
+}

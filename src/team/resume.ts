@@ -9,7 +9,8 @@ import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import { activeMembers, hostOf, memberCwd, refuseOlder, type RunMember, type TeamRun } from './registry.js';
 import { leadExec, describePlan, runPlan, type Plan, type Step } from './plan.js';
 import { leadArgs, forwardedEnv, memberArgs, memberCommand, sessionResumeId, warnIfStalePrompt } from './session-args.js';
-import { launchLead, printMembers, requireTrusted } from './start.js';
+import { launchLead, printMembers, requireTrustedMembers } from './start.js';
+import { sweepRun } from './sweep.js';
 
 /** What `rein team resume` does with a member: leave it, start it, or kill its dead pane and start it. */
 export type MemberAction = 'keep' | 'start' | 'restart';
@@ -146,6 +147,8 @@ export function planResumeSteps(
     const hostId = hostOf(member).id;
     const id = resumeIds.get(member.name);
     if (action === 'restart') steps.push({ kind: 'stop-session', member, hostId, onlyIfExited: true });
+    // A worktree that is gone (deleted by hand, or removed with the member) is made again from the member's branch.
+    if (member.worktree) steps.push({ kind: 'create-worktree', run, member, mode: 'again' });
     steps.push({
       kind: 'start-session',
       member,
@@ -187,8 +190,10 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
 
   if (revive.length) {
     ports.host.check?.();
-    requireTrusted(run.cwd, ports);
+    requireTrustedMembers(run, revive.map((p) => p.member), ports);
   }
+  // Before any session starts: merged branches go back to the base, work in progress stays (ADR 0005, section 4).
+  if (run.options.worktrees) sweepRun(run.run, ports);
   const result = runPlan(plan, ports);
   run = result.run!;
   const started = new Set(result.started);

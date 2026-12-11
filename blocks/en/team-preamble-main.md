@@ -1,0 +1,1 @@
+- You work in the main checkout. Members' work is on branches `rein/{{RUN}}/<member>`. Read it with `git diff {{BASE}}...<hash>`; do not edit those files in the main checkout.

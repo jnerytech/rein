@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { UsageError } from '../args.js';
 import { MENU_TEXTS, type MenuTexts } from '../menu-texts.js';
 import { timeAgo } from '../session-name.js';
@@ -8,6 +9,7 @@ import { listTeams } from './definition.js';
 import { hostMissing, type SessionHost } from './host.js';
 import { attachLine } from './member.js';
 import { memberHost, realPorts, type RunStore, type TeamPorts } from './ports.js';
+import { sweepRun } from './sweep.js';
 import {
   activeMembers,
   fsRunStore,
@@ -119,6 +121,10 @@ export function printStatus(run: TeamRun, ports: TeamPorts = realPorts()): void 
   ports.out.info(`Team ${run.run} in ${run.cwd}${run.stoppedAt ? ` (stopped ${run.stoppedAt})` : ''}`);
   const dynamic = run.options.dynamic ? ` · dynamic · ${activeMembers(run).length}/${run.options.dynamic.max} active members` : '';
   ports.out.info(`  tier ${run.options.tier ?? DEFAULT_TIER}${dynamic}`);
+  if (run.options.worktrees) {
+    const worktrees = run.members.filter((m) => m.worktree && existsSync(m.worktree.root)).length;
+    ports.out.info(`  worktrees: ${worktrees} (base ${run.options.worktrees.base})`);
+  }
   const width = Math.max('lead'.length, ...run.members.map((m) => m.name.length));
   const sessionWidth = Math.max(run.lead.session.length, ...run.members.map((m) => m.session.length));
   // What each session runs with, by the launch rule (memberLaunchOptions): its recorded values, else
@@ -165,6 +171,8 @@ export function stopRun(run: TeamRun & { readonly newer?: true; readonly older?:
     }
     if (host.stop(hostOf(m).id)) stopped++;
   }
+  // Sessions first, worktrees after: a folder is not pulled from under a running session (ADR 0005, S5).
+  if (!run.newer && !run.older) sweepRun(run.run, ports, { leaving: true });
   return stopped;
 }
 

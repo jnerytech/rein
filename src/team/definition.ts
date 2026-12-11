@@ -49,6 +49,8 @@ export interface TeamDef {
   /** Auto-compact window of every session that sets none of its own. */
   autocompact?: string;
   permission?: PermissionMode;
+  /** `false`: every member shares the folder, with no git worktrees (ADR 0005, section 8). Default: worktrees in a git repository. */
+  worktrees?: boolean;
 }
 
 export type TeamSource = 'user' | 'project';
@@ -76,7 +78,7 @@ export const DYNAMIC_WARNING_THRESHOLD = 8;
 
 const NAME = /^[a-z0-9][a-z0-9-]*$/;
 /** Words `rein team` reads as subcommands, so they cannot name a team. */
-export const RESERVED_TEAM_NAMES = new Set(['add', 'attach', 'status', 'stop', 'resume', 'remove', 'refresh', 'list', 'member', 'prune', 'help']);
+export const RESERVED_TEAM_NAMES = new Set(['add', 'attach', 'status', 'stop', 'resume', 'remove', 'refresh', 'list', 'member', 'prune', 'sweep', 'help']);
 
 export function isValidName(name: string): boolean {
   return NAME.test(name);
@@ -200,6 +202,7 @@ export function validateTeam(
     throw new UsageError(texts.badPermission(def.permission));
   }
   if (def.tier !== undefined && !isTier(def.tier)) throw new UsageError(texts.badTier(def.tier));
+  if (def.worktrees !== undefined && typeof def.worktrees !== 'boolean') throw new UsageError(texts.badWorktrees);
   const windows: [string | undefined, string][] = [
     [def.autocompact, texts.windowOfTeam],
     [def.lead?.autocompact, texts.windowOfLead],

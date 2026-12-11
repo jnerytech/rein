@@ -6,10 +6,12 @@ import { memberState } from './commands.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import { activeMembers, hostOf, memberCwd, refuseOlder, type RunMember, type TeamRun } from './registry.js';
 import { alreadyUp } from './resume.js';
+import { ALL_WORKTREES } from './workspace.js';
 import { catalogTuning, limitError, newMember, NO_TUNING, type TuningOf } from './run-factory.js';
 import { describePlan, existsError, runPlan, type Plan, type Step } from './plan.js';
 import { forwardedEnv, memberArgs, memberCommand, sessionResumeId, warnIfStalePrompt } from './session-args.js';
-import { requireTrusted } from './start.js';
+import { requireTrustedMembers } from './start.js';
+import { catalogWorkspace, undoWorktree, WorktreeError, type WorkspaceOf } from './workspace.js';
 
 /** What `rein team add <target>` means: a new member of a persona, or a removed member brought back. */
 export type AddTarget = { kind: 'new'; persona: string } | { kind: 'revive'; member: RunMember };
@@ -88,10 +90,11 @@ export function recordAdd(
   now: Date = new Date(),
   tuningOf: TuningOf = NO_TUNING,
   ports: TeamPorts = realPorts(),
+  workspaceOf: WorkspaceOf = ALL_WORKTREES,
 ): Omit<AddResult, 'resumes'> {
   const resolved = resolveAddTarget(run, target, opts, personas, (m) => memberState(m, ports), now);
   if (resolved.kind === 'new') {
-    const added = newMember(run, resolved.persona, opts.name, now, tuningOf, ports.host.kind, ports.env, opts.autocompact);
+    const added = newMember(run, resolved.persona, opts.name, now, tuningOf, ports.host.kind, ports.env, opts.autocompact, workspaceOf);
     run.members.push(added);
     return { member: added, revived: false };
   }
@@ -122,6 +125,8 @@ export function planAdd(run: TeamRun, added: Omit<AddResult, 'resumes'>, catalog
   const host = memberHost(member, ports);
   const hostId = hostOf(member).id;
   const steps: Step[] = [];
+  // A new member's worktree is new, a brought-back member's is made again from its own branch if it is gone.
+  if (member.worktree) steps.push({ kind: 'create-worktree', run, member, mode: revived ? 'again' : 'new' });
   if (revived && host.probe(hostId) !== 'absent') {
     steps.push({ kind: 'stop-session', member, hostId, note: `${member.name}: end the leftover ${host.kind} session ${hostId}` });
   }
@@ -154,7 +159,7 @@ export function describeAdd(
   ports: TeamPorts = realPorts(),
 ): string[] {
   const latest = structuredClone(ports.runs.read(run.run));
-  const added = recordAdd(latest, target, opts, new Set(catalog.keys()), now ?? ports.now(), catalogTuning(catalog, ports), ports);
+  const added = recordAdd(latest, target, opts, new Set(catalog.keys()), now ?? ports.now(), catalogTuning(catalog, ports), ports, catalogWorkspace(catalog));
   return [`# record: ${added.revived ? `${added.member.name} active again` : `new member ${added.member.name}`} in team run ${run.run}`, ...describePlan(planAdd(latest, added, catalog, ports), ports)];
 }
 
@@ -174,20 +179,18 @@ export function addMember(
   refuseOlder(run);
   const at = now ?? ports.now();
   ports.host.check?.();
-  requireTrusted(run.cwd, ports);
   const tuningOf = catalogTuning(catalog, ports);
-  const { result } = ports.runs.update(run.run, (latest) => recordAdd(latest, target, opts, new Set(catalog.keys()), at, tuningOf, ports));
+  const { result } = ports.runs.update(run.run, (latest) => {
+    const added = recordAdd(latest, target, opts, new Set(catalog.keys()), at, tuningOf, ports, catalogWorkspace(catalog));
+    // Before the record is written: a member that could not start is not recorded.
+    requireTrustedMembers(latest, [added.member], ports);
+    return added;
+  });
   const { member, revived, removedAt } = result;
   // One brought back resumes its conversation: with an older claude it keeps its old prompt.
   if (revived && sessionResumeId(run, member, ports) !== undefined) warnIfStalePrompt(ports);
-  const { existed } = runPlan(planAdd(run, result, catalog, ports), ports);
-  if (existed.length) {
-    // A concurrent `rein team resume` started the member just brought back: it is up, only without
-    // the notice, so keep it.
-    if (revived && alreadyUp(member, undefined, ports)) {
-      return { member, revived, removedAt, resumes: sessionResumeId(run, member, ports) !== undefined };
-    }
-    // Some other process owns a session with this name: never record a member pointing at it.
+  // A member's record goes back as it was when it cannot start: removed again, or not there at all.
+  const unrecord = () =>
     ports.runs.update(run.run, (latest) => {
       if (!revived) {
         latest.members = latest.members.filter((m) => m.name !== member.name);
@@ -200,6 +203,22 @@ export function addMember(
       if (result.replacedWindow === undefined) delete back.autocompact;
       else back.autocompact = result.replacedWindow;
     });
+  let existed: string[];
+  try {
+    ({ existed } = runPlan(planAdd(run, result, catalog, ports), ports));
+  } catch (err) {
+    if (err instanceof WorktreeError) unrecord();
+    throw err;
+  }
+  if (existed.length) {
+    // A concurrent `rein team resume` started the member just brought back: it is up, only without
+    // the notice, so keep it.
+    if (revived && alreadyUp(member, undefined, ports)) {
+      return { member, revived, removedAt, resumes: sessionResumeId(run, member, ports) !== undefined };
+    }
+    // Some other process owns a session with this name: never record a member pointing at it.
+    unrecord();
+    if (!revived) undoWorktree(run, member, ports);
     throw existsError(memberHost(member, ports), hostOf(member).id, `${member.name} was not ${revived ? 'brought back' : 'added'}`);
   }
   return { member, revived, removedAt, resumes: revived && sessionResumeId(run, member, ports) !== undefined };

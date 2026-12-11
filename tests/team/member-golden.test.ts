@@ -50,6 +50,14 @@ function makeRun(lang: string, extra: Partial<TeamRun['options']> = {}, members?
   };
 }
 
+/** The run with worktrees: the developer works in its own, the reviewer in the main checkout. */
+function worktreeRun(lang: string): TeamRun {
+  const run = makeRun(lang, { worktrees: { base: 'main' } });
+  const dev = run.members.find((m) => m.name === 'developer')!;
+  dev.worktree = { root: '/state/worktrees/golden-01/developer', cwd: '/state/worktrees/golden-01/developer', branch: 'rein/golden-01/developer' };
+  return run;
+}
+
 const LANGS = ['en', 'pt-BR'];
 const AT = new Date('2026-12-10T14:05:33Z');
 
@@ -59,14 +67,15 @@ describe.each(LANGS)('golden team texts in %s', (lang) => {
     expect(memberPreamble(run, run.members[0]!, catalog, BOARD)).toMatchSnapshot('with teammates');
     const solo = makeRun(lang, {}, [member('reviewer', 'reviewer')]);
     expect(memberPreamble(solo, solo.members[0]!, catalog, BOARD)).toMatchSnapshot('alone');
-    const worktrees = makeRun(lang, { worktrees: { base: 'main' } });
-    expect(memberPreamble(worktrees, worktrees.members[0]!, catalog, BOARD)).toMatchSnapshot('with worktrees');
+    const worktrees = worktreeRun(lang);
+    expect(memberPreamble(worktrees, worktrees.members[0]!, catalog, BOARD)).toMatchSnapshot('main checkout beside worktrees');
+    expect(memberPreamble(worktrees, worktrees.members[2]!, catalog, BOARD)).toMatchSnapshot('with a worktree');
   });
 
   it('teamDescription, static', () => {
     expect(teamDescription(makeRun(lang), catalog, BOARD)).toMatchSnapshot('static');
     expect(teamDescription(makeRun(lang, {}, []), catalog, BOARD)).toMatchSnapshot('no members');
-    expect(teamDescription(makeRun(lang, { worktrees: { base: 'main' } }), catalog, BOARD)).toMatchSnapshot('with worktrees');
+    expect(teamDescription(worktreeRun(lang), catalog, BOARD)).toMatchSnapshot('with worktrees');
   });
 
   it('teamDescription, dynamic', () => {

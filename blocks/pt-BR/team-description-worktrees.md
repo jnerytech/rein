@@ -1,0 +1,1 @@
+Os membros que escrevem código trabalham cada um no seu git worktree, numa branch `rein/{{RUN}}/<membro>` baseada em `{{BASE}}`. Depois que o devops integra a branch de um membro, o devops roda `rein team sweep <membro>`, que reposiciona essa branch em `{{BASE}}`.

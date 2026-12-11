@@ -7,7 +7,8 @@ import { GIT_REPOSITORY_ENV } from '../context.js';
  * A git worktree per team member (ADR 0005, section 4 and step 2): create it, say what is in it, reset
  * it after its branch is merged, remove it. rein never loses work here: `reset` and `remove` act only
  * on a worktree that `state` found merged and clean, and every git command that moves files or a
- * branch fails instead of overwriting. Nothing calls this module yet; the team commands will.
+ * branch fails instead of overwriting. `discard` is the one exception, and only the lead's `--discard`
+ * reaches it. The sweep (`sweep.ts`) and the team commands call this module.
  */
 
 /** The result of one git command. */
@@ -91,6 +92,8 @@ export interface CreateOptions {
   lockReason: string;
   /** The folder the team runs in. A subfolder of `repo` gives the same subfolder of the worktree. Default: `repo`. */
   cwd?: string;
+  /** Check out the branch, which exists, instead of making it off `base`: a member's worktree made again (ADR 0005, section 4). */
+  existingBranch?: boolean;
 }
 
 export interface Created {
@@ -105,7 +108,7 @@ export interface Created {
  * project's `.worktreeinclude` lists. Throws when git refuses, for instance because the branch or the
  * folder exists, and when `options.cwd` is not a folder of `repo` that `base` has (an untracked or
  * ignored one is not in a worktree). A copy that fails leaves the worktree as it is, so the caller
- * removes it with `remove`.
+ * removes it with `remove`. With `existingBranch` the worktree is on the member's branch as it is.
  */
 export function create(git: Git, spec: WorktreeSpec, options: CreateOptions): Created {
   const { repo, path, branch, base } = spec;
@@ -115,7 +118,7 @@ export function create(git: Git, spec: WorktreeSpec, options: CreateOptions): Cr
     throw new Error(`${sub} is not in ${base}; commit it or run the team from the root of ${repo}`);
   }
   const branchExisted = read(git, repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}`) !== undefined;
-  const added = git(repo, ['worktree', 'add', '-b', branch, path, base]);
+  const added = git(repo, options.existingBranch ? ['worktree', 'add', path, branch] : ['worktree', 'add', '-b', branch, path, base]);
   if (!added.ok) {
     // git may have made the branch before it found the folder taken; nobody has work on a branch that is new.
     if (!branchExisted) git(repo, ['branch', '-D', branch]);
@@ -236,8 +239,11 @@ function lockReason(git: Git, repo: string, path: string): string | undefined {
 }
 
 export type RemoveResult =
-  /** Gone. `warning` says what is left: the worktree is removed, but its branch is not. */
-  | { removed: true; warning?: string }
+  /**
+   * Gone. `warning` says what is left: the worktree is removed, but its branch is not. `kept` is set
+   * when a commit landed on the branch after the check: the branch stays at `kept`, with that commit.
+   */
+  | { removed: true; warning?: string; kept?: string }
   /** Kept, because it holds work (`state.kind` is not `merged`). */
   | { removed: false; state: WorktreeState }
   /** Kept, because git failed. */
@@ -248,7 +254,9 @@ export type RemoveResult =
  * new commit or file must stop it. Unlocks first. `worktree remove` runs without `--force`; git refuses
  * a worktree with submodules that way, and only then is `--force` used, because the clean check just
  * passed (submodules included, ADR 0005, S4). A folder deleted by hand is dropped from git's list.
- * The branch goes with it (`branch -D`, since a squashed branch is not an ancestor of the base).
+ * The branch goes with it, deleted only while it is still at the checked tip (`update-ref -d` with the
+ * old value; `branch -D` would also delete a squashed branch, but not safely), so a commit made after the
+ * check stays on its branch.
  */
 export function remove(git: Git, spec: WorktreeSpec): RemoveResult {
   const { repo, path, branch } = spec;
@@ -270,12 +278,50 @@ export function remove(git: Git, spec: WorktreeSpec): RemoveResult {
     git(repo, ['worktree', 'prune']); // As above.
   } else {
     let removed = git(repo, ['worktree', 'remove', path]);
-    if (!removed.ok && /submodule/i.test(removed.err)) removed = git(repo, ['worktree', 'remove', '--force', path]);
+    if (!removed.ok && /submodule/i.test(removed.err)) {
+      // `--force` ignores local changes, so look again right before it: nothing may have come since the check.
+      const again = state(git, spec);
+      if (again.kind !== 'merged' || again.tip !== found.tip) {
+        relock();
+        return { removed: false, state: again };
+      }
+      removed = git(repo, ['worktree', 'remove', '--force', path]);
+    }
     if (!removed.ok) {
       relock();
       return { removed: false, error: `git worktree remove ${path}: ${removed.err}` };
     }
   }
+  const ref = `refs/heads/${branch}`;
+  const deleted = git(repo, ['update-ref', '-d', ref, found.tip]);
+  if (deleted.ok) return { removed: true };
+  const now = read(git, repo, 'rev-parse', '--verify', '--quiet', ref);
+  if (now !== undefined && now !== found.tip) return { removed: true, kept: now };
+  return { removed: true, warning: `the worktree is removed, but git update-ref -d ${ref} failed: ${deleted.err}` };
+}
+
+export type DiscardResult = { ok: true; warning?: string } | { ok: false; error: string };
+
+/**
+ * Removes the worktree and its branch whatever they hold: the lead's `--discard`, after the user agreed
+ * (ADR 0005, section 4). Unlocks first and removes with `--force`, so uncommitted files and commits
+ * that are not merged go too. A folder deleted by hand is dropped from git's list. When git refuses to
+ * remove the folder the worktree is locked again and kept.
+ */
+export function discard(git: Git, spec: WorktreeSpec): DiscardResult {
+  const { repo, path, branch } = spec;
+  const reason = lockReason(git, repo, path);
+  git(repo, ['worktree', 'unlock', path]); // Fails when it is not locked, which is fine.
+  if (existsSync(path)) {
+    const removed = git(repo, ['worktree', 'remove', '--force', path]);
+    if (!removed.ok) {
+      git(repo, ['worktree', 'lock', ...(reason ? ['--reason', reason] : []), path]);
+      return { ok: false, error: `git worktree remove --force ${path}: ${removed.err}` };
+    }
+  } else {
+    git(repo, ['worktree', 'prune']);
+  }
+  if (read(git, repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}`) === undefined) return { ok: true };
   const deleted = git(repo, ['branch', '-D', branch]);
-  return deleted.ok ? { removed: true } : { removed: true, warning: `the worktree is removed, but git branch -D ${branch} failed: ${deleted.err}` };
+  return deleted.ok ? { ok: true } : { ok: true, warning: `the worktree is removed, but git branch -D ${branch} failed: ${deleted.err}` };
 }

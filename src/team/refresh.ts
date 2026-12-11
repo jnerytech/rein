@@ -6,7 +6,8 @@ import { findMember } from './commands.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import { activeMembers, hostOf, memberCwd, refuseOlder, type RunMember, type TeamRun } from './registry.js';
 import { forwardedEnv, memberCommand, sessionResumeId } from './session-args.js';
-import { requireTrusted } from './start.js';
+import { requireTrustedMembers } from './start.js';
+import { ensureWorktree, WorktreeError } from './workspace.js';
 
 /**
  * How long a stopped member's Claude Code may take to leave the live sessions. Waited under the
@@ -98,6 +99,12 @@ function refreshMember(run: TeamRun, name: string, force: boolean, catalog: Pers
   if (!waitUntilClosed(member.session, ports)) {
     return { refused: `${name} was stopped, but its Claude Code has not closed yet: run rein team resume once it has.` };
   }
+  try {
+    ensureWorktree(run, member, 'again', ports);
+  } catch (err) {
+    if (err instanceof WorktreeError) return { refused: err.message };
+    throw err;
+  }
   const resumes = sessionResumeId(run, member, ports) !== undefined;
   const spec = { cwd: memberCwd(run, member), argv: [...memberCommand(run.run, name), '--refreshed'], env: forwardedEnv(ports.env) };
   try {
@@ -137,7 +144,7 @@ export function refreshMembers(
     return;
   }
   ports.host.check?.();
-  requireTrusted(run.cwd, ports);
+  requireTrustedMembers(latest, members, ports);
 
   const refused: string[] = [];
   for (const [i, { name }] of members.entries()) {

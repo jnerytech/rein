@@ -9,6 +9,11 @@ describe('rein team arguments', () => {
     expect(forwarded.action === 'launch' && forwarded.options.passthrough).toEqual(['team']);
   });
 
+  it('takes --no-worktrees to start a team in the shared folder', () => {
+    expect(parseTeamArgs(['--members', 'developer'], {})).not.toHaveProperty('noWorktrees');
+    expect(parseTeamArgs(['--members', 'developer', '--no-worktrees'], {})).toMatchObject({ kind: 'start', noWorktrees: true });
+  });
+
   it('parses the subcommands', () => {
     expect(parseTeamArgs([], {})).toEqual({ kind: 'menu' });
     // A language alone opens the menu in it; REIN_LANG is the menu's to read.
@@ -19,9 +24,9 @@ describe('rein team arguments', () => {
     expect(parseTeamArgs(['list'], {})).toEqual({ kind: 'list' });
     expect(parseTeamArgs(['status'], {})).toEqual({ kind: 'status', run: undefined });
     expect(parseTeamArgs(['stop', 'imgx-team-01'], {})).toEqual({ kind: 'stop', run: 'imgx-team-01' });
-    expect(parseTeamArgs(['prune'], {})).toEqual({ kind: 'prune', runs: [], all: false, yes: false, dryRun: false });
-    expect(parseTeamArgs(['prune', 'a-team-01', 'a-team-02', '--yes'], {})).toEqual({ kind: 'prune', runs: ['a-team-01', 'a-team-02'], all: false, yes: true, dryRun: false });
-    expect(parseTeamArgs(['prune', '--dry-run', '--run', 'a-team-01'], {})).toEqual({ kind: 'prune', runs: ['a-team-01'], all: false, yes: false, dryRun: true });
+    expect(parseTeamArgs(['prune'], {})).toEqual({ kind: 'prune', runs: [], all: false, yes: false, dryRun: false, discard: false });
+    expect(parseTeamArgs(['prune', 'a-team-01', 'a-team-02', '--yes'], {})).toEqual({ kind: 'prune', runs: ['a-team-01', 'a-team-02'], all: false, yes: true, dryRun: false, discard: false });
+    expect(parseTeamArgs(['prune', '--dry-run', '--run', 'a-team-01'], {})).toEqual({ kind: 'prune', runs: ['a-team-01'], all: false, yes: false, dryRun: true, discard: false });
     expect(() => parseTeamArgs(['prune', '--force'], {})).toThrow(/Unknown option --force/);
     expect(parseTeamArgs(['prune', '--all'], {})).toMatchObject({ kind: 'prune', runs: [], all: true });
     expect(() => parseTeamArgs(['prune', 'a-team-01', '--all'], {})).toThrow(/not both/);
@@ -59,8 +64,12 @@ describe('rein team arguments', () => {
   });
 
   it('parses remove', () => {
-    expect(parseTeamArgs(['remove', 'tester-01'], {})).toEqual({ kind: 'remove', member: 'tester-01', run: undefined });
-    expect(parseTeamArgs(['remove', 'tester', '--run', 'r1'], {})).toEqual({ kind: 'remove', member: 'tester', run: 'r1' });
+    expect(parseTeamArgs(['remove', 'tester-01'], {})).toEqual({ kind: 'remove', member: 'tester-01', run: undefined, discard: false });
+    expect(parseTeamArgs(['remove', 'tester', '--run', 'r1'], {})).toEqual({ kind: 'remove', member: 'tester', run: 'r1', discard: false });
+    expect(parseTeamArgs(['remove', 'tester', '--discard'], {})).toEqual({ kind: 'remove', member: 'tester', run: undefined, discard: true });
+    expect(parseTeamArgs(['sweep'], {})).toEqual({ kind: 'sweep', members: [], run: undefined });
+    expect(parseTeamArgs(['sweep', 'developer-01', 'tester', '--run', 'r1'], {})).toEqual({ kind: 'sweep', members: ['developer-01', 'tester'], run: 'r1' });
+    expect(parseTeamArgs(['prune', '--discard', 'a-team-01'], {})).toMatchObject({ kind: 'prune', runs: ['a-team-01'], discard: true });
     expect(() => parseTeamArgs(['remove'], {})).toThrow(/Which member/);
     expect(() => parseTeamArgs(['--members', 'a', '--name', 'remove'], {})).toThrow(/Invalid team name/);
   });

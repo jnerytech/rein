@@ -13,18 +13,23 @@ Usage:
   rein team attach <member> [--run <run>]
                                          Open a member in this terminal (tmux; detach with Ctrl+B then D)
   rein team status [<run>]               Members, session names, state and attach commands
-  rein team remove <member> [--run <run>]
-                                         Stop one member and drop it from the team
+  rein team remove <member> [--discard] [--run <run>]
+                                         Stop one member and drop it from the team; its worktree and
+                                         branch go too when merged, else they are kept (--discard: dropped)
+  rein team sweep [<member>...] [--run <run>]
+                                         After a merge: reset an idle member's branch to the base, remove
+                                         the worktree of a member that left, and list the work it kept
   rein team refresh <member>... | --all [--force] [--run <run>]
                                          Restart idle members so they take the current project context
-  rein team stop [<run>]                 Stop the background members
+  rein team stop [<run>]                 Stop the background members, and remove their merged worktrees
   rein team resume [<run>] [--run <run>] [--print-cmd]
                                          Bring back a team: restart missing members, reopen the lead here
   rein team list                         Saved, running and resumable teams
-  rein team prune [<run>... | --all] [--yes] [--dry-run]
+  rein team prune [<run>... | --all] [--yes] [--dry-run] [--discard]
                                          Delete old runs: pick this folder's (--all: every folder's), or
                                          name them; rein's records only, Claude Code's conversations stay;
-                                         also closes the run's tmux sessions whose program has exited
+                                         also closes the run's tmux sessions whose program has exited.
+                                         A run whose worktrees hold unmerged work is kept (--discard: dropped)
 
 Options for starting a team:
   --members a,b,c        Member personas; members are numbered per persona (architect-01, architect-02)
@@ -40,6 +45,8 @@ Options for starting a team:
   --save <name>          Save the team definition (outside the repository by default)
   --project              With --save: save it to the project's .rein/teams instead
   --print-cmd            Print the commands it would run instead of starting anything (also: add, resume)
+  --no-worktrees         In a git repository, members share the folder instead of each having a git worktree
+                         (a team file can set "worktrees": false)
 
 Options for a dynamic team (only with --dynamic):
   --members a,b,c        Starting members (optional; they count toward --max)

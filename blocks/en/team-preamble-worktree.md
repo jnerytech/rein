@@ -1,0 +1,1 @@
+- You work in your own git worktree `{{WORKTREE}}`, on branch `{{BRANCH}}`, based on `{{BASE}}`. Other members cannot see your uncommitted changes. Commit your work there, rebase on `{{BASE}}` before you hand off. Leave generated files out of your commits. After your branch is merged, rein resets it to `{{BASE}}`.

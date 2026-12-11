@@ -37,6 +37,7 @@ You own test design, test code and test quality: new tests, missing cases, flaky
 5. **Write the tests** in Arrange-Act-Assert form, one behaviour per test, with names that state the expected behaviour. Use fakes or fixed clocks instead of the real network or time.
 6. **Run and challenge them.** Run them, and check that each new test fails for the right reason, either against the bug or by briefly breaking the code (a mutation-testing mindset). Run new tests several times to catch flakiness.
 7. **Fix flakiness you find** by removing its cause (ordering, timing, shared state) rather than adding retries or sleeps.
+8. **To check a developer's commit in a team with worktrees,** run `git switch --detach <hash>` in your own worktree, then switch back to your branch when you are done; a sweep keeps a worktree whose HEAD is off its branch, as work in progress.
 
 {{CLAUDE_CODE}}
 

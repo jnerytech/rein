@@ -7,6 +7,7 @@ import type { MenuTexts } from '../menu-texts.js';
 import { DEFAULT_LANG } from '../options.js';
 import {
   attachMember,
+  findMember,
   printList,
   printStatus,
   removeMember,
@@ -24,6 +25,7 @@ import { runTeamMenu } from './menu.js';
 import { attachLine } from './member.js';
 import { realPorts } from './ports.js';
 import { prune } from './prune.js';
+import { sweepRun } from './sweep.js';
 import { refreshMembers } from './refresh.js';
 import { timeAgo } from '../session-name.js';
 
@@ -36,6 +38,7 @@ function withOverrides(def: TeamDef, args: StartArgs): TeamDef {
   if (args.tier) next.tier = args.tier;
   if (args.autocompact) next.autocompact = args.autocompact;
   if (args.permission) next.permission = args.permission;
+  if (args.noWorktrees) next.worktrees = false;
   if (args.dynamic) {
     next.dynamic = { ...next.dynamic };
     if (args.max !== undefined) next.dynamic.max = args.max;
@@ -176,6 +179,15 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog): Promise<
       const run = await pickRun(args.run);
       const member = removeMember(run, args.member);
       console.log(`Removed ${member.name} from team ${run.run}.`);
+      // Its session is stopped: now its worktree can go, or be kept with the work in it (ADR 0005, S5).
+      sweepRun(run.run, realPorts(), { members: [member.name], leaving: true, discard: args.discard });
+      return;
+    }
+    case 'sweep': {
+      const run = await pickRun(args.run);
+      const members = args.members.map((name) => findMember(run, name).name);
+      const entries = sweepRun(run.run, realPorts(), { members: members.length ? members : undefined });
+      if (!entries.length) console.log(`Team ${run.run} has no worktrees to sweep.`);
       return;
     }
     case 'attach':

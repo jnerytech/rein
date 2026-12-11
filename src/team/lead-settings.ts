@@ -53,24 +53,26 @@ function shWord(word: string): string {
 /**
  * The `--settings` JSON that keeps a team's lead from editing the project (ADR 0004, section 2):
  * a hook that allows file edits only in the writable folder, deny rules on the project's files in
- * case hooks are off, and deny rules for integration commands. `root` is the project's absolute path.
+ * case hooks are off, and deny rules for integration commands. `root` is the project's absolute path;
+ * `worktrees` is the folder of the run's members' worktrees (ADR 0005, section 6), when it has some.
  */
 export function leadSettings(
   root: string,
   node: string = process.execPath,
   guard: string = fileURLToPath(new URL('../hooks/lead-guard.js', import.meta.url)),
+  worktrees?: string,
 ): object {
   // Only exit 2 blocks a tool, so a guard that cannot run (gone after an update, say) must end in it.
   const command = `${shWord(node)} ${shWord(guard)} || exit 2`;
   // `//` marks an absolute path in a permission rule.
-  const files = `//${root.replace(/^\/+/, '').replace(/\/+$/, '')}/**`;
+  const deny = (dir: string): string => `Edit(//${dir.replace(/^\/+/, '').replace(/\/+$/, '')}/**)`;
   return {
     hooks: {
       PreToolUse: [{ matcher: EDIT_TOOLS.join('|'), hooks: [{ type: 'command', command }] }],
     },
     permissions: {
       // One Edit rule covers every file-editing tool; Claude Code warns about Write(path) and NotebookEdit(path) rules.
-      deny: [`Edit(${files})`, ...LEAD_DENIED_COMMANDS.map((cmd) => `Bash(${cmd}:*)`)],
+      deny: [deny(root), ...(worktrees ? [deny(worktrees)] : []), ...LEAD_DENIED_COMMANDS.map((cmd) => `Bash(${cmd}:*)`)],
     },
   };
 }

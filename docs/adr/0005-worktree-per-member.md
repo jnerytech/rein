@@ -26,7 +26,8 @@ up another's half-done work. In the team that wrote this ADR:
 
 - three developers were kept on separate files by hand;
 - README edits had to go through the lead one at a time;
-- every report said "dist/ includes the others' in-progress src, rebuild before commit".
+- every report said "dist/ includes the others' in-progress src, rebuild before commit" (`dist/` was
+  committed then; it left git on 2026-12-11, D9).
 
 The block tells members to "agree before editing a file another member may be editing"
 (`blocks/en/team-preamble.md`). That is a workaround, not isolation.
@@ -57,7 +58,8 @@ worktrees" (`personas/en/devops.md:43`).
 - **No manual cleanup (user decision).** After devops merges a member's branch, that branch and its
   worktree go away as part of the normal flow. `rein team prune` is only a safety net.
 - **Generic.** Any git project: any package manager, ignored files like `.env`, generated files that
-  are committed (this repo commits `dist/`), and runs started from a subfolder.
+  are committed (in other projects; this one no longer commits `dist/`, D9), and runs started from a
+  subfolder.
 - **Cost:** each worktree adds a setup (install dependencies) once per member, not once per task.
 - **Breaking changes are fine** (no users yet): no migration of older runs. A v2 record is still read,
   because v3 only adds optional fields (section 6).
@@ -163,18 +165,17 @@ sequenceDiagram
 - **Devops merges** into the base in the main checkout, one branch at a time, with checks after each
   (ADR 0004). It uses the project's merge style: merge commit, fast-forward or squash.
   - **Conflicts:** devops aborts the merge and sends the conflict back to the author, who rebases.
-- **Generated files that the repository commits** (`dist/` here) conflict in every merge.
+- **Generated files that a repository commits** (a build folder, say) conflict in every merge. This
+  repository commits none since `dist/` left git (D9); the rule stays for other projects.
   - Members leave them out of their branch commits, and the project context says which files those are
     (ADR 0003).
   - Devops regenerates them after the merge and commits them with it.
   - That is a rule in the devops persona and the block, not code. rein cannot know which files are
     generated.
-  - **In this repository**, only `dist/` stays out of member commits. `mods/rein-hub/shared/` is
-    generated too, but `tests/shared-sync.test.ts` fails when it is stale, so members commit it already
-    synced (`npm run sync:hub`). This becomes a line for the project context, proposed to the user
-    when step 4 ships: "In a member branch, commit `src/` together with the synced
-    `mods/rein-hub/shared/`, and leave `dist/` out. Devops rebuilds `dist/` after the merge and commits
-    it with the merge."
+  - **In this repository**, `dist/` is not in git (D9): `npm publish` builds it, so it causes no merge
+    conflict and devops rebuilds nothing after a merge. `mods/rein-hub/shared/` is generated too, but
+    `tests/shared-sync.test.ts` fails when it is stale, so members commit it already synced
+    (`npm run build`). The project context says so (approved by the user, 2026-12-11).
 
 ### 4. Cleanup: automatic, done by rein, never lossy (user decision)
 
@@ -339,6 +340,18 @@ installed dependencies, build output or submodules.
     `<worktree>/pkg`.
   - If the prompt appears, `requireTrusted` for a team with worktrees requires `isTrusted(mainRoot)`
     and says so: "trust the repository root, not only a subfolder".
+  - **Probe result (developer-02, Claude Code 2.1.345, a detached tmux):**
+    - The repository root has `projects[<root>].hasTrustDialogAccepted: true`: a worktree inside or
+      outside the repository opens without a dialog. Claude Code resolves the worktree to the main
+      repository and takes the root's trust.
+    - The root has no entry of its own and only a parent folder is trusted (`/home/dev/repos`): Claude
+      Code shows the dialog in the root and in its worktrees.
+    - Step 3 ships the stricter rule: members with a worktree need `isTrusted(contextRoot(run.cwd))`
+      (`requireTrustedMembers`); members in the main checkout still need `run.cwd`.
+    - `isTrusted` walks up the parents, so it answers "trusted" in the second case, where Claude
+      Code asks. Decided (lead, 2026-12-11): `isTrusted` changes to match Claude Code, which takes a
+      repository root's trust for its worktrees but not a parent folder's. This is a task of its own,
+      board T13.
 - **Hub:** each row reads its transcripts from `memberCwd`, and the member row shows the branch. The
   hub has no git, so "ahead of the base" is not shown. The branch column is built in the hub task
   (board T11), on its own (lead, 2026-12-11).
@@ -400,8 +413,8 @@ setup and one merge, which `--no-worktrees` avoids.
 
 ## Consequences
 
-- Members that write never step on each other. The "agree before editing" workaround and the "rebuild
-  dist before commit" warnings go away.
+- Members that write never step on each other. The "agree before editing" workaround goes away, and
+  the "rebuild dist before commit" warnings went with `dist/` itself (D9).
 - **Every change goes through a branch and a merge**, even a trivial one. That is one more step for
   devops, and the reason for `--no-worktrees`.
 - **Devops becomes a real integration gate**, with merge conflicts sent back to their authors.
@@ -591,6 +604,10 @@ persona step of ADR 0006 (its step 3). The hub's branch column (section 6) is bu
 - **D8. No per-member `workspace` override in saved teams** (lead and reviewer-01, 2026-12-11). A
   project persona can change it.
 
+- **D9. `dist/` leaves git in this repository** (user, 2026-12-11). `npm publish` builds it. Its
+  conflict in every merge is gone, and devops no longer rebuilds it after a merge. The devops persona's
+  general rule (regenerate what a project commits as build output) still holds for other projects.
+
 ## Review fixes (reviewer-01, 2026-12-11)
 
 Gaps found in the design review, now part of the sections and steps cited. D1 to D7 are unchanged.
@@ -612,8 +629,8 @@ Gaps found in the design review, now part of the sections and steps cited. D1 to
 - **S5:** remove and stop end the session before sweeping (section 4, step 4).
 - **S6:** refresh recreates a missing worktree, or fails clearly (section 4, step 3).
 - **Notes:**
-  - generated files in this repository (`mods/rein-hub/shared/` committed in sync, `dist/` left out),
-    as a project context line (section 3, step 5);
+  - generated files in this repository (`mods/rein-hub/shared/` committed in sync; `dist/` is no
+    longer in git, D9), as a project context line (section 3, step 5);
   - the README says that `.claude/settings.local.json` is not copied unless listed (section 2, step 5).
 
 Second pass (reviewer-01, 2026-12-11; no blocking issues):
@@ -632,3 +649,16 @@ From the step 2 implementation (developer-02, 2026-12-11):
   progress, with the member active and on remove and stop (section 4 table, step 2).
 - **`remove` without `--force` first:** `--force` is only a retry for a submodule, after the clean
   check, which narrows the window between the check and the removal (section 4, step 2).
+
+From steps 3 and 4 (lead, 2026-12-11):
+
+- **The developer persona does not repeat the worktree rules.** "Rebase before you hand off, leave
+  generated files out" appears only in the preamble of a member with a worktree (section 7), so it
+  left the developer persona, and the developer's cap is back to 1000. The lead accepted the proposal
+  of reviewer-01, developer-03 and developer-01. The project context file for the developer
+  (`~/.config/rein/projects/<key>/context/developer.md`, not the persona) now says: "Never commit on main: with a
+  worktree, commit on your branch and hand off its hash; without one, report the diff".
+- **The project context line on generated files** (section 3) was approved by the user and written to
+  this project's `all.md` on 2026-12-11.
+- **Trust probe (S3):** Claude Code takes the repository root's trust for its worktrees, but not a
+  parent folder's (section 6). `isTrusted` is changed to match, in board T13.

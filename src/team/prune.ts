@@ -8,6 +8,7 @@ import { timeAgo } from '../session-name.js';
 import type { HostProbe } from '../shared/host-probe.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import { hostOf, RunBusyError, sameProject, type RunMember, type TeamRun } from './registry.js';
+import { keptWork, sweepRun } from './sweep.js';
 
 export type PruneState = 'stopped' | 'resumable' | 'running';
 
@@ -21,10 +22,11 @@ export interface PruneEntry {
 }
 
 /** What the confirmation says goes and what stays. */
-export function confirmNote(entries: PruneEntry[]): string {
+export function confirmNote(entries: PruneEntry[], discard = false): string {
   const n = entries.reduce((sum, e) => sum + e.dead.length, 0);
   const closes = n ? `, and closes ${n} tmux session${n === 1 ? '' : 's'} whose program${n === 1 ? ' has' : 's have'} exited` : '';
-  return `Deletes rein's records, task boards and specs${closes}. Claude Code conversations are kept.`;
+  const worktrees = discard ? ' Worktrees and branches of members are deleted even with unmerged or uncommitted work.' : '';
+  return `Deletes rein's records, task boards and specs${closes}. Claude Code conversations are kept.${worktrees}`;
 }
 
 /** Why a run with something up cannot be pruned: prune never kills a live program. */
@@ -102,9 +104,11 @@ function describeRun(entry: PruneEntry, now: Date, withFolder: boolean, home?: s
   return [entry.run.run, ...folder, entry.state, timeAgo(entry.lastActivity, now), ...deadNote(entry.dead)].join(' · ');
 }
 
-/** What `--dry-run` says of a run: it would be deleted (and which sessions closed), or it is running and skipped. */
-function dryRunLine(entry: PruneEntry, now: Date, withFolder: boolean, home?: string): string {
+/** What `--dry-run` says of a run: it would be deleted (and which sessions closed), or it is running or holds work and is skipped. */
+function dryRunLine(entry: PruneEntry, now: Date, withFolder: boolean, ports: TeamPorts, discard: boolean | undefined, home?: string): string {
   if (entry.state === 'running') return `${entry.run.run} is running: skipped`;
+  const kept = discard ? [] : keptWork(sweepRun(entry.run.run, ports, { dryRun: true, leaving: true }));
+  if (kept.length) return `${entry.run.run} holds work in worktrees: skipped (${kept.map((e) => e.member).join(', ')}); rein team prune --discard drops it`;
   const closes = entry.dead.length ? `, closing ${entry.dead.join(', ')}` : '';
   return `Would delete ${describeRun(entry, now, withFolder, home)}${closes}`;
 }
@@ -146,13 +150,25 @@ function keepOrCloseDead(run: TeamRun, ports: TeamPorts, closed: string[], notCl
  * Nothing of Claude Code is touched: transcripts, ~/.claude.json and session titles stay. A run
  * that came up since it was listed is left alone.
  */
-export function pruneRuns(runs: TeamRun[], ports: TeamPorts = realPorts()): string[] {
+export function pruneRuns(runs: TeamRun[], ports: TeamPorts = realPorts(), opts: { discard?: boolean } = {}): string[] {
   const pruned: string[] = [];
   for (const run of runs) {
     let removed: boolean;
     const closed: string[] = [];
     const notClosed: string[] = [];
     try {
+      // Members' worktrees first, while the record that names them exists (ADR 0005, section 4): work
+      // that is not merged keeps the run, so `resume` can still reach it, unless `--discard` says drop it.
+      // The run may have come up while the list or the question waited: its worktrees are then in use.
+      if (stateOf(run, ports) === 'running') {
+        ports.out.warn(`rein: ${run.run} is ${runningHint(run)}; kept`);
+        continue;
+      }
+      const held = keptWork(sweepRun(run.run, ports, { leaving: true, discard: opts.discard }));
+      if (held.length) {
+        ports.out.warn(`rein: ${run.run} kept: its worktrees hold work (${held.map((e) => e.member).join(', ')}); merge it, or run rein team prune --discard ${run.run}`);
+        continue;
+      }
       removed = ports.runs.remove(run.run, { force: false, keepIf: (now) => keepOrCloseDead(now, ports, closed, notClosed) });
     } catch (err) {
       // One bad run (busy, gone, unreadable) is reported; the others are still deleted.
@@ -193,6 +209,8 @@ export interface PruneArgs {
   all: boolean;
   yes: boolean;
   dryRun: boolean;
+  /** Also delete the worktrees and branches of members that hold unmerged or uncommitted work. */
+  discard?: boolean;
 }
 
 /**
@@ -211,7 +229,7 @@ export async function prune(
   if (args.runs.length) {
     const named = namedRuns(args.runs, ports);
     if (args.dryRun) {
-      for (const e of named) ports.out.info(dryRunLine(e, now, true, opts.home));
+      for (const e of named) ports.out.info(dryRunLine(e, now, true, ports, args.discard, opts.home));
       return [];
     }
     // Deleting cannot be undone: without a terminal to ask in, a script says --yes.
@@ -226,7 +244,7 @@ export async function prune(
       return [];
     }
     if (args.dryRun) {
-      for (const e of entries) ports.out.info(dryRunLine(e, now, args.all, opts.home));
+      for (const e of entries) ports.out.info(dryRunLine(e, now, args.all, ports, args.discard, opts.home));
       return [];
     }
     // The hints are shared by every list: no "Esc: back" here, where Esc cancels.
@@ -247,11 +265,11 @@ export async function prune(
   }
   if (interactive && !args.yes) {
     const list = chosen.map((e) => `  ${e.run.run}  ${shortPath(e.run.cwd, opts.home)}`).join('\n');
-    const ok = await ask(confirm({ message: `Delete these team runs?\n${list}\n${confirmNote(chosen)}`, initialValue: false }));
+    const ok = await ask(confirm({ message: `Delete these team runs?\n${list}\n${confirmNote(chosen, args.discard)}`, initialValue: false }));
     if (!ok) {
       ports.out.info('Nothing deleted.');
       return [];
     }
   }
-  return pruneRuns(chosen.map((e) => e.run), ports);
+  return pruneRuns(chosen.map((e) => e.run), ports, { discard: args.discard });
 }

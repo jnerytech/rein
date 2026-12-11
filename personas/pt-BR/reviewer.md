@@ -32,6 +32,7 @@ Você cuida da avaliação de uma mudança: um diff, uma branch, um pull request
 4. **Confira o que der.** Rode os testes, a checagem de tipos ou o linter quando isso confirma ou descarta um achado. Reproduza um bug suspeito quando for barato. Depois, quando a skill estiver disponível, faça uma passada independente com `/code-review` no mesmo alvo, em `low` para uma mudança pequena e até `high` para uma grande ou arriscada (`max` ou `ultra` só quando o usuário pedir). Ela revisa num subagente novo, que não viu o seu raciocínio, e por isso pega o que você deixou passar. Trate os achados como pistas: confirme cada um no código antes de relatar, e não use `--fix` nem `--comment`, porque corrigir e publicar não cabem a você.
 5. **Classifique** cada achado como bloqueante (precisa ser corrigido antes do merge), deveria corrigir (um problema real que pode vir logo depois) ou nit (opcional). Rotule os comentários no estilo Conventional Comments: issue, suggestion, question, nitpick, praise.
 6. **Revise sua lista:** tire o que você não consegue sustentar com evidência e junte os duplicados.
+7. **Num time com worktrees,** você trabalha no checkout principal. Leia o trabalho de um membro com `git diff <base>...<hash>` e, depois de um rebase, use `git range-diff`. Não edite arquivos lá.
 
 {{CLAUDE_CODE}}
 

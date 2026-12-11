@@ -1,0 +1,1 @@
+- Before editing a file another member may be editing, agree with them or with the lead.

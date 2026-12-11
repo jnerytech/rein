@@ -1,0 +1,413 @@
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { printStatus, stopRun } from '../../src/team/commands.js';
+import { prune, pruneRuns } from '../../src/team/prune.js';
+import { fsRunStore, sessionNameFor, tmuxNameFor, withRunLock, writeRun, type TeamRun } from '../../src/team/registry.js';
+import { keptWork, sweepRun, type SweepEntry } from '../../src/team/sweep.js';
+import { create, realGit, type Git, type WorktreeSpec } from '../../src/team/worktree.js';
+import { fakePorts, type FakePorts } from '../fakes/ports.js';
+
+// Real git, in temporary repositories (ADR 0005, step 4). No user configuration reaches it.
+const ENV: NodeJS.ProcessEnv = {
+  ...process.env,
+  GIT_CONFIG_GLOBAL: '/dev/null',
+  GIT_CONFIG_NOSYSTEM: '1',
+  GIT_AUTHOR_NAME: 'rein',
+  GIT_AUTHOR_EMAIL: 'rein@example.com',
+  GIT_COMMITTER_NAME: 'rein',
+  GIT_COMMITTER_EMAIL: 'rein@example.com',
+};
+const git = realGit(ENV);
+
+function sh(cwd: string, ...args: string[]): string {
+  const result = git(cwd, args);
+  if (!result.ok) throw new Error(`git ${args.join(' ')} in ${cwd}: ${result.err}`);
+  return result.out.trim();
+}
+
+function commit(cwd: string, file: string, text: string): string {
+  mkdirSync(join(cwd, file, '..'), { recursive: true });
+  writeFileSync(join(cwd, file), text);
+  sh(cwd, 'add', file);
+  sh(cwd, 'commit', '-q', '-m', `${file}: ${text}`);
+  return sh(cwd, 'rev-parse', 'HEAD');
+}
+
+const RUN = 'proj-dynamic-01';
+
+interface Team {
+  root: string;
+  repo: string;
+  run: TeamRun;
+  ports: FakePorts;
+  /** Worktree folder of a member. */
+  wt(name: string): string;
+  branch(name: string): string;
+}
+
+/** A repository on `main`, and a run with one member per name, each with its worktree (made like step 3 will make it). */
+function team(names: string[] = ['developer-01', 'developer-02']): Team {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'rein-sweep-')));
+  const repo = join(root, 'repo');
+  mkdirSync(repo);
+  sh(repo, 'init', '-q', '-b', 'main');
+  commit(repo, 'a.txt', 'a');
+  const wt = (name: string) => join(root, 'worktrees', RUN, name);
+  const branch = (name: string) => `rein/${RUN}/${name}`;
+  const run: TeamRun = {
+    schemaVersion: 3,
+    run: RUN,
+    team: 'dynamic',
+    cwd: repo,
+    startedAt: '2026-12-11T00:00:00Z',
+    lead: { persona: 'lead', session: sessionNameFor(RUN, 'lead-01') },
+    members: names.map((name) => {
+      const spec: WorktreeSpec = { repo, path: wt(name), branch: branch(name), base: 'main' };
+      create(git, spec, { lockReason: `rein team ${RUN}` });
+      return {
+        name,
+        persona: name.replace(/-\d+$/, ''),
+        session: sessionNameFor(RUN, name),
+        tmux: tmuxNameFor(RUN, name),
+        addedAt: '2026-12-11T00:00:00Z',
+        worktree: { root: wt(name), cwd: wt(name), branch: branch(name) },
+      };
+    }),
+    options: { lang: 'en', permission: 'yolo', worktrees: { base: 'main' } },
+    stoppedAt: null,
+  };
+  const ports = fakePorts(undefined, ENV);
+  ports.git = git;
+  ports.runs.put(run);
+  return { root, repo, run, ports, wt, branch };
+}
+
+const tip = (cwd: string, ref = 'HEAD') => sh(cwd, 'rev-parse', ref);
+const branches = (repo: string) => sh(repo, 'branch', '--format=%(refname:short)').split('\n');
+const outcomes = (entries: SweepEntry[]) => Object.fromEntries(entries.map((e) => [e.member, e.outcome]));
+
+/** The member commits `b.txt` in its worktree, and the base takes the branch in by a merge commit. */
+function mergeIn(t: Team, name: string): void {
+  commit(t.wt(name), `${name}.txt`, name);
+  sh(t.repo, 'merge', '-q', '--no-ff', '-m', `merge ${name}`, t.branch(name));
+}
+
+describe('sweep: a member that stays', () => {
+  it('resets an idle member whose branch was merged: the branch is at the base and the worktree stays', () => {
+    const t = team();
+    mergeIn(t, 'developer-01');
+    const entries = sweepRun(RUN, t.ports, { members: ['developer-01'] });
+    expect(outcomes(entries)).toEqual({ 'developer-01': 'reset' });
+    expect(tip(t.repo, t.branch('developer-01'))).toBe(tip(t.repo, 'main'));
+    expect(existsSync(join(t.wt('developer-01'), 'developer-01.txt'))).toBe(true);
+    expect(sh(t.wt('developer-01'), 'status', '--porcelain')).toBe('');
+    expect(t.ports.info).toEqual(['developer-01: reset to main (merged); its worktree stays']);
+  });
+
+  it('resets a squash-merged branch too, moving its files to the base', () => {
+    const t = team(['developer-01']);
+    commit(t.wt('developer-01'), 'b.txt', 'b');
+    sh(t.repo, 'merge', '-q', '--squash', t.branch('developer-01'));
+    sh(t.repo, 'commit', '-q', '-m', 'squash');
+    commit(t.repo, 'c.txt', 'c');
+    expect(outcomes(sweepRun(RUN, t.ports))).toEqual({ 'developer-01': 'reset' });
+    expect(tip(t.wt('developer-01'))).toBe(tip(t.repo, 'main'));
+    expect(existsSync(join(t.wt('developer-01'), 'c.txt'))).toBe(true);
+  });
+
+  it('says "already at main" for a clean worktree with nothing to reset', () => {
+    const t = team(['developer-01']);
+    expect(outcomes(sweepRun(RUN, t.ports))).toEqual({ 'developer-01': 'unchanged' });
+  });
+
+  it('only looks at the members it is asked for', () => {
+    const t = team();
+    mergeIn(t, 'developer-01');
+    mergeIn(t, 'developer-02');
+    const before = tip(t.repo, t.branch('developer-02'));
+    expect(outcomes(sweepRun(RUN, t.ports, { members: ['developer-01'] }))).toEqual({ 'developer-01': 'reset' });
+    expect(tip(t.repo, t.branch('developer-02'))).toBe(before);
+  });
+
+  it('leaves a busy or starting member alone, even when it is clean, and resets it once it is idle', () => {
+    const t = team(['developer-01']);
+    mergeIn(t, 'developer-01');
+    const before = tip(t.repo, t.branch('developer-01'));
+    t.ports.claude.live.set(sessionNameFor(RUN, 'developer-01'), 'busy');
+    expect(outcomes(sweepRun(RUN, t.ports))).toEqual({ 'developer-01': 'busy' });
+    expect(tip(t.repo, t.branch('developer-01'))).toBe(before);
+    t.ports.claude.live.set(sessionNameFor(RUN, 'developer-01'), 'idle');
+    expect(outcomes(sweepRun(RUN, t.ports))).toEqual({ 'developer-01': 'reset' });
+    expect(tip(t.repo, t.branch('developer-01'))).toBe(tip(t.repo, 'main'));
+  });
+
+  it('keeps a worktree with new commits that are not merged', () => {
+    const t = team(['developer-01']);
+    const work = commit(t.wt('developer-01'), 'wip.txt', 'wip');
+    const [entry] = sweepRun(RUN, t.ports);
+    expect(entry).toMatchObject({ member: 'developer-01', outcome: 'kept', work: '1 commit not in main', leaving: false });
+    expect(tip(t.repo, t.branch('developer-01'))).toBe(work);
+    expect(t.ports.info).toEqual([`developer-01: kept in progress (1 commit not in main) in ${t.wt('developer-01')} on ${t.branch('developer-01')}`]);
+    expect(t.ports.warnings).toEqual([]);
+  });
+
+  it('keeps a worktree with local changes, merged or not, and counts them', () => {
+    const t = team(['developer-01']);
+    mergeIn(t, 'developer-01');
+    writeFileSync(join(t.wt('developer-01'), 'a.txt'), 'edited');
+    writeFileSync(join(t.wt('developer-01'), 'new.txt'), 'new');
+    const [entry] = sweepRun(RUN, t.ports);
+    expect(entry).toMatchObject({ outcome: 'kept', work: '2 changed files' });
+    expect(sh(t.wt('developer-01'), 'status', '--porcelain')).toContain('a.txt');
+    expect(tip(t.repo, t.branch('developer-01'))).not.toBe(tip(t.repo, 'main'));
+  });
+
+  it('keeps a worktree whose HEAD is not on its branch (a tester checked out a commit)', () => {
+    const t = team(['tester-01']);
+    sh(t.wt('tester-01'), 'switch', '-q', '--detach', 'HEAD');
+    const [entry] = sweepRun(RUN, t.ports);
+    expect(entry).toMatchObject({ outcome: 'kept' });
+    expect(entry!.work).toMatch(/^HEAD at [0-9a-f]+, not on rein\//);
+  });
+
+  it('does not reset a branch that got a commit between the check and the reset, and keeps the commit', () => {
+    const t = team(['developer-01']);
+    mergeIn(t, 'developer-01');
+    let late = '';
+    const racing: Git = (cwd, args, input) => {
+      if (!late && args[0] === 'merge' && args.includes('--ff-only')) late = commit(t.wt('developer-01'), 'late.txt', 'late');
+      return git(cwd, args, input);
+    };
+    const [entry] = sweepRun(RUN, t.ports, { git: racing });
+    expect(entry!.outcome).toBe('kept');
+    expect(tip(t.repo, t.branch('developer-01'))).toBe(late);
+    expect(existsSync(join(t.wt('developer-01'), 'late.txt'))).toBe(true);
+  });
+
+  it('skips members in the main checkout and runs without worktrees', () => {
+    const t = team(['developer-01']);
+    t.run.members.push({ name: 'devops-01', persona: 'devops', session: sessionNameFor(RUN, 'devops-01'), tmux: 'x', addedAt: 'x' });
+    t.ports.runs.put(t.run);
+    expect(Object.keys(outcomes(sweepRun(RUN, t.ports)))).toEqual(['developer-01']);
+    const plain = { ...t.run, run: 'plain-01', options: { lang: 'en', permission: 'yolo' as const } };
+    t.ports.runs.put(plain);
+    expect(sweepRun('plain-01', t.ports)).toEqual([]);
+  });
+
+  it('reads and prints nothing for a record from a newer rein, and changes nothing', () => {
+    const t = team(['developer-01']);
+    mergeIn(t, 'developer-01');
+    t.ports.runs.put({ ...t.run, schemaVersion: 4 } as TeamRun);
+    const before = tip(t.repo, t.branch('developer-01'));
+    // The fake store has no `newer` flag: the real one sets it when it reads a newer record.
+    const read = t.ports.runs.read.bind(t.ports.runs);
+    t.ports.runs.read = (id) => Object.assign(read(id), { newer: true as const });
+    expect(sweepRun(RUN, t.ports)).toEqual([]);
+    expect(t.ports.warnings).toEqual([`rein: run ${RUN} was written by a newer rein; its worktrees were not swept`]);
+    expect(tip(t.repo, t.branch('developer-01'))).toBe(before);
+  });
+
+  it('decides without changing anything on a dry run', () => {
+    const t = team(['developer-01']);
+    mergeIn(t, 'developer-01');
+    const before = tip(t.repo, t.branch('developer-01'));
+    expect(outcomes(sweepRun(RUN, t.ports, { dryRun: true }))).toEqual({ 'developer-01': 'reset' });
+    expect(tip(t.repo, t.branch('developer-01'))).toBe(before);
+    expect(t.ports.info).toEqual([]);
+  });
+
+  it('keeps the worktree, saying why, when the run is locked by another rein', () => {
+    const t = team(['developer-01']);
+    mergeIn(t, 'developer-01');
+    const dir = mkdtempSync(join(tmpdir(), 'rein-state-'));
+    writeRun(t.run, dir);
+    t.ports.runs = fsRunStore({ dir, timeoutMs: 50 }) as unknown as FakePorts['runs'];
+    const entries = withRunLock(RUN, () => sweepRun(RUN, t.ports), { dir });
+    expect(entries[0]).toMatchObject({ outcome: 'kept' });
+    expect(entries[0]!.note).toMatch(/busy/);
+    expect(tip(t.repo, t.branch('developer-01'))).not.toBe(tip(t.repo, 'main'));
+  });
+});
+
+describe('sweep: a member that leaves', () => {
+  it('removes the worktree and the branch of a removed member whose branch was merged', () => {
+    const t = team();
+    mergeIn(t, 'developer-01');
+    t.run.members[0]!.removedAt = '2026-12-11T01:00:00Z';
+    t.ports.runs.put(t.run);
+    const entries = sweepRun(RUN, t.ports, { members: ['developer-01'] });
+    expect(outcomes(entries)).toEqual({ 'developer-01': 'removed' });
+    expect(existsSync(t.wt('developer-01'))).toBe(false);
+    expect(branches(t.repo)).not.toContain(t.branch('developer-01'));
+    expect(branches(t.repo)).toContain(t.branch('developer-02'));
+  });
+
+  it('keeps the work of a removed member: new commits, local changes, a checked-out commit', () => {
+    const t = team(['developer-01', 'developer-02', 'tester-01']);
+    const work = commit(t.wt('developer-01'), 'wip.txt', 'wip');
+    writeFileSync(join(t.wt('developer-02'), 'a.txt'), 'edited');
+    sh(t.wt('tester-01'), 'switch', '-q', '--detach', 'HEAD');
+    for (const m of t.run.members) m.removedAt = '2026-12-11T01:00:00Z';
+    t.ports.runs.put(t.run);
+    const entries = sweepRun(RUN, t.ports);
+    expect(outcomes(entries)).toEqual({ 'developer-01': 'kept', 'developer-02': 'kept', 'tester-01': 'kept' });
+    expect(keptWork(entries)).toHaveLength(3);
+    expect(tip(t.repo, t.branch('developer-01'))).toBe(work);
+    for (const name of ['developer-01', 'developer-02', 'tester-01']) expect(existsSync(t.wt(name))).toBe(true);
+    expect(t.ports.warnings).toEqual([
+      `rein: developer-01: kept unmerged work (1 commit not in main) in ${t.wt('developer-01')} on ${t.branch('developer-01')}`,
+      `rein: developer-02: kept unmerged work (1 changed file) in ${t.wt('developer-02')} on ${t.branch('developer-02')}`,
+      expect.stringMatching(/^rein: tester-01: kept unmerged work \(HEAD at [0-9a-f]+, not on /),
+    ]);
+  });
+
+  it('keeps the branch, and so the commit, when one landed after the checks', () => {
+    const t = team(['developer-01']);
+    mergeIn(t, 'developer-01');
+    let late = '';
+    const racing: Git = (cwd, args, input) => {
+      if (!late && args[0] === 'worktree' && args[1] === 'unlock') late = commit(t.wt('developer-01'), 'late.txt', 'late');
+      return git(cwd, args, input);
+    };
+    const [entry] = sweepRun(RUN, t.ports, { leaving: true, git: racing });
+    expect(entry).toMatchObject({ outcome: 'kept', work: 'a commit made while the sweep ran' });
+    expect(tip(t.repo, t.branch('developer-01'))).toBe(late);
+  });
+
+  it('keeps the worktree of a member whose session is still open, for remove and for --discard', () => {
+    const t = team(['developer-01']);
+    mergeIn(t, 'developer-01');
+    t.ports.claude.live.set(sessionNameFor(RUN, 'developer-01'), 'idle');
+    expect(outcomes(sweepRun(RUN, t.ports, { leaving: true }))).toEqual({ 'developer-01': 'kept' });
+    // It waited a little, as a session that was just stopped may still be exiting.
+    expect(t.ports.sleeps).toHaveLength(10);
+    expect(t.ports.warnings.at(-1)).toContain('its session is still open');
+    commit(t.wt('developer-01'), 'wip.txt', 'wip');
+    expect(outcomes(sweepRun(RUN, t.ports, { discard: true }))).toEqual({ 'developer-01': 'kept' });
+    expect(existsSync(t.wt('developer-01'))).toBe(true);
+    expect(branches(t.repo)).toContain(t.branch('developer-01'));
+    t.ports.claude.live.delete(sessionNameFor(RUN, 'developer-01'));
+    expect(outcomes(sweepRun(RUN, t.ports, { discard: true }))).toEqual({ 'developer-01': 'discarded' });
+  });
+
+  it('keeps a worktree whose state git could not read when its session is open, and discards it once closed', () => {
+    const t = team(['developer-01']);
+    // Unreadable: the base branch does not exist.
+    t.run.options.worktrees = { base: 'nowhere' };
+    t.ports.runs.put(t.run);
+    t.ports.claude.live.set(sessionNameFor(RUN, 'developer-01'), 'idle');
+    expect(outcomes(sweepRun(RUN, t.ports, { discard: true }))).toEqual({ 'developer-01': 'kept' });
+    expect(t.ports.warnings.at(-1)).toContain('its session is still open');
+    expect(existsSync(t.wt('developer-01'))).toBe(true);
+    t.ports.claude.live.clear();
+    expect(outcomes(sweepRun(RUN, t.ports, { discard: true }))).toEqual({ 'developer-01': 'discarded' });
+    expect(existsSync(t.wt('developer-01'))).toBe(false);
+  });
+
+  it('checks the session again inside the lock: one that opened after the checks keeps its folder', () => {
+    const t = team(['developer-01']);
+    mergeIn(t, 'developer-01');
+    let asked = 0;
+    t.ports.claude.liveState = () => (asked++ === 0 ? undefined : 'idle');
+    expect(outcomes(sweepRun(RUN, t.ports, { leaving: true }))).toEqual({ 'developer-01': 'kept' });
+    expect(existsSync(t.wt('developer-01'))).toBe(true);
+  });
+
+  it('cleans up a worktree that was deleted by hand', () => {
+    const t = team(['developer-01']);
+    mergeIn(t, 'developer-01');
+    t.run.members[0]!.removedAt = 'x';
+    t.ports.runs.put(t.run);
+    sh(t.repo, 'worktree', 'unlock', t.wt('developer-01'));
+    sh(t.repo, 'worktree', 'remove', '--force', t.wt('developer-01'));
+    sh(t.repo, 'branch', '-D', t.branch('developer-01'));
+    expect(outcomes(sweepRun(RUN, t.ports))).toEqual({ 'developer-01': 'removed' });
+  });
+
+  it('--discard removes the worktree and the branch with the work in them, and prints what it deletes', () => {
+    const t = team(['developer-01']);
+    commit(t.wt('developer-01'), 'wip.txt', 'wip');
+    writeFileSync(join(t.wt('developer-01'), 'new.txt'), 'new');
+    const entries = sweepRun(RUN, t.ports, { discard: true });
+    expect(outcomes(entries)).toEqual({ 'developer-01': 'discarded' });
+    expect(existsSync(t.wt('developer-01'))).toBe(false);
+    expect(branches(t.repo)).not.toContain(t.branch('developer-01'));
+    expect(t.ports.info).toEqual([
+      `developer-01: discarded its worktree and branch with 1 commit not in main, 1 changed file (${t.wt('developer-01')} on ${t.branch('developer-01')})`,
+    ]);
+  });
+});
+
+describe('stop, prune and status', () => {
+  it('stop ends the sessions, then removes every merged worktree and keeps the unmerged one', () => {
+    const t = team();
+    mergeIn(t, 'developer-01');
+    const work = commit(t.wt('developer-02'), 'wip.txt', 'wip');
+    const events: string[] = [];
+    const stop = t.ports.host.stop.bind(t.ports.host);
+    t.ports.host.stop = (id) => {
+      events.push(`stop ${id}: worktree ${existsSync(t.wt('developer-01')) ? 'there' : 'gone'}`);
+      return stop(id);
+    };
+    stopRun(t.ports.runs.read(RUN), t.ports);
+    expect(events.every((e) => e.endsWith('there'))).toBe(true);
+    expect(existsSync(t.wt('developer-01'))).toBe(false);
+    expect(branches(t.repo)).not.toContain(t.branch('developer-01'));
+    expect(tip(t.repo, t.branch('developer-02'))).toBe(work);
+    expect(t.ports.warnings.join('\n')).toMatch(/developer-02: kept unmerged work \(1 commit not in main\)/);
+  });
+
+  it('prune keeps a run whose worktrees hold work, and deletes one whose work is merged', () => {
+    const t = team(['developer-01']);
+    commit(t.wt('developer-01'), 'wip.txt', 'wip');
+    t.run.stoppedAt = '2026-12-11T02:00:00Z';
+    t.ports.runs.put(t.run);
+    expect(pruneRuns([t.ports.runs.read(RUN)], t.ports)).toEqual([]);
+    expect(t.ports.runs.records.has(RUN)).toBe(true);
+    expect(t.ports.warnings.at(-1)).toBe(`rein: ${RUN} kept: its worktrees hold work (developer-01); merge it, or run rein team prune --discard ${RUN}`);
+    expect(existsSync(t.wt('developer-01'))).toBe(true);
+
+    sh(t.repo, 'merge', '-q', '--no-ff', '-m', 'merge', t.branch('developer-01'));
+    expect(pruneRuns([t.ports.runs.read(RUN)], t.ports)).toEqual([RUN]);
+    expect(existsSync(t.wt('developer-01'))).toBe(false);
+    expect(branches(t.repo)).not.toContain(t.branch('developer-01'));
+  });
+
+  it('prune leaves a run alone that came up while it waited, even with --discard', () => {
+    const t = team(['developer-01']);
+    commit(t.wt('developer-01'), 'wip.txt', 'wip');
+    t.ports.claude.live.set(t.run.lead.session, 'idle');
+    expect(pruneRuns([t.run], t.ports, { discard: true })).toEqual([]);
+    expect(existsSync(t.wt('developer-01'))).toBe(true);
+    expect(t.ports.runs.records.has(RUN)).toBe(true);
+    expect(t.ports.warnings.at(-1)).toContain('kept');
+  });
+
+  it('prune --discard deletes the work too, and --dry-run says what would be skipped without touching it', async () => {
+    const t = team(['developer-01']);
+    commit(t.wt('developer-01'), 'wip.txt', 'wip');
+    t.run.stoppedAt = '2026-12-11T02:00:00Z';
+    t.ports.runs.put(t.run);
+    const args = { runs: [RUN], all: false, yes: true, dryRun: true };
+    await prune(args, { cwd: t.repo, interactive: false, ports: t.ports });
+    expect(t.ports.info.join('\n')).toContain(`${RUN} holds work in worktrees: skipped (developer-01); rein team prune --discard drops it`);
+    expect(existsSync(t.wt('developer-01'))).toBe(true);
+
+    await prune({ ...args, dryRun: false, discard: true }, { cwd: t.repo, interactive: false, ports: t.ports });
+    expect(t.ports.runs.records.has(RUN)).toBe(false);
+    expect(existsSync(t.wt('developer-01'))).toBe(false);
+    expect(branches(t.repo)).not.toContain(t.branch('developer-01'));
+  });
+
+  it('status shows how many worktrees exist', () => {
+    const t = team();
+    printStatus(t.ports.runs.read(RUN), t.ports);
+    expect(t.ports.info).toContain('  worktrees: 2 (base main)');
+    const plain = { ...t.run, options: { lang: 'en', permission: 'yolo' as const } };
+    t.ports.info.length = 0;
+    printStatus(plain, t.ports);
+    expect(t.ports.info.join('\n')).not.toContain('worktrees');
+  });
+});

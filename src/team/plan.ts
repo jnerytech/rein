@@ -6,6 +6,7 @@ import { leadEnv, leadWritableDir } from './lead-settings.js';
 import { memberHost, type TeamPorts } from './ports.js';
 import { runDir, type RunMember, type TeamRun } from './registry.js';
 import { RUN_ENV } from './session-args.js';
+import { ensureWorktree, undoWorktree, worktreeSpec, type EnsureMode } from './workspace.js';
 
 /** A command shown, not run: what a member's session runs inside the host (for --print-cmd). */
 export interface Shown {
@@ -28,6 +29,12 @@ export type Step =
    * Without it, `runPlan` reports the member in `existed` and goes on.
    */
   | { kind: 'start-session'; member: RunMember; hostId: string; spec: HostSpec; ifExists?: string; note?: string; shows?: () => Shown }
+  /**
+   * Makes the member's git worktree (ADR 0005), under the run's lock, before its session starts. `new`
+   * fails when the branch or the folder exists and, when the plan fails later, takes the worktree away
+   * again; `again` makes it from the member's own branch when the worktree is gone, and leaves it be.
+   */
+  | { kind: 'create-worktree'; run: TeamRun; member: RunMember; mode: EnsureMode }
   /** Ends a member's session; with `onlyIfExited`, only when its command is not running (else the member's start is skipped too). */
   | { kind: 'stop-session'; member: RunMember; hostId: string; onlyIfExited?: boolean; note?: string }
   /** Changes the run record under its lock. Later session steps of a member the record has removed are skipped. */
@@ -110,10 +117,13 @@ export function runPlan(plan: Plan, ports: TeamPorts): PlanResult {
   const startedIds: { host: SessionHost; id: string }[] = [];
   let claimed: string | undefined;
   const skip = new Set<string>();
+  /** The worktrees this plan made on new branches, as the run recorded them. */
+  const made: { run: TeamRun; member: RunMember }[] = [];
   const undo = () => {
-    if (claimed === undefined) return;
-    for (const { host, id } of startedIds) host.stop(id);
-    ports.runs.remove(claimed);
+    if (claimed !== undefined) for (const { host, id } of startedIds) host.stop(id);
+    // After the sessions are gone, and by the clean check of any removal: one that holds work stays.
+    for (const { run, member } of made) undoWorktree(run, member, ports);
+    if (claimed !== undefined) ports.runs.remove(claimed);
   };
 
   for (const step of plan.steps) {
@@ -125,6 +135,20 @@ export function runPlan(plan: Plan, ports: TeamPorts): PlanResult {
       case 'update-run':
         result.run = ports.runs.update(step.run, step.change).run;
         break;
+      case 'create-worktree': {
+        if (skip.has(step.member.name) || isRemoved(step.member, result.run)) break;
+        try {
+          const { run: latest, result: created } = ports.runs.update(step.run.run, (current) => {
+            const member = current.members.find((m) => m.name === step.member.name);
+            return member && !member.removedAt && ensureWorktree(current, member, step.mode, ports) === 'created' ? member : undefined;
+          });
+          if (created && step.mode === 'new') made.push({ run: latest, member: created });
+        } catch (err) {
+          undo();
+          throw err;
+        }
+        break;
+      }
       case 'stop-session': {
         if (isRemoved(step.member, result.run)) break;
         const host = memberHost(step.member, ports);
@@ -191,6 +215,16 @@ export function describePlan(plan: Plan, ports: TeamPorts): string[] {
       case 'update-run':
         lines.push(`# record: ${step.describe}`);
         break;
+      case 'create-worktree': {
+        const spec = worktreeSpec(step.run, step.member);
+        if (!spec) break;
+        const git = (args: string[]) => formatCommand('git', ['-C', spec.repo, ...args]);
+        const existing = step.mode === 'again';
+        lines.push(`# ${step.member.name}: its own git worktree on branch ${spec.branch}${existing ? ' (made again if it is gone)' : ` from ${spec.base}`}`);
+        lines.push(git(existing ? ['worktree', 'add', spec.path, spec.branch] : ['worktree', 'add', '-b', spec.branch, spec.path, spec.base]));
+        lines.push(git(['worktree', 'lock', '--reason', `rein team ${step.run.run}`, spec.path]));
+        break;
+      }
       case 'stop-session': {
         const host = memberHost(step.member, ports);
         lines.push(`# ${step.note ?? `${step.member.name}: stop ${host.kind} session ${step.hostId}`}${step.onlyIfExited ? ' (only if it has exited)' : ''}`);

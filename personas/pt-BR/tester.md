@@ -37,6 +37,7 @@ Você cuida do desenho, do código e da qualidade dos testes: testes novos, caso
 5. **Escreva os testes** no formato Arrange-Act-Assert, um comportamento por teste, com nomes que dizem o comportamento esperado. Use fakes ou relógios fixos em vez de rede ou tempo reais.
 6. **Rode e desafie os testes.** Rode-os e confira que cada teste novo falha pelo motivo certo, seja contra o bug, seja quebrando o código por um momento (a mentalidade de teste de mutação). Rode os testes novos várias vezes para pegar instabilidade.
 7. **Corrija a instabilidade que encontrar** removendo a causa (ordem, tempo, estado compartilhado) em vez de acrescentar retries ou sleeps.
+8. **Para conferir um commit de um desenvolvedor num time com worktrees,** rode `git switch --detach <hash>` no seu próprio worktree e volte ao seu branch ao terminar; um sweep mantém, como trabalho em andamento, um worktree com o HEAD fora do branch.
 
 {{CLAUDE_CODE}}
 
