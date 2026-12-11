@@ -13,11 +13,11 @@ export const NO_TUNING = () => ({});
  */
 export function catalogTuning(catalog, ports = realPorts()) {
     const warned = new Set();
-    return (name, lang) => {
+    return (name, lang, tier) => {
         const persona = catalog.get(name);
         if (!persona)
             return {};
-        const { warnings, ...tuning } = personaTuning(persona, lang);
+        const { warnings, ...tuning } = personaTuning(persona, lang, tier);
         for (const warning of warnings) {
             if (!warned.has(warning))
                 ports.out.warn(`rein: ${warning}`);
@@ -46,7 +46,8 @@ function runsFor(dir, ports) {
 /**
  * Turns a definition into a run record for `cwd`, picking a run id whose host sessions are free,
  * past the ids in the registry and in `taken`. The lead and each member record the model
- * and effort they run with: their own in the definition, else the team's, else their persona's;
+ * and effort they run with: their own in the definition, else the team's, else their persona's in
+ * the team's cost tier;
  * and their auto-compact window: their own, else the team's, else REIN_AUTOCOMPACT or the default.
  */
 export function createRun(def, team, cwd, opts = {}, ports = realPorts()) {
@@ -54,7 +55,7 @@ export function createRun(def, team, cwd, opts = {}, ports = realPorts()) {
     const now = opts.now ?? ports.now();
     const lang = def.lang ?? DEFAULT_LANG;
     const teamTuning = { model: def.model, effort: def.effort };
-    const tuned = (session) => tuningFields(pickTuning({ model: session.model, effort: session.effort }, teamTuning, tuningOf(session.persona, lang)));
+    const tuned = (session) => tuningFields(pickTuning({ model: session.model, effort: session.effort }, teamTuning, tuningOf(session.persona, lang, def.tier)));
     const members = numberMembers(def.members);
     let id = runIdAfter(cwd, team, [...runsFor(opts.dir, ports).list().map((r) => r.run), ...taken]);
     // A leftover host session from an older run with the same id: move on to the next number.
@@ -88,6 +89,7 @@ export function createRun(def, team, cwd, opts = {}, ports = realPorts()) {
             permission: def.permission ?? 'yolo',
             model: def.model,
             effort: def.effort,
+            ...(def.tier !== undefined ? { tier: def.tier } : {}),
             ...(def.dynamic ? { dynamic: { ...def.dynamic, max: def.dynamic.max ?? DEFAULT_DYNAMIC_MAX } } : {}),
             ...(def.autocompact !== undefined ? { autocompact: parseWindow(def.autocompact, 'for the team') } : {}),
         },
@@ -115,7 +117,7 @@ export function limitError(run, max) {
  * The record of a member `rein team add` would start, or a UsageError. Its name is never one used
  * before in the run, removed members included: the name is what `findSaved` resumes by. In a
  * dynamic team the limits apply here, in code. The member records the model and effort it runs
- * with: the recruit's (dynamic teams), else the team's, else its persona's; and its auto-compact
+ * with: the recruit's (dynamic teams), else the team's, else its persona's in the team's cost tier; and its auto-compact
  * window: the recruits', else the team's, else REIN_AUTOCOMPACT or the default.
  */
 export function newMember(run, persona, name, now = new Date(), tuningOf = NO_TUNING, hostKind = 'tmux', env = process.env) {
@@ -132,7 +134,7 @@ export function newMember(run, persona, name, now = new Date(), tuningOf = NO_TU
     if (!isValidName(memberName) || /^lead(-\d+)?$/.test(memberName) || taken.includes(memberName)) {
         throw new UsageError(`Member name "${memberName}" is invalid or already in team ${run.run}.`);
     }
-    const tuning = pickTuning(dynamic ? { model: dynamic.model, effort: dynamic.effort } : undefined, { model: run.options.model, effort: run.options.effort }, tuningOf(persona, run.options.lang));
+    const tuning = pickTuning(dynamic ? { model: dynamic.model, effort: dynamic.effort } : undefined, { model: run.options.model, effort: run.options.effort }, tuningOf(persona, run.options.lang, run.options.tier));
     return {
         name: memberName,
         persona,

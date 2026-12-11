@@ -44,17 +44,23 @@ export function resumableSessions(cwd, persona, claudeDir = claudeConfigDir(), a
 export function findSavedSession(cwd, name, since, claudeDir = claudeConfigDir(), alive) {
     return fsClaudeStore(process.env, { claudeDir, alive }).findSaved(cwd, name, since);
 }
+export const AGO_EN = {
+    now: 'just now',
+    minutes: (n) => `${n} min ago`,
+    hours: (n) => `${n} h ago`,
+    days: (n) => `${n} d ago`,
+};
 /** "just now", "5 min ago", "3 h ago", "2 d ago". */
-export function timeAgo(date, now = new Date()) {
+export function timeAgo(date, now = new Date(), words = AGO_EN) {
     const minutes = Math.floor((now.getTime() - date.getTime()) / 60_000);
     if (minutes < 1)
-        return 'just now';
+        return words.now;
     if (minutes < 60)
-        return `${minutes} min ago`;
+        return words.minutes(minutes);
     const hours = Math.floor(minutes / 60);
     if (hours < 24)
-        return `${hours} h ago`;
-    return `${Math.floor(hours / 24)} d ago`;
+        return words.hours(hours);
+    return words.days(Math.floor(hours / 24));
 }
 /** State of the open Claude Code session with this name (`idle`, `busy`...); undefined when no live process carries it. */
 export function liveSessionState(name, claudeDir = claudeConfigDir(), alive) {

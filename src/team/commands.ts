@@ -1,5 +1,7 @@
 import { UsageError } from '../args.js';
+import { MENU_TEXTS, type MenuTexts } from '../menu-texts.js';
 import { timeAgo } from '../session-name.js';
+import { DEFAULT_TIER } from '../options.js';
 import { tuningCell } from '../personas.js';
 import { deriveMemberState } from '../shared/member-state.js';
 import { listTeams } from './definition.js';
@@ -73,13 +75,18 @@ export function resumableHere(cwd: string = process.cwd()): TeamRun[] {
 }
 
 /** "lead not running · 2/3 members down · 3 h ago", for the menu and the run picker. */
-export function resumeHint(run: TeamRun, now: Date = new Date(), ports: TeamPorts = realPorts()): string {
+export function resumeHint(
+  run: TeamRun,
+  now: Date = new Date(),
+  ports: TeamPorts = realPorts(),
+  texts: MenuTexts = MENU_TEXTS.en,
+): string {
   const parts: string[] = [];
-  if (ports.claude.liveState(run.lead.session) === undefined) parts.push('lead not running');
+  if (ports.claude.liveState(run.lead.session) === undefined) parts.push(texts.resume.leadDown);
   const active = activeMembers(run);
   const down = active.filter((m) => isDown(memberState(m, ports))).length;
-  if (down) parts.push(`${down}/${active.length} member${active.length === 1 ? '' : 's'} down`);
-  parts.push(timeAgo(new Date(run.startedAt), now));
+  if (down) parts.push(texts.resume.membersDown(down, active.length));
+  parts.push(timeAgo(new Date(run.startedAt), now, texts.ago));
   return parts.join(' · ');
 }
 
@@ -110,7 +117,8 @@ export function resolveActiveRun(id: string | undefined, orLatest = false, cwd: 
 export function printStatus(run: TeamRun, ports: TeamPorts = realPorts()): void {
   const lead = ports.claude.liveState(run.lead.session) ?? 'not running';
   ports.out.info(`Team ${run.run} in ${run.cwd}${run.stoppedAt ? ` (stopped ${run.stoppedAt})` : ''}`);
-  if (run.options.dynamic) ports.out.info(`  dynamic · ${activeMembers(run).length}/${run.options.dynamic.max} active members`);
+  const dynamic = run.options.dynamic ? ` · dynamic · ${activeMembers(run).length}/${run.options.dynamic.max} active members` : '';
+  ports.out.info(`  tier ${run.options.tier ?? DEFAULT_TIER}${dynamic}`);
   const width = Math.max('lead'.length, ...run.members.map((m) => m.name.length));
   const sessionWidth = Math.max(run.lead.session.length, ...run.members.map((m) => m.session.length));
   // What each session runs with, by the launch rule (memberLaunchOptions): its recorded values, else

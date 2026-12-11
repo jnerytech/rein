@@ -3,6 +3,8 @@ name: tech-writer
 description: Technical writer - writes READMEs, guides, API docs and changelogs that are accurate and easy to follow
 model: sonnet
 effort: high
+tier-low: sonnet low
+tier-high: sonnet high
 ---
 # Persona: Technical writer
 

@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DEFAULT_LANG, EFFORT_LEVELS, isEffort } from './options.js';
+import { DEFAULT_LANG, DEFAULT_TIER, EFFORT_LEVELS, isEffort, TIERS } from './options.js';
 /** Persona names become CLI flags, so keep them flag-friendly. */
 export const PERSONA_NAME = /^[a-z0-9][a-z0-9-]*$/;
 /** A persona named like a flag would take it over: `--model` would pick the persona instead. */
@@ -72,7 +72,7 @@ export function projectPersonaDir(cwd = process.cwd()) {
 }
 /** Aliases (opus, sonnet[1m]), full ids (claude-opus-5-5): Claude Code checks the model itself. */
 const MODEL = /^[A-Za-z0-9][A-Za-z0-9._\-[\]]*$/;
-/** Splits `---` frontmatter from the prompt body. Reads `name:`, `description:`, `model:` and `effort:`. */
+/** Splits `---` frontmatter from the prompt body. Reads `name:`, `description:`, `model:`, `effort:` and the `tier-*:` lines. */
 export function parsePersonaFile(text) {
     // Some editors start a file with a byte order mark, which would hide the frontmatter.
     const match = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text);
@@ -87,19 +87,43 @@ export function parsePersonaFile(text) {
     const name = field('name');
     if (name)
         parsed.name = name;
-    const model = field('model');
-    if (model) {
-        if (model === 'default' || MODEL.test(model))
-            parsed.model = model;
-        else
-            parsed.invalid.push(`invalid model "${model}"`);
+    // `label` says where a bad value is: '' for the `model:`/`effort:` lines, else e.g. `tier-low `.
+    const checked = (model, effort, label = '') => {
+        const tuning = {};
+        if (model) {
+            if (model === 'default' || MODEL.test(model))
+                tuning.model = model;
+            else
+                parsed.invalid.push(`invalid ${label}model "${model}"`);
+        }
+        if (effort) {
+            if (effort === 'default' || isEffort(effort))
+                tuning.effort = effort;
+            else
+                parsed.invalid.push(`invalid ${label}effort "${effort}" (expected ${EFFORT_LEVELS.join(', ')})`);
+        }
+        return tuning;
+    };
+    Object.assign(parsed, checked(field('model'), field('effort')));
+    for (const tier of TIERS) {
+        if (tier === DEFAULT_TIER)
+            continue;
+        const line = field(`tier-${tier}`);
+        if (!line)
+            continue;
+        const words = line.split(/\s+/);
+        if (words.length !== 2) {
+            parsed.invalid.push(`invalid tier-${tier} "${line}" (expected "<model> <effort>")`);
+            continue;
+        }
+        // The line is one choice: with a bad half, none of it is used.
+        const problems = parsed.invalid.length;
+        const tuning = checked(words[0], words[1], `tier-${tier} `);
+        if (parsed.invalid.length === problems)
+            (parsed.tiers ??= {})[tier] = tuning;
     }
-    const effort = field('effort');
-    if (effort) {
-        if (effort === 'default' || isEffort(effort))
-            parsed.effort = effort;
-        else
-            parsed.invalid.push(`invalid effort "${effort}" (expected ${EFFORT_LEVELS.join(', ')})`);
+    if (field(`tier-${DEFAULT_TIER}`) !== undefined) {
+        parsed.invalid.push(`invalid tier-${DEFAULT_TIER} (${DEFAULT_TIER} is the model: and effort: lines)`);
     }
     return parsed;
 }
@@ -129,7 +153,7 @@ function addVariants(catalog, refused, rootDir, source) {
                 continue;
             const name = file.slice(0, -3);
             const path = join(langDir, file);
-            const { name: declared, description, body, model, effort, invalid } = parsePersonaFile(readFileSync(path, 'utf8'));
+            const { name: declared, description, body, model, effort, tiers, invalid } = parsePersonaFile(readFileSync(path, 'utf8'));
             const why = refusal(name, declared);
             if (why) {
                 // Left out of the catalog, so an earlier layer's file of this name and language stays.
@@ -143,7 +167,7 @@ function addVariants(catalog, refused, rootDir, source) {
             const persona = catalog.get(name) ?? { name, variants: new Map() };
             const warnings = invalid.map((problem) => `${path}: ${problem}; ignoring it`);
             // Later layers replace an earlier variant of the same language.
-            persona.variants.set(lang, { lang, source, path, description, body, model, effort, warnings });
+            persona.variants.set(lang, { lang, source, path, description, body, model, effort, tiers, warnings });
             catalog.set(name, persona);
         }
     }
@@ -189,33 +213,25 @@ export function resolveVariant(persona, lang) {
     return { variant: fallback, fellBack: true };
 }
 /**
- * The model and effort a persona declares for sessions in `lang`, field by field: the variant the
- * session uses, else the English one, else none. `default` in a variant means "no default" and
- * stops the fallback (how an override drops a built-in's model). `warnings` are those of the
- * variants consulted.
+ * The model and effort a persona declares for sessions in `lang` and cost tier `tier`, field by
+ * field: the variant the session uses (its `tier-*:` line, then `model:`/`effort:`), then the
+ * English one the same way. So a persona without tier lines runs on `model:`/`effort:` in every
+ * tier. `default` declares no default and stops the fallback (how an override drops a built-in's
+ * model). `warnings` are those of the variants consulted.
  */
-export function personaTuning(persona, lang) {
+export function personaTuning(persona, lang, tier = DEFAULT_TIER) {
     const { variant } = resolveVariant(persona, lang);
     const en = persona.variants.get(DEFAULT_LANG);
+    const declared = (v) => [tier === DEFAULT_TIER ? undefined : v.tiers?.[tier], v];
+    const candidates = declared(variant);
     const warnings = [...variant.warnings];
-    const pick = (key) => {
-        let value = variant[key];
-        if (value === undefined && en && en !== variant) {
-            value = en[key];
-            for (const warning of en.warnings)
-                if (!warnings.includes(warning))
-                    warnings.push(warning);
-        }
-        return value === 'default' ? undefined : value;
-    };
-    const tuning = { warnings };
-    const model = pick('model');
-    const effort = pick('effort');
-    if (model)
-        tuning.model = model;
-    if (effort)
-        tuning.effort = effort;
-    return tuning;
+    if (en && en !== variant && ['model', 'effort'].some((key) => candidates.every((c) => c?.[key] === undefined))) {
+        candidates.push(...declared(en));
+        for (const warning of en.warnings)
+            if (!warnings.includes(warning))
+                warnings.push(warning);
+    }
+    return { ...pickTuning(...candidates), warnings };
 }
 /**
  * Model and effort by precedence: for each field, the first candidate that sets it. `default` sets
@@ -248,28 +264,37 @@ export function tuningLabel(tuning, separator = ', ') {
     return [tuning.model ?? 'default model', tuning.effort ?? 'default effort'].join(separator);
 }
 /**
- * `rein --list` lines: flag, languages and source, model·effort, description. The model·effort
- * column shows only when some persona declares one; ⚠ marks a value rein ignores (launching the
- * persona says which).
+ * `rein --list` lines: flag, languages and source, model·effort in each cost tier, description. The
+ * tier columns and their header show only when some persona declares a model or effort; ⚠ marks a
+ * value rein ignores (launching the persona says which).
  */
 export function personaList(catalog, lang) {
     const rows = [...catalog.values()].map((persona) => {
         const { variant } = resolveVariant(persona, lang);
-        const { warnings, ...tuning } = personaTuning(persona, lang);
+        const tunings = TIERS.map((tier) => personaTuning(persona, lang, tier));
         return {
             name: `--${persona.name}`,
             langs: `[${[...persona.variants.keys()].join(', ')}]${sourceTag(variant.source)}`,
-            tuning: `${tuningCell(tuning)}${warnings.length ? ' ⚠' : ''}`,
-            declares: Boolean(tuning.model || tuning.effort || warnings.length),
+            cells: tunings.map(tuningCell),
+            warns: tunings.some((t) => t.warnings.length),
+            declares: tunings.some((t) => t.model || t.effort || t.warnings.length),
             description: variant.description,
         };
     });
-    const width = (key) => Math.max(...rows.map((r) => r[key].length));
+    const width = (texts) => Math.max(...texts.map((t) => t.length));
+    const nameWidth = width(rows.map((r) => r.name));
+    const langsWidth = width(rows.map((r) => r.langs));
+    const cellWidths = TIERS.map((tier, i) => width([tier, ...rows.map((r) => r.cells[i])]));
     const tuned = rows.some((r) => r.declares);
-    return rows.map((r) => {
-        const tuning = tuned ? `${r.tuning.padEnd(width('tuning'))}  ` : '';
-        return `  ${r.name.padEnd(width('name'))}  ${r.langs.padEnd(width('langs'))}  ${tuning}${r.description}`.trimEnd();
-    });
+    const warned = rows.some((r) => r.warns);
+    const line = (name, langs, cells, mark, description) => {
+        const columns = tuned ? cells.map((cell, i) => `${cell.padEnd(cellWidths[i])}  `).join('') : '';
+        return `  ${name.padEnd(nameWidth)}  ${langs.padEnd(langsWidth)}  ${columns}${warned ? `${mark.padEnd(1)}  ` : ''}${description}`.trimEnd();
+    };
+    return [
+        ...(tuned && rows.length ? [line('', '', TIERS, '', '')] : []),
+        ...rows.map((r) => line(r.name, r.langs, r.cells, r.warns ? '⚠' : '', r.description)),
+    ];
 }
 export function sourceTag(source) {
     return source === 'built-in' ? '' : ` (${source})`;
@@ -287,7 +312,7 @@ export function renderPersona(body, context) {
         .map((p) => {
         const langs = [...p.variants.values()].map((v) => `${v.lang}${sourceTag(v.source)}`).join(', ');
         const description = (p.variants.get('en') ?? [...p.variants.values()][0])?.description;
-        const tuning = tuningLabel(personaTuning(p, context.lang ?? DEFAULT_LANG));
+        const tuning = tuningLabel(personaTuning(p, context.lang ?? DEFAULT_LANG, context.tier));
         return `- ${p.name}: ${langs}${tuning ? ` (${tuning})` : ''}${description ? ` — ${description}` : ''}`;
     })
         .join('\n');

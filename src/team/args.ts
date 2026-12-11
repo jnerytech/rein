@@ -1,7 +1,8 @@
-import { takeValue, UsageError } from '../args.js';
+import { languageOnly, takeValue, UsageError } from '../args.js';
 import { parseWindow } from '../command.js';
 import { isValidName, RESERVED_TEAM_NAMES } from './definition.js';
-import { isPermissionMode, PERMISSION_MODES, type PermissionMode } from '../options.js';
+import { MENU_TEXTS } from '../menu-texts.js';
+import { isPermissionMode, isTier, PERMISSION_MODES, type PermissionMode, type Tier } from '../options.js';
 
 export interface StartArgs {
   kind: 'start';
@@ -10,6 +11,8 @@ export interface StartArgs {
   lang?: string;
   model?: string;
   effort?: string;
+  /** `--tier`: the team's cost tier. */
+  tier?: Tier;
   /** `--autocompact`: the window of every session that sets none of its own. */
   autocompact?: string;
   permission?: PermissionMode;
@@ -27,7 +30,8 @@ export interface StartArgs {
 }
 
 export type TeamArgs =
-  | { kind: 'menu' }
+  /** `lang` is what `--lang`/`--pt` asked for. */
+  | { kind: 'menu'; lang?: string }
   | { kind: 'help' }
   | { kind: 'list' }
   | StartArgs
@@ -85,6 +89,8 @@ function readSimple(
 export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.env): TeamArgs {
   const [first, ...rest] = argv;
   if (first === undefined) return { kind: 'menu' };
+  const menuLang = languageOnly(argv);
+  if (menuLang) return { kind: 'menu', lang: menuLang };
   if (first === '-h' || first === '--help' || first === 'help') return { kind: 'help' };
 
   switch (first) {
@@ -160,7 +166,11 @@ export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.e
     else if (token === '--pt') start.lang = 'pt-BR';
     else if (is('--model')) start.model = value('--model');
     else if (is('--effort')) start.effort = value('--effort');
-    else if (is('--autocompact')) start.autocompact = parseWindow(value('--autocompact'), 'for --autocompact');
+    else if (is('--tier')) {
+      const tier = value('--tier');
+      if (!isTier(tier)) throw new UsageError(MENU_TEXTS.en.problems.badTier(tier));
+      start.tier = tier;
+    } else if (is('--autocompact')) start.autocompact = parseWindow(value('--autocompact'), 'for --autocompact');
     else if (token === '--safe') start.permission = 'default';
     else if (is('--mode')) {
       const mode = value('--mode');

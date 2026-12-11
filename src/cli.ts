@@ -5,7 +5,7 @@ import { withPromptRefresh } from './claude-cli.js';
 import { formatCommand } from './command.js';
 import { helpText } from './help.js';
 import { claudeBin, launch, prepare } from './launch.js';
-import { MenuCancelled, openSessionProject, runInteractive } from './interactive.js';
+import { menuLanguage, MenuCancelled, openSessionProject, runInteractive } from './interactive.js';
 import type { LaunchOptions } from './options.js';
 import { loadPersonas, personaList, projectPersonaDir, type PersonaCatalog } from './personas.js';
 import { runContext } from './project.js';
@@ -71,12 +71,14 @@ async function main(): Promise<void> {
         console.log(helpText());
         return;
       }
-      let result = await runInteractive(catalog, bin);
+      const language = menuLanguage(parsed.lang);
+      if (language.notice) console.error(`rein: ${language.notice}`);
+      let result = await runInteractive(catalog, bin, process.cwd(), { language });
       while (result.startTeam) {
-        const team = await runTeamMenu(catalog, process.cwd(), { back: true });
+        const team = await runTeamMenu(catalog, process.cwd(), { back: true, language });
         // "← Back" on the team menu's first screen: the Start step again, under the same header.
         if (team.kind === 'back') {
-          result = await runInteractive(catalog, bin, process.cwd(), { header: false });
+          result = await runInteractive(catalog, bin, process.cwd(), { header: false, language });
           continue;
         }
         if (team.kind === 'resume') {

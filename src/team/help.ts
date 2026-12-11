@@ -28,9 +28,11 @@ Usage:
 Options for starting a team:
   --members a,b,c        Member personas; members are numbered per persona (architect-01, architect-02)
   --name <team>          Team name used in session names (default: team, or the saved team's name)
-  --lang <tag>, --pt     Persona language for every session
-  --model <m>            Model for every session (default: each persona's; a team file can set one per member)
-  --effort <e>           Effort for every session (default: each persona's)
+  --lang <tag>, --pt     Persona language for every session; alone, the menu in that language
+  --tier <t>             Cost tier: low, medium (default) or high; picks each persona's model and effort
+                         (see rein --list; a team file can set "tier")
+  --model <m>            Model for every session (default: each persona's in the tier; a team file can set one per member)
+  --effort <e>           Effort for every session (default: each persona's in the tier)
   --autocompact <w>      Auto-compact window for every session: tokens from 100k, auto or off
                          (default: $REIN_AUTOCOMPACT, else 256000; a team file can set one per session)
   --safe, --mode <m>     Leave yolo mode for every session (default: yolo)
@@ -69,7 +71,7 @@ one), members still up are left alone, and the lead reopens here with its conver
 team prompt and REIN_TEAM_RUN (outside a terminal it only revives members and says how to open the
 lead). Without <run> it acts on the session's own team ($REIN_TEAM_RUN), else this folder's
 team that has something down; a stopped team is resumed only when named with <run> or --run.
-Model, effort, window, mode and language come from the run.
+Model, effort, tier, window, mode and language come from the run.
 Every session gets rein's defaults (Remote Control, --autocompact 256000); REIN_* variables and
 CLAUDE_CODE_AUTO_COMPACT_WINDOW are passed to the members. A session's auto-compact window is the
 first of: its own (team file, or the menu's advanced options; for a recruit, the recruits'), the

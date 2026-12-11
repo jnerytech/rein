@@ -9,7 +9,8 @@ export type ParsedArgs =
   | { action: 'help' }
   | { action: 'version' }
   | { action: 'list'; lang: string }
-  | { action: 'interactive' }
+  /** `lang` is what `--lang`/`--pt` asked for; REIN_LANG is the menu's to read. */
+  | { action: 'interactive'; lang?: string }
   | { action: 'team'; argv: string[] }
   | { action: 'context'; argv: string[] }
   | { action: 'launch'; options: LaunchOptions; printCmd: boolean; last: boolean };
@@ -21,6 +22,21 @@ export function takeValue(argv: string[], index: number, flag: string): { value:
   const next = argv[index + 1];
   if (next === undefined || next.startsWith('-')) throw new UsageError(`${flag} needs a value.`);
   return { value: next, used: 1 };
+}
+
+/** The language asked for when `argv` is nothing but `--lang`/`--pt`: alone, they open a menu. */
+export function languageOnly(argv: string[]): string | undefined {
+  let lang: string | undefined;
+  for (let i = 0; i < argv.length; i++) {
+    const token = argv[i]!;
+    if (token === '--pt') lang = 'pt-BR';
+    else if (token === '--lang' || token.startsWith('--lang=')) {
+      const { value, used } = takeValue(argv, i, '--lang');
+      lang = value;
+      i += used;
+    } else return undefined;
+  }
+  return lang;
 }
 
 /**
@@ -39,9 +55,11 @@ export function parseArgs(
     if (argv.includes('-h') || argv.includes('--help')) return { action: 'help' };
     return { action: 'context', argv: argv.slice(1) };
   }
+  const menuLang = languageOnly(argv);
+  if (menuLang) return { action: 'interactive', lang: menuLang };
 
   let persona: string | undefined;
-  let lang = env.REIN_LANG || DEFAULT_LANG;
+  let langFlag: string | undefined;
   let permission: LaunchOptions['permission'] = 'yolo';
   let printCmd = false;
   let last = false;
@@ -73,10 +91,10 @@ export function parseArgs(
     } else if (token === '--safe') permission = 'default';
     else if (token === '--print-cmd') printCmd = true;
     else if (token === '--last') last = true;
-    else if (token === '--pt') lang = 'pt-BR';
+    else if (token === '--pt') langFlag = 'pt-BR';
     else if (token === '--lang' || token.startsWith('--lang=')) {
       const { value, used } = takeValue(argv, i, '--lang');
-      lang = value;
+      langFlag = value;
       i += used;
     } else if (token === '--mode' || token.startsWith('--mode=')) {
       const { value, used } = takeValue(argv, i, '--mode');
@@ -97,8 +115,9 @@ export function parseArgs(
     }
   }
 
+  const lang = langFlag ?? (env.REIN_LANG || DEFAULT_LANG);
   if (list) return { action: 'list', lang };
-  if (interactive) return { action: 'interactive' };
+  if (interactive) return { action: 'interactive', ...(langFlag ? { lang: langFlag } : {}) };
   if (last && !persona) throw new UsageError('--last needs a persona, e.g. rein --architect --last.');
 
   return {

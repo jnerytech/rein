@@ -16,6 +16,21 @@ describe('parseArgs', () => {
     expect(parseArgs(['-i'], personas, env)).toEqual({ action: 'interactive' });
   });
 
+  it('opens the menu in a language given alone', () => {
+    expect(parseArgs(['--pt'], personas, env)).toEqual({ action: 'interactive', lang: 'pt-BR' });
+    expect(parseArgs(['--lang', 'es'], personas, env)).toEqual({ action: 'interactive', lang: 'es' });
+    expect(parseArgs(['--lang=pt-BR'], personas, env)).toEqual({ action: 'interactive', lang: 'pt-BR' });
+    expect(parseArgs(['-i', '--pt', '--safe'], personas, env)).toEqual({ action: 'interactive', lang: 'pt-BR' });
+    // REIN_LANG is the menu's to read.
+    expect(parseArgs(['-i'], personas, { REIN_LANG: 'pt-BR' })).toEqual({ action: 'interactive' });
+  });
+
+  it('launches, not the menu, when a language comes with anything else', () => {
+    expect(launch(['--pt', '--safe']).options).toMatchObject({ lang: 'pt-BR', permission: 'default' });
+    expect(launch(['--pt', '--plain']).options.lang).toBe('pt-BR');
+    expect(launch(['--pt', 'olá']).options.passthrough).toEqual(['olá']);
+  });
+
   it('takes --<persona> and forwards the rest in order', () => {
     const { options } = launch(['--architect', '-c', '--model', 'opus', 'hello world']);
     expect(options.persona).toBe('architect');

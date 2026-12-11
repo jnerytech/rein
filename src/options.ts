@@ -15,6 +15,17 @@ export function isEffort(value: string): boolean {
   return (EFFORT_LEVELS as readonly string[]).includes(value);
 }
 
+/** The cost tiers a team can run in; `medium` is each persona's `model:`/`effort:`. */
+export const TIERS = ['low', 'medium', 'high'] as const;
+
+export type Tier = (typeof TIERS)[number];
+
+export const DEFAULT_TIER = 'medium' satisfies Tier;
+
+export function isTier(value: unknown): value is Tier {
+  return (TIERS as readonly unknown[]).includes(value);
+}
+
 /** Everything needed to build the `claude` command line, whichever mode produced it. */
 export interface LaunchOptions {
   persona?: string;

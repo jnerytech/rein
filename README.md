@@ -79,11 +79,11 @@ rein context [...]          Show and edit your context files (see Project contex
 | Option | Meaning |
 | --- | --- |
 | `--persona <name>` | Same as `--<name>` |
-| `--lang <tag>`, `--pt` | Persona language (default `en`, or `$REIN_LANG`); `--pt` = `--lang pt-BR`. A tag rein lacks falls back to one with the same language, ignoring case and region (`pt`, `pt_BR`, `pt-PT` → `pt-BR`), then to `en` with a warning |
+| `--lang <tag>`, `--pt` | Persona language (default `en`, or `$REIN_LANG`); `--pt` = `--lang pt-BR`. With no persona and no other argument, either one opens the [menu](#interactive-mode) in that language. A tag rein lacks falls back to one with the same language, ignoring case and region (`pt`, `pt_BR`, `pt-PT` → `pt-BR`), then to `en` with a warning |
 | `--safe` | Keep Claude's normal permission prompts |
 | `--mode <mode>` | `yolo` \| `default` \| `acceptEdits` \| `plan` |
 | `-i`, `--interactive` | Open the menu, even with other arguments |
-| `--list` | List personas, with their default model and effort |
+| `--list` | List personas, with their model and effort in each [cost tier](#cost-tiers) |
 | `--last` | Resume this folder's latest saved session of the persona (new one if none) |
 | `--print-cmd` | Print the `claude` command instead of running it |
 | `-h`, `--help` | Show the help (`rein team --help` for teams) |
@@ -111,7 +111,8 @@ the first value set wins:
 
 1. What you chose: `--model`/`--effort` on the command line, the menu, a team's `--model`/`--effort`, a
    member's `model`/`effort` in a team file, or `--recruit-model`/`--recruit-effort`.
-2. The persona's `model:`/`effort:` [frontmatter](#your-own-personas).
+2. The persona's `model:`/`effort:` [frontmatter](#your-own-personas); in a team with a
+   [cost tier](#cost-tiers), what the persona declares for that tier.
 3. Nothing: rein passes no flag and Claude Code's default applies.
 
 ```sh
@@ -138,6 +139,32 @@ yours, so the persona's model is passed too.
 > - To turn it off, pass `--model`/`--effort` yourself, or write your own copy of the persona in the
 >   user or project layer with `model: default` and `effort: default`
 >   (see [Your own personas](#your-own-personas)).
+
+### Cost tiers
+
+A [team](#teams) runs in one cost tier, `low`, `medium` (the default) or `high`, and each session gets the
+model and effort its persona has in that tier:
+
+| Persona | `low` | `medium` | `high` |
+| --- | --- | --- | --- |
+| lead, architect, debugger | sonnet · high | opus · medium | opus · high |
+| reviewer, security | sonnet · high | opus · medium | opus · xhigh |
+| pm, persona-creator | sonnet · medium | opus · medium | opus · high |
+| researcher | sonnet · medium | opus · medium | opus · medium |
+| developer | sonnet · medium | sonnet · high | opus · high |
+| devops, tester | sonnet · medium | sonnet · high | opus · medium |
+| tech-writer | sonnet · low | sonnet · high | sonnet · high |
+
+```sh
+rein team --members developer,reviewer --tier low   # lead and reviewer sonnet·high, developer sonnet·medium
+```
+
+Set it with `rein team --tier <t>`, in the [team menu](#teams), or with `"tier"` in a [team file](#teams)
+(`--tier` wins, and `--save` keeps it). It covers the lead, the members and the ones recruited or added later; the run records
+it, and `rein team status` shows it. A `--model`, `--effort` or other value you chose still wins, field by
+field. Anything other than the three names is refused before the team starts. A single session has no tier:
+it runs on the `medium` values. A persona of yours without [tier lines](#your-own-personas) runs on its
+`model:`/`effort:` in every tier.
 
 ### Remote Control
 
@@ -181,6 +208,22 @@ To change it:
 The session step offers a new session, the persona's five most recent saved sessions in this folder
 (e.g. `Resume imgx-architect-02`, with when it was last used), continue latest or Claude's own picker.
 rein then shows the resulting `claude` command and asks before launching.
+
+**Language.** Both menus (this one and `rein team`) speak English and Brazilian Portuguese: titles,
+options, key hints, summaries and their own error messages. Names of personas, models, efforts,
+permission modes and flags are the same in every language. The menu takes the first of:
+
+1. `--pt` or `--lang <tag>`: with no persona and no other argument, it opens the menu (`rein --pt`,
+   `rein -i --pt`, `rein team --pt`);
+2. `REIN_LANG`;
+3. the language last chosen in a menu;
+4. `en`.
+
+A language given by flag or `REIN_LANG` is also the personas' and the team's, saved teams included (as
+with `rein team <name> --lang`): the menu does not ask for it again, and offers **Change language**
+before launching. A saved team that names no language starts in the menu's, and its summary offers
+**Change language** too. A tag the menu lacks shows it in English with a warning, and still applies to the
+personas that have it. `--help` and command-line errors stay in English.
 
 Your last choices, including Persona or Team at the Start step, are saved in `~/.config/rein/last.json`
 (`$XDG_CONFIG_HOME` is respected) and offered as defaults next time.
@@ -284,6 +327,8 @@ name: dba
 description: Shown by rein --list and in the menu
 model: sonnet
 effort: high
+tier-low: sonnet medium
+tier-high: opus high
 ---
 Everything after the frontmatter is appended to Claude's system prompt.
 ```
@@ -310,24 +355,31 @@ still applies.
 | `effort` | `low`, `medium`, `high`, `xhigh` or `max`. |
 | either | `default`: no default, so Claude Code's applies. |
 
+`tier-low:` and `tier-high:` are optional too, and say what the persona runs on in a team's low or high
+[cost tier](#cost-tiers): a model and an effort on one line, each as in the table above. `medium` has no
+line of its own, being `model:`/`effort:`, and a tier without a line uses those.
+
 How a persona's default is found:
 
 - **Each file stands alone.** Your file replaces the built-in one of the same name and language, frontmatter
   included: a user `en/architect.md` without `model:` runs on Claude Code's default, not on opus. To keep
-  the built-in's values, copy its `model:` and `effort:` lines.
+  the built-in's values, copy its `model:`, `effort:` and `tier-*:` lines.
 - **Languages fall back to English, per field.** A `pt-BR` file without `model:` uses the `model:` of the
   `en` persona of the same name (the one `rein --list` shows); `model: default` in the `pt-BR` file stops
   that.
 - **A wrong value is ignored with a warning,** and the session still starts:
   `rein: <path>: invalid effort "turbo" (expected low, medium, high, xhigh, max); ignoring it`.
-  `rein --list` marks that persona with `⚠`.
+  `rein --list` marks that persona with `⚠`. A `tier-*:` line with a wrong half is ignored whole, so that
+  tier uses `model:`/`effort:`.
 
-`rein --list` shows the defaults; `-` means none:
+`rein --list` shows the model·effort of each [cost tier](#cost-tiers) (a single session uses `medium`);
+`-` means none:
 
 ```text
-  --architect        [en, pt-BR] (user)  -            My architect
-  --debugger         [en, pt-BR]         opus·medium  Debugger - finds the root cause with evidence before fixing, …
-  --mine             [en, pt-BR] (user)  sonnet·- ⚠   My persona
+                                         low            medium       high
+  --architect        [en, pt-BR] (user)  -              -            -             My architect
+  --debugger         [en, pt-BR]         sonnet·high    opus·medium  opus·high     Debugger - finds the root cause …
+  --mine             [en, pt-BR] (user)  sonnet·-       sonnet·-     sonnet·-   ⚠  My persona
 ```
 
 Persona text can use placeholders that rein fills in at launch: `{{USER_PERSONA_DIR}}`,
@@ -507,23 +559,24 @@ only the choices that exist:
 - **Build a new team**: **Fixed members** (you pick the members now) or **Dynamic** (the lead
   recruits as needed; see [below](#dynamic-teams)).
 
-A new team asks for the members (the lead is always there), the language, and the model and effort for
-everyone. **Advanced options** come next, closed by default (**Skip**). **Open** lists what you can set,
-until **Done**: the [compaction window](#compaction-window-per-session) for everyone, and the model, effort
-and window of the lead, of each member (e.g. opus for the lead, sonnet or haiku for members) and, in a
-dynamic team, of recruits. Then it asks for the **team name**: Claude suggests a few (a quick haiku call with the folder, branch and
+A new team asks for the members (the lead is always there), the language, and the
+[cost tier](#cost-tiers) (`medium` unless you change it), under a table of the model·effort each tier gives
+each session. **Advanced options** come next, closed by default (**Skip**). **Open** lists what you can set,
+until **Done**: model, effort and [compaction window](#compaction-window-per-session) for everyone, for the
+lead, for each member (e.g. opus for the lead, sonnet or haiku for members) and, in a dynamic team, for
+recruits. What you set there wins over the tier. Then it asks for the **team name**: Claude suggests a few (a quick haiku call with the folder, branch and
 personas; no tools, not saved as a session) next to rein's own ideas, or you type one, and where to save
 the team.
 
 Before launching, rein shows a summary: a table with each session's persona, model·effort (`*` marks the
-persona's default) and compaction window (`256k`; `claude's` when rein passes none), how the session names
-are formed, the recruits' choices (dynamic team), the permission mode, the language (`Language: English.`) and, for a team you chose to save, `Will be
+persona's value in the team's tier) and compaction window (`256k`; `claude's` when rein passes none), the
+tier (`Cost tier: medium.`), how the session names are formed, the recruits' choices (dynamic team), the permission mode, the language (`Language: English.`) and, for a team you chose to save, `Will be
 saved as "<name>" … on Launch or Cancel (Esc saves nothing).` Then it asks:
 
 | Choice | What it does |
 | --- | --- |
 | **Launch** | Starts the team. |
-| **Change kind (fixed or dynamic)**, **Change members** (**Change starting members** in a dynamic team), **Change recruiting** (dynamic team), **Change language**, **Change model and effort for everyone**, **Change advanced options**, **Change name or saving** | Asks only that part again, then comes back to the summary. New teams only. |
+| **Change kind (fixed or dynamic)**, **Change members** (**Change starting members** in a dynamic team), **Change recruiting** (dynamic team), **Change language**, **Change cost tier**, **Change advanced options**, **Change name or saving** | Asks only that part again, then comes back to the summary. New teams only, except **Change language**, which saved teams offer too. |
 | **Cancel** | Leaves without starting anything. |
 
 A new team is saved when you leave the summary, with **Launch** or **Cancel**. Esc cancels without
@@ -613,7 +666,7 @@ asks you when the answer is yours to give. That gives several sessions free rein
 or `--mode <mode>` to change it for all of them, and run teams only in repositories you trust.
 
 **Options** for starting a team: `--members a,b,c`, `--name <team>`, `--lang <tag>`/`--pt`,
-`--model <m>`, `--effort <e>`, `--safe`/`--mode <m>`, `--save <name>` (with `--project` to save in the
+`--tier <t>` ([cost tier](#cost-tiers)), `--model <m>`, `--effort <e>`, `--safe`/`--mode <m>`, `--save <name>` (with `--project` to save in the
 repository), and `--print-cmd` to see the commands without starting anything. `rein team
 attach architect` and `rein team remove architect` work when only one active member has that persona.
 Above five members rein warns about the token cost; for a dynamic team it warns only above a limit of
@@ -644,9 +697,9 @@ preamble, the lead's team prompt and the first message each member gets. The tea
 `blocks/<lang>/team-*.md`. Both pick the language the same way as a single session (see
 [`--lang`](#usage)), so `--lang pt` gives the whole team in Portuguese.
 
-**Model and effort per session.** Without `--model`/`--effort`, each session runs on its persona's
-default, so `rein team --members developer,reviewer` gives the lead and the reviewer opus·medium
-and the developer sonnet·high. `--model opus` puts every session on opus and leaves each persona's effort
+**Model and effort per session.** Without `--model`/`--effort`, each session runs on what its persona has
+in the team's [cost tier](#cost-tiers). In `medium`, the default,
+`rein team --members developer,reviewer` gives the lead and the reviewer opus·medium and the developer sonnet·high. `--model opus` puts every session on opus and leaves each persona's effort
 (the developer gets opus·high). For each field, a member's value in the team file wins over the team's,
 which wins over the persona's ([precedence](#model-and-effort)). rein resolves the values when it creates
 each session and records them in the run. `rein team status` shows them in a `model·effort` column
@@ -655,6 +708,7 @@ so editing a persona's frontmatter does not change a running team:
 
 ```text
 Team imgx-review-01 in /home/me/imgx
+  tier medium
   lead          imgx-review-01-lead-01         opus·medium  idle
   developer-01  imgx-review-01-developer-01    sonnet·high  busy      tmux attach -t rein-imgx-review-01-developer-01
   reviewer-01   imgx-review-01-reviewer-01     opus·medium  idle      tmux attach -t rein-imgx-review-01-reviewer-01
@@ -711,7 +765,8 @@ reopens the lead.
 A team file looks like this; a member's `model` or `effort` overrides the team's, and both override the
 persona's. The lead is always the `lead` persona: the optional `lead` object holds only its `model`,
 `effort` and `autocompact`. `autocompact` ([window](#compaction-window-per-session)) is also valid for the
-team, a member and `dynamic`.
+team, a member and `dynamic`. `tier` ([cost tier](#cost-tiers)) is the team's: `low`, `medium` or `high`;
+a `model` or `effort` set anywhere in the file wins over it.
 
 ```json
 {
@@ -827,9 +882,9 @@ rein team feature --dynamic                          # make a saved team dynamic
 
 `--max`, `--allow`, `--recruit-model` and `--recruit-effort` work only with `--dynamic`. In the
 [menu](#teams), **Build a new team** → **Dynamic** asks for optional starting members, the limit (2 to 12, default 8),
-the allowed personas (any, or a list), the language and the model and effort for everyone. The recruits'
+the allowed personas (any, or a list), the language and the [cost tier](#cost-tiers). The recruits'
 model, effort and [compaction window](#compaction-window-per-session) are in **Advanced options**; by default
-they are everyone's, else each persona's (and the default window).
+they are everyone's, else each persona's in the tier (and the default window).
 
 **The limits are enforced by `rein team add`, not only by the prompt.** In a dynamic team, `add`
 refuses a persona outside `--allow` (`Persona "<p>" is not allowed in team <run>.`) and a member beyond
@@ -892,7 +947,7 @@ The personas a phase names are suggestions; the lead sees which ones you have. I
 (limit or `--allow`), it removes a member as above or gives the task to an idle member; it never does
 the work itself. Its member list is only the starting point:
 `rein team status` is the source of truth, and for a dynamic team it shows `dynamic · N/max active
-members`.
+members` after the tier.
 
 **Cost.** An idle member costs no tokens: it waits for a message and does nothing until one arrives
 (in a test, an idle member's transcript stayed unchanged for about five minutes). What costs tokens is
@@ -996,8 +1051,8 @@ Claude Code process runs: after a crash or reboot, the session file Claude Code 
 count, even when its PID now belongs to another process (checked on Linux through `/proc`; elsewhere
 only the PID is checked). This also applies to `status`, `list` and the menu.
 
-Model, effort, compaction window, permission mode and language come from the run, so `--model`, `--effort`, `--autocompact`,
-`--mode` and `--lang` are rejected. `/model` changes a model inside a session until it ends; resuming passes the
+Model, effort, cost tier, compaction window, permission mode and language come from the run, so `--model`, `--effort`, `--tier`,
+`--autocompact`, `--mode` and `--lang` are rejected. `/model` changes a model inside a session until it ends; resuming passes the
 recorded model again, when the run has one. Each session keeps the model and
 effort recorded when it was created, even if its persona's frontmatter changed since. Teams started
 before persona defaults existed (rein 0.13 and earlier) recorded none, so their sessions keep running
@@ -1091,7 +1146,7 @@ What it deletes and what it keeps:
 
 | Variable | Meaning |
 | --- | --- |
-| `REIN_LANG` | Default persona language |
+| `REIN_LANG` | Default persona and menu language |
 | `REIN_CLAUDE_BIN` | `claude` binary to run (default `claude`) |
 | `REIN_REMOTE_CONTROL` | `off` to start sessions without Remote Control (on by default) |
 | `REIN_AUTOCOMPACT` | Auto-compact window for every session (default `256000`; `off` to leave it to Claude Code); a team's [own windows](#compaction-window-per-session) win over it |

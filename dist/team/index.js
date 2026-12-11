@@ -1,7 +1,7 @@
 import { UsageError } from '../args.js';
 import { parseTeamArgs } from './args.js';
 import { intro, select } from '@clack/prompts';
-import { ask, openSessionProject } from '../interactive.js';
+import { ask, menuLanguage, openSessionProject } from '../interactive.js';
 import { attachMember, printList, printStatus, removeMember, resolveActiveRun, resolveResumable, resumeHint, stopRun, } from './commands.js';
 import { AmbiguousRunError } from './registry.js';
 import { findTeam, saveTeam, teamFromPersonas, validateTeam } from './definition.js';
@@ -23,6 +23,8 @@ function withOverrides(def, args) {
         next.model = args.model;
     if (args.effort)
         next.effort = args.effort;
+    if (args.tier)
+        next.tier = args.tier;
     if (args.autocompact)
         next.autocompact = args.autocompact;
     if (args.permission)
@@ -116,8 +118,11 @@ export async function runTeam(argv, catalog) {
                 console.log(teamHelpText());
                 return;
             }
+            const language = menuLanguage(args.lang);
+            if (language.notice)
+                console.error(`rein: ${language.notice}`);
             intro('rein team');
-            const result = await runTeamMenu(catalog);
+            const result = await runTeamMenu(catalog, process.cwd(), { language });
             if (result.kind === 'resume') {
                 await openSessionProject(result.run.cwd, catalog);
                 resumeTeam(result.run, catalog);

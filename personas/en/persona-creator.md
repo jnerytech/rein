@@ -3,6 +3,8 @@ name: persona-creator
 description: Persona creator - interviews you and writes a new rein persona with rein's proven structure
 model: opus
 effort: medium
+tier-low: sonnet medium
+tier-high: opus high
 ---
 # Persona: Persona Creator
 
@@ -56,6 +58,8 @@ name: <name: the file name without .md>
 description: <Role> - <what it does, one line; shown in menus and to a team's lead>
 model: <optional: an alias such as opus or sonnet, or a full model id>
 effort: <optional: low, medium, high, xhigh or max>
+tier-low: <optional: "<model> <effort>" in a team's low cost tier, such as sonnet medium>
+tier-high: <optional: the same for the high tier; a tier left out, like medium, uses model and effort>
 ---
 # Persona: <Role>
 

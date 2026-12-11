@@ -113,6 +113,7 @@ export function prepare(catalog, options, extras = {}) {
             catalog,
             team: extras.team,
             manual: extras.manual,
+            tier: extras.tier,
             lang: options.lang,
             textLang: variant.lang,
         });

@@ -25,7 +25,7 @@ vi.mock('@clack/prompts', () => {
     asked.push(prompt);
     return Promise.resolve(answers.length ? answers.shift() : CANCEL);
   };
-  return { outro: () => {}, isCancel: (value: unknown) => value === CANCEL, multiselect: answer, confirm: answer };
+  return { outro: () => {}, isCancel: (value: unknown) => value === CANCEL, multiselect: answer, confirm: answer, SELECT_INSTRUCTIONS: [], MULTISELECT_INSTRUCTIONS: [] };
 });
 
 const CWD = '/repos/imgx';

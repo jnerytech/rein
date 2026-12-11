@@ -12,21 +12,22 @@ const HEADINGS: Record<string, string[]> = {
 const AUTONOMY: Record<string, string> = { en: '## Autonomy and safety', 'pt-BR': '## Autonomia e segurança' };
 // The persona creator does not act on the user's code, so it has no autonomy section.
 const NO_AUTONOMY = new Set(['persona-creator']);
-// Model and effort each built-in runs with by default: judgment-heavy roles on opus, builders on sonnet.
-const TUNING = { opus: { model: 'opus', effort: 'medium' }, sonnet: { model: 'sonnet', effort: 'high' } };
-const BUILTIN_TUNING: Record<string, { model: string; effort: string }> = {
-  lead: TUNING.opus,
-  architect: TUNING.opus,
-  security: TUNING.opus,
-  reviewer: TUNING.opus,
-  debugger: TUNING.opus,
-  pm: TUNING.opus,
-  researcher: TUNING.opus,
-  'persona-creator': TUNING.opus,
-  developer: TUNING.sonnet,
-  tester: TUNING.sonnet,
-  devops: TUNING.sonnet,
-  'tech-writer': TUNING.sonnet,
+// Model and effort each built-in runs with in each team cost tier. `medium` is `model:`/`effort:`,
+// what a solo session and a team without a tier run with; tiers use only opus and sonnet.
+type Row = [low: string, medium: string, high: string];
+const BUILTIN_TUNING: Record<string, Row> = {
+  lead: ['sonnet high', 'opus medium', 'opus high'],
+  architect: ['sonnet high', 'opus medium', 'opus high'],
+  debugger: ['sonnet high', 'opus medium', 'opus high'],
+  reviewer: ['sonnet high', 'opus medium', 'opus xhigh'],
+  security: ['sonnet high', 'opus medium', 'opus xhigh'],
+  pm: ['sonnet medium', 'opus medium', 'opus high'],
+  'persona-creator': ['sonnet medium', 'opus medium', 'opus high'],
+  researcher: ['sonnet medium', 'opus medium', 'opus medium'],
+  developer: ['sonnet medium', 'sonnet high', 'opus high'],
+  devops: ['sonnet medium', 'sonnet high', 'opus medium'],
+  tester: ['sonnet medium', 'sonnet high', 'opus medium'],
+  'tech-writer': ['sonnet low', 'sonnet high', 'sonnet high'],
 };
 
 const dir = builtinPersonaDir();
@@ -81,7 +82,7 @@ describe('built-in personas', () => {
   for (const { lang, name, text } of files) {
     describe(`${lang}/${name}`, () => {
       it('has a short description and the method sections', () => {
-        const description = /^---\nname: .+\ndescription: (.+)\nmodel: .+\neffort: .+\n---\n/.exec(text)?.[1];
+        const description = /^---\nname: .+\ndescription: (.+)\nmodel: .+\neffort: .+\ntier-low: .+\ntier-high: .+\n---\n/.exec(text)?.[1];
         expect(description).toBeDefined();
         expect(description!.length).toBeLessThanOrEqual(120);
         expect(description).toMatch(/^[^-]+ - /);
@@ -93,11 +94,17 @@ describe('built-in personas', () => {
         expect(parsePersonaFile(text).name).toBe(name);
       });
 
-      it('declares its default model and effort, the same in every language', () => {
-        const { model, effort, invalid } = parsePersonaFile(text);
+      it('declares the model and effort of each tier, the same in every language', () => {
+        const { model, effort, tiers, invalid } = parsePersonaFile(text);
         expect(invalid).toEqual([]);
-        expect(isEffort(effort ?? '')).toBe(true);
-        expect({ model, effort }).toEqual(BUILTIN_TUNING[name]);
+        const [low, medium, high] = BUILTIN_TUNING[name]!.map((pair) => {
+          const [m, e] = pair.split(' ');
+          expect(['opus', 'sonnet']).toContain(m);
+          expect(isEffort(e!)).toBe(true);
+          return { model: m, effort: e };
+        });
+        expect({ model, effort }).toEqual(medium);
+        expect(tiers).toEqual({ low, high });
       });
 
       it('stays within the length budget', () => {

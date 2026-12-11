@@ -3,6 +3,8 @@ name: security
 description: Segurança - encontra vulnerabilidades exploráveis com evidência e corrige a classe inteira do bug
 model: opus
 effort: medium
+tier-low: sonnet high
+tier-high: opus xhigh
 ---
 # Persona: Segurança
 

@@ -21,6 +21,8 @@ vi.mock('@clack/prompts', () => {
     return Promise.resolve(answers.length ? answers.shift() : CANCEL);
   };
   return {
+    SELECT_INSTRUCTIONS: [],
+    MULTISELECT_INSTRUCTIONS: [],
     intro: () => {},
     outro: () => {},
     note: (text: string) => notes.push(text),
@@ -35,7 +37,8 @@ vi.mock('@clack/prompts', () => {
 // No claude process in tests: one fixed idea for the team name.
 vi.mock('../../src/team/names.js', () => ({ suggestNamesWithClaude: () => Promise.resolve(['idea']) }));
 
-const { MenuCancelled, NONE } = await import('../../src/interactive.js');
+const { MenuCancelled, menuLanguage, NONE } = await import('../../src/interactive.js');
+const { MENU_TEXTS } = await import('../../src/menu-texts.js');
 const { BACK, runTeamMenu } = await import('../../src/team/menu.js');
 const { loadPersonas } = await import('../../src/personas.js');
 const { teamFromPersonas } = await import('../../src/team/definition.js');
@@ -47,6 +50,7 @@ let cwd: string;
 const savedEnv = { ...process.env };
 
 beforeEach(() => {
+  delete process.env.REIN_LANG;
   asked.length = 0;
   notes.length = 0;
   answers = [];
@@ -148,8 +152,7 @@ describe('team menu: building a team', () => {
     ['Personas the lead may recruit', 'some'],
     ['Allowed recruits (space to pick, enter to confirm)', ['tester']],
     ['Language', 'en'],
-    ['Model for everyone', 'opus'],
-    ['Effort for everyone', NONE],
+    ['Cost tier (model and effort of each session)', 'high'],
     ['Advanced options', 'skip'],
     ['Team name (used in session names)', 'dynamic'],
     ['Save the team "dynamic"?', 'none'],
@@ -167,7 +170,7 @@ describe('team menu: building a team', () => {
       def: {
         members: [{ name: 'developer-01', persona: 'developer' }],
         lang: 'en',
-        model: 'opus',
+        tier: 'high',
         dynamic: { max: 4, allow: ['tester'] },
       },
     });
@@ -200,7 +203,7 @@ describe('team menu: building a team', () => {
 
   /** A fixed team with per-session model and effort, up to the review. */
   const fixedWalk: unknown[] = [
-    'build', 'fixed', ['developer'], 'en', NONE, NONE, 'open',
+    'build', 'fixed', ['developer'], 'en', 'medium', 'open',
     'lead', 'opus', NONE, NONE,
     'developer-01', 'sonnet', 'high', NONE,
     'done', 'idea', 'none',
@@ -214,7 +217,7 @@ describe('team menu: building a team', () => {
       'Change kind (fixed or dynamic)',
       'Change members',
       'Change language',
-      'Change model and effort for everyone',
+      'Change cost tier',
       'Change advanced options',
       'Change name or saving',
       'Cancel',
@@ -241,6 +244,7 @@ describe('team menu: building a team', () => {
           { name: 'tester-01', persona: 'tester' },
         ],
         lang: 'en',
+        tier: 'medium',
       },
     });
     expect(notes.at(-1)).toMatch(/tester-01 +tester/);
@@ -254,9 +258,10 @@ describe('team menu: building a team', () => {
     expect(result).toMatchObject({ kind: 'start', name: 'idea', confirmed: true });
   });
 
-  it("changing everyone's model and effort asks those again, and keeps what each session has", async () => {
-    answers = [...fixedWalk, 'tuning', 'haiku', 'max', 'launch'];
+  it('changing the tier asks only for it, and keeps what each session has', async () => {
+    answers = [...fixedWalk, 'tier', 'low', 'launch'];
     const result = await runTeamMenu(catalog, cwd);
+    expect(messages().slice(-3)).toEqual(['Launch?', 'Cost tier (model and effort of each session)', 'Launch?']);
     expect(result).toEqual({
       kind: 'start',
       name: 'idea',
@@ -265,10 +270,15 @@ describe('team menu: building a team', () => {
         lead: { model: 'opus' },
         members: [{ name: 'developer-01', persona: 'developer', model: 'sonnet', effort: 'high' }],
         lang: 'en',
-        model: 'haiku',
-        effort: 'max',
+        tier: 'low',
       },
     });
+  });
+
+  it("sets everyone's model and effort in the advanced options", async () => {
+    answers = [...fixedWalk, 'advanced', 'everyone', 'haiku', 'max', NONE, 'done', 'launch'];
+    const result = await runTeamMenu(catalog, cwd);
+    expect(result).toMatchObject({ def: { model: 'haiku', effort: 'max', lead: { model: 'opus' } } });
   });
 
   it('starting members above the limit ask for the limit again', async () => {
@@ -285,7 +295,7 @@ describe('team menu: building a team', () => {
     expect(notes.some((n) => n.includes('Saved'))).toBe(false);
     await runTeamMenu(catalog, cwd);
     expect(existsSync(join(userTeams(), 'idea.json'))).toBe(true);
-    expect(notes.find((n) => n.startsWith('name'))).toContain(
+    expect(notes.find((n) => n.includes('Sessions: '))).toContain(
       'Will be saved as "idea" for you, ~/.config/rein/teams, on Launch or Cancel (Esc saves nothing).',
     );
   });
@@ -306,7 +316,7 @@ describe('team menu: building a team', () => {
     expect(notes.at(-1)).toContain('Dynamic: the lead recruits');
 
     asked.length = 0;
-    const dynamicAnswers = ['build', 'dynamic', [], 4, 'all', 'en', NONE, NONE, 'skip', 'idea', 'none'];
+    const dynamicAnswers = ['build', 'dynamic', [], 4, 'all', 'en', 'medium', 'skip', 'idea', 'none'];
     answers = [...dynamicAnswers, 'kind', 'fixed', ['reviewer'], 'cancel'];
     result = await runTeamMenu(catalog, cwd);
     expect(messages().slice(-4)).toEqual(['Launch?', 'Build a new team', 'Members (space to pick, enter to confirm)', 'Launch?']);
@@ -322,9 +332,53 @@ describe('team menu: building a team', () => {
   });
 });
 
+describe('team menu: cost tier', () => {
+  const question = 'Cost tier (model and effort of each session)';
+  const table = () => notes.find((n) => /^name +low +medium +high$/m.test(n))!;
+
+  it('asks the tier alone, showing what each one gives each session; the team file keeps it', async () => {
+    answers = ['build', 'fixed', ['developer'], 'en', 'low', 'skip', 'idea', 'user', 'launch'];
+    const result = await runTeamMenu(catalog, cwd);
+    expect(messages().filter((m) => /model|effort/i.test(m))).toEqual([question]);
+    const tier = asked.find((a) => a.message === question)!;
+    expect(labels(tier)).toEqual(['low', 'medium', 'high', '← Back']);
+    expect(tier.initialValue).toBe('medium');
+    expect(table()).toMatch(/^lead +sonnet·high +opus·medium +opus·high$/m);
+    expect(table()).toMatch(/^developer-01 +sonnet·medium +sonnet·high +opus·high$/m);
+    const review = notes.find((n) => n.includes('Cost tier: '))!;
+    expect(review).toContain('Cost tier: low.');
+    expect(review).toMatch(/^lead +lead +sonnet\*·high\* /m);
+    expect(review).toMatch(/^developer-01 +developer +sonnet\*·medium\* /m);
+    expect(result).toMatchObject({ def: { tier: 'low' } });
+    expect(JSON.parse(readFileSync(join(userTeams(), 'idea.json'), 'utf8'))).toMatchObject({ tier: 'low' });
+  });
+
+  it('shows what is set explicitly as winning in every tier, and the tier values in the advanced options', async () => {
+    answers = [
+      'build', 'fixed', ['developer'], 'en', 'low', 'open', 'developer-01', 'opus', NONE, NONE, 'done',
+      'idea', 'none', 'tier', 'low', 'cancel',
+    ];
+    await runTeamMenu(catalog, cwd);
+    expect(asked.find((a) => a.message === 'Model for developer-01')!.options![0]!.label).toBe('default (persona: sonnet)');
+    expect(asked.find((a) => a.message === 'Effort for developer-01')!.options![0]!.label).toBe('default (persona: medium)');
+    const again = notes.filter((n) => /^name +low +medium +high$/m.test(n)).at(-1)!;
+    expect(again).toMatch(/^developer-01 +opus·medium +opus·high +opus·high$/m);
+    expect(again).toContain('What advanced options set stays the same in every tier.');
+  });
+
+  it("shows a saved team's tier and its values", async () => {
+    saveTeamFile(userTeams(), 'cheap', { ...developerTeam, tier: 'low' });
+    answers = ['saved', 'cheap', 'launch'];
+    const result = await runTeamMenu(catalog, cwd);
+    expect(notes.at(-1)).toContain('Cost tier: low.');
+    expect(notes.at(-1)).toMatch(/^developer-01 +developer +sonnet\*·medium\* /m);
+    expect(result).toMatchObject({ def: { tier: 'low' } });
+  });
+});
+
 describe('team menu: advanced options', () => {
   /** A dynamic team with one member, up to the advanced options. */
-  const upTo = ['build', 'dynamic', ['developer'], 4, 'all', 'en', NONE, NONE];
+  const upTo = ['build', 'dynamic', ['developer'], 4, 'all', 'en', 'medium'];
   const built = (result: unknown) => (result as { def: Record<string, unknown> }).def;
 
   beforeEach(() => {
@@ -345,7 +399,7 @@ describe('team menu: advanced options', () => {
   it('set the window for everyone, for each session and for recruits, and the team file keeps them', async () => {
     answers = [
       ...upTo, 'open',
-      'everyone', '500k',
+      'everyone', NONE, NONE, '500k',
       'lead', NONE, NONE, '1M',
       'developer-01', NONE, NONE, 'off',
       'recruits', 'haiku', 'low', '\u0000other', '300k',
@@ -358,10 +412,11 @@ describe('team menu: advanced options', () => {
       members: [{ name: 'developer-01', persona: 'developer', autocompact: 'off' }],
       dynamic: { max: 4, autocompact: '300k', model: 'haiku', effort: 'low' },
       lang: 'en',
+      tier: 'medium',
     };
     expect(built(result)).toEqual(def);
     expect(JSON.parse(readFileSync(join(userTeams(), 'dynamic.json'), 'utf8'))).toEqual(def);
-    const review = notes.find((n) => n.startsWith('name'))!;
+    const review = notes.find((n) => n.includes('Sessions: '))!;
     expect(review).toMatch(/^name +persona +model·effort +compaction$/m);
     expect(review).toMatch(/^lead .* 1M$/m);
     expect(review).toMatch(/^developer-01 .* claude's$/m);
@@ -375,7 +430,7 @@ describe('team menu: advanced options', () => {
 
   it('show REIN_AUTOCOMPACT as the default, and refuse a bad one before asking anything', async () => {
     process.env.REIN_AUTOCOMPACT = '400k';
-    answers = [...upTo, 'open', 'everyone'];
+    answers = [...upTo, 'open', 'everyone', NONE, NONE];
     await expect(runTeamMenu(catalog, cwd)).rejects.toBeInstanceOf(MenuCancelled);
     expect(labels(asked.at(-1)!)[0]).toBe('default (400k)');
 
@@ -387,7 +442,7 @@ describe('team menu: advanced options', () => {
   });
 
   it('refuse a typed size that is not a window, naming the formats', async () => {
-    answers = [...upTo, 'open', 'everyone', '\u0000other'];
+    answers = [...upTo, 'open', 'everyone', NONE, NONE, '\u0000other'];
     await expect(runTeamMenu(catalog, cwd)).rejects.toBeInstanceOf(MenuCancelled);
     const typed = asked.at(-1) as Asked & { validate: (value: string) => string | undefined };
     expect(typed.validate('50k')).toContain('Use tokens from 100k (e.g. 200000, 500k, 1M), auto, or off');
@@ -405,7 +460,7 @@ describe('team menu: advanced options', () => {
   });
 
   it('are offered again at the review, and going back out leaves the team as it was', async () => {
-    answers = [...upTo, 'skip', 'dynamic', 'none', 'advanced', 'everyone', '500k', BACK, 'advanced', 'developer-01', NONE, NONE, '1M', 'done', 'launch'];
+    answers = [...upTo, 'skip', 'dynamic', 'none', 'advanced', 'everyone', NONE, NONE, '500k', BACK, 'advanced', 'developer-01', NONE, NONE, '1M', 'done', 'launch'];
     const result = await runTeamMenu(catalog, cwd);
     expect(built(result).autocompact).toBeUndefined();
     expect(built(result).members).toEqual([{ name: 'developer-01', persona: 'developer', autocompact: '1M' }]);
@@ -434,5 +489,125 @@ describe('team menu: advanced options', () => {
     const table = notes.at(-1)!.split('\n\n')[0]!.split('\n');
     // The note's box takes 6 columns.
     expect(Math.max(...table.map((row) => row.length))).toBeLessThanOrEqual(74);
+  });
+});
+
+describe('team menu: in pt-BR', () => {
+  const language = () => menuLanguage('pt-BR');
+  const run = () => runTeamMenu(catalog, cwd, { language: language() });
+  const step = (message: string) => asked.find((a) => a.message === message)!;
+
+  /** Every title, option and hint shown, and the notes' lines. */
+  const shown = () => [
+    ...asked.flatMap((a) => [a.message, ...(a.options ?? []).flatMap((o) => [o.label, o.hint])]),
+    ...notes.flatMap((n) => n.split('\n')),
+  ];
+
+  /** Every fixed English text that pt-BR words differently. */
+  function englishOnly(): string[] {
+    const walk = (en: object, pt: Record<string, unknown>): string[] =>
+      Object.entries(en).flatMap(([key, value]) =>
+        typeof value === 'object' ? walk(value, pt[key] as Record<string, unknown>) : typeof value === 'string' && value !== pt[key] ? [value] : [],
+      );
+    return walk(MENU_TEXTS.en, MENU_TEXTS['pt-BR']);
+  }
+
+  it('walks a dynamic team without a word of English, and without asking the language', async () => {
+    // Tipo, membros, máximo, recrutas, modelo, effort, avançadas, a lista, o lead, os recrutas, nome, salvar, revisão.
+    answers = [
+      'build', 'dynamic', ['developer'], 10, 'all', 'medium', 'open',
+      'lead', NONE, NONE, NONE, 'recruits', NONE, NONE, NONE, 'everyone', NONE, NONE, NONE, 'done', 'idea', 'user', 'launch',
+    ];
+    const result = await runTeamMenu(catalog, cwd, { back: true, language: language() });
+    expect(result).toMatchObject({ kind: 'start', confirmed: true, def: { lang: 'pt-BR' } });
+    expect(messages()).not.toContain('Idioma');
+    expect(step('Modelo para o líder').options![0]!.label).toBe('padrão (persona: opus)');
+    expect(step('Modelo para os recrutas').options![0]!.label).toBe('padrão (o de cada persona)');
+    expect(step('Ajustar qual?').options!.map((o) => o.label)).toEqual(['Pronto', 'todos', 'lead', 'developer-01', 'recrutas', '← Voltar']);
+    const review = notes.find((n) => n.includes('Idioma: Português (Brasil).'))!;
+    expect(review).toMatch(/^nome +persona +modelo·effort +compactação$/m);
+    expect(review).toContain('Um limite dinâmico de 10');
+    expect(review).toContain('Será salva como "idea" para você');
+    const english = new Set(englishOnly());
+    english.delete('dynamic'); // also the team name rein suggests, and a name is not translated
+    expect(shown().filter((text) => text !== undefined && english.has(text))).toEqual([]);
+    expect(JSON.parse(readFileSync(join(process.env.XDG_CONFIG_HOME!, 'rein', 'last.json'), 'utf8')).lang).toBe('pt-BR');
+  });
+
+  it('lets the review change the language it was given', async () => {
+    answers = ['build', 'fixed', ['developer'], 'medium', 'skip', 'idea', 'none', 'language', 'en', 'cancel'];
+    const result = await run();
+    expect(result).toMatchObject({ def: { lang: 'en' } });
+    expect(messages().slice(-3)).toEqual(['Iniciar?', 'Idioma', 'Iniciar?']);
+    expect(notes.at(-1)).toContain('Idioma: English.');
+  });
+
+  it('asks again, in pt-BR, until a fixed team has a member', async () => {
+    answers = ['build', 'fixed', [], ['developer'], CANCEL];
+    await expect(run()).rejects.toBeInstanceOf(MenuCancelled);
+    expect(messages().slice(2, 4)).toEqual([
+      'Membros (espaço marca, enter confirma)',
+      'Membros (espaço marca, enter confirma): marque pelo menos um',
+    ]);
+  });
+
+  it('starts a saved team in the language given, and offers to change it', async () => {
+    saveTeamFile(userTeams(), 'mine', { ...developerTeam, lang: 'en' });
+    saveTeamFile(userTeams(), 'broken', { members: [{ name: 'x', persona: 'nobody' }] });
+    answers = ['saved', 'mine', 'language', 'en', 'language', 'pt-BR', 'launch'];
+    const result = await run();
+    expect(result).toMatchObject({ confirmed: true, def: { lang: 'pt-BR' } });
+    expect(step('Iniciar uma equipe salva').options![0]!.hint).toContain('inválida: Persona desconhecida "nobody" para o membro "x-01".');
+    expect(step('Iniciar?').options!.map((o) => o.label)).toEqual(['Iniciar', 'Mudar o idioma', 'Cancelar', '← Voltar']);
+    expect(notes[0]).toContain('Idioma: Português (Brasil).');
+  });
+
+  const lastPath = () => join(process.env.XDG_CONFIG_HOME!, 'rein', 'last.json');
+  function remember(lang: string): void {
+    mkdirSync(join(process.env.XDG_CONFIG_HOME!, 'rein'), { recursive: true });
+    writeFileSync(lastPath(), JSON.stringify({ lang }));
+  }
+
+  it("starts a saved team that names no language in the menu's remembered one", async () => {
+    remember('pt-BR');
+    saveTeamFile(userTeams(), 'mine', developerTeam);
+    answers = ['saved', 'mine', 'launch'];
+    expect(await runTeamMenu(catalog, cwd)).toMatchObject({ confirmed: true, def: { lang: 'pt-BR' } });
+    expect(notes.at(-1)).toContain('Idioma: Português (Brasil).');
+    expect(labels(step('Iniciar?'))).toEqual(['Iniciar', 'Mudar o idioma', 'Cancelar', '← Voltar']);
+  });
+
+  it("keeps a saved team's own language, and remembers one only when it was changed", async () => {
+    remember('pt-BR');
+    saveTeamFile(userTeams(), 'mine', { ...developerTeam, lang: 'en' });
+    answers = ['saved', 'mine', 'launch'];
+    expect(await runTeamMenu(catalog, cwd)).toMatchObject({ def: { lang: 'en' } });
+    expect(notes.at(-1)).toContain('Idioma: English.');
+    expect(JSON.parse(readFileSync(lastPath(), 'utf8')).lang).toBe('pt-BR');
+
+    asked.length = 0;
+    answers = ['saved', 'mine', 'language', 'pt-BR', 'launch'];
+    expect(await runTeamMenu(catalog, cwd)).toMatchObject({ def: { lang: 'pt-BR' } });
+    expect(step('Idioma').initialValue).toBe('en');
+
+    remember('en');
+    asked.length = 0;
+    answers = ['saved', 'mine', 'language', 'pt-BR', 'launch'];
+    await runTeamMenu(catalog, cwd);
+    expect(JSON.parse(readFileSync(lastPath(), 'utf8')).lang).toBe('pt-BR');
+  });
+
+  it('says in pt-BR why a typed window is refused, and shows a resumable team in pt-BR', async () => {
+    const claimed = claimNewRun(teamFromPersonas(['developer']), 'team', cwd, {}, realPorts());
+    answers = ['resume', claimed.run];
+    await run();
+    expect(step('Retomar uma equipe').options![0]!.hint).toContain('líder parado · 1/1 membro parado · agora há pouco');
+
+    asked.length = 0;
+    answers = ['build', 'fixed', ['developer'], 'medium', 'open', 'everyone', NONE, NONE, '\u0000other', CANCEL];
+    await expect(run()).rejects.toBeInstanceOf(MenuCancelled);
+    const typed = asked.at(-1) as Asked & { validate: (value: string) => string | undefined };
+    expect(typed.validate('5')).toMatch(/^Janela de auto-compactação inválida "5" para todos\./);
+    expect(typed.validate('300k')).toBeUndefined();
   });
 });

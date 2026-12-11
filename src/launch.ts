@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { unknownPersona } from './args.js';
 import { buildClaudeArgs, forwardsFlag, shouldNameSession } from './command.js';
 import { checkoutRoot, contextBlock, linesLabel, loadContext, MAX_CONTEXT_LINES, type ContextFile } from './context.js';
-import type { LaunchOptions } from './options.js';
+import type { LaunchOptions, Tier } from './options.js';
 import {
   personaTuning,
   pickTuning,
@@ -96,6 +96,8 @@ export interface PrepareExtras {
   team?: string;
   /** Text for the `{{REIN_MANUAL}}` placeholder. */
   manual?: string;
+  /** The team's cost tier, whose model and effort `{{PERSONAS}}` lists (default `medium`). */
+  tier?: Tier;
   /** Appended after the persona text and the project context, e.g. a team member's preamble. */
   appendix?: string;
   /** The session's folder, whose project context it gets (default: the current one). Team sessions pass their run's. */
@@ -153,6 +155,7 @@ export function prepare(catalog: PersonaCatalog, options: LaunchOptions, extras:
       catalog,
       team: extras.team,
       manual: extras.manual,
+      tier: extras.tier,
       lang: options.lang,
       textLang: variant.lang,
     });

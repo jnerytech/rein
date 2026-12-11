@@ -14,6 +14,23 @@ export function takeValue(argv, index, flag) {
         throw new UsageError(`${flag} needs a value.`);
     return { value: next, used: 1 };
 }
+/** The language asked for when `argv` is nothing but `--lang`/`--pt`: alone, they open a menu. */
+export function languageOnly(argv) {
+    let lang;
+    for (let i = 0; i < argv.length; i++) {
+        const token = argv[i];
+        if (token === '--pt')
+            lang = 'pt-BR';
+        else if (token === '--lang' || token.startsWith('--lang=')) {
+            const { value, used } = takeValue(argv, i, '--lang');
+            lang = value;
+            i += used;
+        }
+        else
+            return undefined;
+    }
+    return lang;
+}
 /**
  * Turns rein's argv into an action. rein's own flags and `--<persona>` are consumed;
  * everything else is forwarded to `claude` in the original order.
@@ -29,8 +46,11 @@ export function parseArgs(argv, personaNames, env = process.env) {
             return { action: 'help' };
         return { action: 'context', argv: argv.slice(1) };
     }
+    const menuLang = languageOnly(argv);
+    if (menuLang)
+        return { action: 'interactive', lang: menuLang };
     let persona;
-    let lang = env.REIN_LANG || DEFAULT_LANG;
+    let langFlag;
     let permission = 'yolo';
     let printCmd = false;
     let last = false;
@@ -67,10 +87,10 @@ export function parseArgs(argv, personaNames, env = process.env) {
         else if (token === '--last')
             last = true;
         else if (token === '--pt')
-            lang = 'pt-BR';
+            langFlag = 'pt-BR';
         else if (token === '--lang' || token.startsWith('--lang=')) {
             const { value, used } = takeValue(argv, i, '--lang');
-            lang = value;
+            langFlag = value;
             i += used;
         }
         else if (token === '--mode' || token.startsWith('--mode=')) {
@@ -95,10 +115,11 @@ export function parseArgs(argv, personaNames, env = process.env) {
             passthrough.push(token);
         }
     }
+    const lang = langFlag ?? (env.REIN_LANG || DEFAULT_LANG);
     if (list)
         return { action: 'list', lang };
     if (interactive)
-        return { action: 'interactive' };
+        return { action: 'interactive', ...(langFlag ? { lang: langFlag } : {}) };
     if (last && !persona)
         throw new UsageError('--last needs a persona, e.g. rein --architect --last.');
     return {

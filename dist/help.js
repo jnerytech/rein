@@ -23,10 +23,12 @@ Options:
   --persona <name>   Same as --<name>
   --lang <tag>       Persona language (default: en, or $REIN_LANG); e.g. pt-BR
   --pt               Shortcut for --lang pt-BR
+                     With no persona and no other argument, either one opens the menu in
+                     that language (the menu speaks en and pt-BR)
   --safe             Keep Claude's normal permission prompts (same as --mode default)
   --mode <mode>      yolo | default | acceptEdits | plan
   -i, --interactive  Open the menu even with other arguments
-  --list             List available personas
+  --list             List available personas, with their model and effort in each team cost tier
   --last             Resume this folder's latest saved session of the persona
                      (starts a new one if there is none)
   --print-cmd        Print the claude command instead of running it
@@ -43,7 +45,7 @@ Interactive sessions start with Remote Control on (--remote-control), so claude.
 Personas: built-in, then <lang>/<name>.md files in ${userPersonaDir()} (yours),
 then in .rein/personas of the current project (shared through its repository); later ones win.
 A persona file declares its file name as "name:" in its frontmatter; without it, rein does not load it.
-Environment: REIN_LANG (default persona language), REIN_CLAUDE_BIN (claude binary),
+Environment: REIN_LANG (default persona and menu language), REIN_CLAUDE_BIN (claude binary),
              REIN_AUTOCOMPACT (auto-compact window, default 256000; off = leave it to claude),
              REIN_REMOTE_CONTROL (off = no Remote Control),
              REIN_HUB (off = no team pane beside a team lead)`;

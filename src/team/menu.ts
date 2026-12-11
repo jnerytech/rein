@@ -1,9 +1,28 @@
 import { multiselect, note, outro, select, spinner, text, type Option } from '@clack/prompts';
 import { parseWindow, resolveWindow } from '../command.js';
-import { ask, defaultLabel, EFFORT_CHOICES, LANG_LABELS, MODEL_CHOICES, NONE } from '../interactive.js';
+import {
+  ask,
+  EFFORT_CHOICES,
+  LANG_LABELS,
+  menuLanguage,
+  MODEL_CHOICES,
+  NONE,
+  rememberLang,
+  wordKeyHints,
+  type MenuLanguage,
+} from '../interactive.js';
 import { claudeBin } from '../launch.js';
-import { DEFAULT_LANG } from '../options.js';
-import { personaTuning, resolveVariant, sourceTag, type PersonaCatalog, type Tuning } from '../personas.js';
+import type { MenuTexts } from '../menu-texts.js';
+import { DEFAULT_LANG, DEFAULT_TIER, TIERS, type Tier } from '../options.js';
+import {
+  matchLang,
+  personaTuning,
+  pickTuning,
+  resolveVariant,
+  tuningCell,
+  type PersonaCatalog,
+  type Tuning,
+} from '../personas.js';
 import { parseAutocompact } from '../shared/session-record.js';
 import {
   LEAD_PERSONA,
@@ -22,6 +41,7 @@ import {
 } from './definition.js';
 import { resumableHere, resumeHint } from './commands.js';
 import { suggestNamesWithClaude } from './names.js';
+import { realPorts } from './ports.js';
 import { runFolderName, sessionNameFor, type TeamRun } from './registry.js';
 
 export type MenuResult =
@@ -42,11 +62,13 @@ export type MenuResult =
 export interface TeamMenuOptions {
   /** Offer "← Back" on the first screen, to return to the caller's menu. */
   back?: boolean;
+  /** The menu's language and the one teams start with (default: `menuLanguage()`). */
+  language?: MenuLanguage;
 }
 
 /** The value of the "← Back" option every select of the menu ends with. */
 export const BACK = '\u0000back';
-const BACK_OPTION = { value: BACK, label: '← Back' };
+const backOption = (t: MenuTexts) => ({ value: BACK, label: t.back });
 /** Choices for the dynamic limit in the menu. */
 const MAX_CHOICES = [2, 4, 6, 8, 10, 12];
 const OTHER_NAME = '\u0000other';
@@ -54,11 +76,8 @@ const OTHER_NAME = '\u0000other';
 const WINDOW_CHOICES = ['200k', '256k', '500k', '1M', 'auto', 'off'];
 const OTHER_WINDOW = '\u0000other';
 
-/** Where a saved team lives: a short tag for its label, the folder for its hint. */
-const SOURCES: Record<TeamSource, { tag: string; where: string }> = {
-  project: { tag: 'project', where: '.rein/teams' },
-  user: { tag: 'yours', where: '~/.config/rein/teams' },
-};
+/** Where a saved team lives, shown in its hint. */
+const SOURCE_DIRS: Record<TeamSource, string> = { project: '.rein/teams', user: '~/.config/rein/teams' };
 
 type Group = 'resume' | 'saved' | 'build';
 
@@ -70,15 +89,29 @@ interface Choice<T> {
 }
 
 /** A select that ends with "← Back": the answer, or `BACK`. */
-async function choose<T>(message: string, options: Choice<T>[], initialValue?: T, maxItems?: number): Promise<T | typeof BACK> {
+async function choose<T>(
+  t: MenuTexts,
+  message: string,
+  options: Choice<T>[],
+  initialValue?: T,
+  maxItems?: number,
+): Promise<T | typeof BACK> {
   return ask(
     select<T | typeof BACK>({
       message,
-      options: [...options, BACK_OPTION] as Option<T | typeof BACK>[],
+      options: [...options, backOption(t)] as Option<T | typeof BACK>[],
       ...(initialValue !== undefined ? { initialValue } : {}),
       ...(maxItems ? { maxItems } : {}),
     }),
+    t,
   );
+}
+
+const langOptions = (langs: string[]): Choice<string>[] => langs.map((value) => ({ value, label: LANG_LABELS[value] ?? value }));
+
+/** The languages any of these personas comes in. */
+function languagesOf(catalog: PersonaCatalog, personas: string[]): string[] {
+  return [...new Set(personas.flatMap((p) => [...catalog.get(p)!.variants.keys()]))];
 }
 
 /**
@@ -91,8 +124,12 @@ export async function runTeamMenu(
   cwd: string = process.cwd(),
   opts: TeamMenuOptions = {},
 ): Promise<MenuResult> {
+  const language = opts.language ?? menuLanguage();
+  const t = language.texts;
+  const words = t.team;
+  wordKeyHints(t);
   // Teams that cannot start stay listed, disabled, with the reason.
-  const saved = listTeams(cwd, undefined, new Set(catalog.keys()));
+  const saved = listTeams(cwd, undefined, new Set(catalog.keys()), t.problems);
   const firstUsable = saved.find((t) => !t.error);
   const resumable = resumableHere(cwd);
 
@@ -101,20 +138,21 @@ export async function runTeamMenu(
     if (group === undefined) {
       const groups: Choice<Group>[] = [];
       if (resumable.length) {
-        groups.push({ value: 'resume', label: 'Resume a team', hint: `${resumable.length} in this folder can be resumed` });
+        groups.push({ value: 'resume', label: words.resume, hint: words.resumeHint(resumable.length) });
       }
       // Shown even when none can start, so the invalid ones and their reasons stay reachable.
       if (saved.length) {
-        groups.push({ value: 'saved', label: 'Start a saved team', hint: firstUsable ? saved.map((t) => t.name).join(', ') : 'none of them can start' });
+        groups.push({ value: 'saved', label: words.saved, hint: firstUsable ? saved.map((s) => s.name).join(', ') : words.noneCanStart });
       }
-      groups.push({ value: 'build', label: 'Build a new team', hint: 'pick the lead and members' });
+      groups.push({ value: 'build', label: words.build, hint: words.buildHint });
       const initial: Group = resumable.length ? 'resume' : firstUsable ? 'saved' : 'build';
       const picked = await ask(
         select<Group | typeof BACK>({
-          message: 'Team',
-          options: [...groups, ...(opts.back ? [BACK_OPTION] : [])] as Option<Group | typeof BACK>[],
+          message: words.message,
+          options: [...groups, ...(opts.back ? [backOption(t)] : [])] as Option<Group | typeof BACK>[],
           initialValue: initial,
         }),
+        t,
       );
       if (picked === BACK) return { kind: 'back' };
       group = picked;
@@ -123,8 +161,9 @@ export async function runTeamMenu(
 
     if (group === 'resume') {
       const id = await choose(
-        'Resume a team',
-        resumable.map((r) => ({ value: r.run, label: r.run, hint: resumeHint(r) })),
+        t,
+        words.resume,
+        resumable.map((r) => ({ value: r.run, label: r.run, hint: resumeHint(r, new Date(), realPorts(), t) })),
         resumable[0]!.run,
       );
       if (id === BACK) {
@@ -132,25 +171,26 @@ export async function runTeamMenu(
         continue;
       }
       const run = resumable.find((r) => r.run === id)!;
-      outro(`Resuming team ${run.run}…`);
+      outro(words.resuming(run.run));
       return { kind: 'resume', run };
     }
 
     if (group === 'saved') {
       const name = await choose(
-        'Start a saved team',
-        saved.map((t) => ({
-          value: t.name,
-          label: `${t.name} · ${SOURCES[t.source].tag}`,
+        t,
+        words.saved,
+        saved.map((team) => ({
+          value: team.name,
+          label: `${team.name} · ${words.sources[team.source]}`,
           hint: [
-            SOURCES[t.source].where,
-            t.error
-              ? `invalid: ${t.error}`
-              : [t.def.dynamic ? 'dynamic' : '', t.def.members.map((m) => m.name).join(', ')].filter(Boolean).join(' · '),
+            SOURCE_DIRS[team.source],
+            team.error
+              ? words.invalid(team.error)
+              : [team.def.dynamic ? words.dynamic : '', team.def.members.map((m) => m.name).join(', ')].filter(Boolean).join(' · '),
           ]
             .filter(Boolean)
             .join(' · '),
-          disabled: t.error !== undefined,
+          disabled: team.error !== undefined,
         })),
         firstUsable?.name,
       );
@@ -158,24 +198,46 @@ export async function runTeamMenu(
         group = undefined;
         continue;
       }
-      const team = saved.find((t) => t.name === name)!;
-      const def = { ...team.def, members: numberMembers(team.def.members) };
-      note(summary(def, `${runFolderName(cwd)}-${name}-NN`, validateTeam(def, new Set(catalog.keys())), catalog), 'Team');
-      const decision = await choose<'launch' | 'cancel'>(
-        'Launch?',
-        [
-          { value: 'launch', label: 'Launch' },
-          { value: 'cancel', label: 'Cancel', hint: 'nothing starts' },
-        ],
-        'launch',
-      );
+      const team = saved.find((s) => s.name === name)!;
+      const def: TeamDef = { ...team.def, members: numberMembers(team.def.members) };
+      const recruitable = def.dynamic ? (def.dynamic.allow ?? [...catalog.keys()]) : [];
+      const langs = languagesOf(catalog, [LEAD_PERSONA, ...def.members.map((m) => m.persona), ...recruitable]);
+      // As `rein team <name>` does, a language given on the way in wins over the team file's. A file
+      // that names none takes the menu's.
+      if (language.given || !def.lang) def.lang = matchLang(language.lang, langs) ?? language.lang;
+      let changed = false;
+      let decision: 'launch' | 'language' | 'cancel' | typeof BACK;
+      for (;;) {
+        const warnings = validateTeam(def, new Set(catalog.keys()), t.problems);
+        const shown = summary(t, def, `${runFolderName(cwd)}-${name}-NN`, warnings, catalog);
+        const spoken = langs.length > 1 ? `\n${t.summary.language(LANG_LABELS[def.lang!] ?? def.lang!)}` : '';
+        note(`${shown}${spoken}`, t.summary.title);
+        decision = await choose<'launch' | 'language' | 'cancel'>(
+          t,
+          words.launch,
+          [
+            { value: 'launch', label: words.launchChoice },
+            ...(langs.length > 1 ? [{ value: 'language' as const, label: words.changeLanguage }] : []),
+            { value: 'cancel', label: words.cancel, hint: words.cancelHint },
+          ],
+          'launch',
+        );
+        if (decision !== 'language') break;
+        const current: string = matchLang(def.lang!, langs) ?? DEFAULT_LANG;
+        const picked = await choose(t, words.language, langOptions(langs), current);
+        if (picked !== BACK) {
+          def.lang = picked;
+          changed = true;
+        }
+      }
       if (decision === BACK) continue;
       const confirmed = decision === 'launch';
-      outro(confirmed ? 'Starting the team…' : 'Not launched.');
+      outro(confirmed ? words.starting : words.notLaunched);
+      if (confirmed && (language.given || changed)) rememberLang(def.lang!);
       return { kind: 'start', def, name, confirmed, ...(team.source === 'project' ? { projectFile: team.path } : {}) };
     }
 
-    const built = await buildTeam(catalog, cwd, saved);
+    const built = await buildTeam(catalog, cwd, saved, language);
     if (built === BACK) {
       group = undefined;
       continue;
@@ -184,21 +246,50 @@ export async function runTeamMenu(
   }
 }
 
-/** What a persona declares for the team's language; nothing for a persona that is not there. */
-function declaredTuning(catalog: PersonaCatalog, persona: string, lang: string): Tuning {
+/** What a persona declares for the team's language and cost tier; nothing for a persona that is not there. */
+function declaredTuning(catalog: PersonaCatalog, persona: string, lang: string, tier: Tier | undefined): Tuning {
   const found = catalog.get(persona);
-  return found ? personaTuning(found, lang) : {};
+  return found ? personaTuning(found, lang, tier) : {};
+}
+
+/** The sessions a team starts with: the lead, then the members, each with what is set for it. */
+function sessionsOf(def: TeamDef): { name: string; persona: string; model?: string; effort?: string; autocompact?: string }[] {
+  return [{ name: 'lead', persona: LEAD_PERSONA, ...def.lead }, ...def.members];
+}
+
+/** What each cost tier gives each session, resolved as createRun does: what is set for it wins in every tier. */
+function tierTable(t: MenuTexts, def: TeamDef, catalog: PersonaCatalog): string {
+  const lang = def.lang ?? DEFAULT_LANG;
+  const team = { model: def.model, effort: def.effort };
+  const rows = [
+    [t.summary.columns.name, ...TIERS],
+    ...sessionsOf(def).map((s) => [
+      s.name,
+      ...TIERS.map((tier) =>
+        tuningCell(pickTuning({ model: s.model, effort: s.effort }, team, declaredTuning(catalog, s.persona, lang, tier))),
+      ),
+    ]),
+  ];
+  const widths = rows[0]!.map((_, i) => Math.max(...rows.map((row) => row[i]!.length)));
+  const set = [def, ...sessionsOf(def)].some((s) => s.model || s.effort);
+  return [
+    ...rows.map((row) => row.map((cell, i) => cell.padEnd(widths[i]!)).join('  ').trimEnd()),
+    ...(def.dynamic || set ? [''] : []),
+    ...(def.dynamic ? [t.team.tierRecruits] : []),
+    ...(set ? [t.team.tierExplicit] : []),
+  ].join('\n');
 }
 
 /** The team before it starts. The table's rows stay short enough for an 80-column terminal. */
-function summary(def: TeamDef, runPreview: string, warnings: string[], catalog: PersonaCatalog): string {
+function summary(t: MenuTexts, def: TeamDef, runPreview: string, warnings: string[], catalog: PersonaCatalog): string {
+  const words = t.summary;
   let marked = false;
   // As createRun resolves it: the session's value, the team's, then the persona's (marked with *).
   const tuning = (s: { persona: string; model?: string; effort?: string }): string => {
-    const declared = declaredTuning(catalog, s.persona, def.lang ?? DEFAULT_LANG);
+    const declared = declaredTuning(catalog, s.persona, def.lang ?? DEFAULT_LANG, def.tier);
     const field = (explicit: string | undefined, persona: string | undefined): string => {
       if (explicit) return explicit;
-      if (!persona) return 'default';
+      if (!persona) return words.unset;
       marked = true;
       return `${persona}*`;
     };
@@ -206,25 +297,24 @@ function summary(def: TeamDef, runPreview: string, warnings: string[], catalog: 
   };
   const window = (own: string | undefined): string => resolveWindow(process.env, own, def.autocompact);
   const rows = [
-    { name: 'name', persona: 'persona', tuning: 'model·effort', window: 'compaction' },
-    ...[{ name: 'lead', persona: LEAD_PERSONA, ...def.lead }, ...def.members].map((s) => ({
+    words.columns,
+    ...sessionsOf(def).map((s) => ({
       name: s.name,
       persona: s.persona,
       tuning: tuning(s),
-      window: window(s.autocompact) === 'off' ? "claude's" : shortWindow(window(s.autocompact)),
+      window: window(s.autocompact) === 'off' ? words.claudeWindow : shortWindow(window(s.autocompact)),
     })),
   ];
   const width = (key: 'name' | 'persona' | 'tuning'): number => Math.max(...rows.map((r) => r[key].length));
   return [
     ...rows.map((r) => [r.name.padEnd(width('name')), r.persona.padEnd(width('persona')), r.tuning.padEnd(width('tuning')), r.window].join('  ')),
     '',
-    ...(marked ? ["* the persona's default"] : []),
-    `Sessions: ${sessionNameFor(runPreview, '<name>')}`,
-    'The lead opens in this terminal; members run in the background.',
-    ...(def.dynamic ? [dynamicSummary(def, window(def.dynamic.autocompact))] : []),
-    (def.permission ?? 'yolo') === 'yolo'
-      ? 'Every session runs in yolo mode: Claude edits files and runs commands without asking.'
-      : `Every session runs in ${def.permission} mode.`,
+    words.tier(def.tier ?? DEFAULT_TIER),
+    ...(marked ? [words.personaMark] : []),
+    words.sessions(sessionNameFor(runPreview, words.namePlaceholder)),
+    words.hosts,
+    ...(def.dynamic ? [dynamicSummary(t, def, window(def.dynamic.autocompact))] : []),
+    (def.permission ?? 'yolo') === 'yolo' ? words.yolo : words.mode(def.permission!),
     ...warnings,
   ].join('\n');
 }
@@ -236,16 +326,17 @@ function shortWindow(window: string): string {
   return tokens >= 1_000_000 ? `${tokens / 1_000_000}M` : `${tokens / 1000}k`;
 }
 
-function dynamicSummary(def: TeamDef, window: string): string {
+function dynamicSummary(t: MenuTexts, def: TeamDef, window: string): string {
+  const words = t.summary;
   const dynamic = def.dynamic!;
-  const recruits = [
-    dynamic.model ?? def.model ?? "persona's or Claude Code's default model",
-    dynamic.effort ?? def.effort ?? "persona's or Claude Code's default effort",
-    window === 'off' ? "compaction: Claude Code's" : `compaction: ${shortWindow(window)}`,
+  const settings = [
+    dynamic.model ?? def.model ?? words.recruitModel,
+    dynamic.effort ?? def.effort ?? words.recruitEffort,
+    window === 'off' ? words.recruitClaudeWindow : words.recruitWindow(shortWindow(window)),
   ].join(' · ');
   return [
-    `Dynamic: the lead recruits and removes members, up to ${dynamic.max ?? DEFAULT_DYNAMIC_MAX} active at once.`,
-    `Recruits: ${dynamic.allow ? dynamic.allow.join(', ') : 'any persona'} (${recruits}).`,
+    words.dynamic(dynamic.max ?? DEFAULT_DYNAMIC_MAX),
+    words.recruits(dynamic.allow ? dynamic.allow.join(', ') : words.anyPersona, settings),
   ].join('\n');
 }
 
@@ -289,6 +380,7 @@ interface Draft {
   recruits: 'all' | 'some';
   allow: string[];
   lang: string;
+  tier: Tier;
   /** Model, effort and window by who: 'everyone', 'lead', a member name or 'recruits'. */
   chosen: Record<string, SessionChoice>;
   name?: string;
@@ -299,6 +391,7 @@ interface Draft {
 function draftDef(d: Draft): TeamDef {
   const def = teamFromPersonas(d.members);
   def.lang = d.lang;
+  def.tier = d.tier;
   if (d.dynamic) def.dynamic = { max: d.max, ...(d.recruits === 'some' ? { allow: [...d.allow] } : {}) };
   const set = (who: string): SessionChoice =>
     Object.fromEntries(Object.entries(d.chosen[who] ?? {}).filter(([, value]) => value !== NONE));
@@ -311,22 +404,47 @@ function draftDef(d: Draft): TeamDef {
   return def;
 }
 
-type Review = 'launch' | 'cancel' | 'kind' | 'members' | 'recruiting' | 'language' | 'tuning' | 'advanced' | 'name';
+type Review = 'launch' | 'cancel' | 'kind' | 'members' | 'recruiting' | 'language' | 'tier' | 'advanced' | 'name';
 
 /**
  * Builds a new team step by step, then shows it for review: launch, change one part (only that
  * part is asked again) or cancel. `BACK` when the user goes back from the first step.
  */
-async function buildTeam(catalog: PersonaCatalog, cwd: string, saved: SavedTeam[]): Promise<MenuResult | typeof BACK> {
+async function buildTeam(
+  catalog: PersonaCatalog,
+  cwd: string,
+  saved: SavedTeam[],
+  language: MenuLanguage,
+): Promise<MenuResult | typeof BACK> {
+  const t = language.texts;
+  const words = t.team;
   // A bad REIN_AUTOCOMPACT is refused here, before any question is answered.
   resolveWindow(process.env);
   const names = [...catalog.keys()];
-  const description = (persona: string): string => resolveVariant(catalog.get(persona)!, DEFAULT_LANG).variant.description;
-  const label = (persona: string): string =>
-    `${persona}${sourceTag(resolveVariant(catalog.get(persona)!, DEFAULT_LANG).variant.source)}`;
+  const variant = (persona: string, lang: string) => resolveVariant(catalog.get(persona)!, lang).variant;
   // The lead always leads: members and recruits come from the other personas.
   const personaOptions = () =>
-    names.filter((p) => p !== LEAD_PERSONA).map((p) => ({ value: p, label: label(p), hint: description(p) || undefined }));
+    names
+      .filter((p) => p !== LEAD_PERSONA)
+      .map((p) => {
+        const { source, description } = variant(p, language.lang);
+        return { value: p, label: `${p}${t.personaSource[source]}`, hint: description || undefined };
+      });
+  /**
+   * Picks personas. With `required`, asks again until one is picked: clack's own refusal is
+   * always in English.
+   */
+  const pickPersonas = async (message: string, initialValues: string[], required: boolean): Promise<string[]> => {
+    let prompt = message;
+    for (;;) {
+      const picked = await ask(
+        multiselect<string>({ message: prompt, options: personaOptions(), initialValues, required: false, maxItems: 10 }),
+        t,
+      );
+      if (picked.length || !required) return picked;
+      prompt = `${message}: ${words.pickOne}`;
+    }
+  };
 
   const d: Draft = {
     dynamic: false,
@@ -334,7 +452,8 @@ async function buildTeam(catalog: PersonaCatalog, cwd: string, saved: SavedTeam[
     max: DEFAULT_DYNAMIC_MAX,
     recruits: 'all',
     allow: [],
-    lang: DEFAULT_LANG,
+    lang: language.lang,
+    tier: DEFAULT_TIER,
     chosen: {},
     save: 'user',
   };
@@ -350,7 +469,7 @@ async function buildTeam(catalog: PersonaCatalog, cwd: string, saved: SavedTeam[
         key,
         names: suggestNamesWithClaude(claudeBin(), {
           cwd,
-          members: d.members.map((persona) => ({ persona, description: description(persona) })),
+          members: d.members.map((persona) => ({ persona, description: variant(persona, DEFAULT_LANG).description })),
         }),
       };
     }
@@ -359,7 +478,7 @@ async function buildTeam(catalog: PersonaCatalog, cwd: string, saved: SavedTeam[
 
   const langsOf = (): string[] => {
     const recruitable = d.dynamic ? (d.recruits === 'some' ? d.allow : names) : [];
-    return [...new Set([LEAD_PERSONA, ...d.members, ...recruitable].flatMap((p) => [...catalog.get(p)!.variants.keys()]))];
+    return languagesOf(catalog, [LEAD_PERSONA, ...d.members, ...recruitable]);
   };
   const maxChoices = (): number[] => {
     const choices = MAX_CHOICES.filter((n) => n >= d.members.length);
@@ -368,10 +487,11 @@ async function buildTeam(catalog: PersonaCatalog, cwd: string, saved: SavedTeam[
 
   const kindStep: Step = async () => {
     const kind = await choose<'fixed' | 'dynamic'>(
-      'Build a new team',
+      t,
+      words.build,
       [
-        { value: 'fixed', label: 'Fixed members', hint: 'you pick the members now' },
-        { value: 'dynamic', label: 'Dynamic: the lead recruits as needed' },
+        { value: 'fixed', label: words.fixed, hint: words.fixedHint },
+        { value: 'dynamic', label: words.dynamicKind },
       ],
       d.dynamic ? 'dynamic' : 'fixed',
     );
@@ -382,17 +502,7 @@ async function buildTeam(catalog: PersonaCatalog, cwd: string, saved: SavedTeam[
 
   // No "Back" in a multiselect; the review at the end lets the members change.
   const membersStep: Step = async () => {
-    d.members = await ask(
-      multiselect<string>({
-        message: d.dynamic
-          ? 'Starting members, optional (space to pick, enter to confirm; none = the lead alone)'
-          : 'Members (space to pick, enter to confirm)',
-        options: personaOptions(),
-        initialValues: d.members,
-        required: !d.dynamic,
-        maxItems: 10,
-      }),
-    );
+    d.members = await pickPersonas(d.dynamic ? words.startingMembers : words.members, d.members, !d.dynamic);
     void claudeNames();
     return 'next';
   };
@@ -401,8 +511,9 @@ async function buildTeam(catalog: PersonaCatalog, cwd: string, saved: SavedTeam[
     if (!d.dynamic) return 'skip';
     const choices = maxChoices();
     const max = await choose(
-      'Most active members at once (the starting ones included)',
-      choices.map((n) => ({ value: n, label: String(n), hint: n === DEFAULT_DYNAMIC_MAX ? 'default' : undefined })),
+      t,
+      words.max,
+      choices.map((n) => ({ value: n, label: String(n), hint: n === DEFAULT_DYNAMIC_MAX ? words.maxDefault : undefined })),
       choices.includes(d.max) ? d.max : choices.includes(DEFAULT_DYNAMIC_MAX) ? DEFAULT_DYNAMIC_MAX : choices[0],
     );
     if (max === BACK) return 'back';
@@ -415,10 +526,11 @@ async function buildTeam(catalog: PersonaCatalog, cwd: string, saved: SavedTeam[
   const recruitsStep: Step = async () => {
     if (!d.dynamic) return 'skip';
     const which = await choose<'all' | 'some'>(
-      'Personas the lead may recruit',
+      t,
+      words.recruits,
       [
-        { value: 'all', label: 'Any persona' },
-        { value: 'some', label: 'Choose them' },
+        { value: 'all', label: words.anyPersona },
+        { value: 'some', label: words.choosePersonas },
       ],
       d.recruits,
     );
@@ -429,46 +541,43 @@ async function buildTeam(catalog: PersonaCatalog, cwd: string, saved: SavedTeam[
 
   const allowStep: Step = async () => {
     if (!d.dynamic || d.recruits !== 'some') return 'skip';
-    d.allow = await ask(
-      multiselect<string>({
-        message: 'Allowed recruits (space to pick, enter to confirm)',
-        options: personaOptions(),
-        initialValues: d.allow,
-        required: true,
-        maxItems: 10,
-      }),
-    );
+    d.allow = await pickPersonas(words.allowed, d.allow, true);
     return 'next';
   };
 
-  const langStep: Step = async () => {
+  const langQuestion: Step = async () => {
     const langs = langsOf();
     if (langs.length <= 1) {
       d.lang = DEFAULT_LANG;
       return 'skip';
     }
-    const lang = await choose(
-      'Language',
-      langs.map((value) => ({ value, label: LANG_LABELS[value] ?? value })),
-      langs.includes(d.lang) ? d.lang : DEFAULT_LANG,
-    );
+    const lang = await choose(t, words.language, langOptions(langs), matchLang(d.lang, langs) ?? DEFAULT_LANG);
     if (lang === BACK) return 'back';
     d.lang = lang;
     return 'next';
+  };
+  /** A language given on the way in is not asked; the review offers to change it. */
+  const langStep: Step = async (returning) => {
+    const langs = langsOf();
+    const given = language.given && langs.length > 1 ? matchLang(language.given, langs) : undefined;
+    if (!given) return langQuestion(returning);
+    if (!langs.includes(d.lang)) d.lang = given;
+    return 'skip';
   };
 
   /** What the NONE option of a model or effort question says, for `key`. */
   const unset = (key: string, field: 'model' | 'effort', persona: Tuning): string => {
     const everyone = d.chosen.everyone?.[field];
-    if (key !== 'everyone' && everyone) return `same as everyone (${everyone})`;
+    if (key !== 'everyone' && everyone) return words.sameAsEveryone(everyone);
     // 'everyone' and recruits stand for several personas.
-    return key === 'everyone' || key === 'recruits' ? "default (each persona's)" : defaultLabel(persona[field]);
+    return key === 'everyone' || key === 'recruits' ? words.eachPersonaDefault : t.defaultValue(persona[field]);
   };
 
   const tuningQuestion = (key: string, who: string, field: 'model' | 'effort', persona: Tuning = {}): Step => async () => {
     const choices = field === 'model' ? MODEL_CHOICES : EFFORT_CHOICES;
     const value = await choose(
-      `${field === 'model' ? 'Model' : 'Effort'} for ${who}`,
+      t,
+      field === 'model' ? words.modelFor(who) : words.effortFor(who),
       choices.map((v) => ({ value: v, label: v === NONE ? unset(key, field, persona) : v })),
       d.chosen[key]?.[field] ?? NONE,
     );
@@ -479,17 +588,18 @@ async function buildTeam(catalog: PersonaCatalog, cwd: string, saved: SavedTeam[
 
   const windowQuestion = (key: string, who: string): Step => async () => {
     const fallback = resolveWindow(process.env, key === 'everyone' ? undefined : d.chosen.everyone?.autocompact || undefined);
-    const inherited = key === 'everyone' ? `default (${shortWindow(fallback)})` : `same as everyone (${shortWindow(fallback)})`;
+    const inherited = key === 'everyone' ? words.windowDefault(shortWindow(fallback)) : words.sameAsEveryone(shortWindow(fallback));
     const current = d.chosen[key]?.autocompact ?? NONE;
     // A size typed before stays in the list.
     const sizes = current === NONE || WINDOW_CHOICES.includes(current) ? WINDOW_CHOICES : [...WINDOW_CHOICES, current];
-    const message = `Auto-compact window for ${who}`;
+    const message = words.windowFor(who);
     let value = await choose(
+      t,
       message,
       [
         { value: NONE, label: inherited },
-        ...sizes.map((v) => ({ value: v, label: shortWindow(v), hint: v === 'off' ? 'leave it to Claude Code' : undefined })),
-        { value: OTHER_WINDOW, label: 'Another size…' },
+        ...sizes.map((v) => ({ value: v, label: shortWindow(v), hint: v === 'off' ? words.windowOffHint : undefined })),
+        { value: OTHER_WINDOW, label: words.otherWindow },
       ],
       current,
     );
@@ -501,40 +611,50 @@ async function buildTeam(catalog: PersonaCatalog, cwd: string, saved: SavedTeam[
           placeholder: '300k',
           validate: (input) => {
             try {
-              parseWindow(input ?? '', `for ${who}`);
+              parseWindow(input ?? '', who);
               return undefined;
-            } catch (err) {
-              return (err as Error).message;
+            } catch {
+              return words.badWindow((input ?? '').trim(), who);
             }
           },
         }),
+        t,
       );
-      value = parseWindow(typed, `for ${who}`);
+      value = parseWindow(typed, who);
     }
     d.chosen[key] = { ...d.chosen[key], autocompact: value };
     return 'next';
   };
 
-  /** Model, then effort, for everyone; Back goes one question back. */
-  const tuningStep: Step = async (returning) => {
-    const questions = (['model', 'effort'] as const).map((field) => tuningQuestion('everyone', 'everyone', field));
-    return (await walk(questions, returning)) === 'back' ? 'back' : 'next';
+  /** The cost tier, under a table of what each one gives. */
+  const tierStep: Step = async () => {
+    note(tierTable(t, draftDef(d), catalog), words.tierTable);
+    const tier = await choose<Tier>(
+      t,
+      words.tier,
+      TIERS.map((value) => ({ value, label: value, hint: value === DEFAULT_TIER ? words.tierDefault : undefined })),
+      d.tier,
+    );
+    if (tier === BACK) return 'back';
+    d.tier = tier;
+    return 'next';
   };
 
   /**
-   * The list of what advanced options can set, until "Done": the window for everyone, and the model,
-   * effort and window of each session and of recruits.
+   * The list of what advanced options can set, until "Done": the model, effort and window of
+   * everyone, of each session and of recruits.
    */
   const advancedList = async (): Promise<'done' | 'back'> => {
-    const sessions = [
-      { key: 'lead', who: 'the lead', label: 'lead', persona: declaredTuning(catalog, LEAD_PERSONA, d.lang) },
+    const entries = [
+      { key: 'everyone', who: words.who.everyone, label: words.entry.everyone, persona: {} as Tuning },
+      { key: 'lead', who: words.who.lead, label: words.entry.lead, persona: declaredTuning(catalog, LEAD_PERSONA, d.lang, d.tier) },
       ...teamFromPersonas(d.members).members.map((m) => ({
         key: m.name,
         who: m.name,
         label: m.name,
-        persona: declaredTuning(catalog, m.persona, d.lang),
+        persona: declaredTuning(catalog, m.persona, d.lang, d.tier),
       })),
-      ...(d.dynamic ? [{ key: 'recruits', who: 'recruits', label: 'recruits', persona: {} as Tuning }] : []),
+      ...(d.dynamic ? [{ key: 'recruits', who: words.who.recruits, label: words.entry.recruits, persona: {} as Tuning }] : []),
     ];
     const hint = (key: string): string | undefined => {
       const { model, effort, autocompact } = d.chosen[key] ?? {};
@@ -542,25 +662,27 @@ async function buildTeam(catalog: PersonaCatalog, cwd: string, saved: SavedTeam[
     };
     for (;;) {
       const picked = await choose<string>(
-        'Set which?',
+        t,
+        words.setWhich,
         [
-          { value: 'done', label: 'Done' },
-          { value: 'everyone', label: 'everyone', hint: hint('everyone') ?? 'auto-compact window' },
-          ...sessions.map(({ key, label }) => ({ value: key, label, hint: hint(key) })),
+          { value: 'done', label: words.done },
+          ...entries.map(({ key, label }) => ({
+            value: key,
+            label,
+            hint: hint(key) ?? (key === 'everyone' ? words.everyoneHint : undefined),
+          })),
         ],
         'done',
         10,
       );
       if (picked === BACK) return 'back';
       if (picked === 'done') return 'done';
-      const session = sessions.find((s) => s.key === picked);
-      const questions = session
-        ? [
-            ...(['model', 'effort'] as const).map((field) => tuningQuestion(session.key, session.who, field, session.persona)),
-            windowQuestion(session.key, session.who),
-          ]
-        : [windowQuestion('everyone', 'everyone')];
-      // Going back out of a session leaves it as it was.
+      const { key, who, persona } = entries.find((e) => e.key === picked)!;
+      const questions = [
+        ...(['model', 'effort'] as const).map((field) => tuningQuestion(key, who, field, persona)),
+        windowQuestion(key, who),
+      ];
+      // Going back out of an entry leaves it as it was.
       const before = structuredClone(d.chosen);
       if ((await walk(questions)) === 'back') d.chosen = before;
     }
@@ -570,10 +692,11 @@ async function buildTeam(catalog: PersonaCatalog, cwd: string, saved: SavedTeam[
   const advancedStep: Step = async () => {
     for (;;) {
       const open = await choose<'skip' | 'open'>(
-        'Advanced options',
+        t,
+        words.advanced,
         [
-          { value: 'skip', label: 'Skip' },
-          { value: 'open', label: 'Open', hint: 'auto-compact window; model and effort per session' },
+          { value: 'skip', label: words.skip },
+          { value: 'open', label: words.open, hint: words.openHint },
         ],
         'skip',
       );
@@ -583,7 +706,7 @@ async function buildTeam(catalog: PersonaCatalog, cwd: string, saved: SavedTeam[
   };
 
   const nameStep: Step = async () => {
-    const name = await chooseName(draftDef(d), saved, claudeNames(), d.name);
+    const name = await chooseName(t, draftDef(d), saved, claudeNames(), d.name);
     if (name === BACK) return 'back';
     d.name = name;
     return 'next';
@@ -591,11 +714,12 @@ async function buildTeam(catalog: PersonaCatalog, cwd: string, saved: SavedTeam[
 
   const saveStep: Step = async () => {
     const where = await choose<TeamSource | 'none'>(
-      `Save the team "${d.name}"?`,
+      t,
+      words.save(d.name!),
       [
-        { value: 'user', label: 'Outside the repository', hint: '~/.config/rein/teams, only for you' },
-        { value: 'project', label: 'In the project', hint: '.rein/teams, shared through git' },
-        { value: 'none', label: "Don't save", hint: 'just this time' },
+        { value: 'user', label: words.saveUser, hint: words.saveUserHint },
+        { value: 'project', label: words.saveProject, hint: words.saveProjectHint },
+        { value: 'none', label: words.saveNone, hint: words.saveNoneHint },
       ],
       d.save,
     );
@@ -607,21 +731,21 @@ async function buildTeam(catalog: PersonaCatalog, cwd: string, saved: SavedTeam[
   /** What the review offers to change, each with the steps it asks again. */
   const changes = (): { value: Review; label: string; steps: Step[] }[] => [
     // The dynamic steps skip themselves when the team becomes fixed.
-    { value: 'kind', label: 'Change kind (fixed or dynamic)', steps: [kindStep, membersStep, maxStep, recruitsStep, allowStep] },
+    { value: 'kind', label: words.changeKind, steps: [kindStep, membersStep, maxStep, recruitsStep, allowStep] },
     {
       value: 'members',
-      label: d.dynamic ? 'Change starting members' : 'Change members',
+      label: d.dynamic ? words.changeStartingMembers : words.changeMembers,
       steps: [membersStep, maxIfExceeded],
     },
-    ...(d.dynamic ? [{ value: 'recruiting' as const, label: 'Change recruiting', steps: [maxStep, recruitsStep, allowStep] }] : []),
-    ...(langsOf().length > 1 ? [{ value: 'language' as const, label: 'Change language', steps: [langStep] }] : []),
-    { value: 'tuning', label: 'Change model and effort for everyone', steps: [tuningStep] },
+    ...(d.dynamic ? [{ value: 'recruiting' as const, label: words.changeRecruiting, steps: [maxStep, recruitsStep, allowStep] }] : []),
+    ...(langsOf().length > 1 ? [{ value: 'language' as const, label: words.changeLanguage, steps: [langQuestion] }] : []),
+    { value: 'tier', label: words.changeTier, steps: [tierStep] },
     {
       value: 'advanced',
-      label: 'Change advanced options',
+      label: words.changeAdvanced,
       steps: [async () => ((await advancedList()) === 'done' ? 'next' : 'back')],
     },
-    { value: 'name', label: 'Change name or saving', steps: [nameStep, saveStep] },
+    { value: 'name', label: words.changeName, steps: [nameStep, saveStep] },
   ];
 
   let decision: 'launch' | 'cancel' | undefined;
@@ -632,20 +756,18 @@ async function buildTeam(catalog: PersonaCatalog, cwd: string, saved: SavedTeam[
       if (langs.length <= 1 || !langs.includes(d.lang)) d.lang = langs.includes(DEFAULT_LANG) || langs.length <= 1 ? DEFAULT_LANG : langs[0]!;
       const def = draftDef(d);
       const saving =
-        d.save === 'none'
-          ? 'Not saved.'
-          : `Will be saved as "${d.name}" ${d.save === 'project' ? 'in this project, .rein/teams' : 'for you, ~/.config/rein/teams'}, on Launch or Cancel (Esc saves nothing).`;
-      note(
-        `${summary(def, `${runFolderName(cwd)}-${d.name}-NN`, validateTeam(def, new Set(catalog.keys())), catalog)}\nLanguage: ${LANG_LABELS[d.lang] ?? d.lang}.\n${saving}`,
-        'Team',
-      );
+        d.save === 'none' ? words.notSaved : d.save === 'project' ? words.willSaveProject(d.name!) : words.willSaveUser(d.name!);
+      const warnings = validateTeam(def, new Set(catalog.keys()), t.problems);
+      const shown = summary(t, def, `${runFolderName(cwd)}-${d.name}-NN`, warnings, catalog);
+      note(`${shown}\n${t.summary.language(LANG_LABELS[d.lang] ?? d.lang)}\n${saving}`, t.summary.title);
       const options = changes();
       const picked = await choose<Review>(
-        'Launch?',
+        t,
+        words.launch,
         [
-          { value: 'launch', label: 'Launch' },
+          { value: 'launch', label: words.launchChoice },
           ...options.map(({ value, label }) => ({ value, label })),
-          { value: 'cancel', label: 'Cancel', hint: d.save === 'none' ? 'nothing starts' : 'nothing starts; the team is still saved' },
+          { value: 'cancel', label: words.cancel, hint: d.save === 'none' ? words.cancelHint : words.cancelSavedHint },
         ],
         'launch',
       );
@@ -660,19 +782,21 @@ async function buildTeam(catalog: PersonaCatalog, cwd: string, saved: SavedTeam[
     }
   };
 
-  const steps = [kindStep, membersStep, maxStep, recruitsStep, allowStep, langStep, tuningStep, advancedStep, nameStep, saveStep, reviewStep];
+  const steps = [kindStep, membersStep, maxStep, recruitsStep, allowStep, langStep, tierStep, advancedStep, nameStep, saveStep, reviewStep];
   if ((await walk(steps)) === 'back') return BACK;
 
   const def = draftDef(d);
   const name = d.name!;
-  if (d.save !== 'none') note(saveTeam(name, def, d.save, cwd), 'Saved');
+  if (d.save !== 'none') note(saveTeam(name, def, d.save, cwd), words.savedTitle);
   const confirmed = decision === 'launch';
-  outro(confirmed ? 'Starting the team…' : 'Not launched.');
+  outro(confirmed ? words.starting : words.notLaunched);
+  if (confirmed && langsOf().length > 1) rememberLang(d.lang);
   return { kind: 'start', def, name, confirmed };
 }
 
 /** Team name: Claude's suggestions, then rein's own, or one the user types. `current` comes first when set. */
 async function chooseName(
+  t: MenuTexts,
   def: TeamDef,
   saved: SavedTeam[],
   claudeNames: Promise<string[]>,
@@ -683,10 +807,10 @@ async function chooseName(
   await Promise.resolve();
   let fromClaude: string[];
   if (pending) {
-    const spin = spinner();
-    spin.start('Asking Claude for team name ideas');
+    const spin = spinner({ cancelMessage: t.cancelled });
+    spin.start(t.team.nameIdeas);
     fromClaude = await claudeNames;
-    spin.stop(fromClaude.length ? 'Name ideas ready' : 'No ideas from Claude; using rein’s');
+    spin.stop(fromClaude.length ? t.team.ideasReady : t.team.noIdeas);
   } else {
     fromClaude = await claudeNames;
   }
@@ -696,18 +820,15 @@ async function chooseName(
   const suggestions = [...new Set([...(current ? [current] : []), ...fromClaude, ...local])];
   const fromClaudeSet = new Set(fromClaude);
   const chosen = await choose(
-    'Team name (used in session names)',
+    t,
+    t.team.name,
     [
       ...suggestions.map((value) => ({
         value,
         label: value,
-        hint: savedNames.has(value)
-          ? 'a saved team has this name; saving overwrites it'
-          : fromClaudeSet.has(value)
-            ? 'suggested by Claude'
-            : undefined,
+        hint: savedNames.has(value) ? t.team.nameTaken : fromClaudeSet.has(value) ? t.team.nameFromClaude : undefined,
       })),
-      { value: OTHER_NAME, label: 'Another name…' },
+      { value: OTHER_NAME, label: t.team.otherName },
     ],
     suggestions[0],
     10,
@@ -715,15 +836,16 @@ async function chooseName(
   if (chosen !== OTHER_NAME) return chosen;
   const typed = await ask(
     text({
-      message: 'Team name',
+      message: t.team.typeName,
       placeholder: suggestions[0],
       validate: (value) => {
         const v = (value ?? '').trim();
-        if (!isValidName(v)) return 'Use lowercase letters, digits and hyphens.';
-        if (RESERVED_TEAM_NAMES.has(v)) return `"${v}" is a rein team subcommand.`;
+        if (!isValidName(v)) return t.team.badName;
+        if (RESERVED_TEAM_NAMES.has(v)) return t.team.reservedName(v);
         return undefined;
       },
     }),
+    t,
   );
   return typed.trim();
 }

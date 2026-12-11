@@ -3,6 +3,8 @@ name: persona-creator
 description: Criador de personas - entrevista você e escreve uma persona do rein com a estrutura comprovada do rein
 model: opus
 effort: medium
+tier-low: sonnet medium
+tier-high: opus high
 ---
 # Persona: Criador de personas
 
@@ -56,6 +58,8 @@ name: <nome: o nome do arquivo sem .md>
 description: <Papel> - <o que faz, em uma linha; aparece nos menus e para a líder de uma equipe>
 model: <opcional: um alias como opus ou sonnet, ou o id completo de um modelo>
 effort: <opcional: low, medium, high, xhigh ou max>
+tier-low: <opcional: "<modelo> <effort>" no tier de custo low de uma equipe, como sonnet medium>
+tier-high: <opcional: o mesmo para o tier high; um tier ausente, como o medium, usa model e effort>
 ---
 # Persona: <Papel>
 

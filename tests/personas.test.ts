@@ -352,6 +352,63 @@ describe('renderPersona', () => {
   });
 });
 
+describe('cost tiers', () => {
+  const catalog = () => {
+    const root = mkdtempSync(join(tmpdir(), 'rein-tiers-'));
+    write(root, 'en', 'tiered', '---\nmodel: opus\neffort: medium\ntier-low: sonnet low\ntier-high: opus xhigh\n---\na');
+    write(root, 'pt-BR', 'tiered', 'translation without frontmatter');
+    write(root, 'en', 'simple', '---\nmodel: haiku\neffort: low\n---\np');
+    write(root, 'en', 'partial', '---\nmodel: opus\neffort: medium\ntier-low: sonnet default\n---\np');
+    return loadPersonas(root, '/nonexistent');
+  };
+  const at = (name: string, tier?: 'low' | 'medium' | 'high', lang = 'en') => {
+    const { warnings, ...tuning } = personaTuning(catalog().get(name)!, lang, tier);
+    expect(warnings).toEqual([]);
+    return tuning;
+  };
+
+  it('takes medium from model and effort, low and high from their lines', () => {
+    expect(at('tiered')).toEqual({ model: 'opus', effort: 'medium' });
+    expect(at('tiered', 'medium')).toEqual({ model: 'opus', effort: 'medium' });
+    expect(at('tiered', 'low')).toEqual({ model: 'sonnet', effort: 'low' });
+    expect(at('tiered', 'high')).toEqual({ model: 'opus', effort: 'xhigh' });
+    // A language without its own values falls back to English, tiers included.
+    expect(at('tiered', 'low', 'pt-BR')).toEqual({ model: 'sonnet', effort: 'low' });
+  });
+
+  it('uses the single pair in a tier the persona does not declare', () => {
+    expect(at('simple', 'low')).toEqual({ model: 'haiku', effort: 'low' });
+    expect(at('simple', 'high')).toEqual({ model: 'haiku', effort: 'low' });
+    expect(at('partial', 'high')).toEqual({ model: 'opus', effort: 'medium' });
+    // `default` in a tier line means Claude Code's, not the single pair's.
+    expect(at('partial', 'low')).toEqual({ model: 'sonnet' });
+  });
+
+  it("keeps a translation's own pair over English's tiers", () => {
+    const root = mkdtempSync(join(tmpdir(), 'rein-tiers-'));
+    write(root, 'en', 'mine', '---\nmodel: opus\neffort: medium\ntier-low: sonnet low\n---\na');
+    write(root, 'pt-BR', 'mine', '---\nmodel: haiku\neffort: high\n---\na');
+    expect(personaTuning(loadPersonas(root, '/nonexistent').get('mine')!, 'pt-BR', 'low')).toMatchObject({ model: 'haiku', effort: 'high' });
+  });
+
+  it('ignores a tier line it cannot use, saying why', () => {
+    const parsed = parsePersonaFile('---\nname: x\ntier-low: sonnet\ntier-medium: opus high\ntier-high: opus turbo\n---\nx');
+    // Half a line is not used: `opus` with the effort of `medium` is a pair nobody wrote.
+    expect(parsed.tiers).toBeUndefined();
+    expect(parsed.invalid).toEqual([
+      'invalid tier-low "sonnet" (expected "<model> <effort>")',
+      'invalid tier-high effort "turbo" (expected low, medium, high, xhigh, max)',
+      'invalid tier-medium (medium is the model: and effort: lines)',
+    ]);
+  });
+
+  it("shows the tier's values in {{PERSONAS}}", () => {
+    const render = (tier?: 'low') => renderPersona('{{PERSONAS}}', { userDir: '/u', projectDir: '/p', catalog: catalog(), tier });
+    expect(render()).toContain('- tiered: en, pt-BR (opus, medium)');
+    expect(render('low')).toContain('- tiered: en, pt-BR (sonnet, low)');
+  });
+});
+
 describe('personaList', () => {
   it('shows model·effort, `-` for a missing field and ⚠ for an ignored value', () => {
     const root = mkdtempSync(join(tmpdir(), 'rein-list-'));
@@ -360,9 +417,19 @@ describe('personaList', () => {
     write(root, 'en', 'broken', '---\ndescription: Broken\nmodel: sonnet\neffort: turbo\n---\nb');
     write(root, 'en', 'simple', '---\ndescription: Simple\n---\np');
     expect(personaList(loadPersonas(root, '/nonexistent'), 'en')).toEqual([
-      '  --architect  [en, pt-BR]  opus·medium  Designs',
-      '  --broken     [en]         sonnet·- ⚠   Broken',
-      '  --simple     [en]         -            Simple',
+      '                            low          medium       high',
+      '  --architect  [en, pt-BR]  opus·medium  opus·medium  opus·medium     Designs',
+      '  --broken     [en]         sonnet·-     sonnet·-     sonnet·-     ⚠  Broken',
+      '  --simple     [en]         -            -            -               Simple',
+    ]);
+  });
+
+  it("shows each tier's model·effort", () => {
+    const root = mkdtempSync(join(tmpdir(), 'rein-list-'));
+    write(root, 'en', 'dev', '---\ndescription: Builds\nmodel: sonnet\neffort: high\ntier-low: sonnet medium\ntier-high: opus high\n---\na');
+    expect(personaList(loadPersonas(root, '/nonexistent'), 'en')).toEqual([
+      '               low            medium       high',
+      '  --dev  [en]  sonnet·medium  sonnet·high  opus·high  Builds',
     ]);
   });
 

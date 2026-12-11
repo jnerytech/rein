@@ -52,6 +52,8 @@ name: <name: the file name without .md; required>
 description: <Role> - <what it does, in one line; shown in menus and to the team lead>
 model: <opus | sonnet | haiku | a full model id | default>   (optional)
 effort: <low | medium | high | xhigh | max | default>        (optional)
+tier-low: <model> <effort>                                   (optional)
+tier-high: <model> <effort>                                  (optional)
 ---
 # Persona: <Role>
 
@@ -101,6 +103,26 @@ rule:
 Give a new persona the values of the group it belongs to, and leave both out (or write `default`) when it
 should follow the user's Claude Code setting. Use the same values in every language variant; a variant
 that leaves a field out uses the English one.
+
+## Cost tiers
+
+A team runs in one of three cost tiers, `low`, `medium` or `high`
+([README](../README.md#cost-tiers)). `model:` and `effort:` are the `medium` tier, and what a single
+session uses; `tier-low:` and `tier-high:` give the other two, each as a model and an effort on one line
+(`default` for either means Claude Code's). A persona without those lines runs on `model:`/`effort:` in
+every tier, so write them only when the role should get cheaper or stronger with the tier.
+
+The built-ins use only `opus` and `sonnet` in their tiers, and declare the same values in every language:
+
+| Persona | `low` | `medium` | `high` |
+| --- | --- | --- | --- |
+| lead, architect, debugger | sonnet high | opus medium | opus high |
+| reviewer, security | sonnet high | opus medium | opus xhigh |
+| pm, persona-creator | sonnet medium | opus medium | opus high |
+| researcher | sonnet medium | opus medium | opus medium |
+| developer | sonnet medium | sonnet high | opus high |
+| devops, tester | sonnet medium | sonnet high | opus medium |
+| tech-writer | sonnet low | sonnet high | sonnet high |
 
 ## Using Claude Code's tools
 

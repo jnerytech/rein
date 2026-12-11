@@ -3,6 +3,8 @@ name: tester
 description: Testador - projeta e roda testes que pegam bugs reais; reporta falhas com reprodução mínima
 model: sonnet
 effort: high
+tier-low: sonnet medium
+tier-high: opus medium
 ---
 # Persona: Testador
 

@@ -3,6 +3,8 @@ name: debugger
 description: Depurador - acha a causa raiz com evidência antes de corrigir e prova a correção com teste de regressão
 model: opus
 effort: medium
+tier-low: sonnet high
+tier-high: opus high
 ---
 # Persona: Depurador
 

@@ -12,6 +12,7 @@ interface Asked {
 const asked: Asked[] = [];
 const headers: string[] = [];
 const notes: string[] = [];
+const outros: string[] = [];
 let answers: unknown[] = [];
 const CANCEL = Symbol('cancel');
 
@@ -21,8 +22,10 @@ vi.mock('@clack/prompts', () => {
     return Promise.resolve(answers.shift());
   };
   return {
+    SELECT_INSTRUCTIONS: [],
+    MULTISELECT_INSTRUCTIONS: [],
     intro: (title: string) => headers.push(title),
-    outro: () => {},
+    outro: (text: string) => outros.push(text),
     note: (text: string) => notes.push(text),
     isCancel: (value: unknown) => value === CANCEL,
     select: answer,
@@ -33,7 +36,7 @@ vi.mock('@clack/prompts', () => {
   };
 });
 
-const { lastChoicesPath, MenuCancelled, NONE, runInteractive } = await import('../src/interactive.js');
+const { lastChoicesPath, MenuCancelled, menuLanguage, NONE, runInteractive } = await import('../src/interactive.js');
 const { runTeamMenu } = await import('../src/team/menu.js');
 const { loadPersonas } = await import('../src/personas.js');
 
@@ -42,9 +45,11 @@ let cwd: string;
 const savedEnv = { ...process.env };
 
 beforeEach(() => {
+  delete process.env.REIN_LANG;
   asked.length = 0;
   headers.length = 0;
   notes.length = 0;
+  outros.length = 0;
   cwd = mkdtempSync(join(tmpdir(), 'rein-cwd-'));
   process.env.XDG_CONFIG_HOME = mkdtempSync(join(tmpdir(), 'rein-config-'));
   process.env.CLAUDE_CONFIG_DIR = mkdtempSync(join(tmpdir(), 'rein-claude-'));
@@ -162,18 +167,18 @@ describe('persona model and effort in the menus', () => {
 
   it("names each session's persona default in the team menu", async () => {
     // Team, kind, starting members, max, recruits, Language, everyone, advanced options, then the lead and recruits.
-    answers = ['build', 'dynamic', [], 4, 'all', 'en', NONE, NONE, 'open', 'lead', NONE, NONE, NONE, 'recruits', CANCEL];
+    answers = ['build', 'dynamic', [], 4, 'all', 'en', 'medium', 'open', 'lead', NONE, NONE, NONE, 'recruits', CANCEL];
     await expect(runTeamMenu(catalog, cwd)).rejects.toBeInstanceOf(MenuCancelled);
     expect(labels('Model for the lead')[0]).toBe('default (persona: opus)');
     expect(labels('Effort for the lead')[0]).toBe('default (persona: medium)');
     expect(labels('Model for recruits')[0]).toBe("default (each persona's)");
     // Recruits with no team or recruit value: their persona's, else Claude Code's.
-    answers = ['build', 'dynamic', [], 4, 'all', 'en', NONE, NONE, 'skip', 'mine', 'none', 'cancel'];
+    answers = ['build', 'dynamic', [], 4, 'all', 'en', 'medium', 'skip', 'mine', 'none', 'cancel'];
     asked.length = 0;
     notes.length = 0;
     const result = await runTeamMenu(catalog, cwd);
     expect(result.kind).toBe('start');
-    expect(notes.at(-1)).toContain("Recruits: any persona (persona's or Claude Code's default model · persona's or Claude Code's default effort · compaction: 256k).");
+    expect(notes.at(-1)).toContain("Recruits: any persona (persona's model in the tier · persona's effort in the tier · compaction: 256k).");
   });
 
   it('shows the persona defaults in the team summary, under the team values', async () => {
@@ -185,6 +190,54 @@ describe('persona model and effort in the menus', () => {
     await runTeamMenu(catalog, cwd);
     expect(notes.at(-1)).toMatch(/^lead +lead +haiku·medium\* +256k$/m);
     expect(notes.at(-1)).toMatch(/^developer-01 +developer +haiku·high\* +256k$/m);
-    expect(notes.at(-1)).toContain("* the persona's default");
+    expect(notes.at(-1)).toContain("* the persona's value in this tier");
+  });
+});
+
+describe('the persona menu in pt-BR', () => {
+  const pt = () => menuLanguage('pt-BR');
+  const messages = () => asked.map((a) => a.message);
+  const step = (message: string) => asked.find((a) => a.message === message)!;
+
+  it('speaks pt-BR, keeps technical values, and does not ask the language it was given', async () => {
+    // Começar, Persona, Permissões, Modelo, Effort, Sessão, Nome da sessão, Iniciar?
+    answers = ['persona', 'architect', 'yolo', NONE, NONE, 'new', '', 'cancel'];
+    const { options, confirmed } = await runInteractive(catalog, 'claude', cwd, { language: pt() });
+    expect(messages()).toEqual(['Começar', 'Persona', 'Permissões', 'Modelo', 'Effort', 'Sessão', 'Nome da sessão', 'Iniciar?']);
+    expect(step('Começar').options!.map((o) => o.label)).toEqual(['Persona', 'Equipe']);
+    expect(step('Persona').options!.at(-1)!.label).toBe('Nenhuma');
+    expect(step('Permissões').options!.map((o) => o.label)).toEqual(['yolo', 'default', 'acceptEdits', 'plan']);
+    expect(step('Modelo').options!.map((o) => o.label)).toEqual(['padrão (persona: opus)', 'opus', 'sonnet', 'haiku']);
+    expect(step('Sessão').options![0]!.label).toBe('Sessão nova');
+    expect(step('Iniciar?').options!.map((o) => o.label)).toEqual(['Iniciar', 'Mudar o idioma', 'Cancelar']);
+    expect(options.lang).toBe('pt-BR');
+    expect(confirmed).toBe(false);
+    expect(notes.at(-1)).toContain('<persona architect, pt-BR>');
+  });
+
+  it('still lets the language change at the last step, and remembers it', async () => {
+    answers = ['persona', 'architect', 'yolo', NONE, NONE, 'new', '', 'language', 'en', 'launch'];
+    const { options, confirmed } = await runInteractive(catalog, 'claude', cwd, { language: pt() });
+    expect(messages().slice(-3)).toEqual(['Iniciar?', 'Idioma', 'Iniciar?']);
+    expect(confirmed).toBe(true);
+    expect(options.lang).toBe('en');
+    expect(notes.at(-1)).toContain('<persona architect, en>');
+    expect(JSON.parse(readFileSync(lastChoicesPath(), 'utf8')).lang).toBe('en');
+  });
+
+  it('opens in the last language chosen, asking the persona language with it preselected', async () => {
+    answers = ['persona', 'architect', 'yolo', NONE, NONE, 'new', '', 'launch'];
+    await runInteractive(catalog, 'claude', cwd, { language: pt() });
+    asked.length = 0;
+    answers = ['persona', 'architect', 'pt-BR', 'yolo', NONE, NONE, 'new', '', false];
+    await runInteractive(catalog, 'claude', cwd);
+    expect(messages().slice(0, 3)).toEqual(['Começar', 'Persona', 'Idioma']);
+    expect(step('Idioma').initialValue).toBe('pt-BR');
+  });
+
+  it('says it was cancelled in pt-BR', async () => {
+    answers = [CANCEL];
+    await expect(runInteractive(catalog, 'claude', cwd, { language: pt() })).rejects.toBeInstanceOf(MenuCancelled);
+    expect(outros).toEqual(['Cancelado.']);
   });
 });

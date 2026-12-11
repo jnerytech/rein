@@ -11,6 +11,10 @@ describe('rein team arguments', () => {
 
   it('parses the subcommands', () => {
     expect(parseTeamArgs([], {})).toEqual({ kind: 'menu' });
+    // A language alone opens the menu in it; REIN_LANG is the menu's to read.
+    expect(parseTeamArgs(['--pt'], {})).toEqual({ kind: 'menu', lang: 'pt-BR' });
+    expect(parseTeamArgs(['--lang', 'pt-BR'], {})).toEqual({ kind: 'menu', lang: 'pt-BR' });
+    expect(parseTeamArgs(['--lang=es'], { REIN_LANG: 'pt-BR' })).toEqual({ kind: 'menu', lang: 'es' });
     expect(parseTeamArgs(['--help'], {})).toEqual({ kind: 'help' });
     expect(parseTeamArgs(['list'], {})).toEqual({ kind: 'list' });
     expect(parseTeamArgs(['status'], {})).toEqual({ kind: 'status', run: undefined });
@@ -122,7 +126,7 @@ describe('rein team arguments', () => {
   });
 
   it('rejects bad combinations', () => {
-    expect(() => parseTeamArgs(['--pt'], {})).toThrow(/Name a saved team, or pass --members or --dynamic/);
+    expect(() => parseTeamArgs(['--pt', '--print-cmd'], {})).toThrow(/Name a saved team, or pass --members or --dynamic/);
     expect(() => parseTeamArgs(['feature', '--members', 'a'], {})).toThrow(/either a saved team name or --members/);
     expect(() => parseTeamArgs(['--members', 'a', '--project'], {})).toThrow(/--project only applies/);
     expect(() => parseTeamArgs(['--members', 'a', '--mode', 'wild'], {})).toThrow(/--mode must be/);

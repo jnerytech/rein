@@ -1,7 +1,8 @@
-import { takeValue, UsageError } from '../args.js';
+import { languageOnly, takeValue, UsageError } from '../args.js';
 import { parseWindow } from '../command.js';
 import { isValidName, RESERVED_TEAM_NAMES } from './definition.js';
-import { isPermissionMode, PERMISSION_MODES } from '../options.js';
+import { MENU_TEXTS } from '../menu-texts.js';
+import { isPermissionMode, isTier, PERMISSION_MODES } from '../options.js';
 /** Reads `--run <id>`, `--name <n>`, the boolean `switches` allowed and at most `max` positionals; rejects anything else. */
 function readSimple(argv, max, usage, switches = []) {
     const positionals = [];
@@ -39,6 +40,9 @@ export function parseTeamArgs(argv, env = process.env) {
     const [first, ...rest] = argv;
     if (first === undefined)
         return { kind: 'menu' };
+    const menuLang = languageOnly(argv);
+    if (menuLang)
+        return { kind: 'menu', lang: menuLang };
     if (first === '-h' || first === '--help' || first === 'help')
         return { kind: 'help' };
     switch (first) {
@@ -128,6 +132,12 @@ export function parseTeamArgs(argv, env = process.env) {
             start.model = value('--model');
         else if (is('--effort'))
             start.effort = value('--effort');
+        else if (is('--tier')) {
+            const tier = value('--tier');
+            if (!isTier(tier))
+                throw new UsageError(MENU_TEXTS.en.problems.badTier(tier));
+            start.tier = tier;
+        }
         else if (is('--autocompact'))
             start.autocompact = parseWindow(value('--autocompact'), 'for --autocompact');
         else if (token === '--safe')

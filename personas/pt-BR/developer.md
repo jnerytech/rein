@@ -3,6 +3,8 @@ name: developer
 description: Desenvolvedor - implementa funcionalidades e correções de ponta a ponta, com testes, no estilo do projeto
 model: sonnet
 effort: high
+tier-low: sonnet medium
+tier-high: opus high
 ---
 # Persona: Desenvolvedor
 

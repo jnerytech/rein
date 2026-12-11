@@ -7,7 +7,9 @@ import { writeJsonAtomic } from '../fs-util.js';
 import { migrateRun, NewerRunError, olderRunMessage, RUN_SCHEMA_VERSION } from '../shared/run-record.js';
 export { activeMembers, hostOf, NewerRunError, RUN_SCHEMA_VERSION } from '../shared/run-record.js';
 const permissionsMatch = true;
+const tiersMatch = true;
 void permissionsMatch;
+void tiersMatch;
 export function stateDir(env = process.env) {
     const stateHome = env.XDG_STATE_HOME || join(homedir(), '.local', 'state');
     return join(stateHome, 'rein', 'teams');

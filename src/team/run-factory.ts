@@ -1,14 +1,14 @@
 import { UsageError } from '../args.js';
 import { parseWindow, resolveWindow } from '../command.js';
-import { DEFAULT_LANG } from '../options.js';
+import { DEFAULT_LANG, type Tier } from '../options.js';
 import { personaTuning, pickTuning, type PersonaCatalog, type Tuning } from '../personas.js';
 import { nextSessionName } from '../session-name.js';
 import { LEAD_NAME, LEAD_PERSONA, DEFAULT_DYNAMIC_MAX, isValidName, memberNameFor, numberMembers, type TeamDef } from './definition.js';
 import { realPorts, type RunStore, type TeamPorts } from './ports.js';
 import { activeMembers, fsRunStore, runIdAfter, sessionNameFor, tmuxNameFor, type MemberHost, type RunMember, type TeamRun } from './registry.js';
 
-/** The model and effort a persona declares for sessions in a language (see `personaTuning`). */
-export type TuningOf = (persona: string, lang: string) => Tuning;
+/** The model and effort a persona declares for sessions in a language and cost tier (see `personaTuning`). */
+export type TuningOf = (persona: string, lang: string, tier?: Tier) => Tuning;
 
 export const NO_TUNING: TuningOf = () => ({});
 
@@ -18,10 +18,10 @@ export const NO_TUNING: TuningOf = () => ({});
  */
 export function catalogTuning(catalog: PersonaCatalog, ports: TeamPorts = realPorts()): TuningOf {
   const warned = new Set<string>();
-  return (name, lang) => {
+  return (name, lang, tier) => {
     const persona = catalog.get(name);
     if (!persona) return {};
-    const { warnings, ...tuning } = personaTuning(persona, lang);
+    const { warnings, ...tuning } = personaTuning(persona, lang, tier);
     for (const warning of warnings) {
       if (!warned.has(warning)) ports.out.warn(`rein: ${warning}`);
       warned.add(warning);
@@ -62,7 +62,8 @@ function runsFor(dir: string | undefined, ports: TeamPorts): RunStore {
 /**
  * Turns a definition into a run record for `cwd`, picking a run id whose host sessions are free,
  * past the ids in the registry and in `taken`. The lead and each member record the model
- * and effort they run with: their own in the definition, else the team's, else their persona's;
+ * and effort they run with: their own in the definition, else the team's, else their persona's in
+ * the team's cost tier;
  * and their auto-compact window: their own, else the team's, else REIN_AUTOCOMPACT or the default.
  */
 export function createRun(def: TeamDef, team: string, cwd: string, opts: CreateRunOptions = {}, ports: TeamPorts = realPorts()): TeamRun {
@@ -71,7 +72,7 @@ export function createRun(def: TeamDef, team: string, cwd: string, opts: CreateR
   const lang = def.lang ?? DEFAULT_LANG;
   const teamTuning = { model: def.model, effort: def.effort };
   const tuned = (session: { persona: string; model?: string; effort?: string }): Tuning =>
-    tuningFields(pickTuning({ model: session.model, effort: session.effort }, teamTuning, tuningOf(session.persona, lang)));
+    tuningFields(pickTuning({ model: session.model, effort: session.effort }, teamTuning, tuningOf(session.persona, lang, def.tier)));
   const members = numberMembers(def.members);
   let id = runIdAfter(cwd, team, [...runsFor(opts.dir, ports).list().map((r) => r.run), ...taken]);
   // A leftover host session from an older run with the same id: move on to the next number.
@@ -105,6 +106,7 @@ export function createRun(def: TeamDef, team: string, cwd: string, opts: CreateR
       permission: def.permission ?? 'yolo',
       model: def.model,
       effort: def.effort,
+      ...(def.tier !== undefined ? { tier: def.tier } : {}),
       ...(def.dynamic ? { dynamic: { ...def.dynamic, max: def.dynamic.max ?? DEFAULT_DYNAMIC_MAX } } : {}),
       ...(def.autocompact !== undefined ? { autocompact: parseWindow(def.autocompact, 'for the team') } : {}),
     },
@@ -142,7 +144,7 @@ export function limitError(run: TeamRun, max: number): UsageError {
  * The record of a member `rein team add` would start, or a UsageError. Its name is never one used
  * before in the run, removed members included: the name is what `findSaved` resumes by. In a
  * dynamic team the limits apply here, in code. The member records the model and effort it runs
- * with: the recruit's (dynamic teams), else the team's, else its persona's; and its auto-compact
+ * with: the recruit's (dynamic teams), else the team's, else its persona's in the team's cost tier; and its auto-compact
  * window: the recruits', else the team's, else REIN_AUTOCOMPACT or the default.
  */
 export function newMember(
@@ -169,7 +171,7 @@ export function newMember(
   const tuning = pickTuning(
     dynamic ? { model: dynamic.model, effort: dynamic.effort } : undefined,
     { model: run.options.model, effort: run.options.effort },
-    tuningOf(persona, run.options.lang),
+    tuningOf(persona, run.options.lang, run.options.tier),
   );
   return {
     name: memberName,

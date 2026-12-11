@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { UsageError } from '../args.js';
 import { parseWindow } from '../command.js';
 import { writeJsonAtomic } from '../fs-util.js';
-import { isPermissionMode } from '../options.js';
+import { MENU_TEXTS } from '../menu-texts.js';
+import { isPermissionMode, isTier } from '../options.js';
 import { findProjectRoot } from '../personas.js';
 import { nextSessionName } from '../session-name.js';
 /** The persona that leads every team. */
@@ -87,70 +88,82 @@ export function suggestTeamNames(def) {
     ];
     return [...new Set(candidates)].filter((n) => isValidName(n) && !RESERVED_TEAM_NAMES.has(n));
 }
-/** Throws a UsageError for an unusable team; returns warnings for a usable but questionable one. */
-export function validateTeam(def, personaNames) {
+/**
+ * Throws a UsageError for an unusable team; returns warnings for a usable but questionable one.
+ * `texts` words both: English, or the menu's language.
+ */
+export function validateTeam(def, personaNames, texts = MENU_TEXTS.en.problems) {
     const known = [...personaNames].join(', ') || '(none)';
     const checkPersona = (persona, who) => {
         if (!personaNames.has(persona)) {
-            throw new UsageError(`Unknown persona "${persona}" for ${who}. Available: ${known}.`);
+            throw new UsageError(texts.unknownPersona(persona, who, known));
         }
     };
     if ('coordinator' in def || (def.lead !== undefined && 'persona' in def.lead)) {
-        throw new UsageError('A team cannot choose its leader: the lead always leads. Keep only lead: { model, effort, autocompact }.');
+        throw new UsageError(texts.chosenLeader);
     }
-    checkPersona(LEAD_PERSONA, 'the lead');
+    checkPersona(LEAD_PERSONA, texts.theLead);
     if (!Array.isArray(def.members))
-        throw new UsageError('The team has no member list.');
+        throw new UsageError(texts.noMemberList);
     if (def.members.length === 0 && !def.dynamic) {
-        throw new UsageError('A team needs at least one member (or be dynamic, so the lead recruits them).');
+        throw new UsageError(texts.noMembers);
     }
     if (def.dynamic) {
         const { max = DEFAULT_DYNAMIC_MAX, allow } = def.dynamic;
         if (!Number.isInteger(max) || max < 1)
-            throw new UsageError(`The dynamic limit must be a whole number of at least 1, not ${max}.`);
+            throw new UsageError(texts.badLimit(max));
         if (def.members.length > max) {
-            throw new UsageError(`The team starts with ${def.members.length} members, above its dynamic limit of ${max}.`);
+            throw new UsageError(texts.overLimit(def.members.length, max));
         }
         if (allow !== undefined) {
             if (!Array.isArray(allow) || allow.length === 0)
-                throw new UsageError('The allowed personas of a dynamic team cannot be empty.');
+                throw new UsageError(texts.emptyAllow);
             for (const persona of allow)
-                checkPersona(persona, 'the allowed recruits');
+                checkPersona(persona, texts.allowedRecruits);
         }
     }
     const seen = new Set();
     for (const member of def.members) {
         if (!member.name || !isValidName(member.name)) {
-            throw new UsageError(`Invalid member name "${member.name}": use lowercase letters, digits and hyphens.`);
+            throw new UsageError(texts.badMemberName(member.name));
         }
         if (LEAD_LIKE.test(member.name))
-            throw new UsageError(`"${member.name}" is reserved for the lead.`);
+            throw new UsageError(texts.leadName(member.name));
         if (seen.has(member.name))
-            throw new UsageError(`Member name "${member.name}" is used twice.`);
+            throw new UsageError(texts.twice(member.name));
         seen.add(member.name);
-        checkPersona(member.persona, `member "${member.name}"`);
+        checkPersona(member.persona, texts.member(member.name));
     }
     if (def.permission !== undefined && !isPermissionMode(def.permission)) {
-        throw new UsageError(`Invalid permission "${def.permission}".`);
+        throw new UsageError(texts.badPermission(def.permission));
     }
+    if (def.tier !== undefined && !isTier(def.tier))
+        throw new UsageError(texts.badTier(def.tier));
     const windows = [
-        [def.autocompact, 'for the team'],
-        [def.lead?.autocompact, 'for the lead'],
-        ...def.members.map((m) => [m.autocompact, `for member "${m.name}"`]),
-        [def.dynamic?.autocompact, 'for recruits'],
+        [def.autocompact, texts.windowOfTeam],
+        [def.lead?.autocompact, texts.windowOfLead],
+        ...def.members.map((m) => [m.autocompact, texts.windowOfMember(m.name)]),
+        [def.dynamic?.autocompact, texts.windowOfRecruits],
     ];
-    for (const [window, who] of windows)
-        if (window !== undefined)
+    for (const [window, who] of windows) {
+        if (window === undefined)
+            continue;
+        try {
             parseWindow(window, who);
+        }
+        catch {
+            throw new UsageError(texts.badWindow(window.trim(), who));
+        }
+    }
     const warnings = [];
     if (def.dynamic) {
         const max = def.dynamic.max ?? DEFAULT_DYNAMIC_MAX;
         if (max > DYNAMIC_WARNING_THRESHOLD) {
-            warnings.push(`A dynamic limit of ${max} allows ${max + 1} Claude sessions at once. Idle members cost no tokens, but each one that works does, and each session uses memory (about 250 MB).`);
+            warnings.push(texts.highLimit(max));
         }
     }
     else if (def.members.length > MEMBER_WARNING_THRESHOLD) {
-        warnings.push(`${def.members.length} members means ${def.members.length + 1} Claude sessions running at once; expect a high token cost.`);
+        warnings.push(texts.manyMembers(def.members.length));
     }
     return warnings;
 }
@@ -162,36 +175,36 @@ export function projectTeamDir(cwd = process.cwd()) {
     return join(findProjectRoot(cwd), '.rein', 'teams');
 }
 /** A team file's definition, or why it cannot be read. */
-function readTeamFile(path) {
+function readTeamFile(path, texts) {
     try {
         return { def: JSON.parse(readFileSync(path, 'utf8')) };
     }
     catch (err) {
-        return { def: { members: [] }, error: `Could not read team file ${path}: ${err.message}` };
+        return { def: { members: [] }, error: texts.unreadable(path, err.message) };
     }
 }
 /**
  * Why `def` cannot start, by `validateTeam` on its members numbered as the menu starts them; also
  * catches a file whose shape is not a team at all.
  */
-function invalidReason(def, personas) {
+function invalidReason(def, personas, texts) {
     try {
-        validateTeam({ ...def, members: Array.isArray(def.members) ? numberMembers(def.members) : def.members }, personas);
+        validateTeam({ ...def, members: Array.isArray(def.members) ? numberMembers(def.members) : def.members }, personas, texts);
         return undefined;
     }
     catch (err) {
-        return err instanceof UsageError ? err.message : 'The file is not a valid team definition.';
+        return err instanceof UsageError ? err.message : texts.notATeam;
     }
 }
-function listDir(dir, source, personas) {
+function listDir(dir, source, texts, personas) {
     if (!existsSync(dir))
         return [];
     return readdirSync(dir)
         .filter((file) => file.endsWith('.json') && isValidName(file.slice(0, -5)))
         .map((file) => {
         const path = join(dir, file);
-        const { def, error } = readTeamFile(path);
-        const invalid = error ?? (personas ? invalidReason(def, personas) : undefined);
+        const { def, error } = readTeamFile(path, texts);
+        const invalid = error ?? (personas ? invalidReason(def, personas, texts) : undefined);
         return { name: file.slice(0, -5), source, path, def, ...(invalid ? { error: invalid } : {}) };
     });
 }
@@ -200,11 +213,11 @@ function listDir(dir, source, personas) {
  * listed with its `error`: unreadable files always, and, given the known `personas`, definitions
  * `validateTeam` rejects.
  */
-export function listTeams(cwd = process.cwd(), userDir = userTeamDir(), personas) {
+export function listTeams(cwd = process.cwd(), userDir = userTeamDir(), personas, texts = MENU_TEXTS.en.problems) {
     const byName = new Map();
-    for (const team of listDir(userDir, 'user', personas))
+    for (const team of listDir(userDir, 'user', texts, personas))
         byName.set(team.name, team);
-    for (const team of listDir(projectTeamDir(cwd), 'project', personas))
+    for (const team of listDir(projectTeamDir(cwd), 'project', texts, personas))
         byName.set(team.name, team);
     return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
 }

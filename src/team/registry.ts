@@ -2,19 +2,21 @@ import { closeSync, existsSync, linkSync, mkdirSync, openSync, readdirSync, read
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { UsageError } from '../args.js';
-import type { PermissionMode } from '../options.js';
+import type { PermissionMode, Tier } from '../options.js';
 import { isProcessAlive, nextSessionName } from '../session-name.js';
 import { writeJsonAtomic } from '../fs-util.js';
-import { migrateRun, NewerRunError, olderRunMessage, RUN_SCHEMA_VERSION, type ReadRun, type RunPermission, type TeamRun } from '../shared/run-record.js';
+import { migrateRun, NewerRunError, olderRunMessage, RUN_SCHEMA_VERSION, type ReadRun, type RunPermission, type RunTier, type TeamRun } from '../shared/run-record.js';
 import type { RunStore } from './ports.js';
 
 export { activeMembers, hostOf, NewerRunError, RUN_SCHEMA_VERSION } from '../shared/run-record.js';
 export type { MemberHost, ReadRun, RunMember, TeamRun } from '../shared/run-record.js';
 
-// The record's permission values must stay those of the CLI (src/options.ts).
+// The record's permission and tier values must stay those of the CLI (src/options.ts).
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 const permissionsMatch: Same<PermissionMode, RunPermission> = true;
+const tiersMatch: Same<Tier, RunTier> = true;
 void permissionsMatch;
+void tiersMatch;
 
 export function stateDir(env: NodeJS.ProcessEnv = process.env): string {
   const stateHome = env.XDG_STATE_HOME || join(homedir(), '.local', 'state');

@@ -3,6 +3,8 @@ name: tester
 description: Tester - designs and runs tests that catch real bugs; reports failures with minimal reproductions
 model: sonnet
 effort: high
+tier-low: sonnet medium
+tier-high: opus medium
 ---
 # Persona: Tester
 

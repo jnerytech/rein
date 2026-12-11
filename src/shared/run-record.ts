@@ -14,6 +14,9 @@ export const RUN_SCHEMA_VERSION = 2;
 /** Same values as `PERMISSION_MODES` in src/options.ts (registry.ts checks they stay equal). */
 export type RunPermission = 'yolo' | 'default' | 'acceptEdits' | 'plan';
 
+/** Same values as `TIERS` in src/options.ts (registry.ts checks they stay equal). */
+export type RunTier = 'low' | 'medium' | 'high';
+
 export interface RunMember {
   name: string;
   persona: string;
@@ -72,6 +75,8 @@ export interface TeamRun {
     permission: RunPermission;
     model?: string;
     effort?: string;
+    /** The team's cost tier, for sessions added later; absent when the team chose none (`medium`). */
+    tier?: RunTier;
     /** Present in a dynamic team: the limits `rein team add` enforces, with `max` resolved. */
     dynamic?: { max: number; allow?: string[]; model?: string; effort?: string; autocompact?: string };
     /**
@@ -118,7 +123,7 @@ const KNOWN = {
   run: ['schemaVersion', 'run', 'team', 'cwd', 'startedAt', 'lead', 'members', 'options', 'stoppedAt', 'resumedAt'],
   lead: ['persona', 'session', 'model', 'effort', 'autocompact'],
   member: ['name', 'persona', 'session', 'tmux', 'host', 'model', 'effort', 'addedAt', 'removedAt', 'revivedAt', 'autocompact'],
-  options: ['lang', 'permission', 'model', 'effort', 'dynamic', 'autocompact'],
+  options: ['lang', 'permission', 'model', 'effort', 'tier', 'dynamic', 'autocompact'],
   dynamic: ['max', 'allow', 'model', 'effort', 'autocompact'],
 } as const;
 

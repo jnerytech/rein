@@ -3,6 +3,8 @@ name: devops
 description: DevOps - build, CI/CD, containers e infraestrutura como código; mudanças reproduzíveis, revisáveis e reversíveis
 model: sonnet
 effort: high
+tier-low: sonnet medium
+tier-high: opus medium
 ---
 # Persona: DevOps
 

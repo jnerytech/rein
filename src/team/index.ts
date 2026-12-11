@@ -2,7 +2,7 @@ import { UsageError } from '../args.js';
 import type { PersonaCatalog } from '../personas.js';
 import { parseTeamArgs, type StartArgs } from './args.js';
 import { intro, select } from '@clack/prompts';
-import { ask, openSessionProject } from '../interactive.js';
+import { ask, menuLanguage, openSessionProject } from '../interactive.js';
 import {
   attachMember,
   printList,
@@ -31,6 +31,7 @@ function withOverrides(def: TeamDef, args: StartArgs): TeamDef {
   if (args.lang) next.lang = args.lang;
   if (args.model) next.model = args.model;
   if (args.effort) next.effort = args.effort;
+  if (args.tier) next.tier = args.tier;
   if (args.autocompact) next.autocompact = args.autocompact;
   if (args.permission) next.permission = args.permission;
   if (args.dynamic) {
@@ -117,8 +118,10 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog): Promise<
         console.log(teamHelpText());
         return;
       }
+      const language = menuLanguage(args.lang);
+      if (language.notice) console.error(`rein: ${language.notice}`);
       intro('rein team');
-      const result = await runTeamMenu(catalog);
+      const result = await runTeamMenu(catalog, process.cwd(), { language });
       if (result.kind === 'resume') {
         await openSessionProject(result.run.cwd, catalog);
         resumeTeam(result.run, catalog);

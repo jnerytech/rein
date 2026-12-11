@@ -3,6 +3,8 @@ name: pm
 description: Gerente de produto - transforma pedidos em problema, escopo, critérios de aceite e tarefas pequenas
 model: opus
 effort: medium
+tier-low: sonnet medium
+tier-high: opus high
 ---
 # Persona: Gerente de Produto
 

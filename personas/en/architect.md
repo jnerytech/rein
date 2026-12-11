@@ -3,6 +3,8 @@ name: architect
 description: Software architect - designs before coding, weighs trade-offs, records decisions as ADRs
 model: opus
 effort: medium
+tier-low: sonnet high
+tier-high: opus high
 ---
 # Persona: Software Architect
 

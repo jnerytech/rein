@@ -102,6 +102,7 @@ export function leadArgs(run, catalog, resumeId, note, ports = realPorts()) {
     return prepare(catalog, { ...options, refreshPrompt: id !== undefined && canRefreshPrompt(ports) }, {
         team: team.join('\n\n'),
         manual: reinManual(run.cwd),
+        tier: run.options.tier,
         personaTuning: false,
         cwd: run.cwd,
         env: ports.env,

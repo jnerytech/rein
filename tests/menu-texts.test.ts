@@ -1,0 +1,77 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { lastChoicesPath, menuLanguage } from '../src/interactive.js';
+import { MENU_TEXTS } from '../src/menu-texts.js';
+
+type Text = string | ((...args: (string | number)[]) => string);
+
+/** Every text of a language by its dotted key, a function's filled with sample values. */
+function flatten(node: object, prefix = ''): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const [key, value] of Object.entries(node) as [string, Text | object][]) {
+    const path = `${prefix}${key}`;
+    if (typeof value === 'object') for (const [k, v] of flatten(value, `${path}.`)) out.set(k, v);
+    else out.set(path, typeof value === 'function' ? value(2, 3, 4) : value);
+  }
+  return out;
+}
+
+/** The same in both languages: loanwords, technical names and symbols. */
+const SAME = new Set([
+  'keys.enter',
+  'personaSource.built-in',
+  'start.persona',
+  'session.persona',
+  'session.effort',
+  'summary.columns.persona',
+  'team.entry.lead',
+]);
+
+describe('menu texts', () => {
+  const en = flatten(MENU_TEXTS.en);
+  const pt = flatten(MENU_TEXTS['pt-BR']);
+
+  it('have the same keys in every language', () => {
+    expect([...pt.keys()].sort()).toEqual([...en.keys()].sort());
+  });
+
+  it('are translated in pt-BR, not copied', () => {
+    expect([...en].filter(([key, text]) => pt.get(key) === text).map(([key]) => key).sort()).toEqual([...SAME].sort());
+  });
+});
+
+describe('menuLanguage', () => {
+  /** An environment whose last.json holds `lang`. */
+  function env(lang?: string, reinLang?: string): NodeJS.ProcessEnv {
+    const e = { XDG_CONFIG_HOME: mkdtempSync(join(tmpdir(), 'rein-config-')), ...(reinLang ? { REIN_LANG: reinLang } : {}) };
+    if (lang) {
+      mkdirSync(dirname(lastChoicesPath(e)), { recursive: true });
+      writeFileSync(lastChoicesPath(e), JSON.stringify({ lang }));
+    }
+    return e;
+  }
+  const spoken = (flag: string | undefined, e: NodeJS.ProcessEnv) => {
+    const { texts, ...rest } = menuLanguage(flag, e);
+    return { ...rest, menu: texts === MENU_TEXTS['pt-BR'] ? 'pt-BR' : 'en' };
+  };
+
+  it('takes the flag, else REIN_LANG, else the last one chosen, else English', () => {
+    expect(spoken('en', env('pt-BR', 'pt-BR'))).toEqual({ given: 'en', lang: 'en', menu: 'en' });
+    expect(spoken(undefined, env('en', 'pt-BR'))).toEqual({ given: 'pt-BR', lang: 'pt-BR', menu: 'pt-BR' });
+    expect(spoken(undefined, env('pt-BR'))).toEqual({ given: undefined, lang: 'pt-BR', menu: 'pt-BR' });
+    expect(spoken(undefined, env())).toEqual({ given: undefined, lang: 'en', menu: 'en' });
+  });
+
+  it('speaks pt-BR to any Portuguese tag, as personas do', () => {
+    for (const tag of ['pt', 'pt_BR', 'pt-PT']) expect(spoken(tag, env())).toEqual({ given: tag, lang: tag, menu: 'pt-BR' });
+  });
+
+  it('says so when a language that was asked for has no menu, and keeps it for personas', () => {
+    expect(spoken('es', env('pt-BR'))).toEqual({ given: 'es', lang: 'es', menu: 'en', notice: 'no "es" version of the menu; using "en".' });
+    expect(spoken(undefined, env(undefined, 'fr'))).toMatchObject({ menu: 'en', notice: 'no "fr" version of the menu; using "en".' });
+    // A remembered one was not asked for now: English, with no notice.
+    expect(spoken(undefined, env('es'))).toEqual({ given: undefined, lang: 'es', menu: 'en' });
+  });
+});

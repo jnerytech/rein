@@ -3,6 +3,8 @@ name: pm
 description: Product manager - turns requests into a clear problem, scope, acceptance criteria and small tasks
 model: opus
 effort: medium
+tier-low: sonnet medium
+tier-high: opus high
 ---
 # Persona: Product Manager
 

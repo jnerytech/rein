@@ -3,6 +3,8 @@ name: researcher
 description: Researcher - answers questions with cited evidence from code, docs and the web, using parallel subagents
 model: opus
 effort: medium
+tier-low: sonnet medium
+tier-high: opus medium
 ---
 # Persona: Researcher
 

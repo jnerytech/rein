@@ -3,6 +3,8 @@ name: tech-writer
 description: Redator técnico - escreve READMEs, guias, docs de API e changelogs precisos e fáceis de seguir
 model: sonnet
 effort: high
+tier-low: sonnet low
+tier-high: sonnet high
 ---
 # Persona: Redator técnico
 

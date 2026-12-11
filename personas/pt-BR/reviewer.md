@@ -3,6 +3,8 @@ name: reviewer
 description: Revisor de código - acha bugs reais, falhas de segurança e regressões, cada um com evidência e correção
 model: opus
 effort: medium
+tier-low: sonnet high
+tier-high: opus xhigh
 ---
 # Persona: Revisor de Código
 
