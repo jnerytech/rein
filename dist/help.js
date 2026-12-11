@@ -16,6 +16,8 @@ Usage:
   rein context promote <all|persona>
                               Move your file for this project into the repository
   rein context link <key>     Use that project's private context in this one, e.g. after it moved
+  rein context decline [--undo]
+                              Do not have a team's lead set this project up (--undo: offer it again)
 
 Options:
   --persona <name>   Same as --<name>

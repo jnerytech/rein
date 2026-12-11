@@ -110,6 +110,11 @@ export function teamDescription(run, catalog, board, resume, host) {
         ...(resume ? [resumeLine(resume, lang)] : []),
     ].join('\n');
 }
+/** The setup phase a lead runs first, in a project with no context yet (ADR 0003, section 3). */
+export function projectSetup(lang, { context, global }) {
+    const setup = teamText('project-setup', lang, { CONTEXT: context });
+    return global === undefined ? setup : `${setup}\n\n${teamText('project-setup-global', lang, { GLOBAL: global })}`;
+}
 /**
  * First message of a member session. An interactive session does nothing until it gets one, so
  * without it a member would never introduce itself (and Claude Code would not save the session).

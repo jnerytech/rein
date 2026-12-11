@@ -1,5 +1,6 @@
 import { UsageError } from '../args.js';
 import type { LaunchOptions } from '../options.js';
+import type { ProjectSetup } from '../project.js';
 import { resolveVariant, type PersonaCatalog } from '../personas.js';
 import { hostForMember, type SessionHost } from './host.js';
 import { activeMembers, hostOf, type RunMember, type TeamRun } from './registry.js';
@@ -121,6 +122,12 @@ export function teamDescription(run: TeamRun, catalog: PersonaCatalog, board: st
     ...(run.options.dynamic ? ['', dynamicPolicy(run)] : []),
     ...(resume ? [resumeLine(resume, lang)] : []),
   ].join('\n');
+}
+
+/** The setup phase a lead runs first, in a project with no context yet (ADR 0003, section 3). */
+export function projectSetup(lang: string, { context, global }: ProjectSetup): string {
+  const setup = teamText('project-setup', lang, { CONTEXT: context });
+  return global === undefined ? setup : `${setup}\n\n${teamText('project-setup-global', lang, { GLOBAL: global })}`;
 }
 
 /**

@@ -4,8 +4,7 @@ import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { findProjectRoot, readBlock } from './personas.js';
-/** A bigger file is skipped: most likely a log pasted by mistake (ADR 0003, section 5). */
-const MAX_FILE_BYTES = 64 * 1024;
+import { contextText, MAX_CONTEXT_FILE_BYTES } from './shared/context-digest.js';
 /** A session whose context is longer gets a warning; nothing is cut (ADR 0003, section 5). */
 export const MAX_CONTEXT_LINES = 80;
 /** `root` with links resolved, as project keys and records have it. */
@@ -99,13 +98,15 @@ export function readContextFile(path) {
         // A link to a device would never end.
         if (!stat.isFile())
             throw new Error('not a file');
-        if (stat.size > MAX_FILE_BYTES)
+        // Most likely a log pasted by mistake.
+        if (stat.size > MAX_CONTEXT_FILE_BYTES)
             throw new Error('over 64 KB');
-        const text = readFileSync(path, 'utf8').trim();
-        // No argument can carry one, so claude would not start. A UTF-16 file has them.
-        if (text.includes('\0'))
+        const content = readFileSync(path, 'utf8');
+        const text = contextText(content);
+        // Claude would not start with one. A UTF-16 file has them.
+        if (text === undefined && content.includes('\0'))
             throw new Error('has a NUL byte');
-        return text || undefined;
+        return text;
     }
     catch (err) {
         const { code } = err;
@@ -120,6 +121,10 @@ export function lineCount(text) {
 export function linesLabel(lines) {
     return `${lines} line${lines === 1 ? '' : 's'}`;
 }
+/** Where a session of `persona` can take context from, in reading order, whether the files are there or not. */
+export function contextPaths(checkout, key, persona, env = process.env) {
+    return contextDirs(checkout, key, env).flatMap(([layer, dir]) => [...new Set(['all', persona])].map((name) => [layer, join(dir, `${name}.md`)]));
+}
 /**
  * A session's project context (ADR 0003, section 1), from general to specific: the user's for every
  * project, the user's for this one (`key`), then the repository's under `checkout`; in each, `all.md`
@@ -128,17 +133,14 @@ export function linesLabel(lines) {
 export function loadContext(checkout, key, persona, env = process.env) {
     const files = [];
     const warnings = [];
-    for (const [layer, dir] of contextDirs(checkout, key, env)) {
-        for (const name of new Set(['all', persona])) {
-            const path = join(dir, `${name}.md`);
-            try {
-                const text = readContextFile(path);
-                if (text !== undefined)
-                    files.push({ path, layer, lines: lineCount(text), text });
-            }
-            catch (err) {
-                warnings.push(`skipping context file ${path}: ${err.message}`);
-            }
+    for (const [layer, path] of contextPaths(checkout, key, persona, env)) {
+        try {
+            const text = readContextFile(path);
+            if (text !== undefined)
+                files.push({ path, layer, lines: lineCount(text), text });
+        }
+        catch (err) {
+            warnings.push(`skipping context file ${path}: ${err.message}`);
         }
     }
     return { files, warnings };

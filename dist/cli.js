@@ -69,11 +69,11 @@ async function main() {
                     continue;
                 }
                 if (team.kind === 'resume') {
-                    await openSessionProject(team.run.cwd);
+                    await openSessionProject(team.run.cwd, catalog);
                     resumeTeam(team.run, catalog);
                 }
                 else if (team.confirmed) {
-                    await openSessionProject(process.cwd());
+                    await openSessionProject(process.cwd(), catalog);
                     startTeam(team.def, team.name, catalog, { projectFile: team.projectFile });
                 }
                 return;
@@ -82,7 +82,7 @@ async function main() {
             if (!confirmed)
                 return;
             if (options.persona)
-                await openSessionProject(process.cwd());
+                await openSessionProject(process.cwd(), catalog);
             launch(bin, prepare(catalog, options));
             return;
         }
@@ -91,7 +91,7 @@ async function main() {
                 resumeLast(parsed.options);
             // Only a session with a persona has project context; --print-cmd writes nothing.
             if (parsed.options.persona && !parsed.printCmd)
-                await openSessionProject(process.cwd());
+                await openSessionProject(process.cwd(), catalog);
             const args = prepare(catalog, withPromptRefresh(parsed.options, bin));
             if (parsed.printCmd)
                 console.log(formatCommand(bin, args));

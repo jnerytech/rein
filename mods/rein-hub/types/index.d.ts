@@ -43,6 +43,8 @@ export type HubRow = {
   lastTurnMs?: number
   /** Epoch ms of the last transcript entry. */
   lastActivityAt?: number
+  /** The project context changed since the session started, and it is up with the old one. */
+  isContextOutOfDate?: boolean
 }
 
 /** What the pane and the band draw; refreshed by a timer. */

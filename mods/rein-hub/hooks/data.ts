@@ -4,6 +4,7 @@
 import type { EngineInterface } from 'claude-code'
 
 import { encodeProjectDir, parseProcStart } from '../shared/claude-paths.js'
+import { contextDigest, contextText, MAX_CONTEXT_FILE_BYTES, type SessionContext } from '../shared/context-digest.js'
 import { effectiveTuning } from '../shared/member-state.js'
 import { migrateRun, type TeamRun } from '../shared/run-record.js'
 import { parseAutocompact, parseSessionRecord, sessionRecordPath } from '../shared/session-record.js'
@@ -120,6 +121,13 @@ export async function takeSnapshot(
   ]
 
   const rows: HubRow[] = []
+  // Members share most context files: each is read once per snapshot.
+  const texts = new Map<string, Promise<string | undefined>>()
+  const textOf = (path: string) => {
+    let text = texts.get(path)
+    if (!text) texts.set(path, (text = readContextText($, path)))
+    return text
+  }
   for (const w of who) {
     const mine = sessions.filter(s => s.name === w.session)
     const live = await liveOf($, hub, mine)
@@ -157,6 +165,10 @@ export async function takeSnapshot(
     row.compact = compactOf(autocompact).mode
     if (typeof autocompact === 'number') row.compactAt = autocompact
     if (live && row.state === 'unknown') row.rawStatus = live.status
+    // Only a session that is up: one that is down takes the current files when it comes back.
+    // The lead's runs this hub, whatever its session file says.
+    const isUp = w.isLead || !['removed', 'stopped', 'exited'].includes(row.state)
+    if (isUp && record?.context && (await isOutOfDate(record.context, textOf))) row.isContextOutOfDate = true
     row.contextLimit = modelWindow(row.model)
     if (tally) {
       row.contextTokens = tally.contextTokens
@@ -194,6 +206,26 @@ async function sessionRecord($: EngineInterface, hub: Hub, run: string, session:
   } catch {
     return undefined // A run from before rein 0.15, or a session not started since.
   }
+}
+
+/** What a context file gives a session, as rein reads it; nothing when it is missing or unusable. */
+async function readContextText($: EngineInterface, path: string): Promise<string | undefined> {
+  try {
+    const { kind, size } = await $.fs.stat(path)
+    if (kind !== 'file' || size > MAX_CONTEXT_FILE_BYTES) return undefined
+    return contextText(await $.fs.read(path))
+  } catch {
+    return undefined
+  }
+}
+
+async function isOutOfDate(context: SessionContext, textOf: (path: string) => Promise<string | undefined>): Promise<boolean> {
+  const taken: { path: string; text: string }[] = []
+  for (const path of context.files) {
+    const text = await textOf(path)
+    if (text !== undefined) taken.push({ path, text })
+  }
+  return contextDigest(taken) !== context.digest
 }
 
 async function sessionFiles($: EngineInterface, hub: Hub): Promise<SessionFile[]> {

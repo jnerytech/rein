@@ -1,10 +1,11 @@
 import { fileURLToPath } from 'node:url';
 import { prepare } from '../launch.js';
 import { reinManual } from '../manual.js';
+import { pendingSetup } from '../project.js';
 import { SNAPSHOT_FLAG } from '../claude-cli.js';
 import { hubPluginArgs } from './hub.js';
 import { leadSettings, projectRoot } from './lead-settings.js';
-import { leadLaunchOptions, memberLaunchOptions, memberPreamble, teamDescription } from './member.js';
+import { leadLaunchOptions, memberLaunchOptions, memberPreamble, projectSetup, teamDescription } from './member.js';
 import { realPorts } from './ports.js';
 import { boardPath } from './registry.js';
 /**
@@ -85,8 +86,12 @@ export function leadArgs(run, catalog, resumeId, note, ports = realPorts()) {
     const id = resumeId ?? sessionResumeId(run, run.lead.session, ports);
     // The guard that keeps a team's lead from editing the project's repository (ADR 0004); a solo `rein --lead` has none.
     const options = { ...leadLaunchOptions(run, id), passthrough: [...hubPluginArgs(), '--settings', JSON.stringify(leadSettings(projectRoot(run.cwd)))] };
+    const setup = pendingSetup(run.cwd, new Set(catalog.keys()), ports.env);
+    const team = [teamDescription(run, catalog, boardPath(run.run, ports.env), note, ports.host)];
+    if (setup)
+        team.push(projectSetup(run.options.lang, setup));
     return prepare(catalog, { ...options, refreshPrompt: id !== undefined && canRefreshPrompt(ports) }, {
-        team: teamDescription(run, catalog, boardPath(run.run, ports.env), note, ports.host),
+        team: team.join('\n\n'),
         manual: reinManual(run.cwd),
         personaTuning: false,
         cwd: run.cwd,

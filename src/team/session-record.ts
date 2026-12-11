@@ -1,7 +1,34 @@
 import { readFileSync } from 'node:fs';
+import { checkoutRoot, contextPaths, readContextFile } from '../context.js';
 import { writeJsonAtomic } from '../fs-util.js';
+import { lookupProject } from '../project.js';
+import { contextDigest, type SessionContext } from '../shared/context-digest.js';
 import { parseSessionRecord, SESSION_SCHEMA_VERSION, sessionRecordPath, type SessionRecord } from '../shared/session-record.js';
 import { stateDir } from './registry.js';
+
+/** The digest of what `files` give a session now; one that cannot be used gives nothing, as at launch. */
+function digestNow(files: string[]): string {
+  const taken = files.flatMap((path) => {
+    try {
+      const text = readContextFile(path);
+      return text === undefined ? [] : [{ path, text }];
+    } catch {
+      return [];
+    }
+  });
+  return contextDigest(taken);
+}
+
+/** The project context a session of `persona` in `cwd` takes if it starts now. */
+export function sessionContext(cwd: string, persona: string, env: NodeJS.ProcessEnv = process.env): SessionContext {
+  const files = contextPaths(checkoutRoot(cwd), lookupProject(cwd, env).key, persona, env).map(([, path]) => path);
+  return { files, digest: digestNow(files) };
+}
+
+/** Whether the files of a session's context give something else than when it started. */
+export function isContextOutOfDate(context: SessionContext | undefined): boolean {
+  return context !== undefined && digestNow(context.files) !== context.digest;
+}
 
 /**
  * Records what a session process started with, in its own file: atomic, and with no lock, since
@@ -10,11 +37,11 @@ import { stateDir } from './registry.js';
 export function writeSessionRecord(
   run: string,
   session: string,
-  fields: { autocompact: string },
+  fields: { autocompact: string; context?: SessionContext },
   dir: string = stateDir(),
   now: Date = new Date(),
 ): SessionRecord {
-  const record: SessionRecord = { schemaVersion: SESSION_SCHEMA_VERSION, session, startedAt: now.toISOString(), autocompact: fields.autocompact };
+  const record: SessionRecord = { schemaVersion: SESSION_SCHEMA_VERSION, session, startedAt: now.toISOString(), ...fields };
   writeJsonAtomic(sessionRecordPath(dir, run, session), record);
   return record;
 }

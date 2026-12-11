@@ -2,6 +2,8 @@
 // file per session, next to the run record: `<stateDir>/<run>/sessions/<session>.json`. Each file
 // has one writer (the session's own process) and is written whole, with no lock.
 
+import type { SessionContext } from './context-digest.js';
+
 /** The version rein writes; raised only for a change an older reader would misread. */
 export const SESSION_SCHEMA_VERSION = 1;
 
@@ -12,6 +14,8 @@ export interface SessionRecord {
   startedAt: string;
   /** Its `--autocompact`: what REIN_AUTOCOMPACT gave (tokens such as "256000" or "1M"), or 'off'. */
   autocompact: string;
+  /** The project context it started with; absent in records from before rein 0.23. */
+  context?: SessionContext;
 }
 
 export function sessionRecordPath(stateDir: string, run: string, session: string): string {
@@ -28,7 +32,15 @@ export function parseSessionRecord(raw: unknown): SessionRecord | undefined {
   const version = r.schemaVersion;
   if (typeof version !== 'number' || !Number.isInteger(version) || version < 1) return undefined;
   if (typeof r.session !== 'string' || typeof r.startedAt !== 'string' || typeof r.autocompact !== 'string') return undefined;
-  return { schemaVersion: version, session: r.session, startedAt: r.startedAt, autocompact: r.autocompact };
+  const context = parseContext(r.context);
+  return { schemaVersion: version, session: r.session, startedAt: r.startedAt, autocompact: r.autocompact, ...(context ? { context } : {}) };
+}
+
+function parseContext(raw: unknown): SessionContext | undefined {
+  if (typeof raw !== 'object' || raw === null) return undefined;
+  const { files, digest } = raw as Record<string, unknown>;
+  if (typeof digest !== 'string' || !Array.isArray(files) || !files.every((file) => typeof file === 'string')) return undefined;
+  return { files: files as string[], digest };
 }
 
 /**

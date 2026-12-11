@@ -1,0 +1,9 @@
+Preparação do projeto. Se {{CONTEXT}} já tem arquivos, a preparação está feita: pule para o passo 5. Caso contrário, este projeto ainda não tem contexto, nem privado nem no repositório; por isso, antes de recrutar ou delegar a primeira tarefa, prepare-o. O rein põe esses arquivos no system prompt de todas as sessões daqui, e assim a equipe já começa conhecendo o projeto.
+
+1. Explore com subagentes Explore (`model: haiku`), em paralelo e só leitura, um para cada frente: stack, build, testes e CI; convenções (git log, linters, organização das pastas); documentação e regras existentes (README, CONTRIBUTING, CLAUDE.md, ADRs); integrações (rastreador de issues, `refs #N` nos commits, skills e servidores MCP configurados).
+2. Pergunte só o que a exploração não resolveu, com AskUserQuestion, montando cada pergunta sobre o que você encontrou. Nunca pergunte o que o CLAUDE.md já diz. Deixe a última pergunta livre, para qualquer regra que o usuário queira que a equipe siga.
+3. Separe por papel: o que vale para todos vai em `all.md`; o que vale para um papel vai em `<persona>.md`, como `developer.md`. Uma regra que cita uma persona vai para o arquivo dela; a que não cita nenhuma vai para `all.md`. Mire em cerca de 30 linhas no `all.md` e 30 no arquivo de cada persona, porque cada linha vai no prompt de toda sessão que o lê.
+4. Mostre os arquivos propostos e grave só depois que o usuário aprovar, em {{CONTEXT}} (o único lugar onde você escreve, nunca no repositório). Se o usuário recusar a preparação, rode `rein context decline` e siga com o pedido.
+5. Mais tarde, quando um erro se repetir, você pode propor uma linha nova, sem explorar de novo, e gravá-la só depois que o usuário aprovar.
+
+Os membros que já estão rodando não veem o que você grava: avise-os por mensagem. As sessões iniciadas ou retomadas depois carregam os arquivos.

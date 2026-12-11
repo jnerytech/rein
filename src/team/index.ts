@@ -64,7 +64,7 @@ async function start(args: StartArgs, catalog: PersonaCatalog): Promise<void> {
     console.error(`rein: saved team ${args.save} to ${path}`);
     name = args.save;
   }
-  if (!args.printCmd) await openSessionProject(process.cwd());
+  if (!args.printCmd) await openSessionProject(process.cwd(), catalog);
   startTeam(def, name, catalog, { printCmd: args.printCmd, projectFile });
 }
 
@@ -118,10 +118,10 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog): Promise<
       intro('rein team');
       const result = await runTeamMenu(catalog);
       if (result.kind === 'resume') {
-        await openSessionProject(result.run.cwd);
+        await openSessionProject(result.run.cwd, catalog);
         resumeTeam(result.run, catalog);
       } else if (result.kind === 'start' && result.confirmed) {
-        await openSessionProject(process.cwd());
+        await openSessionProject(process.cwd(), catalog);
         startTeam(result.def, result.name, catalog, { projectFile: result.projectFile });
       }
       return;
@@ -153,7 +153,7 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog): Promise<
     }
     case 'resume': {
       const run = await pickResumable(args.run);
-      if (!args.printCmd) await openSessionProject(run.cwd);
+      if (!args.printCmd) await openSessionProject(run.cwd, catalog);
       resumeTeam(run, catalog, { printCmd: args.printCmd });
       return;
     }

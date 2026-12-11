@@ -19,7 +19,16 @@ export function parseSessionRecord(raw) {
         return undefined;
     if (typeof r.session !== 'string' || typeof r.startedAt !== 'string' || typeof r.autocompact !== 'string')
         return undefined;
-    return { schemaVersion: version, session: r.session, startedAt: r.startedAt, autocompact: r.autocompact };
+    const context = parseContext(r.context);
+    return { schemaVersion: version, session: r.session, startedAt: r.startedAt, autocompact: r.autocompact, ...(context ? { context } : {}) };
+}
+function parseContext(raw) {
+    if (typeof raw !== 'object' || raw === null)
+        return undefined;
+    const { files, digest } = raw;
+    if (typeof digest !== 'string' || !Array.isArray(files) || !files.every((file) => typeof file === 'string'))
+        return undefined;
+    return { files: files, digest };
 }
 /**
  * Tokens from an auto-compact setting: a number, "256000", "256k" or "1M"; 'off' for off,

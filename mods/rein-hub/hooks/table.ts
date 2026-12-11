@@ -5,6 +5,7 @@ import type { HubRateLimit, HubRow } from '../types'
 import {
   bar,
   COMPACT_WARN,
+  CONTEXT_MARK,
   fmtDuration,
   fmtK,
   fmtTokens,
@@ -123,11 +124,17 @@ function columns(now: number, w: Words): Column[] {
       header: w.hMember,
       align: 'left',
       cap: 18,
-      cell: row => ({
-        text: row.isLead ? w.lead : row.name,
-        bold: row.isSelf,
-        dim: row.state === 'removed' || row.state === 'stopped',
-      }),
+      // The name, then the mark of an out-of-date context: a long name is cut, never the mark.
+      parts: { align: ['left', 'left'], sep: ' ', shrink: 0 },
+      cell: row => {
+        const name = row.isLead ? w.lead : row.name
+        const style = {
+          bold: row.isSelf,
+          dim: row.state === 'removed' || row.state === 'stopped',
+          color: row.isContextOutOfDate ? 'warning' : undefined,
+        }
+        return partsCell(row.isContextOutOfDate ? [name, CONTEXT_MARK] : [name], style, ' ')
+      },
     },
     { id: 'persona', header: w.hPersona, align: 'left', cap: 12, cell: row => ({ text: row.persona, dim: true }) },
     {

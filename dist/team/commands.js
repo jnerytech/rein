@@ -94,11 +94,14 @@ export function printStatus(run, ports = realPorts()) {
     const tuning = (s) => tuningCell({ model: s.model ?? run.options.model, effort: s.effort ?? run.options.effort });
     const tuningWidth = Math.max(tuning(run.lead).length, ...run.members.map((m) => tuning(m).length));
     const cells = (name, s) => `  ${name.padEnd(width)}  ${s.session.padEnd(sessionWidth)}  ${tuning(s).padEnd(tuningWidth)}`;
-    ports.out.info(`${cells('lead', run.lead)}  ${lead}`);
+    // Only a session that is up: one that is down takes the current files when it comes back.
+    const outOfDate = (session, isUp) => isUp && ports.sessions.isContextOutOfDate(run.run, session) ? '  (context out of date)' : '';
+    ports.out.info(`${cells('lead', run.lead)}  ${lead}${outOfDate(run.lead.session, lead !== 'not running')}`);
     for (const m of run.members) {
         const state = m.removedAt ? `removed ${timeAgo(new Date(m.removedAt))}` : memberState(m, ports);
         const attach = m.removedAt ? '' : `  ${attachLine(m, ports.host)}`;
-        ports.out.info(`${cells(m.name, m)}  ${state.padEnd(8)}${attach}`.trimEnd());
+        const note = outOfDate(m.session, !m.removedAt && !isDown(state));
+        ports.out.info(`${cells(m.name, m)}  ${state.padEnd(8)}${attach}${note}`.trimEnd());
     }
     if (isOlder(run))
         ports.out.info(OLDER_NOTE);

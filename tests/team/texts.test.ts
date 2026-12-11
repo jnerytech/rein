@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { builtinBlockDir, builtinPersonaDir, loadPersonas, type PersonaCatalog } from '../../src/personas.js';
-import { memberKickoff, memberPreamble, memberRevivalNotice, teamDescription } from '../../src/team/member.js';
+import { memberKickoff, memberPreamble, memberRevivalNotice, projectSetup, teamDescription } from '../../src/team/member.js';
 import type { RunMember, TeamRun } from '../../src/team/registry.js';
 import { TEAM_TEXT_NAMES, teamText } from '../../src/team/texts.js';
 
@@ -50,6 +50,8 @@ function everyText(lang: string, personas: PersonaCatalog = catalog): string[] {
     memberKickoff(run, member('late', { addedAt: '2026-12-09T05:00:00Z' })),
     memberRevivalNotice(run, run.members[0]!, '2026-12-09T01:00:00Z'),
     memberRevivalNotice(run, run.members[0]!),
+    projectSetup(lang, { context: '/c/' }),
+    projectSetup(lang, { context: '/c/', global: '/g/' }),
   ];
 }
 
@@ -57,7 +59,7 @@ describe('team text blocks', () => {
   it('exist for every team text in every language of blocks/', () => {
     expect(blockLangs).toEqual(expect.arrayContaining(['en', 'pt-BR']));
     for (const lang of blockLangs) {
-      const files = readdirSync(join(builtinBlockDir(), lang)).filter((f) => f.startsWith('team-'));
+      const files = readdirSync(join(builtinBlockDir(), lang)).filter((f) => /^(team-|project-setup)/.test(f));
       expect(files.sort(), lang).toEqual(TEAM_TEXT_NAMES.map((n) => `${n}.md`).sort());
     }
   });

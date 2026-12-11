@@ -42,8 +42,8 @@ export async function ask(answer) {
  * `openProject` as a session opens from this terminal: it asks only when someone can answer, which is
  * never in a team's session.
  */
-export async function openSessionProject(cwd, env = process.env, tty = Boolean(process.stdin.isTTY && process.stdout.isTTY), answer = (message) => ask(confirm({ message }))) {
-    await openProject(cwd, { env, confirm: tty && !env[RUN_ENV] ? answer : undefined });
+export async function openSessionProject(cwd, catalog, env = process.env, tty = Boolean(process.stdin.isTTY && process.stdout.isTTY), answer = (message) => ask(confirm({ message }))) {
+    await openProject(cwd, { personas: new Set(catalog.keys()), env, confirm: tty && !env[RUN_ENV] ? answer : undefined });
 }
 /** How many saved sessions of the persona the Session step offers to resume. */
 const MAX_RESUME_CHOICES = 5;

@@ -4,7 +4,7 @@ import type { EngineInterface, Register, Timer } from 'claude-code'
 import type { HubRow, HubSnapshot } from '../types'
 import { newHub, resolvePaths, takeSnapshot } from './data'
 import type { Hub } from './data'
-import { activeCount, fmtDuration, fmtUsd, liveCount, removedCount, totalCost, W } from './format'
+import { activeCount, CONTEXT_MARK, fmtDuration, fmtUsd, liveCount, removedCount, totalCost, W } from './format'
 import { fitPane, limitParts, orderRows, paneRows, table } from './table'
 import type { Segment } from './table'
 
@@ -15,7 +15,7 @@ const TICK_MS = 1000
 
 // Change the tag when HubSnapshot changes: a value an earlier version stored
 // outlives a reload and is declined instead of drawn wrong.
-const snapshot = atom({ plugin: 'rein-hub', key: 'snapshot' } as const, null, { shape: 'snapshot-3' })
+const snapshot = atom({ plugin: 'rein-hub', key: 'snapshot' } as const, null, { shape: 'snapshot-4' })
 const clock = atom({ plugin: 'rein-hub', key: 'clock' } as const, 0, { shape: 'clock-1' })
 
 async function teamRun($: EngineInterface): Promise<string | undefined> {
@@ -225,6 +225,7 @@ export const register: Register = on => {
     const lines = fitted.hasRule ? [...t.lines.slice(0, 1), rule, ...t.lines.slice(1)] : t.lines
     const more = fitted.hidden > 0 ? `+${fitted.hidden} ${w.more} · ` : ''
     const removed = removedCount(s.rows)
+    const isOutOfDate = shownRows(s).some(r => r.isContextOutOfDate)
     const limits = limitParts(s.rateLimits, now, true)
     return (
       <Box flexDirection="column">
@@ -252,6 +253,7 @@ export const register: Register = on => {
         <Box marginTop={fitted.hasGaps ? 1 : 0}>
           <Text wrap="truncate-end">
             {more && <Text color="warning">{more}</Text>}
+            {isOutOfDate && <Text color="warning">{`${CONTEXT_MARK} ${w.contextOutOfDate} · `}</Text>}
             <Text dimColor>{`${w.updated} ${fmtDuration(Math.max(0, now - s.at))} · /team`}</Text>
           </Text>
         </Box>

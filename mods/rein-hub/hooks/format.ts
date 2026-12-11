@@ -320,6 +320,7 @@ export const W = {
   left: 'left',
   off: 'off',
   auto: 'auto',
+  contextOutOfDate: 'context out of date',
 } as const
 
 export type Words = typeof W
@@ -338,6 +339,9 @@ export function stateTone(state: MemberState): string | undefined {
       return undefined
   }
 }
+
+/** Beside the name of a member whose project context is out of date; the pane's last line says so. */
+export const CONTEXT_MARK = '!'
 
 export const STATE_MARK: Record<MemberState, string> = {
   busy: '●',

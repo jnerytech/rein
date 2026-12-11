@@ -5,7 +5,7 @@ import { claudeBin, launch } from '../launch.js';
 import { claudeSupports } from '../claude-cli.js';
 import { hostForMember } from './host.js';
 import { fsRunStore, readRun, stateDir } from './registry.js';
-import { writeSessionRecord } from './session-record.js';
+import { isContextOutOfDate, readSessionRecord, sessionContext, writeSessionRecord } from './session-record.js';
 import { TmuxHost } from './tmux-host.js';
 /** The host a member's session runs in (see `hostForMember`); a host this rein lacks is a UsageError. */
 export function memberHost(member, ports) {
@@ -17,19 +17,23 @@ export function withAutocompact(env = process.env) {
 }
 /**
  * Session records on disk (`<dir>/<run>/sessions/<session>.json`), with the auto-compact window of
- * `env`. Only for a run that exists; and best effort, since the hub falls back to the run record.
+ * `env` and the project context of the session's persona in the run's folder. Only for a run that
+ * exists; and best effort, since the hub falls back to the run record.
  */
 export function fsSessionRecords(dir, env) {
     return {
         record(run, session) {
             try {
-                readRun(run, dir);
-                writeSessionRecord(run, session, withAutocompact(env), dir);
+                const { cwd, lead, members } = readRun(run, dir);
+                const persona = [lead, ...members].find((s) => s.session === session)?.persona;
+                const context = persona === undefined ? undefined : sessionContext(cwd, persona, env);
+                writeSessionRecord(run, session, { ...withAutocompact(env), context }, dir);
             }
             catch {
                 // The hub falls back to the run record's fields.
             }
         },
+        isContextOutOfDate: (run, session) => isContextOutOfDate(readSessionRecord(run, session, dir)?.context),
     };
 }
 /** The real ports, read from `env` when called (tests change XDG_STATE_HOME and CLAUDE_CONFIG_DIR). */

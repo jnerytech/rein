@@ -13,7 +13,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import { RefusedError, unknownPersona, UsageError } from './args.js';
 import {
   type ContextLayer,
@@ -31,7 +31,6 @@ import {
   reinConfigDir,
 } from './context.js';
 import { writeJsonAtomic } from './fs-util.js';
-import { PERSONA_NAME } from './personas.js';
 
 /** `projects/<key>/project.json`: the folder whose private context a key holds (ADR 0003, section 2). */
 export interface ProjectRecord {
@@ -40,8 +39,10 @@ export interface ProjectRecord {
   path?: string;
   /** The normalized `origin` URL, to recognize the project after it moves. */
   remote?: string;
-  /** The sha256 of each repository context file the user was told about, by its path in the checkout. */
-  seenRepo?: Record<string, string>;
+  /** The sha256 of every content of each repository context file the user was told about, by its path in the checkout. */
+  seenRepo?: Record<string, string[]>;
+  /** `declined`: the user did not want the lead to set the project up (ADR 0003, section 3). */
+  setup?: string;
 }
 
 export interface ProjectLookup {
@@ -307,6 +308,25 @@ function promoteContext(cwd: string, name: string, env: NodeJS.ProcessEnv, out: 
   out(`rein: moved ${from} to ${to}. The repository shares it now: review it before you commit.`);
 }
 
+/**
+ * Records that the user does not want the lead to set this project up, or takes that back (`undo`).
+ * A project that seems to have moved is refused: recording it would end the question about the move.
+ */
+function declineSetup(cwd: string, undo: boolean, env: NodeJS.ProcessEnv, out: (line: string) => void): void {
+  const { root, key, moved, warnings } = lookupProject(cwd, env);
+  warnings.forEach(out);
+  if (moved) throw new RefusedError(`${movedHint(moved)}. Nothing changed.`);
+  if (!undo) {
+    writeRecord(env, key, { name: projectName(root), path: root, remote: originRemote(root), setup: 'declined' });
+    out(`rein: a team's lead will not offer to set up ${root}. Take it back with: rein context decline --undo`);
+  } else if (readRecord(recordFile(env, key))?.setup === 'declined') {
+    writeRecord(env, key, { setup: undefined });
+    out(`rein: a team's lead offers to set up ${root} again, while it has no project context.`);
+  } else {
+    out(`rein: the setup of ${root} was not declined; nothing changed.`);
+  }
+}
+
 /** The context files in `dir` that some session would load: `all.md` first, then one per persona. */
 function contextNames(dir: string, isPersona: (name: string) => boolean): string[] {
   let files: string[];
@@ -317,6 +337,40 @@ function contextNames(dir: string, isPersona: (name: string) => boolean): string
   }
   const names = files.filter((f) => f.endsWith('.md')).map((f) => f.slice(0, -3));
   return [...(names.includes('all') ? ['all'] : []), ...names.filter((n) => n !== 'all' && isPersona(n)).sort()];
+}
+
+/** Whether there is something in the context file, usable or not. */
+function hasContent(path: string): boolean {
+  try {
+    return readContextFile(path) !== undefined;
+  } catch {
+    return true;
+  }
+}
+
+/** What the lead of a team needs to set a project up (ADR 0003, section 3). */
+export interface ProjectSetup {
+  /** The private context folder of the project, where the lead writes. */
+  context: string;
+  /** The user's folder for every project, while it does not exist: then the lead suggests creating it. */
+  global?: string;
+}
+
+/**
+ * The setup a team in `cwd` should be offered, or undefined: the project has context already, private
+ * or in the repository, the user declined, or it seems to have moved and its context is under another
+ * key until it is linked. Writes nothing.
+ */
+export function pendingSetup(cwd: string, personas: ReadonlySet<string>, env: NodeJS.ProcessEnv = process.env): ProjectSetup | undefined {
+  const { key, moved } = lookupProject(cwd, env);
+  if (moved || readRecords(env).get(key)?.setup === 'declined') return undefined;
+  const dirs = Object.fromEntries(contextDirs(checkoutRoot(cwd), key, env)) as Record<ContextLayer, string>;
+  const isUsed = (dir: string) => contextNames(dir, (n) => personas.has(n)).some((name) => hasContent(join(dir, `${name}.md`)));
+  if (isUsed(dirs.project) || isUsed(dirs.repo)) return undefined;
+  return {
+    context: `${dirs.project}${sep}`,
+    global: existsSync(dirs.global) ? undefined : `${dirs.global}${sep}`,
+  };
 }
 
 /** What `rein context status` shows: the key, each layer's files and the lines each persona gets. */
@@ -370,7 +424,8 @@ export function runContext(
   out: (line: string) => void = (line) => console.log(line),
 ): void {
   const [command = 'status', ...args] = argv;
-  const flags: string[] = command === 'edit' ? args.filter((arg) => arg === '--repo' || arg === '--global') : [];
+  const known = command === 'edit' ? ['--repo', '--global'] : command === 'decline' ? ['--undo'] : [];
+  const flags = args.filter((arg) => known.includes(arg));
   const [argument, ...rest] = args.filter((arg) => !flags.includes(arg));
   // The name of a context file: `all` or a persona's.
   const fileName = (name: string): string => {
@@ -394,28 +449,34 @@ export function runContext(
     promoteContext(cwd, fileName(argument), env, out);
     return;
   }
+  if (command === 'decline' && argument === undefined && flags.length <= 1) {
+    declineSetup(cwd, flags.length === 1, env, out);
+    return;
+  }
   if (!rest.length && command === 'link' && argument !== undefined) {
     const root = linkProject(cwd, argument, env);
     out(`rein: ${root} now uses the private context of ${argument}.`);
     return;
   }
   throw new UsageError(
-    'Usage: rein context [status [<persona>]] | edit <all|persona> [--repo|--global] | promote <all|persona> | link <key>',
+    'Usage: rein context [status [<persona>]] | edit <all|persona> [--repo|--global] | promote <all|persona> | link <key> | decline [--undo]',
   );
 }
 
 /**
- * Tells of each repository context file that is new or changed since the user was last told (ADR
- * 0003, section 6), and returns the hashes of those, to record.
+ * Tells of each repository context file with a content the user was never told about (ADR 0003,
+ * section 6), and returns every hash seen of those files, to record: worktrees with different
+ * content must not take turns being news.
  */
 function announceRepoContext(
   checkout: string,
-  seen: Record<string, string> | undefined,
+  personas: ReadonlySet<string>,
+  seen: ProjectRecord['seenRepo'],
   warn: (line: string) => void,
-): Record<string, string> {
-  const news: Record<string, string> = {};
+): Record<string, string[]> {
+  const news: Record<string, string[]> = {};
   const dir = join(checkout, '.rein', 'context');
-  for (const name of contextNames(dir, (n) => PERSONA_NAME.test(n))) {
+  for (const name of contextNames(dir, (n) => personas.has(n))) {
     let text: string | undefined;
     try {
       text = readContextFile(join(dir, `${name}.md`));
@@ -425,8 +486,10 @@ function announceRepoContext(
     if (text === undefined) continue;
     const file = `.rein/context/${name}.md`;
     const hash = createHash('sha256').update(text).digest('hex');
-    if (seen?.[file] === hash) continue;
-    news[file] = hash;
+    // A single hash is how rein 0.21 and 0.22 recorded it.
+    const known = [seen?.[file] ?? []].flat();
+    if (known.includes(hash)) continue;
+    news[file] = [...known, hash];
     const sessions = name === 'all' ? 'every session' : `every ${name} session`;
     warn(`rein: the repository adds project context ${file} (${linesLabel(lineCount(text))}). It applies to ${sessions} here. Review it before you continue.`);
   }
@@ -434,6 +497,8 @@ function announceRepoContext(
 }
 
 export interface OpenProjectOptions {
+  /** The names in the persona catalog: the repository files a session would load. */
+  personas: ReadonlySet<string>;
   env?: NodeJS.ProcessEnv;
   /** Asks a yes/no question; left out when nobody can answer. */
   confirm?: (question: string) => Promise<boolean>;
@@ -445,8 +510,8 @@ export interface OpenProjectOptions {
  * project that seems to have moved is asked about once; with nobody to ask, nothing is recorded, so
  * the question stays for a terminal.
  */
-export async function openProject(cwd: string, opts: OpenProjectOptions = {}): Promise<void> {
-  const { env = process.env, confirm, warn = (line: string) => console.error(line) } = opts;
+export async function openProject(cwd: string, opts: OpenProjectOptions): Promise<void> {
+  const { personas, env = process.env, confirm, warn = (line: string) => console.error(line) } = opts;
   const project = lookupProject(cwd, env);
   const { root, key, moved, warnings } = project;
   for (const line of warnings) warn(line);
@@ -454,7 +519,7 @@ export async function openProject(cwd: string, opts: OpenProjectOptions = {}): P
   const announce = (record: string | undefined): void => {
     // A key given here was just written, so its record reads.
     const seen = record === undefined ? undefined : readRecord(recordFile(env, record))?.seenRepo;
-    const news = announceRepoContext(checkoutRoot(cwd), seen, warn);
+    const news = announceRepoContext(checkoutRoot(cwd), personas, seen, warn);
     if (record && Object.keys(news).length) trySave(() => writeRecord(env, record, { seenRepo: { ...seen, ...news } }), warn);
   };
   if (moved) {

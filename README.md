@@ -349,6 +349,7 @@ rein context status developer   # only what a developer session loads
 rein context edit developer     # write your developer.md for this project
 rein context edit all --global  # yours for every project; --repo edits the repository's
 rein context promote developer  # move your developer.md for this project into .rein/context/
+rein context decline            # no setup by a team's lead here (--undo offers it again)
 ```
 
 `edit` creates the file if it is missing and opens it with `$VISUAL`, else `$EDITOR`, else `vi`; if you
@@ -384,9 +385,25 @@ Sessions already running keep what they started with.
 > Like a project persona, `.rein/context` is instructions from the repository. In repositories you do not
 > trust, check it or use `--safe`.
 
-The first time you open a session or start a team where a file of `.rein/context/` is new, and again after it
-changes, rein says so (`the repository adds project context …`) and remembers it in `project.json`. It does
-not stop the session.
+The first time you open a session or start a team where `all.md` or a persona's file in `.rein/context/` has
+content rein has not shown you, it says so (`the repository adds project context …`) and remembers it in
+`project.json`, so switching between worktrees does not repeat it. It does not stop the session.
+
+**Setting a project up, in a team.** While neither your folder for the project nor `.rein/context/` has an
+`all.md` or persona file with content, the lead's prompt carries a setup step, to run before it recruits or
+delegates: it explores the project with read-only subagents, asks you only what that left open, shows the
+files it proposes and writes them to your folder for the project once you approve. It never writes your
+files for every project: while `~/.config/rein/context/` does not exist, it suggests `rein context edit all
+--global`. If you decline, it runs `rein context decline`, which you can also run yourself, so the setup is
+not offered here again; `rein context decline --undo` takes that back. Members, solo sessions (`rein lead` included) and a project rein takes for a moved
+one (above) get no setup step.
+
+**Context out of date.** A running session keeps the context it started with. Each session of a team records
+which files it took; once they differ from the files on disk, `rein team status` marks it `(context out of
+date)` and the [rein hub](#watching-the-team-the-rein-hub) puts `!` beside its name. A session that starts
+or resumes loads the current files, so the lead gets them when you close it and run `rein team resume`. To
+start one member again, remove it and add it back (`rein team remove developer-01`, then `rein team add
+developer-01`): it resumes its conversation.
 
 ### Why `--append-system-prompt`
 
@@ -606,7 +623,7 @@ tracked in your state folder:
 | Saved team (default) | `~/.config/rein/teams/<name>.json` |
 | Saved team (shared through git, opt-in) | `.rein/teams/<name>.json` in the project |
 | Running team | `~/.local/state/rein/teams/<run>.json` (`$XDG_STATE_HOME`) |
-| Each session's compaction window, for the hub | `~/.local/state/rein/teams/<run>/sessions/<session>.json` |
+| Each session's compaction window and [context](#project-context), for `status` and the hub | `~/.local/state/rein/teams/<run>/sessions/<session>.json` |
 
 These records stay after a team stops, so `resume` can bring it back. To delete old ones, see
 [Deleting old runs](#deleting-old-runs).
@@ -689,7 +706,7 @@ Then come the columns:
 
 | Column | What it shows |
 | --- | --- |
-| `member` | `lead` or the member's name. |
+| `member` | `lead` or the member's name. A `!` after it means its [context is out of date](#project-context): its context files changed since it started. The pane's last line says so. |
 | `persona` | The member's persona. |
 | `state` | `busy`, `idle`, `starting`, `exited` or `stopped`; for busy and idle, for how long. |
 | `ctx` | Context used, as a bar and a percentage of the model's context window, the same scale on every line; `┃` marks where the session auto-compacts. |
@@ -707,7 +724,8 @@ and its age is never cut. If that is not enough, columns go in this order: `age`
 `turns`, `last`, `effort`, `persona`, `tokens`, `model`, `compact`. `member`, `state`, `ctx` and `cost`
 always stay.
 
-Color only signals something: the state mark (yellow for a member idle more than 5 minutes); `ctx` in
+Color only signals something: the state mark (yellow for a member idle more than 5 minutes); a member's name and its `!`
+in yellow when its context is out of date; `ctx` in
 yellow from 50% of the window and red above 80%; `compact` in yellow with less than 10% left; and a
 usage limit in yellow from 80% and red from 95%. The summary line above the prompt repeats the team,
 the active and busy members, the exited ones, the estimated cost and the usage percentages.

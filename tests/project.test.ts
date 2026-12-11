@@ -45,6 +45,7 @@ function sandbox() {
   const asked: string[] = [];
   const open = (cwd: string, answer?: boolean) =>
     openProject(cwd, {
+      personas: PERSONAS,
       env,
       warn: (line) => said.push(line),
       confirm:
@@ -329,11 +330,67 @@ describe('rein context link', () => {
       ['promote'],
       ['promote', 'all', '--repo'],
       ['remove', 'all'],
+      ['decline', 'all'],
+      ['decline', '--nope'],
+      ['decline', '--undo', '--undo'],
     ]) {
       expect(() => runContext(argv, PERSONAS, root, env), argv.join(' ')).toThrow(
-        'Usage: rein context [status [<persona>]] | edit <all|persona> [--repo|--global] | promote <all|persona> | link <key>',
+        'Usage: rein context [status [<persona>]] | edit <all|persona> [--repo|--global] | promote <all|persona> | link <key> | decline [--undo]',
       );
     }
+  });
+});
+
+describe('rein context decline', () => {
+  const run = (argv: string[], cwd: string, env: NodeJS.ProcessEnv) => {
+    const out: string[] = [];
+    runContext(argv, PERSONAS, cwd, env, (line) => out.push(line));
+    return out;
+  };
+
+  it('records the refusal for the project, from any of its folders, and takes it back', () => {
+    const { env, repo, record, keys, key } = sandbox();
+    const root = repo('shop');
+    mkdirSync(join(root, 'src'));
+    expect(run(['decline'], join(root, 'src'), env)).toEqual([
+      `rein: a team's lead will not offer to set up ${root}. Take it back with: rein context decline --undo`,
+    ]);
+    expect(keys()).toEqual([key(root)]);
+    const declined = { name: 'shop', path: root, remote: 'github.com/acme/shop', setup: 'declined' };
+    expect(record(key(root))).toEqual(declined);
+
+    expect(run(['decline', '--undo'], root, env)).toEqual([`rein: a team's lead offers to set up ${root} again, while it has no project context.`]);
+    expect(record(key(root))).toEqual({ name: 'shop', path: root, remote: 'github.com/acme/shop' });
+  });
+
+  it('keeps the other fields of the record', async () => {
+    const { env, repo, open, record, key } = sandbox();
+    const root = repo('shop');
+    mkdirSync(join(root, '.rein', 'context'), { recursive: true });
+    writeFileSync(join(root, '.rein', 'context', 'all.md'), 'A rule.');
+    await open(root);
+    const before = record(key(root));
+    expect(before.seenRepo).toBeDefined();
+    run(['decline'], root, env);
+    expect(record(key(root))).toEqual({ ...before, setup: 'declined' });
+  });
+
+  it('has nothing to undo, and writes nothing, when the setup was not declined', () => {
+    const { env, repo, keys } = sandbox();
+    const root = repo('shop');
+    expect(run(['decline', '--undo'], root, env)).toEqual([`rein: the setup of ${root} was not declined; nothing changed.`]);
+    expect(keys()).toEqual([]);
+  });
+
+  it('refuses in a project that seems to have moved, which stays to be asked about', async () => {
+    const { base, env, repo, open, keys, key } = sandbox();
+    const was = repo('shop');
+    await open(was);
+    const old = key(was);
+    const now = join(base, 'moved');
+    renameSync(was, now);
+    expect(() => run(['decline'], now, env)).toThrow(`to keep its context: rein context link ${old}. Nothing changed.`);
+    expect(keys()).toEqual([old]);
   });
 });
 
@@ -563,15 +620,17 @@ describe('new repository context', () => {
     const all = join(root, '.rein', 'context', 'all.md');
     write(all, 'one\ntwo\n');
     write(join(root, '.rein', 'context', 'developer.md'), 'three');
-    // Never loaded by a session, so never announced.
+    // Neither is a persona, so no session loads them and none is announced.
     write(join(root, '.rein', 'context', 'README.md'), 'about this folder');
+    write(join(root, '.rein', 'context', 'notes.md'), 'not a persona');
 
     await open(root);
     expect(said).toEqual([notice('.rein/context/all.md', '2 lines'), notice('.rein/context/developer.md', '1 line', 'every developer session')]);
     const seen = record(key(root)).seenRepo;
+    const hash = (text: string) => createHash('sha256').update(text).digest('hex');
     expect(seen).toEqual({
-      '.rein/context/all.md': createHash('sha256').update('one\ntwo').digest('hex'),
-      '.rein/context/developer.md': createHash('sha256').update('three').digest('hex'),
+      '.rein/context/all.md': [hash('one\ntwo')],
+      '.rein/context/developer.md': [hash('three')],
     });
 
     said.length = 0;
@@ -581,7 +640,41 @@ describe('new repository context', () => {
     write(all, 'one\nchanged\n');
     await open(root);
     expect(said).toEqual([notice('.rein/context/all.md', '2 lines')]);
-    expect(record(key(root)).seenRepo['.rein/context/developer.md']).toBe(seen['.rein/context/developer.md']);
+    expect(record(key(root)).seenRepo).toEqual({
+      '.rein/context/all.md': [hash('one\ntwo'), hash('one\nchanged')],
+      '.rein/context/developer.md': [hash('three')],
+    });
+
+    // Going back to a content already seen is no news.
+    said.length = 0;
+    write(all, 'one\ntwo\n');
+    await open(root);
+    expect(said).toEqual([]);
+  });
+
+  it('is told once per content when worktrees differ, however often they alternate', async () => {
+    const { base, repo, open, said } = sandbox();
+    const root = repo('shop');
+    git(root, 'commit', '--quiet', '--allow-empty', '-m', 'init');
+    const worktree = join(base, 'feature');
+    git(root, 'worktree', 'add', '--quiet', worktree);
+    write(join(root, '.rein', 'context', 'all.md'), 'main rule');
+    write(join(worktree, '.rein', 'context', 'all.md'), 'branch rule');
+
+    for (const checkout of [root, worktree, root, worktree]) await open(checkout);
+    expect(said).toEqual([notice('.rein/context/all.md', '1 line'), notice('.rein/context/all.md', '1 line')]);
+  });
+
+  it('is not repeated for what rein 0.22 recorded as a single hash', async () => {
+    const { repo, open, said, projects, key } = sandbox();
+    const root = repo('shop');
+    await open(root);
+    write(join(root, '.rein', 'context', 'all.md'), 'rule');
+    const seenRepo = { '.rein/context/all.md': createHash('sha256').update('rule').digest('hex') };
+    writeFileSync(join(projects, key(root), 'project.json'), JSON.stringify({ name: 'shop', path: root, seenRepo }));
+
+    await open(root);
+    expect(said).toEqual([]);
   });
 
   it('is that of the checkout the session opens in', async () => {
@@ -717,10 +810,10 @@ describe('a session', () => {
     renameSync(was, now);
     const answer = vi.fn(async () => true);
 
-    await openSessionProject(now, env, false, answer);
-    await openSessionProject(now, { ...env, REIN_TEAM_RUN: 'shop-team-01' }, true, answer);
+    await openSessionProject(now, new Map(), env, false, answer);
+    await openSessionProject(now, new Map(), { ...env, REIN_TEAM_RUN: 'shop-team-01' }, true, answer);
     expect(answer).not.toHaveBeenCalled();
-    await openSessionProject(now, env, true, answer);
+    await openSessionProject(now, new Map(), env, true, answer);
     expect(answer).toHaveBeenCalledExactlyOnceWith(`Is this the project formerly at ${was}?`);
   });
 

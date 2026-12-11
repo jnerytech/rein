@@ -3,6 +3,7 @@ import type { On } from 'claude-code'
 
 import { addLine, costOf, emptyTally, fmtK, modelWindow, parseAutocompact, parseProcStart, stateOf, tallyCost, W } from '../hooks/format'
 import { orderRows, table } from '../hooks/table'
+import { contextDigest } from '../shared/context-digest.js'
 import type { HubRow } from '../types'
 
 // ------------------------------------------------------------------ fixtures
@@ -73,6 +74,9 @@ const toBase64 = (bytes: Uint8Array): string => (bytes as unknown as { toBase64(
 /** Answers `$.fs` from FILES, and the session's own nouns, beneath the plugin. */
 type World = { rateLimits?: { kind: string; percentUsed: number; resetsAt?: string }[]; isPaneOpen?: boolean; opens?: object[] }
 
+/** The paths the fake disk reports as symbolic links, with the kind of what each leads to. */
+const LINKS = new Map<string, 'file' | 'other'>()
+
 function world(on: On, env: Record<string, string>, opts: World = {}) {
   const clock = mock.clock(on, { now: NOW })
   mock.env(on, env)
@@ -89,7 +93,8 @@ function world(on: On, env: Record<string, string>, opts: World = {}) {
   on('fs.stat', (_, e) => {
     const text = FILES[e.path]
     if (text === undefined) throw missing(e.path)
-    return { value: { kind: 'file', size: enc.encode(text).length, mtimeMs: NOW, isLink: false, version: 1 } }
+    // As the engine answers for a link: the kind and size of what it leads to; `other` when to nothing.
+    return { value: { kind: LINKS.get(e.path) ?? 'file', size: enc.encode(text).length, mtimeMs: NOW, isLink: LINKS.has(e.path), version: 1 } }
   })
   on('fs.exists', (_, e) => ({ value: FILES[e.path] !== undefined }))
   on('fs.list', (_, e) => {
@@ -754,4 +759,97 @@ test('relative times move each second with the pane open, without reading the te
   expect((await ui.find({ type: 'Text', text: /^updated/ }))?.text).toMatch(/^updated 3s/)
   expect(listings).toBe(after)
   await ui.unmount()
+})
+
+// ------------------------------------------------------------------ project context
+
+const GLOBAL_ALL = `${HOME}/.config/rein/context/all.md`
+const REPO = `${CWD}/.rein/context`
+const RECORDS = `${STATE}/rein-forge-01/sessions`
+
+/** A session record whose context is what `taken` gave when the session started. */
+function contextRecord(name: string, taken: { path: string; text: string }[]) {
+  const persona = name.replace(/-\d+$/, '')
+  const session = `rein-forge-01-${name}`
+  return {
+    [`${RECORDS}/${session}.json`]: JSON.stringify({
+      schemaVersion: 1,
+      session,
+      startedAt: '2026-12-10T18:00:00.000Z',
+      autocompact: '256000',
+      context: { files: [GLOBAL_ALL, `${REPO}/all.md`, `${REPO}/${persona}.md`], digest: contextDigest(taken) },
+    }),
+  }
+}
+
+const REPO_RULE = { path: `${REPO}/all.md`, text: 'Test first.' }
+
+/** The member lines and the pane's last one, with `files` added. */
+async function contextPane($: Parameters<TestBody>[0], on: On, files: Record<string, string>) {
+  let lines: (string | undefined)[] = []
+  await withFiles(files, async () => {
+    world(on, TEAM_ENV)
+    await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+    const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
+    lines = await texts(ui, [/^. +lead/, /developer-01/, /sdd-01/, /updated /])
+    await ui.unmount()
+  })
+  return lines
+}
+
+test('a member whose context files changed since it started is marked, and the last line says why', async ($, on) => {
+  const [lead, dev, sdd, last] = await contextPane($, on, {
+    // The same text, as rein trims it: nothing changed for the lead.
+    [REPO_RULE.path]: '\nTest first.\n\n',
+    [`${REPO}/developer.md`]: 'A rule written after the developer started.',
+    ...contextRecord('lead-01', [REPO_RULE]),
+    ...contextRecord('developer-01', [REPO_RULE]),
+    // Down: it takes the current files when it comes back.
+    ...contextRecord('sdd-01', []),
+  })
+  expect(dev).toMatch(/^● {2}developer-01 ! +developer /)
+  expect(lead).toMatch(/^○ {2}lead +lead /)
+  expect(sdd).not.toContain('!')
+  expect(last).toMatch(/^! context out of date · updated /)
+})
+
+test('with the files as they were, empty or unusable ones aside, nothing is marked', async ($, on) => {
+  const [, dev, , last] = await contextPane($, on, {
+    [GLOBAL_ALL]: '  \n',
+    [REPO_RULE.path]: REPO_RULE.text,
+    // Over 64 KB: no session takes it.
+    [`${REPO}/developer.md`]: 'x'.repeat(64 * 1024 + 1),
+    ...contextRecord('developer-01', [REPO_RULE]),
+  })
+  expect(dev).toMatch(/^● {2}developer-01 +developer /)
+  expect(last).toMatch(/^updated /)
+})
+
+test('context files that are links are read as what they lead to', async ($, on) => {
+  const taken = [{ path: GLOBAL_ALL, text: 'Answer in Portuguese.' }, REPO_RULE]
+  LINKS.set(GLOBAL_ALL, 'file').set(REPO_RULE.path, 'file').set(`${REPO}/developer.md`, 'other')
+  try {
+    const [, dev, , last] = await contextPane($, on, {
+      [GLOBAL_ALL]: 'Answer in Portuguese.\n',
+      [REPO_RULE.path]: REPO_RULE.text,
+      // A link to nothing gives a session nothing.
+      [`${REPO}/developer.md`]: 'never read',
+      ...contextRecord('developer-01', taken),
+    })
+    expect(dev).toMatch(/^● {2}developer-01 +developer /)
+    expect(last).toMatch(/^updated /)
+  } finally {
+    LINKS.clear()
+  }
+})
+
+test('a file the session took and is gone marks it too', async ($, on) => {
+  const [, dev] = await contextPane($, on, contextRecord('developer-01', [REPO_RULE]))
+  expect(dev).toMatch(/developer-01 !/)
+})
+
+test('the mark stays when a long name is cut', () => {
+  const row: HubRow = { name: 'a-very-long-member-name-01', persona: 'developer', session: 's', isLead: false, isSelf: false, state: 'idle', isContextOutOfDate: true }
+  const [line] = table([row], NOW, 140, W).lines
+  expect(line!.map(s => s.text).join('')).toMatch(/ a-very-long-mem… ! +developer /)
 })

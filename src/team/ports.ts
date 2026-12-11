@@ -5,7 +5,7 @@ import { claudeBin, launch, type LaunchHooks } from '../launch.js';
 import { claudeSupports } from '../claude-cli.js';
 import { hostForMember, type SessionHost } from './host.js';
 import { fsRunStore, readRun, stateDir, type RunMember, type TeamRun } from './registry.js';
-import { writeSessionRecord } from './session-record.js';
+import { isContextOutOfDate, readSessionRecord, sessionContext, writeSessionRecord } from './session-record.js';
 import { TmuxHost } from './tmux-host.js';
 
 /** The team registry: one record per run (`registry.ts` on disk, a map in tests). */
@@ -30,8 +30,13 @@ export interface TeamPorts {
   runs: RunStore;
   claude: ClaudeStore;
   host: SessionHost;
-  /** Records what a session starts with, for the rein hub. Best effort: never fails a start. */
-  sessions: { record(run: string, session: string): void };
+  /** What each session started with (`<run>/sessions/<session>.json`), for `rein team status` and the rein hub. */
+  sessions: {
+    /** Records what a session starts with. Best effort: never fails a start. */
+    record(run: string, session: string): void;
+    /** Whether the project context changed since the session started; false when it recorded none. */
+    isContextOutOfDate(run: string, session: string): boolean;
+  };
   /** Runs claude in this terminal (the lead, or a member's process). */
   exec(bin: string, args: string[], hooks?: LaunchHooks): void;
   /** Moves this process to the folder the lead runs in. */
@@ -57,18 +62,22 @@ export function withAutocompact(env: NodeJS.ProcessEnv = process.env): { autocom
 
 /**
  * Session records on disk (`<dir>/<run>/sessions/<session>.json`), with the auto-compact window of
- * `env`. Only for a run that exists; and best effort, since the hub falls back to the run record.
+ * `env` and the project context of the session's persona in the run's folder. Only for a run that
+ * exists; and best effort, since the hub falls back to the run record.
  */
 export function fsSessionRecords(dir: string, env: NodeJS.ProcessEnv): TeamPorts['sessions'] {
   return {
     record(run, session) {
       try {
-        readRun(run, dir);
-        writeSessionRecord(run, session, withAutocompact(env), dir);
+        const { cwd, lead, members } = readRun(run, dir);
+        const persona = [lead, ...members].find((s) => s.session === session)?.persona;
+        const context = persona === undefined ? undefined : sessionContext(cwd, persona, env);
+        writeSessionRecord(run, session, { ...withAutocompact(env), context }, dir);
       } catch {
         // The hub falls back to the run record's fields.
       }
     },
+    isContextOutOfDate: (run, session) => isContextOutOfDate(readSessionRecord(run, session, dir)?.context),
   };
 }
 

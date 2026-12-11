@@ -16,6 +16,8 @@ export interface FakePorts extends TeamPorts {
   mkdirs: string[];
   /** Every `sessions.record`, as `<run> <session>`. */
   records: string[];
+  /** Sessions whose project context changed since they started. */
+  outdated: Set<string>;
   info: string[];
   warnings: string[];
   /** Flags the fake `claude` lacks; every other one it takes. */
@@ -29,6 +31,7 @@ export function fakePorts(now: Date = new Date('2026-12-10T12:00:00Z'), env: Nod
   const chdirs: string[] = [];
   const mkdirs: string[] = [];
   const records: string[] = [];
+  const outdated = new Set<string>();
   const info: string[] = [];
   const warnings: string[] = [];
   const unsupported = new Set<string>();
@@ -36,7 +39,10 @@ export function fakePorts(now: Date = new Date('2026-12-10T12:00:00Z'), env: Nod
     runs: new FakeRunStore(),
     claude: new FakeClaudeStore(),
     host: new FakeHost(),
-    sessions: { record: (run, session) => records.push(`${run} ${session}`) },
+    sessions: {
+      record: (run, session) => records.push(`${run} ${session}`),
+      isContextOutOfDate: (_run, session) => outdated.has(session),
+    },
     exec: (bin, args, hooks) => execs.push({ bin, args, hooks }),
     chdir: (dir) => chdirs.push(dir),
     mkdir: (dir) => mkdirs.push(dir),
@@ -50,6 +56,7 @@ export function fakePorts(now: Date = new Date('2026-12-10T12:00:00Z'), env: Nod
     chdirs,
     mkdirs,
     records,
+    outdated,
     info,
     warnings,
     unsupported,

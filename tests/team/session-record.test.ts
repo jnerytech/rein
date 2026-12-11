@@ -1,13 +1,17 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { parseSessionRecord, sessionRecordPath } from '../../src/shared/session-record.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
-import { createRun, runMemberSession } from '../../src/team/launch.js';
+import { projectKey, reinConfigDir } from '../../src/context.js';
+import { printStatus } from '../../src/team/commands.js';
+import { addMember, createRun, resumeTeam, runMemberSession, startTeam } from '../../src/team/launch.js';
+import { realPorts, type TeamPorts } from '../../src/team/ports.js';
 import { claimRun, deleteRun, listRuns, readRun, stateDir, writeRun } from '../../src/team/registry.js';
-import { readSessionRecord, writeSessionRecord } from '../../src/team/session-record.js';
+import { isContextOutOfDate, readSessionRecord, sessionContext, writeSessionRecord } from '../../src/team/session-record.js';
+import { fakePorts } from '../fakes/ports.js';
 
 // Starting a session runs claude in this process: never a real one.
 const launch = vi.hoisted(() => vi.fn());
@@ -69,6 +73,12 @@ describe('session records', () => {
       startedAt: 't',
       autocompact: '1M',
     });
+    const base = { schemaVersion: 1, session: 's', startedAt: 't', autocompact: '1M' };
+    const context = { files: ['/a/all.md'], digest: '00c0ffee' };
+    expect(parseSessionRecord({ ...base, context })).toEqual({ ...base, context });
+    // A context that is not one is left out; the rest still reads.
+    expect(parseSessionRecord({ ...base, context: { files: [1], digest: 'x' } })).toEqual(base);
+    expect(parseSessionRecord({ ...base, context: 'x' })).toEqual(base);
   });
 
   it('let a member session start without taking the run lock', () => {
@@ -109,5 +119,120 @@ describe('session records', () => {
     expect(readdirSync(stateDir()).sort()).toEqual([run.run, `${run.run}.json`]);
     expect(listRuns().map((r) => r.run)).toEqual([run.run]);
     expect(readRun(run.run).run).toBe(run.run);
+  });
+});
+
+describe("a session's project context", () => {
+  /** A project folder, ports that keep runs and session records on disk, and the context files of `persona`. */
+  function sandbox() {
+    const base = mkdtempSync(join(tmpdir(), 'rein-context-'));
+    const cwd = join(base, 'shop');
+    mkdirSync(cwd);
+    const env = { XDG_CONFIG_HOME: join(base, 'config'), XDG_STATE_HOME: join(base, 'state'), HOME: base };
+    const { runs, sessions } = realPorts(env);
+    const ports = fakePorts(new Date(), env);
+    const real: TeamPorts = { ...ports, runs, sessions };
+    const config = reinConfigDir(env);
+    const files = (persona: string) =>
+      [join(config, 'context'), join(config, 'projects', projectKey(cwd), 'context'), join(cwd, '.rein', 'context')].flatMap((dir) => [
+        join(dir, 'all.md'),
+        join(dir, `${persona}.md`),
+      ]);
+    const write = (path: string, text: string) => {
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, text);
+    };
+    const recorded = (run: string, session: string) => readSessionRecord(run, session, stateDir(env))?.context;
+    return { cwd, env, ports: real, files, write, recorded };
+  }
+
+  beforeEach(() => vi.spyOn(console, 'error').mockImplementation(() => {}));
+  afterEach(() => vi.restoreAllMocks());
+
+  it('is recorded by every launch of a team session: lead and members, on start, add and resume', () => {
+    const { cwd, env, ports, files, write, recorded } = sandbox();
+    write(files('developer')[2]!, 'Project rule.');
+    const expected = (persona: string) => {
+      const context = sessionContext(cwd, persona, env);
+      expect(context.files).toEqual(files(persona));
+      return context;
+    };
+
+    // start: the lead records as it opens, and each member's process records its own.
+    startTeam(teamFromPersonas(['developer']), 'team', catalog, { cwd }, ports);
+    const run = ports.runs.list()[0]!;
+    expect(recorded(run.run, run.lead.session)).toEqual(expected('lead'));
+    runMemberSession(run.run, 'developer-01', catalog, undefined, ports);
+    expect(recorded(run.run, run.members[0]!.session)).toEqual(expected('developer'));
+
+    // add: rein starts the member's process, which records.
+    write(files('reviewer')[3]!, 'Check the migrations.');
+    const { member } = addMember(ports.runs.read(run.run), 'reviewer', {}, catalog, undefined, ports);
+    runMemberSession(run.run, member.name, catalog, undefined, ports);
+    expect(recorded(run.run, member.session)).toEqual(expected('reviewer'));
+
+    // resume: the lead and the members that start again record what the files say now.
+    const before = recorded(run.run, run.lead.session)!;
+    write(files('lead')[0]!, 'A new preference.');
+    resumeTeam(ports.runs.read(run.run), catalog, { interactive: true }, ports);
+    expect(recorded(run.run, run.lead.session)).toEqual(expected('lead'));
+    expect(recorded(run.run, run.lead.session)!.digest).not.toBe(before.digest);
+    runMemberSession(run.run, 'developer-01', catalog, undefined, ports);
+    expect(recorded(run.run, run.members[0]!.session)).toEqual(expected('developer'));
+  });
+
+  it('is out of date once a file it takes appears, changes or goes, and not for any other', () => {
+    const { cwd, env, files, write } = sandbox();
+    const mine = files('developer');
+    const context = sessionContext(cwd, 'developer', env);
+    expect(isContextOutOfDate(context)).toBe(false);
+    // Another persona's file, and a file with nothing in it, change nothing.
+    write(files('reviewer')[3]!, 'For the reviewer.');
+    write(mine[0]!, '\n');
+    expect(isContextOutOfDate(context)).toBe(false);
+
+    write(mine[3]!, 'For the developer.');
+    expect(isContextOutOfDate(context)).toBe(true);
+    const current = sessionContext(cwd, 'developer', env);
+    write(mine[3]!, 'For the developer.\n\n');
+    expect(isContextOutOfDate(current)).toBe(false);
+    write(mine[3]!, 'For the developer, changed.');
+    expect(isContextOutOfDate(current)).toBe(true);
+    rmSync(mine[3]!);
+    expect(isContextOutOfDate(current)).toBe(true);
+    // Records from before the field say nothing.
+    expect(isContextOutOfDate(undefined)).toBe(false);
+  });
+
+  it('is told apart in rein team status, for the sessions that are up', () => {
+    const ports = fakePorts();
+    const run = createRun(teamFromPersonas(['developer', 'reviewer', 'tester']), 'team', '/repos/imgx');
+    ports.runs.claim(run);
+    const [developer, reviewer, tester] = run.members;
+    for (const session of [run.lead.session, developer!.session, tester!.session]) ports.outdated.add(session);
+    ports.claude.live.set(run.lead.session, 'idle');
+    ports.claude.live.set(developer!.session, 'busy');
+    ports.claude.live.set(reviewer!.session, 'idle');
+    // The tester is down: it takes the current files when it comes back.
+
+    printStatus(run, ports);
+    const line = (name: string) => ports.info.find((l) => l.startsWith(`  ${name} `))!;
+    expect(line('lead')).toMatch(/idle {2}\(context out of date\)$/);
+    expect(line('developer-01')).toMatch(/busy .* attach .* {2}\(context out of date\)$/);
+    expect(line('reviewer-01')).not.toContain('context');
+    expect(line('tester-01')).not.toContain('context');
+  });
+
+  it('is read from the record on disk, so status sees a change made after the start', () => {
+    const { cwd, ports, files, write } = sandbox();
+    const run = createRun(teamFromPersonas(['developer']), 'team', cwd);
+    ports.runs.claim(run);
+    const { session } = run.members[0]!;
+    ports.sessions.record(run.run, session);
+    expect(ports.sessions.isContextOutOfDate(run.run, session)).toBe(false);
+    write(files('developer')[3]!, 'A new rule.');
+    expect(ports.sessions.isContextOutOfDate(run.run, session)).toBe(true);
+    // A session with no record says nothing.
+    expect(ports.sessions.isContextOutOfDate(run.run, run.lead.session)).toBe(false);
   });
 });

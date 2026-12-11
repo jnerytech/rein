@@ -120,11 +120,15 @@ export function printStatus(run: TeamRun, ports: TeamPorts = realPorts()): void 
   const tuningWidth = Math.max(tuning(run.lead).length, ...run.members.map((m) => tuning(m).length));
   const cells = (name: string, s: { session: string; model?: string; effort?: string }) =>
     `  ${name.padEnd(width)}  ${s.session.padEnd(sessionWidth)}  ${tuning(s).padEnd(tuningWidth)}`;
-  ports.out.info(`${cells('lead', run.lead)}  ${lead}`);
+  // Only a session that is up: one that is down takes the current files when it comes back.
+  const outOfDate = (session: string, isUp: boolean) =>
+    isUp && ports.sessions.isContextOutOfDate(run.run, session) ? '  (context out of date)' : '';
+  ports.out.info(`${cells('lead', run.lead)}  ${lead}${outOfDate(run.lead.session, lead !== 'not running')}`);
   for (const m of run.members) {
     const state = m.removedAt ? `removed ${timeAgo(new Date(m.removedAt))}` : memberState(m, ports);
     const attach = m.removedAt ? '' : `  ${attachLine(m, ports.host)}`;
-    ports.out.info(`${cells(m.name, m)}  ${state.padEnd(8)}${attach}`.trimEnd());
+    const note = outOfDate(m.session, !m.removedAt && !isDown(state));
+    ports.out.info(`${cells(m.name, m)}  ${state.padEnd(8)}${attach}${note}`.trimEnd());
   }
   if (isOlder(run)) ports.out.info(OLDER_NOTE);
   else if (run.stoppedAt || isResumable(run, ports)) ports.out.info(`Resume with: rein team resume ${run.run}`);

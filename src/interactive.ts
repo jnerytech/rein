@@ -73,11 +73,12 @@ export async function ask<T>(answer: Promise<T>): Promise<Exclude<T, symbol>> {
  */
 export async function openSessionProject(
   cwd: string,
+  catalog: PersonaCatalog,
   env: NodeJS.ProcessEnv = process.env,
   tty: boolean = Boolean(process.stdin.isTTY && process.stdout.isTTY),
   answer: (message: string) => Promise<boolean> = (message) => ask(confirm({ message })),
 ): Promise<void> {
-  await openProject(cwd, { env, confirm: tty && !env[RUN_ENV] ? answer : undefined });
+  await openProject(cwd, { personas: new Set(catalog.keys()), env, confirm: tty && !env[RUN_ENV] ? answer : undefined });
 }
 
 /** How many saved sessions of the persona the Session step offers to resume. */
