@@ -6,6 +6,10 @@ architecture behind the first two items is in [the roadmap](docs/plans/architect
 
 ## Teams
 
+- **Project context per role ([ADR 0003](docs/adr/0003-project-context.md), accepted).** Steps 1–6:
+  load and order, project key and `project.json`, transparency and size, the coordinator's
+  interview, `rein context edit/promote/link`, `rein team refresh`. Step 0 (resume passes
+  `--system-prompt-snapshot off`) is a bug fix and goes first on its own.
 - **A git worktree per member.** Each member works in its own worktree instead of everyone
   sharing one tree, so two members can never overwrite the same file (today the coordinator avoids
   that by splitting work by file). The execution plan (`src/team/plan.ts`) is where a
