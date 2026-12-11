@@ -354,14 +354,37 @@ On start, rein prints each member's session name and `tmux attach` command, then
    reviewer-01    session imgx-design-review-01-reviewer-01    tmux attach -t rein-imgx-design-review-01-reviewer-01
 ```
 
-**The menu** (`rein team`, or **Team** at the first step of `rein`) first asks for the team: one of
-this folder's teams to [resume](#resuming-a-team) (listed first, when there are any), a saved one, or
-**New team** / **Dynamic team** ([below](#dynamic-teams)). A new team asks for the coordinator, the members, the language, and the model and
-effort, either the same for everyone or per session (e.g. opus for the coordinator, sonnet or haiku for
-members). Then it asks for the **team name**: Claude suggests a few (a quick haiku call with the folder,
-branch and personas; no tools, not saved as a session) next to rein's own ideas, or you type one, and
-where to save the team. For a saved or new team, rein shows a summary and asks before launching;
-resuming starts right away, since it creates nothing new.
+**The menu** (`rein team`, or **Team** at the first step of `rein`) first asks what to do. It lists
+only the choices that exist:
+
+- **Resume a team**: one of this folder's teams that can be [resumed](#resuming-a-team). Resuming starts
+  right away, since it creates nothing new.
+- **Start a saved team**: each one is labeled `· yours` (saved in `~/.config/rein/teams`) or `· project`
+  (in `.rein/teams`), for example `arch-council · yours`; the highlighted one also shows its folder and
+  members, or why it cannot start. When no saved team can start, the choice says `none of them can
+  start`.
+- **Build a new team**: **Fixed members** (you pick the members now) or **Dynamic** (the coordinator
+  recruits as needed; see [below](#dynamic-teams)).
+
+A new team asks for the coordinator, the members, the language, and the model and effort, either the
+same for everyone or per session (e.g. opus for the coordinator, sonnet or haiku for members). Then it
+asks for the **team name**: Claude suggests a few (a quick haiku call with the folder, branch and
+personas; no tools, not saved as a session) next to rein's own ideas, or you type one, and where to save
+the team.
+
+Before launching, rein shows a summary: each session with its persona, session name, model and effort,
+the permission mode, the language (`Language: English.`) and, for a team you chose to save, `Will be
+saved as "<name>" … on Launch or Cancel (Esc saves nothing).` Then it asks:
+
+| Choice | What it does |
+| --- | --- |
+| **Launch** | Starts the team. |
+| **Change kind (fixed or dynamic)**, **Change coordinator and members** (**… and starting members** in a dynamic team), **Change recruiting** (dynamic team), **Change language**, **Change model and effort**, **Change name or saving** | Asks only that part again, then comes back to the summary. New teams only. |
+| **Cancel** | Leaves without starting anything. |
+
+A new team is saved when you leave the summary, with **Launch** or **Cancel**. Esc cancels without
+saving. Every single-choice list in the menu ends with **← Back**, which returns to the previous step; from the first
+step of `rein team` opened through `rein`, it returns to **Start**.
 
 **Names.** A run is `<folder>-<team>-NN` and members are numbered per persona, so session names look
 like `imgx-design-review-01-architect-01`, `imgx-design-review-01-reviewer-02` and
@@ -595,7 +618,7 @@ rein team feature --dynamic                          # make a saved team dynamic
 | `--recruit-model <m>`, `--recruit-effort <e>` | Model and effort for recruits (default: the team's `--model`/`--effort`, else each persona's). |
 
 `--max`, `--allow`, `--recruit-model` and `--recruit-effort` work only with `--dynamic`. In the
-[menu](#teams), **Dynamic team** asks for the coordinator, optional starting members, the limit (2 to 12, default 8),
+[menu](#teams), **Build a new team** → **Dynamic** asks for the coordinator, optional starting members, the limit (2 to 12, default 8),
 the allowed personas (any, or a list), the language, the model and effort, and the recruits' model and
 effort. The recruits' default is "same as the team" when the team has one model and effort for
 everyone, and each persona's default when you chose them per session.
@@ -784,7 +807,7 @@ Both cases exit with code 0. Running `resume` again when everything is up change
 rein shows where resuming is possible: `rein team status` ends with `Resume with: rein team resume
 <run>`, `rein team list` marks running teams whose coordinator is closed and lists teams with nothing
 up (after a reboot, for example) under **Resumable here**, and the [team menu](#teams) (`rein team`, or
-**Team** in `rein`) offers `Resume <run>` first. tmux and a trusted folder are needed only when a member
+**Team** in `rein`) offers **Resume a team** first. tmux and a trusted folder are needed only when a member
 has to start.
 
 ## Environment
