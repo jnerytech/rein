@@ -1,6 +1,6 @@
 # ADR 0004: A lead that only coordinates, and 12 personas instead of 16
 
-- **Status:** proposed (the user reviews it before implementation)
+- **Status:** accepted (implementation not started)
 - **Date:** 2026-12-11
 - **Related:** [ADR 0001](0001-versioned-run-record.md), [ADR 0003](0003-project-context.md), [persona methodology](../persona-methodology.md), [IDEAS.md](../../IDEAS.md)
 

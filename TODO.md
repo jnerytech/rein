@@ -6,6 +6,10 @@ architecture behind the first two items is in [the roadmap](docs/plans/architect
 
 ## Teams
 
+- **A lead that only coordinates, and 12 personas ([ADR 0004](docs/adr/0004-lead-and-fewer-personas.md), accepted).**
+  Goes before ADR 0003's steps 1–6: merge backend, frontend and refactorer into developer and sdd
+  into pm; rename coordinator to lead everywhere (no compatibility; stop running teams first);
+  the lead's guard (writes only to `~/.config/rein/projects/`, no commit, push or publish).
 - **Project context per role ([ADR 0003](docs/adr/0003-project-context.md), accepted).** Steps 1–6:
   load and order, project key and `project.json`, transparency and size, the coordinator's
   interview, `rein context edit/promote/link`, `rein team refresh`. Step 0 (resume passes
@@ -19,9 +23,6 @@ architecture behind the first two items is in [the roadmap](docs/plans/architect
   coordinator and members read and update tasks through tools, instead of the board existing only
   in the coordinator's conversation. Pairs with the IDEAS.md entry where a pm member keeps the
   board.
-- **A coordinator that never changes code, docs or the board itself.** Recorded in IDEAS.md with
-  the decisions already taken (a devops member integrates, a pm member keeps the board, persona
-  plus `--disallowedTools Edit,Write,NotebookEdit`). Builds on the MCP board above.
 - **Translate the pt-BR team texts.** `blocks/pt-BR/team-description*.md` and
   `blocks/pt-BR/team-resume*.md` are copies of the English on purpose, so a pt-BR team still shows
   those two texts in English. Translate them and drop the test in `tests/team/texts.test.ts` that
