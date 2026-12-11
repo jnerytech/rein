@@ -268,7 +268,13 @@ function fit(text: string, width: number, align: Align): string {
   return align === 'right' ? pad + cut : cut + pad
 }
 
-export type Table = { header: Segment[]; lines: Segment[][]; shown: ColumnId[] }
+export type Table = {
+  header: Segment[]
+  lines: Segment[][]
+  shown: ColumnId[]
+  /** The widest line drawn, never over the room given. */
+  width: number
+}
 
 /**
  * Lays the rows out in `width` columns: drops columns in DROP_ORDER until the
@@ -343,11 +349,10 @@ export function table(rows: readonly HubRow[], now: number, width: number, w: Wo
       return k === 0 ? [out] : [{ text: GAP }, out]
     })
 
-  return {
-    header: line(i => ({ text: all[i]!.header, dim: true, bold: true })),
-    lines: cells.map(r => line(i => r[i]!)),
-    shown: keep.map(({ c }) => c.id),
-  }
+  const header = line(i => ({ text: all[i]!.header, dim: true, bold: true }))
+  const lines = cells.map(r => line(i => r[i]!))
+  const widest = Math.max(...[header, ...lines].map(segs => len(segs.map(s => s.text).join(''))))
+  return { header, lines, shown: keep.map(({ c }) => c.id), width: Math.min(width, widest) }
 }
 
 /** The pane's lines besides the members': the team line, the table's header and the "updated" line. */
@@ -355,9 +360,9 @@ const PANE_FRAME = 3
 /** The blank lines around the table, the first thing to go when the pane is short. */
 const PANE_GAPS = 2
 
-/** The rows the pane wants for `members` lines: all of them, with the blank lines. */
+/** The rows the pane wants for `members` lines: all of them, with the blank lines and the rule under the lead. */
 export function paneRows(members: number): number {
-  return PANE_FRAME + PANE_GAPS + members
+  return PANE_FRAME + PANE_GAPS + members + (members > 1 ? 1 : 0)
 }
 
 /** Where a state's group stands in the table: working on top, then coming up, waiting, gone. */
@@ -387,15 +392,19 @@ export type PaneFit = {
   hidden: number
   /** Whether the blank lines around the table stay. */
   hasGaps: boolean
+  /** Whether a rule under the lead sets it apart from the members. */
+  hasRule: boolean
 }
 
 /**
  * Fits the rows, in orderRows' order, in `room` lines, never cutting silently: the blank lines go
- * first, then the last rows (exited, then the longest idle; the lead and busy ones last of
- * all), and the last line counts those left out.
+ * first, then the rule under the lead, then the last rows (exited, then the longest idle; the lead
+ * and busy ones last of all), and the last line counts those left out.
  */
 export function fitPane(rows: readonly HubRow[], room: number): PaneFit {
-  if (paneRows(rows.length) <= room) return { rows: [...rows], hidden: 0, hasGaps: true }
+  // Only with someone to set the lead apart from.
+  const isLed = rows.length > 1 && rows[0]!.isLead
+  if (paneRows(rows.length) <= room) return { rows: [...rows], hidden: 0, hasGaps: true, hasRule: isLed }
   const fits = Math.max(0, room - PANE_FRAME)
-  return { rows: rows.slice(0, fits), hidden: Math.max(0, rows.length - fits), hasGaps: false }
+  return { rows: rows.slice(0, fits), hidden: Math.max(0, rows.length - fits), hasGaps: false, hasRule: isLed && fits > rows.length }
 }

@@ -221,6 +221,8 @@ export const register: Register = on => {
     // drops its blank lines, then members, and says how many: never a silent cut.
     const fitted = fitPane(orderRows(shownRows(s)), e.props.scroll.bodyRows)
     const t = table(fitted.rows, now, columns, w)
+    const rule: Segment[] = [{ text: '─'.repeat(t.width), dim: true }]
+    const lines = fitted.hasRule ? [...t.lines.slice(0, 1), rule, ...t.lines.slice(1)] : t.lines
     const more = fitted.hidden > 0 ? `+${fitted.hidden} ${w.more} · ` : ''
     const removed = removedCount(s.rows)
     const limits = limitParts(s.rateLimits, now, true)
@@ -245,7 +247,7 @@ export const register: Register = on => {
         </Text>
         <Box marginTop={fitted.hasGaps ? 1 : 0} flexDirection="column">
           {line(Text, t.header)}
-          {t.lines.map(l => line(Text, l))}
+          {lines.map(l => line(Text, l))}
         </Box>
         <Box marginTop={fitted.hasGaps ? 1 : 0}>
           <Text wrap="truncate-end">

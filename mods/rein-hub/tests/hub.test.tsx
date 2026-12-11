@@ -294,7 +294,7 @@ test('the pane draws the team in that order', async ($, on) => {
     const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
     const { lines } = await paneLines(ui)
     await ui.unmount()
-    const members = lines.slice(2, -1).map(l => l.split(/ +/)[1])
+    const members = lines.slice(2, -1).filter(l => !l.startsWith('─')).map(l => l.split(/ +/)[1])
     // The lead; the busy, both busy 12s, in the team's order; the idle; the exited in the team's order.
     expect(members).toEqual(['lead', 'developer-01', 'developer-03', 'architect-01', 'sdd-01', 'reviewer-01', 'tech-writer-01', 'developer-02', 'refactorer-01'])
   })
@@ -378,12 +378,12 @@ test('the pane asks for the rows the whole team needs, and shows every member wh
     const opens: object[] = []
     world(on, TEAM_ENV, { opens })
     await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
-    // Nine lines (the lead and eight members), the team line, the table's header, the
-    // "updated" line and two blank lines: without asking, an inline pane got a third of the terminal.
-    expect(opens.at(-1)).toMatchObject({ id: 'rein-hub', rows: 14 })
-    const ui = await $.ui.mount({ ...WIDE, props: { ...WIDE.props, scroll: { offset: 0, bodyRows: 14 } }, surface: 'terminal' })
+    // Nine lines (the lead and eight members), the rule under the lead, the team line, the table's
+    // header, the "updated" line and two blank lines: without asking, an inline pane got a third of the terminal.
+    expect(opens.at(-1)).toMatchObject({ id: 'rein-hub', rows: 15 })
+    const ui = await $.ui.mount({ ...WIDE, props: { ...WIDE.props, scroll: { offset: 0, bodyRows: 15 } }, surface: 'terminal' })
     const { lines, height } = await paneLines(ui)
-    expect(height).toBe(14)
+    expect(height).toBe(15)
     expect(lines.filter(l => /^[○●✕◌?·] /.test(l))).toHaveLength(9)
     expect(lines.at(-1)).toMatch(/^updated .* · \/team$/)
     await ui.unmount()
@@ -396,10 +396,18 @@ test('a pane shorter than the team drops its blank lines, then its last rows, an
     await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
     const mount = (bodyRows: number) => $.ui.mount({ ...WIDE, props: { ...WIDE.props, scroll: { offset: 0, bodyRows } }, surface: 'terminal' })
 
-    // One short: the blank lines go, every member stays.
-    let ui = await mount(13)
+    // One short: the blank lines go, every member and the rule stay.
+    let ui = await mount(14)
     let drawn = await paneLines(ui)
+    expect(drawn.height).toBe(13)
+    expect(drawn.lines.at(-1)).toMatch(/^updated /)
+    await ui.unmount()
+
+    // Then the rule goes, before any member.
+    ui = await mount(12)
+    drawn = await paneLines(ui)
     expect(drawn.height).toBe(12)
+    expect(drawn.lines.filter(l => l.startsWith('─'))).toEqual([])
     expect(drawn.lines.at(-1)).toMatch(/^updated /)
     await ui.unmount()
 
@@ -416,6 +424,38 @@ test('a pane shorter than the team drops its blank lines, then its last rows, an
     expect(drawn.lines.at(-1)).toMatch(/^\+4 more · updated .* · \/team$/)
     const more = await ui.find({ type: 'Text', text: /^\+4 more · $/ })
     expect(more?.props.color).toBe('warning')
+    await ui.unmount()
+  })
+})
+
+test("a rule as wide as the table sets the lead apart from the members", async ($, on) => {
+  world(on, TEAM_ENV)
+  await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+  for (const bodyColumns of [140, 80]) {
+    const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns }, surface: 'terminal' })
+    const { lines } = await paneLines(ui)
+    // The team line, the header, the lead, the rule, then the members.
+    expect(lines[2]).toMatch(/^○ +lead /)
+    const widest = Math.max(...lines.slice(1, -1).filter((_, i) => i !== 2).map(l => [...l].length))
+    expect(lines[3]).toBe('─'.repeat(widest))
+    expect(widest).toBeLessThanOrEqual(bodyColumns)
+    expect(lines[4]).toMatch(/developer-01/)
+    expect((await ui.findAll({ type: 'Text', text: /^─+$/ })).some(t => t.props.dimColor === true)).toBe(true)
+    await ui.unmount()
+  }
+})
+
+test('a team with no members has no rule under the lead', async ($, on) => {
+  const path = `${STATE}/rein-forge-01.json`
+  await withFiles({ [path]: JSON.stringify({ ...RUN, members: [] }) }, async () => {
+    const opens: object[] = []
+    world(on, TEAM_ENV, { opens })
+    await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+    expect(opens.at(-1)).toMatchObject({ id: 'rein-hub', rows: 6 })
+    const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
+    const { lines, height } = await paneLines(ui)
+    expect(height).toBe(6)
+    expect(lines.some(l => l.includes('─'))).toBe(false)
     await ui.unmount()
   })
 })
