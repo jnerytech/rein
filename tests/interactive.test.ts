@@ -1,4 +1,5 @@
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -355,4 +356,155 @@ describe('Esc and Ctrl+C in the persona menu', () => {
     await expect(runTeamMenu(catalog, cwd, { back: true })).rejects.toBeInstanceOf(MenuCancelled);
   });
 
+});
+
+describe('Project settings (ADR 0007, step 3)', () => {
+  const labels = () => asked[0]!.options!.map((o) => o.label);
+  const hasEscHint = (a: Asked) => a.hints!.some((h) => h.includes('Esc:'));
+  const config = () => JSON.parse(readFileSync(join(cwd, '.rein', 'config.json'), 'utf8')) as { storage?: string };
+  /** Start's answers around the settings: in, then back to Start, then Team to leave. */
+  const around = (...inside: unknown[]) => ['settings', ...inside, 'back', 'team'];
+  const project = () => mkdirSync(join(cwd, '.rein'));
+
+  it('is not offered outside a project', async () => {
+    answers = ['team'];
+    await runInteractive(catalog, 'claude', cwd);
+    expect(labels()).toEqual(['Persona', 'Team']);
+  });
+
+  it('is offered inside one, with the state as its hint', async () => {
+    project();
+    answers = ['team'];
+    await runInteractive(catalog, 'claude', cwd);
+    expect(labels()).toEqual(['Persona', 'Team', 'Project settings']);
+    expect(asked[0]!.options!.at(-1)).toMatchObject({
+      hint: "where rein keeps this project's files: outside the repository, .rein/ tracked",
+    });
+  });
+
+  it('is not remembered as the next default, and Start comes back on it', async () => {
+    project();
+    answers = around();
+    await runInteractive(catalog, 'claude', cwd);
+    expect(asked.map((a) => a.message)).toEqual(['Start', 'Project settings', 'Start']);
+    expect(asked[2]!.initialValue).toBe('settings');
+    expect(JSON.parse(readFileSync(lastChoicesPath(), 'utf8')).start).toBe('team');
+  });
+
+  it('shows the files and the ignore state, and Back', async () => {
+    project();
+    answers = around();
+    await runInteractive(catalog, 'claude', cwd);
+    const screen = asked[1]!;
+    expect(screen.options!.map((o) => [o.label, (o as { hint?: string }).hint])).toEqual([
+      ['Files', 'outside the repository'],
+      ['Ignore .rein/ in git', 'off'],
+      ['← Back', undefined],
+    ]);
+    expect(hasEscHint(screen)).toBe(true);
+  });
+
+  it('Files asks to confirm the other mode, switches, and shows the new state', async () => {
+    project();
+    answers = around('files', true);
+    await runInteractive(catalog, 'claude', cwd);
+    expect(asked[2]!.message).toBe("Keep this project's files in the repository (.rein/)?");
+    expect(config().storage).toBe('repo');
+    // The settings come back with the new state, on the item that was chosen.
+    expect(asked[3]!.options![0]).toMatchObject({ hint: 'in the repository (.rein/)' });
+    expect(asked[3]!.initialValue).toBe('files');
+  });
+
+  it('Files declined, or Esc on the confirmation, changes nothing and returns to the settings', async () => {
+    project();
+    answers = around('files', false);
+    await runInteractive(catalog, 'claude', cwd);
+    expect(existsSync(join(cwd, '.rein', 'config.json'))).toBe(false);
+
+    asked.length = 0;
+    answers = around('files', ESC);
+    await runInteractive(catalog, 'claude', cwd);
+    expect(asked.map((a) => a.message)).toEqual(['Start', 'Project settings', expect.stringContaining('Keep'), 'Project settings', 'Start']);
+    expect(existsSync(join(cwd, '.rein', 'config.json'))).toBe(false);
+  });
+
+  it('Esc on the settings returns to Start, and Esc on Start still leaves', async () => {
+    project();
+    answers = ['settings', ESC, ESC];
+    await expect(runInteractive(catalog, 'claude', cwd)).rejects.toBeInstanceOf(MenuCancelled);
+    expect(asked.map((a) => a.message)).toEqual(['Start', 'Project settings', 'Start']);
+  });
+
+  it('Ignore turns .rein/.gitignore on and off, and the hint follows', async () => {
+    // A repository: outside git, nothing can ignore a folder.
+    execFileSync('git', ['init', '-q'], { cwd });
+    project();
+    const file = join(cwd, '.rein', '.gitignore');
+    answers = around('ignore', 'ignore');
+    await runInteractive(catalog, 'claude', cwd);
+    expect(asked[2]!.options![1]).toMatchObject({ hint: 'on' });
+    expect(asked[3]!.options![1]).toMatchObject({ hint: 'off' });
+    expect(existsSync(file)).toBe(false);
+
+    asked.length = 0;
+    answers = around('ignore');
+    await runInteractive(catalog, 'claude', cwd);
+    expect(readFileSync(file, 'utf8')).toMatch(/\*/);
+    // Start, drawn again after the toggle.
+    expect(asked.at(-1)!.options!.at(-1)).toMatchObject({ hint: expect.stringContaining('.rein/ ignored') });
+  });
+
+  it('Ignore never changes the mode the file asks for, even one this machine has not accepted', async () => {
+    execFileSync('git', ['init', '-q'], { cwd });
+    project();
+    const file = join(cwd, '.rein', 'config.json');
+    writeFileSync(file, '{"storage":"repo"}');
+    answers = around('ignore');
+    await runInteractive(catalog, 'claude', cwd);
+    expect(readFileSync(file, 'utf8')).toBe('{"storage":"repo"}');
+    expect(existsSync(join(cwd, '.rein', '.gitignore'))).toBe(true);
+  });
+
+  it('a .rein/.gitignore the user edited counts as on, and turning it off is refused', async () => {
+    execFileSync('git', ['init', '-q'], { cwd });
+    project();
+    const file = join(cwd, '.rein', '.gitignore');
+    writeFileSync(file, 'mine\n');
+    answers = around('ignore');
+    await runInteractive(catalog, 'claude', cwd);
+    expect(asked[1]!.options![1]).toMatchObject({ hint: 'on' });
+    expect(readFileSync(file, 'utf8')).toBe('mine\n');
+    expect(asked.map((a) => a.message)).toEqual(['Start', 'Project settings', 'Project settings', 'Start']);
+  });
+
+  it('says so when there is nothing to move', async () => {
+    project();
+    answers = around('files', false);
+    await runInteractive(catalog, 'claude', cwd);
+    expect(notes).toContain('No files to move.');
+  });
+
+  it('prints what the command prints, and a refusal changes nothing and returns to the settings', async () => {
+    project();
+    const target = join(cwd, 'elsewhere.json');
+    writeFileSync(target, '{}');
+    symlinkSync(target, join(cwd, '.rein', 'config.json'));
+    answers = around('files', 'ignore');
+    await runInteractive(catalog, 'claude', cwd);
+    // No confirmation was asked for a switch that cannot run.
+    expect(asked.map((a) => a.message)).toEqual(['Start', 'Project settings', 'Project settings', 'Project settings', 'Start']);
+    expect(notes.join('\n')).toMatch(/link/i);
+    expect(readFileSync(target, 'utf8')).toBe('{}');
+  });
+
+  it('speaks pt-BR', async () => {
+    project();
+    answers = around('files', true);
+    await runInteractive(catalog, 'claude', cwd, { language: menuLanguage('pt-BR') });
+    expect(asked[0]!.options!.at(-1)).toMatchObject({
+      label: 'Configurações do projeto',
+      hint: 'onde o rein guarda os arquivos deste projeto: fora do repositório, .rein/ rastreado',
+    });
+    expect(asked[2]!.message).toBe('Guardar os arquivos deste projeto no repositório (.rein/)?');
+  });
 });

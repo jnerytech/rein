@@ -9,8 +9,9 @@ import { menuLanguage, MenuCancelled, openSessionProject, runInteractive } from 
 import { MENU_TEXTS } from './menu-texts.js';
 import type { LaunchOptions } from './options.js';
 import { loadPersonas, personaList, projectPersonaDir, type PersonaCatalog } from './personas.js';
-import { runContext } from './project.js';
+import { runContext, runProject } from './project.js';
 import { latestOrNewSession, timeAgo } from './session-name.js';
+import { activeMemberCount, activeRuns } from './team/active-runs.js';
 import { runTeam } from './team/index.js';
 import { resumeTeam, startTeam } from './team/launch.js';
 import { runTeamMenu } from './team/menu.js';
@@ -68,6 +69,9 @@ async function main(): Promise<void> {
       return;
     case 'context':
       runContext(parsed.argv, new Set(catalog.keys()));
+      return;
+    case 'project':
+      runProject(parsed.argv, { activeRuns, activeMembers: activeMemberCount });
       return;
     case 'interactive': {
       if (!process.stdin.isTTY || !process.stdout.isTTY) {

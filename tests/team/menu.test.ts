@@ -569,6 +569,7 @@ describe('team menu: in pt-BR', () => {
     expect(unfold(review)).toContain('Será salva como "idea" para você');
     const english = new Set(englishOnly());
     english.delete('dynamic'); // also the team name rein suggests, and a name is not translated
+    english.delete('off'); // also the auto-compact value, which is a flag value and stays as it is
     expect(shown().filter((text) => text !== undefined && english.has(text))).toEqual([]);
     expect(JSON.parse(readFileSync(join(process.env.XDG_CONFIG_HOME!, 'rein', 'last.json'), 'utf8')).lang).toBe('pt-BR');
   });

@@ -1,13 +1,16 @@
 import { confirm, multiselect } from '@clack/prompts';
+import { rmSync } from 'node:fs';
 import { homedir } from 'node:os';
+import { basename, dirname, isAbsolute } from 'node:path';
 import { UsageError } from '../args.js';
 import { ask, wordKeyHints } from '../interactive.js';
 import { MENU_TEXTS } from '../menu-texts.js';
 import { formatCommand } from '../command.js';
 import { timeAgo } from '../session-name.js';
+import { assertReinPath, isRepoRunDir } from '../storage.js';
 import type { HostProbe } from '../shared/host-probe.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
-import { hostOf, RunBusyError, sameProject, type RunMember, type TeamRun } from './registry.js';
+import { hostOf, RunBusyError, runDir, sameProject, type RunMember, type TeamRun } from './registry.js';
 import { keptWork, sweepRun } from './sweep.js';
 
 export type PruneState = 'stopped' | 'resumable' | 'running';
@@ -162,8 +165,29 @@ function keepOrCloseDead(run: TeamRun, ports: TeamPorts, closed: string[], notCl
 }
 
 /**
+ * Deletes the task board folder a run recorded in the repository (`options.workDir`, ADR 0007,
+ * section 8), but only when it is exactly `<root>/.rein/runs/<run>` and no link leads out of
+ * `<root>`; any other folder stays, and one line says which and why.
+ */
+function removeWorkDir(run: TeamRun, ports: TeamPorts): void {
+  const dir = run.options.workDir;
+  // The run's own folder next to its record goes with the run, so there is nothing more to do.
+  if (dir === undefined || dir === runDir(run.run, ports.env)) return;
+  try {
+    if (!isAbsolute(dir) || !isRepoRunDir(dir) || basename(dir) !== run.run) {
+      throw new Error(`it is not <project>/.rein/runs/${run.run}`);
+    }
+    assertReinPath(dirname(dirname(dirname(dir))), 'runs', run.run);
+    rmSync(dir, { recursive: true, force: true });
+  } catch (err) {
+    ports.out.warn(`rein: left ${dir} in place: ${err instanceof Error ? err.message : String(err)}`);
+  }
+}
+
+/**
  * Deletes what rein made for each run: `<run>.json`, `<run>/` and `<run>.lock` (the store removes
- * them under the run's lock, which goes with it), and its members' sessions whose program exited.
+ * them under the run's lock, which goes with it), its board folder in the repository, and its
+ * members' sessions whose program exited.
  * Nothing of Claude Code is touched: transcripts, ~/.claude.json and session titles stay. A run
  * that came up since it was listed is left alone.
  */
@@ -197,6 +221,7 @@ export function pruneRuns(runs: TeamRun[], ports: TeamPorts = realPorts(), opts:
       ports.out.warn(`rein: ${run.run} is ${runningHint(run)}; kept`);
       continue;
     }
+    removeWorkDir(run, ports);
     pruned.push(run.run);
     ports.out.info(`Deleted team run ${run.run}${closed.length ? ` and closed ${closed.join(', ')}` : ''}.`);
     for (const line of notClosed) ports.out.warn(`rein: ${line}`);

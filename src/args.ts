@@ -24,6 +24,7 @@ export type ParsedArgs =
   | { action: 'interactive'; lang?: string }
   | { action: 'team'; argv: string[] }
   | { action: 'context'; argv: string[] }
+  | { action: 'project'; argv: string[] }
   | { action: 'launch'; options: LaunchOptions; printCmd: boolean; last: boolean };
 
 /** Reads `--flag value` or `--flag=value`; returns the value and how many extra tokens were used. */
@@ -74,9 +75,9 @@ export function parseArgs(
   if (argv.length === 0) return { action: 'interactive' };
   // Only a leading "team" is the subcommand, so `rein --architect team` still sends "team" to claude.
   if (argv[0] === 'team') return { action: 'team', argv: argv.slice(1) };
-  if (argv[0] === 'context') {
+  if (argv[0] === 'context' || argv[0] === 'project') {
     if (argv.includes('-h') || argv.includes('--help')) return { action: 'help' };
-    return { action: 'context', argv: argv.slice(1) };
+    return { action: argv[0], argv: argv.slice(1) };
   }
   const menuLang = languageOnly(argv);
   if (menuLang) return { action: 'interactive', lang: menuLang };

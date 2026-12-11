@@ -94,6 +94,13 @@ describe('parseArgs', () => {
     expect(parseArgs(['--architect', 'context'], personas, env)).toMatchObject({ action: 'launch' });
   });
 
+  it('takes only a leading "project" as the subcommand', () => {
+    expect(parseArgs(['project', 'store', 'repo', '--gitignore'], personas, env)).toEqual({ action: 'project', argv: ['store', 'repo', '--gitignore'] });
+    expect(parseArgs(['project'], personas, env)).toEqual({ action: 'project', argv: [] });
+    expect(parseArgs(['project', 'store', '--help'], personas, env)).toEqual({ action: 'help' });
+    expect(parseArgs(['--architect', 'project'], personas, env)).toMatchObject({ action: 'launch' });
+  });
+
   it('handles --list, --help, --version and --print-cmd', () => {
     expect(parseArgs(['--list', '--pt'], personas, env)).toEqual({ action: 'list', lang: 'pt-BR' });
     expect(parseArgs(['--architect', '--help'], personas, env)).toEqual({ action: 'help' });

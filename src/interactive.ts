@@ -32,8 +32,10 @@ import {
   type SessionMode,
 } from './options.js';
 import { matchLang, personaTuning, resolveVariant, type PersonaCatalog, type Tuning } from './personas.js';
-import { openProject } from './project.js';
+import { RefusedError } from './args.js';
+import { isProject, openProject, planStorage, setGitignore, setStorage, storageState } from './project.js';
 import { resumableSessions, suggestSessionName, timeAgo } from './session-name.js';
+import { activeRuns } from './team/active-runs.js';
 import { RUN_ENV } from './team/session-args.js';
 
 /** Choices remembered between runs and offered as defaults. */
@@ -272,6 +274,59 @@ export function wordKeyHints({ keys }: MenuTexts, back = false): void {
   const esc = back ? [`${styleText('dim', 'Esc:')} ${keys.back}`] : [];
   SELECT_INSTRUCTIONS.splice(0, SELECT_INSTRUCTIONS.length, navigate, confirmKey, ...esc);
   MULTISELECT_INSTRUCTIONS.splice(0, MULTISELECT_INSTRUCTIONS.length, navigate, mark, confirmKey, ...esc);
+}
+
+/**
+ * The "Project settings" screen (ADR 0007 §6b): where this project's files live, and whether git
+ * ignores `.rein/`. It runs the same functions as `rein project store`, so the results are the same
+ * lines. Esc, or "Back", returns to Start.
+ */
+async function settingsMenu(cwd: string, t: MenuTexts): Promise<void> {
+  const refuse = (err: unknown): void => {
+    if (!(err instanceof RefusedError)) throw err;
+    note(err.message, t.settings.refused);
+  };
+  let at: 'files' | 'ignore' | 'back' = 'files';
+  for (;;) {
+    const state = storageState(cwd);
+    if (state.notes.length > 0) note(state.notes.join('\n'), t.settings.message);
+    // A file the user edited counts as on: turning it off is refused, naming the file.
+    const isIgnoring = state.ignoreFile !== 'none';
+    wordKeyHints(t, true);
+    const picked: 'files' | 'ignore' | 'back' | typeof BACK = await askStep(
+      select<'files' | 'ignore' | 'back'>({
+        message: t.settings.message,
+        options: [
+          { value: 'files', label: t.settings.files, hint: t.settings.modes[state.mode] },
+          { value: 'ignore', label: t.settings.ignore, hint: isIgnoring ? t.settings.on : t.settings.off },
+          { value: 'back', label: t.back },
+        ],
+        initialValue: at,
+      }),
+      t,
+    );
+    if (picked === BACK || picked === 'back') return;
+    at = picked;
+    try {
+      if (picked === 'ignore') {
+        // Only .rein/.gitignore: the mode the file asks for, accepted or not, stays as it is.
+        note(setGitignore(state.root, !isIgnoring).join('\n'), t.settings.done);
+        continue;
+      }
+      const other = state.mode === 'repo' ? 'external' : 'repo';
+      // Refuses here, before any question: a switch that cannot run is not offered.
+      const { lines } = planStorage(state.root, other, { activeRuns });
+      note(lines.length > 0 ? lines.join('\n') : t.settings.nothingToMove, t.settings.moves);
+      const yes = await askStep(
+        confirm({ message: t.settings.confirm(t.settings.modes[other]), initialValue: false, active: t.yes, inactive: t.no }),
+        t,
+      );
+      if (yes === BACK || !yes) continue;
+      note(setStorage(state.root, other, { activeRuns }).join('\n'), t.settings.done);
+    } catch (err) {
+      refuse(err);
+    }
+  }
 }
 
 export interface InteractiveResult {
@@ -514,20 +569,33 @@ export async function runInteractive(
 
   const steps = [personaStep, langStep, permissionStep, modelStep, effortStep, sessionStep, nameStep, launchStep];
   let start = validDefault(last.start, START_CHOICES) ?? 'persona';
+  // Where the cursor starts on Start: back from the settings, on them.
+  let at: StartChoice | 'settings' = start;
   for (;;) {
     // Nothing to go back to here: Esc leaves the menu.
     wordKeyHints(t);
-    start = await ask(
-      select<StartChoice>({
+    const project = isProject(cwd) ? storageState(cwd) : undefined;
+    const picked: StartChoice | 'settings' = await ask(
+      select<StartChoice | 'settings'>({
         message: t.start.message,
         options: [
           { value: 'persona', label: t.start.persona, hint: t.start.personaHint },
           { value: 'team', label: t.start.team, hint: t.start.teamHint },
+          ...(project
+            ? [{ value: 'settings' as const, label: t.start.settings, hint: t.start.settingsHint(t.settings.modes[project.mode], t.settings.ignored[project.ignore]) }]
+            : []),
         ],
-        initialValue: start,
+        initialValue: at,
       }),
       t,
     );
+    if (picked === 'settings') {
+      // Not remembered as the next default: Start comes back as it was.
+      at = picked;
+      await settingsMenu(cwd, t);
+      continue;
+    }
+    at = start = picked;
     if (start === 'team') {
       saveLastChoices(lastPath, { ...last, start });
       return { options: { lang: DEFAULT_LANG, permission: 'yolo', session: 'new', passthrough: [] }, confirmed: false, startTeam: true };

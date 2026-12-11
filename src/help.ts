@@ -14,11 +14,15 @@ Usage:
   rein context edit <all|persona> [--repo|--global]
                               Edit a context file: yours for this project, the repository's,
                               or yours for every project
-  rein context promote <all|persona>
+  rein context promote <all|persona> [--replace]
                               Move your file for this project into the repository
+                              (--replace: take the place of the one there, as the user approved it)
   rein context link <key>     Use that project's private context in this one, e.g. after it moved
   rein context decline [--undo]
                               Do not have a team's lead set this project up (--undo: offer it again)
+  rein project store [repo|external] [--gitignore|--no-gitignore]
+                              Show where this project's rein files are kept, or move them: outside
+                              the repository, or in its .rein/ (--gitignore: git ignores .rein/)
 
 Options:
   --persona <name>   Same as --<name>

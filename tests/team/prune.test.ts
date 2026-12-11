@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { MULTISELECT_INSTRUCTIONS } from '@clack/prompts';
@@ -461,5 +461,86 @@ describe("rein team prune on disk: rein's files go, Claude Code's stay", () => {
     expect(readdirSync(claude, { recursive: true }).sort()).toEqual(before);
     expect(readFileSync(transcript, 'utf8')).toBe(lines);
     expect(readFileSync(join(claude, '.claude.json'), 'utf8')).toContain('hasTrustDialogAccepted');
+  });
+});
+
+describe('rein team prune: the run folder in the repository', () => {
+  /** A stopped run whose board lives at `workDir` (made by `folder`), in a repository of its own. */
+  function withBoard(folder: (root: string, run: string) => string, stopped = true) {
+    const root = mkdtempSync(join(tmpdir(), 'rein-prune-repo-'));
+    const ports = fakePorts(NOW);
+    const run = claimNewRun(teamFromPersonas(['tester']), 'team', CWD, {}, ports);
+    const workDir = folder(root, run.run);
+    ports.runs.update(run.run, (r) => {
+      if (stopped) r.stoppedAt = NOW.toISOString();
+      r.options.workDir = workDir;
+    });
+    const go = () => prune({ runs: [run.run], all: false, yes: true, dryRun: false }, { cwd: CWD, interactive: false, ports });
+    return { root, ports, run: run.run, workDir, go };
+  }
+
+  it('deletes <root>/.rein/runs/<run> with the run, and leaves the rest of .rein/ alone', async () => {
+    const { root, run, workDir, ports, go } = withBoard((r, id) => join(r, '.rein', 'runs', id));
+    mkdirSync(workDir, { recursive: true });
+    writeFileSync(join(workDir, 'board.md'), 'x');
+    mkdirSync(join(root, '.rein', 'adr'), { recursive: true });
+    writeFileSync(join(root, '.rein', 'adr', '0001-a.md'), 'adr');
+    writeFileSync(join(root, '.rein', 'runs', '.gitignore'), '*\n');
+
+    expect(await go()).toEqual([run]);
+    expect(existsSync(workDir)).toBe(false);
+    expect(readFileSync(join(root, '.rein', 'adr', '0001-a.md'), 'utf8')).toBe('adr');
+    expect(existsSync(join(root, '.rein', 'runs', '.gitignore'))).toBe(true);
+    expect(ports.warnings.filter((w) => w.includes('left'))).toEqual([]);
+  });
+
+  it('does nothing about a folder when the run recorded none, or it is already gone', async () => {
+    const none = withBoard(() => '');
+    none.ports.runs.update(none.run, (r) => {
+      delete r.options.workDir;
+    });
+    expect(await none.go()).toEqual([none.run]);
+    const gone = withBoard((r, id) => join(r, '.rein', 'runs', id));
+    expect(await gone.go()).toEqual([gone.run]);
+    expect(gone.ports.warnings.filter((w) => w.includes('left'))).toEqual([]);
+  });
+
+  it('leaves a folder that is not exactly <root>/.rein/runs/<run>, says which and why, and still deletes the run', async () => {
+    const elsewhere = withBoard((r) => join(r, 'important'));
+    mkdirSync(elsewhere.workDir, { recursive: true });
+    writeFileSync(join(elsewhere.workDir, 'keep.md'), 'mine');
+    expect(await elsewhere.go()).toEqual([elsewhere.run]);
+    expect(readFileSync(join(elsewhere.workDir, 'keep.md'), 'utf8')).toBe('mine');
+    expect(elsewhere.ports.warnings).toContain(`rein: left ${elsewhere.workDir} in place: it is not <project>/.rein/runs/${elsewhere.run}`);
+
+    const other = withBoard((r) => join(r, '.rein', 'runs', 'someone-else-01'));
+    mkdirSync(other.workDir, { recursive: true });
+    expect(await other.go()).toEqual([other.run]);
+    expect(existsSync(other.workDir)).toBe(true);
+
+    const relative = withBoard(() => join('.rein', 'runs', 'x'));
+    expect(await relative.go()).toEqual([relative.run]);
+    expect(relative.ports.warnings.some((w) => w.includes('left'))).toBe(true);
+  });
+
+  it('leaves the folder when .rein or .rein/runs is a link out of the project', async () => {
+    const outside = mkdtempSync(join(tmpdir(), 'rein-prune-out-'));
+    const linked = withBoard((r, id) => {
+      mkdirSync(join(outside, 'runs', id), { recursive: true });
+      writeFileSync(join(outside, 'runs', id, 'board.md'), 'x');
+      symlinkSync(outside, join(r, '.rein'));
+      return join(r, '.rein', 'runs', id);
+    });
+    expect(await linked.go()).toEqual([linked.run]);
+    expect(existsSync(join(outside, 'runs', linked.run, 'board.md'))).toBe(true);
+    expect(linked.ports.warnings.some((w) => w.includes(`left ${linked.workDir} in place:`))).toBe(true);
+  });
+
+  it('keeps the folder with a run that is kept', async () => {
+    const { run, workDir, ports } = withBoard((r, id) => join(r, '.rein', 'runs', id), false);
+    mkdirSync(workDir, { recursive: true });
+    ports.host.start(ports.runs.read(run)!.members[0]!.tmux, { argv: ['claude'], cwd: CWD, env: {} } as never);
+    expect(await prune({ runs: [run], all: false, yes: true, dryRun: false }, { cwd: CWD, interactive: false, ports }).catch(() => [])).toEqual([]);
+    expect(existsSync(workDir)).toBe(true);
   });
 });
