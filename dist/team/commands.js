@@ -5,6 +5,7 @@ import { DEFAULT_TIER } from '../options.js';
 import { tuningCell } from '../personas.js';
 import { deriveMemberState } from '../shared/member-state.js';
 import { listTeams } from './definition.js';
+import { hostMissing } from './host.js';
 import { attachLine } from './member.js';
 import { memberHost, realPorts } from './ports.js';
 import { activeMembers, fsRunStore, hostOf, listRuns, refuseOlder, resolveResumableRun, resolveRun, runsHere, } from './registry.js';
@@ -129,7 +130,7 @@ export function stopRun(run, ports = realPorts()) {
     for (const m of latest.members) {
         const host = availableHost(m, ports);
         if (!host) {
-            ports.out.warn(`rein: ${m.name} runs in session host ${hostOf(m).kind}, which this rein cannot stop`);
+            ports.out.warn(`rein: ${m.name} was not stopped: ${hostMissing(hostOf(m).kind)}`);
             continue;
         }
         if (host.stop(hostOf(m).id))
@@ -194,7 +195,7 @@ export function removeMember(run, memberName, kill, opts = {}, now, ports = real
             if (host)
                 host.stop(id);
             else
-                ports.out.warn(`rein: ${member.name} runs in session host ${hostOf(member).kind}, which this rein cannot stop`);
+                ports.out.warn(`rein: ${member.name} was not stopped: ${hostMissing(hostOf(member).kind)}`);
         });
     stop(hostOf(member).id);
     return member;

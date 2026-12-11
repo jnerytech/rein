@@ -1,4 +1,4 @@
-import { UsageError } from './args.js';
+import { LocalizedError, UsageError } from './args.js';
 import type { LaunchOptions } from './options.js';
 import { parseAutocompact } from './shared/session-record.js';
 
@@ -68,7 +68,12 @@ export function resolveWindow(env: NodeJS.ProcessEnv, ...chosen: (string | undef
   const set = chosen.find((window) => window !== undefined);
   if (set !== undefined) return parseWindow(set, 'in the team');
   const fromEnv = env.REIN_AUTOCOMPACT?.trim();
-  return fromEnv ? parseWindow(fromEnv, 'in REIN_AUTOCOMPACT') : DEFAULT_AUTOCOMPACT;
+  if (!fromEnv) return DEFAULT_AUTOCOMPACT;
+  try {
+    return parseWindow(fromEnv, 'in REIN_AUTOCOMPACT');
+  } catch (err) {
+    throw new LocalizedError((err as Error).message, (t) => t.problems.badWindow(fromEnv, t.problems.windowInEnv));
+  }
 }
 
 /**

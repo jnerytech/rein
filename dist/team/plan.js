@@ -1,3 +1,4 @@
+import { textsFor } from '../menu-texts.js';
 import { UsageError } from '../args.js';
 import { formatCommand } from '../command.js';
 import { leadEnv, leadWritableDir } from './lead-settings.js';
@@ -27,6 +28,7 @@ export function leadExec(run, bin, args, env, label) {
         kind: 'exec-lead',
         run: run.run,
         session: run.lead.session,
+        lang: run.options.lang,
         bin,
         args,
         env: { [RUN_ENV]: run.run, ...leadEnv(writable) },
@@ -110,8 +112,9 @@ export function runPlan(plan, ports) {
                 ports.exec(step.bin, step.args, {
                     env: step.env,
                     onExit: () => {
-                        ports.out.info(`\nrein: team ${step.run} members are still running in the background.`);
-                        ports.out.info(`      See them with: rein team status ${step.run} · stop them with: rein team stop ${step.run}`);
+                        const t = textsFor(step.lang).launch;
+                        ports.out.info(`\nrein: ${t.stillRunning(step.run)}`);
+                        ports.out.info(`      ${t.seeAndStop(step.run)}`);
                     },
                 });
                 break;

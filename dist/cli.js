@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs';
-import { parseArgs, RefusedError, UsageError } from './args.js';
+import { languageFlag, LocalizedError, parseArgs, RefusedError, UsageError } from './args.js';
 import { withPromptRefresh } from './claude-cli.js';
 import { formatCommand } from './command.js';
 import { helpText } from './help.js';
 import { claudeBin, launch, prepare } from './launch.js';
 import { menuLanguage, MenuCancelled, openSessionProject, runInteractive } from './interactive.js';
+import { MENU_TEXTS } from './menu-texts.js';
 import { loadPersonas, personaList, projectPersonaDir } from './personas.js';
 import { runContext } from './project.js';
 import { resumableSessions, timeAgo } from './session-name.js';
@@ -75,11 +76,11 @@ async function main() {
                     continue;
                 }
                 if (team.kind === 'resume') {
-                    await openSessionProject(team.run.cwd, catalog);
+                    await openSessionProject(team.run.cwd, catalog, team.run.options.lang);
                     resumeTeam(team.run, catalog);
                 }
                 else if (team.confirmed) {
-                    await openSessionProject(process.cwd(), catalog);
+                    await openSessionProject(process.cwd(), catalog, team.def.lang ?? language.lang);
                     startTeam(team.def, team.name, catalog, { projectFile: team.projectFile });
                 }
                 return;
@@ -88,7 +89,7 @@ async function main() {
             if (!confirmed)
                 return;
             if (options.persona)
-                await openSessionProject(process.cwd(), catalog);
+                await openSessionProject(process.cwd(), catalog, options.lang);
             launch(bin, prepare(catalog, options));
             return;
         }
@@ -97,7 +98,7 @@ async function main() {
                 resumeLast(parsed.options);
             // Only a session with a persona has project context; --print-cmd writes nothing.
             if (parsed.options.persona && !parsed.printCmd)
-                await openSessionProject(process.cwd(), catalog);
+                await openSessionProject(process.cwd(), catalog, parsed.options.lang);
             const args = prepare(catalog, withPromptRefresh(parsed.options, bin));
             if (parsed.printCmd)
                 console.log(formatCommand(bin, args));
@@ -111,8 +112,10 @@ main().catch((err) => {
     if (err instanceof MenuCancelled)
         process.exit(130);
     if (err instanceof UsageError) {
-        const help = err instanceof RefusedError ? '' : '\nRun "rein --help" for usage.';
-        console.error(`rein: ${err.message}${help}`);
+        const texts = err instanceof LocalizedError ? menuLanguage(languageFlag(process.argv.slice(2))).texts : MENU_TEXTS.en;
+        const message = err instanceof LocalizedError ? err.localized(texts) : err.message;
+        const help = err instanceof RefusedError ? '' : `\n${texts.problems.usageHint}`;
+        console.error(`rein: ${message}${help}`);
         process.exit(2);
     }
     console.error(err instanceof Error ? `rein: ${err.message}` : err);

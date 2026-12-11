@@ -6,7 +6,7 @@ import { styleText } from 'node:util';
 import { withPromptRefresh } from './claude-cli.js';
 import { buildClaudeArgs, formatCommand } from './command.js';
 import { withPersonaTuning } from './launch.js';
-import { MENU_TEXTS, type MenuTexts } from './menu-texts.js';
+import { MENU_TEXTS, textsFor, type MenuTexts } from './menu-texts.js';
 import {
   DEFAULT_LANG,
   EFFORT_LEVELS,
@@ -62,17 +62,20 @@ export async function ask<T>(answer: Promise<T>, texts: MenuTexts = MENU_TEXTS.e
 }
 
 /**
- * `openProject` as a session opens from this terminal: it asks only when someone can answer, which is
- * never in a team's session.
+ * `openProject` as a session opens from this terminal, in the session's language: it asks only when
+ * someone can answer, which is never in a team's session.
  */
 export async function openSessionProject(
   cwd: string,
   catalog: PersonaCatalog,
+  lang: string,
   env: NodeJS.ProcessEnv = process.env,
   tty: boolean = Boolean(process.stdin.isTTY && process.stdout.isTTY),
-  answer: (message: string) => Promise<boolean> = (message) => ask(confirm({ message })),
+  answer?: (message: string) => Promise<boolean>,
 ): Promise<void> {
-  await openProject(cwd, { personas: new Set(catalog.keys()), env, confirm: tty && !env[RUN_ENV] ? answer : undefined });
+  const texts = textsFor(lang);
+  const reply = answer ?? ((message: string) => ask(confirm({ message, active: texts.yes, inactive: texts.no }), texts));
+  await openProject(cwd, { personas: new Set(catalog.keys()), env, texts, confirm: tty && !env[RUN_ENV] ? reply : undefined });
 }
 
 /** How many saved sessions of the persona the Session step offers to resume. */
@@ -132,11 +135,11 @@ export interface MenuLanguage {
 export function menuLanguage(flag?: string, env: NodeJS.ProcessEnv = process.env): MenuLanguage {
   const given = flag || env.REIN_LANG || undefined;
   const lang = given ?? readLastChoices(lastChoicesPath(env)).lang ?? DEFAULT_LANG;
-  const found = matchLang(lang, Object.keys(MENU_TEXTS)) as keyof typeof MENU_TEXTS | undefined;
+  const found = matchLang(lang, Object.keys(MENU_TEXTS));
   return {
     given,
     lang,
-    texts: MENU_TEXTS[found ?? 'en'],
+    texts: textsFor(lang),
     ...(given && !found ? { notice: `no "${given}" version of the menu; using "${DEFAULT_LANG}".` } : {}),
   };
 }

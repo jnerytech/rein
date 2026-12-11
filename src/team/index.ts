@@ -2,7 +2,9 @@ import { UsageError } from '../args.js';
 import type { PersonaCatalog } from '../personas.js';
 import { parseTeamArgs, type StartArgs } from './args.js';
 import { intro, select } from '@clack/prompts';
-import { ask, menuLanguage, openSessionProject } from '../interactive.js';
+import { ask, menuLanguage, openSessionProject, wordKeyHints } from '../interactive.js';
+import type { MenuTexts } from '../menu-texts.js';
+import { DEFAULT_LANG } from '../options.js';
 import {
   attachMember,
   printList,
@@ -68,8 +70,22 @@ async function start(args: StartArgs, catalog: PersonaCatalog): Promise<void> {
     console.error(`rein: saved team ${args.save} to ${path}`);
     name = args.save;
   }
-  if (!args.printCmd) await openSessionProject(process.cwd(), catalog);
+  if (!args.printCmd) await openSessionProject(process.cwd(), catalog, def.lang ?? DEFAULT_LANG);
   startTeam(def, name, catalog, { printCmd: args.printCmd, projectFile });
+}
+
+/** Asks which of several teams a subcommand means, in the menu's language. */
+async function askWhichRun(runs: TeamRun[], hint: (run: TeamRun, texts: MenuTexts) => string): Promise<TeamRun> {
+  const { texts } = menuLanguage();
+  wordKeyHints(texts);
+  const chosen = await ask(
+    select<string>({
+      message: texts.launch.whichTeam,
+      options: runs.map((r) => ({ value: r.run, label: r.run, hint: hint(r, texts) })),
+    }),
+    texts,
+  );
+  return runs.find((r) => r.run === chosen)!;
 }
 
 /**
@@ -81,13 +97,7 @@ async function pickRun(id: string | undefined): Promise<TeamRun> {
     return resolveActiveRun(id ?? (process.env[RUN_ENV] || undefined));
   } catch (err) {
     if (!(err instanceof AmbiguousRunError) || !process.stdin.isTTY || !process.stdout.isTTY) throw err;
-    const chosen = await ask(
-      select<string>({
-        message: 'Which team?',
-        options: err.runs.map((r) => ({ value: r.run, label: r.run, hint: r.members.map((m) => m.name).join(', ') })),
-      }),
-    );
-    return err.runs.find((r) => r.run === chosen)!;
+    return askWhichRun(err.runs, (r) => r.members.map((m) => m.name).join(', '));
   }
 }
 
@@ -97,13 +107,7 @@ async function pickResumable(id: string | undefined): Promise<TeamRun> {
     return resolveResumable(id, process.env[RUN_ENV] || undefined);
   } catch (err) {
     if (!(err instanceof AmbiguousRunError) || !process.stdin.isTTY || !process.stdout.isTTY) throw err;
-    const chosen = await ask(
-      select<string>({
-        message: 'Which team?',
-        options: err.runs.map((r) => ({ value: r.run, label: r.run, hint: resumeHint(r) })),
-      }),
-    );
-    return err.runs.find((r) => r.run === chosen)!;
+    return askWhichRun(err.runs, (r, texts) => resumeHint(r, undefined, undefined, texts));
   }
 }
 
@@ -124,10 +128,10 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog): Promise<
       intro('rein team');
       const result = await runTeamMenu(catalog, process.cwd(), { language });
       if (result.kind === 'resume') {
-        await openSessionProject(result.run.cwd, catalog);
+        await openSessionProject(result.run.cwd, catalog, result.run.options.lang);
         resumeTeam(result.run, catalog);
       } else if (result.kind === 'start' && result.confirmed) {
-        await openSessionProject(process.cwd(), catalog);
+        await openSessionProject(process.cwd(), catalog, result.def.lang ?? language.lang);
         startTeam(result.def, result.name, catalog, { projectFile: result.projectFile });
       }
       return;
@@ -159,7 +163,7 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog): Promise<
     }
     case 'resume': {
       const run = await pickResumable(args.run);
-      if (!args.printCmd) await openSessionProject(run.cwd, catalog);
+      if (!args.printCmd) await openSessionProject(run.cwd, catalog, run.options.lang);
       resumeTeam(run, catalog, { printCmd: args.printCmd });
       return;
     }

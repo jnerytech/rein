@@ -34,6 +34,7 @@ import {
   saveTeam,
   suggestTeamNames,
   teamFromPersonas,
+  userTeamDir,
   validateTeam,
   type SavedTeam,
   type TeamDef,
@@ -42,6 +43,7 @@ import {
 import { resumableHere, resumeHint } from './commands.js';
 import { suggestNamesWithClaude } from './names.js';
 import { realPorts } from './ports.js';
+import { shortPath } from './prune.js';
 import { runFolderName, sessionNameFor, type TeamRun } from './registry.js';
 
 export type MenuResult =
@@ -76,8 +78,20 @@ const OTHER_NAME = '\u0000other';
 const WINDOW_CHOICES = ['200k', '256k', '500k', '1M', 'auto', 'off'];
 const OTHER_WINDOW = '\u0000other';
 
-/** Where a saved team lives, shown in its hint. */
-const SOURCE_DIRS: Record<TeamSource, string> = { project: '.rein/teams', user: '~/.config/rein/teams' };
+/** Where a saved team lives, shown in its hint; the user's folder follows XDG_CONFIG_HOME. */
+const sourceDir = (source: TeamSource): string => (source === 'project' ? '.rein/teams' : shortPath(userTeamDir()));
+
+/**
+ * Wraps at spaces to the width of a note's content. clack keeps the space it breaks a line at, so a
+ * sentence it wraps itself starts the next line indented.
+ */
+function fold(text: string, width: number = (process.stdout.columns || 80) - 8): string {
+  const parts = new RegExp(`(.{1,${width}})(?: |$)`, 'g');
+  return text
+    .split('\n')
+    .map((line) => (line.length > width ? line.replace(parts, '$1\n').trimEnd() : line))
+    .join('\n');
+}
 
 type Group = 'resume' | 'saved' | 'build';
 
@@ -183,7 +197,7 @@ export async function runTeamMenu(
           value: team.name,
           label: `${team.name} · ${words.sources[team.source]}`,
           hint: [
-            SOURCE_DIRS[team.source],
+            sourceDir(team.source),
             team.error
               ? words.invalid(team.error)
               : [team.def.dynamic ? words.dynamic : '', team.def.members.map((m) => m.name).join(', ')].filter(Boolean).join(' · '),
@@ -211,7 +225,7 @@ export async function runTeamMenu(
         const warnings = validateTeam(def, new Set(catalog.keys()), t.problems);
         const shown = summary(t, def, `${runFolderName(cwd)}-${name}-NN`, warnings, catalog);
         const spoken = langs.length > 1 ? `\n${t.summary.language(LANG_LABELS[def.lang!] ?? def.lang!)}` : '';
-        note(`${shown}${spoken}`, t.summary.title);
+        note(fold(`${shown}${spoken}`), t.summary.title);
         decision = await choose<'launch' | 'language' | 'cancel'>(
           t,
           words.launch,
@@ -717,7 +731,7 @@ async function buildTeam(
       t,
       words.save(d.name!),
       [
-        { value: 'user', label: words.saveUser, hint: words.saveUserHint },
+        { value: 'user', label: words.saveUser, hint: words.saveUserHint(sourceDir('user')) },
         { value: 'project', label: words.saveProject, hint: words.saveProjectHint },
         { value: 'none', label: words.saveNone, hint: words.saveNoneHint },
       ],
@@ -756,10 +770,10 @@ async function buildTeam(
       if (langs.length <= 1 || !langs.includes(d.lang)) d.lang = langs.includes(DEFAULT_LANG) || langs.length <= 1 ? DEFAULT_LANG : langs[0]!;
       const def = draftDef(d);
       const saving =
-        d.save === 'none' ? words.notSaved : d.save === 'project' ? words.willSaveProject(d.name!) : words.willSaveUser(d.name!);
+        d.save === 'none' ? words.notSaved : d.save === 'project' ? words.willSaveProject(d.name!) : words.willSaveUser(d.name!, sourceDir('user'));
       const warnings = validateTeam(def, new Set(catalog.keys()), t.problems);
       const shown = summary(t, def, `${runFolderName(cwd)}-${d.name}-NN`, warnings, catalog);
-      note(`${shown}\n${t.summary.language(LANG_LABELS[d.lang] ?? d.lang)}\n${saving}`, t.summary.title);
+      note(fold(`${shown}\n${t.summary.language(LANG_LABELS[d.lang] ?? d.lang)}\n${saving}`), t.summary.title);
       const options = changes();
       const picked = await choose<Review>(
         t,

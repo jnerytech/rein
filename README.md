@@ -223,7 +223,12 @@ A language given by flag or `REIN_LANG` is also the personas' and the team's, sa
 with `rein team <name> --lang`): the menu does not ask for it again, and offers **Change language**
 before launching. A saved team that names no language starts in the menu's, and its summary offers
 **Change language** too. A tag the menu lacks shows it in English with a warning, and still applies to the
-personas that have it. `--help` and command-line errors stay in English.
+personas that have it.
+
+Outside the menus, what the terminal says after a team starts or resumes is in the team's language, and
+the question about a moved project is in the session's. The **Which team?** question and the error for an
+invalid `REIN_AUTOCOMPACT` pick their language as the menu does. `--help`, the other command-line errors
+and the reports of `rein team` subcommands stay in English.
 
 Your last choices, including Persona or Team at the Start step, are saved in `~/.config/rein/last.json`
 (`$XDG_CONFIG_HOME` is respected) and offered as defaults next time.
@@ -760,7 +765,7 @@ rein; upgrade rein`.
 **Session hosts.** Each member's record names where its session runs, as `host: {kind, id}`, next to the
 tmux session name, which is still recorded for older rein versions. Today the only host is tmux. If a
 record names a host this rein does not have (from a newer rein), `status` shows that member as `unknown
-(<kind> session <id>; this rein cannot open it)`; `stop` warns and stops the other members, and `remove`
+(<id>: session host <kind> is not available in this rein)`; `stop` warns and stops the other members, and `remove`
 warns and still drops the member from the team;
 `attach` and bringing the member back with `add` refuse; and `resume` leaves the member as it is and
 reopens the lead.

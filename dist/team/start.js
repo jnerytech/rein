@@ -1,5 +1,7 @@
 import { UsageError } from '../args.js';
 import { claudeBin } from '../launch.js';
+import { textsFor } from '../menu-texts.js';
+import { DEFAULT_LANG } from '../options.js';
 import { projectTeamNotice, validateTeam } from './definition.js';
 import { attachLine } from './member.js';
 import { realPorts } from './ports.js';
@@ -18,8 +20,10 @@ export function printMembers(run, ports = realPorts()) {
     const members = activeMembers(run);
     const nameWidth = Math.max(...members.map((m) => m.name.length));
     const sessionWidth = Math.max(...members.map((m) => m.session.length));
+    const { lang } = run.options;
+    const { session } = textsFor(lang).launch;
     for (const m of members) {
-        ports.out.info(`   ${m.name.padEnd(nameWidth)}   session ${m.session.padEnd(sessionWidth)}   ${attachLine(m, ports.host)}`);
+        ports.out.info(`   ${m.name.padEnd(nameWidth)}   ${session} ${m.session.padEnd(sessionWidth)}   ${attachLine(m, ports.host, lang)}`);
     }
 }
 /**
@@ -49,20 +53,21 @@ export function planStart(run, catalog, ports = realPorts()) {
 function startSummary(run, ports) {
     const lines = [];
     const info = { ...ports, out: { ...ports.out, info: (line) => lines.push(line) } };
-    const mode = run.options.permission === 'yolo' ? 'yolo' : `${run.options.permission} mode`;
+    const t = textsFor(run.options.lang).launch;
+    const mode = t.mode(run.options.permission);
     const dynamic = run.options.dynamic;
     if (run.members.length) {
-        lines.push(`\n◇  Team ${run.run}: ${run.members.length} member${run.members.length === 1 ? '' : 's'} started in the background (${mode}):\n`);
+        lines.push(`\n◇  ${t.membersStarted(run.run, run.members.length, mode)}\n`);
         printMembers(run, info);
-        lines.push('\n   Open a member in another terminal with its attach command (detach: Ctrl+B then D).');
+        lines.push(`\n   ${t.openMember}`);
     }
     else {
-        lines.push(`\n◇  Team ${run.run}: no members yet (${mode}).\n`);
+        lines.push(`\n◇  ${t.noMembersYet(run.run, mode)}\n`);
     }
     if (dynamic)
-        lines.push(`   Dynamic: the lead recruits and removes members, up to ${dynamic.max} active at once.`);
-    lines.push(`   Status: rein team status · Stop: rein team stop ${run.run}\n`);
-    lines.push('└  Starting the lead…\n');
+        lines.push(`   ${t.dynamic(dynamic.max)}`);
+    lines.push(`   ${t.statusAndStop(run.run)}\n`);
+    lines.push(`└  ${t.startingLead}\n`);
     return lines;
 }
 /**
@@ -73,7 +78,8 @@ function startSummary(run, ports) {
 export function startTeam(def, team, catalog, opts = {}, ports = realPorts()) {
     const { out } = ports;
     const cwd = opts.cwd ?? process.cwd();
-    for (const warning of validateTeam(def, new Set(catalog.keys())))
+    const { problems } = textsFor(def.lang ?? DEFAULT_LANG);
+    for (const warning of validateTeam(def, new Set(catalog.keys()), problems))
         out.warn(`rein: ${warning}`);
     if (opts.projectFile)
         out.warn(`rein: ${projectTeamNotice(opts.projectFile, def)}`);

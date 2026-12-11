@@ -5,10 +5,11 @@ import { claudeBin } from '../launch.js';
 import { DEFAULT_LANG, DEFAULT_TIER, TIERS } from '../options.js';
 import { matchLang, personaTuning, pickTuning, resolveVariant, tuningCell, } from '../personas.js';
 import { parseAutocompact } from '../shared/session-record.js';
-import { LEAD_PERSONA, isValidName, listTeams, numberMembers, RESERVED_TEAM_NAMES, DEFAULT_DYNAMIC_MAX, saveTeam, suggestTeamNames, teamFromPersonas, validateTeam, } from './definition.js';
+import { LEAD_PERSONA, isValidName, listTeams, numberMembers, RESERVED_TEAM_NAMES, DEFAULT_DYNAMIC_MAX, saveTeam, suggestTeamNames, teamFromPersonas, userTeamDir, validateTeam, } from './definition.js';
 import { resumableHere, resumeHint } from './commands.js';
 import { suggestNamesWithClaude } from './names.js';
 import { realPorts } from './ports.js';
+import { shortPath } from './prune.js';
 import { runFolderName, sessionNameFor } from './registry.js';
 /** The value of the "← Back" option every select of the menu ends with. */
 export const BACK = '\u0000back';
@@ -19,8 +20,19 @@ const OTHER_NAME = '\u0000other';
 /** Auto-compact windows the menu offers; any other size can be typed. */
 const WINDOW_CHOICES = ['200k', '256k', '500k', '1M', 'auto', 'off'];
 const OTHER_WINDOW = '\u0000other';
-/** Where a saved team lives, shown in its hint. */
-const SOURCE_DIRS = { project: '.rein/teams', user: '~/.config/rein/teams' };
+/** Where a saved team lives, shown in its hint; the user's folder follows XDG_CONFIG_HOME. */
+const sourceDir = (source) => (source === 'project' ? '.rein/teams' : shortPath(userTeamDir()));
+/**
+ * Wraps at spaces to the width of a note's content. clack keeps the space it breaks a line at, so a
+ * sentence it wraps itself starts the next line indented.
+ */
+function fold(text, width = (process.stdout.columns || 80) - 8) {
+    const parts = new RegExp(`(.{1,${width}})(?: |$)`, 'g');
+    return text
+        .split('\n')
+        .map((line) => (line.length > width ? line.replace(parts, '$1\n').trimEnd() : line))
+        .join('\n');
+}
 /** A select that ends with "← Back": the answer, or `BACK`. */
 async function choose(t, message, options, initialValue, maxItems) {
     return ask(select({
@@ -87,7 +99,7 @@ export async function runTeamMenu(catalog, cwd = process.cwd(), opts = {}) {
                 value: team.name,
                 label: `${team.name} · ${words.sources[team.source]}`,
                 hint: [
-                    SOURCE_DIRS[team.source],
+                    sourceDir(team.source),
                     team.error
                         ? words.invalid(team.error)
                         : [team.def.dynamic ? words.dynamic : '', team.def.members.map((m) => m.name).join(', ')].filter(Boolean).join(' · '),
@@ -114,7 +126,7 @@ export async function runTeamMenu(catalog, cwd = process.cwd(), opts = {}) {
                 const warnings = validateTeam(def, new Set(catalog.keys()), t.problems);
                 const shown = summary(t, def, `${runFolderName(cwd)}-${name}-NN`, warnings, catalog);
                 const spoken = langs.length > 1 ? `\n${t.summary.language(LANG_LABELS[def.lang] ?? def.lang)}` : '';
-                note(`${shown}${spoken}`, t.summary.title);
+                note(fold(`${shown}${spoken}`), t.summary.title);
                 decision = await choose(t, words.launch, [
                     { value: 'launch', label: words.launchChoice },
                     ...(langs.length > 1 ? [{ value: 'language', label: words.changeLanguage }] : []),
@@ -539,7 +551,7 @@ async function buildTeam(catalog, cwd, saved, language) {
     };
     const saveStep = async () => {
         const where = await choose(t, words.save(d.name), [
-            { value: 'user', label: words.saveUser, hint: words.saveUserHint },
+            { value: 'user', label: words.saveUser, hint: words.saveUserHint(sourceDir('user')) },
             { value: 'project', label: words.saveProject, hint: words.saveProjectHint },
             { value: 'none', label: words.saveNone, hint: words.saveNoneHint },
         ], d.save);
@@ -575,10 +587,10 @@ async function buildTeam(catalog, cwd, saved, language) {
             if (langs.length <= 1 || !langs.includes(d.lang))
                 d.lang = langs.includes(DEFAULT_LANG) || langs.length <= 1 ? DEFAULT_LANG : langs[0];
             const def = draftDef(d);
-            const saving = d.save === 'none' ? words.notSaved : d.save === 'project' ? words.willSaveProject(d.name) : words.willSaveUser(d.name);
+            const saving = d.save === 'none' ? words.notSaved : d.save === 'project' ? words.willSaveProject(d.name) : words.willSaveUser(d.name, sourceDir('user'));
             const warnings = validateTeam(def, new Set(catalog.keys()), t.problems);
             const shown = summary(t, def, `${runFolderName(cwd)}-${d.name}-NN`, warnings, catalog);
-            note(`${shown}\n${t.summary.language(LANG_LABELS[d.lang] ?? d.lang)}\n${saving}`, t.summary.title);
+            note(fold(`${shown}\n${t.summary.language(LANG_LABELS[d.lang] ?? d.lang)}\n${saving}`), t.summary.title);
             const options = changes();
             const picked = await choose(t, words.launch, [
                 { value: 'launch', label: words.launchChoice },

@@ -4,6 +4,7 @@
  */
 import { AUTOCOMPACT_FORMATS } from './command.js';
 import type { PermissionMode } from './options.js';
+import { matchLang } from './personas.js';
 import { AGO_EN, type AgoWords } from './session-name.js';
 
 const en = {
@@ -136,15 +137,15 @@ const en = {
 
     save: (name: string): string => `Save the team "${name}"?`,
     saveUser: 'Outside the repository',
-    saveUserHint: '~/.config/rein/teams, only for you',
+    saveUserHint: (dir: string): string => `${dir}, only for you`,
     saveProject: 'In the project',
     saveProjectHint: '.rein/teams, shared through git',
     saveNone: "Don't save",
     saveNoneHint: 'just this time',
     savedTitle: 'Saved',
     notSaved: 'Not saved.',
-    willSaveUser: (name: string): string =>
-      `Will be saved as "${name}" for you, ~/.config/rein/teams, on Launch or Cancel (Esc saves nothing).`,
+    willSaveUser: (name: string, dir: string): string =>
+      `Will be saved as "${name}" for you, ${dir}, on Launch or Cancel (Esc saves nothing).`,
     willSaveProject: (name: string): string =>
       `Will be saved as "${name}" in this project, .rein/teams, on Launch or Cancel (Esc saves nothing).`,
 
@@ -182,6 +183,35 @@ const en = {
     language: (label: string): string => `Language: ${label}.`,
   },
   /** Why a team definition cannot start, or is questionable. The command line shows the English ones. */
+  /** What the terminal says once a team is confirmed, and the questions asked around it. */
+  launch: {
+    membersStarted: (run: string, count: number, mode: string): string =>
+      `Team ${run}: ${count} member${count === 1 ? '' : 's'} started in the background (${mode}):`,
+    noMembersYet: (run: string, mode: string): string => `Team ${run}: no members yet (${mode}).`,
+    mode: (permission: PermissionMode): string => (permission === 'yolo' ? 'yolo' : `${permission} mode`),
+    session: 'session',
+    openMember: 'Open a member in another terminal with its attach command (detach: Ctrl+B then D).',
+    dynamic: (max: number): string => `Dynamic: the lead recruits and removes members, up to ${max} active at once.`,
+    statusAndStop: (run: string): string => `Status: rein team status · Stop: rein team stop ${run}`,
+    startingLead: 'Starting the lead…',
+    stillRunning: (run: string): string => `team ${run} members are still running in the background.`,
+    seeAndStop: (run: string): string => `See them with: rein team status ${run} · stop them with: rein team stop ${run}`,
+    resumingLead: 'Resuming the lead…',
+    resumedTeam: (run: string, summary: string): string => `Team ${run}: ${summary || 'no members'}`,
+    kept: (names: string): string => `kept ${names}`,
+    resumed: (names: string): string => `resumed ${names}`,
+    startedFresh: (names: string): string => `started fresh ${names}`,
+    revivedResumed: (names: string): string => `resumed: ${names}`,
+    revivedFresh: (names: string): string => `started fresh: ${names}`,
+    noneRevived: 'no member needed reviving',
+    leadAlreadyOpen: (session: string, state: string, revived: string): string => `Lead ${session} is already open (${state}); ${revived}.`,
+    leadNotOpen: (session: string, revived: string): string => `The lead ${session} is not open, and this is not a terminal (${revived}).`,
+    openWith: (command: string): string => `Open it in a terminal with: ${command}`,
+    whichTeam: 'Which team?',
+    movedProject: (path: string): string => `Is this the project formerly at ${path}?`,
+    movedNotice: (path: string, command: string): string =>
+      `this looks like the project formerly at ${path}; to keep its context, run: ${command}`,
+  },
   problems: {
     unknownPersona: (persona: string, who: string, known: string): string =>
       `Unknown persona "${persona}" for ${who}. Available: ${known}.`,
@@ -203,6 +233,8 @@ const en = {
     windowOfLead: 'for the lead',
     windowOfMember: (name: string): string => `for member "${name}"`,
     windowOfRecruits: 'for recruits',
+    windowInEnv: 'in REIN_AUTOCOMPACT',
+    usageHint: 'Run "rein --help" for usage.',
     badWindow: (typed: string, who: string): string => `Invalid auto-compact window "${typed}" ${who}. Use ${AUTOCOMPACT_FORMATS}.`,
     highLimit: (max: number): string =>
       `A dynamic limit of ${max} allows ${max + 1} Claude sessions at once. Idle members cost no tokens, but each one that works does, and each session uses memory (about 250 MB).`,
@@ -345,14 +377,14 @@ const ptBR: MenuTexts = {
 
     save: (name) => `Salvar a equipe "${name}"?`,
     saveUser: 'Fora do repositório',
-    saveUserHint: '~/.config/rein/teams, só para você',
+    saveUserHint: (dir) => `${dir}, só para você`,
     saveProject: 'No projeto',
     saveProjectHint: '.rein/teams, compartilhada pelo git',
     saveNone: 'Não salvar',
     saveNoneHint: 'só desta vez',
     savedTitle: 'Salva',
     notSaved: 'Não será salva.',
-    willSaveUser: (name) => `Será salva como "${name}" para você, em ~/.config/rein/teams, ao Iniciar ou Cancelar (Esc não salva).`,
+    willSaveUser: (name, dir) => `Será salva como "${name}" para você, em ${dir}, ao Iniciar ou Cancelar (Esc não salva).`,
     willSaveProject: (name) => `Será salva como "${name}" neste projeto, em .rein/teams, ao Iniciar ou Cancelar (Esc não salva).`,
 
     changeKind: 'Mudar o tipo (fixa ou dinâmica)',
@@ -385,6 +417,33 @@ const ptBR: MenuTexts = {
     recruitClaudeWindow: 'compactação: a do Claude Code',
     language: (label) => `Idioma: ${label}.`,
   },
+  launch: {
+    membersStarted: (run, count, mode) =>
+      `Equipe ${run}: ${count} ${count === 1 ? 'membro iniciado' : 'membros iniciados'} em segundo plano (${mode}):`,
+    noMembersYet: (run, mode) => `Equipe ${run}: ainda sem membros (${mode}).`,
+    mode: (permission) => (permission === 'yolo' ? 'yolo' : `modo ${permission}`),
+    session: 'sessão',
+    openMember: 'Abra um membro em outro terminal com o comando de attach dele (para sair: Ctrl+B e depois D).',
+    dynamic: (max) => `Dinâmica: o líder recruta e remove membros, até ${max} ativos de uma vez.`,
+    statusAndStop: (run) => `Situação: rein team status · Parar: rein team stop ${run}`,
+    startingLead: 'Iniciando o líder…',
+    stillRunning: (run) => `os membros da equipe ${run} continuam rodando em segundo plano.`,
+    seeAndStop: (run) => `Para vê-los: rein team status ${run} · para pará-los: rein team stop ${run}`,
+    resumingLead: 'Retomando o líder…',
+    resumedTeam: (run, summary) => `Equipe ${run}: ${summary || 'sem membros'}`,
+    kept: (names) => `mantidos: ${names}`,
+    resumed: (names) => `retomados: ${names}`,
+    startedFresh: (names) => `iniciados do zero: ${names}`,
+    revivedResumed: (names) => `retomados: ${names}`,
+    revivedFresh: (names) => `iniciados do zero: ${names}`,
+    noneRevived: 'nenhum membro precisou voltar',
+    leadAlreadyOpen: (session, state, revived) => `O líder ${session} já está aberto (${state}); ${revived}.`,
+    leadNotOpen: (session, revived) => `O líder ${session} não está aberto, e isto não é um terminal (${revived}).`,
+    openWith: (command) => `Abra-o em um terminal com: ${command}`,
+    whichTeam: 'Qual equipe?',
+    movedProject: (path) => `Este é o projeto que ficava em ${path}?`,
+    movedNotice: (path, command) => `este parece ser o projeto que ficava em ${path}; para manter o contexto dele, rode: ${command}`,
+  },
   problems: {
     unknownPersona: (persona, who, known) => `Persona desconhecida "${persona}" para ${who}. Disponíveis: ${known}.`,
     theLead: 'o líder',
@@ -405,6 +464,8 @@ const ptBR: MenuTexts = {
     windowOfLead: 'para o líder',
     windowOfMember: (name) => `para o membro "${name}"`,
     windowOfRecruits: 'para os recrutas',
+    windowInEnv: 'em REIN_AUTOCOMPACT',
+    usageHint: 'Rode "rein --help" para ver o uso.',
     badWindow: (typed, who) => `Janela de auto-compactação inválida "${typed}" ${who}. Use ${FORMATS_PT}.`,
     highLimit: (max) =>
       `Um limite dinâmico de ${max} permite ${max + 1} sessões do Claude ao mesmo tempo. Membros ociosos não gastam tokens, mas cada um que trabalha gasta, e cada sessão usa memória (uns 250 MB).`,
@@ -415,3 +476,9 @@ const ptBR: MenuTexts = {
 };
 
 export const MENU_TEXTS = { en, 'pt-BR': ptBR } satisfies Record<string, MenuTexts>;
+
+/** The texts for a language, as `matchLang` picks it; English when there are none. */
+export function textsFor(lang: string): MenuTexts {
+  const found = matchLang(lang, Object.keys(MENU_TEXTS)) as keyof typeof MENU_TEXTS | undefined;
+  return MENU_TEXTS[found ?? 'en'];
+}

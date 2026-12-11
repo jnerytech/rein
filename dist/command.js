@@ -1,4 +1,4 @@
-import { UsageError } from './args.js';
+import { LocalizedError, UsageError } from './args.js';
 import { parseAutocompact } from './shared/session-record.js';
 /** Forwarded flags that mean the session already has a name or is not a new interactive one. */
 const NAMING_BLOCKERS = new Set(['-n', '--name', '-c', '--continue', '-r', '--resume', '--from-pr', '-p', '--print']);
@@ -63,7 +63,14 @@ export function resolveWindow(env, ...chosen) {
     if (set !== undefined)
         return parseWindow(set, 'in the team');
     const fromEnv = env.REIN_AUTOCOMPACT?.trim();
-    return fromEnv ? parseWindow(fromEnv, 'in REIN_AUTOCOMPACT') : DEFAULT_AUTOCOMPACT;
+    if (!fromEnv)
+        return DEFAULT_AUTOCOMPACT;
+    try {
+        return parseWindow(fromEnv, 'in REIN_AUTOCOMPACT');
+    }
+    catch (err) {
+        throw new LocalizedError(err.message, (t) => t.problems.badWindow(fromEnv, t.problems.windowInEnv));
+    }
 }
 /**
  * Whether a team lead loads the rein hub, the pane beside its chat that shows the team.

@@ -1,6 +1,14 @@
 import { DEFAULT_LANG, isPermissionMode, PERMISSION_MODES } from './options.js';
 export class UsageError extends Error {
 }
+/** A usage error the menu's catalog also words: the CLI shows it in the chosen language. */
+export class LocalizedError extends UsageError {
+    localized;
+    constructor(message, localized) {
+        super(message);
+        this.localized = localized;
+    }
+}
 /** A command used right that rein will not carry out: exits like a usage error, without pointing at the help. */
 export class RefusedError extends UsageError {
 }
@@ -13,6 +21,20 @@ export function takeValue(argv, index, flag) {
     if (next === undefined || next.startsWith('-'))
         throw new UsageError(`${flag} needs a value.`);
     return { value: next, used: 1 };
+}
+/** The `--lang`/`--pt` anywhere before `--`, for wording an error about a command that did not run. */
+export function languageFlag(argv) {
+    let lang;
+    const end = argv.indexOf('--');
+    for (const [i, token] of argv.slice(0, end < 0 ? argv.length : end).entries()) {
+        if (token === '--pt')
+            lang = 'pt-BR';
+        else if (token === '--lang')
+            lang = argv[i + 1];
+        else if (token.startsWith('--lang='))
+            lang = token.slice('--lang='.length);
+    }
+    return lang;
 }
 /** The language asked for when `argv` is nothing but `--lang`/`--pt`: alone, they open a menu. */
 export function languageOnly(argv) {

@@ -12,6 +12,8 @@ interface Asked {
 
 const asked: Asked[] = [];
 const notes: string[] = [];
+/** A note as one line: long sentences are folded to its width. */
+const unfold = (text?: string) => text!.replace(/\n/g, ' ');
 let answers: unknown[] = [];
 const CANCEL = Symbol('cancel');
 
@@ -134,7 +136,7 @@ describe('team menu: saved teams', () => {
     expect(list.options![0]).toMatchObject({ disabled: true });
     expect(list.options![0]!.hint).toMatch(/^\.rein\/teams · invalid: /);
     expect(list.options![1]!.hint).toBe('.rein/teams · dynamic · developer');
-    expect(list.options![2]!.hint).toBe('~/.config/rein/teams · developer');
+    expect(list.options![2]!.hint).toBe(`${userTeams()} · developer`);
     expect(list.initialValue).toBe('forge');
     // "← Back" at the review goes back to the list.
     expect(messages()).toEqual(['Team', 'Start a saved team', 'Launch?', 'Start a saved team', 'Launch?']);
@@ -295,9 +297,21 @@ describe('team menu: building a team', () => {
     expect(notes.some((n) => n.includes('Saved'))).toBe(false);
     await runTeamMenu(catalog, cwd);
     expect(existsSync(join(userTeams(), 'idea.json'))).toBe(true);
-    expect(notes.find((n) => n.includes('Sessions: '))).toContain(
-      'Will be saved as "idea" for you, ~/.config/rein/teams, on Launch or Cancel (Esc saves nothing).',
+    expect(unfold(notes.find((n) => n.includes('Sessions: ')))).toContain(
+      `Will be saved as "idea" for you, ${userTeams()}, on Launch or Cancel (Esc saves nothing).`,
     );
+  });
+
+  it('folds the review itself, so no line is wide enough for clack to wrap and indent', async () => {
+    answers = [...fixedWalk.slice(0, -1), 'user', 'launch'];
+    await runTeamMenu(catalog, cwd);
+    const lines = notes.find((n) => n.includes('Sessions: '))!.split('\n');
+    const saving = lines.findIndex((l) => l.startsWith('Will be saved'));
+    expect(saving).toBeGreaterThan(-1);
+    for (const line of lines.slice(saving)) {
+      expect(line.length).toBeLessThanOrEqual(72);
+      expect(line).not.toMatch(/^ | $/);
+    }
   });
 
   it('changes a fixed team into a dynamic one, and back', async () => {
@@ -393,7 +407,7 @@ describe('team menu: advanced options', () => {
     expect(JSON.stringify(built(result))).not.toContain('autocompact');
     // The review shows the window of each session and of recruits.
     expect(notes.at(-1)!.match(/ 256k$/gm)).toHaveLength(2);
-    expect(notes.at(-1)).toMatch(/Recruits: any persona \(.*compaction: 256k\)\./);
+    expect(unfold(notes.at(-1))).toMatch(/Recruits: any persona \(.*compaction: 256k\)\./);
   });
 
   it('set the window for everyone, for each session and for recruits, and the team file keeps them', async () => {
@@ -421,7 +435,7 @@ describe('team menu: advanced options', () => {
     expect(review).toMatch(/^lead .* 1M$/m);
     expect(review).toMatch(/^developer-01 .* claude's$/m);
     expect(review).toContain('Sessions: ');
-    expect(review).toMatch(/Recruits: any persona \(haiku · low · compaction: 300k\)\./);
+    expect(unfold(review)).toMatch(/Recruits: any persona \(haiku · low · compaction: 300k\)\./);
     // Inherited values say what they are.
     const ofLead = asked.find((a) => a.message === 'Auto-compact window for the lead')!;
     expect(ofLead.options![0]!.label).toBe('same as everyone (500k)');
@@ -527,7 +541,7 @@ describe('team menu: in pt-BR', () => {
     const review = notes.find((n) => n.includes('Idioma: Português (Brasil).'))!;
     expect(review).toMatch(/^nome +persona +modelo·effort +compactação$/m);
     expect(review).toContain('Um limite dinâmico de 10');
-    expect(review).toContain('Será salva como "idea" para você');
+    expect(unfold(review)).toContain('Será salva como "idea" para você');
     const english = new Set(englishOnly());
     english.delete('dynamic'); // also the team name rein suggests, and a name is not translated
     expect(shown().filter((text) => text !== undefined && english.has(text))).toEqual([]);

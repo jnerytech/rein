@@ -3,6 +3,7 @@
  * effort, flag and permission mode names) are the same in all of them, so they are not here.
  */
 import { AUTOCOMPACT_FORMATS } from './command.js';
+import { matchLang } from './personas.js';
 import { AGO_EN } from './session-name.js';
 const en = {
     cancelled: 'Cancelled.',
@@ -128,14 +129,14 @@ const en = {
         reservedName: (name) => `"${name}" is a rein team subcommand.`,
         save: (name) => `Save the team "${name}"?`,
         saveUser: 'Outside the repository',
-        saveUserHint: '~/.config/rein/teams, only for you',
+        saveUserHint: (dir) => `${dir}, only for you`,
         saveProject: 'In the project',
         saveProjectHint: '.rein/teams, shared through git',
         saveNone: "Don't save",
         saveNoneHint: 'just this time',
         savedTitle: 'Saved',
         notSaved: 'Not saved.',
-        willSaveUser: (name) => `Will be saved as "${name}" for you, ~/.config/rein/teams, on Launch or Cancel (Esc saves nothing).`,
+        willSaveUser: (name, dir) => `Will be saved as "${name}" for you, ${dir}, on Launch or Cancel (Esc saves nothing).`,
         willSaveProject: (name) => `Will be saved as "${name}" in this project, .rein/teams, on Launch or Cancel (Esc saves nothing).`,
         changeKind: 'Change kind (fixed or dynamic)',
         changeMembers: 'Change members',
@@ -171,6 +172,33 @@ const en = {
         language: (label) => `Language: ${label}.`,
     },
     /** Why a team definition cannot start, or is questionable. The command line shows the English ones. */
+    /** What the terminal says once a team is confirmed, and the questions asked around it. */
+    launch: {
+        membersStarted: (run, count, mode) => `Team ${run}: ${count} member${count === 1 ? '' : 's'} started in the background (${mode}):`,
+        noMembersYet: (run, mode) => `Team ${run}: no members yet (${mode}).`,
+        mode: (permission) => (permission === 'yolo' ? 'yolo' : `${permission} mode`),
+        session: 'session',
+        openMember: 'Open a member in another terminal with its attach command (detach: Ctrl+B then D).',
+        dynamic: (max) => `Dynamic: the lead recruits and removes members, up to ${max} active at once.`,
+        statusAndStop: (run) => `Status: rein team status · Stop: rein team stop ${run}`,
+        startingLead: 'Starting the lead…',
+        stillRunning: (run) => `team ${run} members are still running in the background.`,
+        seeAndStop: (run) => `See them with: rein team status ${run} · stop them with: rein team stop ${run}`,
+        resumingLead: 'Resuming the lead…',
+        resumedTeam: (run, summary) => `Team ${run}: ${summary || 'no members'}`,
+        kept: (names) => `kept ${names}`,
+        resumed: (names) => `resumed ${names}`,
+        startedFresh: (names) => `started fresh ${names}`,
+        revivedResumed: (names) => `resumed: ${names}`,
+        revivedFresh: (names) => `started fresh: ${names}`,
+        noneRevived: 'no member needed reviving',
+        leadAlreadyOpen: (session, state, revived) => `Lead ${session} is already open (${state}); ${revived}.`,
+        leadNotOpen: (session, revived) => `The lead ${session} is not open, and this is not a terminal (${revived}).`,
+        openWith: (command) => `Open it in a terminal with: ${command}`,
+        whichTeam: 'Which team?',
+        movedProject: (path) => `Is this the project formerly at ${path}?`,
+        movedNotice: (path, command) => `this looks like the project formerly at ${path}; to keep its context, run: ${command}`,
+    },
     problems: {
         unknownPersona: (persona, who, known) => `Unknown persona "${persona}" for ${who}. Available: ${known}.`,
         theLead: 'the lead',
@@ -191,6 +219,8 @@ const en = {
         windowOfLead: 'for the lead',
         windowOfMember: (name) => `for member "${name}"`,
         windowOfRecruits: 'for recruits',
+        windowInEnv: 'in REIN_AUTOCOMPACT',
+        usageHint: 'Run "rein --help" for usage.',
         badWindow: (typed, who) => `Invalid auto-compact window "${typed}" ${who}. Use ${AUTOCOMPACT_FORMATS}.`,
         highLimit: (max) => `A dynamic limit of ${max} allows ${max + 1} Claude sessions at once. Idle members cost no tokens, but each one that works does, and each session uses memory (about 250 MB).`,
         manyMembers: (members) => `${members} members means ${members + 1} Claude sessions running at once; expect a high token cost.`,
@@ -322,14 +352,14 @@ const ptBR = {
         reservedName: (name) => `"${name}" é um subcomando de rein team.`,
         save: (name) => `Salvar a equipe "${name}"?`,
         saveUser: 'Fora do repositório',
-        saveUserHint: '~/.config/rein/teams, só para você',
+        saveUserHint: (dir) => `${dir}, só para você`,
         saveProject: 'No projeto',
         saveProjectHint: '.rein/teams, compartilhada pelo git',
         saveNone: 'Não salvar',
         saveNoneHint: 'só desta vez',
         savedTitle: 'Salva',
         notSaved: 'Não será salva.',
-        willSaveUser: (name) => `Será salva como "${name}" para você, em ~/.config/rein/teams, ao Iniciar ou Cancelar (Esc não salva).`,
+        willSaveUser: (name, dir) => `Será salva como "${name}" para você, em ${dir}, ao Iniciar ou Cancelar (Esc não salva).`,
         willSaveProject: (name) => `Será salva como "${name}" neste projeto, em .rein/teams, ao Iniciar ou Cancelar (Esc não salva).`,
         changeKind: 'Mudar o tipo (fixa ou dinâmica)',
         changeMembers: 'Mudar os membros',
@@ -361,6 +391,32 @@ const ptBR = {
         recruitClaudeWindow: 'compactação: a do Claude Code',
         language: (label) => `Idioma: ${label}.`,
     },
+    launch: {
+        membersStarted: (run, count, mode) => `Equipe ${run}: ${count} ${count === 1 ? 'membro iniciado' : 'membros iniciados'} em segundo plano (${mode}):`,
+        noMembersYet: (run, mode) => `Equipe ${run}: ainda sem membros (${mode}).`,
+        mode: (permission) => (permission === 'yolo' ? 'yolo' : `modo ${permission}`),
+        session: 'sessão',
+        openMember: 'Abra um membro em outro terminal com o comando de attach dele (para sair: Ctrl+B e depois D).',
+        dynamic: (max) => `Dinâmica: o líder recruta e remove membros, até ${max} ativos de uma vez.`,
+        statusAndStop: (run) => `Situação: rein team status · Parar: rein team stop ${run}`,
+        startingLead: 'Iniciando o líder…',
+        stillRunning: (run) => `os membros da equipe ${run} continuam rodando em segundo plano.`,
+        seeAndStop: (run) => `Para vê-los: rein team status ${run} · para pará-los: rein team stop ${run}`,
+        resumingLead: 'Retomando o líder…',
+        resumedTeam: (run, summary) => `Equipe ${run}: ${summary || 'sem membros'}`,
+        kept: (names) => `mantidos: ${names}`,
+        resumed: (names) => `retomados: ${names}`,
+        startedFresh: (names) => `iniciados do zero: ${names}`,
+        revivedResumed: (names) => `retomados: ${names}`,
+        revivedFresh: (names) => `iniciados do zero: ${names}`,
+        noneRevived: 'nenhum membro precisou voltar',
+        leadAlreadyOpen: (session, state, revived) => `O líder ${session} já está aberto (${state}); ${revived}.`,
+        leadNotOpen: (session, revived) => `O líder ${session} não está aberto, e isto não é um terminal (${revived}).`,
+        openWith: (command) => `Abra-o em um terminal com: ${command}`,
+        whichTeam: 'Qual equipe?',
+        movedProject: (path) => `Este é o projeto que ficava em ${path}?`,
+        movedNotice: (path, command) => `este parece ser o projeto que ficava em ${path}; para manter o contexto dele, rode: ${command}`,
+    },
     problems: {
         unknownPersona: (persona, who, known) => `Persona desconhecida "${persona}" para ${who}. Disponíveis: ${known}.`,
         theLead: 'o líder',
@@ -381,6 +437,8 @@ const ptBR = {
         windowOfLead: 'para o líder',
         windowOfMember: (name) => `para o membro "${name}"`,
         windowOfRecruits: 'para os recrutas',
+        windowInEnv: 'em REIN_AUTOCOMPACT',
+        usageHint: 'Rode "rein --help" para ver o uso.',
         badWindow: (typed, who) => `Janela de auto-compactação inválida "${typed}" ${who}. Use ${FORMATS_PT}.`,
         highLimit: (max) => `Um limite dinâmico de ${max} permite ${max + 1} sessões do Claude ao mesmo tempo. Membros ociosos não gastam tokens, mas cada um que trabalha gasta, e cada sessão usa memória (uns 250 MB).`,
         manyMembers: (members) => `${members} membros são ${members + 1} sessões do Claude rodando ao mesmo tempo; espere um custo alto de tokens.`,
@@ -389,3 +447,8 @@ const ptBR = {
     },
 };
 export const MENU_TEXTS = { en, 'pt-BR': ptBR };
+/** The texts for a language, as `matchLang` picks it; English when there are none. */
+export function textsFor(lang) {
+    const found = matchLang(lang, Object.keys(MENU_TEXTS));
+    return MENU_TEXTS[found ?? 'en'];
+}

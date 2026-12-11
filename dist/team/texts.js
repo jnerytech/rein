@@ -8,6 +8,7 @@ export const TEAM_TEXT_NAMES = [
     'team-preamble-teammates',
     'team-preamble-alone',
     'team-description',
+    'team-host-missing',
     'team-description-members',
     'team-description-empty',
     'team-description-member',

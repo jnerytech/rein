@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseArgs, UsageError } from '../src/args.js';
+import { languageFlag, parseArgs, UsageError } from '../src/args.js';
 
 const personas = new Set(['architect', 'reviewer', 'persona-creator']);
 const env = {};
@@ -109,5 +109,14 @@ describe('parseArgs', () => {
 
   it('requires a value for --lang', () => {
     expect(() => parseArgs(['--lang'], personas, env)).toThrow(/needs a value/);
+  });
+});
+
+describe('languageFlag', () => {
+  it('finds --lang or --pt wherever they are, and nothing after --', () => {
+    expect(languageFlag(['team', 'build', '--pt'])).toBe('pt-BR');
+    expect(languageFlag(['--developer', '--lang', 'es', '--lang=pt-BR'])).toBe('pt-BR');
+    expect(languageFlag(['--developer', '--', '--pt'])).toBeUndefined();
+    expect(languageFlag(['team', 'stop'])).toBeUndefined();
   });
 });

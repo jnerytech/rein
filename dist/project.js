@@ -5,6 +5,7 @@ import { dirname, join, resolve, sep } from 'node:path';
 import { RefusedError, unknownPersona, UsageError } from './args.js';
 import { checkoutRoot, contextDirs, contextRoot, git, lineCount, linesLabel, MAX_CONTEXT_LINES, projectKey, projectName, readContextFile, realRoot, reinConfigDir, } from './context.js';
 import { writeJsonAtomic } from './fs-util.js';
+import { MENU_TEXTS } from './menu-texts.js';
 /**
  * `host/owner/repo` from any form of a git URL: no scheme, credentials, query or `.git`, the host in
  * lower case, and no port for ssh, so every way to clone a repository gives the same.
@@ -465,7 +466,7 @@ function announceRepoContext(checkout, personas, seen, warn) {
  * the question stays for a terminal.
  */
 export async function openProject(cwd, opts) {
-    const { personas, env = process.env, confirm, warn = (line) => console.error(line) } = opts;
+    const { personas, env = process.env, confirm, warn = (line) => console.error(line), texts = MENU_TEXTS.en } = opts;
     const project = lookupProject(cwd, env);
     const { root, key, moved, warnings } = project;
     for (const line of warnings)
@@ -481,11 +482,11 @@ export async function openProject(cwd, opts) {
     };
     if (moved) {
         if (!confirm) {
-            warn(`rein: this looks like the project formerly at ${moved.path}; to keep its context, run: rein context link ${moved.key}`);
+            warn(`rein: ${texts.launch.movedNotice(moved.path, `rein context link ${moved.key}`)}`);
             announce(undefined);
             return;
         }
-        if (await confirm(`Is this the project formerly at ${moved.path}?`)) {
+        if (await confirm(texts.launch.movedProject(moved.path))) {
             announce(trySave(() => linkProject(root, moved.key, env), warn) ? moved.key : undefined);
             return;
         }

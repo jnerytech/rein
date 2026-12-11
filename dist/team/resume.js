@@ -1,3 +1,4 @@
+import { textsFor } from '../menu-texts.js';
 import { UsageError } from '../args.js';
 import { claudeBin } from '../launch.js';
 import { isDown, memberState } from './commands.js';
@@ -69,9 +70,9 @@ export function alreadyUp(member, probe, ports) {
     const panes = probe ?? livePanes(memberHost(member, p), p);
     return panes.live(member.session) || !stillExited(hostOf(member).id, panes);
 }
-function revivedList(resumed, fresh) {
-    const parts = [resumed.length ? `resumed: ${resumed.join(', ')}` : '', fresh.length ? `started fresh: ${fresh.join(', ')}` : ''];
-    return parts.filter(Boolean).join(' · ') || 'no member needed reviving';
+function revivedList(resumed, fresh, t) {
+    const parts = [resumed.length ? t.revivedResumed(resumed.join(', ')) : '', fresh.length ? t.revivedFresh(fresh.join(', ')) : ''];
+    return parts.filter(Boolean).join(' · ') || t.noneRevived;
 }
 /**
  * The steps that bring back the members `decision` says are down: the run is marked resumed, an
@@ -155,12 +156,13 @@ export function resumeTeam(run, catalog, opts = {}, ports = realPorts()) {
     ];
     const resumed = revive.filter((p) => started.has(p.member.name) && resumeIds.get(p.member.name)).map((p) => p.member.name);
     const fresh = revive.filter((p) => started.has(p.member.name) && !resumeIds.get(p.member.name)).map((p) => p.member.name);
+    const t = textsFor(run.options.lang).launch;
     const summary = [
-        kept.length ? `kept ${kept.join(', ')}` : '',
-        resumed.length ? `resumed ${resumed.join(', ')}` : '',
-        fresh.length ? `started fresh ${fresh.join(', ')}` : '',
+        kept.length ? t.kept(kept.join(', ')) : '',
+        resumed.length ? t.resumed(resumed.join(', ')) : '',
+        fresh.length ? t.startedFresh(fresh.join(', ')) : '',
     ].filter(Boolean);
-    out.info(`\n◇  Team ${run.run}: ${summary.join(' · ') || 'no members'}\n`);
+    out.info(`\n◇  ${t.resumedTeam(run.run, summary.join(' · '))}\n`);
     if (activeMembers(run).length)
         printMembers(run, ports);
     // Checked again right before opening: another terminal may have reopened it meanwhile.
@@ -168,15 +170,15 @@ export function resumeTeam(run, catalog, opts = {}, ports = realPorts()) {
     const interactive = opts.interactive ?? Boolean(process.stdin.isTTY && process.stdout.isTTY);
     const step = leadStep(leadState !== undefined, interactive);
     if (step === 'alive') {
-        out.info(`\nLead ${run.lead.session} is already open (${leadState}); ${revivedList(resumed, fresh)}.`);
+        out.info(`\n${t.leadAlreadyOpen(run.lead.session, leadState, revivedList(resumed, fresh, t))}`);
         return;
     }
     if (step === 'tell') {
-        out.info(`\nThe lead ${run.lead.session} is not open, and this is not a terminal (${revivedList(resumed, fresh)}).`);
-        out.info(`Open it in a terminal with: rein team resume ${run.run}`);
+        out.info(`\n${t.leadNotOpen(run.lead.session, revivedList(resumed, fresh, t))}`);
+        out.info(t.openWith(`rein team resume ${run.run}`));
         return;
     }
-    out.info(`\n└  ${leadId ? 'Resuming' : 'Starting'} the lead…\n`);
+    out.info(`\n└  ${leadId ? t.resumingLead : t.startingLead}\n`);
     ports.chdir(run.cwd);
     const note = { at: new Date(resumedAt), restarted: resumed, fresh };
     launchLead(run, leadArgs(run, catalog, leadId, note, ports), ports);

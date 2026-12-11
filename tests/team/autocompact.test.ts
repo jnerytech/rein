@@ -2,7 +2,9 @@ import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { parseWindow } from '../../src/command.js';
+import { LocalizedError } from '../../src/args.js';
+import { parseWindow, resolveWindow } from '../../src/command.js';
+import { MENU_TEXTS } from '../../src/menu-texts.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { parseTeamArgs } from '../../src/team/args.js';
 import { describeAdd } from '../../src/team/add.js';
@@ -190,6 +192,20 @@ describe('the auto-compact window of a team session', () => {
     expect(() => parseTeamArgs(['--dynamic', '--recruit-autocompact', 'x'], {})).toThrow(`"x" for --recruit-autocompact. ${FORMATS}`);
     // Only add takes the flag among the member commands.
     expect(() => parseTeamArgs(['stop', '--autocompact', '1M'], {})).toThrow('Unknown option --autocompact.');
+  });
+
+  it('of a bad REIN_AUTOCOMPACT is refused with a message the CLI can word in Portuguese', () => {
+    let refused: unknown;
+    try {
+      resolveWindow({ REIN_AUTOCOMPACT: 'big' });
+    } catch (err) {
+      refused = err;
+    }
+    expect(refused).toBeInstanceOf(LocalizedError);
+    const { message, localized } = refused as LocalizedError;
+    expect(message).toBe(`Invalid auto-compact window "big" in REIN_AUTOCOMPACT. ${FORMATS}`);
+    expect(localized(MENU_TEXTS.en)).toBe(message);
+    expect(localized(MENU_TEXTS['pt-BR'])).toMatch(/^Janela de auto-compactação inválida "big" em REIN_AUTOCOMPACT\. Use /);
   });
 
   it('is saved in the team file and used when that team starts', () => {

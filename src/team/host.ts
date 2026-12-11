@@ -1,6 +1,8 @@
 import { UsageError } from '../args.js';
+import { DEFAULT_LANG } from '../options.js';
 import type { HostProbe } from '../shared/host-probe.js';
 import type { RunMember } from '../shared/run-record.js';
+import { teamText } from './texts.js';
 import { TmuxHost } from './tmux-host.js';
 
 export type { HostProbe } from '../shared/host-probe.js';
@@ -44,10 +46,15 @@ export interface SessionHost {
   describeStop(id: string): string[][];
 }
 
+/** What rein says of a session host it does not have, wherever it comes up. */
+export function hostMissing(kind: string, lang: string = DEFAULT_LANG): string {
+  return teamText('team-host-missing', lang, { KIND: kind });
+}
+
 /** The host of a kind; a kind this rein does not have (e.g. from a newer rein) is a UsageError. */
 export function hostFor(kind: string): SessionHost {
   if (kind === 'tmux') return new TmuxHost();
-  throw new UsageError(`session host ${kind} is not available in this rein`);
+  throw new UsageError(hostMissing(kind));
 }
 
 /**

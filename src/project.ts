@@ -31,6 +31,7 @@ import {
   reinConfigDir,
 } from './context.js';
 import { writeJsonAtomic } from './fs-util.js';
+import { MENU_TEXTS, type MenuTexts } from './menu-texts.js';
 
 /** `projects/<key>/project.json`: the folder whose private context a key holds (ADR 0003, section 2). */
 export interface ProjectRecord {
@@ -520,6 +521,8 @@ export interface OpenProjectOptions {
   /** Asks a yes/no question; left out when nobody can answer. */
   confirm?: (question: string) => Promise<boolean>;
   warn?: (line: string) => void;
+  /** How the question about a moved project is worded; English when left out. */
+  texts?: MenuTexts;
 }
 
 /**
@@ -528,7 +531,7 @@ export interface OpenProjectOptions {
  * the question stays for a terminal.
  */
 export async function openProject(cwd: string, opts: OpenProjectOptions): Promise<void> {
-  const { personas, env = process.env, confirm, warn = (line: string) => console.error(line) } = opts;
+  const { personas, env = process.env, confirm, warn = (line: string) => console.error(line), texts = MENU_TEXTS.en } = opts;
   const project = lookupProject(cwd, env);
   const { root, key, moved, warnings } = project;
   for (const line of warnings) warn(line);
@@ -541,11 +544,11 @@ export async function openProject(cwd: string, opts: OpenProjectOptions): Promis
   };
   if (moved) {
     if (!confirm) {
-      warn(`rein: this looks like the project formerly at ${moved.path}; to keep its context, run: rein context link ${moved.key}`);
+      warn(`rein: ${texts.launch.movedNotice(moved.path, `rein context link ${moved.key}`)}`);
       announce(undefined);
       return;
     }
-    if (await confirm(`Is this the project formerly at ${moved.path}?`)) {
+    if (await confirm(texts.launch.movedProject(moved.path))) {
       announce(trySave(() => linkProject(root, moved.key, env), warn) ? moved.key : undefined);
       return;
     }

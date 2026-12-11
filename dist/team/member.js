@@ -1,6 +1,7 @@
 import { UsageError } from '../args.js';
+import { DEFAULT_LANG } from '../options.js';
 import { resolveVariant } from '../personas.js';
-import { hostForMember } from './host.js';
+import { hostForMember, hostMissing } from './host.js';
 import { activeMembers, hostOf } from './registry.js';
 import { teamText } from './texts.js';
 function describe(catalog, persona, lang) {
@@ -67,14 +68,14 @@ function dynamicPolicy(run) {
     });
 }
 /** How to open a member's session; a host this rein does not have is named, not opened. */
-export function attachLine(member, host) {
+export function attachLine(member, host, lang = DEFAULT_LANG) {
     const { kind, id } = hostOf(member);
     try {
         return hostForMember(member, host).attachHint(id);
     }
     catch (err) {
         if (err instanceof UsageError)
-            return `(${kind} session ${id}; this rein cannot open it)`;
+            return `(${id}: ${hostMissing(kind, lang)})`;
         throw err;
     }
 }
@@ -92,7 +93,7 @@ export function teamDescription(run, catalog, board, resume, host) {
             PERSONA: m.persona,
             DESCRIPTION: description ? `: ${description}` : '',
             SESSION: m.session,
-            ATTACH: attachLine(m, host),
+            ATTACH: attachLine(m, host, lang),
         });
     });
     const header = active.length

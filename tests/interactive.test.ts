@@ -12,6 +12,8 @@ interface Asked {
 const asked: Asked[] = [];
 const headers: string[] = [];
 const notes: string[] = [];
+/** A note as one line: long sentences are folded to its width. */
+const unfold = (text?: string) => text!.replace(/\n/g, ' ');
 const outros: string[] = [];
 let answers: unknown[] = [];
 const CANCEL = Symbol('cancel');
@@ -178,7 +180,7 @@ describe('persona model and effort in the menus', () => {
     notes.length = 0;
     const result = await runTeamMenu(catalog, cwd);
     expect(result.kind).toBe('start');
-    expect(notes.at(-1)).toContain("Recruits: any persona (persona's model in the tier · persona's effort in the tier · compaction: 256k).");
+    expect(unfold(notes.at(-1))).toContain("Recruits: any persona (persona's model in the tier · persona's effort in the tier · compaction: 256k).");
   });
 
   it('shows the persona defaults in the team summary, under the team values', async () => {

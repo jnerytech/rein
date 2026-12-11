@@ -1,6 +1,17 @@
+import type { MenuTexts } from './menu-texts.js';
 import { DEFAULT_LANG, isPermissionMode, PERMISSION_MODES, type LaunchOptions } from './options.js';
 
 export class UsageError extends Error {}
+
+/** A usage error the menu's catalog also words: the CLI shows it in the chosen language. */
+export class LocalizedError extends UsageError {
+  constructor(
+    message: string,
+    readonly localized: (texts: MenuTexts) => string,
+  ) {
+    super(message);
+  }
+}
 
 /** A command used right that rein will not carry out: exits like a usage error, without pointing at the help. */
 export class RefusedError extends UsageError {}
@@ -22,6 +33,18 @@ export function takeValue(argv: string[], index: number, flag: string): { value:
   const next = argv[index + 1];
   if (next === undefined || next.startsWith('-')) throw new UsageError(`${flag} needs a value.`);
   return { value: next, used: 1 };
+}
+
+/** The `--lang`/`--pt` anywhere before `--`, for wording an error about a command that did not run. */
+export function languageFlag(argv: string[]): string | undefined {
+  let lang: string | undefined;
+  const end = argv.indexOf('--');
+  for (const [i, token] of argv.slice(0, end < 0 ? argv.length : end).entries()) {
+    if (token === '--pt') lang = 'pt-BR';
+    else if (token === '--lang') lang = argv[i + 1];
+    else if (token.startsWith('--lang=')) lang = token.slice('--lang='.length);
+  }
+  return lang;
 }
 
 /** The language asked for when `argv` is nothing but `--lang`/`--pt`: alone, they open a menu. */

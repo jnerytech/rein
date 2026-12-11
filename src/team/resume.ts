@@ -1,3 +1,4 @@
+import { textsFor, type MenuTexts } from '../menu-texts.js';
 import { UsageError } from '../args.js';
 import { claudeBin } from '../launch.js';
 import type { PersonaCatalog } from '../personas.js';
@@ -110,9 +111,9 @@ export function alreadyUp(
   return panes.live(member.session) || !stillExited(hostOf(member).id, panes);
 }
 
-function revivedList(resumed: string[], fresh: string[]): string {
-  const parts = [resumed.length ? `resumed: ${resumed.join(', ')}` : '', fresh.length ? `started fresh: ${fresh.join(', ')}` : ''];
-  return parts.filter(Boolean).join(' · ') || 'no member needed reviving';
+function revivedList(resumed: string[], fresh: string[], t: MenuTexts['launch']): string {
+  const parts = [resumed.length ? t.revivedResumed(resumed.join(', ')) : '', fresh.length ? t.revivedFresh(fresh.join(', ')) : ''];
+  return parts.filter(Boolean).join(' · ') || t.noneRevived;
 }
 
 /**
@@ -200,12 +201,13 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
   const resumed = revive.filter((p) => started.has(p.member.name) && resumeIds.get(p.member.name)).map((p) => p.member.name);
   const fresh = revive.filter((p) => started.has(p.member.name) && !resumeIds.get(p.member.name)).map((p) => p.member.name);
 
+  const t = textsFor(run.options.lang).launch;
   const summary = [
-    kept.length ? `kept ${kept.join(', ')}` : '',
-    resumed.length ? `resumed ${resumed.join(', ')}` : '',
-    fresh.length ? `started fresh ${fresh.join(', ')}` : '',
+    kept.length ? t.kept(kept.join(', ')) : '',
+    resumed.length ? t.resumed(resumed.join(', ')) : '',
+    fresh.length ? t.startedFresh(fresh.join(', ')) : '',
   ].filter(Boolean);
-  out.info(`\n◇  Team ${run.run}: ${summary.join(' · ') || 'no members'}\n`);
+  out.info(`\n◇  ${t.resumedTeam(run.run, summary.join(' · '))}\n`);
   if (activeMembers(run).length) printMembers(run, ports);
 
   // Checked again right before opening: another terminal may have reopened it meanwhile.
@@ -213,15 +215,15 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
   const interactive = opts.interactive ?? Boolean(process.stdin.isTTY && process.stdout.isTTY);
   const step = leadStep(leadState !== undefined, interactive);
   if (step === 'alive') {
-    out.info(`\nLead ${run.lead.session} is already open (${leadState}); ${revivedList(resumed, fresh)}.`);
+    out.info(`\n${t.leadAlreadyOpen(run.lead.session, leadState!, revivedList(resumed, fresh, t))}`);
     return;
   }
   if (step === 'tell') {
-    out.info(`\nThe lead ${run.lead.session} is not open, and this is not a terminal (${revivedList(resumed, fresh)}).`);
-    out.info(`Open it in a terminal with: rein team resume ${run.run}`);
+    out.info(`\n${t.leadNotOpen(run.lead.session, revivedList(resumed, fresh, t))}`);
+    out.info(t.openWith(`rein team resume ${run.run}`));
     return;
   }
-  out.info(`\n└  ${leadId ? 'Resuming' : 'Starting'} the lead…\n`);
+  out.info(`\n└  ${leadId ? t.resumingLead : t.startingLead}\n`);
   ports.chdir(run.cwd);
   const note: ResumeNote = { at: new Date(resumedAt), restarted: resumed, fresh };
   launchLead(run, leadArgs(run, catalog, leadId, note, ports), ports);

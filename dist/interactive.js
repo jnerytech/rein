@@ -6,7 +6,7 @@ import { styleText } from 'node:util';
 import { withPromptRefresh } from './claude-cli.js';
 import { buildClaudeArgs, formatCommand } from './command.js';
 import { withPersonaTuning } from './launch.js';
-import { MENU_TEXTS } from './menu-texts.js';
+import { MENU_TEXTS, textsFor } from './menu-texts.js';
 import { DEFAULT_LANG, EFFORT_LEVELS, isPermissionMode, SESSION_MODES, } from './options.js';
 import { matchLang, personaTuning, resolveVariant } from './personas.js';
 import { openProject } from './project.js';
@@ -33,11 +33,13 @@ export async function ask(answer, texts = MENU_TEXTS.en) {
     return value;
 }
 /**
- * `openProject` as a session opens from this terminal: it asks only when someone can answer, which is
- * never in a team's session.
+ * `openProject` as a session opens from this terminal, in the session's language: it asks only when
+ * someone can answer, which is never in a team's session.
  */
-export async function openSessionProject(cwd, catalog, env = process.env, tty = Boolean(process.stdin.isTTY && process.stdout.isTTY), answer = (message) => ask(confirm({ message }))) {
-    await openProject(cwd, { personas: new Set(catalog.keys()), env, confirm: tty && !env[RUN_ENV] ? answer : undefined });
+export async function openSessionProject(cwd, catalog, lang, env = process.env, tty = Boolean(process.stdin.isTTY && process.stdout.isTTY), answer) {
+    const texts = textsFor(lang);
+    const reply = answer ?? ((message) => ask(confirm({ message, active: texts.yes, inactive: texts.no }), texts));
+    await openProject(cwd, { personas: new Set(catalog.keys()), env, texts, confirm: tty && !env[RUN_ENV] ? reply : undefined });
 }
 /** How many saved sessions of the persona the Session step offers to resume. */
 const MAX_RESUME_CHOICES = 5;
@@ -83,7 +85,7 @@ export function menuLanguage(flag, env = process.env) {
     return {
         given,
         lang,
-        texts: MENU_TEXTS[found ?? 'en'],
+        texts: textsFor(lang),
         ...(given && !found ? { notice: `no "${given}" version of the menu; using "${DEFAULT_LANG}".` } : {}),
     };
 }

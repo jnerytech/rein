@@ -159,18 +159,24 @@ describe('host in the run record', () => {
       expect(memberState(run.members[0]!, ports)).toBe('unknown');
       expect(isRunActive(run, ports)).toBe(true);
       printStatus(run, ports);
-      expect(ports.info.find((l) => l.includes('tester-01'))).toContain('unknown   (termix session tab-1; this rein cannot open it)');
+      expect(ports.info.find((l) => l.includes('tester-01'))).toContain('unknown   (tab-1: session host termix is not available in this rein)');
 
       expect(stopRun(run, ports)).toBe(1);
-      expect(ports.warnings).toEqual(['rein: tester-01 runs in session host termix, which this rein cannot stop']);
+      expect(ports.warnings).toEqual(['rein: tester-01 was not stopped: session host termix is not available in this rein']);
       expect(removeMember(ports.runs.read(run.run), 'tester-01', undefined, {}, NOW, ports).removedAt).toBe(NOW.toISOString());
     });
 
     it('the lead is told it cannot be opened from here', () => {
       const { ports, run } = termixRun();
       const team = teamDescription(run, catalog, BOARD, undefined, ports.host);
-      expect(team).toContain('(termix session tab-1; this rein cannot open it)');
+      expect(team).toContain('(tab-1: session host termix is not available in this rein)');
       expect(team).toContain('fake attach rein-imgx-team-01-reviewer-01');
+    });
+
+    it('a pt-BR lead is told it in Portuguese', () => {
+      const { ports, run } = termixRun();
+      const team = teamDescription({ ...run, options: { ...run.options, lang: 'pt-BR' } }, catalog, BOARD, undefined, ports.host);
+      expect(team).toContain('(tab-1: o host de sessões termix não está disponível neste rein)');
     });
 
     it('resume brings back the rest and opens the lead', () => {

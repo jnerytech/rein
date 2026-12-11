@@ -289,6 +289,25 @@ describe('scenarios', () => {
     expect(ports.info.some((l) => l.includes('--resume conv-lead') && l.includes('--system-prompt-snapshot off'))).toBe(true);
   });
 
+  it('says in the team\'s language what it started, and how to find and stop it', () => {
+    const ports = fakePorts(NOW);
+    const def = { ...teamFromPersonas(['reviewer']), lang: 'pt-BR' };
+
+    startTeam(def, 'team', catalog, { cwd: CWD }, ports);
+
+    const said = ports.info.join('\n');
+    expect(said).toMatch(/Equipe \S+: 1 membro iniciado em segundo plano \(yolo\):/);
+    expect(said).toMatch(/reviewer-01 +sessão /);
+    expect(said).toContain('Abra um membro em outro terminal');
+    expect(said).toMatch(/Situação: rein team status · Parar: rein team stop \S+/);
+    expect(said).toContain('Iniciando o líder…');
+    expect(said).not.toMatch(/started|Starting|Stop:/);
+
+    ports.execs[0]!.hooks!.onExit!();
+    expect(ports.info.at(-2)).toMatch(/^\nrein: os membros da equipe \S+ continuam rodando em segundo plano\.$/);
+    expect(ports.info.at(-1)).toMatch(/^ +Para vê-los: rein team status \S+ · para pará-los: rein team stop \S+$/);
+  });
+
   it('resume of a run with the members of rein 0.13 brings back the same conversations, by session name (I2)', () => {
     // The 0.13 record at version 2: only the leader's field and session changed (ADR 0004).
     const { coordinator: _coordinator, ...v0 } = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'fixtures', 'runs', 'v0-0.13-dynamic.json'), 'utf8'));
@@ -307,7 +326,7 @@ describe('scenarios', () => {
 
     expect(ports.host.starts.map((s) => s.id)).toEqual(fixture.members.map((m: { tmux: string }) => m.tmux));
     expect(ports.info[0]).toBe(
-      '\n◇  Team app-dynamic-01: resumed architect-01 · started fresh developer-01, reviewer-01, tech-writer-01, persona-creator-01, developer-02, developer-03\n',
+      '\n◇  Equipe app-dynamic-01: retomados: architect-01 · iniciados do zero: developer-01, reviewer-01, tech-writer-01, persona-creator-01, developer-02, developer-03\n',
     );
     const [lead] = ports.execs;
     expect(argAfter(lead!.args, '--resume')).toBe('conv-lead');
