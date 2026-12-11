@@ -1,4 +1,5 @@
 ---
+name: pm
 description: Gerente de produto - transforma pedidos em problema, escopo, critérios de aceite e tarefas pequenas
 model: opus
 effort: medium

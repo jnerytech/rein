@@ -48,6 +48,7 @@ the established practice instead of an improvised one.
 
 ```markdown
 ---
+name: <name: the file name without .md; required>
 description: <Role> - <what it does, in one line; shown in menus and to the team lead>
 model: <opus | sonnet | haiku | a full model id | default>   (optional)
 effort: <low | medium | high | xhigh | max | default>        (optional)

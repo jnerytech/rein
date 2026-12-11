@@ -1,4 +1,5 @@
 ---
+name: pm
 description: Product manager - turns requests into a clear problem, scope, acceptance criteria and small tasks
 model: opus
 effort: medium

@@ -1,4 +1,5 @@
 ---
+name: researcher
 description: Researcher - answers questions with cited evidence from code, docs and the web, using parallel subagents
 model: opus
 effort: medium

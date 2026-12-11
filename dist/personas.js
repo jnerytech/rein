@@ -5,6 +5,13 @@ import { fileURLToPath } from 'node:url';
 import { DEFAULT_LANG, EFFORT_LEVELS, isEffort } from './options.js';
 /** Persona names become CLI flags, so keep them flag-friendly. */
 export const PERSONA_NAME = /^[a-z0-9][a-z0-9-]*$/;
+/** A persona named like a flag would take it over: `--model` would pick the persona instead. */
+const RESERVED_PERSONA_NAMES = new Set([
+    // rein's own
+    'help', 'interactive', 'lang', 'last', 'list', 'mode', 'persona', 'plain', 'print-cmd', 'pt', 'safe', 'version',
+    // claude's, which rein passes on
+    'autocompact', 'continue', 'effort', 'model', 'name', 'print', 'rc', 'remote-control', 'resume', 'settings',
+]);
 export function builtinPersonaDir() {
     // Works from both src/ (tests) and dist/ (installed), which sit next to personas/.
     return fileURLToPath(new URL('../personas/', import.meta.url));
@@ -65,9 +72,10 @@ export function projectPersonaDir(cwd = process.cwd()) {
 }
 /** Aliases (opus, sonnet[1m]), full ids (claude-opus-5-5): Claude Code checks the model itself. */
 const MODEL = /^[A-Za-z0-9][A-Za-z0-9._\-[\]]*$/;
-/** Splits optional `---` frontmatter from the prompt body. Reads `description:`, `model:` and `effort:`. */
+/** Splits `---` frontmatter from the prompt body. Reads `name:`, `description:`, `model:` and `effort:`. */
 export function parsePersonaFile(text) {
-    const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text);
+    // Some editors start a file with a byte order mark, which would hide the frontmatter.
+    const match = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text);
     if (!match)
         return { description: '', body: text.trim(), invalid: [] };
     const [, header = '', body = ''] = match;
@@ -76,6 +84,9 @@ export function parsePersonaFile(text) {
         return line?.replace(new RegExp(`^${key}\\s*:\\s*`), '').replace(/^["']|["']$/g, '').trim();
     };
     const parsed = { description: field('description') ?? '', body: body.trim(), invalid: [] };
+    const name = field('name');
+    if (name)
+        parsed.name = name;
     const model = field('model');
     if (model) {
         if (model === 'default' || MODEL.test(model))
@@ -97,19 +108,38 @@ function listDirs(dir) {
         return [];
     return readdirSync(dir).filter((entry) => statSync(join(dir, entry)).isDirectory());
 }
-function addVariants(catalog, rootDir, source) {
+/** Why `<stem>.md`, declaring `name:` as `declared`, is not a persona; undefined when it is one. */
+function refusal(stem, declared) {
+    if (!PERSONA_NAME.test(stem)) {
+        return `"${stem}" is not a persona name (lowercase letters, digits and hyphens, starting with a letter or digit)`;
+    }
+    if (RESERVED_PERSONA_NAMES.has(stem))
+        return `"${stem}" is a command-line flag, not a persona name`;
+    if (declared === undefined)
+        return `no "name:" in its frontmatter (add "name: ${stem}")`;
+    if (declared !== stem)
+        return `"name: ${declared}" is not the file name (expected "name: ${stem}")`;
+    return undefined;
+}
+function addVariants(catalog, refused, rootDir, source) {
     for (const lang of listDirs(rootDir)) {
         const langDir = join(rootDir, lang);
         for (const file of readdirSync(langDir)) {
             if (!file.endsWith('.md'))
                 continue;
             const name = file.slice(0, -3);
-            if (!PERSONA_NAME.test(name))
-                continue;
             const path = join(langDir, file);
-            const { description, body, model, effort, invalid } = parsePersonaFile(readFileSync(path, 'utf8'));
-            if (!body)
+            const { name: declared, description, body, model, effort, invalid } = parsePersonaFile(readFileSync(path, 'utf8'));
+            const why = refusal(name, declared);
+            if (why) {
+                // Left out of the catalog, so an earlier layer's file of this name and language stays.
+                refused.push(`${path}: ${why}; not loading it`);
                 continue;
+            }
+            if (!body) {
+                refused.push(`${path}: no prompt after the frontmatter; not loading it`);
+                continue;
+            }
             const persona = catalog.get(name) ?? { name, variants: new Map() };
             const warnings = invalid.map((problem) => `${path}: ${problem}; ignoring it`);
             // Later layers replace an earlier variant of the same language.
@@ -124,11 +154,12 @@ function addVariants(catalog, rootDir, source) {
  */
 export function loadPersonas(builtinDir = builtinPersonaDir(), userDir = userPersonaDir(), projectDir) {
     const catalog = new Map();
-    addVariants(catalog, builtinDir, 'built-in');
-    addVariants(catalog, userDir, 'user');
+    const refused = [];
+    addVariants(catalog, refused, builtinDir, 'built-in');
+    addVariants(catalog, refused, userDir, 'user');
     if (projectDir)
-        addVariants(catalog, projectDir, 'project');
-    return new Map([...catalog.entries()].sort(([a], [b]) => a.localeCompare(b)));
+        addVariants(catalog, refused, projectDir, 'project');
+    return Object.assign(new Map([...catalog.entries()].sort(([a], [b]) => a.localeCompare(b))), { refused });
 }
 /** Language subtags: `pt-BR` and `pt_BR` (as in `REIN_LANG=pt_BR`) share the primary `pt`. */
 function primarySubtag(lang) {

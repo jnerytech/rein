@@ -1,4 +1,5 @@
 ---
+name: devops
 description: DevOps - builds, CI/CD, containers and infrastructure as code; reproducible, reviewable, reversible changes
 model: sonnet
 effort: high

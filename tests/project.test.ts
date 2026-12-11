@@ -22,6 +22,7 @@ import { loadContext, projectKey } from '../src/context.js';
 import { openSessionProject } from '../src/interactive.js';
 import { prepare } from '../src/launch.js';
 import { loadPersonas } from '../src/personas.js';
+import { personaText } from './fakes/persona-file.js';
 import { linkProject, lookupProject, normalizeRemote, openProject, runContext } from '../src/project.js';
 
 const URL = 'https://github.com/acme/shop.git';
@@ -821,7 +822,7 @@ describe('a session', () => {
     const { base, env, projects, repo, open, key } = sandbox();
     const personas = join(base, 'personas');
     mkdirSync(join(personas, 'en'), { recursive: true });
-    writeFileSync(join(personas, 'en', 'developer.md'), 'The developer.');
+    writeFileSync(join(personas, 'en', 'developer.md'), personaText('developer', 'The developer.'));
     const was = repo('shop');
     await open(was);
     mkdirSync(join(projects, key(was), 'context'));

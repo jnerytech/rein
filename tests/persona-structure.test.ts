@@ -72,8 +72,8 @@ describe('shared blocks', () => {
 });
 
 describe('built-in personas', () => {
-  it('exist in both languages', () => {
-    const names = (lang: string) => files.filter((f) => f.lang === lang).map((f) => f.name).sort();
+  it('exist in both languages, under the same declared names', () => {
+    const names = (lang: string) => files.filter((f) => f.lang === lang).map((f) => parsePersonaFile(f.text).name).sort();
     expect(names('pt-BR')).toEqual(names('en'));
     expect(names('en')).toEqual(Object.keys(BUILTIN_TUNING).sort());
   });
@@ -81,12 +81,16 @@ describe('built-in personas', () => {
   for (const { lang, name, text } of files) {
     describe(`${lang}/${name}`, () => {
       it('has a short description and the method sections', () => {
-        const description = /^---\ndescription: (.+)\nmodel: .+\neffort: .+\n---\n/.exec(text)?.[1];
+        const description = /^---\nname: .+\ndescription: (.+)\nmodel: .+\neffort: .+\n---\n/.exec(text)?.[1];
         expect(description).toBeDefined();
         expect(description!.length).toBeLessThanOrEqual(120);
         expect(description).toMatch(/^[^-]+ - /);
         for (const heading of HEADINGS[lang]!) expect(text).toContain(`\n${heading}\n`);
         if (!NO_AUTONOMY.has(name)) expect(text).toContain(`\n${AUTONOMY[lang]}\n`);
+      });
+
+      it('declares its file name as `name:`', () => {
+        expect(parsePersonaFile(text).name).toBe(name);
       });
 
       it('declares its default model and effort, the same in every language', () => {

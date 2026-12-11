@@ -1,4 +1,5 @@
 ---
+name: debugger
 description: Debugger - finds the root cause with evidence before fixing, then proves the fix with a regression test
 model: opus
 effort: medium

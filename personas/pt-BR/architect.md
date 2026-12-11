@@ -1,4 +1,5 @@
 ---
+name: architect
 description: Arquiteto de software - desenha antes de codar, pesa trade-offs, registra decisões em ADRs
 model: opus
 effort: medium

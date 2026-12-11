@@ -43,6 +43,7 @@ Interactive sessions start with Remote Control on (--remote-control), so claude.
 
 Personas: built-in, then <lang>/<name>.md files in ${userPersonaDir()} (yours),
 then in .rein/personas of the current project (shared through its repository); later ones win.
+A persona file declares its file name as "name:" in its frontmatter; without it, rein does not load it.
 Environment: REIN_LANG (default persona language), REIN_CLAUDE_BIN (claude binary),
              REIN_AUTOCOMPACT (auto-compact window, default 256000; off = leave it to claude),
              REIN_REMOTE_CONTROL (off = no Remote Control),

@@ -21,7 +21,7 @@ export function reinManual(cwd: string = process.cwd()): string {
     '```',
     '',
     '### Where things live',
-    `- Personas: built-in, then user (${userPersonaDir()}/<lang>/<name>.md), then project (${projectPersonaDir(cwd)}/<lang>/<name>.md); a later layer wins.`,
+    `- Personas: built-in, then user (${userPersonaDir()}/<lang>/<name>.md), then project (${projectPersonaDir(cwd)}/<lang>/<name>.md); a later layer wins. Each file declares \`name: <name>\` in its frontmatter, or rein does not load it.`,
     `- Saved teams: ${userTeamDir()} (user) and .rein/teams in the project; a project team hides a user team of the same name.`,
     `- Running teams: ${stateDir()}/<run>.json (members, session names, host sessions).`,
     `- Task board: ${stateDir()}/<run>/board.md, kept by the pm and read by the lead; outside the repository.`,

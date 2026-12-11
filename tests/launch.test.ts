@@ -5,13 +5,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseArgs } from '../src/args.js';
 import { prepare } from '../src/launch.js';
 import { builtinPersonaDir, loadPersonas, readBlock } from '../src/personas.js';
+import { personaText } from './fakes/persona-file.js';
 
 /** `tuned` (opus, medium), `bare` (nothing), `broken` (an invalid effort) and `bilingual` (pt-BR keeps no model). */
 function catalog() {
   const root = mkdtempSync(join(tmpdir(), 'rein-personas-'));
   const write = (lang: string, name: string, text: string) => {
     mkdirSync(join(root, lang), { recursive: true });
-    writeFileSync(join(root, lang, `${name}.md`), text);
+    writeFileSync(join(root, lang, `${name}.md`), personaText(name, text));
   };
   write('en', 'tuned', '---\nmodel: opus\neffort: medium\n---\nTuned persona.');
   write('en', 'bare', '---\ndescription: Bare\n---\nBare persona.');

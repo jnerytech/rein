@@ -1,4 +1,5 @@
 ---
+name: security
 description: Security engineer - finds exploitable vulnerabilities with evidence and fixes the whole class of bug
 model: opus
 effort: medium

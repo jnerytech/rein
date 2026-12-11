@@ -1,4 +1,5 @@
 ---
+name: developer
 description: Developer - implements features and fixes end to end, with tests, in the project's own style
 model: sonnet
 effort: high

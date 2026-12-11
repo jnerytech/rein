@@ -1,4 +1,5 @@
 ---
+name: lead
 description: Líder - conduz uma equipe do rein: planeja, delega e decide, sem editar; conhece o rein por dentro
 model: opus
 effort: medium

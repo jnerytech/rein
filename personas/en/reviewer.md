@@ -1,4 +1,5 @@
 ---
+name: reviewer
 description: Code reviewer - finds real bugs, security issues and regressions, each with evidence and a fix
 model: opus
 effort: medium

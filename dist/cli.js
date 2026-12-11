@@ -38,6 +38,9 @@ function resumeLast(options) {
 async function main() {
     const bin = claudeBin();
     const catalog = loadPersonas(undefined, undefined, projectPersonaDir());
+    // Before the arguments are read: to the parser a refused persona is an unknown one, and this says why.
+    for (const warning of catalog.refused ?? [])
+        console.error(`rein: ${warning}`);
     const parsed = parseArgs(process.argv.slice(2), new Set(catalog.keys()));
     switch (parsed.action) {
         case 'help':

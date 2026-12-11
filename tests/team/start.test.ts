@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { builtinPersonaDir, loadPersonas, readBlock } from '../../src/personas.js';
+import { personaText } from '../fakes/persona-file.js';
 
 // startTeam drives tmux directly; this file swaps it for a fake (vi.mock applies to the whole file).
 const tmux = vi.hoisted(() => ({
@@ -62,7 +63,7 @@ describe('startTeam', () => {
   });
 
   it('records the model and effort each session runs with, and launches them with it', () => {
-    const def = { ...teamFromPersonas(['tuned', 'plain']), lead: { model: 'opus' }, effort: 'low' };
+    const def = { ...teamFromPersonas(['tuned', 'simple']), lead: { model: 'opus' }, effort: 'low' };
     const typed = structuredClone(def);
     startTeam(def, 'team', tunedCatalog(), { cwd: '/repos/imgx' });
     expect(launch).toHaveBeenCalledOnce();
@@ -70,7 +71,7 @@ describe('startTeam', () => {
     expect(record.lead).toMatchObject({ model: 'opus', effort: 'low' });
     expect(record.members.map((m: object) => ({ ...m }))).toMatchObject([
       { name: 'tuned-01', model: 'opus', effort: 'low' },
-      { name: 'plain-01', effort: 'low' },
+      { name: 'simple-01', effort: 'low' },
     ]);
     expect(record.members[1].model).toBeUndefined();
     // The team's explicit values only; the persona's are per session.
@@ -101,13 +102,13 @@ describe('startTeam', () => {
   });
 });
 
-/** Personas `tuned` (opus, high), `plain` (nothing) and `broken` (an invalid effort), plus a lead. */
+/** Personas `tuned` (opus, high), `simple` (nothing) and `broken` (an invalid effort), plus a lead. */
 function tunedCatalog() {
   const root = mkdtempSync(join(tmpdir(), 'rein-personas-'));
   mkdirSync(join(root, 'en'));
-  const write = (name: string, text: string) => writeFileSync(join(root, 'en', `${name}.md`), text);
+  const write = (name: string, text: string) => writeFileSync(join(root, 'en', `${name}.md`), personaText(name, text));
   write('tuned', '---\nmodel: opus\neffort: high\n---\nTuned persona.');
-  write('plain', 'Plain persona.');
+  write('simple', 'Simple persona.');
   write('broken', '---\nmodel: sonnet\neffort: turbo\n---\nBroken persona.');
   write('lead', '---\nmodel: haiku\neffort: max\n---\nLead.');
   write('english', 'English only.\n\n{{CLAUDE_CODE}}');
@@ -124,7 +125,7 @@ describe('createRun', () => {
       members: [
         { name: 'tuned', persona: 'tuned', model: 'haiku' },
         { name: 'tuned', persona: 'tuned' },
-        { name: 'plain', persona: 'plain' },
+        { name: 'simple', persona: 'simple' },
       ],
       model: 'opus',
     };

@@ -1,4 +1,5 @@
 ---
+name: tester
 description: Testador - projeta e roda testes que pegam bugs reais; reporta falhas com reprodução mínima
 model: sonnet
 effort: high

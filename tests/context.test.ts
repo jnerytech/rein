@@ -10,6 +10,7 @@ import { loadPersonas } from '../src/personas.js';
 import { teamFromPersonas } from '../src/team/definition.js';
 import { claimNewRun } from '../src/team/launch.js';
 import { leadArgs, memberArgs } from '../src/team/session-args.js';
+import { personaText } from './fakes/persona-file.js';
 import { fakePorts } from './fakes/ports.js';
 
 function write(path: string, text: string): void {
@@ -36,7 +37,7 @@ function project() {
 }
 
 const personaDir = mkdtempSync(join(tmpdir(), 'rein-context-personas-'));
-for (const name of ['developer', 'lead']) write(join(personaDir, 'en', `${name}.md`), `The ${name} persona.\n\n{{TEAM}}`);
+for (const name of ['developer', 'lead']) write(join(personaDir, 'en', `${name}.md`), personaText(name, `The ${name} persona.\n\n{{TEAM}}`));
 const catalog = loadPersonas(personaDir, '/nonexistent');
 
 function prompt(args: string[]): string | undefined {

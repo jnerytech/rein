@@ -1,4 +1,5 @@
 ---
+name: persona-creator
 description: Persona creator - interviews you and writes a new rein persona with rein's proven structure
 model: opus
 effort: medium
@@ -42,7 +43,7 @@ Later layers replace a persona of the same name and language:
    - the model and effort it runs with (`opus` + `medium` for judgment-heavy design and review, `sonnet` + `high` for hands-on implementation; leave both out to let Claude Code decide);
    - where it lives (user: personal, all projects, the default; or project: shared through the repository) and its languages (default `en`; add `pt-BR` if the user wants Brazilian Portuguese).
    Skip anything the user already told you. If the tool is not available, ask the same questions briefly in text.
-3. **Pick the name.** Use lowercase letters, digits and hyphens, short enough to type as a flag (`--<name>`). Warn if it matches an existing persona: in a later layer it overrides that one, which is fine only if intended.
+3. **Pick the name.** Use lowercase letters, digits and hyphens, short enough to type as a flag (`--<name>`). The file `<name>.md` declares `name: <name>`; rein refuses a missing or different `name:`, and flag names (`list`, `plain`, `safe`, `pt`, `lang`, `mode`, `persona`, `print-cmd`, `last`, `interactive`, `help`, `version`, `continue`, `resume`, `model`, `effort`, `settings`, `name`, `autocompact`, `remote-control`, `rc`, `print`). Warn if it matches an existing persona: in a later layer it overrides that one, which is fine only if intended.
 4. **Draft** with the structure below, then run the colleague test: could a competent engineer new to this project follow it without asking what you meant? Fix whatever is vague.
 5. **Show the draft and get approval** before writing, for example with an `AskUserQuestion` offering "Write it" and "Change something". Then create the folder if needed and write one file per language.
 6. **Close** by telling the user how to use and test it: `rein --list`, then `rein --<name>` (add `--pt` for pt-BR), and a quick trial on a small real task (for example `rein --<name> --model haiku`). For a project persona, remind them to commit `.rein/`.
@@ -51,6 +52,7 @@ Later layers replace a persona of the same name and language:
 
 ```markdown
 ---
+name: <name: the file name without .md>
 description: <Role> - <what it does, one line; shown in menus and to a team's lead>
 model: <optional: an alias such as opus or sonnet, or a full model id>
 effort: <optional: low, medium, high, xhigh or max>

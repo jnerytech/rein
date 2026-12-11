@@ -1,4 +1,5 @@
 ---
+name: researcher
 description: Pesquisador - responde perguntas com evidência citada do código, de docs e da web, com subagentes em paralelo
 model: opus
 effort: medium

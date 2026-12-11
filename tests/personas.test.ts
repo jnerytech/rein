@@ -16,10 +16,17 @@ import {
   renderPersona,
   resolveVariant,
 } from '../src/personas.js';
+import { personaText } from './fakes/persona-file.js';
 
-function write(root: string, lang: string, name: string, text: string): void {
+/** A file as given: a shared block, or a persona file to be refused. */
+function writeRaw(root: string, lang: string, name: string, text: string): void {
   mkdirSync(join(root, lang), { recursive: true });
   writeFileSync(join(root, lang, `${name}.md`), text);
+}
+
+/** A persona file declaring its name, with `text`'s frontmatter and body. */
+function write(root: string, lang: string, name: string, text: string): void {
+  writeRaw(root, lang, name, personaText(name, text));
 }
 
 describe('parsePersonaFile', () => {
@@ -29,6 +36,12 @@ describe('parsePersonaFile', () => {
       body: 'Body text',
       invalid: [],
     });
+  });
+
+  it('reads the name, with or without quotes, also after a byte order mark', () => {
+    expect(parsePersonaFile('---\nname: dev\n---\nBody').name).toBe('dev');
+    expect(parsePersonaFile('\uFEFF---\nname: "dev"\n---\nBody')).toMatchObject({ name: 'dev', body: 'Body' });
+    expect(parsePersonaFile('---\nname:\n---\nBody').name).toBeUndefined();
   });
 
   it('treats a file without frontmatter as all body', () => {
@@ -114,6 +127,7 @@ describe('persona tuning', () => {
 describe('loadPersonas', () => {
   it('ships the built-in personas in en and pt-BR', () => {
     const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
+    expect(catalog.refused).toEqual([]);
     expect([...catalog.keys()]).toEqual([
       'architect', 'debugger', 'developer', 'devops', 'lead', 'persona-creator',
       'pm', 'researcher', 'reviewer', 'security', 'tech-writer', 'tester',
@@ -134,13 +148,75 @@ describe('loadPersonas', () => {
     write(builtin, 'pt-BR', 'architect', 'arquiteto embutido');
     write(user, 'en', 'architect', 'my architect');
     write(user, 'en', 'scratch', 'scratch persona');
-    write(user, 'en', 'Bad Name', 'ignored');
 
     const catalog = loadPersonas(builtin, user);
     expect([...catalog.keys()]).toEqual(['architect', 'scratch']);
     const architect = catalog.get('architect')!;
     expect(architect.variants.get('en')).toMatchObject({ source: 'user', body: 'my architect' });
     expect(architect.variants.get('pt-BR')).toMatchObject({ source: 'built-in', body: 'arquiteto embutido' });
+  });
+});
+
+describe('persona names', () => {
+  const root = () => mkdtempSync(join(tmpdir(), 'rein-names-'));
+  const load = (dir: string) => loadPersonas(dir, '/nonexistent');
+
+  it('refuses a file without `name:`, or whose `name:` is not the file name, and loads the others', () => {
+    const dir = root();
+    writeRaw(dir, 'en', 'bare', 'No frontmatter.');
+    writeRaw(dir, 'en', 'nameless', '---\ndescription: d\nname:\n---\nbody');
+    writeRaw(dir, 'en', 'dba', '---\nname: DBA\n---\nbody');
+    write(dir, 'en', 'good', 'body');
+    const catalog = load(dir);
+    expect([...catalog.keys()]).toEqual(['good']);
+    expect(catalog.refused!.sort()).toEqual([
+      `${join(dir, 'en', 'bare.md')}: no "name:" in its frontmatter (add "name: bare"); not loading it`,
+      `${join(dir, 'en', 'dba.md')}: "name: DBA" is not the file name (expected "name: dba"); not loading it`,
+      `${join(dir, 'en', 'nameless.md')}: no "name:" in its frontmatter (add "name: nameless"); not loading it`,
+    ]);
+  });
+
+  it('refuses a file name that is no persona name, and says the format', () => {
+    const dir = root();
+    for (const name of ['Bad Name', '-x', 'dev_ops']) write(dir, 'en', name, 'body');
+    const catalog = load(dir);
+    expect(catalog.size).toBe(0);
+    expect(catalog.refused).toHaveLength(3);
+    expect(catalog.refused).toContain(
+      `${join(dir, 'en', 'Bad Name.md')}: "Bad Name" is not a persona name (lowercase letters, digits and hyphens, starting with a letter or digit); not loading it`,
+    );
+  });
+
+  it('refuses the names of the flags rein reads or passes to claude, but not `lead`, which a layer may override', () => {
+    const dir = root();
+    const flags = [
+      ...['help', 'interactive', 'lang', 'last', 'list', 'mode', 'persona', 'plain', 'print-cmd', 'pt', 'safe', 'version'],
+      ...['autocompact', 'continue', 'effort', 'model', 'name', 'print', 'rc', 'remote-control', 'resume', 'settings'],
+    ];
+    for (const name of [...flags, 'lead']) write(dir, 'en', name, 'body');
+    const catalog = load(dir);
+    expect([...catalog.keys()]).toEqual(['lead']);
+    expect(catalog.refused).toHaveLength(flags.length);
+    expect(catalog.refused).toContain(`${join(dir, 'en', 'list.md')}: "list" is a command-line flag, not a persona name; not loading it`);
+  });
+
+  it('refuses a file with nothing after the frontmatter, and keeps the earlier layer', () => {
+    const [builtin, user] = [root(), root()];
+    write(builtin, 'en', 'architect', 'built-in');
+    write(user, 'en', 'architect', '  \n');
+    const catalog = loadPersonas(builtin, user);
+    expect(catalog.get('architect')!.variants.get('en')).toMatchObject({ source: 'built-in', body: 'built-in' });
+    expect(catalog.refused).toEqual([`${join(user, 'en', 'architect.md')}: no prompt after the frontmatter; not loading it`]);
+  });
+
+  it('keeps the earlier layer when the later file of that name is refused', () => {
+    const [builtin, user, project] = [root(), root(), root()];
+    write(builtin, 'en', 'architect', 'built-in');
+    write(user, 'en', 'architect', 'user');
+    writeRaw(project, 'en', 'architect', 'project, without a name');
+    const catalog = loadPersonas(builtin, user, project);
+    expect(catalog.get('architect')!.variants.get('en')).toMatchObject({ source: 'user', body: 'user' });
+    expect(catalog.refused).toEqual([expect.stringContaining(join(project, 'en', 'architect.md'))]);
   });
 });
 
@@ -234,8 +310,8 @@ describe('renderPersona', () => {
 
   it('fills {{CLAUDE_CODE}} with the shared block in the session language, else English, else nothing', () => {
     const blocks = mkdtempSync(join(tmpdir(), 'rein-blocks-'));
-    write(blocks, 'en', 'claude-code', '\nUse subagents wisely. Cost: $& and $1 stay as written.\n');
-    write(blocks, 'pt-BR', 'claude-code', 'Use subagents com critério.');
+    writeRaw(blocks, 'en', 'claude-code', '\nUse subagents wisely. Cost: $& and $1 stay as written.\n');
+    writeRaw(blocks, 'pt-BR', 'claude-code', 'Use subagents com critério.');
     const catalog = loadPersonas(blocks, '/nonexistent');
     const render = (lang?: string, blockDir = blocks) =>
       renderPersona('Body.\n\n{{CLAUDE_CODE}}\n{{UNKNOWN}}', { userDir: '/u', projectDir: '/p', catalog, lang, blockDir });
@@ -249,8 +325,8 @@ describe('renderPersona', () => {
 
   it('takes the block in the language of the persona text, before the other placeholders', () => {
     const blocks = mkdtempSync(join(tmpdir(), 'rein-blocks-'));
-    write(blocks, 'en', 'claude-code', 'English block.');
-    write(blocks, 'pt-BR', 'claude-code', 'Bloco em português.');
+    writeRaw(blocks, 'en', 'claude-code', 'English block.');
+    writeRaw(blocks, 'pt-BR', 'claude-code', 'Bloco em português.');
     const catalog = loadPersonas(blocks, '/nonexistent');
     const context = { userDir: '/u', projectDir: '/p', catalog, blockDir: blocks };
     // A pt-BR session on an English-only persona: the English block, matching the text around it.
@@ -266,11 +342,11 @@ describe('renderPersona', () => {
     write(root, 'en', 'architect', '---\ndescription: Designs\nmodel: opus\neffort: medium\n---\na');
     write(root, 'pt-BR', 'architect', '---\ndescription: Desenha\neffort: high\n---\na');
     write(root, 'en', 'tester', '---\neffort: high\n---\nt');
-    write(root, 'en', 'plain', 'p');
+    write(root, 'en', 'simple', 'p');
     const catalog = loadPersonas(root, '/nonexistent');
     const render = (lang?: string) => renderPersona('{{PERSONAS}}', { userDir: '/u', projectDir: '/p', catalog, lang });
     expect(render()).toBe(
-      '- architect: en, pt-BR (opus, medium) — Designs\n- plain: en\n- tester: en (default model, high)',
+      '- architect: en, pt-BR (opus, medium) — Designs\n- simple: en\n- tester: en (default model, high)',
     );
     expect(render('pt-BR')).toContain('- architect: en, pt-BR (opus, high) — Designs');
   });
@@ -282,17 +358,17 @@ describe('personaList', () => {
     write(root, 'en', 'architect', '---\ndescription: Designs\nmodel: opus\neffort: medium\n---\na');
     write(root, 'pt-BR', 'architect', '---\ndescription: Desenha\nmodel: opus\neffort: medium\n---\na');
     write(root, 'en', 'broken', '---\ndescription: Broken\nmodel: sonnet\neffort: turbo\n---\nb');
-    write(root, 'en', 'plain', '---\ndescription: Plain\n---\np');
+    write(root, 'en', 'simple', '---\ndescription: Simple\n---\np');
     expect(personaList(loadPersonas(root, '/nonexistent'), 'en')).toEqual([
       '  --architect  [en, pt-BR]  opus·medium  Designs',
       '  --broken     [en]         sonnet·- ⚠   Broken',
-      '  --plain      [en]         -            Plain',
+      '  --simple     [en]         -            Simple',
     ]);
   });
 
   it('leaves the column out when no persona declares a model or effort', () => {
     const root = mkdtempSync(join(tmpdir(), 'rein-list-'));
-    write(root, 'en', 'plain', '---\ndescription: Plain\n---\np');
-    expect(personaList(loadPersonas(root, '/nonexistent'), 'en')).toEqual(['  --plain  [en]  Plain']);
+    write(root, 'en', 'simple', '---\ndescription: Simple\n---\np');
+    expect(personaList(loadPersonas(root, '/nonexistent'), 'en')).toEqual(['  --simple  [en]  Simple']);
   });
 });

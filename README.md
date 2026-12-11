@@ -261,8 +261,8 @@ Personas come in three layers; a later one replaces a persona with the same name
    repository. The project root is the nearest folder with `.rein/`, else the git root, else the
    current folder.
 
-The file name becomes the flag. `rein --list` and the menu tag non-built-in personas with `(user)` or
-`(project)`, and rein prints the path whenever it uses a project persona. If a persona is missing in the
+The file name becomes the flag, and the file declares it as `name:`. `rein --list` and the menu tag
+non-built-in personas with `(user)` or `(project)`, and rein prints the path whenever it uses a project persona. If a persona is missing in the
 requested language or in another variant of it (`pt-PT` → `pt-BR`), rein uses the English one and says
 so.
 
@@ -274,16 +274,30 @@ writes the file in the user or project layer, following the
 > A project persona is instructions from the repository, like its `CLAUDE.md`, and rein runs in yolo mode
 > by default. In repositories you do not trust, check `.rein/personas` or use `--safe`.
 
-A persona file:
+A persona file, here `en/dba.md`:
 
 ```markdown
 ---
+name: dba
 description: Shown by rein --list and in the menu
 model: sonnet
 effort: high
 ---
 Everything after the frontmatter is appended to Claude's system prompt.
 ```
+
+`name:` is required and is the file name without `.md`. rein does not load a file, and says why on
+stderr each time it runs, when:
+
+- `name:` is missing, or is not the file name;
+- the name is not lowercase letters, digits and hyphens, starting with a letter or digit;
+- the name is a flag of rein (`help`, `interactive`, `lang`, `last`, `list`, `mode`, `persona`, `plain`,
+  `print-cmd`, `pt`, `safe`, `version`) or one it passes to claude (`autocompact`, `continue`, `effort`,
+  `model`, `name`, `print`, `rc`, `remote-control`, `resume`, `settings`);
+- there is no prompt after the frontmatter.
+
+A file refused this way replaces nothing: the persona of the same name and language in an earlier layer
+still applies.
 
 `model:` and `effort:` are optional and set the persona's default model and effort, which
 [your choices override](#model-and-effort):
