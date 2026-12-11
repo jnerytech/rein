@@ -127,11 +127,12 @@ tools entirely, which would also remove the layer-2 exception the user chose. Pe
 express "deny everywhere except X" either: deny always beats allow. The hook is the only exact
 mechanism, and it works in bypass mode.
 
-**Outside a team** (`rein --lead` alone) the lead is a guide to rein and the context interviewer.
+**Outside a team** (`rein --lead` alone) the lead is a guide to rein.
 There, rein **does not** add the guard. The user is at the terminal, solo sessions keep the user's
 chosen permission mode, and there are no members to delegate to. The persona says that, outside a
-team, it explains rein, prepares the project's context and offers to start a team for real work; it
-does not change the project.
+team, it explains rein and offers to start a team for real work; it does not change the project. It
+does not prepare the project's context: that interview happens only in a team (ADR 0003, section 3).
+(This ADR first made the solo lead the context interviewer too.)
 
 ### 3. A dynamic team starts with the lead alone
 
