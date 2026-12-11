@@ -5,7 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RefusedError, UsageError } from '../../src/args.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { teamFromPersonas, validateTeam, type TeamDef } from '../../src/team/definition.js';
+import { removeMember } from '../../src/team/commands.js';
 import { addMember, refreshMembers, resumeTeam, startTeam } from '../../src/team/launch.js';
+import { sweepRun } from '../../src/team/sweep.js';
 import { leadArgs } from '../../src/team/session-args.js';
 import { teamDescription } from '../../src/team/member.js';
 import { createRun } from '../../src/team/run-factory.js';
@@ -296,6 +298,24 @@ describe('add', () => {
     const back = addMember(f.ports.runs.read(run.run), 'developer-01', {}, catalog, NOW, f.ports);
     expect(back.revived).toBe(true);
     expect(readFileSync(join(dev.worktree!.root, 'work.txt'), 'utf8')).toBe('kept');
+  });
+
+  it('brings back a member whose worktree and branch the sweep removed, in a new worktree off the base', () => {
+    const f = fixture();
+    start(f, teamFromPersonas(['developer']));
+    const run = theRun(f);
+    const dev = memberOf(f, 'developer-01');
+    // Merged and clean: removed with the member, and the record forgets the worktree.
+    removeMember(run, 'developer-01', () => undefined, {}, NOW, f.ports);
+    sweepRun(run.run, f.ports, { members: ['developer-01'], leaving: true });
+    expect(memberOf(f, 'developer-01').worktree).toBeUndefined();
+    expect(existsSync(dev.worktree!.root)).toBe(false);
+    f.ports.host.sessions.clear();
+    const back = addMember(f.ports.runs.read(run.run), 'developer-01', {}, catalog, NOW, f.ports);
+    expect(back.revived).toBe(true);
+    expect(memberOf(f, 'developer-01').worktree).toEqual(dev.worktree);
+    expect(existsSync(join(dev.worktree!.root, '.git'))).toBe(true);
+    expect(f.ports.host.starts.at(-1)!.spec.cwd).toBe(dev.worktree!.cwd);
   });
 });
 

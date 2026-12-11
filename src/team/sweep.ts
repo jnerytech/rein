@@ -81,10 +81,13 @@ function describeWork(git: Git, spec: WorktreeSpec, found: WorktreeState): strin
   return parts.length ? parts.join(', ') : undefined;
 }
 
-/** An open session counts as idle only when Claude says so; one that is not open (stopped) counts as idle too. */
-function isIdle(ports: TeamPorts, member: RunMember): boolean {
-  const live = ports.claude.liveState(member.session);
-  return live === undefined || live === 'idle';
+/**
+ * An open session counts as idle only when Claude says so; one that is not open (stopped) counts as idle
+ * too. The checks read the sessions once for the whole sweep (`live`); the steps under the lock ask again.
+ */
+function isIdle(ports: TeamPorts, member: RunMember, live?: ReadonlyMap<string, string>): boolean {
+  const state = live ? live.get(member.session) : ports.claude.liveState(member.session);
+  return state === undefined || state === 'idle';
 }
 
 /** Said of a worktree that is not removed because its member's session is open: its folder would go from under it. */
@@ -94,7 +97,9 @@ const SESSION_OPEN = 'its session is still open';
  * Whether the member's session is closed. A session that was just stopped may take a moment to exit,
  * so this waits a little (`remove` and `stop` stop it first); one still open after that is not ours to pull the folder from.
  */
-function sessionClosed(ports: TeamPorts, member: RunMember): boolean {
+function sessionClosed(ports: TeamPorts, member: RunMember, live: ReadonlyMap<string, string>): boolean {
+  // Closed already, by what the sweep read at its start: no need to ask again. Else it may be closing: ask until it has.
+  if (!live.has(member.session)) return true;
   for (let tries = 0; tries < 10; tries++) {
     if (ports.claude.liveState(member.session) === undefined) return true;
     ports.sleep(200);
@@ -102,11 +107,14 @@ function sessionClosed(ports: TeamPorts, member: RunMember): boolean {
   return false;
 }
 
-function decide(run: TeamRun, member: RunMember, spec: WorktreeSpec, ports: TeamPorts, git: Git, opts: SweepOptions): Decision {
+/** Undefined when there is nothing to say or do: a removed member whose worktree and branch are gone (see `forget`). */
+function decide(member: RunMember, spec: WorktreeSpec, ports: TeamPorts, git: Git, live: ReadonlyMap<string, string>, opts: SweepOptions): Decision | undefined {
   const leaving = Boolean(opts.leaving || opts.discard || member.removedAt);
   const base: Decision = { member, spec, leaving, action: 'keep' };
-  const hasBranch = git(spec.repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${spec.branch}`]).ok;
-  if (!hasBranch && !existsSync(spec.path)) {
+  // The folder first: it costs no git, and the branch only matters when the folder is gone.
+  if (!existsSync(spec.path) && !git(spec.repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${spec.branch}`]).ok) {
+    // A removed member's record may still name it (one from before `forget`): it was cleaned when it was removed.
+    if (member.removedAt) return undefined;
     // Gone already (removed by hand, or by an earlier sweep that was cut short): git's own list is cleaned.
     return leaving
       ? { ...base, action: 'remove' }
@@ -114,7 +122,7 @@ function decide(run: TeamRun, member: RunMember, spec: WorktreeSpec, ports: Team
   }
   // Removing or discarding takes the folder away, so only a member whose session is closed.
   const goes = (from: Decision, action: 'remove' | 'discard'): Decision =>
-    sessionClosed(ports, member) ? { ...from, action } : { ...from, action: 'keep', note: SESSION_OPEN };
+    sessionClosed(ports, member, live) ? { ...from, action } : { ...from, action: 'keep', note: SESSION_OPEN };
   let found: WorktreeState;
   try {
     found = state(git, spec);
@@ -127,7 +135,7 @@ function decide(run: TeamRun, member: RunMember, spec: WorktreeSpec, ports: Team
   if (opts.discard) return goes(read, 'discard');
   if (found.kind !== 'merged') return { ...read, action: 'keep' };
   if (leaving) return goes(read, 'remove');
-  if (!isIdle(ports, member)) return { ...read, action: 'busy' };
+  if (!isIdle(ports, member, live)) return { ...read, action: 'busy' };
   return { ...read, action: found.tip === found.base ? 'unchanged' : 'reset' };
 }
 
@@ -153,6 +161,16 @@ const PLANNED: Record<Action, SweepOutcome> = {
   keep: 'kept',
 };
 
+/**
+ * A removed member whose worktree and branch are gone has nothing left to sweep: its record drops the
+ * worktree, so later sweeps skip it at once. A member that stays, or only stops, keeps it: `resume`
+ * and `add` make the worktree again from it.
+ */
+function forget(latest: TeamRun, name: string): void {
+  const member = latest.members.find((m) => m.name === name);
+  if (member?.removedAt) delete member.worktree;
+}
+
 /** Changes the worktree as `d` decided, inside the run's lock; every step checks again and fails instead of losing work. */
 function apply(d: Decision, latest: TeamRun, ports: TeamPorts, git: Git): SweepEntry {
   // A session that opened since the checks (a resume) keeps its folder; a worktree that is gone has nothing to pull away.
@@ -166,13 +184,18 @@ function apply(d: Decision, latest: TeamRun, ports: TeamPorts, git: Git): SweepE
       if (done.removed && done.kept) {
         return entry({ ...d, work: 'a commit made while the sweep ran' }, 'kept', 'its worktree is removed, its branch keeps the commit; rein team resume or add recreates the worktree');
       }
-      if (done.removed) return entry(d, 'removed', done.warning);
+      if (done.removed) {
+        forget(latest, d.member.name);
+        return entry(d, 'removed', done.warning);
+      }
       if ('state' in done) return entry({ ...d, work: describeWork(git, d.spec, done.state) }, 'kept', 'it changed while the sweep ran');
       return entry(d, 'kept', done.error);
     }
     case 'discard': {
       const done = discard(git, d.spec);
-      return done.ok ? entry(d, 'discarded', done.warning) : entry(d, 'kept', done.error);
+      if (!done.ok) return entry(d, 'kept', done.error);
+      forget(latest, d.member.name);
+      return entry(d, 'discarded', done.warning);
     }
     case 'reset': {
       // The member may have started working since the checks; the reset only moves a branch that is still at the checked tip.
@@ -227,11 +250,13 @@ export function sweepRun(id: string, ports: TeamPorts, opts: SweepOptions = {}):
   if (!run.options.worktrees) return [];
   const git = opts.git ?? ports.git;
   const wanted = opts.members ? new Set(opts.members) : undefined;
+  const live = ports.claude.liveStates(); // Once for the sweep, not once per member.
   const decisions = run.members
     .filter((m) => !wanted || wanted.has(m.name))
     .flatMap((m) => {
-      const spec = worktreeSpec(run, m);
-      return spec ? [decide(run, m, spec, ports, git, opts)] : [];
+      const spec = worktreeSpec(run, m, ports);
+      const decision = spec && decide(m, spec, ports, git, live, opts);
+      return decision ? [decision] : [];
     });
   if (opts.dryRun) return decisions.map((d) => entry(d, PLANNED[d.action]));
 

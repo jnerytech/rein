@@ -35,14 +35,22 @@ function availableHost(member: RunMember, ports: TeamPorts): SessionHost | undef
   }
 }
 
+/** What a command that asks about many sessions read once (`ClaudeStore.liveStates`): session name to Claude's status. */
+export type LiveStates = ReadonlyMap<string, string>;
+
+/** Claude's status for `session`: from `live` when the command read the sessions once, else asked now. */
+function liveOf(ports: TeamPorts, session: string, live?: LiveStates): string | undefined {
+  return live ? live.get(session) : ports.claude.liveState(session);
+}
+
 /**
  * A member's state: `removed`, else Claude's own session status when it is up, else what its host
  * says (`unknown` when this rein does not have that host).
  */
-export function memberState(member: RunMember, ports: TeamPorts = realPorts()): string {
+export function memberState(member: RunMember, ports: TeamPorts = realPorts(), states?: LiveStates): string {
   if (member.removedAt) return 'removed';
   // Asked in this order so a live session costs no host call.
-  const live = ports.claude.liveState(member.session);
+  const live = liveOf(ports, member.session, states);
   if (live) return live;
   const host = availableHost(member, ports);
   if (!host) return 'unknown';
@@ -63,11 +71,11 @@ export function isDown(state: string): boolean {
 }
 
 /** Something to bring back: the lead is not open, or a member is down. */
-export function isResumable(run: TeamRun, ports: TeamPorts = realPorts()): boolean {
+export function isResumable(run: TeamRun, ports: TeamPorts = realPorts(), states?: LiveStates): boolean {
   if (isOlder(run)) return false;
   return (
-    ports.claude.liveState(run.lead.session) === undefined ||
-    activeMembers(run).some((m) => isDown(memberState(m, ports)))
+    liveOf(ports, run.lead.session, states) === undefined ||
+    activeMembers(run).some((m) => isDown(memberState(m, ports, states)))
   );
 }
 
@@ -102,10 +110,10 @@ export function resolveResumable(
 }
 
 /** A run counts as active until stopped, while its lead or any member is still up. */
-export function isRunActive(run: TeamRun, ports: TeamPorts = realPorts()): boolean {
+export function isRunActive(run: TeamRun, ports: TeamPorts = realPorts(), states?: LiveStates): boolean {
   if (run.stoppedAt) return false;
   return (
-    ports.claude.liveState(run.lead.session) !== undefined ||
+    liveOf(ports, run.lead.session, states) !== undefined ||
     // A member in a host this rein cannot ask counts as up: it may well be.
     activeMembers(run).some((m) => availableHost(m, ports)?.probe(hostOf(m).id) !== 'absent')
   );
@@ -117,7 +125,8 @@ export function resolveActiveRun(id: string | undefined, orLatest = false, cwd: 
 }
 
 export function printStatus(run: TeamRun, ports: TeamPorts = realPorts()): void {
-  const lead = ports.claude.liveState(run.lead.session) ?? 'not running';
+  const states = ports.claude.liveStates(); // One scan of the sessions for the whole command.
+  const lead = states.get(run.lead.session) ?? 'not running';
   ports.out.info(`Team ${run.run} in ${run.cwd}${run.stoppedAt ? ` (stopped ${run.stoppedAt})` : ''}`);
   const dynamic = run.options.dynamic ? ` · dynamic · ${activeMembers(run).length}/${run.options.dynamic.max} active members` : '';
   ports.out.info(`  tier ${run.options.tier ?? DEFAULT_TIER}${dynamic}`);
@@ -139,13 +148,13 @@ export function printStatus(run: TeamRun, ports: TeamPorts = realPorts()): void 
     isUp && ports.sessions.isContextOutOfDate(run.run, session) ? '  (context out of date)' : '';
   ports.out.info(`${cells('lead', run.lead)}  ${lead}${outOfDate(run.lead.session, lead !== 'not running')}`);
   for (const m of run.members) {
-    const state = m.removedAt ? `removed ${timeAgo(new Date(m.removedAt))}` : memberState(m, ports);
+    const state = m.removedAt ? `removed ${timeAgo(new Date(m.removedAt))}` : memberState(m, ports, states);
     const attach = m.removedAt ? '' : `  ${attachLine(m, ports.host)}`;
     const note = outOfDate(m.session, !m.removedAt && !isDown(state));
     ports.out.info(`${cells(m.name, m)}  ${state.padEnd(8)}${attach}${note}`.trimEnd());
   }
   if (isOlder(run)) ports.out.info(OLDER_NOTE);
-  else if (run.stoppedAt || isResumable(run, ports)) ports.out.info(`Resume with: rein team resume ${run.run}`);
+  else if (run.stoppedAt || isResumable(run, ports, states)) ports.out.info(`Resume with: rein team resume ${run.run}`);
 }
 
 /**
@@ -257,15 +266,16 @@ export function printList(personas?: ReadonlySet<string>, cwd: string = process.
     const members = team.def.members.map((m) => m.name).join(', ') || '(none)';
     ports.out.info(`  ${team.name} (${team.source})  ${team.def.dynamic ? 'dynamic  ' : ''}members: ${members}`);
   }
-  const running = listRuns().filter((r) => isRunActive(r, ports));
+  const states = ports.claude.liveStates(); // One scan of the sessions for the whole command.
+  const running = listRuns().filter((r) => isRunActive(r, ports, states));
   ports.out.info('\nRunning teams:');
   if (running.length === 0) ports.out.info('  (none)');
   for (const run of running) {
-    const lead = isOlder(run) ? `  ${OLDER_NOTE}` : ports.claude.liveState(run.lead.session) ? '' : '  (lead not running)';
+    const lead = isOlder(run) ? `  ${OLDER_NOTE}` : states.get(run.lead.session) ? '' : '  (lead not running)';
     ports.out.info(`  ${run.run}  ${run.cwd}  members: ${activeMembers(run).map((m) => m.name).join(', ') || '(none)'}${lead}`);
   }
   // Not stopped, yet nothing is up (e.g. after a reboot): only resume can bring these back.
-  const down = runsHere(cwd).filter((r) => !r.stoppedAt && !isRunActive(r, ports));
+  const down = runsHere(cwd).filter((r) => !r.stoppedAt && !isRunActive(r, ports, states));
   const resumable = down.filter((r) => !isOlder(r));
   if (resumable.length) {
     ports.out.info('\nResumable here:');

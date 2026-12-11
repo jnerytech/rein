@@ -10,7 +10,7 @@ import { removeMember } from '../../src/team/commands.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { addMember, refreshMembers, runMemberSession, startTeam, type RefreshOptions } from '../../src/team/launch.js';
 import { realPorts, type TeamPorts } from '../../src/team/ports.js';
-import { fsRunStore, stateDir } from '../../src/team/registry.js';
+import { stateDir, withRunLock } from '../../src/team/registry.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 
 const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
@@ -290,26 +290,62 @@ describe('rein team refresh', () => {
     expect(started()).toEqual([]);
   });
 
-  it('holds the run lock while it stops and starts a member, so a concurrent add waits', () => {
+  /** Whether another rein, giving up after 20 ms instead of 5 s, finds the run's lock taken. */
+  const lockTaken = (env: NodeJS.ProcessEnv) => () => {
+    try {
+      withRunLock(RUN, () => undefined, { dir: stateDir(env), timeoutMs: 20 });
+      return false;
+    } catch {
+      return true;
+    }
+  };
+
+  it('holds the run lock only to start a member: not while it stops, waits for it to close or looks for its conversation', () => {
     const { env, fake, ports, run, refresh } = team();
-    // Another rein that gives up on the lock quickly instead of after its 5 seconds.
-    const other: TeamPorts = { ...ports, runs: fsRunStore({ dir: stateDir(env), timeoutMs: 20 }) };
-    const add = () => addMember(run(), 'reviewer', {}, catalog, undefined, other);
-    const waited: string[] = [];
+    const taken = lockTaken(env);
+    const seen: string[] = [];
     const { stop, start } = fake.host;
+    const { findSaved } = fake.claude;
+    let closing = 2;
     fake.host.stop = (hostId) => {
-      expect(add).toThrow(/Team shop-team-01 is busy/);
-      waited.push('stop');
-      return stop(hostId);
+      seen.push(`stop ${taken() ? 'locked' : 'free'}`);
+      // Claude Code leaves a moment after the stop: the wait polls the live sessions.
+      const member = run().members.find((m) => m.host!.id === hostId)!;
+      const result = stop(hostId);
+      fake.claude.live.set(member.session, 'idle');
+      ports.sleep = (ms) => {
+        seen.push(`wait ${taken() ? 'locked' : 'free'}`);
+        if (--closing === 0) fake.claude.live.delete(member.session);
+        fake.sleeps.push(ms);
+      };
+      return result;
+    };
+    fake.claude.findSaved = (...args) => {
+      seen.push(`conversation ${taken() ? 'locked' : 'free'}`);
+      return findSaved.apply(fake.claude, args);
     };
     fake.host.start = (hostId, spec) => {
-      expect(add).toThrow(/Team shop-team-01 is busy/);
-      waited.push('start');
+      seen.push(`start ${taken() ? 'locked' : 'free'}`);
       return start.call(fake.host, hostId, spec);
     };
     refresh(['developer-01']);
-    expect(waited).toEqual(['stop', 'start']);
-    fake.host.start = start;
-    expect(add().member.name).toBe('reviewer-01');
+    expect(seen).toEqual(['stop free', 'wait free', 'wait free', 'conversation free', 'start locked']);
+    expect(taken()).toBe(false);
+  });
+
+  it('does not start a member that was removed while it waited for its Claude Code to close', () => {
+    const { fake, ports, run, refresh, session, started } = team();
+    const { stop } = fake.host;
+    fake.host.stop = (hostId) => {
+      const result = stop(hostId);
+      // Another rein removes it, between the stop and the start.
+      ports.runs.update(RUN, (r) => {
+        r.members.find((m) => m.host!.id === hostId)!.removedAt = NOW.toISOString();
+      });
+      return result;
+    };
+    expect(() => refresh(['developer-01'])).toThrow(/developer-01 was removed from team shop-team-01/);
+    expect(started()).toEqual([]);
+    expect(run().members[0]!.session).toBe(session('developer-01'));
   });
 });

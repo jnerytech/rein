@@ -51,12 +51,19 @@ function read(git: Git, cwd: string, ...args: string[]): string | undefined {
   return ok ? out.trim() : undefined;
 }
 
+/** What each git said about `merge-tree`: the version does not change while a command runs, so it is asked once per git. */
+const mergeTreeSupport = new WeakMap<Git, boolean>();
+
 /** Whether this git has `merge-tree --write-tree`, which needs 2.38. */
 function hasMergeTree(git: Git, repo: string): boolean {
+  const known = mergeTreeSupport.get(git);
+  if (known !== undefined) return known;
   const match = /(\d+)\.(\d+)/.exec(read(git, repo, '--version') ?? '');
-  if (!match) return false;
+  if (!match) return false; // Not cached: git may answer next time.
   const [major, minor] = [Number(match[1]), Number(match[2])];
-  return major > 2 || (major === 2 && minor >= 38);
+  const has = major > 2 || (major === 2 && minor >= 38);
+  mergeTreeSupport.set(git, has);
+  return has;
 }
 
 /** Files that `.worktreeinclude` lists and that are ignored by git: the ones that are copied (Claude Code's convention). */

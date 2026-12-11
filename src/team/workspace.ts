@@ -65,11 +65,23 @@ export function memberWorktree(run: string, member: string, cwd: string, repo: s
   return { root, cwd: join(root, relative(repo, realRoot(cwd))), branch: branchFor(run, member) };
 }
 
+/** The repository roots a command has asked git for, by its ports (one set of ports serves one command). */
+const repoRoots = new WeakMap<TeamPorts, Map<string, string>>();
+
+/** `contextRoot(cwd)`, asked of git once per command: a team of twenty members does not ask twenty times. */
+export function repoRootOf(cwd: string, ports: TeamPorts): string {
+  let roots = repoRoots.get(ports);
+  if (!roots) repoRoots.set(ports, (roots = new Map()));
+  let root = roots.get(cwd);
+  if (root === undefined) roots.set(cwd, (root = contextRoot(cwd)));
+  return root;
+}
+
 /** The spec `worktree.ts` works on for a member, or undefined when the run or the member has no worktree. */
-export function worktreeSpec(run: TeamRun, member: RunMember): WorktreeSpec | undefined {
+export function worktreeSpec(run: TeamRun, member: RunMember, ports: TeamPorts): WorktreeSpec | undefined {
   const { worktrees } = run.options;
   if (!worktrees || !member.worktree) return undefined;
-  return { repo: contextRoot(run.cwd), path: member.worktree.root, branch: member.worktree.branch, base: worktrees.base };
+  return { repo: repoRootOf(run.cwd, ports), path: member.worktree.root, branch: member.worktree.branch, base: worktrees.base };
 }
 
 /** A worktree rein could not make: a UsageError, for the person to fix. */
@@ -94,7 +106,7 @@ export type EnsureMode = 'new' | 'again';
  * lists of a folder that was deleted by hand.
  */
 export function ensureWorktree(run: TeamRun, member: RunMember, mode: EnsureMode, ports: TeamPorts): 'created' | 'present' {
-  const spec = worktreeSpec(run, member);
+  const spec = worktreeSpec(run, member, ports);
   if (!spec) return 'present';
   if (mode === 'again' && existsSync(join(spec.path, '.git'))) return 'present';
   if (mode === 'again') {
@@ -120,7 +132,7 @@ export function ensureWorktree(run: TeamRun, member: RunMember, mode: EnsureMode
  * A worktree that is not clean is kept and told. Never throws: it runs while another error unwinds.
  */
 export function undoWorktree(run: TeamRun, member: RunMember, ports: TeamPorts): void {
-  const spec = worktreeSpec(run, member);
+  const spec = worktreeSpec(run, member, ports);
   if (!spec) return;
   try {
     const result = remove(ports.git, spec);

@@ -9,10 +9,7 @@ import { forwardedEnv, memberCommand, sessionResumeId } from './session-args.js'
 import { requireTrustedMembers } from './start.js';
 import { ensureWorktree, WorktreeError } from './workspace.js';
 
-/**
- * How long a stopped member's Claude Code may take to leave the live sessions. Waited under the
- * run's lock, so less than what another rein waits for it (5 s).
- */
+/** How long a stopped member's Claude Code may take to leave the live sessions. */
 const CLOSE_TIMEOUT_MS = 4000;
 const CLOSE_POLL_MS = 50;
 
@@ -69,10 +66,16 @@ function startFailure(err: unknown): string {
 }
 
 /**
- * Restarts one member, against the run record as it is under the lock. Only an idle or exited one,
- * unless `force`: any other live status, and a session still starting, may be in the middle of work.
+ * Restarts one member, in two parts so the run's lock is held only for what needs it. First, without
+ * the lock, against the record as it is now: the checks, the stop, the wait for Claude Code to close
+ * and the conversation to resume, none of which touches the record and the last two of which take
+ * seconds. Then, under the lock and against the record as it is by then: a member removed meanwhile is
+ * not started, its worktree is made again if it is gone, and its session starts. Only an idle or
+ * exited member is restarted, unless `force`: any other live status, and a session still starting, may
+ * be in the middle of work.
  */
-function refreshMember(run: TeamRun, name: string, force: boolean, catalog: PersonaCatalog, ports: TeamPorts): Outcome {
+function refreshMember(runId: string, name: string, force: boolean, catalog: PersonaCatalog, ports: TeamPorts): Outcome {
+  const run = ports.runs.read(runId);
   const member = run.members.find((m) => m.name === name)!;
   if (member.removedAt) return { refused: removedMessage(run, member) };
   // Checked before the stop: the member's process could not start again.
@@ -99,13 +102,22 @@ function refreshMember(run: TeamRun, name: string, force: boolean, catalog: Pers
   if (!waitUntilClosed(member.session, ports)) {
     return { refused: `${name} was stopped, but its Claude Code has not closed yet: run rein team resume once it has.` };
   }
+  const resumes = sessionResumeId(run, member, ports) !== undefined;
+  return ports.runs.update(runId, (latest) => startAgain(latest, name, resumes, elsewhere, ports)).result;
+}
+
+/** The second part of `refreshMember`, under the run's lock: the member is stopped, now it starts. */
+function startAgain(run: TeamRun, name: string, resumes: boolean, elsewhere: { done: string }, ports: TeamPorts): Outcome {
+  const member = run.members.find((m) => m.name === name)!;
+  if (member.removedAt) return { refused: removedMessage(run, member) };
   try {
     ensureWorktree(run, member, 'again', ports);
   } catch (err) {
     if (err instanceof WorktreeError) return { refused: err.message };
     throw err;
   }
-  const resumes = sessionResumeId(run, member, ports) !== undefined;
+  const host = memberHost(member, ports);
+  const { id } = hostOf(member);
   const spec = { cwd: memberCwd(run, member), argv: [...memberCommand(run.run, name), '--refreshed'], env: forwardedEnv(ports.env) };
   try {
     if (host.start(id, spec) === 'exists') return elsewhere;
@@ -121,8 +133,8 @@ function refreshMember(run: TeamRun, name: string, force: boolean, catalog: Pers
 
 /**
  * `rein team refresh` (ADR 0003, section 4): restarts members so their system prompt is composed
- * again. Each one is checked, stopped and started under the run's lock, one lock per member so a
- * concurrent add or remove is not kept waiting for all of them. The members that cannot restart are
+ * again. Each one is checked and stopped without the run's lock and started under it, one lock per
+ * member and only for the start, so a concurrent add or remove is not kept waiting. The members that cannot restart are
  * reported together, after the others restarted. A failed start ends it: right after a stop that
  * worked, it is likely the host's problem, and going on would stop every member.
  */
@@ -148,7 +160,7 @@ export function refreshMembers(
 
   const refused: string[] = [];
   for (const [i, { name }] of members.entries()) {
-    const { result } = ports.runs.update(run.run, (r) => refreshMember(r, name, opts.force === true, catalog, ports));
+    const result = refreshMember(run.run, name, opts.force === true, catalog, ports);
     if ('done' in result) {
       ports.out.info(result.done);
       continue;

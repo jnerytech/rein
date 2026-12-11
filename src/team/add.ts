@@ -6,12 +6,11 @@ import { memberState } from './commands.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import { activeMembers, hostOf, memberCwd, refuseOlder, type RunMember, type TeamRun } from './registry.js';
 import { alreadyUp } from './resume.js';
-import { ALL_WORKTREES } from './workspace.js';
 import { catalogTuning, limitError, newMember, NO_TUNING, type TuningOf } from './run-factory.js';
 import { describePlan, existsError, runPlan, type Plan, type Step } from './plan.js';
 import { forwardedEnv, memberArgs, memberCommand, sessionResumeId, warnIfStalePrompt } from './session-args.js';
 import { requireTrustedMembers } from './start.js';
-import { catalogWorkspace, undoWorktree, WorktreeError, type WorkspaceOf } from './workspace.js';
+import { ALL_WORKTREES, catalogWorkspace, memberWorktree, repoRootOf, undoWorktree, WorktreeError, type WorkspaceOf } from './workspace.js';
 
 /** What `rein team add <target>` means: a new member of a persona, or a removed member brought back. */
 export type AddTarget = { kind: 'new'; persona: string } | { kind: 'revive'; member: RunMember };
@@ -93,8 +92,9 @@ export function recordAdd(
   workspaceOf: WorkspaceOf = ALL_WORKTREES,
 ): Omit<AddResult, 'resumes'> {
   const resolved = resolveAddTarget(run, target, opts, personas, (m) => memberState(m, ports), now);
+  const repoOf = (cwd: string) => repoRootOf(cwd, ports);
   if (resolved.kind === 'new') {
-    const added = newMember(run, resolved.persona, opts.name, now, tuningOf, ports.host.kind, ports.env, opts.autocompact, workspaceOf);
+    const added = newMember(run, resolved.persona, opts.name, now, tuningOf, ports.host.kind, ports.env, opts.autocompact, workspaceOf, repoOf);
     run.members.push(added);
     return { member: added, revived: false };
   }
@@ -109,6 +109,10 @@ export function recordAdd(
   const removedAt = member.removedAt;
   delete member.removedAt;
   member.revivedAt = now.toISOString();
+  // The sweep dropped the worktree of a member it removed (the branch is gone with it): it gets one again from the base.
+  if (run.options.worktrees && !member.worktree && workspaceOf(member.persona, run.options.lang) === 'worktree') {
+    member.worktree = memberWorktree(run.run, member.name, run.cwd, repoOf(run.cwd), ports.env);
+  }
   const replacedWindow = member.autocompact;
   const windowChanged = opts.autocompact !== undefined;
   if (opts.autocompact !== undefined) member.autocompact = opts.autocompact;

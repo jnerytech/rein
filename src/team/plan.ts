@@ -216,7 +216,7 @@ export function describePlan(plan: Plan, ports: TeamPorts): string[] {
         lines.push(`# record: ${step.describe}`);
         break;
       case 'create-worktree': {
-        const spec = worktreeSpec(step.run, step.member);
+        const spec = worktreeSpec(step.run, step.member, ports);
         if (!spec) break;
         const git = (args: string[]) => formatCommand('git', ['-C', spec.repo, ...args]);
         const existing = step.mode === 'again';

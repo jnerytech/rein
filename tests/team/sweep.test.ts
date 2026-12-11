@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -309,21 +309,103 @@ describe('sweep: a member that leaves', () => {
   it('checks the session again inside the lock: one that opened after the checks keeps its folder', () => {
     const t = team(['developer-01']);
     mergeIn(t, 'developer-01');
-    let asked = 0;
-    t.ports.claude.liveState = () => (asked++ === 0 ? undefined : 'idle');
+    // Closed when the sweep read the sessions, open by the time it holds the lock.
+    t.ports.claude.liveStates = () => new Map();
+    t.ports.claude.liveState = () => 'idle';
     expect(outcomes(sweepRun(RUN, t.ports, { leaving: true }))).toEqual({ 'developer-01': 'kept' });
     expect(existsSync(t.wt('developer-01'))).toBe(true);
   });
 
-  it('cleans up a worktree that was deleted by hand', () => {
+  it('cleans up a worktree whose folder was deleted by hand', () => {
     const t = team(['developer-01']);
     mergeIn(t, 'developer-01');
     t.run.members[0]!.removedAt = 'x';
     t.ports.runs.put(t.run);
+    rmSync(t.wt('developer-01'), { recursive: true });
+    expect(outcomes(sweepRun(RUN, t.ports))).toEqual({ 'developer-01': 'removed' });
+    expect(sh(t.repo, 'worktree', 'list', '--porcelain')).not.toContain('developer-01');
+    expect(branches(t.repo)).not.toContain(t.branch('developer-01'));
+  });
+});
+
+describe('sweep: a member that was removed', () => {
+  /** A team of removed members whose branches were merged; `git` counts what the sweeps ask of it. */
+  function removed(names = ['developer-01', 'developer-02']) {
+    const t = team(names);
+    for (const name of names) mergeIn(t, name);
+    for (const member of t.run.members) member.removedAt = '2026-12-11T01:00:00Z';
+    t.ports.runs.put(t.run);
+    const calls: string[] = [];
+    t.ports.git = (cwd, args, input) => {
+      calls.push(args.join(' '));
+      return git(cwd, args, input);
+    };
+    const output = () => [...t.ports.info, ...t.ports.warnings];
+    return { t, calls, output };
+  }
+
+  it('is swept once: the second sweep does nothing, prints nothing and asks git nothing', () => {
+    const { t, calls, output } = removed();
+    expect(outcomes(sweepRun(RUN, t.ports))).toEqual({ 'developer-01': 'removed', 'developer-02': 'removed' });
+    expect(output().filter((line) => /removed its worktree and branch/.test(line))).toHaveLength(2);
+    t.ports.info.length = 0;
+    calls.length = 0;
+    expect(sweepRun(RUN, t.ports)).toEqual([]);
+    expect(sweepRun(RUN, t.ports, { leaving: true })).toEqual([]);
+    expect(output()).toEqual([]);
+    expect(calls).toEqual([]);
+  });
+
+  it('drops the worktree from the record, once it is removed', () => {
+    const { t } = removed();
+    sweepRun(RUN, t.ports);
+    expect(t.ports.runs.read(RUN).members.map((m) => m.worktree)).toEqual([undefined, undefined]);
+  });
+
+  it('keeps the worktree in the record while the branch or the worktree still holds work', () => {
+    const { t } = removed();
+    commit(t.wt('developer-02'), 'wip.txt', 'wip');
+    expect(outcomes(sweepRun(RUN, t.ports))).toEqual({ 'developer-01': 'removed', 'developer-02': 'kept' });
+    const [first, second] = t.ports.runs.read(RUN).members;
+    expect(first!.worktree).toBeUndefined();
+    expect(second!.worktree).toEqual({ root: t.wt('developer-02'), cwd: t.wt('developer-02'), branch: t.branch('developer-02') });
+  });
+
+  it('keeps the worktree in the record of a member that only stops: resume makes it again', () => {
+    const t = team(['developer-01']);
+    mergeIn(t, 'developer-01');
+    expect(outcomes(sweepRun(RUN, t.ports, { leaving: true }))).toEqual({ 'developer-01': 'removed' });
+    expect(t.ports.runs.read(RUN).members[0]!.worktree).toBeDefined();
+  });
+
+  it('skips, silently, a member that an older rein removed and left its worktree in the record', () => {
+    const { t, output } = removed(['developer-01']);
+    // Its worktree and branch are gone already; the record still names them.
     sh(t.repo, 'worktree', 'unlock', t.wt('developer-01'));
     sh(t.repo, 'worktree', 'remove', '--force', t.wt('developer-01'));
     sh(t.repo, 'branch', '-D', t.branch('developer-01'));
-    expect(outcomes(sweepRun(RUN, t.ports))).toEqual({ 'developer-01': 'removed' });
+    expect(sweepRun(RUN, t.ports)).toEqual([]);
+    expect(sweepRun(RUN, t.ports, { dryRun: true })).toEqual([]);
+    expect(output()).toEqual([]);
+  });
+
+  it('still says a member that stays has lost its worktree and branch', () => {
+    const t = team(['developer-01']);
+    sh(t.repo, 'worktree', 'unlock', t.wt('developer-01'));
+    sh(t.repo, 'worktree', 'remove', '--force', t.wt('developer-01'));
+    sh(t.repo, 'branch', '-D', t.branch('developer-01'));
+    expect(outcomes(sweepRun(RUN, t.ports))).toEqual({ 'developer-01': 'kept' });
+  });
+});
+
+describe('sweep: --discard', () => {
+  it('drops the worktree from the record of a removed member it discards', () => {
+    const t = team(['developer-01']);
+    commit(t.wt('developer-01'), 'wip.txt', 'wip');
+    t.run.members[0]!.removedAt = 'x';
+    t.ports.runs.put(t.run);
+    expect(outcomes(sweepRun(RUN, t.ports, { discard: true }))).toEqual({ 'developer-01': 'discarded' });
+    expect(t.ports.runs.read(RUN).members[0]!.worktree).toBeUndefined();
   });
 
   it('--discard removes the worktree and the branch with the work in them, and prints what it deletes', () => {

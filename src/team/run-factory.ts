@@ -165,6 +165,7 @@ export function newMember(
   env: NodeJS.ProcessEnv = process.env,
   autocompact?: string,
   workspaceOf: WorkspaceOf = ALL_WORKTREES,
+  repoOf: (cwd: string) => string = contextRoot,
 ): RunMember {
   const dynamic = run.options.dynamic;
   if (dynamic) {
@@ -191,7 +192,7 @@ export function newMember(
     ...tuningFields(tuning),
     autocompact: resolveWindow(env, autocompact, dynamic?.autocompact, run.options.autocompact),
     ...(run.options.worktrees && workspaceOf(persona, run.options.lang) === 'worktree'
-      ? { worktree: memberWorktree(run.run, memberName, run.cwd, contextRoot(run.cwd), env) }
+      ? { worktree: memberWorktree(run.run, memberName, run.cwd, repoOf(run.cwd), env) }
       : {}),
     addedAt: now.toISOString(),
   };
