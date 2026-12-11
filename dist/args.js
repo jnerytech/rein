@@ -1,6 +1,9 @@
 import { DEFAULT_LANG, isPermissionMode, PERMISSION_MODES } from './options.js';
 export class UsageError extends Error {
 }
+/** A command used right that rein will not carry out: exits like a usage error, without pointing at the help. */
+export class RefusedError extends UsageError {
+}
 /** Reads `--flag value` or `--flag=value`; returns the value and how many extra tokens were used. */
 export function takeValue(argv, index, flag) {
     const token = argv[index] ?? '';

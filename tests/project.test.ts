@@ -1,10 +1,24 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, utimesSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { projectKey } from '../src/context.js';
+import { RefusedError, UsageError } from '../src/args.js';
+import { loadContext, projectKey } from '../src/context.js';
 import { openSessionProject } from '../src/interactive.js';
 import { prepare } from '../src/launch.js';
 import { loadPersonas } from '../src/personas.js';
@@ -302,9 +316,240 @@ describe('rein context link', () => {
     const { env, projects, repo } = sandbox();
     const root = repo('shop');
     expect(() => runContext(['link', 'shop-00000000'], PERSONAS, root, env)).toThrow(`No project "shop-00000000" in ${projects}.`);
-    for (const argv of [['link'], ['link', 'a', 'b'], ['edit', 'a'], ['status', 'developer', 'x']]) {
-      expect(() => runContext(argv, PERSONAS, root, env)).toThrow('Usage: rein context [status [<persona>]] | rein context link <key>');
+    for (const argv of [
+      ['link'],
+      ['link', 'a', 'b'],
+      ['status', 'developer', 'x'],
+      ['edit'],
+      ['edit', '--repo'],
+      ['edit', 'all', 'developer'],
+      ['edit', 'all', '--repo', '--global'],
+      ['edit', 'all', '--nope'],
+      ['edit', '--nope'],
+      ['promote'],
+      ['promote', 'all', '--repo'],
+      ['remove', 'all'],
+    ]) {
+      expect(() => runContext(argv, PERSONAS, root, env), argv.join(' ')).toThrow(
+        'Usage: rein context [status [<persona>]] | edit <all|persona> [--repo|--global] | promote <all|persona> | link <key>',
+      );
     }
+  });
+});
+
+/** A repository, and a `rein context` run in it with `fake` editors: each logs its name and arguments. */
+function contextSandbox() {
+  const box = sandbox();
+  const root = box.repo('shop');
+  const log = join(box.base, 'editor.log');
+  const fake = (name: string, body = '') => {
+    const path = join(box.base, 'bin', name);
+    write(path, `#!/bin/sh\necho "${name} $*" >> '${log}'\n${body}\n`);
+    chmodSync(path, 0o755);
+    return path;
+  };
+  fake('vi');
+  const env = { ...box.env, PATH: `${join(box.base, 'bin')}:${process.env.PATH}` };
+  const out: string[] = [];
+  const run = (argv: string[], vars: NodeJS.ProcessEnv = {}, cwd = root) =>
+    runContext(argv, PERSONAS, cwd, { ...env, ...vars }, (line) => out.push(line));
+  const config = join(box.env.XDG_CONFIG_HOME, 'rein');
+  const dirs = {
+    global: join(config, 'context'),
+    project: join(config, 'projects', box.key(root), 'context'),
+    repo: join(root, '.rein', 'context'),
+  };
+  const edited = () => (existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : []);
+  return { ...box, root, out, run, dirs, fake, edited };
+}
+
+describe('rein context edit', () => {
+  it.each([
+    [[], 'project'],
+    [['--repo'], 'repo'],
+    [['--global'], 'global'],
+  ] as const)('opens the file of its layer, creating it: %j', (flags, layer) => {
+    const { root, out, run, dirs, fake, edited } = contextSandbox();
+    const file = join(dirs[layer], 'developer.md');
+    mkdirSync(join(root, 'src'));
+
+    run(['edit', 'developer', ...flags], { EDITOR: fake('ed', 'echo Rule. >> "$1"') }, join(root, 'src'));
+    expect(edited()).toEqual([`ed ${file}`]);
+    expect(readFileSync(file, 'utf8')).toBe('Rule.\n');
+    expect(out).toEqual([`rein: editing ${file}`]);
+  });
+
+  it('leaves what a file has, and takes the flag before the name', () => {
+    const { run, dirs, fake, edited } = contextSandbox();
+    const file = join(dirs.repo, 'all.md');
+    write(file, 'Use pnpm.\n');
+
+    run(['edit', '--repo', 'all'], { EDITOR: fake('ed') });
+    expect(edited()).toEqual([`ed ${file}`]);
+    expect(readFileSync(file, 'utf8')).toBe('Use pnpm.\n');
+  });
+
+  it('runs VISUAL with its arguments, else EDITOR, else vi', () => {
+    const { run, dirs, fake, edited } = contextSandbox();
+    const file = join(dirs.project, 'all.md');
+    const visual = `${fake('visual')} --wait`;
+    const editor = fake('ed');
+
+    run(['edit', 'all'], { VISUAL: visual, EDITOR: editor });
+    run(['edit', 'all'], { VISUAL: '', EDITOR: editor });
+    run(['edit', 'all'], { VISUAL: undefined, EDITOR: undefined });
+    expect(edited()).toEqual([`visual --wait ${file}`, `ed ${file}`, `vi ${file}`]);
+  });
+
+  it.each([
+    ['nothing written', 'true'],
+    ['only blank lines written', 'echo >> "$1"'],
+    ['the file removed', 'rm "$1"'],
+  ])('leaves no trace of a new file with %s', (_case, body) => {
+    const { root, base, out, run, dirs, fake } = contextSandbox();
+    const editor = fake('ed', body);
+
+    run(['edit', 'all'], { EDITOR: editor });
+    run(['edit', 'all', '--repo'], { EDITOR: editor });
+    run(['edit', 'all', '--global'], { EDITOR: editor });
+    expect(existsSync(join(base, 'config'))).toBe(false);
+    expect(existsSync(join(root, '.rein'))).toBe(false);
+    expect(out).toContain(`rein: nothing written, so ${join(dirs.repo, 'all.md')} was removed.`);
+  });
+
+  it('keeps the folders it did not make, or that something else is in', () => {
+    const { root, run, dirs, fake } = contextSandbox();
+    mkdirSync(join(root, '.rein'));
+    run(['edit', 'all', '--repo'], { EDITOR: fake('ed') });
+    expect(readdirSync(join(root, '.rein'))).toEqual([]);
+
+    run(['edit', 'all'], { EDITOR: fake('other', 'echo x > "$(dirname "$1")/developer.md"') });
+    expect(readdirSync(dirs.project)).toEqual(['developer.md']);
+  });
+
+  it('never removes a file that was there, even empty', () => {
+    const { run, dirs, fake, out } = contextSandbox();
+    const file = join(dirs.repo, 'all.md');
+    write(file, '');
+
+    run(['edit', 'all', '--repo'], { EDITOR: fake('ed') });
+    expect(readFileSync(file, 'utf8')).toBe('');
+    expect(out).toEqual([`rein: editing ${file}`]);
+  });
+
+  it('says so when the editor fails, and still leaves no empty file', () => {
+    const { run, fake, dirs } = contextSandbox();
+    const editor = fake('broken', 'exit 3');
+    expect(() => run(['edit', 'all'], { EDITOR: editor })).toThrow(`the editor "${editor}" failed`);
+    expect(existsSync(dirs.project)).toBe(false);
+  });
+
+  it('refuses a persona that does not exist, opening and creating nothing', () => {
+    const { run, dirs, edited } = contextSandbox();
+    for (const command of ['edit', 'promote']) {
+      expect(() => run([command, 'nobody'])).toThrow(UsageError);
+      expect(() => run([command, '../all'])).toThrow('Unknown persona "../all". Available: all, developer, lead, reviewer.');
+    }
+    expect(edited()).toEqual([]);
+    expect(existsSync(dirs.project)).toBe(false);
+  });
+
+  it('records the project of a private file, so it is found after the folder moves', () => {
+    const { base, env, root, run, fake, record, keys, key } = contextSandbox();
+    const old = key(root);
+
+    run(['edit', 'all', '--repo'], { EDITOR: fake('ed', 'echo Rule. >> "$1"') });
+    run(['edit', 'all', '--global'], { EDITOR: fake('ed', 'echo Rule. >> "$1"') });
+    expect(keys()).toEqual([]);
+
+    run(['edit', 'all'], { EDITOR: fake('ed', 'echo Rule. >> "$1"') });
+    expect(record(old)).toEqual({ name: 'shop', path: root, remote: 'github.com/acme/shop' });
+    renameSync(root, join(base, 'moved'));
+    expect(lookupProject(join(base, 'moved'), env).moved).toEqual({ key: old, path: root });
+  });
+
+  it('records it when the editor fails after writing', () => {
+    const { root, run, fake, record, key } = contextSandbox();
+    expect(() => run(['edit', 'all'], { EDITOR: fake('ed', 'echo Rule. >> "$1"; exit 1') })).toThrow('failed');
+    expect(record(key(root)).path).toBe(root);
+  });
+
+  it('says once that a folder outside git is not followed when it moves', async () => {
+    const { base, env, open, said, record, key } = sandbox();
+    const root = join(base, 'notes');
+    mkdirSync(root);
+    const out: string[] = [];
+
+    runContext(['edit', 'all'], PERSONAS, root, { ...env, EDITOR: 'echo Rule. >>', PATH: process.env.PATH }, (line) => out.push(line));
+    expect(record(key(root))).toEqual({ name: 'notes', path: root });
+    expect(out.at(-1)).toContain('is not in git, so a move is not noticed');
+    await open(root);
+    expect(said).toEqual([]);
+  });
+
+  it('warns that a moved project may have its files under another key', async () => {
+    const { base, env, repo, open, key } = sandbox();
+    const was = repo('shop');
+    await open(was);
+    const old = key(was);
+    renameSync(was, join(base, 'moved'));
+    const out: string[] = [];
+
+    const moved = join(base, 'moved');
+    runContext(['edit', 'all'], PERSONAS, moved, { ...env, EDITOR: 'echo Rule. >>', PATH: process.env.PATH }, (line) => out.push(line));
+    expect(out[0]).toBe(`This looks like the project formerly at ${was}; to keep its context: rein context link ${old}`);
+    // Recording it now would end the question of whether it is that project.
+    expect(lookupProject(moved, env).moved?.key).toBe(old);
+  });
+});
+
+describe('rein context promote', () => {
+  it('moves the private file into the repository, where sessions read it', () => {
+    const { env, root, out, run, dirs, key } = contextSandbox();
+    const from = join(dirs.project, 'developer.md');
+    const to = join(dirs.repo, 'developer.md');
+    write(from, 'Run the tests.\n');
+
+    run(['promote', 'developer']);
+    expect(existsSync(from)).toBe(false);
+    expect(readFileSync(to, 'utf8')).toBe('Run the tests.\n');
+    expect(out).toEqual([`rein: moved ${from} to ${to}. The repository shares it now: review it before you commit.`]);
+    expect(loadContext(root, key(root), 'developer', env).files.map((f) => [f.layer, f.path])).toEqual([['repo', to]]);
+  });
+
+  it('refuses when the repository already has the file, changing neither', () => {
+    const { run, dirs } = contextSandbox();
+    const from = join(dirs.project, 'all.md');
+    const to = join(dirs.repo, 'all.md');
+    write(from, 'Mine.\n');
+    write(to, 'Theirs.\n');
+
+    expect(() => run(['promote', 'all'])).toThrow(`${to} already exists: merge ${from} into it by hand. Nothing changed.`);
+    expect(() => run(['promote', 'all'])).toThrow(RefusedError);
+    expect(readFileSync(from, 'utf8')).toBe('Mine.\n');
+    expect(readFileSync(to, 'utf8')).toBe('Theirs.\n');
+  });
+
+  it('does not write through a link left at the target', () => {
+    const { base, run, dirs } = contextSandbox();
+    const from = join(dirs.project, 'all.md');
+    const to = join(dirs.repo, 'all.md');
+    const elsewhere = join(base, 'elsewhere.md');
+    write(from, 'Mine.\n');
+    mkdirSync(dirs.repo, { recursive: true });
+    symlinkSync(elsewhere, to);
+
+    expect(() => run(['promote', 'all'])).toThrow('already exists');
+    expect(lstatSync(to).isSymbolicLink()).toBe(true);
+    expect(existsSync(elsewhere)).toBe(false);
+    expect(existsSync(from)).toBe(true);
+  });
+
+  it('refuses when there is no private file, creating nothing', () => {
+    const { root, run, dirs } = contextSandbox();
+    expect(() => run(['promote', 'all'])).toThrow(`Nothing to promote: there is no ${join(dirs.project, 'all.md')}.`);
+    expect(() => run(['promote', 'all'])).toThrow(RefusedError);
+    expect(existsSync(join(root, '.rein'))).toBe(false);
   });
 });
 

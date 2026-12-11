@@ -2,6 +2,9 @@ import { DEFAULT_LANG, isPermissionMode, PERMISSION_MODES, type LaunchOptions } 
 
 export class UsageError extends Error {}
 
+/** A command used right that rein will not carry out: exits like a usage error, without pointing at the help. */
+export class RefusedError extends UsageError {}
+
 export type ParsedArgs =
   | { action: 'help' }
   | { action: 'version' }

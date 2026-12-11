@@ -73,7 +73,7 @@ rein --<persona> [args...]  Start claude with that persona (yolo by default)
 rein --<persona> --last     Resume this folder's latest session of that persona
 rein --plain [args...]      Start claude with rein's defaults, no persona
 rein team [...]             Start or manage a team of personas (see Teams)
-rein context [...]          Show this project's context files (see Project context)
+rein context [...]          Show and edit your context files (see Project context)
 ```
 
 | Option | Meaning |
@@ -346,7 +346,14 @@ it is left out whole, with the ones after it, each named in an error.
 ```sh
 rein context                    # the key, each layer's files and the lines each persona gets
 rein context status developer   # only what a developer session loads
+rein context edit developer     # write your developer.md for this project
+rein context edit all --global  # yours for every project; --repo edits the repository's
+rein context promote developer  # move your developer.md for this project into .rein/context/
 ```
+
+`edit` creates the file if it is missing and opens it with `$VISUAL`, else `$EDITOR`, else `vi`; if you
+leave a new file empty, it is removed again. An editor that opens its own window must be told to wait
+(`code --wait`). `promote` refuses when the repository already has that file: merging the two is a hand edit.
 
 The repository's files are those of the checkout you are in, so each worktree reads its own branch's;
 outside git, `.rein/context/` is in the same folder as project personas.
@@ -361,8 +368,9 @@ takes the name of the folder above (`shop-…`).
 printf %s "$(realpath .)" | sha256sum | cut -c1-8   # run in the project root
 ```
 
-**Moving a project.** When a session with a persona starts, rein writes `projects/<key>/project.json` with
-the project's name, root path and `origin` URL (without scheme, credentials or `.git`). That file, not the
+**Moving a project.** When a session with a persona starts, or you write your own file for the project with
+`rein context edit`, rein writes `projects/<key>/project.json` with the project's name, root path and
+`origin` URL (without scheme, credentials or `.git`). That file, not the
 hash, then decides the key of that path. If you start rein in a new path whose `origin` matches a project
 whose folder is gone, it asks once, `Is this the project formerly at <path>?`: yes keeps the old key and its
 files, no starts a new one. Without a terminal, and in a team's sessions, it never asks: it uses a new key

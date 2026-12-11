@@ -11,6 +11,11 @@ Usage:
   rein team [...]             Start or manage a team of personas (rein team --help)
   rein context [status [<persona>]]
                               Show this project's context files and their size
+  rein context edit <all|persona> [--repo|--global]
+                              Edit a context file: yours for this project, the repository's,
+                              or yours for every project
+  rein context promote <all|persona>
+                              Move your file for this project into the repository
   rein context link <key>     Use that project's private context in this one, e.g. after it moved
 
 Options:

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs';
-import { parseArgs, UsageError } from './args.js';
+import { parseArgs, RefusedError, UsageError } from './args.js';
 import { withPromptRefresh } from './claude-cli.js';
 import { formatCommand } from './command.js';
 import { helpText } from './help.js';
@@ -107,7 +107,8 @@ async function main(): Promise<void> {
 main().catch((err: unknown) => {
   if (err instanceof MenuCancelled) process.exit(130);
   if (err instanceof UsageError) {
-    console.error(`rein: ${err.message}\nRun "rein --help" for usage.`);
+    const help = err instanceof RefusedError ? '' : '\nRun "rein --help" for usage.';
+    console.error(`rein: ${err.message}${help}`);
     process.exit(2);
   }
   console.error(err instanceof Error ? `rein: ${err.message}` : err);

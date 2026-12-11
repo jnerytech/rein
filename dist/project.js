@@ -1,7 +1,8 @@
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
-import { unknownPersona, UsageError } from './args.js';
+import { constants, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync, unlinkSync, writeFileSync, } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { RefusedError, unknownPersona, UsageError } from './args.js';
 import { checkoutRoot, contextDirs, contextRoot, git, lineCount, linesLabel, MAX_CONTEXT_LINES, projectKey, projectName, readContextFile, realRoot, reinConfigDir, } from './context.js';
 import { writeJsonAtomic } from './fs-util.js';
 import { PERSONA_NAME } from './personas.js';
@@ -142,6 +143,131 @@ export function linkProject(cwd, key, env = process.env) {
     }
     return root;
 }
+function movedHint(moved) {
+    return `This looks like the project formerly at ${moved.path}; to keep its context: rein context link ${moved.key}`;
+}
+/**
+ * Where the `name` context file of each layer is for a session in `cwd`, and what to tell the user
+ * before using the private one.
+ */
+function contextFiles(cwd, name, env) {
+    const { key, moved, warnings } = lookupProject(cwd, env);
+    const dirs = contextDirs(checkoutRoot(cwd), key, env);
+    const paths = Object.fromEntries(dirs.map(([layer, dir]) => [layer, join(dir, `${name}.md`)]));
+    return { paths, notes: moved ? [...warnings, movedHint(moved)] : warnings };
+}
+/**
+ * Opens the user's editor on `path`, chosen and run as git does: through the shell, so it may carry
+ * arguments (`code --wait`).
+ */
+function openEditor(path, env) {
+    const editor = env.VISUAL || env.EDITOR || 'vi';
+    // Ctrl+C reaches the editor too; rein waits for it to end, to clean up.
+    const ignore = () => { };
+    process.on('SIGINT', ignore);
+    const { status, error } = spawnSync('sh', ['-c', `${editor} "$@"`, editor, path], { stdio: 'inherit', env });
+    process.off('SIGINT', ignore);
+    if (error)
+        throw error;
+    if (status !== 0)
+        throw new Error(`the editor "${editor}" failed; check VISUAL and EDITOR`);
+}
+/** Writes a project record, or says why not: that must not keep the user from what they came to do. */
+function trySave(write, warn) {
+    try {
+        write();
+        return true;
+    }
+    catch (err) {
+        warn(`rein: could not record this project: ${err.message}`);
+        return false;
+    }
+}
+/** Records the folder of a project under its key. */
+function recordProject({ root, key, recorded }, env, warn) {
+    const saved = trySave(() => writeRecord(env, key, { name: projectName(root), path: root, remote: originRemote(root) }), warn);
+    if (!recorded && !git(root, 'rev-parse', '--git-dir')) {
+        warn(`rein: ${root} is not in git, so a move is not noticed: after moving it, run: rein context link ${key}`);
+    }
+    return saved;
+}
+/** Creates `path` empty; false when something is already there. */
+function createFile(path) {
+    try {
+        writeFileSync(path, '', { flag: 'wx' });
+        return true;
+    }
+    catch (err) {
+        if (err.code === 'EEXIST')
+            return false;
+        throw err;
+    }
+}
+/**
+ * Removes a new context file that got no text, and the folders made for it (`madeDir` is the first)
+ * while they are empty. False when the file has text.
+ */
+function discardEmpty(path, madeDir) {
+    if (existsSync(path) && readFileSync(path, 'utf8').trim())
+        return false;
+    rmSync(path, { force: true });
+    if (madeDir === undefined)
+        return true;
+    for (let dir = dirname(path);; dir = dirname(dir)) {
+        try {
+            rmdirSync(dir);
+        }
+        catch {
+            return true; // Not empty: something else is in it.
+        }
+        if (resolve(dir) === resolve(madeDir))
+            return true;
+    }
+}
+function editContext(cwd, name, layer, env, out) {
+    const { paths, notes } = contextFiles(cwd, name, env);
+    if (layer === 'project')
+        notes.forEach(out);
+    const path = paths[layer];
+    const madeDir = mkdirSync(dirname(path), { recursive: true });
+    const created = createFile(path);
+    out(`rein: editing ${path}`);
+    try {
+        openEditor(path, env);
+    }
+    finally {
+        // An edit that wrote nothing leaves nothing, which would otherwise block a later `promote`.
+        if (created && discardEmpty(path, madeDir))
+            out(`rein: nothing written, so ${path} was removed.`);
+        else if (layer === 'project') {
+            // So the file is still found if the folder moves. A project that seems to have moved is left
+            // unrecorded, or no session would ask about it again.
+            const project = lookupProject(cwd, env);
+            if (!project.moved)
+                recordProject(project, env, out);
+        }
+    }
+}
+/** Moves the user's private file of this project into the repository, which must not have one. */
+function promoteContext(cwd, name, env, out) {
+    const { paths, notes } = contextFiles(cwd, name, env);
+    notes.forEach(out);
+    const { project: from, repo: to } = paths;
+    if (!statSync(from, { throwIfNoEntry: false })?.isFile())
+        throw new RefusedError(`Nothing to promote: there is no ${from}.`);
+    mkdirSync(dirname(to), { recursive: true });
+    try {
+        // Fails when anything is there, even a broken link. A rename would replace it, and cannot cross filesystems.
+        copyFileSync(from, to, constants.COPYFILE_EXCL);
+    }
+    catch (err) {
+        if (err.code !== 'EEXIST')
+            throw err;
+        throw new RefusedError(`${to} already exists: merge ${from} into it by hand. Nothing changed.`);
+    }
+    unlinkSync(from);
+    out(`rein: moved ${from} to ${to}. The repository shares it now: review it before you commit.`);
+}
 /** The context files in `dir` that some session would load: `all.md` first, then one per persona. */
 function contextNames(dir, isPersona) {
     let files;
@@ -159,7 +285,7 @@ function contextStatus(cwd, personas, only, env) {
     const { root, key, moved, warnings } = lookupProject(cwd, env);
     const out = [...warnings, `Project: ${key}`, `Root:    ${root}`];
     if (moved)
-        out.push(`This looks like the project formerly at ${moved.path}; to keep its context: rein context link ${moved.key}`);
+        out.push(movedHint(moved));
     out.push('');
     const wanted = (name) => (only === undefined ? personas.has(name) : name === only);
     // Counts up to 99 line up.
@@ -200,7 +326,17 @@ function contextStatus(cwd, personas, only, env) {
 }
 /** `rein context …`, from the arguments after "context". */
 export function runContext(argv, personas, cwd = process.cwd(), env = process.env, out = (line) => console.log(line)) {
-    const [command = 'status', argument, ...rest] = argv;
+    const [command = 'status', ...args] = argv;
+    const flags = command === 'edit' ? args.filter((arg) => arg === '--repo' || arg === '--global') : [];
+    const [argument, ...rest] = args.filter((arg) => !flags.includes(arg));
+    // The name of a context file: `all` or a persona's.
+    const fileName = (name) => {
+        const names = new Set(['all', ...personas]);
+        if (!names.has(name))
+            throw unknownPersona(name, names);
+        return name;
+    };
+    const named = argument !== undefined && !argument.startsWith('-');
     if (!rest.length && command === 'status') {
         if (argument !== undefined && !personas.has(argument))
             throw unknownPersona(argument, personas);
@@ -208,12 +344,21 @@ export function runContext(argv, personas, cwd = process.cwd(), env = process.en
             out(line);
         return;
     }
+    if (!rest.length && command === 'edit' && named && flags.length <= 1) {
+        const layer = flags[0] === '--repo' ? 'repo' : flags[0] === '--global' ? 'global' : 'project';
+        editContext(cwd, fileName(argument), layer, env, out);
+        return;
+    }
+    if (!rest.length && command === 'promote' && named) {
+        promoteContext(cwd, fileName(argument), env, out);
+        return;
+    }
     if (!rest.length && command === 'link' && argument !== undefined) {
         const root = linkProject(cwd, argument, env);
         out(`rein: ${root} now uses the private context of ${argument}.`);
         return;
     }
-    throw new UsageError('Usage: rein context [status [<persona>]] | rein context link <key>');
+    throw new UsageError('Usage: rein context [status [<persona>]] | edit <all|persona> [--repo|--global] | promote <all|persona> | link <key>');
 }
 /**
  * Tells of each repository context file that is new or changed since the user was last told (ADR
@@ -249,28 +394,18 @@ function announceRepoContext(checkout, seen, warn) {
  */
 export async function openProject(cwd, opts = {}) {
     const { env = process.env, confirm, warn = (line) => console.error(line) } = opts;
-    const { root, key, recorded, moved, warnings } = lookupProject(cwd, env);
+    const project = lookupProject(cwd, env);
+    const { root, key, moved, warnings } = project;
     for (const line of warnings)
         warn(line);
     if (!existsSync(root))
         return;
-    // A record that cannot be written must not keep the session from opening.
-    const save = (write) => {
-        try {
-            write();
-            return true;
-        }
-        catch (err) {
-            warn(`rein: could not record this project: ${err.message}`);
-            return false;
-        }
-    };
     const announce = (record) => {
         // A key given here was just written, so its record reads.
         const seen = record === undefined ? undefined : readRecord(recordFile(env, record))?.seenRepo;
         const news = announceRepoContext(checkoutRoot(cwd), seen, warn);
         if (record && Object.keys(news).length)
-            save(() => writeRecord(env, record, { seenRepo: { ...seen, ...news } }));
+            trySave(() => writeRecord(env, record, { seenRepo: { ...seen, ...news } }), warn);
     };
     if (moved) {
         if (!confirm) {
@@ -279,13 +414,9 @@ export async function openProject(cwd, opts = {}) {
             return;
         }
         if (await confirm(`Is this the project formerly at ${moved.path}?`)) {
-            announce(save(() => linkProject(root, moved.key, env)) ? moved.key : undefined);
+            announce(trySave(() => linkProject(root, moved.key, env), warn) ? moved.key : undefined);
             return;
         }
     }
-    const saved = save(() => writeRecord(env, key, { name: projectName(root), path: root, remote: originRemote(root) }));
-    if (!recorded && !git(root, 'rev-parse', '--git-dir')) {
-        warn(`rein: ${root} is not in git, so a move is not noticed: after moving it, run: rein context link ${key}`);
-    }
-    announce(saved ? key : undefined);
+    announce(recordProject(project, env, warn) ? key : undefined);
 }
