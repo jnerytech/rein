@@ -7,18 +7,18 @@ architecture behind the first two items is in [the roadmap](docs/plans/architect
 ## Teams
 
 - **Project context per role ([ADR 0003](docs/adr/0003-project-context.md), accepted).** Steps 1–6:
-  load and order, project key and `project.json`, transparency and size, the coordinator's
-  interview, `rein context edit/promote/link`, `rein team refresh`. Step 0 (resume passes
-  `--system-prompt-snapshot off`) is a bug fix and goes first on its own.
+  load and order, project key and `project.json`, transparency and size, the lead's interview,
+  `rein context edit/promote/link`, `rein team refresh`. Step 0 shipped in 0.16.2. The lead's
+  writable folder is all of `~/.config/rein/projects` until step 2 narrows it to the project's key
+  (TODO in `src/team/lead-settings.ts`).
 - **A git worktree per member.** Each member works in its own worktree instead of everyone
   sharing one tree, so two members can never overwrite the same file (today the coordinator avoids
   that by splitting work by file). The execution plan (`src/team/plan.ts`) is where a
   `create-worktree` step goes; `<run>/sessions/` is where per-session worktree state would be
   recorded. Open: how and when members' branches are merged back, and cleanup on `stop`/`prune`.
 - **A shared task board as an MCP server.** The board lives in a server rein runs, and the
-  coordinator and members read and update tasks through tools, instead of the board existing only
-  in the coordinator's conversation. Pairs with the IDEAS.md entry where a pm member keeps the
-  board.
+  lead and members read and update tasks through tools, instead of the pm keeping
+  `<run>/board.md` by hand (ADR 0004).
 - **Translate the pt-BR team texts.** `blocks/pt-BR/team-description*.md` and
   `blocks/pt-BR/team-resume*.md` are copies of the English on purpose, so a pt-BR team still shows
   those two texts in English. Translate them and drop the test in `tests/team/texts.test.ts` that
