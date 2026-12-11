@@ -1,8 +1,11 @@
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { MULTISELECT_INSTRUCTIONS } from '@clack/prompts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UsageError } from '../../src/args.js';
+import { wordKeyHints } from '../../src/interactive.js';
+import { MENU_TEXTS } from '../../src/menu-texts.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { claimNewRun } from '../../src/team/launch.js';
 import { realPorts } from '../../src/team/ports.js';
@@ -121,6 +124,14 @@ describe('rein team prune', () => {
     answers = [['imgx-old-01'], false];
     expect(await prune({ runs: [], all: false, yes: false, dryRun: false }, { cwd: CWD, interactive: true, ports })).toEqual([]);
     expect(ports.runs.removed).toEqual([]);
+  });
+
+  it('shows no "Esc: back" under its list, whatever a menu left there', async () => {
+    wordKeyHints(MENU_TEXTS.en, true);
+    answers = [[]];
+    await prune({ runs: [], all: false, yes: false, dryRun: false }, { cwd: CWD, interactive: true, ports: machine() });
+    expect(MULTISELECT_INSTRUCTIONS.join(' ')).toContain('confirm');
+    expect(MULTISELECT_INSTRUCTIONS.join(' ')).not.toContain('Esc');
   });
 
   it('a folder without runs says so', async () => {

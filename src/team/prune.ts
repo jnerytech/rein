@@ -1,7 +1,8 @@
 import { confirm, multiselect } from '@clack/prompts';
 import { homedir } from 'node:os';
 import { UsageError } from '../args.js';
-import { ask } from '../interactive.js';
+import { ask, wordKeyHints } from '../interactive.js';
+import { MENU_TEXTS } from '../menu-texts.js';
 import { formatCommand } from '../command.js';
 import { timeAgo } from '../session-name.js';
 import type { HostProbe } from '../shared/host-probe.js';
@@ -228,6 +229,8 @@ export async function prune(
       for (const e of entries) ports.out.info(dryRunLine(e, now, args.all, opts.home));
       return [];
     }
+    // The hints are shared by every list: no "Esc: back" here, where Esc cancels.
+    wordKeyHints(MENU_TEXTS.en);
     const ids = await ask(
       multiselect<string>({
         message: 'Team runs to delete (space selects, enter confirms)',

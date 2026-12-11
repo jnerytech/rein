@@ -1,15 +1,20 @@
-import { multiselect, note, outro, select, spinner, text, type Option } from '@clack/prompts';
+import { multiselect, note, outro, select, text, type Option } from '@clack/prompts';
 import { parseWindow, resolveWindow } from '../command.js';
 import {
   ask,
+  askStep,
+  BACK,
   EFFORT_CHOICES,
   LANG_LABELS,
   menuLanguage,
   MODEL_CHOICES,
   NONE,
   rememberLang,
+  waitStep,
+  walk,
   wordKeyHints,
   type MenuLanguage,
+  type Step,
 } from '../interactive.js';
 import { claudeBin } from '../launch.js';
 import type { MenuTexts } from '../menu-texts.js';
@@ -58,18 +63,17 @@ export type MenuResult =
     }
   /** Bring back a team of this folder: nothing new is created, so there is no confirmation. */
   | { kind: 'resume'; run: TeamRun }
-  /** "← Back" on the first screen: the caller shows its own previous step (only offered when asked for). */
+  /** "← Back" or Esc on the first screen: the caller shows its own previous step (only when asked for). */
   | { kind: 'back' };
 
 export interface TeamMenuOptions {
-  /** Offer "← Back" on the first screen, to return to the caller's menu. */
+  /** Offer "← Back" (and Esc) on the first screen, to return to the caller's menu. */
   back?: boolean;
   /** The menu's language and the one teams start with (default: `menuLanguage()`). */
   language?: MenuLanguage;
 }
 
-/** The value of the "← Back" option every select of the menu ends with. */
-export const BACK = '\u0000back';
+/** The "← Back" option every select of the menu ends with. */
 const backOption = (t: MenuTexts) => ({ value: BACK, label: t.back });
 /** Choices for the dynamic limit in the menu. */
 const MAX_CHOICES = [2, 4, 6, 8, 10, 12];
@@ -102,7 +106,7 @@ interface Choice<T> {
   disabled?: boolean;
 }
 
-/** A select that ends with "← Back": the answer, or `BACK`. */
+/** A select that ends with "← Back": the answer, or `BACK` (the option or Esc). */
 async function choose<T>(
   t: MenuTexts,
   message: string,
@@ -110,7 +114,7 @@ async function choose<T>(
   initialValue?: T,
   maxItems?: number,
 ): Promise<T | typeof BACK> {
-  return ask(
+  return askStep(
     select<T | typeof BACK>({
       message,
       options: [...options, backOption(t)] as Option<T | typeof BACK>[],
@@ -130,7 +134,8 @@ function languagesOf(catalog: PersonaCatalog, personas: string[]): string[] {
 
 /**
  * Walks through picking or building a team: first what to do (resume, a saved team, a new one),
- * then that group's list. Every select has "← Back"; Esc or Ctrl+C throw `MenuCancelled`.
+ * then that group's list. Every select has "← Back", and Esc does the same on every step; on a first
+ * screen with nothing to go back to, Esc throws `MenuCancelled`, as Ctrl+C does anywhere.
  * Shows no header: the caller opens with its own (`rein team`, or `rein` when reached from the main menu).
  */
 export async function runTeamMenu(
@@ -141,7 +146,6 @@ export async function runTeamMenu(
   const language = opts.language ?? menuLanguage();
   const t = language.texts;
   const words = t.team;
-  wordKeyHints(t);
   // Teams that cannot start stay listed, disabled, with the reason.
   const saved = listTeams(cwd, undefined, new Set(catalog.keys()), t.problems);
   const firstUsable = saved.find((t) => !t.error);
@@ -160,15 +164,15 @@ export async function runTeamMenu(
       }
       groups.push({ value: 'build', label: words.build, hint: words.buildHint });
       const initial: Group = resumable.length ? 'resume' : firstUsable ? 'saved' : 'build';
-      const picked = await ask(
-        select<Group | typeof BACK>({
-          message: words.message,
-          options: [...groups, ...(opts.back ? [backOption(t)] : [])] as Option<Group | typeof BACK>[],
-          initialValue: initial,
-        }),
-        t,
-      );
+      wordKeyHints(t, opts.back);
+      const first = select<Group | typeof BACK>({
+        message: words.message,
+        options: [...groups, ...(opts.back ? [backOption(t)] : [])] as Option<Group | typeof BACK>[],
+        initialValue: initial,
+      });
+      const picked = await (opts.back ? askStep(first, t) : ask(first, t));
       if (picked === BACK) return { kind: 'back' };
+      wordKeyHints(t, true);
       group = picked;
       continue;
     }
@@ -354,35 +358,6 @@ function dynamicSummary(t: MenuTexts, def: TeamDef, window: string): string {
   ].join('\n');
 }
 
-/** One step of a walk: it asks, and moves on, back, or is skipped (it does not apply). */
-type StepResult = 'next' | 'back' | 'skip';
-/** `returning` is true when the user came back to this step from the next one. */
-type Step = (returning: boolean) => Promise<StepResult>;
-
-/**
- * Runs `steps` in order. "Back" returns to the last step that asked something (skipped steps are
- * passed over); back from the first one ends the walk with 'back'. `fromEnd` starts on the last
- * step, as if every earlier one had been asked: how a walk nested in a step is returned to.
- */
-async function walk(steps: Step[], fromEnd = false): Promise<'done' | 'back'> {
-  const asked: number[] = fromEnd ? steps.slice(0, -1).map((_, i) => i) : [];
-  let i = fromEnd ? steps.length - 1 : 0;
-  let returning = false;
-  while (i < steps.length) {
-    const result = await steps[i]!(returning);
-    returning = result === 'back';
-    if (result === 'back') {
-      const previous = asked.pop();
-      if (previous === undefined) return 'back';
-      i = previous;
-    } else {
-      if (result === 'next') asked.push(i);
-      i++;
-    }
-  }
-  return 'done';
-}
-
 /** What was chosen for one entry of `Draft.chosen`; `NONE` or absent stands for "default". */
 type SessionChoice = { model?: string; effort?: string; autocompact?: string };
 
@@ -448,14 +423,14 @@ async function buildTeam(
    * Picks personas. With `required`, asks again until one is picked: clack's own refusal is
    * always in English.
    */
-  const pickPersonas = async (message: string, initialValues: string[], required: boolean): Promise<string[]> => {
+  const pickPersonas = async (message: string, initialValues: string[], required: boolean): Promise<string[] | typeof BACK> => {
     let prompt = message;
     for (;;) {
-      const picked = await ask(
+      const picked = await askStep(
         multiselect<string>({ message: prompt, options: personaOptions(), initialValues, required: false, maxItems: 10 }),
         t,
       );
-      if (picked.length || !required) return picked;
+      if (picked === BACK || picked.length || !required) return picked;
       prompt = `${message}: ${words.pickOne}`;
     }
   };
@@ -514,9 +489,11 @@ async function buildTeam(
     return 'next';
   };
 
-  // No "Back" in a multiselect; the review at the end lets the members change.
+  // No "← Back" option in a multiselect, where it could be marked with the personas: Esc goes back.
   const membersStep: Step = async () => {
-    d.members = await pickPersonas(d.dynamic ? words.startingMembers : words.members, d.members, !d.dynamic);
+    const picked = await pickPersonas(d.dynamic ? words.startingMembers : words.members, d.members, !d.dynamic);
+    if (picked === BACK) return 'back';
+    d.members = picked;
     void claudeNames();
     return 'next';
   };
@@ -555,7 +532,9 @@ async function buildTeam(
 
   const allowStep: Step = async () => {
     if (!d.dynamic || d.recruits !== 'some') return 'skip';
-    d.allow = await pickPersonas(words.allowed, d.allow, true);
+    const picked = await pickPersonas(words.allowed, d.allow, true);
+    if (picked === BACK) return 'back';
+    d.allow = picked;
     return 'next';
   };
 
@@ -607,37 +586,41 @@ async function buildTeam(
     // A size typed before stays in the list.
     const sizes = current === NONE || WINDOW_CHOICES.includes(current) ? WINDOW_CHOICES : [...WINDOW_CHOICES, current];
     const message = words.windowFor(who);
-    let value = await choose(
-      t,
-      message,
-      [
-        { value: NONE, label: inherited },
-        ...sizes.map((v) => ({ value: v, label: shortWindow(v), hint: v === 'off' ? words.windowOffHint : undefined })),
-        { value: OTHER_WINDOW, label: words.otherWindow },
-      ],
-      current,
-    );
-    if (value === BACK) return 'back';
-    if (value === OTHER_WINDOW) {
-      const typed = await ask(
-        text({
-          message,
-          placeholder: '300k',
-          validate: (input) => {
-            try {
-              parseWindow(input ?? '', who);
-              return undefined;
-            } catch {
-              return words.badWindow((input ?? '').trim(), who);
-            }
-          },
-        }),
+    for (;;) {
+      let value = await choose(
         t,
+        message,
+        [
+          { value: NONE, label: inherited },
+          ...sizes.map((v) => ({ value: v, label: shortWindow(v), hint: v === 'off' ? words.windowOffHint : undefined })),
+          { value: OTHER_WINDOW, label: words.otherWindow },
+        ],
+        current,
       );
-      value = parseWindow(typed, who);
+      if (value === BACK) return 'back';
+      if (value === OTHER_WINDOW) {
+        const typed = await askStep(
+          text({
+            message,
+            placeholder: '300k',
+            validate: (input) => {
+              try {
+                parseWindow(input ?? '', who);
+                return undefined;
+              } catch {
+                return words.badWindow((input ?? '').trim(), who);
+              }
+            },
+          }),
+          t,
+        );
+        // Back from the typed size: the list again.
+        if (typed === BACK) continue;
+        value = parseWindow(typed, who);
+      }
+      d.chosen[key] = { ...d.chosen[key], autocompact: value };
+      return 'next';
     }
-    d.chosen[key] = { ...d.chosen[key], autocompact: value };
-    return 'next';
   };
 
   /** The cost tier, under a table of what each one gives. */
@@ -819,47 +802,46 @@ async function chooseName(
   let pending = true;
   void claudeNames.then(() => (pending = false));
   await Promise.resolve();
-  let fromClaude: string[];
-  if (pending) {
-    const spin = spinner({ cancelMessage: t.cancelled });
-    spin.start(t.team.nameIdeas);
-    fromClaude = await claudeNames;
-    spin.stop(fromClaude.length ? t.team.ideasReady : t.team.noIdeas);
-  } else {
-    fromClaude = await claudeNames;
-  }
+  // Esc on the wait goes back a step; the ideas keep coming, for when the user returns.
+  const fromClaude = pending
+    ? await waitStep(claudeNames, t.team.nameIdeas, (names) => (names.length ? t.team.ideasReady : t.team.noIdeas), t)
+    : await claudeNames;
+  if (fromClaude === BACK) return BACK;
 
   const savedNames = new Set(saved.map((t) => t.name));
   const local = def.dynamic ? ['dynamic', ...suggestTeamNames(def)] : suggestTeamNames(def);
   const suggestions = [...new Set([...(current ? [current] : []), ...fromClaude, ...local])];
   const fromClaudeSet = new Set(fromClaude);
-  const chosen = await choose(
-    t,
-    t.team.name,
-    [
-      ...suggestions.map((value) => ({
-        value,
-        label: value,
-        hint: savedNames.has(value) ? t.team.nameTaken : fromClaudeSet.has(value) ? t.team.nameFromClaude : undefined,
-      })),
-      { value: OTHER_NAME, label: t.team.otherName },
-    ],
-    suggestions[0],
-    10,
-  );
-  if (chosen !== OTHER_NAME) return chosen;
-  const typed = await ask(
-    text({
-      message: t.team.typeName,
-      placeholder: suggestions[0],
-      validate: (value) => {
-        const v = (value ?? '').trim();
-        if (!isValidName(v)) return t.team.badName;
-        if (RESERVED_TEAM_NAMES.has(v)) return t.team.reservedName(v);
-        return undefined;
-      },
-    }),
-    t,
-  );
-  return typed.trim();
+  for (;;) {
+    const chosen = await choose(
+      t,
+      t.team.name,
+      [
+        ...suggestions.map((value) => ({
+          value,
+          label: value,
+          hint: savedNames.has(value) ? t.team.nameTaken : fromClaudeSet.has(value) ? t.team.nameFromClaude : undefined,
+        })),
+        { value: OTHER_NAME, label: t.team.otherName },
+      ],
+      suggestions[0],
+      10,
+    );
+    if (chosen !== OTHER_NAME) return chosen;
+    const typed = await askStep(
+      text({
+        message: t.team.typeName,
+        placeholder: suggestions[0],
+        validate: (value) => {
+          const v = (value ?? '').trim();
+          if (!isValidName(v)) return t.team.badName;
+          if (RESERVED_TEAM_NAMES.has(v)) return t.team.reservedName(v);
+          return undefined;
+        },
+      }),
+      t,
+    );
+    // Back from the typed name: the suggestions again.
+    if (typed !== BACK) return typed.trim();
+  }
 }

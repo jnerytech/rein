@@ -7,6 +7,8 @@ interface Asked {
   message: string;
   options?: { value: unknown; label?: string }[];
   initialValue?: unknown;
+  /** The key hints a list would show under it. */
+  hints?: string[];
 }
 
 const asked: Asked[] = [];
@@ -16,15 +18,27 @@ const notes: string[] = [];
 const unfold = (text?: string) => text!.replace(/\n/g, ' ');
 const outros: string[] = [];
 let answers: unknown[] = [];
+/** Ctrl+C on a prompt. */
 const CANCEL = Symbol('cancel');
+/** Esc on a prompt: clack answers the same cancel, after the key arrives on stdin. */
+const ESC = Symbol('esc');
+const pressEsc = () =>
+  new Promise((resolve) =>
+    setImmediate(() => {
+      process.stdin.emit('keypress', '\u001b', { name: 'escape' });
+      resolve(CANCEL);
+    }),
+  );
 
 vi.mock('@clack/prompts', () => {
+  const SELECT_INSTRUCTIONS: string[] = [];
   const answer = (prompt: Asked) => {
-    asked.push(prompt);
-    return Promise.resolve(answers.shift());
+    asked.push({ ...prompt, hints: [...SELECT_INSTRUCTIONS] });
+    const next = answers.shift();
+    return next === ESC ? pressEsc() : Promise.resolve(next);
   };
   return {
-    SELECT_INSTRUCTIONS: [],
+    SELECT_INSTRUCTIONS,
     MULTISELECT_INSTRUCTIONS: [],
     intro: (title: string) => headers.push(title),
     outro: (text: string) => outros.push(text),
@@ -34,11 +48,14 @@ vi.mock('@clack/prompts', () => {
     multiselect: answer,
     text: answer,
     confirm: answer,
-    spinner: () => ({ start: () => {}, stop: () => {}, message: () => {} }),
+    S_BAR: '│',
+    S_STEP_CANCEL: '■',
+    S_STEP_SUBMIT: '◇',
+    unicodeOr: (unicode: string) => unicode,
   };
 });
 
-const { lastChoicesPath, MenuCancelled, menuLanguage, NONE, runInteractive } = await import('../src/interactive.js');
+const { BACK, lastChoicesPath, MenuCancelled, menuLanguage, NONE, runInteractive } = await import('../src/interactive.js');
 const { runTeamMenu } = await import('../src/team/menu.js');
 const { loadPersonas } = await import('../src/personas.js');
 
@@ -114,7 +131,6 @@ describe('main menu into the team menu', () => {
   });
 
   it('"← Back" on the team menu returns to Start, under the same header', async () => {
-    const { BACK } = await import('../src/team/menu.js');
     answers = ['team', BACK, 'team'];
     expect((await runInteractive(catalog, 'claude', cwd)).startTeam).toBe(true);
     expect(await runTeamMenu(catalog, cwd, { back: true })).toEqual({ kind: 'back' });
@@ -242,4 +258,101 @@ describe('the persona menu in pt-BR', () => {
     await expect(runInteractive(catalog, 'claude', cwd, { language: pt() })).rejects.toBeInstanceOf(MenuCancelled);
     expect(outros).toEqual(['Cancelado.']);
   });
+});
+
+describe('Esc and Ctrl+C in the persona menu', () => {
+  const messages = () => asked.map((a) => a.message);
+  const hasEscHint = (a: Asked) => a.hints!.some((h) => h.includes('Esc:'));
+
+  /** A persona session through every step, each answer with the question it answers. */
+  const walk: [string, unknown][] = [
+    ['Start', 'persona'],
+    ['Persona', 'architect'],
+    ['Language', 'en'],
+    ['Permissions', 'plan'],
+    ['Model', 'sonnet'],
+    ['Effort', 'high'],
+    ['Session', 'new'],
+    ['Session name', 'mine'],
+    ['Launch?', false],
+  ];
+  const upTo = (k: number) => walk.slice(0, k).map(([, answer]) => answer);
+
+  it('Esc on each step asks the one before again, starting on its answer', async () => {
+    for (let k = 1; k < walk.length; k++) {
+      const [message] = walk[k]!;
+      const [previous, answer] = walk[k - 1]!;
+      asked.length = 0;
+      answers = [...upTo(k), ESC, CANCEL];
+      await expect(runInteractive(catalog, 'claude', cwd)).rejects.toBeInstanceOf(MenuCancelled);
+      expect(messages().slice(k), message).toEqual([message, previous]);
+      expect(asked.at(-1)!.initialValue, message).toBe(answer);
+    }
+  });
+
+  it('Esc on the first screen leaves the menu', async () => {
+    answers = [ESC];
+    await expect(runInteractive(catalog, 'claude', cwd)).rejects.toBeInstanceOf(MenuCancelled);
+    expect(messages()).toEqual(['Start']);
+    expect(outros).toEqual(['Cancelled.']);
+  });
+
+  it('Ctrl+C leaves the menu from any step', async () => {
+    for (let k = 0; k < walk.length; k++) {
+      asked.length = 0;
+      answers = [...upTo(k), CANCEL];
+      await expect(runInteractive(catalog, 'claude', cwd)).rejects.toBeInstanceOf(MenuCancelled);
+      expect(asked, walk[k]![0]).toHaveLength(k + 1);
+    }
+  });
+
+  it('Esc passes over the steps that were not asked', async () => {
+    // No persona: no language and no session name.
+    answers = ['persona', NONE, ESC, NONE, 'yolo', NONE, NONE, 'new', ESC, CANCEL];
+    await expect(runInteractive(catalog, 'claude', cwd)).rejects.toBeInstanceOf(MenuCancelled);
+    expect(messages().slice(2, 4)).toEqual(['Permissions', 'Persona']);
+    expect(messages().slice(-2)).toEqual(['Launch?', 'Session']);
+  });
+
+  it('goes back to Start and on again, keeping the answers', async () => {
+    answers = [...upTo(2), ESC, ESC, 'persona', 'architect', 'en', 'plan', 'sonnet', 'high', 'new', 'mine', true];
+    const { options, confirmed } = await runInteractive(catalog, 'claude', cwd);
+    expect(messages().slice(2, 6)).toEqual(['Language', 'Persona', 'Start', 'Persona']);
+    expect(asked[5]!.initialValue).toBe('architect');
+    expect(confirmed).toBe(true);
+    expect(options).toMatchObject({ persona: 'architect', lang: 'en', permission: 'plan', name: 'mine' });
+  });
+
+  it('Esc on the language asked at the last step returns to it, language unchanged', async () => {
+    answers = ['persona', 'architect', 'yolo', NONE, NONE, 'new', '', 'language', ESC, 'launch'];
+    const { options, confirmed } = await runInteractive(catalog, 'claude', cwd, { language: menuLanguage('pt-BR') });
+    expect(messages().slice(-3)).toEqual(['Iniciar?', 'Idioma', 'Iniciar?']);
+    expect(confirmed).toBe(true);
+    expect(options.lang).toBe('pt-BR');
+  });
+
+  it('shows "Esc: back" only where Esc goes back', async () => {
+    answers = ['persona', NONE, ESC, ESC, CANCEL];
+    await expect(runInteractive(catalog, 'claude', cwd)).rejects.toBeInstanceOf(MenuCancelled);
+    expect(messages()).toEqual(['Start', 'Persona', 'Permissions', 'Persona', 'Start']);
+    expect(asked.map(hasEscHint)).toEqual([false, true, true, true, false]);
+  });
+
+  it('words the hint in the menu language', async () => {
+    answers = ['persona', CANCEL];
+    await expect(runInteractive(catalog, 'claude', cwd, { language: menuLanguage('pt-BR') })).rejects.toBeInstanceOf(MenuCancelled);
+    expect(asked.at(-1)!.hints!.at(-1)).toContain('voltar');
+  });
+
+  it('Esc on the team menu returns to Start when reached from it, and else leaves', async () => {
+    answers = [ESC];
+    expect(await runTeamMenu(catalog, cwd, { back: true })).toEqual({ kind: 'back' });
+    expect(hasEscHint(asked.at(-1)!)).toBe(true);
+    answers = [ESC];
+    await expect(runTeamMenu(catalog, cwd)).rejects.toBeInstanceOf(MenuCancelled);
+    expect(hasEscHint(asked.at(-1)!)).toBe(false);
+    answers = [CANCEL];
+    await expect(runTeamMenu(catalog, cwd, { back: true })).rejects.toBeInstanceOf(MenuCancelled);
+  });
+
 });

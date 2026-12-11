@@ -212,6 +212,11 @@ The session step offers a new session, the persona's five most recent saved sess
 (e.g. `Resume imgx-architect-02`, with when it was last used), continue latest or Claude's own picker.
 rein then shows the resulting `claude` command and asks before launching.
 
+**Esc and Ctrl+C.** In both menus (this one and `rein team`), Esc goes back one step: on lists, text
+fields, the Launch question and the wait for Claude's team name ideas. When you build a session or a
+team, a step asked again starts on your earlier answer. On a first screen, with nothing to go back to,
+Esc leaves the menu. Ctrl+C leaves it from any step.
+
 **Language.** Both menus (this one and `rein team`) speak English and Brazilian Portuguese: titles,
 options, key hints, summaries and their own error messages. Names of personas, models, efforts,
 permission modes and flags are the same in every language. The menu takes the first of:
@@ -579,7 +584,7 @@ the team.
 Before launching, rein shows a summary: a table with each session's persona, model·effort (`*` marks the
 persona's value in the team's tier) and compaction window (`256k`; `claude's` when rein passes none), the
 tier (`Cost tier: medium.`), how the session names are formed, the recruits' choices (dynamic team), the permission mode, the language (`Language: English.`) and, for a team you chose to save, `Will be
-saved as "<name>" … on Launch or Cancel (Esc saves nothing).` Then it asks:
+saved as "<name>" … on Launch or Cancel (Ctrl+C saves nothing).` Then it asks:
 
 | Choice | What it does |
 | --- | --- |
@@ -587,9 +592,10 @@ saved as "<name>" … on Launch or Cancel (Esc saves nothing).` Then it asks:
 | **Change kind (fixed or dynamic)**, **Change members** (**Change starting members** in a dynamic team), **Change recruiting** (dynamic team), **Change language**, **Change cost tier**, **Change advanced options**, **Change name or saving** | Asks only that part again, then comes back to the summary. New teams only, except **Change language**, which saved teams offer too. |
 | **Cancel** | Leaves without starting anything. |
 
-A new team is saved when you leave the summary, with **Launch** or **Cancel**. Esc cancels without
-saving. Every single-choice list in the menu ends with **← Back**, which returns to the previous step; from the first
-step of `rein team` opened through `rein`, it returns to **Start**.
+A new team is saved when you leave the summary, with **Launch** or **Cancel**. Ctrl+C saves nothing.
+Every single-choice list in the team menu ends with **← Back**, which returns to the previous step;
+from the first step of `rein team` opened through `rein`, it returns to **Start**.
+[Esc](#interactive-mode) does the same.
 
 **Names.** A run is `<folder>-<team>-NN` and members are numbered per persona, so session names look
 like `imgx-design-review-01-architect-01`, `imgx-design-review-01-reviewer-02` and

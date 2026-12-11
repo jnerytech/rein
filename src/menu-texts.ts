@@ -13,7 +13,7 @@ const en = {
   yes: 'Yes',
   no: 'No',
   /** The key hints under a list. */
-  keys: { navigate: 'to navigate', space: 'Space:', select: 'select', enter: 'Enter:', confirm: 'confirm' },
+  keys: { navigate: 'to navigate', space: 'Space:', select: 'select', enter: 'Enter:', confirm: 'confirm', back: 'back' },
   ago: AGO_EN as AgoWords,
   /** A persona's layer, after its name; built-ins have none. */
   personaSource: { 'built-in': '', user: ' (user)', project: ' (project)' },
@@ -145,9 +145,9 @@ const en = {
     savedTitle: 'Saved',
     notSaved: 'Not saved.',
     willSaveUser: (name: string, dir: string): string =>
-      `Will be saved as "${name}" for you, ${dir}, on Launch or Cancel (Esc saves nothing).`,
+      `Will be saved as "${name}" for you, ${dir}, on Launch or Cancel (Ctrl+C saves nothing).`,
     willSaveProject: (name: string): string =>
-      `Will be saved as "${name}" in this project, .rein/teams, on Launch or Cancel (Esc saves nothing).`,
+      `Will be saved as "${name}" in this project, .rein/teams, on Launch or Cancel (Ctrl+C saves nothing).`,
 
     changeKind: 'Change kind (fixed or dynamic)',
     changeMembers: 'Change members',
@@ -254,7 +254,7 @@ const ptBR: MenuTexts = {
   back: '← Voltar',
   yes: 'Sim',
   no: 'Não',
-  keys: { navigate: 'navegar', space: 'Espaço:', select: 'marcar', enter: 'Enter:', confirm: 'confirmar' },
+  keys: { navigate: 'navegar', space: 'Espaço:', select: 'marcar', enter: 'Enter:', confirm: 'confirmar', back: 'voltar' },
   ago: {
     now: 'agora há pouco',
     minutes: (n) => `há ${n} min`,
@@ -384,8 +384,8 @@ const ptBR: MenuTexts = {
     saveNoneHint: 'só desta vez',
     savedTitle: 'Salva',
     notSaved: 'Não será salva.',
-    willSaveUser: (name, dir) => `Será salva como "${name}" para você, em ${dir}, ao Iniciar ou Cancelar (Esc não salva).`,
-    willSaveProject: (name) => `Será salva como "${name}" neste projeto, em .rein/teams, ao Iniciar ou Cancelar (Esc não salva).`,
+    willSaveUser: (name, dir) => `Será salva como "${name}" para você, em ${dir}, ao Iniciar ou Cancelar (Ctrl+C não salva).`,
+    willSaveProject: (name) => `Será salva como "${name}" neste projeto, em .rein/teams, ao Iniciar ou Cancelar (Ctrl+C não salva).`,
 
     changeKind: 'Mudar o tipo (fixa ou dinâmica)',
     changeMembers: 'Mudar os membros',

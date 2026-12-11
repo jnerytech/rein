@@ -8,6 +8,8 @@ interface Asked {
   options?: { value: unknown; label?: string; hint?: string; disabled?: boolean }[];
   initialValue?: unknown;
   initialValues?: unknown[];
+  /** The key hints a list would show under it. */
+  hints?: string[];
 }
 
 const asked: Asked[] = [];
@@ -15,15 +17,27 @@ const notes: string[] = [];
 /** A note as one line: long sentences are folded to its width. */
 const unfold = (text?: string) => text!.replace(/\n/g, ' ');
 let answers: unknown[] = [];
+/** Ctrl+C on a prompt. */
 const CANCEL = Symbol('cancel');
+/** Esc on a prompt: clack answers the same cancel, after the key arrives on stdin. */
+const ESC = Symbol('esc');
+const pressEsc = () =>
+  new Promise((resolve) =>
+    setImmediate(() => {
+      process.stdin.emit('keypress', '\u001b', { name: 'escape' });
+      resolve(CANCEL);
+    }),
+  );
 
 vi.mock('@clack/prompts', () => {
+  const SELECT_INSTRUCTIONS: string[] = [];
   const answer = (prompt: Asked) => {
-    asked.push(prompt);
-    return Promise.resolve(answers.length ? answers.shift() : CANCEL);
+    asked.push({ ...prompt, hints: [...SELECT_INSTRUCTIONS] });
+    const next = answers.length ? answers.shift() : CANCEL;
+    return next === ESC ? pressEsc() : Promise.resolve(next);
   };
   return {
-    SELECT_INSTRUCTIONS: [],
+    SELECT_INSTRUCTIONS,
     MULTISELECT_INSTRUCTIONS: [],
     intro: () => {},
     outro: () => {},
@@ -33,15 +47,19 @@ vi.mock('@clack/prompts', () => {
     multiselect: answer,
     text: answer,
     confirm: answer,
-    spinner: () => ({ start: () => {}, stop: () => {}, message: () => {} }),
+    S_BAR: '│',
+    S_STEP_CANCEL: '■',
+    S_STEP_SUBMIT: '◇',
+    unicodeOr: (unicode: string) => unicode,
   };
 });
-// No claude process in tests: one fixed idea for the team name.
-vi.mock('../../src/team/names.js', () => ({ suggestNamesWithClaude: () => Promise.resolve(['idea']) }));
+// No claude process in tests: one fixed idea for the team name, unless a test holds it back.
+const claude = vi.hoisted(() => ({ ideas: (): Promise<string[]> => Promise.resolve(['idea']) }));
+vi.mock('../../src/team/names.js', () => ({ suggestNamesWithClaude: () => claude.ideas() }));
 
-const { MenuCancelled, menuLanguage, NONE } = await import('../../src/interactive.js');
+const { BACK, MenuCancelled, menuLanguage, NONE } = await import('../../src/interactive.js');
 const { MENU_TEXTS } = await import('../../src/menu-texts.js');
-const { BACK, runTeamMenu } = await import('../../src/team/menu.js');
+const { runTeamMenu } = await import('../../src/team/menu.js');
 const { loadPersonas } = await import('../../src/personas.js');
 const { teamFromPersonas } = await import('../../src/team/definition.js');
 const { claimNewRun } = await import('../../src/team/run-factory.js');
@@ -298,7 +316,7 @@ describe('team menu: building a team', () => {
     await runTeamMenu(catalog, cwd);
     expect(existsSync(join(userTeams(), 'idea.json'))).toBe(true);
     expect(unfold(notes.find((n) => n.includes('Sessions: ')))).toContain(
-      `Will be saved as "idea" for you, ${userTeams()}, on Launch or Cancel (Esc saves nothing).`,
+      `Will be saved as "idea" for you, ${userTeams()}, on Launch or Cancel (Ctrl+C saves nothing).`,
     );
   });
 
@@ -339,7 +357,7 @@ describe('team menu: building a team', () => {
     expect(notes.at(-1)).toContain('Language: English.');
   });
 
-  it('Esc at the review cancels everything and saves nothing', async () => {
+  it('Ctrl+C at the review cancels everything and saves nothing', async () => {
     answers = [...fixedWalk.slice(0, -1), 'user', CANCEL];
     await expect(runTeamMenu(catalog, cwd)).rejects.toBeInstanceOf(MenuCancelled);
     expect(existsSync(join(userTeams(), 'idea.json'))).toBe(false);
@@ -623,5 +641,95 @@ describe('team menu: in pt-BR', () => {
     const typed = asked.at(-1) as Asked & { validate: (value: string) => string | undefined };
     expect(typed.validate('5')).toMatch(/^Janela de auto-compactação inválida "5" para todos\./);
     expect(typed.validate('300k')).toBeUndefined();
+  });
+});
+
+describe('team menu: Esc', () => {
+  const MEMBERS = 'Starting members, optional (space to pick, enter to confirm; none = the lead alone)';
+  const TIER = 'Cost tier (model and effort of each session)';
+  const NAME = 'Team name (used in session names)';
+  /** A dynamic team up to the review: each question and its answer. */
+  const walk: [string, unknown][] = [
+    ['Team', 'build'],
+    ['Build a new team', 'dynamic'],
+    [MEMBERS, ['developer']],
+    ['Most active members at once (the starting ones included)', 4],
+    ['Personas the lead may recruit', 'some'],
+    ['Allowed recruits (space to pick, enter to confirm)', ['tester']],
+    ['Language', 'en'],
+    [TIER, 'high'],
+    ['Advanced options', 'skip'],
+    [NAME, 'dynamic'],
+    ['Save the team "dynamic"?', 'none'],
+    ['Launch?', 'cancel'],
+  ];
+
+  it('asks the step before again, multiselects included', async () => {
+    for (let k = 1; k < walk.length; k++) {
+      const [message] = walk[k]!;
+      asked.length = 0;
+      answers = [...walk.slice(0, k).map(([, answer]) => answer), ESC];
+      await expect(runTeamMenu(catalog, cwd)).rejects.toBeInstanceOf(MenuCancelled);
+      expect(messages().slice(k, k + 2), message).toEqual([message, walk[k - 1]![0]]);
+    }
+  });
+
+  it('Ctrl+C leaves from any step, multiselects included', async () => {
+    for (let k = 0; k < walk.length; k++) {
+      asked.length = 0;
+      answers = [...walk.slice(0, k).map(([, answer]) => answer), CANCEL];
+      await expect(runTeamMenu(catalog, cwd)).rejects.toBeInstanceOf(MenuCancelled);
+      expect(asked, walk[k]![0]).toHaveLength(k + 1);
+    }
+  });
+
+  it('returns from a typed window size to the list of sizes', async () => {
+    answers = ['build', 'fixed', ['developer'], 'en', 'medium', 'open', 'everyone', NONE, NONE, '\u0000other', ESC, '500k'];
+    await expect(runTeamMenu(catalog, cwd)).rejects.toBeInstanceOf(MenuCancelled);
+    const sizes = 'Auto-compact window for everyone';
+    expect(messages().slice(-4)).toEqual([sizes, sizes, sizes, 'Set which?']);
+  });
+
+  it('returns from a typed name to the suggested names', async () => {
+    answers = ['build', 'fixed', ['developer'], 'en', 'medium', 'skip', '\u0000other', ESC, 'idea'];
+    await expect(runTeamMenu(catalog, cwd)).rejects.toBeInstanceOf(MenuCancelled);
+    expect(messages().slice(-4)).toEqual([NAME, 'Team name', NAME, 'Save the team "idea"?']);
+  });
+
+  it('goes from a saved team back to its list, then to the first screen, then leaves', async () => {
+    saveTeamFile(userTeams(), 'mine', developerTeam);
+    answers = ['saved', 'mine', 'language', ESC, ESC, ESC, ESC];
+    await expect(runTeamMenu(catalog, cwd)).rejects.toBeInstanceOf(MenuCancelled);
+    expect(messages()).toEqual(['Team', 'Start a saved team', 'Launch?', 'Language', 'Launch?', 'Start a saved team', 'Team']);
+    expect(asked.map((a) => a.hints!.some((h) => h.includes('Esc:')))).toEqual([false, true, true, true, true, true, false]);
+  });
+
+  it('goes back from the wait for name ideas, and waits again on return', async () => {
+    let arrive!: (names: string[]) => void;
+    const ideas = new Promise<string[]>((resolve) => (arrive = resolve));
+    vi.spyOn(claude, 'ideas').mockReturnValue(ideas);
+    let waits = 0;
+    vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
+      if (String(chunk).includes('\u001b[?25l')) {
+        // The first wait is left with Esc; the ideas arrive during the second.
+        if (++waits === 1) void pressEsc();
+        else arrive(['idea']);
+      }
+      return true;
+    });
+    answers = ['build', 'fixed', ['developer'], 'en', 'medium', 'skip', 'skip'];
+
+    await expect(runTeamMenu(catalog, cwd)).rejects.toBeInstanceOf(MenuCancelled);
+
+    expect(waits).toBe(2);
+    expect(messages().slice(-3)).toEqual(['Advanced options', 'Advanced options', NAME]);
+    expect(asked.at(-1)!.options![0]!.value).toBe('idea');
+    vi.restoreAllMocks();
+  });
+
+  it('saves nothing when the review is left with Esc and then Ctrl+C', async () => {
+    answers = ['build', 'fixed', ['developer'], 'en', 'medium', 'skip', 'idea', 'user', ESC, CANCEL];
+    await expect(runTeamMenu(catalog, cwd)).rejects.toBeInstanceOf(MenuCancelled);
+    expect(existsSync(join(userTeams(), 'idea.json'))).toBe(false);
   });
 });
