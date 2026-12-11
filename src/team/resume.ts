@@ -1,5 +1,5 @@
 import { textsFor, type MenuTexts } from '../menu-texts.js';
-import { UsageError } from '../args.js';
+import { RefusedError, UsageError } from '../args.js';
 import { claudeBin } from '../launch.js';
 import type { PersonaCatalog } from '../personas.js';
 import { isDown, memberState } from './commands.js';
@@ -159,7 +159,7 @@ export function planResumeSteps(
       shows: () => ({ bin, args: memberArgs(run, member, catalog, id, undefined, ports), label: `${member.persona} persona + team preamble` }),
     });
   }
-  return { steps };
+  return { steps, endedByStop: run.run };
 }
 
 /** `rein team resume`: brings back the members that are down, then reopens the lead here. */
@@ -195,6 +195,10 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
   // Before any session starts: merged branches go back to the base, work in progress stays (ADR 0005, section 4).
   if (run.options.worktrees) sweepRun(run.run, ports);
   const result = runPlan(plan, ports);
+  if (result.stopped) {
+    const started = result.started.length ? ` Started before that: ${result.started.join(', ')}.` : '';
+    throw new RefusedError(`Team ${run.run} was stopped while it was resuming: no further member was started.${started}`);
+  }
   run = result.run!;
   const started = new Set(result.started);
   // Up already: kept from the start, or brought up by another rein since the plan was made.

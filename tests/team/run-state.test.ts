@@ -1,0 +1,231 @@
+import { mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
+import { removeMember, stopRun } from '../../src/team/commands.js';
+import { teamFromPersonas } from '../../src/team/definition.js';
+import { addMember, refreshMembers, resumeTeam, startTeam } from '../../src/team/launch.js';
+import { RunBusyError, updateRun, withRunLock, writeRun, type TeamRun } from '../../src/team/registry.js';
+import { fakePorts, type FakePorts } from '../fakes/ports.js';
+
+// A team's record against failing commands, stops and stuck locks: fakes only, except the lock tests (a folder in tmp).
+vi.mock('../../src/team/tmux.js', () => {
+  const reached = () => {
+    throw new Error('a scenario reached tmux');
+  };
+  const names = ['hasTmux', 'requireTmux', 'hasSession', 'newSessionArgs', 'remainOnExitArgs', 'newDetachedSession', 'isPaneDead', 'killSession', 'attachSession'];
+  return { ...Object.fromEntries(names.map((n) => [n, reached])), attachCommand: (name: string) => `tmux attach -t ${name}` };
+});
+vi.mock('../../src/claude-store.js', async (original) => ({
+  ...(await original<object>()),
+  fsClaudeStore: () => {
+    throw new Error("a scenario reached Claude Code's files");
+  },
+}));
+
+const CWD = '/repos/imgx';
+const NOW = new Date('2026-12-10T12:00:00Z');
+const LATER = new Date('2026-12-10T13:00:00Z');
+const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
+let home = '';
+
+beforeAll(() => {
+  home = mkdtempSync(join(tmpdir(), 'rein-run-state-'));
+  vi.stubEnv('HOME', home);
+  vi.stubEnv('XDG_CONFIG_HOME', join(home, 'config'));
+  vi.stubEnv('XDG_STATE_HOME', join(home, 'state'));
+  vi.stubEnv('CLAUDE_CONFIG_DIR', join(home, 'claude'));
+});
+afterAll(() => vi.unstubAllEnvs());
+
+function started(personas: string[], ports: FakePorts = fakePorts(NOW)): { ports: FakePorts; run: TeamRun } {
+  startTeam(teamFromPersonas(personas), 'team', catalog, { cwd: CWD }, ports);
+  return { ports, run: ports.runs.read('imgx-team-01') };
+}
+
+describe('add that fails', () => {
+  it('leaves no member recorded when the host cannot start its session', () => {
+    const { ports, run } = started(['tester']);
+    ports.host.failNextStart(new Error('tmux: server exited unexpectedly'));
+    expect(() => addMember(run, 'reviewer', {}, catalog, LATER, ports)).toThrow(/tmux/);
+    expect(ports.runs.read(run.run).members.map((m) => m.name)).toEqual(['tester-01']);
+  });
+
+  it('does not use up a slot of a dynamic team', () => {
+    const ports = fakePorts(NOW);
+    startTeam({ ...teamFromPersonas([]), dynamic: { max: 1 } }, 'dyn', catalog, { cwd: CWD }, ports);
+    const run = ports.runs.read('imgx-dyn-01');
+    ports.host.failNextStart(new Error('tmux: no server'));
+    expect(() => addMember(run, 'tester', {}, catalog, LATER, ports)).toThrow(/tmux/);
+    expect(() => addMember(run, 'tester', {}, catalog, LATER, ports)).not.toThrow();
+    expect(ports.runs.read(run.run).members.map((m) => m.name)).toEqual(['tester-01']);
+  });
+
+  it('puts a member it was bringing back among the removed again', () => {
+    const { ports, run } = started(['tester']);
+    removeMember(run, 'tester-01', undefined, {}, NOW, ports);
+    ports.host.failNextStart(new Error('tmux: no server'));
+    expect(() => addMember(run, 'tester-01', {}, catalog, LATER, ports)).toThrow(/tmux/);
+    const [member] = ports.runs.read(run.run).members;
+    expect(member).toMatchObject({ name: 'tester-01', removedAt: NOW.toISOString() });
+    expect(member!.revivedAt).toBeUndefined();
+  });
+});
+
+describe('a stopped team', () => {
+  it('is refused by add, which starts no session', () => {
+    const { ports, run } = started(['tester']);
+    stopRun(run, ports);
+    expect(() => addMember(run, 'reviewer', {}, catalog, LATER, ports)).toThrow(/Team imgx-team-01 is stopped/);
+    expect(ports.runs.read(run.run).members.map((m) => m.name)).toEqual(['tester-01']);
+    expect(ports.host.sessions.size).toBe(0);
+  });
+
+  it('is refused by refresh', () => {
+    const { ports, run } = started(['tester']);
+    stopRun(run, ports);
+    expect(() => refreshMembers(run, ['tester-01'], {}, catalog, ports)).toThrow(/Team imgx-team-01 is stopped/);
+    expect(ports.host.sessions.size).toBe(0);
+  });
+
+  it('is not brought up further by a resume that a stop interrupts', () => {
+    const { ports, run } = started(['tester', 'reviewer']);
+    stopRun(run, ports);
+    const before = ports.host.starts.length;
+    // The stop of another terminal comes once the first member is up.
+    const start = ports.host.start.bind(ports.host);
+    let interrupted = false;
+    ports.host.start = (id, spec) => {
+      const outcome = start(id, spec);
+      if (!interrupted) {
+        interrupted = true;
+        stopRun(ports.runs.read(run.run), ports);
+      }
+      return outcome;
+    };
+    expect(() => resumeTeam(ports.runs.read(run.run), catalog, { now: LATER, interactive: false }, ports)).toThrow(
+      /Team imgx-team-01 was stopped while it was resuming.*Started before that: tester-01/,
+    );
+    expect(ports.host.starts).toHaveLength(before + 1);
+    expect(ports.host.sessions.size).toBe(0);
+  });
+});
+
+describe('remove while add starts the member', () => {
+  it('ends the session that add started, so the record and the host agree', () => {
+    const { ports, run } = started(['tester']);
+    removeMember(run, 'tester-01', undefined, {}, NOW, ports);
+    // A remove lands after add recorded the member and before its session starts.
+    const start = ports.host.start.bind(ports.host);
+    ports.host.start = (id, spec) => {
+      removeMember(run, 'tester-01', undefined, {}, LATER, ports);
+      return start(id, spec);
+    };
+    expect(() => addMember(run, 'tester-01', {}, catalog, LATER, ports)).toThrow(/removed from team imgx-team-01 while it started/);
+    expect(ports.runs.read(run.run).members[0]!.removedAt).toBeDefined();
+    expect(ports.host.sessions.size).toBe(0);
+  });
+});
+
+describe('add that brings a member back while remove is ending its session', () => {
+  it('keeps the session that add started, so the record and the host agree', () => {
+    const { ports, run } = started(['tester']);
+    removeMember(run, 'tester-01', undefined, {}, NOW, ports);
+    addMember(run, 'tester-01', {}, catalog, NOW, ports);
+    // Another rein brings the member back after remove wrote its record and before it kills the session.
+    const update = ports.runs.update.bind(ports.runs);
+    let revived = false;
+    ports.runs.update = ((id: string, change: Parameters<typeof update>[1]) => {
+      const done = update(id, change);
+      if (!revived) {
+        revived = true;
+        addMember(run, 'tester-01', {}, catalog, LATER, ports);
+      }
+      return done;
+    }) as typeof ports.runs.update;
+    removeMember(run, 'tester-01', undefined, {}, LATER, ports);
+    expect(ports.runs.read(run.run).members[0]!.removedAt).toBeUndefined();
+    expect(ports.host.probe('rein-imgx-team-01-tester-01')).toBe('running');
+    expect(ports.warnings.join('\n')).toMatch(/tester-01 was brought back meanwhile/);
+  });
+});
+
+describe('stop with the run busy', () => {
+  it('ends the sessions and says the record was not updated', () => {
+    const { ports, run } = started(['tester', 'reviewer']);
+    ports.runs.update = () => {
+      throw new RunBusyError('Team imgx-team-01 is busy: another rein team command (pid 1) holds it.');
+    };
+    expect(stopRun(run, ports)).toBe(2);
+    expect(ports.host.sessions.size).toBe(0);
+    expect(ports.warnings.join('\n')).toMatch(/is busy.*not marked stopped/);
+  });
+});
+
+describe('the run lock', () => {
+  const dir = (): string => {
+    const folder = mkdtempSync(join(tmpdir(), 'rein-lock-'));
+    mkdirSync(folder, { recursive: true });
+    return folder;
+  };
+  const ME = process.pid;
+  const startOf = (pid: number): string | undefined => (pid === ME ? 'now' : undefined);
+
+  it('is taken over when its pid belongs to another process now (reused after a reboot)', () => {
+    const folder = dir();
+    // Alive, as every pid of a process is, but it started at another time than the one that took the lock.
+    writeFileSync(join(folder, 'x-team-01.lock'), `${ME} before-the-reboot`);
+    expect(withRunLock('x-team-01', () => 'ran', { dir: folder, timeoutMs: 100, startOf })).toBe('ran');
+  });
+
+  it('is kept while the process that took it runs', () => {
+    const folder = dir();
+    writeFileSync(join(folder, 'x-team-01.lock'), `${ME} now`);
+    expect(() => withRunLock('x-team-01', () => 1, { dir: folder, timeoutMs: 100, startOf })).toThrow(RunBusyError);
+    // One written before locks carried a start time: only its pid can tell.
+    writeFileSync(join(folder, 'x-team-01.lock'), String(ME));
+    expect(() => withRunLock('x-team-01', () => 1, { dir: folder, timeoutMs: 100, startOf })).toThrow(RunBusyError);
+  });
+
+  it('is not taken over while another rein is taking over the same stale lock', () => {
+    const folder = dir();
+    writeFileSync(join(folder, 'x-team-01.lock'), '2147483646');
+    writeFileSync(join(folder, 'x-team-01.lock.takeover'), '');
+    expect(() => withRunLock('x-team-01', () => 1, { dir: folder, timeoutMs: 100, alive: () => false })).toThrow(RunBusyError);
+    expect(readFileSync(join(folder, 'x-team-01.lock'), 'utf8')).toBe('2147483646');
+  });
+
+  it('is taken over once the rein taking it over has died', () => {
+    const folder = dir();
+    writeFileSync(join(folder, 'x-team-01.lock'), '2147483646');
+    const guard = join(folder, 'x-team-01.lock.takeover');
+    writeFileSync(guard, '');
+    const old = new Date(Date.now() - 60_000);
+    utimesSync(guard, old, old);
+    expect(withRunLock('x-team-01', () => 'ran', { dir: folder, timeoutMs: 100, alive: () => false })).toBe('ran');
+    expect(existsSync(guard)).toBe(false);
+  });
+});
+
+describe('a record that names another run', () => {
+  it('is not written, so it cannot overwrite that run', () => {
+    const folder = mkdtempSync(join(tmpdir(), 'rein-mismatch-'));
+    const base: TeamRun = {
+      run: 'a-team-01',
+      team: 'team',
+      cwd: '/x',
+      startedAt: '2026-01-01T00:00:00Z',
+      lead: { persona: 'lead', session: 's' },
+      members: [],
+      options: { lang: 'en', permission: 'yolo', model: 'opus', effort: 'high' },
+      stoppedAt: null,
+    };
+    writeRun(base, folder);
+    writeRun({ ...base, run: 'b-team-01', cwd: '/y' }, folder);
+    // A file restored by hand: b's name, a's content.
+    writeFileSync(join(folder, 'b-team-01.json'), readFileSync(join(folder, 'a-team-01.json')));
+    expect(() => updateRun('b-team-01', (r) => void (r.stoppedAt = 'X'), { dir: folder })).toThrow(/for the run "a-team-01"/);
+    expect(JSON.parse(readFileSync(join(folder, 'a-team-01.json'), 'utf8')).stoppedAt).toBeNull();
+  });
+});

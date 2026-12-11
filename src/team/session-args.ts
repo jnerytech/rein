@@ -7,7 +7,7 @@ import { contextInUse, pendingSetup, projectStorage } from '../project.js';
 import { storageFile } from '../storage.js';
 import { SNAPSHOT_FLAG } from '../claude-cli.js';
 import { hubPluginArgs } from './hub.js';
-import { leadSettings, projectRoot } from './lead-settings.js';
+import { leadSettings, projectRoots } from './lead-settings.js';
 import { worktreesDir } from './workspace.js';
 import {
   leadLaunchOptions,
@@ -135,7 +135,7 @@ export function leadArgs(
 ): string[] {
   const id = resumeId ?? sessionResumeId(run, run.lead, ports);
   // The guard that keeps a team's lead from editing the project's repository (ADR 0004); a solo `rein --lead` has none.
-  const options = { ...leadLaunchOptions(run, id), passthrough: [...hubPluginArgs(), '--settings', JSON.stringify(leadSettings(projectRoot(run.cwd), undefined, undefined, run.options.worktrees ? worktreesDir(run.run, ports.env) : undefined))] };
+  const options = { ...leadLaunchOptions(run, id), passthrough: [...hubPluginArgs(), '--settings', JSON.stringify(leadSettings(projectRoots(run.cwd), undefined, undefined, run.options.worktrees ? worktreesDir(run.run, ports.env) : undefined))] };
   const personas = new Set(catalog.keys());
   const setup = pendingSetup(run.cwd, personas, ports.env);
   const inUse = setup ? undefined : contextInUse(run.cwd, personas, ports.env);

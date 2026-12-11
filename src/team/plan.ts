@@ -62,6 +62,8 @@ export type Step =
 
 export interface Plan {
   steps: Step[];
+  /** A run whose stop ends the plan: once it is marked stopped, no worktree is made and no session starts. */
+  endedByStop?: string;
 }
 
 export interface PlanResult {
@@ -71,6 +73,8 @@ export interface PlanResult {
   existed: string[];
   /** Members left alone: their session was not exited when a stop `onlyIfExited` came. */
   running: string[];
+  /** The plan ended early: its run was stopped meanwhile (`endedByStop`). */
+  stopped?: true;
   /** The record as the last `update-run` left it. */
   run?: TeamRun;
 }
@@ -132,6 +136,11 @@ export function runPlan(plan: Plan, ports: TeamPorts): PlanResult {
   };
 
   for (const step of plan.steps) {
+    // Read before each start: a `rein team stop` that came after the plan was made has stopped the sessions up to now only.
+    if (plan.endedByStop !== undefined && (step.kind === 'create-worktree' || step.kind === 'start-session') && ports.runs.read(plan.endedByStop).stoppedAt) {
+      result.stopped = true;
+      break;
+    }
     switch (step.kind) {
       case 'claim':
         if (!ports.runs.claim(step.run)) throw new ClaimTakenError(step.run.run);

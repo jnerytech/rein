@@ -19,6 +19,7 @@ import {
   resolveResumableRun,
   resolveRun,
   runsHere,
+  RunBusyError,
   type LockOptions,
   type ReadRun,
   type RunMember,
@@ -167,9 +168,15 @@ export function stopRun(run: TeamRun & { readonly newer?: true; readonly older?:
     ports.out.warn(`rein: run ${run.run} was written by ${run.newer ? 'a newer' : 'an older'} rein; stopped its sessions without updating the record`);
   } else {
     // Marked stopped under the lock first, so a concurrent add is either seen here or refused after.
-    latest = ports.runs.update(run.run, (r) => {
-      r.stoppedAt = ports.now().toISOString();
-    }).run;
+    try {
+      latest = ports.runs.update(run.run, (r) => {
+        r.stoppedAt = ports.now().toISOString();
+      }).run;
+    } catch (err) {
+      // A stop must work: with the lock stuck, the sessions still end and the record stays as it is.
+      if (!(err instanceof RunBusyError)) throw err;
+      ports.out.warn(`rein: ${err.message} The sessions are stopped, but ${run.run} is not marked stopped.`);
+    }
   }
   let stopped = 0;
   for (const m of latest.members) {
@@ -223,7 +230,8 @@ export function attachMember(run: TeamRun, memberName: string, ports: TeamPorts 
 
 /**
  * `rein team remove`: drops a member from the team. The record is written before its session is
- * killed, since a member removing itself dies with its session.
+ * killed, since a member removing itself dies with its session. A member brought back in between keeps
+ * its session.
  */
 export function removeMember(
   run: TeamRun,
@@ -249,6 +257,11 @@ export function removeMember(
       if (host) host.stop(id);
       else ports.out.warn(`rein: ${member.name} was not stopped: ${hostMissing(hostOf(member).kind)}`);
     });
+  // The record is read again right before the kill: a member brought back since is no longer the one removed here.
+  if (runs.read(run.run).members.find((m) => m.name === member.name)?.removedAt !== removedAt) {
+    ports.out.warn(`rein: ${member.name} was brought back meanwhile, so its session was not stopped.`);
+    return member;
+  }
   stop(hostOf(member).id);
   return member;
 }

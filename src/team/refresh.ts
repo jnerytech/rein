@@ -4,7 +4,7 @@ import { claudeBin } from '../launch.js';
 import type { PersonaCatalog } from '../personas.js';
 import { findMember } from './commands.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
-import { activeMembers, hostOf, memberCwd, refuseOlder, type RunMember, type TeamRun } from './registry.js';
+import { activeMembers, hostOf, memberCwd, refuseOlder, stoppedMessage, type RunMember, type TeamRun } from './registry.js';
 import { forwardedEnv, memberCommand, sessionResumeId } from './session-args.js';
 import { requireTrustedMembers } from './start.js';
 import { ensureWorktree, WorktreeError } from './workspace.js';
@@ -110,6 +110,7 @@ function refreshMember(runId: string, name: string, force: boolean, catalog: Per
 function startAgain(run: TeamRun, name: string, resumes: boolean, elsewhere: { done: string }, ports: TeamPorts): Outcome {
   const member = run.members.find((m) => m.name === name)!;
   if (member.removedAt) return { refused: removedMessage(run, member) };
+  if (run.stoppedAt) return { refused: stoppedMessage(run.run) };
   try {
     ensureWorktree(run, member, 'again', ports);
   } catch (err) {
@@ -150,6 +151,7 @@ export function refreshMembers(
   if (supported === false) throw new RefusedError("Claude Code is too old to refresh a session's prompt");
   if (supported === undefined) throw new RefusedError(`${claudeBin(ports.env)} does not run, so no member was restarted.`);
   const latest = ports.runs.read(run.run);
+  if (latest.stoppedAt) throw new RefusedError(stoppedMessage(latest.run));
   const members = opts.all ? activeMembers(latest) : namedMembers(latest, names);
   if (members.length === 0) {
     ports.out.info(`Team ${run.run} has no members to refresh.`);

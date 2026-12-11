@@ -1,5 +1,5 @@
-import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { git, repositoryRoot } from '../context.js';
 import { WRITABLE_ENV } from '../hooks/lead-guard.js';
 import { projectPrivateDir } from '../project.js';
 
@@ -28,16 +28,14 @@ export function leadWritableDir(cwd: string, env: NodeJS.ProcessEnv = process.en
 }
 
 /**
- * The folder the lead must not edit: the git repository `cwd` is in, so a team opened in
- * `repo/pkg` keeps the lead out of the whole repository; `cwd` itself outside git.
+ * The folders the lead must not edit: the checkout `cwd` is in and the repository's main checkout,
+ * so a team opened in `repo/pkg`, or in a linked worktree, keeps the lead out of the whole repository;
+ * `cwd` itself outside git. Git runs as it does for the rest of rein, in `cwd` and not where `GIT_DIR`
+ * would point it.
  */
-export function projectRoot(cwd: string): string {
-  try {
-    const top = execFileSync('git', ['-C', cwd, 'rev-parse', '--show-toplevel'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-    return top || cwd;
-  } catch {
-    return cwd;
-  }
+export function projectRoots(cwd: string): string[] {
+  const roots = [git(cwd, 'rev-parse', '--show-toplevel'), repositoryRoot(cwd) ?? ''].filter(Boolean);
+  return roots.length ? [...new Set(roots)] : [cwd];
 }
 
 /** The environment the lead's session needs for its guard. */
@@ -53,11 +51,12 @@ function shWord(word: string): string {
 /**
  * The `--settings` JSON that keeps a team's lead from editing the project (ADR 0004, section 2):
  * a hook that allows file edits only in the writable folder, deny rules on the project's files in
- * case hooks are off, and deny rules for integration commands. `root` is the project's absolute path;
+ * case hooks are off, and deny rules for integration commands. `root` is the project's absolute path (each of them, for
+ * a repository with linked worktrees);
  * `worktrees` is the folder of the run's members' worktrees (ADR 0005, section 6), when it has some.
  */
 export function leadSettings(
-  root: string,
+  root: string | readonly string[],
   node: string = process.execPath,
   guard: string = fileURLToPath(new URL('../hooks/lead-guard.js', import.meta.url)),
   worktrees?: string,
@@ -72,7 +71,7 @@ export function leadSettings(
     },
     permissions: {
       // One Edit rule covers every file-editing tool; Claude Code warns about Write(path) and NotebookEdit(path) rules.
-      deny: [deny(root), ...(worktrees ? [deny(worktrees)] : []), ...LEAD_DENIED_COMMANDS.map((cmd) => `Bash(${cmd}:*)`)],
+      deny: [...[root].flat().map(deny), ...(worktrees ? [deny(worktrees)] : []), ...LEAD_DENIED_COMMANDS.map((cmd) => `Bash(${cmd}:*)`)],
     },
   };
 }

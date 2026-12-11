@@ -1,6 +1,7 @@
-import { execFileSync, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { basename } from 'node:path';
+import { git } from '../context.js';
 import { isValidName, RESERVED_TEAM_NAMES } from './definition.js';
 
 export interface NameContext {
@@ -9,13 +10,10 @@ export interface NameContext {
   members: { persona: string; description: string }[];
 }
 
-function gitBranch(cwd: string): string | undefined {
-  try {
-    const branch = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-    return branch && branch !== 'HEAD' ? branch : undefined;
-  } catch {
-    return undefined;
-  }
+/** The branch checked out in `cwd`, asked as the rest of rein asks git; undefined outside git or on a detached HEAD. */
+export function gitBranch(cwd: string): string | undefined {
+  const branch = git(cwd, 'rev-parse', '--abbrev-ref', 'HEAD');
+  return branch && branch !== 'HEAD' ? branch : undefined;
 }
 
 export function namePrompt(ctx: NameContext, branch?: string): string {

@@ -4,13 +4,13 @@ import type { PersonaCatalog } from '../personas.js';
 import { timeAgo } from '../session-name.js';
 import { memberState } from './commands.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
-import { activeMembers, hostOf, memberCwd, refuseOlder, type RunMember, type TeamRun } from './registry.js';
+import { activeMembers, hostOf, memberCwd, refuseOlder, stoppedMessage, type RunMember, type TeamRun } from './registry.js';
 import { alreadyUp } from './resume.js';
 import { catalogTuning, limitError, newMember, NO_TUNING, type TuningOf } from './run-factory.js';
 import { describePlan, existsError, runPlan, type Plan, type Step } from './plan.js';
 import { forwardedEnv, memberArgs, memberCommand, sessionResumeId, warnIfStalePrompt } from './session-args.js';
 import { requireTrustedMembers } from './start.js';
-import { ALL_WORKTREES, catalogWorkspace, memberWorktree, repoRootOf, undoWorktree, WorktreeError, type WorkspaceOf } from './workspace.js';
+import { ALL_WORKTREES, catalogWorkspace, memberWorktree, repoRootOf, undoWorktree, type WorkspaceOf } from './workspace.js';
 
 /** What `rein team add <target>` means: a new member of a persona, or a removed member brought back. */
 export type AddTarget = { kind: 'new'; persona: string } | { kind: 'revive'; member: RunMember };
@@ -185,6 +185,7 @@ export function addMember(
   ports.host.check?.();
   const tuningOf = catalogTuning(catalog, ports);
   const { result } = ports.runs.update(run.run, (latest) => {
+    if (latest.stoppedAt) throw new UsageError(stoppedMessage(latest.run));
     const added = recordAdd(latest, target, opts, new Set(catalog.keys()), at, tuningOf, ports, catalogWorkspace(catalog));
     // Before the record is written: a member that could not start is not recorded.
     requireTrustedMembers(latest, [added.member], ports);
@@ -211,7 +212,12 @@ export function addMember(
   try {
     ({ existed } = runPlan(planAdd(run, result, catalog, ports), ports));
   } catch (err) {
-    if (err instanceof WorktreeError) unrecord();
+    // Whatever failed (the worktree, or the host starting the session), no member is left that never ran.
+    try {
+      unrecord();
+    } catch (undoErr) {
+      ports.out.warn(`rein: ${member.name} stays recorded in ${run.run}: ${undoErr instanceof Error ? undoErr.message : String(undoErr)}`);
+    }
     throw err;
   }
   if (existed.length) {
@@ -224,6 +230,11 @@ export function addMember(
     unrecord();
     if (!revived) undoWorktree(run, member, ports);
     throw existsError(memberHost(member, ports), hostOf(member).id, `${member.name} was not ${revived ? 'brought back' : 'added'}`);
+  }
+  // A `rein team remove` between the record and the start ended no session (there was none yet): end it here.
+  if (ports.runs.read(run.run).members.find((m) => m.name === member.name)?.removedAt) {
+    memberHost(member, ports).stop(hostOf(member).id);
+    throw new UsageError(`${member.name} was removed from team ${run.run} while it started: its session was stopped.`);
   }
   return { member, revived, removedAt, resumes: revived && sessionResumeId(run, member, ports) !== undefined };
 }

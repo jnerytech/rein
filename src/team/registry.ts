@@ -3,7 +3,7 @@ import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { UsageError } from '../args.js';
 import type { PermissionMode, Tier } from '../options.js';
-import { isProcessAlive, nextSessionName } from '../session-name.js';
+import { isSessionAlive, nextSessionName, procStartTime } from '../session-name.js';
 import { writeJsonAtomic } from '../fs-util.js';
 import { migrateRun, NewerRunError, olderRunMessage, RUN_SCHEMA_VERSION, type ReadRun, type RunPermission, type RunTier, type TeamRun } from '../shared/run-record.js';
 import type { RunStore } from './ports.js';
@@ -148,6 +148,11 @@ export function readRun(id: string, dir: string = stateDir()): ReadRun {
   return migrateRun(JSON.parse(readFileSync(path, 'utf8')));
 }
 
+/** Why a command that would start sessions refuses a stopped run. */
+export function stoppedMessage(run: string): string {
+  return `Team ${run} is stopped: bring it back with rein team resume ${run} first.`;
+}
+
 /** Another rein held the run's lock for longer than the wait allowed. */
 export class RunBusyError extends UsageError {}
 
@@ -155,7 +160,9 @@ export interface LockOptions {
   dir?: string;
   /** How long to wait for another rein holding the lock (default 5 s). */
   timeoutMs?: number;
-  alive?: (pid: number) => boolean;
+  alive?: (pid: number, start?: string) => boolean;
+  /** When a process started (default: from /proc, where there is one); tells a lock's holder from a process that later got its pid. */
+  startOf?: (pid: number) => string | undefined;
 }
 
 const LOCK_RETRY_MS = 50;
@@ -164,25 +171,58 @@ export function sleepSync(ms: number): void {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
-/** The pid in a lock file, or undefined while its writer has not written it yet. */
-function lockHolder(path: string): { pid?: number; ageMs: number } | undefined {
+/** The pid in a lock file and when that process started, or no pid while its writer has not written it yet. */
+function lockHolder(path: string): { pid?: number; start?: string; ageMs: number } | undefined {
   try {
-    const pid = Number.parseInt(readFileSync(path, 'utf8'), 10);
-    return { pid: Number.isInteger(pid) ? pid : undefined, ageMs: Date.now() - statSync(path).mtimeMs };
+    const [pid, start] = readFileSync(path, 'utf8').trim().split(' ');
+    const holder = Number.parseInt(pid ?? '', 10);
+    return { pid: Number.isInteger(holder) ? holder : undefined, start: start || undefined, ageMs: Date.now() - statSync(path).mtimeMs };
   } catch {
     return undefined; // Released meanwhile.
   }
 }
 
 /**
+ * Takes the stale lock `holder` left, if it is still there. Whoever takes it holds `<lock>.takeover`
+ * while it checks and removes, so two reins that found the same stale lock do not remove the one the
+ * first of them has just created. A takeover file left by a process that died is removed once it is old.
+ * False when another rein is taking it over.
+ */
+function takeOver(path: string, holder: { pid?: number; start?: string }, staleAfterMs: number): boolean {
+  const guard = `${path}.takeover`;
+  try {
+    closeSync(openSync(guard, 'wx'));
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+    try {
+      if (Date.now() - statSync(guard).mtimeMs > staleAfterMs) unlinkSync(guard);
+    } catch {
+      // Released meanwhile.
+    }
+    return false;
+  }
+  try {
+    const now = lockHolder(path);
+    if (now?.pid === holder.pid && now?.start === holder.start) unlinkSync(path);
+  } catch {
+    // Released meanwhile.
+  } finally {
+    unlinkSync(guard);
+  }
+  return true;
+}
+
+/**
  * Runs `fn` holding `<run>.lock` next to the run record, so commands that read, change and write
  * the record (add, remove, resume, stop) never overwrite each other's changes. A lock left by a
- * process that died is taken over; a live holder is waited for, up to `timeoutMs`.
+ * process that died, or whose pid another process has since got (after a reboot, say), is taken over;
+ * a live holder is waited for, up to `timeoutMs`.
  */
 export function withRunLock<T>(id: string, fn: () => T, opts: LockOptions = {}): T {
   const dir = opts.dir ?? stateDir();
   const timeoutMs = opts.timeoutMs ?? 5000;
-  const alive = opts.alive ?? isProcessAlive;
+  const startOf = opts.startOf ?? procStartTime;
+  const alive = opts.alive ?? ((pid: number, start?: string) => isSessionAlive(pid, start, startOf));
   assertSafeRunId(id, dir);
   const path = join(dir, `${id}.lock`);
   mkdirSync(dir, { recursive: true });
@@ -190,7 +230,7 @@ export function withRunLock<T>(id: string, fn: () => T, opts: LockOptions = {}):
   for (;;) {
     try {
       const fd = openSync(path, 'wx');
-      writeSync(fd, String(process.pid));
+      writeSync(fd, [process.pid, startOf(process.pid)].filter((v) => v !== undefined).join(' '));
       closeSync(fd);
       break;
     } catch (err) {
@@ -198,18 +238,8 @@ export function withRunLock<T>(id: string, fn: () => T, opts: LockOptions = {}):
     }
     const holder = lockHolder(path);
     // A dead holder, or one that never wrote its pid and is long gone, leaves a stale lock.
-    const stale = holder && (holder.pid !== undefined ? !alive(holder.pid) : holder.ageMs > timeoutMs);
-    if (stale) {
-      // Only remove the file if it is still the stale one: another rein may have just taken it over.
-      if (lockHolder(path)?.pid === holder.pid) {
-        try {
-          unlinkSync(path);
-        } catch {
-          // Another rein removed it first; try again.
-        }
-      }
-      continue;
-    }
+    const stale = holder && (holder.pid !== undefined ? !alive(holder.pid, holder.start) : holder.ageMs > timeoutMs);
+    if (stale && takeOver(path, holder, timeoutMs)) continue;
     if (Date.now() >= deadline) {
       throw new RunBusyError(
         `Team ${id} is busy: another rein team command (pid ${holder?.pid ?? '?'}) holds ${path}. Try again in a moment.`,
@@ -240,6 +270,8 @@ export function updateRun<T>(id: string, change: (run: TeamRun) => T, opts: Lock
     id,
     () => {
       const run = readRun(id, dir);
+      // A record that names another run would be written over that run's file.
+      if (run.run !== id) throw new UsageError(`The record ${id}.json is for the run "${run.run}", so it was not changed.`);
       if (run.newer) throw new UsageError(new NewerRunError(run.run, run.schemaVersion).message);
       refuseOlder(run);
       const result = change(run);
