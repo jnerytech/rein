@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -17,6 +17,7 @@ import { claimNewRun } from '../../src/team/run-factory.js';
 import { planStart, requireTrusted, startTeam } from '../../src/team/start.js';
 import { runPlan } from '../../src/team/plan.js';
 import { TmuxHost } from '../../src/team/tmux-host.js';
+import { isFolderTrusted } from '../../src/team/trust.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 
 // Where a member works is `memberCwd(run, member)`: its worktree's folder when the record has one
@@ -107,7 +108,7 @@ describe("a member's folder", () => {
 });
 
 describe('trust of a member\'s folder (ADR 0005, S3)', () => {
-  /** A real repository with a worktree of it elsewhere, and a store that trusts only what it is given. */
+  /** A real repository with a worktree of it elsewhere, and the store answering from a config that trusts what it is given. */
   function repo() {
     const base = realpathSync(mkdtempSync(join(tmpdir(), 'rein-trust-wt-')));
     const root = join(base, 'shop');
@@ -120,8 +121,13 @@ describe('trust of a member\'s folder (ADR 0005, S3)', () => {
     git(root, 'worktree', 'add', '-q', '-b', 'rein/dev', worktree);
     mkdirSync(join(worktree, 'pkg'), { recursive: true });
     const ports = fakePorts(NOW, ENV);
-    ports.claude.isTrusted = (cwd) => cwd === root || cwd.startsWith(`${root}/`);
-    return { base, root, worktree, ports };
+    const trust = (...folders: string[]) => {
+      const config = join(base, '.claude.json');
+      writeFileSync(config, JSON.stringify({ projects: Object.fromEntries(folders.map((f) => [f, { hasTrustDialogAccepted: true }])) }));
+      ports.claude.isTrusted = (cwd) => isFolderTrusted(cwd, config);
+    };
+    trust(root);
+    return { base, root, worktree, ports, trust };
   }
 
   it('accepts a worktree of a trusted repository, though the worktree itself is not trusted', () => {
@@ -130,19 +136,28 @@ describe('trust of a member\'s folder (ADR 0005, S3)', () => {
     expect(() => requireTrusted(join(worktree, 'pkg'), ports)).not.toThrow();
   });
 
-  it('still accepts the trusted folder and a trusted subfolder of it', () => {
+  it('accepts the trusted repository root and its subfolders', () => {
     const { root, ports } = repo();
     expect(() => requireTrusted(root, ports)).not.toThrow();
     expect(() => requireTrusted(join(root, 'pkg'), ports)).not.toThrow();
   });
 
-  it('refuses a folder that neither it nor its repository trusts', () => {
+  it('refuses a folder outside git that nothing trusts', () => {
     const { base, ports } = repo();
     const elsewhere = join(base, 'elsewhere');
     mkdirSync(elsewhere);
     expect(() => requireTrusted(elsewhere, ports)).toThrow(UsageError);
-    // A worktree of a repository nobody trusts.
-    ports.claude.isTrusted = () => false;
-    expect(() => requireTrusted(join(base, 'worktrees', 'dev'), ports)).toThrow(UsageError);
+    expect(() => requireTrusted(elsewhere, ports)).toThrow(new RegExp(`Run "claude" in ${elsewhere} once`));
+  });
+
+  it('refuses a repository trusted only through a subfolder or a parent, and says to trust its root', () => {
+    const { base, root, worktree, ports, trust } = repo();
+    for (const entry of [join(root, 'pkg'), base]) {
+      trust(entry);
+      for (const cwd of [root, join(root, 'pkg'), worktree]) {
+        expect(() => requireTrusted(cwd, ports)).toThrow(UsageError);
+        expect(() => requireTrusted(cwd, ports)).toThrow(new RegExp(`has not trusted the repository ${root}.*Run "claude" in ${root} once, accept`));
+      }
+    }
   });
 });

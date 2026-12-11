@@ -59,13 +59,12 @@ export function checkoutRoot(cwd: string): string {
 }
 
 /**
- * The folder that identifies the project of a session in `cwd`, for `projectKey` (ADR 0003,
- * section 2). In git it is the main worktree's root, so every worktree of a repository shares one
- * key; outside git, `findProjectRoot`.
+ * The root of the git repository `cwd` is in: its main worktree's, so every worktree of a repository
+ * has the same one. `undefined` outside git.
  */
-export function contextRoot(cwd: string): string {
+export function repositoryRoot(cwd: string): string | undefined {
   const out = git(cwd, 'rev-parse', '--git-common-dir');
-  if (!out) return findProjectRoot(cwd);
+  if (!out) return undefined;
   const common = resolve(realRoot(cwd), out);
   if (basename(common) === '.git') return dirname(common);
   // A submodule's git dir records its main worktree, relative to itself.
@@ -74,7 +73,16 @@ export function contextRoot(cwd: string): string {
   // A bare repository has no main worktree, so it stands for itself.
   if (git(cwd, 'config', '--get', 'core.bare') === 'true') return common;
   // With --separate-git-dir git records the main worktree nowhere: each checkout has its own key.
-  return checkoutRoot(cwd);
+  return git(cwd, 'rev-parse', '--show-toplevel') || undefined;
+}
+
+/**
+ * The folder that identifies the project of a session in `cwd`, for `projectKey` (ADR 0003,
+ * section 2). In git it is the main worktree's root, so every worktree of a repository shares one
+ * key; outside git, `findProjectRoot`.
+ */
+export function contextRoot(cwd: string): string {
+  return repositoryRoot(cwd) ?? findProjectRoot(cwd);
 }
 
 /** The name in a project's key and record: its folder's, or, for a bare repository in a dot folder (`shop/.bare`), the one above. */

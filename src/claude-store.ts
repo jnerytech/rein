@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { repositoryRoot } from './context.js';
 import { customTitles, encodeProjectDir, parseProcStart } from './shared/claude-paths.js';
 
 // The one place that reads Claude Code's internal files. If Claude Code changes a format, the fix goes here.
@@ -36,8 +37,10 @@ export interface ClaudeStore {
   /** State of the open session with this name (`idle`, `busy`...); undefined when no live process carries it. */
   liveState(name: string): string | undefined;
   /**
-   * Whether Claude Code has accepted its trust prompt for `cwd` or a parent folder. Unreadable or
-   * missing config counts as trusted: the member's pane shows the trust prompt anyway.
+   * Whether Claude Code would start in `cwd` without its trust prompt: in a git repository (a
+   * worktree included) the repository's root must have accepted it, wherever `cwd` is; outside git,
+   * `cwd` or a parent folder. Unreadable or missing config counts as trusted: the member's pane shows
+   * the trust prompt anyway.
    */
   isTrusted(cwd: string): boolean;
 }
@@ -278,6 +281,11 @@ export function fsClaudeStore(env: NodeJS.ProcessEnv = process.env, options: FsC
       } catch {
         return true;
       }
+      // Claude Code (2.1.345, probed) asks again in a repository whose root has no entry of its own, even
+      // under a trusted parent folder, and trusts a worktree through its repository's root. Only a
+      // folder outside git inherits from its parents.
+      const root = repositoryRoot(cwd);
+      if (root !== undefined) return projects[root]?.hasTrustDialogAccepted === true;
       for (let dir = cwd; ; dir = dirname(dir)) {
         if (projects[dir]?.hasTrustDialogAccepted) return true;
         if (dirname(dir) === dir) return false;

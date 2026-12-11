@@ -1,5 +1,5 @@
 import { UsageError } from '../args.js';
-import { contextRoot } from '../context.js';
+import { repositoryRoot } from '../context.js';
 import { claudeBin } from '../launch.js';
 import { textsFor } from '../menu-texts.js';
 import { DEFAULT_LANG } from '../options.js';
@@ -21,34 +21,22 @@ export interface StartOptions {
 }
 
 /**
- * Background members can not answer Claude Code's trust prompt, so their folder must be trusted: the
- * folder itself or a parent, or the main worktree's root, since Claude Code trusts a worktree of a
- * trusted repository (ADR 0005, section 6).
+ * Background members can not answer Claude Code's trust prompt, so their folder must not raise it:
+ * in a git repository the repository's root must be trusted (a worktree needs no trust of its own,
+ * ADR 0005, section 6), outside git the folder or a parent.
  */
 export function requireTrusted(cwd: string, ports: TeamPorts = realPorts()): void {
-  if (!ports.claude.isTrusted(cwd) && !ports.claude.isTrusted(contextRoot(cwd))) {
-    throw new UsageError(
-      `Claude Code has not trusted ${cwd} yet, and background members cannot answer its trust prompt. ` +
-        'Run "rein --plain" here once, accept the prompt, exit, and run the command again.',
-    );
-  }
+  if (ports.claude.isTrusted(cwd)) return;
+  const root = repositoryRoot(cwd);
+  throw new UsageError(
+    `Claude Code has not trusted ${root ? `the repository ${root}` : cwd} yet, and background members cannot answer its trust prompt. ` +
+      `Run "claude" in ${root ?? cwd} once, accept the prompt, exit, and run the command again.`,
+  );
 }
 
-/**
- * The trust `members` need before their sessions start. Members in the main checkout need `run.cwd`
- * (`requireTrusted`). Members with a worktree need the repository root: Claude Code trusts a worktree
- * through the repository it belongs to, so a trusted subfolder is not enough (ADR 0005, section 6).
- */
+/** The trust `members` need before their sessions start: members in a worktree need it as much as the others. */
 export function requireTrustedMembers(run: TeamRun, members: readonly RunMember[], ports: TeamPorts = realPorts()): void {
-  if (members.some((m) => !m.worktree)) requireTrusted(run.cwd, ports);
-  if (!members.some((m) => m.worktree)) return;
-  const root = contextRoot(run.cwd);
-  if (!ports.claude.isTrusted(root)) {
-    throw new UsageError(
-      `Claude Code has not trusted ${root} yet, and members in a git worktree need it: trust the repository root, not only a subfolder. ` +
-        'Run "rein --plain" there once, accept the prompt, exit, and run the command again.',
-    );
-  }
+  if (members.length > 0) requireTrusted(run.cwd, ports);
 }
 
 /** Says once that uncommitted work of the main checkout is not in the members' worktrees. */

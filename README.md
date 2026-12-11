@@ -828,7 +828,9 @@ its leader: the lead always leads. Keep only lead: { model, effort, autocompact 
 **Requirements and limits.**
 - tmux.
 - Claude Code must already trust the folder, because background members cannot answer the trust prompt.
-  If it doesn't, run `rein --plain` there once and accept the prompt.
+  In a git repository it is the repository's root that counts (worktrees and subfolders follow it; a
+  trusted parent folder does not); outside git, the folder or a parent. If it isn't trusted, run
+  `claude` at that root once and accept the prompt.
 - Leaving the lead does not stop the members (their work may be half done); rein prints the
   `rein team stop` command. To reopen the lead later, use [`rein team resume`](#resuming-a-team).
 - Members share one working tree, so the lead keeps two members off the same files.

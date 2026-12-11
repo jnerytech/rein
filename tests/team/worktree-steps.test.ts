@@ -231,13 +231,14 @@ describe('start', () => {
     expect(createRun(teamFromPersonas(['developer']), 'team', f.repo, {}, f.ports).run).not.toBe(second);
   });
 
-  it('needs the repository root trusted, not only a subfolder', () => {
+  it("refuses to start in a folder Claude Code would ask about, and says which one to trust", () => {
     const f = fixture();
-    (f.ports.claude as unknown as { untrusted: Set<string> }).untrusted.add(f.repo);
     const pkg = join(f.repo, 'pkg');
-    expect(() => start(f, teamFromPersonas(['developer']), pkg)).toThrow(/trust the repository root, not only a subfolder/);
-    // Members that stay in the checkout need the folder they run in, as before.
-    expect(() => start(f, teamFromPersonas(['reviewer']), pkg)).not.toThrow();
+    (f.ports.claude as unknown as { untrusted: Set<string> }).untrusted.add(pkg);
+    // Writers in worktrees and members that stay in the checkout alike: the store tells what trust means.
+    for (const persona of ['developer', 'reviewer']) {
+      expect(() => start(f, teamFromPersonas([persona]), pkg)).toThrow(new RegExp(`has not trusted the repository ${f.repo}.*Run "claude" in ${f.repo} once`));
+    }
     expect(reinBranches(f)).toEqual([]);
   });
 });
