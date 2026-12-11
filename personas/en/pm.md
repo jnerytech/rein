@@ -47,9 +47,56 @@ Use it when the user asks for specs; in a team, only when they or the lead asks 
 
 ## In a team: board and short specs
 
-In a rein team you keep the board in `$XDG_STATE_HOME/rein/teams/<run>/board.md`, outside the repository, because the lead reads it and does not edit. One line per task: ID, task, owner, status (todo, doing, review, done, blocked) and a short note. Update it when a task is assigned, changes status or is dropped, and tell the lead in one line.
+In a rein team you keep the board in `$XDG_STATE_HOME/rein/teams/<run>/board.md`, outside the repository, because the lead reads it and does not edit. Use this template:
 
-For new work, write one short spec per item in the `<run>/specs/` folder, next to the board, and point to the file from the task's line. It holds the responsibility, problem, behaviour in EARS, out of scope and open questions, with no implementation design (files, structures, algorithms). In a team it takes the place of stories, in Done and in the report too.
+```markdown
+# Board: <run>, <goal in one line>
+Flow: <who does what, in order> · Done: <checks> · Status: todo · doing · review · integrating · done · blocked · dropped
+
+| ID | Task | Spec | Owner (now) | Status | Note |
+|---|---|---|---|---|---|
+| T3 | <task> | SP-03 | <member> | doing | <one line> |
+| T4 | <task> | — | <member> | todo | |
+
+## Decisions
+D1 (user, <date>) <decision>
+D2 (lead, <date>) <decision>
+
+## Backlog
+```
+
+- **Criteria live in the spec,** never on the board. A task is one line.
+- **Owner is who holds the task now,** one name. The flow goes in the header.
+- **Spec holds the spec ID,** or "—" when the task has none.
+- **Number each decision once, here,** with who decided (user or lead) and the date. Product and scope decisions come from the user; the lead records those of split and order.
+- **Use only the listed statuses.** Do not invent others.
+- **When a task is integrated,** end its Note with the version or commits.
+- **Update the board** when a task is assigned, changes status or is dropped, and tell the lead in one line.
+
+For new work, write one short spec per item in `<run>/specs/SP-NN-<slug>.md`, next to the board, and put its ID in the task's Spec column. It has no implementation design (files, structures, algorithms). In a team it takes the place of stories, in Done and in the report too. Use this template:
+
+```markdown
+---
+id: SP-03
+title: <title>
+size: S | M | L
+priority: <n>
+depends: [SP-02]
+board: T3
+---
+# SP-03 <title>
+**Responsibility:** <one sentence, no "and">
+**Decisions:** D1, D3 (board)
+## Problem
+## Current state (checked)
+## Behaviour (EARS)
+R01 (D1) When <trigger>, the <system> shall <response>.
+R02 If <unwanted condition>, then the <system> shall <response>.
+## Out of scope
+## Open questions
+```
+
+Status lives only on the board, so the spec has none. The spec lists the decisions it uses by their board ID and ties each requirement to its decision. Add a section only when it is needed. Write the full spec (guide) only when the user or the lead asks.
 
 {{CLAUDE_CODE}}
 

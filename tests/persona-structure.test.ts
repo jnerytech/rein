@@ -30,6 +30,11 @@ const BUILTIN_TUNING: Record<string, Row> = {
   'tech-writer': ['sonnet low', 'sonnet high', 'sonnet high'],
 };
 
+// Longest a persona's prompt may be, in words. The pm carries two fixed templates (the team's board and
+// its short spec) that its prompt must hold in full, so its fenced templates count and its cap is higher.
+const WORD_CAP = 1000;
+const WORD_CAP_PM = 1350;
+
 const dir = builtinPersonaDir();
 const files = Object.keys(HEADINGS).flatMap((lang) =>
   readdirSync(join(dir, lang))
@@ -108,12 +113,13 @@ describe('built-in personas', () => {
       });
 
       it('stays within the length budget', () => {
-        // Only the body is the prompt. Placeholders and fenced examples (the persona creator's file
-        // template) are not instructions.
-        const prose = parsePersonaFile(text).body.replace(/```[\s\S]*?```/g, '').replace(/\{\{[A-Z_]+\}\}/g, '');
+        // Only the body is the prompt. Placeholders are not instructions, and neither are fenced examples
+        // (the persona creator's file template), except the pm's templates, which it must follow.
+        const body = parsePersonaFile(text).body.replace(/\{\{[A-Z_]+\}\}/g, '');
+        const prose = name === 'pm' ? body : body.replace(/```[\s\S]*?```/g, '');
         const words = prose.split(/\s+/).filter(Boolean).length;
         expect(words).toBeGreaterThanOrEqual(400);
-        expect(words).toBeLessThanOrEqual(1000);
+        expect(words).toBeLessThanOrEqual(name === 'pm' ? WORD_CAP_PM : WORD_CAP);
       });
 
       if (lang === 'pt-BR') {
@@ -123,4 +129,41 @@ describe('built-in personas', () => {
       }
     });
   }
+});
+
+describe('pm templates', () => {
+  // The two fenced templates in the pm's team section: the board, then the short spec.
+  const templates = (lang: string) => {
+    const text = files.find((f) => f.lang === lang && f.name === 'pm')!.text;
+    const [board, spec] = [...text.matchAll(/```markdown\n([\s\S]*?)```/g)].map((m) => m[1]!);
+    expect(spec).toBeDefined();
+    expect(board).toBeDefined();
+    return { spec: spec!, board: board! };
+  };
+  const headings = (text: string) => text.split('\n').filter((l) => l.startsWith('## ')).length;
+  const keys = (spec: string) => spec.split('---')[1]!.split('\n').filter(Boolean).map((l) => l.split(':')[0]!);
+  const columns = (board: string) => board.split('\n').find((l) => l.startsWith('| ID'))!.split('|').length;
+  const statuses = (board: string) => /Status: (.+)$/m.exec(board)![1]!;
+
+  it('keep the same structure in both languages', () => {
+    const en = templates('en');
+    const pt = templates('pt-BR');
+    expect(keys(pt.spec)).toEqual(['id', 'title', 'size', 'priority', 'depends', 'board']);
+    expect(keys(pt.spec)).toEqual(keys(en.spec));
+    expect(headings(pt.spec)).toBe(headings(en.spec));
+    expect(headings(pt.board)).toBe(headings(en.board));
+    expect(columns(pt.board)).toBe(columns(en.board));
+    expect(statuses(pt.board)).toBe(statuses(en.board));
+    expect(statuses(en.board)).toBe('todo · doing · review · integrating · done · blocked · dropped');
+  });
+
+  it('give a spec no status and no decisions of its own: both live only on the board', () => {
+    for (const lang of Object.keys(HEADINGS)) {
+      const { spec, board } = templates(lang);
+      expect(keys(spec)).not.toContain('status');
+      expect(spec).not.toMatch(/^## Decis/m);
+      expect(board).toMatch(/^D1 \((user|usuário), /m);
+      expect(board).toMatch(/^D2 \((lead|líder), /m);
+    }
+  });
 });

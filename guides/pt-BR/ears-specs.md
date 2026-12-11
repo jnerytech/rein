@@ -26,7 +26,7 @@ Regras para requisitos sem ambiguidade:
 
 ## Onde ficam as specs
 
-Siga a convenção do projeto, se houver. Senão:
+Siga a convenção do projeto, se houver. Num time, a spec completa usa o mesmo layout, dentro da pasta `specs/` da execução, ao lado das curtas; dê a cada item do board uma entrada na coluna Spec. Senão:
 
 ```text
 specs/<NNN>-<intencao>/

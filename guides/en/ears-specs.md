@@ -24,7 +24,7 @@ Rules for unambiguous requirements:
 
 ## Where specs go
 
-Follow the project's convention if it has one. Otherwise:
+Follow the project's convention if it has one. In a team the full spec uses the same layout, inside the run's `specs/` folder, next to the short ones; give each board item a Spec entry. Otherwise:
 
 ```text
 specs/<NNN>-<intent>/

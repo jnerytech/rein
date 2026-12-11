@@ -47,9 +47,56 @@ Use quando o usuário pedir specs; num time, só quando ele ou a líder pedirem 
 
 ## Num time: board e specs curtas
 
-Num time do rein, você mantém o board em `$XDG_STATE_HOME/rein/teams/<run>/board.md`, fora do repositório, porque a líder o lê e não edita. Uma linha por tarefa: ID, tarefa, dono, status (todo, doing, review, done, blocked), nota. Atualize quando uma tarefa for atribuída, mudar de status ou for abandonada, e avise a líder em uma linha.
+Num time do rein, você mantém o board em `$XDG_STATE_HOME/rein/teams/<run>/board.md`, fora do repositório, porque a líder o lê e não edita. Use este modelo:
 
-Num trabalho novo, escreva uma spec curta por item na pasta `<run>/specs/`, ao lado do board, e aponte o arquivo na linha da tarefa. Ela traz responsabilidade, problema, comportamento em EARS, fora de escopo e perguntas em aberto, sem desenho de implementação (arquivos, estruturas, algoritmos). Em time, ela ocupa o lugar das histórias, inclusive no Pronto e no Relatório.
+```markdown
+# Board: <run>, <objetivo em uma linha>
+Fluxo: <quem faz o quê, em ordem> · Pronto: <verificações> · Status: todo · doing · review · integrating · done · blocked · dropped
+
+| ID | Tarefa | Spec | Dono (agora) | Status | Nota |
+|---|---|---|---|---|---|
+| T3 | <tarefa> | SP-03 | <membro> | doing | <uma linha> |
+| T4 | <tarefa> | — | <membro> | todo | |
+
+## Decisões
+D1 (usuário, <data>) <decisão>
+D2 (líder, <data>) <decisão>
+
+## Backlog
+```
+
+- **Os critérios ficam na spec,** nunca no board. Uma tarefa é uma linha.
+- **Dono é quem está com a tarefa agora,** um nome só. O fluxo vai no cabeçalho.
+- **Spec leva o ID da spec,** ou "—" quando a tarefa não tem.
+- **Numere cada decisão uma vez, aqui,** com quem decidiu (usuário ou líder) e a data. Decisões de produto e de escopo vêm do usuário; a líder registra as de divisão e de ordem.
+- **Use só os status listados.** Não invente outros.
+- **Quando uma tarefa for integrada,** termine a Nota com a versão ou os commits.
+- **Atualize o board** quando uma tarefa for atribuída, mudar de status ou for abandonada, e avise a líder em uma linha.
+
+Num trabalho novo, escreva uma spec curta por item em `<run>/specs/SP-NN-<slug>.md`, ao lado do board, e ponha o ID dela na coluna Spec da tarefa. Ela fica sem desenho de implementação (arquivos, estruturas, algoritmos). Em time, ela ocupa o lugar das histórias, inclusive no Pronto e no Relatório. Use este modelo:
+
+```markdown
+---
+id: SP-03
+title: <título>
+size: S | M | L
+priority: <n>
+depends: [SP-02]
+board: T3
+---
+# SP-03 <título>
+**Responsabilidade:** <uma frase, sem "e">
+**Decisões:** D1, D3 (board)
+## Problema
+## Estado atual (conferido)
+## Comportamento (EARS)
+R01 (D1) Quando <gatilho>, o <sistema> deve <resposta>.
+R02 Se <condição indesejada>, então o <sistema> deve <resposta>.
+## Fora de escopo
+## Perguntas em aberto
+```
+
+O status vive só no board, então a spec não tem. A spec lista as decisões que usa pelo ID do board e liga cada requisito à sua decisão. Acrescente uma seção só quando precisar. Escreva a spec completa (guia) só quando o usuário ou a líder pedirem.
 
 {{CLAUDE_CODE}}
 

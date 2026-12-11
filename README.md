@@ -629,7 +629,17 @@ The lead plans, delegates, follows up, talks to you and decides. The work goes t
 | Verification | the reviewer reads the diff; the tester runs the tests. The lead may run read-only checks (`git diff`, `git log`, a test command) |
 | Integration: commit, push, release | devops, with the lead's approval |
 | The task board | the pm, in `~/.local/state/rein/teams/<run>/board.md` (`$XDG_STATE_HOME`), outside the repository; in a small team, the lead keeps it in its conversation |
-| Short specs | the pm, one per item of work, in `~/.local/state/rein/teams/<run>/specs/` |
+| Short specs | the pm, one per item of work, in `~/.local/state/rein/teams/<run>/specs/SP-NN-<slug>.md` |
+
+The pm follows two fixed templates, so every run looks the same. The board has a header with the flow
+and the done checks, one line per task (ID, task, spec, owner now, status, note), the decisions and the
+backlog. Each decision is numbered once, there, with who decided (you or the lead) and the date. The only
+statuses are `todo`, `doing`, `review`, `integrating`, `done`, `blocked` and `dropped`; acceptance criteria stay
+in the spec, and a task's Note ends with the version or commits once it is integrated. A short spec has a
+small header (`id`, `title`, `size`, `priority`, `depends`, `board`), a line naming the board decisions it
+uses, and the sections Problem, Current state, Behaviour in EARS, Out of scope and Open questions. It has no
+status: that lives only on the board. The full spec, from the [EARS guide](guides/en/ears-specs.md), is
+written only when you or the lead ask for it.
 
 In a team, rein enforces this when it opens the lead, with Claude Code settings passed as
 `--settings` (`--print-cmd` shows them as `<lead guard>`; see **See the commands first** below):

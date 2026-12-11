@@ -33,14 +33,14 @@ describe.each(['en', 'pt-BR'])('roles in %s', (lang) => {
   it('the pm keeps the board', () => {
     const pm = read(lang, 'pm');
     expect(pm).toContain(BOARD);
-    expect(pm).toContain('todo, doing, review, done, blocked');
+    expect(pm).toContain('todo · doing · review · integrating · done · blocked · dropped');
   });
 
   it('the pm writes short specs next to the board in a team, and the full guide only on request', () => {
     const pm = read(lang, 'pm');
-    expect(pm).toContain('`<run>/specs/`');
+    expect(pm).toContain('`<run>/specs/SP-NN-<slug>.md`');
     expect(pm).toMatch(pt ? /sem desenho de implementação/ : /no implementation design/);
-    expect(pm).toMatch(pt ? /pedirem a spec completa/ : /asks for the full spec/);
+    expect(pm).toMatch(pt ? /spec completa \(guia\) só quando o usuário ou a líder pedirem/ : /full spec \(guide\) only when the user or the lead asks/);
   });
 
   it('the lead and the members are told where the specs are, like the board', () => {
