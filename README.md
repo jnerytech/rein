@@ -542,9 +542,10 @@ rein team feature                          # start the saved team "feature"
 rein team add debugger                     # one more member in the background
 rein team attach reviewer                  # open a member here (detach: Ctrl+B then D)
 rein team status                           # members, session names, model·effort, idle/busy, attach commands
-rein team remove debugger                  # stop one member and drop it from the team
+rein team remove debugger                  # stop one member and drop it from the team (--discard drops its unmerged work too)
 rein team add debugger                     # ...and later bring it back with its conversation
 rein team refresh developer                # restart a member so it takes changed project context
+rein team sweep                            # after a merge: reset each member's worktree to the base
 rein team stop                             # stop the background members
 rein team resume                           # bring a team back after its terminal closed or a reboot
 rein team list                             # saved, running and resumable teams
@@ -605,8 +606,9 @@ like `imgx-design-review-01-architect-01`, `imgx-design-review-01-reviewer-02` a
 **Several teams in one project** each get their own run number and sessions. Commands run inside a
 team's session (the lead's `rein team add`, for example) act on that team, through
 `REIN_TEAM_RUN`. From another terminal, `rein team status` shows every team running in the folder, and
-`add`, `attach`, `remove`, `refresh` and `stop` ask which one (or take `--run <run>`). All teams share the working tree, so
-keep them on separate parts of the code.
+`add`, `attach`, `remove`, `refresh`, `sweep` and `stop` ask which one (or take `--run <run>`). The lead, devops, the reviewer and
+the pm of every team work in the same checkout, and so do all members when [worktrees](#where-members-work-git-worktrees) are
+off: keep teams on separate parts of the code.
 
 **One change at a time per team.** `add`, `remove`, `resume` and `stop` take a lock on the team's record
 (`<run>.lock` next to it in the state folder), so two of them never overwrite each other's changes. A
@@ -691,7 +693,8 @@ asks you when the answer is yours to give. That gives several sessions free rein
 or `--mode <mode>` to change it for all of them, and run teams only in repositories you trust.
 
 **Options** for starting a team: `--members a,b,c`, `--name <team>`, `--lang <tag>`/`--pt`,
-`--tier <t>` ([cost tier](#cost-tiers)), `--model <m>`, `--effort <e>`, `--safe`/`--mode <m>`, `--save <name>` (with `--project` to save in the
+`--tier <t>` ([cost tier](#cost-tiers)), `--model <m>`, `--effort <e>`, `--safe`/`--mode <m>`, `--no-worktrees`
+([below](#where-members-work-git-worktrees)), `--save <name>` (with `--project` to save in the
 repository), and `--print-cmd` to see the commands without starting anything. `rein team
 attach architect` and `rein team remove architect` work when only one active member has that persona.
 Above five members rein warns about the token cost; for a dynamic team it warns only above a limit of
@@ -740,6 +743,86 @@ Team imgx-review-01 in /home/me/imgx
 ```
 
 `--save` saves only what you typed, not the persona defaults.
+
+#### Where members work: git worktrees
+
+In a git repository, each member that writes code works in its own
+[git worktree](https://git-scm.com/docs/git-worktree), so one member never sees another's half-done files
+and a build in one session never picks up another's changes.
+
+- **Who.** The lead, devops, the reviewer and the pm work in your checkout (`workspace: main` in their
+  persona). Every other persona, custom ones included, gets a worktree. A persona of your own chooses with
+  `workspace: main` or `workspace: worktree` in its frontmatter.
+- **Where.** In rein's state folder, `<state>/worktrees/<run>/<member>` (`$XDG_STATE_HOME/rein`, by default
+  `~/.local/state/rein`), on the branch `rein/<run>/<member>`. The base is the branch checked out in your
+  checkout when the team starts; a member added later branches from that branch as it is then.
+  `rein team status` shows `worktrees: N (base <branch>)` and the hub shows each member's branch.
+- **What is in it.** The tracked files, plus the ignored files that the project's `.worktreeinclude` lists
+  (Claude Code's convention: patterns like `.gitignore`, and only ignored files are copied). Nothing else is
+  copied: a `.claude/settings.local.json` comes along only if `.worktreeinclude` lists it. There are no
+  installed dependencies or build output: members set the worktree up as the
+  [project context](#project-context) says, and rein runs no install command. The copies live under the state
+  folder while the worktree exists, so a `.env` listed there is a copy of a secret outside the repository.
+- **Uncommitted changes** in your checkout when the team starts are not in the worktrees. rein warns:
+  `rein: uncommitted changes in <folder> are not in members' worktrees`.
+- **Trust.** Claude Code trusts a worktree of a trusted repository, so one `claude` run at the repository's
+  root is enough (see the requirements below).
+- **Off.** `rein team --no-worktrees`, `"worktrees": false` in a saved team, or the menu's **Git
+  worktrees** question. There are none outside git, in a bare repository, with a detached HEAD or when the
+  folder is itself a linked worktree; the lead's prompt says so, and the members share the folder.
+
+**From a member's branch to the base.** The member commits on its branch and rebases it on the base before it
+says "ready". Devops merges each branch into the base in your checkout, one at a time. A conflict, or checks that
+fail after the merge, go back to its author, and devops aborts that merge. After a merge that stands, devops runs `rein team sweep <member>`.
+
+**`rein team sweep [<member>...] [--run <run>]`** looks at each member's worktree and never loses work.
+It decides without the run's lock and changes a worktree only inside it, checking again first:
+
+| What it finds | What it does |
+| --- | --- |
+| Merged, clean, member active and idle | Resets the branch to the base. The worktree stays, so the member keeps its setup. |
+| Merged and clean, member busy | Leaves it for the next sweep. |
+| Merged and clean, member leaving (`remove`, `stop`, `prune`) | Removes the worktree and its branch. |
+| New commits not in the base, uncommitted changes, or HEAD off the branch | Keeps it and says what is there, for example `developer-01: kept in progress (3 commits not in main, 2 changed files) in <path> on rein/<run>/developer-01`; it says `kept unmerged work` when the member is leaving. |
+| The member's session is still open | Keeps it: a folder is not taken from under a running session. |
+
+rein runs the same sweep by itself in `rein team remove`, `stop`, `resume` and `prune`, so there is no manual
+cleanup. A record written by a newer rein is not swept. `rein team stop` removes merged, clean worktrees;
+`rein team resume` makes one again for each member it starts.
+
+**`--discard`** is the only way rein deletes work that is not merged: `rein team remove <member> --discard`
+and `rein team prune --discard` remove the worktree and its branch with whatever is in them, and print what
+they dropped. Without it, rein keeps the work and says so; the lead asks you before it uses `--discard`. A
+run whose worktrees still hold work is kept by `prune`, and `prune --dry-run` says so.
+
+**Git version.** To tell that a branch was merged, rein uses `git merge-tree --write-tree` (git 2.38 or
+later), which also sees squash and rebase merges. With an older git it checks ancestry only, so a
+squash-merged branch looks unmerged and is kept until you use `--discard`.
+
+#### How work flows
+
+The lead holds the gates, and the inner loop runs between the members, so the lead gets outcomes, not
+relays. The team's text for this is `blocks/<lang>/team-workflow.md`; it goes into the lead's prompt and
+every member's preamble.
+
+- **The brief.** Besides the goal, context, constraints and done checks, the lead's brief names the
+  **Task** (the board ID; every message about it starts with it), **Verify by** (the reviewer, tester or
+  security, or "lead" for trivial work) and **Integrate by** (a devops session, or "none").
+- **The loop.**
+  1. The author sends "ready at `<id>`" to its verifiers and the lead.
+  2. A verifier sends findings, each marked blocking or not, to the author. The author fixes the blocking
+     ones and sends "ready" with a new id, or disputes.
+  3. When no blocking finding is open, every verifier sends the lead "verified at `<id>`" with the evidence.
+  4. The lead sends devops "integrate `<task>` at `<id>`, approved", with your approval for a push or a
+     publish when one is needed. That is the go: devops does not ask again.
+  5. Devops merges and reports the commit, the checks it ran and what was pushed. The task is done here.
+- **The id** is the commit hash on the author's branch with worktrees, and a fingerprint of the diff with the
+  list of changed files without them, so everyone checks the same thing.
+- **Escalation.** A dispute, or a third round on one task, goes to the lead. The lead nudges a member that
+  went quiet (`rein team status` shows who is idle) and tells everyone when a member is removed or a task is
+  cancelled.
+- **The board.** When there is a pm, each brief, "ready", "findings sent", "verified" and "integrated"
+  also sends it one line, and it updates the board from them.
 
 #### Compaction window per session
 
@@ -833,7 +916,8 @@ its leader: the lead always leads. Keep only lead: { model, effort, autocompact 
   `claude` at that root once and accept the prompt.
 - Leaving the lead does not stop the members (their work may be half done); rein prints the
   `rein team stop` command. To reopen the lead later, use [`rein team resume`](#resuming-a-team).
-- Members share one working tree, so the lead keeps two members off the same files.
+- With [worktrees](#where-members-work-git-worktrees) off (`--no-worktrees`, or outside git), members share one
+  working tree, so the lead keeps two members off the same files.
 - `rein team add` refuses a member whose tmux session name (`rein-<run>-<member>`) is already taken by
   another tmux session: `A tmux session named <name> already exists, so <member> was not added. Close it
   (tmux kill-session -t =<name>) and run the command again.`
@@ -1025,6 +1109,9 @@ The member stays in the team's record as removed:
   command; `attach` refuses it.
 - `rein team resume` does not bring it back. `rein team list`, the team prompt of a resumed lead
   and the preamble of members started later leave it out.
+- Its worktree, when it had one, goes with it if its branch is merged and nothing is uncommitted. If not,
+  rein keeps the worktree and the branch and lists the work in them; get it merged, or drop it with
+  `rein team remove <member> --discard` ([sweep](#where-members-work-git-worktrees)).
 - Its name is never given to a new member: after removing `reviewer-01`, a new reviewer
   (`rein team add reviewer --new`) is `reviewer-02`, a new conversation. To get `reviewer-01` back
   instead, see [below](#bringing-back-a-removed-member).
@@ -1096,6 +1183,9 @@ What comes back:
 | Member still up (or starting) | Left alone, so two processes never share one session. |
 | Session that never saved a conversation | Starts as a new session with the same name; a member introduces itself to the lead, as on start. |
 
+With worktrees, `resume` sweeps the team's worktrees first, and a member it starts gets its worktree again
+when it is gone (`rein team stop` removes merged ones), on the member's own branch.
+
 rein finds each conversation by its exact session name, among the transcripts saved in the team's
 folder since the team started and not open right now. A session counts as open only while its
 Claude Code process runs: after a crash or reboot, the session file Claude Code leaves behind does not
@@ -1148,6 +1238,7 @@ rein team prune --all                          # pick among the runs of every fo
 rein team prune imgx-review-01 rein-team-02    # delete these runs, from any folder
 rein team prune --dry-run                      # list what it would delete, delete nothing
 rein team prune imgx-review-01 --yes           # outside a terminal (a script), --yes is required
+rein team prune imgx-review-01 --discard       # also drop worktrees that hold unmerged work
 ```
 
 Without a run name, rein lists this folder's runs (every folder's with `--all`), least recently active
@@ -1172,6 +1263,7 @@ started, resumed or stopped; with `--all`, the folder comes after the run
 | `--all` | Lists the runs of every folder instead of only this one's. |
 | `--dry-run` | Prints one line per run and deletes nothing, in a terminal or not: `Would delete proj-team-01 · stopped · 9 d ago`, with the folder after the run (`· ~/proj ·`) with `--all` or named runs. Without run names, a running run shows as `proj-team-02 is running: skipped`. |
 | `--yes` | Deletes without the confirmation. |
+| `--discard` | Removes the run's worktrees and their branches even when they hold work that is not merged. Without it, a run with such work is kept and rein names the members (`rein: <run> kept: its worktrees hold work (<members>); merge it, or run rein team prune --discard <run>`). |
 
 What it deletes and what it keeps:
 
@@ -1180,6 +1272,8 @@ What it deletes and what it keeps:
   resumed.
 - **Kept:** everything of Claude Code: the conversations (you can still open one with `claude
   --resume`), `~/.claude.json` and session titles. Saved team definitions are not touched either.
+- **Worktrees.** Before it deletes the record, `prune` [sweeps](#where-members-work-git-worktrees) the run's
+  worktrees: merged ones go with their branches, and a run that still holds work is kept (`--discard` drops it).
 - **Running runs are refused.** A run is running while a member's Claude Code process is alive, its
   lead is open, or a member's host (see **Session hosts** above) is unknown to this rein, even if the run
   was marked stopped. It is disabled in the list, and naming it fails with `<run> is running: rein
