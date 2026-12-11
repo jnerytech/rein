@@ -16,7 +16,7 @@ export type HubRow = {
   stateSince?: number
   /** Tokens in the live context window (last main-chain response's input + cache). */
   contextTokens?: number
-  /** What contextTokens is measured against: always the model's context window, so every row compares. */
+  /** The model's context window: what the tokens column shows, and what ctx is measured against unless compact is 'on'. */
   contextLimit?: number
   /** How the session compacts: 'on' at compactAt, 'off', or 'auto' (Claude Code decides; not in the registry). */
   compact?: 'on' | 'off' | 'auto'

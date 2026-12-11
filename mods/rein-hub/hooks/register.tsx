@@ -83,7 +83,7 @@ function applySelf(next: HubSnapshot, ctx: Ctx, usage: Usage): void {
   if (!self) return
   if (usage.context.tokens !== undefined) self.contextTokens = usage.context.tokens
   if (usage.cost) self.costUsd = usage.cost.usd
-  // Measured against the model's window, as every other row; the threshold goes to the compact column.
+  // The model's window, as every other row; ctx is measured against the threshold below when it is on.
   if (usage.context.window) self.contextLimit = usage.context.window
   if (ctx.selfCompact) self.compact = ctx.selfCompact
   self.compactAt = ctx.selfLimit

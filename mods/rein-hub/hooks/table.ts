@@ -91,10 +91,15 @@ function partsCell(parts: readonly string[], seg: Omit<Segment, 'text'>, sep: st
   return parts.length > 1 ? { ...seg, text: parts.join(sep), parts } : { ...seg, text: parts[0] ?? '' }
 }
 
-/** Context used as a ratio of the row's limit, or undefined without figures. */
+/**
+ * How full the context is, 0 to 1, or undefined without figures: of where it auto-compacts when that
+ * is on at a known figure (never past the model's window), else of the model's window.
+ */
 function ratioOf(row: HubRow): number | undefined {
   if (row.contextTokens === undefined) return undefined
-  return row.contextTokens / (row.contextLimit ?? modelWindow(row.model))
+  const window = row.contextLimit ?? modelWindow(row.model)
+  const limit = row.compact === 'on' && row.compactAt !== undefined ? Math.min(row.compactAt, window) : window
+  return Math.min(1, row.contextTokens / limit)
 }
 
 /**
@@ -155,13 +160,7 @@ function columns(now: number, w: Words): Column[] {
         const ratio = ratioOf(row)
         if (ratio === undefined) return { text: '—', dim: true }
         const b = bar(ratio, BAR_CELLS)
-        const cells = [...`${b.filled}${b.empty}`]
-        // Where it compacts, on the same scale: the session HUD's marker.
-        if (row.compact === 'on' && row.compactAt !== undefined) {
-          const at = row.compactAt / (row.contextLimit ?? modelWindow(row.model))
-          if (at < 1) cells[Math.min(BAR_CELLS - 1, Math.floor(at * BAR_CELLS))] = '┃'
-        }
-        return { text: `${cells.join('')} ${String(Math.round(ratio * 100)).padStart(3)}%`, color: signal(ratio) }
+        return { text: `${b.filled}${b.empty} ${String(Math.round(ratio * 100)).padStart(3)}%`, color: signal(ratio) }
       },
     },
     {

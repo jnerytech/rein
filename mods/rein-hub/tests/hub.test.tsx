@@ -163,10 +163,10 @@ test('the pane is a table: one line per member, columns aligned', async ($, on) 
     const [top, head, coord, dev, sdd, qa] = await texts(ui, [/^team forge/, /^ +member/, /^○ +lead/, /developer-01/, /sdd-01/, /qa-01/])
     expect(top).toBe(`team forge · rein-forge-01  │  2/6 active · 1 removed · 1 up · total $${(DEV_COST + 1.5).toFixed(2)} est.`)
     expect(head).toBe('   member        persona    state     ctx              tokens  compact                  model     effort   cost  turns  tools  last')
-    // Every row against its model's window; where each compacts is the compact column's, marked ┃ on the bar.
+    // ctx is how full each is of where it compacts; tokens keeps the model's window.
     // The lead's threshold is the engine's own (367k); the developer's the registry's 256000, approximate.
-    expect(coord).toBe('○  lead          lead       idle  1m  ░┃░░░   5%   50.0k/1.0M  on · @367k ·  317k left  opus      medium  $1.50      —      —  —')
-    expect(dev).toBe(`●  developer-01  developer  busy 12s  █┃░░░  10%  103.0k/1.0M  on · @256k · ~153k left  opus-5-5  medium  $${DEV_COST.toFixed(2)}      1      1  Bash 2m ago`)
+    expect(coord).toBe('○  lead          lead       idle  1m  █░░░░  14%   50.0k/1.0M  on · @367k ·  317k left  opus      medium  $1.50      —      —  —')
+    expect(dev).toBe(`●  developer-01  developer  busy 12s  ██░░░  40%  103.0k/1.0M  on · @256k · ~153k left  opus-5-5  medium  $${DEV_COST.toFixed(2)}      1      1  Bash 2m ago`)
     // No figure in the registry: Claude Code's own auto-compact, which only that session knows.
     expect(sdd).toBe('✕  sdd-01        sdd        exited    —                     —  auto                     opus      medium      —      —      —  —')
     // Removed: no line (rein team status lists it), only the count in the header.
@@ -486,14 +486,14 @@ test('a narrow pane drops activity, then last, effort and persona, before cuttin
   const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 80 }, surface: 'terminal' })
   const [head, dev] = await texts(ui, [/^ +member/, /developer-01/])
   expect(head).toBe('   member        state     ctx         compact                  model      cost')
-  expect(dev).toBe(`●  developer-01  busy 12s  █┃░░░  10%  on · @256k · ~153k left  opus-5-5  $${DEV_COST.toFixed(2)}`)
+  expect(dev).toBe(`●  developer-01  busy 12s  ██░░░  40%  on · @256k · ~153k left  opus-5-5  $${DEV_COST.toFixed(2)}`)
   await ui.unmount()
   const tiny = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 44 }, surface: 'terminal' })
-  expect((await tiny.find({ type: 'Text', text: /busy 12s/ }))?.text).toBe(`●  developer-01  busy 12s  █┃░░░  10%  $${DEV_COST.toFixed(2)}`)
+  expect((await tiny.find({ type: 'Text', text: /busy 12s/ }))?.text).toBe(`●  developer-01  busy 12s  ██░░░  40%  $${DEV_COST.toFixed(2)}`)
   await tiny.unmount()
   // Narrower still, the member column gives way last, cut with an ellipsis.
   const tinier = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 38 }, surface: 'terminal' })
-  expect((await tinier.find({ type: 'Text', text: /busy 12s/ }))?.text).toBe(`●  devel…  busy 12s  █┃░░░  10%  $${DEV_COST.toFixed(2)}`)
+  expect((await tinier.find({ type: 'Text', text: /busy 12s/ }))?.text).toBe(`●  devel…  busy 12s  ██░░░  40%  $${DEV_COST.toFixed(2)}`)
   await tinier.unmount()
 })
 
@@ -524,7 +524,7 @@ test('the snapshot follows the clock: a new response shows on the next refresh',
   try {
     await clock.advance(5000)
     const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
-    expect((await ui.find({ type: 'Text', text: /128\.0k/ }))?.text).toMatch(/ 13% +128\.0k\/1\.0M  on · @256k · ~128k left /)
+    expect((await ui.find({ type: 'Text', text: /128\.0k/ }))?.text).toMatch(/ 50% +128\.0k\/1\.0M  on · @256k · ~128k left /)
     await ui.unmount()
   } finally {
     FILES[path] = before
@@ -581,14 +581,13 @@ test('liveness and state', async () => {
   expect(stateOf({ ...base, removed: true, liveStatus: 'idle' })).toBe('removed')
 })
 
-test("auto-compact settings parse, and context is measured against the model's window", async () => {
+test("auto-compact settings parse, and so does the model's window", async () => {
   expect(parseAutocompact('256000')).toBe(256_000)
   expect(parseAutocompact('1M')).toBe(1_000_000)
   expect(parseAutocompact('256k')).toBe(256_000)
   expect(parseAutocompact('off')).toBe('off')
   expect(parseAutocompact('lots')).toBeUndefined()
   expect(parseAutocompact(undefined)).toBeUndefined()
-  // The denominator of every row, whatever the session compacts at.
   expect(modelWindow('claude-opus-5-5')).toBe(1_000_000)
   expect(modelWindow('claude-haiku-4-5')).toBe(200_000)
   expect(fmtK(367_000)).toBe('367k')
@@ -604,8 +603,8 @@ test("a member's own auto-compact wins, then the run's", async ($, on) => {
     world(on, TEAM_ENV)
     await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
     const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
-    // The window stays the model's; the member's own figure is the run's 512k, approximate.
-    expect((await ui.find({ type: 'Text', text: /developer-01/ }))?.text).toMatch(/ 10% +103\.0k\/1\.0M  on · @512k · ~409k left /)
+    // The tokens' window stays the model's; the member's own figure is the run's 512k, approximate.
+    expect((await ui.find({ type: 'Text', text: /developer-01/ }))?.text).toMatch(/ 20% +103\.0k\/1\.0M  on · @512k · ~409k left /)
     expect((await ui.find({ type: 'Text', text: /sdd-01/ }))?.text).toMatch(/ on · @1M /)
     await ui.unmount()
   } finally {
@@ -705,8 +704,8 @@ test('the widest pane adds compact and activity: turns, tools, out and age', asy
   const [head, coord, dev] = await texts(ui, [/^ +member/, /^○ +lead/, /developer-01/])
   expect(head).toBe('   member        persona    state     ctx              tokens  compact                  model     effort   cost  turns  tools   out  age  last')
   // This session's age is the engine's; a member's, its transcript's first entry.
-  expect(coord).toBe('○  lead          lead       idle  1m  ░┃░░░   5%   50.0k/1.0M  on · @367k ·  317k left  opus      medium  $1.50      —      —     —   1m  —')
-  expect(dev).toBe(`●  developer-01  developer  busy 12s  █┃░░░  10%  103.0k/1.0M  on · @256k · ~153k left  opus-5-5  medium  $${DEV_COST.toFixed(2)}      1      1  1.5k   2m  Bash 2m ago`)
+  expect(coord).toBe('○  lead          lead       idle  1m  █░░░░  14%   50.0k/1.0M  on · @367k ·  317k left  opus      medium  $1.50      —      —     —   1m  —')
+  expect(dev).toBe(`●  developer-01  developer  busy 12s  ██░░░  40%  103.0k/1.0M  on · @256k · ~153k left  opus-5-5  medium  $${DEV_COST.toFixed(2)}      1      1  1.5k   2m  Bash 2m ago`)
   await ui.unmount()
 })
 
@@ -719,6 +718,8 @@ test('compact says how far each session is from compacting, and warns when littl
     await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
     const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
     expect((await ui.find({ type: 'Text', text: /^ *on · @110k · +~7k left *$/ }))?.props.color).toBe('warning')
+    // ctx follows the same figure: 103k of 110k, in red.
+    expect((await ui.find({ type: 'Text', text: /^█████  94%/ }))?.props.color).toBe('error')
     // The lead's own, from the engine: 367k − 50k.
     expect((await ui.find({ type: 'Text', text: /^ *on · @367k · +317k left *$/ }))?.props.color).toBeUndefined()
     await ui.unmount()
@@ -852,4 +853,34 @@ test('the mark stays when a long name is cut', () => {
   const row: HubRow = { name: 'a-very-long-member-name-01', persona: 'developer', session: 's', isLead: false, isSelf: false, state: 'idle', isContextOutOfDate: true }
   const [line] = table([row], NOW, 140, W).lines
   expect(line!.map(s => s.text).join('')).toMatch(/ a-very-long-mem… ! +developer /)
+})
+
+// ------------------------------------------------------------------ what ctx is measured against
+
+/** The ctx cell and the tokens cell of one member at 212.7k on a 1M model, compacting as given. */
+function ctxOf(over: Partial<HubRow>) {
+  const row: HubRow = { name: 'developer-01', persona: 'developer', session: 's', isLead: false, isSelf: false, state: 'idle', contextTokens: 212_700, contextLimit: 1_000_000, ...over }
+  const { lines } = table([row], NOW, 140, W)
+  const ctx = lines[0]!.find(s => s.text.includes('%'))!
+  return { ctx: ctx.text.trimEnd(), color: ctx.color, tokens: lines[0]!.find(s => s.text.includes('/'))!.text.trim() }
+}
+
+test('with auto-compact on, ctx is how full the context is of the configured figure; tokens keeps the window', () => {
+  expect(ctxOf({ compact: 'on', compactAt: 256_000 })).toEqual({ ctx: '████░  83%', color: 'error', tokens: '212.7k/1.0M' })
+  // The lead's figure is the engine's effective threshold.
+  expect(ctxOf({ compact: 'on', compactAt: 223_000 })).toEqual({ ctx: '█████  95%', color: 'error', tokens: '212.7k/1.0M' })
+  expect(ctxOf({ compact: 'on', compactAt: 367_000 })).toEqual({ ctx: '███░░  58%', color: 'warning', tokens: '212.7k/1.0M' })
+})
+
+test("with auto-compact off or auto, ctx is measured against the model's window", () => {
+  for (const compact of ['off', 'auto'] as const) {
+    expect(ctxOf({ compact })).toEqual({ ctx: '█░░░░  21%', color: undefined, tokens: '212.7k/1.0M' })
+  }
+})
+
+test('ctx stops at 100%, and a figure past the model window counts as the window', () => {
+  expect(ctxOf({ compact: 'on', compactAt: 200_000 }).ctx).toBe('█████ 100%')
+  expect(ctxOf({ compact: 'off', contextTokens: 1_200_000 }).ctx).toBe('█████ 100%')
+  // A 256k figure on a 200k model: it cannot hold more than 200k.
+  expect(ctxOf({ compact: 'on', compactAt: 256_000, contextTokens: 150_000, contextLimit: 200_000 }).ctx).toBe('████░  75%')
 })

@@ -16,11 +16,6 @@ export function modelWindow(model: string | undefined): number {
   return 1_000_000
 }
 
-/**
- * The limit a row's context is measured against: the run's auto-compact when
- * the registry gives one in tokens; otherwise (off, absent on runs before rein
- * 0.13.0, or unreadable) the model's own window, as Claude Code starts it.
- */
 /** How a session compacts: at a token count, off, or Claude Code's `auto` (the registry does not say where). */
 export type Compact = { mode: 'on'; at: number } | { mode: 'off' } | { mode: 'auto' }
 
