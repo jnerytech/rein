@@ -857,10 +857,15 @@ What it deletes and what it keeps:
   resumed.
 - **Kept:** everything of Claude Code: the conversations (you can still open one with `claude
   --resume`), `~/.claude.json` and session titles. Saved team definitions are not touched either.
-- **Running runs are refused.** A run whose coordinator or a member is still up cannot be deleted,
-  even if it was marked stopped or its tmux panes exited: it is disabled in the list, and naming it
-  fails with `<run> is running: rein team stop <run> first`. Run `rein team stop <run>` first;
-  `prune` never stops sessions.
+- **Running runs are refused.** A run is running while a member's Claude Code process is alive, its
+  coordinator is open, or a member's host (see **Session hosts** above) is unknown to this rein, even if the run
+  was marked stopped. It is disabled in the list, and naming it fails with `<run> is running: rein
+  team stop <run> first`. Run `rein team stop <run>` first; `prune` never stops a live session.
+- **Dead tmux sessions are closed.** A run that crashed can leave tmux sessions whose program has
+  exited. They do not block `prune`: the list adds `· 1 dead session`, the confirmation says
+  `Also closes 1 tmux session whose program has exited.`, and rein closes them along with the files
+  (`Deleted team run proj-team-01 and closed rein-proj-team-01-developer-01.`). `--dry-run` names them
+  (`… · 1 dead session, closing rein-proj-team-01-developer-01`).
 - **A busy run is kept.** If another rein holds the run's lock at that moment, rein warns
   `rein: <run> is busy (another rein holds its lock); try again` and goes on with the others.
 

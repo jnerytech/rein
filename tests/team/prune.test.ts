@@ -6,7 +6,7 @@ import { UsageError } from '../../src/args.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { claimNewRun } from '../../src/team/launch.js';
 import { realPorts } from '../../src/team/ports.js';
-import { KEEPS_CLAUDE, prune, pruneCandidates, shortPath } from '../../src/team/prune.js';
+import { prune, pruneCandidates, shortPath } from '../../src/team/prune.js';
 import { deleteRun, fsRunStore, listRuns, readRun, stateDir, withRunLock, writeRun, type TeamRun } from '../../src/team/registry.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 
@@ -109,7 +109,7 @@ describe('rein team prune', () => {
       { value: 'imgx-crashed-01', label: 'imgx-crashed-01 · resumable · 5 h ago', hint: '2 members', disabled: false },
       { value: 'imgx-live-01', label: 'imgx-live-01 · running · 1 h ago', hint: 'rein team stop imgx-live-01 first', disabled: true },
     ]);
-    expect(confirmation!.message).toBe(`Delete these team runs?\n  imgx-old-01  /repos/imgx\n  imgx-crashed-01  /repos/imgx\n${KEEPS_CLAUDE}`);
+    expect(confirmation!.message).toBe(`Delete these team runs?\n  imgx-old-01  /repos/imgx\n  imgx-crashed-01  /repos/imgx\nDeletes rein's records. Claude Code conversations are kept.`);
     expect(deleted).toEqual(['imgx-old-01', 'imgx-crashed-01']);
     expect(ports.info).toEqual(['Deleted team run imgx-old-01.', 'Deleted team run imgx-crashed-01.']);
     expect([...ports.runs.records.keys()].sort()).toEqual(['imgx-live-01', 'other-elsewhere-01']);
@@ -247,6 +247,99 @@ describe('rein team prune', () => {
     await expect(prune({ runs: [], all: false, yes: true, dryRun: false }, { cwd: CWD, interactive: false, ports: machine() })).rejects.toThrow(
       /Name them: rein team prune <run>/,
     );
+  });
+});
+
+describe('rein team prune: sessions whose program exited', () => {
+  const SPEC = { argv: ['claude'], cwd: CWD, env: {} } as never;
+  /** imgx-crashed-01 with both members' programs exited, their tmux panes kept by remain-on-exit. */
+  function crashedWithDeadPanes(): { ports: FakePorts; ids: string[] } {
+    const ports = machine();
+    const ids = ports.runs.read('imgx-crashed-01').members.map((m) => m.tmux);
+    for (const id of ids) {
+      ports.host.start(id, SPEC);
+      ports.host.exit(id);
+    }
+    return { ports, ids };
+  }
+
+  it('do not make a run running; the picker and the confirmation say they close with it', async () => {
+    const { ports, ids } = crashedWithDeadPanes();
+    answers = [['imgx-crashed-01'], true];
+    const deleted = await prune({ runs: [], all: false, yes: false, dryRun: false }, { cwd: CWD, interactive: true, ports });
+    expect(asked[0]!.options![1]).toMatchObject({ label: 'imgx-crashed-01 · resumable · 5 h ago · 2 dead sessions', disabled: false });
+    expect(asked[1]!.message).toContain("\nDeletes rein's records and closes 2 tmux sessions whose programs have exited. Claude Code conversations are kept.");
+    expect(deleted).toEqual(['imgx-crashed-01']);
+    expect(ports.host.sessions.has(ids[0]!) || ports.host.sessions.has(ids[1]!)).toBe(false);
+    expect(ports.info).toEqual([`Deleted team run imgx-crashed-01 and closed ${ids.join(', ')}.`]);
+    expect(ports.host.sessions.size).toBe(1); // imgx-live-01's running member is untouched.
+  });
+
+  it('a session started again under the same name before it is closed is not killed, and the run still goes', async () => {
+    const { ports, ids } = crashedWithDeadPanes();
+    const stopIfExited = ports.host.stopIfExited.bind(ports.host);
+    vi.spyOn(ports.host, 'stopIfExited').mockImplementation((id) => {
+      if (id === ids[1]) ports.host.sessions.get(id)!.state = 'running'; // A resume took the name between probe and close.
+      return stopIfExited(id);
+    });
+    expect(await prune({ runs: ['imgx-crashed-01'], all: false, yes: true, dryRun: false }, { cwd: CWD, interactive: false, ports })).toEqual(['imgx-crashed-01']);
+    expect(ports.host.probe(ids[1]!)).toBe('running');
+    expect(ports.info).toEqual([`Deleted team run imgx-crashed-01 and closed ${ids[0]}.`]);
+    expect(ports.warnings).toEqual([`rein: could not close ${ids[1]} (close it with fake stop ${ids[1]})`]);
+  });
+
+  it('a host that cannot close only exited sessions closes nothing, and says how to', async () => {
+    const { ports, ids } = crashedWithDeadPanes();
+    Object.assign(ports.host, { stopIfExited: undefined });
+    const stop = vi.spyOn(ports.host, 'stop');
+    expect(await prune({ runs: ['imgx-crashed-01'], all: false, yes: true, dryRun: false }, { cwd: CWD, interactive: false, ports })).toEqual(['imgx-crashed-01']);
+    expect(stop).not.toHaveBeenCalled();
+    expect(ports.info).toEqual(['Deleted team run imgx-crashed-01.']);
+    expect(ports.warnings).toEqual(ids.map((id) => `rein: could not close ${id} (close it with fake stop ${id})`));
+  });
+
+  it('removed members count on purpose: a live one blocks, a dead one is closed', async () => {
+    const { ports, ids } = crashedWithDeadPanes();
+    ports.runs.update('imgx-crashed-01', (r) => {
+      r.members[0]!.removedAt = hoursAgo(6);
+    });
+    ports.host.sessions.get(ids[0]!)!.state = 'running';
+    expect(pruneCandidates(CWD, ports).find((e) => e.run.run === 'imgx-crashed-01')!.state).toBe('running');
+    ports.host.exit(ids[0]!);
+    expect(await prune({ runs: ['imgx-crashed-01'], all: false, yes: true, dryRun: false }, { cwd: CWD, interactive: false, ports })).toEqual(['imgx-crashed-01']);
+    expect(ports.info).toEqual([`Deleted team run imgx-crashed-01 and closed ${ids.join(', ')}.`]);
+  });
+
+  it('--dry-run names the sessions it would close, and closes none', async () => {
+    const { ports, ids } = crashedWithDeadPanes();
+    await prune({ runs: ['imgx-crashed-01'], all: false, yes: false, dryRun: true }, { cwd: CWD, interactive: false, ports, home: '/repos' });
+    expect(ports.info).toEqual([`Would delete imgx-crashed-01 · ~/imgx · resumable · 5 h ago · 2 dead sessions, closing ${ids.join(', ')}`]);
+    expect(ports.host.sessions.size).toBe(3);
+  });
+
+  it('one member whose program runs still blocks the run, and nothing is closed', async () => {
+    const { ports, ids } = crashedWithDeadPanes();
+    ports.host.sessions.get(ids[1]!)!.state = 'running';
+    await expect(prune({ runs: ['imgx-crashed-01'], all: false, yes: true, dryRun: false }, { cwd: CWD, interactive: false, ports })).rejects.toThrow(
+      'imgx-crashed-01 is running: rein team stop imgx-crashed-01 first',
+    );
+    expect(ports.host.probe(ids[0]!)).toBe('exited');
+    expect(ports.runs.removed).toEqual([]);
+  });
+
+  it('a dead session that runs again before the lock is taken keeps the run and every session', async () => {
+    const { ports, ids } = crashedWithDeadPanes();
+    answers = [['imgx-crashed-01'], true];
+    const remove = ports.runs.remove.bind(ports.runs);
+    vi.spyOn(ports.runs, 'remove').mockImplementation((id, opts) => {
+      ports.host.sessions.get(ids[1]!)!.state = 'running'; // Resumed meanwhile.
+      return remove(id, opts);
+    });
+    expect(await prune({ runs: [], all: false, yes: false, dryRun: false }, { cwd: CWD, interactive: true, ports })).toEqual([]);
+    expect(ports.warnings).toEqual(['rein: imgx-crashed-01 is running: rein team stop imgx-crashed-01 first; kept']);
+    expect(ports.host.probe(ids[0]!)).toBe('exited');
+    expect(ports.host.probe(ids[1]!)).toBe('running');
+    expect(ports.runs.records.has('imgx-crashed-01')).toBe(true);
   });
 });
 

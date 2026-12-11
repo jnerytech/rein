@@ -70,6 +70,15 @@ describe('TmuxHost', () => {
     expect(() => hostFor('termix')).toThrow(UsageError);
   });
 
+  it('stopIfExited is one tmux command: kill-session only while the pane is dead', () => {
+    spawn.mockImplementation(() => ({ status: 1 }) as never);
+    expect(new TmuxHost().stopIfExited('rein-x')).toBe(false);
+    expect(spawn.mock.calls[0]!.slice(0, 2)).toEqual([
+      'tmux',
+      ['if-shell', '-F', '-t', '=rein-x:', '#{pane_dead}', 'kill-session -t "=rein-x"', 'run-shell "exit 1"'],
+    ]);
+  });
+
   it('says how to close a session that is in the way', () => {
     expect(existsError(new TmuxHost(), 'rein-x', 'team x was not started').message).toBe(
       'A tmux session named rein-x already exists, so team x was not started. Close it (tmux kill-session -t =rein-x) and run the command again.',
@@ -77,8 +86,39 @@ describe('TmuxHost', () => {
   });
 });
 
-/** The contract every SessionHost keeps (ADR 0002): one session per id. */
-function hostContract(name: string, make: () => SessionHost, skip = false) {
+/** Waits (up to 5 s) until the session's command has ended. */
+function waitExited(host: SessionHost, id: string): void {
+  const until = Date.now() + 5000;
+  while (host.probe(id) !== 'exited' && Date.now() < until) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+}
+
+/**
+ * The contract every SessionHost keeps (ADR 0002): one session per id; and `stopIfExited` ends only
+ * a session whose command has exited, never one running under the same id. `end` makes a started
+ * session's command end: tmux runs a short one, the fake is told.
+ */
+function hostContract(name: string, make: () => SessionHost, skip = false, end?: (host: SessionHost, id: string) => void) {
+  it.skipIf(skip)(`${name}: stopIfExited ends an exited session only, never a running one of the same id`, () => {
+    const host = make();
+    // A quote and a space: the id reaches the command tmux parses itself. (tmux mangles '$' in names.)
+    const id = `rein-test "a b-${process.pid}-${Date.now()}`;
+    try {
+      expect(host.stopIfExited!(id)).toBe(false);
+      host.start(id, { cwd: tmpdir(), argv: ['sleep', '30'], env: {} });
+      expect(host.stopIfExited!(id)).toBe(false);
+      expect(host.probe(id)).toBe('running');
+      host.stop(id);
+      host.start(id, { cwd: tmpdir(), argv: end ? ['sleep', '30'] : ['sleep', '0.3'], env: {} });
+      end?.(host, id);
+      waitExited(host, id);
+      expect(host.probe(id)).toBe('exited');
+      expect(host.stopIfExited!(id)).toBe(true);
+      expect(host.probe(id)).toBe('absent');
+    } finally {
+      host.stop(id);
+    }
+  });
+
   it.skipIf(skip)(`${name}: a second start of the same id answers exists`, () => {
     const host = make();
     const id = `rein-test-${process.pid}-${Date.now()}`;
@@ -97,7 +137,7 @@ function hostContract(name: string, make: () => SessionHost, skip = false) {
 }
 
 describe('SessionHost contract', () => {
-  hostContract('FakeHost', () => new FakeHost());
+  hostContract('FakeHost', () => new FakeHost(), false, (host, id) => (host as FakeHost).exit(id));
   hostContract('TmuxHost', () => new TmuxHost(), !hasTmux());
 
   it('FakeHost: an ended command is exited until stopped', () => {

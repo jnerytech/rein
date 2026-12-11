@@ -72,6 +72,25 @@ export function killSessionArgs(name: string): string[] {
   return ['kill-session', '-t', `=${name}`];
 }
 
+/** `s` as one argument of a command tmux parses itself (if-shell's commands): double-quoted. */
+function tmuxCommandArg(s: string): string {
+  return `"${s.replace(/[\\"$]/g, '\\$&')}"`;
+}
+
+/**
+ * The `tmux` arguments that end a session only if its pane is dead, in one tmux command, so a
+ * session started again under the same name meanwhile is never killed. The other branch fails
+ * (exit 1), as tmux does for a missing session: exit 0 means it was closed.
+ */
+export function killIfDeadArgs(name: string): string[] {
+  return ['if-shell', '-F', '-t', paneTarget(name), '#{pane_dead}', `kill-session -t ${tmuxCommandArg(`=${name}`)}`, 'run-shell "exit 1"'];
+}
+
+/** Ends the session if its pane is dead; says whether it did. */
+export function killSessionIfDead(name: string): boolean {
+  return spawnSync('tmux', killIfDeadArgs(name), { stdio: 'ignore' }).status === 0;
+}
+
 export function killSession(name: string): boolean {
   return spawnSync('tmux', killSessionArgs(name), { stdio: 'ignore' }).status === 0;
 }

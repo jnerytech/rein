@@ -6,6 +6,7 @@ import {
   hasSession,
   isPaneDead,
   killSession,
+  killSessionIfDead,
   killSessionArgs,
   newDetachedSession,
   newSessionArgs,
@@ -33,6 +34,11 @@ export class TmuxHost implements SessionHost {
 
   stop(id: string): boolean {
     return killSession(id);
+  }
+
+  /** One tmux command: kill-session only while `#{pane_dead}` (see `killIfDeadArgs`). */
+  stopIfExited(id: string): boolean {
+    return killSessionIfDead(id);
   }
 
   attach(id: string): number {

@@ -29,6 +29,11 @@ export interface SessionHost {
   probe(id: string): HostProbe;
   /** Ends the session, running or exited. False when there was none to end. */
   stop(id: string): boolean;
+  /**
+   * Ends the session only if its command has exited, checked and ended in one step: a session
+   * started again under the same id meanwhile is never ended. True when it ended one.
+   */
+  stopIfExited?(id: string): boolean;
   /** Opens the session in this terminal; returns the exit code. */
   attach(id: string): number;
   /** One line telling a person (or the coordinator) how to open it, e.g. `tmux attach -t rein-x`. */

@@ -2,13 +2,17 @@ import { confirm, multiselect } from '@clack/prompts';
 import { homedir } from 'node:os';
 import { UsageError } from '../args.js';
 import { ask } from '../interactive.js';
+import { formatCommand } from '../command.js';
 import { timeAgo } from '../session-name.js';
-import { isRunActive } from './commands.js';
-import { realPorts } from './ports.js';
-import { RunBusyError, sameProject } from './registry.js';
-/** What `rein team prune` says it keeps; the confirmation repeats it. */
-export const KEEPS_CLAUDE = "Deletes rein's records only; Claude Code conversations are kept.";
-/** Why a run with something up cannot be pruned: prune never kills sessions. */
+import { memberHost, realPorts } from './ports.js';
+import { hostOf, RunBusyError, sameProject } from './registry.js';
+/** What the confirmation says goes and what stays. */
+export function confirmNote(entries) {
+    const n = entries.reduce((sum, e) => sum + e.dead.length, 0);
+    const closes = n ? ` and closes ${n} tmux session${n === 1 ? '' : 's'} whose program${n === 1 ? ' has' : 's have'} exited` : '';
+    return `Deletes rein's records${closes}. Claude Code conversations are kept.`;
+}
+/** Why a run with something up cannot be pruned: prune never kills a live program. */
 export function runningHint(run) {
     return `running: rein team stop ${run.run} first`;
 }
@@ -16,14 +20,37 @@ function lastActivity(run) {
     const times = [run.startedAt, run.resumedAt, run.stoppedAt].filter((t) => Boolean(t));
     return new Date(Math.max(...times.map((t) => new Date(t).getTime())));
 }
+/** A member's host session; one in a host this rein lacks counts as running, since it may be. */
+function probeOf(member, ports) {
+    try {
+        return memberHost(member, ports).probe(hostOf(member).id);
+    }
+    catch (err) {
+        if (err instanceof UsageError)
+            return 'running';
+        throw err;
+    }
+}
 /**
- * Running while its coordinator or a member is up (its host session is there), even after `stop`
- * marked it stopped: prune never kills sessions.
+ * The host sessions of members whose program has exited. Removed members count on purpose, here
+ * and in `stateOf`: `remove` stops a member's session, but one left behind is still rein's.
+ */
+function deadSessions(run, ports) {
+    return run.members.filter((m) => probeOf(m, ports) === 'exited').map((m) => hostOf(m).id);
+}
+/**
+ * Running while its coordinator is open or a member's program runs, even after `stop` marked it
+ * stopped. A session whose program exited does not count: it closes with the run.
  */
 function stateOf(run, ports) {
-    if (isRunActive({ ...run, stoppedAt: null }, ports))
+    const up = ports.claude.liveState(run.coordinator.session) !== undefined || run.members.some((m) => probeOf(m, ports) === 'running');
+    if (up)
         return 'running';
     return run.stoppedAt ? 'stopped' : 'resumable';
+}
+/** "2 dead sessions", or nothing. */
+function deadNote(dead) {
+    return dead.length ? [`${dead.length} dead session${dead.length === 1 ? '' : 's'}`] : [];
 }
 /**
  * The shape of a run id, `<folder>-<team>-NN`, where older runs keep their folder's raw name
@@ -32,7 +59,8 @@ function stateOf(run, ports) {
  */
 const RUN_ID = /^[^/\\\0-][^/\\\0]*-\d+$/;
 export function pruneEntry(run, ports) {
-    return { run, state: stateOf(run, ports), lastActivity: lastActivity(run) };
+    const state = stateOf(run, ports);
+    return { run, state, lastActivity: lastActivity(run), dead: state === 'running' ? [] : deadSessions(run, ports) };
 }
 /** This folder's runs (see `sameProject`), or every run without `cwd`; least recently active first. */
 export function pruneCandidates(cwd, ports = realPorts()) {
@@ -46,14 +74,17 @@ export function pruneCandidates(cwd, ports = realPorts()) {
 export function shortPath(path, home = homedir()) {
     return path === home ? '~' : path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path;
 }
-/** "imgx-old-01 · stopped · 3 d ago", with the folder after the run when `withFolder`. */
+/** "imgx-old-01 · stopped · 3 d ago · 2 dead sessions", with the folder after the run when `withFolder`. */
 function describeRun(entry, now, withFolder, home) {
     const folder = withFolder ? [shortPath(entry.run.cwd, home)] : [];
-    return [entry.run.run, ...folder, entry.state, timeAgo(entry.lastActivity, now)].join(' · ');
+    return [entry.run.run, ...folder, entry.state, timeAgo(entry.lastActivity, now), ...deadNote(entry.dead)].join(' · ');
 }
-/** What `--dry-run` says of a run: it would be deleted, or it is running and skipped. */
+/** What `--dry-run` says of a run: it would be deleted (and which sessions closed), or it is running and skipped. */
 function dryRunLine(entry, now, withFolder, home) {
-    return entry.state === 'running' ? `${entry.run.run} is running: skipped` : `Would delete ${describeRun(entry, now, withFolder, home)}`;
+    if (entry.state === 'running')
+        return `${entry.run.run} is running: skipped`;
+    const closes = entry.dead.length ? `, closing ${entry.dead.join(', ')}` : '';
+    return `Would delete ${describeRun(entry, now, withFolder, home)}${closes}`;
 }
 /** The runs named on the command line, of any folder; one that is unknown or running is refused. */
 export function namedRuns(ids, ports = realPorts()) {
@@ -70,16 +101,40 @@ export function namedRuns(ids, ports = realPorts()) {
     });
 }
 /**
- * Deletes what rein wrote for each run: `<run>.json`, `<run>/` and `<run>.lock` (the store removes
- * them under the run's lock, which goes with it). Nothing of Claude Code is touched: transcripts,
- * ~/.claude.json and session titles stay. A run that came up since it was listed is left alone.
+ * Under the run's lock, right before its files go: keeps a run that came up since it was listed,
+ * else closes its members' sessions whose program exited, each only if still exited when closed
+ * (`stopIfExited`): a live program is never killed. A host without it closes nothing; what was not
+ * closed goes to `notClosed`, with how to close it.
+ */
+function keepOrCloseDead(run, ports, closed, notClosed) {
+    if (stateOf(run, ports) === 'running')
+        return true;
+    for (const m of run.members) {
+        if (probeOf(m, ports) !== 'exited')
+            continue;
+        const host = memberHost(m, ports);
+        const id = hostOf(m).id;
+        if (host.stopIfExited?.(id))
+            closed.push(id);
+        else
+            notClosed.push(`could not close ${id} (close it with ${host.describeStop(id).map(([bin, ...args]) => formatCommand(bin, args)).join(' && ')})`);
+    }
+    return false;
+}
+/**
+ * Deletes what rein made for each run: `<run>.json`, `<run>/` and `<run>.lock` (the store removes
+ * them under the run's lock, which goes with it), and its members' sessions whose program exited.
+ * Nothing of Claude Code is touched: transcripts, ~/.claude.json and session titles stay. A run
+ * that came up since it was listed is left alone.
  */
 export function pruneRuns(runs, ports = realPorts()) {
     const pruned = [];
     for (const run of runs) {
         let removed;
+        const closed = [];
+        const notClosed = [];
         try {
-            removed = ports.runs.remove(run.run, { force: false, keepIf: (now) => stateOf(now, ports) === 'running' });
+            removed = ports.runs.remove(run.run, { force: false, keepIf: (now) => keepOrCloseDead(now, ports, closed, notClosed) });
         }
         catch (err) {
             // One bad run (busy, gone, unreadable) is reported; the others are still deleted.
@@ -94,7 +149,9 @@ export function pruneRuns(runs, ports = realPorts()) {
             continue;
         }
         pruned.push(run.run);
-        ports.out.info(`Deleted team run ${run.run}.`);
+        ports.out.info(`Deleted team run ${run.run}${closed.length ? ` and closed ${closed.join(', ')}` : ''}.`);
+        for (const line of notClosed)
+            ports.out.warn(`rein: ${line}`);
     }
     return pruned;
 }
@@ -133,7 +190,7 @@ export async function prune(args, opts = {}) {
         // Deleting cannot be undone: without a terminal to ask in, a script says --yes.
         if (!interactive && !args.yes)
             throw new UsageError('not a terminal: add --yes to delete without asking');
-        chosen = named.map((e) => e.run);
+        chosen = named;
     }
     else if (!interactive && !args.dryRun) {
         throw new UsageError('Which runs? Name them: rein team prune <run>... --yes (see rein team list), or run it in a terminal to pick.');
@@ -155,19 +212,19 @@ export async function prune(args, opts = {}) {
             initialValues: [],
             required: false,
         }));
-        chosen = entries.filter((e) => ids.includes(e.run.run)).map((e) => e.run);
+        chosen = entries.filter((e) => ids.includes(e.run.run));
         if (!chosen.length) {
             ports.out.info('Nothing deleted.');
             return [];
         }
     }
     if (interactive && !args.yes) {
-        const list = chosen.map((r) => `  ${r.run}  ${shortPath(r.cwd, opts.home)}`).join('\n');
-        const ok = await ask(confirm({ message: `Delete these team runs?\n${list}\n${KEEPS_CLAUDE}`, initialValue: false }));
+        const list = chosen.map((e) => `  ${e.run.run}  ${shortPath(e.run.cwd, opts.home)}`).join('\n');
+        const ok = await ask(confirm({ message: `Delete these team runs?\n${list}\n${confirmNote(chosen)}`, initialValue: false }));
         if (!ok) {
             ports.out.info('Nothing deleted.');
             return [];
         }
     }
-    return pruneRuns(chosen, ports);
+    return pruneRuns(chosen.map((e) => e.run), ports);
 }

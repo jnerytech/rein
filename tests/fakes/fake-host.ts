@@ -44,6 +44,10 @@ export class FakeHost implements SessionHost {
     return this.sessions.delete(id);
   }
 
+  stopIfExited(id: string): boolean {
+    return this.sessions.get(id)?.state === 'exited' && this.sessions.delete(id);
+  }
+
   attach(id: string): number {
     this.attached.push(id);
     return this.sessions.has(id) ? 0 : 1;
