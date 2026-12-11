@@ -1,5 +1,4 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { MENU_TEXTS } from '../../src/menu-texts.js';
@@ -15,6 +14,7 @@ import {
   validateTeam,
   type TeamDef,
 } from '../../src/team/definition.js';
+import { tmpDir } from '../fakes/tmp.js';
 
 const personas = new Set(['lead', 'reviewer', 'tester', 'debugger']);
 
@@ -86,7 +86,7 @@ describe('team definitions', () => {
   });
 
   it('keeps the dynamic policy in a saved team file', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'rein-teams-'));
+    const dir = tmpDir('rein-teams-');
     const def: TeamDef = { ...teamFromPersonas([]), dynamic: { max: 3, allow: ['tester'], model: 'sonnet', effort: 'medium' } };
     saveTeam('lean', def, 'user', dir, dir);
     expect(findTeam('lean', dir, dir)!.def.dynamic).toEqual({ max: 3, allow: ['tester'], model: 'sonnet', effort: 'medium' });
@@ -96,7 +96,7 @@ describe('team definitions', () => {
   describe('project teams through symbolic links', () => {
     const LINK = 'is a symbolic link, and rein does not read repository files through one';
     const setup = () => {
-      const base = realpathSync(mkdtempSync(join(tmpdir(), 'rein-team-links-')));
+      const base = realpathSync(tmpDir('rein-team-links-'));
       const root = join(base, 'shop');
       mkdirSync(join(root, '.rein'), { recursive: true });
       const stolen = join(base, 'stolen');
@@ -148,7 +148,7 @@ describe('team definitions', () => {
   });
 
   it('saves to the user or project folder, and the project wins on lookup', () => {
-    const root = mkdtempSync(join(tmpdir(), 'rein-teams-'));
+    const root = tmpDir('rein-teams-');
     const repo = join(root, 'repo');
     mkdirSync(join(repo, '.git'), { recursive: true });
     const userDir = join(root, 'user-teams');
@@ -169,7 +169,7 @@ describe('team definitions', () => {
   });
 
   it('lists teams that cannot start with the reason, and fails only for the one asked for', () => {
-    const root = mkdtempSync(join(tmpdir(), 'rein-teams-'));
+    const root = tmpDir('rein-teams-');
     const repo = join(root, 'repo');
     mkdirSync(join(repo, '.git'), { recursive: true });
     const userDir = join(root, 'user-teams');
@@ -197,7 +197,7 @@ describe('team definitions', () => {
   });
 
   it('lists a hand-written team with repeated member names as usable, numbered as the menu starts it', () => {
-    const root = mkdtempSync(join(tmpdir(), 'rein-teams-'));
+    const root = tmpDir('rein-teams-');
     const repo = join(root, 'repo');
     mkdirSync(join(repo, '.rein', 'teams'), { recursive: true });
     mkdirSync(join(repo, '.git'));
@@ -216,7 +216,7 @@ describe('team definitions', () => {
   });
 
   it('rejects reserved or invalid team names', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'rein-teams-'));
+    const dir = tmpDir('rein-teams-');
     expect(() => saveTeam('list', teamFromPersonas(['tester']), 'user', dir, dir)).toThrow(/Invalid team name/);
     expect(() => saveTeam('My Team', teamFromPersonas(['tester']), 'user', dir, dir)).toThrow(/Invalid team name/);
   });

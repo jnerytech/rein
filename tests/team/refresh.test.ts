@@ -1,5 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RefusedError } from '../../src/args.js';
@@ -12,6 +11,7 @@ import { addMember, refreshMembers, runMemberSession, startTeam, type RefreshOpt
 import { realPorts, type TeamPorts } from '../../src/team/ports.js';
 import { stateDir, withRunLock } from '../../src/team/registry.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
+import { tmpDir } from '../fakes/tmp.js';
 
 const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
 const RUN = 'shop-team-01';
@@ -22,7 +22,7 @@ const NOW = new Date('2026-12-11T12:00:00Z');
  * Its members are idle, each with a saved conversation, and stopping a session closes its Claude.
  */
 function team(personas: string[] = ['developer'], lang = 'en') {
-  const base = realpathSync(mkdtempSync(join(tmpdir(), 'rein-refresh-')));
+  const base = realpathSync(tmpDir('rein-refresh-'));
   const cwd = join(base, 'shop');
   mkdirSync(cwd);
   const env: NodeJS.ProcessEnv = { XDG_CONFIG_HOME: join(base, 'config'), XDG_STATE_HOME: join(base, 'state'), HOME: base };

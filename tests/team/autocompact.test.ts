@@ -1,5 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LocalizedError } from '../../src/args.js';
@@ -15,6 +14,7 @@ import { realPorts, type TeamPorts } from '../../src/team/ports.js';
 import { readSessionRecord } from '../../src/team/session-record.js';
 import { stateDir } from '../../src/team/registry.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
+import { tmpDir } from '../fakes/tmp.js';
 
 const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
 const personas = new Set(catalog.keys());
@@ -24,7 +24,7 @@ const FORMATS = 'Use tokens from 100k (e.g. 200000, 500k, 1M), auto, or off (lea
 
 /** A folder for a team, with its records on disk and everything else faked. */
 function sandbox(vars: NodeJS.ProcessEnv = {}) {
-  const base = realpathSync(mkdtempSync(join(tmpdir(), 'rein-window-')));
+  const base = realpathSync(tmpDir('rein-window-'));
   const cwd = join(base, 'shop');
   mkdirSync(cwd);
   const env: NodeJS.ProcessEnv = { XDG_CONFIG_HOME: join(base, 'config'), XDG_STATE_HOME: join(base, 'state'), HOME: base, ...vars };

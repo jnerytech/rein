@@ -1,7 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { checkoutRoot, contextBlock, contextRoot, loadContext, projectKey } from '../src/context.js';
@@ -12,11 +11,8 @@ import { claimNewRun } from '../src/team/launch.js';
 import { leadArgs, memberArgs } from '../src/team/session-args.js';
 import { personaText } from './fakes/persona-file.js';
 import { fakePorts } from './fakes/ports.js';
-
-function write(path: string, text: string): void {
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, text);
-}
+import { tmpDir } from './fakes/tmp.js';
+import { write } from './fakes/repo.js';
 
 function git(cwd: string, ...args: string[]): void {
   execFileSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { stdio: 'ignore' });
@@ -24,7 +20,7 @@ function git(cwd: string, ...args: string[]): void {
 
 /** A git project `shop` with its config home, and where each layer's file goes. */
 function project() {
-  const base = realpathSync(mkdtempSync(join(tmpdir(), 'rein-context-')));
+  const base = realpathSync(tmpDir('rein-context-'));
   const root = join(base, 'shop');
   mkdirSync(root);
   git(root, 'init', '--quiet');
@@ -36,7 +32,7 @@ function project() {
   return { base, root, env, key, paths };
 }
 
-const personaDir = mkdtempSync(join(tmpdir(), 'rein-context-personas-'));
+const personaDir = tmpDir('rein-context-personas-');
 for (const name of ['developer', 'lead']) write(join(personaDir, 'en', `${name}.md`), personaText(name, `The ${name} persona.\n\n{{TEAM}}`));
 const catalog = loadPersonas(personaDir, '/nonexistent');
 
@@ -145,7 +141,7 @@ describe('contextRoot', () => {
   });
 
   it('is the nearest folder with .rein outside git, else the folder itself', () => {
-    const base = realpathSync(mkdtempSync(join(tmpdir(), 'rein-context-')));
+    const base = realpathSync(tmpDir('rein-context-'));
     const sub = join(base, 'notes', 'drafts');
     mkdirSync(sub, { recursive: true });
     expect(contextRoot(sub)).toBe(sub);
@@ -238,7 +234,7 @@ describe('the repository\'s context through symbolic links', () => {
   it('says so in the language of the session, and the key stays out of its prompt', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const { root, env, link } = linked('folder');
-    const pt = mkdtempSync(join(tmpdir(), 'rein-context-pt-'));
+    const pt = tmpDir('rein-context-pt-');
     write(join(pt, 'pt-BR', 'developer.md'), personaText('developer', 'O persona developer.'));
     const args = prepare(loadPersonas(pt, '/nonexistent'), { persona: 'developer', lang: 'pt-BR', permission: 'yolo', session: 'new', passthrough: [] }, { cwd: root, env });
     expect(prompt(args)).not.toContain(SECRET);

@@ -1,5 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, readdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RefusedError, UsageError } from '../../src/args.js';
@@ -17,28 +16,14 @@ import { worktreesDir } from '../../src/team/workspace.js';
 import { realGit } from '../../src/team/worktree.js';
 import type { HostSpec } from '../../src/team/host.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
+import { tmpDir } from '../fakes/tmp.js';
+import { GIT_ENV, git, sh } from '../fakes/repo.js';
 
 // ADR 0005, step 3: worktrees switched on in start, add, resume and refresh. Real git, in temporary
 // repositories; the host, Claude Code and the run records are fakes.
 
 const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
 const NOW = new Date('2026-12-11T12:00:00Z');
-const GIT_ENV: NodeJS.ProcessEnv = {
-  ...process.env,
-  GIT_CONFIG_GLOBAL: '/dev/null',
-  GIT_CONFIG_NOSYSTEM: '1',
-  GIT_AUTHOR_NAME: 'rein',
-  GIT_AUTHOR_EMAIL: 'rein@example.com',
-  GIT_COMMITTER_NAME: 'rein',
-  GIT_COMMITTER_EMAIL: 'rein@example.com',
-};
-const git = realGit(GIT_ENV);
-
-function sh(cwd: string, ...args: string[]): string {
-  const result = git(cwd, args);
-  if (!result.ok) throw new Error(`git ${args.join(' ')} in ${cwd}: ${result.err}`);
-  return result.out.trim();
-}
 
 function commit(cwd: string, file: string, text: string): void {
   mkdirSync(join(cwd, file, '..'), { recursive: true });
@@ -55,11 +40,8 @@ interface Fixture {
   ports: FakePorts;
 }
 
-const bases: string[] = [];
-
 function fixture(): Fixture {
-  const base = realpathSync(mkdtempSync(join(tmpdir(), 'rein-wtsteps-')));
-  bases.push(base);
+  const base = realpathSync(tmpDir('rein-wtsteps-'));
   const repo = join(base, 'repo');
   mkdirSync(repo);
   sh(repo, 'init', '-q', '-b', 'main');
@@ -88,10 +70,7 @@ const worktreeRuns = (f: Fixture) => {
 };
 
 beforeEach(() => vi.spyOn(console, 'error').mockImplementation(() => {}));
-afterEach(() => {
-  vi.restoreAllMocks();
-  for (const base of bases.splice(0)) rmSync(base, { recursive: true, force: true });
-});
+afterEach(() => vi.restoreAllMocks());
 
 describe('start', () => {
   it('gives each member that writes code a worktree on its own branch, and leaves the reviewer in the main checkout', () => {

@@ -1,9 +1,9 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { builtinPersonaDir, loadPersonas, readBlock } from '../../src/personas.js';
 import { personaText } from '../fakes/persona-file.js';
+import { tmpDir } from '../fakes/tmp.js';
 
 // startTeam drives tmux directly; this file swaps it for a fake (vi.mock applies to the whole file).
 const tmux = vi.hoisted(() => ({
@@ -26,10 +26,10 @@ describe('startTeam', () => {
   const saved = { state: process.env.XDG_STATE_HOME, config: process.env.CLAUDE_CONFIG_DIR };
   let state: string;
   beforeEach(() => {
-    state = mkdtempSync(join(tmpdir(), 'rein-state-'));
+    state = tmpDir('rein-state-');
     process.env.XDG_STATE_HOME = state;
     // No Claude config there: the folder counts as trusted.
-    process.env.CLAUDE_CONFIG_DIR = mkdtempSync(join(tmpdir(), 'rein-claude-'));
+    process.env.CLAUDE_CONFIG_DIR = tmpDir('rein-claude-');
     vi.spyOn(console, 'log').mockImplementation(() => {});
   });
   afterEach(() => {
@@ -79,7 +79,7 @@ describe('startTeam', () => {
     expect(record.options.model).toBeUndefined();
     // The definition is left as typed, so --save (which writes it) never holds persona defaults.
     expect(def).toEqual(typed);
-    const dir = mkdtempSync(join(tmpdir(), 'rein-teams-'));
+    const dir = tmpDir('rein-teams-');
     expect(JSON.parse(readFileSync(saveTeam('mine', def, 'user', '/repos/imgx', dir), 'utf8'))).toEqual(typed);
   });
 
@@ -104,7 +104,7 @@ describe('startTeam', () => {
 
 /** Personas `tuned` (opus, high), `simple` (nothing) and `broken` (an invalid effort), plus a lead. */
 function tunedCatalog() {
-  const root = mkdtempSync(join(tmpdir(), 'rein-personas-'));
+  const root = tmpDir('rein-personas-');
   mkdirSync(join(root, 'en'));
   const write = (name: string, text: string) => writeFileSync(join(root, 'en', `${name}.md`), personaText(name, text));
   write('tuned', '---\nmodel: opus\neffort: high\n---\nTuned persona.');
@@ -129,7 +129,7 @@ describe('createRun', () => {
       ],
       model: 'opus',
     };
-    const run = createRun(def, 'team', '/repos/imgx', { tuningOf, dir: mkdtempSync(join(tmpdir(), 'rein-state-')) });
+    const run = createRun(def, 'team', '/repos/imgx', { tuningOf, dir: tmpDir('rein-state-') });
     expect(run.lead).toMatchObject({ model: 'opus', effort: 'max' });
     expect(run.members.map(({ model, effort }) => ({ model, effort }))).toEqual([
       { model: 'haiku', effort: 'high' },
@@ -141,7 +141,7 @@ describe('createRun', () => {
   });
 
   it('uses the persona in the team language, and records nothing without tuning', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'rein-state-'));
+    const dir = tmpDir('rein-state-');
     const pt = createRun({ ...teamFromPersonas(['tuned']), lang: 'pt-BR' }, 'team', '/repos/imgx', { tuningOf, dir });
     expect(pt.members[0]).toMatchObject({ model: 'sonnet', effort: 'high' });
     const bare = createRun(teamFromPersonas(['tuned']), 'team', '/repos/imgx', { dir });
@@ -159,7 +159,7 @@ describe('shared blocks in team sessions', () => {
   it('follow the language of the persona text, not the team one', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const run = createRun({ ...teamFromPersonas(['english']), lang: 'pt-BR' }, 'team', '/repos/imgx', {
-      dir: mkdtempSync(join(tmpdir(), 'rein-state-')),
+      dir: tmpDir('rein-state-'),
     });
     const args = memberArgs(run, run.members[0]!, tunedCatalog());
     const prompt = args[args.indexOf('--append-system-prompt') + 1]!;
@@ -175,7 +175,7 @@ describe('launching a recorded session', () => {
   it('uses the recorded values on resume and revival, even after the frontmatter changed', () => {
     const run = createRun(teamFromPersonas(['tuned']), 'team', '/repos/imgx', {
       tuningOf: () => ({ model: 'sonnet', effort: 'low' }),
-      dir: mkdtempSync(join(tmpdir(), 'rein-state-')),
+      dir: tmpDir('rein-state-'),
     });
     // tunedCatalog() now says opus/high for `tuned` and haiku/max for the lead.
     const catalog = tunedCatalog();
@@ -188,7 +188,7 @@ describe('launching a recorded session', () => {
   });
 
   it('launches a run from before persona defaults as before: the team values, no persona ones', () => {
-    const run = createRun(teamFromPersonas(['tuned']), 'team', '/repos/imgx', { dir: mkdtempSync(join(tmpdir(), 'rein-state-')) });
+    const run = createRun(teamFromPersonas(['tuned']), 'team', '/repos/imgx', { dir: tmpDir('rein-state-') });
     const args = memberArgs(run, run.members[0]!, tunedCatalog());
     expect(args).not.toContain('--model');
     expect(args).not.toContain('--effort');

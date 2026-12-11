@@ -1,5 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync, existsSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, readFileSync, utimesSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
@@ -8,6 +7,7 @@ import { teamFromPersonas } from '../../src/team/definition.js';
 import { addMember, refreshMembers, resumeTeam, startTeam } from '../../src/team/launch.js';
 import { RunBusyError, updateRun, withRunLock, writeRun, type TeamRun } from '../../src/team/registry.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
+import { tmpDir } from '../fakes/tmp.js';
 
 // A team's record against failing commands, stops and stuck locks: fakes only, except the lock tests (a folder in tmp).
 vi.mock('../../src/team/tmux.js', () => {
@@ -31,7 +31,7 @@ const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
 let home = '';
 
 beforeAll(() => {
-  home = mkdtempSync(join(tmpdir(), 'rein-run-state-'));
+  home = tmpDir('rein-run-state-');
   vi.stubEnv('HOME', home);
   vi.stubEnv('XDG_CONFIG_HOME', join(home, 'config'));
   vi.stubEnv('XDG_STATE_HOME', join(home, 'state'));
@@ -165,7 +165,7 @@ describe('stop with the run busy', () => {
 
 describe('the run lock', () => {
   const dir = (): string => {
-    const folder = mkdtempSync(join(tmpdir(), 'rein-lock-'));
+    const folder = tmpDir('rein-lock-');
     mkdirSync(folder, { recursive: true });
     return folder;
   };
@@ -210,7 +210,7 @@ describe('the run lock', () => {
 
 describe('a record that names another run', () => {
   it('is not written, so it cannot overwrite that run', () => {
-    const folder = mkdtempSync(join(tmpdir(), 'rein-mismatch-'));
+    const folder = tmpDir('rein-mismatch-');
     const base: TeamRun = {
       run: 'a-team-01',
       team: 'team',

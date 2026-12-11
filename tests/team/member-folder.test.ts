@@ -1,6 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { UsageError } from '../../src/args.js';
@@ -19,6 +18,7 @@ import { runPlan } from '../../src/team/plan.js';
 import { TmuxHost } from '../../src/team/tmux-host.js';
 import { isFolderTrusted } from '../../src/team/trust.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
+import { tmpDir } from '../fakes/tmp.js';
 
 // Where a member works is `memberCwd(run, member)`: its worktree's folder when the record has one
 // (ADR 0005), else the run's. Nothing makes a worktree yet, so each test writes one into the record.
@@ -110,7 +110,7 @@ describe("a member's folder", () => {
 describe('trust of a member\'s folder (ADR 0005, S3)', () => {
   /** A real repository with a worktree of it elsewhere, and the store answering from a config that trusts what it is given. */
   function repo() {
-    const base = realpathSync(mkdtempSync(join(tmpdir(), 'rein-trust-wt-')));
+    const base = realpathSync(tmpDir('rein-trust-wt-'));
     const root = join(base, 'shop');
     mkdirSync(join(root, 'pkg'), { recursive: true });
     const git = (cwd: string, ...args: string[]) =>

@@ -1,9 +1,9 @@
-import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error: a plain .mjs script, without types.
 import { HEADER, SOURCE, TARGET } from '../scripts/sync-hub-shared.mjs';
+import { tmpDir } from './fakes/tmp.js';
 
 const isModule = (name: string): boolean => name.endsWith('.ts');
 const sources = (): string[] => readdirSync(SOURCE as string).filter(isModule).sort();
@@ -52,8 +52,8 @@ describe('src/shared and its copy in the rein hub', () => {
   });
 
   it('catches a stale copy and an orphan copy', () => {
-    const source = mkdtempSync(join(tmpdir(), 'rein-shared-'));
-    const target = mkdtempSync(join(tmpdir(), 'rein-hub-shared-'));
+    const source = tmpDir('rein-shared-');
+    const target = tmpDir('rein-hub-shared-');
     writeFileSync(join(source, 'a.ts'), 'export const a = 1;\n');
     writeFileSync(join(target, 'a.ts'), `${HEADER as string}export const a = 2;\n`);
     writeFileSync(join(target, 'gone.ts'), `${HEADER as string}export const gone = 1;\n`);

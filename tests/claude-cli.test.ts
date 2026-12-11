@@ -1,15 +1,15 @@
-import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseArgs } from '../src/args.js';
 import { claudeSupports, withPromptRefresh } from '../src/claude-cli.js';
 import { buildClaudeArgs } from '../src/command.js';
 import type { LaunchOptions } from '../src/options.js';
+import { tmpDir } from './fakes/tmp.js';
 
 /** A fake `claude` whose `--help` prints `help`, counting its runs in `<dir>/runs`. */
 function fakeClaude(help: string): { bin: string; runs: () => number } {
-  const dir = mkdtempSync(join(tmpdir(), 'rein-cli-'));
+  const dir = tmpDir('rein-cli-');
   const bin = join(dir, 'claude');
   writeFileSync(bin, `#!/bin/sh\necho x >> "${dir}/runs"\ncat <<'HELP'\n${help}\nHELP\n`);
   chmodSync(bin, 0o755);

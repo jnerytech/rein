@@ -1,11 +1,12 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { builtinBlockDir, builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { handoffRule, memberPreamble, teamDescription, teamWorkflow } from '../../src/team/member.js';
 import type { RunMember, TeamRun } from '../../src/team/registry.js';
+import { tmpDir } from '../fakes/tmp.js';
+import { GIT_ENV } from '../fakes/repo.js';
 
 // ADR 0006, step 1: the workflow block every team session carries, and the handoff id it renders.
 
@@ -92,23 +93,14 @@ describe('team workflow texts', () => {
 
 describe('the diff fingerprint command', () => {
   // The command of the handoff text, run for real in temporary repositories. No user configuration reaches git.
-  const ENV: NodeJS.ProcessEnv = {
-    ...process.env,
-    GIT_CONFIG_GLOBAL: '/dev/null',
-    GIT_CONFIG_NOSYSTEM: '1',
-    GIT_AUTHOR_NAME: 'rein',
-    GIT_AUTHOR_EMAIL: 'rein@example.com',
-    GIT_COMMITTER_NAME: 'rein',
-    GIT_COMMITTER_EMAIL: 'rein@example.com',
-  };
   const EMPTY = 'e69de29bb2d1d6434b8b29ae775ad8c2e48c5391';
   const template = /```sh\n([\s\S]*?)```/.exec(handoffRule(makeRun('en')))![1]!;
   const quote = (files: string[]) => files.map((f) => `'${f}'`).join(' ');
 
-  const git = (cwd: string, args: string[], env: NodeJS.ProcessEnv = ENV) => execFileSync('git', args, { cwd, env, encoding: 'utf8' }).trim();
+  const git = (cwd: string, args: string[], env: NodeJS.ProcessEnv = GIT_ENV) => execFileSync('git', args, { cwd, env, encoding: 'utf8' }).trim();
 
   /** The command with its two lists filled in. */
-  function fingerprint(cwd: string, changed: string[], added: string[] = [], env: NodeJS.ProcessEnv = ENV): string {
+  function fingerprint(cwd: string, changed: string[], added: string[] = [], env: NodeJS.ProcessEnv = GIT_ENV): string {
     expect(template).toContain("'<changed file>' …");
     expect(template).toContain("'<new file>' …");
     const command = template.replace("'<changed file>' …", quote(changed)).replace("'<new file>' …", quote(added));
@@ -117,7 +109,7 @@ describe('the diff fingerprint command', () => {
 
   /** A repository with `a.txt` and `my file.txt` committed, then `a.txt` changed and `new file.txt` added. */
   function repo(): string {
-    const dir = mkdtempSync(join(tmpdir(), 'rein-fingerprint-'));
+    const dir = tmpDir('rein-fingerprint-');
     git(dir, ['init', '-q', '-b', 'main']);
     mkdirSync(join(dir, 'sub'));
     writeFileSync(join(dir, 'a.txt'), 'a\n');
@@ -147,7 +139,7 @@ describe('the diff fingerprint command', () => {
   it('does not change with user configuration that changes `git diff`', () => {
     const dir = repo();
     const plain = fingerprint(dir, ...FILES);
-    const configured = { ...ENV, GIT_CONFIG_COUNT: '2', GIT_CONFIG_KEY_0: 'diff.noprefix', GIT_CONFIG_VALUE_0: 'true', GIT_CONFIG_KEY_1: 'color.ui', GIT_CONFIG_VALUE_1: 'always' };
+    const configured = { ...GIT_ENV, GIT_CONFIG_COUNT: '2', GIT_CONFIG_KEY_0: 'diff.noprefix', GIT_CONFIG_VALUE_0: 'true', GIT_CONFIG_KEY_1: 'color.ui', GIT_CONFIG_VALUE_1: 'always' };
     expect(fingerprint(dir, ...FILES, configured)).toBe(plain);
     // The reason for the plumbing command: `git diff` gives another output under the same configuration.
     expect(git(dir, ['diff', '--', 'a.txt'], configured)).not.toBe(git(dir, ['diff', '--', 'a.txt']));

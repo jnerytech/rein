@@ -1,5 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
@@ -16,6 +15,7 @@ import {
   suggestSessionName,
   timeAgo,
 } from '../src/session-name.js';
+import { tmpDir } from './fakes/tmp.js';
 
 const ALIVE = new Set([100, 101]);
 const alive = (pid: number) => ALIVE.has(pid);
@@ -49,7 +49,7 @@ describe('session dir helpers', () => {
 
 describe('suggestSessionName', () => {
   it('reads running sessions and saved transcripts for the same cwd', () => {
-    const claudeDir = mkdtempSync(join(tmpdir(), 'rein-claude-'));
+    const claudeDir = tmpDir('rein-claude-');
     const cwd = '/home/dev/repos/imgx';
     const sessions = join(claudeDir, 'sessions');
     const project = join(claudeDir, 'projects', encodeProjectDir(cwd));
@@ -82,7 +82,7 @@ describe('suggestSessionName', () => {
 
 describe('resumableSessions', () => {
   it('lists saved sessions of the persona that are not open, newest first', () => {
-    const claudeDir = mkdtempSync(join(tmpdir(), 'rein-claude-'));
+    const claudeDir = tmpDir('rein-claude-');
     const cwd = '/home/dev/repos/imgx';
     const sessions = join(claudeDir, 'sessions');
     const project = join(claudeDir, 'projects', encodeProjectDir(cwd));
@@ -111,7 +111,7 @@ describe('resumableSessions', () => {
 
 describe('latestOrNewSession', () => {
   it('gives the newest saved session and the next name from one scan', () => {
-    const claudeDir = mkdtempSync(join(tmpdir(), 'rein-claude-'));
+    const claudeDir = tmpDir('rein-claude-');
     const cwd = '/home/dev/repos/imgx';
     const project = join(claudeDir, 'projects', encodeProjectDir(cwd));
     mkdirSync(project, { recursive: true });
@@ -132,7 +132,7 @@ describe('findSavedSession', () => {
   const name = 'imgx-team-01-lead-01';
 
   function setup() {
-    const claudeDir = mkdtempSync(join(tmpdir(), 'rein-claude-'));
+    const claudeDir = tmpDir('rein-claude-');
     const sessions = join(claudeDir, 'sessions');
     const project = join(claudeDir, 'projects', encodeProjectDir(cwd));
     mkdirSync(sessions, { recursive: true });
@@ -193,7 +193,7 @@ describe('session liveness', () => {
   });
 
   it.skipIf(!existsSync(`/proc/${process.pid}/stat`))('ignores a stale session file whose pid now runs something else', () => {
-    const claudeDir = mkdtempSync(join(tmpdir(), 'rein-claude-'));
+    const claudeDir = tmpDir('rein-claude-');
     const cwd = '/home/dev/repos/imgx';
     const sessions = join(claudeDir, 'sessions');
     const project = join(claudeDir, 'projects', encodeProjectDir(cwd));

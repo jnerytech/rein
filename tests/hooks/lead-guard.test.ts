@@ -1,9 +1,9 @@
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { chmodSync, existsSync, mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { refusal } from '../../src/hooks/lead-guard.js';
+import { tmpDir } from '../fakes/tmp.js';
 
 let home: string;
 let writable: string;
@@ -11,7 +11,7 @@ let project: string;
 const edit = (file_path: unknown, cwd = project) => ({ cwd, tool_name: 'Write', tool_input: { file_path, content: 'x' } });
 
 beforeEach(() => {
-  home = realpathSync(mkdtempSync(join(tmpdir(), 'rein-guard-')));
+  home = realpathSync(tmpDir('rein-guard-'));
   writable = join(home, 'config', 'rein', 'projects');
   project = join(home, 'project');
   mkdirSync(writable, { recursive: true });

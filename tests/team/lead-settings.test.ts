@@ -1,10 +1,10 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { refusal } from '../../src/hooks/lead-guard.js';
 import { leadEnv, leadSettings, leadWritableDir, projectRoots } from '../../src/team/lead-settings.js';
+import { tmpDir } from '../fakes/tmp.js';
 
 describe('leadSettings', () => {
   const settings = leadSettings('/repos/my app', '/usr/bin/node', '/opt/rein/dist/hooks/lead-guard.js') as {
@@ -57,7 +57,7 @@ describe('leadSettings', () => {
     expect(status(process.execPath, '/nonexistent/lead-guard.js')).toBe(2);
     expect(status('/nonexistent/node', '/nonexistent/lead-guard.js')).toBe(2);
     // A guard that runs and allows still allows.
-    const allows = join(mkdtempSync(join(tmpdir(), 'rein-guard-')), 'allows.js');
+    const allows = join(tmpDir('rein-guard-'), 'allows.js');
     writeFileSync(allows, '');
     expect(status(process.execPath, allows)).toBe(0);
   });
@@ -79,7 +79,7 @@ describe('projectRoots', () => {
   const gitIn = (cwd: string, ...args: string[]) => execFileSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { stdio: 'ignore' });
 
   it('is the git repository a team opened in a subfolder is in, so the whole repository is denied', () => {
-    const repo = realpathSync(mkdtempSync(join(tmpdir(), 'rein-root-')));
+    const repo = realpathSync(tmpDir('rein-root-'));
     execFileSync('git', ['init', '-q', repo]);
     mkdirSync(join(repo, 'packages', 'app'), { recursive: true });
     expect(projectRoots(join(repo, 'packages', 'app'))).toEqual([repo]);
@@ -87,13 +87,13 @@ describe('projectRoots', () => {
   });
 
   it('is the folder itself outside git, or when it does not exist', () => {
-    const plain = realpathSync(mkdtempSync(join(tmpdir(), 'rein-root-')));
+    const plain = realpathSync(tmpDir('rein-root-'));
     expect(projectRoots(plain)).toEqual([plain]);
     expect(projectRoots('/nonexistent/rein/project')).toEqual(['/nonexistent/rein/project']);
   });
 
   it('includes the main checkout when the team opened in a linked worktree, so the lead cannot edit it', () => {
-    const base = realpathSync(mkdtempSync(join(tmpdir(), 'rein-root-')));
+    const base = realpathSync(tmpDir('rein-root-'));
     const repo = join(base, 'main');
     const linked = join(base, 'linked');
     execFileSync('git', ['init', '-q', repo]);
@@ -107,7 +107,7 @@ describe('projectRoots', () => {
   });
 
   it('asks about the folder, not about the repository GIT_DIR names', () => {
-    const base = realpathSync(mkdtempSync(join(tmpdir(), 'rein-root-')));
+    const base = realpathSync(tmpDir('rein-root-'));
     const mine = join(base, 'mine');
     const other = join(base, 'other');
     execFileSync('git', ['init', '-q', mine]);

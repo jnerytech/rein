@@ -1,5 +1,4 @@
-import { existsSync, mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
@@ -8,13 +7,14 @@ import { hubDir, hubPluginArgs } from '../../src/team/hub.js';
 import { leadArgs, createRun, memberArgs, recordSessionAutocompact } from '../../src/team/launch.js';
 import { readRun, writeRun } from '../../src/team/registry.js';
 import { readSessionRecord } from '../../src/team/session-record.js';
+import { tmpDir } from '../fakes/tmp.js';
 
 const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
 
 describe('rein hub', () => {
   const saved = { ...process.env };
   beforeEach(() => {
-    process.env.XDG_STATE_HOME = mkdtempSync(join(tmpdir(), 'rein-state-'));
+    process.env.XDG_STATE_HOME = tmpDir('rein-state-');
     delete process.env.REIN_HUB;
     delete process.env.REIN_AUTOCOMPACT;
   });

@@ -1,9 +1,9 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, realpathSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { gitBranch, namePrompt, parseNames } from '../../src/team/names.js';
+import { tmpDir } from '../fakes/tmp.js';
 
 describe('team names from Claude', () => {
   it('describes the project and members in the prompt', () => {
@@ -21,7 +21,7 @@ describe('team names from Claude', () => {
   });
 
   it('names the branch of the folder, not of the repository GIT_DIR points at', () => {
-    const base = realpathSync(mkdtempSync(join(tmpdir(), 'rein-branch-')));
+    const base = realpathSync(tmpDir('rein-branch-'));
     const [mine, other] = [join(base, 'mine'), join(base, 'other')];
     for (const [repo, branch] of [[mine, 'mine-branch'], [other, 'other-branch']] as const) {
       execFileSync('git', ['init', '-q', '-b', branch, repo]);

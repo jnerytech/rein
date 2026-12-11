@@ -1,9 +1,9 @@
-import { mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { fsClaudeStore, isSessionAlive, scanSessions } from '../src/claude-store.js';
 import { encodeProjectDir, lastCustomTitle, parseProcStart } from '../src/shared/claude-paths.js';
+import { tmpDir } from './fakes/tmp.js';
 
 const cwd = '/home/dev/repos/imgx';
 const name = 'imgx-team-01-lead-01';
@@ -12,7 +12,7 @@ const pid = process.pid;
 const alive = (p: number, procStart?: string) => isSessionAlive(p, procStart, () => 'T1');
 
 function setup() {
-  const claudeDir = mkdtempSync(join(tmpdir(), 'rein-store-'));
+  const claudeDir = tmpDir('rein-store-');
   const sessions = join(claudeDir, 'sessions');
   const project = join(claudeDir, 'projects', encodeProjectDir(cwd));
   mkdirSync(sessions, { recursive: true });
@@ -120,7 +120,7 @@ describe('fsClaudeStore', () => {
   });
 
   it('liveStates checks each session file once, however many names are asked', () => {
-    const claudeDir = mkdtempSync(join(tmpdir(), 'rein-store-'));
+    const claudeDir = tmpDir('rein-store-');
     const sessions = join(claudeDir, 'sessions');
     mkdirSync(sessions, { recursive: true });
     for (const n of ['a', 'b', 'c']) writeFileSync(join(sessions, `${n}.json`), JSON.stringify({ pid, sessionId: n, cwd, name: n }));

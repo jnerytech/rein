@@ -1,5 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { MULTISELECT_INSTRUCTIONS } from '@clack/prompts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -12,6 +11,7 @@ import { realPorts } from '../../src/team/ports.js';
 import { prune, pruneCandidates, shortPath } from '../../src/team/prune.js';
 import { deleteRun, fsRunStore, listRuns, readRun, stateDir, withRunLock, writeRun, type TeamRun } from '../../src/team/registry.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
+import { tmpDir } from '../fakes/tmp.js';
 
 interface Asked {
   message: string;
@@ -377,7 +377,7 @@ describe('rein team prune: sessions whose program exited', () => {
 describe("rein team prune on disk: rein's files go, Claude Code's stay", () => {
   let home: string;
   beforeEach(() => {
-    home = mkdtempSync(join(tmpdir(), 'rein-prune-'));
+    home = tmpDir('rein-prune-');
     vi.stubEnv('XDG_STATE_HOME', join(home, 'state'));
     vi.stubEnv('CLAUDE_CONFIG_DIR', join(home, 'claude'));
   });
@@ -467,7 +467,7 @@ describe("rein team prune on disk: rein's files go, Claude Code's stay", () => {
 describe('rein team prune: the run folder in the repository', () => {
   /** A stopped run whose board lives at `workDir` (made by `folder`), in a repository of its own. */
   function withBoard(folder: (root: string, run: string) => string, stopped = true) {
-    const root = mkdtempSync(join(tmpdir(), 'rein-prune-repo-'));
+    const root = tmpDir('rein-prune-repo-');
     const ports = fakePorts(NOW);
     const run = claimNewRun(teamFromPersonas(['tester']), 'team', CWD, {}, ports);
     const workDir = folder(root, run.run);
@@ -524,7 +524,7 @@ describe('rein team prune: the run folder in the repository', () => {
   });
 
   it('leaves the folder when .rein or .rein/runs is a link out of the project', async () => {
-    const outside = mkdtempSync(join(tmpdir(), 'rein-prune-out-'));
+    const outside = tmpDir('rein-prune-out-');
     const linked = withBoard((r, id) => {
       mkdirSync(join(outside, 'runs', id), { recursive: true });
       writeFileSync(join(outside, 'runs', id, 'board.md'), 'x');

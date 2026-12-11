@@ -1,5 +1,4 @@
-import { mkdtempSync, readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
@@ -11,6 +10,7 @@ import { boardPath, runDir, type TeamRun } from '../../src/team/registry.js';
 import { leadSettings, leadWritableDir } from '../../src/team/lead-settings.js';
 import { memberArgs } from '../../src/team/session-args.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
+import { tmpDir } from '../fakes/tmp.js';
 
 // Whole team use cases over fakes only: no tmux, no Claude files, no registry on disk.
 // A real port reached by mistake (a forgotten `realPorts()` default) fails the test instead.
@@ -36,7 +36,7 @@ const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
 
 /** What the code under test reads from process.env itself (persona folders) points nowhere real. */
 beforeAll(() => {
-  const home = mkdtempSync(join(tmpdir(), 'rein-scenarios-'));
+  const home = tmpDir('rein-scenarios-');
   vi.stubEnv('HOME', home);
   vi.stubEnv('XDG_CONFIG_HOME', join(home, 'config'));
   vi.stubEnv('XDG_STATE_HOME', join(home, 'state'));

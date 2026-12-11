@@ -1,6 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RefusedError } from '../src/args.js';
@@ -16,13 +15,10 @@ import { boardPath, runDir } from '../src/team/registry.js';
 import { leadArgs, memberArgs } from '../src/team/session-args.js';
 import { personaText } from './fakes/persona-file.js';
 import { fakePorts } from './fakes/ports.js';
+import { tmpDir } from './fakes/tmp.js';
+import { write } from './fakes/repo.js';
 
 // ADR 0007, step 1: the storage mode in `.rein/config.json`, and the paths each mode gives.
-
-function write(path: string, text: string): void {
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, text);
-}
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { encoding: 'utf8' });
@@ -30,7 +26,7 @@ function git(cwd: string, ...args: string[]): string {
 
 /** A git project `shop` with one commit, its config and state homes, and a record that accepts `repo` when asked. */
 function project() {
-  const base = realpathSync(mkdtempSync(join(tmpdir(), 'rein-storage-')));
+  const base = realpathSync(tmpDir('rein-storage-'));
   const root = join(base, 'shop');
   mkdirSync(root);
   git(root, 'init', '--quiet');
@@ -323,7 +319,7 @@ describe('a worktree whose .rein is ignored, and so missing', () => {
 
   it('gets the project\'s personas and saved teams, not "unknown persona" and not the built-in', () => {
     const { root, worktree } = project();
-    const builtin = mkdtempSync(join(tmpdir(), 'rein-storage-builtin-'));
+    const builtin = tmpDir('rein-storage-builtin-');
     write(join(builtin, 'en', 'reviewer.md'), personaText('reviewer', 'THE BUILT-IN reviewer.'));
     write(join(root, '.rein', 'personas', 'en', 'reviewer.md'), personaText('reviewer', 'THE PROJECT reviewer.'));
     write(join(root, '.rein', 'personas', 'en', 'auditor.md'), personaText('auditor', 'The project-only auditor.'));
@@ -345,7 +341,7 @@ describe('a team, by the storage mode', () => {
   };
   const catalog = loadPersonas(
     (() => {
-      const dir = mkdtempSync(join(tmpdir(), 'rein-storage-personas-'));
+      const dir = tmpDir('rein-storage-personas-');
       for (const name of ['developer', 'lead']) {
         write(join(dir, 'en', `${name}.md`), personaText(name, `The ${name} persona.\n\n{{TEAM}}\n\nADRs: {{ADR_DIR}}`));
       }

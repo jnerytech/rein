@@ -1,12 +1,13 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { printList, printStatus, stopRun } from '../../src/team/commands.js';
 import { sessionNameFor, tmuxNameFor, writeRun, type TeamRun } from '../../src/team/registry.js';
 import { sweepRun } from '../../src/team/sweep.js';
-import { create, realGit, type Git, type WorktreeSpec } from '../../src/team/worktree.js';
+import { create, type Git, type WorktreeSpec } from '../../src/team/worktree.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
+import { tmpDir } from '../fakes/tmp.js';
+import { GIT_ENV, git, sh } from '../fakes/repo.js';
 
 // The work a team command does once, however many members the team has (P2, P4, P6 of the 0.31.1
 // review): git is asked for the repository's root and for its own version once, and the live
@@ -18,28 +19,11 @@ vi.mock('../../src/context.js', async (importOriginal) => {
   return { ...real, contextRoot: (cwd: string) => (roots.asked.push(cwd), real.contextRoot(cwd)) };
 });
 
-const ENV: NodeJS.ProcessEnv = {
-  ...process.env,
-  GIT_CONFIG_GLOBAL: '/dev/null',
-  GIT_CONFIG_NOSYSTEM: '1',
-  GIT_AUTHOR_NAME: 'rein',
-  GIT_AUTHOR_EMAIL: 'rein@example.com',
-  GIT_COMMITTER_NAME: 'rein',
-  GIT_COMMITTER_EMAIL: 'rein@example.com',
-};
-const git = realGit(ENV);
-
-function sh(cwd: string, ...args: string[]): string {
-  const result = git(cwd, args);
-  if (!result.ok) throw new Error(`git ${args.join(' ')} in ${cwd}: ${result.err}`);
-  return result.out.trim();
-}
-
 const RUN = 'proj-dynamic-01';
 
 /** A run of `count` members, each with a worktree whose branch was squash-merged: `state` reads the git version for it. */
 function team(count: number) {
-  const base = realpathSync(mkdtempSync(join(tmpdir(), 'rein-work-')));
+  const base = realpathSync(tmpDir('rein-work-'));
   const repo = join(base, 'repo');
   mkdirSync(repo);
   sh(repo, 'init', '-q', '-b', 'main');
@@ -77,7 +61,7 @@ function team(count: number) {
     options: { lang: 'en', permission: 'yolo', worktrees: { base: 'main' } },
     stoppedAt: null,
   };
-  const ports: FakePorts = fakePorts(undefined, ENV);
+  const ports: FakePorts = fakePorts(undefined, GIT_ENV);
   const asked: string[][] = [];
   const counting: Git = (cwd, args, input) => (asked.push([...args]), git(cwd, args, input));
   ports.git = counting;
@@ -139,7 +123,7 @@ describe('what a command asks once', () => {
 
 describe('list', () => {
   it('reads the live sessions once, whatever the number of runs', () => {
-    vi.stubEnv('XDG_STATE_HOME', mkdtempSync(join(tmpdir(), 'rein-work-state-')));
+    vi.stubEnv('XDG_STATE_HOME', tmpDir('rein-work-state-'));
     const t = team(2);
     writeRun(t.run);
     writeRun({ ...t.run, run: 'proj-dynamic-02' });

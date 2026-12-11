@@ -1,5 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
@@ -9,6 +8,7 @@ import { findTeam, saveTeam, teamFromPersonas, validateTeam, type TeamDef } from
 import { addMember, refreshMembers, resumeTeam, runMemberSession, startTeam } from '../../src/team/launch.js';
 import { realPorts, type TeamPorts } from '../../src/team/ports.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
+import { tmpDir } from '../fakes/tmp.js';
 
 const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
 const personas = new Set(catalog.keys());
@@ -17,7 +17,7 @@ const NOW = new Date('2026-12-11T12:00:00Z');
 
 /** A folder for a team, with its records on disk and everything else faked. */
 function sandbox() {
-  const base = realpathSync(mkdtempSync(join(tmpdir(), 'rein-tier-')));
+  const base = realpathSync(tmpDir('rein-tier-'));
   const cwd = join(base, 'shop');
   mkdirSync(cwd);
   const env: NodeJS.ProcessEnv = { XDG_CONFIG_HOME: join(base, 'config'), XDG_STATE_HOME: join(base, 'state'), HOME: base };

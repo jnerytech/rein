@@ -1,31 +1,11 @@
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync, existsSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { chmodSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
-import { create, realGit, remove, reset, state, type Git, type WorktreeSpec } from '../../src/team/worktree.js';
+import { describe, expect, it } from 'vitest';
+import { create, remove, reset, state, type Git, type WorktreeSpec } from '../../src/team/worktree.js';
+import { tmpDir } from '../fakes/tmp.js';
+import { git, sh } from '../fakes/repo.js';
 
 // Real git, in temporary repositories (ADR 0005, step 2). No user configuration reaches it.
-const ENV: NodeJS.ProcessEnv = {
-  ...process.env,
-  GIT_CONFIG_GLOBAL: '/dev/null',
-  GIT_CONFIG_NOSYSTEM: '1',
-  GIT_AUTHOR_NAME: 'rein',
-  GIT_AUTHOR_EMAIL: 'rein@example.com',
-  GIT_COMMITTER_NAME: 'rein',
-  GIT_COMMITTER_EMAIL: 'rein@example.com',
-  // A submodule is a local path here.
-  GIT_CONFIG_COUNT: '1',
-  GIT_CONFIG_KEY_0: 'protocol.file.allow',
-  GIT_CONFIG_VALUE_0: 'always',
-};
-const git = realGit(ENV);
-
-/** `git <args>` in `cwd`, its output trimmed; a failure fails the test. */
-function sh(cwd: string, ...args: string[]): string {
-  const result = git(cwd, args);
-  if (!result.ok) throw new Error(`git ${args.join(' ')} in ${cwd}: ${result.err}`);
-  return result.out.trim();
-}
 
 /** Writes `file` in `cwd` and commits it on the checked-out branch. */
 function commit(cwd: string, file: string, text: string): string {
@@ -46,14 +26,8 @@ interface Fixture {
 }
 
 /** A repository on `main` with `a.txt`, and the spec of one member's worktree, not created yet. */
-const roots: string[] = [];
-afterEach(() => {
-  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
-});
-
 function fixture(): Fixture {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'rein-worktree-')));
-  roots.push(root);
+  const root = realpathSync(tmpDir('rein-worktree-'));
   const repo = join(root, 'repo');
   mkdirSync(repo);
   sh(repo, 'init', '-q', '-b', 'main');

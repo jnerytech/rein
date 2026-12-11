@@ -1,16 +1,16 @@
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { runTeam } from '../../src/team/index.js';
+import { tmpDir } from '../fakes/tmp.js';
 
 const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
 const saved = { ...process.env };
 
 beforeEach(() => {
-  process.env.XDG_CONFIG_HOME = mkdtempSync(join(tmpdir(), 'rein-config-'));
-  process.env.XDG_STATE_HOME = mkdtempSync(join(tmpdir(), 'rein-state-'));
+  process.env.XDG_CONFIG_HOME = tmpDir('rein-config-');
+  process.env.XDG_STATE_HOME = tmpDir('rein-state-');
 });
 afterEach(() => {
   process.env = { ...saved };

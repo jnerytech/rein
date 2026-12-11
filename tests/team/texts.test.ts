@@ -1,11 +1,11 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { builtinBlockDir, builtinPersonaDir, loadPersonas, type PersonaCatalog } from '../../src/personas.js';
 import { memberKickoff, memberPreamble, memberRefreshNotice, memberRevivalNotice, projectContext, projectSetup, teamDescription } from '../../src/team/member.js';
 import type { RunMember, TeamRun } from '../../src/team/registry.js';
 import { TEAM_TEXT_NAMES, teamText } from '../../src/team/texts.js';
+import { tmpDir } from '../fakes/tmp.js';
 
 const BOARD = '/state/rein/teams/imgx-team-01/board.md';
 
@@ -96,7 +96,7 @@ it.each(TEAM_TEXT_NAMES)('pt-BR %s is translated, not a copy of the English text
 
 describe('teamText', () => {
   function blockDir(files: Record<string, string>): string {
-    const dir = mkdtempSync(join(tmpdir(), 'rein-texts-'));
+    const dir = tmpDir('rein-texts-');
     for (const [path, text] of Object.entries(files)) {
       mkdirSync(join(dir, path, '..'), { recursive: true });
       writeFileSync(join(dir, path), text);

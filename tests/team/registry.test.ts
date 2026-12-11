@@ -1,5 +1,4 @@
-import { existsSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
@@ -18,6 +17,7 @@ import {
   writeRun,
   type TeamRun,
 } from '../../src/team/registry.js';
+import { tmpDir } from '../fakes/tmp.js';
 
 function run(id: string, cwd: string, startedAt: string, stoppedAt: string | null = null): TeamRun {
   return {
@@ -39,7 +39,7 @@ describe('team registry', () => {
   });
 
   it('writes, reads and lists runs newest first', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'rein-state-'));
+    const dir = tmpDir('rein-state-');
     writeRun(run('a-team-01', '/a', '2026-01-01T00:00:00Z'), dir);
     writeRun(run('a-team-02', '/a', '2026-02-01T00:00:00Z'), dir);
     expect(readRun('a-team-01', dir).members[0]!.name).toBe('tester');
@@ -48,7 +48,7 @@ describe('team registry', () => {
   });
 
   it('numbers runs per folder and team', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'rein-state-'));
+    const dir = tmpDir('rein-state-');
     expect(nextRunId('/repos/imgx', 'team', dir)).toBe('imgx-team-01');
     writeRun(run('imgx-team-01', '/repos/imgx', '2026-01-01T00:00:00Z'), dir);
     expect(nextRunId('/repos/imgx', 'team', dir)).toBe('imgx-team-02');
@@ -65,12 +65,12 @@ describe('team registry', () => {
     expect(runFolderName('/repos/Projeção')).toBe('projecao');
     expect(runFolderName('/repos/日本')).toBe('root');
     expect(runFolderName('/')).toBe('root');
-    const dir = mkdtempSync(join(tmpdir(), 'rein-state-'));
+    const dir = tmpDir('rein-state-');
     expect(nextRunId('/repos/My App', 'team', dir)).toBe('my-app-team-01');
   });
 
   it('still finds runs whose id kept the raw folder name, by their folder', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'rein-state-'));
+    const dir = tmpDir('rein-state-');
     writeRun(run('My App-team-01', '/repos/My App', '2026-01-01T00:00:00Z'), dir);
     expect(runsHere('/repos/My App', dir).map((r) => r.run)).toEqual(['My App-team-01']);
     expect(resolveRun(undefined, '/repos/My App', () => true, dir).run).toBe('My App-team-01');
@@ -79,14 +79,14 @@ describe('team registry', () => {
   });
 
   it('numbers past a run from before normalization whose tmux names would collide', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'rein-state-'));
+    const dir = tmpDir('rein-state-');
     writeRun(run('my.app-team-01', '/repos/my.app', '2026-01-01T00:00:00Z'), dir);
     expect(nextRunId('/repos/my.app', 'team', dir)).toBe('my-app-team-02');
     expect(nextRunId('/repos/my.app', 'team', dir, ['my.app-team-02'])).toBe('my-app-team-03');
   });
 
   it('claims a run id once, writing the record whole', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'rein-state-'));
+    const dir = tmpDir('rein-state-');
     const first = run('imgx-team-01', '/repos/imgx', '2026-01-01T00:00:00Z');
     expect(claimRun(first, dir)).toBe(true);
     expect(claimRun({ ...first, cwd: '/other' }, dir)).toBe(false);
@@ -98,7 +98,7 @@ describe('team registry', () => {
   });
 
   it('resolves the active run of a folder', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'rein-state-'));
+    const dir = tmpDir('rein-state-');
     writeRun(run('imgx-team-01', '/repos/imgx', '2026-01-01T00:00:00Z', '2026-01-02T00:00:00Z'), dir);
     writeRun(run('imgx-team-02', '/repos/imgx', '2026-02-01T00:00:00Z'), dir);
     writeRun(run('other-team-01', '/repos/other', '2026-02-01T00:00:00Z'), dir);
@@ -121,7 +121,7 @@ describe('team registry', () => {
   });
 
   it('resolves the run to resume', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'rein-state-'));
+    const dir = tmpDir('rein-state-');
     writeRun(run('imgx-team-01', '/repos/imgx', '2026-01-01T00:00:00Z', '2026-01-02T00:00:00Z'), dir);
     writeRun(run('imgx-team-02', '/repos/imgx', '2026-02-01T00:00:00Z'), dir);
     writeRun(run('imgx-team-03', '/repos/imgx', '2026-03-01T00:00:00Z'), dir);
@@ -153,7 +153,7 @@ describe('team registry', () => {
   });
 
   it('resumes the session own team from $REIN_TEAM_RUN, unless it was stopped', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'rein-state-'));
+    const dir = tmpDir('rein-state-');
     writeRun(run('imgx-team-01', '/repos/imgx', '2026-01-01T00:00:00Z', '2026-01-02T00:00:00Z'), dir);
     writeRun(run('imgx-team-02', '/repos/imgx', '2026-02-01T00:00:00Z'), dir);
     const all = () => true;

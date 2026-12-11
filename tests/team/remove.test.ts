@@ -1,5 +1,4 @@
-import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
@@ -17,6 +16,7 @@ import {
   type TeamRun,
 } from '../../src/team/registry.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
+import { tmpDir } from '../fakes/tmp.js';
 
 const BOARD = '/state/rein/teams/imgx-team-01/board.md';
 
@@ -44,7 +44,7 @@ function makeRun(members: [string, string][], dynamic?: TeamRun['options']['dyna
 
 describe('rein team remove', () => {
   it('writes the record before killing the session', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'rein-state-'));
+    const dir = tmpDir('rein-state-');
     const run = makeRun([['architect-01', 'architect'], ['tester-01', 'tester']]);
     writeRun(run, dir);
     const events: string[] = [];
@@ -65,7 +65,7 @@ describe('rein team remove', () => {
   });
 
   it('refuses unknown, removed, ambiguous and lead names', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'rein-state-'));
+    const dir = tmpDir('rein-state-');
     const run = makeRun([['tester-01', 'tester'], ['tester-02', 'tester']]);
     writeRun(run, dir);
     const noop = () => {};
@@ -177,7 +177,7 @@ describe('dynamic teams', () => {
   describe('createRun', () => {
     const saved = process.env.XDG_STATE_HOME;
     beforeEach(() => {
-      process.env.XDG_STATE_HOME = mkdtempSync(join(tmpdir(), 'rein-state-'));
+      process.env.XDG_STATE_HOME = tmpDir('rein-state-');
     });
     afterEach(() => {
       process.env.XDG_STATE_HOME = saved;
@@ -216,7 +216,7 @@ describe('run lock', () => {
   };
 
   it('makes two adds from stale copies see each other, so the limit holds', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'rein-state-'));
+    const dir = tmpDir('rein-state-');
     writeRun(makeRun([['developer-01', 'developer']], { max: 2 }), dir);
     // Both commands read the run before either wrote it.
     const first = readRun('imgx-team-01', dir);
@@ -228,7 +228,7 @@ describe('run lock', () => {
   });
 
   it('keeps a removal made after the add read the run', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'rein-state-'));
+    const dir = tmpDir('rein-state-');
     writeRun(makeRun([['architect-01', 'architect']], { max: 2 }), dir);
     const stale = readRun('imgx-team-01', dir);
     removeMember(stale, 'architect-01', () => {}, { dir });
@@ -239,7 +239,7 @@ describe('run lock', () => {
   });
 
   it('takes over a lock left by a dead process and waits for a live one', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'rein-state-'));
+    const dir = tmpDir('rein-state-');
     writeFileSync(join(dir, 'r1.lock'), '4242');
     expect(withRunLock('r1', () => 'ran', { dir, alive: () => false })).toBe('ran');
     expect(existsSync(join(dir, 'r1.lock'))).toBe(false);
@@ -249,7 +249,7 @@ describe('run lock', () => {
   });
 
   it('writes nothing when the change throws, and releases the lock', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'rein-state-'));
+    const dir = tmpDir('rein-state-');
     writeRun(makeRun([]), dir);
     expect(() =>
       updateRun('imgx-team-01', (r) => {
@@ -314,7 +314,7 @@ describe('bringing a member back', () => {
   });
 
   it('lets only one of two concurrent returns of the same member through', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'rein-state-'));
+    const dir = tmpDir('rein-state-');
     const run = withRemoved({ max: 8 });
     writeRun(run, dir);
     updateRun(run.run, (latest) => recordAdd(latest, 'architect-01', {}, personas, now), { dir });

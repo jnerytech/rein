@@ -1,5 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { UsageError } from '../../src/args.js';
@@ -12,6 +11,7 @@ import { teamDescription } from '../../src/team/member.js';
 import { stateDir, writeRun, type TeamRun } from '../../src/team/registry.js';
 import { FakeHost } from '../fakes/fake-host.js';
 import { fakePorts } from '../fakes/ports.js';
+import { tmpDir } from '../fakes/tmp.js';
 
 const BOARD = '/state/rein/teams/imgx-team-01/board.md';
 
@@ -36,7 +36,7 @@ const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
 const FIXTURES = ['v0-0.12-static.json', 'v0-0.13-dynamic.json', 'v0-0.14-removed-revived.json'];
 
 beforeAll(() => {
-  const home = mkdtempSync(join(tmpdir(), 'rein-host-record-'));
+  const home = tmpDir('rein-host-record-');
   vi.stubEnv('HOME', home);
   vi.stubEnv('XDG_CONFIG_HOME', join(home, 'config'));
   vi.stubEnv('XDG_STATE_HOME', join(home, 'state'));

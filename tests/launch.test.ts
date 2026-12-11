@@ -1,5 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseArgs } from '../src/args.js';
@@ -7,10 +6,11 @@ import { prepare } from '../src/launch.js';
 import { builtinPersonaDir, loadPersonas, readBlock } from '../src/personas.js';
 import { leadWritableDir } from '../src/team/lead-settings.js';
 import { personaText } from './fakes/persona-file.js';
+import { tmpDir } from './fakes/tmp.js';
 
 /** `tuned` (opus, medium), `bare` (nothing), `broken` (an invalid effort) and `bilingual` (pt-BR keeps no model). */
 function catalog() {
-  const root = mkdtempSync(join(tmpdir(), 'rein-personas-'));
+  const root = tmpDir('rein-personas-');
   const write = (lang: string, name: string, text: string) => {
     mkdirSync(join(root, lang), { recursive: true });
     writeFileSync(join(root, lang, `${name}.md`), personaText(name, text));
@@ -129,7 +129,7 @@ describe('persona model and effort in solo sessions', () => {
 describe("the architect's ADR folder", () => {
   afterEach(() => vi.restoreAllMocks());
 
-  const base = mkdtempSync(join(tmpdir(), 'rein-adr-'));
+  const base = tmpDir('rein-adr-');
   const cwd = join(base, 'shop');
   mkdirSync(cwd);
   const env = { XDG_CONFIG_HOME: join(base, 'config'), HOME: base };
@@ -157,7 +157,7 @@ describe('the project of a session whose prompt is built', () => {
 
   it('is only looked up: --print-cmd and a project that may have moved write nothing, not even the folder', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    const base = mkdtempSync(join(tmpdir(), 'rein-print-'));
+    const base = tmpDir('rein-print-');
     const cwd = join(base, 'shop');
     mkdirSync(cwd);
     const env = { XDG_CONFIG_HOME: join(base, 'config'), HOME: base };

@@ -1,13 +1,13 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { isFolderTrusted } from '../../src/team/trust.js';
+import { tmpDir } from '../fakes/tmp.js';
 
 describe('folder trust', () => {
   it('accepts a trusted folder or parent, refuses the rest', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'rein-trust-'));
+    const dir = tmpDir('rein-trust-');
     const config = join(dir, '.claude.json');
     writeFileSync(config, JSON.stringify({ projects: { '/repos/imgx': { hasTrustDialogAccepted: true }, '/repos/no': {} } }));
     expect(isFolderTrusted('/repos/imgx', config)).toBe(true);
@@ -23,7 +23,7 @@ describe('folder trust', () => {
 // outside git the folder or a parent counts.
 describe('folder trust in git', () => {
   function setup() {
-    const base = realpathSync(mkdtempSync(join(tmpdir(), 'rein-trust-git-')));
+    const base = realpathSync(tmpDir('rein-trust-git-'));
     const git = (cwd: string, ...args: string[]) =>
       execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, stdio: 'pipe' });
     const root = join(base, 'repos', 'shop');

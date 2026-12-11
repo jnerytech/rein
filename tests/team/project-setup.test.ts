@@ -1,7 +1,6 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { mkdirSync, realpathSync, renameSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { projectKey } from '../../src/context.js';
 import { prepare } from '../../src/launch.js';
@@ -12,18 +11,15 @@ import { leadWritableDir } from '../../src/team/lead-settings.js';
 import { leadArgs, memberArgs } from '../../src/team/session-args.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { fakePorts } from '../fakes/ports.js';
+import { tmpDir } from '../fakes/tmp.js';
+import { write } from '../fakes/repo.js';
 
 const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
 const personas = new Set(catalog.keys());
 
-function write(path: string, text: string): void {
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, text);
-}
-
 /** A repository with its own config home, and the system prompts of a team opened in it. */
 function sandbox(name = 'shop') {
-  const base = realpathSync(mkdtempSync(join(tmpdir(), 'rein-setup-')));
+  const base = realpathSync(tmpDir('rein-setup-'));
   const root = join(base, name);
   mkdirSync(root);
   execFileSync('git', ['-C', root, 'init', '--quiet']);
