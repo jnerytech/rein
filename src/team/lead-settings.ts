@@ -1,9 +1,7 @@
 import { execFileSync } from 'node:child_process';
-import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { reinConfigDir } from '../context.js';
 import { WRITABLE_ENV } from '../hooks/lead-guard.js';
-import { lookupProject } from '../project.js';
+import { projectPrivateDir } from '../project.js';
 
 /** Commands a team's lead may not run: integration and destructive git (ADR 0004, section 2). */
 export const LEAD_DENIED_COMMANDS = [
@@ -26,7 +24,7 @@ const EDIT_TOOLS = ['Edit', 'Write', 'NotebookEdit'];
 
 /** The folder a team's lead may write in: the private context of the project `cwd` is in, `projects/<key>`. */
 export function leadWritableDir(cwd: string, env: NodeJS.ProcessEnv = process.env): string {
-  return join(reinConfigDir(env), 'projects', lookupProject(cwd, env).key);
+  return projectPrivateDir(cwd, env);
 }
 
 /**

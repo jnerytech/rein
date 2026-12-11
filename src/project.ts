@@ -88,6 +88,16 @@ function projectsDir(env: NodeJS.ProcessEnv): string {
   return join(reinConfigDir(env), 'projects');
 }
 
+/** The private folder of a project, `projects/<key>`: its context, its ADRs, its record. */
+export function projectKeyDir(key: string, env: NodeJS.ProcessEnv = process.env): string {
+  return join(projectsDir(env), key);
+}
+
+/** The private folder of the project `cwd` is in. */
+export function projectPrivateDir(cwd: string, env: NodeJS.ProcessEnv = process.env): string {
+  return projectKeyDir(lookupProject(cwd, env).key, env);
+}
+
 function recordFile(env: NodeJS.ProcessEnv, key: string): string {
   return join(projectsDir(env), key, 'project.json');
 }

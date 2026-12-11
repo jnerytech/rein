@@ -1,9 +1,10 @@
 import { spawn } from 'node:child_process';
+import { join } from 'node:path';
 import { unknownPersona } from './args.js';
 import { buildClaudeArgs, forwardsFlag, shouldNameSession } from './command.js';
 import { checkoutRoot, contextBlock, linesLabel, loadContext, MAX_CONTEXT_LINES } from './context.js';
 import { personaTuning, pickTuning, projectPersonaDir, renderPersona, resolveVariant, userPersonaDir, } from './personas.js';
-import { lookupProject } from './project.js';
+import { lookupProject, projectKeyDir } from './project.js';
 import { suggestSessionName } from './session-name.js';
 export function claudeBin(env = process.env) {
     return env.REIN_CLAUDE_BIN || 'claude';
@@ -47,9 +48,9 @@ const MAX_ARG_BYTES = 128 * 1024 - 1;
  * the context files it takes, which are also listed on stderr. One that would make the argument too
  * long for claude to start is left out whole, with those after it.
  */
-function withProjectContext(prompt, persona, textLang, extras) {
+function withProjectContext(prompt, persona, textLang, key, extras) {
     const cwd = extras.cwd ?? process.cwd();
-    const { files, warnings } = loadContext(checkoutRoot(cwd), lookupProject(cwd, extras.env).key, persona, extras.env);
+    const { files, warnings } = loadContext(checkoutRoot(cwd), key, persona, extras.env);
     for (const warning of warnings)
         console.error(`rein: ${warning}`);
     const compose = (taken) => [prompt, contextBlock(taken, textLang, extras.env), extras.appendix].filter(Boolean).join('\n\n');
@@ -107,17 +108,20 @@ export function prepare(catalog, options, extras = {}) {
             // Project personas come from the repository; say so, since they shape a session that may run in yolo mode.
             console.error(`rein: using project persona ${variant.path}`);
         }
+        // Read-only: a project not yet recorded gets its record when its session opens (openSessionProject), not here.
+        const { key } = lookupProject(extras.cwd ?? process.cwd(), extras.env);
         const rendered = renderPersona(variant.body, {
             userDir: userPersonaDir(),
             projectDir: projectPersonaDir(),
             catalog,
             team: extras.team,
             manual: extras.manual,
+            adrDir: join(projectKeyDir(key, extras.env), 'adr'),
             tier: extras.tier,
             lang: options.lang,
             textLang: variant.lang,
         });
-        ({ prompt, files } = withProjectContext(rendered, persona.name, variant.lang, extras));
+        ({ prompt, files } = withProjectContext(rendered, persona.name, variant.lang, key, extras));
     }
     else {
         prompt = extras.appendix;

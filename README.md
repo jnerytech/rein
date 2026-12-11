@@ -400,8 +400,9 @@ Persona text can use placeholders that rein fills in at launch: `{{USER_PERSONA_
 default model and effort, and descriptions), `{{CLAUDE_CODE}}` (rein's guidance on when to delegate to
 subagents and when to work inline, from [`blocks/<lang>/claude-code.md`](blocks/en/claude-code.md) in the
 persona's language, else English), `{{EARS_GUIDE}}` (the path of the EARS spec guide,
-[`guides/<lang>/ears-specs.md`](guides/en/ears-specs.md), in the persona's language) and for the lead
-`{{TEAM}}` and `{{REIN_MANUAL}}`.
+[`guides/<lang>/ears-specs.md`](guides/en/ears-specs.md), in the persona's language), `{{ADR_DIR}}` (the
+project's own folder for ADRs, see [Project context](#project-context)) and for the lead `{{TEAM}}` and
+`{{REIN_MANUAL}}`.
 
 ### Project context
 
@@ -417,6 +418,11 @@ system prompt after the persona (and before a team member's team text), from gen
 In each folder, `all.md` is for every persona and `<persona>.md` (for example `developer.md`) for that
 one. Missing files are skipped; a file over 64 KB, or with a NUL byte (as UTF-16 has), is skipped with an
 error. `rein --plain` gets none. `$XDG_CONFIG_HOME` is respected.
+
+The same project folder holds the architect's ADRs, in `~/.config/rein/projects/<key>/adr/`: outside the
+repository, shared by every team of the project, and kept by `rein team prune`. When the project already
+keeps its ADRs in the repository (an existing `docs/adr/`, for example) or its context says so, the
+architect saves them there instead.
 
 In the prompt the files follow a header, `## Project context`, that names them. When a session opens, rein
 prints one line per file it loaded, with its layer (`global`, `project` or `repo`, as in the table) and line

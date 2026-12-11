@@ -1,10 +1,11 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseArgs } from '../src/args.js';
 import { prepare } from '../src/launch.js';
 import { builtinPersonaDir, loadPersonas, readBlock } from '../src/personas.js';
+import { leadWritableDir } from '../src/team/lead-settings.js';
 import { personaText } from './fakes/persona-file.js';
 
 /** `tuned` (opus, medium), `bare` (nothing), `broken` (an invalid effort) and `bilingual` (pt-BR keeps no model). */
@@ -122,6 +123,47 @@ describe('persona model and effort in solo sessions', () => {
     const bilingual = argv('--bilingual', '--lang', 'pt-BR');
     expect(bilingual).not.toContain('--model');
     expect(flag(bilingual, '--effort')).toEqual(['high']);
+  });
+});
+
+describe("the architect's ADR folder", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  const base = mkdtempSync(join(tmpdir(), 'rein-adr-'));
+  const cwd = join(base, 'shop');
+  mkdirSync(cwd);
+  const env = { XDG_CONFIG_HOME: join(base, 'config'), HOME: base };
+  const prompt = (lang: string) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const builtins = loadPersonas(builtinPersonaDir(), '/nonexistent');
+    const args = prepare(builtins, { persona: 'architect', lang, permission: 'yolo', session: 'new', passthrough: [] }, { cwd, env });
+    return args[args.indexOf('--append-system-prompt') + 1]!;
+  };
+
+  it("is the project's private folder, the one the team lead may write in, in either language", () => {
+    const adr = join(leadWritableDir(cwd, env), 'adr');
+    expect(adr.startsWith(join(base, 'config', 'rein', 'projects'))).toBe(true);
+    for (const lang of ['en', 'pt-BR']) {
+      const text = prompt(lang);
+      expect(text, lang).toContain(`${adr}/NNNN-<slug>.md`);
+      expect(text, lang).not.toContain('{{ADR_DIR}}');
+      expect(text, lang).not.toContain('`docs/adr/NNNN-<slug>.md`');
+    }
+  });
+});
+
+describe('the project of a session whose prompt is built', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('is only looked up: --print-cmd and a project that may have moved write nothing, not even the folder', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const base = mkdtempSync(join(tmpdir(), 'rein-print-'));
+    const cwd = join(base, 'shop');
+    mkdirSync(cwd);
+    const env = { XDG_CONFIG_HOME: join(base, 'config'), HOME: base };
+    const builtins = loadPersonas(builtinPersonaDir(), '/nonexistent');
+    prepare(builtins, { persona: 'architect', lang: 'en', permission: 'yolo', session: 'new', passthrough: [] }, { cwd, env });
+    expect(existsSync(join(base, 'config'))).toBe(false);
   });
 });
 

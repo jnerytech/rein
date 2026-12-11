@@ -308,6 +308,13 @@ describe('renderPersona', () => {
     expect(text).toBe('/u | /p/.rein/personas\n- architect: en, pt-BR');
   });
 
+  it('fills {{ADR_DIR}} with the folder it is given, else a generic path', () => {
+    const catalog = loadPersonas(mkdtempSync(join(tmpdir(), 'rein-render-')), '/nonexistent');
+    const context = { userDir: '/u', projectDir: '/p', catalog };
+    expect(renderPersona('{{ADR_DIR}}/0001-x.md', { ...context, adrDir: '/c/projects/k/adr' })).toBe('/c/projects/k/adr/0001-x.md');
+    expect(renderPersona('{{ADR_DIR}}', context)).toBe('~/.config/rein/projects/<key>/adr');
+  });
+
   it('fills {{CLAUDE_CODE}} with the shared block in the session language, else English, else nothing', () => {
     const blocks = mkdtempSync(join(tmpdir(), 'rein-blocks-'));
     writeRaw(blocks, 'en', 'claude-code', '\nUse subagents wisely. Cost: $& and $1 stay as written.\n');

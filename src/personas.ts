@@ -361,6 +361,8 @@ export interface PersonaContext {
   catalog: PersonaCatalog;
   /** Text for `{{TEAM}}`: the team this session belongs to. */
   team?: string;
+  /** Text for `{{ADR_DIR}}`: where ADRs go when the repository does not keep them (default: a generic path). */
+  adrDir?: string;
   /** Text for `{{REIN_MANUAL}}`: how rein works. */
   manual?: string;
   /** The session's language, for the model and effort each persona would run with (default `en`). */
@@ -379,12 +381,14 @@ export interface PersonaContext {
 }
 
 const NO_TEAM = 'This session is not part of a rein team. Start one with `rein team`.';
+const NO_ADR_DIR = '~/.config/rein/projects/<key>/adr';
 
 /**
  * Fills the placeholders a persona can use: `{{USER_PERSONA_DIR}}`, `{{PROJECT_PERSONA_DIR}}`,
  * `{{PERSONAS}}` (one line per existing persona with its languages, source, model and effort, and description), `{{TEAM}}`,
  * `{{REIN_MANUAL}}`, `{{CLAUDE_CODE}}` (the shared guidance on using Claude Code's subagents, in the
- * language of the persona text) and `{{EARS_GUIDE}}` (the path of the spec-writing guide, in that language). Blocks go in first, as is, so a placeholder quoted by the text the
+ * language of the persona text), `{{EARS_GUIDE}}` (the path of the spec-writing guide, in that language) and
+ * `{{ADR_DIR}}` (the project's own folder for ADRs, outside the repository). Blocks go in first, as is, so a placeholder quoted by the text the
  * other placeholders insert is left alone.
  */
 export function renderPersona(body: string, context: PersonaContext): string {
@@ -400,6 +404,7 @@ export function renderPersona(body: string, context: PersonaContext): string {
   return body
     .replaceAll('{{CLAUDE_CODE}}', () => readBlock('claude-code', textLang, context.blockDir))
     .replaceAll('{{EARS_GUIDE}}', () => guidePath('ears-specs', textLang, context.guideDir))
+    .replaceAll('{{ADR_DIR}}', context.adrDir ?? NO_ADR_DIR)
     .replaceAll('{{USER_PERSONA_DIR}}', context.userDir)
     .replaceAll('{{PROJECT_PERSONA_DIR}}', context.projectDir)
     .replaceAll('{{PERSONAS}}', personas || '(none)')

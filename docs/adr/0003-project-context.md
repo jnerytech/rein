@@ -300,6 +300,10 @@ Code trusts the folder. The mitigations are:
   lets it write only in this project's `projects/<key>/`. Layer 3 changes only through `promote`,
   `edit --repo` or an explicit user request.
 
+> **Amended (2026-12-11):** `projects/<key>/` also holds `adr/`, the architect's ADRs when the
+> repository does not keep them. That is the user's content and rein cannot regenerate it, so no
+> cleanup command may delete the whole folder.
+
 ### 7. Language
 
 Context files are free text in whatever language the user writes them. They have no `<lang>/`

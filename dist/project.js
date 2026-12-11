@@ -35,6 +35,14 @@ function originRemote(root) {
 function projectsDir(env) {
     return join(reinConfigDir(env), 'projects');
 }
+/** The private folder of a project, `projects/<key>`: its context, its ADRs, its record. */
+export function projectKeyDir(key, env = process.env) {
+    return join(projectsDir(env), key);
+}
+/** The private folder of the project `cwd` is in. */
+export function projectPrivateDir(cwd, env = process.env) {
+    return projectKeyDir(lookupProject(cwd, env).key, env);
+}
 function recordFile(env, key) {
     return join(projectsDir(env), key, 'project.json');
 }

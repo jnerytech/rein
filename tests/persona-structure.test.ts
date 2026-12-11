@@ -32,8 +32,10 @@ const BUILTIN_TUNING: Record<string, Row> = {
 
 // Longest a persona's prompt may be, in words. The pm carries two fixed templates (the team's board and
 // its short spec) that its prompt must hold in full, so its fenced templates count and its cap is higher.
+// The architect's is a little higher too: its ADR folder rules take words, and Portuguese needs more.
 const WORD_CAP = 1000;
 const WORD_CAP_PM = 1350;
+const WORD_CAP_ARCHITECT = 1050;
 
 const dir = builtinPersonaDir();
 const files = Object.keys(HEADINGS).flatMap((lang) =>
@@ -119,7 +121,7 @@ describe('built-in personas', () => {
         const prose = name === 'pm' ? body : body.replace(/```[\s\S]*?```/g, '');
         const words = prose.split(/\s+/).filter(Boolean).length;
         expect(words).toBeGreaterThanOrEqual(400);
-        expect(words).toBeLessThanOrEqual(name === 'pm' ? WORD_CAP_PM : WORD_CAP);
+        expect(words).toBeLessThanOrEqual(name === 'pm' ? WORD_CAP_PM : name === 'architect' ? WORD_CAP_ARCHITECT : WORD_CAP);
       });
 
       if (lang === 'pt-BR') {
