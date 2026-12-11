@@ -350,6 +350,18 @@ takes the name of the folder above (`shop-…`).
 printf %s "$(realpath .)" | sha256sum | cut -c1-8   # run in the project root
 ```
 
+**Moving a project.** When a session with a persona starts, rein writes `projects/<key>/project.json` with
+the project's name, root path and `origin` URL (without scheme, credentials or `.git`). That file, not the
+hash, then decides the key of that path. If you start rein in a new path whose `origin` matches a project
+whose folder is gone, it asks once, `Is this the project formerly at <path>?`: yes keeps the old key and its
+files, no starts a new one. Without a terminal, and in a team's sessions, it never asks: it uses a new key
+and prints the old one. A second clone, with the first still there, always gets its own key. Outside git a
+moved folder is not recognized.
+
+`rein context link <key>`, run in the project, points it at an existing key (a folder in `projects/`): its
+files are used from then on, here and no longer where it was. A key whose folder still exists is refused.
+Sessions already running keep what they started with.
+
 > Like a project persona, `.rein/context` is instructions from the repository. In repositories you do not
 > trust, check it or use `--safe`.
 
@@ -467,11 +479,12 @@ The lead plans, delegates, follows up, talks to you and decides. The work goes t
 In a team, rein enforces this when it opens the lead, with Claude Code settings passed as
 `--settings` (`--print-cmd` shows them as `<lead guard>`; see **See the commands first** below):
 
-- **File edits are refused** outside `~/.config/rein/projects/` (`$XDG_CONFIG_HOME`), the folder for
-  the project's private context. A hook on Edit, Write and NotebookEdit stops them with `rein: the lead
-  does not edit files; only <folder> (project context). Delegate the change to a member.`, and a deny
-  rule on the project's files backs it up if your settings turn hooks off. rein sets
-  `REIN_LEAD_WRITABLE` to that folder for the hook.
+- **File edits are refused** outside `~/.config/rein/projects/<key>/` (`$XDG_CONFIG_HOME`), the folder of
+  this project's [private context](#project-context): not another project's, nor your context for every
+  project. A hook on Edit, Write and NotebookEdit stops them with `rein: the lead does not edit files;
+  only <folder> (project context). Delegate the change to a member.`, and a deny rule on the project's
+  files backs it up if your settings turn hooks off. rein sets `REIN_LEAD_WRITABLE` to that folder for
+  the hook.
 - **Integration and destructive commands are denied:** `git commit`, `git push`, `git merge`,
   `git rebase`, `git reset`, `git restore`, `git checkout`, `git tag`, `git stash`, `npm publish`,
   `npm version`, `gh pr merge` and `gh release`.
@@ -534,7 +547,7 @@ tmux new-session -d -s rein-rein-team-01-developer-01 -c ~/rein -x 200 -y 50 -e 
 tmux set-option -t =rein-rein-team-01-developer-01: remain-on-exit on
 #   which runs: claude --remote-control --dangerously-skip-permissions --append-system-prompt <developer persona + team preamble> --model sonnet --effort high --autocompact 256000 --name rein-team-01-developer-01 'Introduce yourself to the lead (rein-team-01-lead-01) in one line with SendMessage, then wait for work.'
 # lead, in this terminal:
-REIN_TEAM_RUN=rein-team-01 REIN_LEAD_WRITABLE=~/.config/rein/projects claude --remote-control --dangerously-skip-permissions --append-system-prompt <lead persona + team> --model opus --effort medium --autocompact 256000 --name rein-team-01-lead-01 --plugin-dir …/mods/rein-hub --settings <lead guard>
+REIN_TEAM_RUN=rein-team-01 REIN_LEAD_WRITABLE=~/.config/rein/projects/rein-3fa9c1e2 claude --remote-control --dangerously-skip-permissions --append-system-prompt <lead persona + team> --model opus --effort medium --autocompact 256000 --name rein-team-01-lead-01 --plugin-dir …/mods/rein-hub --settings <lead guard>
 ```
 
 **Language.** `--lang` sets the language of the personas and of rein's own team texts: the members'

@@ -1,0 +1,340 @@
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, utimesSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { projectKey } from '../src/context.js';
+import { openSessionProject } from '../src/interactive.js';
+import { prepare } from '../src/launch.js';
+import { loadPersonas } from '../src/personas.js';
+import { linkProject, lookupProject, normalizeRemote, openProject, runContext } from '../src/project.js';
+
+const URL = 'https://github.com/acme/shop.git';
+
+function git(cwd: string, ...args: string[]): void {
+  execFileSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { stdio: 'ignore' });
+}
+
+/** A temporary folder with its own config home, and an `openProject` that records what it said and asked. */
+function sandbox() {
+  const base = realpathSync(mkdtempSync(join(tmpdir(), 'rein-project-')));
+  const env = { XDG_CONFIG_HOME: join(base, 'config') };
+  const projects = join(env.XDG_CONFIG_HOME, 'rein', 'projects');
+  const said: string[] = [];
+  const asked: string[] = [];
+  const open = (cwd: string, answer?: boolean) =>
+    openProject(cwd, {
+      env,
+      warn: (line) => said.push(line),
+      confirm:
+        answer === undefined
+          ? undefined
+          : async (question) => {
+              asked.push(question);
+              return answer;
+            },
+    });
+  const repo = (name: string, remote: string | undefined = URL) => {
+    const root = join(base, name);
+    mkdirSync(root, { recursive: true });
+    git(root, 'init', '--quiet');
+    if (remote) git(root, 'remote', 'add', 'origin', remote);
+    return root;
+  };
+  const record = (key: string) => JSON.parse(readFileSync(join(projects, key, 'project.json'), 'utf8'));
+  const keys = () => (existsSync(projects) ? readdirSync(projects).sort() : []);
+  return { base, env, projects, said, asked, open, repo, record, keys, key: (cwd: string) => lookupProject(cwd, env).key };
+}
+
+describe('normalizeRemote', () => {
+  it.each([
+    ['https://github.com/acme/shop.git', 'github.com/acme/shop'],
+    ['https://user:to%40ken@github.com/acme/shop', 'github.com/acme/shop'],
+    ['https://x-access-token:p@ss@github.com/acme/shop.git/', 'github.com/acme/shop'],
+    ['https://github.com/acme/shop.git?token=secret', 'github.com/acme/shop'],
+    ['git@github.com:acme/shop.git', 'github.com/acme/shop'],
+    ['github.com:acme/shop', 'github.com/acme/shop'],
+    ['ssh://git@git.example.com:2222/acme/shop.git', 'git.example.com/acme/shop'],
+    ['ssh://git@github.com:22/acme/shop', 'github.com/acme/shop'],
+    ['git+ssh://git@[::1]:22/acme/shop', '[::1]/acme/shop'],
+    ['https://git.example.com:8443/acme/shop', 'git.example.com:8443/acme/shop'],
+    // The host does not mind case; the path may.
+    ['https://GitHub.COM/Acme/Shop.git', 'github.com/Acme/Shop'],
+    ['git@GitHub.com:Acme/Shop.git', 'github.com/Acme/Shop'],
+    ['/srv/Git/Shop.git', '/srv/Git/Shop'],
+    ['/srv/git/shop.git', '/srv/git/shop'],
+    ['file:///srv/git/shop.git', '/srv/git/shop'],
+  ])('%s is %s', (url, expected) => {
+    expect(normalizeRemote(url)).toBe(expected);
+  });
+});
+
+describe('openProject', () => {
+  it('records name, path and the normalized origin once, under the computed key', async () => {
+    const { repo, open, record, keys, said } = sandbox();
+    const root = repo('shop', 'git@github.com:acme/shop.git');
+    await open(root);
+    await open(root);
+    expect(keys()).toEqual([projectKey(root)]);
+    expect(record(projectKey(root))).toEqual({ name: 'shop', path: root, remote: 'github.com/acme/shop' });
+    expect(said).toEqual([]);
+  });
+
+  it('follows the origin, and keeps the fields it does not write', async () => {
+    const { repo, open, record, projects } = sandbox();
+    const root = repo('shop', '');
+    await open(root);
+    const key = projectKey(root);
+    expect(record(key)).toEqual({ name: 'shop', path: root });
+
+    writeFileSync(join(projects, key, 'project.json'), JSON.stringify({ name: 'shop', path: root, setup: 'declined' }));
+    git(root, 'remote', 'add', 'origin', URL);
+    await open(root);
+    expect(record(key)).toEqual({ name: 'shop', path: root, setup: 'declined', remote: 'github.com/acme/shop' });
+  });
+
+  it('works outside git, saying once that a move is not noticed', async () => {
+    const { base, open, record, said } = sandbox();
+    const root = join(base, 'notes');
+    mkdirSync(root);
+    await open(root);
+    await open(root);
+    expect(record(projectKey(root))).toEqual({ name: 'notes', path: root });
+    expect(said).toEqual([`rein: ${root} is not in git, so a move is not noticed: after moving it, run: rein context link ${projectKey(root)}`]);
+  });
+
+  it('gives two clones two keys, without asking', async () => {
+    const { repo, open, keys, asked, key } = sandbox();
+    const first = repo('shop');
+    const second = repo('other/shop');
+    await open(first, true);
+    await open(second, true);
+    expect(key(first)).not.toBe(key(second));
+    expect(keys()).toHaveLength(2);
+    expect(asked).toEqual([]);
+  });
+
+  it('gives the worktrees of a repository one key', async () => {
+    const { base, repo, open, keys, key } = sandbox();
+    const root = repo('shop');
+    git(root, 'commit', '--quiet', '--allow-empty', '-m', 'init');
+    git(root, 'worktree', 'add', '--quiet', join(base, 'shop-feature'));
+    await open(root);
+    await open(join(base, 'shop-feature'));
+    expect(key(join(base, 'shop-feature'))).toBe(key(root));
+    expect(keys()).toHaveLength(1);
+  });
+
+  it('asks about a moved repository once: yes keeps the key, and its path is updated', async () => {
+    const { base, repo, open, keys, record, asked, key } = sandbox();
+    const was = repo('shop');
+    await open(was);
+    const old = key(was);
+    const now = join(base, 'moved');
+    renameSync(was, now);
+
+    await open(now, true);
+    await open(now, true);
+    expect(asked).toEqual([`Is this the project formerly at ${was}?`]);
+    expect(key(now)).toBe(old);
+    expect(keys()).toEqual([old]);
+    expect(record(old)).toEqual({ name: 'moved', path: now, remote: 'github.com/acme/shop' });
+
+    // A new clone where it used to be computes the same key, which is taken: it gets another.
+    const again = repo('shop');
+    await open(again, true);
+    expect(key(again)).toMatch(/^shop-[0-9a-f]{8}$/);
+    expect(key(again)).not.toBe(old);
+    expect(record(old).path).toBe(now);
+    expect(asked).toHaveLength(1);
+  });
+
+  it('gives a moved repository a new key on no, and does not ask again', async () => {
+    const { base, repo, open, record, asked, key } = sandbox();
+    const was = repo('shop');
+    await open(was);
+    const old = key(was);
+    const now = join(base, 'moved');
+    renameSync(was, now);
+
+    await open(now, false);
+    await open(now, false);
+    expect(asked).toHaveLength(1);
+    expect(key(now)).toBe(projectKey(now));
+    expect(record(old).path).toBe(was);
+  });
+
+  it('neither asks nor merges without anyone to answer, and leaves the question for later', async () => {
+    const { base, repo, open, keys, said, asked, key } = sandbox();
+    const was = repo('shop');
+    await open(was);
+    const old = key(was);
+    const now = join(base, 'moved');
+    renameSync(was, now);
+
+    await open(now);
+    expect(key(now)).toBe(projectKey(now));
+    expect(keys()).toEqual([old]);
+    expect(said).toEqual([`rein: this looks like the project formerly at ${was}; to keep its context, run: rein context link ${old}`]);
+
+    await open(now, true);
+    expect(asked).toHaveLength(1);
+    expect(key(now)).toBe(old);
+  });
+
+  it('asks about the one of several gone folders whose record changed last', async () => {
+    const { base, projects, repo, open, asked, key } = sandbox();
+    const older = repo('older');
+    const newer = repo('newer');
+    await open(older);
+    await open(newer);
+    utimesSync(join(projects, key(older), 'project.json'), new Date(0), new Date(0));
+    renameSync(older, join(base, 'gone-1'));
+    renameSync(newer, join(base, 'gone-2'));
+
+    await open(repo('shop'), false);
+    expect(asked).toEqual([`Is this the project formerly at ${newer}?`]);
+  });
+
+  it('leaves a record it cannot read as it is, and says so', async () => {
+    const { projects, repo, open, said } = sandbox();
+    const root = repo('shop');
+    const file = join(projects, projectKey(root), 'project.json');
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, '{ broken');
+    await open(root);
+    expect(readFileSync(file, 'utf8')).toBe('{ broken');
+    expect(said).toEqual([
+      `rein: ignoring ${file}: not a project record; fix or delete it`,
+      `rein: could not record this project: ${file}: not a project record; fix or delete it`,
+    ]);
+  });
+
+  it.each([
+    '{ "path": 7 }',
+    '{ "path": "/gone", "remote": ["github.com/acme/shop"] }',
+    '["/gone"]',
+    'null',
+  ])('ignores, with a warning, a record like %s', async (content) => {
+    const { projects, repo, open, said, asked, key } = sandbox();
+    const root = repo('shop');
+    const file = join(projects, 'other-00000000', 'project.json');
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, content);
+    await open(root, true);
+    expect(key(root)).toBe(projectKey(root));
+    expect(asked).toEqual([]);
+    expect(said).toEqual([`rein: ignoring ${file}: not a project record; fix or delete it`]);
+    expect(readFileSync(file, 'utf8')).toBe(content);
+  });
+});
+
+describe('linkProject', () => {
+  it('points the folder at an existing key, which alone claims it from then on', async () => {
+    const { base, env, open, record, key } = sandbox();
+    const was = join(base, 'notes');
+    const now = join(base, 'notes-2');
+    mkdirSync(was);
+    await open(was);
+    const old = key(was);
+    renameSync(was, now);
+    await open(now);
+
+    linkProject(now, old, env);
+    expect(key(now)).toBe(old);
+    expect(record(old)).toEqual({ name: 'notes-2', path: now });
+    expect(record(projectKey(now))).toEqual({ name: 'notes-2' });
+  });
+
+  it('refuses the key of a folder that still exists, writing nothing', async () => {
+    const { env, repo, open, record, key } = sandbox();
+    const one = repo('one');
+    const two = repo('two');
+    await open(one);
+    await open(two);
+    const taken = key(one);
+    const own = key(two);
+    expect(() => runContext(['link', taken], two, env)).toThrow(
+      `${taken} belongs to ${one}, which still exists; run it there, or move that folder first`,
+    );
+    expect([key(one), key(two)]).toEqual([taken, own]);
+    expect(record(taken).path).toBe(one);
+    // Where it belongs, linking again changes nothing.
+    linkProject(one, taken, env);
+    expect(key(one)).toBe(taken);
+  });
+
+  it('refuses a key that does not exist, writing nothing', async () => {
+    const { env, projects, repo, open, keys } = sandbox();
+    const root = repo('shop');
+    await open(root);
+    for (const key of ['shop-00000000', '', '.', '..', '../projects']) {
+      expect(() => linkProject(root, key, env)).toThrow(`No project "${key}" in ${projects}.`);
+    }
+    expect(keys()).toEqual([projectKey(root)]);
+  });
+});
+
+describe('rein context link', () => {
+  it('points the project at the key, and says so', async () => {
+    const { base, env, repo, open, record, key } = sandbox();
+    const was = repo('shop', '');
+    await open(was);
+    const old = key(was);
+    const now = join(base, 'moved');
+    renameSync(was, now);
+    const out: string[] = [];
+
+    runContext(['link', old], now, env, (line) => out.push(line));
+    expect(out).toEqual([`rein: ${now} now uses the private context of ${old}.`]);
+    expect(key(now)).toBe(old);
+    expect(record(old)).toEqual({ name: 'moved', path: now });
+  });
+
+  it('refuses a key that does not exist, and any other use', () => {
+    const { env, projects, repo } = sandbox();
+    const root = repo('shop');
+    expect(() => runContext(['link', 'shop-00000000'], root, env)).toThrow(`No project "shop-00000000" in ${projects}.`);
+    for (const argv of [[], ['link'], ['link', 'a', 'b'], ['edit', 'a']]) {
+      expect(() => runContext(argv, root, env)).toThrow('Usage: rein context link <key>');
+    }
+  });
+});
+
+describe('a session', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('asks only from a terminal, and never in a team session', async () => {
+    const { base, env, repo, open } = sandbox();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const was = repo('shop');
+    await open(was);
+    const now = join(base, 'moved');
+    renameSync(was, now);
+    const answer = vi.fn(async () => true);
+
+    await openSessionProject(now, env, false, answer);
+    await openSessionProject(now, { ...env, REIN_TEAM_RUN: 'shop-team-01' }, true, answer);
+    expect(answer).not.toHaveBeenCalled();
+    await openSessionProject(now, env, true, answer);
+    expect(answer).toHaveBeenCalledExactlyOnceWith(`Is this the project formerly at ${was}?`);
+  });
+
+  it('reads the private context of the key recorded for its folder', async () => {
+    const { base, env, projects, repo, open, key } = sandbox();
+    const personas = join(base, 'personas');
+    mkdirSync(join(personas, 'en'), { recursive: true });
+    writeFileSync(join(personas, 'en', 'developer.md'), 'The developer.');
+    const was = repo('shop');
+    await open(was);
+    mkdirSync(join(projects, key(was), 'context'));
+    writeFileSync(join(projects, key(was), 'context', 'all.md'), 'PRIVATE RULE');
+    const now = join(base, 'moved');
+    renameSync(was, now);
+    await open(now, true);
+
+    const options = { persona: 'developer', lang: 'en', permission: 'yolo', session: 'new', name: 'x', passthrough: [] } as const;
+    const args = prepare(loadPersonas(personas, '/nonexistent'), { ...options, passthrough: [] }, { cwd: now, env });
+    expect(args[args.indexOf('--append-system-prompt') + 1]).toBe('The developer.\n\nPRIVATE RULE');
+  });
+});

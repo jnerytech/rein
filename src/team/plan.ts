@@ -80,7 +80,7 @@ export function existsError(host: SessionHost, id: string, what: string): UsageE
  * write in (from `env`, rein's own environment) go in its environment.
  */
 export function leadExec(run: TeamRun, bin: string, args: string[], env: NodeJS.ProcessEnv, label?: string): Step {
-  const writable = leadWritableDir(env);
+  const writable = leadWritableDir(run.cwd, env);
   return {
     kind: 'exec-lead',
     run: run.run,

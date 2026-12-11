@@ -2,7 +2,7 @@ import { UsageError } from '../args.js';
 import type { PersonaCatalog } from '../personas.js';
 import { parseTeamArgs, type StartArgs } from './args.js';
 import { intro, select } from '@clack/prompts';
-import { ask } from '../interactive.js';
+import { ask, openSessionProject } from '../interactive.js';
 import {
   attachMember,
   printList,
@@ -41,7 +41,7 @@ function withOverrides(def: TeamDef, args: StartArgs): TeamDef {
   return next;
 }
 
-function start(args: StartArgs, catalog: PersonaCatalog): void {
+async function start(args: StartArgs, catalog: PersonaCatalog): Promise<void> {
   let def: TeamDef;
   let name: string;
   let projectFile: string | undefined;
@@ -64,6 +64,7 @@ function start(args: StartArgs, catalog: PersonaCatalog): void {
     console.error(`rein: saved team ${args.save} to ${path}`);
     name = args.save;
   }
+  if (!args.printCmd) await openSessionProject(process.cwd());
   startTeam(def, name, catalog, { printCmd: args.printCmd, projectFile });
 }
 
@@ -116,12 +117,17 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog): Promise<
       }
       intro('rein team');
       const result = await runTeamMenu(catalog);
-      if (result.kind === 'resume') resumeTeam(result.run, catalog);
-      else if (result.kind === 'start' && result.confirmed) startTeam(result.def, result.name, catalog, { projectFile: result.projectFile });
+      if (result.kind === 'resume') {
+        await openSessionProject(result.run.cwd);
+        resumeTeam(result.run, catalog);
+      } else if (result.kind === 'start' && result.confirmed) {
+        await openSessionProject(process.cwd());
+        startTeam(result.def, result.name, catalog, { projectFile: result.projectFile });
+      }
       return;
     }
     case 'start':
-      start(args, catalog);
+      await start(args, catalog);
       return;
     case 'list':
       printList(new Set(catalog.keys()));
@@ -145,9 +151,12 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog): Promise<
       console.log(`Stopped ${stopped} member session${stopped === 1 ? '' : 's'} of team ${run.run}.`);
       return;
     }
-    case 'resume':
-      resumeTeam(await pickResumable(args.run), catalog, { printCmd: args.printCmd });
+    case 'resume': {
+      const run = await pickResumable(args.run);
+      if (!args.printCmd) await openSessionProject(run.cwd);
+      resumeTeam(run, catalog, { printCmd: args.printCmd });
       return;
+    }
     case 'remove': {
       const run = await pickRun(args.run);
       const member = removeMember(run, args.member);

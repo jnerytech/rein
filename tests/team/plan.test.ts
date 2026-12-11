@@ -46,13 +46,13 @@ describe('a plan run and described', () => {
     // The lead is run as shown, with the run id in its environment.
     const lead = shown.info[shown.info.indexOf('# lead, in this terminal:') + 1]!;
     expect(lead.startsWith('REIN_TEAM_RUN=imgx-team-01 ')).toBe(true);
-    expect(ran.execs[0]!.hooks?.env).toEqual({ REIN_TEAM_RUN: 'imgx-team-01', REIN_LEAD_WRITABLE: leadWritableDir(ENV) });
+    expect(ran.execs[0]!.hooks?.env).toEqual({ REIN_TEAM_RUN: 'imgx-team-01', REIN_LEAD_WRITABLE: leadWritableDir(CWD, ENV) });
     // Shown with its guard: the folder it may write in, and the settings by name.
-    expect(lead).toContain(` REIN_LEAD_WRITABLE=${leadWritableDir(ENV)} `);
+    expect(lead).toContain(` REIN_LEAD_WRITABLE=${leadWritableDir(CWD, ENV)} `);
     expect(lead).toContain(' --settings <lead guard>');
     // The folders it needs are made first, and shown.
-    expect(shown.info).toContain(`# make ${leadWritableDir(ENV)}`);
-    expect(ran.mkdirs).toContain(leadWritableDir(ENV));
+    expect(shown.info).toContain(`# make ${leadWritableDir(CWD, ENV)}`);
+    expect(ran.mkdirs).toContain(leadWritableDir(CWD, ENV));
   });
 
   it('start: the same plan object, described then run', () => {

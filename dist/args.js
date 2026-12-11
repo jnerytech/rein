@@ -21,6 +21,11 @@ export function parseArgs(argv, personaNames, env = process.env) {
     // Only a leading "team" is the subcommand, so `rein --architect team` still sends "team" to claude.
     if (argv[0] === 'team')
         return { action: 'team', argv: argv.slice(1) };
+    if (argv[0] === 'context') {
+        if (argv.includes('-h') || argv.includes('--help'))
+            return { action: 'help' };
+        return { action: 'context', argv: argv.slice(1) };
+    }
     let persona;
     let lang = env.REIN_LANG || DEFAULT_LANG;
     let permission = 'yolo';

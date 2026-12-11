@@ -1,8 +1,9 @@
 import { execFileSync } from 'node:child_process';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { reinConfigDir } from '../context.js';
 import { WRITABLE_ENV } from '../hooks/lead-guard.js';
+import { lookupProject } from '../project.js';
 
 /** Commands a team's lead may not run: integration and destructive git (ADR 0004, section 2). */
 export const LEAD_DENIED_COMMANDS = [
@@ -23,11 +24,9 @@ export const LEAD_DENIED_COMMANDS = [
 
 const EDIT_TOOLS = ['Edit', 'Write', 'NotebookEdit'];
 
-/** The folder a team's lead may write in. */
-export function leadWritableDir(env: NodeJS.ProcessEnv = process.env): string {
-  const configHome = env.XDG_CONFIG_HOME || join(homedir(), '.config');
-  // TODO(ADR 0003, step 2): this project's folder only, `projects/<basename>-<hash8>`.
-  return join(configHome, 'rein', 'projects');
+/** The folder a team's lead may write in: the private context of the project `cwd` is in, `projects/<key>`. */
+export function leadWritableDir(cwd: string, env: NodeJS.ProcessEnv = process.env): string {
+  return join(reinConfigDir(env), 'projects', lookupProject(cwd, env).key);
 }
 
 /**
@@ -63,11 +62,13 @@ export function leadSettings(
   node: string = process.execPath,
   guard: string = fileURLToPath(new URL('../hooks/lead-guard.js', import.meta.url)),
 ): object {
+  // Only exit 2 blocks a tool, so a guard that cannot run (gone after an update, say) must end in it.
+  const command = `${shWord(node)} ${shWord(guard)} || exit 2`;
   // `//` marks an absolute path in a permission rule.
   const files = `//${root.replace(/^\/+/, '').replace(/\/+$/, '')}/**`;
   return {
     hooks: {
-      PreToolUse: [{ matcher: EDIT_TOOLS.join('|'), hooks: [{ type: 'command', command: `${shWord(node)} ${shWord(guard)}` }] }],
+      PreToolUse: [{ matcher: EDIT_TOOLS.join('|'), hooks: [{ type: 'command', command }] }],
     },
     permissions: {
       // One Edit rule covers every file-editing tool; Claude Code warns about Write(path) and NotebookEdit(path) rules.

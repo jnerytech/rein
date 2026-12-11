@@ -14,7 +14,9 @@ import {
   type SessionMode,
 } from './options.js';
 import { personaTuning, resolveVariant, sourceTag, type PersonaCatalog, type Tuning } from './personas.js';
+import { openProject } from './project.js';
 import { resumableSessions, suggestSessionName, timeAgo } from './session-name.js';
+import { RUN_ENV } from './team/session-args.js';
 
 /** Choices remembered between runs and offered as defaults. */
 interface LastChoices {
@@ -62,6 +64,19 @@ export async function ask<T>(answer: Promise<T>): Promise<Exclude<T, symbol>> {
     throw new MenuCancelled();
   }
   return value as Exclude<T, symbol>;
+}
+
+/**
+ * `openProject` as a session opens from this terminal: it asks only when someone can answer, which is
+ * never in a team's session.
+ */
+export async function openSessionProject(
+  cwd: string,
+  env: NodeJS.ProcessEnv = process.env,
+  tty: boolean = Boolean(process.stdin.isTTY && process.stdout.isTTY),
+  answer: (message: string) => Promise<boolean> = (message) => ask(confirm({ message })),
+): Promise<void> {
+  await openProject(cwd, { env, confirm: tty && !env[RUN_ENV] ? answer : undefined });
 }
 
 /** How many saved sessions of the persona the Session step offers to resume. */

@@ -25,7 +25,8 @@ export interface LoadedContext {
 /** A bigger file is skipped: most likely a log pasted by mistake (ADR 0003, section 5). */
 const MAX_FILE_BYTES = 64 * 1024;
 
-function realRoot(root: string): string {
+/** `root` with links resolved, as project keys and records have it. */
+export function realRoot(root: string): string {
   try {
     return realpathSync(root);
   } catch {
@@ -37,7 +38,7 @@ function realRoot(root: string): string {
 const GIT_REPOSITORY_ENV = ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR'];
 
 /** A line of `git <args>` run in `cwd`, or '' when it fails (no git, or not in a repository). */
-function git(cwd: string, ...args: string[]): string {
+export function git(cwd: string, ...args: string[]): string {
   const env = { ...process.env };
   for (const name of GIT_REPOSITORY_ENV) delete env[name];
   try {
@@ -74,16 +75,27 @@ export function contextRoot(cwd: string): string {
   return checkoutRoot(cwd);
 }
 
-/**
- * The folder name of a project's private context: `<basename>-<8 hex of sha256 of the path>`, both
- * of the real path, e.g. `shop-3fa9c1e2`. A bare repository in a dot folder (`shop/.bare`) takes the
- * name of the folder above; the hash stays its own. The format must not change: it is how users'
- * files are found.
- */
-export function projectKey(root: string): string {
+/** The name in a project's key and record: its folder's, or, for a bare repository in a dot folder (`shop/.bare`), the one above. */
+export function projectName(root: string): string {
   const path = realRoot(root);
   const hidden = basename(path).startsWith('.') && git(path, 'rev-parse', '--is-bare-repository') === 'true';
-  return `${basename(hidden ? dirname(path) : path)}-${createHash('sha256').update(path).digest('hex').slice(0, 8)}`;
+  return basename(hidden ? dirname(path) : path);
+}
+
+/**
+ * The folder name of a project's private context: `<name>-<8 hex of sha256 of the real path>`, e.g.
+ * `shop-3fa9c1e2`. The format must not change: it is how users' files are found. A later `attempt`
+ * gives another key of the same format, for a folder whose own is taken (see `lookupProject`).
+ */
+export function projectKey(root: string, attempt = 1): string {
+  const path = realRoot(root);
+  const seed = attempt === 1 ? path : `${path}\0${attempt}`;
+  return `${projectName(path)}-${createHash('sha256').update(seed).digest('hex').slice(0, 8)}`;
+}
+
+/** rein's folder in the user's configuration. */
+export function reinConfigDir(env: NodeJS.ProcessEnv = process.env): string {
+  return join(env.XDG_CONFIG_HOME || join(env.HOME || homedir(), '.config'), 'rein');
 }
 
 /**
@@ -92,7 +104,7 @@ export function projectKey(root: string): string {
  * and then `<persona>.md`. Missing and empty files are skipped.
  */
 export function loadContext(checkout: string, key: string, persona: string, env: NodeJS.ProcessEnv = process.env): LoadedContext {
-  const config = join(env.XDG_CONFIG_HOME || join(env.HOME || homedir(), '.config'), 'rein');
+  const config = reinConfigDir(env);
   const layers: [ContextLayer, string][] = [
     ['global', join(config, 'context')],
     ['project', join(config, 'projects', key, 'context')],

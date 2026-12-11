@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { unknownPersona } from './args.js';
 import { buildClaudeArgs, forwardsFlag, shouldNameSession } from './command.js';
-import { checkoutRoot, contextRoot, loadContext, projectKey } from './context.js';
+import { checkoutRoot, loadContext } from './context.js';
 import type { LaunchOptions } from './options.js';
 import {
   personaTuning,
@@ -12,6 +12,7 @@ import {
   userPersonaDir,
   type PersonaCatalog,
 } from './personas.js';
+import { lookupProject } from './project.js';
 import { suggestSessionName } from './session-name.js';
 
 export function claudeBin(env: NodeJS.ProcessEnv = process.env): string {
@@ -117,7 +118,7 @@ export function prepare(catalog: PersonaCatalog, options: LaunchOptions, extras:
       textLang: variant.lang,
     });
     const cwd = extras.cwd ?? process.cwd();
-    const context = loadContext(checkoutRoot(cwd), projectKey(contextRoot(cwd)), persona.name, extras.env);
+    const context = loadContext(checkoutRoot(cwd), lookupProject(cwd, extras.env).key, persona.name, extras.env);
     for (const warning of context.warnings) console.error(`rein: ${warning}`);
     // Like a project persona, these come from the repository: say so.
     for (const file of context.files) if (file.layer === 'repo') console.error(`rein: using project context ${file.path}`);

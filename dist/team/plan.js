@@ -22,7 +22,7 @@ export function existsError(host, id, what) {
  * write in (from `env`, rein's own environment) go in its environment.
  */
 export function leadExec(run, bin, args, env, label) {
-    const writable = leadWritableDir(env);
+    const writable = leadWritableDir(run.cwd, env);
     return {
         kind: 'exec-lead',
         run: run.run,

@@ -5,9 +5,10 @@ import { withPromptRefresh } from './claude-cli.js';
 import { formatCommand } from './command.js';
 import { helpText } from './help.js';
 import { claudeBin, launch, prepare } from './launch.js';
-import { MenuCancelled, runInteractive } from './interactive.js';
+import { MenuCancelled, openSessionProject, runInteractive } from './interactive.js';
 import type { LaunchOptions } from './options.js';
 import { loadPersonas, personaList, projectPersonaDir, type PersonaCatalog } from './personas.js';
+import { runContext } from './project.js';
 import { resumableSessions, timeAgo } from './session-name.js';
 import { runTeam } from './team/index.js';
 import { resumeTeam, startTeam } from './team/launch.js';
@@ -60,6 +61,9 @@ async function main(): Promise<void> {
     case 'team':
       await runTeam(parsed.argv, catalog);
       return;
+    case 'context':
+      runContext(parsed.argv);
+      return;
     case 'interactive': {
       if (!process.stdin.isTTY || !process.stdout.isTTY) {
         console.log(helpText());
@@ -73,17 +77,25 @@ async function main(): Promise<void> {
           result = await runInteractive(catalog, bin, process.cwd(), { header: false });
           continue;
         }
-        if (team.kind === 'resume') resumeTeam(team.run, catalog);
-        else if (team.confirmed) startTeam(team.def, team.name, catalog, { projectFile: team.projectFile });
+        if (team.kind === 'resume') {
+          await openSessionProject(team.run.cwd);
+          resumeTeam(team.run, catalog);
+        } else if (team.confirmed) {
+          await openSessionProject(process.cwd());
+          startTeam(team.def, team.name, catalog, { projectFile: team.projectFile });
+        }
         return;
       }
       const { options, confirmed } = result;
       if (!confirmed) return;
+      if (options.persona) await openSessionProject(process.cwd());
       launch(bin, prepare(catalog, options));
       return;
     }
     case 'launch': {
       if (parsed.last) resumeLast(parsed.options);
+      // Only a session with a persona has project context; --print-cmd writes nothing.
+      if (parsed.options.persona && !parsed.printCmd) await openSessionProject(process.cwd());
       const args = prepare(catalog, withPromptRefresh(parsed.options, bin));
       if (parsed.printCmd) console.log(formatCommand(bin, args));
       else launch(bin, args);

@@ -6,7 +6,9 @@ import { buildClaudeArgs, formatCommand } from './command.js';
 import { withPersonaTuning } from './launch.js';
 import { DEFAULT_LANG, EFFORT_LEVELS, isPermissionMode, SESSION_MODES, } from './options.js';
 import { personaTuning, resolveVariant, sourceTag } from './personas.js';
+import { openProject } from './project.js';
 import { resumableSessions, suggestSessionName, timeAgo } from './session-name.js';
+import { RUN_ENV } from './team/session-args.js';
 export const NONE = '';
 const START_CHOICES = [
     { value: 'persona', label: 'Persona', hint: 'one Claude Code session with a persona' },
@@ -34,6 +36,13 @@ export async function ask(answer) {
         throw new MenuCancelled();
     }
     return value;
+}
+/**
+ * `openProject` as a session opens from this terminal: it asks only when someone can answer, which is
+ * never in a team's session.
+ */
+export async function openSessionProject(cwd, env = process.env, tty = Boolean(process.stdin.isTTY && process.stdout.isTTY), answer = (message) => ask(confirm({ message }))) {
+    await openProject(cwd, { env, confirm: tty && !env[RUN_ENV] ? answer : undefined });
 }
 /** How many saved sessions of the persona the Session step offers to resume. */
 const MAX_RESUME_CHOICES = 5;

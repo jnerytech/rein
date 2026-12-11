@@ -73,6 +73,12 @@ describe('parseArgs', () => {
     expect(options.passthrough).toEqual(['--', '--reviewer']);
   });
 
+  it('takes only a leading "context" as the subcommand', () => {
+    expect(parseArgs(['context', 'link', 'shop-3fa9c1e2'], personas, env)).toEqual({ action: 'context', argv: ['link', 'shop-3fa9c1e2'] });
+    expect(parseArgs(['context', 'link', '--help'], personas, env)).toEqual({ action: 'help' });
+    expect(parseArgs(['--architect', 'context'], personas, env)).toMatchObject({ action: 'launch' });
+  });
+
   it('handles --list, --help, --version and --print-cmd', () => {
     expect(parseArgs(['--list', '--pt'], personas, env)).toEqual({ action: 'list', lang: 'pt-BR' });
     expect(parseArgs(['--architect', '--help'], personas, env)).toEqual({ action: 'help' });
