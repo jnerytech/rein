@@ -1,7 +1,7 @@
 {
   "name": "rein-hub",
   "version": "0.1.0",
-  "description": "The rein team beside the chat: a pane with each member's state, context against the auto-compact limit, model, effort, estimated cost and last activity, and a one-line summary above the prompt. /team opens and closes the pane.",
+  "description": "The rein team beside the chat: a pane with each member's state, context against the auto-compact limit, model, effort, estimated cost and last activity, and, while the pane is not on screen, a one-line summary above the prompt. /team opens and closes the pane.",
   "author": {
     "name": "rein"
   },

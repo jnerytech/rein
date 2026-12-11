@@ -42,6 +42,7 @@ type ColumnId =
   | 'ctx'
   | 'tokens'
   | 'compact'
+  | 'compactions'
   | 'model'
   | 'effort'
   | 'cost'
@@ -78,6 +79,7 @@ const DROP_ORDER: readonly ColumnId[] = [
   'persona',
   'tokens',
   'model',
+  'compactions',
   'compact',
 ]
 
@@ -103,8 +105,8 @@ function ratioOf(row: HubRow): number | undefined {
 }
 
 /**
- * Colour only where it signals: the state mark, and the context figure once it
- * needs attention (yellow) or is critical (red). Everything else stays plain.
+ * Colour only where it signals: the state mark, a busy member's name and state, and the context figure
+ * once it needs attention (yellow) or is critical (red). Everything else stays plain.
  */
 function signal(ratio: number): string | undefined {
   const t = tone(ratio)
@@ -133,10 +135,11 @@ function columns(now: number, w: Words): Column[] {
       parts: { align: ['left', 'left'], sep: ' ', shrink: 0 },
       cell: row => {
         const name = row.isLead ? w.lead : row.name
+        const isBusy = row.state === 'busy'
         const style = {
-          bold: row.isSelf,
+          bold: isBusy,
           dim: row.state === 'removed' || row.state === 'stopped',
-          color: row.isContextOutOfDate ? 'warning' : undefined,
+          color: row.isContextOutOfDate ? 'warning' : isBusy ? 'claude' : undefined,
         }
         return partsCell(row.isContextOutOfDate ? [name, CONTEXT_MARK] : [name], style, ' ')
       },
@@ -149,7 +152,10 @@ function columns(now: number, w: Words): Column[] {
       cap: 14,
       // The word, then how long, right-aligned: "busy 12s" over "idle  1m".
       parts: { align: ['left', 'right'], sep: ' ', shrink: 0 },
-      cell: row => partsCell(stateCell(row, now, w), { dim: row.state !== 'busy' }, ' '),
+      cell: row => {
+        const style = row.state === 'busy' ? { bold: true, color: 'claude' } : { dim: true }
+        return partsCell(stateCell(row, now, w), style, ' ')
+      },
     },
     {
       id: 'ctx',
@@ -193,6 +199,14 @@ function columns(now: number, w: Words): Column[] {
         const approx = row.isCompactExact ? '' : '~'
         return partsCell([at, `${approx}${fmtK(Math.max(0, left))} ${w.left}`], { color, dim: color === undefined }, ' · ')
       },
+    },
+    {
+      id: 'compactions',
+      header: w.hCompactions,
+      align: 'right',
+      cap: 9,
+      // Blank for none, so the sessions that lost context stand out.
+      cell: row => ({ text: row.compactions ? `${row.compactions}×` : '' }),
     },
     { id: 'model', header: w.hModel, align: 'left', cap: 12, cell: row => ({ text: row.model ? shortModel(row.model) : '—' }) },
     { id: 'effort', header: w.hEffort, align: 'left', cap: 6, cell: row => ({ text: row.effort ?? '—', dim: true }) },
@@ -288,8 +302,10 @@ export type Table = {
  * narrows the member column as a last resort. Parts line up as subcolumns.
  */
 export function table(rows: readonly HubRow[], now: number, width: number, w: Words): Table {
-  const all = columns(now, w)
-  const cells = rows.map(row => all.map(c => c.cell(row)))
+  // The count takes no room until a session has compacted.
+  const all = columns(now, w).filter(c => c.id !== 'compactions' || rows.some(r => r.compactions))
+  // So whoever works shows at a glance, a busy row has nothing grey. The other rows are as the columns say.
+  const cells = rows.map(row => all.map(c => (row.state === 'busy' ? { ...c.cell(row), dim: false } : c.cell(row))))
   const len = (s: string) => [...s].length
   // Each subcolumn as wide as its widest part.
   const partWidths = all.map((c, i) => {
@@ -325,6 +341,7 @@ export function table(rows: readonly HubRow[], now: number, width: number, w: Wo
     if (total() <= width) break
     // A column whose part may be cut gives that room first ("Send… 2m ago"), then goes.
     const i = all.findIndex(c => c.id === id)
+    if (i < 0) continue
     const floor = Math.max(len(all[i]!.header), ...cells.map(r => (r[i]!.parts ? 0 : len(r[i]!.text))))
     const took = shrinkPart(i, Math.min(total() - width, widths[i]! - floor))
     widths[i] = Math.max(floor, partsWidth(i), widths[i]! - took)
@@ -359,6 +376,26 @@ export function table(rows: readonly HubRow[], now: number, width: number, w: Wo
   const lines = cells.map(r => line(i => r[i]!))
   const widest = Math.max(...[header, ...lines].map(segs => len(segs.map(s => s.text).join(''))))
   return { header, lines, shown: keep.map(({ c }) => c.id), width: Math.min(width, widest) }
+}
+
+/** What parts the groups of the pane's top line. */
+const TOP_SEP = '  │  '
+
+/**
+ * The pane's top line, as many as it takes: the groups side by side while they fit in `width`, and one
+ * that does not goes whole to the next, since with the pane up no band repeats it. A group is never split:
+ * only one wider than the pane by itself is cut at its edge.
+ */
+export function topLines(groups: readonly (readonly Segment[])[], width: number): Segment[][] {
+  const len = (segs: readonly Segment[]) => segs.reduce((n, s) => n + [...s.text].length, 0)
+  const lines: Segment[][] = []
+  for (const group of groups) {
+    if (group.length === 0) continue
+    const last = lines.at(-1)
+    if (last && len(last) + TOP_SEP.length + len(group) <= width) last.push({ text: TOP_SEP, dim: true }, ...group)
+    else lines.push([...group])
+  }
+  return lines
 }
 
 /** The pane's lines besides the members': the team line, the table's header and the "updated" line. */

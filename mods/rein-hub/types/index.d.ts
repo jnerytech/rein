@@ -24,6 +24,8 @@ export type HubRow = {
   compactAt?: number
   /** compactAt is the engine's effective threshold, not the registry's setting (which lands a little lower). */
   isCompactExact?: boolean
+  /** Times the session auto-compacted so far (not `/compact`), from its transcript. */
+  compactions?: number
   /** Completed turns, tool calls and output tokens of the main conversation. */
   turns?: number
   tools?: number
@@ -78,6 +80,8 @@ declare module 'claude-code' {
       snapshot: Shaped<HubSnapshot | null>
       /** The time the pane draws relative times against, moved each second while it is open. */
       clock: Shaped<number>
+      /** Whether the pane is on screen: the band steps aside for it. */
+      isPaneUp: boolean
     }
   }
 }

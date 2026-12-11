@@ -72,7 +72,10 @@ let listings = 0
 const toBase64 = (bytes: Uint8Array): string => (bytes as unknown as { toBase64(): string }).toBase64()
 
 /** Answers `$.fs` from FILES, and the session's own nouns, beneath the plugin. */
-type World = { rateLimits?: { kind: string; percentUsed: number; resetsAt?: string }[]; isPaneOpen?: boolean; opens?: object[] }
+type World = { rateLimits?: { kind: string; percentUsed: number; resetsAt?: string }[]; pane?: FakePane; opens?: object[] }
+/** The hub's pane as the engine would list it; opening and closing it move `isOpen`. */
+type FakePane = { isOpen: boolean; isPlaced: boolean; isShown: boolean }
+const ON_SCREEN: FakePane = { isOpen: true, isPlaced: true, isShown: true }
 
 /** The paths the fake disk reports as symbolic links, with the kind of what each leads to. */
 const LINKS = new Map<string, 'file' | 'other'>()
@@ -124,9 +127,18 @@ function world(on: On, env: Record<string, string>, opts: World = {}) {
   on('command.register', () => ({ value: { command: 'team' } }))
   on('ui.open', (_, e) => {
     opts.opens?.push(e)
+    // As the engine does it: only `focus` brings a pane from behind another's tab.
+    if (opts.pane) Object.assign(opts.pane, { isOpen: true, ...(e.focus ? { isShown: true } : {}) })
     return { value: { isPlaced: true } }
   })
-  on('ui.panes', () => ({ value: opts.isPaneOpen ? [{ id: 'rein-hub', title: 'rein', isPlaced: true }] : [] }) as never)
+  on('ui.close', () => {
+    if (opts.pane) opts.pane.isOpen = false
+    return { value: undefined }
+  })
+  on('ui.panes', () => {
+    const { isOpen, ...where } = opts.pane ?? { isOpen: false }
+    return { value: isOpen ? [{ id: 'rein-hub', title: 'rein', isFocused: false, ...where }] : [] } as never
+  })
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   return clock
 }
@@ -531,6 +543,88 @@ test('the snapshot follows the clock: a new response shows on the next refresh',
   }
 })
 
+/** What stands above the prompt: the hub's band, or "engine" when the hub leaves it to the others. */
+async function bandText($: Parameters<TestBody>[0]) {
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  const text = (await ui.find({ type: 'Text' }))?.text
+  await ui.unmount()
+  return text?.startsWith('team forge') ? 'band' : text
+}
+
+function engineBand(on: On) {
+  on('ui.render', ($, e) => {
+    const { Text } = $.ui.resolve(e)
+    return <Text>engine</Text>
+  })
+}
+
+const teamCommand = ($: Parameters<TestBody>[0]) =>
+  $.command.run({ command: 'team', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 120 }, args: '' })
+
+test('the band leaves while the pane is on screen, and is back once it closes', async ($, on) => {
+  const pane = { ...ON_SCREEN, isOpen: false }
+  const clock = world(on, TEAM_ENV, { pane })
+  engineBand(on)
+  // The pane opens by itself at start, in a call the hook does not wait for.
+  await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+  await clock.advance(0)
+  expect(await bandText($)).toBe('engine')
+  await teamCommand($)
+  expect(pane.isOpen).toBe(false)
+  expect(await bandText($)).toBe('band')
+  await teamCommand($)
+  expect(pane.isOpen).toBe(true)
+  expect(await bandText($)).toBe('engine')
+  // The person's own close (the pane's mark or key) cannot be raised from a test; the second's tick covers it here.
+  pane.isOpen = false
+  await clock.advance(1000)
+  expect(await bandText($)).toBe('band')
+})
+
+test('a pane that is open but not on screen keeps the band', async ($, on) => {
+  // Behind another pane's tab.
+  const pane = { ...ON_SCREEN, isShown: false }
+  const clock = world(on, TEAM_ENV, { pane })
+  engineBand(on)
+  await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+  expect(await bandText($)).toBe('band')
+  // The person switches to it, then the terminal gets too narrow to draw it.
+  pane.isShown = true
+  await clock.advance(1000)
+  expect(await bandText($)).toBe('engine')
+  pane.isPlaced = false
+  await clock.advance(1000)
+  expect(await bandText($)).toBe('band')
+})
+
+test('/team shows a pane still waiting for a wider terminal instead of closing it', async ($, on) => {
+  const pane = { isOpen: true, isPlaced: false, isShown: false }
+  const opens: object[] = []
+  world(on, TEAM_ENV, { pane, opens })
+  await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+  const before = opens.length
+  expect(await teamCommand($)).toMatchObject({ text: 'rein hub: opened.' })
+  expect(opens.length).toBe(before + 1)
+  expect(pane.isOpen).toBe(true)
+})
+
+test("/team brings a pane from behind another's tab, and the next one closes it", async ($, on) => {
+  const pane = { ...ON_SCREEN, isShown: false }
+  const opens: { focus?: boolean }[] = []
+  const clock = world(on, TEAM_ENV, { pane, opens })
+  engineBand(on)
+  await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+  await clock.advance(0)
+  // Opening unasked, at start, never takes the keyboard.
+  expect(opens.filter(o => o.focus)).toEqual([])
+  expect(await teamCommand($)).toMatchObject({ text: 'rein hub: opened.' })
+  expect(opens.at(-1)?.focus).toBe(true)
+  expect(pane).toEqual(ON_SCREEN)
+  expect(await bandText($)).toBe('engine')
+  expect(await teamCommand($)).toMatchObject({ text: 'rein hub: closed.' })
+  expect(pane.isOpen).toBe(false)
+})
+
 test('without REIN_TEAM_RUN there is no band and /team says why', async ($, on) => {
   world(on, { HOME })
   on('ui.render', ($, e) => {
@@ -750,7 +844,7 @@ test("the account's 5h and 7d limits head the pane and the band, warning past 80
 })
 
 test('relative times move each second with the pane open, without reading the team again', async ($, on) => {
-  const clock = world(on, TEAM_ENV, { isPaneOpen: true })
+  const clock = world(on, TEAM_ENV, { pane: { ...ON_SCREEN } })
   await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
   const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
   expect((await ui.find({ type: 'Text', text: /developer-01/ }))?.text).toMatch(/busy 12s /)
@@ -883,4 +977,127 @@ test('ctx stops at 100%, and a figure past the model window counts as the window
   expect(ctxOf({ compact: 'off', contextTokens: 1_200_000 }).ctx).toBe('█████ 100%')
   // A 256k figure on a 200k model: it cannot hold more than 200k.
   expect(ctxOf({ compact: 'on', compactAt: 256_000, contextTokens: 150_000, contextLimit: 200_000 }).ctx).toBe('████░  75%')
+})
+
+// ------------------------------------------------------------------ how many times each has auto-compacted
+
+/** The line Claude Code writes in the transcript when it compacts. */
+const boundary = (trigger: 'auto' | 'manual', isSidechain = false) =>
+  JSON.stringify({ type: 'system', subtype: 'compact_boundary', isSidechain, content: 'Conversation compacted', timestamp: '2026-12-10T18:59:00.000Z', compactMetadata: { trigger, preTokens: 256_000, postTokens: 30_000 } })
+
+test('a transcript counts its auto compactions: not /compact, sidechains or subagents', () => {
+  const t = emptyTally()
+  for (const line of DEV_TRANSCRIPT.split('\n')) addLine(t, line)
+  expect(t.compactions).toBe(0)
+  addLine(t, boundary('manual'))
+  addLine(t, boundary('auto', true))
+  addLine(t, boundary('auto'), false)
+  // A message that only quotes the entry is not one.
+  addLine(t, JSON.stringify({ type: 'user', message: { role: 'user', content: boundary('auto') } }))
+  expect(t.compactions).toBe(0)
+  addLine(t, boundary('auto'))
+  expect(t.compactions).toBe(1)
+  addLine(t, boundary('auto'))
+  addLine(t, boundary('auto'))
+  expect(t.compactions).toBe(3)
+})
+
+test('the pane counts each session\'s auto compactions, and follows new ones', async ($, on) => {
+  const dev = `${PROJECT}/dev-id.jsonl`
+  const files = {
+    [dev]: `${DEV_TRANSCRIPT}${boundary('auto')}\n${boundary('manual')}\n${boundary('auto')}\n`,
+    [`${PROJECT}/coord-id.jsonl`]: `${boundary('auto')}\n`,
+  }
+  await withFiles(files, async () => {
+    const clock = world(on, TEAM_ENV)
+    await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+    const read = async () => {
+      const ui = await $.ui.mount({ ...XWIDE, surface: 'terminal' })
+      const lines = await texts(ui, [/^ +member/, /^○ +lead/, /developer-01/, /sdd-01/])
+      await ui.unmount()
+      return lines as string[]
+    }
+    const [head = '', coord = '', developer = '', sdd = ''] = await read()
+    const at = head.indexOf('compacted')
+    expect(at).toBeGreaterThan(head.indexOf('compact '))
+    const cell = (line: string) => line.slice(at, at + 'compacted'.length).trim()
+    // None: the cell is blank.
+    expect([coord, developer, sdd].map(cell)).toEqual(['1×', '2×', ''])
+    FILES[dev] += `${boundary('auto')}\n`
+    await clock.advance(5000)
+    expect(cell((await read())[2]!)).toBe('3×')
+  })
+})
+
+test('the count has a column only once a session compacted, and it goes before compact does', () => {
+  const row: HubRow = { name: 'developer-01', persona: 'developer', session: 's', isLead: false, isSelf: false, state: 'idle', compact: 'on', compactAt: 256_000, compactions: 0 }
+  expect(table([row], NOW, 200, W).shown).not.toContain('compactions')
+  const compacted = [{ ...row, compactions: 2 }]
+  expect(table(compacted, NOW, 200, W).shown).toContain('compactions')
+  // Narrowing a column at a time: the count is never left without the compact column beside it.
+  const widths = Array.from({ length: 160 }, (_, i) => 200 - i)
+  const shown = widths.map(width => table(compacted, NOW, width, W).shown)
+  expect(shown.some(s => s.includes('compact') && !s.includes('compactions'))).toBe(true)
+  expect(shown.some(s => s.includes('compactions') && !s.includes('compact'))).toBe(false)
+})
+
+// ------------------------------------------------------------------ who is working
+
+test('a busy row stands out, and the others keep their look', () => {
+  const row = (name: string, state: HubRow['state'], over: Partial<HubRow> = {}): HubRow => ({
+    name, persona: 'developer', session: name, isLead: false, isSelf: false, state,
+    contextTokens: 100_000, compact: 'on', compactAt: 256_000, model: 'claude-opus-5-5', costUsd: 1, ...over,
+  })
+  const rows = [
+    row('busy-01', 'busy', { stateSince: NOW - 60_000 }),
+    row('full-01', 'busy', { contextTokens: 250_000, isContextOutOfDate: true }),
+    // The lead, this session, is a row like the others: lit only while it works.
+    row('lead', 'idle', { isLead: true, isSelf: true, stateSince: NOW - 60_000 }),
+  ]
+  const { lines } = table(rows, NOW, 200, W)
+  const [busy, full, idle] = lines.map(l => l.filter(s => s.text.trim() !== ''))
+  const seg = (line: typeof busy, text: RegExp) => line!.find(s => text.test(s.text))!
+
+  expect(seg(busy, /^busy-01/)).toMatchObject({ bold: true, color: 'claude' })
+  expect(seg(busy, /^busy +1m/)).toMatchObject({ bold: true, color: 'claude' })
+  // Persona, tokens and the rest are grey in the columns' own styles: not in a busy row.
+  expect(busy!.filter(s => s.dim)).toEqual([])
+  // A warning wins over the busy color.
+  expect(seg(full, /^full-01/)).toMatchObject({ bold: true, color: 'warning' })
+  // Idle: the name plain and readable, the state grey as before.
+  expect(seg(idle, /^lead/)).toMatchObject({ bold: false, dim: false, color: undefined })
+  expect(seg(idle, /^idle +1m/)).toEqual({ text: expect.any(String), dim: true })
+})
+
+test("a top line wider than the pane goes on to the next, limits first, each group whole", async ($, on) => {
+  world(on, TEAM_ENV, {
+    rateLimits: [
+      { kind: 'five_hour', percentUsed: 44, resetsAt: new Date(NOW + 2 * 3_600_000 + 10 * 60_000).toISOString() },
+      { kind: 'seven_day', percentUsed: 86.4 },
+    ],
+  })
+  await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+  const team = 'team forge · rein-forge-01'
+  const counts = `2/6 active · 1 removed · 1 up · total $${(DEV_COST + 1.5).toFixed(2)} est.`
+  const limits = '5h 44% ↻2h10m · 7d 86%'
+  const one = `${team}  │  ${counts}  │  ${limits}`
+  /** The lines above the table's header, at this width and height. */
+  const top = async (bodyColumns: number, bodyRows = 40) => {
+    const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns, scroll: { offset: 0, bodyRows } }, surface: 'terminal' })
+    const drawn = await paneLines(ui)
+    const color = (await ui.find({ type: 'Text', text: /^86%$/ }))?.props.color
+    await ui.unmount()
+    return { ...drawn, color, top: drawn.lines.slice(0, drawn.lines.findIndex(l => /^ +member/.test(l))) }
+  }
+  expect((await top([...one].length)).top).toEqual([one])
+  // One column short: the limits move down, as they read, warning and all.
+  const two = await top([...one].length - 1)
+  expect(two.top).toEqual([`${team}  │  ${counts}`, limits])
+  expect(two.color).toBe('warning')
+  // Too narrow for the counts beside the team too: each part on its own line.
+  expect((await top(60)).top).toEqual([team, counts, limits])
+  // The lines the top takes come out of the pane's room: the gaps go, never a member without being counted.
+  const short = await top(90, 9)
+  expect(short.height).toBeLessThanOrEqual(9)
+  expect(short.lines.filter(l => /^[○●✕] /.test(l))).toHaveLength(3)
 })

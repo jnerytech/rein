@@ -181,6 +181,7 @@ export async function takeSnapshot(
       row.lastActivityAt = tally.lastActivityAt
       row.turns = tally.turns
       row.tools = tally.tools
+      row.compactions = tally.compactions
       row.outTokens = tallyOut(tally)
       row.sessionStartedAt = tally.firstAt
     }

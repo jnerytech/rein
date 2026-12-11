@@ -5,7 +5,7 @@ import type { HubRow, HubSnapshot } from '../types'
 import { newHub, resolvePaths, takeSnapshot } from './data'
 import type { Hub } from './data'
 import { activeCount, CONTEXT_MARK, fmtDuration, fmtUsd, liveCount, removedCount, totalCost, W } from './format'
-import { fitPane, limitParts, orderRows, paneRows, table } from './table'
+import { fitPane, limitParts, orderRows, paneRows, table, topLines } from './table'
 import type { Segment } from './table'
 
 const PANE = 'rein-hub'
@@ -15,8 +15,10 @@ const TICK_MS = 1000
 
 // Change the tag when HubSnapshot changes: a value an earlier version stored
 // outlives a reload and is declined instead of drawn wrong.
-const snapshot = atom({ plugin: 'rein-hub', key: 'snapshot' } as const, null, { shape: 'snapshot-4' })
+const snapshot = atom({ plugin: 'rein-hub', key: 'snapshot' } as const, null, { shape: 'snapshot-5' })
 const clock = atom({ plugin: 'rein-hub', key: 'clock' } as const, 0, { shape: 'clock-1' })
+/** Whether the pane is on screen. The engine's list of panes redraws nothing, so the band reads this. */
+const isPaneUp = atom({ plugin: 'rein-hub', key: 'isPaneUp' } as const, false)
 
 async function teamRun($: EngineInterface): Promise<string | undefined> {
   return (await $.env.get('REIN_TEAM_RUN')) || undefined
@@ -35,9 +37,21 @@ function shownRows(s: HubSnapshot): HubRow[] {
  * Opens the pane (or retitles it) asking for the rows the whole team needs:
  * left out, an inline pane gets a third of the terminal and cuts the table.
  */
-async function openPane($: EngineInterface, ctx: Ctx, s: HubSnapshot | null): Promise<void> {
+async function openPane($: EngineInterface, ctx: Ctx, s: HubSnapshot | null, raise = false): Promise<void> {
   ctx.paneRows = s && !s.error ? paneRows(shownRows(s).length) : undefined
-  await $.ui.open({ id: PANE, title: title(s), ...(ctx.paneRows ? { rows: ctx.paneRows } : {}) })
+  // `focus` is what brings a pane from behind another's tab: opening it again alone does not.
+  await $.ui.open({ id: PANE, title: title(s), ...(ctx.paneRows ? { rows: ctx.paneRows } : {}), ...(raise ? { focus: true as const } : {}) })
+  await syncPane($)
+}
+
+/**
+ * Records, and answers, whether the pane is on screen: open, drawn (an unasked one waits on a narrow
+ * terminal) and not behind another pane's tab.
+ */
+async function syncPane($: EngineInterface): Promise<boolean> {
+  const isUp = (await $.ui.panes()).some(p => p.id === PANE && p.isPlaced && p.isShown)
+  if (isUp !== (await read($, isPaneUp))) await update($, isPaneUp, () => isUp)
+  return isUp
 }
 
 /**
@@ -113,12 +127,11 @@ async function patchSelf($: EngineInterface, ctx: Ctx): Promise<void> {
 }
 
 /**
- * Each second, while the pane is open and placed: move its clock and this
- * session's row. With the pane closed nothing runs: the band shows no times.
+ * Each second: note whether the pane is on screen (the person switches tabs and resizes with no event),
+ * and while it is, move its clock and this session's row. Otherwise nothing more runs: the band shows no times.
  */
 async function second($: EngineInterface, ctx: Ctx): Promise<void> {
-  const panes = await $.ui.panes()
-  if (!panes.some(p => p.id === PANE && p.isPlaced)) return
+  if (!(await syncPane($))) return
   await patchSelf($, ctx)
   const now = await $.clock.now()
   await update($, clock, () => now)
@@ -188,12 +201,22 @@ export const register: Register = on => {
     const s = await read($, snapshot)
     if (!(await teamRun($))) return { text: W.noTeam }
     const panes = await $.ui.panes()
-    if (panes.some(p => p.id === PANE)) {
+    // Only a pane on screen is closed. One still waiting for room, or behind another's tab, is shown.
+    const pane = panes.find(p => p.id === PANE)
+    if (pane?.isPlaced && pane.isShown) {
       await $.ui.close({ id: PANE })
+      await syncPane($)
       return { text: 'rein hub: closed.' }
     }
-    await openPane($, ctx, s)
+    await openPane($, ctx, s, pane?.isPlaced === true)
     return { text: 'rein hub: opened.' }
+  })
+
+  // The person's own close: the band is back at once.
+  on('ui.close', { id: PANE }, async ($, e, next) => {
+    const result = await next(e)
+    await syncPane($)
+    return result
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
@@ -217,35 +240,36 @@ export const register: Register = on => {
 
     const max = s.max !== undefined ? `/${s.max}` : ''
     // A removed member has no line; its cost stays in the total, which the header says by counting it.
+    const removed = removedCount(s.rows)
+    const top = topLines(
+      [
+        [
+          { text: `${w.team} ${s.team}`, bold: true, color: 'claude' },
+          { text: ` · ${s.run}`, dim: true },
+          ...(s.stoppedAt ? [{ text: ` · ${w.stopped}`, color: 'warning' }] : []),
+        ],
+        [
+          { text: `${activeCount(s.rows)}${max} ${w.active}` },
+          ...(removed > 0 ? [{ text: ` · ${removed} ${w.removed}`, dim: true }] : []),
+          { text: ` · ${liveCount(s.rows)} ${w.up} · `, dim: true },
+          { text: `${w.total} ${fmtUsd(totalCost(s.rows))}`, bold: true },
+          { text: ` ${w.est}`, dim: true },
+        ],
+        limitParts(s.rateLimits, now, true),
+      ],
+      columns,
+    )
     // Short of room (the person sized the pane, or the layout spares less than it asked) the pane
     // drops its blank lines, then members, and says how many: never a silent cut.
-    const fitted = fitPane(orderRows(shownRows(s)), e.props.scroll.bodyRows)
+    const fitted = fitPane(orderRows(shownRows(s)), e.props.scroll.bodyRows - (top.length - 1))
     const t = table(fitted.rows, now, columns, w)
     const rule: Segment[] = [{ text: '─'.repeat(t.width), dim: true }]
     const lines = fitted.hasRule ? [...t.lines.slice(0, 1), rule, ...t.lines.slice(1)] : t.lines
     const more = fitted.hidden > 0 ? `+${fitted.hidden} ${w.more} · ` : ''
-    const removed = removedCount(s.rows)
     const isOutOfDate = shownRows(s).some(r => r.isContextOutOfDate)
-    const limits = limitParts(s.rateLimits, now, true)
     return (
       <Box flexDirection="column">
-        <Text wrap="truncate-end">
-          <Text bold color="claude">{`${w.team} ${s.team}`}</Text>
-          <Text dimColor>{` · ${s.run}`}</Text>
-          {s.stoppedAt && <Text color="warning">{` · ${w.stopped}`}</Text>}
-          <Text dimColor>{'  │  '}</Text>
-          <Text>{`${activeCount(s.rows)}${max} ${w.active}`}</Text>
-          {removed > 0 && <Text dimColor>{` · ${removed} ${w.removed}`}</Text>}
-          <Text dimColor>{` · ${liveCount(s.rows)} ${w.up} · `}</Text>
-          <Text bold>{`${w.total} ${fmtUsd(totalCost(s.rows))}`}</Text>
-          <Text dimColor>{` ${w.est}`}</Text>
-          {limits.length > 0 && <Text dimColor>{'  │  '}</Text>}
-          {limits.map(seg => (
-            <Text color={seg.color} dimColor={seg.dim}>
-              {seg.text}
-            </Text>
-          ))}
-        </Text>
+        {top.map(l => line(Text, l))}
         <Box marginTop={fitted.hasGaps ? 1 : 0} flexDirection="column">
           {line(Text, t.header)}
           {lines.map(l => line(Text, l))}
@@ -263,7 +287,8 @@ export const register: Register = on => {
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const s = await read($, snapshot)
-    if (e.props.hasSurvey || !s || s.error) return next(e)
+    // The pane's top line says what the band does, and its last how to close it: one of the two shows.
+    if (e.props.hasSurvey || !s || s.error || (await read($, isPaneUp))) return next(e)
     const { Text } = $.ui.resolve(e)
     const w = W
     const busy = s.rows.filter(r => r.state === 'busy').length
@@ -291,7 +316,7 @@ export const register: Register = on => {
   })
 }
 
-/** One table line: its segments as nested Text, cut at the pane's edge. */
+/** One line of the pane: its segments as nested Text, cut at the pane's edge. */
 function line(Text: ReturnType<EngineInterface['ui']['resolve']>['Text'], segs: readonly Segment[]) {
   return (
     <Text wrap="truncate-end">

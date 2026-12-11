@@ -115,6 +115,8 @@ export type Tally = {
   turns: number
   /** Tool calls the main conversation made. */
   tools: number
+  /** Times Claude Code compacted the main conversation on its own; `/compact` is not counted. */
+  compactions: number
   /** Output tokens per response id of the main conversation. */
   outs: Record<string, number>
   /** The first time the transcript records: the session's first launch. */
@@ -122,7 +124,7 @@ export type Tally = {
 }
 
 export function emptyTally(): Tally {
-  return { costs: {}, hasUnknownPrice: false, turns: 0, tools: 0, outs: {} }
+  return { costs: {}, hasUnknownPrice: false, turns: 0, tools: 0, compactions: 0, outs: {} }
 }
 
 /** Output tokens of the main conversation, each response once. */
@@ -145,6 +147,7 @@ type Entry = {
   durationMs?: number
   timestamp?: string
   uuid?: string
+  compactMetadata?: { trigger?: string }
   message?: {
     id?: string
     model?: string
@@ -158,10 +161,11 @@ type Entry = {
  * transcript: it adds cost but not context, model or activity.
  */
 export function addLine(t: Tally, line: string, isMain = true): void {
-  // Cheap filter before JSON.parse: most lines are neither.
+  // Cheap filter before JSON.parse: most lines are none of these.
   const isAssistant = line.includes('"type":"assistant"')
   const isTurn = isMain && line.includes('"turn_duration"')
-  if (!isAssistant && !isTurn) return
+  const isBoundary = isMain && line.includes('"compact_boundary"')
+  if (!isAssistant && !isTurn && !isBoundary) return
   let e: Entry
   try {
     e = JSON.parse(line) as Entry
@@ -174,6 +178,10 @@ export function addLine(t: Tally, line: string, isMain = true): void {
     t.turns += 1
     if (typeof e.durationMs === 'number') t.lastTurnMs = e.durationMs
     if (!Number.isNaN(at)) t.lastActivityAt = at
+    return
+  }
+  if (isBoundary && e.type === 'system' && e.subtype === 'compact_boundary') {
+    if (!e.isSidechain && e.compactMetadata?.trigger === 'auto') t.compactions += 1
     return
   }
   if (e.type !== 'assistant' || !e.message) return
@@ -308,6 +316,7 @@ export const W = {
   hCost: 'cost',
   hLast: 'last',
   hCompact: 'compact',
+  hCompactions: 'compacted',
   hTurns: 'turns',
   hTools: 'tools',
   hOut: 'out',
