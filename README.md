@@ -84,6 +84,9 @@ rein context [...]          Show and edit your context files (see Project contex
 | `-h`, `--help` | Show the help (`rein team --help` for teams) |
 | `--version` | Show rein's version |
 
+rein exits with code 2 when it refuses, with a one-line message and no "see rein --help" line. That covers a
+busy team lock, a worktree that cannot be made, a project record that cannot be read and an editor that fails.
+
 Everything else is passed to `claude` unchanged, in order:
 
 ```sh
@@ -203,7 +206,10 @@ To change it:
   keeps the persona's value.
 - **Team**: a lead plus members in the background. The menu continues as [`rein team`](#teams).
 - **Project settings**: where rein keeps this project's files, and whether git ignores `.rein/` (see
-  [Where rein keeps project files](#where-rein-keeps-project-files)). Not shown outside a project.
+  [Where rein keeps project files](#where-rein-keeps-project-files)). When the only rule that ignores `.rein/`
+  is on this machine (`.git/info/exclude`, or a global `core.excludesFile`), the item reads `Git ignores
+  .rein/: yes (only on this machine)`: other clones would track `.rein/`. Enter explains that and offers to
+  write `.rein/.gitignore`, which reaches every clone. Not shown outside a project.
 
 The session step offers a new session, the persona's five most recent saved sessions in this folder
 (e.g. `Resume imgx-architect-02`, with when it was last used), continue latest or Claude's own picker.
@@ -219,7 +225,9 @@ options, key hints, summaries and their own error messages. Names of personas, m
 permission modes and flags are the same in every language. The menu takes the first of:
 
 1. `--pt` or `--lang <tag>`: with no persona and no other argument, it opens the menu (`rein --pt`,
-   `rein -i --pt`, `rein team --pt`);
+   `rein -i --pt`, `rein team --pt`). The flag also works before a subcommand: `rein --pt team`,
+   `rein --pt project store`, `rein --lang es team list`. Before `context` it does nothing, because `context`
+   has no language;
 2. `REIN_LANG`;
 3. the language last chosen in a menu;
 4. `en`.
@@ -236,7 +244,8 @@ invalid `REIN_AUTOCOMPACT` pick their language as the menu does. `--help`, the o
 and the reports of `rein team` subcommands stay in English.
 
 Your last choices, including Persona or Team at the Start step, are saved in `~/.config/rein/last.json`
-(`$XDG_CONFIG_HOME` is respected) and offered as defaults next time.
+(`$XDG_CONFIG_HOME` is respected) and offered as defaults next time. A `last.json` that is not a plain
+JSON object is ignored, as if it were missing.
 
 ### Session names
 
@@ -551,7 +560,8 @@ key or `"external"` means outside). It is made in three places, which all do the
   `--gitignore` writes `.rein/.gitignore` so git ignores the whole `.rein/`, and `--no-gitignore` removes it
   when rein wrote it. rein never edits your own `.gitignore`.
 - The **Project settings** item of the first menu step shows the mode and the ignore state, and changes them.
-  It is not shown outside a project.
+  When the only ignore rule is on this machine, it says so and offers to write `.rein/.gitignore`. It is not
+  shown outside a project.
 - The lead of a team asks you once, in the setup, when the project has no context and has not chosen. It
   then runs `rein project store …` with your answer.
 
@@ -855,8 +865,9 @@ and a build in one session never picks up another's changes.
 - **Trust.** Claude Code trusts a worktree of a trusted repository, so one `claude` run at the repository's
   root is enough (see the requirements below).
 - **Off.** `rein team --no-worktrees`, `"worktrees": false` in a saved team, or the menu's **Git
-  worktrees** question. There are none outside git, in a bare repository, with a detached HEAD or when the
-  folder is itself a linked worktree; the lead's prompt says so, and the members share the folder.
+  worktrees** question. There are none outside git, in a bare repository, with a detached HEAD, in a
+  repository that has no commit yet, or when the folder is itself a linked worktree; the lead's prompt says
+  so, and the members share the folder.
 
 **From a member's branch to the base.** The member commits on its branch and rebases it on the base before it
 says "ready". Devops merges each branch into the base in your checkout, one at a time. A conflict, or checks that
@@ -876,6 +887,25 @@ It decides without the run's lock and changes a worktree only inside it, checkin
 rein runs the same sweep by itself in `rein team remove`, `stop`, `resume` and `prune`, so there is no manual
 cleanup. A record written by a newer rein is not swept. `rein team stop` removes merged, clean worktrees;
 `rein team resume` makes one again for each member it starts.
+
+When a worktree is created, removed or swept, rein also looks after what could go wrong:
+
+- **A failed create leaves nothing.** If git, the lock or the copy of a `.worktreeinclude` file fails, rein
+  removes the worktree and the branch it had made, so the member's name is free again.
+- **Submodules.** A worktree whose submodule has commits that no remote has is kept, and the sweep names the
+  submodule: push the commits, or use `--discard`.
+- **Ignored files** that git does not keep (build output, say) go with a removed worktree. They do not hold the
+  removal back; the sweep names the first five in a warning. Files that `.worktreeinclude` copied are not named,
+  because the project still has them.
+- **Your own worktrees stay.** rein drops only the entry of a member's worktree from git's list, never the
+  ones you made with `git worktree add`, even when their folder is missing.
+- **A renamed or deleted base.** When the base branch is gone (`master` renamed to `main`, say), a branch of
+  yours that has the member's commits stands in for it, the one you have checked out first. With none, the
+  sweep keeps the worktree and says the base is gone, without suggesting `--discard`: fix the base or merge
+  the work by hand. `--discard` would still delete it, along with work rein could not check.
+- **A worktree whose folder you deleted by hand.** When its member leaves, rein drops it from git's list, without
+  a warning once the work was merged. When the member stays, the sweep says the worktree is gone, and
+  `rein team resume` or `add` makes it again.
 
 **`--discard`** is the only way rein deletes work that is not merged: `rein team remove <member> --discard`
 and `rein team prune --discard` remove the worktree and its branch with whatever is in them, and print what

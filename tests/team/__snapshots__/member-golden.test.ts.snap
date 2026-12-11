@@ -257,7 +257,7 @@ Members (3), each in its own Claude Code session running in the background:
   session: golden-01-developer
   open it in a terminal: tmux attach -t rein-golden-01-developer
 Message a member with SendMessage using its session name. Run \`rein team status\` for the current list and state (members can be added later with \`rein team add\`).
-This team has no git worktrees (it turned them off, or the folder is not a git repository, or HEAD is detached, or the folder is a linked git worktree): the members share /repos/golden.
+This team has no git worktrees (it turned them off, or the folder is not a git repository, or HEAD is detached, or the repository has no commit yet, or the folder is a linked git worktree): the members share /repos/golden.
 
 This is a dynamic team: you recruit, bring back and remove members yourself.
 Limits, enforced by rein team add: at most 5 active members at once (the starting ones included); allowed personas: any persona; recruits run with model opus and effort high. The member list above is only the starting point; \`rein team status\` is the source of truth.
@@ -336,7 +336,7 @@ Members (3), each in its own Claude Code session running in the background:
   session: golden-01-developer
   open it in a terminal: tmux attach -t rein-golden-01-developer
 Message a member with SendMessage using its session name. Run \`rein team status\` for the current list and state (members can be added later with \`rein team add\`).
-This team has no git worktrees (it turned them off, or the folder is not a git repository, or HEAD is detached, or the folder is a linked git worktree): the members share /repos/golden.
+This team has no git worktrees (it turned them off, or the folder is not a git repository, or HEAD is detached, or the repository has no commit yet, or the folder is a linked git worktree): the members share /repos/golden.
 
 # Team workflow
 The lead assigns, approves integration, passes on the user's approvals and delivers. In between, the author and the verifiers in the brief talk to each other directly: the lead gets outcomes, not relays. The brief names **Task** (the board ID; start every message with it), **Verify by** (reviewer, tester, security, or "lead" for trivial work) and **Integrate by** (a devops session, or "none").
@@ -402,7 +402,7 @@ Members (3), each in its own Claude Code session running in the background:
   session: golden-01-developer
   open it in a terminal: tmux attach -t rein-golden-01-developer
 Message a member with SendMessage using its session name. Run \`rein team status\` for the current list and state (members can be added later with \`rein team add\`).
-This team has no git worktrees (it turned them off, or the folder is not a git repository, or HEAD is detached, or the folder is a linked git worktree): the members share /repos/golden.
+This team has no git worktrees (it turned them off, or the folder is not a git repository, or HEAD is detached, or the repository has no commit yet, or the folder is a linked git worktree): the members share /repos/golden.
 
 # Team workflow
 The lead assigns, approves integration, passes on the user's approvals and delivers. In between, the author and the verifiers in the brief talk to each other directly: the lead gets outcomes, not relays. The brief names **Task** (the board ID; start every message with it), **Verify by** (reviewer, tester, security, or "lead" for trivial work) and **Integrate by** (a devops session, or "none").
@@ -468,7 +468,7 @@ Members (3), each in its own Claude Code session running in the background:
   session: golden-01-developer
   open it in a terminal: tmux attach -t rein-golden-01-developer
 Message a member with SendMessage using its session name. Run \`rein team status\` for the current list and state (members can be added later with \`rein team add\`).
-This team has no git worktrees (it turned them off, or the folder is not a git repository, or HEAD is detached, or the folder is a linked git worktree): the members share /repos/golden.
+This team has no git worktrees (it turned them off, or the folder is not a git repository, or HEAD is detached, or the repository has no commit yet, or the folder is a linked git worktree): the members share /repos/golden.
 
 # Team workflow
 The lead assigns, approves integration, passes on the user's approvals and delivers. In between, the author and the verifiers in the brief talk to each other directly: the lead gets outcomes, not relays. The brief names **Task** (the board ID; start every message with it), **Verify by** (reviewer, tester, security, or "lead" for trivial work) and **Integrate by** (a devops session, or "none").
@@ -534,7 +534,7 @@ Members (3), each in its own Claude Code session running in the background:
   session: golden-01-developer
   open it in a terminal: tmux attach -t rein-golden-01-developer
 Message a member with SendMessage using its session name. Run \`rein team status\` for the current list and state (members can be added later with \`rein team add\`).
-This team has no git worktrees (it turned them off, or the folder is not a git repository, or HEAD is detached, or the folder is a linked git worktree): the members share /repos/golden.
+This team has no git worktrees (it turned them off, or the folder is not a git repository, or HEAD is detached, or the repository has no commit yet, or the folder is a linked git worktree): the members share /repos/golden.
 
 # Team workflow
 The lead assigns, approves integration, passes on the user's approvals and delivers. In between, the author and the verifiers in the brief talk to each other directly: the lead gets outcomes, not relays. The brief names **Task** (the board ID; start every message with it), **Verify by** (reviewer, tester, security, or "lead" for trivial work) and **Integrate by** (a devops session, or "none").
@@ -600,7 +600,7 @@ Members (3), each in its own Claude Code session running in the background:
   session: golden-01-developer
   open it in a terminal: tmux attach -t rein-golden-01-developer
 Message a member with SendMessage using its session name. Run \`rein team status\` for the current list and state (members can be added later with \`rein team add\`).
-This team has no git worktrees (it turned them off, or the folder is not a git repository, or HEAD is detached, or the folder is a linked git worktree): the members share /repos/golden.
+This team has no git worktrees (it turned them off, or the folder is not a git repository, or HEAD is detached, or the repository has no commit yet, or the folder is a linked git worktree): the members share /repos/golden.
 
 This is a dynamic team: you recruit, bring back and remove members yourself.
 Limits, enforced by rein team add: at most 3 active members at once (the starting ones included); allowed personas: any persona; recruits run with model sonnet and effort low. The member list above is only the starting point; \`rein team status\` is the source of truth.
@@ -678,7 +678,7 @@ Members (3), each in its own Claude Code session running in the background:
   session: golden-01-developer
   open it in a terminal: tmux attach -t rein-golden-01-developer
 Message a member with SendMessage using its session name. Run \`rein team status\` for the current list and state (members can be added later with \`rein team add\`).
-This team has no git worktrees (it turned them off, or the folder is not a git repository, or HEAD is detached, or the folder is a linked git worktree): the members share /repos/golden.
+This team has no git worktrees (it turned them off, or the folder is not a git repository, or HEAD is detached, or the repository has no commit yet, or the folder is a linked git worktree): the members share /repos/golden.
 
 This is a dynamic team: you recruit, bring back and remove members yourself.
 Limits, enforced by rein team add: at most 4 active members at once (the starting ones included); allowed personas: any persona; recruits run with effort medium and each persona's default model (see the personas list; Claude Code's when a persona sets none). The member list above is only the starting point; \`rein team status\` is the source of truth.
@@ -756,7 +756,7 @@ Members (3), each in its own Claude Code session running in the background:
   session: golden-01-developer
   open it in a terminal: tmux attach -t rein-golden-01-developer
 Message a member with SendMessage using its session name. Run \`rein team status\` for the current list and state (members can be added later with \`rein team add\`).
-This team has no git worktrees (it turned them off, or the folder is not a git repository, or HEAD is detached, or the folder is a linked git worktree): the members share /repos/golden.
+This team has no git worktrees (it turned them off, or the folder is not a git repository, or HEAD is detached, or the repository has no commit yet, or the folder is a linked git worktree): the members share /repos/golden.
 
 This is a dynamic team: you recruit, bring back and remove members yourself.
 Limits, enforced by rein team add: at most 4 active members at once (the starting ones included); allowed personas: any persona; recruits run with model sonnet and each persona's default effort (see the personas list; Claude Code's when a persona sets none). The member list above is only the starting point; \`rein team status\` is the source of truth.
@@ -834,7 +834,7 @@ Members (3), each in its own Claude Code session running in the background:
   session: golden-01-developer
   open it in a terminal: tmux attach -t rein-golden-01-developer
 Message a member with SendMessage using its session name. Run \`rein team status\` for the current list and state (members can be added later with \`rein team add\`).
-This team has no git worktrees (it turned them off, or the folder is not a git repository, or HEAD is detached, or the folder is a linked git worktree): the members share /repos/golden.
+This team has no git worktrees (it turned them off, or the folder is not a git repository, or HEAD is detached, or the repository has no commit yet, or the folder is a linked git worktree): the members share /repos/golden.
 
 This is a dynamic team: you recruit, bring back and remove members yourself.
 Limits, enforced by rein team add: at most 6 active members at once (the starting ones included); allowed personas: any persona; recruits run with each persona's default model and effort (see the personas list; Claude Code's when a persona sets none). The member list above is only the starting point; \`rein team status\` is the source of truth.
@@ -912,7 +912,7 @@ Members (3), each in its own Claude Code session running in the background:
   session: golden-01-developer
   open it in a terminal: tmux attach -t rein-golden-01-developer
 Message a member with SendMessage using its session name. Run \`rein team status\` for the current list and state (members can be added later with \`rein team add\`).
-This team has no git worktrees (it turned them off, or the folder is not a git repository, or HEAD is detached, or the folder is a linked git worktree): the members share /repos/golden.
+This team has no git worktrees (it turned them off, or the folder is not a git repository, or HEAD is detached, or the repository has no commit yet, or the folder is a linked git worktree): the members share /repos/golden.
 
 This is a dynamic team: you recruit, bring back and remove members yourself.
 Limits, enforced by rein team add: at most 5 active members at once (the starting ones included); allowed personas: developer, reviewer; recruits run with model opus and effort high. The member list above is only the starting point; \`rein team status\` is the source of truth.
@@ -981,7 +981,7 @@ Task board: /state/rein/teams/golden-01/board.md (kept by the pm).
 Short specs: the specs/ folder next to the board (written by the pm).
 No members yet.
 Message a member with SendMessage using its session name. Run \`rein team status\` for the current list and state (members can be added later with \`rein team add\`).
-This team has no git worktrees (it turned them off, or the folder is not a git repository, or HEAD is detached, or the folder is a linked git worktree): the members share /repos/golden.
+This team has no git worktrees (it turned them off, or the folder is not a git repository, or HEAD is detached, or the repository has no commit yet, or the folder is a linked git worktree): the members share /repos/golden.
 
 # Team workflow
 The lead assigns, approves integration, passes on the user's approvals and delivers. In between, the author and the verifiers in the brief talk to each other directly: the lead gets outcomes, not relays. The brief names **Task** (the board ID; start every message with it), **Verify by** (reviewer, tester, security, or "lead" for trivial work) and **Integrate by** (a devops session, or "none").
@@ -1046,7 +1046,7 @@ Members (3), each in its own Claude Code session running in the background:
   session: golden-01-developer
   open it in a terminal: tmux attach -t rein-golden-01-developer
 Message a member with SendMessage using its session name. Run \`rein team status\` for the current list and state (members can be added later with \`rein team add\`).
-This team has no git worktrees (it turned them off, or the folder is not a git repository, or HEAD is detached, or the folder is a linked git worktree): the members share /repos/golden.
+This team has no git worktrees (it turned them off, or the folder is not a git repository, or HEAD is detached, or the repository has no commit yet, or the folder is a linked git worktree): the members share /repos/golden.
 
 # Team workflow
 The lead assigns, approves integration, passes on the user's approvals and delivers. In between, the author and the verifiers in the brief talk to each other directly: the lead gets outcomes, not relays. The brief names **Task** (the board ID; start every message with it), **Verify by** (reviewer, tester, security, or "lead" for trivial work) and **Integrate by** (a devops session, or "none").
@@ -1410,7 +1410,7 @@ Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plan
   sessão: golden-01-developer
   abrir num terminal: tmux attach -t rein-golden-01-developer
 Mande mensagem a um membro com SendMessage, pelo nome da sessão. Rode \`rein team status\` para ver a lista e o estado atuais (membros podem ser adicionados depois com \`rein team add\`).
-Esta equipe não tem git worktrees (foram desligados, ou a pasta não é um repositório git, ou o HEAD está solto, ou a pasta é um git worktree ligado): os membros dividem /repos/golden.
+Esta equipe não tem git worktrees (foram desligados, ou a pasta não é um repositório git, ou o HEAD está solto, ou o repositório ainda não tem nenhum commit, ou a pasta é um git worktree ligado): os membros dividem /repos/golden.
 
 Esta é uma equipe dinâmica: você recruta, traz de volta e dispensa membros.
 Limites, aplicados pelo rein team add: no máximo 5 membros ativos ao mesmo tempo (os iniciais incluídos); personas permitidas: qualquer persona; recrutados rodam com modelo opus e effort high. A lista de membros acima é só o ponto de partida; \`rein team status\` é a fonte da verdade.
@@ -1489,7 +1489,7 @@ Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plan
   sessão: golden-01-developer
   abrir num terminal: tmux attach -t rein-golden-01-developer
 Mande mensagem a um membro com SendMessage, pelo nome da sessão. Rode \`rein team status\` para ver a lista e o estado atuais (membros podem ser adicionados depois com \`rein team add\`).
-Esta equipe não tem git worktrees (foram desligados, ou a pasta não é um repositório git, ou o HEAD está solto, ou a pasta é um git worktree ligado): os membros dividem /repos/golden.
+Esta equipe não tem git worktrees (foram desligados, ou a pasta não é um repositório git, ou o HEAD está solto, ou o repositório ainda não tem nenhum commit, ou a pasta é um git worktree ligado): os membros dividem /repos/golden.
 
 # Fluxo da equipe
 A líder atribui, aprova a integração, repassa as aprovações do usuário e entrega. No meio, o autor e os verificadores do briefing falam direto entre si: a líder recebe resultados, não repasses. O briefing traz **Tarefa** (o ID do board; toda mensagem sobre a tarefa começa com ele), **Verificar com** (reviewer, tester, security, ou "líder" em trabalho trivial) e **Integrar com** (uma sessão de devops, ou "ninguém").
@@ -1555,7 +1555,7 @@ Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plan
   sessão: golden-01-developer
   abrir num terminal: tmux attach -t rein-golden-01-developer
 Mande mensagem a um membro com SendMessage, pelo nome da sessão. Rode \`rein team status\` para ver a lista e o estado atuais (membros podem ser adicionados depois com \`rein team add\`).
-Esta equipe não tem git worktrees (foram desligados, ou a pasta não é um repositório git, ou o HEAD está solto, ou a pasta é um git worktree ligado): os membros dividem /repos/golden.
+Esta equipe não tem git worktrees (foram desligados, ou a pasta não é um repositório git, ou o HEAD está solto, ou o repositório ainda não tem nenhum commit, ou a pasta é um git worktree ligado): os membros dividem /repos/golden.
 
 # Fluxo da equipe
 A líder atribui, aprova a integração, repassa as aprovações do usuário e entrega. No meio, o autor e os verificadores do briefing falam direto entre si: a líder recebe resultados, não repasses. O briefing traz **Tarefa** (o ID do board; toda mensagem sobre a tarefa começa com ele), **Verificar com** (reviewer, tester, security, ou "líder" em trabalho trivial) e **Integrar com** (uma sessão de devops, ou "ninguém").
@@ -1621,7 +1621,7 @@ Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plan
   sessão: golden-01-developer
   abrir num terminal: tmux attach -t rein-golden-01-developer
 Mande mensagem a um membro com SendMessage, pelo nome da sessão. Rode \`rein team status\` para ver a lista e o estado atuais (membros podem ser adicionados depois com \`rein team add\`).
-Esta equipe não tem git worktrees (foram desligados, ou a pasta não é um repositório git, ou o HEAD está solto, ou a pasta é um git worktree ligado): os membros dividem /repos/golden.
+Esta equipe não tem git worktrees (foram desligados, ou a pasta não é um repositório git, ou o HEAD está solto, ou o repositório ainda não tem nenhum commit, ou a pasta é um git worktree ligado): os membros dividem /repos/golden.
 
 # Fluxo da equipe
 A líder atribui, aprova a integração, repassa as aprovações do usuário e entrega. No meio, o autor e os verificadores do briefing falam direto entre si: a líder recebe resultados, não repasses. O briefing traz **Tarefa** (o ID do board; toda mensagem sobre a tarefa começa com ele), **Verificar com** (reviewer, tester, security, ou "líder" em trabalho trivial) e **Integrar com** (uma sessão de devops, ou "ninguém").
@@ -1687,7 +1687,7 @@ Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plan
   sessão: golden-01-developer
   abrir num terminal: tmux attach -t rein-golden-01-developer
 Mande mensagem a um membro com SendMessage, pelo nome da sessão. Rode \`rein team status\` para ver a lista e o estado atuais (membros podem ser adicionados depois com \`rein team add\`).
-Esta equipe não tem git worktrees (foram desligados, ou a pasta não é um repositório git, ou o HEAD está solto, ou a pasta é um git worktree ligado): os membros dividem /repos/golden.
+Esta equipe não tem git worktrees (foram desligados, ou a pasta não é um repositório git, ou o HEAD está solto, ou o repositório ainda não tem nenhum commit, ou a pasta é um git worktree ligado): os membros dividem /repos/golden.
 
 # Fluxo da equipe
 A líder atribui, aprova a integração, repassa as aprovações do usuário e entrega. No meio, o autor e os verificadores do briefing falam direto entre si: a líder recebe resultados, não repasses. O briefing traz **Tarefa** (o ID do board; toda mensagem sobre a tarefa começa com ele), **Verificar com** (reviewer, tester, security, ou "líder" em trabalho trivial) e **Integrar com** (uma sessão de devops, ou "ninguém").
@@ -1753,7 +1753,7 @@ Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plan
   sessão: golden-01-developer
   abrir num terminal: tmux attach -t rein-golden-01-developer
 Mande mensagem a um membro com SendMessage, pelo nome da sessão. Rode \`rein team status\` para ver a lista e o estado atuais (membros podem ser adicionados depois com \`rein team add\`).
-Esta equipe não tem git worktrees (foram desligados, ou a pasta não é um repositório git, ou o HEAD está solto, ou a pasta é um git worktree ligado): os membros dividem /repos/golden.
+Esta equipe não tem git worktrees (foram desligados, ou a pasta não é um repositório git, ou o HEAD está solto, ou o repositório ainda não tem nenhum commit, ou a pasta é um git worktree ligado): os membros dividem /repos/golden.
 
 Esta é uma equipe dinâmica: você recruta, traz de volta e dispensa membros.
 Limites, aplicados pelo rein team add: no máximo 3 membros ativos ao mesmo tempo (os iniciais incluídos); personas permitidas: qualquer persona; recrutados rodam com modelo sonnet e effort low. A lista de membros acima é só o ponto de partida; \`rein team status\` é a fonte da verdade.
@@ -1831,7 +1831,7 @@ Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plan
   sessão: golden-01-developer
   abrir num terminal: tmux attach -t rein-golden-01-developer
 Mande mensagem a um membro com SendMessage, pelo nome da sessão. Rode \`rein team status\` para ver a lista e o estado atuais (membros podem ser adicionados depois com \`rein team add\`).
-Esta equipe não tem git worktrees (foram desligados, ou a pasta não é um repositório git, ou o HEAD está solto, ou a pasta é um git worktree ligado): os membros dividem /repos/golden.
+Esta equipe não tem git worktrees (foram desligados, ou a pasta não é um repositório git, ou o HEAD está solto, ou o repositório ainda não tem nenhum commit, ou a pasta é um git worktree ligado): os membros dividem /repos/golden.
 
 Esta é uma equipe dinâmica: você recruta, traz de volta e dispensa membros.
 Limites, aplicados pelo rein team add: no máximo 4 membros ativos ao mesmo tempo (os iniciais incluídos); personas permitidas: qualquer persona; recrutados rodam com effort medium e o modelo padrão de cada persona (veja a lista de personas; o do Claude Code quando a persona não define). A lista de membros acima é só o ponto de partida; \`rein team status\` é a fonte da verdade.
@@ -1909,7 +1909,7 @@ Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plan
   sessão: golden-01-developer
   abrir num terminal: tmux attach -t rein-golden-01-developer
 Mande mensagem a um membro com SendMessage, pelo nome da sessão. Rode \`rein team status\` para ver a lista e o estado atuais (membros podem ser adicionados depois com \`rein team add\`).
-Esta equipe não tem git worktrees (foram desligados, ou a pasta não é um repositório git, ou o HEAD está solto, ou a pasta é um git worktree ligado): os membros dividem /repos/golden.
+Esta equipe não tem git worktrees (foram desligados, ou a pasta não é um repositório git, ou o HEAD está solto, ou o repositório ainda não tem nenhum commit, ou a pasta é um git worktree ligado): os membros dividem /repos/golden.
 
 Esta é uma equipe dinâmica: você recruta, traz de volta e dispensa membros.
 Limites, aplicados pelo rein team add: no máximo 4 membros ativos ao mesmo tempo (os iniciais incluídos); personas permitidas: qualquer persona; recrutados rodam com modelo sonnet e o effort padrão de cada persona (veja a lista de personas; o do Claude Code quando a persona não define). A lista de membros acima é só o ponto de partida; \`rein team status\` é a fonte da verdade.
@@ -1987,7 +1987,7 @@ Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plan
   sessão: golden-01-developer
   abrir num terminal: tmux attach -t rein-golden-01-developer
 Mande mensagem a um membro com SendMessage, pelo nome da sessão. Rode \`rein team status\` para ver a lista e o estado atuais (membros podem ser adicionados depois com \`rein team add\`).
-Esta equipe não tem git worktrees (foram desligados, ou a pasta não é um repositório git, ou o HEAD está solto, ou a pasta é um git worktree ligado): os membros dividem /repos/golden.
+Esta equipe não tem git worktrees (foram desligados, ou a pasta não é um repositório git, ou o HEAD está solto, ou o repositório ainda não tem nenhum commit, ou a pasta é um git worktree ligado): os membros dividem /repos/golden.
 
 Esta é uma equipe dinâmica: você recruta, traz de volta e dispensa membros.
 Limites, aplicados pelo rein team add: no máximo 6 membros ativos ao mesmo tempo (os iniciais incluídos); personas permitidas: qualquer persona; recrutados rodam com o modelo e o effort padrão de cada persona (veja a lista de personas; o do Claude Code quando a persona não define). A lista de membros acima é só o ponto de partida; \`rein team status\` é a fonte da verdade.
@@ -2065,7 +2065,7 @@ Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plan
   sessão: golden-01-developer
   abrir num terminal: tmux attach -t rein-golden-01-developer
 Mande mensagem a um membro com SendMessage, pelo nome da sessão. Rode \`rein team status\` para ver a lista e o estado atuais (membros podem ser adicionados depois com \`rein team add\`).
-Esta equipe não tem git worktrees (foram desligados, ou a pasta não é um repositório git, ou o HEAD está solto, ou a pasta é um git worktree ligado): os membros dividem /repos/golden.
+Esta equipe não tem git worktrees (foram desligados, ou a pasta não é um repositório git, ou o HEAD está solto, ou o repositório ainda não tem nenhum commit, ou a pasta é um git worktree ligado): os membros dividem /repos/golden.
 
 Esta é uma equipe dinâmica: você recruta, traz de volta e dispensa membros.
 Limites, aplicados pelo rein team add: no máximo 5 membros ativos ao mesmo tempo (os iniciais incluídos); personas permitidas: developer, reviewer; recrutados rodam com modelo opus e effort high. A lista de membros acima é só o ponto de partida; \`rein team status\` é a fonte da verdade.
@@ -2134,7 +2134,7 @@ Board de tarefas: /state/rein/teams/golden-01/board.md (mantido pelo pm).
 Specs curtas: pasta specs/ ao lado do board (escritas pelo pm).
 Nenhum membro ainda.
 Mande mensagem a um membro com SendMessage, pelo nome da sessão. Rode \`rein team status\` para ver a lista e o estado atuais (membros podem ser adicionados depois com \`rein team add\`).
-Esta equipe não tem git worktrees (foram desligados, ou a pasta não é um repositório git, ou o HEAD está solto, ou a pasta é um git worktree ligado): os membros dividem /repos/golden.
+Esta equipe não tem git worktrees (foram desligados, ou a pasta não é um repositório git, ou o HEAD está solto, ou o repositório ainda não tem nenhum commit, ou a pasta é um git worktree ligado): os membros dividem /repos/golden.
 
 # Fluxo da equipe
 A líder atribui, aprova a integração, repassa as aprovações do usuário e entrega. No meio, o autor e os verificadores do briefing falam direto entre si: a líder recebe resultados, não repasses. O briefing traz **Tarefa** (o ID do board; toda mensagem sobre a tarefa começa com ele), **Verificar com** (reviewer, tester, security, ou "líder" em trabalho trivial) e **Integrar com** (uma sessão de devops, ou "ninguém").
@@ -2199,7 +2199,7 @@ Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plan
   sessão: golden-01-developer
   abrir num terminal: tmux attach -t rein-golden-01-developer
 Mande mensagem a um membro com SendMessage, pelo nome da sessão. Rode \`rein team status\` para ver a lista e o estado atuais (membros podem ser adicionados depois com \`rein team add\`).
-Esta equipe não tem git worktrees (foram desligados, ou a pasta não é um repositório git, ou o HEAD está solto, ou a pasta é um git worktree ligado): os membros dividem /repos/golden.
+Esta equipe não tem git worktrees (foram desligados, ou a pasta não é um repositório git, ou o HEAD está solto, ou o repositório ainda não tem nenhum commit, ou a pasta é um git worktree ligado): os membros dividem /repos/golden.
 
 # Fluxo da equipe
 A líder atribui, aprova a integração, repassa as aprovações do usuário e entrega. No meio, o autor e os verificadores do briefing falam direto entre si: a líder recebe resultados, não repasses. O briefing traz **Tarefa** (o ID do board; toda mensagem sobre a tarefa começa com ele), **Verificar com** (reviewer, tester, security, ou "líder" em trabalho trivial) e **Integrar com** (uma sessão de devops, ou "ninguém").
