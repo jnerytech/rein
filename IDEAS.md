@@ -4,19 +4,14 @@ Possible improvements, not yet planned. Move an item into an issue or a commit w
 
 ## Teams, next steps
 
-Teams shipped in 0.4.0 ([plan](.archive/plans/teams.md)). Left out on purpose:
+Teams shipped in 0.4.0 ([plan](.archive/plans/teams.md)) and have grown since: resuming a team, dynamic
+teams, the lead ([ADR 0004](docs/adr/0004-lead-and-fewer-personas.md)). Left out so far:
 
-- A shared task board (an MCP server rein runs), instead of the coordinator keeping it in its conversation.
-- A git worktree per member, so members never touch the same working tree.
-- Opening members as Termix tabs instead of tmux sessions.
-- Resuming a whole team after it was stopped.
+- A shared task board as an MCP server that rein runs. Today the pm keeps it in a file, `board.md`, and
+  the lead reads it.
+- A git worktree per member, so members never touch the same working tree. This is roadmap step 9
+  (ADRs [0001](docs/adr/0001-versioned-run-record.md), [0003](docs/adr/0003-project-context.md) and
+  [0004](docs/adr/0004-lead-and-fewer-personas.md) refer to it).
+- Opening members as Termix tabs instead of tmux sessions: a new `SessionHost`
+  ([ADR 0002](docs/adr/0002-session-host.md)).
 - Teams in print mode (`-p`), for scripts and CI.
-- A coordinator that never changes code, documentation or the task board itself: it plans, assigns,
-  verifies (reads diffs, runs tests) and talks to the user, and every change goes through a member.
-  Decided so far:
-  - a devops member integrates: commit, push and publish, once the coordinator approves;
-  - a pm member keeps the task board, and the coordinator reads it;
-  - the persona forbids edits and rein enforces it, launching the coordinator with
-    `--disallowedTools Edit,Write,NotebookEdit` (Bash stays, for tests and `rein team`).
-  Open: a team then always needs a devops and a pm, so a dynamic team starts with them or recruits
-  them on the first task; and what the coordinator does outside a team, where it guides rein.
