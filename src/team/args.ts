@@ -27,6 +27,8 @@ export interface StartArgs {
   allow?: string[];
   recruitModel?: string;
   recruitEffort?: string;
+  /** `--recruit-autocompact`: the window of recruits that set none of their own. */
+  recruitAutocompact?: string;
 }
 
 export type TeamArgs =
@@ -36,7 +38,7 @@ export type TeamArgs =
   | { kind: 'list' }
   | StartArgs
   /** `target` is a persona, or the exact name of a member to bring back; `fresh` is `--new`. */
-  | { kind: 'add'; target: string; name?: string; run?: string; fresh: boolean; printCmd: boolean }
+  | { kind: 'add'; target: string; name?: string; run?: string; autocompact?: string; fresh: boolean; printCmd: boolean }
   | { kind: 'attach'; member: string; run?: string }
   | { kind: 'status'; run?: string }
   | { kind: 'stop'; run?: string }
@@ -52,21 +54,31 @@ export type TeamArgs =
    */
   | { kind: 'member'; run: string; member: string; revived: boolean; removedAt?: string; refreshed?: boolean };
 
-/** Reads `--run <id>`, `--name <n>`, the boolean `switches` allowed and at most `max` positionals; rejects anything else. */
+/**
+ * Reads `--run <id>`, `--name <n>`, the boolean `switches` and the `valued` options allowed and at
+ * most `max` positionals; rejects anything else.
+ */
 function readSimple(
   argv: string[],
   max: number,
   usage: string,
   switches: string[] = [],
-): { positionals: string[]; run?: string; name?: string; on: Set<string> } {
+  valued: string[] = [],
+): { positionals: string[]; run?: string; name?: string; on: Set<string>; values: Map<string, string> } {
   const positionals: string[] = [];
   let run: string | undefined;
   let name: string | undefined;
   const on = new Set<string>();
+  const values = new Map<string, string>();
   for (let i = 0; i < argv.length; i++) {
     const token = argv[i]!;
+    const option = valued.find((flag) => token === flag || token.startsWith(`${flag}=`));
     if (switches.includes(token)) {
       on.add(token);
+    } else if (option) {
+      const { value, used } = takeValue(argv, i, option);
+      values.set(option, value);
+      i += used;
     } else if (token === '--run' || token.startsWith('--run=')) {
       const { value, used } = takeValue(argv, i, '--run');
       run = value;
@@ -82,7 +94,7 @@ function readSimple(
     }
   }
   if (positionals.length > max) throw new UsageError(`Too many arguments. Usage: ${usage}`);
-  return { positionals, run, name, on };
+  return { positionals, run, name, on, values };
 }
 
 /** Parses the arguments after `rein team`. */
@@ -98,10 +110,12 @@ export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.e
       readSimple(rest, 0, 'rein team list');
       return { kind: 'list' };
     case 'add': {
-      const usage = 'rein team add <persona|member> [--new] [--name <member>] [--run <run>] [--print-cmd]';
-      const { positionals, run, name, on } = readSimple(rest, 1, usage, ['--new', '--print-cmd']);
+      const usage = 'rein team add <persona|member> [--new] [--name <member>] [--autocompact <window>] [--run <run>] [--print-cmd]';
+      const { positionals, run, name, on, values } = readSimple(rest, 1, usage, ['--new', '--print-cmd'], ['--autocompact']);
       if (!positionals[0]) throw new UsageError(`Which persona? Usage: ${usage}`);
-      return { kind: 'add', target: positionals[0], name, run, fresh: on.has('--new'), printCmd: on.has('--print-cmd') };
+      const window = values.get('--autocompact');
+      const autocompact = window === undefined ? undefined : parseWindow(window, 'for --autocompact');
+      return { kind: 'add', target: positionals[0], name, run, autocompact, fresh: on.has('--new'), printCmd: on.has('--print-cmd') };
     }
     case 'attach': {
       const usage = 'rein team attach <member> [--run <run>]';
@@ -188,13 +202,14 @@ export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.e
     } else if (is('--allow')) start.allow = value('--allow').split(',').map((s) => s.trim()).filter(Boolean);
     else if (is('--recruit-model')) start.recruitModel = value('--recruit-model');
     else if (is('--recruit-effort')) start.recruitEffort = value('--recruit-effort');
+    else if (is('--recruit-autocompact')) start.recruitAutocompact = parseWindow(value('--recruit-autocompact'), 'for --recruit-autocompact');
     else if (token.startsWith('-')) throw new UsageError(`Unknown option ${token}. See rein team --help.`);
     else if (!start.team) start.team = token;
     else throw new UsageError(`Unexpected argument "${token}". See rein team --help.`);
   }
 
   if (!start.dynamic) {
-    const flag = start.max !== undefined ? '--max' : start.allow ? '--allow' : start.recruitModel ? '--recruit-model' : start.recruitEffort ? '--recruit-effort' : undefined;
+    const flag = start.max !== undefined ? '--max' : start.allow ? '--allow' : start.recruitModel ? '--recruit-model' : start.recruitEffort ? '--recruit-effort' : start.recruitAutocompact ? '--recruit-autocompact' : undefined;
     if (flag) throw new UsageError(`${flag} only applies together with --dynamic.`);
   }
   if (!start.team && !start.members && !start.dynamic) {

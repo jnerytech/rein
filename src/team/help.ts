@@ -7,8 +7,9 @@ Usage:
   rein team <name> [options]             Start the saved team <name>
   rein team --members a,b,c [options]    Start an ad hoc team with these member personas
   rein team --dynamic [options]          Start a team whose lead recruits and removes members
-  rein team add <persona|member> [--new] [--name <n>] [--run <run>] [--print-cmd]
+  rein team add <persona|member> [--new] [--name <n>] [--autocompact <w>] [--run <run>] [--print-cmd]
                                          Start one more member, or bring back a removed one
+                                         (--autocompact: that member's own window)
   rein team attach <member> [--run <run>]
                                          Open a member in this terminal (tmux; detach with Ctrl+B then D)
   rein team status [<run>]               Members, session names, state and attach commands
@@ -46,6 +47,8 @@ Options for a dynamic team (only with --dynamic):
   --allow a,b,c          Personas the lead may recruit (default: any)
   --recruit-model <m>    Model for recruits (default: the team's, else the persona's)
   --recruit-effort <e>   Effort for recruits (default: the team's, else the persona's)
+  --recruit-autocompact <w>
+                         Auto-compact window for recruits (default: the team's --autocompact)
 
 The current terminal becomes the lead; members run in detached tmux sessions named
 rein-<run>-<member>. A run is <folder>-<team>-NN and a member <persona>-NN, so sessions are named
@@ -74,9 +77,10 @@ team that has something down; a stopped team is resumed only when named with <ru
 Model, effort, tier, window, mode and language come from the run.
 Every session gets rein's defaults (Remote Control, --autocompact 256000); REIN_* variables and
 CLAUDE_CODE_AUTO_COMPACT_WINDOW are passed to the members. A session's auto-compact window is the
-first of: its own (team file, or the menu's advanced options; for a recruit, the recruits'), the
-team's (--autocompact, the menu or the file), REIN_AUTOCOMPACT, 256000. It is recorded in the run
-and kept by resume and refresh. The lead also loads the rein hub,
+first of: its own (team file, the menu's advanced options, or rein team add --autocompact), for a
+recruit the recruits' (--recruit-autocompact, the menu or the file), the team's (--autocompact, the
+menu or the file), REIN_AUTOCOMPACT, 256000. It is recorded in the run and kept by resume and
+refresh. The lead also loads the rein hub,
 a pane beside its chat with each member's state, context, model, cost and activity (REIN_HUB=off
 leaves it out).`;
 }

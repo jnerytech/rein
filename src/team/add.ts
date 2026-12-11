@@ -19,6 +19,8 @@ export interface AddOptions {
   fresh?: boolean;
   /** `--name`: a new member with this name. */
   name?: string;
+  /** `--autocompact`: this member's own window; one brought back keeps its old one without it. */
+  autocompact?: string;
 }
 
 /**
@@ -65,6 +67,10 @@ export interface AddResult {
   revived: boolean;
   /** When a brought-back member had been removed. */
   removedAt?: string;
+  /** Whether `add` gave a brought-back member another window. */
+  windowChanged?: boolean;
+  /** The one it had then; a run recorded before windows has none. */
+  replacedWindow?: string;
   /** Whether its session resumes a saved conversation. */
   resumes: boolean;
 }
@@ -85,7 +91,7 @@ export function recordAdd(
 ): Omit<AddResult, 'resumes'> {
   const resolved = resolveAddTarget(run, target, opts, personas, (m) => memberState(m, ports), now);
   if (resolved.kind === 'new') {
-    const added = newMember(run, resolved.persona, opts.name, now, tuningOf, ports.host.kind, ports.env);
+    const added = newMember(run, resolved.persona, opts.name, now, tuningOf, ports.host.kind, ports.env, opts.autocompact);
     run.members.push(added);
     return { member: added, revived: false };
   }
@@ -100,7 +106,10 @@ export function recordAdd(
   const removedAt = member.removedAt;
   delete member.removedAt;
   member.revivedAt = now.toISOString();
-  return { member, revived: true, removedAt };
+  const replacedWindow = member.autocompact;
+  const windowChanged = opts.autocompact !== undefined;
+  if (opts.autocompact !== undefined) member.autocompact = opts.autocompact;
+  return { member, revived: true, removedAt, windowChanged, replacedWindow };
 }
 
 /**
@@ -187,6 +196,9 @@ export function addMember(
       const back = latest.members.find((m) => m.name === member.name)!;
       back.removedAt = removedAt;
       delete back.revivedAt;
+      if (!result.windowChanged) return;
+      if (result.replacedWindow === undefined) delete back.autocompact;
+      else back.autocompact = result.replacedWindow;
     });
     throw existsError(memberHost(member, ports), hostOf(member).id, `${member.name} was not ${revived ? 'brought back' : 'added'}`);
   }

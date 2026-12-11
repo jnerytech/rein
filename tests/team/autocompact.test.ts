@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseWindow } from '../../src/command.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { parseTeamArgs } from '../../src/team/args.js';
+import { describeAdd } from '../../src/team/add.js';
+import { removeMember } from '../../src/team/commands.js';
 import { findTeam, saveTeam, teamFromPersonas, validateTeam, type TeamDef } from '../../src/team/definition.js';
 import { addMember, refreshMembers, resumeTeam, runMemberSession, startTeam } from '../../src/team/launch.js';
 import { realPorts, type TeamPorts } from '../../src/team/ports.js';
@@ -118,6 +120,76 @@ describe('the auto-compact window of a team session', () => {
     fake.execs.length = 0;
     resumeTeam(run(), catalog, { interactive: true }, ports);
     expect(leadWindow()).toBe('1M');
+  });
+
+  it("of an added member is its own --autocompact, over the recruits', the team's and REIN_AUTOCOMPACT", () => {
+    const { start, run, ports, memberWindow, recorded } = sandbox({ REIN_AUTOCOMPACT: '300k' });
+    start({ members: [], dynamic: { autocompact: '200k' }, autocompact: '500k' });
+    const window = parseTeamArgs(['add', 'developer', '--autocompact', '1M'], {});
+    expect(window).toMatchObject({ kind: 'add', target: 'developer', autocompact: '1M' });
+    addMember(run(), 'developer', { autocompact: '1M' }, catalog, undefined, ports);
+    addMember(run(), 'reviewer', {}, catalog, undefined, ports);
+    expect(memberWindow('developer-01')).toBe('1M');
+    expect(recorded('developer-01')).toBe('1M');
+    // Only that member's.
+    expect(memberWindow('reviewer-01')).toBe('200k');
+    expect(run().options.dynamic!.autocompact).toBe('200k');
+  });
+
+  it('of a member brought back is the one it had, unless add chooses another', () => {
+    const { start, run, ports, memberWindow } = sandbox();
+    start({ members: [], dynamic: {} });
+    const remove = () => removeMember(run(), 'developer-01', undefined, {}, undefined, ports);
+    addMember(run(), 'developer', { autocompact: '1M' }, catalog, undefined, ports);
+
+    remove();
+    addMember(run(), 'developer', {}, catalog, undefined, ports);
+    expect(memberWindow('developer-01')).toBe('1M');
+
+    remove();
+    const shown = describeAdd(run(), 'developer', { autocompact: 'auto' }, catalog, NOW, ports).join('\n');
+    expect(shown).toContain('--autocompact auto');
+    expect(run().members[0]!.autocompact).toBe('1M');
+    addMember(run(), 'developer', { autocompact: 'auto' }, catalog, undefined, ports);
+    expect(memberWindow('developer-01')).toBe('auto');
+  });
+
+  it('leaves the window as it was when a member could not be brought back with another', () => {
+    // A run recorded before windows had no value for the member.
+    for (const had of ['500k', undefined]) {
+      const { start, run, ports } = sandbox();
+      start({ members: [], dynamic: {} });
+      addMember(run(), 'developer', {}, catalog, undefined, ports);
+      removeMember(run(), 'developer-01', undefined, {}, undefined, ports);
+      ports.runs.update(run().run, (latest) => {
+        if (had) latest.members[0]!.autocompact = had;
+        else delete latest.members[0]!.autocompact;
+      });
+      // Another process takes the session name right after the leftover check.
+      ports.host.start = (id) => {
+        (ports as FakePorts).host.sessions.set(id, { spec: { cwd: '/', argv: ['foreign'], env: {} }, state: 'exited' });
+        return 'exists';
+      };
+
+      expect(() => addMember(run(), 'developer-01', { autocompact: '1M' }, catalog, undefined, ports)).toThrow('was not brought back');
+      expect(run().members[0]!.autocompact).toBe(had);
+      expect(run().members[0]!.removedAt).toBeDefined();
+    }
+  });
+
+  it('of recruits can be set with --recruit-autocompact, only in a dynamic team', () => {
+    const args = parseTeamArgs(['--dynamic', '--recruit-autocompact=200k'], {});
+    expect(args).toMatchObject({ dynamic: true, recruitAutocompact: '200k' });
+    expect(() => parseTeamArgs(['--members', 'developer', '--recruit-autocompact', '200k'], {})).toThrow(
+      '--recruit-autocompact only applies together with --dynamic.',
+    );
+  });
+
+  it('refuses a bad window for add or for recruits, naming the flag', () => {
+    expect(() => parseTeamArgs(['add', 'developer', '--autocompact', '50k'], {})).toThrow(`"50k" for --autocompact. ${FORMATS}`);
+    expect(() => parseTeamArgs(['--dynamic', '--recruit-autocompact', 'x'], {})).toThrow(`"x" for --recruit-autocompact. ${FORMATS}`);
+    // Only add takes the flag among the member commands.
+    expect(() => parseTeamArgs(['stop', '--autocompact', '1M'], {})).toThrow('Unknown option --autocompact.');
   });
 
   it('is saved in the team file and used when that team starts', () => {

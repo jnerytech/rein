@@ -145,7 +145,8 @@ export function limitError(run: TeamRun, max: number): UsageError {
  * before in the run, removed members included: the name is what `findSaved` resumes by. In a
  * dynamic team the limits apply here, in code. The member records the model and effort it runs
  * with: the recruit's (dynamic teams), else the team's, else its persona's in the team's cost tier; and its auto-compact
- * window: the recruits', else the team's, else REIN_AUTOCOMPACT or the default.
+ * window: `autocompact` (its own), else the recruits', else the team's, else REIN_AUTOCOMPACT or the
+ * default.
  */
 export function newMember(
   run: TeamRun,
@@ -155,6 +156,7 @@ export function newMember(
   tuningOf: TuningOf = NO_TUNING,
   hostKind = 'tmux',
   env: NodeJS.ProcessEnv = process.env,
+  autocompact?: string,
 ): RunMember {
   const dynamic = run.options.dynamic;
   if (dynamic) {
@@ -179,7 +181,7 @@ export function newMember(
     session: sessionNameFor(run.run, memberName),
     ...hostFields(hostKind, tmuxNameFor(run.run, memberName)),
     ...tuningFields(tuning),
-    autocompact: resolveWindow(env, dynamic?.autocompact, run.options.autocompact),
+    autocompact: resolveWindow(env, autocompact, dynamic?.autocompact, run.options.autocompact),
     addedAt: now.toISOString(),
   };
 }

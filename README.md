@@ -720,16 +720,19 @@ Team imgx-review-01 in /home/me/imgx
 
 Each session of a team has its own auto-compact window. The first of these that is set wins:
 
-1. the session's own: `autocompact` in a member (or in `lead`) of the team file, or the menu's advanced
-   options. For a recruit, the recruits' window (`dynamic.autocompact`);
-2. the team's, for everyone: `rein team --autocompact <window>`, the menu, or `autocompact` in the team file;
-3. `REIN_AUTOCOMPACT`;
-4. `256000`.
+1. the session's own: `autocompact` in a member (or in `lead`) of the team file, the menu's advanced
+   options, or `rein team add <persona> --autocompact <window>`;
+2. for a recruit, the recruits': `rein team --dynamic --recruit-autocompact <window>`, the menu's advanced
+   options, or `dynamic.autocompact` in the team file;
+3. the team's, for everyone: `rein team --autocompact <window>`, the menu, or `autocompact` in the team file;
+4. `REIN_AUTOCOMPACT`;
+5. `256000`.
 
 A window is tokens from 100k (`200000`, `500k`, `1M`), `auto`, or `off`, which passes no `--autocompact` and
 leaves it to Claude Code. Anything else is refused, with the accepted formats, before anything starts. rein
 records each session's window in the run when it creates the session, so `resume` and `refresh` keep it even
-if `REIN_AUTOCOMPACT` changed since. Changing it means starting a new team or member.
+if `REIN_AUTOCOMPACT` changed since. To change a member's, remove it and bring it back with
+`rein team add <member> --autocompact <window>`; changing the lead's means starting a new team.
 
 **Your repository stays clean.** Team definitions are saved outside it by default and running teams are
 tracked in your state folder:
@@ -879,8 +882,9 @@ rein team feature --dynamic                          # make a saved team dynamic
 | `--max <n>` | Most active members at once, starting members included (default 8). Starting with more is an error. |
 | `--allow a,b,c` | Personas the lead may recruit (default: any). |
 | `--recruit-model <m>`, `--recruit-effort <e>` | Model and effort for recruits (default: the team's `--model`/`--effort`, else each persona's). |
+| `--recruit-autocompact <window>` | [Compaction window](#compaction-window-per-session) for recruits (default: the team's `--autocompact`). |
 
-`--max`, `--allow`, `--recruit-model` and `--recruit-effort` work only with `--dynamic`. In the
+`--max`, `--allow` and the `--recruit-*` options work only with `--dynamic`. In the
 [menu](#teams), **Build a new team** → **Dynamic** asks for optional starting members, the limit (2 to 12, default 8),
 the allowed personas (any, or a list), the language and the [cost tier](#cost-tiers). The recruits'
 model, effort and [compaction window](#compaction-window-per-session) are in **Advanced options**; by default
@@ -992,6 +996,7 @@ what it learned:
 rein team add reviewer                 # the removed reviewer, when only one reviewer was removed
 rein team add reviewer-01              # that member, by name
 rein team add reviewer --new           # a new member instead (reviewer-02)
+rein team add tester --autocompact 1M  # the removed tester, now with its own window
 rein team add reviewer --print-cmd     # show the commands, without doing anything
 ```
 

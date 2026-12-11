@@ -1,7 +1,7 @@
-import { existsSync, mkdtempSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { runTeam } from '../../src/team/index.js';
 
@@ -24,5 +24,14 @@ describe('rein team --save', () => {
       /above its dynamic limit of 1/,
     );
     expect(existsSync(file)).toBe(false);
+  });
+
+  it("keeps the recruits' window of --recruit-autocompact", async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await runTeam(['--dynamic', '--recruit-autocompact', '200k', '--print-cmd', '--save', 'mine'], catalog);
+    const file = join(process.env.XDG_CONFIG_HOME!, 'rein', 'teams', 'mine.json');
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({ dynamic: { autocompact: '200k' } });
+    vi.restoreAllMocks();
   });
 });

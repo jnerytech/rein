@@ -118,9 +118,10 @@ export function limitError(run, max) {
  * before in the run, removed members included: the name is what `findSaved` resumes by. In a
  * dynamic team the limits apply here, in code. The member records the model and effort it runs
  * with: the recruit's (dynamic teams), else the team's, else its persona's in the team's cost tier; and its auto-compact
- * window: the recruits', else the team's, else REIN_AUTOCOMPACT or the default.
+ * window: `autocompact` (its own), else the recruits', else the team's, else REIN_AUTOCOMPACT or the
+ * default.
  */
-export function newMember(run, persona, name, now = new Date(), tuningOf = NO_TUNING, hostKind = 'tmux', env = process.env) {
+export function newMember(run, persona, name, now = new Date(), tuningOf = NO_TUNING, hostKind = 'tmux', env = process.env, autocompact) {
     const dynamic = run.options.dynamic;
     if (dynamic) {
         if (dynamic.allow && !dynamic.allow.includes(persona)) {
@@ -141,7 +142,7 @@ export function newMember(run, persona, name, now = new Date(), tuningOf = NO_TU
         session: sessionNameFor(run.run, memberName),
         ...hostFields(hostKind, tmuxNameFor(run.run, memberName)),
         ...tuningFields(tuning),
-        autocompact: resolveWindow(env, dynamic?.autocompact, run.options.autocompact),
+        autocompact: resolveWindow(env, autocompact, dynamic?.autocompact, run.options.autocompact),
         addedAt: now.toISOString(),
     };
 }

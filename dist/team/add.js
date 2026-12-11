@@ -49,7 +49,7 @@ export function resolveAddTarget(run, target, opts, personas, stateOf = (m) => m
 export function recordAdd(run, target, opts, personas, now = new Date(), tuningOf = NO_TUNING, ports = realPorts()) {
     const resolved = resolveAddTarget(run, target, opts, personas, (m) => memberState(m, ports), now);
     if (resolved.kind === 'new') {
-        const added = newMember(run, resolved.persona, opts.name, now, tuningOf, ports.host.kind, ports.env);
+        const added = newMember(run, resolved.persona, opts.name, now, tuningOf, ports.host.kind, ports.env, opts.autocompact);
         run.members.push(added);
         return { member: added, revived: false };
     }
@@ -65,7 +65,11 @@ export function recordAdd(run, target, opts, personas, now = new Date(), tuningO
     const removedAt = member.removedAt;
     delete member.removedAt;
     member.revivedAt = now.toISOString();
-    return { member, revived: true, removedAt };
+    const replacedWindow = member.autocompact;
+    const windowChanged = opts.autocompact !== undefined;
+    if (opts.autocompact !== undefined)
+        member.autocompact = opts.autocompact;
+    return { member, revived: true, removedAt, windowChanged, replacedWindow };
 }
 /**
  * What starts the member `recordAdd` just recorded: for one brought back, first the end of a
@@ -136,6 +140,12 @@ export function addMember(run, target, opts, catalog, now, ports = realPorts()) 
             const back = latest.members.find((m) => m.name === member.name);
             back.removedAt = removedAt;
             delete back.revivedAt;
+            if (!result.windowChanged)
+                return;
+            if (result.replacedWindow === undefined)
+                delete back.autocompact;
+            else
+                back.autocompact = result.replacedWindow;
         });
         throw existsError(memberHost(member, ports), hostOf(member).id, `${member.name} was not ${revived ? 'brought back' : 'added'}`);
     }

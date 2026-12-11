@@ -3,16 +3,26 @@ import { parseWindow } from '../command.js';
 import { isValidName, RESERVED_TEAM_NAMES } from './definition.js';
 import { MENU_TEXTS } from '../menu-texts.js';
 import { isPermissionMode, isTier, PERMISSION_MODES } from '../options.js';
-/** Reads `--run <id>`, `--name <n>`, the boolean `switches` allowed and at most `max` positionals; rejects anything else. */
-function readSimple(argv, max, usage, switches = []) {
+/**
+ * Reads `--run <id>`, `--name <n>`, the boolean `switches` and the `valued` options allowed and at
+ * most `max` positionals; rejects anything else.
+ */
+function readSimple(argv, max, usage, switches = [], valued = []) {
     const positionals = [];
     let run;
     let name;
     const on = new Set();
+    const values = new Map();
     for (let i = 0; i < argv.length; i++) {
         const token = argv[i];
+        const option = valued.find((flag) => token === flag || token.startsWith(`${flag}=`));
         if (switches.includes(token)) {
             on.add(token);
+        }
+        else if (option) {
+            const { value, used } = takeValue(argv, i, option);
+            values.set(option, value);
+            i += used;
         }
         else if (token === '--run' || token.startsWith('--run=')) {
             const { value, used } = takeValue(argv, i, '--run');
@@ -33,7 +43,7 @@ function readSimple(argv, max, usage, switches = []) {
     }
     if (positionals.length > max)
         throw new UsageError(`Too many arguments. Usage: ${usage}`);
-    return { positionals, run, name, on };
+    return { positionals, run, name, on, values };
 }
 /** Parses the arguments after `rein team`. */
 export function parseTeamArgs(argv, env = process.env) {
@@ -50,11 +60,13 @@ export function parseTeamArgs(argv, env = process.env) {
             readSimple(rest, 0, 'rein team list');
             return { kind: 'list' };
         case 'add': {
-            const usage = 'rein team add <persona|member> [--new] [--name <member>] [--run <run>] [--print-cmd]';
-            const { positionals, run, name, on } = readSimple(rest, 1, usage, ['--new', '--print-cmd']);
+            const usage = 'rein team add <persona|member> [--new] [--name <member>] [--autocompact <window>] [--run <run>] [--print-cmd]';
+            const { positionals, run, name, on, values } = readSimple(rest, 1, usage, ['--new', '--print-cmd'], ['--autocompact']);
             if (!positionals[0])
                 throw new UsageError(`Which persona? Usage: ${usage}`);
-            return { kind: 'add', target: positionals[0], name, run, fresh: on.has('--new'), printCmd: on.has('--print-cmd') };
+            const window = values.get('--autocompact');
+            const autocompact = window === undefined ? undefined : parseWindow(window, 'for --autocompact');
+            return { kind: 'add', target: positionals[0], name, run, autocompact, fresh: on.has('--new'), printCmd: on.has('--print-cmd') };
         }
         case 'attach': {
             const usage = 'rein team attach <member> [--run <run>]';
@@ -170,6 +182,8 @@ export function parseTeamArgs(argv, env = process.env) {
             start.recruitModel = value('--recruit-model');
         else if (is('--recruit-effort'))
             start.recruitEffort = value('--recruit-effort');
+        else if (is('--recruit-autocompact'))
+            start.recruitAutocompact = parseWindow(value('--recruit-autocompact'), 'for --recruit-autocompact');
         else if (token.startsWith('-'))
             throw new UsageError(`Unknown option ${token}. See rein team --help.`);
         else if (!start.team)
@@ -178,7 +192,7 @@ export function parseTeamArgs(argv, env = process.env) {
             throw new UsageError(`Unexpected argument "${token}". See rein team --help.`);
     }
     if (!start.dynamic) {
-        const flag = start.max !== undefined ? '--max' : start.allow ? '--allow' : start.recruitModel ? '--recruit-model' : start.recruitEffort ? '--recruit-effort' : undefined;
+        const flag = start.max !== undefined ? '--max' : start.allow ? '--allow' : start.recruitModel ? '--recruit-model' : start.recruitEffort ? '--recruit-effort' : start.recruitAutocompact ? '--recruit-autocompact' : undefined;
         if (flag)
             throw new UsageError(`${flag} only applies together with --dynamic.`);
     }
