@@ -48,7 +48,7 @@ Use quando o usuário pedir specs; num time, só quando ele ou a líder pedirem 
 
 ## Num time: board e specs curtas
 
-Num time do rein, você mantém o board em `$XDG_STATE_HOME/rein/teams/<run>/board.md`, fora do repositório, porque a líder o lê e não edita. Use este modelo:
+Num time do rein, você mantém o board em {{BOARD}}, porque a líder o lê e não edita. Use este modelo:
 
 ```markdown
 # Board: <run>, <objetivo em uma linha>
@@ -74,7 +74,7 @@ D2 (líder, <data>) <decisão>
 - **Quando uma tarefa for integrada,** termine a Nota com a versão ou os commits.
 - **Atualize o board** a partir das cópias de uma linha que os membros enviam quando uma tarefa é atribuída, fica pronta, verificada ou integrada, e quando é abandonada. Avise a líder em uma linha só de uma pergunta em aberto.
 
-Num trabalho novo, escreva uma spec curta por item em `<run>/specs/SP-NN-<slug>.md`, ao lado do board, e ponha o ID dela na coluna Spec da tarefa. Ela fica sem desenho de implementação (arquivos, estruturas, algoritmos). Em time, ela ocupa o lugar das histórias, inclusive no Pronto e no Relatório. Use este modelo:
+Num trabalho novo, escreva uma spec curta por item em {{SPECS_DIR}}, com o nome `SP-NN-<slug>.md`, e ponha o ID dela na coluna Spec da tarefa. Ela fica sem desenho de implementação (arquivos, estruturas, algoritmos). Em time, ela ocupa o lugar das histórias, inclusive no Pronto e no Relatório. Use este modelo:
 
 ```markdown
 ---

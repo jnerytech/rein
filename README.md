@@ -397,7 +397,9 @@ default model and effort, and descriptions), `{{CLAUDE_CODE}}` (rein's guidance 
 subagents and when to work inline, from [`blocks/<lang>/claude-code.md`](blocks/en/claude-code.md) in the
 persona's language, else English), `{{EARS_GUIDE}}` (the path of the EARS spec guide,
 [`guides/<lang>/ears-specs.md`](guides/en/ears-specs.md), in the persona's language), `{{ADR_DIR}}` (the
-project's own folder for ADRs, see [Where rein keeps project files](#where-rein-keeps-project-files)) and for the lead `{{TEAM}}` and
+project's own folder for ADRs, see [Where rein keeps project files](#where-rein-keeps-project-files)), `{{BOARD}}` and `{{SPECS_DIR}}` (the team's
+board file and its `specs/` folder, as the run records them, so in `.rein/runs/<run>/` in repo mode; outside a
+team a plain description), and for the lead `{{TEAM}}` and
 `{{REIN_MANUAL}}`.
 
 ### Project context

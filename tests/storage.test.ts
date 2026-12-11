@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RefusedError } from '../src/args.js';
 import { checkoutRoot, contextDirs, loadContext, projectKey, projectReinDir } from '../src/context.js';
 import { prepare } from '../src/launch.js';
-import { loadPersonas, projectPersonaDir } from '../src/personas.js';
+import { builtinPersonaDir, loadPersonas, projectPersonaDir } from '../src/personas.js';
 import { projectPaths, projectStorage } from '../src/project.js';
 import { assertReinPath, ignoreState, prepareRunDir, readStorage, writeStorage } from '../src/storage.js';
 import { projectTeamDir, teamFromPersonas } from '../src/team/definition.js';
@@ -408,6 +408,66 @@ describe('a team, by the storage mode', () => {
     const { run, ports } = team(root, env);
     config('external');
     expect(boardPath(run, ports.env)).toBe(join(root, '.rein', 'runs', run.run, 'board.md'));
+  });
+
+  describe('the board the lead and the pm personas name', () => {
+    const builtin = loadPersonas(builtinPersonaDir(), '/nonexistent');
+    const started = (root: string, env: NodeJS.ProcessEnv) => {
+      const ports = fakePorts(undefined, env);
+      const run = claimNewRun(teamFromPersonas(['pm']), 'team', root, {}, ports);
+      return { ports, run, board: boardPath(run, ports.env) };
+    };
+    const solo = (persona: string, lang: string, root: string, env: NodeJS.ProcessEnv) =>
+      prompt(prepare(builtin, { persona, lang, permission: 'default', session: 'new', passthrough: [] }, { cwd: root, env }));
+
+    it.each([
+      ['external', undefined],
+      ['repo', '.rein/runs'],
+    ] as const)('is the run\'s own board and specs for the lead and the pm in %s mode', (mode, inRepo) => {
+      const { root, env, config, accept } = project();
+      if (inRepo) {
+        config('repo');
+        accept();
+      }
+      const { run, ports, board } = started(root, env);
+      expect(board).toBe(join(inRepo ? join(root, inRepo) : dirname(runDir(run.run, env)), run.run, 'board.md'));
+      const lead = prompt(leadArgs(run, builtin, undefined, undefined, ports));
+      expect(lead).toContain(`the pm keeps the board in \`${board}\`; read it`);
+      const pm = prompt(memberArgs(run, run.members[0]!, builtin, undefined, undefined, ports));
+      expect(pm).toContain(`you keep the board in \`${board}\`, because the lead reads it`);
+      expect(pm).toContain(`in \`${join(dirname(board), 'specs')}/\`, named \`SP-NN-<slug>.md\``);
+      expect(pm).not.toContain('outside the repository');
+      for (const text of [lead, pm]) {
+        expect(text).not.toContain('$XDG_STATE_HOME');
+        expect(text).not.toContain('{{');
+      }
+    });
+
+    it('is the same board in the team text and in the persona, in pt-BR too', () => {
+      const { root, env, config, accept } = project();
+      config('repo');
+      accept();
+      const ports = fakePorts(undefined, env);
+      const run = claimNewRun({ ...teamFromPersonas(['pm']), lang: 'pt-BR' }, 'team', root, {}, ports);
+      const board = boardPath(run, ports.env);
+      expect(prompt(leadArgs(run, builtin, undefined, undefined, ports))).toContain(`o pm mantém o board em \`${board}\`; leia-o`);
+      expect(prompt(memberArgs(run, run.members[0]!, builtin, undefined, undefined, ports))).toContain(`você mantém o board em \`${board}\`, porque`);
+    });
+
+    it.each([
+      ['en', "the pm keeps the board in the team's `board.md` file; read it", 'in the `specs/` folder next to the board, named `SP-NN-<slug>.md`'],
+      ['pt-BR', 'o pm mantém o board em `board.md`, na pasta da equipe; leia-o', 'em `specs/`, ao lado do board, com o nome `SP-NN-<slug>.md`'],
+    ])('reads naturally with no team, and names no path (%s)', (lang, lead, specs) => {
+      const { root, env } = project();
+      const leadText = solo('lead', lang, root, env);
+      const pmText = solo('pm', lang, root, env);
+      expect(leadText).toContain(lead);
+      expect(pmText).toContain(specs);
+      for (const text of [leadText, pmText]) {
+        expect(text).not.toContain('{{');
+        expect(text).not.toContain('$XDG_STATE_HOME');
+      }
+    });
   });
 
   it('refuses to start when .rein/runs is a symbolic link, and claims no run', () => {

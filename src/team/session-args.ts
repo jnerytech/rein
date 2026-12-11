@@ -107,6 +107,7 @@ export function memberArgs(
   return prepare(catalog, { ...options, refreshPrompt: id !== undefined && canRefreshPrompt(ports) }, {
     appendix: memberPreamble(run, member, catalog, boardPath(run, ports.env)),
     passthrough,
+    board: boardPath(run, ports.env),
     manual: reinManual(memberCwd(run, member)),
     personaTuning: false,
     cwd: memberCwd(run, member),
@@ -144,6 +145,7 @@ export function leadArgs(
   if (inUse !== undefined) team.push(projectContext(run.options.lang, inUse, storage));
   return prepare(catalog, { ...options, refreshPrompt: id !== undefined && canRefreshPrompt(ports) }, {
     team: team.join('\n\n'),
+    board: boardPath(run, ports.env),
     manual: reinManual(run.cwd),
     tier: run.options.tier,
     personaTuning: false,

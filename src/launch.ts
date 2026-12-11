@@ -95,6 +95,8 @@ function withProjectContext(
 export interface PrepareExtras {
   /** Text for the `{{TEAM}}` placeholder. */
   team?: string;
+  /** Text for the `{{BOARD}}` and `{{SPECS_DIR}}` placeholders: the team's board file. */
+  board?: string;
   /** Text for the `{{REIN_MANUAL}}` placeholder. */
   manual?: string;
   /** The team's cost tier, whose model and effort `{{PERSONAS}}` lists (default `medium`). */
@@ -158,6 +160,7 @@ export function prepare(catalog: PersonaCatalog, options: LaunchOptions, extras:
       catalog,
       team: extras.team,
       manual: extras.manual,
+      board: extras.board,
       adrDir: paths.adr,
       tier: extras.tier,
       lang: options.lang,

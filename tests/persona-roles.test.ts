@@ -6,7 +6,8 @@ import { LEAD_DENIED_COMMANDS } from '../src/team/lead-settings.js';
 
 // ADR 0004, sections 2 and 3: the lead only coordinates, the pm keeps the board, devops integrates.
 const read = (lang: string, name: string) => readFileSync(join(builtinPersonaDir(), lang, `${name}.md`), 'utf8');
-const BOARD = '$XDG_STATE_HOME/rein/teams/<run>/board.md';
+// The board and the specs are named by the run (`{{BOARD}}`, `{{SPECS_DIR}}`), not by the persona.
+const BOARD = '{{BOARD}}';
 
 describe.each(['en', 'pt-BR'])('roles in %s', (lang) => {
   const pt = lang === 'pt-BR';
@@ -37,7 +38,9 @@ describe.each(['en', 'pt-BR'])('roles in %s', (lang) => {
 
   it('the pm writes short specs next to the board in a team, and the full guide only on request', () => {
     const pm = read(lang, 'pm');
-    expect(pm).toContain('`<run>/specs/SP-NN-<slug>.md`');
+    expect(pm).toContain(pt ? 'em {{SPECS_DIR}}, com o nome `SP-NN-<slug>.md`' : 'in {{SPECS_DIR}}, named `SP-NN-<slug>.md`');
+    // In repo mode the board is in the repository, so it is no longer said to be outside it.
+    expect(pm).not.toMatch(/outside the repository|fora do repositório/);
     expect(pm).toMatch(pt ? /sem desenho de implementação/ : /no implementation design/);
     expect(pm).toMatch(pt ? /spec completa \(guia\) só quando o usuário ou a líder pedirem/ : /full spec \(guide\) only when the user or the lead asks/);
   });
