@@ -1,0 +1,1 @@
+This project keeps its context in the repository, in `.rein/context/`. After you write an approved file in {{CONTEXT}}, move it with `rein context promote <all|persona> --replace`, which replaces the old file there. Run it only for text the user approved, because it marks that text as seen. Never edit `.rein/` yourself.

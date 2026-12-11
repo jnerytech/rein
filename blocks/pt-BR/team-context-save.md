@@ -1,0 +1,1 @@
+Este projeto guarda o contexto no repositório, em `.rein/context/`. Depois de gravar um arquivo aprovado em {{CONTEXT}}, mova-o com `rein context promote <all|persona> --replace`, que troca o arquivo antigo de lá. Rode-o só para texto que o usuário aprovou, porque ele marca esse texto como já visto. Nunca edite `.rein/` você mesmo.

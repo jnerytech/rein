@@ -1,6 +1,7 @@
 import { UsageError } from '../args.js';
 import { DEFAULT_LANG, type LaunchOptions } from '../options.js';
 import type { ProjectSetup } from '../project.js';
+import type { StorageMode } from '../storage.js';
 import { resolveVariant, type PersonaCatalog } from '../personas.js';
 import { hostForMember, hostMissing, type SessionHost } from './host.js';
 import { activeMembers, hostOf, type RunMember, type TeamRun } from './registry.js';
@@ -156,10 +157,28 @@ export function teamDescription(run: TeamRun, catalog: PersonaCatalog, board: st
   ].join('\n');
 }
 
+/** What a lead's texts say of where the project's rein files live (ADR 0007, section 6). */
+export interface StorageNote {
+  /** The mode in use: `repo` makes the lead move approved context into `.rein/context/` (`{{CONTEXT_SAVE}}`). */
+  mode: StorageMode;
+  /** The project has not chosen a mode on this machine, so the setup asks the user once. */
+  ask: boolean;
+}
+
+const EXTERNAL: StorageNote = { mode: 'external', ask: false };
+
+/** The `{{CONTEXT_SAVE}}` step: after a space, in repo mode; nothing in external mode. */
+function contextSave(lang: string, context: string, { mode }: StorageNote): string {
+  return mode === 'repo' ? ` ${teamText('team-context-save', lang, { CONTEXT: context })}` : '';
+}
+
 /** The setup phase a lead runs first, in a project with no context yet (ADR 0003, section 3). */
-export function projectSetup(lang: string, { context, global }: ProjectSetup): string {
-  const setup = teamText('project-setup', lang, { CONTEXT: context });
-  return global === undefined ? setup : `${setup}\n\n${teamText('project-setup-global', lang, { GLOBAL: global })}`;
+export function projectSetup(lang: string, { context, global }: ProjectSetup, storage: StorageNote = EXTERNAL): string {
+  return [
+    teamText('project-setup', lang, { CONTEXT: context, CONTEXT_SAVE: contextSave(lang, context, storage) }),
+    ...(storage.ask ? [teamText('project-setup-storage', lang, { CONTEXT: context })] : []),
+    ...(global === undefined ? [] : [teamText('project-setup-global', lang, { GLOBAL: global })]),
+  ].join('\n\n');
 }
 
 /**
@@ -194,8 +213,8 @@ export function memberRefreshNotice(run: TeamRun, files: string[]): string {
 }
 
 /** What the lead of a project with context does about it, after the setup (ADR 0003, section 4). */
-export function projectContext(lang: string, context: string): string {
-  return teamText('team-context', lang, { CONTEXT: context });
+export function projectContext(lang: string, context: string, storage: StorageNote = EXTERNAL): string {
+  return teamText('team-context', lang, { CONTEXT: context, CONTEXT_SAVE: contextSave(lang, context, storage) });
 }
 
 /** First message of a member brought back with its conversation (once: resume does not repeat it). */

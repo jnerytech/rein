@@ -201,6 +201,8 @@ To change it:
   session and, for a new persona session, its name. For model and effort, `default (persona: opus)`
   keeps the persona's value.
 - **Team**: a lead plus members in the background. The menu continues as [`rein team`](#teams).
+- **Project settings**: where rein keeps this project's files, and whether git ignores `.rein/` (see
+  [Where rein keeps project files](#where-rein-keeps-project-files)). Not shown outside a project.
 
 The session step offers a new session, the persona's five most recent saved sessions in this folder
 (e.g. `Resume imgx-architect-02`, with when it was last used), continue latest or Claude's own picker.
@@ -395,7 +397,7 @@ default model and effort, and descriptions), `{{CLAUDE_CODE}}` (rein's guidance 
 subagents and when to work inline, from [`blocks/<lang>/claude-code.md`](blocks/en/claude-code.md) in the
 persona's language, else English), `{{EARS_GUIDE}}` (the path of the EARS spec guide,
 [`guides/<lang>/ears-specs.md`](guides/en/ears-specs.md), in the persona's language), `{{ADR_DIR}}` (the
-project's own folder for ADRs, see [Project context](#project-context)) and for the lead `{{TEAM}}` and
+project's own folder for ADRs, see [Where rein keeps project files](#where-rein-keeps-project-files)) and for the lead `{{TEAM}}` and
 `{{REIN_MANUAL}}`.
 
 ### Project context
@@ -416,7 +418,7 @@ error. `rein --plain` gets none. `$XDG_CONFIG_HOME` is respected.
 The same project folder holds the architect's ADRs, in `~/.config/rein/projects/<key>/adr/`: outside the
 repository, shared by every team of the project, and kept by `rein team prune`. When the project already
 keeps its ADRs in the repository (an existing `docs/adr/`, for example) or its context says so, the
-architect saves them there instead.
+architect saves them there instead. With `storage: repo` (below) they go to `.rein/adr/`.
 
 In the prompt the files follow a header, `## Project context`, that names them. When a session opens, rein
 prints one line per file it loaded, with its layer (`global`, `project` or `repo`, as in the table) and line
@@ -430,12 +432,16 @@ rein context status developer   # only what a developer session loads
 rein context edit developer     # write your developer.md for this project
 rein context edit all --global  # yours for every project; --repo edits the repository's
 rein context promote developer  # move your developer.md for this project into .rein/context/
+rein context promote developer --replace  # the same, taking the place of the file already there
 rein context decline            # no setup by a team's lead here (--undo offers it again)
 ```
 
 `edit` creates the file if it is missing and opens it with `$VISUAL`, else `$EDITOR`, else `vi`; if you
 leave a new file empty, it is removed again. An editor that opens its own window must be told to wait
-(`code --wait`). `promote` refuses when the repository already has that file: merging the two is a hand edit.
+(`code --wait`). `promote` refuses when the repository already has that file: merging the two is a hand edit. With
+`--replace` it takes the place of that file, and rein counts the new text as seen, so it does not warn you
+about text you just approved. The lead uses it to save context you approved (see
+[Where rein keeps project files](#where-rein-keeps-project-files)).
 
 The repository's files are those of the checkout you are in, so each worktree reads its own branch's;
 outside git, `.rein/context/` is in the same folder as project personas.
@@ -473,7 +479,9 @@ content rein has not shown you, it says so (`the repository adds project context
 **Setting a project up, in a team.** While neither your folder for the project nor `.rein/context/` has an
 `all.md` or persona file with content, the lead's prompt carries a setup step, to run before it recruits or
 delegates: it explores the project with read-only subagents, asks you only what that left open, shows the
-files it proposes and writes them to your folder for the project once you approve. It never writes your
+files it proposes and writes them to your folder for the project once you approve. When the project has
+not chosen where rein keeps its files, it also asks you, once, after you approve the files and before it
+writes them (below). It never writes your
 files for every project: while `~/.config/rein/context/` does not exist, it suggests `rein context edit all
 --global`. If you decline, it runs `rein context decline`, which you can also run yourself, so the setup is
 not offered here again; `rein context decline --undo` takes that back. Members, solo sessions (`rein
@@ -510,6 +518,60 @@ rein team refresh developer --force    # even while it works, which interrupts i
   with an older one nothing is restarted.
 - A restart loses the member's prompt cache: its next request writes the whole conversation to the cache
   again, which for a long one is the main cost. Refresh the members whose files changed, not everyone.
+
+### Where rein keeps project files
+
+By default rein keeps everything it stores for a project outside the repository (`external`). A project can
+instead keep these files in `.rein/` in the repository (`repo`), so the team shares them through git, or so
+they sit next to the code:
+
+| File | `external` (default) | `repo` |
+| --- | --- | --- |
+| Your context for this project | `~/.config/rein/projects/<key>/context/` | `.rein/context/` |
+| The architect's ADRs, when the project keeps none of its own | `~/.config/rein/projects/<key>/adr/` | `.rein/adr/` |
+| A team's task board and specs | `~/.local/state/rein/teams/<run>/` | `.rein/runs/<run>/` |
+
+A project that keeps its ADRs in `docs/adr/` keeps using that folder in both modes. Saved teams and
+personas are unchanged: they already have their own `.rein/teams` and `.rein/personas`.
+
+**What never moves.** A team's record, lock and session files, the members' worktrees and
+`projects/<key>/project.json` stay outside the repository in both modes. They hold machine state, paths and
+what you have already seen.
+
+**Choosing.** The choice is the `storage` key of `.rein/config.json` (`"repo"`; a missing file, a missing
+key or `"external"` means outside). It is made in three places, which all do the same thing:
+
+- `rein project store` shows the current mode, whether git ignores `.rein/`, and what each mode holds.
+  `rein project store repo` or `rein project store external` moves the files, after listing the moves.
+  `--gitignore` writes `.rein/.gitignore` so git ignores the whole `.rein/`, and `--no-gitignore` removes it
+  when rein wrote it. rein never edits your own `.gitignore`.
+- The **Project settings** item of the first menu step shows the mode and the ignore state, and changes them.
+  It is not shown outside a project.
+- The lead of a team asks you once, in the setup, when the project has no context and has not chosen. It
+  then runs `rein project store …` with your answer.
+
+Switching moves each file, checks the copy and only then deletes the original. It refuses and moves
+nothing when a file is already at the destination (merging two files is a hand edit), and while another
+team of the project is running (`rein team stop <run>` first). A team started before a switch keeps its
+board where it was. It also refuses to write through a symbolic link under `.rein/`.
+
+**A repository can ask for `repo`, but you accept.** `.rein/config.json` is meant to be committed, so a
+repository you cloned could ask for it. Until you run `rein project store repo` on this machine, rein
+keeps using the outside folders and prints one line saying so. After you accept, the file may gain other
+keys without asking again.
+
+**Ignoring `.rein/`.** With `.rein/.gitignore` in place, git ignores the whole `.rein/`, including saved
+teams and personas. A file that git already tracks stays tracked: rein lists them and tells you to run
+`git rm -r --cached .rein`; it does not change your index. Each team's board folder, `.rein/runs/`, always
+ignores itself, tracked `.rein/` or not. An ignored `.rein/` is missing from worktrees, so members read
+the context, personas and saved teams of the main checkout, and the architect saves ADRs there too.
+
+**Context in `repo` mode.** The lead still writes only in your private folder for the project, and its
+guard on the repository does not change. After you approve a text it runs `rein context promote <all|persona> --replace`,
+and rein moves the file into `.rein/context/`. Review the files before you commit them.
+
+**Do not run `git clean -x` in the main checkout while a team runs**: it deletes the ignored board and
+specs in `.rein/runs/`. `rein team prune` deletes a run's folder there with the run.
 
 ### Why `--append-system-prompt`
 
@@ -630,8 +692,8 @@ The lead plans, delegates, follows up, talks to you and decides. The work goes t
 | Code and docs | developer, tech-writer and the other executor personas |
 | Verification | the reviewer reads the diff; the tester runs the tests. The lead may run read-only checks (`git diff`, `git log`, a test command) |
 | Integration: commit, push, release | devops, with the lead's approval |
-| The task board | the pm, in `~/.local/state/rein/teams/<run>/board.md` (`$XDG_STATE_HOME`), outside the repository; in a small team, the lead keeps it in its conversation |
-| Short specs | the pm, one per item of work, in `~/.local/state/rein/teams/<run>/specs/SP-NN-<slug>.md` |
+| The task board | the pm, in `~/.local/state/rein/teams/<run>/board.md` (`$XDG_STATE_HOME`), outside the repository, or in `.rein/runs/<run>/board.md` when the project [keeps its files there](#where-rein-keeps-project-files); in a small team, the lead keeps it in its conversation |
+| Short specs | the pm, one per item of work, in `specs/SP-NN-<slug>.md` next to the board |
 
 The pm follows two fixed templates, so every run looks the same. The board has a header with the flow
 and the done checks, one line per task (ID, task, spec, owner now, status, note), the decisions and the
@@ -850,6 +912,7 @@ tracked in your state folder:
 | Saved team (default) | `~/.config/rein/teams/<name>.json` |
 | Saved team (shared through git, opt-in) | `.rein/teams/<name>.json` in the project |
 | Running team | `~/.local/state/rein/teams/<run>.json` (`$XDG_STATE_HOME`) |
+| A team's task board and specs | `~/.local/state/rein/teams/<run>/`, or `.rein/runs/<run>/` when the project [keeps its files in the repository](#where-rein-keeps-project-files) |
 | Each session's compaction window and [context](#project-context), for `status` and the hub | `~/.local/state/rein/teams/<run>/sessions/<session>.json` |
 
 These records stay after a team stops, so `resume` can bring it back. To delete old ones, see
@@ -1268,7 +1331,7 @@ started, resumed or stopped; with `--all`, the folder comes after the run
 What it deletes and what it keeps:
 
 - **Deleted:** rein's files for the run in the state folder: `<run>.json`, the `<run>/` folder (session
-  files, the pm's `board.md` and `specs/`) and `<run>.lock`. The run no longer appears in `list`, `status`, the menu or the hub, and cannot be
+  files, the pm's `board.md` and `specs/`) and `<run>.lock`; for a run whose board is in `.rein/runs/<run>/`, that folder too. The run no longer appears in `list`, `status`, the menu or the hub, and cannot be
   resumed.
 - **Kept:** everything of Claude Code: the conversations (you can still open one with `claude
   --resume`), `~/.claude.json` and session titles. Saved team definitions are not touched either.

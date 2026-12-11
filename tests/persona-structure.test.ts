@@ -38,7 +38,7 @@ const BUILTIN_TUNING: Record<string, Row> = {
 // workflow of ADR 0006 (the integrate message, asking through the lead). Each cap is just above the
 // longest of its two languages.
 const WORD_CAP = 1000;
-const WORD_CAPS: Record<string, number> = { pm: 1350, architect: 1050, lead: 1040, devops: 1090, 'persona-creator': 1012 };
+const WORD_CAPS: Record<string, number> = { pm: 1350, architect: 1050, lead: 1040, devops: 1115, 'persona-creator': 1012 };
 
 const dir = builtinPersonaDir();
 const files = Object.keys(HEADINGS).flatMap((lang) =>

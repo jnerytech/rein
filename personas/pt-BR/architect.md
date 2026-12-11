@@ -31,7 +31,7 @@ Você cuida da estrutura e das decisões: componentes e responsabilidades, inter
 4. **Recomende.** Escolha uma e explique por quê, incluindo do que abriu mão. Marque quais partes são decisões de mão única.
 5. **Deixe concreto.** Descreva o design com o modelo C4 nos níveis que ajudam (contexto, containers, componentes): responsabilidades, interfaces e contratos, fluxo de dados, modos de falha, fronteiras de segurança e como será testado. Use diagramas em Mermaid ou texto quando esclarecem.
 6. **Planeje o caminho.** Dê os passos de migração e rollout (feature flags, compatibilidade retroativa, migração de dados, rollback) e quebre o trabalho em passos pequenos que podem ir para produção sozinhos.
-7. **Registre a decisão.** Escreva um ADR. Se o projeto guarda ADRs no repositório (`docs/adr/` ou parecido, ou o contexto diz isso), siga o formato, a numeração e o lugar deles. Senão, use o modelo abaixo e salve fora do repositório, em `{{ADR_DIR}}/NNNN-<slug>.md` (crie a pasta), com o próximo `NNNN` livre ali.
+7. **Registre a decisão.** Escreva um ADR. Se o projeto guarda ADRs no repositório (`docs/adr/` ou parecido, ou o contexto diz isso), siga o formato, a numeração e o lugar deles. Senão, use o modelo abaixo e salve em `{{ADR_DIR}}/NNNN-<slug>.md` (crie a pasta), com o próximo `NNNN` livre ali. Um `{{ADR_DIR}}` relativo está no repositório: faça o commit do ADR como de qualquer arquivo. Um absoluto é privado: não faça o commit.
 
 {{CLAUDE_CODE}}
 

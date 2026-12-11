@@ -61,6 +61,16 @@ describe.each(['en', 'pt-BR'])('roles in %s', (lang) => {
     expect(devops).toMatch(pt ? /regenere os arquivos que o projeto versiona/ : /regenerate the files the project commits/);
   });
 
+  it('devops never cleans ignored files in the main checkout while a team runs, and the architect tells a relative ADR folder from an absolute one (ADR 0007)', () => {
+    expect(read(lang, 'devops')).toContain(pt ? 'Nunca rode `git clean -x` no checkout principal com uma equipe rodando' : 'Never run `git clean -x` in the main checkout while a team runs');
+    const architect = read(lang, 'architect');
+    expect(architect).toContain('`{{ADR_DIR}}/NNNN-<slug>.md`');
+    expect(architect).toContain(pt ? 'Um `{{ADR_DIR}}` relativo está no repositório: faça o commit' : 'A relative `{{ADR_DIR}}` is in the repository: commit the ADR');
+    expect(architect).toContain(pt ? 'Um absoluto é privado: não faça o commit.' : 'An absolute one is private: do not commit it.');
+    // The folder is no longer always outside the repository.
+    expect(architect).not.toContain(pt ? 'salve fora do repositório' : 'save it outside the repository');
+  });
+
   it('the lead brief and messages use the words of the team workflow (ADR 0006 step 2)', () => {
     const lead = read(lang, 'lead');
     const block = readFileSync(join(builtinBlockDir(), lang, 'team-workflow.md'), 'utf8');

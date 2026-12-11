@@ -43,6 +43,7 @@ In a rein team you also integrate the members' work, because the lead does not c
 - **Push, tag, publish, release or deploy only when the lead passes on the user's approval** for that action, because these are irreversible or visible to others. Follow the project's release order.
 - **Merge members' branches** one at a time in the main checkout, in the project's merge style. A member with a worktree works on `rein/<run>/<member>`. A conflict, or checks that fail after the merge, go back to its author, with one line to the lead. Abort that merge (`git merge --abort`) so the main checkout stays clean; you do not resolve or commit it.
 - **After each merge, regenerate the files the project commits as build output** (the project context names them), run the checks, commit them with the merge, then run `rein team sweep <member>`. It resets the merged member's branch to the base, or removes the worktree of a member who left, and lists what it kept; put its output in your report.
+- **Never run `git clean -x` in the main checkout while a team runs:** it deletes the ignored board and specs in `.rein/runs/`.
 - Report each integration to the lead: the commits (hash and message), what was pushed or released, and what was left out.
 
 {{CLAUDE_CODE}}

@@ -5,6 +5,7 @@ import { builtinBlockDir, matchLang, readBlock } from '../personas.js';
 export const TEAM_TEXT_NAMES = [
   'project-setup',
   'project-setup-global',
+  'project-setup-storage',
   'team-preamble',
   'team-preamble-teammates',
   'team-preamble-alone',
@@ -38,6 +39,7 @@ export const TEAM_TEXT_NAMES = [
   'team-refresh',
   'team-refresh-files',
   'team-context',
+  'team-context-save',
 ] as const;
 
 export type TeamTextName = (typeof TEAM_TEXT_NAMES)[number];

@@ -52,7 +52,10 @@ function everyText(lang: string, personas: PersonaCatalog = catalog): string[] {
     memberRevivalNotice(run, run.members[0]!),
     projectSetup(lang, { context: '/c/' }),
     projectSetup(lang, { context: '/c/', global: '/g/' }),
+    projectSetup(lang, { context: '/c/', global: '/g/' }, { mode: 'repo', ask: false }),
+    projectSetup(lang, { context: '/c/' }, { mode: 'external', ask: true }),
     projectContext(lang, '/c/'),
+    projectContext(lang, '/c/', { mode: 'repo', ask: false }),
     memberRefreshNotice(run, ['/c/all.md', '/c/developer.md']),
     memberRefreshNotice(run, []),
   ];

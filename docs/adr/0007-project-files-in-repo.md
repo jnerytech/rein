@@ -2,7 +2,7 @@
 id: "0007"
 title: "A project's rein files inside the repository, in .rein/, by choice"
 status: accepted
-implementation: not-started
+implementation: done
 date: 2026-12-11
 related: ["0001", "0003", "0004", "0005", "0006"]
 supersedes: []
@@ -241,7 +241,7 @@ The function `setStorage`:
    can only be resumed is safe: it keeps its own `workDir`, and a resume renders the new `{{ADR_DIR}}`. A running lead and
    architect would keep writing to the old places until a refresh, and worktrees with a tracked
    `.rein/context` would read the old layer 3 next to the new layer 2. Refusing is simpler than
-   coordinating.
+   coordinating. The run in `REIN_TEAM_RUN` is exempt, since the lead's own setup runs `rein project store` inside its team: it has no members or board yet, and the output asks for `rein team refresh --all` when it has some.
 1. **Lists the moves:**
    - external → repo: `projects/<key>/context/*` to `.rein/context/`, and `projects/<key>/adr/*` to
      `.rein/adr/`;

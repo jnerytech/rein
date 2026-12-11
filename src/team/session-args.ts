@@ -1,8 +1,10 @@
+import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { prepare } from '../launch.js';
 import { reinManual } from '../manual.js';
 import type { PersonaCatalog } from '../personas.js';
-import { contextInUse, pendingSetup } from '../project.js';
+import { contextInUse, pendingSetup, projectStorage } from '../project.js';
+import { storageFile } from '../storage.js';
 import { SNAPSHOT_FLAG } from '../claude-cli.js';
 import { hubPluginArgs } from './hub.js';
 import { leadSettings, projectRoot } from './lead-settings.js';
@@ -15,6 +17,7 @@ import {
   projectSetup,
   teamDescription,
   type MemberEvent,
+  type StorageNote,
   type ResumeNote,
 } from './member.js';
 import { realPorts, type TeamPorts } from './ports.js';
@@ -111,6 +114,16 @@ export function memberArgs(
   });
 }
 
+/**
+ * What the lead's texts say of the project's storage mode: the mode in use, and whether the setup
+ * asks for it, which is when `.rein/config.json` is missing or asks for `repo` before this machine
+ * accepted it (ADR 0007, section 6c). A file that says `external` is an answer.
+ */
+function storageNote(cwd: string, env: NodeJS.ProcessEnv): StorageNote {
+  const { root, configured, mode } = projectStorage(cwd, env);
+  return { mode, ask: !existsSync(storageFile(root)) || (configured === 'repo' && mode !== 'repo') };
+}
+
 /** The lead's `claude` arguments: the only session that loads the rein hub pane. */
 export function leadArgs(
   run: TeamRun,
@@ -125,9 +138,10 @@ export function leadArgs(
   const personas = new Set(catalog.keys());
   const setup = pendingSetup(run.cwd, personas, ports.env);
   const inUse = setup ? undefined : contextInUse(run.cwd, personas, ports.env);
+  const storage = storageNote(run.cwd, ports.env);
   const team = [teamDescription(run, catalog, boardPath(run, ports.env), note, ports.host)];
-  if (setup) team.push(projectSetup(run.options.lang, setup));
-  if (inUse !== undefined) team.push(projectContext(run.options.lang, inUse));
+  if (setup) team.push(projectSetup(run.options.lang, setup, storage));
+  if (inUse !== undefined) team.push(projectContext(run.options.lang, inUse, storage));
   return prepare(catalog, { ...options, refreshPrompt: id !== undefined && canRefreshPrompt(ports) }, {
     team: team.join('\n\n'),
     manual: reinManual(run.cwd),
