@@ -2,7 +2,7 @@ import { expect, mock, test, type TestBody } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
 import { addLine, costOf, emptyTally, fmtK, modelWindow, parseAutocompact, parseProcStart, stateOf, tallyCost, W } from '../hooks/format'
-import { table } from '../hooks/table'
+import { orderRows, table } from '../hooks/table'
 import type { HubRow } from '../types'
 
 // ------------------------------------------------------------------ fixtures
@@ -230,6 +230,75 @@ test('a tool without a time lines up with the others, and is cut as they are', (
   expect(Math.max(...tight.map(l => [...l].length))).toBeLessThanOrEqual(width)
 })
 
+test('rows go by state, the latest change first in each, the coordinator always on top', () => {
+  const now = Date.parse('2026-12-10T19:00:00.000Z')
+  const min = 60_000
+  const row = (name: string, state: HubRow['state'], ago?: number, isCoordinator = false): HubRow => ({
+    name,
+    persona: name.replace(/-\d+$/, ''),
+    session: name,
+    isCoordinator,
+    isSelf: isCoordinator,
+    state,
+    stateSince: ago === undefined ? undefined : now - ago,
+  })
+  // In the team's order, as the run record lists them.
+  const team = [
+    row('coordinator', 'idle', 3 * min, true),
+    row('architect-01', 'idle', 65 * min),
+    row('developer-01', 'busy', 5 * min),
+    row('reviewer-01', 'exited'),
+    row('tech-writer-01', 'idle', 13 * min),
+    row('developer-02', 'busy', 1 * min),
+    row('qa-01', 'unknown', 2 * min),
+    row('developer-03', 'starting'),
+    row('refactorer-01', 'idle', 13 * min),
+    row('sdd-01', 'stopped'),
+    row('ux-01', 'idle'),
+  ]
+  const names = (rows: readonly HubRow[]) => rows.map(r => r.name)
+  expect(names(orderRows(team))).toEqual([
+    'coordinator',
+    // Busy, the one that just started first.
+    'developer-02',
+    'developer-01',
+    'developer-03',
+    // Idle, latest first; a tie keeps the team's order; an unknown start goes last.
+    'tech-writer-01',
+    'refactorer-01',
+    'architect-01',
+    'ux-01',
+    'reviewer-01',
+    'sdd-01',
+    'qa-01',
+  ])
+  // Steady: ordering again (the next refresh, every row older, none changed) gives the same order.
+  expect(names(orderRows(team))).toEqual(names(orderRows(orderRows(team))))
+  // A row moves only when its own state does: architect-01 starts working and goes on top.
+  const moved = team.map(r => (r.name === 'architect-01' ? { ...r, state: 'busy' as const, stateSince: now } : r))
+  expect(names(orderRows(moved)).slice(0, 4)).toEqual(['coordinator', 'architect-01', 'developer-02', 'developer-01'])
+})
+
+test('the pane draws the team in that order', async ($, on) => {
+  // Two of the six extras are up: architect-01 idle, developer-03 busy.
+  const up = {
+    [`${HOME}/.claude/sessions/333.json`]: session(333, 'rein-forge-01-extra-0', 'arch-id', 'idle', '800'),
+    '/proc/333/stat': `333 (claude) S ${'0 '.repeat(18)}800 0`,
+    [`${HOME}/.claude/sessions/444.json`]: session(444, 'rein-forge-01-extra-4', 'dev3-id', 'busy', '900'),
+    '/proc/444/stat': `444 (claude) S ${'0 '.repeat(18)}900 0`,
+  }
+  await withFiles({ ...BIG_FILES, ...up }, async () => {
+    world(on, TEAM_ENV)
+    await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+    const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
+    const { lines } = await paneLines(ui)
+    await ui.unmount()
+    const members = lines.slice(2, -1).map(l => l.split(/ +/)[1])
+    // The coordinator; the busy, both busy 12s, in the team's order; the idle; the exited in the team's order.
+    expect(members).toEqual(['coordinator', 'developer-01', 'developer-03', 'architect-01', 'sdd-01', 'reviewer-01', 'tech-writer-01', 'developer-02', 'refactorer-01'])
+  })
+})
+
 test('state, tokens and compact line their parts up too: durations, slashes and what is left', async ($, on) => {
   world(on, TEAM_ENV)
   await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
@@ -320,7 +389,7 @@ test('the pane asks for the rows the whole team needs, and shows every member wh
   })
 })
 
-test('a pane shorter than the team drops its blank lines, then idle members, and says how many', async ($, on) => {
+test('a pane shorter than the team drops its blank lines, then its last rows, and says how many', async ($, on) => {
   await withFiles(BIG_FILES, async () => {
     world(on, TEAM_ENV)
     await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })

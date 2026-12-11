@@ -5,7 +5,7 @@ import type { HubRow, HubSnapshot } from '../types'
 import { newHub, resolvePaths, takeSnapshot } from './data'
 import type { Hub } from './data'
 import { activeCount, fmtDuration, fmtUsd, liveCount, removedCount, totalCost, W } from './format'
-import { fitPane, limitParts, paneRows, table } from './table'
+import { fitPane, limitParts, orderRows, paneRows, table } from './table'
 import type { Segment } from './table'
 
 const PANE = 'rein-hub'
@@ -219,7 +219,7 @@ export const register: Register = on => {
     // A removed member has no line; its cost stays in the total, which the header says by counting it.
     // Short of room (the person sized the pane, or the layout spares less than it asked) the pane
     // drops its blank lines, then members, and says how many: never a silent cut.
-    const fitted = fitPane(shownRows(s), e.props.scroll.bodyRows)
+    const fitted = fitPane(orderRows(shownRows(s)), e.props.scroll.bodyRows)
     const t = table(fitted.rows, now, columns, w)
     const more = fitted.hidden > 0 ? `+${fitted.hidden} ${w.more} · ` : ''
     const removed = removedCount(s.rows)

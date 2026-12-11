@@ -360,22 +360,24 @@ export function paneRows(members: number): number {
   return PANE_FRAME + PANE_GAPS + members
 }
 
-/** Who keeps a line when not all fit: the coordinator always, then working, dead, starting or unclear, idle. */
-function linePriority(row: HubRow): number {
-  if (row.isCoordinator) return -1
-  switch (row.state) {
-    case 'busy':
-      return 0
-    case 'exited':
-      return 1
-    case 'starting':
-    case 'unknown':
-      return 2
-    case 'idle':
-      return 3
-    default:
-      return 4
-  }
+/** Where a state's group stands in the table: working on top, then coming up, waiting, gone. */
+const STATE_RANK: Record<HubRow['state'], number> = { busy: 0, starting: 1, idle: 2, exited: 3, stopped: 4, removed: 5, unknown: 6 }
+
+/**
+ * The table's order, so whoever works shows at a glance: the coordinator first, always; then busy,
+ * starting, idle, exited, stopped, removed and unknown. Within a group the latest change comes first
+ * (the one that just started working, the one idle 13m before the one idle 1h05m); a row whose
+ * change is unknown goes after those of its group. Ties keep the team's order.
+ *
+ * Steady between refreshes: `stateSince` moves only when a row's state does, so rows of a group
+ * age together and a row changes place only when its own state changes.
+ */
+export function orderRows(rows: readonly HubRow[]): HubRow[] {
+  const key = (row: HubRow) => [row.isCoordinator ? 0 : 1, STATE_RANK[row.state] ?? STATE_RANK.unknown, -(row.stateSince ?? -Infinity)]
+  return rows
+    .map((row, i) => ({ row, i, k: key(row) }))
+    .sort((a, b) => a.k[0]! - b.k[0]! || a.k[1]! - b.k[1]! || a.k[2]! - b.k[2]! || a.i - b.i)
+    .map(({ row }) => row)
 }
 
 export type PaneFit = {
@@ -388,20 +390,12 @@ export type PaneFit = {
 }
 
 /**
- * Fits the pane in `room` lines, never cutting it silently: the blank lines go
- * first, then members, by linePriority (ties keep the table's order), and the
- * last line counts those left out.
+ * Fits the rows, in orderRows' order, in `room` lines, never cutting silently: the blank lines go
+ * first, then the last rows (exited, then the longest idle; the coordinator and busy ones last of
+ * all), and the last line counts those left out.
  */
 export function fitPane(rows: readonly HubRow[], room: number): PaneFit {
   if (paneRows(rows.length) <= room) return { rows: [...rows], hidden: 0, hasGaps: true }
   const fits = Math.max(0, room - PANE_FRAME)
-  if (rows.length <= fits) return { rows: [...rows], hidden: 0, hasGaps: false }
-  const kept = new Set(
-    rows
-      .map((row, i) => ({ row, i }))
-      .sort((a, b) => linePriority(a.row) - linePriority(b.row) || a.i - b.i)
-      .slice(0, fits)
-      .map(({ row }) => row),
-  )
-  return { rows: rows.filter(r => kept.has(r)), hidden: rows.length - kept.size, hasGaps: false }
+  return { rows: rows.slice(0, fits), hidden: Math.max(0, rows.length - fits), hasGaps: false }
 }
