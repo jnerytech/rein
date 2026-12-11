@@ -3,10 +3,10 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { UsageError } from '../args.js';
 import { parseWindow } from '../command.js';
+import { projectReinDir } from '../context.js';
 import { writeJsonAtomic } from '../fs-util.js';
 import { MENU_TEXTS, type MenuTexts } from '../menu-texts.js';
 import { isPermissionMode, isTier, type PermissionMode, type Tier } from '../options.js';
-import { findProjectRoot } from '../personas.js';
 import { nextSessionName } from '../session-name.js';
 
 /** One member of a team; `name` is how teammates and the lead refer to it. */
@@ -235,8 +235,9 @@ export function userTeamDir(env: NodeJS.ProcessEnv = process.env): string {
   return join(configHome, 'rein', 'teams');
 }
 
+/** Teams shared with a project through its repository: `<project>/.rein/teams` (see `projectReinDir`). */
 export function projectTeamDir(cwd: string = process.cwd()): string {
-  return join(findProjectRoot(cwd), '.rein', 'teams');
+  return join(projectReinDir(cwd), 'teams');
 }
 
 /** A team file's definition, or why it cannot be read. */

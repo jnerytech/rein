@@ -102,7 +102,7 @@ export function memberArgs(
       ? (files: string[]) => memberLaunchOptions(run, member, id, { ...event, files }).passthrough
       : undefined;
   return prepare(catalog, { ...options, refreshPrompt: id !== undefined && canRefreshPrompt(ports) }, {
-    appendix: memberPreamble(run, member, catalog, boardPath(run.run, ports.env)),
+    appendix: memberPreamble(run, member, catalog, boardPath(run, ports.env)),
     passthrough,
     manual: reinManual(memberCwd(run, member)),
     personaTuning: false,
@@ -125,7 +125,7 @@ export function leadArgs(
   const personas = new Set(catalog.keys());
   const setup = pendingSetup(run.cwd, personas, ports.env);
   const inUse = setup ? undefined : contextInUse(run.cwd, personas, ports.env);
-  const team = [teamDescription(run, catalog, boardPath(run.run, ports.env), note, ports.host)];
+  const team = [teamDescription(run, catalog, boardPath(run, ports.env), note, ports.host)];
   if (setup) team.push(projectSetup(run.options.lang, setup));
   if (inUse !== undefined) team.push(projectContext(run.options.lang, inUse));
   return prepare(catalog, { ...options, refreshPrompt: id !== undefined && canRefreshPrompt(ports) }, {

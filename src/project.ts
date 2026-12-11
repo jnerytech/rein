@@ -26,12 +26,14 @@ import {
   MAX_CONTEXT_LINES,
   projectKey,
   projectName,
+  projectReinDir,
   readContextFile,
   realRoot,
   reinConfigDir,
 } from './context.js';
 import { writeJsonAtomic } from './fs-util.js';
 import { MENU_TEXTS, type MenuTexts } from './menu-texts.js';
+import { ignoreState, isStorageMode, readStorage, REIN_DIR, runsDir, type StorageMode } from './storage.js';
 
 /** `projects/<key>/project.json`: the folder whose private context a key holds (ADR 0003, section 2). */
 export interface ProjectRecord {
@@ -44,6 +46,11 @@ export interface ProjectRecord {
   seenRepo?: Record<string, string[]>;
   /** `declined`: the user did not want the lead to set the project up (ADR 0003, section 3). */
   setup?: string;
+  /**
+   * `repo`: the user accepted, on this machine, that the repository's `.rein/config.json` asks for
+   * `storage: repo` (ADR 0007, section 2). The decision, not the file's bytes: the file may change.
+   */
+  storageSeen?: StorageMode;
 }
 
 export interface ProjectLookup {
@@ -114,7 +121,14 @@ function readRecord(file: string): ProjectRecord | undefined {
   }
   const record = data as ProjectRecord;
   const text = (value: unknown) => value === undefined || typeof value === 'string';
-  if (!record || typeof record !== 'object' || Array.isArray(record) || !text(record.path) || !text(record.remote)) {
+  if (
+    !record ||
+    typeof record !== 'object' ||
+    Array.isArray(record) ||
+    !text(record.path) ||
+    !text(record.remote) ||
+    (record.storageSeen !== undefined && !isStorageMode(record.storageSeen))
+  ) {
     throw new Error(`${file}: not a project record; fix or delete it`);
   }
   return record;
@@ -199,6 +213,83 @@ export function linkProject(cwd: string, key: string, env: NodeJS.ProcessEnv = p
     if (other !== key && record.path === root) writeRecord(env, other, { path: undefined });
   }
   return root;
+}
+
+/** Where a project's storage mode stands on this machine (ADR 0007, section 2). */
+export interface ProjectStorage {
+  /** The project's main checkout, the same from every worktree (a real path): where `.rein/config.json` is. */
+  root: string;
+  /** The key of the project's private folder. */
+  key: string;
+  /** What `.rein/config.json` asks for: `external` when it is missing or invalid. */
+  configured: StorageMode;
+  /** The mode rein uses: `repo` only when the file asks for it and this machine accepted it (`storageSeen`). */
+  mode: StorageMode;
+  /** One line for each thing to tell the user: an invalid file, or a `repo` that is not accepted yet. */
+  notes: string[];
+}
+
+/** Reads the project of `cwd`'s storage mode. Writes nothing. */
+export function projectStorage(cwd: string, env: NodeJS.ProcessEnv = process.env): ProjectStorage {
+  const { root, key } = lookupProject(cwd, env);
+  const { mode: configured, error } = readStorage(root);
+  const notes: string[] = [];
+  if (error) notes.push(`rein: ignoring ${error}; rein keeps this project's files outside the repository.`);
+  let seen: StorageMode | undefined;
+  try {
+    seen = readRecord(recordFile(env, key))?.storageSeen;
+  } catch {
+    // A record that cannot be read accepted nothing; `lookupProject` has already named it.
+  }
+  const accepted = configured === 'repo' && seen === 'repo';
+  if (configured === 'repo' && !accepted) {
+    notes.push('rein: this repository asks to keep rein files in .rein/ (.rein/config.json). Run rein project store repo to accept.');
+  }
+  return { root, key, configured, mode: accepted ? 'repo' : 'external', notes };
+}
+
+/** What `projectPaths` already told this process, so a team's many sessions say it once. */
+const told = new Set<string>();
+
+/** Where rein writes a project's files, for the mode in use (ADR 0007, section 4). */
+export interface ProjectPaths {
+  root: string;
+  key: string;
+  mode: StorageMode;
+  /** The folder the project's context ends up in: private, or `<root>/.rein/context` (layer 3) in repo mode. */
+  context: string;
+  /** The text of `{{ADR_DIR}}`: where the architect keeps ADRs when the repository has no folder of its own. */
+  adr: string;
+  /** In repo mode, the folder of the runs' work folders (`<root>/.rein/runs`); without it, a run's is `<stateDir>/<run>`. */
+  runs?: string;
+}
+
+/**
+ * The paths of the project of `cwd` for the mode in use. Without `.rein/config.json` (or until this
+ * machine accepts it) they are the private ones of today. `warn` gets each note of `projectStorage`
+ * once per process. Writes nothing.
+ */
+export function projectPaths(
+  cwd: string,
+  env: NodeJS.ProcessEnv = process.env,
+  warn: (line: string) => void = (line) => console.error(line),
+): ProjectPaths {
+  const { root, key, mode, notes } = projectStorage(cwd, env);
+  for (const note of notes) {
+    if (!told.has(`${root}\0${note}`)) warn(note);
+    told.add(`${root}\0${note}`);
+  }
+  const keyDir = projectKeyDir(key, env);
+  if (mode === 'external') return { root, key, mode, context: join(keyDir, 'context'), adr: join(keyDir, 'adr') };
+  // The repository's own folder wins; else a tracked `.rein/` carries the ADRs to each worktree, and an
+  // ignored one would lose them at the next sweep, so they go to the main checkout.
+  const own = join('docs', 'adr');
+  const adr = existsSync(join(checkoutRoot(cwd), own))
+    ? own
+    : ignoreState(root) === 'tracked'
+      ? join(REIN_DIR, 'adr')
+      : join(root, REIN_DIR, 'adr');
+  return { root, key, mode, context: join(root, REIN_DIR, 'context'), adr, runs: runsDir(root) };
 }
 
 function movedHint(moved: NonNullable<ProjectLookup['moved']>): string {
@@ -503,7 +594,7 @@ function announceRepoContext(
   warn: (line: string) => void,
 ): Record<string, string[]> {
   const news: Record<string, string[]> = {};
-  const dir = join(checkout, '.rein', 'context');
+  const dir = join(projectReinDir(checkout), 'context');
   for (const name of contextNames(dir, (n) => personas.has(n))) {
     let text: string | undefined;
     try {

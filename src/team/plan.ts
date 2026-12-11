@@ -1,6 +1,7 @@
 import { textsFor } from '../menu-texts.js';
 import { UsageError } from '../args.js';
 import { formatCommand } from '../command.js';
+import { isRepoRunDir, prepareRunDir } from '../storage.js';
 import type { HostSpec, SessionHost } from './host.js';
 import { leadEnv, leadWritableDir } from './lead-settings.js';
 import { memberHost, type TeamPorts } from './ports.js';
@@ -51,8 +52,10 @@ export type Step =
       bin: string;
       args: string[];
       env: Record<string, string>;
-      /** Folders made first: the one its guard lets it write in, and the run's, where the pm keeps the board. */
+      /** Folders made first: the one its guard lets it write in, the run's, where its session records are, and its work folder when that is somewhere else. */
       dirs: string[];
+      /** The run's work folder when it is in the repository (ADR 0007), made after the checks of `prepareRunDir`; a run's other work folder is made with the others. */
+      workDir?: string;
       label?: string;
       note?: string;
     };
@@ -91,6 +94,7 @@ export function existsError(host: SessionHost, id: string, what: string): UsageE
  */
 export function leadExec(run: TeamRun, bin: string, args: string[], env: NodeJS.ProcessEnv, label?: string): Step {
   const writable = leadWritableDir(run.cwd, env);
+  const work = run.options.workDir;
   return {
     kind: 'exec-lead',
     run: run.run,
@@ -99,7 +103,8 @@ export function leadExec(run: TeamRun, bin: string, args: string[], env: NodeJS.
     bin,
     args,
     env: { [RUN_ENV]: run.run, ...leadEnv(writable) },
-    dirs: [writable, runDir(run.run, env)],
+    dirs: [writable, runDir(run.run, env), ...(work !== undefined && !isRepoRunDir(work) && work !== runDir(run.run, env) ? [work] : [])],
+    workDir: work !== undefined && isRepoRunDir(work) ? work : undefined,
     label,
   };
 }
@@ -185,6 +190,7 @@ export function runPlan(plan: Plan, ports: TeamPorts): PlanResult {
         break;
       case 'exec-lead': {
         for (const dir of step.dirs) ports.mkdir(dir);
+        if (step.workDir !== undefined) prepareRunDir(step.workDir);
         ports.sessions.record(step.run, step.session);
         ports.exec(step.bin, step.args, {
           env: step.env,
@@ -242,7 +248,7 @@ export function describePlan(plan: Plan, ports: TeamPorts): string[] {
       case 'say':
         break;
       case 'exec-lead': {
-        for (const dir of step.dirs) lines.push(`# make ${dir}`);
+        for (const dir of [...step.dirs, ...(step.workDir !== undefined ? [step.workDir] : [])]) lines.push(`# make ${dir}`);
         lines.push(`# ${step.note ?? 'lead, in this terminal:'}`);
         const env = Object.entries(step.env).map(([key, value]) => `${key}=${formatCommand(value, [])}`);
         lines.push([...env, formatCommand(step.bin, step.args, step.label, 'lead guard')].join(' '));

@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { findProjectRoot, readBlock } from './personas.js';
@@ -85,6 +85,19 @@ export function contextRoot(cwd: string): string {
   return repositoryRoot(cwd) ?? findProjectRoot(cwd);
 }
 
+/**
+ * The `.rein/` folder a session in `cwd` reads the repository's shared files from (context, personas,
+ * saved teams): its own checkout's, else, in a linked worktree that lacks it (git ignores `.rein/`, so
+ * a worktree does not get it), the main checkout's (ADR 0007, section 4).
+ */
+export function projectReinDir(cwd: string): string {
+  const root = findProjectRoot(cwd);
+  const own = join(root, '.rein');
+  // A linked worktree or a submodule has `.git` as a file; any other checkout is its own main one.
+  if (existsSync(own) || !statSync(join(root, '.git'), { throwIfNoEntry: false })?.isFile()) return own;
+  return join(repositoryRoot(root) ?? root, '.rein');
+}
+
 /** The name in a project's key and record: its folder's, or, for a bare repository in a dot folder (`shop/.bare`), the one above. */
 export function projectName(root: string): string {
   const path = realRoot(root);
@@ -108,13 +121,13 @@ export function reinConfigDir(env: NodeJS.ProcessEnv = process.env): string {
   return join(env.XDG_CONFIG_HOME || join(env.HOME || homedir(), '.config'), 'rein');
 }
 
-/** Where each layer's files are, from general to specific: the order they are read in. */
+/** Where each layer's files are, from general to specific: the order they are read in. The repository's are `checkout`'s, or the main checkout's when `checkout` has no `.rein/`. */
 export function contextDirs(checkout: string, key: string, env: NodeJS.ProcessEnv = process.env): [ContextLayer, string][] {
   const config = reinConfigDir(env);
   return [
     ['global', join(config, 'context')],
     ['project', join(config, 'projects', key, 'context')],
-    ['repo', join(checkout, '.rein', 'context')],
+    ['repo', join(projectReinDir(checkout), 'context')],
   ];
 }
 

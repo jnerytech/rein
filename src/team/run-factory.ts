@@ -1,13 +1,16 @@
+import { join } from 'node:path';
 import { UsageError } from '../args.js';
 import { parseWindow, resolveWindow } from '../command.js';
 import { DEFAULT_LANG, type Tier } from '../options.js';
 import { personaTuning, pickTuning, type PersonaCatalog, type Tuning } from '../personas.js';
 import { contextRoot } from '../context.js';
+import { projectPaths } from '../project.js';
+import { assertReinPath } from '../storage.js';
 import { nextSessionName } from '../session-name.js';
 import { LEAD_NAME, LEAD_PERSONA, DEFAULT_DYNAMIC_MAX, isValidName, memberNameFor, numberMembers, type TeamDef } from './definition.js';
 import { realPorts, type RunStore, type TeamPorts } from './ports.js';
 import { ALL_WORKTREES, hasLeftovers, memberWorktree, worktreeBase, type WorkspaceOf } from './workspace.js';
-import { activeMembers, fsRunStore, runIdAfter, sessionNameFor, tmuxNameFor, type MemberHost, type RunMember, type TeamRun } from './registry.js';
+import { activeMembers, fsRunStore, runDir, runIdAfter, sessionNameFor, tmuxNameFor, type MemberHost, type RunMember, type TeamRun } from './registry.js';
 
 /** The model and effort a persona declares for sessions in a language and cost tier (see `personaTuning`). */
 export type TuningOf = (persona: string, lang: string, tier?: Tier) => Tuning;
@@ -85,6 +88,10 @@ export function createRun(def: TeamDef, team: string, cwd: string, opts: CreateR
     const n = Number(/-(\d+)$/.exec(id)?.[1] ?? '0') + 1;
     id = id.replace(/-\d+$/, `-${String(n).padStart(2, '0')}`);
   }
+  // The board and specs go where the project's storage mode says, and stay there for this run (ADR 0007).
+  const paths = projectPaths(cwd, ports.env);
+  if (paths.runs !== undefined) assertReinPath(paths.root, 'runs');
+  const workDir = paths.runs !== undefined ? join(paths.runs, id) : runDir(id, ports.env);
   const addedAt = now.toISOString();
   return {
     run: id,
@@ -114,6 +121,7 @@ export function createRun(def: TeamDef, team: string, cwd: string, opts: CreateR
       effort: def.effort,
       ...(def.tier !== undefined ? { tier: def.tier } : {}),
       ...('base' in base ? { worktrees: { base: base.base } } : {}),
+      workDir,
       ...(def.dynamic ? { dynamic: { ...def.dynamic, max: def.dynamic.max ?? DEFAULT_DYNAMIC_MAX } } : {}),
       ...(def.autocompact !== undefined ? { autocompact: parseWindow(def.autocompact, 'for the team') } : {}),
     },

@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { projectReinDir } from './context.js';
 import { DEFAULT_LANG, DEFAULT_TIER, EFFORT_LEVELS, isEffort, TIERS, type Tier } from './options.js';
 
 export type PersonaSource = 'built-in' | 'user' | 'project';
@@ -122,9 +123,9 @@ export function findProjectRoot(cwd: string): string {
   return gitRoot ?? cwd;
 }
 
-/** Personas shared with a project through its repository: `<project>/.rein/personas`. */
+/** Personas shared with a project through its repository: `<project>/.rein/personas` (see `projectReinDir`). */
 export function projectPersonaDir(cwd: string = process.cwd()): string {
-  return join(findProjectRoot(cwd), '.rein', 'personas');
+  return join(projectReinDir(cwd), 'personas');
 }
 
 export interface ParsedPersona extends Tuning {

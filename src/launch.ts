@@ -1,5 +1,4 @@
 import { spawn } from 'node:child_process';
-import { join } from 'node:path';
 import { unknownPersona } from './args.js';
 import { buildClaudeArgs, forwardsFlag, shouldNameSession } from './command.js';
 import { checkoutRoot, contextBlock, linesLabel, loadContext, MAX_CONTEXT_LINES, type ContextFile } from './context.js';
@@ -13,7 +12,7 @@ import {
   userPersonaDir,
   type PersonaCatalog,
 } from './personas.js';
-import { lookupProject, projectKeyDir } from './project.js';
+import { projectPaths } from './project.js';
 import { suggestSessionName } from './session-name.js';
 
 export function claudeBin(env: NodeJS.ProcessEnv = process.env): string {
@@ -152,19 +151,19 @@ export function prepare(catalog: PersonaCatalog, options: LaunchOptions, extras:
       console.error(`rein: using project persona ${variant.path}`);
     }
     // Read-only: a project not yet recorded gets its record when its session opens (openSessionProject), not here.
-    const { key } = lookupProject(extras.cwd ?? process.cwd(), extras.env);
+    const paths = projectPaths(extras.cwd ?? process.cwd(), extras.env);
     const rendered = renderPersona(variant.body, {
       userDir: userPersonaDir(),
       projectDir: projectPersonaDir(),
       catalog,
       team: extras.team,
       manual: extras.manual,
-      adrDir: join(projectKeyDir(key, extras.env), 'adr'),
+      adrDir: paths.adr,
       tier: extras.tier,
       lang: options.lang,
       textLang: variant.lang,
     });
-    ({ prompt, files } = withProjectContext(rendered, persona.name, variant.lang, key, extras));
+    ({ prompt, files } = withProjectContext(rendered, persona.name, variant.lang, paths.key, extras));
   } else {
     prompt = extras.appendix;
   }

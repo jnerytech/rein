@@ -103,6 +103,12 @@ export interface TeamRun {
     autocompact?: string;
     /** Present when members have worktrees (ADR 0005): the branch they start from. Absent: the team shares `run.cwd`. */
     worktrees?: { base: string };
+    /**
+     * The run's work folder, absolute: its task board and short specs (ADR 0007). Fixed at the team's
+     * start, so switching the project's storage mode later does not move a running team's board. A run
+     * without it uses `<stateDir>/<run>/`.
+     */
+    workDir?: string;
   };
   stoppedAt: string | null;
   /** Last time `rein team resume` brought the team back (absent in runs never resumed). */
@@ -141,7 +147,7 @@ const KNOWN = {
   run: ['schemaVersion', 'run', 'team', 'cwd', 'startedAt', 'lead', 'members', 'options', 'stoppedAt', 'resumedAt'],
   lead: ['persona', 'session', 'model', 'effort', 'autocompact'],
   member: ['name', 'persona', 'session', 'tmux', 'host', 'model', 'effort', 'addedAt', 'removedAt', 'revivedAt', 'autocompact', 'worktree'],
-  options: ['lang', 'permission', 'model', 'effort', 'tier', 'dynamic', 'autocompact', 'worktrees'],
+  options: ['lang', 'permission', 'model', 'effort', 'tier', 'dynamic', 'autocompact', 'worktrees', 'workDir'],
   dynamic: ['max', 'allow', 'model', 'effort', 'autocompact'],
 } as const;
 
