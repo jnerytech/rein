@@ -15,6 +15,12 @@ describe('rein team arguments', () => {
     expect(parseTeamArgs(['list'], {})).toEqual({ kind: 'list' });
     expect(parseTeamArgs(['status'], {})).toEqual({ kind: 'status', run: undefined });
     expect(parseTeamArgs(['stop', 'imgx-team-01'], {})).toEqual({ kind: 'stop', run: 'imgx-team-01' });
+    expect(parseTeamArgs(['prune'], {})).toEqual({ kind: 'prune', runs: [], all: false, yes: false, dryRun: false });
+    expect(parseTeamArgs(['prune', 'a-team-01', 'a-team-02', '--yes'], {})).toEqual({ kind: 'prune', runs: ['a-team-01', 'a-team-02'], all: false, yes: true, dryRun: false });
+    expect(parseTeamArgs(['prune', '--dry-run', '--run', 'a-team-01'], {})).toEqual({ kind: 'prune', runs: ['a-team-01'], all: false, yes: false, dryRun: true });
+    expect(() => parseTeamArgs(['prune', '--force'], {})).toThrow(/Unknown option --force/);
+    expect(parseTeamArgs(['prune', '--all'], {})).toMatchObject({ kind: 'prune', runs: [], all: true });
+    expect(() => parseTeamArgs(['prune', 'a-team-01', '--all'], {})).toThrow(/not both/);
     expect(parseTeamArgs(['add', 'debugger', '--name', 'dbg', '--run', 'r1'], {})).toEqual({
       kind: 'add',
       target: 'debugger',

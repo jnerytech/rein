@@ -343,6 +343,7 @@ rein team add debugger                     # ...and later bring it back with its
 rein team stop                             # stop the background members
 rein team resume                           # bring a team back after its terminal closed or a reboot
 rein team list                             # saved, running and resumable teams
+rein team prune                            # pick old runs of this folder to delete (rein's records only)
 ```
 
 On start, rein prints each member's session name and `tmux attach` command, then opens the coordinator:
@@ -492,6 +493,9 @@ tracked in your state folder:
 | Saved team (shared through git, opt-in) | `.rein/teams/<name>.json` in the project |
 | Running team | `~/.local/state/rein/teams/<run>.json` (`$XDG_STATE_HOME`) |
 | Each session's compaction window, for the hub | `~/.local/state/rein/teams/<run>/sessions/<session>.json` |
+
+These records stay after a team stops, so `resume` can bring it back. To delete old ones, see
+[Deleting old runs](#deleting-old-runs).
 
 **Records from other rein versions.** A running team's record carries a `schemaVersion`. Teams started
 by rein 0.12 to 0.14, which have none, keep working, `resume` included. A record written by a newer rein
@@ -809,6 +813,56 @@ rein shows where resuming is possible: `rein team status` ends with `Resume with
 up (after a reboot, for example) under **Resumable here**, and the [team menu](#teams) (`rein team`, or
 **Team** in `rein`) offers **Resume a team** first. tmux and a trusted folder are needed only when a member
 has to start.
+
+### Deleting old runs
+
+Each run keeps its record in the state folder after it stops. `rein team prune` deletes the records of
+runs you no longer need:
+
+```sh
+rein team prune                                # pick among this folder's runs
+rein team prune --all                          # pick among the runs of every folder
+rein team prune imgx-review-01 rein-team-02    # delete these runs, from any folder
+rein team prune --dry-run                      # list what it would delete, delete nothing
+rein team prune imgx-review-01 --yes           # outside a terminal (a script), --yes is required
+```
+
+Without a run name, rein lists this folder's runs (every folder's with `--all`), least recently active
+first, and you mark the ones to delete with Space:
+
+```text
+◆  Team runs to delete (space selects, enter confirms)
+│  ◻ proj-team-01 · stopped · 9 d ago (1 member)
+│  ◻ proj-team-02 · running · 1 d ago (rein team stop proj-team-02 first)
+```
+
+Each line shows the run, its state (`stopped`, `resumable` or `running`) and the time since it last
+started, resumed or stopped; with `--all`, the folder comes after the run
+(`other-team-01 · ~/other · stopped · 20 d ago`). Then rein lists the chosen runs and asks
+`Delete these team runs?`, saying `Deletes rein's records only; Claude Code conversations are kept.`
+`--yes` skips this question. Picking needs an interactive terminal; elsewhere, name the runs and add
+`--yes`.
+
+| Option | What it does |
+| --- | --- |
+| `<run>...` | Deletes these runs, from any folder. Only run names are accepted (`<folder>-<team>-NN`, as `rein team list` shows them); a path or `..` is refused. In a terminal it asks first, unless you pass `--yes`; outside one it fails with `not a terminal: add --yes to delete without asking`. |
+| `--all` | Lists the runs of every folder instead of only this one's. |
+| `--dry-run` | Prints one line per run and deletes nothing, in a terminal or not: `Would delete proj-team-01 · stopped · 9 d ago`, with the folder after the run (`· ~/proj ·`) with `--all` or named runs. Without run names, a running run shows as `proj-team-02 is running: skipped`. |
+| `--yes` | Deletes without the confirmation. |
+
+What it deletes and what it keeps:
+
+- **Deleted:** rein's files for the run in the state folder: `<run>.json`, the `<run>/` folder and
+  `<run>.lock`. The run no longer appears in `list`, `status`, the menu or the hub, and cannot be
+  resumed.
+- **Kept:** everything of Claude Code: the conversations (you can still open one with `claude
+  --resume`), `~/.claude.json` and session titles. Saved team definitions are not touched either.
+- **Running runs are refused.** A run whose coordinator or a member is still up cannot be deleted,
+  even if it was marked stopped or its tmux panes exited: it is disabled in the list, and naming it
+  fails with `<run> is running: rein team stop <run> first`. Run `rein team stop <run>` first;
+  `prune` never stops sessions.
+- **A busy run is kept.** If another rein holds the run's lock at that moment, rein warns
+  `rein: <run> is busy (another rein holds its lock); try again` and goes on with the others.
 
 ## Environment
 

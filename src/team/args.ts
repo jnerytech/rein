@@ -36,6 +36,8 @@ export type TeamArgs =
   | { kind: 'stop'; run?: string }
   | { kind: 'remove'; member: string; run?: string }
   | { kind: 'resume'; run?: string; printCmd: boolean }
+  /** `runs` empty: pick this folder's runs in a terminal. */
+  | { kind: 'prune'; runs: string[]; all: boolean; yes: boolean; dryRun: boolean }
   /** Internal. `revived`: brought back by `rein team add`; `removedAt` is when it had been removed. */
   | { kind: 'member'; run: string; member: string; revived: boolean; removedAt?: string };
 
@@ -108,6 +110,13 @@ export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.e
     case 'resume': {
       const { positionals, run, on } = readSimple(rest, 1, 'rein team resume [<run>] [--print-cmd]', ['--print-cmd']);
       return { kind: 'resume', run: run ?? positionals[0], printCmd: on.has('--print-cmd') };
+    }
+    case 'prune': {
+      const usage = 'rein team prune [<run>... | --all] [--yes] [--dry-run]';
+      const { positionals, run, on } = readSimple(rest, Infinity, usage, ['--all', '--yes', '--dry-run']);
+      const runs = run ? [...positionals, run] : positionals;
+      if (runs.length && on.has('--all')) throw new UsageError(`Name runs or pass --all, not both. Usage: ${usage}`);
+      return { kind: 'prune', runs, all: on.has('--all'), yes: on.has('--yes'), dryRun: on.has('--dry-run') };
     }
     case 'member': {
       const [run, member, flag, value] = rest;

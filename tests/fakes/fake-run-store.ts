@@ -1,12 +1,14 @@
 import { UsageError } from '../../src/args.js';
 import type { RunStore } from '../../src/team/ports.js';
-import type { TeamRun } from '../../src/team/registry.js';
+import { RunBusyError, type TeamRun } from '../../src/team/registry.js';
 
 /** In-memory `RunStore`: records are copied in and out, as a file would be. */
 export class FakeRunStore implements RunStore {
   readonly records = new Map<string, TeamRun>();
-  /** Ids passed to `remove`, in order. */
+  /** Ids passed to `remove`, in order (only those it deleted). */
   readonly removed: string[] = [];
+  /** Runs whose lock another rein holds: `remove` with `force: false` throws for them. */
+  readonly busy = new Set<string>();
 
   /** Test helper: puts a record as if a rein (of any version) had written it. */
   put(run: TeamRun): void {
@@ -32,9 +34,12 @@ export class FakeRunStore implements RunStore {
     return { run, result };
   }
 
-  remove(id: string): void {
+  remove(id: string, opts: { force?: boolean; keepIf?: (run: TeamRun) => boolean } = {}): boolean {
+    if ((opts.force === false || opts.keepIf) && this.busy.has(id)) throw new RunBusyError(`Team ${id} is busy.`);
+    if (opts.keepIf && this.records.has(id) && opts.keepIf(this.read(id))) return false;
     this.removed.push(id);
     this.records.delete(id);
+    return true;
   }
 
   list(): TeamRun[] {

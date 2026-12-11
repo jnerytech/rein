@@ -1,6 +1,6 @@
 import { closeSync, existsSync, linkSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { UsageError } from '../args.js';
 import type { PermissionMode } from '../options.js';
 import { isProcessAlive, nextSessionName } from '../session-name.js';
@@ -19,6 +19,17 @@ void permissionsMatch;
 export function stateDir(env: NodeJS.ProcessEnv = process.env): string {
   const stateHome = env.XDG_STATE_HOME || join(homedir(), '.local', 'state');
   return join(stateHome, 'rein', 'teams');
+}
+
+/**
+ * Refuses a run id that would reach outside `dir`: a path separator or a NUL, or one that does not
+ * resolve to a name directly in `dir` ('.', '..'). A leading dot is fine: up to 0.13.2 ids kept the
+ * folder's raw name (`.dotfiles-team-01`). Every path the registry builds from an id (`<id>.json`,
+ * `<id>/`, `<id>.lock`) goes through it first.
+ */
+export function assertSafeRunId(id: string, dir: string): void {
+  const safe = /^[^/\\\0]+$/.test(id) && dirname(resolve(dir, id)) === resolve(dir);
+  if (!safe) throw new UsageError(`Invalid team run id "${id}".`);
 }
 
 export function sessionNameFor(run: string, member: string): string {
@@ -97,6 +108,7 @@ export function claimRun(run: TeamRun, dir: string = stateDir()): boolean {
  * right after claiming its id, so a start that reuses the id finds nothing of it.
  */
 export function deleteRun(id: string, dir: string = stateDir()): void {
+  assertSafeRunId(id, dir);
   rmSync(join(dir, id), { recursive: true, force: true });
   try {
     unlinkSync(join(dir, `${id}.json`));
@@ -107,10 +119,14 @@ export function deleteRun(id: string, dir: string = stateDir()): void {
 
 /** Reads a run record of any version (see `migrateRun`), without rewriting the file. */
 export function readRun(id: string, dir: string = stateDir()): ReadRun {
+  assertSafeRunId(id, dir);
   const path = join(dir, `${id}.json`);
   if (!existsSync(path)) throw new UsageError(`No team run "${id}". See rein team list.`);
   return migrateRun(JSON.parse(readFileSync(path, 'utf8')));
 }
+
+/** Another rein held the run's lock for longer than the wait allowed. */
+export class RunBusyError extends UsageError {}
 
 export interface LockOptions {
   dir?: string;
@@ -144,6 +160,7 @@ export function withRunLock<T>(id: string, fn: () => T, opts: LockOptions = {}):
   const dir = opts.dir ?? stateDir();
   const timeoutMs = opts.timeoutMs ?? 5000;
   const alive = opts.alive ?? isProcessAlive;
+  assertSafeRunId(id, dir);
   const path = join(dir, `${id}.lock`);
   mkdirSync(dir, { recursive: true });
   const deadline = Date.now() + timeoutMs;
@@ -171,7 +188,7 @@ export function withRunLock<T>(id: string, fn: () => T, opts: LockOptions = {}):
       continue;
     }
     if (Date.now() >= deadline) {
-      throw new UsageError(
+      throw new RunBusyError(
         `Team ${id} is busy: another rein team command (pid ${holder?.pid ?? '?'}) holds ${path}. Try again in a moment.`,
       );
     }
@@ -209,14 +226,18 @@ export function updateRun<T>(id: string, change: (run: TeamRun) => T, opts: Lock
   );
 }
 
-/** Every run record of any version (see `migrateRun`), newest first; unreadable files are skipped. */
+/**
+ * Every run record of any version (see `migrateRun`), newest first. Unreadable files are skipped,
+ * and so is a record whose `run` is not its file's name: acting on it would reach another run's files.
+ */
 export function listRuns(dir: string = stateDir()): ReadRun[] {
   if (!existsSync(dir)) return [];
   const runs: ReadRun[] = [];
   for (const file of readdirSync(dir)) {
     if (!file.endsWith('.json')) continue;
     try {
-      runs.push(migrateRun(JSON.parse(readFileSync(join(dir, file), 'utf8'))));
+      const run = migrateRun(JSON.parse(readFileSync(join(dir, file), 'utf8')));
+      if (run.run === file.slice(0, -'.json'.length)) runs.push(run);
     } catch {
       // Half-written or foreign file; skip it.
     }
@@ -262,11 +283,23 @@ export function fsRunStore(opts: LockOptions = {}): RunStore {
     read: (id) => readRun(id, dir),
     update: (id, change) => updateRun(id, change, lock),
     // Under the run's lock: a member started a moment ago may be writing its session record.
-    remove: (id) => {
+    remove: (id, opts = {}) => {
+      // Checked under the lock, on the record as it is now: a resume may have just brought it back.
+      const removeLocked = (): boolean => {
+        if (opts.keepIf) {
+          const run = readRun(id, dir);
+          if (run.run !== id) throw new UsageError(`The record of team run "${id}" names another run ("${run.run}"); not deleted.`);
+          if (opts.keepIf(run)) return false;
+        }
+        deleteRun(id, dir);
+        return true;
+      };
       try {
-        withRunLock(id, () => deleteRun(id, dir), lock);
-      } catch {
+        return withRunLock(id, removeLocked, lock);
+      } catch (err) {
+        if (opts.force === false || opts.keepIf) throw err;
         deleteRun(id, dir); // The lock stayed busy; delete anyway.
+        return true;
       }
     },
     list: () => listRuns(dir),
@@ -284,7 +317,8 @@ export class AmbiguousRunError extends UsageError {
   }
 }
 
-function sameProject(runCwd: string, cwd: string): boolean {
+/** Whether a run of `runCwd` belongs to `cwd`: the same folder, or one above or below it. */
+export function sameProject(runCwd: string, cwd: string): boolean {
   return cwd === runCwd || cwd.startsWith(`${runCwd}/`) || runCwd.startsWith(`${cwd}/`);
 }
 

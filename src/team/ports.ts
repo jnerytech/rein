@@ -13,8 +13,13 @@ export interface RunStore {
   read(id: string): TeamRun;
   /** Rereads, changes and writes the record under the run's lock (see `updateRun`). */
   update<T>(id: string, change: (run: TeamRun) => T): { run: TeamRun; result: T };
-  /** Deletes the record and its session records: only for a start that failed midway. */
-  remove(id: string): void;
+  /**
+   * Deletes the record, its session records and its lock, under the run's lock, and says whether it
+   * did. A lock that stays busy is overridden (a start that failed midway), unless `force` is false
+   * or `keepIf` is set: then it throws. `keepIf` sees the record as it is under the lock (one that
+   * names another run is refused) and keeps it when it answers true.
+   */
+  remove(id: string, opts?: { force?: boolean; keepIf?: (run: TeamRun) => boolean }): boolean;
   list(): TeamRun[];
 }
 

@@ -18,6 +18,9 @@ Usage:
   rein team resume [<run>] [--run <run>] [--print-cmd]
                                          Bring back a team: restart missing members, reopen the coordinator here
   rein team list                         Saved, running and resumable teams
+  rein team prune [<run>... | --all] [--yes] [--dry-run]
+                                         Delete old runs: pick this folder's (--all: every folder's), or
+                                         name them; rein's records only, Claude Code's conversations stay
 
 Options for starting a team:
   --members a,b,c        Member personas; members are numbered per persona (architect-01, architect-02)

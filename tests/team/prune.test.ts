@@ -1,0 +1,341 @@
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { UsageError } from '../../src/args.js';
+import { teamFromPersonas } from '../../src/team/definition.js';
+import { claimNewRun } from '../../src/team/launch.js';
+import { realPorts } from '../../src/team/ports.js';
+import { KEEPS_CLAUDE, prune, pruneCandidates, shortPath } from '../../src/team/prune.js';
+import { deleteRun, fsRunStore, listRuns, readRun, stateDir, withRunLock, writeRun, type TeamRun } from '../../src/team/registry.js';
+import { fakePorts, type FakePorts } from '../fakes/ports.js';
+
+interface Asked {
+  message: string;
+  options?: { value: unknown; label?: string; hint?: string; disabled?: boolean }[];
+  initialValues?: unknown[];
+}
+
+const asked: Asked[] = [];
+let answers: unknown[] = [];
+const CANCEL = Symbol('cancel');
+
+vi.mock('@clack/prompts', () => {
+  const answer = (prompt: Asked) => {
+    asked.push(prompt);
+    return Promise.resolve(answers.length ? answers.shift() : CANCEL);
+  };
+  return { outro: () => {}, isCancel: (value: unknown) => value === CANCEL, multiselect: answer, confirm: answer };
+});
+
+const CWD = '/repos/imgx';
+const NOW = new Date('2026-12-10T12:00:00Z');
+const hoursAgo = (h: number) => new Date(NOW.getTime() - h * 3_600_000).toISOString();
+
+/** Three runs here (stopped 3 d ago, resumable 5 h ago, running 1 h ago) and one in another folder. */
+function machine(): FakePorts {
+  const ports = fakePorts(NOW);
+  const add = (cwd: string, name: string, change: (r: TeamRun) => void): TeamRun => {
+    const run = claimNewRun(teamFromPersonas(['tester', 'reviewer']), name, cwd, {}, ports);
+    return ports.runs.update(run.run, change).run;
+  };
+  add(CWD, 'old', (r) => {
+    r.startedAt = hoursAgo(100);
+    r.stoppedAt = hoursAgo(72);
+  });
+  add(CWD, 'crashed', (r) => {
+    r.startedAt = hoursAgo(30);
+    r.resumedAt = hoursAgo(5);
+  });
+  const running = add(CWD, 'live', (r) => {
+    r.startedAt = hoursAgo(1);
+  });
+  ports.host.start(running.members[0]!.tmux, { argv: ['claude'], cwd: CWD, env: {} } as never);
+  add('/repos/other', 'elsewhere', (r) => {
+    r.startedAt = hoursAgo(200);
+    r.stoppedAt = hoursAgo(190);
+  });
+  return ports;
+}
+
+beforeEach(() => {
+  asked.length = 0;
+  answers = [];
+});
+
+describe('rein team prune', () => {
+  it("lists only this folder's runs, least recently active first, with state, age and members", () => {
+    const entries = pruneCandidates(CWD, machine());
+    expect(entries.map((e) => [e.run.run, e.state])).toEqual([
+      ['imgx-old-01', 'stopped'],
+      ['imgx-crashed-01', 'resumable'],
+      ['imgx-live-01', 'running'],
+    ]);
+  });
+
+  it("this folder is the run's folder, or one above or below it, as for resume", () => {
+    const ports = machine();
+    claimNewRun(teamFromPersonas(['tester']), 'sub', `${CWD}/packages/web`, {}, ports);
+    claimNewRun(teamFromPersonas(['tester']), 'twin', `${CWD}-2`, {}, ports);
+    expect(pruneCandidates(`${CWD}/src`, ports).map((e) => e.run.run)).toEqual(['imgx-old-01', 'imgx-crashed-01', 'imgx-live-01']);
+    expect(pruneCandidates(CWD, ports).map((e) => e.run.run)).toContain('web-sub-01');
+    expect(pruneCandidates(CWD, ports).map((e) => e.run.run)).not.toContain('imgx-2-twin-01');
+  });
+
+  it('a run whose lock another rein holds is kept, with a warning', async () => {
+    const ports = machine();
+    ports.runs.busy.add('imgx-old-01');
+    const deleted = await prune({ runs: ['imgx-old-01', 'imgx-crashed-01'], all: false, yes: true, dryRun: false }, { cwd: CWD, interactive: false, ports });
+    expect(deleted).toEqual(['imgx-crashed-01']);
+    expect(ports.warnings).toEqual(['rein: imgx-old-01 is busy (another rein holds its lock); try again']);
+    expect(ports.runs.records.has('imgx-old-01')).toBe(true);
+  });
+
+  it('a stopped run whose coordinator is still open counts as running', () => {
+    const ports = machine();
+    ports.claude.live.set(ports.runs.read('imgx-old-01').coordinator.session, 'idle');
+    expect(pruneCandidates(CWD, ports)[0]!.state).toBe('running');
+  });
+
+  it('the picker disables running runs, marks none, and deletes what was picked after confirming', async () => {
+    const ports = machine();
+    answers = [['imgx-old-01', 'imgx-crashed-01'], true];
+    const deleted = await prune({ runs: [], all: false, yes: false, dryRun: false }, { cwd: CWD, interactive: true, ports });
+
+    const [picker, confirmation] = asked;
+    expect(picker!.initialValues).toEqual([]);
+    expect(picker!.options).toEqual([
+      { value: 'imgx-old-01', label: 'imgx-old-01 · stopped · 3 d ago', hint: '2 members', disabled: false },
+      { value: 'imgx-crashed-01', label: 'imgx-crashed-01 · resumable · 5 h ago', hint: '2 members', disabled: false },
+      { value: 'imgx-live-01', label: 'imgx-live-01 · running · 1 h ago', hint: 'rein team stop imgx-live-01 first', disabled: true },
+    ]);
+    expect(confirmation!.message).toBe(`Delete these team runs?\n  imgx-old-01  /repos/imgx\n  imgx-crashed-01  /repos/imgx\n${KEEPS_CLAUDE}`);
+    expect(deleted).toEqual(['imgx-old-01', 'imgx-crashed-01']);
+    expect(ports.info).toEqual(['Deleted team run imgx-old-01.', 'Deleted team run imgx-crashed-01.']);
+    expect([...ports.runs.records.keys()].sort()).toEqual(['imgx-live-01', 'other-elsewhere-01']);
+    expect(ports.host.sessions.size).toBe(1);
+  });
+
+  it('declining the confirmation deletes nothing', async () => {
+    const ports = machine();
+    answers = [['imgx-old-01'], false];
+    expect(await prune({ runs: [], all: false, yes: false, dryRun: false }, { cwd: CWD, interactive: true, ports })).toEqual([]);
+    expect(ports.runs.removed).toEqual([]);
+  });
+
+  it('a folder without runs says so', async () => {
+    const ports = machine();
+    expect(await prune({ runs: [], all: false, yes: false, dryRun: false }, { cwd: '/repos/empty', interactive: true, ports })).toEqual([]);
+    expect(ports.info).toEqual(['No team runs in this folder.']);
+    expect(asked).toEqual([]);
+  });
+
+  it('named runs: --yes deletes without asking; without a terminal --yes is required', async () => {
+    const ports = machine();
+    await expect(prune({ runs: ['imgx-old-01'], all: false, yes: false, dryRun: false }, { cwd: CWD, interactive: false, ports })).rejects.toThrow(
+      'not a terminal: add --yes to delete without asking',
+    );
+    expect(ports.runs.removed).toEqual([]);
+    expect(await prune({ runs: ['imgx-old-01'], all: false, yes: true, dryRun: false }, { cwd: CWD, interactive: false, ports })).toEqual(['imgx-old-01']);
+    expect(await prune({ runs: ['imgx-crashed-01'], all: false, yes: true, dryRun: false }, { cwd: CWD, interactive: true, ports })).toEqual(['imgx-crashed-01']);
+    expect(asked).toEqual([]);
+  });
+
+  it('named runs: an id that is a path, or not a run id, is refused before anything is read', async () => {
+    const ports = machine();
+    const read = vi.spyOn(ports.runs, 'read');
+    for (const id of ['../x', '../../victim-01', '/abs', '/abs-01', 'a/b', 'a/b-01', 'a\\b-01', '..', '-01']) {
+      await expect(prune({ runs: [id], all: false, yes: true, dryRun: false }, { cwd: CWD, interactive: false, ports })).rejects.toThrow(UsageError);
+    }
+    expect(read).not.toHaveBeenCalled();
+    expect(ports.runs.removed).toEqual([]);
+  });
+
+  it('a record that names another run is refused by name and kept by the picker', async () => {
+    const ports = machine();
+    const victim = ports.runs.read('imgx-old-01');
+    ports.runs.records.set('imgx-evil-01', { ...victim, startedAt: hoursAgo(500) }); // imgx-evil-01.json says "imgx-old-01".
+    await expect(prune({ runs: ['imgx-evil-01'], all: false, yes: true, dryRun: false }, { cwd: CWD, interactive: false, ports })).rejects.toThrow(
+      'The record of team run "imgx-evil-01" names another run ("imgx-old-01"); not deleted.',
+    );
+    expect(ports.runs.removed).toEqual([]);
+  });
+
+  it('a stopped run with a member still up counts as running', () => {
+    const ports = machine();
+    ports.host.start(ports.runs.read('imgx-old-01').members[1]!.tmux, { argv: ['claude'], cwd: CWD, env: {} } as never);
+    expect(pruneCandidates(CWD, ports)[0]!.state).toBe('running');
+  });
+
+  it('a run that came up after it was picked is kept, checked under its lock', async () => {
+    const ports = machine();
+    answers = [['imgx-old-01', 'imgx-crashed-01'], true];
+    const remove = ports.runs.remove.bind(ports.runs);
+    vi.spyOn(ports.runs, 'remove').mockImplementation((id, opts) => {
+      if (id === 'imgx-old-01') ports.claude.live.set(ports.runs.read(id).coordinator.session, 'idle'); // Resumed meanwhile.
+      return remove(id, opts);
+    });
+    expect(await prune({ runs: [], all: false, yes: false, dryRun: false }, { cwd: CWD, interactive: true, ports })).toEqual(['imgx-crashed-01']);
+    expect(ports.warnings).toEqual(['rein: imgx-old-01 is running: rein team stop imgx-old-01 first; kept']);
+    expect(ports.runs.records.has('imgx-old-01')).toBe(true);
+  });
+
+  it('one run that cannot be deleted is reported and the others still are', async () => {
+    const ports = machine();
+    answers = [['imgx-old-01', 'imgx-crashed-01'], true];
+    const remove = ports.runs.remove.bind(ports.runs);
+    vi.spyOn(ports.runs, 'remove').mockImplementation((id, opts) => {
+      if (id === 'imgx-old-01') throw new SyntaxError('Unexpected end of JSON input');
+      return remove(id, opts);
+    });
+    expect(await prune({ runs: [], all: false, yes: false, dryRun: false }, { cwd: CWD, interactive: true, ports })).toEqual(['imgx-crashed-01']);
+    expect(ports.warnings).toEqual(['rein: imgx-old-01 kept: Unexpected end of JSON input']);
+  });
+
+  it('named runs: refuses a running one and an unknown one, deleting nothing', async () => {
+    const ports = machine();
+    const run = (runs: string[]) => prune({ runs, all: false, yes: true, dryRun: false }, { cwd: CWD, interactive: false, ports });
+    await expect(run(['imgx-old-01', 'imgx-live-01'])).rejects.toThrow('imgx-live-01 is running: rein team stop imgx-live-01 first');
+    await expect(run(['nope'])).rejects.toThrow(UsageError);
+    expect(ports.runs.removed).toEqual([]);
+  });
+
+  it('named runs: one of another folder is deleted, its folder shown in the confirmation', async () => {
+    const ports = machine();
+    answers = [true];
+    const deleted = await prune({ runs: ['other-elsewhere-01'], all: false, yes: false, dryRun: false }, { cwd: CWD, interactive: true, ports });
+    expect(deleted).toEqual(['other-elsewhere-01']);
+    expect(asked[0]!.message).toContain('  other-elsewhere-01  /repos/other\n');
+  });
+
+  it('--all: every folder, oldest first, each with its folder (home as ~)', async () => {
+    const ports = machine();
+    answers = [[]];
+    await prune({ runs: [], all: true, yes: false, dryRun: false }, { cwd: CWD, interactive: true, ports, home: '/repos' });
+    expect(asked[0]!.options!.map((o) => [o.label, o.hint])).toEqual([
+      ['other-elsewhere-01 · ~/other · stopped · 7 d ago', '2 members'],
+      ['imgx-old-01 · ~/imgx · stopped · 3 d ago', '2 members'],
+      ['imgx-crashed-01 · ~/imgx · resumable · 5 h ago', '2 members'],
+      ['imgx-live-01 · ~/imgx · running · 1 h ago', 'rein team stop imgx-live-01 first'],
+    ]);
+    expect(ports.info).toEqual(['Nothing deleted.']);
+    expect(asked).toHaveLength(1);
+  });
+
+  it('shortPath abbreviates the home directory only', () => {
+    expect(shortPath('/home/u', '/home/u')).toBe('~');
+    expect(shortPath('/home/u/repos/x', '/home/u')).toBe('~/repos/x');
+    expect(shortPath('/home/user2/x', '/home/u')).toBe('/home/user2/x');
+  });
+
+  it('--dry-run only says what it would delete, named or not, in a terminal or not', async () => {
+    const ports = machine();
+    await prune({ runs: ['imgx-old-01'], all: false, yes: false, dryRun: true }, { cwd: CWD, interactive: false, ports, home: '/repos' });
+    expect(ports.info).toEqual(['Would delete imgx-old-01 · ~/imgx · stopped · 3 d ago']);
+    ports.info.length = 0;
+    await prune({ runs: [], all: false, yes: false, dryRun: true }, { cwd: CWD, interactive: false, ports });
+    expect(ports.info).toEqual(['Would delete imgx-old-01 · stopped · 3 d ago', 'Would delete imgx-crashed-01 · resumable · 5 h ago', 'imgx-live-01 is running: skipped']);
+    ports.info.length = 0;
+    await prune({ runs: [], all: true, yes: false, dryRun: true }, { cwd: CWD, interactive: false, ports, home: '/repos' });
+    expect(ports.info[0]).toBe('Would delete other-elsewhere-01 · ~/other · stopped · 7 d ago');
+    expect(ports.info).toHaveLength(4);
+    expect(ports.runs.removed).toEqual([]);
+    expect(asked).toEqual([]);
+  });
+
+  it('without a terminal it needs the runs named', async () => {
+    await expect(prune({ runs: [], all: false, yes: true, dryRun: false }, { cwd: CWD, interactive: false, ports: machine() })).rejects.toThrow(
+      /Name them: rein team prune <run>/,
+    );
+  });
+});
+
+describe("rein team prune on disk: rein's files go, Claude Code's stay", () => {
+  let home: string;
+  beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), 'rein-prune-'));
+    vi.stubEnv('XDG_STATE_HOME', join(home, 'state'));
+    vi.stubEnv('CLAUDE_CONFIG_DIR', join(home, 'claude'));
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('the store refuses a busy lock with force: false, and overrides it by default (a failed start)', () => {
+    const dir = stateDir();
+    const run = claimNewRun(teamFromPersonas(['tester']), 'team', CWD, {}, fakePorts(NOW));
+    writeRun(run, dir);
+    writeFileSync(join(dir, `${run.run}.lock`), String(process.pid)); // Held by a live rein.
+    const store = fsRunStore({ dir, timeoutMs: 20 });
+    expect(() => store.remove(run.run, { force: false })).toThrow(/is busy/);
+    expect(existsSync(join(dir, `${run.run}.json`))).toBe(true);
+    store.remove(run.run);
+    expect(existsSync(join(dir, `${run.run}.json`))).toBe(false);
+  });
+
+  it('the registry refuses an id that leaves its folder, even past prune (deleteRun, readRun, withRunLock)', () => {
+    const dir = stateDir();
+    const victim = join(home, 'victim');
+    mkdirSync(victim, { recursive: true });
+    writeFileSync(join(victim, 'precious.txt'), 'x');
+    writeFileSync(join(home, 'victim.json'), '{}');
+    mkdirSync(dir, { recursive: true });
+    for (const id of ['../../../victim', '../x', '/abs', 'a/b', '.', '..', '']) {
+      expect(() => deleteRun(id, dir)).toThrow(/Invalid team run id/);
+      expect(() => readRun(id, dir)).toThrow(/Invalid team run id/);
+      expect(() => withRunLock(id, () => 0, { dir })).toThrow(/Invalid team run id/);
+    }
+    expect(readFileSync(join(victim, 'precious.txt'), 'utf8')).toBe('x');
+    expect(existsSync(join(home, 'victim.json'))).toBe(true);
+  });
+
+  it('old run ids with a leading dot, spaces or accents are still read and pruned', async () => {
+    const dir = stateDir();
+    const run = claimNewRun(teamFromPersonas(['tester']), 'team', CWD, {}, fakePorts(NOW));
+    run.stoppedAt = NOW.toISOString();
+    const ids = ['.dotfiles-team-01', 'My Project-team-01', 'projeção-team-01'];
+    for (const id of ids) writeRun({ ...run, run: id }, dir);
+    for (const id of ids) expect(readRun(id, dir).run).toBe(id);
+    expect(await prune({ runs: ids, all: false, yes: true, dryRun: false }, { cwd: CWD, interactive: false, ports: realPorts() })).toEqual(ids);
+    expect(readdirSync(dir)).toEqual([]);
+  });
+
+  it('a record whose run is not its file name is not listed, so the picker cannot reach another run', () => {
+    const dir = stateDir();
+    const run = claimNewRun(teamFromPersonas(['tester']), 'team', CWD, {}, fakePorts(NOW));
+    writeRun(run, dir);
+    writeFileSync(join(dir, 'imgx-evil-01.json'), JSON.stringify(run));
+    expect(listRuns(dir).map((r) => r.run)).toEqual([run.run]);
+    expect(() => fsRunStore({ dir }).remove('imgx-evil-01', { force: false, keepIf: () => false })).toThrow(/names another run/);
+    expect(existsSync(join(dir, `${run.run}.json`))).toBe(true);
+  });
+
+  it('deletes <run>.json, <run>/ and <run>.lock and nothing of Claude Code', async () => {
+    const ports = realPorts();
+    const dir = stateDir();
+    const run = claimNewRun(teamFromPersonas(['tester']), 'team', CWD, {}, fakePorts(NOW));
+    run.stoppedAt = NOW.toISOString();
+    writeRun(run, dir);
+    const keep = 'imgx-team-02';
+    writeRun({ ...run, run: keep }, dir);
+    mkdirSync(join(dir, run.run, 'sessions'), { recursive: true });
+    writeFileSync(join(dir, run.run, 'sessions', `${run.members[0]!.session}.json`), '{}');
+    writeFileSync(join(dir, `${run.run}.lock`), '999999999'); // Left by a rein that died.
+
+    // Claude Code's own files for the run's sessions: a transcript, its title and the config.
+    const claude = join(home, 'claude');
+    const project = join(claude, 'projects', '-repos-imgx');
+    mkdirSync(project, { recursive: true });
+    const transcript = join(project, 'abc.jsonl');
+    const lines = `${JSON.stringify({ type: 'custom-title', customTitle: run.members[0]!.session, sessionId: 'abc' })}\n`;
+    writeFileSync(transcript, lines);
+    writeFileSync(join(claude, '.claude.json'), '{"projects":{"/repos/imgx":{"hasTrustDialogAccepted":true}}}');
+    const before = readdirSync(claude, { recursive: true }).sort();
+
+    expect(await prune({ runs: [run.run], all: false, yes: true, dryRun: false }, { cwd: CWD, interactive: false, ports })).toEqual([run.run]);
+
+    expect(readdirSync(dir).sort()).toEqual([`${keep}.json`]);
+    expect(existsSync(join(dir, `${run.run}.lock`))).toBe(false);
+    expect(readdirSync(claude, { recursive: true }).sort()).toEqual(before);
+    expect(readFileSync(transcript, 'utf8')).toBe(lines);
+    expect(readFileSync(join(claude, '.claude.json'), 'utf8')).toContain('hasTrustDialogAccepted');
+  });
+});

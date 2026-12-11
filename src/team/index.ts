@@ -21,6 +21,7 @@ import { addMember, resumeTeam, RUN_ENV, runMemberSession, startTeam } from './l
 import { runTeamMenu } from './menu.js';
 import { attachLine } from './member.js';
 import { realPorts } from './ports.js';
+import { prune } from './prune.js';
 import { timeAgo } from '../session-name.js';
 
 /** Applies command-line overrides to a team definition. */
@@ -178,6 +179,9 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog): Promise<
       console.log(`  open it: ${attachLine(member, realPorts().host)}`);
       return;
     }
+    case 'prune':
+      await prune(args);
+      return;
     case 'member':
       runMemberSession(args.run, args.member, catalog, args.revived ? { removedAt: args.removedAt } : undefined);
       return;

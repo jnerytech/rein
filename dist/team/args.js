@@ -74,6 +74,14 @@ export function parseTeamArgs(argv, env = process.env) {
             const { positionals, run, on } = readSimple(rest, 1, 'rein team resume [<run>] [--print-cmd]', ['--print-cmd']);
             return { kind: 'resume', run: run ?? positionals[0], printCmd: on.has('--print-cmd') };
         }
+        case 'prune': {
+            const usage = 'rein team prune [<run>... | --all] [--yes] [--dry-run]';
+            const { positionals, run, on } = readSimple(rest, Infinity, usage, ['--all', '--yes', '--dry-run']);
+            const runs = run ? [...positionals, run] : positionals;
+            if (runs.length && on.has('--all'))
+                throw new UsageError(`Name runs or pass --all, not both. Usage: ${usage}`);
+            return { kind: 'prune', runs, all: on.has('--all'), yes: on.has('--yes'), dryRun: on.has('--dry-run') };
+        }
         case 'member': {
             const [run, member, flag, value] = rest;
             const usage = 'Usage: rein team member <run> <member> [--revived [<iso>]] (internal)';
