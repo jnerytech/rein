@@ -71,7 +71,7 @@ async function main(): Promise<void> {
       runContext(parsed.argv, new Set(catalog.keys()));
       return;
     case 'project':
-      runProject(parsed.argv, { activeRuns, activeMembers: activeMemberCount });
+      runProject(parsed.argv, { activeRuns, activeMembers: activeMemberCount, texts: menuLanguage(parsed.lang).texts.storage });
       return;
     case 'interactive': {
       if (!process.stdin.isTTY || !process.stdout.isTTY) {

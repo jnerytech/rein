@@ -16,7 +16,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
-import { RefusedError, unknownPersona, UsageError } from './args.js';
+import { LocalizedError, RefusedError, unknownPersona, UsageError } from './args.js';
 import {
   type ContextLayer,
   checkoutRoot,
@@ -39,6 +39,8 @@ import { MENU_TEXTS, type MenuTexts } from './menu-texts.js';
 import { findProjectRoot } from './personas.js';
 import {
   assertReinPath,
+  PathRefusal,
+  type ConfigProblem,
   ignoreState,
   isStorageMode,
   readStorage,
@@ -244,12 +246,39 @@ export interface ProjectStorage {
   notes: string[];
 }
 
+/** The words of `rein project store` and the settings screen: the menu's catalog, English when none is given. */
+export type StorageTexts = MenuTexts['storage'];
+const EN: StorageTexts = MENU_TEXTS.en.storage;
+
+/** What was wrong with `config.json`, in the user's language. */
+function problemText(t: StorageTexts, problem: ConfigProblem): string {
+  if (problem.kind === 'unreadable') return t.configRead(problem.file, problem.message);
+  return { json: t.configJson, object: t.configObject, value: t.configValue }[problem.kind](problem.file);
+}
+
+/** A path as the user reads it: under the project, from its root; elsewhere, whole. */
+function shown(root: string, path: string): string {
+  return path.startsWith(`${root}${sep}`) ? relative(root, path) : path;
+}
+
+/** `assertReinPath`, with the refusal in the user's language. */
+function inRein(t: StorageTexts, root: string, ...parts: string[]): void {
+  try {
+    assertReinPath(root, ...parts);
+  } catch (err) {
+    if (!(err instanceof PathRefusal)) throw err;
+    const path = shown(root, err.path);
+    const what = err.kind === 'link' ? t.pathLink(path) : t.pathLeaves(path, root, err.real ?? '');
+    throw new RefusedError(`${what} ${t.nothingChanged}`);
+  }
+}
+
 /** Reads the project of `cwd`'s storage mode. Writes nothing. */
-export function projectStorage(cwd: string, env: NodeJS.ProcessEnv = process.env): ProjectStorage {
+export function projectStorage(cwd: string, env: NodeJS.ProcessEnv = process.env, t: StorageTexts = EN): ProjectStorage {
   const { root, key } = lookupProject(cwd, env);
-  const { mode: configured, error } = readStorage(root);
+  const { mode: configured, problem } = readStorage(root);
   const notes: string[] = [];
-  if (error) notes.push(`rein: ignoring ${error}; rein keeps this project's files outside the repository.`);
+  if (problem) notes.push(t.ignoringConfig(problemText(t, problem)));
   let seen: StorageMode | undefined;
   try {
     seen = readRecord(recordFile(env, key))?.storageSeen;
@@ -258,7 +287,7 @@ export function projectStorage(cwd: string, env: NodeJS.ProcessEnv = process.env
   }
   const accepted = configured === 'repo' && seen === 'repo';
   if (configured === 'repo' && !accepted) {
-    notes.push('rein: this repository asks to keep rein files in .rein/ (.rein/config.json). Run rein project store repo to accept.');
+    notes.push(t.asksRepo);
   }
   return { root, key, configured, mode: accepted ? 'repo' : 'external', notes };
 }
@@ -334,8 +363,8 @@ export interface StorageState extends ProjectStorage {
 }
 
 /** Where a project's files are kept, and whether git ignores `.rein/`. Writes nothing, and works outside a project too. */
-export function storageState(cwd: string, env: NodeJS.ProcessEnv = process.env): StorageState {
-  const storage = projectStorage(cwd, env);
+export function storageState(cwd: string, env: NodeJS.ProcessEnv = process.env, t: StorageTexts = EN): StorageState {
+  const storage = projectStorage(cwd, env, t);
   return { ...storage, ignore: ignoreState(storage.root), ignoreFile: ignoreFileOf(storage.root) };
 }
 
@@ -346,7 +375,7 @@ function storageDirs(root: string, key: string, mode: StorageMode, env: NodeJS.P
 }
 
 /** Every file below `dir`, as paths relative to it. A symbolic link is refused: rein does not move one. */
-function filesBelow(dir: string, path = ''): string[] {
+function filesBelow(dir: string, path = '', t: StorageTexts = EN): string[] {
   let entries;
   try {
     entries = readdirSync(join(dir, path), { withFileTypes: true });
@@ -355,8 +384,8 @@ function filesBelow(dir: string, path = ''): string[] {
   }
   return entries.flatMap((entry) => {
     const rel = join(path, entry.name);
-    if (entry.isSymbolicLink()) throw new RefusedError(`${join(dir, rel)} is a symbolic link, and rein does not move one. Nothing changed.`);
-    if (entry.isDirectory()) return filesBelow(dir, rel);
+    if (entry.isSymbolicLink()) throw new RefusedError(`${t.link(join(dir, rel))} ${t.nothingChanged}`);
+    if (entry.isDirectory()) return filesBelow(dir, rel, t);
     return entry.isFile() ? [rel] : [];
   });
 }
@@ -379,6 +408,8 @@ export interface StorageOptions {
   env?: NodeJS.ProcessEnv;
   /** How long to wait for another rein switching the same project (default 5 s). */
   lockTimeoutMs?: number;
+  /** The words of every line and refusal: the menu's catalog (`textsFor(lang).storage`); left out, English. */
+  texts?: StorageTexts;
 }
 
 export interface StoragePlan {
@@ -390,7 +421,6 @@ export interface StoragePlan {
   lines: string[];
 }
 
-const WHERE: Record<StorageMode, string> = { external: 'outside the repository', repo: 'in the repository (.rein/)' };
 
 /**
  * What switching `root`'s files to `mode` would do, or why it cannot: a team is running, a symbolic
@@ -398,20 +428,22 @@ const WHERE: Record<StorageMode, string> = { external: 'outside the repository',
  */
 export function planStorage(root: string, mode: StorageMode, opts: StorageOptions): StoragePlan {
   const env = opts.env ?? process.env;
-  if (!isProject(root)) throw new RefusedError(`${root} is not in a project: it has no git repository and no .rein/. Nothing changed.`);
+  const t = opts.texts ?? EN;
+  if (!isProject(root)) throw new RefusedError(`${t.notProject(root)} ${t.nothingChanged}`);
   const running = opts.activeRuns(root).filter((run) => run !== env.REIN_TEAM_RUN);
   if (running.length) {
-    throw new RefusedError(`${running.join(', ')} ${running.length === 1 ? 'is' : 'are'} running: run ${running.map((run) => `rein team stop ${run}`).join(' and ')} first. Nothing changed.`);
+    const stops = running.map((run) => t.stop(run)).join(` ${t.and} `);
+    throw new RefusedError(`${t.running(running.join(', '), running.length, stops)} ${t.nothingChanged}`);
   }
-  const { key, mode: from } = projectStorage(root, env);
-  assertReinPath(root);
-  for (const part of ['context', 'adr', 'config.json']) assertReinPath(root, part);
+  const { key, mode: from } = projectStorage(root, env, t);
+  inRein(t, root);
+  for (const part of ['context', 'adr', 'config.json']) inRein(t, root, part);
   const config = readStorage(root);
-  if (config.error) throw new RefusedError(`${config.error}; fix or delete it. Nothing changed.`);
+  if (config.problem) throw new RefusedError(`${t.configInvalid(problemText(t, config.problem))} ${t.nothingChanged}`);
   if (opts.gitignore !== undefined) {
-    assertReinPath(root, '.gitignore');
+    inRein(t, root, '.gitignore');
     if (!opts.gitignore && ignoreFileOf(root) === 'edited') {
-      throw new RefusedError(`${join(root, REIN_DIR, '.gitignore')} is not the file rein wrote, so rein leaves it: delete it yourself to track .rein/ again. Nothing changed.`);
+      throw new RefusedError(`${t.gitignoreEdited(join(REIN_DIR, '.gitignore'))} ${t.nothingChanged}`);
     }
   }
 
@@ -420,19 +452,20 @@ export function planStorage(root: string, mode: StorageMode, opts: StorageOption
     const source = storageDirs(root, key, from, env);
     const target = storageDirs(root, key, mode, env);
     for (const kind of ['context', 'adr'] as const) {
-      for (const file of filesBelow(source[kind])) moves.push({ from: join(source[kind], file), to: join(target[kind], file) });
+      for (const file of filesBelow(source[kind], '', t)) moves.push({ from: join(source[kind], file), to: join(target[kind], file) });
     }
     const taken = moves.filter((move) => lstatSync(move.to, { throwIfNoEntry: false }) !== undefined);
     if (taken.length) {
-      throw new RefusedError(
-        `${taken.length === 1 ? 'A file exists' : 'Files exist'} in both places; merge by hand, then try again:\n${taken.map((move) => `  ${move.from}\n  ${move.to}`).join('\n')}\nNothing moved.`,
-      );
+      const list = taken.map((move) => `  ${shown(root, move.from)}\n  ${shown(root, move.to)}`).join('\n');
+      throw new RefusedError(`${t.collisions(taken.length, list)}\n${t.nothingMoved}`);
     }
   }
-  const lines = moves.length
-    ? [`rein: ${moves.length} file${moves.length === 1 ? '' : 's'} to move ${WHERE[mode]}:`, ...moves.map((move) => `  ${move.from} -> ${move.to}`)]
-    : [];
+  const lines = moves.length ? [t.toMove(moves.length, t.where[mode]), ...moves.map((move) => moveLine(root, move))] : [];
   return { from, mode, moves, lines };
+}
+
+function moveLine(root: string, move: StorageMove): string {
+  return `  ${shown(root, move.from)} -> ${shown(root, move.to)}`;
 }
 
 /** Removes `dir` and its parents up to `stop`, while they are empty. */
@@ -447,12 +480,12 @@ function removeEmptyDirs(dir: string, stop: string): void {
 }
 
 /** Copies each move without overwriting and reads the copy back; on any failure removes the copies made. */
-function copyMoves(root: string, moves: StorageMove[]): string[] {
+function copyMoves(root: string, moves: StorageMove[], t: StorageTexts): string[] {
   const made: string[] = [];
   try {
     for (const { from, to } of moves) {
       const inRepo = relative(join(root, REIN_DIR), to);
-      if (!inRepo.startsWith('..')) assertReinPath(root, ...inRepo.split(sep));
+      if (!inRepo.startsWith('..')) inRein(t, root, ...inRepo.split(sep));
       mkdirSync(dirname(to), { recursive: true });
       try {
         copyFileSync(from, to, constants.COPYFILE_EXCL);
@@ -489,36 +522,35 @@ export function setStorage(root: string, mode: StorageMode, opts: StorageOptions
     return withRunLock('store', () => applyStorage(root, mode, opts, project), lock);
   } catch (err) {
     if (err instanceof RunBusyError) {
-      throw new RefusedError(`Another rein is switching this project's files (it holds ${join(lock.dir, 'store.lock')}); try again in a moment. Nothing changed.`);
+      throw new RefusedError(`${(opts.texts ?? EN).locked(join(lock.dir, 'store.lock'))} ${(opts.texts ?? EN).nothingChanged}`);
     }
     throw err;
   }
 }
 
 /** Writes or deletes `.rein/.gitignore` (ADR 0007, section 3) and says what it did and what git still tracks. */
-function applyGitignore(root: string, on: boolean): string[] {
+function applyGitignore(root: string, on: boolean, t: StorageTexts): string[] {
   const lines: string[] = [];
   const reinDir = join(root, REIN_DIR);
+  const file = join(REIN_DIR, '.gitignore');
   if (on) {
     mkdirSync(reinDir, { recursive: true });
     try {
-      writeFileSync(join(reinDir, '.gitignore'), REIN_GITIGNORE, { flag: 'wx' });
-      lines.push(`rein: wrote ${join(reinDir, '.gitignore')}: git ignores .rein/ now.`);
+      writeFileSync(join(root, file), REIN_GITIGNORE, { flag: 'wx' });
+      lines.push(t.wroteIgnore(file));
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
-      lines.push(`rein: ${join(reinDir, '.gitignore')} is there already; left as it is.`);
+      lines.push(t.ignoreExists(file));
     }
     const tracked = git(root, 'ls-files', '--', REIN_DIR).split('\n').filter(Boolean);
     if (tracked.length) {
-      lines.push('rein: these files in .rein/ are tracked still, so git shows their changes:', ...tracked.map((file) => `  ${file}`));
-      lines.push('rein: run `git rm -r --cached .rein` and commit, to stop tracking them. rein does not run it for you.');
+      lines.push(t.stillTracked, ...tracked.map((name) => `  ${name}`));
+      lines.push(t.untrack);
     }
-    if (['teams', 'personas'].some((name) => existsSync(join(reinDir, name)))) {
-      lines.push('rein: .rein/teams and .rein/personas leave git too, since git ignores the whole .rein/.');
-    }
+    if (['teams', 'personas'].some((name) => existsSync(join(reinDir, name)))) lines.push(t.teamsPersonasLeave);
   } else if (ignoreFileOf(root) === 'rein') {
-    unlinkSync(join(reinDir, '.gitignore'));
-    lines.push(`rein: deleted ${join(reinDir, '.gitignore')}: git tracks .rein/ again.`);
+    unlinkSync(join(root, file));
+    lines.push(t.deletedIgnore(file));
   }
   return lines;
 }
@@ -527,23 +559,24 @@ function applyGitignore(root: string, on: boolean): string[] {
  * Makes git ignore `.rein/` or track it again, and nothing else: the stored `storage` choice and
  * the files stay as they are. Refuses a `.gitignore` the user edited, and a link in the way.
  */
-export function setGitignore(root: string, on: boolean, opts: Pick<StorageOptions, 'env' | 'lockTimeoutMs'> = {}): string[] {
+export function setGitignore(root: string, on: boolean, opts: Pick<StorageOptions, 'env' | 'lockTimeoutMs' | 'texts'> = {}): string[] {
   const env = opts.env ?? process.env;
-  if (!isProject(root)) throw new RefusedError(`${root} is not in a project: it has no git repository and no .rein/. Nothing changed.`);
+  const t = opts.texts ?? EN;
+  if (!isProject(root)) throw new RefusedError(`${t.notProject(root)} ${t.nothingChanged}`);
   const project = lookupProject(root, env);
   const lock = { dir: projectKeyDir(project.key, env), timeoutMs: opts.lockTimeoutMs };
   const check = () => {
-    assertReinPath(root);
-    assertReinPath(root, '.gitignore');
+    inRein(t, root);
+    inRein(t, root, '.gitignore');
     if (!on && ignoreFileOf(root) === 'edited') {
-      throw new RefusedError(`${join(root, REIN_DIR, '.gitignore')} is not the file rein wrote, so rein leaves it: delete it yourself to track .rein/ again. Nothing changed.`);
+      throw new RefusedError(`${t.gitignoreEdited(join(REIN_DIR, '.gitignore'))} ${t.nothingChanged}`);
     }
   };
   try {
-    return withRunLock('store', () => (check(), applyGitignore(root, on)), lock);
+    return withRunLock('store', () => (check(), applyGitignore(root, on, t)), lock);
   } catch (err) {
     if (err instanceof RunBusyError) {
-      throw new RefusedError(`Another rein is switching this project's files (it holds ${join(lock.dir, 'store.lock')}); try again in a moment. Nothing changed.`);
+      throw new RefusedError(`${(opts.texts ?? EN).locked(join(lock.dir, 'store.lock'))} ${(opts.texts ?? EN).nothingChanged}`);
     }
     throw err;
   }
@@ -551,6 +584,7 @@ export function setGitignore(root: string, on: boolean, opts: Pick<StorageOption
 
 function applyStorage(root: string, mode: StorageMode, opts: StorageOptions, project: ProjectLookup): string[] {
   const env = opts.env ?? process.env;
+  const t = opts.texts ?? EN;
   // Checked again under the lock: what it saw may have changed while the lock was waited for.
   const { from, moves } = planStorage(root, mode, opts);
   const ignoreBefore = ignoreState(root);
@@ -564,7 +598,7 @@ function applyStorage(root: string, mode: StorageMode, opts: StorageOptions, pro
       members = 0;
     }
   }
-  const made = copyMoves(root, moves);
+  const made = copyMoves(root, moves, t);
 
   // From here the new mode is the project's, and the old files are only duplicates.
   // Always, even for the mode in use: the file is the answer the team's lead looks for before it asks.
@@ -579,7 +613,7 @@ function applyStorage(root: string, mode: StorageMode, opts: StorageOptions, pro
     const own = project.moved ? {} : { name: projectName(root), path: root, remote: originRemote(root) };
     writeRecord(env, project.key, { ...own, storageSeen: mode });
   }
-  const lines = opts.gitignore === undefined ? [] : applyGitignore(root, opts.gitignore);
+  const lines = opts.gitignore === undefined ? [] : applyGitignore(root, opts.gitignore, t);
 
   for (const { from: file } of moves) unlinkSync(file);
   for (const kind of ['context', 'adr'] as const) {
@@ -587,34 +621,27 @@ function applyStorage(root: string, mode: StorageMode, opts: StorageOptions, pro
   }
 
   if (moves.length) {
-    lines.unshift(`rein: moved ${moves.length} file${moves.length === 1 ? '' : 's'} ${WHERE[mode]}:`, ...moves.map((move) => `  ${move.from} -> ${move.to}`));
-    if (mode === 'repo' && ignoreState(root) === 'tracked') lines.push('rein: they are in a tracked .rein/: review them before you commit.');
-    if (mode === 'external' && ignoreBefore !== 'ignored') lines.push('rein: deleted from the repository: commit the removal.');
+    lines.unshift(t.moved(moves.length, t.where[mode]), ...moves.map((move) => moveLine(root, move)));
+    if (mode === 'repo' && ignoreState(root) === 'tracked') lines.push(t.reviewBeforeCommit);
+    if (mode === 'external' && ignoreBefore !== 'ignored') lines.push(t.commitRemoval);
   } else if (from === mode) {
-    lines.unshift(`rein: this project's files are kept ${WHERE[mode]} already.`);
+    lines.unshift(t.keptAlready(t.where[mode]));
   } else {
-    lines.unshift(`rein: this project's files are kept ${WHERE[mode]} now; there was nothing to move.`);
+    lines.unshift(t.keptNow(t.where[mode]));
   }
-  if (members > 0 && own) {
-    lines.push(`rein: the members of ${own} still read the files in the old place: run rein team refresh --all.`);
-  }
+  if (members > 0 && own) lines.push(t.refresh(own));
   return lines;
 }
 
 /** What `rein project store` says with no mode: the mode, git's view of `.rein/`, and the files each mode holds. */
-export function storageStatus(cwd: string, env: NodeJS.ProcessEnv = process.env): string[] {
-  if (!isProject(cwd)) throw new RefusedError(`${cwd} is not in a project: it has no git repository and no .rein/.`);
-  const state = storageState(cwd, env);
-  const ignored: Record<IgnoreState, string> = {
-    tracked: 'tracked by git',
-    ignored: 'ignored by git',
-    'ignored-tracked': 'ignored by git, but some of its files are still tracked',
-  };
-  const lines = [...state.notes, `rein: this project's files are kept ${WHERE[state.mode]}.`, `.rein/ is ${ignored[state.ignore]}.`];
+export function storageStatus(cwd: string, env: NodeJS.ProcessEnv = process.env, t: StorageTexts = EN): string[] {
+  if (!isProject(cwd)) throw new RefusedError(t.notProject(cwd));
+  const state = storageState(cwd, env, t);
+  const lines = [...state.notes, t.kept(t.where[state.mode]), t.git[state.ignore]];
   for (const mode of ['external', 'repo'] as const) {
     const dirs = storageDirs(state.root, state.key, mode, env);
-    const files = (['context', 'adr'] as const).map((kind) => `${filesBelow(dirs[kind]).length} in ${dirs[kind]}`);
-    lines.push(`  ${mode}: context and ADRs: ${files.join(', ')}`);
+    const files = (['context', 'adr'] as const).map((kind) => t.inDir(filesBelow(dirs[kind], '', t).length, shown(state.root, dirs[kind])));
+    lines.push(t.statusLine(mode, files.join(', ')));
   }
   return lines;
 }
@@ -948,12 +975,13 @@ export function runContext(
 /** `rein project …`, from the arguments after "project". */
 export function runProject(
   argv: string[],
-  opts: Pick<StorageOptions, 'activeRuns' | 'activeMembers'>,
+  opts: Pick<StorageOptions, 'activeRuns' | 'activeMembers' | 'texts'>,
   cwd: string = process.cwd(),
   env: NodeJS.ProcessEnv = process.env,
   out: (line: string) => void = (line) => console.log(line),
 ): void {
-  const usage = new UsageError('Usage: rein project store [repo|external] [--gitignore|--no-gitignore]');
+  const t = opts.texts ?? EN;
+  const usage = new LocalizedError(t.usage, (texts) => texts.storage.usage);
   const [command, ...args] = argv;
   if (command !== 'store') throw usage;
   const flags = args.filter((arg) => arg.startsWith('-'));
@@ -963,15 +991,15 @@ export function runProject(
   const [mode] = modes;
   if (mode === undefined) {
     if (gitignore === undefined) {
-      for (const line of storageStatus(cwd, env)) out(line);
+      for (const line of storageStatus(cwd, env, t)) out(line);
     } else {
-      for (const line of setGitignore(projectStorage(cwd, env).root, gitignore, { env })) out(line);
+      for (const line of setGitignore(projectStorage(cwd, env, t).root, gitignore, { env, texts: t })) out(line);
     }
     return;
   }
   if (!isStorageMode(mode)) throw usage;
-  if (!isProject(cwd)) throw new RefusedError(`${cwd} is not in a project: it has no git repository and no .rein/. Nothing changed.`);
-  const { root } = projectStorage(cwd, env);
+  if (!isProject(cwd)) throw new RefusedError(`${t.notProject(cwd)} ${t.nothingChanged}`);
+  const { root } = projectStorage(cwd, env, t);
   for (const line of setStorage(root, mode, { ...opts, gitignore, env })) out(line);
 }
 

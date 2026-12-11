@@ -31,36 +31,53 @@ export interface StorageConfig {
   mode: StorageMode;
   /** Why the file was not used: it is there, but invalid. */
   error?: string;
+  problem?: ConfigProblem;
+}
+
+/** Why `config.json` was not used, for the caller to word in the user's language. */
+export type ConfigProblem = { file: string; kind: 'unreadable'; message: string } | { file: string; kind: 'json' | 'object' | 'value' };
+
+/** A `.rein` path that `assertReinPath` refuses: `link` (a symbolic link) or `leaves` (a real path outside the project). */
+export class PathRefusal extends RefusedError {
+  constructor(
+    message: string,
+    readonly kind: 'link' | 'leaves',
+    readonly path: string,
+    readonly root: string,
+    readonly real?: string,
+  ) {
+    super(message);
+  }
 }
 
 /** The file's JSON object: none when the file is missing; an error when it is anything else. */
-function readConfig(file: string): { data?: Record<string, unknown>; error?: string } {
+function readConfig(file: string): { data?: Record<string, unknown>; error?: string; problem?: ConfigProblem } {
   let text: string;
   try {
     text = readFileSync(file, 'utf8');
   } catch (err) {
     const { code } = err as NodeJS.ErrnoException;
     if (code === 'ENOENT' || code === 'ENOTDIR') return {};
-    return { error: `${file}: ${(err as Error).message}` };
+    return { error: `${file}: ${(err as Error).message}`, problem: { file, kind: 'unreadable', message: (err as Error).message } };
   }
   let data: unknown;
   try {
     data = JSON.parse(text);
   } catch {
-    return { error: `${file}: not valid JSON` };
+    return { error: `${file}: not valid JSON`, problem: { file, kind: 'json' } };
   }
-  if (!data || typeof data !== 'object' || Array.isArray(data)) return { error: `${file}: not a JSON object` };
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return { error: `${file}: not a JSON object`, problem: { file, kind: 'object' } };
   return { data: data as Record<string, unknown> };
 }
 
 /** The storage mode `<root>/.rein/config.json` asks for, where `root` is the project's main checkout. Writes nothing. */
 export function readStorage(root: string): StorageConfig {
   const file = storageFile(root);
-  const { data, error } = readConfig(file);
-  if (error) return { mode: 'external', error };
+  const { data, error, problem } = readConfig(file);
+  if (error) return { mode: 'external', error, problem };
   const value = data?.storage;
   if (value === undefined) return { mode: 'external' };
-  if (!isStorageMode(value)) return { mode: 'external', error: `${file}: "storage" must be "external" or "repo"` };
+  if (!isStorageMode(value)) return { mode: 'external', error: `${file}: "storage" must be "external" or "repo"`, problem: { file, kind: 'value' } };
   return { mode: value };
 }
 
@@ -81,10 +98,10 @@ export function assertReinPath(root: string, ...parts: string[]): void {
       if ((err as NodeJS.ErrnoException).code === 'ENOENT') return; // Nothing below can exist either.
       throw err;
     }
-    if (link) throw new RefusedError(`${path} is a symbolic link, and rein does not write through one. Nothing changed.`);
+    if (link) throw new PathRefusal(`${path} is a symbolic link, and rein does not write through one. Nothing changed.`, 'link', path, root);
     const real = realpathSync(path);
     if (real !== top && !real.startsWith(`${top}${sep}`)) {
-      throw new RefusedError(`${path} leaves ${root} (it is ${real}), and rein does not write there. Nothing changed.`);
+      throw new PathRefusal(`${path} leaves ${root} (it is ${real}), and rein does not write there. Nothing changed.`, 'leaves', path, root, real);
     }
   }
 }

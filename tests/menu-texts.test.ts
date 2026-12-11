@@ -27,6 +27,8 @@ const SAME = new Set([
   'session.effort',
   'summary.columns.persona',
   'team.entry.lead',
+  'storage.stop',
+  'storage.configRead',
 ]);
 
 describe('menu texts', () => {

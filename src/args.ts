@@ -24,7 +24,8 @@ export type ParsedArgs =
   | { action: 'interactive'; lang?: string }
   | { action: 'team'; argv: string[] }
   | { action: 'context'; argv: string[] }
-  | { action: 'project'; argv: string[] }
+  /** `lang` is what `--lang`/`--pt` asked for, taken out of `argv`. */
+  | { action: 'project'; argv: string[]; lang?: string }
   | { action: 'launch'; options: LaunchOptions; printCmd: boolean; last: boolean };
 
 /** Reads `--flag value` or `--flag=value`; returns the value and how many extra tokens were used. */
@@ -77,7 +78,21 @@ export function parseArgs(
   if (argv[0] === 'team') return { action: 'team', argv: argv.slice(1) };
   if (argv[0] === 'context' || argv[0] === 'project') {
     if (argv.includes('-h') || argv.includes('--help')) return { action: 'help' };
-    return { action: argv[0], argv: argv.slice(1) };
+    if (argv[0] === 'project') {
+      const rest: string[] = [];
+      let lang: string | undefined;
+      for (let i = 1; i < argv.length; i++) {
+        const token = argv[i]!;
+        if (token === '--pt') lang = 'pt-BR';
+        else if (token === '--lang' || token.startsWith('--lang=')) {
+          const taken = takeValue(argv, i, '--lang');
+          lang = taken.value;
+          i += taken.used;
+        } else rest.push(token);
+      }
+      return { action: 'project', argv: rest, ...(lang !== undefined ? { lang } : {}) };
+    }
+    return { action: 'context', argv: argv.slice(1) };
   }
   const menuLang = languageOnly(argv);
   if (menuLang) return { action: 'interactive', lang: menuLang };

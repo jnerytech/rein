@@ -286,43 +286,43 @@ async function settingsMenu(cwd: string, t: MenuTexts): Promise<void> {
     if (!(err instanceof RefusedError)) throw err;
     note(err.message, t.settings.refused);
   };
-  let at: 'files' | 'ignore' | 'back' = 'files';
+  let at: 'files' | 'ignore' = 'files';
   for (;;) {
-    const state = storageState(cwd);
+    const state = storageState(cwd, process.env, t.storage);
     if (state.notes.length > 0) note(state.notes.join('\n'), t.settings.message);
     // A file the user edited counts as on: turning it off is refused, naming the file.
     const isIgnoring = state.ignoreFile !== 'none';
     wordKeyHints(t, true);
-    const picked: 'files' | 'ignore' | 'back' | typeof BACK = await askStep(
-      select<'files' | 'ignore' | 'back'>({
+    const picked: 'files' | 'ignore' | typeof BACK = await askStep(
+      select<'files' | 'ignore'>({
         message: t.settings.message,
+        // No "Back" item here: the footer says Esc goes back, and it does.
         options: [
-          { value: 'files', label: t.settings.files, hint: t.settings.modes[state.mode] },
-          { value: 'ignore', label: t.settings.ignore, hint: isIgnoring ? t.settings.on : t.settings.off },
-          { value: 'back', label: t.back },
+          { value: 'files', label: t.settings.filesState(t.settings.modes[state.mode]) },
+          { value: 'ignore', label: t.settings.ignoreState[state.ignore] },
         ],
         initialValue: at,
       }),
       t,
     );
-    if (picked === BACK || picked === 'back') return;
+    if (picked === BACK) return;
     at = picked;
     try {
       if (picked === 'ignore') {
         // Only .rein/.gitignore: the mode the file asks for, accepted or not, stays as it is.
-        note(setGitignore(state.root, !isIgnoring).join('\n'), t.settings.done);
+        note(setGitignore(state.root, !isIgnoring, { texts: t.storage }).join('\n'), t.settings.done);
         continue;
       }
       const other = state.mode === 'repo' ? 'external' : 'repo';
       // Refuses here, before any question: a switch that cannot run is not offered.
-      const { lines } = planStorage(state.root, other, { activeRuns });
+      const { lines } = planStorage(state.root, other, { activeRuns, texts: t.storage });
       note(lines.length > 0 ? lines.join('\n') : t.settings.nothingToMove, t.settings.moves);
       const yes = await askStep(
         confirm({ message: t.settings.confirm(t.settings.modes[other]), initialValue: false, active: t.yes, inactive: t.no }),
         t,
       );
       if (yes === BACK || !yes) continue;
-      note(setStorage(state.root, other, { activeRuns }).join('\n'), t.settings.done);
+      note(setStorage(state.root, other, { activeRuns, texts: t.storage }).join('\n'), t.settings.done);
     } catch (err) {
       refuse(err);
     }

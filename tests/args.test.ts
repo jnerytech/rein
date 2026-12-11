@@ -97,6 +97,9 @@ describe('parseArgs', () => {
   it('takes only a leading "project" as the subcommand', () => {
     expect(parseArgs(['project', 'store', 'repo', '--gitignore'], personas, env)).toEqual({ action: 'project', argv: ['store', 'repo', '--gitignore'] });
     expect(parseArgs(['project'], personas, env)).toEqual({ action: 'project', argv: [] });
+    expect(parseArgs(['project', 'store', '--pt', '--gitignore'], personas, env)).toEqual({ action: 'project', argv: ['store', '--gitignore'], lang: 'pt-BR' });
+    expect(parseArgs(['project', '--lang', 'pt-BR', 'store'], personas, env)).toEqual({ action: 'project', argv: ['store'], lang: 'pt-BR' });
+    expect(parseArgs(['project', 'store', '--lang=en'], personas, env)).toEqual({ action: 'project', argv: ['store'], lang: 'en' });
     expect(parseArgs(['project', 'store', '--help'], personas, env)).toEqual({ action: 'help' });
     expect(parseArgs(['--architect', 'project'], personas, env)).toMatchObject({ action: 'launch' });
   });

@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -362,8 +362,8 @@ describe('Project settings (ADR 0007, step 3)', () => {
   const labels = () => asked[0]!.options!.map((o) => o.label);
   const hasEscHint = (a: Asked) => a.hints!.some((h) => h.includes('Esc:'));
   const config = () => JSON.parse(readFileSync(join(cwd, '.rein', 'config.json'), 'utf8')) as { storage?: string };
-  /** Start's answers around the settings: in, then back to Start, then Team to leave. */
-  const around = (...inside: unknown[]) => ['settings', ...inside, 'back', 'team'];
+  /** Start's answers around the settings: in, then Esc back to Start, then Team to leave. */
+  const around = (...inside: unknown[]) => ['settings', ...inside, ESC, 'team'];
   const project = () => mkdirSync(join(cwd, '.rein'));
 
   it('is not offered outside a project', async () => {
@@ -391,16 +391,12 @@ describe('Project settings (ADR 0007, step 3)', () => {
     expect(JSON.parse(readFileSync(lastChoicesPath(), 'utf8')).start).toBe('team');
   });
 
-  it('shows the files and the ignore state, and Back', async () => {
+  it('shows the files and the git state as sentences, with no Back item', async () => {
     project();
     answers = around();
     await runInteractive(catalog, 'claude', cwd);
     const screen = asked[1]!;
-    expect(screen.options!.map((o) => [o.label, (o as { hint?: string }).hint])).toEqual([
-      ['Files', 'outside the repository'],
-      ['Ignore .rein/ in git', 'off'],
-      ['← Back', undefined],
-    ]);
+    expect(screen.options!.map((o) => o.label)).toEqual(['Files: outside the repository', 'Git ignores .rein/: no']);
     expect(hasEscHint(screen)).toBe(true);
   });
 
@@ -411,7 +407,7 @@ describe('Project settings (ADR 0007, step 3)', () => {
     expect(asked[2]!.message).toBe("Keep this project's files in the repository (.rein/)?");
     expect(config().storage).toBe('repo');
     // The settings come back with the new state, on the item that was chosen.
-    expect(asked[3]!.options![0]).toMatchObject({ hint: 'in the repository (.rein/)' });
+    expect(asked[3]!.options![0]).toMatchObject({ label: 'Files: in the repository (.rein/)' });
     expect(asked[3]!.initialValue).toBe('files');
   });
 
@@ -442,8 +438,8 @@ describe('Project settings (ADR 0007, step 3)', () => {
     const file = join(cwd, '.rein', '.gitignore');
     answers = around('ignore', 'ignore');
     await runInteractive(catalog, 'claude', cwd);
-    expect(asked[2]!.options![1]).toMatchObject({ hint: 'on' });
-    expect(asked[3]!.options![1]).toMatchObject({ hint: 'off' });
+    expect(asked[2]!.options![1]).toMatchObject({ label: 'Git ignores .rein/: yes' });
+    expect(asked[3]!.options![1]).toMatchObject({ label: 'Git ignores .rein/: no' });
     expect(existsSync(file)).toBe(false);
 
     asked.length = 0;
@@ -465,14 +461,16 @@ describe('Project settings (ADR 0007, step 3)', () => {
     expect(existsSync(join(cwd, '.rein', '.gitignore'))).toBe(true);
   });
 
-  it('a .rein/.gitignore the user edited counts as on, and turning it off is refused', async () => {
+  it('a .rein/.gitignore the user edited is not touched: turning it off is refused, naming the file', async () => {
     execFileSync('git', ['init', '-q'], { cwd });
     project();
     const file = join(cwd, '.rein', '.gitignore');
     writeFileSync(file, 'mine\n');
     answers = around('ignore');
     await runInteractive(catalog, 'claude', cwd);
-    expect(asked[1]!.options![1]).toMatchObject({ hint: 'on' });
+    // The label is what git does (this file ignores nothing); Enter still acts on the file, and says why it will not.
+    expect(asked[1]!.options![1]).toMatchObject({ label: 'Git ignores .rein/: no' });
+    expect(notes.join('\n')).toContain('.rein/.gitignore is not the file rein wrote');
     expect(readFileSync(file, 'utf8')).toBe('mine\n');
     expect(asked.map((a) => a.message)).toEqual(['Start', 'Project settings', 'Project settings', 'Start']);
   });
@@ -506,5 +504,27 @@ describe('Project settings (ADR 0007, step 3)', () => {
       hint: 'onde o rein guarda os arquivos deste projeto: fora do repositório, .rein/ rastreado',
     });
     expect(asked[2]!.message).toBe('Guardar os arquivos deste projeto no repositório (.rein/)?');
+    expect(asked[1]!.options!.map((o) => o.label)).toEqual(['Arquivos: fora do repositório', 'Git ignora .rein/: não']);
+  });
+
+  it('shows the results in pt-BR: the toggle, the switch and a refusal', async () => {
+    execFileSync('git', ['init', '-q'], { cwd });
+    project();
+    writeFileSync(join(cwd, '.rein', 'config.json'), '{}');
+    answers = around('ignore', 'ignore', 'files', true);
+    await runInteractive(catalog, 'claude', cwd, { language: menuLanguage('pt-BR') });
+    expect(notes).toContain('rein: escrevi .rein/.gitignore: o git ignora o .rein/ agora.');
+    expect(notes).toContain('rein: apaguei .rein/.gitignore: o git volta a rastrear o .rein/.');
+    expect(notes).toContain('rein: os arquivos deste projeto agora ficam no repositório (.rein/); não havia o que mover.');
+    expect(notes.join('\n')).not.toMatch(/\b(wrote|deleted|kept|Nothing)\b/);
+
+    notes.length = 0;
+    const target = join(cwd, 'elsewhere.json');
+    writeFileSync(target, '{}');
+    rmSync(join(cwd, '.rein', 'config.json'));
+    symlinkSync(target, join(cwd, '.rein', 'config.json'));
+    answers = around('files');
+    await runInteractive(catalog, 'claude', cwd, { language: menuLanguage('pt-BR') });
+    expect(notes.join('\n')).toContain('é um link simbólico, e o rein não escreve através de um. Nada mudou.');
   });
 });
