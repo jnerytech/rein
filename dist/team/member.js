@@ -149,7 +149,8 @@ export function memberRevivalNotice(run, member, removedAt) {
 /**
  * Launch options for a member session in the team's mode: a saved conversation resumed with no first
  * message (or, when it was just brought back or refreshed, with the notice that says so); without
- * one, a new named session that introduces itself.
+ * one, a new named session that introduces itself. Never with Remote Control: only the lead is listed
+ * on claude.ai and the app, not every background member.
  */
 export function memberLaunchOptions(run, member, resumeId, event) {
     const notice = () => {
@@ -168,6 +169,7 @@ export function memberLaunchOptions(run, member, resumeId, event) {
         ...sessionChoice(resumeId),
         name: member.session,
         passthrough: first,
+        remoteControl: false,
     };
 }
 function sessionChoice(resumeId) {

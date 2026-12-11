@@ -75,8 +75,9 @@ team prompt and REIN_TEAM_RUN (outside a terminal it only revives members and sa
 lead). Without <run> it acts on the session's own team ($REIN_TEAM_RUN), else this folder's
 team that has something down; a stopped team is resumed only when named with <run> or --run.
 Model, effort, tier, window, mode and language come from the run.
-Every session gets rein's defaults (Remote Control, --autocompact 256000); REIN_* variables and
-CLAUDE_CODE_AUTO_COMPACT_WINDOW are passed to the members. A session's auto-compact window is the
+Every session gets --autocompact 256000, and only the lead starts with Remote Control; REIN_LANG,
+REIN_CLAUDE_BIN, REIN_AUTOCOMPACT and CLAUDE_CODE_AUTO_COMPACT_WINDOW are passed to the members.
+A session's auto-compact window is the
 first of: its own (team file, the menu's advanced options, or rein team add --autocompact), for a
 recruit the recruits' (--recruit-autocompact, the menu or the file), the team's (--autocompact, the
 menu or the file), REIN_AUTOCOMPACT, 256000. It is recorded in the run and kept by resume and

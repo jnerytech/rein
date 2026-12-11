@@ -41,7 +41,8 @@ A persona can set a default --model and --effort (see --list); passing either re
 New persona sessions are named <folder>-<persona>-<NN> unless you pass --name, -c or --resume.
 A session only keeps its number once you send it a message; empty ones are not saved.
 Every session compacts at 256K tokens (--autocompact 256000); pass --autocompact to change it.
-Interactive sessions start with Remote Control on (--remote-control), so claude.ai and the app can drive them.
+Interactive sessions start with Remote Control on (--remote-control), so claude.ai and the app can drive them;
+in a team, only the lead does.
 
 Personas: built-in, then <lang>/<name>.md files in ${userPersonaDir()} (yours),
 then in .rein/personas of the current project (shared through its repository); later ones win.

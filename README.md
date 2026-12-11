@@ -168,14 +168,17 @@ it runs on the `medium` values. A persona of yours without [tier lines](#your-ow
 
 ### Remote Control
 
-Every interactive session rein starts, team members included, has
+Every interactive session rein starts has
 [Remote Control](https://code.claude.com/docs/en/remote-control) on (`--remote-control`), so you can follow
-and steer it from claude.ai or the Claude app. It shows there under the session's name.
+and steer it from claude.ai or the Claude app. It shows there under the session's name. In a
+[team](#teams), only the lead has it: members start without it, so they do not fill that session list.
 
 - Remote Control needs a claude.ai login (Pro, Max, Ultra, Team or Enterprise; on Team and Enterprise an
   Owner turns it on in the admin settings). With an API key, Bedrock, Vertex or Foundry, Claude Code starts
   the session anyway, with Remote Control off.
 - rein leaves it out in print mode (`-p`) and when you pass `--remote-control`/`--rc` yourself.
+- Leaving the flag out does not override Claude Code: with **Enable Remote Control for all sessions** on
+  in `/config`, team members connect too.
 - `REIN_REMOTE_CONTROL=off` turns it off.
 
 ### Context window: compaction at 256K
@@ -652,14 +655,15 @@ context and cost while they work, use the [rein hub](#watching-the-team-the-rein
 lead's chat. Members get a preamble with their teammates and the team's rules, and introduce
 themselves to the lead when they start.
 
-**Same defaults as a single session.** The lead and every member start with
-[Remote Control](#remote-control) and [compaction at 256K](#context-window-compaction-at-256k), so you
-can follow any member from claude.ai or the Claude app (a team can choose other
-[compaction windows](#compaction-window-per-session)). rein passes `REIN_AUTOCOMPACT`,
-`REIN_REMOTE_CONTROL` and `CLAUDE_CODE_AUTO_COMPACT_WINDOW` (with `REIN_LANG`, `REIN_CLAUDE_BIN`,
-`CLAUDE_CONFIG_DIR`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and `PATH`) to the members' tmux sessions, so
-they see the same settings as the terminal you start the team from. rein passes no other variable;
-anything else a member sees comes from the tmux server's own environment.
+**Session defaults.** The lead and every member start with
+[compaction at 256K](#context-window-compaction-at-256k), as a single session does (a team can choose
+other [compaction windows](#compaction-window-per-session)). Only the lead starts with
+[Remote Control](#remote-control): you follow the team from claude.ai or the Claude app through it, and
+reach a member's terminal with `rein team attach`. rein passes `REIN_AUTOCOMPACT` and
+`CLAUDE_CODE_AUTO_COMPACT_WINDOW` (with `REIN_LANG`, `REIN_CLAUDE_BIN`, `CLAUDE_CONFIG_DIR`,
+`XDG_CONFIG_HOME`, `XDG_STATE_HOME` and `PATH`) to the members' tmux sessions, so they see the same
+settings as the terminal you start the team from. rein passes no other variable; anything else a member
+sees comes from the tmux server's own environment.
 
 **Autonomy.** Every session runs in yolo mode by default and is told to work independently: members
 finish tasks without asking for approval of intermediate steps, and the lead only stops for a
@@ -683,7 +687,7 @@ records nothing. For each member, the `tmux new-session` command with the variab
 `tmux set-option` that keeps an exited pane visible, and a `#   which runs:` line with the member's
 `claude` command; then the lead's command, with the guard. Lines starting with `#` describe what rein would record.
 The `-e` variables are only rein's own, `CLAUDE_CONFIG_DIR`, the XDG folders and `PATH`, when set in
-your shell (see "Same defaults as a single session" above), so an API key or token never appears there.
+your shell (see "Session defaults" above), so an API key or token never appears there.
 For example (paths shortened):
 
 ```text
@@ -692,7 +696,7 @@ $ rein team --members developer --print-cmd
 # developer-01: tmux session rein-rein-team-01-developer-01
 tmux new-session -d -s rein-rein-team-01-developer-01 -c ~/rein -x 200 -y 50 -e 'PATH=…' -- node …/dist/cli.js team member rein-team-01 developer-01
 tmux set-option -t =rein-rein-team-01-developer-01: remain-on-exit on
-#   which runs: claude --remote-control --dangerously-skip-permissions --append-system-prompt <developer persona + team preamble> --model sonnet --effort high --autocompact 256000 --name rein-team-01-developer-01 'Introduce yourself to the lead (rein-team-01-lead-01) in one line with SendMessage, then wait for work.'
+#   which runs: claude --dangerously-skip-permissions --append-system-prompt <developer persona + team preamble> --model sonnet --effort high --autocompact 256000 --name rein-team-01-developer-01 'Introduce yourself to the lead (rein-team-01-lead-01) in one line with SendMessage, then wait for work.'
 # lead, in this terminal:
 REIN_TEAM_RUN=rein-team-01 REIN_LEAD_WRITABLE=~/.config/rein/projects/rein-3fa9c1e2 claude --remote-control --dangerously-skip-permissions --append-system-prompt <lead persona + team> --model opus --effort medium --autocompact 256000 --name rein-team-01-lead-01 --plugin-dir …/mods/rein-hub --settings <lead guard>
 ```
@@ -1158,7 +1162,7 @@ What it deletes and what it keeps:
 | --- | --- |
 | `REIN_LANG` | Default persona and menu language |
 | `REIN_CLAUDE_BIN` | `claude` binary to run (default `claude`) |
-| `REIN_REMOTE_CONTROL` | `off` to start sessions without Remote Control (on by default) |
+| `REIN_REMOTE_CONTROL` | `off` to start sessions without Remote Control (on by default; team members never have it) |
 | `REIN_AUTOCOMPACT` | Auto-compact window for every session (default `256000`; `off` to leave it to Claude Code); a team's [own windows](#compaction-window-per-session) win over it |
 | `REIN_HUB` | `off` to start a team's lead without the [rein hub](#watching-the-team-the-rein-hub) pane (on by default) |
 

@@ -87,7 +87,7 @@ export function hubEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
 
 /**
  * Whether rein starts sessions with Remote Control, so they can also be driven from claude.ai or
- * the Claude app. On by default; `REIN_REMOTE_CONTROL=off` turns it off.
+ * the Claude app. On by default; `REIN_REMOTE_CONTROL=off` turns it off. Team members never get it.
  * See https://code.claude.com/docs/en/remote-control
  */
 export function remoteControlEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
@@ -156,7 +156,7 @@ export function buildClaudeArgs(
   // Remote Control is for interactive sessions: not with -p, and not twice when the user asked for it.
   const print = forwardsFlag(options.passthrough, '-p', '--print');
   const asked = forwardsFlag(options.passthrough, '--remote-control', '--rc');
-  if (remoteControlEnabled(env) && !print && !asked) return withRemoteControl(args);
+  if (options.remoteControl !== false && remoteControlEnabled(env) && !print && !asked) return withRemoteControl(args);
   return args;
 }
 

@@ -42,6 +42,8 @@ export interface LaunchOptions {
   name?: string;
   /** Arguments forwarded to `claude` untouched. */
   passthrough: string[];
+  /** False leaves `--remote-control` out (team members); unset: REIN_REMOTE_CONTROL decides. */
+  remoteControl?: false;
   /**
    * With `session: 'resume'`, renders the system prompt anew (`--system-prompt-snapshot off`):
    * otherwise Claude Code resends the one recorded on the conversation's first request, and the
