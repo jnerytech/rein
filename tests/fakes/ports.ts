@@ -9,9 +9,11 @@ export interface FakePorts extends TeamPorts {
   runs: FakeRunStore;
   claude: FakeClaudeStore;
   host: FakeHost;
-  /** Every `exec`, in order (the coordinator or a member's claude). */
+  /** Every `exec`, in order (the lead or a member's claude). */
   execs: { bin: string; args: string[]; hooks?: LaunchHooks }[];
   chdirs: string[];
+  /** Every `mkdir`, in order. */
+  mkdirs: string[];
   /** Every `sessions.record`, as `<run> <session>`. */
   records: string[];
   info: string[];
@@ -25,6 +27,7 @@ export interface FakePorts extends TeamPorts {
 export function fakePorts(now: Date = new Date('2026-12-10T12:00:00Z'), env: NodeJS.ProcessEnv = {}): FakePorts {
   const execs: FakePorts['execs'] = [];
   const chdirs: string[] = [];
+  const mkdirs: string[] = [];
   const records: string[] = [];
   const info: string[] = [];
   const warnings: string[] = [];
@@ -36,6 +39,7 @@ export function fakePorts(now: Date = new Date('2026-12-10T12:00:00Z'), env: Nod
     sessions: { record: (run, session) => records.push(`${run} ${session}`) },
     exec: (bin, args, hooks) => execs.push({ bin, args, hooks }),
     chdir: (dir) => chdirs.push(dir),
+    mkdir: (dir) => mkdirs.push(dir),
     out: { info: (line) => info.push(line), warn: (line) => warnings.push(line) },
     claudeSupports(flag) {
       return this.isUnrunnable ? undefined : !unsupported.has(flag);
@@ -44,6 +48,7 @@ export function fakePorts(now: Date = new Date('2026-12-10T12:00:00Z'), env: Nod
     env,
     execs,
     chdirs,
+    mkdirs,
     records,
     info,
     warnings,

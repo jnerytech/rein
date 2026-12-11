@@ -3,6 +3,10 @@
 > **Status:** proposto (desenho; ainda não implementado). Base: árvore `dc3d7fd` (passos 1 e 2 da revisão
 > de arquitetura, ainda não commitados). Precedência e defaults das built-ins: decididos pelo usuário
 > (U1, U2). As demais decisões (P1–P7) são de design.
+>
+> **Atualização (ADR 0004):** `coordinator` virou `lead`, em nome de persona, campos e flags. backend,
+> frontend e refactorer foram fundidas no developer, e sdd no pm. A lista de U2 já mostra as 12
+> personas. O resto do documento guarda os nomes da época.
 
 ## 1. Objetivo
 
@@ -42,9 +46,9 @@ flags e de arquivos de time; na ausência deles, vale o padrão do Claude Code.
 
 ### U2. Defaults das personas built-in
 - **Status:** aceita (usuário).
-- **Decisão:** `model: opus` + `effort: medium` para coordinator, architect, security, reviewer,
-  debugger, sdd, pm e persona-creator. `model: sonnet` + `effort: high` para developer, backend,
-  frontend, refactorer, tester, devops e tech-writer. Os valores são iguais em `en` e `pt-BR`, e um
+- **Decisão:** `model: opus` + `effort: medium` para lead, architect, security, reviewer,
+  debugger, pm, researcher e persona-creator. `model: sonnet` + `effort: high` para developer,
+  tester, devops e tech-writer. Os valores são iguais em `en` e `pt-BR`, e um
   teste garante isso.
 
 ### P1. Onde resolver: ao criar a sessão do time, gravando o valor efetivo no registro

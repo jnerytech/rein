@@ -6,7 +6,6 @@ export interface StartArgs {
   kind: 'start';
   team?: string;
   members?: string[];
-  coordinator?: string;
   lang?: string;
   model?: string;
   effort?: string;
@@ -16,7 +15,7 @@ export interface StartArgs {
   save?: string;
   project: boolean;
   printCmd: boolean;
-  /** `--dynamic`: the coordinator recruits and removes members within these limits. */
+  /** `--dynamic`: the lead recruits and removes members within these limits. */
   dynamic: boolean;
   max?: number;
   allow?: string[];
@@ -141,8 +140,7 @@ export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.e
 
     if (is('--members')) {
       start.members = value('--members').split(',').map((s) => s.trim()).filter(Boolean);
-    } else if (is('--coordinator')) start.coordinator = value('--coordinator');
-    else if (is('--lang')) start.lang = value('--lang');
+    } else if (is('--lang')) start.lang = value('--lang');
     else if (token === '--pt') start.lang = 'pt-BR';
     else if (is('--model')) start.model = value('--model');
     else if (is('--effort')) start.effort = value('--effort');

@@ -91,9 +91,9 @@ describe('rein team prune', () => {
     expect(ports.runs.records.has('imgx-old-01')).toBe(true);
   });
 
-  it('a stopped run whose coordinator is still open counts as running', () => {
+  it('a stopped run whose lead is still open counts as running', () => {
     const ports = machine();
-    ports.claude.live.set(ports.runs.read('imgx-old-01').coordinator.session, 'idle');
+    ports.claude.live.set(ports.runs.read('imgx-old-01').lead.session, 'idle');
     expect(pruneCandidates(CWD, ports)[0]!.state).toBe('running');
   });
 
@@ -109,7 +109,7 @@ describe('rein team prune', () => {
       { value: 'imgx-crashed-01', label: 'imgx-crashed-01 · resumable · 5 h ago', hint: '2 members', disabled: false },
       { value: 'imgx-live-01', label: 'imgx-live-01 · running · 1 h ago', hint: 'rein team stop imgx-live-01 first', disabled: true },
     ]);
-    expect(confirmation!.message).toBe(`Delete these team runs?\n  imgx-old-01  /repos/imgx\n  imgx-crashed-01  /repos/imgx\nDeletes rein's records. Claude Code conversations are kept.`);
+    expect(confirmation!.message).toBe(`Delete these team runs?\n  imgx-old-01  /repos/imgx\n  imgx-crashed-01  /repos/imgx\nDeletes rein's records and task boards. Claude Code conversations are kept.`);
     expect(deleted).toEqual(['imgx-old-01', 'imgx-crashed-01']);
     expect(ports.info).toEqual(['Deleted team run imgx-old-01.', 'Deleted team run imgx-crashed-01.']);
     expect([...ports.runs.records.keys()].sort()).toEqual(['imgx-live-01', 'other-elsewhere-01']);
@@ -172,7 +172,7 @@ describe('rein team prune', () => {
     answers = [['imgx-old-01', 'imgx-crashed-01'], true];
     const remove = ports.runs.remove.bind(ports.runs);
     vi.spyOn(ports.runs, 'remove').mockImplementation((id, opts) => {
-      if (id === 'imgx-old-01') ports.claude.live.set(ports.runs.read(id).coordinator.session, 'idle'); // Resumed meanwhile.
+      if (id === 'imgx-old-01') ports.claude.live.set(ports.runs.read(id).lead.session, 'idle'); // Resumed meanwhile.
       return remove(id, opts);
     });
     expect(await prune({ runs: [], all: false, yes: false, dryRun: false }, { cwd: CWD, interactive: true, ports })).toEqual(['imgx-crashed-01']);
@@ -268,7 +268,7 @@ describe('rein team prune: sessions whose program exited', () => {
     answers = [['imgx-crashed-01'], true];
     const deleted = await prune({ runs: [], all: false, yes: false, dryRun: false }, { cwd: CWD, interactive: true, ports });
     expect(asked[0]!.options![1]).toMatchObject({ label: 'imgx-crashed-01 · resumable · 5 h ago · 2 dead sessions', disabled: false });
-    expect(asked[1]!.message).toContain("\nDeletes rein's records and closes 2 tmux sessions whose programs have exited. Claude Code conversations are kept.");
+    expect(asked[1]!.message).toContain("\nDeletes rein's records and task boards, and closes 2 tmux sessions whose programs have exited. Claude Code conversations are kept.");
     expect(deleted).toEqual(['imgx-crashed-01']);
     expect(ports.host.sessions.has(ids[0]!) || ports.host.sessions.has(ids[1]!)).toBe(false);
     expect(ports.info).toEqual([`Deleted team run imgx-crashed-01 and closed ${ids.join(', ')}.`]);

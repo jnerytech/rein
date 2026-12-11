@@ -7,7 +7,8 @@ import { migrateRun } from '../../src/shared/run-record.js';
 import { removeMember, stopRun } from '../../src/team/commands.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { addMember, claimNewRun, resumeTeam, startTeam } from '../../src/team/launch.js';
-import type { TeamRun } from '../../src/team/registry.js';
+import { boardPath, runDir, type TeamRun } from '../../src/team/registry.js';
+import { leadSettings, leadWritableDir } from '../../src/team/lead-settings.js';
 import { memberArgs } from '../../src/team/session-args.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 
@@ -58,7 +59,15 @@ function started(personas: string[], ports: FakePorts = fakePorts(NOW)): { ports
 }
 
 describe('scenarios', () => {
-  it('start: two members in the background, then the coordinator here', () => {
+  it('a new run is led by the lead persona, in session <run>-lead-01', () => {
+    const ports = fakePorts(NOW);
+    const run = claimNewRun(teamFromPersonas(['tester', 'lead']), 'team', CWD, { now: NOW }, ports);
+    expect(run.lead).toMatchObject({ persona: 'lead', session: 'imgx-team-01-lead-01' });
+    // A member that runs the lead persona is not the lead.
+    expect(run.members.map((m) => m.name)).toEqual(['tester-01', 'lead-member-01']);
+  });
+
+  it('start: two members in the background, then the lead here', () => {
     const ports = fakePorts(NOW);
     startTeam(teamFromPersonas(['tester', 'reviewer']), 'team', catalog, { cwd: CWD }, ports);
 
@@ -71,11 +80,18 @@ describe('scenarios', () => {
     expect(ports.info).toContain('   Status: rein team status · Stop: rein team stop imgx-team-01\n');
     expect(ports.info.some((l) => l.includes('fake attach rein-imgx-team-01-reviewer-01'))).toBe(true);
 
-    expect(ports.records).toEqual(['imgx-team-01 imgx-team-01-coordinator-01']);
+    expect(ports.records).toEqual(['imgx-team-01 imgx-team-01-lead-01']);
     expect(ports.execs).toHaveLength(1);
-    const [coordinator] = ports.execs;
-    expect(argAfter(coordinator!.args, '--name')).toBe('imgx-team-01-coordinator-01');
-    expect(coordinator!.hooks?.env).toEqual({ REIN_TEAM_RUN: 'imgx-team-01' });
+    const [lead] = ports.execs;
+    expect(argAfter(lead!.args, '--name')).toBe('imgx-team-01-lead-01');
+    // The lead's guard (ADR 0004): its settings, and the folder it may write in, made before it starts.
+    expect(lead!.hooks?.env).toEqual({ REIN_TEAM_RUN: 'imgx-team-01', REIN_LEAD_WRITABLE: leadWritableDir(ports.env) });
+    expect(JSON.parse(argAfter(lead!.args, '--settings')!)).toEqual(leadSettings(CWD));
+    // And the run's folder, where the pm keeps the board both the lead and the members are told of.
+    expect(ports.mkdirs).toEqual([leadWritableDir(ports.env), runDir('imgx-team-01', ports.env)]);
+    expect(argAfter(lead!.args, '--append-system-prompt')).toContain(`Task board: ${boardPath('imgx-team-01', ports.env)} (kept by the pm).`);
+    // Members get no guard.
+    expect(ports.host.starts[0]!.spec.env).not.toHaveProperty('REIN_LEAD_WRITABLE');
   });
 
   it('start: a member session taken meanwhile undoes the whole start', () => {
@@ -197,7 +213,7 @@ describe('scenarios', () => {
     expect(ports.runs.read(run.run)).toMatchObject({ stoppedAt: null, resumedAt: LATER.toISOString() });
     expect(ports.chdirs).toEqual([CWD]);
     expect(ports.execs).toHaveLength(1);
-    expect(argAfter(ports.execs[0]!.args, '--name')).toBe('imgx-team-01-coordinator-01');
+    expect(argAfter(ports.execs[0]!.args, '--name')).toBe('imgx-team-01-lead-01');
   });
 
   it('resume renders the system prompt anew in every resumed session, and only there', () => {
@@ -205,18 +221,22 @@ describe('scenarios', () => {
     const run = claimNewRun(teamFromPersonas(['reviewer', 'developer']), 'team', CWD, { now: NOW }, ports);
     const [resumed, fresh] = run.members;
     ports.claude.save(CWD, resumed!.session, 'conv-reviewer', LATER);
-    ports.claude.save(CWD, run.coordinator.session, 'conv-coordinator', LATER);
+    ports.claude.save(CWD, run.lead.session, 'conv-lead', LATER);
 
     resumeTeam(run, catalog, { interactive: true }, ports);
 
     // Claude Code resends the prompt recorded on a conversation's first request unless told otherwise:
-    // the resume note and the current teammates would never reach the coordinator.
-    const coordinator = ports.execs[0]!.args;
-    expect(argAfter(coordinator, '--resume')).toBe('conv-coordinator');
-    expect(argAfter(coordinator, '--system-prompt-snapshot')).toBe('off');
+    // the resume note and the current teammates would never reach the lead.
+    const lead = ports.execs[0]!.args;
+    expect(argAfter(lead, '--resume')).toBe('conv-lead');
+    expect(argAfter(lead, '--system-prompt-snapshot')).toBe('off');
     expect(argAfter(memberArgs(run, resumed!, catalog, undefined, undefined, ports), '--system-prompt-snapshot')).toBe('off');
     // A new conversation records its prompt as Claude Code does by default.
     expect(memberArgs(run, fresh!, catalog, undefined, undefined, ports)).not.toContain('--system-prompt-snapshot');
+    // A member is told where the team's board is, as rein's own environment puts it.
+    expect(argAfter(memberArgs(run, fresh!, catalog, undefined, undefined, ports), '--append-system-prompt')).toContain(
+      `Task board: ${boardPath(run.run, ports.env)} (kept by the pm).`,
+    );
     expect(ports.warnings).toEqual([]);
   });
 
@@ -225,7 +245,7 @@ describe('scenarios', () => {
     ports.unsupported.add('--system-prompt-snapshot');
     const run = claimNewRun(teamFromPersonas(['reviewer']), 'team', CWD, { now: NOW }, ports);
     ports.claude.save(CWD, run.members[0]!.session, 'conv-reviewer', LATER);
-    ports.claude.save(CWD, run.coordinator.session, 'conv-coordinator', LATER);
+    ports.claude.save(CWD, run.lead.session, 'conv-lead', LATER);
 
     resumeTeam(run, catalog, { interactive: true }, ports);
 
@@ -239,7 +259,7 @@ describe('scenarios', () => {
     const ports = fakePorts(LATER);
     ports.isUnrunnable = true;
     const run = claimNewRun(teamFromPersonas(['reviewer']), 'team', CWD, { now: NOW }, ports);
-    ports.claude.save(CWD, run.coordinator.session, 'conv-coordinator', LATER);
+    ports.claude.save(CWD, run.lead.session, 'conv-lead', LATER);
 
     resumeTeam(run, catalog, { interactive: true }, ports);
 
@@ -259,24 +279,26 @@ describe('scenarios', () => {
     expect(ports.warnings).toEqual(['rein: this Claude Code cannot refresh the system prompt on resume; update it']);
   });
 
-  it('resume --print-cmd shows the flag on the resumed coordinator', () => {
+  it('resume --print-cmd shows the flag on the resumed lead', () => {
     const ports = fakePorts(LATER);
     const run = claimNewRun(teamFromPersonas(['reviewer']), 'team', CWD, { now: NOW }, ports);
-    ports.claude.save(CWD, run.coordinator.session, 'conv-coordinator', LATER);
+    ports.claude.save(CWD, run.lead.session, 'conv-lead', LATER);
 
     resumeTeam(run, catalog, { printCmd: true }, ports);
 
-    expect(ports.info.some((l) => l.includes('--resume conv-coordinator') && l.includes('--system-prompt-snapshot off'))).toBe(true);
+    expect(ports.info.some((l) => l.includes('--resume conv-lead') && l.includes('--system-prompt-snapshot off'))).toBe(true);
   });
 
-  it('resume of a run recorded by rein 0.13 brings back the same conversations, by session name (I2)', () => {
-    const fixture = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'fixtures', 'runs', 'v0-0.13-dynamic.json'), 'utf8'));
+  it('resume of a run with the members of rein 0.13 brings back the same conversations, by session name (I2)', () => {
+    // The 0.13 record at version 2: only the leader's field and session changed (ADR 0004).
+    const { coordinator: _coordinator, ...v0 } = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'fixtures', 'runs', 'v0-0.13-dynamic.json'), 'utf8'));
+    const fixture = { ...v0, lead: { persona: 'lead', session: 'app-dynamic-01-lead-01', autocompact: '256000' }, schemaVersion: 2 };
     const ports = fakePorts(LATER);
     ports.runs.put(migrateRun(fixture));
     const run = ports.runs.read('app-dynamic-01');
     const cwd = '/home/user/projects/app';
     const after = new Date('2026-12-10T23:00:00Z');
-    ports.claude.save(cwd, 'app-dynamic-01-coordinator-01', 'conv-coordinator', after);
+    ports.claude.save(cwd, 'app-dynamic-01-lead-01', 'conv-lead', after);
     ports.claude.save(cwd, 'app-dynamic-01-architect-01', 'conv-architect', after);
     // Same name, but from before the run started: another run's conversation, never resumed.
     ports.claude.save(cwd, 'app-dynamic-01-developer-01', 'conv-older', new Date('2026-12-01T00:00:00Z'));
@@ -287,9 +309,11 @@ describe('scenarios', () => {
     expect(ports.info[0]).toBe(
       '\n◇  Team app-dynamic-01: resumed architect-01 · started fresh developer-01, reviewer-01, tech-writer-01, persona-creator-01, developer-02, developer-03\n',
     );
-    const [coordinator] = ports.execs;
-    expect(argAfter(coordinator!.args, '--resume')).toBe('conv-coordinator');
-    expect(coordinator!.hooks?.env).toEqual({ REIN_TEAM_RUN: 'app-dynamic-01' });
+    const [lead] = ports.execs;
+    expect(argAfter(lead!.args, '--resume')).toBe('conv-lead');
+    expect(lead!.hooks?.env).toEqual({ REIN_TEAM_RUN: 'app-dynamic-01', REIN_LEAD_WRITABLE: leadWritableDir(ports.env) });
+    expect(JSON.parse(argAfter(lead!.args, '--settings')!)).toEqual(leadSettings(cwd));
+    expect(ports.mkdirs).toEqual([leadWritableDir(ports.env), runDir('app-dynamic-01', ports.env)]);
     expect(ports.chdirs).toEqual([cwd]);
     // The record keeps its members as they were; only the resume is recorded.
     const record = ports.runs.read('app-dynamic-01');

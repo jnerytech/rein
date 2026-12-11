@@ -26,7 +26,7 @@ export function autocompactWindow(env = process.env) {
     return OFF_VALUES.has(value.toLowerCase()) ? undefined : value;
 }
 /**
- * Whether a team coordinator loads the rein hub, the pane beside its chat that shows the team.
+ * Whether a team lead loads the rein hub, the pane beside its chat that shows the team.
  * On by default; `REIN_HUB=off` turns it off.
  */
 export function hubEnabled(env = process.env) {
@@ -112,9 +112,14 @@ function shellQuote(arg) {
 }
 /**
  * Renders the command for display. With `promptLabel`, the (long) persona prompt is
- * shown as a short placeholder instead of its full text.
+ * shown as a short placeholder instead of its full text; with `settingsLabel`, so is
+ * the inline `--settings` JSON.
  */
-export function formatCommand(bin, args, promptLabel) {
-    const shown = args.map((arg, i) => promptLabel && args[i - 1] === '--append-system-prompt' ? `<${promptLabel}>` : shellQuote(arg));
+export function formatCommand(bin, args, promptLabel, settingsLabel) {
+    const shown = args.map((arg, i) => promptLabel && args[i - 1] === '--append-system-prompt'
+        ? `<${promptLabel}>`
+        : settingsLabel && args[i - 1] === '--settings'
+            ? `<${settingsLabel}>`
+            : shellQuote(arg));
     return [shellQuote(bin), ...shown].join(' ');
 }

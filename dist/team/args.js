@@ -108,8 +108,6 @@ export function parseTeamArgs(argv, env = process.env) {
         if (is('--members')) {
             start.members = value('--members').split(',').map((s) => s.trim()).filter(Boolean);
         }
-        else if (is('--coordinator'))
-            start.coordinator = value('--coordinator');
         else if (is('--lang'))
             start.lang = value('--lang');
         else if (token === '--pt')

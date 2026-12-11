@@ -1,3 +1,4 @@
+import { mkdirSync } from 'node:fs';
 import { fsClaudeStore, type ClaudeStore } from '../claude-store.js';
 import { autocompactWindow } from '../command.js';
 import { claudeBin, launch, type LaunchHooks } from '../launch.js';
@@ -31,10 +32,12 @@ export interface TeamPorts {
   host: SessionHost;
   /** Records what a session starts with, for the rein hub. Best effort: never fails a start. */
   sessions: { record(run: string, session: string): void };
-  /** Runs claude in this terminal (the coordinator, or a member's process). */
+  /** Runs claude in this terminal (the lead, or a member's process). */
   exec(bin: string, args: string[], hooks?: LaunchHooks): void;
-  /** Moves this process to the folder the coordinator runs in. */
+  /** Moves this process to the folder the lead runs in. */
   chdir(dir: string): void;
+  /** Creates a folder and its parents, when missing. */
+  mkdir(dir: string): void;
   out: { info(line: string): void; warn(line: string): void };
   /** Whether the `claude` that `env` names takes `flag`; undefined when it does not run (see `claudeSupports`). */
   claudeSupports(flag: string): boolean | undefined;
@@ -79,6 +82,7 @@ export function realPorts(env: NodeJS.ProcessEnv = process.env): TeamPorts {
     sessions: fsSessionRecords(dir, env),
     exec: (bin, args, hooks) => launch(bin, args, hooks),
     chdir: (to) => process.chdir(to),
+    mkdir: (dir) => mkdirSync(dir, { recursive: true }),
     // Looked up on each call, so a spy on console sees it.
     out: { info: (line) => console.log(line), warn: (line) => console.error(line) },
     claudeSupports: (flag) => claudeSupports(claudeBin(env), flag),

@@ -4,8 +4,8 @@ import { claudeBin } from '../launch.js';
 import { DEFAULT_LANG } from '../options.js';
 import { personaTuning, resolveVariant, sourceTag, type PersonaCatalog, type Tuning } from '../personas.js';
 import {
-  COORDINATOR_NAME,
-  DEFAULT_COORDINATOR,
+  LEAD_NAME,
+  LEAD_PERSONA,
   isValidName,
   listTeams,
   numberMembers,
@@ -103,7 +103,7 @@ export async function runTeamMenu(
       if (saved.length) {
         groups.push({ value: 'saved', label: 'Start a saved team', hint: firstUsable ? saved.map((t) => t.name).join(', ') : 'none of them can start' });
       }
-      groups.push({ value: 'build', label: 'Build a new team', hint: 'pick the coordinator and members' });
+      groups.push({ value: 'build', label: 'Build a new team', hint: 'pick the lead and members' });
       const initial: Group = resumable.length ? 'resume' : firstUsable ? 'saved' : 'build';
       const picked = await ask(
         select<Group | typeof BACK>({
@@ -196,10 +196,10 @@ function summary(def: TeamDef, runPreview: string, warnings: string[], catalog: 
   };
   const rows = [
     {
-      name: 'coordinator',
-      persona: def.coordinator.persona,
-      session: sessionNameFor(runPreview, COORDINATOR_NAME),
-      tuning: tuning(def.coordinator),
+      name: 'lead',
+      persona: LEAD_PERSONA,
+      session: sessionNameFor(runPreview, LEAD_NAME),
+      tuning: tuning({ persona: LEAD_PERSONA, ...def.lead }),
       where: 'this terminal',
     },
     ...def.members.map((m) => ({
@@ -237,7 +237,7 @@ function dynamicSummary(def: TeamDef): string {
     dynamic.effort ?? def.effort ?? "persona's or Claude Code's default effort",
   ].join(' · ');
   return [
-    `Dynamic: the coordinator recruits and removes members, up to ${dynamic.max ?? DEFAULT_DYNAMIC_MAX} active at once.`,
+    `Dynamic: the lead recruits and removes members, up to ${dynamic.max ?? DEFAULT_DYNAMIC_MAX} active at once.`,
     `Recruits: ${dynamic.allow ? dynamic.allow.join(', ') : 'any persona'} (${recruits}).`,
   ].join('\n');
 }
@@ -276,14 +276,13 @@ type TuningChoice = { model: string; effort: string };
 /** The answers so far while building a team; `NONE` stands for "default". */
 interface Draft {
   dynamic: boolean;
-  coordinator: string;
   members: string[];
   max: number;
   recruits: 'all' | 'some';
   allow: string[];
   lang: string;
   perSession: 'same' | 'each';
-  /** Model and effort by who: 'everyone', 'coordinator', a member name or 'recruits'. */
+  /** Model and effort by who: 'everyone', 'lead', a member name or 'recruits'. */
   tuning: Record<string, TuningChoice>;
   name?: string;
   save: TeamSource | 'none';
@@ -291,7 +290,7 @@ interface Draft {
 
 /** The definition the draft describes. */
 function draftDef(d: Draft): TeamDef {
-  const def = teamFromPersonas(d.members, d.coordinator);
+  const def = teamFromPersonas(d.members);
   def.lang = d.lang;
   if (d.dynamic) def.dynamic = { max: d.max, ...(d.recruits === 'some' ? { allow: [...d.allow] } : {}) };
   const set = (who: string): { model?: string; effort?: string } => {
@@ -301,7 +300,8 @@ function draftDef(d: Draft): TeamDef {
   if (d.perSession === 'same') {
     Object.assign(def, set('everyone'));
   } else {
-    Object.assign(def.coordinator, set('coordinator'));
+    const lead = set('lead');
+    if (lead.model || lead.effort) def.lead = lead;
     for (const member of def.members) Object.assign(member, set(member.name));
   }
   // Recruits follow the team's model and effort, else their persona's; chosen per session, the team has none of its own.
@@ -320,12 +320,12 @@ async function buildTeam(catalog: PersonaCatalog, cwd: string, saved: SavedTeam[
   const description = (persona: string): string => resolveVariant(catalog.get(persona)!, DEFAULT_LANG).variant.description;
   const label = (persona: string): string =>
     `${persona}${sourceTag(resolveVariant(catalog.get(persona)!, DEFAULT_LANG).variant.source)}`;
-  const personaOptions = (except?: string) =>
-    names.filter((p) => p !== except).map((p) => ({ value: p, label: label(p), hint: description(p) || undefined }));
+  // The lead always leads: members and recruits come from the other personas.
+  const personaOptions = () =>
+    names.filter((p) => p !== LEAD_PERSONA).map((p) => ({ value: p, label: label(p), hint: description(p) || undefined }));
 
   const d: Draft = {
     dynamic: false,
-    coordinator: names.includes(DEFAULT_COORDINATOR) ? DEFAULT_COORDINATOR : names[0]!,
     members: [],
     max: DEFAULT_DYNAMIC_MAX,
     recruits: 'all',
@@ -356,7 +356,7 @@ async function buildTeam(catalog: PersonaCatalog, cwd: string, saved: SavedTeam[
 
   const langsOf = (): string[] => {
     const recruitable = d.dynamic ? (d.recruits === 'some' ? d.allow : names) : [];
-    return [...new Set([d.coordinator, ...d.members, ...recruitable].flatMap((p) => [...catalog.get(p)!.variants.keys()]))];
+    return [...new Set([LEAD_PERSONA, ...d.members, ...recruitable].flatMap((p) => [...catalog.get(p)!.variants.keys()]))];
   };
   const maxChoices = (): number[] => {
     const choices = MAX_CHOICES.filter((n) => n >= d.members.length);
@@ -368,7 +368,7 @@ async function buildTeam(catalog: PersonaCatalog, cwd: string, saved: SavedTeam[
       'Build a new team',
       [
         { value: 'fixed', label: 'Fixed members', hint: 'you pick the members now' },
-        { value: 'dynamic', label: 'Dynamic: the coordinator recruits as needed' },
+        { value: 'dynamic', label: 'Dynamic: the lead recruits as needed' },
       ],
       d.dynamic ? 'dynamic' : 'fixed',
     );
@@ -377,23 +377,14 @@ async function buildTeam(catalog: PersonaCatalog, cwd: string, saved: SavedTeam[
     return 'next';
   };
 
-  const coordinatorStep: Step = async () => {
-    const coordinator = await choose('Coordinator', personaOptions(), d.coordinator, 10);
-    if (coordinator === BACK) return 'back';
-    d.coordinator = coordinator;
-    d.members = d.members.filter((p) => p !== coordinator);
-    d.allow = d.allow.filter((p) => p !== coordinator);
-    return 'next';
-  };
-
   // No "Back" in a multiselect; the review at the end lets the members change.
   const membersStep: Step = async () => {
     d.members = await ask(
       multiselect<string>({
         message: d.dynamic
-          ? 'Starting members, optional (space to pick, enter to confirm; none = the coordinator alone)'
+          ? 'Starting members, optional (space to pick, enter to confirm; none = the lead alone)'
           : 'Members (space to pick, enter to confirm)',
-        options: personaOptions(d.coordinator),
+        options: personaOptions(),
         initialValues: d.members,
         required: !d.dynamic,
         maxItems: 10,
@@ -421,7 +412,7 @@ async function buildTeam(catalog: PersonaCatalog, cwd: string, saved: SavedTeam[
   const recruitsStep: Step = async () => {
     if (!d.dynamic) return 'skip';
     const which = await choose<'all' | 'some'>(
-      'Personas the coordinator may recruit',
+      'Personas the lead may recruit',
       [
         { value: 'all', label: 'Any persona' },
         { value: 'some', label: 'Choose them' },
@@ -438,7 +429,7 @@ async function buildTeam(catalog: PersonaCatalog, cwd: string, saved: SavedTeam[
     d.allow = await ask(
       multiselect<string>({
         message: 'Allowed recruits (space to pick, enter to confirm)',
-        options: personaOptions(d.coordinator),
+        options: personaOptions(),
         initialValues: d.allow,
         required: true,
         maxItems: 10,
@@ -446,9 +437,6 @@ async function buildTeam(catalog: PersonaCatalog, cwd: string, saved: SavedTeam[
     );
     return 'next';
   };
-
-  /** The allowed recruits again, only when a new coordinator was the only one of them. */
-  const allowIfEmpty: Step = async (returning) => (d.dynamic && d.recruits === 'some' && d.allow.length === 0 ? allowStep(returning) : 'skip');
 
   const langStep: Step = async () => {
     const langs = langsOf();
@@ -471,7 +459,7 @@ async function buildTeam(catalog: PersonaCatalog, cwd: string, saved: SavedTeam[
       'Model and effort',
       [
         { value: 'same', label: 'Same for everyone' },
-        { value: 'each', label: 'Choose per session', hint: 'e.g. opus for the coordinator, sonnet for members' },
+        { value: 'each', label: 'Choose per session', hint: 'e.g. opus for the lead, sonnet for members' },
       ],
       d.perSession,
     );
@@ -487,8 +475,8 @@ async function buildTeam(catalog: PersonaCatalog, cwd: string, saved: SavedTeam[
       d.perSession === 'same'
         ? [{ key: 'everyone', who: 'everyone', declared: {}, unset: "default (each persona's)" }]
         : [
-            { key: 'coordinator', who: `the coordinator (${d.coordinator})`, declared: declared(d.coordinator) },
-            ...teamFromPersonas(d.members, d.coordinator).members.map((m) => ({ key: m.name, who: m.name, declared: declared(m.persona) })),
+            { key: 'lead', who: 'the lead', declared: declared(LEAD_PERSONA) },
+            ...teamFromPersonas(d.members).members.map((m) => ({ key: m.name, who: m.name, declared: declared(m.persona) })),
           ];
     if (d.dynamic) {
       whom.push({ key: 'recruits', who: 'recruits', declared: {}, unset: d.perSession === 'same' ? 'same as the team' : "default (each persona's)" });
@@ -538,8 +526,8 @@ async function buildTeam(catalog: PersonaCatalog, cwd: string, saved: SavedTeam[
     { value: 'kind', label: 'Change kind (fixed or dynamic)', steps: [kindStep, membersStep, maxStep, recruitsStep, allowStep] },
     {
       value: 'members',
-      label: d.dynamic ? 'Change coordinator and starting members' : 'Change coordinator and members',
-      steps: [coordinatorStep, membersStep, maxIfExceeded, allowIfEmpty],
+      label: d.dynamic ? 'Change starting members' : 'Change members',
+      steps: [membersStep, maxIfExceeded],
     },
     ...(d.dynamic ? [{ value: 'recruiting' as const, label: 'Change recruiting', steps: [maxStep, recruitsStep, allowStep] }] : []),
     ...(langsOf().length > 1 ? [{ value: 'language' as const, label: 'Change language', steps: [langStep] }] : []),
@@ -583,7 +571,7 @@ async function buildTeam(catalog: PersonaCatalog, cwd: string, saved: SavedTeam[
     }
   };
 
-  const steps = [kindStep, coordinatorStep, membersStep, maxStep, recruitsStep, allowStep, langStep, perSessionStep, tuningStep, nameStep, saveStep, reviewStep];
+  const steps = [kindStep, membersStep, maxStep, recruitsStep, allowStep, langStep, perSessionStep, tuningStep, nameStep, saveStep, reviewStep];
   if ((await walk(steps)) === 'back') return BACK;
 
   const def = draftDef(d);

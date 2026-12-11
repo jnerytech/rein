@@ -18,6 +18,8 @@ import {
 } from '../../src/team/registry.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 
+const BOARD = '/state/rein/teams/imgx-team-01/board.md';
+
 const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
 
 function makeRun(members: [string, string][], dynamic?: TeamRun['options']['dynamic']): TeamRun {
@@ -27,7 +29,7 @@ function makeRun(members: [string, string][], dynamic?: TeamRun['options']['dyna
     team: 'team',
     cwd: '/repos/imgx',
     startedAt: '2026-12-09T00:00:00Z',
-    coordinator: { persona: 'coordinator', session: sessionNameFor(id, 'coordinator-01') },
+    lead: { persona: 'lead', session: sessionNameFor(id, 'lead-01') },
     members: members.map(([name, persona]) => ({
       name,
       persona,
@@ -43,18 +45,18 @@ function makeRun(members: [string, string][], dynamic?: TeamRun['options']['dyna
 describe('rein team remove', () => {
   it('writes the record before killing the session', () => {
     const dir = mkdtempSync(join(tmpdir(), 'rein-state-'));
-    const run = makeRun([['sdd-01', 'sdd'], ['tester-01', 'tester']]);
+    const run = makeRun([['architect-01', 'architect'], ['tester-01', 'tester']]);
     writeRun(run, dir);
     const events: string[] = [];
     const member = removeMember(
       run,
-      'sdd',
+      'architect',
       (tmux) => events.push(`kill ${tmux}, recorded ${readRun(run.run, dir).members[0]!.removedAt}`),
       { dir },
       new Date('2026-12-10T12:00:00Z'),
     );
-    expect(member.name).toBe('sdd-01');
-    expect(events).toEqual(['kill rein-imgx-team-01-sdd-01, recorded 2026-12-10T12:00:00.000Z']);
+    expect(member.name).toBe('architect-01');
+    expect(events).toEqual(['kill rein-imgx-team-01-architect-01, recorded 2026-12-10T12:00:00.000Z']);
     const saved = readRun(run.run, dir);
     expect(activeMembers(saved).map((m) => m.name)).toEqual(['tester-01']);
     // Kept in the record, so the name is never reused.
@@ -62,14 +64,14 @@ describe('rein team remove', () => {
     expect(memberState(saved.members[0]!)).toBe('removed');
   });
 
-  it('refuses unknown, removed, ambiguous and coordinator names', () => {
+  it('refuses unknown, removed, ambiguous and lead names', () => {
     const dir = mkdtempSync(join(tmpdir(), 'rein-state-'));
     const run = makeRun([['tester-01', 'tester'], ['tester-02', 'tester']]);
     writeRun(run, dir);
     const noop = () => {};
     expect(() => removeMember(run, 'nobody', noop, { dir })).toThrow(/has no member "nobody"/);
     expect(() => removeMember(run, 'tester', noop, { dir })).toThrow(/matches tester-01, tester-02/);
-    expect(() => removeMember(run, 'coordinator-01', noop, { dir })).toThrow(/rein team stop/);
+    expect(() => removeMember(run, 'lead-01', noop, { dir })).toThrow(/rein team stop/);
     removeMember(run, 'tester-01', noop, { dir });
     // The stale in-memory run does not know; the record on disk does.
     expect(() => removeMember(run, 'tester-01', noop, { dir })).toThrow(/already removed/);
@@ -77,20 +79,20 @@ describe('rein team remove', () => {
   });
 
   it('is left out of resume, the team prompt and the preamble', () => {
-    const run = makeRun([['sdd-01', 'sdd'], ['tester-01', 'tester']]);
+    const run = makeRun([['architect-01', 'architect'], ['tester-01', 'tester']]);
     run.members[0]!.removedAt = '2026-12-10T12:00:00Z';
-    const plan = planResume(run, { member: () => 'stopped', coordinator: () => undefined });
+    const plan = planResume(run, { member: () => 'stopped', lead: () => undefined });
     expect(plan.members.map((p) => p.member.name)).toEqual(['tester-01']);
-    expect(teamDescription(run, catalog)).not.toContain('sdd-01');
-    expect(teamDescription(run, catalog)).toContain('Members (1)');
-    expect(memberPreamble(run, run.members[1]!, catalog)).not.toContain('sdd-01');
+    expect(teamDescription(run, catalog, BOARD)).not.toContain('architect-01');
+    expect(teamDescription(run, catalog, BOARD)).toContain('Members (1)');
+    expect(memberPreamble(run, run.members[1]!, catalog, BOARD)).not.toContain('architect-01');
   });
 
   it('never gives a new member the name of a removed one', () => {
-    const run = makeRun([['sdd-01', 'sdd']]);
+    const run = makeRun([['architect-01', 'architect']]);
     run.members[0]!.removedAt = '2026-12-10T12:00:00Z';
-    expect(newMember(run, 'sdd').name).toBe('sdd-02');
-    expect(() => newMember(run, 'sdd', 'sdd-01')).toThrow(/already in team/);
+    expect(newMember(run, 'architect').name).toBe('architect-02');
+    expect(() => newMember(run, 'architect', 'architect-01')).toThrow(/already in team/);
   });
 });
 
@@ -106,7 +108,7 @@ describe('dynamic teams', () => {
 
   it('enforce the allowed personas', () => {
     const run = makeRun([], { max: 4, allow: ['developer', 'reviewer'] });
-    expect(() => newMember(run, 'sdd')).toThrow('Persona "sdd" is not allowed in team imgx-team-01. Allowed: developer, reviewer.');
+    expect(() => newMember(run, 'architect')).toThrow('Persona "architect" is not allowed in team imgx-team-01. Allowed: developer, reviewer.');
     expect(newMember(run, 'developer').persona).toBe('developer');
   });
 
@@ -142,9 +144,9 @@ describe('dynamic teams', () => {
     expect(plain.effort).toBeUndefined();
   });
 
-  it('tell the coordinator the policy and the limits', () => {
+  it('tell the lead the policy and the limits', () => {
     const run = makeRun([], { max: 3, allow: ['developer', 'reviewer'], model: 'sonnet' });
-    const team = teamDescription(run, catalog);
+    const team = teamDescription(run, catalog, BOARD);
     expect(team).toContain('No members yet.');
     expect(team).toContain('This is a dynamic team');
     expect(team).toContain('at most 3 active members at once');
@@ -153,23 +155,23 @@ describe('dynamic teams', () => {
     expect(team).toContain('`rein team status` is the source of truth');
     expect(team).toContain('Lifecycle. Size the request first');
     expect(team).toContain('6. Review gate');
-    expect(team).toContain('sdd for precise specs, researcher when the answer depends on investigation with sources: code, docs, web)');
+    expect(team).toContain('pm for scope and specs (EARS), researcher when the answer depends on investigation with sources: code, docs, web)');
     expect(team).toContain('Bring back before recruiting new');
     expect(team).toContain('you may never remove anyone');
-    expect(teamDescription(makeRun([], { max: 4 }), catalog)).toContain('allowed personas: any persona');
-    expect(teamDescription(makeRun([['tester-01', 'tester']]), catalog)).not.toContain('dynamic team');
+    expect(teamDescription(makeRun([], { max: 4 }), catalog, BOARD)).toContain('allowed personas: any persona');
+    expect(teamDescription(makeRun([['tester-01', 'tester']]), catalog, BOARD)).not.toContain('dynamic team');
   });
 
-  it('tell a Portuguese coordinator the policy in Portuguese', () => {
+  it('tell a Portuguese lead the policy in Portuguese', () => {
     const run = makeRun([], { max: 8 });
     run.options = { ...run.options, lang: 'pt-BR', model: undefined, effort: undefined };
-    const team = teamDescription(run, catalog);
+    const team = teamDescription(run, catalog, BOARD);
     expect(team).toContain('Esta é uma equipe dinâmica');
     expect(team).toContain('no máximo 8 membros ativos');
     expect(team).toContain('personas permitidas: qualquer persona');
     expect(team).toContain('recrutados rodam com o modelo e o effort padrão de cada persona (veja a lista de personas; o do Claude Code quando a persona não define)');
     expect(team).toContain('6. Portão de revisão');
-    expect(team).toContain('sdd para especificações precisas, researcher quando a resposta depende de investigação com fontes: código, docs, web)');
+    expect(team).toContain('pm para escopo e especificações (EARS), researcher quando a resposta depende de investigação com fontes: código, docs, web)');
     expect(team).not.toContain('Lifecycle');
   });
 
@@ -202,7 +204,7 @@ describe('dynamic teams', () => {
       writeFileSync(join(dir, 'imgx-other-01.json'), '');
       const next = claimNewRun(def, 'other', '/repos/imgx', { dir });
       expect(next.run).toBe('imgx-other-02');
-      expect(next.coordinator.session).toBe('imgx-other-02-coordinator-01');
+      expect(next.lead.session).toBe('imgx-other-02-lead-01');
     });
   });
 });
@@ -228,13 +230,13 @@ describe('run lock', () => {
 
   it('keeps a removal made after the add read the run', () => {
     const dir = mkdtempSync(join(tmpdir(), 'rein-state-'));
-    writeRun(makeRun([['sdd-01', 'sdd']], { max: 2 }), dir);
+    writeRun(makeRun([['architect-01', 'architect']], { max: 2 }), dir);
     const stale = readRun('imgx-team-01', dir);
-    removeMember(stale, 'sdd-01', () => {}, { dir });
+    removeMember(stale, 'architect-01', () => {}, { dir });
     updateRun(stale.run, recruit('tester'), { dir });
     const saved = readRun('imgx-team-01', dir);
     expect(saved.members[0]!.removedAt).toBeDefined();
-    expect(saved.members.map((m) => m.name)).toEqual(['sdd-01', 'tester-01']);
+    expect(saved.members.map((m) => m.name)).toEqual(['architect-01', 'tester-01']);
   });
 
   it('takes over a lock left by a dead process and waits for a live one', () => {
@@ -265,7 +267,7 @@ describe('bringing a member back', () => {
   const personas = new Set(catalog.keys());
   const now = new Date('2026-12-10T12:00:00Z');
   function withRemoved(dynamic?: TeamRun['options']['dynamic']): TeamRun {
-    const run = makeRun([['sdd-01', 'sdd'], ['sdd-02', 'sdd'], ['tester-01', 'tester'], ['developer-01', 'developer']], dynamic);
+    const run = makeRun([['architect-01', 'architect'], ['architect-02', 'architect'], ['tester-01', 'tester'], ['developer-01', 'developer']], dynamic);
     run.members[0]!.removedAt = '2026-12-10T09:00:00Z';
     run.members[2]!.removedAt = '2026-12-10T11:50:00Z';
     return run;
@@ -274,31 +276,31 @@ describe('bringing a member back', () => {
   it('resolves the target: member name first, then a persona with 0, 1 or several removed', () => {
     const run = withRemoved();
     const target = (t: string, opts = {}) => resolveAddTarget(run, t, opts, personas, () => 'idle', now);
-    expect(target('sdd-01')).toMatchObject({ kind: 'revive', member: { name: 'sdd-01' } });
-    expect(() => target('sdd-02')).toThrow('sdd-02 is already in team imgx-team-01 (idle).');
-    expect(() => target('sdd-01', { fresh: true })).toThrow(
-      '--new starts a new member; pass a persona (rein team add sdd --new), not the member sdd-01.',
+    expect(target('architect-01')).toMatchObject({ kind: 'revive', member: { name: 'architect-01' } });
+    expect(() => target('architect-02')).toThrow('architect-02 is already in team imgx-team-01 (idle).');
+    expect(() => target('architect-01', { fresh: true })).toThrow(
+      '--new starts a new member; pass a persona (rein team add architect --new), not the member architect-01.',
     );
-    expect(() => target('sdd-01', { name: 'x' })).toThrow(/--name names a new member/);
+    expect(() => target('architect-01', { name: 'x' })).toThrow(/--name names a new member/);
     expect(target('tester')).toMatchObject({ kind: 'revive', member: { name: 'tester-01' } });
-    expect(target('sdd')).toMatchObject({ kind: 'revive', member: { name: 'sdd-01' } });
+    expect(target('architect')).toMatchObject({ kind: 'revive', member: { name: 'architect-01' } });
     expect(target('reviewer')).toEqual({ kind: 'new', persona: 'reviewer' });
     expect(target('tester', { fresh: true })).toEqual({ kind: 'new', persona: 'tester' });
     expect(target('tester', { name: 'qa' })).toEqual({ kind: 'new', persona: 'tester' });
     expect(() => target('nope')).toThrow(/Unknown persona or member "nope"/);
 
     run.members[1]!.removedAt = '2026-12-10T11:00:00Z';
-    expect(() => target('sdd')).toThrow(
-      'Team imgx-team-01 has several removed sdd members: sdd-01 (removed 3 h ago), sdd-02 (removed 1 h ago). ' +
-        'Bring one back with rein team add <name>, or start a new one with rein team add sdd --new.',
+    expect(() => target('architect')).toThrow(
+      'Team imgx-team-01 has several removed architect members: architect-01 (removed 3 h ago), architect-02 (removed 1 h ago). ' +
+        'Bring one back with rein team add <name>, or start a new one with rein team add architect --new.',
     );
-    expect(target('sdd', { fresh: true })).toEqual({ kind: 'new', persona: 'sdd' });
+    expect(target('architect', { fresh: true })).toEqual({ kind: 'new', persona: 'architect' });
   });
 
   it('records the return: active again, revivedAt set, the limit kept, the allowed personas ignored', () => {
     const run = withRemoved({ max: 3, allow: ['developer'] });
-    const result = recordAdd(run, 'sdd', {}, personas, now);
-    expect(result).toMatchObject({ revived: true, removedAt: '2026-12-10T09:00:00Z', member: { name: 'sdd-01' } });
+    const result = recordAdd(run, 'architect', {}, personas, now);
+    expect(result).toMatchObject({ revived: true, removedAt: '2026-12-10T09:00:00Z', member: { name: 'architect-01' } });
     expect(run.members[0]).toMatchObject({ revivedAt: '2026-12-10T12:00:00.000Z' });
     expect(run.members[0]!.removedAt).toBeUndefined();
     expect(activeMembers(run)).toHaveLength(3);
@@ -316,9 +318,9 @@ describe('bringing a member back', () => {
     const dir = mkdtempSync(join(tmpdir(), 'rein-state-'));
     const run = withRemoved({ max: 8 });
     writeRun(run, dir);
-    updateRun(run.run, (latest) => recordAdd(latest, 'sdd-01', {}, personas, now), { dir });
-    expect(() => updateRun(run.run, (latest) => recordAdd(latest, 'sdd-01', {}, personas, now), { dir })).toThrow(
-      'sdd-01 is already in team imgx-team-01',
+    updateRun(run.run, (latest) => recordAdd(latest, 'architect-01', {}, personas, now), { dir });
+    expect(() => updateRun(run.run, (latest) => recordAdd(latest, 'architect-01', {}, personas, now), { dir })).toThrow(
+      'architect-01 is already in team imgx-team-01',
     );
     expect(readRun(run.run, dir).members[0]!.removedAt).toBeUndefined();
   });
@@ -339,29 +341,29 @@ describe('bringing a member back', () => {
   it('refuses a member whose persona no longer exists', () => {
     const run = withRemoved();
     run.members[0]!.persona = 'gone';
-    expect(() => recordAdd(run, 'sdd-01', {}, personas, now)).toThrow('sdd-01 uses the persona "gone", which no longer exists.');
+    expect(() => recordAdd(run, 'architect-01', {}, personas, now)).toThrow('architect-01 uses the persona "gone", which no longer exists.');
   });
 });
 
 describe('rein team status', () => {
   it('shows how long ago a member was removed', () => {
-    const run = makeRun([['sdd-01', 'sdd']], { max: 8 });
+    const run = makeRun([['architect-01', 'architect']], { max: 8 });
     run.members[0]!.removedAt = new Date(Date.now() - 2 * 3600_000).toISOString();
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     try {
       printStatus(run);
       const out = log.mock.calls.map((c) => c.join(' ')).join('\n');
       expect(out).toContain('dynamic · 0/8 active members');
-      expect(out).toMatch(/sdd-01 .* removed 2 h ago/);
+      expect(out).toMatch(/architect-01 .* removed 2 h ago/);
     } finally {
       log.mockRestore();
     }
   });
 
   it('shows the model and effort each session runs with', () => {
-    const run = makeRun([['sdd-01', 'sdd'], ['tester-01', 'tester'], ['old-01', 'tester']]);
+    const run = makeRun([['architect-01', 'architect'], ['tester-01', 'tester'], ['old-01', 'tester']]);
     run.options = { ...run.options, model: undefined, effort: undefined };
-    run.coordinator = { ...run.coordinator, model: 'opus', effort: 'medium' };
+    run.lead = { ...run.lead, model: 'opus', effort: 'medium' };
     Object.assign(run.members[0]!, { model: 'opus', effort: 'medium' });
     Object.assign(run.members[1]!, { effort: 'high' });
     for (const m of run.members) m.removedAt = new Date().toISOString();
@@ -369,8 +371,8 @@ describe('rein team status', () => {
     try {
       printStatus(run);
       const out = log.mock.calls.map((c) => c.join(' ')).join('\n');
-      expect(out).toMatch(/coordinator +imgx-team-01-coordinator-01 +opus·medium +not running/);
-      expect(out).toMatch(/sdd-01 +\S+ +opus·medium +removed/);
+      expect(out).toMatch(/lead +imgx-team-01-lead-01 +opus·medium +not running/);
+      expect(out).toMatch(/architect-01 +\S+ +opus·medium +removed/);
       expect(out).toMatch(/tester-01 +\S+ +-·high +removed/);
       // Nothing recorded: what Claude Code decides.
       expect(out).toMatch(/old-01 +\S+ +- +removed/);

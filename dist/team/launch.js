@@ -4,12 +4,12 @@ import { UsageError } from '../args.js';
 import { claudeBin } from '../launch.js';
 import { MEMBER_ENV } from './member.js';
 import { fsSessionRecords, realPorts } from './ports.js';
-import { readRun, stateDir } from './registry.js';
+import { readRun, refuseOlder, stateDir } from './registry.js';
 import { memberArgs, RUN_ENV } from './session-args.js';
 export { addMember, recordAdd, resolveAddTarget } from './add.js';
-export { alreadyUp, coordinatorStep, planResume, resumeTeam, stillExited, } from './resume.js';
+export { alreadyUp, leadStep, planResume, resumeTeam, stillExited, } from './resume.js';
 export { catalogTuning, claimNewRun, createRun, newMember } from './run-factory.js';
-export { coordinatorArgs, forwardedEnv, memberArgs, RUN_ENV, sessionResumeId } from './session-args.js';
+export { leadArgs, forwardedEnv, memberArgs, RUN_ENV, sessionResumeId } from './session-args.js';
 export { startTeam } from './start.js';
 /**
  * Records the auto-compact window a session starts with, for the rein hub, in the session's own
@@ -22,7 +22,7 @@ export function recordSessionAutocompact(runId, member, opts = {}, env = process
     let session;
     try {
         const run = readRun(runId, dir);
-        session = (member === null ? run.coordinator : run.members.find((m) => m.name === member))?.session;
+        session = (member === null ? run.lead : run.members.find((m) => m.name === member))?.session;
     }
     catch {
         return; // The hub falls back to the run record's fields.
@@ -33,6 +33,7 @@ export function recordSessionAutocompact(runId, member, opts = {}, env = process
 /** Internal `rein team member <run> <member>`: what each member's tmux session runs. */
 export function runMemberSession(runId, memberName, catalog, revival, ports = realPorts()) {
     const run = ports.runs.read(runId);
+    refuseOlder(run);
     const member = run.members.find((m) => m.name === memberName);
     if (!member)
         throw new UsageError(`Team ${runId} has no member "${memberName}".`);

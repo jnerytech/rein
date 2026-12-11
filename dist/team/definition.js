@@ -6,7 +6,8 @@ import { writeJsonAtomic } from '../fs-util.js';
 import { isPermissionMode } from '../options.js';
 import { findProjectRoot } from '../personas.js';
 import { nextSessionName } from '../session-name.js';
-export const DEFAULT_COORDINATOR = 'coordinator';
+/** The persona that leads every team. */
+export const LEAD_PERSONA = 'lead';
 /** Above this many members rein warns about token cost. */
 export const MEMBER_WARNING_THRESHOLD = 5;
 /** Default limit of active members in a dynamic team. */
@@ -22,16 +23,16 @@ export const RESERVED_TEAM_NAMES = new Set(['add', 'attach', 'status', 'stop', '
 export function isValidName(name) {
     return NAME.test(name);
 }
-/** The coordinator's name inside a run; its session is `<run>-coordinator-01`. */
-export const COORDINATOR_NAME = 'coordinator-01';
-const COORDINATOR_LIKE = /^coordinator(-\d+)?$/;
+/** The lead's name inside a run; its session is `<run>-lead-01`. */
+export const LEAD_NAME = 'lead-01';
+const LEAD_LIKE = /^lead(-\d+)?$/;
 const NUMBERED = /-\d+$/;
 /**
  * A numbered member name for `persona` that is not in `taken`: `<persona>-01`, then `-02`...
- * (a member whose persona is the coordinator's gets `coordinator-member-NN`).
+ * (a member whose persona is the lead's gets `lead-member-NN`).
  */
 export function memberNameFor(persona, taken) {
-    const base = persona === 'coordinator' ? 'coordinator-member' : persona;
+    const base = persona === 'lead' ? 'lead-member' : persona;
     return nextSessionName(base, taken);
 }
 /**
@@ -49,12 +50,12 @@ export function numberMembers(members) {
     });
 }
 /** Builds a team from persona names, numbering members per persona (`architect-01`, `reviewer-02`). */
-export function teamFromPersonas(personas, coordinator = DEFAULT_COORDINATOR) {
+export function teamFromPersonas(personas) {
     const members = [];
     for (const persona of personas) {
         members.push({ name: memberNameFor(persona, members.map((m) => m.name)), persona });
     }
-    return { coordinator: { persona: coordinator }, members };
+    return { members };
 }
 /** What each built-in persona brings to a team name. */
 const TEAM_WORDS = {
@@ -64,14 +65,10 @@ const TEAM_WORDS = {
     pm: 'planning',
     'persona-creator': 'personas',
     developer: 'build',
-    frontend: 'ui',
-    backend: 'api',
     tester: 'qa',
     devops: 'ops',
-    refactorer: 'cleanup',
     'tech-writer': 'docs',
     security: 'security',
-    sdd: 'specs',
     researcher: 'research',
 };
 function trimName(name) {
@@ -97,13 +94,14 @@ export function validateTeam(def, personaNames) {
             throw new UsageError(`Unknown persona "${persona}" for ${who}. Available: ${known}.`);
         }
     };
-    if (!def.coordinator?.persona)
-        throw new UsageError('The team has no coordinator persona.');
-    checkPersona(def.coordinator.persona, 'the coordinator');
+    if ('coordinator' in def || (def.lead !== undefined && 'persona' in def.lead)) {
+        throw new UsageError('A team cannot choose its leader: the lead always leads. Keep only lead: { model, effort }.');
+    }
+    checkPersona(LEAD_PERSONA, 'the lead');
     if (!Array.isArray(def.members))
         throw new UsageError('The team has no member list.');
     if (def.members.length === 0 && !def.dynamic) {
-        throw new UsageError('A team needs at least one member (or be dynamic, so the coordinator recruits them).');
+        throw new UsageError('A team needs at least one member (or be dynamic, so the lead recruits them).');
     }
     if (def.dynamic) {
         const { max = DEFAULT_DYNAMIC_MAX, allow } = def.dynamic;
@@ -124,8 +122,8 @@ export function validateTeam(def, personaNames) {
         if (!member.name || !isValidName(member.name)) {
             throw new UsageError(`Invalid member name "${member.name}": use lowercase letters, digits and hyphens.`);
         }
-        if (COORDINATOR_LIKE.test(member.name))
-            throw new UsageError(`"${member.name}" is reserved for the coordinator.`);
+        if (LEAD_LIKE.test(member.name))
+            throw new UsageError(`"${member.name}" is reserved for the lead.`);
         if (seen.has(member.name))
             throw new UsageError(`Member name "${member.name}" is used twice.`);
         seen.add(member.name);
@@ -159,7 +157,7 @@ function readTeamFile(path) {
         return { def: JSON.parse(readFileSync(path, 'utf8')) };
     }
     catch (err) {
-        return { def: { coordinator: { persona: '' }, members: [] }, error: `Could not read team file ${path}: ${err.message}` };
+        return { def: { members: [] }, error: `Could not read team file ${path}: ${err.message}` };
     }
 }
 /**

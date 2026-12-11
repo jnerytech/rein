@@ -3,6 +3,8 @@ import type { Persona, PersonaCatalog } from '../../src/personas.js';
 import { memberKickoff, memberPreamble, memberRevivalNotice, teamDescription, type ResumeNote } from '../../src/team/member.js';
 import type { RunMember, TeamRun } from '../../src/team/registry.js';
 
+const BOARD = '/state/rein/teams/golden-01/board.md';
+
 /**
  * Golden texts (invariant I3): what rein sends to Claude must stay byte for byte the same while the
  * texts move from member.ts to blocks/. The catalog is fixed here, so a persona description change
@@ -23,7 +25,7 @@ const catalog: PersonaCatalog = new Map([
   ['reviewer', persona('reviewer', { en: 'Code reviewer', 'pt-BR': 'Revisor de código' })],
   ['debugger', persona('debugger', { en: 'Debugger' })],
   ['developer', persona('developer', { en: '', 'pt-BR': '' })],
-  ['coordinator', persona('coordinator', { en: 'Coordinator' })],
+  ['lead', persona('lead', { en: 'Lead' })],
 ]);
 
 function member(name: string, persona: string, extra: Partial<RunMember> = {}): RunMember {
@@ -36,7 +38,7 @@ function makeRun(lang: string, extra: Partial<TeamRun['options']> = {}, members?
     team: 'golden',
     cwd: '/repos/golden',
     startedAt: '2026-12-09T00:00:00Z',
-    coordinator: { persona: 'coordinator', session: 'golden-01-coordinator' },
+    lead: { persona: 'lead', session: 'golden-01-lead' },
     members: members ?? [
       member('reviewer', 'reviewer'),
       member('debugger', 'debugger', { model: 'sonnet' }),
@@ -54,14 +56,14 @@ const AT = new Date('2026-12-10T14:05:33Z');
 describe.each(LANGS)('golden team texts in %s', (lang) => {
   it('memberPreamble', () => {
     const run = makeRun(lang);
-    expect(memberPreamble(run, run.members[0]!, catalog)).toMatchSnapshot('with teammates');
+    expect(memberPreamble(run, run.members[0]!, catalog, BOARD)).toMatchSnapshot('with teammates');
     const solo = makeRun(lang, {}, [member('reviewer', 'reviewer')]);
-    expect(memberPreamble(solo, solo.members[0]!, catalog)).toMatchSnapshot('alone');
+    expect(memberPreamble(solo, solo.members[0]!, catalog, BOARD)).toMatchSnapshot('alone');
   });
 
   it('teamDescription, static', () => {
-    expect(teamDescription(makeRun(lang), catalog)).toMatchSnapshot('static');
-    expect(teamDescription(makeRun(lang, {}, []), catalog)).toMatchSnapshot('no members');
+    expect(teamDescription(makeRun(lang), catalog, BOARD)).toMatchSnapshot('static');
+    expect(teamDescription(makeRun(lang, {}, []), catalog, BOARD)).toMatchSnapshot('no members');
   });
 
   it('teamDescription, dynamic', () => {
@@ -72,7 +74,7 @@ describe.each(LANGS)('golden team texts in %s', (lang) => {
       ['effort only', { model: undefined, effort: 'medium', dynamic: { max: 4 } }],
       ['no tuning', { model: undefined, effort: undefined, dynamic: { max: 6 } }],
     ];
-    for (const [name, options] of variants) expect(teamDescription(makeRun(lang, options), catalog)).toMatchSnapshot(name);
+    for (const [name, options] of variants) expect(teamDescription(makeRun(lang, options), catalog, BOARD)).toMatchSnapshot(name);
   });
 
   it('teamDescription with a ResumeNote', () => {
@@ -82,8 +84,8 @@ describe.each(LANGS)('golden team texts in %s', (lang) => {
       ['fresh', { at: AT, restarted: [], fresh: ['developer'] }],
       ['both', { at: AT, restarted: ['reviewer'], fresh: ['developer'] }],
     ];
-    for (const [name, note] of notes) expect(teamDescription(makeRun(lang), catalog, note)).toMatchSnapshot(`static, resume ${name}`);
-    expect(teamDescription(makeRun(lang, { dynamic: { max: 5 } }), catalog, notes[3]![1])).toMatchSnapshot('dynamic, resume both');
+    for (const [name, note] of notes) expect(teamDescription(makeRun(lang), catalog, BOARD, note)).toMatchSnapshot(`static, resume ${name}`);
+    expect(teamDescription(makeRun(lang, { dynamic: { max: 5 } }), catalog, BOARD, notes[3]![1])).toMatchSnapshot('dynamic, resume both');
   });
 
   it('memberKickoff', () => {

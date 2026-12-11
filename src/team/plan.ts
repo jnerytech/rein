@@ -1,8 +1,9 @@
 import { UsageError } from '../args.js';
 import { formatCommand } from '../command.js';
 import type { HostSpec, SessionHost } from './host.js';
+import { leadEnv, leadWritableDir } from './lead-settings.js';
 import { memberHost, type TeamPorts } from './ports.js';
-import type { RunMember, TeamRun } from './registry.js';
+import { runDir, type RunMember, type TeamRun } from './registry.js';
 import { RUN_ENV } from './session-args.js';
 
 /** A command shown, not run: what a member's session runs inside the host (for --print-cmd). */
@@ -32,8 +33,19 @@ export type Step =
   | { kind: 'update-run'; run: string; describe: string; change: (run: TeamRun) => void }
   /** Lines for the person running rein; not a command, so --print-cmd leaves them out. */
   | { kind: 'say'; lines: string[] }
-  /** Runs the coordinator in this terminal, with the run id in its environment. */
-  | { kind: 'exec-coordinator'; run: string; session: string; bin: string; args: string[]; env: Record<string, string>; label?: string; note?: string };
+  /** Runs the lead in this terminal, with the run id in its environment. */
+  | {
+      kind: 'exec-lead';
+      run: string;
+      session: string;
+      bin: string;
+      args: string[];
+      env: Record<string, string>;
+      /** Folders made first: the one its guard lets it write in, and the run's, where the pm keeps the board. */
+      dirs: string[];
+      label?: string;
+      note?: string;
+    };
 
 export interface Plan {
   steps: Step[];
@@ -63,9 +75,22 @@ export function existsError(host: SessionHost, id: string, what: string): UsageE
   return new UsageError(`A ${host.kind} session named ${id} already exists, so ${what}. Close it (${stop}) and run the command again.`);
 }
 
-/** The step that turns this terminal into the coordinator. */
-export function coordinatorExec(run: TeamRun, bin: string, args: string[], label?: string): Step {
-  return { kind: 'exec-coordinator', run: run.run, session: run.coordinator.session, bin, args, env: { [RUN_ENV]: run.run }, label };
+/**
+ * The step that turns this terminal into the lead: the run id and the folder its guard lets it
+ * write in (from `env`, rein's own environment) go in its environment.
+ */
+export function leadExec(run: TeamRun, bin: string, args: string[], env: NodeJS.ProcessEnv, label?: string): Step {
+  const writable = leadWritableDir(env);
+  return {
+    kind: 'exec-lead',
+    run: run.run,
+    session: run.lead.session,
+    bin,
+    args,
+    env: { [RUN_ENV]: run.run, ...leadEnv(writable) },
+    dirs: [writable, runDir(run.run, env)],
+    label,
+  };
 }
 
 function isRemoved(member: RunMember, run: TeamRun | undefined): boolean {
@@ -130,7 +155,8 @@ export function runPlan(plan: Plan, ports: TeamPorts): PlanResult {
       case 'say':
         for (const line of step.lines) ports.out.info(line);
         break;
-      case 'exec-coordinator':
+      case 'exec-lead': {
+        for (const dir of step.dirs) ports.mkdir(dir);
         ports.sessions.record(step.run, step.session);
         ports.exec(step.bin, step.args, {
           env: step.env,
@@ -140,6 +166,7 @@ export function runPlan(plan: Plan, ports: TeamPorts): PlanResult {
           },
         });
         break;
+      }
     }
   }
   return result;
@@ -175,10 +202,11 @@ export function describePlan(plan: Plan, ports: TeamPorts): string[] {
       }
       case 'say':
         break;
-      case 'exec-coordinator': {
-        lines.push(`# ${step.note ?? 'coordinator, in this terminal:'}`);
+      case 'exec-lead': {
+        for (const dir of step.dirs) lines.push(`# make ${dir}`);
+        lines.push(`# ${step.note ?? 'lead, in this terminal:'}`);
         const env = Object.entries(step.env).map(([key, value]) => `${key}=${formatCommand(value, [])}`);
-        lines.push([...env, formatCommand(step.bin, step.args, step.label)].join(' '));
+        lines.push([...env, formatCommand(step.bin, step.args, step.label, 'lead guard')].join(' '));
         break;
       }
     }

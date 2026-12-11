@@ -6,7 +6,7 @@ import { fsClaudeStore, isSessionAlive } from '../src/claude-store.js';
 import { encodeProjectDir, lastCustomTitle, parseProcStart } from '../src/shared/claude-paths.js';
 
 const cwd = '/home/dev/repos/imgx';
-const name = 'imgx-team-01-coordinator-01';
+const name = 'imgx-team-01-lead-01';
 const pid = process.pid;
 // This process, with a known start time: a session file claiming another start is a reused pid.
 const alive = (p: number, procStart?: string) => isSessionAlive(p, procStart, () => 'T1');

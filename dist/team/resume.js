@@ -2,14 +2,14 @@ import { UsageError } from '../args.js';
 import { claudeBin } from '../launch.js';
 import { isDown, memberState } from './commands.js';
 import { memberHost, realPorts } from './ports.js';
-import { activeMembers, hostOf } from './registry.js';
-import { coordinatorExec, describePlan, runPlan } from './plan.js';
-import { coordinatorArgs, forwardedEnv, memberArgs, memberCommand, sessionResumeId, warnIfStalePrompt } from './session-args.js';
-import { launchCoordinator, printMembers, requireTrusted } from './start.js';
+import { activeMembers, hostOf, refuseOlder } from './registry.js';
+import { leadExec, describePlan, runPlan } from './plan.js';
+import { leadArgs, forwardedEnv, memberArgs, memberCommand, sessionResumeId, warnIfStalePrompt } from './session-args.js';
+import { launchLead, printMembers, requireTrusted } from './start.js';
 function liveStates(ports) {
     return {
         member: (m) => memberState(m, ports),
-        coordinator: (session) => ports.claude.liveState(session),
+        lead: (session) => ports.claude.liveState(session),
     };
 }
 /**
@@ -17,10 +17,10 @@ function liveStates(ports) {
  * that two processes never share a session; a stopped one is started; an exited one is restarted.
  */
 export function planResume(run, states, ports = realPorts()) {
-    const { member: stateOf, coordinator } = states ?? liveStates(ports);
-    const coordinatorState = coordinator(run.coordinator.session);
+    const { member: stateOf, lead } = states ?? liveStates(ports);
+    const leadState = lead(run.lead.session);
     return {
-        coordinator: coordinatorState ? { action: 'alive', state: coordinatorState } : { action: 'open' },
+        lead: leadState ? { action: 'alive', state: leadState } : { action: 'open' },
         members: activeMembers(run).map((member) => {
             const state = stateOf(member);
             const action = !isDown(state) ? 'keep' : state === 'exited' ? 'restart' : 'start';
@@ -29,18 +29,18 @@ export function planResume(run, states, ports = realPorts()) {
     };
 }
 export function checkPersonas(run, catalog) {
-    for (const persona of [run.coordinator.persona, ...activeMembers(run).map((m) => m.persona)]) {
+    for (const persona of [run.lead.persona, ...activeMembers(run).map((m) => m.persona)]) {
         if (!catalog.has(persona)) {
             throw new UsageError(`Team ${run.run} uses the persona "${persona}", which no longer exists. Available: ${[...catalog.keys()].join(', ')}.`);
         }
     }
 }
 /**
- * What to do with the coordinator once members are back: leave it (`alive`, open elsewhere), open
+ * What to do with the lead once members are back: leave it (`alive`, open elsewhere), open
  * it here, or, without a terminal (e.g. a member running resume through its Bash tool, where
  * claude would hang the tool), say how to open it.
  */
-export function coordinatorStep(alive, interactive) {
+export function leadStep(alive, interactive) {
     if (alive)
         return 'alive';
     return interactive ? 'open' : 'tell';
@@ -110,17 +110,18 @@ export function planResumeSteps(run, decision, catalog, resumedAt, resumeIds, po
     }
     return { steps };
 }
-/** `rein team resume`: brings back the members that are down, then reopens the coordinator here. */
+/** `rein team resume`: brings back the members that are down, then reopens the lead here. */
 export function resumeTeam(run, catalog, opts = {}, ports = realPorts()) {
     const { out } = ports;
+    refuseOlder(run);
     checkPersonas(run, catalog);
     const decision = planResume(run, undefined, ports);
     const revive = decision.members.filter((p) => p.action !== 'keep');
     const resumeIds = new Map(revive.map((p) => [p.member.name, sessionResumeId(run, p.member.session, ports)]));
-    const coordinatorId = decision.coordinator.action === 'open' ? sessionResumeId(run, run.coordinator.session, ports) : undefined;
+    const leadId = decision.lead.action === 'open' ? sessionResumeId(run, run.lead.session, ports) : undefined;
     const resumedAt = (opts.now ?? ports.now()).toISOString();
     const plan = planResumeSteps(run, decision, catalog, resumedAt, resumeIds, ports);
-    if (coordinatorId !== undefined || [...resumeIds.values()].some((id) => id !== undefined))
+    if (leadId !== undefined || [...resumeIds.values()].some((id) => id !== undefined))
         warnIfStalePrompt(ports);
     if (opts.printCmd) {
         for (const { member, state, action } of decision.members)
@@ -128,12 +129,12 @@ export function resumeTeam(run, catalog, opts = {}, ports = realPorts()) {
                 out.info(`# ${member.name}: keep (${state})`);
         for (const line of describePlan(plan, ports))
             out.info(line);
-        if (decision.coordinator.action === 'alive') {
-            out.info(`# coordinator: already open (${decision.coordinator.state}); not opened again`);
+        if (decision.lead.action === 'alive') {
+            out.info(`# lead: already open (${decision.lead.state}); not opened again`);
         }
         else {
-            const args = coordinatorArgs(run, catalog, coordinatorId, undefined, ports);
-            const step = { ...coordinatorExec(run, claudeBin(ports.env), args, `${run.coordinator.persona} persona + team`), note: `coordinator, in this terminal (cd ${run.cwd}):` };
+            const args = leadArgs(run, catalog, leadId, undefined, ports);
+            const step = { ...leadExec(run, claudeBin(ports.env), args, ports.env, `${run.lead.persona} persona + team`), note: `lead, in this terminal (cd ${run.cwd}):` };
             for (const line of describePlan({ steps: [step] }, ports))
                 out.info(line);
         }
@@ -163,20 +164,20 @@ export function resumeTeam(run, catalog, opts = {}, ports = realPorts()) {
     if (activeMembers(run).length)
         printMembers(run, ports);
     // Checked again right before opening: another terminal may have reopened it meanwhile.
-    const coordinatorState = ports.claude.liveState(run.coordinator.session);
+    const leadState = ports.claude.liveState(run.lead.session);
     const interactive = opts.interactive ?? Boolean(process.stdin.isTTY && process.stdout.isTTY);
-    const step = coordinatorStep(coordinatorState !== undefined, interactive);
+    const step = leadStep(leadState !== undefined, interactive);
     if (step === 'alive') {
-        out.info(`\nCoordinator ${run.coordinator.session} is already open (${coordinatorState}); ${revivedList(resumed, fresh)}.`);
+        out.info(`\nLead ${run.lead.session} is already open (${leadState}); ${revivedList(resumed, fresh)}.`);
         return;
     }
     if (step === 'tell') {
-        out.info(`\nThe coordinator ${run.coordinator.session} is not open, and this is not a terminal (${revivedList(resumed, fresh)}).`);
+        out.info(`\nThe lead ${run.lead.session} is not open, and this is not a terminal (${revivedList(resumed, fresh)}).`);
         out.info(`Open it in a terminal with: rein team resume ${run.run}`);
         return;
     }
-    out.info(`\n└  ${coordinatorId ? 'Resuming' : 'Starting'} the coordinator…\n`);
+    out.info(`\n└  ${leadId ? 'Resuming' : 'Starting'} the lead…\n`);
     ports.chdir(run.cwd);
     const note = { at: new Date(resumedAt), restarted: resumed, fresh };
-    launchCoordinator(run, coordinatorArgs(run, catalog, coordinatorId, note, ports), ports);
+    launchLead(run, leadArgs(run, catalog, leadId, note, ports), ports);
 }

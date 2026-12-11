@@ -105,7 +105,7 @@ describe('session records', () => {
     const run = createRun(teamFromPersonas(['tester']), 'team', '/repos/imgx');
     writeRun(run);
     writeSessionRecord(run.run, run.members[0]!.session, { autocompact: '256000' });
-    writeSessionRecord(run.run, run.coordinator.session, { autocompact: '256000' });
+    writeSessionRecord(run.run, run.lead.session, { autocompact: '256000' });
     expect(readdirSync(stateDir()).sort()).toEqual([run.run, `${run.run}.json`]);
     expect(listRuns().map((r) => r.run)).toEqual([run.run]);
     expect(readRun(run.run).run).toBe(run.run);

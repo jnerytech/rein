@@ -1,1 +1,1 @@
-Apresente-se em uma linha à coordenadora ({{COORDINATOR}}) com SendMessage e aguarde trabalho.
+Apresente-se em uma linha à líder ({{LEAD}}) com SendMessage e aguarde trabalho.

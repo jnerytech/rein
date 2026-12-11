@@ -36,7 +36,7 @@ export interface SessionHost {
   stopIfExited?(id: string): boolean;
   /** Opens the session in this terminal; returns the exit code. */
   attach(id: string): number;
-  /** One line telling a person (or the coordinator) how to open it, e.g. `tmux attach -t rein-x`. */
+  /** One line telling a person (or the lead) how to open it, e.g. `tmux attach -t rein-x`. */
   attachHint(id: string): string;
   /** The commands `start` runs, one argv per command, for --print-cmd. Must be exactly what start executes. */
   describeStart(id: string, spec: HostSpec): string[][];

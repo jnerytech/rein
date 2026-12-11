@@ -263,7 +263,7 @@ export const register: Register = on => {
     const { Text } = $.ui.resolve(e)
     const w = W
     const busy = s.rows.filter(r => r.state === 'busy').length
-    const exited = s.rows.filter(r => !r.isCoordinator && r.state === 'exited').length
+    const exited = s.rows.filter(r => !r.isLead && r.state === 'exited').length
     const max = s.max !== undefined ? `/${s.max}` : ''
     const band = limitParts(s.rateLimits, await $.clock.now(), false)
     return (

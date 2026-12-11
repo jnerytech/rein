@@ -11,7 +11,7 @@ rein --architect          # claude + architect persona, permissions skipped, nam
 rein --reviewer --pt      # Brazilian Portuguese variant of the reviewer persona
 rein --architect --last   # resume this folder's latest architect session
 rein                      # interactive menu: one persona session or a team
-rein team --members architect,reviewer   # a coordinator here, two members in the background
+rein team --members architect,reviewer   # a lead here, two members in the background
 ```
 
 > **Yolo by default.** rein starts Claude Code with `--dangerously-skip-permissions`, so Claude runs
@@ -124,8 +124,8 @@ The defaults also apply with `--last`, `-c` and `--resume`. A `--model` after `-
 yours, so the persona's model is passed too.
 
 > **Since rein 0.14, decision personas run on opus.** Up to rein 0.13, a session without `--model` ran on your
-> Claude Code default. Now the deciding personas (coordinator, architect, security, reviewer, debugger,
-> sdd, pm, persona-creator) run on **opus** with medium effort, in single sessions too, and the others
+> Claude Code default. Now the deciding personas (lead, architect, security, reviewer, debugger, pm,
+> researcher, persona-creator) run on **opus** with medium effort, in single sessions too, and the others
 > on sonnet with high effort. That can raise your usage.
 >
 > - A persona's default is passed as `--model`/`--effort`, so it wins over your Claude Code settings:
@@ -173,7 +173,7 @@ To change it:
   Claude Code), the language (when the persona has more than one), permissions, model, effort, the
   session and, for a new persona session, its name. For model and effort, `default (persona: opus)`
   keeps the persona's value.
-- **Team**: a coordinator plus members in the background. The menu continues as [`rein team`](#teams).
+- **Team**: a lead plus members in the background. The menu continues as [`rein team`](#teams).
 
 The session step offers a new session, the persona's five most recent saved sessions in this folder
 (e.g. `Resume imgx-architect-02`, with when it was last used), continue latest or Claude's own picker.
@@ -207,23 +207,32 @@ the exact text rein appends to Claude's system prompt.
 | `--architect` | Designs before coding: requirements, one recommended design with trade-offs, ADRs | opus · medium | [en](personas/en/architect.md) · [pt-BR](personas/pt-BR/architect.md) |
 | `--reviewer` | Code review focused on real bugs, security and regressions, each with `file:line` evidence | opus · medium | [en](personas/en/reviewer.md) · [pt-BR](personas/pt-BR/reviewer.md) |
 | `--debugger` | Root cause first: reproduce, ranked hypotheses, evidence, regression test | opus · medium | [en](personas/en/debugger.md) · [pt-BR](personas/pt-BR/debugger.md) |
-| `--pm` | Turns a request into problem, scope, acceptance criteria and small tasks | opus · medium | [en](personas/en/pm.md) · [pt-BR](personas/pt-BR/pm.md) |
-| `--sdd` | Spec-driven development: business intent split into single-responsibility EARS specs, backend and frontend apart, never the how | opus · medium | [en](personas/en/sdd.md) · [pt-BR](personas/pt-BR/sdd.md) |
+| `--pm` | Turns a request into problem, scope, acceptance criteria and small tasks; keeps a team's task board; writes EARS specs when you ask for specs | opus · medium | [en](personas/en/pm.md) · [pt-BR](personas/pt-BR/pm.md) |
 | `--researcher` | Answers a question with cited evidence from code, docs and the web, splitting it across parallel subagents; never changes code | opus · medium | [en](personas/en/researcher.md) · [pt-BR](personas/pt-BR/researcher.md) |
-| `--developer` | Implements features and fixes end to end, with tests, following the project's conventions | sonnet · high | [en](personas/en/developer.md) · [pt-BR](personas/pt-BR/developer.md) |
-| `--frontend` | Accessible, responsive UI on the project's design system; handles every UI state | sonnet · high | [en](personas/en/frontend.md) · [pt-BR](personas/pt-BR/frontend.md) |
-| `--backend` | APIs, data models and services: contracts, validation, authorization, safe migrations | sonnet · high | [en](personas/en/backend.md) · [pt-BR](personas/pt-BR/backend.md) |
+| `--developer` | Implements features and fixes end to end, with tests, following the project's conventions; has modes for server-side changes, UI and refactoring | sonnet · high | [en](personas/en/developer.md) · [pt-BR](personas/pt-BR/developer.md) |
 | `--tester` | Writes and runs tests that catch real bugs; reports failures with reproductions | sonnet · high | [en](personas/en/tester.md) · [pt-BR](personas/pt-BR/tester.md) |
-| `--devops` | Builds, CI/CD, containers and infrastructure as code; no deploys without approval | sonnet · high | [en](personas/en/devops.md) · [pt-BR](personas/pt-BR/devops.md) |
-| `--refactorer` | Improves structure without changing behaviour, in small steps verified by tests | sonnet · high | [en](personas/en/refactorer.md) · [pt-BR](personas/pt-BR/refactorer.md) |
+| `--devops` | Builds, CI/CD, containers and infrastructure as code; a team's integrator (commit, push, release); no deploys without approval | sonnet · high | [en](personas/en/devops.md) · [pt-BR](personas/pt-BR/devops.md) |
 | `--tech-writer` | READMEs, guides, API docs and changelogs, checked by running every example | sonnet · high | [en](personas/en/tech-writer.md) · [pt-BR](personas/pt-BR/tech-writer.md) |
 | `--security` | Finds exploitable vulnerabilities with evidence and fixes them with tests | opus · medium | [en](personas/en/security.md) · [pt-BR](personas/pt-BR/security.md) |
 | `--persona-creator` | Reads the project, interviews you with Claude's question dialog and writes a new persona file | opus · medium | [en](personas/en/persona-creator.md) · [pt-BR](personas/pt-BR/persona-creator.md) |
-| `--coordinator` | Runs a rein team: splits the work, delegates to members and integrates; knows rein's commands | opus · medium | [en](personas/en/coordinator.md) · [pt-BR](personas/pt-BR/coordinator.md) |
+| `--lead` | Leads a rein team: plans, delegates, follows up and decides, never edits the project; alone, a guide to rein | opus · medium | [en](personas/en/lead.md) · [pt-BR](personas/pt-BR/lead.md) |
 
-Thinking personas (architect, reviewer, debugger, pm, sdd, researcher) plan, investigate and judge; executor personas (developer,
-frontend, backend, tester, devops, refactorer, tech-writer, security) change code and report what they
-changed and how they verified it, which makes them good team members.
+Thinking personas (architect, reviewer, debugger, pm, researcher) plan, investigate and judge; executor
+personas (developer, tester, devops, tech-writer, security) change code and report what they changed and
+how they verified it, which makes them good team members. The lead only coordinates (see
+[The lead only coordinates](#the-lead-only-coordinates)).
+
+Personas are split by way of working, not by subject. The developer covers server-side, UI and
+refactoring work, with a short section for each mode, and the pm writes EARS specs (reading
+[guides/en/ears-specs.md](guides/en/ears-specs.md) first) when you ask for specs. The project's own
+context says which stack you use.
+
+> **Removed in this release:** `--backend`, `--frontend` and `--refactorer` (use `--developer`), `--sdd`
+> (use `--pm` and ask for specs) and `--coordinator` (use `--lead`). rein no longer knows these names:
+> `rein --persona sdd` fails with `Unknown persona "sdd"`, and `rein --sdd` is passed to `claude` like
+> any other flag rein does not know. `rein team --coordinator` fails with `Unknown option
+> --coordinator`. A persona file of your own with one of these names still works, like any
+> [persona of your own](#your-own-personas).
 
 Every persona follows the same method, built from Anthropic's prompting guidance and recent research on
 persona prompting: a one-line identity with no expertise claims, then focus and hand-offs, principles
@@ -237,7 +246,7 @@ searches on haiku (`model: haiku`, since Claude Code's Explore agent otherwise r
 model), and work inline when a task takes a few tool calls. Three personas run a review skill on their
 own, without asking: the reviewer `/code-review` (from `low` up to `high`, never `--fix` or `--comment`),
 the security persona `/security-review` (only on committed work with an `origin` remote) and the
-refactorer `/simplify`. These skills add tokens to a review, while searches on haiku cost less than on the session's model.
+developer `/simplify` (after its own pass, only when every uncommitted change is its own). These skills add tokens to a review, while searches on haiku cost less than on the session's model.
 
 The `pt-BR` variants also tell Claude to answer in Brazilian Portuguese.
 
@@ -308,7 +317,9 @@ Persona text can use placeholders that rein fills in at launch: `{{USER_PERSONA_
 `{{PROJECT_PERSONA_DIR}}`, `{{PERSONAS}}` (the existing personas with their languages, layers,
 default model and effort, and descriptions), `{{CLAUDE_CODE}}` (rein's guidance on when to delegate to
 subagents and when to work inline, from [`blocks/<lang>/claude-code.md`](blocks/en/claude-code.md) in the
-persona's language, else English) and for the coordinator `{{TEAM}}` and `{{REIN_MANUAL}}`.
+persona's language, else English), `{{EARS_GUIDE}}` (the path of the EARS spec guide,
+[`guides/<lang>/ears-specs.md`](guides/en/ears-specs.md), in the persona's language) and for the lead
+`{{TEAM}}` and `{{REIN_MANUAL}}`.
 
 ### Why `--append-system-prompt`
 
@@ -328,12 +339,13 @@ rather than contradict Claude Code's own rules.
 ## Teams
 
 `rein team` starts several Claude Code sessions that work together. The terminal you run it in becomes
-the **coordinator**; each **member** runs in its own detached tmux session with its own persona.
+the **lead**, which plans, delegates and decides but does not change the project; each **member** runs
+in its own detached tmux session with its own persona and does the work.
 
 ```sh
 rein team                                  # menu: pick a saved team or build one (also: rein → Team)
 rein team --members architect,reviewer     # ad hoc team, no menu
-rein team --dynamic                        # the coordinator recruits members as the work needs them
+rein team --dynamic                        # the lead recruits members as the work needs them
 rein team feature                          # start the saved team "feature"
 rein team add debugger                     # one more member in the background
 rein team attach reviewer                  # open a member here (detach: Ctrl+B then D)
@@ -343,10 +355,10 @@ rein team add debugger                     # ...and later bring it back with its
 rein team stop                             # stop the background members
 rein team resume                           # bring a team back after its terminal closed or a reboot
 rein team list                             # saved, running and resumable teams
-rein team prune                            # pick old runs of this folder to delete (rein's records only)
+rein team prune                            # pick old runs of this folder to delete (rein's files only; Claude Code conversations stay)
 ```
 
-On start, rein prints each member's session name and `tmux attach` command, then opens the coordinator:
+On start, rein prints each member's session name and `tmux attach` command, then opens the lead:
 
 ```text
 ◇  Team imgx-design-review-01: 2 members started in the background (yolo):
@@ -364,11 +376,11 @@ only the choices that exist:
   (in `.rein/teams`), for example `arch-council · yours`; the highlighted one also shows its folder and
   members, or why it cannot start. When no saved team can start, the choice says `none of them can
   start`.
-- **Build a new team**: **Fixed members** (you pick the members now) or **Dynamic** (the coordinator
+- **Build a new team**: **Fixed members** (you pick the members now) or **Dynamic** (the lead
   recruits as needed; see [below](#dynamic-teams)).
 
-A new team asks for the coordinator, the members, the language, and the model and effort, either the
-same for everyone or per session (e.g. opus for the coordinator, sonnet or haiku for members). Then it
+A new team asks for the members (the lead is always there), the language, and the model and effort,
+either the same for everyone or per session (e.g. opus for the lead, sonnet or haiku for members). Then it
 asks for the **team name**: Claude suggests a few (a quick haiku call with the folder, branch and
 personas; no tools, not saved as a session) next to rein's own ideas, or you type one, and where to save
 the team.
@@ -380,7 +392,7 @@ saved as "<name>" … on Launch or Cancel (Esc saves nothing).` Then it asks:
 | Choice | What it does |
 | --- | --- |
 | **Launch** | Starts the team. |
-| **Change kind (fixed or dynamic)**, **Change coordinator and members** (**… and starting members** in a dynamic team), **Change recruiting** (dynamic team), **Change language**, **Change model and effort**, **Change name or saving** | Asks only that part again, then comes back to the summary. New teams only. |
+| **Change kind (fixed or dynamic)**, **Change members** (**Change starting members** in a dynamic team), **Change recruiting** (dynamic team), **Change language**, **Change model and effort**, **Change name or saving** | Asks only that part again, then comes back to the summary. New teams only. |
 | **Cancel** | Leaves without starting anything. |
 
 A new team is saved when you leave the summary, with **Launch** or **Cancel**. Esc cancels without
@@ -389,11 +401,11 @@ step of `rein team` opened through `rein`, it returns to **Start**.
 
 **Names.** A run is `<folder>-<team>-NN` and members are numbered per persona, so session names look
 like `imgx-design-review-01-architect-01`, `imgx-design-review-01-reviewer-02` and
-`imgx-design-review-01-coordinator-01`. The team name comes from the menu, the saved team or `--name`
+`imgx-design-review-01-lead-01`. The team name comes from the menu, the saved team or `--name`
 (default `team`, or `dynamic` with `--dynamic`).
 
 **Several teams in one project** each get their own run number and sessions. Commands run inside a
-team's session (the coordinator's `rein team add`, for example) act on that team, through
+team's session (the lead's `rein team add`, for example) act on that team, through
 `REIN_TEAM_RUN`. From another terminal, `rein team status` shows every team running in the folder, and
 `add`, `attach`, `remove` and `stop` ask which one (or take `--run <run>`). All teams share the working tree, so
 keep them on separate parts of the code.
@@ -404,20 +416,52 @@ command waits up to 5 seconds for the lock, then fails with `Team <run> is busy:
 command (pid N) holds <path>. Try again in a moment.` A lock left by a process that died is taken over
 on its own. The lock works only on this machine.
 
-Tell the coordinator what you want. It splits the work, sends tasks to members, follows their reports,
-checks the result and reports back. It can bring in a specialist with `rein team add <persona>`,
+Tell the lead what you want. It splits the work, sends tasks to members, follows their reports, has
+the result verified and reports back. It can bring in a specialist with `rein team add <persona>`,
 [bring back](#bringing-back-a-removed-member) a member it removed earlier, and let go of one it no longer
 needs with [`rein team remove`](#removing-a-member).
 
+#### The lead only coordinates
+
+The lead plans, delegates, follows up, talks to you and decides. The work goes to members:
+
+| Work | Who does it |
+| --- | --- |
+| Code and docs | developer, tech-writer and the other executor personas |
+| Verification | the reviewer reads the diff; the tester runs the tests. The lead may run read-only checks (`git diff`, `git log`, a test command) |
+| Integration: commit, push, release | devops, with the lead's approval |
+| The task board | the pm, in `~/.local/state/rein/teams/<run>/board.md` (`$XDG_STATE_HOME`), outside the repository; in a small team, the lead keeps it in its conversation |
+
+In a team, rein enforces this when it opens the lead, with Claude Code settings passed as
+`--settings` (`--print-cmd` shows them as `<lead guard>`; see **See the commands first** below):
+
+- **File edits are refused** outside `~/.config/rein/projects/` (`$XDG_CONFIG_HOME`), the folder for
+  the project's private context. A hook on Edit, Write and NotebookEdit stops them with `rein: the lead
+  does not edit files; only <folder> (project context). Delegate the change to a member.`, and a deny
+  rule on the project's files backs it up if your settings turn hooks off. rein sets
+  `REIN_LEAD_WRITABLE` to that folder for the hook.
+- **Integration and destructive commands are denied:** `git commit`, `git push`, `git merge`,
+  `git rebase`, `git reset`, `git restore`, `git checkout`, `git tag`, `git stash`, `npm publish`,
+  `npm version`, `gh pr merge` and `gh release`.
+
+The guard turns a habit or an accident into a visible refusal; it is not a sandbox. Commands such as
+`bash -c '…'`, `git -c user.name=x commit` or a shell redirection still get through, and the lead
+persona tells it not to work around the refusal. A `lead.md` of your own in the user or project layer
+is still the lead and gets the same guard.
+
+Outside a team, `rein --lead` is a guide to rein: it explains rein and offers `rein team` for real work,
+without changing the project. rein adds no guard there, and the session keeps the permission mode you
+chose.
+
 **How they talk.** Sessions use Claude Code's own session messaging (the `SendMessage` and `ListAgents`
-tools), addressing each other by session name: `<run>-<member>` and `<run>-coordinator`. A message wakes
-an idle session. The coordinator's system prompt is generated at start: it lists the members, their
+tools), addressing each other by session name: `<run>-<member>` and `<run>-lead-01`. A message wakes
+an idle session. The lead's system prompt is generated at start: it lists the members, their
 session names and attach commands, plus a manual of rein's commands. To see every session's state,
 context and cost while they work, use the [rein hub](#watching-the-team-the-rein-hub) beside the
-coordinator's chat. Members get a preamble with their teammates and the team's rules, and introduce
-themselves to the coordinator when they start.
+lead's chat. Members get a preamble with their teammates and the team's rules, and introduce
+themselves to the lead when they start.
 
-**Same defaults as a single session.** The coordinator and every member start with
+**Same defaults as a single session.** The lead and every member start with
 [Remote Control](#remote-control) and [compaction at 256K](#context-window-compaction-at-256k), so you
 can follow any member from claude.ai or the Claude app. rein passes `REIN_AUTOCOMPACT`,
 `REIN_REMOTE_CONTROL` and `CLAUDE_CODE_AUTO_COMPACT_WINDOW` (with `REIN_LANG`, `REIN_CLAUDE_BIN`,
@@ -426,15 +470,15 @@ they see the same settings as the terminal you start the team from. rein passes 
 anything else a member sees comes from the tmux server's own environment.
 
 **Autonomy.** Every session runs in yolo mode by default and is told to work independently: members
-finish tasks without asking for approval of intermediate steps, and the coordinator only stops for a
+finish tasks without asking for approval of intermediate steps, and the lead only stops for a
 genuinely ambiguous requirement, a choice with real trade-offs, or before an irreversible action outside
-the repository (push, deploy, publish). The coordinator asks you with Claude Code's AskUserQuestion tool
+the repository (push, deploy, publish). The lead asks you with Claude Code's AskUserQuestion tool
 (two to four options, its recommendation first). Members never use that tool, because nobody watches
-their terminals and the question would block them: they ask the coordinator with `SendMessage`, and it
+their terminals and the question would block them: they ask the lead with `SendMessage`, and it
 asks you when the answer is yours to give. That gives several sessions free rein over the repository at once; use `--safe`
 or `--mode <mode>` to change it for all of them, and run teams only in repositories you trust.
 
-**Options** for starting a team: `--members a,b,c`, `--name <team>`, `--coordinator <persona>`, `--lang <tag>`/`--pt`,
+**Options** for starting a team: `--members a,b,c`, `--name <team>`, `--lang <tag>`/`--pt`,
 `--model <m>`, `--effort <e>`, `--safe`/`--mode <m>`, `--save <name>` (with `--project` to save in the
 repository), and `--print-cmd` to see the commands without starting anything. `rein team
 attach architect` and `rein team remove architect` work when only one active member has that persona.
@@ -445,7 +489,7 @@ eight (see [Cost](#dynamic-teams)). `--save` refuses to save a team that would n
 `rein team resume`. It prints exactly what rein would run, from the same plan it would follow, and
 records nothing. For each member, the `tmux new-session` command with the variables it passes, the
 `tmux set-option` that keeps an exited pane visible, and a `#   which runs:` line with the member's
-`claude` command; then the coordinator's command. Lines starting with `#` describe what rein would record.
+`claude` command; then the lead's command, with the guard. Lines starting with `#` describe what rein would record.
 The `-e` variables are only rein's own, `CLAUDE_CONFIG_DIR`, the XDG folders and `PATH`, when set in
 your shell (see "Same defaults as a single session" above), so an API key or token never appears there.
 For example (paths shortened):
@@ -456,18 +500,18 @@ $ rein team --members developer --print-cmd
 # developer-01: tmux session rein-rein-team-01-developer-01
 tmux new-session -d -s rein-rein-team-01-developer-01 -c ~/rein -x 200 -y 50 -e 'PATH=…' -- node …/dist/cli.js team member rein-team-01 developer-01
 tmux set-option -t =rein-rein-team-01-developer-01: remain-on-exit on
-#   which runs: claude --remote-control --dangerously-skip-permissions --append-system-prompt <developer persona + team preamble> --model sonnet --effort high --autocompact 256000 --name rein-team-01-developer-01 'Introduce yourself to the coordinator (rein-team-01-coordinator-01) in one line with SendMessage, then wait for work.'
-# coordinator, in this terminal:
-REIN_TEAM_RUN=rein-team-01 claude --remote-control --dangerously-skip-permissions --append-system-prompt <coordinator persona + team> --model opus --effort medium --autocompact 256000 --name rein-team-01-coordinator-01 --plugin-dir …/mods/rein-hub
+#   which runs: claude --remote-control --dangerously-skip-permissions --append-system-prompt <developer persona + team preamble> --model sonnet --effort high --autocompact 256000 --name rein-team-01-developer-01 'Introduce yourself to the lead (rein-team-01-lead-01) in one line with SendMessage, then wait for work.'
+# lead, in this terminal:
+REIN_TEAM_RUN=rein-team-01 REIN_LEAD_WRITABLE=~/.config/rein/projects claude --remote-control --dangerously-skip-permissions --append-system-prompt <lead persona + team> --model opus --effort medium --autocompact 256000 --name rein-team-01-lead-01 --plugin-dir …/mods/rein-hub --settings <lead guard>
 ```
 
 **Language.** `--lang` sets the language of the personas and of rein's own team texts: the members'
-preamble, the coordinator's team prompt and the first message each member gets. The team texts live in
+preamble, the lead's team prompt and the first message each member gets. The team texts live in
 `blocks/<lang>/team-*.md`. Both pick the language the same way as a single session (see
 [`--lang`](#usage)), so `--lang pt` gives the whole team in Portuguese.
 
 **Model and effort per session.** Without `--model`/`--effort`, each session runs on its persona's
-default, so `rein team --members developer,reviewer` gives the coordinator and the reviewer opus·medium
+default, so `rein team --members developer,reviewer` gives the lead and the reviewer opus·medium
 and the developer sonnet·high. `--model opus` puts every session on opus and leaves each persona's effort
 (the developer gets opus·high). For each field, a member's value in the team file wins over the team's,
 which wins over the persona's ([precedence](#model-and-effort)). rein resolves the values when it creates
@@ -477,7 +521,7 @@ so editing a persona's frontmatter does not change a running team:
 
 ```text
 Team imgx-review-01 in /home/me/imgx
-  coordinator   imgx-review-01-coordinator-01  opus·medium  idle
+  lead          imgx-review-01-lead-01         opus·medium  idle
   developer-01  imgx-review-01-developer-01    sonnet·high  busy      tmux attach -t rein-imgx-review-01-developer-01
   reviewer-01   imgx-review-01-reviewer-01     opus·medium  idle      tmux attach -t rein-imgx-review-01-reviewer-01
 ```
@@ -498,7 +542,10 @@ These records stay after a team stops, so `resume` can bring it back. To delete 
 [Deleting old runs](#deleting-old-runs).
 
 **Records from other rein versions.** A running team's record carries a `schemaVersion`. Teams started
-by rein 0.12 to 0.14, which have none, keep working, `resume` included. A record written by a newer rein
+before the lead (record versions below 2) can no longer be used: `status` and `list` show them with
+`(from an older rein; start a new team)`, `stop` stops their sessions without changing the record, and
+`resume`, `add` and `attach` fail with `run <run> is from an older rein; start a new team`. Finish or
+stop running teams before upgrading. A record written by a newer rein
 is read-only: `status` and `list` show it, `stop` stops its sessions without changing the record and
 says `rein: run <run> was written by a newer rein; stopped its sessions without updating the record`,
 and commands that change it (`add`, `remove`, `resume`) fail with `run <run> was written by a newer
@@ -510,14 +557,15 @@ record names a host this rein does not have (from a newer rein), `status` shows 
 (<kind> session <id>; this rein cannot open it)`; `stop` warns and stops the other members, and `remove`
 warns and still drops the member from the team;
 `attach` and bringing the member back with `add` refuse; and `resume` leaves the member as it is and
-reopens the coordinator.
+reopens the lead.
 
 A team file looks like this; a member's `model` or `effort` overrides the team's, and both override the
-persona's:
+persona's. The lead is always the `lead` persona: the optional `lead` object holds only its `model` and
+`effort`.
 
 ```json
 {
-  "coordinator": { "persona": "coordinator" },
+  "lead": { "model": "opus" },
   "members": [
     { "name": "architect-01", "persona": "architect" },
     { "name": "reviewer-01", "persona": "reviewer", "model": "sonnet", "effort": "high" }
@@ -533,19 +581,23 @@ team's model and effort, else their persona's):
 
 ```json
 {
-  "coordinator": { "persona": "coordinator", "model": "opus" },
+  "lead": { "model": "opus" },
   "members": [],
   "dynamic": { "max": 4, "allow": ["developer", "reviewer", "tester"], "model": "sonnet", "effort": "medium" }
 }
 ```
 
+A team file with a `coordinator` key, or with a `persona` in `lead`, is invalid: `A team cannot choose
+its leader: the lead always leads. Keep only lead: { model, effort }.` (`rein team list` shows it as
+`invalid`).
+
 **Requirements and limits.**
 - tmux.
 - Claude Code must already trust the folder, because background members cannot answer the trust prompt.
   If it doesn't, run `rein --plain` there once and accept the prompt.
-- Leaving the coordinator does not stop the members (their work may be half done); rein prints the
-  `rein team stop` command. To reopen the coordinator later, use [`rein team resume`](#resuming-a-team).
-- Members share one working tree, so the coordinator keeps two members off the same files.
+- Leaving the lead does not stop the members (their work may be half done); rein prints the
+  `rein team stop` command. To reopen the lead later, use [`rein team resume`](#resuming-a-team).
+- Members share one working tree, so the lead keeps two members off the same files.
 - `rein team add` refuses a member whose tmux session name (`rein-<run>-<member>`) is already taken by
   another tmux session: `A tmux session named <name> already exists, so <member> was not added. Close it
   (tmux kill-session -t =<name>) and run the command again.`
@@ -553,9 +605,9 @@ team's model and effort, else their persona's):
 
 ### Watching the team: the rein hub
 
-The coordinator's session shows the **rein hub**, a pane beside the chat with one line per session
-(the coordinator and every member still in the team), plus a one-line summary above the prompt. Type `/team` in the
-coordinator to show or hide the pane.
+The lead's session shows the **rein hub**, a pane beside the chat with one line per session
+(the lead and every member still in the team), plus a one-line summary above the prompt. Type `/team` in the
+lead to show or hide the pane.
 
 The pane's top line shows the team and run, the active members (of the limit, in a dynamic team), how
 many sessions are up, how many members were removed (`N removed`; a removed member has no line, but
@@ -567,12 +619,12 @@ Then come the columns:
 
 | Column | What it shows |
 | --- | --- |
-| `member` | The coordinator or the member's name. |
+| `member` | `lead` or the member's name. |
 | `persona` | The member's persona. |
 | `state` | `busy`, `idle`, `starting`, `exited` or `stopped`; for busy and idle, for how long. |
 | `ctx` | Context used, as a bar and a percentage of the model's context window, the same scale on every line; `┃` marks where the session auto-compacts. |
 | `tokens` | Context used and the model's context window, in tokens (for example `270.8k/1.0M`). |
-| `compact` | `on · @256k · ~Nk left` (threshold and tokens left before auto-compact; `~` when it comes from what rein recorded for the session, as Claude Code compacts a little earlier), `off`, or `auto` (nothing recorded; teams started before 0.13.0). The coordinator's own line shows Claude Code's actual threshold, without `~`. |
+| `compact` | `on · @256k · ~Nk left` (threshold and tokens left before auto-compact; `~` when it comes from what rein recorded for the session, as Claude Code compacts a little earlier), `off`, or `auto` (nothing recorded; teams started before 0.13.0). The lead's own line shows Claude Code's actual threshold, without `~`. |
 | `model`, `effort` | The session's model and effort. |
 | `cost` | Estimated cost of the session, from its token counts and list prices built into the hub. It is an estimate, not your bill; `*` marks a model the hub has no price for. |
 | `turns`, `tools`, `out` | Turns, tool calls and output tokens so far. |
@@ -596,19 +648,19 @@ a Claude Code rule for panes nobody asked for); `/team` opens it at any width. T
 whatever the team's language.
 
 The hub is a Claude Code mod shipped inside the rein package (`mods/rein-hub`). rein loads it only into
-the coordinator, with `--plugin-dir`, when it starts or resumes a team; members and single sessions
-don't load it. Set `REIN_HUB=off` to start the coordinator without it; the team works the same.
+the lead, with `--plugin-dir`, when it starts or resumes a team; members and single sessions
+don't load it. Set `REIN_HUB=off` to start the lead without it; the team works the same.
 
 ### Dynamic teams
 
-In a dynamic team the coordinator decides who joins: it recruits members with `rein team add` when a
+In a dynamic team the lead decides who joins: it recruits members with `rein team add` when a
 phase of the work needs them, keeps them while idle, and removes them with `rein team remove` only when
 it needs the slot or a member clearly has no further role.
 Use it when you cannot tell up front which specialists the work needs; when you can, a fixed team
 with `--members` is simpler and more predictable.
 
 ```sh
-rein team --dynamic                                  # the coordinator alone; up to 8 members, any persona
+rein team --dynamic                                  # the lead alone; up to 8 members, any persona
 rein team --dynamic --members developer              # a starting member, plus recruits
 rein team --dynamic --max 3 --allow developer,reviewer,tester --recruit-model sonnet --recruit-effort medium
 rein team feature --dynamic                          # make a saved team dynamic for this run
@@ -618,11 +670,11 @@ rein team feature --dynamic                          # make a saved team dynamic
 | --- | --- |
 | `--members a,b,c` | Starting members (optional). They count toward `--max`. |
 | `--max <n>` | Most active members at once, starting members included (default 8). Starting with more is an error. |
-| `--allow a,b,c` | Personas the coordinator may recruit (default: any). |
+| `--allow a,b,c` | Personas the lead may recruit (default: any). |
 | `--recruit-model <m>`, `--recruit-effort <e>` | Model and effort for recruits (default: the team's `--model`/`--effort`, else each persona's). |
 
 `--max`, `--allow`, `--recruit-model` and `--recruit-effort` work only with `--dynamic`. In the
-[menu](#teams), **Build a new team** → **Dynamic** asks for the coordinator, optional starting members, the limit (2 to 12, default 8),
+[menu](#teams), **Build a new team** → **Dynamic** asks for optional starting members, the limit (2 to 12, default 8),
 the allowed personas (any, or a list), the language, the model and effort, and the recruits' model and
 effort. The recruits' default is "same as the team" when the team has one model and effort for
 everyone, and each persona's default when you chose them per session.
@@ -630,7 +682,7 @@ everyone, and each persona's default when you chose them per session.
 **The limits are enforced by `rein team add`, not only by the prompt.** In a dynamic team, `add`
 refuses a persona outside `--allow` (`Persona "<p>" is not allowed in team <run>.`) and a member beyond
 `--max` (`Team <run> already has <max> active members (its limit). Remove one with rein team remove
-<member> first.`). The coordinator runs `add` in its Bash, so it sees the refusal there. Bringing back a
+<member> first.`). The lead runs `add` in its Bash, so it sees the refusal there. Bringing back a
 removed member counts toward `--max` like a recruit, but skips `--allow`, since the member already
 joined the team once.
 
@@ -638,26 +690,38 @@ Every member that was not removed counts toward `--max`, including one that is d
 `exited` in `rein team status`). To free its place, remove it with `rein team remove <member>`; to start
 it again instead, use [`rein team resume`](#resuming-a-team).
 
-The limits control cost; they are not a security boundary. In yolo mode the coordinator can run any
-command, so it could get around them, for example by editing the team's record or starting another
+The limits control cost; they are not a security boundary. In yolo mode the lead can run most
+commands (the [guard](#the-lead-only-coordinates) blocks only file edits and integration commands), so it could get around them, for example by editing the team's record or starting another
 team. Its policy forbids that, but only the prompt stops it. If you need a hard limit, run the team
 with `--safe` or `--mode <mode>` and review its commands.
 
-**The coordinator's lifecycle.** Its system prompt adds the team's limits and an engineering
-lifecycle. It sizes the request first and goes only through the phases it needs: a small, clear fix
-goes straight to build and review, while a new feature or a risky change goes through all of them.
+**The lead's lifecycle.** A dynamic team starts with the lead alone, unless you give starting
+members. The lead sizes the request first and recruits only what it needs:
 
-1. Understand: requirements and acceptance criteria agreed with you (pm, sdd; researcher when the
-   answer needs investigation with sources).
+| Request | Team |
+| --- | --- |
+| Trivial: a one-line fix, a question about the code | one developer, checked by the lead's read-only checks; devops only to commit |
+| Small: 1 to 3 tasks | + devops to integrate; the lead keeps the board in its conversation |
+| Larger: more than 3 tasks, or several phases | + pm from the start (scope, `board.md`); + reviewer and tester |
+
+Each recruit costs a system prompt and a first turn, so a pm and a devops idling through a one-line
+fix would be pure overhead. If `--allow` leaves out devops, the lead tells you who integrates. Its
+system prompt also adds the team's limits and an engineering lifecycle, going only through the phases
+the request needs: a small, clear fix goes straight to build and review, while a new feature or a
+risky change goes through all of them.
+
+1. Understand: requirements and acceptance criteria agreed with you (pm, which also writes EARS specs;
+   researcher when the answer needs investigation with sources).
 2. Design, for new components, interfaces, data or a hard-to-reverse choice (architect, with an ADR).
 3. Security, when the change touches authentication, user input, secrets, personal data or
    dependencies (security, on the design and on the final diff).
-4. Build (developer, or backend and frontend, in parallel only on separate files).
+4. Build (developer; several in parallel only on separate files).
 5. Test (tester; debugger for failures nobody can explain).
 6. Review gate: a reviewer on every non-trivial diff; nothing is delivered with a blocking finding
    open.
 7. Document, when what users see changes (tech-writer).
-8. Deliver: the coordinator runs the project's checks itself; devops for CI, release or deploy.
+8. Deliver: devops integrates the verified change (commit, push, CI, release or deploy) with the lead's
+   approval; the lead may run read-only checks to confirm.
 
 It recruits for a phase when the phase starts, and follows these staffing rules:
 
@@ -672,8 +736,9 @@ It recruits for a phase when the phase starts, and follows these staffing rules:
   of the limit), without asking for approval.
 - Never work around a limit.
 
-The personas a phase names are suggestions; the coordinator sees which ones you have. If `add` refuses
-(limit or `--allow`), it removes a member as above or does the work itself. Its member list is only the starting point:
+The personas a phase names are suggestions; the lead sees which ones you have. If `add` refuses
+(limit or `--allow`), it removes a member as above or gives the task to an idle member; it never does
+the work itself. Its member list is only the starting point:
 `rein team status` is the source of truth, and for a dynamic team it shows `dynamic · N/max active
 members`.
 
@@ -684,7 +749,7 @@ Code process, so the default limit of 8 means up to nine sessions, around 2 GB. 
 rein warns: `A dynamic limit of <max> allows <max + 1> Claude sessions at once. Idle members cost no
 tokens, but each one that works does, and each session uses memory (about 250 MB).` On a machine with
 little memory, pass a lower `--max`. rein never removes a member on its own; to free memory, ask the
-coordinator to remove idle members, or run `rein team remove` yourself.
+lead to remove idle members, or run `rein team remove` yourself.
 
 ### Removing a member
 
@@ -701,15 +766,15 @@ The member stays in the team's record as removed:
 
 - `rein team status` shows it as `removed <time> ago` (for example `removed 2 h ago`), with no attach
   command; `attach` refuses it.
-- `rein team resume` does not bring it back. `rein team list`, the team prompt of a resumed coordinator
+- `rein team resume` does not bring it back. `rein team list`, the team prompt of a resumed lead
   and the preamble of members started later leave it out.
 - Its name is never given to a new member: after removing `reviewer-01`, a new reviewer
   (`rein team add reviewer --new`) is `reviewer-02`, a new conversation. To get `reviewer-01` back
   instead, see [below](#bringing-back-a-removed-member).
 
-To end the whole team, including the coordinator, use `rein team stop` (`rein team remove coordinator`
-says so). A removed member's session is gone, so its teammates can no longer message it; the coordinator
-tells them when it removes one.
+To end the whole team, including the lead, use `rein team stop` (`rein team remove lead` says so:
+`The lead is not a member; stop the whole team with rein team stop <run>.`). A removed member's session
+is gone, so its teammates can no longer message it; the lead tells them when it removes one.
 
 ### Bringing back a removed member
 
@@ -739,13 +804,13 @@ The output says what happened:
 
 ```text
 Brought back reviewer-01 (reviewer) to team imgx-review-01, resuming its conversation (removed 2 h ago).
-  session: imgx-review-01-reviewer-01  (it will tell imgx-review-01-coordinator-01 it is back)
+  session: imgx-review-01-reviewer-01  (it will tell imgx-review-01-lead-01 it is back)
   open it: tmux attach -t rein-imgx-review-01-reviewer-01
 ```
 
 The member's first new message is a one-time notice: it was brought back (with the removal time in
 UTC), the team may have changed, its current teammates are in its system prompt, and it must not
-continue earlier work on its own. It introduces itself to the coordinator and waits for a task. A
+continue earlier work on its own. It introduces itself to the lead and waits for a task. A
 member that never saved a conversation comes back `as a new session` and introduces itself like a new
 member. A later `rein team resume` does not repeat the notice.
 
@@ -755,7 +820,7 @@ exists, `add` refuses it.
 
 ### Resuming a team
 
-If the coordinator's terminal closes or the machine restarts, bring the team back from the project
+If the lead's terminal closes or the machine restarts, bring the team back from the project
 folder:
 
 ```sh
@@ -768,10 +833,10 @@ What comes back:
 
 | Session | What `resume` does |
 | --- | --- |
-| Coordinator | Reopens in this terminal, in the team's folder, resuming its own conversation. Its team prompt is generated again from the current members (including ones added with `rein team add`), with a note saying when it was resumed (UTC) and which members were restarted, so it can check their work. `REIN_TEAM_RUN` is set again. |
-| Member that is down | Starts again in tmux, resuming its own conversation, with no first message: it waits for the coordinator. A member whose pane exited is restarted the same way. |
+| Lead | Reopens in this terminal, in the team's folder, resuming its own conversation. Its team prompt is generated again from the current members (including ones added with `rein team add`), with a note saying when it was resumed (UTC) and which members were restarted, so it can check their work. `REIN_TEAM_RUN` is set again. |
+| Member that is down | Starts again in tmux, resuming its own conversation, with no first message: it waits for the lead. A member whose pane exited is restarted the same way. |
 | Member still up (or starting) | Left alone, so two processes never share one session. |
-| Session that never saved a conversation | Starts as a new session with the same name; a member introduces itself to the coordinator, as on start. |
+| Session that never saved a conversation | Starts as a new session with the same name; a member introduces itself to the lead, as on start. |
 
 rein finds each conversation by its exact session name, among the transcripts saved in the team's
 folder since the team started and not open right now. A session counts as open only while its
@@ -791,25 +856,25 @@ Which team, without `<run>`:
 1. The team of the session you run it in (`$REIN_TEAM_RUN`), e.g. a member's Bash, unless that team
    was stopped: then it says `Nothing to resume here.` and names it.
 2. Otherwise this folder's team (or one in a folder above or below it) that is not stopped and has
-   its coordinator closed or a member down. With several, rein asks which one, or, outside an
+   its lead closed or a member down. With several, rein asks which one, or, outside an
    interactive terminal, lists them for `--run`. With none, it says `Nothing to resume here.` and names
    any stopped teams.
 
 A team stopped with `rein team stop` is resumed only when you name it with `<run>` or `--run`, and
 resuming it marks it as running again.
 
-`resume` reopens the coordinator only in an interactive terminal, and only when it is not open
+`resume` reopens the lead only in an interactive terminal, and only when it is not open
 already. Otherwise it brings back the members that are down, names them (`resumed: x, y · started
-fresh: z`, or `no member needed reviving`) and leaves the coordinator alone:
+fresh: z`, or `no member needed reviving`) and leaves the lead alone:
 
-- If the coordinator is open in another terminal, `resume` says so.
+- If the lead is open in another terminal, `resume` says so.
 - Outside a terminal (for example, from a member's Bash), it prints `Open it in a terminal with: rein
   team resume <run>`.
 
 Both cases exit with code 0. Running `resume` again when everything is up changes nothing.
 
 rein shows where resuming is possible: `rein team status` ends with `Resume with: rein team resume
-<run>`, `rein team list` marks running teams whose coordinator is closed and lists teams with nothing
+<run>`, `rein team list` marks running teams whose lead is closed and lists teams with nothing
 up (after a reboot, for example) under **Resumable here**, and the [team menu](#teams) (`rein team`, or
 **Team** in `rein`) offers **Resume a team** first. tmux and a trusted folder are needed only when a member
 has to start.
@@ -839,7 +904,7 @@ first, and you mark the ones to delete with Space:
 Each line shows the run, its state (`stopped`, `resumable` or `running`) and the time since it last
 started, resumed or stopped; with `--all`, the folder comes after the run
 (`other-team-01 · ~/other · stopped · 20 d ago`). Then rein lists the chosen runs and asks
-`Delete these team runs?`, saying `Deletes rein's records only; Claude Code conversations are kept.`
+`Delete these team runs?`, saying `Deletes rein's records and task boards. Claude Code conversations are kept.`
 `--yes` skips this question. Picking needs an interactive terminal; elsewhere, name the runs and add
 `--yes`.
 
@@ -852,18 +917,19 @@ started, resumed or stopped; with `--all`, the folder comes after the run
 
 What it deletes and what it keeps:
 
-- **Deleted:** rein's files for the run in the state folder: `<run>.json`, the `<run>/` folder and
-  `<run>.lock`. The run no longer appears in `list`, `status`, the menu or the hub, and cannot be
+- **Deleted:** rein's files for the run in the state folder: `<run>.json`, the `<run>/` folder (session
+  files and the pm's `board.md`) and `<run>.lock`. The run no longer appears in `list`, `status`, the menu or the hub, and cannot be
   resumed.
 - **Kept:** everything of Claude Code: the conversations (you can still open one with `claude
   --resume`), `~/.claude.json` and session titles. Saved team definitions are not touched either.
 - **Running runs are refused.** A run is running while a member's Claude Code process is alive, its
-  coordinator is open, or a member's host (see **Session hosts** above) is unknown to this rein, even if the run
+  lead is open, or a member's host (see **Session hosts** above) is unknown to this rein, even if the run
   was marked stopped. It is disabled in the list, and naming it fails with `<run> is running: rein
   team stop <run> first`. Run `rein team stop <run>` first; `prune` never stops a live session.
 - **Dead tmux sessions are closed.** A run that crashed can leave tmux sessions whose program has
   exited. They do not block `prune`: the list adds `· 1 dead session`, the confirmation says
-  `Also closes 1 tmux session whose program has exited.`, and rein closes them along with the files
+  `Deletes rein's records and task boards, and closes 1 tmux session whose program has exited.
+  Claude Code conversations are kept.`, and rein closes them along with the files
   (`Deleted team run proj-team-01 and closed rein-proj-team-01-developer-01.`). `--dry-run` names them
   (`… · 1 dead session, closing rein-proj-team-01-developer-01`).
 - **A busy run is kept.** If another rein holds the run's lock at that moment, rein warns
@@ -877,7 +943,7 @@ What it deletes and what it keeps:
 | `REIN_CLAUDE_BIN` | `claude` binary to run (default `claude`) |
 | `REIN_REMOTE_CONTROL` | `off` to start sessions without Remote Control (on by default) |
 | `REIN_AUTOCOMPACT` | Auto-compact window for every session (default `256000`; `off` to leave it to Claude Code) |
-| `REIN_HUB` | `off` to start a team's coordinator without the [rein hub](#watching-the-team-the-rein-hub) pane (on by default) |
+| `REIN_HUB` | `off` to start a team's lead without the [rein hub](#watching-the-team-the-rein-hub) pane (on by default) |
 
 ## Development
 

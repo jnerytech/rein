@@ -20,21 +20,22 @@ function teammateLines(run: TeamRun, catalog: PersonaCatalog, except?: string): 
 }
 
 /** Appended to a member's persona: who it is, who its teammates are and how the team works. */
-export function memberPreamble(run: TeamRun, member: RunMember, catalog: PersonaCatalog): string {
+export function memberPreamble(run: TeamRun, member: RunMember, catalog: PersonaCatalog, board: string): string {
   const lang = run.options.lang;
   const others = teammateLines(run, catalog, member.name);
   return teamText('team-preamble', lang, {
     NAME: member.name,
     RUN: run.run,
     SESSION: member.session,
-    COORDINATOR: run.coordinator.session,
+    LEAD: run.lead.session,
+    BOARD: board,
     TEAMMATES: others.length
       ? teamText('team-preamble-teammates', lang, { LIST: others.join('\n') })
       : teamText('team-preamble-alone', lang),
   });
 }
 
-/** What `rein team resume` did, told to the reopened coordinator. */
+/** What `rein team resume` did, told to the reopened lead. */
 export interface ResumeNote {
   at: Date;
   /** Members brought back with their own conversation. */
@@ -67,7 +68,7 @@ function recruitTuning(model: string | undefined, effort: string | undefined, la
   return teamText('team-recruit-tuning-none', lang, vars);
 }
 
-/** How the coordinator of a dynamic team recruits and removes members, with the run's limits. */
+/** How the lead of a dynamic team recruits and removes members, with the run's limits. */
 function dynamicPolicy(run: TeamRun): string {
   const dynamic = run.options.dynamic!;
   const lang = run.options.lang;
@@ -90,10 +91,10 @@ export function attachLine(member: RunMember, host?: SessionHost): string {
 }
 
 /**
- * The coordinator's `{{TEAM}}`: the run and, for each member, its session name and how to open it
+ * The lead's `{{TEAM}}`: the run and, for each member, its session name and how to open it
  * (`attachHint` of its host; `host` is the ports' host, used for members recorded in its kind).
  */
-export function teamDescription(run: TeamRun, catalog: PersonaCatalog, resume?: ResumeNote, host?: SessionHost): string {
+export function teamDescription(run: TeamRun, catalog: PersonaCatalog, board: string, resume?: ResumeNote, host?: SessionHost): string {
   const lang = run.options.lang;
   const active = activeMembers(run);
   const members = active.map((m) => {
@@ -113,7 +114,8 @@ export function teamDescription(run: TeamRun, catalog: PersonaCatalog, resume?: 
     teamText('team-description', lang, {
       RUN: run.run,
       CWD: run.cwd,
-      COORDINATOR: run.coordinator.session,
+      LEAD: run.lead.session,
+      BOARD: board,
       MEMBERS: [header, ...members].join('\n'),
     }),
     ...(run.options.dynamic ? ['', dynamicPolicy(run)] : []),
@@ -127,7 +129,7 @@ export function teamDescription(run: TeamRun, catalog: PersonaCatalog, resume?: 
  */
 export function memberKickoff(run: TeamRun, member: RunMember): string {
   const late = member.addedAt > run.startedAt;
-  return teamText(late ? 'team-kickoff-late' : 'team-kickoff', run.options.lang, { COORDINATOR: run.coordinator.session });
+  return teamText(late ? 'team-kickoff-late' : 'team-kickoff', run.options.lang, { LEAD: run.lead.session });
 }
 
 /** A member brought back with `rein team add`; `removedAt` is when it had been removed. */
@@ -142,7 +144,7 @@ export function memberRevivalNotice(run: TeamRun, member: RunMember, removedAt?:
   const valid = when && !Number.isNaN(when.getTime()) ? shortUtc(when) : undefined;
   return teamText('team-revival', lang, {
     RUN: run.run,
-    COORDINATOR: run.coordinator.session,
+    LEAD: run.lead.session,
     REMOVED: valid ? ` ${teamText('team-revival-removed', lang, { REMOVED_AT: valid })}` : '',
   });
 }
@@ -170,16 +172,16 @@ function sessionChoice(resumeId: string | undefined): Pick<LaunchOptions, 'sessi
   return resumeId ? { session: 'resume', resumeId } : { session: 'new' };
 }
 
-/** Launch options for the coordinator: a new named session, or `resumeId` resumed under the same name. */
-export function coordinatorLaunchOptions(run: TeamRun, resumeId?: string): LaunchOptions {
+/** Launch options for the lead: a new named session, or `resumeId` resumed under the same name. */
+export function leadLaunchOptions(run: TeamRun, resumeId?: string): LaunchOptions {
   return {
-    persona: run.coordinator.persona,
+    persona: run.lead.persona,
     lang: run.options.lang,
     permission: run.options.permission,
-    model: run.coordinator.model ?? run.options.model,
-    effort: run.coordinator.effort ?? run.options.effort,
+    model: run.lead.model ?? run.options.model,
+    effort: run.lead.effort ?? run.options.effort,
     ...sessionChoice(resumeId),
-    name: run.coordinator.session,
+    name: run.lead.session,
     passthrough: [],
   };
 }

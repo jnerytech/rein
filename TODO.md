@@ -6,10 +6,6 @@ architecture behind the first two items is in [the roadmap](docs/plans/architect
 
 ## Teams
 
-- **A lead that only coordinates, and 12 personas ([ADR 0004](docs/adr/0004-lead-and-fewer-personas.md), accepted).**
-  Goes before ADR 0003's steps 1–6: merge backend, frontend and refactorer into developer and sdd
-  into pm; rename coordinator to lead everywhere (no compatibility; stop running teams first);
-  the lead's guard (writes only to `~/.config/rein/projects/`, no commit, push or publish).
 - **Project context per role ([ADR 0003](docs/adr/0003-project-context.md), accepted).** Steps 1–6:
   load and order, project key and `project.json`, transparency and size, the coordinator's
   interview, `rein context edit/promote/link`, `rein team refresh`. Step 0 (resume passes

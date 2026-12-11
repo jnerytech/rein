@@ -38,7 +38,7 @@ solution".
 
 **Define the output.** Anthropic and Claude Code's subagent guidance both favour a structured report
 over open-ended prose. Each persona ends with a report template, which is also the format the
-coordinator expects in a team.
+lead expects in a team.
 
 **Use proven methods of the discipline by name.** For example boundary value analysis, the OWASP Top 10,
 Fowler's refactorings, Diátaxis or ADRs. The model knows these methods, and naming them points it at
@@ -48,7 +48,7 @@ the established practice instead of an improvised one.
 
 ```markdown
 ---
-description: <Role> - <what it does, in one line; shown in menus and to the team coordinator>
+description: <Role> - <what it does, in one line; shown in menus and to the team lead>
 model: <opus | sonnet | haiku | a full model id | default>   (optional)
 effort: <low | medium | high | xhigh | max | default>        (optional)
 ---
@@ -90,10 +90,10 @@ to change behaviour. Cut whatever the model already does by default.
 `--effort`, or a team's, still wins ([README](../README.md#model-and-effort)). The built-ins follow one
 rule:
 
-- **Personas that decide or judge** (coordinator, architect, security, reviewer, debugger, sdd, pm,
+- **Personas that decide or judge** (lead, architect, security, reviewer, debugger, pm, researcher,
   persona-creator): `opus` with `medium` effort. A wrong design, a missed vulnerability or a bad review
   costs more than the extra tokens.
-- **Personas that execute** (developer, backend, frontend, refactorer, tester, devops, tech-writer):
+- **Personas that execute** (developer, tester, devops, tech-writer):
   `sonnet` with `high` effort. The work is well scoped, checked by tests and reviewed, so a faster model
   with more effort per task fits.
 
@@ -113,8 +113,15 @@ use it too.
 The block stays general. A persona adds only the one to three lines of method its own role needs, in its
 own "How you work".
 
+**Reference text a persona needs only sometimes goes in a guide**, not in the prompt: templates, pattern
+tables, folder layouts. rein keeps it in `guides/<lang>/<name>.md`, and the persona names it with a
+placeholder that renders its path (in the persona's language, falling back to English), so the persona
+reads it only when the task calls for it. Today there is one: `{{EARS_GUIDE}}`, which the pm reads in spec
+mode. A persona with several ways of working keeps each one as a short section of 5 to 8 bullets ("When
+the change is UI"), because longer persona text costs accuracy.
+
 **A skill belongs to the persona whose role it serves:** `/code-review` in the reviewer,
-`/security-review` in security, `/simplify` in the refactorer. Executor personas do not mention review
+`/security-review` in security, `/simplify` in the developer's refactor mode. Executor personas do not mention review
 skills. When a persona does name a skill, it says:
 
 - when to run it, and at what level (for `/code-review`, `low` to `high` on its own; `max` or `ultra`

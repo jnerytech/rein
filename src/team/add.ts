@@ -4,7 +4,7 @@ import type { PersonaCatalog } from '../personas.js';
 import { timeAgo } from '../session-name.js';
 import { memberState } from './commands.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
-import { activeMembers, hostOf, type RunMember, type TeamRun } from './registry.js';
+import { activeMembers, hostOf, refuseOlder, type RunMember, type TeamRun } from './registry.js';
 import { alreadyUp } from './resume.js';
 import { catalogTuning, limitError, newMember, NO_TUNING, type TuningOf } from './run-factory.js';
 import { describePlan, existsError, runPlan, type Plan, type Step } from './plan.js';
@@ -162,6 +162,7 @@ export function addMember(
   now?: Date,
   ports: TeamPorts = realPorts(),
 ): AddResult {
+  refuseOlder(run);
   const at = now ?? ports.now();
   ports.host.check?.();
   requireTrusted(run.cwd, ports);

@@ -1,3 +1,4 @@
+import { mkdirSync } from 'node:fs';
 import { fsClaudeStore } from '../claude-store.js';
 import { autocompactWindow } from '../command.js';
 import { claudeBin, launch } from '../launch.js';
@@ -41,6 +42,7 @@ export function realPorts(env = process.env) {
         sessions: fsSessionRecords(dir, env),
         exec: (bin, args, hooks) => launch(bin, args, hooks),
         chdir: (to) => process.chdir(to),
+        mkdir: (dir) => mkdirSync(dir, { recursive: true }),
         // Looked up on each call, so a spy on console sees it.
         out: { info: (line) => console.log(line), warn: (line) => console.error(line) },
         claudeSupports: (flag) => claudeSupports(claudeBin(env), flag),

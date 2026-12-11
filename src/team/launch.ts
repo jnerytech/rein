@@ -6,13 +6,13 @@ import { claudeBin } from '../launch.js';
 import type { PersonaCatalog } from '../personas.js';
 import { MEMBER_ENV, type Revival } from './member.js';
 import { fsSessionRecords, realPorts, type TeamPorts } from './ports.js';
-import { readRun, stateDir, type LockOptions } from './registry.js';
+import { readRun, refuseOlder, stateDir, type LockOptions } from './registry.js';
 import { memberArgs, RUN_ENV } from './session-args.js';
 
 export { addMember, recordAdd, resolveAddTarget, type AddOptions, type AddResult, type AddTarget } from './add.js';
 export {
   alreadyUp,
-  coordinatorStep,
+  leadStep,
   planResume,
   resumeTeam,
   stillExited,
@@ -23,7 +23,7 @@ export {
   type SessionStates,
 } from './resume.js';
 export { catalogTuning, claimNewRun, createRun, newMember, type CreateRunOptions, type TuningOf } from './run-factory.js';
-export { coordinatorArgs, forwardedEnv, memberArgs, RUN_ENV, sessionResumeId } from './session-args.js';
+export { leadArgs, forwardedEnv, memberArgs, RUN_ENV, sessionResumeId } from './session-args.js';
 export { startTeam, type StartOptions } from './start.js';
 
 /**
@@ -37,7 +37,7 @@ export function recordSessionAutocompact(runId: string, member: string | null, o
   let session: string | undefined;
   try {
     const run = readRun(runId, dir);
-    session = (member === null ? run.coordinator : run.members.find((m) => m.name === member))?.session;
+    session = (member === null ? run.lead : run.members.find((m) => m.name === member))?.session;
   } catch {
     return; // The hub falls back to the run record's fields.
   }
@@ -53,6 +53,7 @@ export function runMemberSession(
   ports: TeamPorts = realPorts(),
 ): void {
   const run = ports.runs.read(runId);
+  refuseOlder(run);
   const member = run.members.find((m) => m.name === memberName);
   if (!member) throw new UsageError(`Team ${runId} has no member "${memberName}".`);
   if (member.removedAt) throw new UsageError(`${memberName} was removed from team ${runId}.`);

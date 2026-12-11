@@ -148,14 +148,14 @@ describe('persona model and effort in the menus', () => {
   });
 
   it("names each session's persona default in the team menu", async () => {
-    // Team, kind, Coordinator, starting members, max, recruits, Language, per session, coordinator model and effort.
-    answers = ['build', 'dynamic', 'coordinator', [], 4, 'all', 'en', 'each', NONE, NONE, CANCEL];
+    // Team, kind, starting members, max, recruits, Language, per session, lead model and effort.
+    answers = ['build', 'dynamic', [], 4, 'all', 'en', 'each', NONE, NONE, CANCEL];
     await expect(runTeamMenu(catalog, cwd)).rejects.toBeInstanceOf(MenuCancelled);
-    expect(labels('Model for the coordinator (coordinator)')[0]).toBe('default (persona: opus)');
-    expect(labels('Effort for the coordinator (coordinator)')[0]).toBe('default (persona: medium)');
+    expect(labels('Model for the lead')[0]).toBe('default (persona: opus)');
+    expect(labels('Effort for the lead')[0]).toBe('default (persona: medium)');
     expect(labels('Model for recruits')[0]).toBe("default (each persona's)");
     // Recruits with no team or recruit value: their persona's, else Claude Code's.
-    answers = ['build', 'dynamic', 'coordinator', [], 4, 'all', 'en', 'same', NONE, NONE, NONE, NONE, 'mine', 'none', 'cancel'];
+    answers = ['build', 'dynamic', [], 4, 'all', 'en', 'same', NONE, NONE, NONE, NONE, 'mine', 'none', 'cancel'];
     asked.length = 0;
     notes.length = 0;
     const result = await runTeamMenu(catalog, cwd);
@@ -166,11 +166,11 @@ describe('persona model and effort in the menus', () => {
   it('shows the persona defaults in the team summary, under the team values', async () => {
     const teams = join(process.env.XDG_CONFIG_HOME!, 'rein', 'teams');
     mkdirSync(teams, { recursive: true });
-    const team = { coordinator: { persona: 'coordinator' }, members: [{ name: 'developer', persona: 'developer' }], model: 'haiku' };
+    const team = { members: [{ name: 'developer', persona: 'developer' }], model: 'haiku' };
     writeFileSync(join(teams, 'mine.json'), JSON.stringify(team));
     answers = ['saved', 'mine', 'cancel'];
     await runTeamMenu(catalog, cwd);
-    expect(notes.at(-1)).toMatch(/coordinator +coordinator +\S+ +haiku · medium \(persona default\)/);
+    expect(notes.at(-1)).toMatch(/lead +lead +\S+ +haiku · medium \(persona default\)/);
     expect(notes.at(-1)).toMatch(/developer-01 +developer +\S+ +haiku · high \(persona default\)/);
   });
 });

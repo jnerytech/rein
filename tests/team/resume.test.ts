@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { coordinatorStep, planResume, stillExited, type SessionStates } from '../../src/team/launch.js';
+import { leadStep, planResume, stillExited, type SessionStates } from '../../src/team/launch.js';
 import { sessionNameFor, tmuxNameFor, type TeamRun } from '../../src/team/registry.js';
 
 function makeRun(memberNames: string[]): TeamRun {
@@ -9,7 +9,7 @@ function makeRun(memberNames: string[]): TeamRun {
     team: 'team',
     cwd: '/repos/imgx',
     startedAt: '2026-12-09T00:00:00Z',
-    coordinator: { persona: 'coordinator', session: sessionNameFor(id, 'coordinator') },
+    lead: { persona: 'lead', session: sessionNameFor(id, 'lead') },
     members: memberNames.map((name) => ({
       name,
       persona: 'tester',
@@ -22,8 +22,8 @@ function makeRun(memberNames: string[]): TeamRun {
   };
 }
 
-function states(members: Record<string, string>, coordinator?: string): SessionStates {
-  return { member: (m) => members[m.name]!, coordinator: () => coordinator };
+function states(members: Record<string, string>, lead?: string): SessionStates {
+  return { member: (m) => members[m.name]!, lead: () => lead };
 }
 
 describe('planResume', () => {
@@ -40,23 +40,23 @@ describe('planResume', () => {
       ['exited-01', 'restart'],
       ['stopped-01', 'start'],
     ]);
-    expect(plan.coordinator).toEqual({ action: 'open' });
+    expect(plan.lead).toEqual({ action: 'open' });
   });
 
-  it('leaves a coordinator that is open elsewhere alone', () => {
+  it('leaves a lead that is open elsewhere alone', () => {
     const plan = planResume(makeRun(['tester-01']), states({ 'tester-01': 'stopped' }, 'idle'));
-    expect(plan.coordinator).toEqual({ action: 'alive', state: 'idle' });
+    expect(plan.lead).toEqual({ action: 'alive', state: 'idle' });
     expect(plan.members[0]!.action).toBe('start');
   });
 });
 
-describe('coordinatorStep', () => {
-  it('opens the coordinator only in a terminal, and never a second time', () => {
-    expect(coordinatorStep(true, true)).toBe('alive');
-    expect(coordinatorStep(true, false)).toBe('alive');
-    expect(coordinatorStep(false, true)).toBe('open');
+describe('leadStep', () => {
+  it('opens the lead only in a terminal, and never a second time', () => {
+    expect(leadStep(true, true)).toBe('alive');
+    expect(leadStep(true, false)).toBe('alive');
+    expect(leadStep(false, true)).toBe('open');
     // E.g. a member running resume through its Bash tool: claude would hang the tool.
-    expect(coordinatorStep(false, false)).toBe('tell');
+    expect(leadStep(false, false)).toBe('tell');
   });
 });
 

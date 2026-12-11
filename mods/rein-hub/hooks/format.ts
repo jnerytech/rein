@@ -283,7 +283,7 @@ export function bar(ratio: number, cells: number): { filled: string; empty: stri
 /** The hub's labels: always English, whatever the team's language. */
 export const W = {
   team: 'team',
-  coordinator: 'coordinator',
+  lead: 'lead',
   active: 'active',
   busy: 'busy',
   idle: 'idle',
@@ -362,7 +362,7 @@ export function stateCell(row: HubRow, now: number, w: Words): [string] | [strin
 
 /** Members that count against the limit: not removed. */
 export function activeCount(rows: readonly HubRow[]): number {
-  return rows.filter(r => !r.isCoordinator && r.state !== 'removed').length
+  return rows.filter(r => !r.isLead && r.state !== 'removed').length
 }
 
 /** Members removed with `rein team remove`: left out of the table, still in the total cost. */
@@ -371,7 +371,7 @@ export function removedCount(rows: readonly HubRow[]): number {
 }
 
 export function liveCount(rows: readonly HubRow[]): number {
-  return rows.filter(r => !r.isCoordinator && (r.state === 'busy' || r.state === 'idle' || r.state === 'unknown')).length
+  return rows.filter(r => !r.isLead && (r.state === 'busy' || r.state === 'idle' || r.state === 'unknown')).length
 }
 
 export function totalCost(rows: readonly HubRow[]): number {

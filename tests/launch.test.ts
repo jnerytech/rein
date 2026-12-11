@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseArgs } from '../src/args.js';
 import { prepare } from '../src/launch.js';
-import { loadPersonas, readBlock } from '../src/personas.js';
+import { builtinPersonaDir, loadPersonas, readBlock } from '../src/personas.js';
 
 /** `tuned` (opus, medium), `bare` (nothing), `broken` (an invalid effort) and `bilingual` (pt-BR keeps no model). */
 function catalog() {
@@ -121,5 +121,20 @@ describe('persona model and effort in solo sessions', () => {
     const bilingual = argv('--bilingual', '--lang', 'pt-BR');
     expect(bilingual).not.toContain('--model');
     expect(flag(bilingual, '--effort')).toEqual(['high']);
+  });
+});
+
+describe('the lead alone', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('gets no guard: only a team lead is kept from editing the project (ADR 0004)', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const builtins = loadPersonas(builtinPersonaDir(), '/nonexistent');
+    const parsed = parseArgs(['--lead'], new Set(builtins.keys()), {});
+    if (parsed.action !== 'launch') throw new Error(`expected launch, got ${parsed.action}`);
+    const args = prepare(builtins, parsed.options);
+    expect(flag(args, '--append-system-prompt')).toHaveLength(1);
+    expect(args).not.toContain('--settings');
+    expect(args.join(' ')).not.toContain('lead-guard');
   });
 });

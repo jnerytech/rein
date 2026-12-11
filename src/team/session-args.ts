@@ -4,12 +4,13 @@ import { reinManual } from '../manual.js';
 import type { PersonaCatalog } from '../personas.js';
 import { SNAPSHOT_FLAG } from '../claude-cli.js';
 import { hubPluginArgs } from './hub.js';
-import { coordinatorLaunchOptions, memberLaunchOptions, memberPreamble, teamDescription, type ResumeNote, type Revival } from './member.js';
+import { leadSettings, projectRoot } from './lead-settings.js';
+import { leadLaunchOptions, memberLaunchOptions, memberPreamble, teamDescription, type ResumeNote, type Revival } from './member.js';
 import { realPorts, type TeamPorts } from './ports.js';
-import type { RunMember, TeamRun } from './registry.js';
+import { boardPath, type RunMember, type TeamRun } from './registry.js';
 
 /**
- * Set in every session of a team (coordinator and members), so `rein team add/status/...` run from
+ * Set in every session of a team (lead and members), so `rein team add/status/...` run from
  * inside one of them act on that team even when several teams run in the same folder.
  */
 export const RUN_ENV = 'REIN_TEAM_RUN';
@@ -85,24 +86,25 @@ export function memberArgs(
   const id = resumeId ?? sessionResumeId(run, member.session, ports);
   const options = memberLaunchOptions(run, member, id, revival);
   return prepare(catalog, { ...options, refreshPrompt: id !== undefined && canRefreshPrompt(ports) }, {
-    appendix: memberPreamble(run, member, catalog),
+    appendix: memberPreamble(run, member, catalog, boardPath(run.run, ports.env)),
     manual: reinManual(run.cwd),
     personaTuning: false,
   });
 }
 
-/** The coordinator's `claude` arguments: the only session that loads the rein hub pane. */
-export function coordinatorArgs(
+/** The lead's `claude` arguments: the only session that loads the rein hub pane. */
+export function leadArgs(
   run: TeamRun,
   catalog: PersonaCatalog,
   resumeId?: string,
   note?: ResumeNote,
   ports: TeamPorts = realPorts(),
 ): string[] {
-  const id = resumeId ?? sessionResumeId(run, run.coordinator.session, ports);
-  const options = { ...coordinatorLaunchOptions(run, id), passthrough: hubPluginArgs() };
+  const id = resumeId ?? sessionResumeId(run, run.lead.session, ports);
+  // The guard that keeps a team's lead from editing the project's repository (ADR 0004); a solo `rein --lead` has none.
+  const options = { ...leadLaunchOptions(run, id), passthrough: [...hubPluginArgs(), '--settings', JSON.stringify(leadSettings(projectRoot(run.cwd)))] };
   return prepare(catalog, { ...options, refreshPrompt: id !== undefined && canRefreshPrompt(ports) }, {
-    team: teamDescription(run, catalog, note, ports.host),
+    team: teamDescription(run, catalog, boardPath(run.run, ports.env), note, ports.host),
     manual: reinManual(run.cwd),
     personaTuning: false,
   });

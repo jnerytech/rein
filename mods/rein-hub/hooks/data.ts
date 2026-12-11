@@ -87,7 +87,7 @@ export async function takeSnapshot(
     name: string
     persona: string
     session: string
-    isCoordinator: boolean
+    isLead: boolean
     model?: string
     effort?: string
     removed: boolean
@@ -97,20 +97,20 @@ export async function takeSnapshot(
   }
   const who: Who[] = [
     {
-      name: 'coordinator',
-      persona: run.coordinator.persona,
-      session: run.coordinator.session,
-      isCoordinator: true,
-      ...effectiveTuning(run, run.coordinator),
+      name: 'lead',
+      persona: run.lead.persona,
+      session: run.lead.session,
+      isLead: true,
+      ...effectiveTuning(run, run.lead),
       removed: false,
       startedAt: Math.max(Date.parse(run.startedAt), resumedAt),
-      autocompact: run.coordinator.autocompact ?? run.options.autocompact,
+      autocompact: run.lead.autocompact ?? run.options.autocompact,
     },
     ...run.members.map(m => ({
       name: m.name,
       persona: m.persona,
       session: m.session,
-      isCoordinator: false,
+      isLead: false,
       // As rein launches it, so the hub never reads personas.
       ...effectiveTuning(run, m),
       removed: m.removedAt !== undefined,
@@ -126,10 +126,10 @@ export async function takeSnapshot(
     // The newest file of that name, live or left behind, names the transcript.
     const newest = live ?? [...mine].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))[0]
     if (newest?.sessionId) hub.known.set(w.session, newest.sessionId)
-    // The hub runs in the coordinator: when no session file carries this
-    // session's id (renamed, not written yet, unreadable), the coordinator's
+    // The hub runs in the lead: when no session file carries this
+    // session's id (renamed, not written yet, unreadable), the lead's
     // row is still this session, alive, and not "exited".
-    if (w.isCoordinator && !live && selfId && !sessions.some(f => f.sessionId === selfId)) {
+    if (w.isLead && !live && selfId && !sessions.some(f => f.sessionId === selfId)) {
       hub.known.set(w.session, selfId)
     }
     const sessionId = hub.known.get(w.session)
@@ -138,7 +138,7 @@ export async function takeSnapshot(
       name: w.name,
       persona: w.persona,
       session: w.session,
-      isCoordinator: w.isCoordinator,
+      isLead: w.isLead,
       isSelf: sessionId !== undefined && sessionId === selfId,
       state: stateOf({
         removed: w.removed,

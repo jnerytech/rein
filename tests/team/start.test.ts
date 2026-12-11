@@ -12,11 +12,11 @@ const tmux = vi.hoisted(() => ({
   killSession: vi.fn(() => true),
 }));
 vi.mock('../../src/team/tmux.js', async (original) => ({ ...(await original<object>()), ...tmux }));
-// …and runs the coordinator's claude in this process; never spawn a real one.
+// …and runs the lead's claude in this process; never spawn a real one.
 const launch = vi.hoisted(() => vi.fn());
 vi.mock('../../src/launch.js', async (original) => ({ ...(await original<object>()), launch }));
 
-const { catalogTuning, coordinatorArgs, createRun, memberArgs, startTeam } = await import('../../src/team/launch.js');
+const { catalogTuning, leadArgs, createRun, memberArgs, startTeam } = await import('../../src/team/launch.js');
 const { saveTeam, teamFromPersonas } = await import('../../src/team/definition.js');
 
 const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
@@ -62,12 +62,12 @@ describe('startTeam', () => {
   });
 
   it('records the model and effort each session runs with, and launches them with it', () => {
-    const def = { ...teamFromPersonas(['tuned', 'plain']), coordinator: { persona: 'tuned' }, effort: 'low' };
+    const def = { ...teamFromPersonas(['tuned', 'plain']), lead: { model: 'opus' }, effort: 'low' };
     const typed = structuredClone(def);
     startTeam(def, 'team', tunedCatalog(), { cwd: '/repos/imgx' });
     expect(launch).toHaveBeenCalledOnce();
     const record = JSON.parse(readFileSync(join(state, 'rein', 'teams', 'imgx-team-01.json'), 'utf8'));
-    expect(record.coordinator).toMatchObject({ model: 'opus', effort: 'low' });
+    expect(record.lead).toMatchObject({ model: 'opus', effort: 'low' });
     expect(record.members.map((m: object) => ({ ...m }))).toMatchObject([
       { name: 'tuned-01', model: 'opus', effort: 'low' },
       { name: 'plain-01', effort: 'low' },
@@ -89,7 +89,7 @@ describe('startTeam', () => {
     const member = out.split('\n').find((line) => line.includes('which runs:'))!;
     expect(member).toContain('--model opus --effort high');
     expect(member.match(/--model/g)).toHaveLength(1);
-    expect(out).toMatch(/coordinator, in this terminal:\n.*--model haiku --effort max/);
+    expect(out).toMatch(/lead, in this terminal:\n.*--model haiku --effort max/);
   });
 
   it('warns once about a persona frontmatter problem', () => {
@@ -101,7 +101,7 @@ describe('startTeam', () => {
   });
 });
 
-/** Personas `tuned` (opus, high), `plain` (nothing) and `broken` (an invalid effort), plus a coordinator. */
+/** Personas `tuned` (opus, high), `plain` (nothing) and `broken` (an invalid effort), plus a lead. */
 function tunedCatalog() {
   const root = mkdtempSync(join(tmpdir(), 'rein-personas-'));
   mkdirSync(join(root, 'en'));
@@ -109,7 +109,7 @@ function tunedCatalog() {
   write('tuned', '---\nmodel: opus\neffort: high\n---\nTuned persona.');
   write('plain', 'Plain persona.');
   write('broken', '---\nmodel: sonnet\neffort: turbo\n---\nBroken persona.');
-  write('coordinator', '---\nmodel: haiku\neffort: max\n---\nCoordinator.');
+  write('lead', '---\nmodel: haiku\neffort: max\n---\nLead.');
   write('english', 'English only.\n\n{{CLAUDE_CODE}}');
   return loadPersonas(root, '/nonexistent');
 }
@@ -120,7 +120,7 @@ describe('createRun', () => {
 
   it("takes, field by field, the session's value, then the team's, then the persona's", () => {
     const def = {
-      coordinator: { persona: 'tuned', effort: 'max' },
+      lead: { persona: 'tuned', effort: 'max' },
       members: [
         { name: 'tuned', persona: 'tuned', model: 'haiku' },
         { name: 'tuned', persona: 'tuned' },
@@ -129,7 +129,7 @@ describe('createRun', () => {
       model: 'opus',
     };
     const run = createRun(def, 'team', '/repos/imgx', { tuningOf, dir: mkdtempSync(join(tmpdir(), 'rein-state-')) });
-    expect(run.coordinator).toMatchObject({ model: 'opus', effort: 'max' });
+    expect(run.lead).toMatchObject({ model: 'opus', effort: 'max' });
     expect(run.members.map(({ model, effort }) => ({ model, effort }))).toEqual([
       { model: 'haiku', effort: 'high' },
       { model: 'opus', effort: 'high' },
@@ -145,7 +145,7 @@ describe('createRun', () => {
     expect(pt.members[0]).toMatchObject({ model: 'sonnet', effort: 'high' });
     const bare = createRun(teamFromPersonas(['tuned']), 'team', '/repos/imgx', { dir });
     expect(bare.members[0]!.model).toBeUndefined();
-    expect('effort' in bare.coordinator).toBe(false);
+    expect('effort' in bare.lead).toBe(false);
   });
 
   it('reads the persona through the catalog with catalogTuning', () => {
@@ -176,14 +176,14 @@ describe('launching a recorded session', () => {
       tuningOf: () => ({ model: 'sonnet', effort: 'low' }),
       dir: mkdtempSync(join(tmpdir(), 'rein-state-')),
     });
-    // tunedCatalog() now says opus/high for `tuned` and haiku/max for the coordinator.
+    // tunedCatalog() now says opus/high for `tuned` and haiku/max for the lead.
     const catalog = tunedCatalog();
     expect(tuned(memberArgs(run, run.members[0]!, catalog))).toEqual({ model: 'sonnet', effort: 'low' });
     const resumeId = 'a1b2c3d4-0000-4000-8000-000000000000';
     expect(tuned(memberArgs(run, run.members[0]!, catalog, resumeId))).toEqual({ model: 'sonnet', effort: 'low' });
     const revival = { removedAt: '2026-12-09T00:00:00Z' };
     expect(tuned(memberArgs(run, run.members[0]!, catalog, resumeId, revival))).toEqual({ model: 'sonnet', effort: 'low' });
-    expect(tuned(coordinatorArgs(run, catalog, resumeId))).toEqual({ model: 'sonnet', effort: 'low' });
+    expect(tuned(leadArgs(run, catalog, resumeId))).toEqual({ model: 'sonnet', effort: 'low' });
   });
 
   it('launches a run from before persona defaults as before: the team values, no persona ones', () => {
@@ -193,6 +193,6 @@ describe('launching a recorded session', () => {
     expect(args).not.toContain('--effort');
     run.options.model = 'opus';
     expect(memberArgs(run, run.members[0]!, tunedCatalog())).toEqual(expect.arrayContaining(['--model', 'opus']));
-    expect(coordinatorArgs(run, tunedCatalog())).not.toContain('--effort');
+    expect(leadArgs(run, tunedCatalog())).not.toContain('--effort');
   });
 });

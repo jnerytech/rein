@@ -1,12 +1,12 @@
-/** Help for `rein team`, also embedded in the coordinator's manual. */
+/** Help for `rein team`, also embedded in the lead's manual. */
 export function teamHelpText(): string {
-  return `rein team - a coordinator and background members, each a Claude Code session with a persona
+  return `rein team - a lead and background members, each a Claude Code session with a persona
 
 Usage:
   rein team                              Menu (also: rein → Team): pick a saved team or build one, then start it
   rein team <name> [options]             Start the saved team <name>
   rein team --members a,b,c [options]    Start an ad hoc team with these member personas
-  rein team --dynamic [options]          Start a team whose coordinator recruits and removes members
+  rein team --dynamic [options]          Start a team whose lead recruits and removes members
   rein team add <persona|member> [--new] [--name <n>] [--run <run>] [--print-cmd]
                                          Start one more member, or bring back a removed one
   rein team attach <member> [--run <run>]
@@ -16,7 +16,7 @@ Usage:
                                          Stop one member and drop it from the team
   rein team stop [<run>]                 Stop the background members
   rein team resume [<run>] [--run <run>] [--print-cmd]
-                                         Bring back a team: restart missing members, reopen the coordinator here
+                                         Bring back a team: restart missing members, reopen the lead here
   rein team list                         Saved, running and resumable teams
   rein team prune [<run>... | --all] [--yes] [--dry-run]
                                          Delete old runs: pick this folder's (--all: every folder's), or
@@ -26,7 +26,6 @@ Usage:
 Options for starting a team:
   --members a,b,c        Member personas; members are numbered per persona (architect-01, architect-02)
   --name <team>          Team name used in session names (default: team, or the saved team's name)
-  --coordinator <p>      Coordinator persona (default: coordinator)
   --lang <tag>, --pt     Persona language for every session
   --model <m>            Model for every session (default: each persona's; a team file can set one per member)
   --effort <e>           Effort for every session (default: each persona's)
@@ -38,13 +37,13 @@ Options for starting a team:
 Options for a dynamic team (only with --dynamic):
   --members a,b,c        Starting members (optional; they count toward --max)
   --max <n>              Most active members at once (default: 8); rein team add refuses more
-  --allow a,b,c          Personas the coordinator may recruit (default: any)
+  --allow a,b,c          Personas the lead may recruit (default: any)
   --recruit-model <m>    Model for recruits (default: the team's, else the persona's)
   --recruit-effort <e>   Effort for recruits (default: the team's, else the persona's)
 
-The current terminal becomes the coordinator; members run in detached tmux sessions named
+The current terminal becomes the lead; members run in detached tmux sessions named
 rein-<run>-<member>. A run is <folder>-<team>-NN and a member <persona>-NN, so sessions are named
-like imgx-review-01-architect-01 and imgx-review-01-coordinator-01; they talk through Claude
+like imgx-review-01-architect-01 and imgx-review-01-lead-01; they talk through Claude
 Code's SendMessage tool using these names.
 Without --run, add/attach/remove/status/stop act on the team of the session they run in
 ($REIN_TEAM_RUN), else on the team running in this folder; with several, status shows them all and
@@ -52,19 +51,19 @@ the others ask which one. attach and remove also take a persona when only one me
 (rein team attach architect).
 remove stops one member and keeps it in the record as removed: resume skips it, and its name is
 never given to a new member. add brings a removed member back with its conversation: by persona
-when only one of that persona was removed (add sdd), or by name (add sdd-01); --new starts a new
-member instead (sdd-02). A brought-back member counts toward a dynamic team's limit again.
-A dynamic team (default name "dynamic") can start with the coordinator alone; it recruits with
+when only one of that persona was removed (add tester), or by name (add tester-01); --new starts a new
+member instead (tester-02). A brought-back member counts toward a dynamic team's limit again.
+A dynamic team (default name "dynamic") can start with the lead alone; it recruits with
 rein team add within the limits above and announces each change.
 resume brings a team back after its terminal closed or the machine restarted: members that are
 down start again in tmux resuming their own conversation (or as new sessions if they never saved
-one), members still up are left alone, and the coordinator reopens here with its conversation, the
+one), members still up are left alone, and the lead reopens here with its conversation, the
 team prompt and REIN_TEAM_RUN (outside a terminal it only revives members and says how to open the
-coordinator). Without <run> it acts on the session's own team ($REIN_TEAM_RUN), else this folder's
+lead). Without <run> it acts on the session's own team ($REIN_TEAM_RUN), else this folder's
 team that has something down; a stopped team is resumed only when named with <run> or --run.
 Model, effort, mode and language come from the run.
 Every session gets rein's defaults (Remote Control, --autocompact 256000); REIN_* variables and
-CLAUDE_CODE_AUTO_COMPACT_WINDOW are passed to the members. The coordinator also loads the rein hub,
+CLAUDE_CODE_AUTO_COMPACT_WINDOW are passed to the members. The lead also loads the rein hub,
 a pane beside its chat with each member's state, context, model, cost and activity (REIN_HUB=off
 leaves it out).`;
 }

@@ -10,7 +10,7 @@ import { resumableSessions, suggestSessionName, timeAgo } from './session-name.j
 export const NONE = '';
 const START_CHOICES = [
     { value: 'persona', label: 'Persona', hint: 'one Claude Code session with a persona' },
-    { value: 'team', label: 'Team', hint: 'a coordinator plus members in the background' },
+    { value: 'team', label: 'Team', hint: 'a lead plus members in the background' },
 ];
 export const LANG_LABELS = {
     en: 'English',

@@ -4,13 +4,21 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { UsageError } from '../args.js';
 import { isProcessAlive, nextSessionName } from '../session-name.js';
 import { writeJsonAtomic } from '../fs-util.js';
-import { migrateRun, NewerRunError, RUN_SCHEMA_VERSION } from '../shared/run-record.js';
+import { migrateRun, NewerRunError, olderRunMessage, RUN_SCHEMA_VERSION } from '../shared/run-record.js';
 export { activeMembers, hostOf, NewerRunError, RUN_SCHEMA_VERSION } from '../shared/run-record.js';
 const permissionsMatch = true;
 void permissionsMatch;
 export function stateDir(env = process.env) {
     const stateHome = env.XDG_STATE_HOME || join(homedir(), '.local', 'state');
     return join(stateHome, 'rein', 'teams');
+}
+/** A run's folder, next to its record: its session records and its task board live there. */
+export function runDir(run, env = process.env) {
+    return join(stateDir(env), run);
+}
+/** The run's task board, kept by its pm, read by its lead (ADR 0004). */
+export function boardPath(run, env = process.env) {
+    return join(runDir(run, env), 'board.md');
 }
 /**
  * Refuses a run id that would reach outside `dir`: a path separator or a NUL, or one that does not
@@ -38,11 +46,18 @@ function tmuxSafe(name) {
  * matches the file). Refuses a record a newer rein wrote, which this one only reads (see `migrateRun`).
  */
 function recordToWrite(run) {
-    const { newer, ...fields } = run;
+    const { newer, older, ...fields } = run;
     if (newer)
         throw new NewerRunError(run.run, run.schemaVersion ?? 0);
+    if (older)
+        throw new UsageError(olderRunMessage(run.run));
     run.schemaVersion = RUN_SCHEMA_VERSION;
     return { ...fields, schemaVersion: RUN_SCHEMA_VERSION };
+}
+/** Refuses a run from before record version 2 (ADR 0004): resume, add and attach start a new team instead. */
+export function refuseOlder(run) {
+    if (run.older)
+        throw new UsageError(olderRunMessage(run.run));
 }
 /** Writes a run record, at the current version (`RUN_SCHEMA_VERSION`). */
 export function writeRun(run, dir = stateDir()) {
@@ -196,7 +211,7 @@ export function withRunLock(id, fn, opts = {}) {
  * Changes a run record safely: under the run's lock, rereads it from disk, applies `change` and
  * writes it back, at the current version. Checks belong inside `change`, against the fresh record;
  * if it throws, nothing is written. Returns the fresh record and what `change` returned. A record
- * written by a newer rein is refused before `change` runs, as a `UsageError`.
+ * written by a newer rein, or one from before version 2, is refused before `change` runs, as a `UsageError`.
  */
 export function updateRun(id, change, opts = {}) {
     const dir = opts.dir ?? stateDir();
@@ -204,6 +219,7 @@ export function updateRun(id, change, opts = {}) {
         const run = readRun(id, dir);
         if (run.newer)
             throw new UsageError(new NewerRunError(run.run, run.schemaVersion).message);
+        refuseOlder(run);
         const result = change(run);
         writeRun(run, dir);
         return { run, result };

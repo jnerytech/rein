@@ -69,7 +69,7 @@ function saveTeamFile(dir: string, name: string, team: object): void {
 }
 const userTeams = () => join(process.env.XDG_CONFIG_HOME!, 'rein', 'teams');
 const projectTeams = () => join(cwd, '.rein', 'teams');
-const developerTeam = { coordinator: { persona: 'coordinator' }, members: [{ name: 'developer', persona: 'developer' }] };
+const developerTeam = { members: [{ name: 'developer', persona: 'developer' }] };
 
 describe('team menu: the first screen', () => {
   it('with nothing to resume or start, offers only building one', async () => {
@@ -110,7 +110,7 @@ describe('team menu: the first screen', () => {
 
 describe('team menu: saved teams', () => {
   it('keeps the group when none can start, so the reasons stay in reach', async () => {
-    saveTeamFile(projectTeams(), 'broken', { coordinator: { persona: 'nobody' }, members: [] });
+    saveTeamFile(projectTeams(), 'broken', { lead: { persona: 'nobody' }, members: [] });
     await expect(runTeamMenu(catalog, cwd)).rejects.toBeInstanceOf(MenuCancelled);
     expect(asked[0]!.options![0]).toMatchObject({ label: 'Start a saved team', hint: 'none of them can start' });
     expect(asked[0]!.initialValue).toBe('build');
@@ -119,7 +119,7 @@ describe('team menu: saved teams', () => {
   it('names where each team is saved, and keeps invalid ones disabled with the reason', async () => {
     saveTeamFile(userTeams(), 'mine', developerTeam);
     saveTeamFile(projectTeams(), 'forge', { ...developerTeam, dynamic: { max: 4 } });
-    saveTeamFile(projectTeams(), 'broken', { coordinator: { persona: 'nobody' }, members: [] });
+    saveTeamFile(projectTeams(), 'broken', { lead: { persona: 'nobody' }, members: [] });
     answers = ['saved', 'forge', BACK, 'forge', 'cancel'];
 
     const result = await runTeamMenu(catalog, cwd);
@@ -143,10 +143,9 @@ describe('team menu: building a team', () => {
   const dynamicWalk: [string, unknown][] = [
     ['Team', 'build'],
     ['Build a new team', 'dynamic'],
-    ['Coordinator', 'coordinator'],
-    ['Starting members, optional (space to pick, enter to confirm; none = the coordinator alone)', ['developer']],
+    ['Starting members, optional (space to pick, enter to confirm; none = the lead alone)', ['developer']],
     ['Most active members at once (the starting ones included)', 4],
-    ['Personas the coordinator may recruit', 'some'],
+    ['Personas the lead may recruit', 'some'],
     ['Allowed recruits (space to pick, enter to confirm)', ['tester']],
     ['Language', 'en'],
     ['Model and effort', 'same'],
@@ -168,7 +167,6 @@ describe('team menu: building a team', () => {
       name: 'dynamic',
       confirmed: false,
       def: {
-        coordinator: { persona: 'coordinator' },
         members: [{ name: 'developer-01', persona: 'developer' }],
         lang: 'en',
         model: 'opus',
@@ -176,6 +174,10 @@ describe('team menu: building a team', () => {
       },
     });
     expect(notes.at(-1)).toContain('Not saved.');
+    // The lead always leads (ADR 0004): no step chooses it, and it is no one's member or recruit.
+    expect((result as { def: { lead?: unknown } }).def.lead).toBeUndefined();
+    expect(messages().filter((m) => /lead$|coordinator/i.test(m))).toEqual([]);
+    for (const a of asked.filter((q) => q.message.includes('space to pick'))) expect(a.options!.map((o) => o.value)).not.toContain('lead');
   });
 
   it('"← Back" at each step asks the one before again', async () => {
@@ -192,17 +194,16 @@ describe('team menu: building a team', () => {
   });
 
   it('"← Back" keeps what was answered: the step asked again starts on the earlier answer', async () => {
-    answers = ['build', 'dynamic', 'architect', [], BACK];
+    answers = ['build', 'dynamic', ['architect'], BACK];
     await expect(runTeamMenu(catalog, cwd)).rejects.toBeInstanceOf(MenuCancelled);
-    expect(messages().slice(-2)).toEqual(['Most active members at once (the starting ones included)', 'Starting members, optional (space to pick, enter to confirm; none = the coordinator alone)']);
-    expect(asked.at(-1)!.initialValues).toEqual([]);
-    expect(asked.find((a) => a.message === 'Starting members, optional (space to pick, enter to confirm; none = the coordinator alone)')!.options!.map((o) => o.value)).not.toContain('architect');
+    expect(messages().slice(-2)).toEqual(['Most active members at once (the starting ones included)', 'Starting members, optional (space to pick, enter to confirm; none = the lead alone)']);
+    expect(asked.at(-1)!.initialValues).toEqual(['architect']);
   });
 
   /** A fixed team with per-session model and effort, up to the review. */
   const fixedWalk: unknown[] = [
-    'build', 'fixed', 'coordinator', ['developer'], 'en', 'each',
-    'opus', NONE, // coordinator
+    'build', 'fixed', ['developer'], 'en', 'each',
+    'opus', NONE, // lead
     'sonnet', 'high', // developer-01
     'idea', 'none',
   ];
@@ -213,7 +214,7 @@ describe('team menu: building a team', () => {
     expect(labels(asked.at(-1)!)).toEqual([
       'Launch',
       'Change kind (fixed or dynamic)',
-      'Change coordinator and members',
+      'Change members',
       'Change language',
       'Change model and effort',
       'Change name or saving',
@@ -223,11 +224,11 @@ describe('team menu: building a team', () => {
   });
 
   it('changing the members asks only for them, and keeps the rest', async () => {
-    answers = [...fixedWalk, 'members', 'coordinator', ['developer', 'tester'], 'launch'];
+    answers = [...fixedWalk, 'members', ['developer', 'tester'], 'launch'];
 
     const result = await runTeamMenu(catalog, cwd);
 
-    expect(messages().slice(-4)).toEqual(['Launch?', 'Coordinator', 'Members (space to pick, enter to confirm)', 'Launch?']);
+    expect(messages().slice(-3)).toEqual(['Launch?', 'Members (space to pick, enter to confirm)', 'Launch?']);
     // The members step starts on the members chosen before.
     expect(asked.at(-2)!.initialValues).toEqual(['developer']);
     expect(result).toEqual({
@@ -235,7 +236,7 @@ describe('team menu: building a team', () => {
       name: 'idea',
       confirmed: true,
       def: {
-        coordinator: { persona: 'coordinator', model: 'opus' },
+        lead: { model: 'opus' },
         members: [
           { name: 'developer-01', persona: 'developer', model: 'sonnet', effort: 'high' },
           { name: 'tester-01', persona: 'tester' },
@@ -261,16 +262,16 @@ describe('team menu: building a team', () => {
       kind: 'start',
       name: 'idea',
       confirmed: true,
-      def: { coordinator: { persona: 'coordinator' }, members: [{ name: 'developer-01', persona: 'developer' }], lang: 'en', model: 'haiku', effort: 'max' },
+      def: { members: [{ name: 'developer-01', persona: 'developer' }], lang: 'en', model: 'haiku', effort: 'max' },
     });
   });
 
   it('starting members above the limit ask for the limit again', async () => {
     const walk = dynamicWalk.map(([, answer]) => answer).slice(0, -1);
-    walk[4] = 2; // limit 2, one starting member
-    answers = [...walk, 'members', 'coordinator', ['developer', 'tester', 'reviewer'], 4, 'cancel'];
+    walk[3] = 2; // limit 2, one starting member
+    answers = [...walk, 'members', ['developer', 'tester', 'reviewer'], 4, 'cancel'];
     const result = await runTeamMenu(catalog, cwd);
-    expect(messages().slice(-3)).toEqual(['Starting members, optional (space to pick, enter to confirm; none = the coordinator alone)', 'Most active members at once (the starting ones included)', 'Launch?']);
+    expect(messages().slice(-3)).toEqual(['Starting members, optional (space to pick, enter to confirm; none = the lead alone)', 'Most active members at once (the starting ones included)', 'Launch?']);
     expect(result).toMatchObject({ def: { dynamic: { max: 4 } } });
   });
 
@@ -279,19 +280,9 @@ describe('team menu: building a team', () => {
     expect(notes.some((n) => n.includes('Saved'))).toBe(false);
     await runTeamMenu(catalog, cwd);
     expect(existsSync(join(userTeams(), 'idea.json'))).toBe(true);
-    expect(notes.find((n) => n.startsWith('coordinator'))).toContain(
+    expect(notes.find((n) => n.startsWith('lead'))).toContain(
       'Will be saved as "idea" for you, ~/.config/rein/teams, on Launch or Cancel (Esc saves nothing).',
     );
-  });
-
-  it('a new coordinator that was the only allowed recruit asks for the recruits again', async () => {
-    answers = [
-      'build', 'dynamic', 'coordinator', [], 4, 'some', ['developer'], 'en', 'same', NONE, NONE, NONE, NONE, 'idea', 'none',
-      'members', 'developer', [], ['tester'], 'launch',
-    ];
-    const result = await runTeamMenu(catalog, cwd);
-    expect(messages().slice(-3)).toEqual(['Starting members, optional (space to pick, enter to confirm; none = the coordinator alone)', 'Allowed recruits (space to pick, enter to confirm)', 'Launch?']);
-    expect(result).toMatchObject({ confirmed: true, def: { coordinator: { persona: 'developer' }, dynamic: { allow: ['tester'] } } });
   });
 
   it('changes a fixed team into a dynamic one, and back', async () => {
@@ -300,17 +291,17 @@ describe('team menu: building a team', () => {
     expect(messages().slice(-7)).toEqual([
       'Launch?',
       'Build a new team',
-      'Starting members, optional (space to pick, enter to confirm; none = the coordinator alone)',
+      'Starting members, optional (space to pick, enter to confirm; none = the lead alone)',
       'Most active members at once (the starting ones included)',
-      'Personas the coordinator may recruit',
+      'Personas the lead may recruit',
       'Allowed recruits (space to pick, enter to confirm)',
       'Launch?',
     ]);
     expect(result).toMatchObject({ def: { members: [{ name: 'developer-01', model: 'sonnet' }], dynamic: { max: 6, allow: ['tester'] } } });
-    expect(notes.at(-1)).toContain('Dynamic: the coordinator recruits');
+    expect(notes.at(-1)).toContain('Dynamic: the lead recruits');
 
     asked.length = 0;
-    const dynamicAnswers = ['build', 'dynamic', 'coordinator', [], 4, 'all', 'en', 'same', NONE, NONE, NONE, NONE, 'idea', 'none'];
+    const dynamicAnswers = ['build', 'dynamic', [], 4, 'all', 'en', 'same', NONE, NONE, NONE, NONE, 'idea', 'none'];
     answers = [...dynamicAnswers, 'kind', 'fixed', ['reviewer'], 'cancel'];
     result = await runTeamMenu(catalog, cwd);
     expect(messages().slice(-4)).toEqual(['Launch?', 'Build a new team', 'Members (space to pick, enter to confirm)', 'Launch?']);

@@ -33,6 +33,14 @@ describe('parseArgs', () => {
     expect(() => parseArgs(['--architect', '--reviewer'], personas, env)).toThrow(UsageError);
   });
 
+  it('knows the lead as --lead; coordinator is no persona any more (ADR 0004)', () => {
+    const builtins = new Set(['lead', 'architect']);
+    expect(parseArgs(['--lead'], builtins, env)).toMatchObject({ action: 'launch', options: { persona: 'lead' } });
+    expect(() => parseArgs(['--persona', 'coordinator'], builtins, env)).toThrow('Unknown persona "coordinator". Available: lead, architect.');
+    // Like any other unknown name: not a persona, so it goes to claude as it is.
+    expect(parseArgs(['--coordinator'], builtins, env)).toMatchObject({ options: { persona: undefined, passthrough: ['--coordinator'] } });
+  });
+
   it('rejects an unknown --persona value', () => {
     expect(() => parseArgs(['--persona', 'nope'], personas, env)).toThrow(/Available: architect, reviewer/);
   });

@@ -3,7 +3,7 @@ import { claudeBin } from '../launch.js';
 import { timeAgo } from '../session-name.js';
 import { memberState } from './commands.js';
 import { memberHost, realPorts } from './ports.js';
-import { activeMembers, hostOf } from './registry.js';
+import { activeMembers, hostOf, refuseOlder } from './registry.js';
 import { alreadyUp } from './resume.js';
 import { catalogTuning, limitError, newMember, NO_TUNING } from './run-factory.js';
 import { describePlan, existsError, runPlan } from './plan.js';
@@ -110,6 +110,7 @@ export function describeAdd(run, target, opts, catalog, now, ports = realPorts()
  * both pass the limit or overwrite each other; the session starts outside the lock.
  */
 export function addMember(run, target, opts, catalog, now, ports = realPorts()) {
+    refuseOlder(run);
     const at = now ?? ports.now();
     ports.host.check?.();
     requireTrusted(run.cwd, ports);

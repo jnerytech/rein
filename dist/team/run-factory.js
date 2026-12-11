@@ -2,7 +2,7 @@ import { UsageError } from '../args.js';
 import { DEFAULT_LANG } from '../options.js';
 import { personaTuning, pickTuning } from '../personas.js';
 import { nextSessionName } from '../session-name.js';
-import { COORDINATOR_NAME, DEFAULT_DYNAMIC_MAX, isValidName, memberNameFor, numberMembers } from './definition.js';
+import { LEAD_NAME, LEAD_PERSONA, DEFAULT_DYNAMIC_MAX, isValidName, memberNameFor, numberMembers } from './definition.js';
 import { realPorts, withAutocompact } from './ports.js';
 import { activeMembers, fsRunStore, runIdAfter, sessionNameFor, tmuxNameFor } from './registry.js';
 export const NO_TUNING = () => ({});
@@ -44,7 +44,7 @@ function runsFor(dir, ports) {
 }
 /**
  * Turns a definition into a run record for `cwd`, picking a run id whose host sessions are free,
- * past the ids in the registry and in `taken`. The coordinator and each member record the model
+ * past the ids in the registry and in `taken`. The lead and each member record the model
  * and effort they run with: their own in the definition, else the team's, else their persona's.
  */
 export function createRun(def, team, cwd, opts = {}, ports = realPorts()) {
@@ -66,7 +66,7 @@ export function createRun(def, team, cwd, opts = {}, ports = realPorts()) {
         team,
         cwd,
         startedAt: addedAt,
-        coordinator: { persona: def.coordinator.persona, ...tuned(def.coordinator), session: sessionNameFor(id, COORDINATOR_NAME) },
+        lead: { persona: LEAD_PERSONA, ...tuned({ persona: LEAD_PERSONA, ...def.lead }), session: sessionNameFor(id, LEAD_NAME) },
         members: members.map((m) => ({
             name: m.name,
             persona: m.persona,
@@ -120,7 +120,7 @@ export function newMember(run, persona, name, now = new Date(), tuningOf = NO_TU
     }
     const taken = run.members.map((m) => m.name);
     const memberName = name ? (/-\d+$/.test(name) ? name : nextSessionName(name, taken)) : memberNameFor(persona, taken);
-    if (!isValidName(memberName) || /^coordinator(-\d+)?$/.test(memberName) || taken.includes(memberName)) {
+    if (!isValidName(memberName) || /^lead(-\d+)?$/.test(memberName) || taken.includes(memberName)) {
         throw new UsageError(`Member name "${memberName}" is invalid or already in team ${run.run}.`);
     }
     const tuning = pickTuning(dynamic ? { model: dynamic.model, effort: dynamic.effort } : undefined, { model: run.options.model, effort: run.options.effort }, tuningOf(persona, run.options.lang));

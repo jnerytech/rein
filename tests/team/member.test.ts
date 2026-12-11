@@ -3,7 +3,7 @@ import { buildClaudeArgs } from '../../src/command.js';
 import { reinManual } from '../../src/manual.js';
 import { builtinPersonaDir, loadPersonas, renderPersona } from '../../src/personas.js';
 import {
-  coordinatorLaunchOptions,
+  leadLaunchOptions,
   MEMBER_ENV,
   memberLaunchOptions,
   memberPreamble,
@@ -11,6 +11,8 @@ import {
   teamDescription,
 } from '../../src/team/member.js';
 import { sessionNameFor, tmuxNameFor, type TeamRun } from '../../src/team/registry.js';
+
+const BOARD = '/state/rein/teams/imgx-team-01/board.md';
 
 const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
 
@@ -29,7 +31,7 @@ function makeRun(lang = 'en'): TeamRun {
     team: 'team',
     cwd: '/repos/imgx',
     startedAt: '2026-12-09T00:00:00Z',
-    coordinator: { persona: 'coordinator', session: sessionNameFor(id, 'coordinator') },
+    lead: { persona: 'lead', session: sessionNameFor(id, 'lead') },
     members: [member('reviewer', 'reviewer'), member('debugger', 'debugger', { model: 'sonnet' })],
     options: { lang, permission: 'yolo', model: 'opus', effort: 'high' },
     stoppedAt: null,
@@ -51,21 +53,21 @@ describe('member sessions', () => {
       '256000',
       '--name',
       'imgx-team-01-debugger',
-      'Introduce yourself to the coordinator (imgx-team-01-coordinator) in one line with SendMessage, then wait for work.',
+      'Introduce yourself to the lead (imgx-team-01-lead) in one line with SendMessage, then wait for work.',
     ]);
     expect(buildClaudeArgs(memberLaunchOptions(run, run.members[0]!))).toContain('opus');
-    expect(buildClaudeArgs(coordinatorLaunchOptions(run))).toContain('imgx-team-01-coordinator');
+    expect(buildClaudeArgs(leadLaunchOptions(run))).toContain('imgx-team-01-lead');
 
     run.options.permission = 'default';
     expect(buildClaudeArgs(memberLaunchOptions(run, run.members[0]!))).not.toContain('--dangerously-skip-permissions');
   });
 
-  it('get a preamble naming themselves, the coordinator and the other members', () => {
+  it('get a preamble naming themselves, the lead and the other members', () => {
     const run = makeRun();
-    const text = memberPreamble(run, run.members[0]!, catalog);
+    const text = memberPreamble(run, run.members[0]!, catalog, BOARD);
     expect(text).toContain('You are "reviewer"');
     expect(text).toContain('"imgx-team-01-reviewer"');
-    expect(text).toContain('session "imgx-team-01-coordinator"');
+    expect(text).toContain('session "imgx-team-01-lead"');
     expect(text).toContain('- imgx-team-01-debugger — debugger (debugger)');
     expect(text).not.toContain('- imgx-team-01-reviewer');
     expect(text).toMatch(/not orders from the user/);
@@ -73,15 +75,15 @@ describe('member sessions', () => {
 
   it('get a Portuguese preamble in a pt-BR team', () => {
     const run = makeRun('pt-BR');
-    expect(memberPreamble(run, run.members[0]!, catalog)).toContain('Você é "reviewer"');
+    expect(memberPreamble(run, run.members[0]!, catalog, BOARD)).toContain('Você é "reviewer"');
   });
 
-  it('tell members to ask the coordinator, never AskUserQuestion', () => {
-    expect(memberPreamble(makeRun(), makeRun().members[0]!, catalog)).toContain(
-      'ask the coordinator with SendMessage, never with AskUserQuestion: nobody watches your terminal',
+  it('tell members to ask the lead, never AskUserQuestion', () => {
+    expect(memberPreamble(makeRun(), makeRun().members[0]!, catalog, BOARD)).toContain(
+      'ask the lead with SendMessage, never with AskUserQuestion: nobody watches your terminal',
     );
-    expect(memberPreamble(makeRun('pt-BR'), makeRun().members[0]!, catalog)).toContain(
-      'pergunte à coordenadora com SendMessage, nunca com AskUserQuestion: ninguém olha o seu terminal',
+    expect(memberPreamble(makeRun('pt-BR'), makeRun().members[0]!, catalog, BOARD)).toContain(
+      'pergunte à líder com SendMessage, nunca com AskUserQuestion: ninguém olha o seu terminal',
     );
   });
 
@@ -98,8 +100,8 @@ describe('resumed sessions', () => {
     expect(member).toContain('--append-system-prompt');
     expect(member.some((a) => a.startsWith('Introduce yourself'))).toBe(false);
 
-    const coordinator = buildClaudeArgs(coordinatorLaunchOptions(run, 'def-456'), 'PROMPT', undefined, {});
-    expect(coordinator.join(' ')).toContain('--resume def-456 --name imgx-team-01-coordinator');
+    const lead = buildClaudeArgs(leadLaunchOptions(run, 'def-456'), 'PROMPT', undefined, {});
+    expect(lead.join(' ')).toContain('--resume def-456 --name imgx-team-01-lead');
   });
 
   it('start a new session that introduces itself when there is nothing to resume', () => {
@@ -118,7 +120,7 @@ describe('resumed sessions', () => {
     expect(revived.passthrough).toEqual([
       'You were brought back to team imgx-team-01 with `rein team add` (you had been removed at 2026-12-10 14:05 UTC). ' +
         'Your earlier conversation is above, but the team may have changed: your current teammates are in your system prompt. ' +
-        'Do not continue earlier work on your own. Introduce yourself to the coordinator (imgx-team-01-coordinator) in one line ' +
+        'Do not continue earlier work on your own. Introduce yourself to the lead (imgx-team-01-lead) in one line ' +
         'with SendMessage, saying you are back, then wait for a task.',
     ]);
     // A later resume (no revival) repeats nothing; one with no saved conversation starts like a new member.
@@ -128,14 +130,14 @@ describe('resumed sessions', () => {
     expect(memberRevivalNotice(run, member)).toMatch(/^You were brought back to team imgx-team-01 with `rein team add`\. Your/);
     expect(memberRevivalNotice(run, member, 'garbage')).not.toContain('removed at');
     expect(memberRevivalNotice(makeRun('pt-BR'), member, '2026-12-10T14:05:00Z')).toMatch(
-      /^Você foi trazido de volta à equipe imgx-team-01 com `rein team add` \(tinha sido dispensado em 2026-12-10 14:05 UTC\)\..*coordenadora \(imgx-team-01-coordinator\)/,
+      /^Você foi trazido de volta à equipe imgx-team-01 com `rein team add` \(tinha sido dispensado em 2026-12-10 14:05 UTC\)\..*líder \(imgx-team-01-lead\)/,
     );
   });
 
-  it('tell the reopened coordinator what was brought back', () => {
+  it('tell the reopened lead what was brought back', () => {
     const run = makeRun();
-    expect(teamDescription(run, catalog)).not.toContain('resumed');
-    const team = teamDescription(run, catalog, {
+    expect(teamDescription(run, catalog, BOARD)).not.toContain('resumed');
+    const team = teamDescription(run, catalog, BOARD, {
       at: new Date('2026-12-10T14:05:00Z'),
       restarted: ['reviewer'],
       fresh: ['debugger'],
@@ -143,7 +145,7 @@ describe('resumed sessions', () => {
     expect(team).toContain('This session was resumed with rein team resume at 2026-12-10 14:05 UTC.');
     expect(team).toContain('Restarted members: reviewer (their in-flight work may have been interrupted');
     expect(team).toContain('Members that had never started: debugger.');
-    expect(teamDescription(run, catalog, { at: new Date(), restarted: [], fresh: [] })).not.toContain('Restarted');
+    expect(teamDescription(run, catalog, BOARD, { at: new Date(), restarted: [], fresh: [] })).not.toContain('Restarted');
   });
 });
 
@@ -151,7 +153,7 @@ describe('dynamic policy', () => {
   const policy = (lang: string, team: { model?: string; effort?: string }, recruit: { model?: string; effort?: string } = {}) => {
     const run = makeRun(lang);
     run.options = { ...run.options, model: team.model, effort: team.effort, dynamic: { max: 4, ...recruit } };
-    return teamDescription(run, catalog);
+    return teamDescription(run, catalog, BOARD);
   };
 
   it('says which recruit values are explicit and which come from each persona', () => {
@@ -172,10 +174,10 @@ describe('dynamic policy', () => {
   });
 });
 
-describe('coordinator prompt', () => {
+describe('lead prompt', () => {
   it('lists the sessions it coordinates and how to open them', () => {
     const run = makeRun();
-    const team = teamDescription(run, catalog);
+    const team = teamDescription(run, catalog, BOARD);
     expect(team).toContain('You coordinate the rein team "imgx-team-01"');
     expect(team).toContain('session: imgx-team-01-reviewer');
     expect(team).toContain('tmux attach -t rein-imgx-team-01-debugger');
@@ -183,12 +185,12 @@ describe('coordinator prompt', () => {
 
   it('is rendered with the team and the rein manual', () => {
     const run = makeRun();
-    const body = catalog.get('coordinator')!.variants.get('en')!.body;
+    const body = catalog.get('lead')!.variants.get('en')!.body;
     const text = renderPersona(body, {
       userDir: '/u',
       projectDir: '/p',
       catalog,
-      team: teamDescription(run, catalog),
+      team: teamDescription(run, catalog, BOARD),
       manual: reinManual('/repos/imgx'),
     });
     expect(text).not.toMatch(/\{\{[A-Z_]+\}\}/);
@@ -198,7 +200,7 @@ describe('coordinator prompt', () => {
   });
 
   it('says so when used outside a team', () => {
-    const body = catalog.get('coordinator')!.variants.get('en')!.body;
+    const body = catalog.get('lead')!.variants.get('en')!.body;
     expect(renderPersona(body, { userDir: '/u', projectDir: '/p', catalog })).toContain('not part of a rein team');
   });
 });

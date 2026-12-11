@@ -8,6 +8,7 @@ import { removeMember } from '../../src/team/commands.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import type { HostSpec } from '../../src/team/host.js';
 import { addMember, describeAdd } from '../../src/team/add.js';
+import { leadWritableDir } from '../../src/team/lead-settings.js';
 import { describePlan, runPlan, type Plan } from '../../src/team/plan.js';
 import { realPorts, type TeamPorts } from '../../src/team/ports.js';
 import { fsRunStore, type TeamRun } from '../../src/team/registry.js';
@@ -42,10 +43,16 @@ describe('a plan run and described', () => {
 
     expect(ran.host.starts).toHaveLength(2);
     expect(describedStarts(shown.info)).toEqual(startLines(ran));
-    // The coordinator is run as shown, with the run id in its environment.
-    const coordinator = shown.info[shown.info.indexOf('# coordinator, in this terminal:') + 1]!;
-    expect(coordinator.startsWith('REIN_TEAM_RUN=imgx-team-01 ')).toBe(true);
-    expect(ran.execs[0]!.hooks?.env).toEqual({ REIN_TEAM_RUN: 'imgx-team-01' });
+    // The lead is run as shown, with the run id in its environment.
+    const lead = shown.info[shown.info.indexOf('# lead, in this terminal:') + 1]!;
+    expect(lead.startsWith('REIN_TEAM_RUN=imgx-team-01 ')).toBe(true);
+    expect(ran.execs[0]!.hooks?.env).toEqual({ REIN_TEAM_RUN: 'imgx-team-01', REIN_LEAD_WRITABLE: leadWritableDir(ENV) });
+    // Shown with its guard: the folder it may write in, and the settings by name.
+    expect(lead).toContain(` REIN_LEAD_WRITABLE=${leadWritableDir(ENV)} `);
+    expect(lead).toContain(' --settings <lead guard>');
+    // The folders it needs are made first, and shown.
+    expect(shown.info).toContain(`# make ${leadWritableDir(ENV)}`);
+    expect(ran.mkdirs).toContain(leadWritableDir(ENV));
   });
 
   it('start: the same plan object, described then run', () => {

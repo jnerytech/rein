@@ -1,12 +1,12 @@
 /** Where a member stands right now. */
 export type MemberState = 'busy' | 'idle' | 'starting' | 'exited' | 'stopped' | 'removed' | 'unknown'
 
-/** One row of the hub: a member, or the coordinator (`isCoordinator`). */
+/** One row of the hub: a member, or the lead (`isLead`). */
 export type HubRow = {
   name: string
   persona: string
   session: string
-  isCoordinator: boolean
+  isLead: boolean
   /** True for the row of the session this mod runs in. */
   isSelf: boolean
   state: MemberState

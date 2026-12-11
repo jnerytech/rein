@@ -124,7 +124,7 @@ function columns(now: number, w: Words): Column[] {
       align: 'left',
       cap: 18,
       cell: row => ({
-        text: row.isCoordinator ? w.coordinator : row.name,
+        text: row.isLead ? w.lead : row.name,
         bold: row.isSelf,
         dim: row.state === 'removed' || row.state === 'stopped',
       }),
@@ -364,7 +364,7 @@ export function paneRows(members: number): number {
 const STATE_RANK: Record<HubRow['state'], number> = { busy: 0, starting: 1, idle: 2, exited: 3, stopped: 4, removed: 5, unknown: 6 }
 
 /**
- * The table's order, so whoever works shows at a glance: the coordinator first, always; then busy,
+ * The table's order, so whoever works shows at a glance: the lead first, always; then busy,
  * starting, idle, exited, stopped, removed and unknown. Within a group the latest change comes first
  * (the one that just started working, the one idle 13m before the one idle 1h05m); a row whose
  * change is unknown goes after those of its group. Ties keep the team's order.
@@ -373,7 +373,7 @@ const STATE_RANK: Record<HubRow['state'], number> = { busy: 0, starting: 1, idle
  * age together and a row changes place only when its own state changes.
  */
 export function orderRows(rows: readonly HubRow[]): HubRow[] {
-  const key = (row: HubRow) => [row.isCoordinator ? 0 : 1, STATE_RANK[row.state] ?? STATE_RANK.unknown, -(row.stateSince ?? -Infinity)]
+  const key = (row: HubRow) => [row.isLead ? 0 : 1, STATE_RANK[row.state] ?? STATE_RANK.unknown, -(row.stateSince ?? -Infinity)]
   return rows
     .map((row, i) => ({ row, i, k: key(row) }))
     .sort((a, b) => a.k[0]! - b.k[0]! || a.k[1]! - b.k[1]! || a.k[2]! - b.k[2]! || a.i - b.i)
@@ -391,7 +391,7 @@ export type PaneFit = {
 
 /**
  * Fits the rows, in orderRows' order, in `room` lines, never cutting silently: the blank lines go
- * first, then the last rows (exited, then the longest idle; the coordinator and busy ones last of
+ * first, then the last rows (exited, then the longest idle; the lead and busy ones last of
  * all), and the last line counts those left out.
  */
 export function fitPane(rows: readonly HubRow[], room: number): PaneFit {

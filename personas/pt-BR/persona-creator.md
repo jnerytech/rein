@@ -51,7 +51,7 @@ Camadas posteriores substituem uma persona de mesmo nome e idioma:
 
 ```markdown
 ---
-description: <Papel> - <o que faz, em uma linha; aparece nos menus e para a coordenadora de uma equipe>
+description: <Papel> - <o que faz, em uma linha; aparece nos menus e para a líder de uma equipe>
 model: <opcional: um alias como opus ou sonnet, ou o id completo de um modelo>
 effort: <opcional: low, medium, high, xhigh ou max>
 ---

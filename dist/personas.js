@@ -29,6 +29,16 @@ export function readBlock(name, lang, dir = builtinBlockDir()) {
     }
     return '';
 }
+/** Longer reference text a persona reads on demand, by path: `<dir>/<lang>/<name>.md`. */
+export function builtinGuideDir() {
+    // Works from both src/ (tests) and dist/ (installed), which sit next to guides/.
+    return fileURLToPath(new URL('../guides/', import.meta.url));
+}
+/** The path of a guide in `lang`, else the English one (which may not exist on a broken install). */
+export function guidePath(name, lang, dir = builtinGuideDir()) {
+    const path = (candidate) => join(dir, candidate, `${name}.md`);
+    return existsSync(path(lang)) ? path(lang) : path(DEFAULT_LANG);
+}
 export function userPersonaDir(env = process.env) {
     const configHome = env.XDG_CONFIG_HOME || join(homedir(), '.config');
     return join(configHome, 'rein', 'personas');
@@ -237,8 +247,8 @@ const NO_TEAM = 'This session is not part of a rein team. Start one with `rein t
 /**
  * Fills the placeholders a persona can use: `{{USER_PERSONA_DIR}}`, `{{PROJECT_PERSONA_DIR}}`,
  * `{{PERSONAS}}` (one line per existing persona with its languages, source, model and effort, and description), `{{TEAM}}`,
- * `{{REIN_MANUAL}}` and `{{CLAUDE_CODE}}` (the shared guidance on using Claude Code's subagents, in the
- * language of the persona text). Blocks go in first, as is, so a placeholder quoted by the text the
+ * `{{REIN_MANUAL}}`, `{{CLAUDE_CODE}}` (the shared guidance on using Claude Code's subagents, in the
+ * language of the persona text) and `{{EARS_GUIDE}}` (the path of the spec-writing guide, in that language). Blocks go in first, as is, so a placeholder quoted by the text the
  * other placeholders insert is left alone.
  */
 export function renderPersona(body, context) {
@@ -253,6 +263,7 @@ export function renderPersona(body, context) {
     const textLang = context.textLang ?? context.lang ?? DEFAULT_LANG;
     return body
         .replaceAll('{{CLAUDE_CODE}}', () => readBlock('claude-code', textLang, context.blockDir))
+        .replaceAll('{{EARS_GUIDE}}', () => guidePath('ears-specs', textLang, context.guideDir))
         .replaceAll('{{USER_PERSONA_DIR}}', context.userDir)
         .replaceAll('{{PROJECT_PERSONA_DIR}}', context.projectDir)
         .replaceAll('{{PERSONAS}}', personas || '(none)')

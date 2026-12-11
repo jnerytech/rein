@@ -1,0 +1,113 @@
+import { spawnSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { refusal } from '../../src/hooks/lead-guard.js';
+
+let home: string;
+let writable: string;
+let project: string;
+const edit = (file_path: unknown, cwd = project) => ({ cwd, tool_name: 'Write', tool_input: { file_path, content: 'x' } });
+
+beforeEach(() => {
+  home = realpathSync(mkdtempSync(join(tmpdir(), 'rein-guard-')));
+  writable = join(home, 'config', 'rein', 'projects');
+  project = join(home, 'project');
+  mkdirSync(writable, { recursive: true });
+  mkdirSync(project, { recursive: true });
+});
+
+describe('lead guard', () => {
+  it('allows a file in the writable folder, existing or not, at any depth', () => {
+    writeFileSync(join(writable, 'context.md'), '');
+    expect(refusal(edit(join(writable, 'context.md')), writable)).toBeUndefined();
+    expect(refusal(edit(join(writable, 'imgx-1234abcd', 'new', 'notes.md')), writable)).toBeUndefined();
+    expect(refusal({ cwd: project, tool_input: { notebook_path: join(writable, 'a.ipynb') } }, writable)).toBeUndefined();
+  });
+
+  it('refuses the project, with a message that says what to do', () => {
+    expect(refusal(edit(join(project, 'src', 'a.ts')), writable)).toBe(
+      `rein: the lead does not edit files; only ${writable} (project context). Delegate the change to a member.`,
+    );
+    // A relative path is the project's (the session's cwd).
+    expect(refusal(edit('README.md'), writable)).toBeDefined();
+  });
+
+  it('refuses a path that leaves the folder with ..', () => {
+    expect(refusal(edit(join(writable, '..', '..', '..', 'project', 'a.ts')), writable)).toBeDefined();
+    expect(refusal(edit(`${writable}/../projects-evil/a.md`), writable)).toBeDefined();
+  });
+
+  it('refuses a symlink in the folder that points out of it', () => {
+    symlinkSync(project, join(writable, 'out'));
+    expect(refusal(edit(join(writable, 'out', 'a.ts')), writable)).toBeDefined();
+    writeFileSync(join(project, 'b.ts'), '');
+    symlinkSync(join(project, 'b.ts'), join(writable, 'b.ts'));
+    expect(refusal(edit(join(writable, 'b.ts')), writable)).toBeDefined();
+  });
+
+  it('refuses a dangling symlink whose target is out of the folder', () => {
+    // Writing through the link would create the target, in the project.
+    symlinkSync(join(project, 'new.ts'), join(writable, 'dangling'));
+    expect(refusal(edit(join(writable, 'dangling')), writable)).toBeDefined();
+    symlinkSync(join(project, 'gone'), join(writable, 'gone-dir'));
+    expect(refusal(edit(join(writable, 'gone-dir', 'a.ts')), writable)).toBeDefined();
+    // A relative one too, and a dangling link that stays inside is allowed.
+    symlinkSync('../../../project/rel.ts', join(writable, 'rel'));
+    expect(refusal(edit(join(writable, 'rel')), writable)).toBeDefined();
+    symlinkSync('notes/later.md', join(writable, 'later'));
+    expect(refusal(edit(join(writable, 'later')), writable)).toBeUndefined();
+  });
+
+  it('refuses a missing path, a bad input, and any edit when no folder is set', () => {
+    expect(refusal(edit(undefined), writable)).toBeDefined();
+    expect(refusal(edit(''), writable)).toBeDefined();
+    expect(refusal(undefined, writable)).toBeDefined();
+    expect(refusal(edit(join(writable, 'a.md')), undefined)).toMatch(/no writable folder is set/);
+    expect(refusal(edit(join(writable, 'a.md')), 'relative/dir')).toBeDefined();
+  });
+});
+
+describe('lead guard as a hook process', () => {
+  // The compiled script is what Claude Code runs; type stripping runs the source the same way.
+  const run = (input: string, env: Record<string, string>) =>
+    spawnSync(process.execPath, ['--experimental-strip-types', '--no-warnings', 'src/hooks/lead-guard.ts'], {
+      input,
+      env: { ...process.env, ...env },
+      encoding: 'utf8',
+    });
+
+  it('exits 0 to allow and 2 with the message on stderr to block', () => {
+    const env = { REIN_LEAD_WRITABLE: writable };
+    expect(run(JSON.stringify(edit(join(writable, 'a.md'))), env)).toMatchObject({ status: 0, stderr: '' });
+    const blocked = run(JSON.stringify(edit(join(project, 'a.ts'))), env);
+    expect(blocked.status).toBe(2);
+    expect(blocked.stderr).toContain('rein: the lead does not edit files');
+    expect(run('not json', env).status).toBe(2);
+  });
+
+  describe('when the check itself fails', () => {
+    let locked: string | undefined;
+    afterEach(() => {
+      if (locked) chmodSync(locked, 0o755);
+      locked = undefined;
+    });
+
+    it('blocks a symlink loop (ELOOP), not lets the edit run', () => {
+      symlinkSync(join(writable, 'loop'), join(writable, 'loop'));
+      const blocked = run(JSON.stringify(edit(join(writable, 'loop'))), { REIN_LEAD_WRITABLE: writable });
+      expect(blocked.status).toBe(2);
+      expect(blocked.stderr).toContain('rein: the lead guard could not check this edit (too many symbolic links');
+    });
+
+    it.skipIf(process.getuid?.() === 0)('blocks a folder it cannot read (EACCES)', () => {
+      locked = join(home, 'config');
+      chmodSync(locked, 0o000);
+      const blocked = run(JSON.stringify(edit(join(writable, 'a.md'))), { REIN_LEAD_WRITABLE: writable });
+      expect(blocked.status).toBe(2);
+      expect(blocked.stderr).toMatch(/could not check this edit \(EACCES/);
+      expect(existsSync(home)).toBe(true);
+    });
+  });
+});

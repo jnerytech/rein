@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { hubDir, hubPluginArgs } from '../../src/team/hub.js';
-import { coordinatorArgs, createRun, memberArgs, recordSessionAutocompact } from '../../src/team/launch.js';
+import { leadArgs, createRun, memberArgs, recordSessionAutocompact } from '../../src/team/launch.js';
 import { readRun, writeRun } from '../../src/team/registry.js';
 import { readSessionRecord } from '../../src/team/session-record.js';
 
@@ -26,13 +26,13 @@ describe('rein hub', () => {
     expect(existsSync(join(hubDir(), '.claude-plugin', 'plugin.json'))).toBe(true);
   });
 
-  it('is loaded by the coordinator only, at start and on resume', () => {
+  it('is loaded by the lead only, at start and on resume', () => {
     const run = createRun(teamFromPersonas(['tester']), 'team', '/repos/imgx');
     const plugin = ['--plugin-dir', hubDir()];
-    const started = coordinatorArgs(run, catalog, undefined);
+    const started = leadArgs(run, catalog, undefined);
     expect(started.join('\n')).toContain(plugin.join('\n'));
-    expect(coordinatorArgs(run, catalog, 'abc-123').join('\n')).toContain(['--resume', 'abc-123'].join('\n'));
-    expect(coordinatorArgs(run, catalog, 'abc-123').join('\n')).toContain(plugin.join('\n'));
+    expect(leadArgs(run, catalog, 'abc-123').join('\n')).toContain(['--resume', 'abc-123'].join('\n'));
+    expect(leadArgs(run, catalog, 'abc-123').join('\n')).toContain(plugin.join('\n'));
     expect(memberArgs(run, run.members[0]!, catalog, undefined)).not.toContain('--plugin-dir');
     expect(memberArgs(run, run.members[0]!, catalog, 'abc-123')).not.toContain('--plugin-dir');
   });
@@ -44,7 +44,7 @@ describe('rein hub', () => {
     expect(hubPluginArgs({}, '/pkg/mods/rein-hub', () => false)).toEqual([]);
     process.env.REIN_HUB = 'off';
     const run = createRun(teamFromPersonas(['tester']), 'team', '/repos/imgx');
-    expect(coordinatorArgs(run, catalog, undefined)).not.toContain('--plugin-dir');
+    expect(leadArgs(run, catalog, undefined)).not.toContain('--plugin-dir');
   });
 
   it('records the auto-compact window the sessions start with', () => {
@@ -61,13 +61,13 @@ describe('rein hub', () => {
     recordSessionAutocompact(run.run, null, {}, {});
     recordSessionAutocompact(run.run, 'tester-01', {}, {});
     recordSessionAutocompact(run.run, 'reviewer-01', {}, {});
-    // A later resume with auto-compact off restarts only the coordinator and the reviewer.
+    // A later resume with auto-compact off restarts only the lead and the reviewer.
     recordSessionAutocompact(run.run, null, {}, { REIN_AUTOCOMPACT: 'off' });
     recordSessionAutocompact(run.run, 'reviewer-01', {}, { REIN_AUTOCOMPACT: 'off' });
     // In each session's own file (rein 0.15+), not in the run record.
     const saved = readRun(run.run);
     const own = (session: string): string | undefined => readSessionRecord(run.run, session)?.autocompact;
-    expect(own(saved.coordinator.session)).toBe('off');
+    expect(own(saved.lead.session)).toBe('off');
     expect(saved.members.map((m) => [m.name, own(m.session)])).toEqual([
       ['tester-01', '256000'],
       ['reviewer-01', 'off'],

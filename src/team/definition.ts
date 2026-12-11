@@ -7,7 +7,7 @@ import { isPermissionMode, type PermissionMode } from '../options.js';
 import { findProjectRoot } from '../personas.js';
 import { nextSessionName } from '../session-name.js';
 
-/** One member of a team; `name` is how teammates and the coordinator refer to it. */
+/** One member of a team; `name` is how teammates and the lead refer to it. */
 export interface MemberDef {
   name: string;
   persona: string;
@@ -16,13 +16,13 @@ export interface MemberDef {
 }
 
 /**
- * A dynamic team: the coordinator recruits and removes members itself, within limits rein enforces
+ * A dynamic team: the lead recruits and removes members itself, within limits rein enforces
  * in `rein team add`. Every field is optional (`{}` means the defaults).
  */
 export interface DynamicDef {
   /** Most active members at once, the starting ones included (default 8). */
   max?: number;
-  /** Personas the coordinator may recruit (default: any). */
+  /** Personas the lead may recruit (default: any). */
   allow?: string[];
   /** Model and effort for recruits (default: the team's). */
   model?: string;
@@ -31,7 +31,8 @@ export interface DynamicDef {
 
 /** A saved (or ad hoc) team: who is in it and how every session starts. */
 export interface TeamDef {
-  coordinator: { persona: string; model?: string; effort?: string };
+  /** The lead's tuning. Its persona is always `lead` (a user or project `lead.md` overrides it). */
+  lead?: { model?: string; effort?: string };
   /** The starting members; may be empty only in a dynamic team. */
   members: MemberDef[];
   dynamic?: DynamicDef;
@@ -52,7 +53,8 @@ export interface SavedTeam {
   error?: string;
 }
 
-export const DEFAULT_COORDINATOR = 'coordinator';
+/** The persona that leads every team. */
+export const LEAD_PERSONA = 'lead';
 /** Above this many members rein warns about token cost. */
 export const MEMBER_WARNING_THRESHOLD = 5;
 /** Default limit of active members in a dynamic team. */
@@ -71,17 +73,17 @@ export function isValidName(name: string): boolean {
   return NAME.test(name);
 }
 
-/** The coordinator's name inside a run; its session is `<run>-coordinator-01`. */
-export const COORDINATOR_NAME = 'coordinator-01';
-const COORDINATOR_LIKE = /^coordinator(-\d+)?$/;
+/** The lead's name inside a run; its session is `<run>-lead-01`. */
+export const LEAD_NAME = 'lead-01';
+const LEAD_LIKE = /^lead(-\d+)?$/;
 const NUMBERED = /-\d+$/;
 
 /**
  * A numbered member name for `persona` that is not in `taken`: `<persona>-01`, then `-02`...
- * (a member whose persona is the coordinator's gets `coordinator-member-NN`).
+ * (a member whose persona is the lead's gets `lead-member-NN`).
  */
 export function memberNameFor(persona: string, taken: Iterable<string>): string {
-  const base = persona === 'coordinator' ? 'coordinator-member' : persona;
+  const base = persona === 'lead' ? 'lead-member' : persona;
   return nextSessionName(base, taken);
 }
 
@@ -100,12 +102,12 @@ export function numberMembers(members: MemberDef[]): MemberDef[] {
 }
 
 /** Builds a team from persona names, numbering members per persona (`architect-01`, `reviewer-02`). */
-export function teamFromPersonas(personas: string[], coordinator = DEFAULT_COORDINATOR): TeamDef {
+export function teamFromPersonas(personas: string[]): TeamDef {
   const members: MemberDef[] = [];
   for (const persona of personas) {
     members.push({ name: memberNameFor(persona, members.map((m) => m.name)), persona });
   }
-  return { coordinator: { persona: coordinator }, members };
+  return { members };
 }
 
 /** What each built-in persona brings to a team name. */
@@ -116,14 +118,10 @@ const TEAM_WORDS: Record<string, string> = {
   pm: 'planning',
   'persona-creator': 'personas',
   developer: 'build',
-  frontend: 'ui',
-  backend: 'api',
   tester: 'qa',
   devops: 'ops',
-  refactorer: 'cleanup',
   'tech-writer': 'docs',
   security: 'security',
-  sdd: 'specs',
   researcher: 'research',
 };
 
@@ -153,11 +151,13 @@ export function validateTeam(def: TeamDef, personaNames: ReadonlySet<string>): s
     }
   };
 
-  if (!def.coordinator?.persona) throw new UsageError('The team has no coordinator persona.');
-  checkPersona(def.coordinator.persona, 'the coordinator');
+  if ('coordinator' in def || (def.lead !== undefined && 'persona' in def.lead)) {
+    throw new UsageError('A team cannot choose its leader: the lead always leads. Keep only lead: { model, effort }.');
+  }
+  checkPersona(LEAD_PERSONA, 'the lead');
   if (!Array.isArray(def.members)) throw new UsageError('The team has no member list.');
   if (def.members.length === 0 && !def.dynamic) {
-    throw new UsageError('A team needs at least one member (or be dynamic, so the coordinator recruits them).');
+    throw new UsageError('A team needs at least one member (or be dynamic, so the lead recruits them).');
   }
   if (def.dynamic) {
     const { max = DEFAULT_DYNAMIC_MAX, allow } = def.dynamic;
@@ -175,7 +175,7 @@ export function validateTeam(def: TeamDef, personaNames: ReadonlySet<string>): s
     if (!member.name || !isValidName(member.name)) {
       throw new UsageError(`Invalid member name "${member.name}": use lowercase letters, digits and hyphens.`);
     }
-    if (COORDINATOR_LIKE.test(member.name)) throw new UsageError(`"${member.name}" is reserved for the coordinator.`);
+    if (LEAD_LIKE.test(member.name)) throw new UsageError(`"${member.name}" is reserved for the lead.`);
     if (seen.has(member.name)) throw new UsageError(`Member name "${member.name}" is used twice.`);
     seen.add(member.name);
     checkPersona(member.persona, `member "${member.name}"`);
@@ -214,7 +214,7 @@ function readTeamFile(path: string): { def: TeamDef; error?: string } {
   try {
     return { def: JSON.parse(readFileSync(path, 'utf8')) as TeamDef };
   } catch (err) {
-    return { def: { coordinator: { persona: '' }, members: [] }, error: `Could not read team file ${path}: ${(err as Error).message}` };
+    return { def: { members: [] }, error: `Could not read team file ${path}: ${(err as Error).message}` };
   }
 }
 

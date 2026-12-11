@@ -1,1 +1,1 @@
-You have no teammates besides the coordinator yet.
+You have no teammates besides the lead yet.

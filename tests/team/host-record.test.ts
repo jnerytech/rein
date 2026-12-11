@@ -1,17 +1,19 @@
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { UsageError } from '../../src/args.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { activeMembers, hostOf, migrateRun } from '../../src/shared/run-record.js';
-import { attachMember, isRunActive, memberState, printStatus, removeMember, stopRun } from '../../src/team/commands.js';
+import { attachMember, isRunActive, memberState, printList, printStatus, removeMember, stopRun } from '../../src/team/commands.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
-import { addMember, claimNewRun, resumeTeam } from '../../src/team/launch.js';
+import { addMember, claimNewRun, resumeTeam, runMemberSession } from '../../src/team/launch.js';
 import { teamDescription } from '../../src/team/member.js';
-import type { TeamRun } from '../../src/team/registry.js';
+import { stateDir, writeRun, type TeamRun } from '../../src/team/registry.js';
 import { FakeHost } from '../fakes/fake-host.js';
 import { fakePorts } from '../fakes/ports.js';
+
+const BOARD = '/state/rein/teams/imgx-team-01/board.md';
 
 // Same guard as scenarios.test.ts: only fakes, never real tmux or Claude Code's files.
 vi.mock('../../src/team/tmux.js', () => {
@@ -75,14 +77,34 @@ describe('host in the run record', () => {
     expect(hostOf({ ...m, host: { kind: 'termix', id: 'tab-3' } })).toEqual({ kind: 'termix', id: 'tab-3' });
   });
 
-  it('the coordinator is told how to open each member, from its host', () => {
+  it('the lead is told how to open each member, from its host', () => {
     const ports = fakePorts(NOW);
     const run = claimNewRun(teamFromPersonas(['tester']), 'team', CWD, {}, ports);
-    expect(teamDescription(run, catalog, undefined, ports.host)).toContain('fake attach rein-imgx-team-01-tester-01');
+    expect(teamDescription(run, catalog, BOARD, undefined, ports.host)).toContain('fake attach rein-imgx-team-01-tester-01');
+  });
+
+  it('list shows older runs apart from the resumable ones, since resume refuses them', () => {
+    const raw = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'fixtures', 'runs', FIXTURES[0]!), 'utf8'));
+    const cwd = raw.cwd as string;
+    mkdirSync(stateDir(), { recursive: true });
+    writeFileSync(join(stateDir(), `${raw.run}.json`), JSON.stringify({ ...raw, stoppedAt: null }));
+    const current = claimNewRun(teamFromPersonas(['tester']), 'team', cwd, {}, fakePorts(NOW));
+    writeRun(current);
+    const ports = fakePorts(NOW);
+
+    printList(new Set(['tester']), cwd, ports);
+
+    const resumable = ports.info.indexOf('\nResumable here:');
+    const older = ports.info.findIndex((line) => line.startsWith('\nFrom an older rein here'));
+    expect(ports.info[resumable + 1]).toMatch(new RegExp(`^  ${current.run} .*rein team resume ${current.run}$`));
+    expect(ports.info[older]).toBe('\nFrom an older rein here (resume refuses them; start a new team, and rein team prune deletes them):');
+    expect(ports.info[older + 1]).toMatch(new RegExp(`^  ${raw.run}  started `));
+    // Only under its own heading, never as resumable.
+    expect(ports.info.filter((line) => line.includes(raw.run))).toHaveLength(1);
   });
 
   describe.each(FIXTURES)('a record from rein 0.12–0.14 (%s)', (name) => {
-    it('status, attach and stop use its tmux names', () => {
+    it('status lists it with its tmux names; stop ends them without writing the record', () => {
       const ports = fakePorts(NOW);
       const run = fixture(name);
       ports.runs.put(run);
@@ -94,20 +116,24 @@ describe('host in the run record', () => {
         expect(memberState(m, ports)).toBe('starting');
         expect(ports.info.some((line) => line.includes(m.name) && line.includes(`fake attach ${m.tmux}`))).toBe(true);
       }
-
-      expect(attachMember(run, active[0]!.name, ports)).toBe(0);
-      expect(ports.host.attached).toEqual([active[0]!.tmux]);
+      expect(ports.info.at(-1)).toBe('(from an older rein; start a new team)');
 
       expect(stopRun(ports.runs.read(run.run), ports)).toBe(active.length);
       expect(ports.host.sessions.size).toBe(0);
+      expect(ports.warnings).toEqual([`rein: run ${run.run} was written by an older rein; stopped its sessions without updating the record`]);
     });
 
-    it('resume restarts its members under their tmux names', () => {
+    it('resume, add, attach and a member session refuse it: start a new team (ADR 0004)', () => {
       const ports = fakePorts(NOW);
       const run = fixture(name);
       ports.runs.put({ ...run, stoppedAt: null });
-      resumeTeam(ports.runs.read(run.run), catalog, { interactive: true }, ports);
-      expect(ports.host.starts.map((s) => s.id)).toEqual(activeMembers(run).map((m) => m.tmux));
+      const refused = `run ${run.run} is from an older rein; start a new team`;
+      expect(() => resumeTeam(ports.runs.read(run.run), catalog, { interactive: true }, ports)).toThrow(refused);
+      expect(() => addMember(ports.runs.read(run.run), 'tester', {}, catalog, NOW, ports)).toThrow(refused);
+      expect(() => attachMember(ports.runs.read(run.run), activeMembers(run)[0]!.name, ports)).toThrow(refused);
+      expect(() => runMemberSession(run.run, activeMembers(run)[0]!.name, catalog, undefined, ports)).toThrow(refused);
+      expect(ports.host.starts).toEqual([]);
+      expect(ports.execs).toEqual([]);
     });
   });
 
@@ -140,14 +166,14 @@ describe('host in the run record', () => {
       expect(removeMember(ports.runs.read(run.run), 'tester-01', undefined, {}, NOW, ports).removedAt).toBe(NOW.toISOString());
     });
 
-    it('the coordinator is told it cannot be opened from here', () => {
+    it('the lead is told it cannot be opened from here', () => {
       const { ports, run } = termixRun();
-      const team = teamDescription(run, catalog, undefined, ports.host);
+      const team = teamDescription(run, catalog, BOARD, undefined, ports.host);
       expect(team).toContain('(termix session tab-1; this rein cannot open it)');
       expect(team).toContain('fake attach rein-imgx-team-01-reviewer-01');
     });
 
-    it('resume brings back the rest and opens the coordinator', () => {
+    it('resume brings back the rest and opens the lead', () => {
       const { ports, run } = termixRun();
       ports.host.stop('rein-imgx-team-01-reviewer-01');
       resumeTeam(run, catalog, { interactive: true }, ports);

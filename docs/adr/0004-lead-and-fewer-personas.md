@@ -2,7 +2,7 @@
 id: "0004"
 title: "A lead that only coordinates, and 12 personas instead of 16"
 status: accepted
-implementation: not-started
+implementation: done
 date: 2026-12-11
 related: ["0001", "0003"]
 supersedes: []
@@ -281,3 +281,6 @@ the already-restricted lead, and its write exception is ready for it.
 - **Only the lead leads a team** (user, 2026-12-11). There is no option to put another persona in the
   leader's seat, so the guard always applies to a team's leader. To change how the leader works, the
   user overrides `lead.md` through the persona layers.
+- **The file deny is one rule, `Edit(//<root>/**)`** (implementation, 2026-12-11). Claude Code 2.1.345
+  warns that `Write(...)` and `NotebookEdit(...)` path rules do not match, and an `Edit(...)` rule covers
+  every file-editing tool (developer-03's probes). Section 2, layer 2, is implemented with that one rule.

@@ -22,8 +22,8 @@ export interface PruneEntry {
 /** What the confirmation says goes and what stays. */
 export function confirmNote(entries: PruneEntry[]): string {
   const n = entries.reduce((sum, e) => sum + e.dead.length, 0);
-  const closes = n ? ` and closes ${n} tmux session${n === 1 ? '' : 's'} whose program${n === 1 ? ' has' : 's have'} exited` : '';
-  return `Deletes rein's records${closes}. Claude Code conversations are kept.`;
+  const closes = n ? `, and closes ${n} tmux session${n === 1 ? '' : 's'} whose program${n === 1 ? ' has' : 's have'} exited` : '';
+  return `Deletes rein's records and task boards${closes}. Claude Code conversations are kept.`;
 }
 
 /** Why a run with something up cannot be pruned: prune never kills a live program. */
@@ -55,11 +55,11 @@ function deadSessions(run: TeamRun, ports: TeamPorts): string[] {
 }
 
 /**
- * Running while its coordinator is open or a member's program runs, even after `stop` marked it
+ * Running while its lead is open or a member's program runs, even after `stop` marked it
  * stopped. A session whose program exited does not count: it closes with the run.
  */
 function stateOf(run: TeamRun, ports: TeamPorts): PruneState {
-  const up = ports.claude.liveState(run.coordinator.session) !== undefined || run.members.some((m) => probeOf(m, ports) === 'running');
+  const up = ports.claude.liveState(run.lead.session) !== undefined || run.members.some((m) => probeOf(m, ports) === 'running');
   if (up) return 'running';
   return run.stoppedAt ? 'stopped' : 'resumable';
 }

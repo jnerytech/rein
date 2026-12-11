@@ -110,7 +110,7 @@ describe('resumableSessions', () => {
 
 describe('findSavedSession', () => {
   const cwd = '/home/dev/repos/imgx';
-  const name = 'imgx-team-01-coordinator-01';
+  const name = 'imgx-team-01-lead-01';
 
   function setup() {
     const claudeDir = mkdtempSync(join(tmpdir(), 'rein-claude-'));

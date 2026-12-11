@@ -51,7 +51,7 @@ Later layers replace a persona of the same name and language:
 
 ```markdown
 ---
-description: <Role> - <what it does, one line; shown in menus and to a team's coordinator>
+description: <Role> - <what it does, one line; shown in menus and to a team's lead>
 model: <optional: an alias such as opus or sonnet, or a full model id>
 effort: <optional: low, medium, high, xhigh or max>
 ---

@@ -5,9 +5,9 @@ import { projectTeamNotice, validateTeam, type TeamDef } from './definition.js';
 import { attachLine } from './member.js';
 import { realPorts, type TeamPorts } from './ports.js';
 import { activeMembers, hostOf, type TeamRun } from './registry.js';
-import { ClaimTakenError, coordinatorExec, describePlan, runPlan, type Plan, type Step } from './plan.js';
+import { ClaimTakenError, leadExec, describePlan, runPlan, type Plan, type Step } from './plan.js';
 import { catalogTuning, createRun } from './run-factory.js';
-import { coordinatorArgs, forwardedEnv, memberArgs, memberCommand } from './session-args.js';
+import { leadArgs, forwardedEnv, memberArgs, memberCommand } from './session-args.js';
 
 export interface StartOptions {
   printCmd?: boolean;
@@ -37,7 +37,7 @@ export function printMembers(run: TeamRun, ports: TeamPorts = realPorts()): void
 
 /**
  * What `rein team` does for `run` once its id is chosen: claim it, start each member, tell the
- * person, then turn this terminal into the coordinator.
+ * person, then turn this terminal into the lead.
  */
 export function planStart(run: TeamRun, catalog: PersonaCatalog, ports: TeamPorts = realPorts()): Plan {
   const bin = claudeBin(ports.env);
@@ -55,7 +55,7 @@ export function planStart(run: TeamRun, catalog: PersonaCatalog, ports: TeamPort
       { kind: 'claim', run },
       ...sessions,
       { kind: 'say', lines: startSummary(run, ports) },
-      coordinatorExec(run, bin, coordinatorArgs(run, catalog, undefined, undefined, ports), `${run.coordinator.persona} persona + team`),
+      leadExec(run, bin, leadArgs(run, catalog, undefined, undefined, ports), ports.env, `${run.lead.persona} persona + team`),
     ],
   };
 }
@@ -72,14 +72,14 @@ function startSummary(run: TeamRun, ports: TeamPorts): string[] {
   } else {
     lines.push(`\n◇  Team ${run.run}: no members yet (${mode}).\n`);
   }
-  if (dynamic) lines.push(`   Dynamic: the coordinator recruits and removes members, up to ${dynamic.max} active at once.`);
+  if (dynamic) lines.push(`   Dynamic: the lead recruits and removes members, up to ${dynamic.max} active at once.`);
   lines.push(`   Status: rein team status · Stop: rein team stop ${run.run}\n`);
-  lines.push('└  Starting the coordinator…\n');
+  lines.push('└  Starting the lead…\n');
   return lines;
 }
 
 /**
- * Starts members in the background, then turns this terminal into the coordinator. When another
+ * Starts members in the background, then turns this terminal into the lead. When another
  * `rein team` claims the chosen run id meanwhile, plans again with the next one. A member session
  * taken meanwhile undoes the whole start (see `runPlan`).
  */
@@ -96,7 +96,7 @@ export function startTeam(def: TeamDef, team: string, catalog: PersonaCatalog, o
     return;
   }
 
-  // A dynamic team may start with the coordinator alone; `rein team add` checks the host and trust later.
+  // A dynamic team may start with the lead alone; `rein team add` checks the host and trust later.
   if (def.members.length > 0) {
     ports.host.check?.();
     requireTrusted(cwd, ports);
@@ -115,7 +115,7 @@ export function startTeam(def: TeamDef, team: string, catalog: PersonaCatalog, o
   }
 }
 
-/** Runs the coordinator in this terminal, with the team's run id in its environment. */
-export function launchCoordinator(run: TeamRun, args: string[], ports: TeamPorts = realPorts()): void {
-  runPlan({ steps: [coordinatorExec(run, claudeBin(ports.env), args)] }, ports);
+/** Runs the lead in this terminal, with the team's run id in its environment. */
+export function launchLead(run: TeamRun, args: string[], ports: TeamPorts = realPorts()): void {
+  runPlan({ steps: [leadExec(run, claudeBin(ports.env), args, ports.env)] }, ports);
 }

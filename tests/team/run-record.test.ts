@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
@@ -19,12 +19,18 @@ function raw(file: string): Record<string, unknown> {
   return JSON.parse(readFileSync(join(FIXTURES, file), 'utf8')) as Record<string, unknown>;
 }
 
-/** A state dir holding a copy of the fixture, with an old mtime; returns the dir, run id and path. */
-function stateWith(file: string): { dir: string; id: string; path: string } {
+/** A version 2 record with a fixture's fields: `coordinator` renamed to `lead`. */
+function v2(file: string): Record<string, unknown> {
+  const { coordinator, ...rest } = raw(file);
+  return { ...rest, lead: coordinator, schemaVersion: 2 };
+}
+
+/** A state dir holding `record` as `<run>.json`, with an old mtime. */
+function stateHolding(record: Record<string, unknown>): { dir: string; id: string; path: string } {
   const dir = mkdtempSync(join(tmpdir(), 'rein-state-'));
-  const id = raw(file).run as string;
+  const id = record.run as string;
   const path = join(dir, `${id}.json`);
-  copyFileSync(join(FIXTURES, file), path);
+  writeFileSync(path, `${JSON.stringify(record, null, 2)}\n`);
   utimesSync(path, new Date('2026-01-01T00:00:00Z'), new Date('2026-01-01T00:00:00Z'));
   return { dir, id, path };
 }
@@ -39,16 +45,19 @@ describe('run record versions', () => {
     for (const file of V0) expect(raw(file), file).not.toHaveProperty('schemaVersion');
   });
 
-  it('reads every version 0 record at the current version, keeping every field', () => {
-    expect(RUN_SCHEMA_VERSION).toBe(1);
+  it('lists a record before version 2 under the new name, marked older: no migration (ADR 0004)', () => {
+    expect(RUN_SCHEMA_VERSION).toBe(2);
     for (const file of V0) {
+      const { coordinator, ...rest } = raw(file);
       const run = migrateRun(raw(file));
-      expect(run, file).toEqual({ ...raw(file), schemaVersion: 1 });
+      expect(run, file).toEqual({ ...rest, lead: coordinator, stoppedAt: raw(file).stoppedAt ?? null, schemaVersion: 0, older: true });
       expect(run.newer, file).toBeUndefined();
     }
+    const v1 = migrateRun({ ...raw('v0-0.12-static.json'), schemaVersion: 1 });
+    expect([v1.schemaVersion, v1.older]).toEqual([1, true]);
   });
 
-  it('reads the fields each version 0 record carries', () => {
+  it('reads the fields each older record carries, as far as listing goes', () => {
     const fixed = migrateRun(raw('v0-0.12-static.json'));
     expect(fixed.options.dynamic).toBeUndefined();
     expect(fixed.options.autocompact).toBeUndefined();
@@ -60,13 +69,15 @@ describe('run record versions', () => {
     expect(revived.members.some((m) => m.revivedAt)).toBe(true);
   });
 
-  it('reads a version 1 record as it is', () => {
-    const v1 = { ...raw('v0-0.12-static.json'), schemaVersion: 1 };
-    expect(migrateRun(v1)).toEqual(v1);
+  it('reads a version 2 record as it is', () => {
+    const record = v2('v0-0.12-static.json');
+    const run = migrateRun(record);
+    expect(run).toEqual(record);
+    expect(run.older).toBeUndefined();
   });
 
   it('reads a record from a newer rein leniently: known fields only, marked newer', () => {
-    const base = raw('v0-0.14-removed-revived.json');
+    const base = v2('v0-0.14-removed-revived.json');
     const members = base.members as Record<string, unknown>[];
     const newer = migrateRun({
       ...base,
@@ -82,12 +93,15 @@ describe('run record versions', () => {
     expect(newer.options).not.toHaveProperty('board');
     expect(newer.members).toEqual(members);
     expect(newer.options).toEqual(base.options);
-    expect(newer.coordinator).toEqual(base.coordinator);
+    expect(newer.lead).toEqual(base.lead);
   });
 
   it('refuses what is not a run record', () => {
-    const base = raw('v0-0.12-static.json');
-    for (const bad of [null, [], 'x', {}, { ...base, members: 'x' }, { ...base, options: undefined }, { ...base, startedAt: 3 }]) {
+    const base = v2('v0-0.12-static.json');
+    const { lead: _lead, ...leaderless } = base;
+    const older = raw('v0-0.12-static.json');
+    const { coordinator: _coordinator, ...olderLeaderless } = older;
+    for (const bad of [null, [], 'x', {}, { ...base, members: 'x' }, { ...base, options: undefined }, { ...base, startedAt: 3 }, leaderless, olderLeaderless]) {
       expect(() => migrateRun(bad)).toThrow(/Not a rein team run record/);
     }
     for (const schemaVersion of [-1, 1.5, '1']) {
@@ -97,39 +111,39 @@ describe('run record versions', () => {
 });
 
 describe('registry and record versions', () => {
-  it('reads a version 0 record without rewriting it', () => {
-    for (const file of V0) {
-      const { dir, id, path } = stateWith(file);
+  it('lists a record before version 2 but refuses to change it, leaving the file alone', () => {
+    for (const record of [raw('v0-0.12-static.json'), { ...raw('v0-0.13-dynamic.json'), schemaVersion: 1 }]) {
+      const { dir, id, path } = stateHolding(record);
       const before = snapshot(path);
-      expect(readRun(id, dir).schemaVersion).toBe(1);
-      expect(listRuns(dir).map((r) => r.schemaVersion)).toEqual([1]);
-      expect(snapshot(path), file).toEqual(before);
+      expect(listRuns(dir).map((r) => [r.run, r.older])).toEqual([[id, true]]);
+      const change = vi.fn();
+      expect(() => updateRun(id, change, { dir })).toThrow(UsageError);
+      expect(() => updateRun(id, change, { dir })).toThrow(`run ${id} is from an older rein; start a new team`);
+      expect(change).not.toHaveBeenCalled();
+      expect(() => writeRun(readRun(id, dir), dir)).toThrow('start a new team');
+      expect(snapshot(path)).toEqual(before);
     }
   });
 
-  it('upgrades a version 0 record the next time it is changed, keeping the other fields', () => {
-    for (const file of V0) {
-      const { dir, id, path } = stateWith(file);
-      updateRun(id, () => {}, { dir });
-      expect(JSON.parse(readFileSync(path, 'utf8')), file).toEqual({ ...raw(file), schemaVersion: 1 });
-    }
+  it('keeps a version 2 record at version 2 when it is changed, keeping the other fields', () => {
+    const { dir, id, path } = stateHolding(v2('v0-0.14-removed-revived.json'));
+    updateRun(id, () => {}, { dir });
+    expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual(v2('v0-0.14-removed-revived.json'));
   });
 
   it('writes the current version in new records', () => {
     const dir = mkdtempSync(join(tmpdir(), 'rein-state-'));
-    const run = { ...migrateRun(raw('v0-0.12-static.json')), run: 'app-forge-02' };
+    const run = { ...migrateRun(v2('v0-0.12-static.json')), run: 'app-forge-02' };
     delete (run as { schemaVersion?: number }).schemaVersion;
     expect(claimRun(run, dir)).toBe(true);
-    expect(JSON.parse(readFileSync(join(dir, 'app-forge-02.json'), 'utf8')).schemaVersion).toBe(1);
+    expect(JSON.parse(readFileSync(join(dir, 'app-forge-02.json'), 'utf8')).schemaVersion).toBe(2);
     const other = { ...run, run: 'app-forge-03', schemaVersion: undefined };
     writeRun(other, dir);
-    expect(JSON.parse(readFileSync(join(dir, 'app-forge-03.json'), 'utf8')).schemaVersion).toBe(1);
+    expect(JSON.parse(readFileSync(join(dir, 'app-forge-03.json'), 'utf8')).schemaVersion).toBe(2);
   });
 
   it('lists a record from a newer rein but refuses to change it, leaving the file alone', () => {
-    const { dir, id, path } = stateWith('v0-0.13-dynamic.json');
-    writeFileSync(path, `${JSON.stringify({ ...raw('v0-0.13-dynamic.json'), schemaVersion: 99, host: 'x' }, null, 2)}\n`);
-    utimesSync(path, new Date('2026-01-01T00:00:00Z'), new Date('2026-01-01T00:00:00Z'));
+    const { dir, id, path } = stateHolding({ ...v2('v0-0.13-dynamic.json'), schemaVersion: 99, host: 'x' });
     const before = snapshot(path);
     expect(listRuns(dir).map((r) => [r.run, r.newer])).toEqual([[id, true]]);
     expect(resolveRun(id, '/elsewhere', () => true, dir).run).toBe(id);
@@ -143,20 +157,23 @@ describe('registry and record versions', () => {
   });
 
   it('still skips files that are not readable run records', () => {
-    const { dir, id } = stateWith('v0-0.12-static.json');
+    const { dir, id } = stateHolding(v2('v0-0.12-static.json'));
     writeFileSync(join(dir, 'half.json'), '{"run": "half", ');
     writeFileSync(join(dir, 'foreign.json'), '{"name": "something else"}');
-    writeFileSync(join(dir, 'odd.json'), JSON.stringify({ ...raw('v0-0.12-static.json'), run: 'odd', schemaVersion: 'x' }));
+    writeFileSync(join(dir, 'odd.json'), JSON.stringify({ ...v2('v0-0.12-static.json'), run: 'odd', schemaVersion: 'x' }));
     expect(listRuns(dir).map((r) => r.run)).toEqual([id]);
   });
 
-  it('stops the sessions of a record from a newer rein without writing it', () => {
+  it.each([
+    ['a newer', (f: Record<string, unknown>) => ({ ...f, lead: f.coordinator, coordinator: undefined, schemaVersion: 99 })],
+    ['an older', (f: Record<string, unknown>) => f],
+  ])('stops the sessions of a record from %s rein without writing it', (which, record) => {
     vi.stubEnv('XDG_STATE_HOME', mkdtempSync(join(tmpdir(), 'rein-xdg-')));
     const dir = stateDir();
     mkdirSync(dir, { recursive: true });
     const fixture = raw('v0-0.14-removed-revived.json');
     const path = join(dir, `${fixture.run as string}.json`);
-    writeFileSync(path, `${JSON.stringify({ ...fixture, schemaVersion: 99 }, null, 2)}\n`);
+    writeFileSync(path, `${JSON.stringify(record(fixture), null, 2)}\n`);
     utimesSync(path, new Date('2026-01-01T00:00:00Z'), new Date('2026-01-01T00:00:00Z'));
     const before = snapshot(path);
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -166,7 +183,7 @@ describe('registry and record versions', () => {
       expect(stopRun(run)).toBe(run.members.length);
       expect(tmux.killSession.mock.calls.map(([name]) => name)).toEqual(run.members.map((m) => m.tmux));
       expect(errors).toHaveBeenCalledWith(
-        `rein: run ${run.run} was written by a newer rein; stopped its sessions without updating the record`,
+        `rein: run ${run.run} was written by ${which} rein; stopped its sessions without updating the record`,
       );
       expect(snapshot(path)).toEqual(before);
       expect(readdirSync(dir)).toEqual([`${run.run}.json`]);

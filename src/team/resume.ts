@@ -5,29 +5,29 @@ import { isDown, memberState } from './commands.js';
 import type { SessionHost } from './host.js';
 import type { ResumeNote } from './member.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
-import { activeMembers, hostOf, type RunMember, type TeamRun } from './registry.js';
-import { coordinatorExec, describePlan, runPlan, type Plan, type Step } from './plan.js';
-import { coordinatorArgs, forwardedEnv, memberArgs, memberCommand, sessionResumeId, warnIfStalePrompt } from './session-args.js';
-import { launchCoordinator, printMembers, requireTrusted } from './start.js';
+import { activeMembers, hostOf, refuseOlder, type RunMember, type TeamRun } from './registry.js';
+import { leadExec, describePlan, runPlan, type Plan, type Step } from './plan.js';
+import { leadArgs, forwardedEnv, memberArgs, memberCommand, sessionResumeId, warnIfStalePrompt } from './session-args.js';
+import { launchLead, printMembers, requireTrusted } from './start.js';
 
 /** What `rein team resume` does with a member: leave it, start it, or kill its dead pane and start it. */
 export type MemberAction = 'keep' | 'start' | 'restart';
 
 export interface ResumePlan {
-  /** `alive`: the coordinator is open in another terminal, so it is not opened again. */
-  coordinator: { action: 'open' | 'alive'; state?: string };
+  /** `alive`: the lead is open in another terminal, so it is not opened again. */
+  lead: { action: 'open' | 'alive'; state?: string };
   members: { member: RunMember; state: string; action: MemberAction }[];
 }
 
 export interface SessionStates {
   member: (member: RunMember) => string;
-  coordinator: (session: string) => string | undefined;
+  lead: (session: string) => string | undefined;
 }
 
 function liveStates(ports: TeamPorts): SessionStates {
   return {
     member: (m) => memberState(m, ports),
-    coordinator: (session) => ports.claude.liveState(session),
+    lead: (session) => ports.claude.liveState(session),
   };
 }
 
@@ -36,10 +36,10 @@ function liveStates(ports: TeamPorts): SessionStates {
  * that two processes never share a session; a stopped one is started; an exited one is restarted.
  */
 export function planResume(run: TeamRun, states?: SessionStates, ports: TeamPorts = realPorts()): ResumePlan {
-  const { member: stateOf, coordinator } = states ?? liveStates(ports);
-  const coordinatorState = coordinator(run.coordinator.session);
+  const { member: stateOf, lead } = states ?? liveStates(ports);
+  const leadState = lead(run.lead.session);
   return {
-    coordinator: coordinatorState ? { action: 'alive', state: coordinatorState } : { action: 'open' },
+    lead: leadState ? { action: 'alive', state: leadState } : { action: 'open' },
     members: activeMembers(run).map((member) => {
       const state = stateOf(member);
       const action: MemberAction = !isDown(state) ? 'keep' : state === 'exited' ? 'restart' : 'start';
@@ -49,7 +49,7 @@ export function planResume(run: TeamRun, states?: SessionStates, ports: TeamPort
 }
 
 export function checkPersonas(run: TeamRun, catalog: PersonaCatalog): void {
-  for (const persona of [run.coordinator.persona, ...activeMembers(run).map((m) => m.persona)]) {
+  for (const persona of [run.lead.persona, ...activeMembers(run).map((m) => m.persona)]) {
     if (!catalog.has(persona)) {
       throw new UsageError(`Team ${run.run} uses the persona "${persona}", which no longer exists. Available: ${[...catalog.keys()].join(', ')}.`);
     }
@@ -59,16 +59,16 @@ export function checkPersonas(run: TeamRun, catalog: PersonaCatalog): void {
 export interface ResumeOptions {
   printCmd?: boolean;
   now?: Date;
-  /** Whether this terminal can host the coordinator (default: stdin and stdout are TTYs). */
+  /** Whether this terminal can host the lead (default: stdin and stdout are TTYs). */
   interactive?: boolean;
 }
 
 /**
- * What to do with the coordinator once members are back: leave it (`alive`, open elsewhere), open
+ * What to do with the lead once members are back: leave it (`alive`, open elsewhere), open
  * it here, or, without a terminal (e.g. a member running resume through its Bash tool, where
  * claude would hang the tool), say how to open it.
  */
-export function coordinatorStep(alive: boolean, interactive: boolean): 'alive' | 'open' | 'tell' {
+export function leadStep(alive: boolean, interactive: boolean): 'alive' | 'open' | 'tell' {
   if (alive) return 'alive';
   return interactive ? 'open' : 'tell';
 }
@@ -158,26 +158,27 @@ export function planResumeSteps(
   return { steps };
 }
 
-/** `rein team resume`: brings back the members that are down, then reopens the coordinator here. */
+/** `rein team resume`: brings back the members that are down, then reopens the lead here. */
 export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOptions = {}, ports: TeamPorts = realPorts()): void {
   const { out } = ports;
+  refuseOlder(run);
   checkPersonas(run, catalog);
   const decision = planResume(run, undefined, ports);
   const revive = decision.members.filter((p) => p.action !== 'keep');
   const resumeIds = new Map(revive.map((p) => [p.member.name, sessionResumeId(run, p.member.session, ports)]));
-  const coordinatorId = decision.coordinator.action === 'open' ? sessionResumeId(run, run.coordinator.session, ports) : undefined;
+  const leadId = decision.lead.action === 'open' ? sessionResumeId(run, run.lead.session, ports) : undefined;
   const resumedAt = (opts.now ?? ports.now()).toISOString();
   const plan = planResumeSteps(run, decision, catalog, resumedAt, resumeIds, ports);
-  if (coordinatorId !== undefined || [...resumeIds.values()].some((id) => id !== undefined)) warnIfStalePrompt(ports);
+  if (leadId !== undefined || [...resumeIds.values()].some((id) => id !== undefined)) warnIfStalePrompt(ports);
 
   if (opts.printCmd) {
     for (const { member, state, action } of decision.members) if (action === 'keep') out.info(`# ${member.name}: keep (${state})`);
     for (const line of describePlan(plan, ports)) out.info(line);
-    if (decision.coordinator.action === 'alive') {
-      out.info(`# coordinator: already open (${decision.coordinator.state}); not opened again`);
+    if (decision.lead.action === 'alive') {
+      out.info(`# lead: already open (${decision.lead.state}); not opened again`);
     } else {
-      const args = coordinatorArgs(run, catalog, coordinatorId, undefined, ports);
-      const step = { ...coordinatorExec(run, claudeBin(ports.env), args, `${run.coordinator.persona} persona + team`), note: `coordinator, in this terminal (cd ${run.cwd}):` };
+      const args = leadArgs(run, catalog, leadId, undefined, ports);
+      const step = { ...leadExec(run, claudeBin(ports.env), args, ports.env, `${run.lead.persona} persona + team`), note: `lead, in this terminal (cd ${run.cwd}):` };
       for (const line of describePlan({ steps: [step] }, ports)) out.info(line);
     }
     return;
@@ -208,20 +209,20 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
   if (activeMembers(run).length) printMembers(run, ports);
 
   // Checked again right before opening: another terminal may have reopened it meanwhile.
-  const coordinatorState = ports.claude.liveState(run.coordinator.session);
+  const leadState = ports.claude.liveState(run.lead.session);
   const interactive = opts.interactive ?? Boolean(process.stdin.isTTY && process.stdout.isTTY);
-  const step = coordinatorStep(coordinatorState !== undefined, interactive);
+  const step = leadStep(leadState !== undefined, interactive);
   if (step === 'alive') {
-    out.info(`\nCoordinator ${run.coordinator.session} is already open (${coordinatorState}); ${revivedList(resumed, fresh)}.`);
+    out.info(`\nLead ${run.lead.session} is already open (${leadState}); ${revivedList(resumed, fresh)}.`);
     return;
   }
   if (step === 'tell') {
-    out.info(`\nThe coordinator ${run.coordinator.session} is not open, and this is not a terminal (${revivedList(resumed, fresh)}).`);
+    out.info(`\nThe lead ${run.lead.session} is not open, and this is not a terminal (${revivedList(resumed, fresh)}).`);
     out.info(`Open it in a terminal with: rein team resume ${run.run}`);
     return;
   }
-  out.info(`\n└  ${coordinatorId ? 'Resuming' : 'Starting'} the coordinator…\n`);
+  out.info(`\n└  ${leadId ? 'Resuming' : 'Starting'} the lead…\n`);
   ports.chdir(run.cwd);
   const note: ResumeNote = { at: new Date(resumedAt), restarted: resumed, fresh };
-  launchCoordinator(run, coordinatorArgs(run, catalog, coordinatorId, note, ports), ports);
+  launchLead(run, leadArgs(run, catalog, leadId, note, ports), ports);
 }

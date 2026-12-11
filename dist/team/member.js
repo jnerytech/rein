@@ -16,14 +16,15 @@ function teammateLines(run, catalog, except) {
     });
 }
 /** Appended to a member's persona: who it is, who its teammates are and how the team works. */
-export function memberPreamble(run, member, catalog) {
+export function memberPreamble(run, member, catalog, board) {
     const lang = run.options.lang;
     const others = teammateLines(run, catalog, member.name);
     return teamText('team-preamble', lang, {
         NAME: member.name,
         RUN: run.run,
         SESSION: member.session,
-        COORDINATOR: run.coordinator.session,
+        LEAD: run.lead.session,
+        BOARD: board,
         TEAMMATES: others.length
             ? teamText('team-preamble-teammates', lang, { LIST: others.join('\n') })
             : teamText('team-preamble-alone', lang),
@@ -55,7 +56,7 @@ function recruitTuning(model, effort, lang) {
         return teamText('team-recruit-tuning-effort', lang, vars);
     return teamText('team-recruit-tuning-none', lang, vars);
 }
-/** How the coordinator of a dynamic team recruits and removes members, with the run's limits. */
+/** How the lead of a dynamic team recruits and removes members, with the run's limits. */
 function dynamicPolicy(run) {
     const dynamic = run.options.dynamic;
     const lang = run.options.lang;
@@ -78,10 +79,10 @@ export function attachLine(member, host) {
     }
 }
 /**
- * The coordinator's `{{TEAM}}`: the run and, for each member, its session name and how to open it
+ * The lead's `{{TEAM}}`: the run and, for each member, its session name and how to open it
  * (`attachHint` of its host; `host` is the ports' host, used for members recorded in its kind).
  */
-export function teamDescription(run, catalog, resume, host) {
+export function teamDescription(run, catalog, board, resume, host) {
     const lang = run.options.lang;
     const active = activeMembers(run);
     const members = active.map((m) => {
@@ -101,7 +102,8 @@ export function teamDescription(run, catalog, resume, host) {
         teamText('team-description', lang, {
             RUN: run.run,
             CWD: run.cwd,
-            COORDINATOR: run.coordinator.session,
+            LEAD: run.lead.session,
+            BOARD: board,
             MEMBERS: [header, ...members].join('\n'),
         }),
         ...(run.options.dynamic ? ['', dynamicPolicy(run)] : []),
@@ -114,7 +116,7 @@ export function teamDescription(run, catalog, resume, host) {
  */
 export function memberKickoff(run, member) {
     const late = member.addedAt > run.startedAt;
-    return teamText(late ? 'team-kickoff-late' : 'team-kickoff', run.options.lang, { COORDINATOR: run.coordinator.session });
+    return teamText(late ? 'team-kickoff-late' : 'team-kickoff', run.options.lang, { LEAD: run.lead.session });
 }
 /** First message of a member brought back with its conversation (once: resume does not repeat it). */
 export function memberRevivalNotice(run, member, removedAt) {
@@ -123,7 +125,7 @@ export function memberRevivalNotice(run, member, removedAt) {
     const valid = when && !Number.isNaN(when.getTime()) ? shortUtc(when) : undefined;
     return teamText('team-revival', lang, {
         RUN: run.run,
-        COORDINATOR: run.coordinator.session,
+        LEAD: run.lead.session,
         REMOVED: valid ? ` ${teamText('team-revival-removed', lang, { REMOVED_AT: valid })}` : '',
     });
 }
@@ -148,16 +150,16 @@ export function memberLaunchOptions(run, member, resumeId, revival) {
 function sessionChoice(resumeId) {
     return resumeId ? { session: 'resume', resumeId } : { session: 'new' };
 }
-/** Launch options for the coordinator: a new named session, or `resumeId` resumed under the same name. */
-export function coordinatorLaunchOptions(run, resumeId) {
+/** Launch options for the lead: a new named session, or `resumeId` resumed under the same name. */
+export function leadLaunchOptions(run, resumeId) {
     return {
-        persona: run.coordinator.persona,
+        persona: run.lead.persona,
         lang: run.options.lang,
         permission: run.options.permission,
-        model: run.coordinator.model ?? run.options.model,
-        effort: run.coordinator.effort ?? run.options.effort,
+        model: run.lead.model ?? run.options.model,
+        effort: run.lead.effort ?? run.options.effort,
         ...sessionChoice(resumeId),
-        name: run.coordinator.session,
+        name: run.lead.session,
         passthrough: [],
     };
 }

@@ -4,7 +4,7 @@ import { intro, select } from '@clack/prompts';
 import { ask } from '../interactive.js';
 import { attachMember, printList, printStatus, removeMember, resolveActiveRun, resolveResumable, resumeHint, stopRun, } from './commands.js';
 import { AmbiguousRunError } from './registry.js';
-import { DEFAULT_COORDINATOR, findTeam, saveTeam, teamFromPersonas, validateTeam } from './definition.js';
+import { findTeam, saveTeam, teamFromPersonas, validateTeam } from './definition.js';
 import { teamHelpText } from './help.js';
 import { describeAdd } from './add.js';
 import { addMember, resumeTeam, RUN_ENV, runMemberSession, startTeam } from './launch.js';
@@ -15,9 +15,7 @@ import { prune } from './prune.js';
 import { timeAgo } from '../session-name.js';
 /** Applies command-line overrides to a team definition. */
 function withOverrides(def, args) {
-    const next = { ...def, coordinator: { ...def.coordinator }, members: def.members.map((m) => ({ ...m })) };
-    if (args.coordinator)
-        next.coordinator.persona = args.coordinator;
+    const next = { ...def, members: def.members.map((m) => ({ ...m })) };
     if (args.lang)
         next.lang = args.lang;
     if (args.model)
@@ -53,7 +51,7 @@ function start(args, catalog) {
             projectFile = saved.path;
     }
     else {
-        def = teamFromPersonas(args.members ?? [], args.coordinator ?? DEFAULT_COORDINATOR);
+        def = teamFromPersonas(args.members ?? []);
         name = args.name ?? (args.dynamic ? 'dynamic' : 'team');
     }
     if (args.team && args.name)
@@ -171,14 +169,14 @@ export async function runTeam(argv, catalog) {
             const { member, revived, removedAt, resumes } = addMember(run, args.target, { fresh: args.fresh, name: args.name }, catalog);
             if (!revived) {
                 console.log(`Added ${member.name} (${member.persona}) to team ${run.run}.`);
-                console.log(`  session: ${member.session}  (message it with SendMessage; it will introduce itself to ${run.coordinator.session})`);
+                console.log(`  session: ${member.session}  (message it with SendMessage; it will introduce itself to ${run.lead.session})`);
             }
             else {
                 const how = resumes
                     ? `resuming its conversation${removedAt ? ` (removed ${timeAgo(new Date(removedAt))})` : ''}`
                     : 'as a new session (it had never saved a conversation)';
                 console.log(`Brought back ${member.name} (${member.persona}) to team ${run.run}, ${how}.`);
-                const next = resumes ? `it will tell ${run.coordinator.session} it is back` : `it will introduce itself to ${run.coordinator.session}`;
+                const next = resumes ? `it will tell ${run.lead.session} it is back` : `it will introduce itself to ${run.lead.session}`;
                 console.log(`  session: ${member.session}  (${next})`);
             }
             console.log(`  open it: ${attachLine(member, realPorts().host)}`);

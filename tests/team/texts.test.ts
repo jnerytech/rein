@@ -7,6 +7,8 @@ import { memberKickoff, memberPreamble, memberRevivalNotice, teamDescription } f
 import type { RunMember, TeamRun } from '../../src/team/registry.js';
 import { TEAM_TEXT_NAMES, teamText } from '../../src/team/texts.js';
 
+const BOARD = '/state/rein/teams/imgx-team-01/board.md';
+
 const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
 const blockLangs = readdirSync(builtinBlockDir(), { withFileTypes: true })
   .filter((e) => e.isDirectory())
@@ -22,7 +24,7 @@ function makeRun(lang: string, options: Partial<TeamRun['options']> = {}, member
     team: 't',
     cwd: '/repos/t',
     startedAt: '2026-12-09T00:00:00Z',
-    coordinator: { persona: 'coordinator', session: 't-01-coordinator' },
+    lead: { persona: 'lead', session: 't-01-lead' },
     members,
     options: { lang, permission: 'yolo', ...options },
     stoppedAt: null,
@@ -35,15 +37,15 @@ function everyText(lang: string, personas: PersonaCatalog = catalog): string[] {
   const solo = makeRun(lang, {}, [member('a')]);
   const note = { at: new Date('2026-12-10T14:05:00Z'), restarted: ['a'], fresh: ['b'] };
   return [
-    memberPreamble(run, run.members[0]!, personas),
-    memberPreamble(solo, solo.members[0]!, personas),
-    teamDescription(run, personas),
-    teamDescription(makeRun(lang, {}, []), personas),
-    teamDescription(run, personas, note),
-    teamDescription(makeRun(lang, { dynamic: { max: 4, allow: ['developer'] } }), personas),
-    teamDescription(makeRun(lang, { model: 'opus', effort: 'high', dynamic: { max: 4 } }), personas, note),
-    teamDescription(makeRun(lang, { model: 'opus', dynamic: { max: 4 } }), personas),
-    teamDescription(makeRun(lang, { dynamic: { max: 4, effort: 'low' } }), personas),
+    memberPreamble(run, run.members[0]!, personas, BOARD),
+    memberPreamble(solo, solo.members[0]!, personas, BOARD),
+    teamDescription(run, personas, BOARD),
+    teamDescription(makeRun(lang, {}, []), personas, BOARD),
+    teamDescription(run, personas, BOARD, note),
+    teamDescription(makeRun(lang, { dynamic: { max: 4, allow: ['developer'] } }), personas, BOARD),
+    teamDescription(makeRun(lang, { model: 'opus', effort: 'high', dynamic: { max: 4 } }), personas, BOARD, note),
+    teamDescription(makeRun(lang, { model: 'opus', dynamic: { max: 4 } }), personas, BOARD),
+    teamDescription(makeRun(lang, { dynamic: { max: 4, effort: 'low' } }), personas, BOARD),
     memberKickoff(run, run.members[0]!),
     memberKickoff(run, member('late', { addedAt: '2026-12-09T05:00:00Z' })),
     memberRevivalNotice(run, run.members[0]!, '2026-12-09T01:00:00Z'),
@@ -93,7 +95,7 @@ it.each(COPIED_FROM_ENGLISH)('pt-BR %s is still the English text', (name) => {
   const read = (lang: string) => readFileSync(join(builtinBlockDir(), lang, `${name}.md`), 'utf8');
   expect(
     read('pt-BR'),
-    `blocks/pt-BR/${name}.md is a copy of the English block on purpose: the coordinator's {{TEAM}} and resume note ` +
+    `blocks/pt-BR/${name}.md is a copy of the English block on purpose: the lead's {{TEAM}} and resume note ` +
       'are in English in every language (invariant I3) until they are translated. When translating it, drop it from COPIED_FROM_ENGLISH.',
   ).toBe(read('en'));
 });
@@ -109,8 +111,8 @@ describe('teamText', () => {
   }
 
   it('replaces variables once, leaving unknown ones and inserted braces as they are', () => {
-    const dir = blockDir({ 'en/team-kickoff.md': 'Hi {{COORDINATOR}}, {{OTHER}}.\n' });
-    expect(teamText('team-kickoff', 'en', { COORDINATOR: '{{OTHER}} $&' }, dir)).toBe('Hi {{OTHER}} $&, {{OTHER}}.');
+    const dir = blockDir({ 'en/team-kickoff.md': 'Hi {{LEAD}}, {{OTHER}}.\n' });
+    expect(teamText('team-kickoff', 'en', { LEAD: '{{OTHER}} $&' }, dir)).toBe('Hi {{OTHER}} $&, {{OTHER}}.');
   });
 
   it('reads the language asked for, else English', () => {

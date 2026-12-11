@@ -5,7 +5,7 @@ import { UsageError } from '../args.js';
 import type { PermissionMode } from '../options.js';
 import { isProcessAlive, nextSessionName } from '../session-name.js';
 import { writeJsonAtomic } from '../fs-util.js';
-import { migrateRun, NewerRunError, RUN_SCHEMA_VERSION, type ReadRun, type RunPermission, type TeamRun } from '../shared/run-record.js';
+import { migrateRun, NewerRunError, olderRunMessage, RUN_SCHEMA_VERSION, type ReadRun, type RunPermission, type TeamRun } from '../shared/run-record.js';
 import type { RunStore } from './ports.js';
 
 export { activeMembers, hostOf, NewerRunError, RUN_SCHEMA_VERSION } from '../shared/run-record.js';
@@ -19,6 +19,16 @@ void permissionsMatch;
 export function stateDir(env: NodeJS.ProcessEnv = process.env): string {
   const stateHome = env.XDG_STATE_HOME || join(homedir(), '.local', 'state');
   return join(stateHome, 'rein', 'teams');
+}
+
+/** A run's folder, next to its record: its session records and its task board live there. */
+export function runDir(run: string, env: NodeJS.ProcessEnv = process.env): string {
+  return join(stateDir(env), run);
+}
+
+/** The run's task board, kept by its pm, read by its lead (ADR 0004). */
+export function boardPath(run: string, env: NodeJS.ProcessEnv = process.env): string {
+  return join(runDir(run, env), 'board.md');
 }
 
 /**
@@ -50,10 +60,16 @@ function tmuxSafe(name: string): string {
  * matches the file). Refuses a record a newer rein wrote, which this one only reads (see `migrateRun`).
  */
 function recordToWrite(run: TeamRun): TeamRun {
-  const { newer, ...fields } = run as ReadRun;
+  const { newer, older, ...fields } = run as ReadRun;
   if (newer) throw new NewerRunError(run.run, run.schemaVersion ?? 0);
+  if (older) throw new UsageError(olderRunMessage(run.run));
   run.schemaVersion = RUN_SCHEMA_VERSION;
   return { ...fields, schemaVersion: RUN_SCHEMA_VERSION };
+}
+
+/** Refuses a run from before record version 2 (ADR 0004): resume, add and attach start a new team instead. */
+export function refuseOlder(run: TeamRun): void {
+  if ((run as ReadRun).older) throw new UsageError(olderRunMessage(run.run));
 }
 
 /** Writes a run record, at the current version (`RUN_SCHEMA_VERSION`). */
@@ -209,7 +225,7 @@ export function withRunLock<T>(id: string, fn: () => T, opts: LockOptions = {}):
  * Changes a run record safely: under the run's lock, rereads it from disk, applies `change` and
  * writes it back, at the current version. Checks belong inside `change`, against the fresh record;
  * if it throws, nothing is written. Returns the fresh record and what `change` returned. A record
- * written by a newer rein is refused before `change` runs, as a `UsageError`.
+ * written by a newer rein, or one from before version 2, is refused before `change` runs, as a `UsageError`.
  */
 export function updateRun<T>(id: string, change: (run: TeamRun) => T, opts: LockOptions = {}): { run: TeamRun; result: T } {
   const dir = opts.dir ?? stateDir();
@@ -218,6 +234,7 @@ export function updateRun<T>(id: string, change: (run: TeamRun) => T, opts: Lock
     () => {
       const run = readRun(id, dir);
       if (run.newer) throw new UsageError(new NewerRunError(run.run, run.schemaVersion).message);
+      refuseOlder(run);
       const result = change(run);
       writeRun(run, dir);
       return { run, result };

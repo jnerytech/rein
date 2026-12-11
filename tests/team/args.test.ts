@@ -29,11 +29,11 @@ describe('rein team arguments', () => {
       fresh: false,
       printCmd: false,
     });
-    expect(parseTeamArgs(['add', 'sdd'], {})).toEqual({ kind: 'add', target: 'sdd', name: undefined, run: undefined, fresh: false, printCmd: false });
-    expect(parseTeamArgs(['add', 'sdd', '--print-cmd'], {})).toMatchObject({ target: 'sdd', printCmd: true });
-    expect(parseTeamArgs(['add', 'sdd-01'], {})).toMatchObject({ target: 'sdd-01', fresh: false });
-    expect(parseTeamArgs(['add', 'sdd', '--new'], {})).toMatchObject({ target: 'sdd', fresh: true });
-    expect(parseTeamArgs(['add', 'sdd', '--new', '--name', 'x'], {})).toMatchObject({ target: 'sdd', fresh: true, name: 'x' });
+    expect(parseTeamArgs(['add', 'tester'], {})).toEqual({ kind: 'add', target: 'tester', name: undefined, run: undefined, fresh: false, printCmd: false });
+    expect(parseTeamArgs(['add', 'tester', '--print-cmd'], {})).toMatchObject({ target: 'tester', printCmd: true });
+    expect(parseTeamArgs(['add', 'tester-01'], {})).toMatchObject({ target: 'tester-01', fresh: false });
+    expect(parseTeamArgs(['add', 'tester', '--new'], {})).toMatchObject({ target: 'tester', fresh: true });
+    expect(parseTeamArgs(['add', 'tester', '--new', '--name', 'x'], {})).toMatchObject({ target: 'tester', fresh: true, name: 'x' });
     expect(() => parseTeamArgs(['status', '--new'], {})).toThrow(/Unknown option --new/);
     expect(parseTeamArgs(['attach', 'tester'], {})).toEqual({ kind: 'attach', member: 'tester', run: undefined });
     expect(parseTeamArgs(['member', 'r1', 'tester'], {})).toEqual({ kind: 'member', run: 'r1', member: 'tester', revived: false });
@@ -49,8 +49,8 @@ describe('rein team arguments', () => {
   });
 
   it('parses remove', () => {
-    expect(parseTeamArgs(['remove', 'sdd-01'], {})).toEqual({ kind: 'remove', member: 'sdd-01', run: undefined });
-    expect(parseTeamArgs(['remove', 'sdd', '--run', 'r1'], {})).toEqual({ kind: 'remove', member: 'sdd', run: 'r1' });
+    expect(parseTeamArgs(['remove', 'tester-01'], {})).toEqual({ kind: 'remove', member: 'tester-01', run: undefined });
+    expect(parseTeamArgs(['remove', 'tester', '--run', 'r1'], {})).toEqual({ kind: 'remove', member: 'tester', run: 'r1' });
     expect(() => parseTeamArgs(['remove'], {})).toThrow(/Which member/);
     expect(() => parseTeamArgs(['--members', 'a', '--name', 'remove'], {})).toThrow(/Invalid team name/);
   });
@@ -123,5 +123,8 @@ describe('rein team arguments', () => {
     expect(() => parseTeamArgs(['add'], {})).toThrow(/Which persona/);
     expect(() => parseTeamArgs(['--members', 'a', '--name', 'stop'], {})).toThrow(/Invalid team name/);
     expect(() => parseTeamArgs(['status', '--bogus'], {})).toThrow(/Unknown option --bogus/);
+    // The lead always leads (ADR 0004): no option picks the leader's persona.
+    expect(() => parseTeamArgs(['--members', 'tester', '--coordinator', 'x'], {})).toThrow('Unknown option --coordinator. See rein team --help.');
+    expect(() => parseTeamArgs(['--dynamic', '--lead', 'x'], {})).toThrow(/Unknown option --lead/);
   });
 });

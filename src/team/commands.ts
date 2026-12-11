@@ -11,10 +11,12 @@ import {
   fsRunStore,
   hostOf,
   listRuns,
+  refuseOlder,
   resolveResumableRun,
   resolveRun,
   runsHere,
   type LockOptions,
+  type ReadRun,
   type RunMember,
   type TeamRun,
 } from './registry.js';
@@ -43,15 +45,24 @@ export function memberState(member: RunMember, ports: TeamPorts = realPorts()): 
   return deriveMemberState({ removed: false, probe: host.probe(hostOf(member).id) });
 }
 
+/** A run from before record version 2 (ADR 0004): listed and stopped, never resumed. */
+function isOlder(run: TeamRun): boolean {
+  return (run as ReadRun).older === true;
+}
+
+/** How listings show a run from before record version 2. */
+const OLDER_NOTE = '(from an older rein; start a new team)';
+
 /** A member in one of these states is down: `rein team resume` brings it back. */
 export function isDown(state: string): boolean {
   return state === 'stopped' || state === 'exited';
 }
 
-/** Something to bring back: the coordinator is not open, or a member is down. */
+/** Something to bring back: the lead is not open, or a member is down. */
 export function isResumable(run: TeamRun, ports: TeamPorts = realPorts()): boolean {
+  if (isOlder(run)) return false;
   return (
-    ports.claude.liveState(run.coordinator.session) === undefined ||
+    ports.claude.liveState(run.lead.session) === undefined ||
     activeMembers(run).some((m) => isDown(memberState(m, ports)))
   );
 }
@@ -61,10 +72,10 @@ export function resumableHere(cwd: string = process.cwd()): TeamRun[] {
   return runsHere(cwd).filter((r) => !r.stoppedAt && isResumable(r));
 }
 
-/** "coordinator not running · 2/3 members down · 3 h ago", for the menu and the run picker. */
+/** "lead not running · 2/3 members down · 3 h ago", for the menu and the run picker. */
 export function resumeHint(run: TeamRun, now: Date = new Date(), ports: TeamPorts = realPorts()): string {
   const parts: string[] = [];
-  if (ports.claude.liveState(run.coordinator.session) === undefined) parts.push('coordinator not running');
+  if (ports.claude.liveState(run.lead.session) === undefined) parts.push('lead not running');
   const active = activeMembers(run);
   const down = active.filter((m) => isDown(memberState(m, ports))).length;
   if (down) parts.push(`${down}/${active.length} member${active.length === 1 ? '' : 's'} down`);
@@ -81,11 +92,11 @@ export function resolveResumable(
   return resolveResumableRun(id, cwd, (r) => isResumable(r), undefined, fromEnv);
 }
 
-/** A run counts as active until stopped, while its coordinator or any member is still up. */
+/** A run counts as active until stopped, while its lead or any member is still up. */
 export function isRunActive(run: TeamRun, ports: TeamPorts = realPorts()): boolean {
   if (run.stoppedAt) return false;
   return (
-    ports.claude.liveState(run.coordinator.session) !== undefined ||
+    ports.claude.liveState(run.lead.session) !== undefined ||
     // A member in a host this rein cannot ask counts as up: it may well be.
     activeMembers(run).some((m) => availableHost(m, ports)?.probe(hostOf(m).id) !== 'absent')
   );
@@ -97,35 +108,36 @@ export function resolveActiveRun(id: string | undefined, orLatest = false, cwd: 
 }
 
 export function printStatus(run: TeamRun, ports: TeamPorts = realPorts()): void {
-  const coordinator = ports.claude.liveState(run.coordinator.session) ?? 'not running';
+  const lead = ports.claude.liveState(run.lead.session) ?? 'not running';
   ports.out.info(`Team ${run.run} in ${run.cwd}${run.stoppedAt ? ` (stopped ${run.stoppedAt})` : ''}`);
   if (run.options.dynamic) ports.out.info(`  dynamic · ${activeMembers(run).length}/${run.options.dynamic.max} active members`);
-  const width = Math.max('coordinator'.length, ...run.members.map((m) => m.name.length));
-  const sessionWidth = Math.max(run.coordinator.session.length, ...run.members.map((m) => m.session.length));
+  const width = Math.max('lead'.length, ...run.members.map((m) => m.name.length));
+  const sessionWidth = Math.max(run.lead.session.length, ...run.members.map((m) => m.session.length));
   // What each session runs with, by the launch rule (memberLaunchOptions): its recorded values, else
   // the team's (runs from before persona defaults recorded nothing per session).
   const tuning = (s: { model?: string; effort?: string }) =>
     tuningCell({ model: s.model ?? run.options.model, effort: s.effort ?? run.options.effort });
-  const tuningWidth = Math.max(tuning(run.coordinator).length, ...run.members.map((m) => tuning(m).length));
+  const tuningWidth = Math.max(tuning(run.lead).length, ...run.members.map((m) => tuning(m).length));
   const cells = (name: string, s: { session: string; model?: string; effort?: string }) =>
     `  ${name.padEnd(width)}  ${s.session.padEnd(sessionWidth)}  ${tuning(s).padEnd(tuningWidth)}`;
-  ports.out.info(`${cells('coordinator', run.coordinator)}  ${coordinator}`);
+  ports.out.info(`${cells('lead', run.lead)}  ${lead}`);
   for (const m of run.members) {
     const state = m.removedAt ? `removed ${timeAgo(new Date(m.removedAt))}` : memberState(m, ports);
     const attach = m.removedAt ? '' : `  ${attachLine(m, ports.host)}`;
     ports.out.info(`${cells(m.name, m)}  ${state.padEnd(8)}${attach}`.trimEnd());
   }
-  if (run.stoppedAt || isResumable(run, ports)) ports.out.info(`Resume with: rein team resume ${run.run}`);
+  if (isOlder(run)) ports.out.info(OLDER_NOTE);
+  else if (run.stoppedAt || isResumable(run, ports)) ports.out.info(`Resume with: rein team resume ${run.run}`);
 }
 
 /**
  * Marks the run stopped and stops its members' host sessions. A record written by a newer rein is
  * not changed (this rein cannot write it back), but its sessions are still killed: a stop must work.
  */
-export function stopRun(run: TeamRun & { readonly newer?: true }, ports: TeamPorts = realPorts()): number {
+export function stopRun(run: TeamRun & { readonly newer?: true; readonly older?: true }, ports: TeamPorts = realPorts()): number {
   let latest: TeamRun = run;
-  if (run.newer) {
-    ports.out.warn(`rein: run ${run.run} was written by a newer rein; stopped its sessions without updating the record`);
+  if (run.newer || run.older) {
+    ports.out.warn(`rein: run ${run.run} was written by ${run.newer ? 'a newer' : 'an older'} rein; stopped its sessions without updating the record`);
   } else {
     // Marked stopped under the lock first, so a concurrent add is either seen here or refused after.
     latest = ports.runs.update(run.run, (r) => {
@@ -161,14 +173,15 @@ export function findMember(run: TeamRun, memberName: string): RunMember {
   if (byPersona.length > 1) {
     throw new UsageError(`"${memberName}" matches ${byPersona.map((m) => m.name).join(', ')}; pick one.`);
   }
-  if (/^coordinator(-\d+)?$/.test(memberName)) {
-    throw new UsageError(`The coordinator is not a member; stop the whole team with rein team stop ${run.run}.`);
+  if (/^lead(-\d+)?$/.test(memberName)) {
+    throw new UsageError(`The lead is not a member; stop the whole team with rein team stop ${run.run}.`);
   }
   const names = activeMembers(run).map((m) => m.name);
   throw new UsageError(`Team ${run.run} has no member "${memberName}". Members: ${names.join(', ') || '(none)'}.`);
 }
 
 export function attachMember(run: TeamRun, memberName: string, ports: TeamPorts = realPorts()): number {
+  refuseOlder(run);
   const member = findMember(run, memberName);
   if (member.removedAt) throw new UsageError(`${member.name} was removed from team ${run.run}.`);
   const host = memberHost(member, ports);
@@ -228,15 +241,20 @@ export function printList(personas?: ReadonlySet<string>, cwd: string = process.
   ports.out.info('\nRunning teams:');
   if (running.length === 0) ports.out.info('  (none)');
   for (const run of running) {
-    const coordinator = ports.claude.liveState(run.coordinator.session) ? '' : '  (coordinator not running)';
-    ports.out.info(`  ${run.run}  ${run.cwd}  members: ${activeMembers(run).map((m) => m.name).join(', ') || '(none)'}${coordinator}`);
+    const lead = isOlder(run) ? `  ${OLDER_NOTE}` : ports.claude.liveState(run.lead.session) ? '' : '  (lead not running)';
+    ports.out.info(`  ${run.run}  ${run.cwd}  members: ${activeMembers(run).map((m) => m.name).join(', ') || '(none)'}${lead}`);
   }
   // Not stopped, yet nothing is up (e.g. after a reboot): only resume can bring these back.
-  const resumable = runsHere(cwd).filter((r) => !r.stoppedAt && !isRunActive(r, ports));
+  const down = runsHere(cwd).filter((r) => !r.stoppedAt && !isRunActive(r, ports));
+  const resumable = down.filter((r) => !isOlder(r));
   if (resumable.length) {
     ports.out.info('\nResumable here:');
-    for (const run of resumable) {
-      ports.out.info(`  ${run.run}  started ${timeAgo(new Date(run.startedAt))}  rein team resume ${run.run}`);
-    }
+    for (const run of resumable) ports.out.info(`  ${run.run}  started ${timeAgo(new Date(run.startedAt))}  rein team resume ${run.run}`);
+  }
+  // Resume refuses these (ADR 0004), so they are not listed as resumable.
+  const older = down.filter(isOlder);
+  if (older.length) {
+    ports.out.info('\nFrom an older rein here (resume refuses them; start a new team, and rein team prune deletes them):');
+    for (const run of older) ports.out.info(`  ${run.run}  started ${timeAgo(new Date(run.startedAt))}`);
   }
 }

@@ -15,13 +15,13 @@ import {
   type TeamDef,
 } from '../../src/team/definition.js';
 
-const personas = new Set(['coordinator', 'reviewer', 'tester', 'debugger']);
+const personas = new Set(['lead', 'reviewer', 'tester', 'debugger']);
 
 describe('team definitions', () => {
   it('numbers members per persona', () => {
     expect(memberNameFor('reviewer', [])).toBe('reviewer-01');
     expect(memberNameFor('reviewer', ['reviewer-01'])).toBe('reviewer-02');
-    expect(memberNameFor('coordinator', [])).toBe('coordinator-member-01');
+    expect(memberNameFor('lead', [])).toBe('lead-member-01');
     expect(teamFromPersonas(['reviewer', 'tester', 'reviewer']).members.map((m) => m.name)).toEqual([
       'reviewer-01',
       'tester-01',
@@ -55,10 +55,13 @@ describe('team definitions', () => {
 
     const bad = (patch: Partial<TeamDef>) => ({ ...ok, ...patch });
     expect(() => validateTeam(bad({ members: [] }), personas)).toThrow(/at least one member/);
-    expect(() => validateTeam(bad({ coordinator: { persona: 'nope' } }), personas)).toThrow(/Unknown persona "nope"/);
+    // The lead always leads: a saved team that names a persona for it (or a coordinator) is refused.
+    expect(() => validateTeam(bad({ lead: { persona: 'reviewer' } } as Partial<TeamDef>), personas)).toThrow(/cannot choose its leader/);
+    expect(() => validateTeam(bad({ coordinator: { persona: 'lead' } } as Partial<TeamDef>), personas)).toThrow(/cannot choose its leader/);
+    expect(validateTeam(bad({ lead: { model: 'opus', effort: 'high' } }), personas)).toEqual([]);
     expect(() => validateTeam(bad({ members: [{ name: 'x', persona: 'nope' }] }), personas)).toThrow(/Available/);
     expect(() => validateTeam(bad({ members: [{ name: 'Bad Name', persona: 'tester' }] }), personas)).toThrow(/Invalid member name/);
-    expect(() => validateTeam(bad({ members: [{ name: 'coordinator-01', persona: 'tester' }] }), personas)).toThrow(/reserved/);
+    expect(() => validateTeam(bad({ members: [{ name: 'lead-01', persona: 'tester' }] }), personas)).toThrow(/reserved/);
     expect(() =>
       validateTeam(bad({ members: [{ name: 'a', persona: 'tester' }, { name: 'a', persona: 'reviewer' }] }), personas),
     ).toThrow(/used twice/);
@@ -132,7 +135,7 @@ describe('team definitions', () => {
     saveTeam('good', teamFromPersonas(['tester']), 'project', repo, userDir);
     saveTeam('ghost', teamFromPersonas(['nobody']), 'project', repo, userDir);
     writeFileSync(join(teams, 'broken.json'), '{ not json');
-    writeFileSync(join(teams, 'shapeless.json'), '{"coordinator":{"persona":"coordinator"},"members":[null]}');
+    writeFileSync(join(teams, 'shapeless.json'), '{"lead":{"persona":"lead"},"members":[null]}');
 
     const listed = listTeams(repo, userDir, personas);
     expect(listed.map((t) => `${t.name}:${t.error === undefined ? 'ok' : 'invalid'}`)).toEqual([
@@ -158,7 +161,7 @@ describe('team definitions', () => {
     mkdirSync(join(repo, '.git'));
     writeFileSync(
       join(repo, '.rein', 'teams', 'pair.json'),
-      JSON.stringify({ coordinator: { persona: 'coordinator' }, members: [{ name: 'tester', persona: 'tester' }, { name: 'tester', persona: 'tester' }] }),
+      JSON.stringify({ members: [{ name: 'tester', persona: 'tester' }, { name: 'tester', persona: 'tester' }] }),
     );
     expect(listTeams(repo, join(root, 'user'), personas)[0]!.error).toBeUndefined();
   });

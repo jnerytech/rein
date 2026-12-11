@@ -15,19 +15,15 @@ const NO_AUTONOMY = new Set(['persona-creator']);
 // Model and effort each built-in runs with by default: judgment-heavy roles on opus, builders on sonnet.
 const TUNING = { opus: { model: 'opus', effort: 'medium' }, sonnet: { model: 'sonnet', effort: 'high' } };
 const BUILTIN_TUNING: Record<string, { model: string; effort: string }> = {
-  coordinator: TUNING.opus,
+  lead: TUNING.opus,
   architect: TUNING.opus,
   security: TUNING.opus,
   reviewer: TUNING.opus,
   debugger: TUNING.opus,
-  sdd: TUNING.opus,
   pm: TUNING.opus,
   researcher: TUNING.opus,
   'persona-creator': TUNING.opus,
   developer: TUNING.sonnet,
-  backend: TUNING.sonnet,
-  frontend: TUNING.sonnet,
-  refactorer: TUNING.sonnet,
   tester: TUNING.sonnet,
   devops: TUNING.sonnet,
   'tech-writer': TUNING.sonnet,

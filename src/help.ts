@@ -1,6 +1,6 @@
 import { userPersonaDir } from './personas.js';
 
-/** rein's main help, also embedded in the coordinator's manual. */
+/** rein's main help, also embedded in the lead's manual. */
 export function helpText(): string {
   return `rein - launch Claude Code with a persona
 
@@ -36,5 +36,5 @@ then in .rein/personas of the current project (shared through its repository); l
 Environment: REIN_LANG (default persona language), REIN_CLAUDE_BIN (claude binary),
              REIN_AUTOCOMPACT (auto-compact window, default 256000; off = leave it to claude),
              REIN_REMOTE_CONTROL (off = no Remote Control),
-             REIN_HUB (off = no team pane beside a team coordinator)`;
+             REIN_HUB (off = no team pane beside a team lead)`;
 }

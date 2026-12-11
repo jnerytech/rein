@@ -34,7 +34,7 @@ type StartChoice = 'persona' | 'team';
 
 const START_CHOICES: { value: StartChoice; label: string; hint: string }[] = [
   { value: 'persona', label: 'Persona', hint: 'one Claude Code session with a persona' },
-  { value: 'team', label: 'Team', hint: 'a coordinator plus members in the background' },
+  { value: 'team', label: 'Team', hint: 'a lead plus members in the background' },
 ];
 
 export const LANG_LABELS: Record<string, string> = {
