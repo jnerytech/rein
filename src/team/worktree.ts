@@ -51,6 +51,59 @@ function read(git: Git, cwd: string, ...args: string[]): string | undefined {
   return ok ? out.trim() : undefined;
 }
 
+/** The full name of the branch `base` (a tag of the same name does not stand for it). */
+function baseRef(base: string): string {
+  return base.startsWith('refs/') ? base : `refs/heads/${base}`;
+}
+
+/**
+ * Drops one worktree from git's list, with its folder: unlocks it and removes it with `--force`. Only
+ * this entry goes, also when its folder is gone; `git worktree prune` would drop every entry whose
+ * folder is missing, the user's own too (ADR 0005, S4).
+ */
+function dropWorktree(git: Git, repo: string, path: string): GitResult {
+  git(repo, ['worktree', 'unlock', path]); // Fails when it is not locked, which is fine.
+  return git(repo, ['worktree', 'remove', '--force', path]);
+}
+
+/** The tip of a branch that is not a member's and has `tip` in its history, when the base is gone. */
+function standIn(git: Git, repo: string, tip: string): string | undefined {
+  const heads = git(repo, ['for-each-ref', '--contains', tip, '--format=%(refname)', 'refs/heads/']);
+  const others = heads.out.split('\n').filter((ref) => ref && !ref.startsWith('refs/heads/rein/'));
+  // The branch the user has checked out is the likeliest new base (master renamed to main); else the first one by name.
+  const current = git(repo, ['symbolic-ref', '--quiet', 'HEAD']).out.trim();
+  const name = others.includes(current) ? current : others[0];
+  return name ? read(git, repo, 'rev-parse', '--verify', '--quiet', `${name}^{commit}`) : undefined;
+}
+
+/**
+ * The submodules of a worktree that have commits no remote has: `worktree remove --force` deletes the
+ * submodule's git directory with the worktree, so those commits would be lost (ADR 0005, S3).
+ * A submodule that was never initialised holds nothing of the member's.
+ */
+function submoduleWork(git: Git, path: string): string[] {
+  const listed = git(path, ['submodule', 'status', '--recursive']);
+  const work: string[] = [];
+  for (const line of listed.out.split('\n')) {
+    const found = /^[ +U]\S+ (.+?)(?: \(.*\))?$/.exec(line);
+    if (!found) continue;
+    const count = git(join(path, found[1]!), ['rev-list', '--count', 'HEAD', '--branches', '--tags', '--not', '--remotes']);
+    if (!count.ok || Number(count.out.trim()) > 0) work.push(found[1]!);
+  }
+  return work;
+}
+
+/** The ignored files and folders of a worktree that its own checkout did not copy: git does not keep them, and a removal deletes them (N1). */
+function ignoredNames(git: Git, repo: string, path: string): string[] {
+  const status = git(path, ['status', '--porcelain', '--ignored=traditional']);
+  const copied = includedFiles(git, repo);
+  return status.out
+    .split('\n')
+    .filter((line) => line.startsWith('!! '))
+    .map((line) => line.slice(3))
+    .filter((name) => !copied.some((file) => file === name || (name.endsWith('/') && file.startsWith(name))));
+}
+
 /** What each git said about `merge-tree`: the version does not change while a command runs, so it is asked once per git. */
 const mergeTreeSupport = new WeakMap<Git, boolean>();
 
@@ -114,27 +167,41 @@ export interface Created {
  * Creates the worktree on a new branch off `base`, locks it, and copies the ignored files that the
  * project's `.worktreeinclude` lists. Throws when git refuses, for instance because the branch or the
  * folder exists, and when `options.cwd` is not a folder of `repo` that `base` has (an untracked or
- * ignored one is not in a worktree). A copy that fails leaves the worktree as it is, so the caller
- * removes it with `remove`. With `existingBranch` the worktree is on the member's branch as it is.
+ * ignored one is not in a worktree). When a step fails (git, the lock, the copy of an ignored file)
+ * the worktree and the branch this call made are removed again. With `existingBranch` the worktree is
+ * on the member's branch as it is, and the branch stays.
  */
 export function create(git: Git, spec: WorktreeSpec, options: CreateOptions): Created {
   const { repo, path, branch, base } = spec;
   const sub = relative(repo, options.cwd ?? repo);
   if (sub.startsWith('..') || isAbsolute(sub)) throw new Error(`${options.cwd} is not inside ${repo}`);
-  if (sub && read(git, repo, 'rev-parse', '--verify', '--quiet', `${base}:${sub}`) === undefined) {
+  if (sub && read(git, repo, 'rev-parse', '--verify', '--quiet', `${baseRef(base)}:${sub}`) === undefined) {
     throw new Error(`${sub} is not in ${base}; commit it or run the team from the root of ${repo}`);
   }
   const branchExisted = read(git, repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}`) !== undefined;
-  const added = git(repo, options.existingBranch ? ['worktree', 'add', path, branch] : ['worktree', 'add', '-b', branch, path, base]);
-  if (!added.ok) {
-    // git may have made the branch before it found the folder taken; nobody has work on a branch that is new.
+  const registered = (): boolean => git(repo, ['worktree', 'list', '--porcelain']).out.split('\n').includes(`worktree ${path}`);
+  const wasRegistered = registered();
+  const added = git(repo, options.existingBranch ? ['worktree', 'add', path, branch] : ['worktree', 'add', '-b', branch, path, baseRef(base)]);
+  // What this call made goes when it fails: nobody has work in a worktree or on a branch that is new, and
+  // a member name with leftovers stays taken. A worktree that was there before is not ours to remove.
+  const undo = (): void => {
+    if (!wasRegistered && registered()) dropWorktree(git, repo, path);
     if (!branchExisted) git(repo, ['branch', '-D', branch]);
+  };
+  if (!added.ok) {
+    // A hook that fails (post-checkout) makes git report a failure after it made the worktree; git may also have made the branch before it found the folder taken.
+    undo();
     throw new Error(`git worktree add ${path}: ${added.err}`);
   }
-  const locked = git(repo, ['worktree', 'lock', '--reason', options.lockReason, path]);
-  if (!locked.ok) throw new Error(`git worktree lock ${path}: ${locked.err}`);
-  const copied = copyIncluded(repo, path, includedFiles(git, repo));
-  return { cwd: join(path, sub), copied };
+  try {
+    const locked = git(repo, ['worktree', 'lock', '--reason', options.lockReason, path]);
+    if (!locked.ok) throw new Error(`git worktree lock ${path}: ${locked.err}`);
+    const copied = copyIncluded(repo, path, includedFiles(git, repo));
+    return { cwd: join(path, sub), copied };
+  } catch (err) {
+    undo();
+    throw err;
+  }
 }
 
 /**
@@ -172,9 +239,13 @@ export interface WorktreeState {
  */
 export function state(git: Git, spec: WorktreeSpec): WorktreeState {
   const { repo, path, branch, base } = spec;
-  const baseTip = read(git, repo, 'rev-parse', '--verify', '--quiet', `${base}^{commit}`);
-  if (!baseTip) throw new Error(`the base branch ${base} does not exist`);
+  let baseTip = read(git, repo, 'rev-parse', '--verify', '--quiet', `${baseRef(base)}^{commit}`);
   const tip = read(git, repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}^{commit}`);
+  if (!baseTip) {
+    // The base was renamed or deleted (master to main): another branch of the user's that has the commits stands in for it.
+    baseTip = tip ? standIn(git, repo, tip) : undefined;
+    if (!baseTip) throw new Error(`the base branch ${base} does not exist (renamed or deleted?), and no other branch of yours has the commits of ${branch}`);
+  }
   if (!tip) throw new Error(`the branch ${branch} does not exist`);
 
   const folderMissing = !existsSync(path);
@@ -273,19 +344,25 @@ export function remove(git: Git, spec: WorktreeSpec): RemoveResult {
   if (read(git, repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}^{commit}`) === undefined) {
     // No branch: only a folder deleted by hand has nothing left to keep.
     if (existsSync(path)) return { removed: false, error: `the branch ${branch} does not exist` };
-    git(repo, ['worktree', 'unlock', path]);
-    git(repo, ['worktree', 'prune']); // Every worktree that is gone and unlocked; the other members' are locked.
+    dropWorktree(git, repo, path); // Only this entry: the user's own worktrees with a missing folder stay in git's list.
     return { removed: true };
   }
   const found = state(git, spec);
   if (found.kind !== 'merged') return { removed: false, state: found };
 
+  const ignored = found.folderMissing ? [] : ignoredNames(git, repo, path);
   git(repo, ['worktree', 'unlock', path]); // Fails when it is not locked, which is fine.
   if (found.folderMissing) {
-    git(repo, ['worktree', 'prune']); // As above.
+    git(repo, ['worktree', 'remove', '--force', path]); // As above: this entry only.
   } else {
     let removed = git(repo, ['worktree', 'remove', path]);
     if (!removed.ok && /submodule/i.test(removed.err)) {
+      // The submodule's git directory goes with the worktree: commits only it has would be lost.
+      const unpushed = submoduleWork(git, path);
+      if (unpushed.length) {
+        relock();
+        return { removed: false, error: `its submodule ${unpushed.join(', ')} has commits that no remote has; push them, or discard the worktree` };
+      }
       // `--force` ignores local changes, so look again right before it: nothing may have come since the check.
       const again = state(git, spec);
       if (again.kind !== 'merged' || again.tip !== found.tip) {
@@ -300,11 +377,12 @@ export function remove(git: Git, spec: WorktreeSpec): RemoveResult {
     }
   }
   const ref = `refs/heads/${branch}`;
+  const lost = ignored.length ? `its ignored files went with it (git does not keep them): ${ignored.slice(0, 5).join(', ')}${ignored.length > 5 ? `, and ${ignored.length - 5} more` : ''}` : undefined;
   const deleted = git(repo, ['update-ref', '-d', ref, found.tip]);
-  if (deleted.ok) return { removed: true };
+  if (deleted.ok) return { removed: true, ...(lost ? { warning: lost } : {}) };
   const now = read(git, repo, 'rev-parse', '--verify', '--quiet', ref);
-  if (now !== undefined && now !== found.tip) return { removed: true, kept: now };
-  return { removed: true, warning: `the worktree is removed, but git update-ref -d ${ref} failed: ${deleted.err}` };
+  if (now !== undefined && now !== found.tip) return { removed: true, kept: now, ...(lost ? { warning: lost } : {}) };
+  return { removed: true, warning: [`the worktree is removed, but git update-ref -d ${ref} failed: ${deleted.err}`, lost].filter(Boolean).join('; ') };
 }
 
 export type DiscardResult = { ok: true; warning?: string } | { ok: false; error: string };
@@ -318,15 +396,10 @@ export type DiscardResult = { ok: true; warning?: string } | { ok: false; error:
 export function discard(git: Git, spec: WorktreeSpec): DiscardResult {
   const { repo, path, branch } = spec;
   const reason = lockReason(git, repo, path);
-  git(repo, ['worktree', 'unlock', path]); // Fails when it is not locked, which is fine.
-  if (existsSync(path)) {
-    const removed = git(repo, ['worktree', 'remove', '--force', path]);
-    if (!removed.ok) {
-      git(repo, ['worktree', 'lock', ...(reason ? ['--reason', reason] : []), path]);
-      return { ok: false, error: `git worktree remove --force ${path}: ${removed.err}` };
-    }
-  } else {
-    git(repo, ['worktree', 'prune']);
+  const removed = dropWorktree(git, repo, path);
+  if (!removed.ok && existsSync(path)) {
+    git(repo, ['worktree', 'lock', ...(reason ? ['--reason', reason] : []), path]);
+    return { ok: false, error: `git worktree remove --force ${path}: ${removed.err}` };
   }
   if (read(git, repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}`) === undefined) return { ok: true };
   const deleted = git(repo, ['branch', '-D', branch]);

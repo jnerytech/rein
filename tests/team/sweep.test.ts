@@ -1,7 +1,8 @@
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { worktreesDir } from '../../src/team/workspace.js';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { printStatus, stopRun } from '../../src/team/commands.js';
 import { prune, pruneRuns } from '../../src/team/prune.js';
 import { fsRunStore, sessionNameFor, tmuxNameFor, withRunLock, writeRun, type TeamRun } from '../../src/team/registry.js';
@@ -48,8 +49,14 @@ interface Team {
 }
 
 /** A repository on `main`, and a run with one member per name, each with its worktree (made like step 3 will make it). */
+const roots: string[] = [];
+afterEach(() => {
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
+
 function team(names: string[] = ['developer-01', 'developer-02']): Team {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'rein-sweep-')));
+  roots.push(root);
   const repo = join(root, 'repo');
   mkdirSync(repo);
   sh(repo, 'init', '-q', '-b', 'main');
@@ -491,5 +498,108 @@ describe('stop, prune and status', () => {
     t.ports.info.length = 0;
     printStatus(plain, t.ports);
     expect(t.ports.info.join('\n')).not.toContain('worktrees');
+  });
+});
+
+describe('sweep and prune: what the review of worktrees found (SP-10)', () => {
+  it('reads a member branch that another branch of the user has as merged when the base was renamed', () => {
+    const t = team(['developer-01']);
+    commit(t.wt('developer-01'), 'b.txt', 'b');
+    sh(t.repo, 'merge', '-q', '--ff-only', t.branch('developer-01'));
+    sh(t.repo, 'branch', '-m', 'main', 'trunk');
+    t.run.stoppedAt = '2026-12-11T02:00:00Z';
+    t.ports.runs.put(t.run);
+    expect(pruneRuns([t.ports.runs.read(RUN)], t.ports)).toEqual([RUN]);
+    expect(existsSync(t.wt('developer-01'))).toBe(false);
+    expect(branches(t.repo)).not.toContain(t.branch('developer-01'));
+  });
+
+  it('keeps work it cannot read because the base is gone, and does not point to --discard', () => {
+    const t = team(['developer-01']);
+    commit(t.wt('developer-01'), 'wip.txt', 'wip');
+    sh(t.repo, 'branch', '-m', 'main', 'trunk');
+    sh(t.repo, 'branch', '-m', 'trunk', 'other');
+    t.run.options.worktrees = { base: 'main' };
+    t.run.stoppedAt = '2026-12-11T02:00:00Z';
+    t.ports.runs.put(t.run);
+    expect(pruneRuns([t.ports.runs.read(RUN)], t.ports)).toEqual([]);
+    const said = t.ports.warnings.at(-1)!;
+    expect(said).toContain('the base branch main does not exist');
+    expect(said).not.toContain('--discard');
+    expect(existsSync(t.wt('developer-01'))).toBe(true);
+  });
+
+  it('does not warn about a merged member whose folder was deleted by hand: resume makes it again', () => {
+    const t = team(['developer-01']);
+    mergeIn(t, 'developer-01');
+    rmSync(t.wt('developer-01'), { recursive: true });
+    const done = sweepRun(RUN, t.ports);
+    expect(outcomes(done)).toEqual({ 'developer-01': 'kept' });
+    expect(done[0]!.note).toBe('its worktree is gone; rein team resume or add creates it again');
+    expect(t.ports.warnings.join('\n')).not.toMatch(/cannot change to/);
+    expect(branches(t.repo)).toContain(t.branch('developer-01'));
+  });
+
+  it('leaves a worktree alone when the run was resumed after the sweep read it', () => {
+    const t = team(['developer-01']);
+    mergeIn(t, 'developer-01');
+    // Down when the sweep read the record and the sessions; resumed by the time it holds the lock.
+    t.ports.claude.liveStates = () => {
+      t.ports.runs.update(RUN, (r) => {
+        r.resumedAt = '2026-12-11T03:00:00Z';
+      });
+      return new Map();
+    };
+    expect(outcomes(sweepRun(RUN, t.ports, { leaving: true }))).toEqual({ 'developer-01': 'kept' });
+    expect(existsSync(t.wt('developer-01'))).toBe(true);
+    expect(branches(t.repo)).toContain(t.branch('developer-01'));
+  });
+
+  it('prune leaves no empty worktrees folder for the run, and keeps one that still holds something', () => {
+    const t = team(['developer-01']);
+    const env = { ...ENV, XDG_STATE_HOME: join(t.root, 'state') };
+    t.ports = fakePorts(undefined, env);
+    t.ports.git = realGit(env);
+    t.run.stoppedAt = '2026-12-11T02:00:00Z';
+    t.ports.runs.put(t.run);
+    mergeIn(t, 'developer-01');
+    mkdirSync(worktreesDir(RUN, env), { recursive: true });
+    expect(pruneRuns([t.ports.runs.read(RUN)], t.ports)).toEqual([RUN]);
+    expect(existsSync(worktreesDir(RUN, env))).toBe(false);
+
+    const u = team(['developer-01']);
+    const other = { ...ENV, XDG_STATE_HOME: join(u.root, 'state') };
+    u.ports = fakePorts(undefined, other);
+    u.ports.git = realGit(other);
+    u.run.stoppedAt = '2026-12-11T02:00:00Z';
+    u.ports.runs.put(u.run);
+    mergeIn(u, 'developer-01');
+    mkdirSync(join(worktreesDir(RUN, other), 'something'), { recursive: true });
+    expect(pruneRuns([u.ports.runs.read(RUN)], u.ports)).toEqual([RUN]);
+    expect(existsSync(join(worktreesDir(RUN, other), 'something'))).toBe(true);
+  });
+
+  it("prune deletes the run's board folder before its record, in the same lock", () => {
+    const t = team(['developer-01']);
+    mergeIn(t, 'developer-01');
+    const workDir = join(t.root, 'project', '.rein', 'runs', RUN);
+    mkdirSync(workDir, { recursive: true });
+    writeFileSync(join(t.root, 'project', '.rein', 'runs', '.gitignore'), '*\n');
+    t.run.stoppedAt = '2026-12-11T02:00:00Z';
+    t.run.options.workDir = workDir;
+    t.ports.runs.put(t.run);
+    const remove = t.ports.runs.remove.bind(t.ports.runs);
+    let folderWhenRecordWent: boolean | undefined;
+    t.ports.runs.remove = (id, opts = {}) =>
+      remove(id, {
+        ...opts,
+        keepIf: (now) => {
+          const kept = opts.keepIf!(now);
+          folderWhenRecordWent = existsSync(workDir);
+          return kept;
+        },
+      });
+    expect(pruneRuns([t.ports.runs.read(RUN)], t.ports)).toEqual([RUN]);
+    expect(folderWhenRecordWent).toBe(false);
   });
 });

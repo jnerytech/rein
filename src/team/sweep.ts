@@ -90,6 +90,9 @@ function isIdle(ports: TeamPorts, member: RunMember, live?: ReadonlyMap<string, 
   return state === undefined || state === 'idle';
 }
 
+/** Said of a worktree whose folder is gone and that stays in the run. */
+const GONE = 'its worktree is gone; rein team resume or add creates it again';
+
 /** Said of a worktree that is not removed because its member's session is open: its folder would go from under it. */
 const SESSION_OPEN = 'its session is still open';
 
@@ -118,7 +121,7 @@ function decide(member: RunMember, spec: WorktreeSpec, ports: TeamPorts, git: Gi
     // Gone already (removed by hand, or by an earlier sweep that was cut short): git's own list is cleaned.
     return leaving
       ? { ...base, action: 'remove' }
-      : { ...base, note: 'its worktree is gone; rein team resume or add creates it again' };
+      : { ...base, note: GONE };
   }
   // Removing or discarding takes the folder away, so only a member whose session is closed.
   const goes = (from: Decision, action: 'remove' | 'discard'): Decision =>
@@ -135,6 +138,8 @@ function decide(member: RunMember, spec: WorktreeSpec, ports: TeamPorts, git: Gi
   if (opts.discard) return goes(read, 'discard');
   if (found.kind !== 'merged') return { ...read, action: 'keep' };
   if (leaving) return goes(read, 'remove');
+  // Its folder was deleted by hand: nothing to reset (git has no folder to run in); resume or add makes it again.
+  if (found.folderMissing) return { ...read, note: GONE };
   if (!isIdle(ports, member, live)) return { ...read, action: 'busy' };
   return { ...read, action: found.tip === found.base ? 'unchanged' : 'reset' };
 }
@@ -169,6 +174,14 @@ const PLANNED: Record<Action, SweepOutcome> = {
 function forget(latest: TeamRun, name: string): void {
   const member = latest.members.find((m) => m.name === name);
   if (member?.removedAt) delete member.worktree;
+}
+
+/** Said of a worktree the sweep leaves because its run was resumed or stopped after the sweep read it. */
+const RESUMED = 'its run was resumed or stopped while the sweep ran; the worktree is as it was';
+
+/** Whether the record changed its state since the sweep read it: a resume may be making the worktrees the sweep decided to remove. */
+function resumedSince(read: TeamRun, latest: TeamRun): boolean {
+  return latest.resumedAt !== read.resumedAt || latest.stoppedAt !== read.stoppedAt;
 }
 
 /** Changes the worktree as `d` decided, inside the run's lock; every step checks again and fails instead of losing work. */
@@ -265,7 +278,7 @@ export function sweepRun(id: string, ports: TeamPorts, opts: SweepOptions = {}):
     const needsLock = d.action === 'reset' || d.action === 'remove' || d.action === 'discard';
     let done: SweepEntry;
     try {
-      done = needsLock ? ports.runs.update(id, (latest) => apply(d, latest, ports, git)).result : apply(d, run, ports, git);
+      done = needsLock ? ports.runs.update(id, (latest) => (resumedSince(run, latest) ? entry(d, 'kept', RESUMED) : apply(d, latest, ports, git))).result : apply(d, run, ports, git);
     } catch (err) {
       // Busy lock, a record that changed under us: the worktree is as it was.
       done = entry(d, 'kept', err instanceof Error ? err.message : String(err));

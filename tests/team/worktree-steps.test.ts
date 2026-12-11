@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -55,8 +55,11 @@ interface Fixture {
   ports: FakePorts;
 }
 
+const bases: string[] = [];
+
 function fixture(): Fixture {
   const base = realpathSync(mkdtempSync(join(tmpdir(), 'rein-wtsteps-')));
+  bases.push(base);
   const repo = join(base, 'repo');
   mkdirSync(repo);
   sh(repo, 'init', '-q', '-b', 'main');
@@ -85,7 +88,10 @@ const worktreeRuns = (f: Fixture) => {
 };
 
 beforeEach(() => vi.spyOn(console, 'error').mockImplementation(() => {}));
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  for (const base of bases.splice(0)) rmSync(base, { recursive: true, force: true });
+});
 
 describe('start', () => {
   it('gives each member that writes code a worktree on its own branch, and leaves the reviewer in the main checkout', () => {
@@ -398,5 +404,76 @@ describe('a team definition', () => {
     const personas = new Set(['developer', 'lead']);
     expect(validateTeam({ ...teamFromPersonas(['developer']), worktrees: false }, personas)).toEqual([]);
     expect(() => validateTeam({ ...teamFromPersonas(['developer']), worktrees: 'no' as unknown as boolean }, personas)).toThrow(UsageError);
+  });
+});
+
+describe('worktree safety (SP-10)', () => {
+  const failingHook = (f: Fixture, code: number) => {
+    const file = join(f.repo, '.git', 'hooks', 'post-checkout');
+    mkdirSync(join(file, '..'), { recursive: true });
+    writeFileSync(file, `#!/bin/sh\nexit ${code}\n`);
+    chmodSync(file, 0o755);
+  };
+
+  it('runs in the shared folder in a repository without a commit, like a detached HEAD', () => {
+    const f = fixture();
+    const fresh = join(f.base, 'fresh');
+    mkdirSync(fresh);
+    sh(fresh, 'init', '-q', '-b', 'main');
+    start(f, teamFromPersonas(['developer']), fresh);
+    expect(theRun(f).options.worktrees).toBeUndefined();
+    expect(memberOf(f, 'developer-01').worktree).toBeUndefined();
+    expect(f.ports.host.starts.map((s) => s.spec.cwd)).toEqual([fresh]);
+  });
+
+  it('takes the branch as the base even when a tag has the same name', () => {
+    const f = fixture();
+    sh(f.repo, 'tag', 'main', 'HEAD');
+    start(f, teamFromPersonas(['developer']));
+    expect(theRun(f).options.worktrees).toEqual({ base: 'main' });
+  });
+
+  it('removes what a failed add made, so the same member can be added again', () => {
+    const f = fixture();
+    start(f, { members: [], dynamic: {} });
+    const run = theRun(f);
+    failingHook(f, 1);
+    expect(() => addMember(run, 'developer', {}, catalog, NOW, f.ports)).toThrow(/developer-01: its worktree could not be created/);
+    expect(reinBranches(f)).toEqual([]);
+    expect(sh(f.repo, 'worktree', 'list', '--porcelain')).not.toContain('developer-01');
+    expect(existsSync(join(worktreesDir(run.run, f.env), 'developer-01'))).toBe(false);
+    failingHook(f, 0);
+    const dev = addMember(f.ports.runs.read(run.run), 'developer', {}, catalog, NOW, f.ports).member;
+    expect(dev.name).toBe('developer-01');
+    expect(existsSync(join(dev.worktree!.root, '.git'))).toBe(true);
+  });
+
+  it("makes a worktree gone again without touching the user's own worktree that is missing", () => {
+    const f = fixture();
+    start(f, teamFromPersonas(['developer']));
+    const run = theRun(f);
+    const dev = memberOf(f, 'developer-01');
+    const mine = join(f.base, 'usb', 'mine');
+    sh(f.repo, 'worktree', 'add', '-q', '-b', 'mine', mine);
+    rmSync(join(f.base, 'usb'), { recursive: true });
+    sh(f.repo, 'worktree', 'unlock', dev.worktree!.root);
+    rmSync(dev.worktree!.root, { recursive: true });
+    f.ports.host.sessions.clear();
+    resumeTeam(f.ports.runs.read(run.run), catalog, { interactive: false, now: NOW }, f.ports);
+    expect(existsSync(join(dev.worktree!.root, '.git'))).toBe(true);
+    expect(sh(f.repo, 'worktree', 'list', '--porcelain')).toContain(mine);
+  });
+
+  it('records the physical folder of a worktree when the state folder is reached through a link', () => {
+    const f = fixture();
+    const real = join(f.base, 'real-state');
+    mkdirSync(real);
+    symlinkSync(real, join(f.base, 'link-state'));
+    f.env.XDG_STATE_HOME = join(f.base, 'link-state');
+    start(f, teamFromPersonas(['developer']));
+    const dev = memberOf(f, 'developer-01');
+    expect(dev.worktree!.root.startsWith(realpathSync(real))).toBe(true);
+    expect(dev.worktree!.cwd.startsWith(realpathSync(real))).toBe(true);
+    expect(existsSync(join(dev.worktree!.root, '.git'))).toBe(true);
   });
 });

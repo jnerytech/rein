@@ -1,5 +1,5 @@
 import { confirm, multiselect } from '@clack/prompts';
-import { rmSync } from 'node:fs';
+import { rmdirSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute } from 'node:path';
 import { UsageError } from '../args.js';
@@ -12,6 +12,7 @@ import type { HostProbe } from '../shared/host-probe.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import { hostOf, RunBusyError, runDir, sameProject, type RunMember, type TeamRun } from './registry.js';
 import { keptWork, sweepRun } from './sweep.js';
+import { worktreesDir } from './workspace.js';
 
 export type PruneState = 'stopped' | 'resumable' | 'running';
 
@@ -184,6 +185,15 @@ function removeWorkDir(run: TeamRun, ports: TeamPorts): void {
   }
 }
 
+/** The run's folder of worktrees, left empty once its members' worktrees are removed; one that still holds something stays. */
+function removeWorktreesDir(run: string, ports: TeamPorts): void {
+  try {
+    rmdirSync(worktreesDir(run, ports.env));
+  } catch {
+    // Not there, or not empty: a worktree is kept in it.
+  }
+}
+
 /**
  * Deletes what rein made for each run: `<run>.json`, `<run>/` and `<run>.lock` (the store removes
  * them under the run's lock, which goes with it), its board folder in the repository, and its
@@ -207,10 +217,25 @@ export function pruneRuns(runs: TeamRun[], ports: TeamPorts = realPorts(), opts:
       }
       const held = keptWork(sweepRun(run.run, ports, { leaving: true, discard: opts.discard }));
       if (held.length) {
-        ports.out.warn(`rein: ${run.run} kept: its worktrees hold work (${held.map((e) => e.member).join(', ')}); merge it, or run rein team prune --discard ${run.run}`);
+        // A worktree git could not be read for (the base is gone, say) says why; `--discard` is not its way out.
+        const unread = held.filter((e) => !e.work && e.note);
+        ports.out.warn(
+          unread.length === held.length
+            ? `rein: ${run.run} kept: ${held.map((e) => `${e.member}: ${e.note}`).join('; ')}`
+            : `rein: ${run.run} kept: its worktrees hold work (${held.map((e) => e.member).join(', ')}); merge it, or run rein team prune --discard ${run.run}`,
+        );
         continue;
       }
-      removed = ports.runs.remove(run.run, { force: false, keepIf: (now) => keepOrCloseDead(now, ports, closed, notClosed) });
+      // The board folder goes in the same lock as the record, so a new run cannot take the id in between (N9).
+      removed = ports.runs.remove(run.run, {
+        force: false,
+        keepIf: (now) => {
+          if (keepOrCloseDead(now, ports, closed, notClosed)) return true;
+          removeWorkDir(now, ports);
+          removeWorktreesDir(run.run, ports);
+          return false;
+        },
+      });
     } catch (err) {
       // One bad run (busy, gone, unreadable) is reported; the others are still deleted.
       if (err instanceof RunBusyError) ports.out.warn(`rein: ${run.run} is busy (another rein holds its lock); try again`);
@@ -221,7 +246,6 @@ export function pruneRuns(runs: TeamRun[], ports: TeamPorts = realPorts(), opts:
       ports.out.warn(`rein: ${run.run} is ${runningHint(run)}; kept`);
       continue;
     }
-    removeWorkDir(run, ports);
     pruned.push(run.run);
     ports.out.info(`Deleted team run ${run.run}${closed.length ? ` and closed ${closed.join(', ')}` : ''}.`);
     for (const line of notClosed) ports.out.warn(`rein: ${line}`);

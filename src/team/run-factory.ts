@@ -10,7 +10,7 @@ import { nextSessionName } from '../session-name.js';
 import { LEAD_NAME, LEAD_PERSONA, DEFAULT_DYNAMIC_MAX, isValidName, memberNameFor, numberMembers, type TeamDef } from './definition.js';
 import { realPorts, type RunStore, type TeamPorts } from './ports.js';
 import { ALL_WORKTREES, hasLeftovers, memberWorktree, worktreeBase, type WorkspaceOf } from './workspace.js';
-import { activeMembers, fsRunStore, runDir, runIdAfter, sessionNameFor, tmuxNameFor, type MemberHost, type RunMember, type TeamRun } from './registry.js';
+import { activeMembers, fsRunStore, runDir, RUN_SCHEMA_VERSION, runIdAfter, sessionNameFor, tmuxNameFor, type MemberHost, type RunMember, type TeamRun } from './registry.js';
 
 /** The model and effort a persona declares for sessions in a language and cost tier (see `personaTuning`). */
 export type TuningOf = (persona: string, lang: string, tier?: Tier) => Tuning;
@@ -38,10 +38,10 @@ export function catalogTuning(catalog: PersonaCatalog, ports: TeamPorts = realPo
 /**
  * Where a new member's session runs: `host`, plus the same id in `tmux`, so older rein versions can
  * still stop, attach and resume the run (ADR 0002, I5). Only tmux fits this record: another kind
- * has no `tmux` to mirror and needs schema version 2.
+ * has no `tmux` to mirror and needs a schema version above `RUN_SCHEMA_VERSION`.
  */
 function hostFields(kind: string, id: string): { host: MemberHost; tmux: string } {
-  if (kind !== 'tmux') throw new Error(`session host kind ${kind} needs a newer run record (schema version 2)`);
+  if (kind !== 'tmux') throw new Error(`session host kind ${kind} needs a newer run record (a schema version above ${RUN_SCHEMA_VERSION})`);
   return { host: { kind, id }, tmux: id };
 }
 

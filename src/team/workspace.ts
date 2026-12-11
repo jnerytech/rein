@@ -1,5 +1,5 @@
 import { existsSync, rmdirSync } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
+import { basename, dirname, join, relative } from 'node:path';
 import { UsageError } from '../args.js';
 import { checkoutRoot, contextRoot, realRoot } from '../context.js';
 import { personaWorkspace, type PersonaCatalog, type Workspace } from '../personas.js';
@@ -26,7 +26,7 @@ export function catalogWorkspace(catalog: PersonaCatalog): WorkspaceOf {
 }
 
 /** Why a team shares one folder, as before worktrees. */
-export type NoWorktrees = 'off' | 'not-git' | 'bare' | 'detached' | 'linked';
+export type NoWorktrees = 'off' | 'not-git' | 'bare' | 'detached' | 'unborn' | 'linked';
 
 /** What a team's worktrees are based on, or why it has none. */
 export type WorktreeBase = { base: string; repo: string } | { reason: NoWorktrees };
@@ -43,8 +43,8 @@ export function branchFor(run: string, member: string): string {
 
 /**
  * The branch a team's worktrees start from: the one checked out in `cwd` now. Worktrees are on in any
- * git repository unless the team turned them off (`enabled` false); a bare repository and a detached
- * `HEAD` have no branch to integrate into. A folder that is itself a linked worktree of the user's
+ * git repository unless the team turned them off (`enabled` false); a bare repository, a detached
+ * `HEAD` and a repository without a commit have no branch to integrate into. A folder that is itself a linked worktree of the user's
  * (`git worktree add ../wt`) is not under the main checkout, so its team shares it.
  */
 export function worktreeBase(cwd: string, enabled: boolean, git: Git): WorktreeBase {
@@ -52,16 +52,28 @@ export function worktreeBase(cwd: string, enabled: boolean, git: Git): WorktreeB
   const inside = git(cwd, ['rev-parse', '--is-inside-work-tree']);
   if (!inside.ok) return { reason: git(cwd, ['rev-parse', '--is-bare-repository']).out.trim() === 'true' ? 'bare' : 'not-git' };
   if (inside.out.trim() !== 'true') return { reason: 'bare' };
-  const branch = git(cwd, ['symbolic-ref', '--quiet', '--short', 'HEAD']);
-  if (!branch.ok || !branch.out.trim()) return { reason: 'detached' };
+  // The full name: `--short` writes `heads/main` when a tag is called `main` too.
+  const branch = git(cwd, ['symbolic-ref', '--quiet', 'HEAD']).out.trim().replace(/^refs\/heads\//, '');
+  if (!branch) return { reason: 'detached' };
+  // A repository without a commit has no branch to start a worktree from.
+  if (!git(cwd, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}']).ok) return { reason: 'unborn' };
   const repo = contextRoot(cwd);
   if (realRoot(checkoutRoot(cwd)) !== realRoot(repo)) return { reason: 'linked' };
-  return { base: branch.out.trim(), repo };
+  return { base: branch, repo };
+}
+
+/**
+ * `path` with the links of its existing part resolved: Claude Code keeps a session under the real
+ * path of its folder, so a worktree recorded through a link would hide its conversation (resume, the hub).
+ */
+function physical(path: string): string {
+  const parent = dirname(path);
+  return existsSync(path) || parent === path ? realRoot(path) : join(physical(parent), basename(path));
 }
 
 /** The record of a member's worktree: its folder, the folder it works in (the same subfolder of it as `cwd` is of `repo`) and its branch. */
 export function memberWorktree(run: string, member: string, cwd: string, repo: string, env: NodeJS.ProcessEnv = process.env): MemberWorktree {
-  const root = join(worktreesDir(run, env), member);
+  const root = join(physical(worktreesDir(run, env)), member);
   return { root, cwd: join(root, relative(repo, realRoot(cwd))), branch: branchFor(run, member) };
 }
 
@@ -110,8 +122,10 @@ export function ensureWorktree(run: TeamRun, member: RunMember, mode: EnsureMode
   if (!spec) return 'present';
   if (mode === 'again' && existsSync(join(spec.path, '.git'))) return 'present';
   if (mode === 'again') {
+    // Only this member's entry: `git worktree prune` would drop the user's own worktrees with a missing folder too.
     ports.git(spec.repo, ['worktree', 'unlock', spec.path]); // Fails when it is not locked, which is fine.
-    ports.git(spec.repo, ['worktree', 'prune']);
+    // A folder that is there is not ours to delete: `create` refuses it.
+    if (!existsSync(spec.path)) ports.git(spec.repo, ['worktree', 'remove', '--force', spec.path]); // Fails when git has no entry for it, which is fine.
   }
   const existingBranch = mode === 'again' && ports.git(spec.repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${spec.branch}`]).ok;
   try {

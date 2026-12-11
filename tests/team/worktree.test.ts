@@ -1,7 +1,7 @@
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync, existsSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { create, realGit, remove, reset, state, type Git, type WorktreeSpec } from '../../src/team/worktree.js';
 
 // Real git, in temporary repositories (ADR 0005, step 2). No user configuration reaches it.
@@ -46,8 +46,14 @@ interface Fixture {
 }
 
 /** A repository on `main` with `a.txt`, and the spec of one member's worktree, not created yet. */
+const roots: string[] = [];
+afterEach(() => {
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
+
 function fixture(): Fixture {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'rein-worktree-')));
+  roots.push(root);
   const repo = join(root, 'repo');
   mkdirSync(repo);
   sh(repo, 'init', '-q', '-b', 'main');
@@ -291,10 +297,39 @@ describe('state', () => {
     expect(state(git, g.spec)).toMatchObject({ kind: 'commits', folderMissing: true });
   });
 
-  it('throws for a base or a branch that does not exist', () => {
+  it('throws for a branch that does not exist, and for a base that is gone when no other branch has the work', () => {
     const f = made();
-    expect(() => state(git, { ...f.spec, base: 'nope' })).toThrow(/base branch nope/);
     expect(() => state(git, { ...f.spec, branch: 'rein/run/nope' })).toThrow(/rein\/run\/nope/);
+    commit(f.wt, 'b.txt', 'b');
+    expect(() => state(git, { ...f.spec, base: 'nope' })).toThrow(/base branch nope does not exist \(renamed or deleted\?\)/);
+    expect(() => state(git, { ...f.spec, base: 'nope' })).not.toThrow(/discard/);
+  });
+
+  it('reads a branch that was renamed as the base: another branch that has the work stands in', () => {
+    const f = made();
+    commit(f.wt, 'b.txt', 'b');
+    sh(f.repo, 'merge', '-q', '--ff-only', f.spec.branch);
+    sh(f.repo, 'branch', '-m', 'main', 'trunk');
+    expect(state(git, f.spec)).toMatchObject({ kind: 'merged' });
+  });
+
+  it('prefers the checked-out branch as the stand-in for a base that is gone', () => {
+    const f = made();
+    commit(f.wt, 'b.txt', 'b');
+    sh(f.repo, 'merge', '-q', '--ff-only', f.spec.branch);
+    sh(f.repo, 'branch', 'a-feature'); // Sorts before `trunk`, and has the work too.
+    sh(f.repo, 'branch', '-m', 'main', 'trunk');
+    commit(f.repo, 'c.txt', 'c');
+    expect(state(git, f.spec)).toMatchObject({ kind: 'merged', base: sh(f.repo, 'rev-parse', 'trunk') });
+  });
+
+  it('takes the base as a branch even when a tag has the same name', () => {
+    const f = fixture();
+    sh(f.repo, 'tag', 'main', 'HEAD');
+    commit(f.repo, 'c.txt', 'c');
+    create(git, f.spec, { lockReason: 'rein team run' });
+    expect(sh(f.repo, 'rev-parse', `refs/heads/${f.spec.branch}`)).toBe(sh(f.repo, 'rev-parse', 'refs/heads/main'));
+    expect(state(git, f.spec)).toMatchObject({ kind: 'merged' });
   });
 });
 
@@ -458,14 +493,70 @@ describe('remove', () => {
     expect(branches(f.repo)).not.toContain(f.spec.branch);
   });
 
-  it('removes its ignored files with it', () => {
+  it('removes its ignored files with it, and names them in a warning', () => {
     const f = fixture();
-    commit(f.repo, '.gitignore', 'node_modules/\n');
+    commit(f.repo, '.gitignore', 'node_modules/\n*.local\n');
     create(git, f.spec, { lockReason: 'rein team run' });
     mkdirSync(join(f.spec.path, 'node_modules'));
     writeFileSync(join(f.spec.path, 'node_modules', 'dep.js'), '1');
-    expect(remove(git, f.spec)).toEqual({ removed: true });
+    writeFileSync(join(f.spec.path, 'notes.local'), 'hours of notes');
+    const removed = remove(git, f.spec);
+    expect(removed).toMatchObject({ removed: true, warning: expect.stringMatching(/ignored files.*node_modules\/, notes\.local/) });
     expect(existsSync(f.spec.path)).toBe(false);
+    expect(branches(f.repo)).not.toContain(f.spec.branch);
+  });
+
+  it('does not name the files that .worktreeinclude copied, or say anything when nothing ignored is there', () => {
+    const f = fixture();
+    commit(f.repo, '.gitignore', '.env\n');
+    commit(f.repo, '.worktreeinclude', '.env\n');
+    writeFileSync(join(f.repo, '.env'), 'SECRET=1\n');
+    create(git, f.spec, { lockReason: 'rein team run' });
+    expect(readFileSync(join(f.spec.path, '.env'), 'utf8')).toBe('SECRET=1\n');
+    expect(remove(git, f.spec)).toEqual({ removed: true });
+  });
+
+  it('keeps a worktree whose submodule has commits that no remote has, and removes one whose submodule has none', () => {
+    const f = fixture();
+    const source = join(f.root, 'subsrc');
+    mkdirSync(source);
+    sh(source, 'init', '-q', '-b', 'main');
+    commit(source, 's.txt', 's');
+    sh(f.repo, 'submodule', 'add', '-q', source, 'sub');
+    sh(f.repo, 'commit', '-qm', 'add sub');
+    create(git, f.spec, { lockReason: 'rein team run' });
+    sh(f.spec.path, 'submodule', 'update', '--init', '-q');
+    // Nothing of the member's in the submodule yet: removing is safe.
+    const other: WorktreeSpec = { ...f.spec, path: join(f.root, 'worktrees', 'run', 'dev2'), branch: 'rein/run/dev2' };
+    create(git, other, { lockReason: 'rein team run' });
+    sh(other.path, 'submodule', 'update', '--init', '-q');
+    expect(remove(git, other)).toEqual({ removed: true });
+    expect(existsSync(other.path)).toBe(false);
+
+    const sub = join(f.spec.path, 'sub');
+    sh(sub, 'checkout', '-q', '-b', 'work');
+    const work = commit(sub, 'new.txt', 'member work in the submodule');
+    sh(f.spec.path, 'add', 'sub');
+    sh(f.spec.path, 'commit', '-qm', 'bump sub');
+    sh(f.repo, 'merge', '-q', '--ff-only', f.spec.branch);
+    const kept = remove(git, f.spec);
+    expect(kept).toMatchObject({ removed: false, error: expect.stringMatching(/submodule sub has commits that no remote has/) });
+    expect(existsSync(f.spec.path)).toBe(true);
+    expect(sh(sub, 'rev-parse', 'HEAD')).toBe(work);
+    expect(worktrees(f.repo)).toContain('locked');
+    expect(branches(f.repo)).toContain(f.spec.branch);
+  });
+
+  it('removes the entry of a worktree whose folder was deleted by hand, and no other: the user\'s own stays listed', () => {
+    const f = made();
+    const mine = join(f.root, 'usb', 'mine');
+    sh(f.repo, 'worktree', 'add', '-q', '-b', 'mine', mine);
+    rmSync(join(f.root, 'usb'), { recursive: true });
+    rmSync(f.wt, { recursive: true });
+    expect(remove(git, f.spec)).toEqual({ removed: true });
+    expect(worktrees(f.repo)).not.toContain(f.wt);
+    expect(worktrees(f.repo)).toContain(mine);
+    expect(branches(f.repo)).not.toContain(f.spec.branch);
   });
 
   it('keeps a worktree with commits that the base lacks, with its branch', () => {
@@ -587,5 +678,59 @@ describe('remove', () => {
     commit(f.wt, 'd.txt', 'd');
     expect(remove(git, f.spec)).toMatchObject({ removed: false, state: { kind: 'commits' } });
     expect(existsSync(f.wt)).toBe(true);
+  });
+});
+
+describe('create: a step fails', () => {
+  /** A hook in the repository that exits with `code`. */
+  function hook(repo: string, name: string, code: number): void {
+    const file = join(repo, '.git', 'hooks', name);
+    mkdirSync(join(file, '..'), { recursive: true });
+    writeFileSync(file, `#!/bin/sh\nexit ${code}\n`);
+    chmodSync(file, 0o755);
+  }
+
+  it('removes the worktree and the branch it made when a hook fails, so the name can be used again', () => {
+    const f = fixture();
+    hook(f.repo, 'post-checkout', 1);
+    expect(() => create(git, f.spec, { lockReason: 'rein team run' })).toThrow(/git worktree add/);
+    expect(existsSync(f.spec.path)).toBe(false);
+    expect(worktrees(f.repo)).not.toContain(f.spec.path);
+    expect(branches(f.repo)).not.toContain(f.spec.branch);
+    hook(f.repo, 'post-checkout', 0);
+    create(git, f.spec, { lockReason: 'rein team run' });
+    expect(existsSync(join(f.spec.path, '.git'))).toBe(true);
+  });
+
+  it.skipIf(process.getuid?.() === 0)('removes the worktree and the branch when a file of .worktreeinclude cannot be copied', () => {
+    const f = fixture();
+    commit(f.repo, '.gitignore', 'secret.env\n');
+    commit(f.repo, '.worktreeinclude', 'secret.env\n');
+    writeFileSync(join(f.repo, 'secret.env'), 'x');
+    chmodSync(join(f.repo, 'secret.env'), 0o000);
+    expect(() => create(git, f.spec, { lockReason: 'rein team run' })).toThrow();
+    expect(existsSync(f.spec.path)).toBe(false);
+    expect(worktrees(f.repo)).not.toContain(f.spec.path);
+    expect(branches(f.repo)).not.toContain(f.spec.branch);
+    chmodSync(join(f.repo, 'secret.env'), 0o644);
+    create(git, f.spec, { lockReason: 'rein team run' });
+    expect(readFileSync(join(f.spec.path, 'secret.env'), 'utf8')).toBe('x');
+  });
+
+  it('also cleans up when the folder was there already, empty, and a hook fails', () => {
+    const f = fixture();
+    mkdirSync(f.spec.path, { recursive: true });
+    hook(f.repo, 'post-checkout', 1);
+    expect(() => create(git, f.spec, { lockReason: 'rein team run' })).toThrow();
+    expect(worktrees(f.repo)).not.toContain(f.spec.path);
+    expect(branches(f.repo)).not.toContain(f.spec.branch);
+  });
+
+  it('leaves a branch that was there before, and a folder it did not make', () => {
+    const f = fixture();
+    sh(f.repo, 'branch', f.spec.branch);
+    hook(f.repo, 'post-checkout', 1);
+    expect(() => create(git, f.spec, { lockReason: 'rein team run' })).toThrow();
+    expect(branches(f.repo)).toContain(f.spec.branch);
   });
 });
