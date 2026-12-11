@@ -7,7 +7,7 @@ date: 2026-12-10
 related: []
 supersedes: []
 superseded-by: null
-refs: ["docs/plans/architecture-roadmap.md (step 4)"]
+refs: [".archive/plans/architecture-roadmap.md (step 4)"]
 ---
 # ADR 0001: Versioned run record, shared with the rein hub
 

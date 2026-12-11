@@ -7,7 +7,7 @@ date: 2026-12-10
 related: ["0001"]
 supersedes: []
 superseded-by: null
-refs: ["docs/plans/architecture-roadmap.md (steps 5, 7a and 7b)"]
+refs: [".archive/plans/architecture-roadmap.md (steps 5, 7a and 7b)"]
 ---
 # ADR 0002: `SessionHost`: where member sessions run
 

@@ -4,7 +4,7 @@ Possible improvements, not yet planned. Move an item into an issue or a commit w
 
 ## Teams, next steps
 
-Teams shipped in 0.4.0 ([plan](docs/plans/teams.md)). Left out on purpose:
+Teams shipped in 0.4.0 ([plan](.archive/plans/teams.md)). Left out on purpose:
 
 - A shared task board (an MCP server rein runs), instead of the coordinator keeping it in its conversation.
 - A git worktree per member, so members never touch the same working tree.

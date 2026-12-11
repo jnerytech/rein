@@ -1,7 +1,7 @@
 # Roteiro de arquitetura: passos 3 a 8
 
 - **Data:** 2026-12-10 · **Base:** v0.14.0 (`15917d3`)
-- **Decisões:** [ADR 0001](../adr/0001-versioned-run-record.md) (registro versionado e código compartilhado com o hub) e [ADR 0002](../adr/0002-session-host.md) (`SessionHost`)
+- **Decisões:** [ADR 0001](../../docs/adr/0001-versioned-run-record.md) (registro versionado e código compartilhado com o hub) e [ADR 0002](../../docs/adr/0002-session-host.md) (`SessionHost`)
 - **Fora de escopo, mas sem fechar a porta:** passo 9 (worktree por membro, Termix, quadro MCP, print/CI). Cada ponto de extensão está marcado com **→9**.
 
 ## Objetivo

@@ -7,7 +7,7 @@ date: 2026-12-11
 related: ["0001", "0002"]
 supersedes: []
 superseded-by: null
-refs: ["docs/plans/architecture-roadmap.md"]
+refs: [".archive/plans/architecture-roadmap.md"]
 ---
 # ADR 0003: Project context, appended per role
 

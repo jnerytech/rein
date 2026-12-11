@@ -4,7 +4,7 @@
 > [README](../../README.md#bringing-back-a-removed-member) (reativação) e
 > [README](../../README.md#dynamic-teams) (teto 8, ciclo, custo). Decidido em R1–R7 (usuário) e D1–D3 (design). Continua [dynamic-teams.md](dynamic-teams.md)
 > (0.12.0: `--dynamic`, `remove`, trava do registro). Base: `src/team/` no commit `87c4f6e` + trava
-> `updateRun`/`withRunLock`, `personas/*/coordinator.md`, [persona-methodology.md](../persona-methodology.md).
+> `updateRun`/`withRunLock`, `personas/*/coordinator.md`, [persona-methodology.md](../../docs/persona-methodology.md).
 
 ## 1. Objetivo
 

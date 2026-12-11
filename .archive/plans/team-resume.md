@@ -187,7 +187,7 @@ confirmação extra (nada novo é criado).
 | `src/cli.ts` | trata a união do `runTeamMenu` (resume → `resumeTeam`) |
 | `src/team/help.ts` | linha `rein team resume [<run>]  Bring back a team: restart missing members, reopen the coordinator here`; parágrafo curto sobre retomada (entra também no `{{REIN_MANUAL}}`) |
 | `personas/coordinator*` | nada obrigatório; o manual já traz o help |
-| `README.md`, `docs/plans/teams.md` | seção de retomada e nota de status (tech-writer) |
+| `README.md`, `.archive/plans/teams.md` | seção de retomada e nota de status (tech-writer) |
 
 Não muda: `buildClaudeArgs` (já suporta `session: 'resume'` + `resumeId` + `--name`), `tmux.ts`
 (exceto, opcionalmente, devolver erro tipado para "duplicate session").
