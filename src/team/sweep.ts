@@ -168,12 +168,14 @@ const PLANNED: Record<Action, SweepOutcome> = {
 
 /**
  * A removed member whose worktree and branch are gone has nothing left to sweep: its record drops the
- * worktree, so later sweeps skip it at once. A member that stays, or only stops, keeps it: `resume`
- * and `add` make the worktree again from it.
+ * worktree, so later sweeps skip it at once, and keeps the folder (`workedIn`) where its conversations
+ * are saved. A member that stays, or only stops, keeps it: `resume` and `add` make the worktree again from it.
  */
 function forget(latest: TeamRun, name: string): void {
   const member = latest.members.find((m) => m.name === name);
-  if (member?.removedAt) delete member.worktree;
+  if (!member?.removedAt || !member.worktree) return;
+  member.workedIn = member.worktree.cwd;
+  delete member.worktree;
 }
 
 /** Said of a worktree the sweep leaves because its run was resumed or stopped after the sweep read it. */

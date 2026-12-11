@@ -377,6 +377,114 @@ test('a removed member has no line, but its cost stays in the total and the head
   })
 })
 
+/** The cost of the transcript lines, as the hub adds them up. */
+function costOfLines(...lines: string[]): number {
+  const tally = emptyTally()
+  for (const line of lines) addLine(tally, line, true)
+  return tallyCost(tally)
+}
+
+const TITLE = (session: string) => `${JSON.stringify({ type: 'custom-title', customTitle: session })}\n`
+const QA_SESSION = 'rein-forge-01-qa-01'
+const TOTAL = /^team forge/
+
+test('the cost of a removed member whose worktree the sweep dropped stays in the total', async ($, on) => {
+  const worktree = '/state/worktrees/rein-forge-01/qa-01'
+  const moved = `${HOME}/.claude/projects/-state-worktrees-rein-forge-01-qa-01`
+  // The sweep removed the worktree and kept its folder in `workedIn`; the run's own folder has no transcript of it.
+  const run = { ...RUN, members: RUN.members.map(m => (m.name === 'qa-01' ? { ...m, workedIn: worktree } : m)) }
+  await withFiles({ [`${STATE}/rein-forge-01.json`]: JSON.stringify(run), [`${moved}/qa-id.jsonl`]: `${TITLE(QA_SESSION)}${QA_LINE}\n` }, async () => {
+    world(on, TEAM_ENV)
+    await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+    const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
+    const [top] = await texts(ui, [TOTAL])
+    expect(top).toContain(`total $${(DEV_COST + 1.5 + costOfLines(QA_LINE)).toFixed(2)} est.`)
+    await ui.unmount()
+  })
+})
+
+test('a hub started anew finds a member whose session file is gone by the name its transcript starts with', async ($, on) => {
+  await withFiles({ [`${PROJECT}/qa-id.jsonl`]: `${TITLE(QA_SESSION)}${QA_LINE}\n`, [`${PROJECT}/other.jsonl`]: `${TITLE('rein-forge-01-nobody')}${QA_LINE}\n` }, async () => {
+    world(on, TEAM_ENV)
+    await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+    const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
+    const [top] = await texts(ui, [TOTAL])
+    // Another session's transcript in the same folder is not the member's.
+    expect(top).toContain(`total $${(DEV_COST + 1.5 + costOfLines(QA_LINE)).toFixed(2)} est.`)
+    await ui.unmount()
+  })
+})
+
+test("a transcript from before the run began is not a member's, whatever name it carries", async ($, on) => {
+  const early = { ...RUN, startedAt: '2026-12-11T00:00:00.000Z' }
+  await withFiles({ [`${STATE}/rein-forge-01.json`]: JSON.stringify(early), [`${PROJECT}/qa-id.jsonl`]: `${TITLE(QA_SESSION)}${QA_LINE}\n` }, async () => {
+    world(on, TEAM_ENV)
+    await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+    const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
+    const [top] = await texts(ui, [TOTAL])
+    expect(top).toContain(`total $${(DEV_COST + 1.5).toFixed(2)} est.`)
+    await ui.unmount()
+  })
+})
+
+test("a member's /clear starts a new conversation: the earlier one's cost stays in its row and the total", async ($, on) => {
+  const live = `${HOME}/.claude/sessions/111.json`
+  const first = FILES[live]!
+  const later = assistant('msg_c', 'claude-opus-5-5', { input_tokens: 1000, output_tokens: 2000 }, [{ type: 'text' }], '2026-12-10T18:59:00.000Z')
+  const clock = world(on, TEAM_ENV)
+  await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+  try {
+    FILES[live] = session(111, 'rein-forge-01-developer-01', 'dev-id-2', 'busy', '600')
+    FILES[`${PROJECT}/dev-id-2.jsonl`] = `${later}\n`
+    await clock.advance(5000)
+    const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
+    const [top, dev] = await texts(ui, [TOTAL, /developer-01/])
+    expect(top).toContain(`total $${(DEV_COST + 1.5 + costOfLines(later)).toFixed(2)} est.`)
+    expect(dev).toContain(`$${(DEV_COST + costOfLines(later)).toFixed(2)}`)
+    await ui.unmount()
+  } finally {
+    FILES[live] = first
+    Reflect.deleteProperty(FILES, `${PROJECT}/dev-id-2.jsonl`)
+  }
+})
+
+test('a /clear whose conversation has no transcript yet keeps the earlier cost in the row and the total', async ($, on) => {
+  const live = `${HOME}/.claude/sessions/111.json`
+  const first = FILES[live]!
+  const clock = world(on, TEAM_ENV)
+  await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+  try {
+    // The new id is in the session file, but nothing was said in it yet: it has no transcript.
+    FILES[live] = session(111, 'rein-forge-01-developer-01', 'dev-id-2', 'idle', '600')
+    await clock.advance(5000)
+    const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
+    const [top, dev] = await texts(ui, [TOTAL, /developer-01/])
+    expect(top).toContain(`total $${(DEV_COST + 1.5).toFixed(2)} est.`)
+    expect(dev).toContain(`$${DEV_COST.toFixed(2)}`)
+    await ui.unmount()
+  } finally {
+    FILES[live] = first
+  }
+})
+
+test('a session file read half written leaves the member as it was', async ($, on) => {
+  const live = `${HOME}/.claude/sessions/111.json`
+  const whole = FILES[live]!
+  const clock = world(on, TEAM_ENV)
+  await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+  try {
+    FILES[live] = whole.slice(0, 40)
+    await clock.advance(5000)
+    const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
+    const [dev] = await texts(ui, [/developer-01/])
+    expect(dev).toMatch(/busy/)
+    expect(dev).not.toMatch(/exited/)
+    await ui.unmount()
+  } finally {
+    FILES[live] = whole
+  }
+})
+
 // A team of eight with lines: the developer (busy), the sdd (exited) and six more with no session file.
 const BIG_RUN = {
   ...RUN,

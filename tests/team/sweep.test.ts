@@ -369,6 +369,12 @@ describe('sweep: a member that was removed', () => {
     expect(t.ports.runs.read(RUN).members.map((m) => m.worktree)).toEqual([undefined, undefined]);
   });
 
+  it('keeps the folder a removed member worked in, where its conversations are saved', () => {
+    const { t } = removed();
+    sweepRun(RUN, t.ports);
+    expect(t.ports.runs.read(RUN).members.map((m) => m.workedIn)).toEqual([t.wt('developer-01'), t.wt('developer-02')]);
+  });
+
   it('keeps the worktree in the record while the branch or the worktree still holds work', () => {
     const { t } = removed();
     commit(t.wt('developer-02'), 'wip.txt', 'wip');
@@ -413,6 +419,7 @@ describe('sweep: --discard', () => {
     t.ports.runs.put(t.run);
     expect(outcomes(sweepRun(RUN, t.ports, { discard: true }))).toEqual({ 'developer-01': 'discarded' });
     expect(t.ports.runs.read(RUN).members[0]!.worktree).toBeUndefined();
+    expect(t.ports.runs.read(RUN).members[0]!.workedIn).toBe(t.wt('developer-01'));
   });
 
   it('--discard removes the worktree and the branch with the work in them, and prints what it deletes', () => {

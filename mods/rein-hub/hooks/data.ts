@@ -68,6 +68,14 @@ export type Hub = {
   follows: Map<string, Follow>
   /** Last session id seen per session name, so an exited member keeps its figures. */
   known: Map<string, string>
+  /** Every session id seen or found per session name: /clear gives a session a new one, and the earlier conversation's cost stays. */
+  past: Map<string, Set<string>>
+  /** The name a transcript starts with (`custom-title`), by path: which session wrote it. Set once read. */
+  titles: Map<string, string>
+  /** The modified time a short transcript had when it was read and had no name yet: it is read again only when that changes. */
+  untitled: Map<string, number>
+  /** The last good reading of each live session file, kept while a later one is half written. */
+  readings: Map<string, Seen>
   /**
    * The session files already read, by file name. Claude Code never cleans up the ones a crash left, so
    * a file whose process is gone is read once and then kept as it was: a dead process stays dead.
@@ -78,7 +86,7 @@ export type Hub = {
 }
 
 export function newHub(paths: Paths): Hub {
-  return { paths, follows: new Map(), known: new Map(), dead: new Map() }
+  return { paths, follows: new Map(), known: new Map(), past: new Map(), titles: new Map(), untitled: new Map(), readings: new Map(), dead: new Map() }
 }
 
 export async function takeSnapshot(
@@ -103,6 +111,8 @@ export async function takeSnapshot(
     session: string
     /** The folder it runs in, which names its transcripts' folder. */
     cwd: string
+    /** The folder a removed member's worktree was in, where its conversations are still saved. */
+    workedIn?: string
     /** Its worktree's branch, when it has one. */
     branch?: string
     isLead: boolean
@@ -130,6 +140,7 @@ export async function takeSnapshot(
       persona: m.persona,
       session: m.session,
       cwd: memberCwd(run, m),
+      workedIn: m.workedIn,
       branch: m.worktree?.branch,
       isLead: false,
       // As rein launches it, so the hub never reads personas.
@@ -150,6 +161,14 @@ export async function takeSnapshot(
     if (!text) texts.set(path, (text = readContextText($, path)))
     return text
   }
+  // A folder's transcripts, listed once per snapshot however many sessions share it.
+  const listed = new Map<string, Promise<{ name: string; mtimeMs?: number }[]>>()
+  const listOf = (dir: string) => {
+    let entries = listed.get(dir)
+    if (!entries) listed.set(dir, (entries = $.fs.list(dir).catch(() => [])))
+    return entries
+  }
+  const startedAt = Date.parse(run.startedAt)
   for (const w of who) {
     const mine = sessions.filter(s => s.name === w.session)
     const live = liveOf(mine)
@@ -162,11 +181,50 @@ export async function takeSnapshot(
     if (w.isLead && !live && selfId && !sessions.some(f => f.sessionId === selfId)) {
       hub.known.set(w.session, selfId)
     }
+    // Claude Code saves a conversation under the folder the session ran in: a member's own, and the
+    // one a removed member's worktree was in.
+    const projectDirs = [...new Set([w.cwd, w.workedIn].filter((cwd): cwd is string => cwd !== undefined))].map(
+      cwd => `${hub.paths.claudeDir}/projects/${encodeProjectDir(cwd)}`,
+    )
+    // The conversations the session had: those seen while the hub ran (a /clear starts a new one) and
+    // those written under its name since the run began, which a fresh hub finds too.
+    const ids = hub.past.get(w.session) ?? new Set<string>()
+    hub.past.set(w.session, ids)
+    if (hub.known.has(w.session)) ids.add(hub.known.get(w.session)!)
+    let newestFound: { id: string; at: number } | undefined
+    for (const dir of projectDirs) {
+      for (const { name, mtimeMs } of await listOf(dir)) {
+        if (!name.endsWith('.jsonl') || (mtimeMs ?? 0) < startedAt) continue
+        if ((await titleOf($, hub, `${dir}/${name}`, mtimeMs ?? 0)) !== w.session) continue
+        const id = name.slice(0, -'.jsonl'.length)
+        ids.add(id)
+        if (!newestFound || (mtimeMs ?? 0) > newestFound.at) newestFound = { id, at: mtimeMs ?? 0 }
+      }
+    }
+    // No session file and nothing seen before: the newest conversation found is the member's last.
+    if (!hub.known.has(w.session) && newestFound) hub.known.set(w.session, newestFound.id)
     const sessionId = hub.known.get(w.session)
-    // Claude Code saves a conversation under the folder the session ran in: a member's own.
-    const projectDir = `${hub.paths.claudeDir}/projects/${encodeProjectDir(w.cwd)}`
-    const tally = sessionId ? await follow($, hub, `${projectDir}/${sessionId}.jsonl`, true) : undefined
+    // The current conversation is in the first folder that has it.
+    let projectDir = projectDirs[0]!
+    let tally: Tally | undefined
+    for (const dir of projectDirs) {
+      tally = sessionId ? await follow($, hub, `${dir}/${sessionId}.jsonl`, true) : undefined
+      if (tally) {
+        projectDir = dir
+        break
+      }
+    }
     if (tally) tallies.push(tally)
+    // The earlier conversations count for cost and tokens by model; the row's other figures are the current one's.
+    const earlier: Tally[] = []
+    for (const id of ids) {
+      for (const dir of projectDirs) {
+        if (id === sessionId && dir === projectDir) continue
+        const before = await follow($, hub, `${dir}/${id}.jsonl`, true)
+        if (before) earlier.push(before, ...(await subagentTallies($, hub, dir, id)))
+      }
+    }
+    tallies.push(...earlier)
     const row: HubRow = {
       name: w.name,
       persona: w.persona,
@@ -196,13 +254,17 @@ export async function takeSnapshot(
     const isUp = w.isLead || !['removed', 'stopped', 'exited'].includes(row.state)
     if (isUp && record?.context && (await isOutOfDate(record.context, textOf))) row.isContextOutOfDate = true
     row.contextLimit = modelWindow(row.model)
+    // The cost counts every conversation the session had, also when the current one has no transcript yet (right after a /clear).
+    const subagents = tally ? await subagentTallies($, hub, projectDir, sessionId!) : []
+    tallies.push(...subagents)
+    const costed = [...(tally ? [tally] : []), ...earlier, ...subagents]
+    if (costed.length) {
+      row.costUsd = costed.reduce((sum, t) => sum + tallyCost(t), 0)
+      if (costed.some(t => t.hasUnknownPrice)) row.hasUnknownPrice = true
+    }
     if (tally) {
       row.contextTokens = tally.contextTokens
       row.model = tally.model ?? row.model
-      const subagents = await subagentTallies($, hub, projectDir, sessionId!)
-      tallies.push(...subagents)
-      row.costUsd = tallyCost(tally) + subagents.reduce((sum, t) => sum + tallyCost(t), 0)
-      if (tally.hasUnknownPrice) row.hasUnknownPrice = true
       row.lastTool = tally.lastTool
       row.lastToolAt = tally.lastToolAt
       row.lastTurnMs = tally.lastTurnMs
@@ -268,6 +330,7 @@ async function sessionFiles($: EngineInterface, hub: Hub): Promise<Seen[]> {
   if (hub.hasProc === undefined) hub.hasProc = await $.fs.exists('/proc/self/stat').catch(() => false)
   const names = new Set(entries.map(entry => entry.name))
   for (const name of hub.dead.keys()) if (!names.has(name)) hub.dead.delete(name)
+  for (const name of hub.readings.keys()) if (!names.has(name)) hub.readings.delete(name)
   const files: Seen[] = []
   for (const { name, mtimeMs, size } of entries) {
     if (!name.endsWith('.json')) continue
@@ -282,9 +345,12 @@ async function sessionFiles($: EngineInterface, hub: Hub): Promise<Seen[]> {
       const file: Seen = { ...data, isDead: hub.hasProc ? await isGone($, data) : false, mtimeMs, size }
       if (file.isDead) hub.dead.set(name, file)
       else hub.dead.delete(name)
+      hub.readings.set(name, file)
       files.push(file)
     } catch {
-      // Half-written or foreign; skip it.
+      // Half-written or foreign. The last good reading stands in for it, unless its process is gone by now.
+      const last = hub.readings.get(name)
+      if (last) files.push({ ...last, isDead: hub.hasProc ? await isGone($, last) : false })
     }
   }
   return files
@@ -305,6 +371,43 @@ async function isGone($: EngineInterface, f: SessionFile): Promise<boolean> {
 /** The newest file whose process still runs. Where there is no /proc to tell (macOS), the newest file. */
 function liveOf(files: Seen[]): Seen | undefined {
   return [...files].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0)).find(f => !f.isDead)
+}
+
+/** How much of a transcript's start is read to find its name. */
+const TITLE_BYTES = 16 * 1024
+
+/**
+ * The session name a transcript starts with (its `custom-title` line), or `undefined` when it has none
+ * yet. It is read once and kept; a short file with no name may still get one, so it is read again when
+ * its modified time changes.
+ */
+async function titleOf($: EngineInterface, hub: Hub, path: string, mtimeMs: number): Promise<string | undefined> {
+  const known = hub.titles.get(path)
+  if (known !== undefined) return known || undefined
+  if (hub.untitled.get(path) === mtimeMs) return undefined
+  let head: Uint8Array
+  try {
+    const { base64 } = (await $.fs.read(path, { as: 'bytes', offset: 0, length: TITLE_BYTES })) as { base64: string }
+    head = fromBase64(base64)
+  } catch {
+    return undefined
+  }
+  for (const line of new TextDecoder().decode(head).split('\n')) {
+    if (!line.includes('"custom-title"')) continue
+    try {
+      const parsed = JSON.parse(line) as { type?: string; customTitle?: unknown }
+      if (parsed.type === 'custom-title' && typeof parsed.customTitle === 'string') {
+        hub.titles.set(path, parsed.customTitle)
+        return parsed.customTitle
+      }
+    } catch {
+      // A line cut at the end of what was read.
+    }
+  }
+  // Names come first in a transcript: past this much there is none, and the file is not read again.
+  if (head.length >= TITLE_BYTES) hub.titles.set(path, '')
+  else hub.untitled.set(path, mtimeMs)
+  return undefined
 }
 
 /** The tallies of a session's subagents' transcripts. */

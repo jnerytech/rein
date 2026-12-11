@@ -50,6 +50,11 @@ export interface RunMember {
    * `run.cwd`; read the folder through `memberCwd`.
    */
   worktree?: MemberWorktree;
+  /**
+   * The folder it worked in, kept when the sweep drops `worktree` of a removed member: Claude Code
+   * saved its conversations under it, and the hub still counts their cost.
+   */
+  workedIn?: string;
 }
 
 /** A member's git worktree: its root, the folder it works in (the root, or the same subfolder of it as `run.cwd`), and its branch. */
@@ -145,7 +150,7 @@ function isObject(value: unknown): value is Fields {
 const KNOWN = {
   run: ['schemaVersion', 'run', 'team', 'cwd', 'startedAt', 'lead', 'members', 'options', 'stoppedAt', 'resumedAt'],
   lead: ['persona', 'session', 'model', 'effort', 'autocompact'],
-  member: ['name', 'persona', 'session', 'tmux', 'host', 'model', 'effort', 'addedAt', 'removedAt', 'revivedAt', 'autocompact', 'worktree'],
+  member: ['name', 'persona', 'session', 'tmux', 'host', 'model', 'effort', 'addedAt', 'removedAt', 'revivedAt', 'autocompact', 'worktree', 'workedIn'],
   options: ['lang', 'permission', 'model', 'effort', 'tier', 'dynamic', 'autocompact', 'worktrees', 'workDir'],
   dynamic: ['max', 'allow', 'model', 'effort', 'autocompact'],
 } as const;
