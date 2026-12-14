@@ -55,8 +55,9 @@ The user's decisions are listed under "Decided after review". No users yet: no m
 - `readStorage` returns `repo` when `config.json` is missing or has no `storage` key **and** the
   project is a git repository. Outside git, the default stays `external`.
 - **`.rein/` starts ignored.** Before rein writes anything under `<root>/.rein/`, it makes sure
-  `.rein/.gitignore` exists. If it is missing, rein writes it with `# Written by rein` and `*`. The
-  file ignores itself, so it stays on this machine and never reaches the repository.
+  `.rein/.gitignore` exists. If it is missing **and this machine has no `tracking.rein`**, rein
+  writes it with `# Written by rein` and `*`. The file ignores itself, so it stays on this machine
+  and never reaches the repository. Once the user chose to track `.rein/`, rein never writes it back.
 - **Tracking is a choice made on this machine.** `project.json` (outside the repository, per project
   key) gets `tracking: { rein?: true, specs?: true }`. It replaces `storageSeen`.
   - `rein project store --no-gitignore`, or the menu, removes rein's `.rein/.gitignore` and records
@@ -72,7 +73,9 @@ The user's decisions are listed under "Decided after review". No users yet: no m
   | `tracked` or `ignored-tracked`, with `tracking.rein` | `.rein/context`, `.rein/adr`, as in ADR 0007 |
   | `tracked` or `ignored-tracked`, without `tracking.rein` | the private places, `projects/<key>/context` and `adr` |
 
-  The last row is a cloned repository that tracks `.rein/` on purpose. rein writes nothing of the
+  Without `tracking.rein`, rein has already written its `.rein/.gitignore`, so `tracked` or
+  `ignored-tracked` appear only in a clone that commits files under `.rein/`.
+  The last row is that clone: a repository that tracks `.rein/` on purpose. rein writes nothing of the
   user's there until the user chooses. It prints one line, once per process: "This repository keeps
   .rein/ in git: rein keeps your context and ADRs outside it until you run rein project store
   --no-gitignore."
@@ -333,7 +336,8 @@ Each step ships alone. Gate for each: `npm run typecheck`, `npm test`, `npm run 
    - a git project without `config.json` is `repo`, and its `.rein/` is ignored;
    - a clone that tracks `.rein/` without `tracking.rein` gets context and ADRs in `projects/<key>/`
      and the line;
-   - `--no-gitignore` records `tracking.rein` and moves writes into `.rein/`;
+   - `--no-gitignore` records `tracking.rein` and moves writes into `.rein/`, and a later write does
+     not write `.rein/.gitignore` again;
    - outside git it is `external`; `external` in the file wins.
 
    README "Project files".
