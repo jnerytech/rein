@@ -1,0 +1,45 @@
+/**
+ * `rein team edit` (ADR 0010, section 1): changes the cost tier or the worktrees of a saved team file.
+ * Nothing starts; a running team is changed with `rein team set`.
+ */
+import { UsageError } from '../args.js';
+import type { PersonaCatalog } from '../personas.js';
+import type { MenuTexts } from '../menu-texts.js';
+import { DEFAULT_TIER } from '../options.js';
+import { findTeam, invalidReason, saveTeam, userTeamDir, type TeamDef } from './definition.js';
+import type { TeamChange } from './set.js';
+
+export interface TeamEdit extends TeamChange {
+  team: string;
+  /** `--project`: the file must be the project's. */
+  project: boolean;
+}
+
+/** `def` with the change made: `--worktrees` is the default, so it leaves no key behind. */
+export function changedTeam(def: TeamDef, change: TeamChange): TeamDef {
+  const next: TeamDef = { ...def };
+  if (change.tier) next.tier = change.tier;
+  if (change.worktrees === true) delete next.worktrees;
+  if (change.worktrees === false) next.worktrees = false;
+  return next;
+}
+
+/** Writes the change back to the file `rein team <team>` would start from, and returns what to say. */
+export function editTeam(
+  edit: TeamEdit,
+  catalog: PersonaCatalog,
+  texts: MenuTexts,
+  cwd: string = process.cwd(),
+  userDir: string = userTeamDir(),
+): string {
+  const saved = findTeam(edit.team, cwd, userDir);
+  if (!saved) throw new UsageError(`No saved team "${edit.team}". See rein team list.`);
+  // A project team already comes first: the flag only refuses to fall back to the user's file.
+  if (edit.project && saved.source !== 'project') throw new UsageError(`No project team "${edit.team}". See rein team list.`);
+  const def = changedTeam(saved.def, edit);
+  // As with --save: never write a team that would not start.
+  const invalid = invalidReason(def, new Set(catalog.keys()), texts.problems);
+  if (invalid) throw new UsageError(invalid);
+  const path = saveTeam(saved.name, def, saved.source, cwd, userDir);
+  return texts.change.saved(saved.name, path, def.tier ?? DEFAULT_TIER, def.worktrees !== false);
+}

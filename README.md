@@ -653,7 +653,8 @@ rein team status                           # members, session names, model·effo
 rein team remove debugger                  # stop one member and drop it from the team (--discard drops its unmerged work too)
 rein team add debugger                     # ...and later bring it back with its conversation
 rein team refresh developer                # restart a member so it takes changed project context
-rein team set --tier low                   # change a running team's cost tier or worktrees
+rein team edit review --tier low           # change a saved team's cost tier or worktrees
+rein team set --tier low                   # the same, for a running team
 rein team sweep                            # after a merge: reset each member's worktree to the base
 rein team stop                             # stop the background members
 rein team resume                           # bring a team back after its terminal closed or a reboot
@@ -819,6 +820,17 @@ and works only with `--save`), and `--print-cmd` to see the commands without sta
 attach architect` and `rein team remove architect` work when only one active member has that persona.
 Above five members rein warns about the token cost; for a dynamic team it warns only above a limit of
 eight (see [Cost](#dynamic-teams)). `--save` refuses to save a team that would not start.
+
+**Changing a saved team.** `rein team edit <team>` writes a new cost tier or worktrees setting into the
+team's file and starts nothing; the rest of the file stays. It takes the file `rein team <team>` would
+start from, so the project's one comes before yours; with `--project` it refuses to fall back to yours.
+It refuses to write a team that would not start. To change a team that is already running, use
+`rein team set`.
+
+```sh
+rein team edit review --tier low
+rein team edit review --no-worktrees       # --worktrees turns them on again
+```
 
 **See the commands first.** `--print-cmd` works when starting a team, with `rein team add` and with
 `rein team resume`. It prints exactly what rein would run, from the same plan it would follow, and

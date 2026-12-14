@@ -21,6 +21,9 @@ Usage:
                                          the worktree of a member that left, and list the work it kept
   rein team refresh <member>... | --all [--force] [--run <run>]
                                          Restart idle members so they take the current project context
+  rein team edit <team> [--tier <t>] [--worktrees | --no-worktrees] [--project]
+                                         Change a saved team's cost tier or worktrees; nothing starts
+                                         (--project: only the project's file)
   rein team set [--run <run>] [--tier <t>] [--worktrees | --no-worktrees]
                                          Change a running team's cost tier or worktrees
   rein team stop [<run>]                 Stop the background members, and remove their merged worktrees

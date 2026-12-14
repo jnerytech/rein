@@ -138,9 +138,11 @@ const en = {
     starting: 'Starting Claude Code…',
     notLaunched: 'Not launched.',
   },
-  /** What `rein team set` says, about a team that already exists (ADR 0010). */
+  /** What `rein team edit` and `rein team set` say, about a team that already exists (ADR 0010). */
   change: {
     nothing: (usage: string): string => `Nothing to change. Usage: ${usage}`,
+    saved: (team: string, file: string, tier: string, worktrees: boolean): string =>
+      `Saved team ${team} to ${file}: tier ${tier}, worktrees ${worktrees ? 'on' : 'off'}.`,
     tier: (run: string, tier: string, was: string): string => `Team ${run}: tier ${tier} (was ${was}).`,
     restarted: (members: string): string => `Restarted with the new tier: ${members}.`,
     busy: (command: string, members: string): string =>
@@ -494,6 +496,7 @@ const ptBR: MenuTexts = {
   },
   change: {
     nothing: (usage) => `Nada para mudar. Uso: ${usage}`,
+    saved: (team, file, tier, worktrees) => `Time ${team} salvo em ${file}: tier ${tier}, worktrees ${worktrees ? 'ligadas' : 'desligadas'}.`,
     tier: (run, tier, was) => `Equipe ${run}: tier ${tier} (era ${was}).`,
     restarted: (members) => `Reiniciados com o tier novo: ${members}.`,
     busy: (command, members) =>

@@ -49,6 +49,8 @@ export type TeamArgs =
   /** `members` empty: every member with a worktree. */
   | { kind: 'sweep'; members: string[]; run?: string }
   | { kind: 'resume'; run?: string; printCmd: boolean }
+  /** Change the tier or the worktrees of a saved team (ADR 0010). */
+  | { kind: 'edit'; team: string; tier?: Tier; worktrees?: boolean; project: boolean }
   /** Change the tier or the worktrees of a running team (ADR 0010). */
   | { kind: 'set'; run?: string; tier?: Tier; worktrees?: boolean }
   /** `members` is empty with `all`. */
@@ -104,7 +106,7 @@ function readSimple(
   return { positionals, run, name, on, values };
 }
 
-/** The settings `rein team set` changes (ADR 0010); at least one. */
+/** The settings `rein team edit` and `set` change (ADR 0010); at least one. */
 function readChange(on: Set<string>, values: Map<string, string>, usage: string): { tier?: Tier; worktrees?: boolean } {
   const tier = values.get('--tier');
   if (tier !== undefined && !isTier(tier)) throw new UsageError(MENU_TEXTS.en.problems.badTier(tier));
@@ -167,6 +169,12 @@ export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.e
       if (positionals.length && on.has('--all')) throw new UsageError(`Name members or pass --all, not both. Usage: ${usage}`);
       if (!positionals.length && !on.has('--all')) throw new UsageError(`Which member? Usage: ${usage}`);
       return { kind: 'refresh', members: positionals, all: on.has('--all'), force: on.has('--force'), run };
+    }
+    case 'edit': {
+      const usage = 'rein team edit <team> [--tier <t>] [--worktrees | --no-worktrees] [--project]';
+      const { positionals, on, values } = readSimple(rest, 1, usage, ['--worktrees', '--no-worktrees', '--project'], ['--tier']);
+      if (!positionals[0]) throw new UsageError(`Which team? Usage: ${usage}`);
+      return { kind: 'edit', team: positionals[0], project: on.has('--project'), ...readChange(on, values, usage) };
     }
     case 'set': {
       const usage = 'rein team set [--run <run>] [--tier <t>] [--worktrees | --no-worktrees]';

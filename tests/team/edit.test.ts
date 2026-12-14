@@ -1,0 +1,81 @@
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
+import { textsFor } from '../../src/menu-texts.js';
+import { parseTeamArgs } from '../../src/team/args.js';
+import { projectTeamDir, type TeamDef } from '../../src/team/definition.js';
+import { editTeam, type TeamEdit } from '../../src/team/edit.js';
+import { tmpDir } from '../fakes/tmp.js';
+
+// ADR 0010, section 1: `rein team edit` on a saved team file.
+
+const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
+const DEF = {
+  members: [{ name: 'developer-01', persona: 'developer', model: 'opus' }, { name: 'reviewer', persona: 'reviewer' }],
+  lang: 'pt-BR',
+  dynamic: { max: 4 },
+} as TeamDef;
+
+/** A project folder and a user team folder, with `review` saved where asked. */
+function saved(...where: ('user' | 'project')[]) {
+  const base = tmpDir('rein-edit-');
+  const cwd = join(base, 'shop');
+  const userDir = join(base, 'teams');
+  mkdirSync(cwd);
+  const file = (source: 'user' | 'project', name = 'review') => join(source === 'user' ? userDir : projectTeamDir(cwd), `${name}.json`);
+  for (const source of where) {
+    mkdirSync(source === 'user' ? userDir : projectTeamDir(cwd), { recursive: true });
+    writeFileSync(file(source), JSON.stringify(DEF));
+  }
+  const read = (source: 'user' | 'project') => JSON.parse(readFileSync(file(source), 'utf8')) as TeamDef;
+  const edit = (change: Partial<TeamEdit>, lang = 'en') =>
+    editTeam({ team: 'review', project: false, ...change }, catalog, textsFor(lang), cwd, userDir);
+  return { cwd, userDir, file, read, edit };
+}
+
+describe('rein team edit', () => {
+  it('writes the tier and the worktrees switch, and keeps the rest of the file', () => {
+    const t = saved('user');
+    expect(t.edit({ tier: 'low', worktrees: false })).toBe(`Saved team review to ${t.file('user')}: tier low, worktrees off.`);
+    expect(t.read('user')).toEqual({ ...DEF, tier: 'low', worktrees: false });
+
+    expect(t.edit({ worktrees: true }, 'pt-BR')).toBe(`Time review salvo em ${t.file('user')}: tier low, worktrees ligadas.`);
+    expect(t.read('user')).toEqual({ ...DEF, tier: 'low' });
+  });
+
+  it('takes the project file when there is one, and only that one with --project', () => {
+    const t = saved('user', 'project');
+    t.edit({ tier: 'high' });
+    expect(t.read('project').tier).toBe('high');
+    expect(t.read('user').tier).toBeUndefined();
+
+    const user = saved('user');
+    expect(() => user.edit({ tier: 'high', project: true })).toThrow('No project team "review"');
+    expect(user.read('user').tier).toBeUndefined();
+  });
+
+  it('refuses a missing team, a reserved name and a team that would not start', () => {
+    const t = saved('user');
+    expect(() => t.edit({ team: 'nope', tier: 'low' })).toThrow('No saved team "nope"');
+
+    writeFileSync(t.file('user', 'set'), JSON.stringify(DEF));
+    expect(() => t.edit({ team: 'set', tier: 'low' })).toThrow(/Invalid team name "set"/);
+
+    writeFileSync(t.file('user'), JSON.stringify({ members: [{ name: 'gone-01', persona: 'gone' }] }));
+    expect(() => t.edit({ tier: 'low' })).toThrow(/gone/);
+    expect(t.read('user').tier).toBeUndefined();
+  });
+
+  it('reads its arguments', () => {
+    expect(parseTeamArgs(['edit', 'review', '--tier=high', '--worktrees', '--project'], {})).toEqual({
+      kind: 'edit',
+      team: 'review',
+      project: true,
+      tier: 'high',
+      worktrees: true,
+    });
+    expect(() => parseTeamArgs(['edit', 'review'], {})).toThrow(/Nothing to change. Usage: rein team edit/);
+    expect(() => parseTeamArgs(['edit', '--tier', 'low'], {})).toThrow(/Which team/);
+  });
+});

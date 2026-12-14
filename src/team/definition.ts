@@ -79,7 +79,7 @@ export const DYNAMIC_WARNING_THRESHOLD = 8;
 
 const NAME = /^[a-z0-9][a-z0-9-]*$/;
 /** Words `rein team` reads as subcommands, so they cannot name a team. */
-export const RESERVED_TEAM_NAMES = new Set(['add', 'attach', 'status', 'stop', 'resume', 'remove', 'refresh', 'list', 'member', 'prune', 'sweep', 'set', 'help']);
+export const RESERVED_TEAM_NAMES = new Set(['add', 'attach', 'status', 'stop', 'resume', 'remove', 'refresh', 'list', 'member', 'prune', 'sweep', 'edit', 'set', 'help']);
 
 export function isValidName(name: string): boolean {
   return NAME.test(name);
@@ -253,7 +253,7 @@ function readTeamFile(path: string, texts: MenuTexts['problems']): { def: TeamDe
  * Why `def` cannot start, by `validateTeam` on its members numbered as the menu starts them; also
  * catches a file whose shape is not a team at all.
  */
-function invalidReason(def: TeamDef, personas: ReadonlySet<string>, texts: MenuTexts['problems']): string | undefined {
+export function invalidReason(def: TeamDef, personas: ReadonlySet<string>, texts: MenuTexts['problems']): string | undefined {
   try {
     validateTeam({ ...def, members: Array.isArray(def.members) ? numberMembers(def.members) : def.members }, personas, texts);
     return undefined;

@@ -28,6 +28,7 @@ import { prune } from './prune.js';
 import { sweepRun } from './sweep.js';
 import { refreshMembers } from './refresh.js';
 import { setTeam } from './set.js';
+import { editTeam } from './edit.js';
 import { timeAgo } from '../session-name.js';
 
 /** Applies command-line overrides to a team definition. */
@@ -176,6 +177,9 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
       refreshMembers(run, args.members, { all: args.all, force: args.force }, catalog);
       return;
     }
+    case 'edit':
+      console.log(editTeam(args, catalog, menuLanguage(lang).texts));
+      return;
     case 'set': {
       const run = await pickRun(args.run);
       setTeam(run, args, catalog);
