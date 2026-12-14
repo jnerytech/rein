@@ -1,20 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import {
-  constants,
-  copyFileSync,
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  renameSync,
-  rmdirSync,
-  rmSync,
-  statSync,
-  unlinkSync,
-  writeFileSync,
-} from 'node:fs';
+import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { LocalizedError, RefusedError, unknownPersona, UsageError } from './args.js';
 import { type ContextLayer, contextDirs, lineCount, linesLabel, MAX_CONTEXT_LINES, projectKey, projectName, readContextFile, reinPathProblem } from './context.js';
@@ -38,9 +24,17 @@ import {
   keepsOut,
   prepareSelfIgnored,
   isBoardMode,
+  isSpecsMode,
   readBoardMode,
-  writeBoardMode,
+  readSpecsMode,
+  writeChoice,
   type BoardMode,
+  type SpecsMode,
+  syncReinIgnore,
+  unignoreSpecs,
+  specsIgnoreRule,
+  trackedSpecs,
+  trackedReinFiles,
   REIN_DIR,
   SELF_IGNORED_FOLDERS,
   type SelfIgnored,
@@ -67,8 +61,9 @@ export interface ProjectRecord {
   /**
    * What the user chose, on this machine, to have git track (ADR 0011, section 1). `rein`: the whole
    * `.rein/`, so rein neither writes its `.gitignore` there nor keeps the context and ADRs outside.
+   * `specs`: its specs, when `config.json` asks for that too.
    */
-  tracking?: { rein?: true };
+  tracking?: { rein?: true; specs?: true };
 }
 
 export interface ProjectLookup {
@@ -233,13 +228,22 @@ export function linkProject(cwd: string, key: string, env: NodeJS.ProcessEnv = p
   return root;
 }
 
-/** Whether the user chose, on this machine, to have git track the `.rein/` of the project under `key`. */
-function choseToTrack(env: NodeJS.ProcessEnv, key: string): boolean {
+/** Whether the user chose, on this machine, to have git track the `.rein/`, or the specs, of the project under `key`. */
+function choseToTrack(env: NodeJS.ProcessEnv, key: string, what: 'rein' | 'specs' = 'rein'): boolean {
   try {
-    return readRecord(recordFile(env, key))?.tracking?.rein === true;
+    return readRecord(recordFile(env, key))?.tracking?.[what] === true;
   } catch {
     return false; // A record that cannot be read chose nothing; `lookupProject` has already named it.
   }
+}
+
+/**
+ * Whether git tracks the specs of the project whose main checkout is `root`: its `config.json` asks
+ * for it, this machine chose it, and they are in the repository (ADR 0011, section 3).
+ */
+export function specsTracked(root: string, env: NodeJS.ProcessEnv = process.env): boolean {
+  if (readSpecsMode(root).mode !== 'tracked' || readStorage(root).mode !== 'repo' || !inWorkTree(root)) return false;
+  return choseToTrack(env, lookupProject(root, env).key, 'specs');
 }
 
 /**
@@ -271,7 +275,7 @@ function filesPlace(root: string, mode: StorageMode, tracking: boolean): Storage
  * folder that holds the `.rein/`. True when this call wrote the file.
  */
 export function ignoreReinDir(root: string, env: NodeJS.ProcessEnv = process.env): boolean {
-  return inWorkTree(root) && !choseToTrack(env, lookupProject(root, env).key) && writeReinIgnore(root);
+  return inWorkTree(root) && !choseToTrack(env, lookupProject(root, env).key) && writeReinIgnore(root, specsTracked(root, env));
 }
 
 /** Where a project's storage stands on this machine (ADR 0007, section 2; ADR 0011, section 1). */
@@ -297,7 +301,7 @@ const EN: StorageTexts = MENU_TEXTS.en.storage;
 /** What was wrong with `config.json`, in the user's language. */
 function problemText(t: StorageTexts, problem: ConfigProblem): string {
   if (problem.kind === 'unreadable') return t.configRead(problem.file, problem.message);
-  return { json: t.configJson, object: t.configObject, value: t.configValue, board: t.configBoard }[problem.kind](problem.file);
+  return { json: t.configJson, object: t.configObject, value: t.configValue, board: t.configBoard, specs: t.configSpecs }[problem.kind](problem.file);
 }
 
 /** A path as the user reads it: under the project, from its root; elsewhere, whole. */
@@ -561,7 +565,9 @@ export function planStorage(root: string, mode: StorageMode, opts: StorageOption
     if (!keepsOut(inRepo)) continue;
     const kept = join(projectKeyDir(key, env), folder);
     const [source, target] = mode === 'repo' ? [kept, inRepo] : [inRepo, kept];
-    const files = filesBelow(source, '', t).filter((file) => file !== '.gitignore');
+    // Specs the repository committed, and this machine did not choose to track, are not rein's to take out.
+    const theirs = folder === 'specs' && source === inRepo && !choseToTrack(env, key, 'specs') ? new Set(trackedSpecs(root)) : undefined;
+    const files = filesBelow(source, '', t).filter((file) => file !== '.gitignore' && !theirs?.has(`${REIN_DIR}/specs/${file}`));
     // The record of the caller's own team names its specs and board; an archive is read by nobody.
     if (ownRuns && folder !== 'boards' && files.length) stays.push(folder);
     else moves.push(...files.map((file) => ({ from: join(source, file), to: join(target, file) })));
@@ -632,33 +638,82 @@ export function setStorage(root: string, mode: StorageMode, opts: StorageOptions
   return withProjectLock(project.key, env, () => applyStorage(root, mode, opts, project), opts.texts, opts.lockTimeoutMs);
 }
 
-/** Records which board the project's teams get from now on. Refused while another team of the project runs. */
-export function setBoardMode(root: string, board: BoardMode, opts: Pick<StorageOptions, 'activeRuns' | 'env' | 'lockTimeoutMs' | 'texts'>): string[] {
+type ChoiceOptions = Pick<StorageOptions, 'activeRuns' | 'env' | 'lockTimeoutMs' | 'texts'>;
+
+/** Runs `apply` under the project's lock, once nothing stands in the way of changing `config.json`. */
+function changeConfig(root: string, opts: ChoiceOptions, apply: (project: ProjectLookup, env: NodeJS.ProcessEnv, t: StorageTexts) => string[]): string[] {
   const env = opts.env ?? process.env;
   const t = opts.texts ?? EN;
   if (!isProject(root)) throw new RefusedError(`${t.notProject(root)} ${t.nothingChanged}`);
   const project = lookupProject(root, env);
-  const apply = () => {
+  const checked = () => {
     refuseRunning(root, opts.activeRuns, env, t);
     inRein(t, root);
     inRein(t, root, 'config.json');
     const { problem } = readStorage(root);
     if (problem) throw new RefusedError(`${t.configInvalid(problemText(t, problem))} ${t.nothingChanged}`);
-    ignoreReinDir(root, env);
-    writeBoardMode(root, board);
-    return [`rein: ${t.boardLine(board)}.`];
+    return apply(project, env, t);
   };
-  return withProjectLock(project.key, env, apply, t, opts.lockTimeoutMs);
+  return withProjectLock(project.key, env, checked, t, opts.lockTimeoutMs);
+}
+
+/** Records which board the project's teams get from now on. Refused while another team of the project runs. */
+export function setBoardMode(root: string, board: BoardMode, opts: ChoiceOptions): string[] {
+  return changeConfig(root, opts, (_project, env, t) => {
+    ignoreReinDir(root, env);
+    writeChoice(root, { board });
+    return [`rein: ${t.boardLine(board)}.`];
+  });
+}
+
+/**
+ * Has git track the project's specs, or not: records the choice in `config.json` and on this machine,
+ * and writes the `.gitignore` files to match (ADR 0011, section 3). `tracked` is refused outside the
+ * repository mode, and when a rule rein did not write would still hide the specs.
+ */
+export function setSpecsMode(root: string, specs: SpecsMode, opts: ChoiceOptions): string[] {
+  return changeConfig(root, opts, (project, env, t) => {
+    inRein(t, root, '.gitignore');
+    inRein(t, root, 'specs', '.gitignore');
+    const inRepo = readStorage(root).mode === 'repo' && inWorkTree(root);
+    const tracked = specs === 'tracked';
+    if (tracked && !inRepo) throw new RefusedError(`${t.specsNeedRepo} ${t.nothingChanged}`);
+    ignoreReinDir(root, env);
+    if (tracked) trackSpecs(root, t);
+    else if (inRepo) {
+      syncReinIgnore(root, false);
+      prepareSelfIgnored(root, 'specs');
+    }
+    writeChoice(root, { specs });
+    recordTracking(env, project, 'specs', tracked);
+    const lines = [`rein: ${t.specsLine(tracked, shown(root, projectPaths(root, env, () => {}).specs))}`];
+    if (!tracked && inRepo && trackedSpecs(root).length) lines.push(t.specsStillTracked);
+    return lines;
+  });
+}
+
+/** Lets git see `.rein/specs/`, or puts its `.gitignore` files back and names the rule that still hides them. */
+function trackSpecs(root: string, t: StorageTexts): void {
+  const files = [join(root, REIN_DIR, '.gitignore'), join(root, REIN_DIR, 'specs', '.gitignore')];
+  const before = files.map((file) => (existsSync(file) ? readFileSync(file, 'utf8') : undefined));
+  syncReinIgnore(root, true);
+  unignoreSpecs(root);
+  const rule = specsIgnoreRule(root);
+  if (!rule) return;
+  files.forEach((file, i) => before[i] !== undefined && writeFileSync(file, before[i]));
+  throw new RefusedError(`${t.specsIgnoredBy(rule)} ${t.nothingChanged}`);
 }
 
 /** Writes or deletes `.rein/.gitignore` (ADR 0007, section 3) and says what it did and what git still tracks. */
-function applyGitignore(root: string, on: boolean, t: StorageTexts): string[] {
+function applyGitignore(root: string, on: boolean, t: StorageTexts, specs = false): string[] {
   const lines: string[] = [];
   const reinDir = join(root, REIN_DIR);
   const file = join(REIN_DIR, '.gitignore');
   if (on) {
-    lines.push(writeReinIgnore(root) ? t.wroteIgnore(file) : t.ignoreExists(file));
-    const tracked = git(root, 'ls-files', '--', REIN_DIR).split('\n').filter(Boolean);
+    lines.push(writeReinIgnore(root, specs) ? t.wroteIgnore(file) : t.ignoreExists(file));
+    syncReinIgnore(root, specs);
+    // Specs this machine tracks on purpose are not to be taken out.
+    const tracked = [...trackedReinFiles(root), ...(specs ? [] : trackedSpecs(root))];
     if (tracked.length) {
       lines.push(t.stillTracked, ...tracked.map((name) => `  ${name}`));
       lines.push(t.untrack);
@@ -674,13 +729,14 @@ function applyGitignore(root: string, on: boolean, t: StorageTexts): string[] {
   return lines;
 }
 
-/** Records under the project's key what this machine chose for `.rein/`: `on`, that git ignores it. */
-function recordTracking(env: NodeJS.ProcessEnv, { root, key, moved }: ProjectLookup, on: boolean): void {
+/** Records under the project's key whether this machine chose to have git track `.rein/`, or the specs. */
+function recordTracking(env: NodeJS.ProcessEnv, { root, key, moved }: ProjectLookup, what: 'rein' | 'specs', tracked: boolean): void {
   const old = readRecord(recordFile(env, key))?.tracking;
-  if (on && !old?.rein) return; // Nothing was chosen, so there is nothing to take back.
+  if (!tracked && !old?.[what]) return; // Nothing was chosen, so there is nothing to take back.
   // A project that seems to have moved keeps no path, or nobody would ask about the move again.
   const own = moved ? {} : { name: projectName(root), path: root, remote: originRemote(root) };
-  writeRecord(env, key, { ...own, tracking: on ? undefined : { ...old, rein: true } });
+  const next = { ...old, [what]: tracked ? (true as const) : undefined };
+  writeRecord(env, key, { ...own, tracking: next.rein || next.specs ? next : undefined });
 }
 
 /**
@@ -699,8 +755,8 @@ export function setGitignore(root: string, on: boolean, opts: Pick<StorageOption
     if (!on && ignoreFileOf(root) === 'edited') {
       throw new RefusedError(`${t.gitignoreEdited(join(REIN_DIR, '.gitignore'))} ${t.nothingChanged}`);
     }
-    const lines = applyGitignore(root, on, t);
-    recordTracking(env, project, on);
+    const lines = applyGitignore(root, on, t, specsTracked(root, env));
+    recordTracking(env, project, 'rein', !on);
     if (!on) {
       // What rein kept outside while nothing was chosen stays there until asked for.
       const kept = storageDirs(root, project.key, 'external', env);
@@ -729,12 +785,14 @@ function applyStorage(root: string, mode: StorageMode, opts: StorageOptions, pro
     }
   }
   // Before anything is written in `.rein/`.
-  const lines = opts.gitignore === true ? applyGitignore(root, true, t) : [];
+  const lines = opts.gitignore === true ? applyGitignore(root, true, t, specsTracked(root, env)) : [];
   if (opts.gitignore === undefined) ignoreReinDir(root, env);
+  // As the new mode has it: specs can only be tracked in the repository.
+  const tracked = mode === 'repo' && readSpecsMode(root).mode === 'tracked' && inWorkTree(root) && choseToTrack(env, project.key, 'specs');
   // Before a spec or a board gets there, git must already leave the folder out.
   for (const folder of SELF_IGNORED_FOLDERS) {
     const dir = `${join(root, REIN_DIR, folder)}${sep}`;
-    if (moves.some((move) => move.to.startsWith(dir))) prepareSelfIgnored(root, folder);
+    if (moves.some((move) => move.to.startsWith(dir)) && !(folder === 'specs' && tracked)) prepareSelfIgnored(root, folder);
   }
   const made = copyMoves(root, moves, t);
 
@@ -747,7 +805,11 @@ function applyStorage(root: string, mode: StorageMode, opts: StorageOptions, pro
     throw err;
   }
   if (opts.gitignore === false) lines.push(...applyGitignore(root, false, t));
-  if (opts.gitignore !== undefined) recordTracking(env, project, opts.gitignore);
+  if (opts.gitignore !== undefined) recordTracking(env, project, 'rein', !opts.gitignore);
+  if (mode === 'repo') {
+    syncReinIgnore(root, tracked);
+    if (tracked) unignoreSpecs(root);
+  }
 
   for (const { from: file } of moves) unlinkSync(file);
   const source = place.to === 'repo' ? 'external' : 'repo';
@@ -757,6 +819,9 @@ function applyStorage(root: string, mode: StorageMode, opts: StorageOptions, pro
   ];
   for (const { from: file } of moves) for (const stop of stops) removeEmptyDirs(dirname(file), stop);
 
+  if (mode === 'external' && moves.some((move) => move.from.startsWith(`${join(root, REIN_DIR, 'specs')}${sep}`)) && trackedSpecs(root).length) {
+    lines.push(t.specsStillTracked);
+  }
   if (mode === 'repo' && place.to === 'external') lines.push(t.keptOutside);
   if (stays.length) lines.push(t.staysWhileRunning(stays.join(', '), mode));
   if (moves.length) {
@@ -776,7 +841,13 @@ function applyStorage(root: string, mode: StorageMode, opts: StorageOptions, pro
 export function storageStatus(cwd: string, env: NodeJS.ProcessEnv = process.env, t: StorageTexts = EN): string[] {
   if (!isProject(cwd)) throw new RefusedError(t.notProject(cwd));
   const state = storageState(cwd, env, t);
-  const lines = [...state.notes, t.kept(t.where[state.filesIn]), t.git[state.ignore], t.boardLine(readBoardMode(state.root).mode)];
+  const tracked = specsTracked(state.root, env);
+  const specs = shown(state.root, projectPaths(cwd, env, () => {}).specs);
+  const lines = [...state.notes, t.kept(t.where[state.filesIn]), t.git[state.ignore], t.specsLine(tracked, specs), t.boardLine(readBoardMode(state.root).mode)];
+  const asked = readSpecsMode(state.root);
+  if (asked.problem) lines.push(problemText(t, asked.problem));
+  // Asked for, and not so: say why.
+  else if (asked.mode === 'tracked' && !tracked) lines.push(state.mode === 'repo' && inWorkTree(state.root) ? t.specsNotChosen : t.specsNeedRepo);
   for (const mode of ['external', 'repo'] as const) {
     const dirs = storageDirs(state.root, state.key, mode, env);
     const files = (['context', 'adr'] as const).map((kind) => t.inDir(filesBelow(dirs[kind], '', t).length, shown(state.root, dirs[kind])));
@@ -1141,34 +1212,37 @@ export function runProject(
   const [command, ...args] = argv;
   if (command !== 'store') throw usage;
   const rest = [...args];
-  const boardAt = rest.indexOf('--board');
-  let board: BoardMode | undefined;
-  if (boardAt >= 0) {
-    const [, value] = rest.splice(boardAt, 2);
-    if (!isBoardMode(value)) throw usage;
-    board = value;
-  }
+  /** The value after `flag`, taken out of the arguments; undefined without the flag. */
+  const valueOf = <T extends string>(flag: string, is: (value: unknown) => value is T): T | undefined => {
+    const at = rest.indexOf(flag);
+    if (at < 0) return undefined;
+    const [, value] = rest.splice(at, 2);
+    if (!is(value)) throw usage;
+    return value;
+  };
+  const specs = valueOf('--specs', isSpecsMode);
+  const board = valueOf('--board', isBoardMode);
   const flags = rest.filter((arg) => arg.startsWith('-'));
   const modes = rest.filter((arg) => !arg.startsWith('-'));
   const gitignore = flags.includes('--gitignore') ? true : flags.includes('--no-gitignore') ? false : undefined;
   if (flags.some((flag) => flag !== '--gitignore' && flag !== '--no-gitignore') || flags.length > 1 || modes.length > 1) throw usage;
   const [mode] = modes;
-  if (mode === undefined && gitignore === undefined && board === undefined) {
+  if (mode === undefined && gitignore === undefined && specs === undefined && board === undefined) {
     for (const line of storageStatus(cwd, env, t)) out(line);
     return;
   }
   if (mode !== undefined && !isStorageMode(mode)) throw usage;
   if (!isProject(cwd)) throw new RefusedError(`${t.notProject(cwd)} ${t.nothingChanged}`);
   const { root } = projectStorage(cwd, env, t);
+  // Before anything moves: the two cannot both be had.
+  if (mode === 'external' && specs === 'tracked') throw new RefusedError(`${t.specsNeedRepo} ${t.nothingChanged}`);
   if (mode !== undefined) {
     for (const line of setStorage(root, mode, { ...opts, gitignore, env })) out(line);
-  }
-  if (board !== undefined) {
-    for (const line of setBoardMode(root, board, { ...opts, env })) out(line);
-  }
-  if (mode === undefined && gitignore !== undefined) {
+  } else if (gitignore !== undefined) {
     for (const line of setGitignore(root, gitignore, { env, texts: t })) out(line);
   }
+  if (specs !== undefined) for (const line of setSpecsMode(root, specs, { ...opts, env })) out(line);
+  if (board !== undefined) for (const line of setBoardMode(root, board, { ...opts, env })) out(line);
 }
 
 /**

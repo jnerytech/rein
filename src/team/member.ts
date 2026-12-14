@@ -1,7 +1,8 @@
+import { dirname } from 'node:path';
 import { UsageError } from '../args.js';
 import { DEFAULT_LANG, type LaunchOptions } from '../options.js';
 import type { ProjectSetup } from '../project.js';
-import type { StorageMode } from '../storage.js';
+import { isRepoSpecsDir, type StorageMode } from '../storage.js';
 import { resolveVariant, type PersonaCatalog } from '../personas.js';
 import { hostForMember, hostMissing, type SessionHost } from './host.js';
 import { catalogWorkspace } from './workspace.js';
@@ -65,7 +66,7 @@ function workspaceLine(run: TeamRun, member: RunMember, catalog: PersonaCatalog)
 }
 
 /** Appended to a member's persona: who it is, who its teammates are and how the team works. */
-export function memberPreamble(run: TeamRun, member: RunMember, catalog: PersonaCatalog, board: string): string {
+export function memberPreamble(run: TeamRun, member: RunMember, catalog: PersonaCatalog, board: string, specsTracked = false): string {
   const lang = run.options.lang;
   const others = teammateLines(run, catalog, member.name);
   const preamble = teamText('team-preamble', lang, {
@@ -80,7 +81,11 @@ export function memberPreamble(run: TeamRun, member: RunMember, catalog: Persona
       ? teamText('team-preamble-teammates', lang, { LIST: others.join('\n') })
       : teamText('team-preamble-alone', lang),
   });
-  return `${preamble}\n\n${teamWorkflow(run, sharesFolder(run, catalog))}`;
+  // The pm writes the specs, so it commits them where git tracks them (ADR 0011, section 3).
+  const specs = specsPath(run, board);
+  const commits = specsTracked && member.persona === 'pm' && isRepoSpecsDir(specs);
+  const tracked = commits ? `\n\n${teamText('team-specs-tracked', lang, { ROOT: dirname(dirname(specs)) })}` : '';
+  return `${preamble}${tracked}\n\n${teamWorkflow(run, sharesFolder(run, catalog))}`;
 }
 
 /** What `rein team resume` did, told to the reopened lead. */

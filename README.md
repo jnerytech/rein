@@ -602,7 +602,7 @@ they are. A repository cannot choose for you: run `rein project store --no-gitig
 **Choosing the mode.** It is the `storage` key of `.rein/config.json`: `"repo"` or `"external"`. A missing
 file or key means `repo` in git and `external` outside it.
 
-- `rein project store` shows the mode, whether git ignores `.rein/`, the board setting and what each place holds.
+- `rein project store` shows the mode, whether git ignores `.rein/`, the specs and board settings and what each place holds.
   `rein project store repo` or `rein project store external` moves the files, after listing the moves.
   `--gitignore` writes `.rein/.gitignore` again, and `--no-gitignore` removes it. rein only removes a file
   it wrote, and never edits your own `.gitignore`.
@@ -622,9 +622,26 @@ can commit a link that points at a private file.
 **Git and `.rein/`.** While ignored, the whole `.rein/` is left out, including saved teams, personas and templates. A
 file that git already tracks stays tracked: `--gitignore` lists them and tells you to run
 `git rm -r --cached .rein`; rein does not change your index. The team boards in `.rein/runs/` and
-`.rein/boards/`, the project's board in `.rein/board/` and the specs in `.rein/specs/` have their own `.gitignore`: git leaves them out, tracked
+`.rein/boards/`, the project's board in `.rein/board/` and the specs in `.rein/specs/`
+([unless you track them](#specs-in-git)) have their own `.gitignore`: git leaves them out, tracked
 `.rein/` or not. If a repository ships a `.gitignore` there that lets files through, rein keeps those files in your private
 folders and says so.
+
+#### Specs in git
+
+git does not see the specs until you ask: `rein project store --specs tracked` has git track `.rein/specs/`,
+while the rest of `.rein/` stays as it is, and `--specs ignored` goes back. It takes two things, so a
+repository cannot choose for you: `"specs": "tracked"` in `.rein/config.json` and your choice on this
+machine. The command records both. It is refused outside git, in `external` mode, while another team of the
+project is running, and when a rule you wrote hides `.rein/`: rein names the rule and changes nothing.
+
+rein makes git see them by adding `!specs/` to its own `.rein/.gitignore` and deleting its
+`.rein/specs/.gitignore`. It never edits a `.gitignore` without its `# Written by rein` first line.
+
+In a team, the pm commits each spec when it is ready, in the main checkout and only that file, so the base
+branch can move while members work. Committed specs do not count as a repository that tracks `.rein/`.
+Going back to `ignored`, or switching to `external`, leaves them in git's index: run
+`git rm --cached -r .rein/specs` and commit.
 
 #### One board per team, or per project
 

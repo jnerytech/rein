@@ -1630,6 +1630,7 @@ describe('rein project store', () => {
     expect(out).toEqual([
       "rein: this project's files are kept in the repository (.rein/).",
       '.rein/ is ignored by git.',
+      'Specs: ignored in git, in .rein/specs.',
       'Board: one per team',
       `  external: context and ADRs: 2 in ${join(keyDir, 'context')}, 2 in ${join(keyDir, 'adr')}`,
       `  repo: context and ADRs: 1 in ${join('.rein', 'context')}, 0 in ${join('.rein', 'adr')}`,

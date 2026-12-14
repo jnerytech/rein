@@ -5,7 +5,7 @@
  * rein writes there. Where the context and the ADRs go also depends on what this machine's user
  * chose to track (`projectStorage`, src/project.ts).
  */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync, unlinkSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { RefusedError } from './args.js';
 import { reinPathProblem } from './context.js';
@@ -40,7 +40,7 @@ export interface StorageConfig {
 }
 
 /** Why `config.json` was not used, for the caller to word in the user's language. */
-export type ConfigProblem = { file: string; kind: 'unreadable'; message: string } | { file: string; kind: 'json' | 'object' | 'value' | 'board' };
+export type ConfigProblem = { file: string; kind: 'unreadable'; message: string } | { file: string; kind: 'json' | 'object' | 'value' | 'board' | 'specs' };
 
 /** A `.rein` path that `assertReinPath` refuses: `link` (a symbolic link) or `leaves` (a real path outside the project). */
 export class PathRefusal extends RefusedError {
@@ -128,26 +128,37 @@ function writeConfig(root: string, fields: Record<string, string>): void {
 }
 
 export const BOARD_MODES = ['run', 'project'] as const;
+export const SPECS_MODES = ['ignored', 'tracked'] as const;
 
 /** Which board a team gets: its own, or the one the project's teams share (ADR 0011, section 4). */
 export type BoardMode = (typeof BOARD_MODES)[number];
+/** What git does with the specs (ADR 0011, section 3). */
+export type SpecsMode = (typeof SPECS_MODES)[number];
 
 export function isBoardMode(value: unknown): value is BoardMode {
   return BOARD_MODES.includes(value as BoardMode);
 }
 
-/** The `board` key of `<root>/.rein/config.json`: `run` when it says nothing, or nothing rein knows. */
-export function readBoardMode(root: string): { mode: BoardMode; problem?: ConfigProblem } {
-  const file = storageFile(root);
-  // A file that cannot be read at all is `readStorage`'s to report.
-  const value = readConfig(file).data?.board;
-  if (value === undefined) return { mode: 'run' };
-  return isBoardMode(value) ? { mode: value } : { mode: 'run', problem: { file, kind: 'board' } };
+export function isSpecsMode(value: unknown): value is SpecsMode {
+  return SPECS_MODES.includes(value as SpecsMode);
 }
 
-/** Records the `board` key, keeping every other one the file has. */
-export function writeBoardMode(root: string, board: BoardMode): void {
-  writeConfig(root, { board });
+/** A key of `<root>/.rein/config.json` with a few values, the first of which is the default. */
+function readChoice<T extends string>(root: string, key: 'board' | 'specs', values: readonly [T, ...T[]]): { mode: T; problem?: ConfigProblem } {
+  const file = storageFile(root);
+  // A file that cannot be read at all is `readStorage`'s to report.
+  const value = readConfig(file).data?.[key];
+  if (value === undefined) return { mode: values[0] };
+  return values.includes(value as T) ? { mode: value as T } : { mode: values[0], problem: { file, kind: key } };
+}
+
+export const readBoardMode = (root: string): { mode: BoardMode; problem?: ConfigProblem } => readChoice(root, 'board', BOARD_MODES);
+/** What the file asks for: whether git tracks the specs takes this machine's choice too (`specsTracked`). */
+export const readSpecsMode = (root: string): { mode: SpecsMode; problem?: ConfigProblem } => readChoice(root, 'specs', SPECS_MODES);
+
+/** Records the `board` or `specs` key, keeping every other one the file has. */
+export function writeChoice(root: string, choice: { board: BoardMode } | { specs: SpecsMode }): void {
+  writeConfig(root, choice);
 }
 
 /**
@@ -189,6 +200,9 @@ const REIN_MARK = '# Written by rein';
 /** `.rein/.gitignore`: it ignores itself too, so it stays on this machine. */
 const REIN_GITIGNORE = `${REIN_MARK}\n# git ignores .rein/ on this machine. To track it: rein project store --no-gitignore\n*\n`;
 
+/** The same, but for the specs, which this machine chose to have git track (ADR 0011, section 3). */
+const REIN_GITIGNORE_SPECS = `${REIN_GITIGNORE}!specs/\n!specs/**\n`;
+
 /** The task boards of a project's runs, ignored by git whatever the rest of `.rein/` does. */
 const RUNS_GITIGNORE = `${REIN_MARK}\n# Boards change all the time, so git never sees them.\n*\n`;
 
@@ -214,10 +228,42 @@ export function ignoreFileOf(root: string): IgnoreFile {
 }
 
 /** Writes rein's `.rein/.gitignore` when there is none; false when one is there already. Refuses a link in the way. */
-export function writeReinIgnore(root: string): boolean {
+export function writeReinIgnore(root: string, specs = false): boolean {
   assertReinPath(root, '.gitignore');
   mkdirSync(join(root, REIN_DIR), { recursive: true });
-  return writeNew(join(root, REIN_DIR, '.gitignore'), REIN_GITIGNORE);
+  return writeNew(join(root, REIN_DIR, '.gitignore'), specs ? REIN_GITIGNORE_SPECS : REIN_GITIGNORE);
+}
+
+/** Has rein's own `.rein/.gitignore`, when there is one, leave the specs out or let git see them. */
+export function syncReinIgnore(root: string, specs: boolean): void {
+  assertReinPath(root, '.gitignore');
+  if (ignoreFileOf(root) === 'rein') writeFileSync(join(root, REIN_DIR, '.gitignore'), specs ? REIN_GITIGNORE_SPECS : REIN_GITIGNORE);
+}
+
+/** Deletes rein's `.rein/specs/.gitignore`, so git sees the specs; one the user wrote stays. */
+export function unignoreSpecs(root: string): void {
+  assertReinPath(root, 'specs', '.gitignore');
+  const file = join(root, REIN_DIR, 'specs', '.gitignore');
+  let text: string;
+  try {
+    text = readFileSync(file, 'utf8');
+  } catch {
+    return;
+  }
+  if (text.split('\n', 1)[0] === REIN_MARK) unlinkSync(file);
+}
+
+/** The rule that keeps git from a new spec of `root`'s `.rein/specs`, as `file:line`, or '' when git would see it. */
+export function specsIgnoreRule(root: string): string {
+  const spec = `${REIN_DIR}/specs/SP-00-any.md`;
+  if (!git(root, 'check-ignore', '--no-index', '--', spec)) return '';
+  const found = /^(.*?):(\d+):[^\t]*\t/.exec(git(root, 'check-ignore', '-v', '--no-index', '--', spec));
+  return found ? `${found[1]}:${found[2]}` : REIN_DIR;
+}
+
+/** The files of `.rein/specs` that git tracks, from `root`. */
+export function trackedSpecs(root: string): string[] {
+  return git(root, 'ls-files', '--', `${REIN_DIR}/specs`).split('\n').filter(Boolean);
 }
 
 /** Writes `text` in `file` unless something is there: the user may have written it differently. */
@@ -231,9 +277,16 @@ export function writeNew(file: string, text: string): boolean {
   }
 }
 
-/** Whether git tracks any file in `<root>/.rein/`. */
+/**
+ * The files git tracks in `<root>/.rein/`, the specs apart: a project may track those alone, and
+ * that says nothing of the rest (ADR 0011, section 3).
+ */
+export function trackedReinFiles(root: string): string[] {
+  return git(root, 'ls-files', '--', REIN_DIR, `:(exclude)${REIN_DIR}/specs`).split('\n').filter(Boolean);
+}
+
 export function tracksReinFiles(root: string): boolean {
-  return git(root, 'ls-files', '--', REIN_DIR) !== '';
+  return trackedReinFiles(root).length > 0;
 }
 
 /** Whether a rule makes git leave the file at `path` out: false for one git tracks already, and outside git. */
@@ -285,10 +338,16 @@ export function isRepoSpecsDir(dir: string): boolean {
   return isAbsolute(dir) && resolve(dir) === dir && basename(dir) === 'specs' && basename(dirname(dir)) === REIN_DIR;
 }
 
-/** Makes a project's `.rein/specs`, after the symbolic-link checks, with the `.gitignore` that keeps git out of it. */
-export function prepareSpecsDir(dir: string): void {
+/**
+ * Makes a project's `.rein/specs`, after the symbolic-link checks, with the `.gitignore` that keeps
+ * git out of it, unless the specs are `tracked`.
+ */
+export function prepareSpecsDir(dir: string, tracked = false): void {
   if (!isRepoSpecsDir(dir)) throw new Error(`${dir} is not a project's .rein/specs folder`);
-  prepareSelfIgnored(dirname(dirname(dir)), 'specs');
+  const root = dirname(dirname(dir));
+  if (!tracked) return void prepareSelfIgnored(root, 'specs');
+  assertReinPath(root, 'specs');
+  mkdirSync(dir, { recursive: true });
 }
 
 /** Whether `dir` is a project's `.rein/board`, the folder of the board its teams share. */

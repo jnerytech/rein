@@ -2,7 +2,8 @@ import { fileURLToPath } from 'node:url';
 import { prepare } from '../launch.js';
 import { reinManual } from '../manual.js';
 import type { PersonaCatalog } from '../personas.js';
-import { contextInUse, pendingSetup, projectStorage } from '../project.js';
+import { contextRoot } from '../locations.js';
+import { contextInUse, pendingSetup, projectStorage, specsTracked } from '../project.js';
 import { inWorkTree } from '../storage.js';
 import { SNAPSHOT_FLAG } from '../claude-cli.js';
 import { hubPluginArgs } from './hub.js';
@@ -105,7 +106,7 @@ export function memberArgs(
       : undefined;
   const board = boardPath(run, ports.env);
   return prepare(catalog, { ...options, refreshPrompt: id !== undefined && canRefreshPrompt(ports) }, {
-    appendix: memberPreamble(run, member, catalog, board),
+    appendix: memberPreamble(run, member, catalog, board, specsTracked(contextRoot(run.cwd), ports.env)),
     passthrough,
     board,
     specs: specsPath(run, board),

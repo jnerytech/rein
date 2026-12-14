@@ -5,6 +5,7 @@ import { UsageError } from '../args.js';
 import { claudeMemoryDir } from '../claude-store.js';
 import { formatCommand, shellQuote } from '../command.js';
 import { contextRoot } from '../locations.js';
+import { specsTracked } from '../project.js';
 import { isRepoBoardDir, isRepoRunDir, isRepoSpecsDir, prepareBoardDir, prepareRunDir, prepareSpecsDir } from '../storage.js';
 import { renderBoard, templateWarning } from '../templates.js';
 import type { HostSpec, SessionHost } from './host.js';
@@ -67,6 +68,8 @@ export type Step =
       workDir?: string;
       /** The project's `.rein/specs`, made the same way (`prepareSpecsDir`); a specs folder elsewhere is made with the others. */
       specsDir?: string;
+      /** Git tracks the specs, so their folder gets no `.gitignore`. */
+      specsTracked?: boolean;
       /** The project's `.rein/board`, made the same way (`prepareBoardDir`). */
       boardDir?: string;
       /** The task board rein writes when the run has none yet, from `template` (ADR 0011, section 5). */
@@ -137,6 +140,7 @@ export function leadExec(run: TeamRun, bin: string, args: string[], env: NodeJS.
     dirs: [writable, runDir(run.run, env), ...(work !== undefined && !isRepoRunDir(work) && work !== runDir(run.run, env) ? [work] : []), ...(specs !== undefined && !repoSpecs ? [specs] : []), ...(shared !== undefined && !repoBoard ? [shared] : [])],
     workDir: work !== undefined && isRepoRunDir(work) ? work : undefined,
     specsDir: repoSpecs ? specs : undefined,
+    specsTracked: repoSpecs && specsTracked(contextRoot(run.cwd), env),
     boardDir: repoBoard ? shared : undefined,
     board: newBoard(run),
     label,
@@ -236,7 +240,7 @@ export function runPlan(plan: Plan, ports: TeamPorts): PlanResult {
       case 'exec-lead': {
         for (const dir of step.dirs) ports.mkdir(dir);
         if (step.workDir !== undefined) prepareRunDir(step.workDir);
-        if (step.specsDir !== undefined) prepareSpecsDir(step.specsDir);
+        if (step.specsDir !== undefined) prepareSpecsDir(step.specsDir, step.specsTracked);
         if (step.boardDir !== undefined) prepareBoardDir(step.boardDir);
         if (step.board) {
           if (step.board.warning) ports.out.warn(`rein: ${step.board.warning}`);

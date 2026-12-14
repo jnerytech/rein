@@ -13,6 +13,7 @@ export const TEAM_TEXT_NAMES = [
   'team-preamble-shared',
   'team-preamble-worktree',
   'team-preamble-main',
+  'team-specs-tracked',
   'team-description',
   'team-host-missing',
   'team-description-members',

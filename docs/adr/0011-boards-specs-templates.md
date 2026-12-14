@@ -188,6 +188,14 @@ rein project store [repo|external] [--gitignore|--no-gitignore] [--specs ignored
 - The pm's text for this is a block, `team-specs-tracked`, that rein adds only in tracked mode. So
   teams with ignored specs pay no words for it.
 
+> **Amended (2026-12-14), while implementing step 6:**
+> - Committed specs do not make a repository one that "keeps `.rein/` in git" (§1): rein looks for tracked
+>   files outside `.rein/specs/`. Otherwise the first committed spec would move the context and ADRs out.
+> - "A rule the user wrote ignores `.rein/`" is found by asking git, after rein's own files are written,
+>   whether it would see a new spec. If not, rein puts its files back and names the rule.
+> - A switch to `external` moves committed specs only on the machine that chose to track them, and says to
+>   untrack them. On any other, they are the repository's and stay.
+
 ### 4. Board: per run or per project (D2)
 
 **The setting.** `.rein/config.json` gains `"board": "run" | "project"`. **Default: `run`** (D6).
