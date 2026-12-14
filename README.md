@@ -2,6 +2,7 @@
 
 [![npm](https://img.shields.io/npm/v/@jnerytech/rein)](https://www.npmjs.com/package/@jnerytech/rein)
 [![license](https://img.shields.io/npm/l/@jnerytech/rein)](LICENSE)
+[![coverage](https://sonarcloud.io/api/project_badges/measure?project=jnerytech_rein&metric=coverage)](https://sonarcloud.io/project/overview?id=jnerytech_rein)
 
 Launch [Claude Code](https://claude.com/claude-code) sessions with a persona, in yolo mode by default,
 with session names that tell projects and personas apart.
@@ -1544,10 +1545,16 @@ What it deletes and what it keeps:
 ```sh
 npm test          # vitest (copies src/shared into the hub first)
 npm run test:hub  # the hub's own tests, with `claude plugin test`
+npm run test:coverage  # the vitest run again, with a coverage report in coverage/
 npm run typecheck
 npm run build     # compiles src/ into dist/
 npm run dev       # recompiles dist/ on every save; with `npm link`, `rein` runs it right away
 ```
+
+Every push to `main` and every pull request against it is also analyzed by
+[SonarCloud](https://sonarcloud.io/project/overview?id=jnerytech_rein), with the coverage of `src/`
+(`.github/workflows/sonar.yml`). It only reports: a red quality gate blocks neither a merge nor a
+release. Pull requests from forks and from Dependabot get no token, so they are not analyzed.
 
 To check the published package without touching a linked `rein`: `npx @jnerytech/rein@latest --version`.
 

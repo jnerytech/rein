@@ -45,12 +45,15 @@
     "typecheck": "tsc -p .",
     "pretest": "npm run sync:hub",
     "test": "vitest run",
+    "pretest:coverage": "npm run sync:hub",
+    "test:coverage": "vitest run --coverage",
     "test:hub": "npm run sync:hub && claude plugin test mods/rein-hub",
     "prepack": "npm run sync:hub",
     "prepublishOnly": "npm run typecheck && npm test && npm run build"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
+    "@vitest/coverage-v8": "^5.1.2",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   },
