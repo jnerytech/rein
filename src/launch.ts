@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { unknownPersona } from './args.js';
+import { readBlock } from './blocks.js';
 import { buildClaudeArgs, forwardsFlag, shouldNameSession } from './command.js';
 import { contextBlock, linesLabel, loadContext, MAX_CONTEXT_LINES, type ContextFile } from './context.js';
 import { checkoutRoot } from './locations.js';
@@ -134,7 +135,11 @@ export function withPersonaTuning(catalog: PersonaCatalog, options: LaunchOption
   return { options: { ...options, model: tuning.model, effort: tuning.effort }, warnings };
 }
 
-/** Resolves the persona text, its project context and the session name, then builds the claude argv. */
+/**
+ * Resolves the persona text, its project context and the session name, then builds the claude argv.
+ * Every persona's text is followed by the writing rules (`blocks/<lang>/writing.md`), which no
+ * persona file has to ask for, so a user's or a project's persona gets them too.
+ */
 export function prepare(catalog: PersonaCatalog, options: LaunchOptions, extras: PrepareExtras = {}): string[] {
   let prompt: string | undefined;
   let files: string[] = [];
@@ -168,7 +173,8 @@ export function prepare(catalog: PersonaCatalog, options: LaunchOptions, extras:
       lang: options.lang,
       textLang: variant.lang,
     });
-    ({ prompt, files } = withProjectContext(rendered, persona.name, variant.lang, paths.key, extras));
+    const text = [rendered, readBlock('writing', variant.lang)].filter(Boolean).join('\n\n');
+    ({ prompt, files } = withProjectContext(text, persona.name, variant.lang, paths.key, extras));
   } else {
     prompt = extras.appendix;
   }

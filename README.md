@@ -267,6 +267,10 @@ rein does not add a name when you pass `--name`, `-c`/`--continue`, `-r`/`--resu
 Built-in personas, each in English (`en`) and Brazilian Portuguese (`pt-BR`). Click a language to read
 the exact text rein appends to Claude's system prompt.
 
+After the persona's text rein adds one rule for every persona, your own included: name things instead of
+using acronyms or task IDs, and explain the ones it uses ([en](blocks/en/writing.md) ·
+[pt-BR](blocks/pt-BR/writing.md)).
+
 | Flag | Role | Model · effort | Prompt |
 | --- | --- | --- | --- |
 | `--architect` | Designs before coding: requirements, one recommended design with trade-offs, ADRs | opus · medium | [en](personas/en/architect.md) · [pt-BR](personas/pt-BR/architect.md) |
@@ -417,7 +421,8 @@ team a plain description), and for the lead `{{TEAM}}` and
 ### Project context
 
 To tell a persona about your project without replacing it, write context files. rein appends them to the
-system prompt after the persona (and before a team member's team text), from general to specific:
+system prompt after the persona and its writing rule (and before a team member's team text), from general
+to specific:
 
 | Layer | Folder | Shared |
 | --- | --- | --- |

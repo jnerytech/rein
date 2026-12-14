@@ -985,7 +985,7 @@ describe('a session', () => {
 
     const options = { persona: 'developer', lang: 'en', permission: 'yolo', session: 'new', name: 'x', passthrough: [] } as const;
     const args = prepare(loadPersonas(personas, '/nonexistent'), { ...options, passthrough: [] }, { cwd: now, env });
-    expect(args[args.indexOf('--append-system-prompt') + 1]).toMatch(/^The developer\.\n\n## Project context\n.*\n\nPRIVATE RULE$/);
+    expect(args[args.indexOf('--append-system-prompt') + 1]).toMatch(/^The developer\.\n\n## Plain words\n.*\n\n## Project context\n.*\n\nPRIVATE RULE$/);
   });
 });
 

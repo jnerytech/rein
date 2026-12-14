@@ -54,6 +54,26 @@ describe('shared blocks in solo sessions', () => {
   });
 });
 
+describe('the writing rule', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('follows the text of every persona, in its language, with no placeholder asking for it', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const builtins = loadPersonas(builtinPersonaDir(), '/nonexistent');
+    for (const lang of ['en', 'pt-BR']) {
+      const rule = readBlock('writing', lang);
+      expect(rule, lang).not.toBe('');
+      for (const persona of builtins.keys()) {
+        const args = prepare(builtins, { persona, lang, permission: 'yolo', session: 'new', passthrough: [] });
+        expect(flag(args, '--append-system-prompt')[0], `${lang}/${persona}`).toContain(`\n\n${rule}`);
+      }
+    }
+    // A persona of the user's gets it without a placeholder; `english` has no pt-BR text, so English.
+    expect(flag(argv('--bare'), '--append-system-prompt')).toEqual([`Bare persona.\n\n${readBlock('writing', 'en')}`]);
+    expect(flag(argv('--english', '--lang', 'pt-BR'), '--append-system-prompt')[0]).toContain(readBlock('writing', 'en'));
+  });
+});
+
 describe('persona model and effort in solo sessions', () => {
   afterEach(() => vi.restoreAllMocks());
 
