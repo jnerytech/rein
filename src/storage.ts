@@ -168,6 +168,13 @@ const RUNS_GITIGNORE = `${REIN_MARK}\n# Boards change all the time, so git never
 /** `.rein/specs/.gitignore`: ignored whatever the rest of `.rein/` does (ADR 0011, section 1). */
 const SPECS_GITIGNORE = `${REIN_MARK}\n# git does not see the specs.\n*\n`;
 
+/** The folders of `.rein/` that git never sees, whatever it does with the rest (ADR 0011, section 1). */
+const SELF_IGNORED = { specs: SPECS_GITIGNORE, boards: RUNS_GITIGNORE, board: RUNS_GITIGNORE } as const;
+
+export type SelfIgnored = keyof typeof SELF_IGNORED;
+
+export const SELF_IGNORED_FOLDERS = Object.keys(SELF_IGNORED) as SelfIgnored[];
+
 /** `.rein/.gitignore`: not there, one rein wrote, or the user's own. */
 export type IgnoreFile = 'none' | 'rein' | 'edited';
 
@@ -254,7 +261,14 @@ export function isRepoSpecsDir(dir: string): boolean {
 /** Makes a project's `.rein/specs`, after the symbolic-link checks, with the `.gitignore` that keeps git out of it. */
 export function prepareSpecsDir(dir: string): void {
   if (!isRepoSpecsDir(dir)) throw new Error(`${dir} is not a project's .rein/specs folder`);
-  assertReinPath(dirname(dirname(dir)), 'specs', '.gitignore');
+  prepareSelfIgnored(dirname(dirname(dir)), 'specs');
+}
+
+/** Makes `<root>/.rein/<folder>`, after the symbolic-link checks, with the `.gitignore` that keeps git out of it. */
+export function prepareSelfIgnored(root: string, folder: SelfIgnored): string {
+  assertReinPath(root, folder, '.gitignore');
+  const dir = join(root, REIN_DIR, folder);
   mkdirSync(dir, { recursive: true });
-  writeNew(join(dir, '.gitignore'), SPECS_GITIGNORE);
+  writeNew(join(dir, '.gitignore'), SELF_IGNORED[folder]);
+  return dir;
 }

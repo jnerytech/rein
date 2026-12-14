@@ -1,11 +1,11 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { textsFor } from '../menu-texts.js';
 import { UsageError } from '../args.js';
 import { claudeMemoryDir } from '../claude-store.js';
 import { formatCommand, shellQuote } from '../command.js';
 import { contextRoot } from '../locations.js';
 import { isRepoRunDir, isRepoSpecsDir, prepareRunDir, prepareSpecsDir } from '../storage.js';
-import { findTemplate, templateWarning } from '../templates.js';
+import { renderBoard, templateWarning } from '../templates.js';
 import type { HostSpec, SessionHost } from './host.js';
 import { leadEnv, leadWritableDir } from './lead-settings.js';
 import { memberHost, type TeamPorts } from './ports.js';
@@ -104,11 +104,8 @@ export function existsError(host: SessionHost, id: string, what: string): UsageE
 function newBoard(run: TeamRun): { file: string; template: string; text: string; warning?: string } | undefined {
   const file = run.options.board;
   if (file === undefined || existsSync(file)) return undefined;
-  const template = findTemplate(contextRoot(run.cwd), 'board', run.options.lang);
-  const text = readFileSync(template.path, 'utf8')
-    .replaceAll('{{RUN}}', () => run.run)
-    .replaceAll('{{DATE}}', () => run.startedAt.slice(0, 10));
-  return { file, template: template.path, text, warning: templateWarning(template, run.options.lang) };
+  const board = renderBoard(contextRoot(run.cwd), run.options.lang, run.run, run.startedAt);
+  return { file, template: board.path, text: board.text, warning: templateWarning(board, run.options.lang) };
 }
 
 /**

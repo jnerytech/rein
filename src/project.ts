@@ -36,7 +36,10 @@ import {
   isStorageMode,
   readStorage,
   keepsOut,
+  prepareSelfIgnored,
   REIN_DIR,
+  SELF_IGNORED_FOLDERS,
+  type SelfIgnored,
   runsDir,
   tracksReinFiles,
   writeReinIgnore,
@@ -320,7 +323,7 @@ export function projectStorage(cwd: string, env: NodeJS.ProcessEnv = process.env
   const filesIn = filesPlace(root, mode, tracking);
   if (mode === 'repo' && filesIn === 'external') notes.push(t.keptOutside);
   if (mode === 'repo') {
-    for (const folder of ['specs', 'runs']) if (!keepsOut(join(root, REIN_DIR, folder))) notes.push(t.notKeptOut(`${REIN_DIR}/${folder}`));
+    for (const folder of ['specs', 'boards', 'runs']) if (!keepsOut(join(root, REIN_DIR, folder))) notes.push(t.notKeptOut(`${REIN_DIR}/${folder}`));
   }
   return { root, key, mode, filesIn, tracking, notes };
 }
@@ -339,6 +342,8 @@ export interface ProjectPaths {
   adr: string;
   /** The folder of the project's short specs: `<root>/.rein/specs`, or private in external mode (ADR 0011, section 2). */
   specs: string;
+  /** Where prune keeps the boards of the runs it deletes: `<root>/.rein/boards`, or private in external mode. */
+  boards: string;
   /** In repo mode, the folder of the runs' work folders (`<root>/.rein/runs`); without it, a run's is `<stateDir>/<run>`. */
   runs?: string;
 }
@@ -358,19 +363,24 @@ export function projectPaths(
     told.add(`${root}\0${note}`);
   }
   const keyDir = projectKeyDir(key, env);
-  if (mode === 'external') return { root, key, mode, context: join(keyDir, 'context'), adr: join(keyDir, 'adr'), specs: join(keyDir, 'specs') };
+  if (mode === 'external') {
+    return { root, key, mode, context: join(keyDir, 'context'), adr: join(keyDir, 'adr'), specs: join(keyDir, 'specs'), boards: join(keyDir, 'boards') };
+  }
   // Specs and boards ignore themselves, so they go into `.rein/` whatever git does with the rest of it,
   // unless the repository put a `.gitignore` there that lets them through.
   const runs = keepsOut(runsDir(root)) ? runsDir(root) : undefined;
-  const ownSpecs = join(root, REIN_DIR, 'specs');
-  const specs = keepsOut(ownSpecs) ? ownSpecs : join(keyDir, 'specs');
+  const kept = (folder: SelfIgnored) => (keepsOut(join(root, REIN_DIR, folder)) ? join(root, REIN_DIR, folder) : join(keyDir, folder));
+  const specs = kept('specs');
+  const boards = kept('boards');
   // The repository's own folder wins; else a tracked `.rein/` carries the ADRs to each worktree, and an
   // ignored one would lose them at the next sweep, so they go to the main checkout.
   const own = join('docs', 'adr');
   const hasOwn = existsSync(join(checkoutRoot(cwd), own));
-  if (filesIn === 'external') return { root, key, mode, context: join(keyDir, 'context'), adr: hasOwn ? own : join(keyDir, 'adr'), specs, runs };
+  if (filesIn === 'external') {
+    return { root, key, mode, context: join(keyDir, 'context'), adr: hasOwn ? own : join(keyDir, 'adr'), specs, boards, runs };
+  }
   const adr = hasOwn ? own : reinState(root, tracking) === 'tracked' ? join(REIN_DIR, 'adr') : join(root, REIN_DIR, 'adr');
-  return { root, key, mode, context: join(root, REIN_DIR, 'context'), adr, specs, runs };
+  return { root, key, mode, context: join(root, REIN_DIR, 'context'), adr, specs, boards, runs };
 }
 
 /** Whether a folder is somewhere rein keeps project files: in a git repository, or under a folder with `.rein/`. */
@@ -455,6 +465,10 @@ export interface StoragePlan {
   /** Where the context and the ADRs are, and where the switch leaves them (`ProjectStorage.filesIn`). */
   place: { from: StorageMode; to: StorageMode };
   moves: StorageMove[];
+  /** How many of `moves`, the first ones, are context and ADRs: they go to `place.to`, the rest to `mode`. */
+  placed: number;
+  /** The folders with files that stay behind, because the caller's own team runs and names them. */
+  stays: string[];
   /** What `setStorage` is about to do, for a question before it does. */
   lines: string[];
 }
@@ -476,6 +490,7 @@ export function planStorage(root: string, mode: StorageMode, opts: StorageOption
   const { key, mode: from, filesIn, tracking } = projectStorage(root, env, t);
   inRein(t, root);
   for (const part of ['context', 'adr', 'config.json']) inRein(t, root, part);
+  for (const folder of SELF_IGNORED_FOLDERS) inRein(t, root, folder, '.gitignore');
   const config = readStorage(root);
   if (config.problem) throw new RefusedError(`${t.configInvalid(problemText(t, config.problem))} ${t.nothingChanged}`);
   if (opts.gitignore !== undefined) {
@@ -496,14 +511,31 @@ export function planStorage(root: string, mode: StorageMode, opts: StorageOption
     for (const kind of ['context', 'adr'] as const) {
       for (const file of filesBelow(sources[kind], '', t)) moves.push({ from: join(sources[kind], file), to: join(target[kind], file) });
     }
-    const taken = moves.filter((move) => lstatSync(move.to, { throwIfNoEntry: false }) !== undefined);
-    if (taken.length) {
-      const list = taken.map((move) => `  ${shown(root, move.from)}\n  ${shown(root, move.to)}`).join('\n');
-      throw new RefusedError(`${t.collisions(taken.length, list)}\n${t.nothingMoved}`);
-    }
   }
-  const lines = moves.length ? [t.toMove(moves.length, t.where[place.to]), ...moves.map((move) => moveLine(root, move))] : [];
-  return { from, mode, place, moves, lines };
+  const placed = moves.length;
+  // Specs, board archives and the project board ignore themselves: they follow the mode, whatever git
+  // does with `.rein/`. A folder the repository lets through is not rein's to move (ADR 0011, section 2).
+  const own = env.REIN_TEAM_RUN;
+  const ownRuns = own !== undefined && opts.activeRuns(root).includes(own);
+  const stays: string[] = [];
+  for (const folder of SELF_IGNORED_FOLDERS) {
+    const inRepo = join(root, REIN_DIR, folder);
+    if (!keepsOut(inRepo)) continue;
+    const kept = join(projectKeyDir(key, env), folder);
+    const [source, target] = mode === 'repo' ? [kept, inRepo] : [inRepo, kept];
+    const files = filesBelow(source, '', t).filter((file) => file !== '.gitignore');
+    // The record of the caller's own team names its specs and board; an archive is read by nobody.
+    if (ownRuns && folder !== 'boards' && files.length) stays.push(folder);
+    else moves.push(...files.map((file) => ({ from: join(source, file), to: join(target, file) })));
+  }
+  const taken = moves.filter((move) => lstatSync(move.to, { throwIfNoEntry: false }) !== undefined);
+  if (taken.length) {
+    const list = taken.map((move) => `  ${shown(root, move.from)}\n  ${shown(root, move.to)}`).join('\n');
+    throw new RefusedError(`${t.collisions(taken.length, list)}\n${t.nothingMoved}`);
+  }
+  const lines = moves.length ? [t.toMove(moves.length, t.where[placed ? place.to : mode]), ...moves.map((move) => moveLine(root, move))] : [];
+  if (stays.length) lines.push(t.staysWhileRunning(stays.join(', '), mode));
+  return { from, mode, place, moves, placed, stays, lines };
 }
 
 function moveLine(root: string, move: StorageMove): string {
@@ -642,7 +674,7 @@ function applyStorage(root: string, mode: StorageMode, opts: StorageOptions, pro
   const env = opts.env ?? process.env;
   const t = opts.texts ?? EN;
   // Checked again under the lock: what it saw may have changed while the lock was waited for.
-  const { from, place, moves } = planStorage(root, mode, opts);
+  const { from, place, moves, placed, stays } = planStorage(root, mode, opts);
   const ignoreBefore = ignoreState(root);
   const changed = place.from !== place.to || moves.length > 0;
   // Asked before anything moves: only the note below depends on it, and it must not fail a switch that worked.
@@ -658,6 +690,11 @@ function applyStorage(root: string, mode: StorageMode, opts: StorageOptions, pro
   // Before anything is written in `.rein/`.
   const lines = opts.gitignore === true ? applyGitignore(root, true, t) : [];
   if (opts.gitignore === undefined) ignoreReinDir(root, env);
+  // Before a spec or a board gets there, git must already leave the folder out.
+  for (const folder of SELF_IGNORED_FOLDERS) {
+    const dir = `${join(root, REIN_DIR, folder)}${sep}`;
+    if (moves.some((move) => move.to.startsWith(dir))) prepareSelfIgnored(root, folder);
+  }
   const made = copyMoves(root, moves, t);
 
   // From here the new mode is the project's, and the old files are only duplicates.
@@ -673,15 +710,18 @@ function applyStorage(root: string, mode: StorageMode, opts: StorageOptions, pro
 
   for (const { from: file } of moves) unlinkSync(file);
   const source = place.to === 'repo' ? 'external' : 'repo';
-  for (const kind of ['context', 'adr'] as const) {
-    for (const { from: file } of moves) removeEmptyDirs(dirname(file), storageDirs(root, project.key, source, env)[kind]);
-  }
+  const stops = [
+    ...Object.values(storageDirs(root, project.key, source, env)),
+    ...SELF_IGNORED_FOLDERS.flatMap((folder) => [join(root, REIN_DIR, folder), join(projectKeyDir(project.key, env), folder)]),
+  ];
+  for (const { from: file } of moves) for (const stop of stops) removeEmptyDirs(dirname(file), stop);
 
   if (mode === 'repo' && place.to === 'external') lines.push(t.keptOutside);
+  if (stays.length) lines.push(t.staysWhileRunning(stays.join(', '), mode));
   if (moves.length) {
-    lines.unshift(t.moved(moves.length, t.where[place.to]), ...moves.map((move) => moveLine(root, move)));
-    if (place.to === 'repo' && ignoreState(root) === 'tracked') lines.push(t.reviewBeforeCommit);
-    if (place.to === 'external' && ignoreBefore !== 'ignored') lines.push(t.commitRemoval);
+    lines.unshift(t.moved(moves.length, t.where[placed ? place.to : mode]), ...moves.map((move) => moveLine(root, move)));
+    if (placed && place.to === 'repo' && ignoreState(root) === 'tracked') lines.push(t.reviewBeforeCommit);
+    if (placed && place.to === 'external' && ignoreBefore !== 'ignored') lines.push(t.commitRemoval);
   } else if (from === mode) {
     lines.unshift(t.keptAlready(t.where[mode]));
   } else {

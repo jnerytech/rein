@@ -1,15 +1,19 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { MULTISELECT_INSTRUCTIONS } from '@clack/prompts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UsageError } from '../../src/args.js';
+import { projectKey } from '../../src/context.js';
 import { wordKeyHints } from '../../src/interactive.js';
 import { MENU_TEXTS } from '../../src/menu-texts.js';
+import { projectKeyDir } from '../../src/project.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { claimNewRun } from '../../src/team/launch.js';
 import { realPorts } from '../../src/team/ports.js';
-import { prune, pruneCandidates, shortPath } from '../../src/team/prune.js';
-import { deleteRun, fsRunStore, listRuns, readRun, stateDir, withRunLock, writeRun, type TeamRun } from '../../src/team/registry.js';
+import { prune, pruneCandidates, pruneRuns, shortPath } from '../../src/team/prune.js';
+import { boardPath, deleteRun, fsRunStore, listRuns, readRun, stateDir, withRunLock, writeRun, type TeamRun } from '../../src/team/registry.js';
+import { renderBoard } from '../../src/templates.js';
+import { sh, write } from '../fakes/repo.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
 
@@ -132,7 +136,7 @@ describe('rein team prune', () => {
       { value: 'imgx-crashed-01', label: 'imgx-crashed-01 · resumable · 5 h ago', hint: '2 members', disabled: false },
       { value: 'imgx-live-01', label: 'imgx-live-01 · running · 1 h ago', hint: 'rein team stop imgx-live-01 first', disabled: true },
     ]);
-    expect(confirmation!.message).toBe(`Delete these team runs?\n  imgx-old-01  /repos/imgx\n  imgx-crashed-01  /repos/imgx\nDeletes rein's records and task boards. Specs and Claude Code conversations are kept.`);
+    expect(confirmation!.message).toBe(`Delete these team runs?\n  imgx-old-01  /repos/imgx\n  imgx-crashed-01  /repos/imgx\nDeletes rein's records. Task boards are archived; specs and Claude Code conversations are kept.`);
     expect(deleted).toEqual(['imgx-old-01', 'imgx-crashed-01']);
     expect(ports.info).toEqual(['Deleted team run imgx-old-01.', 'Deleted team run imgx-crashed-01.']);
     expect([...ports.runs.records.keys()].sort()).toEqual(['imgx-live-01', 'other-elsewhere-01']);
@@ -299,7 +303,7 @@ describe('rein team prune: sessions whose program exited', () => {
     answers = [['imgx-crashed-01'], true];
     const deleted = await prune({ runs: [], all: false, yes: false, dryRun: false }, { cwd: CWD, interactive: true, ports });
     expect(asked[0]!.options![1]).toMatchObject({ label: 'imgx-crashed-01 · resumable · 5 h ago · 2 dead sessions', disabled: false });
-    expect(asked[1]!.message).toContain("\nDeletes rein's records and task boards, and closes 2 tmux sessions whose programs have exited. Specs and Claude Code conversations are kept.");
+    expect(asked[1]!.message).toContain("\nDeletes rein's records, and closes 2 tmux sessions whose programs have exited. Task boards are archived; specs and Claude Code conversations are kept.");
     expect(deleted).toEqual(['imgx-crashed-01']);
     expect(ports.host.sessions.has(ids[0]!) || ports.host.sessions.has(ids[1]!)).toBe(false);
     expect(ports.info).toEqual([`Deleted team run imgx-crashed-01 and closed ${ids.join(', ')}.`]);
@@ -542,5 +546,95 @@ describe('rein team prune: the run folder in the repository', () => {
     ports.host.start(ports.runs.read(run)!.members[0]!.tmux, { argv: ['claude'], cwd: CWD, env: {} } as never);
     expect(await prune({ runs: [run], all: false, yes: true, dryRun: false }, { cwd: CWD, interactive: false, ports }).catch(() => [])).toEqual([]);
     expect(existsSync(workDir)).toBe(true);
+  });
+});
+
+describe('rein team prune: the board is archived', () => {
+  /** A stopped run of a git project, whose pm changed the board. */
+  function stoppedRun(mode: 'repo' | 'external' = 'repo') {
+    const base = realpathSync(tmpDir('rein-prune-board-'));
+    const root = join(base, 'shop');
+    mkdirSync(root);
+    sh(root, 'init', '--quiet');
+    write(join(root, '.rein', 'config.json'), JSON.stringify({ storage: mode }));
+    const env = { XDG_CONFIG_HOME: join(base, 'config'), XDG_STATE_HOME: join(base, 'state') };
+    const ports = fakePorts(NOW, env);
+    const claimed = claimNewRun(teamFromPersonas(['pm']), 'team', root, {}, ports);
+    const run = ports.runs.update(claimed.run, (r) => {
+      r.stoppedAt = NOW.toISOString();
+    }).run;
+    const board = boardPath(run, env);
+    write(board, 'T-01 done\n');
+    const keyDir = projectKeyDir(projectKey(root), env);
+    const go = (discard = false) => pruneRuns([ports.runs.read(run.run)], ports, { discard });
+    return { base, root, env, ports, run, board, keyDir, go };
+  }
+
+  it('copies it to .rein/boards/<run>.md, which git does not see, and says where', () => {
+    const { root, run, ports, go } = stoppedRun();
+    expect(go()).toEqual([run.run]);
+    const archive = join(root, '.rein', 'boards', `${run.run}.md`);
+    expect(readFileSync(archive, 'utf8')).toBe('T-01 done\n');
+    expect(readFileSync(join(root, '.rein', 'boards', '.gitignore'), 'utf8')).toContain('\n*\n');
+    expect(ports.info).toContain(`Archived the board of ${run.run} in ${archive}.`);
+    expect(existsSync(join(root, '.rein', 'runs', run.run))).toBe(false);
+  });
+
+  it('moves it from the state folder to the private folder in external mode, in the team\'s language', () => {
+    const { run, ports, keyDir, go } = stoppedRun('external');
+    ports.runs.update(run.run, (r) => {
+      r.options.lang = 'pt-BR';
+    });
+    go();
+    const archive = join(keyDir, 'boards', `${run.run}.md`);
+    expect(readFileSync(archive, 'utf8')).toBe('T-01 done\n');
+    expect(ports.info).toContain(`Board de ${run.run} arquivado em ${archive}.`);
+  });
+
+  it('never writes over an archive: a run id is used again', () => {
+    const { root, run, go } = stoppedRun();
+    write(join(root, '.rein', 'boards', `${run.run}.md`), 'the first one');
+    go();
+    expect(readFileSync(join(root, '.rein', 'boards', `${run.run}.md`), 'utf8')).toBe('the first one');
+    expect(readFileSync(join(root, '.rein', 'boards', `${run.run}.2.md`), 'utf8')).toBe('T-01 done\n');
+  });
+
+  it('keeps none with --discard, nor of a board nobody changed', () => {
+    const discarded = stoppedRun();
+    expect(discarded.go(true)).toEqual([discarded.run.run]);
+    expect(existsSync(join(discarded.root, '.rein', 'boards'))).toBe(false);
+
+    const untouched = stoppedRun();
+    write(untouched.board, renderBoard(untouched.root, 'en', untouched.run.run, untouched.run.startedAt).text);
+    expect(untouched.go()).toEqual([untouched.run.run]);
+    expect(existsSync(join(untouched.root, '.rein', 'boards'))).toBe(false);
+    expect(untouched.ports.info.join('\n')).not.toContain('Archived');
+  });
+
+  it('keeps the run when the board cannot be archived, and says why', () => {
+    const { base, root, board, ports, go } = stoppedRun();
+    mkdirSync(join(base, 'elsewhere'));
+    symlinkSync(join(base, 'elsewhere'), join(root, '.rein', 'boards'));
+    expect(go()).toEqual([]);
+    expect(readFileSync(board, 'utf8')).toBe('T-01 done\n');
+    expect(ports.warnings.join('\n')).toContain('symbolic link');
+    expect(readdirSync(join(base, 'elsewhere'))).toEqual([]);
+  });
+
+  it('does not copy a board that is a link', () => {
+    const { base, root, board, run, go } = stoppedRun();
+    write(join(base, 'secret'), 'secret');
+    rmSync(board);
+    symlinkSync(join(base, 'secret'), board);
+    expect(go()).toEqual([run.run]);
+    expect(existsSync(join(root, '.rein', 'boards'))).toBe(false);
+  });
+
+  it('makes nothing in a project folder that is gone: the private folder takes the board', () => {
+    const { root, run, keyDir, go } = stoppedRun('external');
+    rmSync(root, { recursive: true });
+    go();
+    expect(readFileSync(join(keyDir, 'boards', `${run.run}.md`), 'utf8')).toBe('T-01 done\n');
+    expect(existsSync(root)).toBe(false);
   });
 });

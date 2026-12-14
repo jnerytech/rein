@@ -123,6 +123,15 @@ The user's decisions are listed under "Decided after review". No users yet: no m
 - Archives and specs are never deleted by any cleanup, like `adr/`. A storage switch (ADR 0007 §7)
   moves specs, archives and the project board with the context and the ADRs, with the same copy,
   check and delete steps.
+> **Amended (2026-12-14), while implementing step 4:**
+> - A run id is used again once its run is pruned, so an archive whose name is taken gets
+>   `<run>.2.md`, `<run>.3.md`, and so on. No archive is written over.
+> - A board that is still what the template gave is not archived: it holds nothing.
+> - When the project folder of a run is gone, its board goes to `projects/<key>/boards/`.
+> - A storage switch from inside the caller's own team leaves the specs and the project board where
+>   they are, and says so. A team resumed after a switch reads the specs from their new folder when
+>   the recorded one holds nothing.
+
 - The run records where its board and specs are, fixed at its start, as `workDir` is today:
   `options.board` (absolute file) and `options.specs` (absolute folder). `options.workDir` stays
   only as the folder that prune archives and deletes. Switching modes later does not move a running

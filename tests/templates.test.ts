@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { describe, expect, it } from 'vitest';
-import { builtinTemplateDir, findTemplate, templateWarning } from '../src/templates.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { builtinTemplateDir, findTemplate, renderBoard, templateWarning } from '../src/templates.js';
 import { tmpDir } from './fakes/tmp.js';
 
 function write(file: string, text: string): void {
@@ -40,5 +40,14 @@ describe('findTemplate', () => {
     expect(templateWarning(found, 'en')).toMatch(`using rein's template, not ${own}: `);
     expect(templateWarning(found, 'en')).toContain('symbolic link');
     expect(templateWarning(found, 'pt-BR')).toContain(`usando o template do rein, não ${own}: `);
+  });
+});
+
+describe('renderBoard', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('dates the board with the day of the start where the user is, not in UTC', () => {
+    vi.stubEnv('TZ', 'America/Sao_Paulo');
+    expect(renderBoard(tmpDir('rein-template-'), 'en', 'shop-team-01', '2026-12-14T01:30:00.000Z').text).toContain('Started: 2026-12-13 ');
   });
 });

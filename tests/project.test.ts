@@ -1025,6 +1025,67 @@ function storeSandbox() {
   return { ...box, root, key, keyDir, repoDir, opts, set, seed, mode };
 }
 
+describe('rein project store: specs, board archives and the project board', () => {
+  const files = ['specs/SP-01-a.md', 'boards/shop-team-01.md', 'board/board.md'];
+  const seed = (dir: string) => files.forEach((file) => write(join(dir, file), `${file}\n`));
+  const there = (dir: string) => files.filter((file) => existsSync(join(dir, file)));
+  const status = (root: string) => execFileSync('git', ['-C', root, 'status', '--porcelain', '--untracked-files=all'], { encoding: 'utf8' });
+
+  it('moves them both ways, ignored by git before anything gets into .rein/', () => {
+    const { root, keyDir, repoDir, set } = storeSandbox();
+    set('external');
+    seed(keyDir);
+    const lines = set('repo');
+    expect(there(repoDir)).toEqual(files);
+    expect(there(keyDir)).toEqual([]);
+    expect(lines[0]).toBe('rein: moved 3 files in the repository (.rein/):');
+    // Even with `.rein/` tracked, each folder keeps itself out.
+    rmSync(join(repoDir, '.gitignore'));
+    expect(status(root)).not.toMatch(/specs|boards?\//);
+    set('external');
+    expect(there(keyDir)).toEqual(files);
+    expect(there(repoDir)).toEqual([]);
+    expect(existsSync(join(repoDir, 'specs', '.gitignore'))).toBe(true);
+  });
+
+  it('leaves what is in a folder the repository lets through: it is not rein\'s', () => {
+    const { keyDir, repoDir, set } = storeSandbox();
+    write(join(repoDir, 'specs', '.gitignore'), '*.tmp\n');
+    write(join(repoDir, 'specs', 'theirs.md'), 'theirs');
+    write(join(keyDir, 'specs', 'SP-01-a.md'), 'mine');
+    set('external');
+    expect(readFileSync(join(repoDir, 'specs', 'theirs.md'), 'utf8')).toBe('theirs');
+    expect(existsSync(join(keyDir, 'specs', 'theirs.md'))).toBe(false);
+    set('repo');
+    expect(existsSync(join(keyDir, 'specs', 'SP-01-a.md'))).toBe(true);
+  });
+
+  it('leaves the specs and the project board while the caller\'s own team runs, and says so', () => {
+    const { root, keyDir, repoDir, env, set } = storeSandbox();
+    set('external');
+    seed(keyDir);
+    const lines = setStorage(root, 'repo', { activeRuns: () => ['shop-team-02'], env: { ...env, REIN_TEAM_RUN: 'shop-team-02' } });
+    expect(there(repoDir)).toEqual(['boards/shop-team-01.md']);
+    expect(there(keyDir)).toEqual(['specs/SP-01-a.md', 'board/board.md']);
+    expect(lines).toContain('rein: left in place while this team runs: specs, board. Run rein project store repo again after it stops.');
+  });
+
+  it('refuses a spec that is in both places, and a linked folder, changing nothing', () => {
+    const { base, keyDir, repoDir, set } = storeSandbox();
+    set('external');
+    seed(keyDir);
+    write(join(repoDir, 'specs', 'SP-01-a.md'), 'other');
+    expect(() => set('repo')).toThrow('A file exists in both places');
+    expect(there(keyDir)).toEqual(files);
+
+    rmSync(join(repoDir, 'specs'), { recursive: true });
+    mkdirSync(join(base, 'elsewhere'));
+    symlinkSync(join(base, 'elsewhere'), join(repoDir, 'boards'));
+    expect(() => set('repo')).toThrow('is a symbolic link');
+    expect(there(keyDir)).toEqual(files);
+  });
+});
+
 describe('a session opening in a project', () => {
   const status = (root: string) => execFileSync('git', ['-C', root, 'status', '--porcelain'], { encoding: 'utf8' });
 

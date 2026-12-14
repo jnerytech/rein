@@ -94,6 +94,10 @@ const en = {
     deletedStillIgnored: (path: string, rule: string): string =>
       `rein: deleted ${path}, but git still ignores .rein/ by another rule${rule ? ` (${rule})` : ''}; rein does not edit it.`,
     stillOutside: 'rein: some context and ADRs are still outside the repository: rein project store repo moves them into .rein/.',
+    staysWhileRunning: (folders: string, mode: string): string =>
+      `rein: left in place while this team runs: ${folders}. Run rein project store ${mode} again after it stops.`,
+    /** `rein team prune`, for each board it keeps. */
+    archivedBoard: (run: string, path: string): string => `Archived the board of ${run} in ${path}.`,
     onlyHere: 'rein: git ignores .rein/, so only this machine has the file: rein project store --no-gitignore tracks .rein/.',
     ignoredByOther: (rule: string): string =>
       `rein: git ignores .rein/ by a rule that is not rein's${rule ? ` (${rule})` : ''}; rein does not edit it, so there is nothing to turn on or off here.`,
@@ -460,6 +464,8 @@ const ptBR: MenuTexts = {
     deletedIgnore: (path: string): string => `rein: apaguei ${path}: o git rastreia o .rein/ agora.`,
     tracksNow: 'rein: o git rastreia o .rein/ nesta máquina agora.',
     stillOutside: 'rein: parte do contexto e dos ADRs ainda está fora do repositório: rein project store repo os move para o .rein/.',
+    staysWhileRunning: (folders, mode) => `rein: ficam onde estão enquanto esta equipe roda: ${folders}. Rode rein project store ${mode} de novo depois que ela parar.`,
+    archivedBoard: (run, path) => `Board de ${run} arquivado em ${path}.`,
     onlyHere: 'rein: o git ignora o .rein/, então só esta máquina tem o arquivo: rein project store --no-gitignore passa a versionar o .rein/.',
     deletedStillIgnored: (path: string, rule: string): string =>
       `rein: apaguei ${path}, mas o git ainda ignora o .rein/ por outra regra${rule ? ` (${rule})` : ''}; o rein não mexe nela.`,

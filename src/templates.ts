@@ -2,7 +2,7 @@
  * The team board and short spec templates (ADR 0011, section 5): the project's own in
  * `.rein/templates/`, else the ones that ship with rein, in the team's language or in English.
  */
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describeProblem, repoFileProblem, type FileProblem } from './context.js';
@@ -43,6 +43,16 @@ export function findTemplate(root: string, name: TemplateName, lang: string, dir
   if (!problem && existsSync(own)) return { path: own };
   const path = builtinTemplate(name, lang, dir);
   return problem ? { path, refused: { file: own, problem } } : { path };
+}
+
+/** The board a run starts with: the template, with the run's id and the day it started, in local time. */
+export function renderBoard(root: string, lang: string, run: string, startedAt: string): Template & { text: string } {
+  const template = findTemplate(root, 'board', lang);
+  const text = readFileSync(template.path, 'utf8')
+    .replaceAll('{{RUN}}', () => run)
+    // `sv` writes a date as YYYY-MM-DD.
+    .replaceAll('{{DATE}}', () => new Date(startedAt).toLocaleDateString('sv'));
+  return { ...template, text };
 }
 
 /** The line that says a project's template is not used, in the team's language; none when it is. */

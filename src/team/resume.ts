@@ -1,7 +1,9 @@
+import { readdirSync } from 'node:fs';
 import { textsFor, type MenuTexts } from '../menu-texts.js';
 import { RefusedError, UsageError } from '../args.js';
 import { claudeBin } from '../launch.js';
 import type { PersonaCatalog } from '../personas.js';
+import { projectPaths } from '../project.js';
 import { isDown, memberState } from './commands.js';
 import type { SessionHost } from './host.js';
 import type { ResumeNote } from './member.js';
@@ -138,6 +140,7 @@ export function planResumeSteps(
       change: (latest) => {
         latest.stoppedAt = null;
         latest.resumedAt = resumedAt;
+        latest.options.specs = run.options.specs;
       },
     },
   ];
@@ -162,11 +165,32 @@ export function planResumeSteps(
   return { steps, endedByStop: run.run };
 }
 
+/** Whether a specs folder holds anything but the `.gitignore` rein puts there. */
+function holdsSpecs(dir: string): boolean {
+  try {
+    return readdirSync(dir).some((name) => name !== '.gitignore');
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The run, pointing at the project's specs folder as it is now when the one it recorded holds nothing:
+ * a storage switch moves the specs (ADR 0011, section 2).
+ */
+function followSpecs(run: TeamRun, ports: TeamPorts): TeamRun {
+  const recorded = run.options.specs;
+  if (recorded === undefined || holdsSpecs(recorded)) return run;
+  const { specs } = projectPaths(run.cwd, ports.env, (line) => ports.out.warn(line));
+  return specs === recorded ? run : { ...run, options: { ...run.options, specs } };
+}
+
 /** `rein team resume`: brings back the members that are down, then reopens the lead here. */
 export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOptions = {}, ports: TeamPorts = realPorts()): void {
   const { out } = ports;
   refuseOlder(run);
   checkPersonas(run, catalog);
+  run = followSpecs(run, ports);
   const decision = planResume(run, undefined, ports);
   const revive = decision.members.filter((p) => p.action !== 'keep');
   const resumeIds = new Map(revive.map((p) => [p.member.name, sessionResumeId(run, p.member, ports)]));

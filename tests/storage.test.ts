@@ -7,11 +7,12 @@ import { contextDirs, loadContext, projectKey } from '../src/context.js';
 import { checkoutRoot, projectReinDir } from '../src/locations.js';
 import { prepare } from '../src/launch.js';
 import { builtinPersonaDir, loadPersonas, projectPersonaDir } from '../src/personas.js';
-import { projectPaths, projectStorage } from '../src/project.js';
+import { projectPaths, projectStorage, setStorage } from '../src/project.js';
 import { assertReinPath, ignoreState, prepareRunDir, readStorage, writeStorage } from '../src/storage.js';
 import { builtinTemplateDir } from '../src/templates.js';
 import { projectTeamDir, saveTeam, teamFromPersonas } from '../src/team/definition.js';
 import { claimNewRun } from '../src/team/launch.js';
+import { resumeTeam } from '../src/team/resume.js';
 import { describePlan, leadExec, runPlan } from '../src/team/plan.js';
 import { realPorts } from '../src/team/ports.js';
 import { boardPath, runDir } from '../src/team/registry.js';
@@ -264,6 +265,7 @@ describe('projectPaths', () => {
       context: join(keyDir, 'context'),
       adr: join(keyDir, 'adr'),
       specs: join(keyDir, 'specs'),
+      boards: join(keyDir, 'boards'),
     });
   });
 
@@ -397,6 +399,23 @@ describe('a team, by the storage mode', () => {
     expect(boardPath(run, ports.env)).toBe(join(runDir(run.run, env), 'board.md'));
   });
 
+  it('has a resumed team follow the specs a storage switch moved, and keep a folder that still has them', () => {
+    const { root, env, config, keyDir } = project();
+    config('external');
+    const { run, ports } = team(root, env);
+    ports.runs.update(run.run, (r) => {
+      r.stoppedAt = r.startedAt;
+    });
+    const resume = () => resumeTeam(ports.runs.read(run.run), catalog, { interactive: false }, ports);
+    write(join(keyDir, 'specs', 'SP-01-a.md'), 'a');
+    config('repo');
+    resume();
+    expect(ports.runs.read(run.run).options.specs).toBe(join(keyDir, 'specs'));
+    setStorage(root, 'repo', { activeRuns: () => [], env });
+    resume();
+    expect(ports.runs.read(run.run).options.specs).toBe(join(root, '.rein', 'specs'));
+  });
+
   it('uses the state folder for a record without workDir', () => {
     const { env } = project();
     const old = { run: 'shop-team-01', options: { lang: 'en', permission: 'yolo' as const } };
@@ -452,7 +471,7 @@ describe('a team, by the storage mode', () => {
     runPlan({ steps: [leadExec(run, 'claude', [], env)] }, writing);
     const board = boardPath(run, env);
     const template = readFileSync(join(builtinTemplateDir(), 'en', 'board.md'), 'utf8');
-    expect(readFileSync(board, 'utf8')).toBe(template.replace('{{RUN}}', run.run).replace('{{DATE}}', run.startedAt.slice(0, 10)));
+    expect(readFileSync(board, 'utf8')).toBe(template.replace('{{RUN}}', run.run).replace('{{DATE}}', new Date(run.startedAt).toLocaleDateString('sv')));
     write(board, 'mine');
     expect(leadExec(run, 'claude', [], env)).not.toHaveProperty('board.text');
     writing.writeNew(board, 'other');
@@ -468,7 +487,7 @@ describe('a team, by the storage mode', () => {
     expect(describePlan({ steps: [step] }, ports)).toContain(`# write ${boardPath(run, env)}, the task board, from ${template}`);
     expect(existsSync(boardPath(run, env))).toBe(false);
     runPlan({ steps: [step] }, ports);
-    expect(ports.writes).toEqual([{ file: boardPath(run, env), text: `${run.run} on ${run.startedAt.slice(0, 10)}, ${run.run}` }]);
+    expect(ports.writes).toEqual([{ file: boardPath(run, env), text: `${run.run} on ${new Date(run.startedAt).toLocaleDateString('sv')}, ${run.run}` }]);
   });
 
   it('refuses a linked board template, uses rein\'s and says which file and why', () => {

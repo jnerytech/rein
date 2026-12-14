@@ -1,16 +1,19 @@
 import { confirm, multiselect } from '@clack/prompts';
-import { rmdirSync, rmSync } from 'node:fs';
-import { basename, dirname, isAbsolute } from 'node:path';
+import { existsSync, lstatSync, mkdirSync, readFileSync, rmdirSync, rmSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join } from 'node:path';
 import { UsageError } from '../args.js';
 import { ask, wordKeyHints } from '../interactive.js';
-import { home as userHome } from '../locations.js';
-import { MENU_TEXTS } from '../menu-texts.js';
+import { projectKey } from '../context.js';
+import { contextRoot, home as userHome } from '../locations.js';
+import { MENU_TEXTS, textsFor } from '../menu-texts.js';
+import { projectKeyDir, projectPaths } from '../project.js';
 import { formatCommand } from '../command.js';
 import { timeAgo } from '../session-name.js';
-import { assertReinPath, isRepoRunDir } from '../storage.js';
+import { assertReinPath, isRepoRunDir, REIN_DIR, prepareSelfIgnored, writeNew } from '../storage.js';
+import { renderBoard } from '../templates.js';
 import type { HostProbe } from '../shared/host-probe.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
-import { hostOf, RunBusyError, runDir, sameProject, type RunMember, type TeamRun } from './registry.js';
+import { boardPath, hostOf, RunBusyError, runDir, runWorkDir, sameProject, type RunMember, type TeamRun } from './registry.js';
 import { keptWork, sweepRun } from './sweep.js';
 import { worktreesDir } from './workspace.js';
 
@@ -30,7 +33,10 @@ export function confirmNote(entries: PruneEntry[], discard = false): string {
   const n = entries.reduce((sum, e) => sum + e.dead.length, 0);
   const closes = n ? `, and closes ${n} tmux session${n === 1 ? '' : 's'} whose program${n === 1 ? ' has' : 's have'} exited` : '';
   const worktrees = discard ? ' Worktrees and branches of members are deleted even with unmerged or uncommitted work.' : '';
-  return `Deletes rein's records and task boards${closes}. Specs and Claude Code conversations are kept.${worktrees}`;
+  const what = discard
+    ? `Deletes rein's records and task boards${closes}. Specs and Claude Code conversations are kept.`
+    : `Deletes rein's records${closes}. Task boards are archived; specs and Claude Code conversations are kept.`;
+  return `${what}${worktrees}`;
 }
 
 /** Why a run with something up cannot be pruned: prune never kills a live program. */
@@ -185,6 +191,48 @@ function removeWorkDir(run: TeamRun, ports: TeamPorts): void {
   }
 }
 
+/** The run's `board.md`, when it is in the run's own folder and no link leads out of the project. */
+function ownBoard(run: TeamRun, ports: TeamPorts): string | undefined {
+  const dir = runWorkDir(run, ports.env);
+  const board = boardPath(run, ports.env);
+  if (board !== join(dir, 'board.md')) return undefined;
+  if (dir !== runDir(run.run, ports.env)) {
+    if (!isAbsolute(dir) || !isRepoRunDir(dir) || basename(dir) !== run.run) return undefined;
+    try {
+      assertReinPath(dirname(dirname(dirname(dir))), 'runs', run.run);
+    } catch {
+      return undefined; // `removeWorkDir` leaves the folder, and says why.
+    }
+  }
+  return lstatSync(board, { throwIfNoEntry: false })?.isFile() ? board : undefined;
+}
+
+/**
+ * Keeps the run's board before its folder goes: copies it to the project's `boards/<run>.md`
+ * (ADR 0011, section 2), never over another file, and returns where. A board nobody changed holds
+ * nothing and is not kept. Throws when it cannot be written, so the run stays.
+ */
+function archiveBoard(run: TeamRun, ports: TeamPorts): string | undefined {
+  const board = ownBoard(run, ports);
+  if (board === undefined) return undefined;
+  const text = readFileSync(board, 'utf8');
+  if (text === renderBoard(contextRoot(run.cwd), run.options.lang, run.run, run.startedAt).text) return undefined;
+  // A project folder that is gone gets nothing new in it: the board goes to the private folder.
+  const archive = existsSync(run.cwd)
+    ? projectPaths(run.cwd, ports.env, (line) => ports.out.warn(line)).boards
+    : join(projectKeyDir(projectKey(run.cwd), ports.env), 'boards');
+  const root = basename(dirname(archive)) === REIN_DIR ? dirname(dirname(archive)) : undefined;
+  if (root !== undefined) prepareSelfIgnored(root, 'boards');
+  else mkdirSync(archive, { recursive: true });
+  // A run id is used again once its run is deleted, so the name may be taken.
+  for (let n = 1; ; n++) {
+    const name = n === 1 ? `${run.run}.md` : `${run.run}.${n}.md`;
+    if (root !== undefined) assertReinPath(root, 'boards', name);
+    const file = join(archive, name);
+    if (writeNew(file, text) || readFileSync(file, 'utf8') === text) return file;
+  }
+}
+
 /** The run's folder of worktrees, left empty once its members' worktrees are removed; one that still holds something stays. */
 function removeWorktreesDir(run: string, ports: TeamPorts): void {
   try {
@@ -197,7 +245,7 @@ function removeWorktreesDir(run: string, ports: TeamPorts): void {
 /**
  * Deletes what rein made for each run: `<run>.json`, `<run>/` and `<run>.lock` (the store removes
  * them under the run's lock, which goes with it), its board folder in the repository, and its
- * members' sessions whose program exited.
+ * members' sessions whose program exited. A changed board is archived first, unless `--discard`.
  * Nothing of Claude Code is touched: transcripts, ~/.claude.json and session titles stay. A run
  * that came up since it was listed is left alone.
  */
@@ -207,6 +255,7 @@ export function pruneRuns(runs: TeamRun[], ports: TeamPorts = realPorts(), opts:
     let removed: boolean;
     const closed: string[] = [];
     const notClosed: string[] = [];
+    let archived: string | undefined;
     try {
       // Members' worktrees first, while the record that names them exists (ADR 0005, section 4): work
       // that is not merged keeps the run, so `resume` can still reach it, unless `--discard` says drop it.
@@ -231,6 +280,7 @@ export function pruneRuns(runs: TeamRun[], ports: TeamPorts = realPorts(), opts:
         force: false,
         keepIf: (now) => {
           if (keepOrCloseDead(now, ports, closed, notClosed)) return true;
+          if (!opts.discard) archived = archiveBoard(now, ports);
           removeWorkDir(now, ports);
           removeWorktreesDir(run.run, ports);
           return false;
@@ -248,6 +298,7 @@ export function pruneRuns(runs: TeamRun[], ports: TeamPorts = realPorts(), opts:
     }
     pruned.push(run.run);
     ports.out.info(`Deleted team run ${run.run}${closed.length ? ` and closed ${closed.join(', ')}` : ''}.`);
+    if (archived !== undefined) ports.out.info(textsFor(run.options.lang).storage.archivedBoard(run.run, archived));
     for (const line of notClosed) ports.out.warn(`rein: ${line}`);
   }
   return pruned;

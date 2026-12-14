@@ -34,7 +34,8 @@ Usage:
                                          Delete old runs: pick this folder's (--all: every folder's), or
                                          name them; rein's records only, Claude Code's conversations stay;
                                          also closes the run's tmux sessions whose program has exited.
-                                         A run whose worktrees hold unmerged work is kept (--discard: dropped)
+                                         A run whose worktrees hold unmerged work is kept (--discard: dropped);
+                                         task boards are archived (--discard: not)
 
 Options for starting a team:
   --members a,b,c        Member personas; members are numbered per persona (architect-01, architect-02)
