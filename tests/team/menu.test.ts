@@ -57,7 +57,7 @@ vi.mock('@clack/prompts', () => {
 const claude = vi.hoisted(() => ({ ideas: (): Promise<string[]> => Promise.resolve(['idea']) }));
 vi.mock('../../src/team/names.js', () => ({ suggestNamesWithClaude: () => claude.ideas() }));
 
-const { BACK, MenuCancelled, menuLanguage, NONE } = await import('../../src/interactive.js');
+const { MenuCancelled, menuLanguage, NONE } = await import('../../src/interactive.js');
 const { MENU_TEXTS } = await import('../../src/menu-texts.js');
 const { runTeamMenu } = await import('../../src/team/menu.js');
 const { loadPersonas } = await import('../../src/personas.js');
@@ -103,26 +103,34 @@ describe('team menu: the first screen', () => {
     expect(labels(asked[0]!)).toEqual(['Build a new team']);
   });
 
-  it('offers "← Back" only when the caller asks for it, and answers back', async () => {
-    answers = [BACK];
+  it('answers back on Esc when the caller asks for it, with no option for it in the list', async () => {
+    answers = [ESC];
     expect(await runTeamMenu(catalog, cwd, { back: true })).toEqual({ kind: 'back' });
-    expect(labels(asked[0]!)).toEqual(['Build a new team', '← Back']);
+    expect(labels(asked[0]!)).toEqual(['Build a new team']);
   });
 
   it('with a team to resume and saved teams, offers the three groups and starts on resuming', async () => {
     const run = claimNewRun(teamFromPersonas(['developer']), 'team', cwd, {}, realPorts());
     saveTeamFile(userTeams(), 'mine', developerTeam);
-    answers = ['resume', BACK, 'resume', run.run];
+    answers = ['resume', ESC, 'resume', run.run];
 
     const result = await runTeamMenu(catalog, cwd);
 
     expect(labels(asked[0]!)).toEqual(['Resume a team', 'Start a saved team', 'Build a new team']);
     expect(asked[0]!.options![0]!.hint).toBe('1 in this folder can be resumed');
     expect(asked[0]!.initialValue).toBe('resume');
-    // The run list, "← Back" to the first screen, and the run list again.
+    // The run list, Esc to the first screen, and the run list again.
     expect(messages()).toEqual(['Team', 'Resume a team', 'Team', 'Resume a team']);
-    expect(labels(asked[1]!)).toEqual([run.run, '← Back']);
+    expect(labels(asked[1]!)).toEqual([run.run]);
     expect(result).toMatchObject({ kind: 'resume', run: { run: run.run } });
+  });
+
+  it('takes no saved team that cannot start, also when none can', async () => {
+    saveTeamFile(userTeams(), 'broken', { lead: { persona: 'nobody' }, members: [] });
+    // Enter, which clack allows on a disabled option when it is the only kind there is, then Esc.
+    answers = ['saved', 'broken', ESC];
+    await expect(runTeamMenu(catalog, cwd)).rejects.toBeInstanceOf(MenuCancelled);
+    expect(messages()).toEqual(['Team', 'Start a saved team', 'Start a saved team', 'Team']);
   });
 
   it('starts on the saved teams when there is nothing to resume', async () => {
@@ -145,19 +153,19 @@ describe('team menu: saved teams', () => {
     saveTeamFile(userTeams(), 'mine', developerTeam);
     saveTeamFile(projectTeams(), 'forge', { ...developerTeam, dynamic: { max: 4 } });
     saveTeamFile(projectTeams(), 'broken', { lead: { persona: 'nobody' }, members: [] });
-    answers = ['saved', 'forge', BACK, 'forge', 'cancel'];
+    answers = ['saved', 'forge', ESC, 'forge', 'cancel'];
 
     const result = await runTeamMenu(catalog, cwd);
 
     const list = asked[1]!;
     expect(list.message).toBe('Start a saved team');
-    expect(labels(list)).toEqual(['broken · project', 'forge · project', 'mine · yours', '← Back']);
+    expect(labels(list)).toEqual(['broken · project', 'forge · project', 'mine · yours']);
     expect(list.options![0]).toMatchObject({ disabled: true });
     expect(list.options![0]!.hint).toMatch(/^\.rein\/teams · invalid: /);
     expect(list.options![1]!.hint).toBe('.rein/teams · dynamic · developer');
     expect(list.options![2]!.hint).toBe(`${userTeams()} · developer`);
     expect(list.initialValue).toBe('forge');
-    // "← Back" at the review goes back to the list.
+    // Esc at the review goes back to the list.
     expect(messages()).toEqual(['Team', 'Start a saved team', 'Launch?', 'Start a saved team', 'Launch?']);
     expect(result).toMatchObject({ kind: 'start', name: 'forge', confirmed: false, projectFile: join(projectTeams(), 'forge.json') });
   });
@@ -202,21 +210,20 @@ describe('team menu: building a team', () => {
     for (const a of asked.filter((q) => q.message.includes('space to pick'))) expect(a.options!.map((o) => o.value)).not.toContain('lead');
   });
 
-  it('"← Back" at each step asks the one before again', async () => {
+  it('Esc at each step asks the one before again, and no list offers going back', async () => {
     for (let k = 1; k < dynamicWalk.length; k++) {
       const [message] = dynamicWalk[k]!;
-      if (message.includes('space to pick')) continue; // multiselects have no "← Back"
       asked.length = 0;
-      answers = [...dynamicWalk.slice(0, k).map(([, answer]) => answer), BACK];
+      answers = [...dynamicWalk.slice(0, k).map(([, answer]) => answer), ESC];
       await expect(runTeamMenu(catalog, cwd)).rejects.toBeInstanceOf(MenuCancelled);
       expect(asked[k]!.message, message).toBe(message);
-      expect(labels(asked[k]!).at(-1), message).toBe('← Back');
+      expect(asked.flatMap((a) => a.options?.map((o) => o.label) ?? []).filter((l) => l?.startsWith('←'))).toEqual([]);
       expect(asked[k + 1]!.message, message).toBe(dynamicWalk[k - 1]![0]);
     }
   });
 
-  it('"← Back" keeps what was answered: the step asked again starts on the earlier answer', async () => {
-    answers = ['build', 'dynamic', ['architect'], BACK];
+  it('Esc keeps what was answered: the step asked again starts on the earlier answer', async () => {
+    answers = ['build', 'dynamic', ['architect'], ESC];
     await expect(runTeamMenu(catalog, cwd)).rejects.toBeInstanceOf(MenuCancelled);
     expect(messages().slice(-2)).toEqual(['Most active members at once (the starting ones included)', 'Starting members, optional (space to pick, enter to confirm; none = the lead alone)']);
     expect(asked.at(-1)!.initialValues).toEqual(['architect']);
@@ -242,7 +249,6 @@ describe('team menu: building a team', () => {
       'Change advanced options',
       'Change name or saving',
       'Cancel',
-      '← Back',
     ]);
   });
 
@@ -272,7 +278,7 @@ describe('team menu: building a team', () => {
   });
 
   it('going back out of a change leaves the team as it was', async () => {
-    answers = [...fixedWalk, 'name', '\u0000other', 'renamed', BACK, BACK, 'launch'];
+    answers = [...fixedWalk, 'name', '\u0000other', 'renamed', ESC, ESC, 'launch'];
     const result = await runTeamMenu(catalog, cwd);
     // Name, typed name, saving; back to the name, back to the review.
     expect(messages().slice(-6)).toEqual(['Launch?', 'Team name (used in session names)', 'Team name', 'Save the team "renamed"?', 'Team name (used in session names)', 'Launch?']);
@@ -375,7 +381,7 @@ describe('team menu: cost tier', () => {
     const result = await runTeamMenu(catalog, cwd);
     expect(messages().filter((m) => /model|effort/i.test(m))).toEqual([question]);
     const tier = asked.find((a) => a.message === question)!;
-    expect(labels(tier)).toEqual(['low', 'medium', 'high', '← Back']);
+    expect(labels(tier)).toEqual(['low', 'medium', 'high']);
     expect(tier.initialValue).toBe('medium');
     expect(table()).toMatch(/^lead +sonnet·high +opus·medium +opus·high$/m);
     expect(table()).toMatch(/^developer-01 +sonnet·medium +sonnet·high +opus·high$/m);
@@ -483,8 +489,8 @@ describe('team menu: advanced options', () => {
     expect(typed.validate('300k')).toBeUndefined();
   });
 
-  it('"← Back" leaves a session as it was, and leaving the list asks whether to open it', async () => {
-    answers = [...upTo, 'open', 'lead', 'opus', BACK, BACK, BACK, 'done', BACK, 'skip', 'dynamic', 'none', 'cancel'];
+  it('Esc leaves a session as it was, and leaving the list asks whether to open it', async () => {
+    answers = [...upTo, 'open', 'lead', 'opus', ESC, ESC, ESC, 'done', ESC, 'skip', 'dynamic', 'none', 'cancel'];
     const result = await runTeamMenu(catalog, cwd);
     // Effort, back to the model, back out of the lead.
     expect(messages().slice(upTo.length, upTo.length + 7)).toEqual([
@@ -496,12 +502,12 @@ describe('team menu: advanced options', () => {
   it('turn git worktrees off for the team, and leave them on unless asked', async () => {
     answers = [...upTo, 'open', 'worktrees', false, 'done', 'dynamic', 'user', 'launch'];
     expect(built(await runTeamMenu(catalog, cwd)).worktrees).toBe(false);
-    answers = [...upTo, 'open', 'worktrees', BACK, 'done', 'dynamic', 'user', 'launch'];
+    answers = [...upTo, 'open', 'worktrees', ESC, 'done', 'dynamic', 'user', 'launch'];
     expect(built(await runTeamMenu(catalog, cwd)).worktrees).toBeUndefined();
   });
 
   it('are offered again at the review, and going back out leaves the team as it was', async () => {
-    answers = [...upTo, 'skip', 'dynamic', 'none', 'advanced', 'everyone', NONE, NONE, '500k', BACK, 'advanced', 'developer-01', NONE, NONE, '1M', 'done', 'launch'];
+    answers = [...upTo, 'skip', 'dynamic', 'none', 'advanced', 'everyone', NONE, NONE, '500k', ESC, 'advanced', 'developer-01', NONE, NONE, '1M', 'done', 'launch'];
     const result = await runTeamMenu(catalog, cwd);
     expect(built(result).autocompact).toBeUndefined();
     expect(built(result).members).toEqual([{ name: 'developer-01', persona: 'developer', autocompact: '1M' }]);
@@ -564,7 +570,7 @@ describe('team menu: in pt-BR', () => {
     expect(messages()).not.toContain('Idioma');
     expect(step('Modelo para a líder').options![0]!.label).toBe('padrão (persona: opus)');
     expect(step('Modelo para os recrutas').options![0]!.label).toBe('padrão (o de cada persona)');
-    expect(step('Ajustar qual?').options!.map((o) => o.label)).toEqual(['Pronto', 'Worktrees do git', 'todos', 'lead', 'developer-01', 'recrutas', '← Voltar']);
+    expect(step('Ajustar qual?').options!.map((o) => o.label)).toEqual(['Pronto', 'Worktrees do git', 'todos', 'lead', 'developer-01', 'recrutas']);
     const review = notes.find((n) => n.includes('Idioma: Português (Brasil).'))!;
     expect(review).toMatch(/^nome +persona +modelo·effort +compactação$/m);
     expect(review).toContain('Um limite dinâmico de 10');
@@ -600,7 +606,7 @@ describe('team menu: in pt-BR', () => {
     const result = await run();
     expect(result).toMatchObject({ confirmed: true, def: { lang: 'pt-BR' } });
     expect(step('Iniciar uma equipe salva').options![0]!.hint).toContain('inválida: Persona desconhecida "nobody" para o membro "x-01".');
-    expect(step('Iniciar?').options!.map((o) => o.label)).toEqual(['Iniciar', 'Mudar o idioma', 'Mudar o tier de custo', 'Worktrees do git', 'Cancelar', '← Voltar']);
+    expect(step('Iniciar?').options!.map((o) => o.label)).toEqual(['Iniciar', 'Mudar o idioma', 'Mudar o tier de custo', 'Worktrees do git', 'Cancelar']);
     expect(notes[0]).toContain('Idioma: Português (Brasil).');
   });
 
@@ -616,7 +622,7 @@ describe('team menu: in pt-BR', () => {
     answers = ['saved', 'mine', 'launch'];
     expect(await runTeamMenu(catalog, cwd)).toMatchObject({ confirmed: true, def: { lang: 'pt-BR' } });
     expect(notes.at(-1)).toContain('Idioma: Português (Brasil).');
-    expect(labels(step('Iniciar?'))).toEqual(['Iniciar', 'Mudar o idioma', 'Mudar o tier de custo', 'Worktrees do git', 'Cancelar', '← Voltar']);
+    expect(labels(step('Iniciar?'))).toEqual(['Iniciar', 'Mudar o idioma', 'Mudar o tier de custo', 'Worktrees do git', 'Cancelar']);
   });
 
   it("keeps a saved team's own language, and remembers one only when it was changed", async () => {
@@ -763,7 +769,7 @@ describe('team menu: changing a saved team (ADR 0010)', () => {
     answers = ['saved', 'mine', 'tier', 'low', 'worktrees', false, 'launch', 'saveStart'];
     expect(await runTeamMenu(catalog, cwd)).toMatchObject({ confirmed: true, def: { tier: 'low', worktrees: false } });
     expect(question()!.message).toBe(`Save these changes to ${shortPath(file())}?`);
-    expect(labels(question()!)).toEqual(['Save and start', 'Start without saving', 'Save only, do not start', '← Back']);
+    expect(labels(question()!)).toEqual(['Save and start', 'Start without saving', 'Save only, do not start']);
     // The menu's language and member numbers are not the file's.
     expect(written()).toEqual({ ...team, tier: 'low', worktrees: false });
     // The second look at the screen marks the worktrees as off.
@@ -784,9 +790,9 @@ describe('team menu: changing a saved team (ADR 0010)', () => {
 
   it('on cancel, offers only to save or discard, and Back returns to the team', async () => {
     saveTeamFile(userTeams(), 'mine', team);
-    answers = ['saved', 'mine', 'tier', 'low', 'cancel', BACK, 'cancel', 'discard'];
+    answers = ['saved', 'mine', 'tier', 'low', 'cancel', ESC, 'cancel', 'discard'];
     expect(await runTeamMenu(catalog, cwd)).toMatchObject({ confirmed: false });
-    expect(labels(question()!)).toEqual(['Save only, do not start', 'Discard the changes', '← Back']);
+    expect(labels(question()!)).toEqual(['Save only, do not start', 'Discard the changes']);
     expect(written()).toEqual(team);
   });
 

@@ -64,18 +64,16 @@ export type MenuResult =
     }
   /** Bring back a team of this folder: nothing new is created, so there is no confirmation. */
   | { kind: 'resume'; run: TeamRun }
-  /** "← Back" or Esc on the first screen: the caller shows its own previous step (only when asked for). */
+  /** Esc on the first screen: the caller shows its own previous step (only when asked for). */
   | { kind: 'back' };
 
 export interface TeamMenuOptions {
-  /** Offer "← Back" (and Esc) on the first screen, to return to the caller's menu. */
+  /** Esc on the first screen returns to the caller's menu. */
   back?: boolean;
   /** The menu's language and the one teams start with (default: `menuLanguage()`). */
   language?: MenuLanguage;
 }
 
-/** The "← Back" option every select of the menu ends with. */
-const backOption = (t: MenuTexts) => ({ value: BACK, label: t.back });
 /** Choices for the dynamic limit in the menu. */
 const MAX_CHOICES = [2, 4, 6, 8, 10, 12];
 const OTHER_NAME = '\u0000other';
@@ -107,7 +105,7 @@ interface Choice<T> {
   disabled?: boolean;
 }
 
-/** A select that ends with "← Back": the answer, or `BACK` (the option or Esc). */
+/** A select with a step before it: the answer, or `BACK` (Esc). */
 async function choose<T>(
   t: MenuTexts,
   message: string,
@@ -116,9 +114,9 @@ async function choose<T>(
   maxItems?: number,
 ): Promise<T | typeof BACK> {
   return askStep(
-    select<T | typeof BACK>({
+    select<T>({
       message,
-      options: [...options, backOption(t)] as Option<T | typeof BACK>[],
+      options: options as Option<T>[],
       ...(initialValue !== undefined ? { initialValue } : {}),
       ...(maxItems ? { maxItems } : {}),
     }),
@@ -135,8 +133,8 @@ function languagesOf(catalog: PersonaCatalog, personas: string[]): string[] {
 
 /**
  * Walks through picking or building a team: first what to do (resume, a saved team, a new one),
- * then that group's list. Every select has "← Back", and Esc does the same on every step; on a first
- * screen with nothing to go back to, Esc throws `MenuCancelled`, as Ctrl+C does anywhere.
+ * then that group's list. Esc goes one step back; on a first screen with nothing to go back to, it
+ * throws `MenuCancelled`, as Ctrl+C does anywhere.
  * Shows no header: the caller opens with its own (`rein team`, or `rein` when reached from the main menu).
  */
 export async function runTeamMenu(
@@ -166,9 +164,9 @@ export async function runTeamMenu(
       groups.push({ value: 'build', label: words.build, hint: words.buildHint });
       const initial: Group = resumable.length ? 'resume' : firstUsable ? 'saved' : 'build';
       wordKeyHints(t, opts.back);
-      const first = select<Group | typeof BACK>({
+      const first = select<Group>({
         message: words.message,
-        options: [...groups, ...(opts.back ? [backOption(t)] : [])] as Option<Group | typeof BACK>[],
+        options: groups as Option<Group>[],
         initialValue: initial,
       });
       const picked = await (opts.back ? askStep(first, t) : ask(first, t));
@@ -218,6 +216,8 @@ export async function runTeamMenu(
         continue;
       }
       const team = saved.find((s) => s.name === name)!;
+      // With none that can start, the cursor rests on a disabled team, and clack lets Enter take it.
+      if (team.error !== undefined) continue;
       const def: TeamDef = { ...team.def, members: numberMembers(team.def.members) };
       const recruitable = def.dynamic ? (def.dynamic.allow ?? [...catalog.keys()]) : [];
       const langs = languagesOf(catalog, [LEAD_PERSONA, ...def.members.map((m) => m.persona), ...recruitable]);
@@ -566,7 +566,6 @@ async function buildTeam(
     return 'next';
   };
 
-  // No "← Back" option in a multiselect, where it could be marked with the personas: Esc goes back.
   const membersStep: Step = async () => {
     const picked = await pickPersonas(d.dynamic ? words.startingMembers : words.members, d.members, !d.dynamic);
     if (picked === BACK) return 'back';

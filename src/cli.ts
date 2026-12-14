@@ -83,7 +83,7 @@ async function main(): Promise<void> {
       let result = await runInteractive(catalog, bin, process.cwd(), { language });
       while (result.startTeam) {
         const team = await runTeamMenu(catalog, process.cwd(), { back: true, language });
-        // "← Back" on the team menu's first screen: the Start step again, under the same header.
+        // Esc on the team menu's first screen: the Start step again, under the same header.
         if (team.kind === 'back') {
           result = await runInteractive(catalog, bin, process.cwd(), { header: false, language });
           continue;

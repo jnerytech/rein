@@ -78,7 +78,7 @@ export async function ask<T>(answer: Promise<T>, texts: MenuTexts = MENU_TEXTS.e
   return value as Exclude<T, symbol>;
 }
 
-/** The answer that goes one step back: the "← Back" option of a list, or Esc on a step. */
+/** What a step answers to go one step back: Esc. */
 export const BACK = '\u0000back';
 
 /**
@@ -286,7 +286,7 @@ export function wordKeyHints({ keys }: MenuTexts, back = false): void {
 /**
  * The "Project settings" screen (ADR 0007 §6b): where this project's files live, and whether git
  * ignores `.rein/`. It runs the same functions as `rein project store`, so the results are the same
- * lines. Esc, or "Back", returns to Start.
+ * lines. Esc returns to Start.
  */
 async function settingsMenu(cwd: string, t: MenuTexts): Promise<void> {
   const refuse = (err: unknown): void => {
@@ -303,7 +303,6 @@ async function settingsMenu(cwd: string, t: MenuTexts): Promise<void> {
     const picked: 'files' | 'ignore' | typeof BACK = await askStep(
       select<'files' | 'ignore'>({
         message: t.settings.message,
-        // No "Back" item here: the footer says Esc goes back, and it does.
         options: [
           { value: 'files', label: t.settings.filesState(t.settings.modes[state.mode]) },
           { value: 'ignore', label: (state.otherLocal ? t.settings.ignoreLocal : state.otherRule === undefined ? t.settings.ignoreState : t.settings.ignoreOther)[state.ignore] },

@@ -719,9 +719,8 @@ once whether to save them in the team's file.
 | **Save only, do not start** | Launch, Cancel | Writes the changes and starts nothing. |
 | **Discard the changes** | Cancel | Starts nothing and writes nothing. |
 
-Every single-choice list in the team menu ends with **← Back**, which returns to the previous step;
-from the first step of `rein team` opened through `rein`, it returns to **Start**.
-[Esc](#interactive-mode) does the same.
+[Esc](#interactive-mode) returns to the previous step; from the first step of `rein team` opened through
+`rein`, it returns to **Start**.
 
 **Names.** A run is `<folder>-<team>-NN` and members are numbered per persona, so session names look
 like `imgx-design-review-01-architect-01`, `imgx-design-review-01-reviewer-02` and

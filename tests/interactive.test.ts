@@ -56,7 +56,7 @@ vi.mock('@clack/prompts', () => {
   };
 });
 
-const { BACK, lastChoicesPath, MenuCancelled, menuLanguage, NONE, runInteractive } = await import('../src/interactive.js');
+const { lastChoicesPath, MenuCancelled, menuLanguage, NONE, runInteractive } = await import('../src/interactive.js');
 const { runTeamMenu } = await import('../src/team/menu.js');
 const { loadPersonas } = await import('../src/personas.js');
 
@@ -164,8 +164,8 @@ describe('main menu into the team menu', () => {
     expect(headers).toEqual(['rein']);
   });
 
-  it('"← Back" on the team menu returns to Start, under the same header', async () => {
-    answers = ['team', BACK, 'team'];
+  it('Esc on the team menu returns to Start, under the same header', async () => {
+    answers = ['team', ESC, 'team'];
     expect((await runInteractive(catalog, 'claude', cwd)).startTeam).toBe(true);
     expect(await runTeamMenu(catalog, cwd, { back: true })).toEqual({ kind: 'back' });
     // What cli.ts does on 'back': the Start step again, without a second header.

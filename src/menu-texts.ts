@@ -9,7 +9,6 @@ import { AGO_EN, type AgoWords } from './session-name.js';
 
 const en = {
   cancelled: 'Cancelled.',
-  back: '← Back',
   yes: 'Yes',
   no: 'No',
   /** The key hints under a list. */
@@ -379,7 +378,6 @@ const FORMATS_PT = 'tokens a partir de 100k (ex.: 200000, 500k, 1M), auto ou off
 
 const ptBR: MenuTexts = {
   cancelled: 'Cancelado.',
-  back: '← Voltar',
   yes: 'Sim',
   no: 'Não',
   keys: { navigate: 'navegar', space: 'Espaço:', select: 'marcar', enter: 'Enter:', confirm: 'confirmar', back: 'voltar' },
