@@ -38,6 +38,23 @@ export function remainOnExitArgs(name: string): string[] {
   return ['set-option', '-t', paneTarget(name), 'remain-on-exit', 'on'];
 }
 
+const stderrOf = (err: unknown): string => String((err as { stderr?: unknown }).stderr ?? '');
+
+/**
+ * Runs `tmux new-session`, once more when the server it reached was on its way out. A server that
+ * lost its last session still listens while it exits: a client that connects then is never accepted
+ * and fails with "server exited unexpectedly". Its command did not run, and the next one starts a
+ * new server.
+ */
+function createSession(args: string[]): void {
+  try {
+    tmux(args);
+  } catch (err) {
+    if (!/server exited unexpectedly/.test(stderrOf(err))) throw err;
+    tmux(args);
+  }
+}
+
 /**
  * Starts `command` in a new detached tmux session. The pane stays open after the command exits
  * (remain-on-exit), so a crash leaves its output visible. Returns false when a session with that
@@ -45,9 +62,9 @@ export function remainOnExitArgs(name: string): string[] {
  */
 export function newDetachedSession(name: string, cwd: string, command: string[], env: Record<string, string> = {}): boolean {
   try {
-    tmux(newSessionArgs(name, cwd, command, env));
+    createSession(newSessionArgs(name, cwd, command, env));
   } catch (err) {
-    if (/duplicate session/.test(String((err as { stderr?: unknown }).stderr ?? ''))) return false;
+    if (/duplicate session/.test(stderrOf(err))) return false;
     throw err;
   }
   try {

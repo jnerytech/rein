@@ -28,8 +28,5 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
-      # The tmux tests stop a session and start another at once. With no other session the server is
-      # still exiting and the start fails ("server exited unexpectedly"), so keep one open.
-      - run: tmux new-session -d -s ci-keeper -- sleep 3600
       - run: npm test
       - run: npm run build

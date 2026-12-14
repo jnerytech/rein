@@ -1,7 +1,11 @@
+import { once } from 'node:events';
+import { mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SessionHost } from '../../src/team/host.js';
 import { FakeHost } from '../fakes/fake-host.js';
+import { tmpDir } from '../fakes/tmp.js';
 
 // Pass-through spies on the process calls, so a test can see (or replace) what tmux gets.
 vi.mock('node:child_process', async (original) => {
@@ -9,7 +13,7 @@ vi.mock('node:child_process', async (original) => {
   return { ...actual, execFileSync: vi.fn(actual.execFileSync), spawnSync: vi.fn(actual.spawnSync) };
 });
 
-const { execFileSync, spawnSync } = await import('node:child_process');
+const { execFileSync, spawn: spawnProcess, spawnSync } = await import('node:child_process');
 const { UsageError } = await import('../../src/args.js');
 const { hostFor } = await import('../../src/team/host.js');
 const { existsError } = await import('../../src/team/plan.js');
@@ -44,6 +48,18 @@ describe('TmuxHost', () => {
       throw Object.assign(new Error('failed'), { stderr: 'duplicate session: rein-x' });
     });
     expect(new TmuxHost().start('rein-x', spec)).toBe('exists');
+  });
+
+  it('start tries once more, and only once, when the tmux server exits under it', () => {
+    const exiting = () => {
+      throw Object.assign(new Error('failed'), { stderr: 'server exited unexpectedly\n' });
+    };
+    exec.mockImplementation(() => '').mockImplementationOnce(exiting);
+    expect(new TmuxHost().start('rein-x', spec)).toBe('started');
+    expect(exec.mock.calls.map(([, args]) => (args as string[])[0])).toEqual(['new-session', 'new-session', 'set-option']);
+    exec.mockClear().mockImplementation(exiting);
+    expect(() => new TmuxHost().start('rein-x', spec)).toThrow('failed');
+    expect(exec).toHaveBeenCalledTimes(2);
   });
 
   it('probe: absent, running or exited from has-session and pane_dead', () => {
@@ -83,6 +99,40 @@ describe('TmuxHost', () => {
     expect(existsError(new TmuxHost(), 'rein-x', 'team x was not started').message).toBe(
       'A tmux session named rein-x already exists, so team x was not started. Close it (tmux kill-session -t =rein-x) and run the command again.',
     );
+  });
+});
+
+/**
+ * Stands in for a tmux server on its way out: it drops the first connection on tmux's socket, as a
+ * server that exits before accepting it does. A process of its own, since tmux runs synchronously here.
+ */
+const EXITING_SERVER = `const s = require('node:net').createServer((c) => { s.close(); c.destroy(); });
+s.listen(process.argv[1], () => console.log('ready'));`;
+
+describe('TmuxHost with a real tmux server that is exiting', () => {
+  const saved = { ...process.env };
+  afterEach(() => {
+    process.env = { ...saved };
+  });
+
+  it.skipIf(!hasTmux())('start gets past it', async () => {
+    const dir = tmpDir('rein-tmux-');
+    const socket = join(dir, `tmux-${process.getuid!()}`, 'default');
+    mkdirSync(join(socket, '..'), { mode: 0o700 });
+    // A socket of its own, also when the tests run inside tmux.
+    process.env.TMUX_TMPDIR = dir;
+    delete process.env.TMUX;
+    const exiting = spawnProcess(process.execPath, ['-e', EXITING_SERVER, socket], { stdio: ['ignore', 'pipe', 'inherit'] });
+    try {
+      await once(exiting.stdout!, 'data');
+      const host = new TmuxHost();
+      expect(host.start('rein-x', { cwd: tmpdir(), argv: ['sleep', '30'], env: {} })).toBe('started');
+      expect(host.probe('rein-x')).toBe('running');
+    } finally {
+      // By socket path: never the server the tests run in.
+      spawnSync('tmux', ['-S', socket, 'kill-server']);
+      exiting.kill();
+    }
   });
 });
 
