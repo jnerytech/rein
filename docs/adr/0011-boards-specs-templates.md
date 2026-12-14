@@ -1,7 +1,7 @@
 ---
 id: "0011"
 title: "Boards and specs per project in .rein/, with templates in files"
-status: proposed
+status: accepted
 implementation: not-started
 date: 2026-12-14
 related: ["0003", "0005", "0006", "0007", "0008"]
