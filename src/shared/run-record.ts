@@ -34,6 +34,8 @@ export interface RunMember {
   host?: MemberHost;
   model?: string;
   effort?: string;
+  /** The values set by hand, which a tier change keeps (ADR 0010); `model` and `effort` are what the next launch uses. */
+  pinned?: PinnedTuning;
   addedAt: string;
   /** Set by `rein team remove`. The member stays in the record so its name is never reused. */
   removedAt?: string;
@@ -55,6 +57,15 @@ export interface RunMember {
    * saved its conversations under it, and the hub still counts their cost.
    */
   workedIn?: string;
+}
+
+/**
+ * The model and effort a session had set when it was created, before the cost tier: its own, else the
+ * recruits', else the team's. `default` is kept, since it blocks the tier. `{}`: all from the tier.
+ */
+export interface PinnedTuning {
+  model?: string;
+  effort?: string;
 }
 
 /** A member's git worktree: its root, the folder it works in (the root, or the same subfolder of it as `run.cwd`), and its branch. */
@@ -86,6 +97,7 @@ export interface TeamRun {
     session: string;
     model?: string;
     effort?: string;
+    pinned?: PinnedTuning;
     /** The auto-compact window it starts with, as `RunMember.autocompact`. */
     autocompact?: string;
   };
@@ -149,8 +161,8 @@ function isObject(value: unknown): value is Fields {
 /** The fields this version knows, for a record from a newer rein (anything else is dropped). */
 const KNOWN = {
   run: ['schemaVersion', 'run', 'team', 'cwd', 'startedAt', 'lead', 'members', 'options', 'stoppedAt', 'resumedAt'],
-  lead: ['persona', 'session', 'model', 'effort', 'autocompact'],
-  member: ['name', 'persona', 'session', 'tmux', 'host', 'model', 'effort', 'addedAt', 'removedAt', 'revivedAt', 'autocompact', 'worktree', 'workedIn'],
+  lead: ['persona', 'session', 'model', 'effort', 'pinned', 'autocompact'],
+  member: ['name', 'persona', 'session', 'tmux', 'host', 'model', 'effort', 'pinned', 'addedAt', 'removedAt', 'revivedAt', 'autocompact', 'worktree', 'workedIn'],
   options: ['lang', 'permission', 'model', 'effort', 'tier', 'dynamic', 'autocompact', 'worktrees', 'workDir'],
   dynamic: ['max', 'allow', 'model', 'effort', 'autocompact'],
 } as const;

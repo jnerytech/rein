@@ -11,6 +11,7 @@ import { LEAD_NAME, LEAD_PERSONA, DEFAULT_DYNAMIC_MAX, isValidName, memberNameFo
 import { realPorts, type RunStore, type TeamPorts } from './ports.js';
 import { ALL_WORKTREES, hasLeftovers, memberWorktree, worktreeBase, type WorkspaceOf } from './workspace.js';
 import { activeMembers, fsRunStore, runDir, RUN_SCHEMA_VERSION, runIdAfter, sessionNameFor, tmuxNameFor, type MemberHost, type RunMember, type TeamRun } from './registry.js';
+import type { PinnedTuning } from '../shared/run-record.js';
 
 /** The model and effort a persona declares for sessions in a language and cost tier (see `personaTuning`). */
 export type TuningOf = (persona: string, lang: string, tier?: Tier) => Tuning;
@@ -43,6 +44,13 @@ export function catalogTuning(catalog: PersonaCatalog, ports: TeamPorts = realPo
 function hostFields(kind: string, id: string): { host: MemberHost; tmux: string } {
   if (kind !== 'tmux') throw new Error(`session host kind ${kind} needs a newer run record (a schema version above ${RUN_SCHEMA_VERSION})`);
   return { host: { kind, id }, tmux: id };
+}
+
+/** For each field, the first candidate that sets it, `default` included (ADR 0010, `RunMember.pinned`). */
+export function pinTuning(...candidates: (PinnedTuning | undefined)[]): PinnedTuning {
+  const model = candidates.find((c) => c?.model !== undefined)?.model;
+  const effort = candidates.find((c) => c?.effort !== undefined)?.effort;
+  return { ...(model !== undefined ? { model } : {}), ...(effort !== undefined ? { effort } : {}) };
 }
 
 /** Recorded tuning fields: only the ones that are set. */
@@ -78,8 +86,10 @@ export function createRun(def: TeamDef, team: string, cwd: string, opts: CreateR
   const now = opts.now ?? ports.now();
   const lang = def.lang ?? DEFAULT_LANG;
   const teamTuning = { model: def.model, effort: def.effort };
-  const tuned = (session: { persona: string; model?: string; effort?: string }): Tuning =>
-    tuningFields(pickTuning({ model: session.model, effort: session.effort }, teamTuning, tuningOf(session.persona, lang, def.tier)));
+  const tuned = (session: { persona: string; model?: string; effort?: string }): Tuning & { pinned: PinnedTuning } => {
+    const pinned = pinTuning(session, teamTuning);
+    return { ...tuningFields(pickTuning(pinned, tuningOf(session.persona, lang, def.tier))), pinned };
+  };
   const members = numberMembers(def.members);
   const base = worktreeBase(cwd, def.worktrees !== false, ports.git);
   let id = runIdAfter(cwd, team, [...runsFor(opts.dir, ports).list().map((r) => r.run), ...taken]);
@@ -187,17 +197,15 @@ export function newMember(
   if (!isValidName(memberName) || /^lead(-\d+)?$/.test(memberName) || taken.includes(memberName)) {
     throw new UsageError(`Member name "${memberName}" is invalid or already in team ${run.run}.`);
   }
-  const tuning = pickTuning(
-    dynamic ? { model: dynamic.model, effort: dynamic.effort } : undefined,
-    { model: run.options.model, effort: run.options.effort },
-    tuningOf(persona, run.options.lang, run.options.tier),
-  );
+  const pinned = pinTuning(dynamic, run.options);
+  const tuning = pickTuning(pinned, tuningOf(persona, run.options.lang, run.options.tier));
   return {
     name: memberName,
     persona,
     session: sessionNameFor(run.run, memberName),
     ...hostFields(hostKind, tmuxNameFor(run.run, memberName)),
     ...tuningFields(tuning),
+    pinned,
     autocompact: resolveWindow(env, autocompact, dynamic?.autocompact, run.options.autocompact),
     ...(run.options.worktrees && workspaceOf(persona, run.options.lang) === 'worktree'
       ? { worktree: memberWorktree(run.run, memberName, run.cwd, repoOf(run.cwd), env) }

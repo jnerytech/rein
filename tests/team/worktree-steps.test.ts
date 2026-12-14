@@ -456,3 +456,38 @@ describe('worktree safety (SP-10)', () => {
     expect(existsSync(join(dev.worktree!.root, '.git'))).toBe(true);
   });
 });
+
+describe('a member brought back goes back to where it worked (ADR 0010)', () => {
+  const remove = (f: Fixture, name: string) => {
+    removeMember(theRun(f), name, undefined, {}, undefined, f.ports);
+    sweepRun(theRun(f).run, f.ports, { members: [name], leaving: true });
+  };
+  const add = (f: Fixture, name: string) => {
+    f.ports.host.starts.length = 0;
+    addMember(theRun(f), name, {}, catalog, undefined, f.ports);
+  };
+
+  it('to the same worktree path after the sweep took the worktree away', () => {
+    const f = fixture();
+    start(f, teamFromPersonas(['developer']));
+    const path = memberOf(f, 'developer-01').worktree!.cwd;
+    remove(f, 'developer-01');
+    expect(memberOf(f, 'developer-01')).toMatchObject({ workedIn: path });
+    expect(memberOf(f, 'developer-01').worktree).toBeUndefined();
+    add(f, 'developer-01');
+    expect(memberOf(f, 'developer-01').worktree!.cwd).toBe(path);
+    expect(Object.values(startedIn(f))).toEqual([path]);
+  });
+
+  it('to the shared folder when it never had a worktree, even once the run has a base', () => {
+    const f = fixture();
+    start(f, { ...teamFromPersonas(['developer']), worktrees: false });
+    remove(f, 'developer-01');
+    f.ports.runs.update(theRun(f).run, (run) => {
+      run.options.worktrees = { base: 'main' };
+    });
+    add(f, 'developer-01');
+    expect(memberOf(f, 'developer-01').worktree).toBeUndefined();
+    expect(Object.values(startedIn(f))).toEqual([f.repo]);
+  });
+});

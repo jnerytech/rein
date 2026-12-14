@@ -109,8 +109,9 @@ export function recordAdd(
   const removedAt = member.removedAt;
   delete member.removedAt;
   member.revivedAt = now.toISOString();
+  // It goes back to where it worked, whatever new members get now (ADR 0010): its conversation is saved under that folder.
   // The sweep dropped the worktree of a member it removed (the branch is gone with it): it gets one again from the base.
-  if (run.options.worktrees && !member.worktree && workspaceOf(member.persona, run.options.lang) === 'worktree') {
+  if (run.options.worktrees && !member.worktree && member.workedIn) {
     member.worktree = memberWorktree(run.run, member.name, run.cwd, repoOf(run.cwd), ports.env);
   }
   const replacedWindow = member.autocompact;
