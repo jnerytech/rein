@@ -46,6 +46,7 @@ import {
   type TeamSource,
 } from './definition.js';
 import { resumableHere, resumeHint } from './commands.js';
+import { changedTeam } from './edit.js';
 import { suggestNamesWithClaude } from './names.js';
 import { realPorts } from './ports.js';
 import { shortPath } from './prune.js';
@@ -224,32 +225,62 @@ export async function runTeamMenu(
       // that names none takes the menu's.
       if (language.given || !def.lang) def.lang = matchLang(language.lang, langs) ?? language.lang;
       let changed = false;
-      let decision: 'launch' | 'language' | 'cancel' | typeof BACK;
+      // The language as the screen first showed it: one only filled in for a file without it is not a change.
+      const shownLang = def.lang;
+      type SavedChoice = 'launch' | 'language' | 'tier' | 'worktrees' | 'cancel';
+      let decision: SavedChoice | typeof BACK;
+      let after: SaveChoice = 'none';
+      /** What this screen changed, to be written back to the team's file. */
+      const edits = (): Partial<TeamDef> | undefined => {
+        const lang = def.lang !== shownLang ? def.lang : undefined;
+        const tier = (def.tier ?? DEFAULT_TIER) !== (team.def.tier ?? DEFAULT_TIER) ? def.tier : undefined;
+        const worktrees = (def.worktrees !== false) !== (team.def.worktrees !== false) ? def.worktrees !== false : undefined;
+        if (lang === undefined && tier === undefined && worktrees === undefined) return undefined;
+        return { ...changedTeam(team.def, { tier, worktrees }), ...(lang !== undefined ? { lang } : {}) };
+      };
       for (;;) {
         const warnings = validateTeam(def, new Set(catalog.keys()), t.problems);
         const shown = summary(t, def, `${runFolderName(cwd)}-${name}-NN`, warnings, catalog);
         const spoken = langs.length > 1 ? `\n${t.summary.language(LANG_LABELS[def.lang!] ?? def.lang!)}` : '';
         note(fold(`${shown}${spoken}`), t.summary.title);
-        decision = await choose<'launch' | 'language' | 'cancel'>(
+        decision = await choose<SavedChoice>(
           t,
           words.launch,
           [
             { value: 'launch', label: words.launchChoice },
             ...(langs.length > 1 ? [{ value: 'language' as const, label: words.changeLanguage }] : []),
+            { value: 'tier', label: words.changeTier },
+            { value: 'worktrees', label: words.worktrees, hint: def.worktrees === false ? words.worktreesOff : undefined },
             { value: 'cancel', label: words.cancel, hint: words.cancelHint },
           ],
           'launch',
         );
-        if (decision !== 'language') break;
-        const current: string = matchLang(def.lang!, langs) ?? DEFAULT_LANG;
-        const picked = await choose(t, words.language, langOptions(langs), current);
-        if (picked !== BACK) {
-          def.lang = picked;
-          changed = true;
+        if (decision === 'language') {
+          const current: string = matchLang(def.lang!, langs) ?? DEFAULT_LANG;
+          const picked = await choose(t, words.language, langOptions(langs), current);
+          if (picked !== BACK) {
+            def.lang = picked;
+            changed = true;
+          }
+        } else if (decision === 'tier') {
+          const tier = await askTier(t, def, catalog, def.tier ?? DEFAULT_TIER);
+          if (tier !== BACK) def.tier = tier;
+        } else if (decision === 'worktrees') {
+          const on = await askWorktrees(t, def.worktrees !== false);
+          if (on === true) delete def.worktrees;
+          if (on === false) def.worktrees = false;
+        } else {
+          if (decision === BACK || !edits()) break;
+          const answer = await askSave(t, shortPath(team.path), decision === 'launch');
+          // Back from the question: the team again, changes and all.
+          if (answer === BACK) continue;
+          after = answer;
+          break;
         }
       }
       if (decision === BACK) continue;
-      const confirmed = decision === 'launch';
+      if (after === 'saveStart' || after === 'saveOnly') note(saveTeam(team.name, { ...team.def, ...edits() }, team.source, cwd), words.savedTitle);
+      const confirmed = decision === 'launch' && after !== 'saveOnly';
       outro(confirmed ? words.starting : words.notLaunched);
       if (confirmed && (language.given || changed)) rememberLang(def.lang!);
       return { kind: 'start', def, name, confirmed, ...(team.source === 'project' ? { projectFile: team.path } : {}) };
@@ -296,6 +327,48 @@ function tierTable(t: MenuTexts, def: TeamDef, catalog: PersonaCatalog): string 
     ...(def.dynamic ? [t.team.tierRecruits] : []),
     ...(set ? [t.team.tierExplicit] : []),
   ].join('\n');
+}
+
+/** The cost tier, under a table of what each one gives. */
+async function askTier(t: MenuTexts, def: TeamDef, catalog: PersonaCatalog, current: Tier): Promise<Tier | typeof BACK> {
+  note(tierTable(t, def, catalog), t.team.tierTable);
+  return choose<Tier>(
+    t,
+    t.team.tier,
+    TIERS.map((value) => ({ value, label: value, hint: value === DEFAULT_TIER ? t.team.tierDefault : undefined })),
+    current,
+  );
+}
+
+async function askWorktrees(t: MenuTexts, current: boolean): Promise<boolean | typeof BACK> {
+  return choose<boolean>(
+    t,
+    t.team.worktreesFor,
+    [
+      { value: true, label: t.team.worktreesOn },
+      { value: false, label: t.team.worktreesOff },
+    ],
+    current,
+  );
+}
+
+/** What to do with a saved team's changes; `none` while there is nothing to ask. */
+type SaveChoice = 'saveStart' | 'startOnly' | 'saveOnly' | 'discard' | 'none';
+
+/** Asked once, on the way out of a saved team that was changed (ADR 0010, section 4). */
+async function askSave(t: MenuTexts, file: string, starting: boolean): Promise<SaveChoice | typeof BACK> {
+  const words = t.team;
+  const options: Choice<SaveChoice>[] = [
+    ...(starting
+      ? [
+          { value: 'saveStart' as const, label: words.saveStart },
+          { value: 'startOnly' as const, label: words.startOnly },
+        ]
+      : []),
+    { value: 'saveOnly', label: words.saveOnly },
+    ...(starting ? [] : [{ value: 'discard' as const, label: words.discardChanges }]),
+  ];
+  return choose<SaveChoice>(t, words.saveChanges(file), options, options[0]!.value);
 }
 
 /** The team before it starts. The table's rows stay short enough for an 80-column terminal. */
@@ -627,15 +700,8 @@ async function buildTeam(
     }
   };
 
-  /** The cost tier, under a table of what each one gives. */
   const tierStep: Step = async () => {
-    note(tierTable(t, draftDef(d), catalog), words.tierTable);
-    const tier = await choose<Tier>(
-      t,
-      words.tier,
-      TIERS.map((value) => ({ value, label: value, hint: value === DEFAULT_TIER ? words.tierDefault : undefined })),
-      d.tier,
-    );
+    const tier = await askTier(t, draftDef(d), catalog, d.tier);
     if (tier === BACK) return 'back';
     d.tier = tier;
     return 'next';
@@ -680,15 +746,7 @@ async function buildTeam(
       if (picked === BACK) return 'back';
       if (picked === 'done') return 'done';
       if (picked === 'worktrees') {
-        const on = await choose<boolean>(
-          t,
-          words.worktreesFor,
-          [
-            { value: true, label: words.worktreesOn },
-            { value: false, label: words.worktreesOff },
-          ],
-          d.worktrees,
-        );
+        const on = await askWorktrees(t, d.worktrees);
         if (on !== BACK) d.worktrees = on;
         continue;
       }

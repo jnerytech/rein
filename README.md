@@ -703,10 +703,22 @@ saved as "<name>" … on Launch or Cancel (Ctrl+C saves nothing).` Then it asks:
 | Choice | What it does |
 | --- | --- |
 | **Launch** | Starts the team. |
-| **Change kind (fixed or dynamic)**, **Change members** (**Change starting members** in a dynamic team), **Change recruiting** (dynamic team), **Change language**, **Change cost tier**, **Change advanced options**, **Change name or saving** | Asks only that part again, then comes back to the summary. New teams only, except **Change language**, which saved teams offer too. |
+| **Change kind (fixed or dynamic)**, **Change members** (**Change starting members** in a dynamic team), **Change recruiting** (dynamic team), **Change language**, **Change cost tier**, **Change advanced options**, **Change name or saving** | Asks only that part again, then comes back to the summary. New teams only, except **Change language** and **Change cost tier**, which saved teams offer too. |
 | **Cancel** | Leaves without starting anything. |
 
 A new team is saved when you leave the summary, with **Launch** or **Cancel**. Ctrl+C saves nothing.
+
+A saved team's summary offers **Launch**, **Change language**, **Change cost tier**, **Git worktrees** and
+**Cancel**. Changes there are for this start until you say otherwise: on **Launch** or **Cancel**, rein asks
+once whether to save them in the team's file.
+
+| Answer | Offered after | What it does |
+| --- | --- | --- |
+| **Save and start** | Launch | Writes the changes to the file, then starts. |
+| **Start without saving** | Launch | Starts with the changes; the file stays as it was. |
+| **Save only, do not start** | Launch, Cancel | Writes the changes and starts nothing. |
+| **Discard the changes** | Cancel | Starts nothing and writes nothing. |
+
 Every single-choice list in the team menu ends with **← Back**, which returns to the previous step;
 from the first step of `rein team` opened through `rein`, it returns to **Start**.
 [Esc](#interactive-mode) does the same.
@@ -910,8 +922,8 @@ and a build in one session never picks up another's changes.
   `rein: uncommitted changes in <folder> are not in members' worktrees`.
 - **Trust.** Claude Code trusts a worktree of a trusted repository, so one `claude` run at the repository's
   root is enough (see the requirements below).
-- **Off.** `rein team --no-worktrees`, `"worktrees": false` in a saved team, or the menu's **Git
-  worktrees** question; for a running team, `rein team set --no-worktrees`, which applies to
+- **Off.** `rein team --no-worktrees`, `"worktrees": false` in a saved team, or the menu (**Git
+  worktrees**, in a new team's advanced options and on a saved team's summary); for a running team, `rein team set --no-worktrees`, which applies to
   members new to it. There are none outside git, in a bare repository, with a detached HEAD, in a
   repository that has no commit yet, or when the folder is itself a linked worktree; the lead's prompt says
   so, and the members share the folder.

@@ -600,7 +600,7 @@ describe('team menu: in pt-BR', () => {
     const result = await run();
     expect(result).toMatchObject({ confirmed: true, def: { lang: 'pt-BR' } });
     expect(step('Iniciar uma equipe salva').options![0]!.hint).toContain('inválida: Persona desconhecida "nobody" para o membro "x-01".');
-    expect(step('Iniciar?').options!.map((o) => o.label)).toEqual(['Iniciar', 'Mudar o idioma', 'Cancelar', '← Voltar']);
+    expect(step('Iniciar?').options!.map((o) => o.label)).toEqual(['Iniciar', 'Mudar o idioma', 'Mudar o tier de custo', 'Worktrees do git', 'Cancelar', '← Voltar']);
     expect(notes[0]).toContain('Idioma: Português (Brasil).');
   });
 
@@ -616,7 +616,7 @@ describe('team menu: in pt-BR', () => {
     answers = ['saved', 'mine', 'launch'];
     expect(await runTeamMenu(catalog, cwd)).toMatchObject({ confirmed: true, def: { lang: 'pt-BR' } });
     expect(notes.at(-1)).toContain('Idioma: Português (Brasil).');
-    expect(labels(step('Iniciar?'))).toEqual(['Iniciar', 'Mudar o idioma', 'Cancelar', '← Voltar']);
+    expect(labels(step('Iniciar?'))).toEqual(['Iniciar', 'Mudar o idioma', 'Mudar o tier de custo', 'Worktrees do git', 'Cancelar', '← Voltar']);
   });
 
   it("keeps a saved team's own language, and remembers one only when it was changed", async () => {
@@ -628,13 +628,13 @@ describe('team menu: in pt-BR', () => {
     expect(JSON.parse(readFileSync(lastPath(), 'utf8')).lang).toBe('pt-BR');
 
     asked.length = 0;
-    answers = ['saved', 'mine', 'language', 'pt-BR', 'launch'];
-    expect(await runTeamMenu(catalog, cwd)).toMatchObject({ def: { lang: 'pt-BR' } });
+    answers = ['saved', 'mine', 'language', 'pt-BR', 'launch', 'startOnly'];
+    expect(await runTeamMenu(catalog, cwd)).toMatchObject({ confirmed: true, def: { lang: 'pt-BR' } });
     expect(step('Idioma').initialValue).toBe('en');
 
     remember('en');
     asked.length = 0;
-    answers = ['saved', 'mine', 'language', 'pt-BR', 'launch'];
+    answers = ['saved', 'mine', 'language', 'pt-BR', 'launch', 'startOnly'];
     await runTeamMenu(catalog, cwd);
     expect(JSON.parse(readFileSync(lastPath(), 'utf8')).lang).toBe('pt-BR');
   });
@@ -741,5 +741,60 @@ describe('team menu: Esc', () => {
     answers = ['build', 'fixed', ['developer'], 'en', 'medium', 'skip', 'idea', 'user', ESC, CANCEL];
     await expect(runTeamMenu(catalog, cwd)).rejects.toBeInstanceOf(MenuCancelled);
     expect(existsSync(join(userTeams(), 'idea.json'))).toBe(false);
+  });
+});
+
+describe('team menu: changing a saved team (ADR 0010)', () => {
+  const file = () => join(userTeams(), 'mine.json');
+  const written = () => JSON.parse(readFileSync(file(), 'utf8'));
+  const question = () => asked.find((a) => a.message.startsWith('Save these changes'));
+  const team = { members: [{ name: 'developer', persona: 'developer' }] };
+
+  it('offers the tier and the worktrees, and asks nothing when they are left as they were', async () => {
+    saveTeamFile(userTeams(), 'mine', team);
+    answers = ['saved', 'mine', 'tier', 'medium', 'worktrees', true, 'launch'];
+    expect(await runTeamMenu(catalog, cwd)).toMatchObject({ confirmed: true });
+    expect(question()).toBeUndefined();
+    expect(written()).toEqual(team);
+  });
+
+  it('saves and starts, writing only what changed on the screen', async () => {
+    saveTeamFile(userTeams(), 'mine', team);
+    answers = ['saved', 'mine', 'tier', 'low', 'worktrees', false, 'launch', 'saveStart'];
+    expect(await runTeamMenu(catalog, cwd)).toMatchObject({ confirmed: true, def: { tier: 'low', worktrees: false } });
+    expect(question()!.message).toBe(`Save these changes to ${shortPath(file())}?`);
+    expect(labels(question()!)).toEqual(['Save and start', 'Start without saving', 'Save only, do not start', '← Back']);
+    // The menu's language and member numbers are not the file's.
+    expect(written()).toEqual({ ...team, tier: 'low', worktrees: false });
+    // The second look at the screen marks the worktrees as off.
+    const again = asked.filter((a) => a.message === 'Launch?').at(-1)!;
+    expect(again.options!.find((o) => o.value === 'worktrees')!.hint).toBe('No: members share the folder');
+  });
+
+  it('starts without saving, and can save without starting', async () => {
+    saveTeamFile(userTeams(), 'mine', team);
+    answers = ['saved', 'mine', 'tier', 'high', 'launch', 'startOnly'];
+    expect(await runTeamMenu(catalog, cwd)).toMatchObject({ confirmed: true, def: { tier: 'high' } });
+    expect(written()).toEqual(team);
+
+    answers = ['saved', 'mine', 'tier', 'high', 'launch', 'saveOnly'];
+    expect(await runTeamMenu(catalog, cwd)).toMatchObject({ confirmed: false });
+    expect(written()).toEqual({ ...team, tier: 'high' });
+  });
+
+  it('on cancel, offers only to save or discard, and Back returns to the team', async () => {
+    saveTeamFile(userTeams(), 'mine', team);
+    answers = ['saved', 'mine', 'tier', 'low', 'cancel', BACK, 'cancel', 'discard'];
+    expect(await runTeamMenu(catalog, cwd)).toMatchObject({ confirmed: false });
+    expect(labels(question()!)).toEqual(['Save only, do not start', 'Discard the changes', '← Back']);
+    expect(written()).toEqual(team);
+  });
+
+  it('writes a language changed there, to the project file of a project team', async () => {
+    saveTeamFile(projectTeams(), 'mine', team);
+    answers = ['saved', 'mine', 'language', 'pt-BR', 'cancel', 'saveOnly'];
+    await runTeamMenu(catalog, cwd);
+    expect(JSON.parse(readFileSync(join(projectTeams(), 'mine.json'), 'utf8'))).toEqual({ ...team, lang: 'pt-BR' });
+    expect(existsSync(file())).toBe(false);
   });
 });
