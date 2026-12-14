@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { effectiveTuning } from '../../src/shared/member-state.js';
 import { teamFromPersonas, type TeamDef } from '../../src/team/definition.js';
+import { leadLaunchOptions, memberLaunchOptions } from '../../src/team/member.js';
 import { createRun, newMember } from '../../src/team/run-factory.js';
 import { fakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
@@ -35,5 +37,26 @@ describe('the values pinned in a run record', () => {
   it('are the recruits\' for a recruit, else the team\'s', () => {
     const run = record({ members: [], dynamic: { model: 'haiku' }, model: 'opus', effort: 'high' });
     expect(newMember(run, 'developer', undefined, NOW).pinned).toEqual({ model: 'haiku', effort: 'high' });
+  });
+});
+
+describe('a session whose `default` was set by hand', () => {
+  const def: TeamDef = { ...teamFromPersonas(['developer', 'tester']), model: 'opus', effort: 'max', lead: { model: 'default', effort: 'default' } };
+  def.members[0] = { ...def.members[0]!, model: 'default', effort: 'default' };
+
+  it('starts with no flag, whatever the team sets; the others keep the team\'s', () => {
+    const run = record(def);
+    for (const options of [leadLaunchOptions(run), memberLaunchOptions(run, run.members[0]!)]) {
+      expect(options.model).toBeUndefined();
+      expect(options.effort).toBeUndefined();
+    }
+    expect(memberLaunchOptions(run, run.members[1]!)).toMatchObject({ model: 'opus', effort: 'max' });
+  });
+
+  it('keeps it when the whole team is set to `default`', () => {
+    const run = record({ ...teamFromPersonas(['developer']), model: 'default' });
+    expect(leadLaunchOptions(run).model).toBeUndefined();
+    expect(memberLaunchOptions(run, run.members[0]!).model).toBeUndefined();
+    expect(effectiveTuning(run, newMember(run, 'tester', undefined, NOW)).model).toBeUndefined();
   });
 });

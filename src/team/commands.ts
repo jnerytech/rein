@@ -4,7 +4,7 @@ import { MENU_TEXTS, type MenuTexts } from '../menu-texts.js';
 import { timeAgo } from '../session-name.js';
 import { DEFAULT_TIER } from '../options.js';
 import { tuningCell } from '../personas.js';
-import { deriveMemberState } from '../shared/member-state.js';
+import { deriveMemberState, effectiveTuning } from '../shared/member-state.js';
 import { listTeams } from './definition.js';
 import { hostMissing, type SessionHost } from './host.js';
 import { attachLine } from './member.js';
@@ -138,12 +138,9 @@ export function printStatus(run: TeamRun, ports: TeamPorts = realPorts()): void 
   }
   const width = Math.max('lead'.length, ...run.members.map((m) => m.name.length));
   const sessionWidth = Math.max(run.lead.session.length, ...run.members.map((m) => m.session.length));
-  // What each session runs with, by the launch rule (memberLaunchOptions): its recorded values, else
-  // the team's (runs from before persona defaults recorded nothing per session).
-  const tuning = (s: { model?: string; effort?: string }) =>
-    tuningCell({ model: s.model ?? run.options.model, effort: s.effort ?? run.options.effort });
+  const tuning = (s: TeamRun['lead']) => tuningCell(effectiveTuning(run, s));
   const tuningWidth = Math.max(tuning(run.lead).length, ...run.members.map((m) => tuning(m).length));
-  const cells = (name: string, s: { session: string; model?: string; effort?: string }) =>
+  const cells = (name: string, s: TeamRun['lead']) =>
     `  ${name.padEnd(width)}  ${s.session.padEnd(sessionWidth)}  ${tuning(s).padEnd(tuningWidth)}`;
   // Only a session that is up: one that is down takes the current files when it comes back.
   const outOfDate = (session: string, isUp: boolean) =>

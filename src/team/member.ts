@@ -5,6 +5,7 @@ import type { StorageMode } from '../storage.js';
 import { resolveVariant, type PersonaCatalog } from '../personas.js';
 import { hostForMember, hostMissing, type SessionHost } from './host.js';
 import { catalogWorkspace } from './workspace.js';
+import { effectiveTuning } from '../shared/member-state.js';
 import { activeMembers, hostOf, type RunMember, type TeamRun } from './registry.js';
 import { teamText } from './texts.js';
 
@@ -272,8 +273,7 @@ export function memberLaunchOptions(run: TeamRun, member: RunMember, resumeId?: 
     persona: member.persona,
     lang: run.options.lang,
     permission: run.options.permission,
-    model: member.model ?? run.options.model,
-    effort: member.effort ?? run.options.effort,
+    ...effectiveTuning(run, member),
     autocompact: member.autocompact ?? run.options.autocompact,
     ...sessionChoice(resumeId),
     name: member.session,
@@ -292,8 +292,7 @@ export function leadLaunchOptions(run: TeamRun, resumeId?: string): LaunchOption
     persona: run.lead.persona,
     lang: run.options.lang,
     permission: run.options.permission,
-    model: run.lead.model ?? run.options.model,
-    effort: run.lead.effort ?? run.options.effort,
+    ...effectiveTuning(run, run.lead),
     autocompact: run.lead.autocompact ?? run.options.autocompact,
     ...sessionChoice(resumeId),
     name: run.lead.session,

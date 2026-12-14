@@ -31,11 +31,16 @@ export function probeWithoutHost(input: { stopped: boolean; startedAt: number; n
 /**
  * The model and effort a session runs with, as rein launches it: the ones recorded for it (its own,
  * the team's or the recruit's, else its persona's, resolved when it was created), else the team's
- * (runs from before sessions recorded them).
+ * (runs from before sessions recorded them). `default`, set by hand, is nothing: rein passes no flag.
  */
 export function effectiveTuning(
   run: Pick<TeamRun, 'options'>,
-  session: { model?: string; effort?: string },
+  session: { model?: string; effort?: string; pinned?: { model?: string; effort?: string } },
 ): { model?: string; effort?: string } {
-  return { model: session.model ?? run.options.model, effort: session.effort ?? run.options.effort };
+  const pick = (key: 'model' | 'effort'): string | undefined => {
+    // Nothing is recorded for `default`, so `pinned` keeps the team's value from coming back.
+    const value = session[key] ?? session.pinned?.[key] ?? run.options[key];
+    return value === 'default' ? undefined : value;
+  };
+  return { model: pick('model'), effort: pick('effort') };
 }
