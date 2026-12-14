@@ -26,6 +26,8 @@ export interface Retuned {
   /** Active members whose model or effort changed, in the record's order. */
   members: RunMember[];
   lead: boolean;
+  /** Removed members whose model or effort changed: they take it when brought back. */
+  removed: string[];
   /** No session changed, removed members included. */
   unchanged: boolean;
   /** Every session has both values set by hand. */
@@ -59,6 +61,7 @@ export function retune(run: TeamRun, tier: Tier, catalog: PersonaCatalog, tuning
     was,
     members: activeMembers(run).filter((m) => changed.has(m)),
     lead: changed.has(run.lead),
+    removed: run.members.filter((m) => m.removedAt && changed.has(m)).map((m) => m.name),
     unchanged: changed.size === 0,
     allPinned: sessions.every((s) => s.pinned?.model !== undefined && s.pinned.effort !== undefined),
     missing,
@@ -88,23 +91,37 @@ export function switchWorktrees(run: TeamRun, on: boolean, ports: TeamPorts): vo
   run.options.worktrees = { base: base.base };
 }
 
-/** Restarts the members a tier change reached and says which; returns why the others could not. */
-function restartRetuned(runId: string, members: RunMember[], words: MenuTexts['change'], catalog: PersonaCatalog, ports: TeamPorts): string[] {
-  if (members.length === 0) return [];
-  if (ports.claudeSupports(SNAPSHOT_FLAG) === undefined) return [`${claudeBin(ports.env)} does not run, so no member was restarted.`];
+/**
+ * Restarts the members a tier change reached and says which. Returns the ones that are down, so they
+ * take it when they start, and why others could not restart.
+ */
+function restartRetuned(
+  runId: string,
+  members: RunMember[],
+  words: MenuTexts['change'],
+  catalog: PersonaCatalog,
+  ports: TeamPorts,
+): { down: string[]; failed: string[] } {
+  if (members.length === 0) return { down: [], failed: [] };
+  if (ports.claudeSupports(SNAPSHOT_FLAG) === undefined) {
+    return { down: [], failed: [`${claudeBin(ports.env)} does not run, so no member was restarted.`] };
+  }
   const restarted: string[] = [];
   const busy: string[] = [];
+  const down: string[] = [];
   const failed: string[] = [];
   const report = (name: string, outcome: RestartOutcome) => {
     if (outcome.kind === 'restarted') restarted.push(name);
     else if (outcome.kind === 'busy') busy.push(name);
     else if (outcome.kind === 'failed') failed.push(outcome.refused);
+    // `down`, or removed meanwhile.
+    else down.push(name);
   };
   const rest = restartMembers(runId, members, false, catalog, report, ports);
   if (restarted.length) ports.out.info(words.restarted(restarted.join(', ')));
   if (busy.length) ports.out.info(words.busy(`rein team refresh ${busy.join(' ')}`, busy.join(', ')));
   if (rest.length) failed.push(`not tried: ${rest.join(', ')} (fix tmux and run rein team refresh again)`);
-  return failed;
+  return { down, failed };
 }
 
 /** `rein team set`, worded in the run's language. */
@@ -124,7 +141,10 @@ export function setTeam(run: TeamRun, change: TeamChange, catalog: PersonaCatalo
     say(words.tier(latest.run, change.tier!, retuned.was));
     if (retuned.missing.length) say(words.missingPersona(retuned.missing.join(', ')));
     // Outside the lock: restarting a member takes seconds.
-    failed = restartRetuned(latest.run, retuned.members, words, catalog, ports);
+    const restart = restartRetuned(latest.run, retuned.members, words, catalog, ports);
+    failed = restart.failed;
+    const later = new Set([...restart.down, ...retuned.removed]);
+    if (later.size) say(words.down(latest.members.map((m) => m.name).filter((name) => later.has(name)).join(', ')));
     if (retuned.lead) say(words.leadTier);
     if (retuned.unchanged) say(retuned.allPinned ? words.pinned : words.unchanged);
   }

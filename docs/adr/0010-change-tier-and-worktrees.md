@@ -281,6 +281,8 @@ Where the code differs from the text above, or adds to it:
   writes code also gets the shared-folder rule.
 - **The refresh notice** named `rein team refresh` and a change of the project context. `set` restarts
   members too, so it now says the session was restarted with the current settings and context.
+- **Down members.** The output also lists the changed members that are not running or were removed,
+  which section 5 had no line for.
 - **The busy line** also names `rein team refresh --all --force` (D6).
 - **The unchanged line** says "their values are set by hand" only when every session has both values
   pinned; otherwise it says "No session changes model or effort."

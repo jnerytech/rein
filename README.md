@@ -553,8 +553,8 @@ rein team set --tier high --run shop-team-01
   persona no longer exists keeps its values.
 - **Restarts.** The members whose values changed restart as with `rein team refresh`, with the same
   conditions. A busy one takes the new values at its next restart: `rein team refresh <member>`, or
-  `rein team refresh --all --force` to restart it now. One that is not running takes them when it starts,
-  and the lead at the next `rein team resume`. Recruits use the new tier from then on.
+  `rein team refresh --all --force` to restart it now. One that is not running or was removed takes them when it starts,
+  and is listed too; the lead at the next `rein team resume`. Recruits use the new tier from then on.
 - **Worktrees.** The change is for members new to the team. The current ones stay where they are, with their
   worktrees and uncommitted work, and a removed one comes back to where it worked. `--worktrees` on a team
   that never had them takes the branch checked out in the team's folder as the base, and is refused where

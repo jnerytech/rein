@@ -112,6 +112,17 @@ describe('rein team set --tier', () => {
     expect(t.tuning()).toMatchObject({ 'developer-01': 'sonnet medium', 'tester-01': 'sonnet high' });
     expect(t.restarted()).toEqual([]);
     expect(t.fake.info).toContain('tester-01: persona not found, values kept.');
+    expect(t.fake.info).toContain('Not running, they take the new tier when they next start: developer-01.');
+  });
+
+  it('lists the stopped and the removed members, which take the tier when they start', () => {
+    const t = team({ ...teamFromPersonas(['developer', 'developer', 'tester']), lang: 'pt-BR' });
+    removeMember(t.run(), 'tester-01', undefined, {}, undefined, t.ports);
+    t.ports.host.stop(t.member('developer-02').host!.id);
+    t.fake.info.length = 0;
+    t.set({ tier: 'low' });
+    expect(t.restarted()).toEqual(['developer-01']);
+    expect(t.fake.info).toContain('Parados, pegam o tier novo quando subirem: developer-02, tester-01.');
   });
 
   it('says when nothing changes because every value was set by hand', () => {

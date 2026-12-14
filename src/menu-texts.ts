@@ -147,6 +147,7 @@ const en = {
     restarted: (members: string): string => `Restarted with the new tier: ${members}.`,
     busy: (command: string, members: string): string =>
       `Busy, they take it at their next restart (${command}, or rein team refresh --all --force to restart them now): ${members}.`,
+    down: (members: string): string => `Not running, they take the new tier when they next start: ${members}.`,
     leadTier: 'The lead takes it at the next rein team resume.',
     pinned: 'No session changes model or effort: their values are set by hand.',
     unchanged: 'No session changes model or effort.',
@@ -506,6 +507,7 @@ const ptBR: MenuTexts = {
     restarted: (members) => `Reiniciados com o tier novo: ${members}.`,
     busy: (command, members) =>
       `Ocupados, pegam o tier novo no próximo reinício (${command}, ou rein team refresh --all --force para reiniciar agora): ${members}.`,
+    down: (members) => `Parados, pegam o tier novo quando subirem: ${members}.`,
     leadTier: 'A líder pega o tier novo no próximo rein team resume.',
     pinned: 'Nenhuma sessão muda de modelo ou effort: os valores delas foram definidos à mão.',
     unchanged: 'Nenhuma sessão muda de modelo ou effort.',
