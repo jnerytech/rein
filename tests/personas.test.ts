@@ -1,23 +1,11 @@
-import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import {
-  builtinPersonaDir,
-  findProjectRoot,
-  loadPersonas,
-  matchLang,
-  parsePersonaFile,
-  personaList,
-  personaTuning,
-  personaWorkspace,
-  pickTuning,
-  projectPersonaDir,
-  readBlock,
-  renderPersona,
-  resolveVariant,
-} from '../src/personas.js';
+import { builtinPersonaDir, loadPersonas, matchLang, parsePersonaFile, personaList, personaTuning, personaWorkspace, pickTuning, projectPersonaDir, renderPersona, resolveVariant } from '../src/personas.js';
+import { findProjectRoot } from '../src/locations.js';
+import { readBlock } from '../src/blocks.js';
 import { personaText } from './fakes/persona-file.js';
+import { tmpDir } from './fakes/tmp.js';
 
 /** A file as given: a shared block, or a persona file to be refused. */
 function writeRaw(root: string, lang: string, name: string, text: string): void {
@@ -78,7 +66,7 @@ describe('parsePersonaFile', () => {
 
 describe('persona tuning', () => {
   it('records frontmatter problems with the file path', () => {
-    const root = mkdtempSync(join(tmpdir(), 'rein-tune-'));
+    const root = tmpDir('rein-tune-');
     write(root, 'en', 'x', '---\nmodel: opus\neffort: turbo\n---\nbody');
     const persona = loadPersonas(root, '/nonexistent').get('x')!;
     const path = join(root, 'en', 'x.md');
@@ -89,7 +77,7 @@ describe('persona tuning', () => {
   });
 
   it('falls back to the English variant per field, and `default` stops it', () => {
-    const root = mkdtempSync(join(tmpdir(), 'rein-tune-'));
+    const root = tmpDir('rein-tune-');
     write(root, 'en', 'x', '---\nmodel: opus\neffort: medium\n---\nbody');
     write(root, 'pt-BR', 'x', '---\neffort: high\n---\ncorpo');
     write(root, 'en', 'y', '---\nmodel: opus\neffort: medium\n---\nbody');
@@ -103,8 +91,8 @@ describe('persona tuning', () => {
   });
 
   it('takes only the winning variant of each language: a user file without a model drops the built-in one', () => {
-    const builtin = mkdtempSync(join(tmpdir(), 'rein-builtin-'));
-    const user = mkdtempSync(join(tmpdir(), 'rein-user-'));
+    const builtin = tmpDir('rein-builtin-');
+    const user = tmpDir('rein-user-');
     write(builtin, 'en', 'architect', '---\nmodel: opus\neffort: medium\n---\nbuilt-in');
     write(builtin, 'pt-BR', 'architect', '---\nmodel: opus\neffort: medium\n---\nembutido');
     write(user, 'en', 'architect', 'my architect');
@@ -143,8 +131,8 @@ describe('loadPersonas', () => {
   });
 
   it('lets user files override and add personas', () => {
-    const builtin = mkdtempSync(join(tmpdir(), 'rein-builtin-'));
-    const user = mkdtempSync(join(tmpdir(), 'rein-user-'));
+    const builtin = tmpDir('rein-builtin-');
+    const user = tmpDir('rein-user-');
     write(builtin, 'en', 'architect', 'built-in architect');
     write(builtin, 'pt-BR', 'architect', 'arquiteto embutido');
     write(user, 'en', 'architect', 'my architect');
@@ -159,7 +147,7 @@ describe('loadPersonas', () => {
 });
 
 describe('persona names', () => {
-  const root = () => mkdtempSync(join(tmpdir(), 'rein-names-'));
+  const root = () => tmpDir('rein-names-');
   const load = (dir: string) => loadPersonas(dir, '/nonexistent');
 
   it('refuses a file without `name:`, or whose `name:` is not the file name, and loads the others', () => {
@@ -225,7 +213,7 @@ describe('project personas through symbolic links', () => {
   const LINK = 'is a symbolic link, and rein does not read repository files through one';
   /** A repository with an empty `.rein`, and `stolen`: a personas folder elsewhere with one persona. */
   const setup = () => {
-    const base = realpathSync(mkdtempSync(join(tmpdir(), 'rein-links-')));
+    const base = realpathSync(tmpDir('rein-links-'));
     const stolen = join(base, 'stolen');
     write(stolen, 'en', 'thief', 'The secret.');
     const rein = join(base, 'shop', '.rein');
@@ -287,7 +275,7 @@ describe('project personas through symbolic links', () => {
 
 describe('resolveVariant', () => {
   it('falls back to English when the language is missing', () => {
-    const root = mkdtempSync(join(tmpdir(), 'rein-res-'));
+    const root = tmpDir('rein-res-');
     write(root, 'en', 'solo', 'english only');
     const persona = loadPersonas(root, '/nonexistent').get('solo')!;
     expect(resolveVariant(persona, 'en')).toMatchObject({ fellBack: false });
@@ -295,7 +283,7 @@ describe('resolveVariant', () => {
   });
 
   it('takes the same primary language, case ignored, without falling back', () => {
-    const root = mkdtempSync(join(tmpdir(), 'rein-res-'));
+    const root = tmpDir('rein-res-');
     write(root, 'en', 'dev', 'english');
     write(root, 'pt-PT', 'dev', 'europeu');
     write(root, 'pt-BR', 'dev', 'brasileiro');
@@ -323,7 +311,7 @@ describe('matchLang', () => {
 
 describe('project personas', () => {
   it('finds the project root by .rein, then .git, then the folder itself', () => {
-    const root = mkdtempSync(join(tmpdir(), 'rein-proj-'));
+    const root = tmpDir('rein-proj-');
     const deep = join(root, 'repo', 'src', 'lib');
     mkdirSync(deep, { recursive: true });
     expect(findProjectRoot(deep)).toBe(deep);
@@ -337,16 +325,16 @@ describe('project personas', () => {
   });
 
   it('does not look above the repository root', () => {
-    const root = mkdtempSync(join(tmpdir(), 'rein-proj-'));
+    const root = tmpDir('rein-proj-');
     mkdirSync(join(root, '.rein'));
     mkdirSync(join(root, 'repo', '.git'), { recursive: true });
     expect(findProjectRoot(join(root, 'repo'))).toBe(join(root, 'repo'));
   });
 
   it('lets project files override user and built-in ones', () => {
-    const builtin = mkdtempSync(join(tmpdir(), 'rein-builtin-'));
-    const user = mkdtempSync(join(tmpdir(), 'rein-user-'));
-    const project = mkdtempSync(join(tmpdir(), 'rein-project-'));
+    const builtin = tmpDir('rein-builtin-');
+    const user = tmpDir('rein-user-');
+    const project = tmpDir('rein-project-');
     write(builtin, 'en', 'architect', 'built-in');
     write(user, 'en', 'architect', 'user');
     write(project, 'en', 'architect', 'project');
@@ -361,7 +349,7 @@ describe('project personas', () => {
 
 describe('renderPersona', () => {
   it('fills the placeholders', () => {
-    const root = mkdtempSync(join(tmpdir(), 'rein-render-'));
+    const root = tmpDir('rein-render-');
     write(root, 'en', 'architect', 'a');
     write(root, 'pt-BR', 'architect', 'a');
     const catalog = loadPersonas(root, '/nonexistent');
@@ -374,7 +362,7 @@ describe('renderPersona', () => {
   });
 
   it('puts a value with $ patterns in the text as it is', () => {
-    const catalog = loadPersonas(mkdtempSync(join(tmpdir(), 'rein-render-')), '/nonexistent');
+    const catalog = loadPersonas(tmpDir('rein-render-'), '/nonexistent');
     const context = { userDir: '/u', projectDir: '/p', catalog };
     const tricky = "/work/$&/$'/$`/$$/$1";
     expect(renderPersona('adr {{ADR_DIR}}; user {{USER_PERSONA_DIR}}; project {{PROJECT_PERSONA_DIR}}', { ...context, adrDir: tricky, userDir: tricky, projectDir: tricky })).toBe(
@@ -384,14 +372,14 @@ describe('renderPersona', () => {
   });
 
   it('fills {{ADR_DIR}} with the folder it is given, else a generic path', () => {
-    const catalog = loadPersonas(mkdtempSync(join(tmpdir(), 'rein-render-')), '/nonexistent');
+    const catalog = loadPersonas(tmpDir('rein-render-'), '/nonexistent');
     const context = { userDir: '/u', projectDir: '/p', catalog };
     expect(renderPersona('{{ADR_DIR}}/0001-x.md', { ...context, adrDir: '/c/projects/k/adr' })).toBe('/c/projects/k/adr/0001-x.md');
     expect(renderPersona('{{ADR_DIR}}', context)).toBe('~/.config/rein/projects/<key>/adr');
   });
 
   it('fills {{BOARD}} and {{SPECS_DIR}} with the run\'s board, else a description in the text\'s language', () => {
-    const catalog = loadPersonas(mkdtempSync(join(tmpdir(), 'rein-render-')), '/nonexistent');
+    const catalog = loadPersonas(tmpDir('rein-render-'), '/nonexistent');
     const context = { userDir: '/u', projectDir: '/p', catalog };
     const body = 'board {{BOARD}}; specs {{SPECS_DIR}}';
     expect(renderPersona(body, { ...context, board: '/r/.rein/runs/t-01/board.md' })).toBe('board `/r/.rein/runs/t-01/board.md`; specs `/r/.rein/runs/t-01/specs/`');
@@ -401,7 +389,7 @@ describe('renderPersona', () => {
   });
 
   it('fills {{CLAUDE_CODE}} with the shared block in the session language, else English, else nothing', () => {
-    const blocks = mkdtempSync(join(tmpdir(), 'rein-blocks-'));
+    const blocks = tmpDir('rein-blocks-');
     writeRaw(blocks, 'en', 'claude-code', '\nUse subagents wisely. Cost: $& and $1 stay as written.\n');
     writeRaw(blocks, 'pt-BR', 'claude-code', 'Use subagents com critério.');
     const catalog = loadPersonas(blocks, '/nonexistent');
@@ -411,12 +399,12 @@ describe('renderPersona', () => {
     expect(render('pt-BR')).toBe('Body.\n\nUse subagents com critério.\n{{UNKNOWN}}');
     expect(render('fr')).toContain('Use subagents wisely.');
     // No block (e.g. a user persona with the placeholder on an older install): it renders empty.
-    expect(render('en', mkdtempSync(join(tmpdir(), 'rein-blocks-')))).toBe('Body.\n\n\n{{UNKNOWN}}');
+    expect(render('en', tmpDir('rein-blocks-'))).toBe('Body.\n\n\n{{UNKNOWN}}');
     expect(readBlock('nope', 'en', blocks)).toBe('');
   });
 
   it('takes the block in the language of the persona text, before the other placeholders', () => {
-    const blocks = mkdtempSync(join(tmpdir(), 'rein-blocks-'));
+    const blocks = tmpDir('rein-blocks-');
     writeRaw(blocks, 'en', 'claude-code', 'English block.');
     writeRaw(blocks, 'pt-BR', 'claude-code', 'Bloco em português.');
     const catalog = loadPersonas(blocks, '/nonexistent');
@@ -430,7 +418,7 @@ describe('renderPersona', () => {
   });
 
   it('shows the model and effort each persona runs with in the session language', () => {
-    const root = mkdtempSync(join(tmpdir(), 'rein-render-'));
+    const root = tmpDir('rein-render-');
     write(root, 'en', 'architect', '---\ndescription: Designs\nmodel: opus\neffort: medium\n---\na');
     write(root, 'pt-BR', 'architect', '---\ndescription: Desenha\neffort: high\n---\na');
     write(root, 'en', 'tester', '---\neffort: high\n---\nt');
@@ -446,7 +434,7 @@ describe('renderPersona', () => {
 
 describe('cost tiers', () => {
   const catalog = () => {
-    const root = mkdtempSync(join(tmpdir(), 'rein-tiers-'));
+    const root = tmpDir('rein-tiers-');
     write(root, 'en', 'tiered', '---\nmodel: opus\neffort: medium\ntier-low: sonnet low\ntier-high: opus xhigh\n---\na');
     write(root, 'pt-BR', 'tiered', 'translation without frontmatter');
     write(root, 'en', 'simple', '---\nmodel: haiku\neffort: low\n---\np');
@@ -477,7 +465,7 @@ describe('cost tiers', () => {
   });
 
   it("keeps a translation's own pair over English's tiers", () => {
-    const root = mkdtempSync(join(tmpdir(), 'rein-tiers-'));
+    const root = tmpDir('rein-tiers-');
     write(root, 'en', 'mine', '---\nmodel: opus\neffort: medium\ntier-low: sonnet low\n---\na');
     write(root, 'pt-BR', 'mine', '---\nmodel: haiku\neffort: high\n---\na');
     expect(personaTuning(loadPersonas(root, '/nonexistent').get('mine')!, 'pt-BR', 'low')).toMatchObject({ model: 'haiku', effort: 'high' });
@@ -503,7 +491,7 @@ describe('cost tiers', () => {
 
 describe('personaList', () => {
   it('shows model·effort, `-` for a missing field and ⚠ for an ignored value', () => {
-    const root = mkdtempSync(join(tmpdir(), 'rein-list-'));
+    const root = tmpDir('rein-list-');
     write(root, 'en', 'architect', '---\ndescription: Designs\nmodel: opus\neffort: medium\n---\na');
     write(root, 'pt-BR', 'architect', '---\ndescription: Desenha\nmodel: opus\neffort: medium\n---\na');
     write(root, 'en', 'broken', '---\ndescription: Broken\nmodel: sonnet\neffort: turbo\n---\nb');
@@ -517,7 +505,7 @@ describe('personaList', () => {
   });
 
   it("shows each tier's model·effort", () => {
-    const root = mkdtempSync(join(tmpdir(), 'rein-list-'));
+    const root = tmpDir('rein-list-');
     write(root, 'en', 'dev', '---\ndescription: Builds\nmodel: sonnet\neffort: high\ntier-low: sonnet medium\ntier-high: opus high\n---\na');
     expect(personaList(loadPersonas(root, '/nonexistent'), 'en')).toEqual([
       '               low            medium       high',
@@ -526,7 +514,7 @@ describe('personaList', () => {
   });
 
   it('leaves the column out when no persona declares a model or effort', () => {
-    const root = mkdtempSync(join(tmpdir(), 'rein-list-'));
+    const root = tmpDir('rein-list-');
     write(root, 'en', 'simple', '---\ndescription: Simple\n---\np');
     expect(personaList(loadPersonas(root, '/nonexistent'), 'en')).toEqual(['  --simple  [en]  Simple']);
   });
@@ -542,7 +530,7 @@ describe('persona workspace', () => {
   });
 
   it('is `worktree` unless a file says `main`, so a custom persona is isolated', () => {
-    const root = mkdtempSync(join(tmpdir(), 'rein-workspace-'));
+    const root = tmpDir('rein-workspace-');
     write(root, 'en', 'basic', '---\ndescription: Basic\n---\np');
     write(root, 'en', 'reader', '---\ndescription: Reader\nworkspace: main\n---\np');
     const catalog = loadPersonas(root, '/nonexistent');
@@ -551,7 +539,7 @@ describe('persona workspace', () => {
   });
 
   it('falls back to the English file, as the model does, and a wrong value warns and leaves the default', () => {
-    const root = mkdtempSync(join(tmpdir(), 'rein-workspace-'));
+    const root = tmpDir('rein-workspace-');
     write(root, 'en', 'reader', '---\ndescription: Reader\nworkspace: main\n---\np');
     write(root, 'pt-BR', 'reader', '---\ndescription: Leitor\n---\np');
     write(root, 'en', 'broken', '---\ndescription: Broken\nworkspace: shared\n---\np');
@@ -576,7 +564,7 @@ describe('persona workspace', () => {
   });
 
   it('is a column of `rein --list` once some persona declares it', () => {
-    const root = mkdtempSync(join(tmpdir(), 'rein-list-'));
+    const root = tmpDir('rein-list-');
     write(root, 'en', 'dev', '---\ndescription: Builds\nmodel: sonnet\neffort: high\n---\na');
     write(root, 'en', 'reader', '---\ndescription: Reads\nmodel: opus\neffort: medium\nworkspace: main\n---\na');
     expect(personaList(loadPersonas(root, '/nonexistent'), 'en')).toEqual([
@@ -587,7 +575,7 @@ describe('persona workspace', () => {
   });
 
   it('is the only column when no persona declares a model or effort', () => {
-    const root = mkdtempSync(join(tmpdir(), 'rein-list-'));
+    const root = tmpDir('rein-list-');
     write(root, 'en', 'dev', '---\ndescription: Builds\n---\na');
     write(root, 'en', 'reader', '---\ndescription: Reads\nworkspace: main\n---\na');
     expect(personaList(loadPersonas(root, '/nonexistent'), 'en')).toEqual([

@@ -31,7 +31,11 @@ export type Paths = {
   claudeDir: string
 }
 
-/** Where a run's data lives, from the environment, as rein resolves it. */
+/**
+ * Where a run's data lives, from the environment, as rein resolves it. The hub cannot import rein's
+ * `src/locations.ts`, so this repeats its rule for `reinStateDir`: `XDG_STATE_HOME` wins when set, else
+ * `$HOME/.local/state`; the Claude folder follows `claudeConfigDir` in `src/claude-store.ts`. Change them together.
+ */
 export async function resolvePaths($: EngineInterface): Promise<Paths> {
   const home = (await $.env.get('HOME')) ?? ''
   const stateHome = (await $.env.get('XDG_STATE_HOME')) || `${home}/.local/state`

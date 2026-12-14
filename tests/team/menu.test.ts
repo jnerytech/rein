@@ -61,7 +61,8 @@ const { BACK, MenuCancelled, menuLanguage, NONE } = await import('../../src/inte
 const { MENU_TEXTS } = await import('../../src/menu-texts.js');
 const { runTeamMenu } = await import('../../src/team/menu.js');
 const { loadPersonas } = await import('../../src/personas.js');
-const { teamFromPersonas } = await import('../../src/team/definition.js');
+const { teamFromPersonas, userTeamDir } = await import('../../src/team/definition.js');
+const { shortPath } = await import('../../src/team/prune.js');
 const { claimNewRun } = await import('../../src/team/run-factory.js');
 const { realPorts } = await import('../../src/team/ports.js');
 
@@ -323,7 +324,8 @@ describe('team menu: building a team', () => {
   it('folds the review itself, so no line is wide enough for clack to wrap and indent', async () => {
     answers = [...fixedWalk.slice(0, -1), 'user', 'launch'];
     await runTeamMenu(catalog, cwd);
-    const lines = notes.find((n) => n.includes('Sessions: '))!.split('\n');
+    // The folder is one word that cannot be folded, and its length is the machine's: measure without it.
+    const lines = notes.find((n) => n.includes('Sessions: '))!.split('\n').map((l) => l.replace(shortPath(userTeamDir()), 'DIR'));
     const saving = lines.findIndex((l) => l.startsWith('Will be saved'));
     expect(saving).toBeGreaterThan(-1);
     for (const line of lines.slice(saving)) {

@@ -14,13 +14,13 @@ import {
   unicodeOr,
 } from '@clack/prompts';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { emitKeypressEvents } from 'node:readline';
 import { styleText } from 'node:util';
 import { withPromptRefresh } from './claude-cli.js';
 import { buildClaudeArgs, formatCommand } from './command.js';
 import { withPersonaTuning } from './launch.js';
+import { reinConfigDir } from './locations.js';
 import { MENU_TEXTS, textsFor, type MenuTexts } from './menu-texts.js';
 import {
   DEFAULT_LANG,
@@ -204,8 +204,7 @@ export const MODEL_CHOICES = [NONE, 'opus', 'sonnet', 'haiku'];
 export const EFFORT_CHOICES: string[] = [NONE, ...EFFORT_LEVELS];
 
 export function lastChoicesPath(env: NodeJS.ProcessEnv = process.env): string {
-  const configHome = env.XDG_CONFIG_HOME || join(homedir(), '.config');
-  return join(configHome, 'rein', 'last.json');
+  return join(reinConfigDir(env), 'last.json');
 }
 
 /** The remembered choices; a file that is damaged, or whose values are not text, counts as not there. */

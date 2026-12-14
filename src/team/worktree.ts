@@ -1,7 +1,6 @@
-import { spawnSync } from 'node:child_process';
 import { chmodSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative } from 'node:path';
-import { GIT_REPOSITORY_ENV } from '../context.js';
+import { runGit, type GitResult } from '../locations.js';
 
 /**
  * A git worktree per team member (ADR 0005, section 4 and step 2): create it, say what is in it, reset
@@ -11,26 +10,13 @@ import { GIT_REPOSITORY_ENV } from '../context.js';
  * reaches it. The sweep (`sweep.ts`) and the team commands call this module.
  */
 
-/** The result of one git command. */
-export interface GitResult {
-  ok: boolean;
-  /** Standard output, as is. */
-  out: string;
-  /** Standard error, trimmed, for a message. */
-  err: string;
-}
-
 /** Runs `git <args>` in `cwd`, with `input` on its standard input. Tests run real git in temporary repositories. */
 export type Git = (cwd: string, args: readonly string[], input?: string) => GitResult;
 
 /** The real git. Its messages are in English, since `remove` reads one. */
 export function realGit(env: NodeJS.ProcessEnv = process.env): Git {
   const gitEnv: NodeJS.ProcessEnv = { ...env, LC_ALL: 'C' };
-  for (const name of GIT_REPOSITORY_ENV) delete gitEnv[name];
-  return (cwd, args, input) => {
-    const run = spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8', env: gitEnv, input, maxBuffer: 1 << 26 });
-    return { ok: run.status === 0, out: run.stdout ?? '', err: (run.stderr || run.error?.message || '').trim() };
-  };
+  return (cwd, args, input) => runGit(cwd, args, { env: gitEnv, input });
 }
 
 /** One member's worktree. */

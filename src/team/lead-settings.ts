@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import { git, repositoryRoot } from '../context.js';
+import { git, repositoryRoot } from '../locations.js';
 import { WRITABLE_ENV } from '../hooks/lead-guard.js';
 import { projectPrivateDir } from '../project.js';
 

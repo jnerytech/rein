@@ -1,7 +1,8 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { builtinBlockDir, builtinPersonaDir, loadPersonas, type PersonaCatalog } from '../../src/personas.js';
+import { builtinPersonaDir, loadPersonas, type PersonaCatalog } from '../../src/personas.js';
+import { builtinBlockDir } from '../../src/blocks.js';
 import { memberKickoff, memberPreamble, memberRefreshNotice, memberRevivalNotice, projectContext, projectSetup, teamDescription } from '../../src/team/member.js';
 import type { RunMember, TeamRun } from '../../src/team/registry.js';
 import { TEAM_TEXT_NAMES, teamText } from '../../src/team/texts.js';

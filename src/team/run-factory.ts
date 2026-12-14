@@ -3,7 +3,7 @@ import { UsageError } from '../args.js';
 import { parseWindow, resolveWindow } from '../command.js';
 import { DEFAULT_LANG, type Tier } from '../options.js';
 import { personaTuning, pickTuning, type PersonaCatalog, type Tuning } from '../personas.js';
-import { contextRoot } from '../context.js';
+import { contextRoot } from '../locations.js';
 import { projectPaths } from '../project.js';
 import { assertReinPath } from '../storage.js';
 import { nextSessionName } from '../session-name.js';

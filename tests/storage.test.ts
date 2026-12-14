@@ -3,7 +3,8 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync } from '
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RefusedError } from '../src/args.js';
-import { checkoutRoot, contextDirs, loadContext, projectKey, projectReinDir } from '../src/context.js';
+import { contextDirs, loadContext, projectKey } from '../src/context.js';
+import { checkoutRoot, projectReinDir } from '../src/locations.js';
 import { prepare } from '../src/launch.js';
 import { builtinPersonaDir, loadPersonas, projectPersonaDir } from '../src/personas.js';
 import { projectPaths, projectStorage } from '../src/project.js';

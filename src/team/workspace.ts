@@ -1,7 +1,7 @@
 import { existsSync, rmdirSync } from 'node:fs';
 import { basename, dirname, join, relative } from 'node:path';
 import { RefusedError } from '../args.js';
-import { checkoutRoot, contextRoot, realRoot } from '../context.js';
+import { checkoutRoot, contextRoot, realRoot } from '../locations.js';
 import { personaWorkspace, type PersonaCatalog, type Workspace } from '../personas.js';
 import type { TeamPorts } from './ports.js';
 import { stateDir, type MemberWorktree, type RunMember, type TeamRun } from './registry.js';

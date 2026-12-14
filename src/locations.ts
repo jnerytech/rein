@@ -1,0 +1,142 @@
+/**
+ * Where things live: rein's folders in the user's configuration and state, the project root of a
+ * folder, and the one way rein asks git about a repository (ADR 0003, notes of 2026-12-11).
+ * `XDG_CONFIG_HOME` and `XDG_STATE_HOME` win when set; otherwise the folders sit under `home()`.
+ * Every other module builds its own paths from these roots.
+ */
+import { spawnSync } from 'node:child_process';
+import { existsSync, realpathSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { basename, dirname, join, resolve } from 'node:path';
+
+/** The user's home folder. */
+export function home(): string {
+  return homedir();
+}
+
+/** rein's folder in the user's configuration. */
+export function reinConfigDir(env: NodeJS.ProcessEnv = process.env): string {
+  return join(env.XDG_CONFIG_HOME || join(home(), '.config'), 'rein');
+}
+
+/** rein's folder in the user's state: `teams/` below it holds the team runs (`stateDir` in `team/registry.ts`). */
+export function reinStateDir(env: NodeJS.ProcessEnv = process.env): string {
+  return join(env.XDG_STATE_HOME || join(home(), '.local', 'state'), 'rein');
+}
+
+/**
+ * Variables that point git at a repository, an index or an object store other than the ones of the
+ * folder it runs in (what `git rev-parse --local-env-vars` lists, less the configuration ones: those
+ * are the user's choices, not a place: `GIT_CONFIG`, `GIT_CONFIG_PARAMETERS` and `GIT_CONFIG_COUNT` stay,
+ * so leave them out of this list). A git hook sets some of them for the commands it runs.
+ */
+export const GIT_REPOSITORY_ENV = [
+  'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+  'GIT_COMMON_DIR',
+  'GIT_DIR',
+  'GIT_GRAFT_FILE',
+  'GIT_IMPLICIT_WORK_TREE',
+  'GIT_INDEX_FILE',
+  'GIT_NO_REPLACE_OBJECTS',
+  'GIT_OBJECT_DIRECTORY',
+  'GIT_PREFIX',
+  'GIT_REPLACE_REF_BASE',
+  'GIT_SHALLOW_FILE',
+  'GIT_WORK_TREE',
+];
+
+export interface GitResult {
+  ok: boolean;
+  /** Standard output, as is. */
+  out: string;
+  /** Standard error, trimmed, for a message. */
+  err: string;
+}
+
+/**
+ * Runs `git -C <cwd> <args>` with `input` on its standard input, in `env` less `GIT_REPOSITORY_ENV`:
+ * git works on the repository of `cwd`, whatever rein inherited.
+ */
+export function runGit(cwd: string, args: readonly string[], opts: { env?: NodeJS.ProcessEnv; input?: string } = {}): GitResult {
+  const env = { ...(opts.env ?? process.env) };
+  for (const name of GIT_REPOSITORY_ENV) delete env[name];
+  const run = spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8', env, input: opts.input, maxBuffer: 1 << 26 });
+  return { ok: run.status === 0, out: run.stdout ?? '', err: (run.stderr || run.error?.message || '').trim() };
+}
+
+/** The output of `git <args>` run in `cwd`, trimmed, or '' when it fails (no git, or not in a repository). */
+export function git(cwd: string, ...args: string[]): string {
+  const run = runGit(cwd, args);
+  return run.ok ? run.out.trim() : '';
+}
+
+/** `root` with links resolved, as project keys and records have it. */
+export function realRoot(root: string): string {
+  try {
+    return realpathSync(root);
+  } catch {
+    return resolve(root); // A folder that is gone has no links left to follow.
+  }
+}
+
+/**
+ * The project a folder belongs to: the nearest ancestor (or the folder itself) holding `.rein/`,
+ * else the nearest one holding `.git`, else the folder itself.
+ */
+export function findProjectRoot(cwd: string): string {
+  let gitRoot: string | undefined;
+  for (let dir = cwd; ; dir = dirname(dir)) {
+    if (existsSync(join(dir, '.rein'))) return dir;
+    if (!gitRoot && existsSync(join(dir, '.git'))) gitRoot = dir;
+    if (gitRoot || dirname(dir) === dir) break;
+  }
+  return gitRoot ?? cwd;
+}
+
+/**
+ * The folder whose `.rein/context` a session in `cwd` reads: the current checkout, so a worktree
+ * gets its own branch's files; outside git, `findProjectRoot`.
+ */
+export function checkoutRoot(cwd: string): string {
+  return git(cwd, 'rev-parse', '--show-toplevel') || findProjectRoot(cwd);
+}
+
+/**
+ * The root of the git repository `cwd` is in: its main worktree's, so every worktree of a repository
+ * has the same one. `undefined` outside git.
+ */
+export function repositoryRoot(cwd: string): string | undefined {
+  const out = git(cwd, 'rev-parse', '--git-common-dir');
+  if (!out) return undefined;
+  const common = resolve(realRoot(cwd), out);
+  if (basename(common) === '.git') return dirname(common);
+  // A submodule's git dir records its main worktree, relative to itself.
+  const worktree = git(cwd, 'config', '--file', join(common, 'config'), 'core.worktree');
+  if (worktree) return resolve(common, worktree);
+  // A bare repository has no main worktree, so it stands for itself.
+  if (git(cwd, 'config', '--get', 'core.bare') === 'true') return common;
+  // With --separate-git-dir git records the main worktree nowhere: each checkout has its own key.
+  return git(cwd, 'rev-parse', '--show-toplevel') || undefined;
+}
+
+/**
+ * The folder that identifies the project of a session in `cwd`, for `projectKey` (ADR 0003,
+ * section 2). In git it is the main worktree's root, so every worktree of a repository shares one
+ * key; outside git, `findProjectRoot`.
+ */
+export function contextRoot(cwd: string): string {
+  return repositoryRoot(cwd) ?? findProjectRoot(cwd);
+}
+
+/**
+ * The `.rein/` folder a session in `cwd` reads the repository's shared files from (context, personas,
+ * saved teams): its own checkout's, else, in a linked worktree that lacks it (git ignores `.rein/`, so
+ * a worktree does not get it), the main checkout's (ADR 0007, section 4).
+ */
+export function projectReinDir(cwd: string): string {
+  const root = findProjectRoot(cwd);
+  const own = join(root, '.rein');
+  // A linked worktree or a submodule has `.git` as a file; any other checkout is its own main one.
+  if (existsSync(own) || !statSync(join(root, '.git'), { throwIfNoEntry: false })?.isFile()) return own;
+  return join(repositoryRoot(root) ?? root, '.rein');
+}

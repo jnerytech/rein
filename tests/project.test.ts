@@ -5,7 +5,6 @@ import {
   existsSync,
   lstatSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   realpathSync,
@@ -15,7 +14,6 @@ import {
   utimesSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LocalizedError, RefusedError, UsageError } from '../src/args.js';
@@ -42,6 +40,7 @@ import {
   storageStatus,
   type StorageOptions,
 } from '../src/project.js';
+import { tmpDir } from './fakes/tmp.js';
 
 const URL = 'https://github.com/acme/shop.git';
 const PERSONAS = new Set(['developer', 'lead', 'reviewer']);
@@ -57,7 +56,7 @@ function git(cwd: string, ...args: string[]): void {
 
 /** A temporary folder with its own config home, and an `openProject` that records what it said and asked. */
 function sandbox() {
-  const base = realpathSync(mkdtempSync(join(tmpdir(), 'rein-project-')));
+  const base = realpathSync(tmpDir('rein-project-'));
   const env = { XDG_CONFIG_HOME: join(base, 'config') };
   const projects = join(env.XDG_CONFIG_HOME, 'rein', 'projects');
   const said: string[] = [];

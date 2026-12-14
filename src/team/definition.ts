@@ -1,9 +1,9 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { UsageError } from '../args.js';
 import { parseWindow } from '../command.js';
-import { describeProblem, projectReinDir, repoFileProblem } from '../context.js';
+import { describeProblem, repoFileProblem } from '../context.js';
+import { projectReinDir, reinConfigDir } from '../locations.js';
 import { assertReinLayerPath } from '../storage.js';
 import { writeJsonAtomic } from '../fs-util.js';
 import { MENU_TEXTS, type MenuTexts } from '../menu-texts.js';
@@ -232,8 +232,7 @@ export function validateTeam(
 }
 
 export function userTeamDir(env: NodeJS.ProcessEnv = process.env): string {
-  const configHome = env.XDG_CONFIG_HOME || join(homedir(), '.config');
-  return join(configHome, 'rein', 'teams');
+  return join(reinConfigDir(env), 'teams');
 }
 
 /** Teams shared with a project through its repository: `<project>/.rein/teams` (see `projectReinDir`). */

@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { builtinBlockDir, builtinPersonaDir } from '../src/personas.js';
+import { builtinPersonaDir } from '../src/personas.js';
+import { builtinBlockDir } from '../src/blocks.js';
 import { LEAD_DENIED_COMMANDS } from '../src/team/lead-settings.js';
 
 // ADR 0004, sections 2 and 3: the lead only coordinates, the pm keeps the board, devops integrates.

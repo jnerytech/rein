@@ -1,10 +1,9 @@
-import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, readFileSync, realpathSync, statSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import type { RepoFileTexts } from './menu-texts.js';
-import { findProjectRoot, readBlock } from './personas.js';
+import { git, home, projectReinDir, realRoot, reinConfigDir } from './locations.js';
+import { readBlock } from './blocks.js';
 import { contextText, MAX_CONTEXT_FILE_BYTES } from './shared/context-digest.js';
 
 /** Whose context a file is: the user's for every project, the user's for this one, or the repository's. */
@@ -57,55 +56,6 @@ export function describeProblem(problem: FileProblem, texts?: RepoFileTexts): st
   }[reason];
 }
 
-/** `root` with links resolved, as project keys and records have it. */
-export function realRoot(root: string): string {
-  try {
-    return realpathSync(root);
-  } catch {
-    return resolve(root); // A folder that is gone has no links left to follow.
-  }
-}
-
-/** Variables that point git at a repository other than the one of the folder it runs in. */
-export const GIT_REPOSITORY_ENV = ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR'];
-
-/** A line of `git <args>` run in `cwd`, or '' when it fails (no git, or not in a repository). */
-export function git(cwd: string, ...args: string[]): string {
-  const env = { ...process.env };
-  for (const name of GIT_REPOSITORY_ENV) delete env[name];
-  try {
-    return execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', env, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-  } catch {
-    return '';
-  }
-}
-
-/**
- * The folder whose `.rein/context` a session in `cwd` reads: the current checkout, so a worktree
- * gets its own branch's files; outside git, `findProjectRoot`.
- */
-export function checkoutRoot(cwd: string): string {
-  return git(cwd, 'rev-parse', '--show-toplevel') || findProjectRoot(cwd);
-}
-
-/**
- * The root of the git repository `cwd` is in: its main worktree's, so every worktree of a repository
- * has the same one. `undefined` outside git.
- */
-export function repositoryRoot(cwd: string): string | undefined {
-  const out = git(cwd, 'rev-parse', '--git-common-dir');
-  if (!out) return undefined;
-  const common = resolve(realRoot(cwd), out);
-  if (basename(common) === '.git') return dirname(common);
-  // A submodule's git dir records its main worktree, relative to itself.
-  const worktree = git(cwd, 'config', '--file', join(common, 'config'), 'core.worktree');
-  if (worktree) return resolve(common, worktree);
-  // A bare repository has no main worktree, so it stands for itself.
-  if (git(cwd, 'config', '--get', 'core.bare') === 'true') return common;
-  // With --separate-git-dir git records the main worktree nowhere: each checkout has its own key.
-  return git(cwd, 'rev-parse', '--show-toplevel') || undefined;
-}
-
 /**
  * What stops rein from using the file or folder that `parts` name below `<root>/.rein`: a symbolic
  * link on the way (git commits links, so a repository could point them anywhere) or a real path
@@ -153,28 +103,6 @@ function isRepoContextFile(path: string): boolean {
   return basename(dirname(path)) === 'context' && basename(dirname(dirname(path))) === '.rein';
 }
 
-/**
- * The folder that identifies the project of a session in `cwd`, for `projectKey` (ADR 0003,
- * section 2). In git it is the main worktree's root, so every worktree of a repository shares one
- * key; outside git, `findProjectRoot`.
- */
-export function contextRoot(cwd: string): string {
-  return repositoryRoot(cwd) ?? findProjectRoot(cwd);
-}
-
-/**
- * The `.rein/` folder a session in `cwd` reads the repository's shared files from (context, personas,
- * saved teams): its own checkout's, else, in a linked worktree that lacks it (git ignores `.rein/`, so
- * a worktree does not get it), the main checkout's (ADR 0007, section 4).
- */
-export function projectReinDir(cwd: string): string {
-  const root = findProjectRoot(cwd);
-  const own = join(root, '.rein');
-  // A linked worktree or a submodule has `.git` as a file; any other checkout is its own main one.
-  if (existsSync(own) || !statSync(join(root, '.git'), { throwIfNoEntry: false })?.isFile()) return own;
-  return join(repositoryRoot(root) ?? root, '.rein');
-}
-
 /** The name in a project's key and record: its folder's, or, for a bare repository in a dot folder (`shop/.bare`), the one above. */
 export function projectName(root: string): string {
   const path = realRoot(root);
@@ -191,11 +119,6 @@ export function projectKey(root: string, attempt = 1): string {
   const path = realRoot(root);
   const seed = attempt === 1 ? path : `${path}\0${attempt}`;
   return `${projectName(path)}-${createHash('sha256').update(seed).digest('hex').slice(0, 8)}`;
-}
-
-/** rein's folder in the user's configuration. */
-export function reinConfigDir(env: NodeJS.ProcessEnv = process.env): string {
-  return join(env.XDG_CONFIG_HOME || join(env.HOME || homedir(), '.config'), 'rein');
 }
 
 /** Where each layer's files are, from general to specific: the order they are read in. The repository's are `checkout`'s, or the main checkout's when `checkout` has no `.rein/`. */
@@ -279,18 +202,18 @@ export function loadContext(
 }
 
 /** `path` with the user's home written as `~`. */
-function tildePath(path: string, env: NodeJS.ProcessEnv): string {
-  const home = env.HOME || homedir();
-  return path.startsWith(`${home}${sep}`) ? `~${path.slice(home.length)}` : path;
+function tildePath(path: string): string {
+  const dir = home();
+  return path.startsWith(`${dir}${sep}`) ? `~${path.slice(dir.length)}` : path;
 }
 
 /**
  * What a session's system prompt gets from `files`: a header in `lang` that names them, so the model
  * can cite them, then their texts. '' without files.
  */
-export function contextBlock(files: ContextFile[], lang: string, env: NodeJS.ProcessEnv = process.env): string {
+export function contextBlock(files: ContextFile[], lang: string): string {
   if (!files.length) return '';
-  const sources = files.map((file) => tildePath(file.path, env)).join(', ');
+  const sources = files.map((file) => tildePath(file.path)).join(', ');
   const header = readBlock('project-context', lang).replace('{{FILES}}', () => sources);
   return [header, ...files.map((file) => file.text)].join('\n\n');
 }

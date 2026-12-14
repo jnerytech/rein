@@ -1,7 +1,7 @@
 import { closeSync, existsSync, linkSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { RefusedError, UsageError } from '../args.js';
+import { reinStateDir } from '../locations.js';
 import type { PermissionMode, Tier } from '../options.js';
 import { isSessionAlive, nextSessionName, procStartTime } from '../session-name.js';
 import { writeJsonAtomic } from '../fs-util.js';
@@ -18,9 +18,9 @@ const tiersMatch: Same<Tier, RunTier> = true;
 void permissionsMatch;
 void tiersMatch;
 
+/** The folder of the team runs: `teams/` in rein's state folder (`reinStateDir`). */
 export function stateDir(env: NodeJS.ProcessEnv = process.env): string {
-  const stateHome = env.XDG_STATE_HOME || join(homedir(), '.local', 'state');
-  return join(stateHome, 'rein', 'teams');
+  return join(reinStateDir(env), 'teams');
 }
 
 /** A run's folder, next to its record: its session records live there, and its task board and specs unless the run recorded another `workDir`. */

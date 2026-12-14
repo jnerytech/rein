@@ -1,7 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { repositoryRoot } from './context.js';
+import { home, repositoryRoot } from './locations.js';
 import { customTitles, encodeProjectDir, parseProcStart } from './shared/claude-paths.js';
 
 // The one place that reads Claude Code's internal files. If Claude Code changes a format, the fix goes here.
@@ -62,12 +61,12 @@ export interface FsClaudeStoreOptions {
 }
 
 export function claudeConfigDir(env: NodeJS.ProcessEnv = process.env): string {
-  return env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude');
+  return env.CLAUDE_CONFIG_DIR || join(home(), '.claude');
 }
 
 /** Claude Code's global config, where folder trust is recorded. */
 export function claudeGlobalConfigPath(env: NodeJS.ProcessEnv = process.env): string {
-  return env.CLAUDE_CONFIG_DIR ? join(env.CLAUDE_CONFIG_DIR, '.claude.json') : join(homedir(), '.claude.json');
+  return env.CLAUDE_CONFIG_DIR ? join(env.CLAUDE_CONFIG_DIR, '.claude.json') : join(home(), '.claude.json');
 }
 
 function safeRead(path: string): string | undefined {

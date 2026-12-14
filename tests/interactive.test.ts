@@ -1,8 +1,8 @@
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { tmpDir } from './fakes/tmp.js';
 
 interface Asked {
   message: string;
@@ -60,7 +60,7 @@ const { BACK, lastChoicesPath, MenuCancelled, menuLanguage, NONE, runInteractive
 const { runTeamMenu } = await import('../src/team/menu.js');
 const { loadPersonas } = await import('../src/personas.js');
 
-const catalog = loadPersonas(undefined, mkdtempSync(join(tmpdir(), 'rein-personas-')));
+const catalog = loadPersonas(undefined, tmpDir('rein-personas-'));
 let cwd: string;
 const savedEnv = { ...process.env };
 
@@ -70,10 +70,10 @@ beforeEach(() => {
   headers.length = 0;
   notes.length = 0;
   outros.length = 0;
-  cwd = mkdtempSync(join(tmpdir(), 'rein-cwd-'));
-  process.env.XDG_CONFIG_HOME = mkdtempSync(join(tmpdir(), 'rein-config-'));
-  process.env.CLAUDE_CONFIG_DIR = mkdtempSync(join(tmpdir(), 'rein-claude-'));
-  process.env.XDG_STATE_HOME = mkdtempSync(join(tmpdir(), 'rein-state-'));
+  cwd = tmpDir('rein-cwd-');
+  process.env.XDG_CONFIG_HOME = tmpDir('rein-config-');
+  process.env.CLAUDE_CONFIG_DIR = tmpDir('rein-claude-');
+  process.env.XDG_STATE_HOME = tmpDir('rein-state-');
 });
 
 afterEach(() => {

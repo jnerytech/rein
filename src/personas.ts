@@ -1,8 +1,9 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describeProblem, layerPathProblem, projectReinDir, repoFileProblem } from './context.js';
+import { describeProblem, layerPathProblem, repoFileProblem } from './context.js';
+import { readBlock, builtinBlockDir } from './blocks.js';
+import { projectReinDir, reinConfigDir } from './locations.js';
 import { DEFAULT_LANG, DEFAULT_TIER, EFFORT_LEVELS, isEffort, TIERS, type Tier } from './options.js';
 
 export type PersonaSource = 'built-in' | 'user' | 'project';
@@ -71,27 +72,6 @@ export function builtinPersonaDir(): string {
   return fileURLToPath(new URL('../personas/', import.meta.url));
 }
 
-/** Shared text that personas pull in with a placeholder: `<dir>/<lang>/<name>.md`, plain markdown. */
-export function builtinBlockDir(): string {
-  // Works from both src/ (tests) and dist/ (installed), which sit next to blocks/.
-  return fileURLToPath(new URL('../blocks/', import.meta.url));
-}
-
-/**
- * A shared block in `lang`, else in English, else '' (a user persona with the placeholder on an
- * install that has no such block still renders).
- */
-export function readBlock(name: string, lang: string, dir: string = builtinBlockDir()): string {
-  for (const candidate of new Set([lang, DEFAULT_LANG])) {
-    try {
-      return readFileSync(join(dir, candidate, `${name}.md`), 'utf8').trim();
-    } catch {
-      // Not in this language; try the next.
-    }
-  }
-  return '';
-}
-
 /** Longer reference text a persona reads on demand, by path: `<dir>/<lang>/<name>.md`. */
 export function builtinGuideDir(): string {
   // Works from both src/ (tests) and dist/ (installed), which sit next to guides/.
@@ -105,22 +85,7 @@ export function guidePath(name: string, lang: string, dir: string = builtinGuide
 }
 
 export function userPersonaDir(env: NodeJS.ProcessEnv = process.env): string {
-  const configHome = env.XDG_CONFIG_HOME || join(homedir(), '.config');
-  return join(configHome, 'rein', 'personas');
-}
-
-/**
- * The project a folder belongs to: the nearest ancestor (or the folder itself) holding `.rein/`,
- * else the nearest one holding `.git`, else the folder itself.
- */
-export function findProjectRoot(cwd: string): string {
-  let gitRoot: string | undefined;
-  for (let dir = cwd; ; dir = dirname(dir)) {
-    if (existsSync(join(dir, '.rein'))) return dir;
-    if (!gitRoot && existsSync(join(dir, '.git'))) gitRoot = dir;
-    if (gitRoot || dirname(dir) === dir) break;
-  }
-  return gitRoot ?? cwd;
+  return join(reinConfigDir(env), 'personas');
 }
 
 /** Personas shared with a project through its repository: `<project>/.rein/personas` (see `projectReinDir`). */

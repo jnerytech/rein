@@ -2,7 +2,7 @@
  * Which of a project's teams are running, for `rein project store` (ADR 0007, section 7). It lives
  * here, not in project.ts, because the team modules import project.ts.
  */
-import { realRoot } from '../context.js';
+import { realRoot } from '../locations.js';
 import { isRunActive } from './commands.js';
 import { realPorts, type TeamPorts } from './ports.js';
 import { activeMembers, sameProject } from './registry.js';

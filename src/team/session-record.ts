@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { checkoutRoot, contextPaths, readContextFile } from '../context.js';
+import { contextPaths, readContextFile } from '../context.js';
+import { checkoutRoot } from '../locations.js';
 import { writeJsonAtomic } from '../fs-util.js';
 import { lookupProject } from '../project.js';
 import { contextDigest, type SessionContext } from '../shared/context-digest.js';

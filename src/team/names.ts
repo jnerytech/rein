@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { basename } from 'node:path';
-import { git } from '../context.js';
+import { git } from '../locations.js';
 import { isValidName, RESERVED_TEAM_NAMES } from './definition.js';
 
 export interface NameContext {

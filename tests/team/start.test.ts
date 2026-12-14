@@ -1,7 +1,8 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { builtinPersonaDir, loadPersonas, readBlock } from '../../src/personas.js';
+import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
+import { readBlock } from '../../src/blocks.js';
 import { personaText } from '../fakes/persona-file.js';
 import { tmpDir } from '../fakes/tmp.js';
 

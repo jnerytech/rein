@@ -3,7 +3,8 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { checkoutRoot, contextBlock, contextRoot, loadContext, projectKey } from '../src/context.js';
+import { contextBlock, loadContext, projectKey } from '../src/context.js';
+import { checkoutRoot, contextRoot } from '../src/locations.js';
 import { prepare } from '../src/launch.js';
 import { loadPersonas } from '../src/personas.js';
 import { teamFromPersonas } from '../src/team/definition.js';
@@ -40,6 +41,8 @@ function prompt(args: string[]): string | undefined {
   const i = args.indexOf('--append-system-prompt');
   return i < 0 ? undefined : args[i + 1];
 }
+
+afterEach(() => vi.unstubAllEnvs());
 
 describe('projectKey', () => {
   it('is the folder name and 8 hex of the sha256 of its path', () => {
@@ -180,7 +183,8 @@ describe('loadContext', () => {
     const { base, root, key } = project();
     const path = join(base, '.config', 'rein', 'context', 'all.md');
     write(path, 'mine');
-    expect(loadContext(root, key, 'developer', { HOME: base }).files.map((f) => f.path)).toEqual([path]);
+    vi.stubEnv('HOME', base);
+    expect(loadContext(root, key, 'developer', {}).files.map((f) => f.path)).toEqual([path]);
   });
 
   it('skips a file with a NUL byte, which no argument can carry', () => {
@@ -268,20 +272,22 @@ describe('contextBlock', () => {
   ] as const;
 
   it('names the files, with the home as ~, then gives their texts', () => {
-    expect(contextBlock([...files], 'en', { HOME: '/home/u' })).toBe(
+    vi.stubEnv('HOME', '/home/u');
+    expect(contextBlock([...files], 'en')).toBe(
       '## Project context\n(loaded by rein from: ~/.config/rein/context/all.md, /repos/shop/.rein/context/developer.md)\n\none\n\ntwo',
     );
   });
 
   it('has its header in the language of the shared blocks, else English', () => {
-    expect(contextBlock([files[0]], 'pt-BR', { HOME: '/home/u' })).toBe(
+    vi.stubEnv('HOME', '/home/u');
+    expect(contextBlock([files[0]], 'pt-BR')).toBe(
       '## Contexto do projeto\n(carregado pelo rein de: ~/.config/rein/context/all.md)\n\none',
     );
-    expect(contextBlock([files[0]], 'es', {})).toContain('## Project context');
+    expect(contextBlock([files[0]], 'es')).toContain('## Project context');
   });
 
   it('is empty without files', () => {
-    expect(contextBlock([], 'en', {})).toBe('');
+    expect(contextBlock([], 'en')).toBe('');
   });
 });
 

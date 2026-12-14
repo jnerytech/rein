@@ -2,7 +2,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { isEffort } from '../src/options.js';
-import { builtinBlockDir, builtinPersonaDir, loadPersonas, parsePersonaFile, readBlock, renderPersona } from '../src/personas.js';
+import { builtinPersonaDir, loadPersonas, parsePersonaFile, renderPersona } from '../src/personas.js';
+import { builtinBlockDir, readBlock } from '../src/blocks.js';
 
 // Built-in personas follow docs/persona-methodology.md; this keeps them from drifting.
 const HEADINGS: Record<string, string[]> = {

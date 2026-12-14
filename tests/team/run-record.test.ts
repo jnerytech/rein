@@ -1,11 +1,11 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { UsageError } from '../../src/args.js';
 import { activeMembers, memberCwd, migrateRun, NewerRunError, RUN_SCHEMA_VERSION, type TeamRun } from '../../src/shared/run-record.js';
 import { stopRun } from '../../src/team/commands.js';
 import { claimRun, listRuns, readRun, resolveRun, stateDir, updateRun, writeRun } from '../../src/team/registry.js';
+import { tmpDir } from '../fakes/tmp.js';
 
 // `rein team stop` kills tmux sessions; never touch real ones.
 const tmux = vi.hoisted(() => ({ killSession: vi.fn((_name: string) => true) }));
@@ -30,7 +30,7 @@ const v3 = (file: string): Record<string, unknown> => versioned(file, 3);
 
 /** A state dir holding `record` as `<run>.json`, with an old mtime. */
 function stateHolding(record: Record<string, unknown>): { dir: string; id: string; path: string } {
-  const dir = mkdtempSync(join(tmpdir(), 'rein-state-'));
+  const dir = tmpDir('rein-state-');
   const id = record.run as string;
   const path = join(dir, `${id}.json`);
   writeFileSync(path, `${JSON.stringify(record, null, 2)}\n`);
@@ -175,7 +175,7 @@ describe('registry and record versions', () => {
   });
 
   it('writes the current version in new records', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'rein-state-'));
+    const dir = tmpDir('rein-state-');
     const run = { ...migrateRun(v3('v0-0.12-static.json')), run: 'app-forge-02' };
     delete (run as { schemaVersion?: number }).schemaVersion;
     expect(claimRun(run, dir)).toBe(true);
@@ -211,7 +211,7 @@ describe('registry and record versions', () => {
     ['a newer', (f: Record<string, unknown>) => ({ ...f, lead: f.coordinator, coordinator: undefined, schemaVersion: 99 })],
     ['an older', (f: Record<string, unknown>) => f],
   ])('stops the sessions of a record from %s rein without writing it', (which, record) => {
-    vi.stubEnv('XDG_STATE_HOME', mkdtempSync(join(tmpdir(), 'rein-xdg-')));
+    vi.stubEnv('XDG_STATE_HOME', tmpDir('rein-xdg-'));
     const dir = stateDir();
     mkdirSync(dir, { recursive: true });
     const fixture = raw('v0-0.14-removed-revived.json');

@@ -1,9 +1,9 @@
 import { confirm, multiselect } from '@clack/prompts';
 import { rmdirSync, rmSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute } from 'node:path';
 import { UsageError } from '../args.js';
 import { ask, wordKeyHints } from '../interactive.js';
+import { home as userHome } from '../locations.js';
 import { MENU_TEXTS } from '../menu-texts.js';
 import { formatCommand } from '../command.js';
 import { timeAgo } from '../session-name.js';
@@ -114,7 +114,7 @@ export function pruneCandidates(cwd: string | undefined, ports: TeamPorts = real
 }
 
 /** A folder with the home directory as `~`. */
-export function shortPath(path: string, home: string = homedir()): string {
+export function shortPath(path: string, home: string = userHome()): string {
   return path === home ? '~' : path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path;
 }
 

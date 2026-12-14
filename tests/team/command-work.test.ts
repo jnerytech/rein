@@ -14,8 +14,8 @@ import { GIT_ENV, git, sh } from '../fakes/repo.js';
 // sessions are read once. Real git, in temporary repositories.
 
 const roots = vi.hoisted(() => ({ asked: [] as string[] }));
-vi.mock('../../src/context.js', async (importOriginal) => {
-  const real = await importOriginal<typeof import('../../src/context.js')>();
+vi.mock('../../src/locations.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../src/locations.js')>();
   return { ...real, contextRoot: (cwd: string) => (roots.asked.push(cwd), real.contextRoot(cwd)) };
 });
 

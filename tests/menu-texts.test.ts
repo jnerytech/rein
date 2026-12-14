@@ -1,9 +1,9 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { lastChoicesPath, menuLanguage } from '../src/interactive.js';
 import { MENU_TEXTS } from '../src/menu-texts.js';
+import { tmpDir } from './fakes/tmp.js';
 
 type Text = string | ((...args: (string | number)[]) => string);
 
@@ -47,7 +47,7 @@ describe('menu texts', () => {
 describe('menuLanguage', () => {
   /** An environment whose last.json holds `lang`. */
   function env(lang?: string, reinLang?: string): NodeJS.ProcessEnv {
-    const e = { XDG_CONFIG_HOME: mkdtempSync(join(tmpdir(), 'rein-config-')), ...(reinLang ? { REIN_LANG: reinLang } : {}) };
+    const e = { XDG_CONFIG_HOME: tmpDir('rein-config-'), ...(reinLang ? { REIN_LANG: reinLang } : {}) };
     if (lang) {
       mkdirSync(dirname(lastChoicesPath(e)), { recursive: true });
       writeFileSync(lastChoicesPath(e), JSON.stringify({ lang }));

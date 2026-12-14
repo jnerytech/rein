@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 import { realGit } from '../../src/team/worktree.js';
+import { tmpDir } from './tmp.js';
 
 /** Writes `text` in `path`, made with the folders above it. */
 export function write(path: string, text: string): void {
@@ -8,18 +9,19 @@ export function write(path: string, text: string): void {
   writeFileSync(path, text);
 }
 
+/** The global configuration of the real git that tests run: a submodule may be a local path. rein's git clears `GIT_CONFIG_COUNT`, so it cannot say so. */
+const globalConfig = join(tmpDir('rein-gitconfig-'), 'config');
+write(globalConfig, '[protocol "file"]\n\tallow = always\n');
+
 /** The environment of the real git that tests run: no user configuration reaches it, and a submodule may be a local path. */
 export const GIT_ENV: NodeJS.ProcessEnv = {
   ...process.env,
-  GIT_CONFIG_GLOBAL: '/dev/null',
+  GIT_CONFIG_GLOBAL: globalConfig,
   GIT_CONFIG_NOSYSTEM: '1',
   GIT_AUTHOR_NAME: 'rein',
   GIT_AUTHOR_EMAIL: 'rein@example.com',
   GIT_COMMITTER_NAME: 'rein',
   GIT_COMMITTER_EMAIL: 'rein@example.com',
-  GIT_CONFIG_COUNT: '1',
-  GIT_CONFIG_KEY_0: 'protocol.file.allow',
-  GIT_CONFIG_VALUE_0: 'always',
 };
 
 /** The real git, as `GIT_ENV` has it. */

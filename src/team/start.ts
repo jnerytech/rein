@@ -1,5 +1,5 @@
 import { UsageError } from '../args.js';
-import { repositoryRoot } from '../context.js';
+import { repositoryRoot } from '../locations.js';
 import { claudeBin } from '../launch.js';
 import { textsFor } from '../menu-texts.js';
 import { DEFAULT_LANG } from '../options.js';

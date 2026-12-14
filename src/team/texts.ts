@@ -1,5 +1,6 @@
 import { readdirSync } from 'node:fs';
-import { builtinBlockDir, matchLang, readBlock } from '../personas.js';
+import { matchLang } from '../personas.js';
+import { builtinBlockDir, readBlock } from '../blocks.js';
 
 /** Every text of a team's sessions, one `blocks/<lang>/<name>.md` per language. */
 export const TEAM_TEXT_NAMES = [

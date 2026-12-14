@@ -1,7 +1,8 @@
 import { spawn } from 'node:child_process';
 import { unknownPersona } from './args.js';
 import { buildClaudeArgs, forwardsFlag, shouldNameSession } from './command.js';
-import { checkoutRoot, contextBlock, linesLabel, loadContext, MAX_CONTEXT_LINES, type ContextFile } from './context.js';
+import { contextBlock, linesLabel, loadContext, MAX_CONTEXT_LINES, type ContextFile } from './context.js';
+import { checkoutRoot } from './locations.js';
 import { textsFor } from './menu-texts.js';
 import type { LaunchOptions, Tier } from './options.js';
 import {
@@ -75,7 +76,7 @@ function withProjectContext(
   const { files, warnings } = loadContext(checkoutRoot(cwd), key, persona, extras.env, textsFor(textLang).problems.repoFile);
   for (const warning of warnings) console.error(`rein: ${warning}`);
   const compose = (taken: ContextFile[]) =>
-    [prompt, contextBlock(taken, textLang, extras.env), extras.appendix].filter(Boolean).join('\n\n');
+    [prompt, contextBlock(taken, textLang), extras.appendix].filter(Boolean).join('\n\n');
   let fit = files.length;
   while (fit > 0 && Buffer.byteLength(compose(files.slice(0, fit))) > MAX_ARG_BYTES) fit--;
   const taken = files.slice(0, fit);

@@ -1,17 +1,18 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { parseSessionRecord, sessionRecordPath } from '../../src/shared/session-record.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
-import { projectKey, reinConfigDir } from '../../src/context.js';
+import { projectKey } from '../../src/context.js';
+import { reinConfigDir } from '../../src/locations.js';
 import { printStatus } from '../../src/team/commands.js';
 import { addMember, createRun, resumeTeam, runMemberSession, startTeam } from '../../src/team/launch.js';
 import { realPorts, type TeamPorts } from '../../src/team/ports.js';
 import { claimRun, deleteRun, listRuns, readRun, stateDir, writeRun } from '../../src/team/registry.js';
 import { isContextOutOfDate, readSessionRecord, sessionContext, writeSessionRecord } from '../../src/team/session-record.js';
 import { fakePorts } from '../fakes/ports.js';
+import { tmpDir } from '../fakes/tmp.js';
 
 // Starting a session runs claude in this process: never a real one.
 const launch = vi.hoisted(() => vi.fn());
@@ -30,7 +31,7 @@ const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
 describe('session records', () => {
   const saved = { state: process.env.XDG_STATE_HOME, autocompact: process.env.REIN_AUTOCOMPACT, cwd: process.cwd() };
   beforeEach(() => {
-    process.env.XDG_STATE_HOME = mkdtempSync(join(tmpdir(), 'rein-state-'));
+    process.env.XDG_STATE_HOME = tmpDir('rein-state-');
     delete process.env.REIN_AUTOCOMPACT;
     vi.clearAllMocks();
   });
@@ -82,7 +83,7 @@ describe('session records', () => {
   });
 
   it('let a member session start without taking the run lock', () => {
-    const cwd = mkdtempSync(join(tmpdir(), 'rein-cwd-'));
+    const cwd = tmpDir('rein-cwd-');
     const run = createRun(teamFromPersonas(['tester']), 'team', cwd);
     writeRun(run);
     process.env.REIN_AUTOCOMPACT = '500000';
@@ -126,7 +127,7 @@ describe('session records', () => {
 describe("a session's project context", () => {
   /** A project folder, ports that keep runs and session records on disk, and the context files of `persona`. */
   function sandbox() {
-    const base = mkdtempSync(join(tmpdir(), 'rein-context-'));
+    const base = tmpDir('rein-context-');
     const cwd = join(base, 'shop');
     mkdirSync(cwd);
     const env = { XDG_CONFIG_HOME: join(base, 'config'), XDG_STATE_HOME: join(base, 'state'), HOME: base };

@@ -1,5 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { formatCommand } from '../../src/command.js';
@@ -17,6 +16,7 @@ import { claimNewRun } from '../../src/team/run-factory.js';
 import { planStart, startTeam } from '../../src/team/start.js';
 import { TmuxHost } from '../../src/team/tmux-host.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
+import { tmpDir } from '../fakes/tmp.js';
 
 const CWD = '/repos/imgx';
 const NOW = new Date('2026-12-10T12:00:00Z');
@@ -203,7 +203,7 @@ describe('--print-cmd writes nothing', () => {
   }
 
   function realIn(): { ports: TeamPorts; state: string } {
-    const home = mkdtempSync(join(tmpdir(), 'rein-plan-'));
+    const home = tmpDir('rein-plan-');
     const env = { ...ENV, XDG_STATE_HOME: join(home, 'state'), CLAUDE_CONFIG_DIR: join(home, 'claude') };
     const ports = { ...realPorts(env), host: new (class extends TmuxHost {
       override probe(): 'absent' {

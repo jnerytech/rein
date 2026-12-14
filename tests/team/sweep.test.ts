@@ -1,14 +1,14 @@
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { worktreesDir } from '../../src/team/workspace.js';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { printStatus, stopRun } from '../../src/team/commands.js';
 import { prune, pruneRuns } from '../../src/team/prune.js';
 import { fsRunStore, sessionNameFor, tmuxNameFor, withRunLock, writeRun, type TeamRun } from '../../src/team/registry.js';
 import { keptWork, sweepRun, type SweepEntry } from '../../src/team/sweep.js';
 import { create, realGit, type Git, type WorktreeSpec } from '../../src/team/worktree.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
+import { tmpDir } from '../fakes/tmp.js';
 
 // Real git, in temporary repositories (ADR 0005, step 4). No user configuration reaches it.
 const ENV: NodeJS.ProcessEnv = {
@@ -49,14 +49,8 @@ interface Team {
 }
 
 /** A repository on `main`, and a run with one member per name, each with its worktree (made like step 3 will make it). */
-const roots: string[] = [];
-afterEach(() => {
-  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
-});
-
 function team(names: string[] = ['developer-01', 'developer-02']): Team {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'rein-sweep-')));
-  roots.push(root);
+  const root = realpathSync(tmpDir('rein-sweep-'));
   const repo = join(root, 'repo');
   mkdirSync(repo);
   sh(repo, 'init', '-q', '-b', 'main');
@@ -228,7 +222,7 @@ describe('sweep: a member that stays', () => {
   it('keeps the worktree, saying why, when the run is locked by another rein', () => {
     const t = team(['developer-01']);
     mergeIn(t, 'developer-01');
-    const dir = mkdtempSync(join(tmpdir(), 'rein-state-'));
+    const dir = tmpDir('rein-state-');
     writeRun(t.run, dir);
     t.ports.runs = fsRunStore({ dir, timeoutMs: 50 }) as unknown as FakePorts['runs'];
     const entries = withRunLock(RUN, () => sweepRun(RUN, t.ports), { dir });
