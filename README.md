@@ -21,7 +21,7 @@ rein team --members architect,reviewer   # a lead here, two members in the backg
 
 ## Install
 
-Requires Node.js 20.12+ and the [`claude` CLI](https://docs.claude.com/en/docs/claude-code/setup) v2.1.221 or later
+Requires Node.js 26.15+ and the [`claude` CLI](https://docs.claude.com/en/docs/claude-code/setup) v2.1.221 or later
 on your `PATH`: rein passes `--autocompact`, which needs that version. With an older Claude Code, set
 `REIN_AUTOCOMPACT=off` (see [Context window](#context-window-compaction-at-256k)).
 
@@ -1557,7 +1557,8 @@ Commit a change to `src/` without `dist/`. `mods/rein-hub/shared/` is not in git
 and `npm pack` write it first (`npm run sync:hub` does it alone).
 
 GitHub Actions runs `typecheck`, `test` and `build` on every push to `main` and on every pull request
-(`.github/workflows/ci.yml`), on Node 22 and 24.
+(`.github/workflows/ci.yml`), on Node 26.15, the oldest version `engines` allows. With nvm, `nvm use` picks
+the Node line from `.nvmrc`.
 
 Releasing to npm: do not run `npm publish` yourself. Push a version tag, and GitHub Actions publishes it.
 
