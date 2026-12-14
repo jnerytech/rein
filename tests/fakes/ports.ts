@@ -14,6 +14,8 @@ export interface FakePorts extends TeamPorts {
   chdirs: string[];
   /** Every `mkdir`, in order. */
   mkdirs: string[];
+  /** Every `writeNew`, in order; nothing is written. */
+  writes: { file: string; text: string }[];
   /** Every `sessions.record`, as `<run> <session>`. */
   records: string[];
   /** Sessions whose project context changed since they started. */
@@ -32,6 +34,7 @@ export function fakePorts(now: Date = new Date('2026-12-10T12:00:00Z'), env: Nod
   const execs: FakePorts['execs'] = [];
   const chdirs: string[] = [];
   const mkdirs: string[] = [];
+  const writes: { file: string; text: string }[] = [];
   const records: string[] = [];
   const outdated = new Set<string>();
   const info: string[] = [];
@@ -49,6 +52,7 @@ export function fakePorts(now: Date = new Date('2026-12-10T12:00:00Z'), env: Nod
     exec: (bin, args, hooks) => execs.push({ bin, args, hooks }),
     chdir: (dir) => chdirs.push(dir),
     mkdir: (dir) => mkdirs.push(dir),
+    writeNew: (file, text) => void writes.push({ file, text }),
     out: { info: (line) => info.push(line), warn: (line) => warnings.push(line) },
     claudeSupports(flag) {
       return this.isUnrunnable ? undefined : !unsupported.has(flag);
@@ -61,6 +65,7 @@ export function fakePorts(now: Date = new Date('2026-12-10T12:00:00Z'), env: Nod
     execs,
     chdirs,
     mkdirs,
+    writes,
     records,
     outdated,
     info,

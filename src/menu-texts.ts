@@ -362,6 +362,7 @@ const en = {
     unreadable: (path: string, reason: string): string => `Could not read team file ${path}: ${reason}`,
     notATeam: 'The file is not a valid team definition.',
     reservedFile: (name: string, path: string): string => `"${name}" is a rein team subcommand: rename the file ${path}.`,
+    templateRefused: (path: string, why: string): string => `using rein's template, not ${path}: ${why}`,
     repoFile: {
       skipping: (path: string, why: string): string => `skipping context file ${path}: ${why}`,
       link: (path: string): string => `${path} is a symbolic link, and rein does not read repository files through one`,
@@ -712,6 +713,7 @@ const ptBR: MenuTexts = {
     unreadable: (path, reason) => `Não foi possível ler o arquivo de equipe ${path}: ${reason}`,
     notATeam: 'O arquivo não é uma definição de equipe válida.',
     reservedFile: (name, path) => `"${name}" é um subcomando de rein team: renomeie o arquivo ${path}.`,
+    templateRefused: (path, why) => `usando o template do rein, não ${path}: ${why}`,
     repoFile: {
       skipping: (path, why) => `ignorando o arquivo de contexto ${path}: ${why}`,
       link: (path) => `${path} é um link simbólico, e o rein não lê arquivos do repositório através de um`,

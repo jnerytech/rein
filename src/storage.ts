@@ -187,7 +187,7 @@ export function writeReinIgnore(root: string): boolean {
 }
 
 /** Writes `text` in `file` unless something is there: the user may have written it differently. */
-function writeNew(file: string, text: string): boolean {
+export function writeNew(file: string, text: string): boolean {
   try {
     writeFileSync(file, text, { flag: 'wx' });
     return true;

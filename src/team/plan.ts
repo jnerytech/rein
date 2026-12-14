@@ -1,8 +1,11 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { textsFor } from '../menu-texts.js';
 import { UsageError } from '../args.js';
 import { claudeMemoryDir } from '../claude-store.js';
 import { formatCommand, shellQuote } from '../command.js';
+import { contextRoot } from '../locations.js';
 import { isRepoRunDir, isRepoSpecsDir, prepareRunDir, prepareSpecsDir } from '../storage.js';
+import { findTemplate, templateWarning } from '../templates.js';
 import type { HostSpec, SessionHost } from './host.js';
 import { leadEnv, leadWritableDir } from './lead-settings.js';
 import { memberHost, type TeamPorts } from './ports.js';
@@ -59,6 +62,8 @@ export type Step =
       workDir?: string;
       /** The project's `.rein/specs`, made the same way (`prepareSpecsDir`); a specs folder elsewhere is made with the others. */
       specsDir?: string;
+      /** The task board rein writes when the run has none yet, from `template` (ADR 0011, section 5). */
+      board?: { file: string; template: string; text: string; warning?: string };
       label?: string;
       note?: string;
     };
@@ -95,6 +100,17 @@ export function existsError(host: SessionHost, id: string, what: string): UsageE
   return new UsageError(`A ${host.kind} session named ${id} already exists, so ${what}. Close it (${stop}) and run the command again.`);
 }
 
+/** The board a team starts with: the project's template or rein's, with the run and the date filled in. */
+function newBoard(run: TeamRun): { file: string; template: string; text: string; warning?: string } | undefined {
+  const file = run.options.board;
+  if (file === undefined || existsSync(file)) return undefined;
+  const template = findTemplate(contextRoot(run.cwd), 'board', run.options.lang);
+  const text = readFileSync(template.path, 'utf8')
+    .replaceAll('{{RUN}}', () => run.run)
+    .replaceAll('{{DATE}}', () => run.startedAt.slice(0, 10));
+  return { file, template: template.path, text, warning: templateWarning(template, run.options.lang) };
+}
+
 /**
  * The step that turns this terminal into the lead: the run id and the folders its guard lets it
  * write in (from `env`, rein's own environment) go in its environment.
@@ -114,6 +130,7 @@ export function leadExec(run: TeamRun, bin: string, args: string[], env: NodeJS.
     dirs: [writable, runDir(run.run, env), ...(work !== undefined && !isRepoRunDir(work) && work !== runDir(run.run, env) ? [work] : []), ...(specs !== undefined && !repoSpecs ? [specs] : [])],
     workDir: work !== undefined && isRepoRunDir(work) ? work : undefined,
     specsDir: repoSpecs ? specs : undefined,
+    board: newBoard(run),
     label,
   };
 }
@@ -206,6 +223,10 @@ export function runPlan(plan: Plan, ports: TeamPorts): PlanResult {
         for (const dir of step.dirs) ports.mkdir(dir);
         if (step.workDir !== undefined) prepareRunDir(step.workDir);
         if (step.specsDir !== undefined) prepareSpecsDir(step.specsDir);
+        if (step.board) {
+          if (step.board.warning) ports.out.warn(`rein: ${step.board.warning}`);
+          ports.writeNew(step.board.file, step.board.text);
+        }
         ports.sessions.record(step.run, step.session);
         ports.exec(step.bin, step.args, {
           env: step.env,
@@ -264,6 +285,7 @@ export function describePlan(plan: Plan, ports: TeamPorts): string[] {
         break;
       case 'exec-lead': {
         for (const dir of [...step.dirs, step.workDir, step.specsDir]) if (dir !== undefined) lines.push(`# make ${dir}`);
+        if (step.board) lines.push(`# write ${step.board.file}, the task board, from ${step.board.template}`);
         lines.push(`# ${step.note ?? 'lead, in this terminal:'}`);
         const env = Object.entries(step.env).map(([key, value]) => `${key}=${formatCommand(value, [])}`);
         lines.push([...env, formatCommand(step.bin, step.args, step.label, 'lead guard')].join(' '));

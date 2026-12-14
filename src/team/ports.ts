@@ -1,8 +1,10 @@
 import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { fsClaudeStore, type ClaudeStore } from '../claude-store.js';
 import { autocompactWindow } from '../command.js';
 import { claudeBin, launch, type LaunchHooks } from '../launch.js';
 import { claudeSupports } from '../claude-cli.js';
+import { writeNew } from '../storage.js';
 import { hostForMember, type SessionHost } from './host.js';
 import { realGit, type Git } from './worktree.js';
 import { fsRunStore, readRun, sleepSync, stateDir, type RunMember, type TeamRun } from './registry.js';
@@ -44,6 +46,8 @@ export interface TeamPorts {
   chdir(dir: string): void;
   /** Creates a folder and its parents, when missing. */
   mkdir(dir: string): void;
+  /** Writes a file that is not there yet, and its folder; one that exists, a link included, is left as it is. */
+  writeNew(file: string, text: string): void;
   out: { info(line: string): void; warn(line: string): void };
   /** Whether the `claude` that `env` names takes `flag`; undefined when it does not run (see `claudeSupports`). */
   claudeSupports(flag: string): boolean | undefined;
@@ -94,6 +98,10 @@ export function realPorts(env: NodeJS.ProcessEnv = process.env): TeamPorts {
     exec: (bin, args, hooks) => launch(bin, args, hooks),
     chdir: (to) => process.chdir(to),
     mkdir: (dir) => mkdirSync(dir, { recursive: true }),
+    writeNew: (file, text) => {
+      mkdirSync(dirname(file), { recursive: true });
+      writeNew(file, text);
+    },
     // Looked up on each call, so a spy on console sees it.
     out: { info: (line) => console.log(line), warn: (line) => console.error(line) },
     claudeSupports: (flag) => claudeSupports(claudeBin(env), flag),

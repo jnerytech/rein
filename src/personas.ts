@@ -5,6 +5,7 @@ import { describeProblem, layerPathProblem, repoFileProblem } from './context.js
 import { builtinBlockDir, readBlock } from './blocks.js';
 import { projectReinDir, reinConfigDir } from './locations.js';
 import { DEFAULT_LANG, DEFAULT_TIER, EFFORT_LEVELS, isEffort, TIERS, type Tier } from './options.js';
+import { builtinTemplate } from './templates.js';
 
 export type PersonaSource = 'built-in' | 'user' | 'project';
 
@@ -392,6 +393,8 @@ export interface PersonaContext {
   board?: string;
   /** The project's short specs folder, for `{{SPECS_DIR}}`; outside a team it reads in general too. */
   specs?: string;
+  /** The short spec template, for `{{SPEC_TEMPLATE}}`: the project's own or rein's, which is the default. */
+  specTemplate?: string;
   /** Text for `{{REIN_MANUAL}}`: how rein works. */
   manual?: string;
   /** The session's language, for the model and effort each persona would run with (default `en`). */
@@ -443,6 +446,7 @@ export function renderPersona(body: string, context: PersonaContext): string {
     .replaceAll('{{ADR_DIR}}', () => context.adrDir ?? NO_ADR_DIR)
     .replaceAll('{{BOARD}}', () => (context.board === undefined ? noBoard[0] : `\`${context.board}\``))
     .replaceAll('{{SPECS_DIR}}', () => (context.specs === undefined ? noBoard[1] : `\`${context.specs}/\``))
+    .replaceAll('{{SPEC_TEMPLATE}}', () => `\`${context.specTemplate ?? builtinTemplate('spec', textLang)}\``)
     .replaceAll('{{USER_PERSONA_DIR}}', () => context.userDir)
     .replaceAll('{{PROJECT_PERSONA_DIR}}', () => context.projectDir)
     .replaceAll('{{PERSONAS}}', () => personas || '(none)')

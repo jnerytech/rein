@@ -34,7 +34,9 @@ describe.each(['en', 'pt-BR'])('roles in %s', (lang) => {
   it('the pm keeps the board', () => {
     const pm = read(lang, 'pm');
     expect(pm).toContain(BOARD);
-    expect(pm).toContain('todo · doing · review · integrating · done · blocked · dropped');
+    // The format, statuses included, is in the board rein writes from its template.
+    expect(pm).toContain(pt ? 'Siga o formato que o rein escreveu lá' : 'Keep the format rein wrote there');
+    expect(pm).toContain('{{SPEC_TEMPLATE}}');
   });
 
   it('the pm writes short specs in the specs folder in a team, and the full guide only on request', () => {

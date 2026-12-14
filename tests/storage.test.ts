@@ -9,9 +9,11 @@ import { prepare } from '../src/launch.js';
 import { builtinPersonaDir, loadPersonas, projectPersonaDir } from '../src/personas.js';
 import { projectPaths, projectStorage } from '../src/project.js';
 import { assertReinPath, ignoreState, prepareRunDir, readStorage, writeStorage } from '../src/storage.js';
+import { builtinTemplateDir } from '../src/templates.js';
 import { projectTeamDir, saveTeam, teamFromPersonas } from '../src/team/definition.js';
 import { claimNewRun } from '../src/team/launch.js';
-import { leadExec, runPlan } from '../src/team/plan.js';
+import { describePlan, leadExec, runPlan } from '../src/team/plan.js';
+import { realPorts } from '../src/team/ports.js';
 import { boardPath, runDir } from '../src/team/registry.js';
 import { leadArgs, memberArgs } from '../src/team/session-args.js';
 import { personaText } from './fakes/persona-file.js';
@@ -442,6 +444,45 @@ describe('a team, by the storage mode', () => {
     expect(git(root, 'status', '--porcelain', '--untracked-files=all')).not.toMatch(/runs|specs/);
   });
 
+  it.each(['repo', 'external'] as const)('writes the board from the template when the lead starts, and never over one that is there, in %s mode', (mode) => {
+    const { root, env, config } = project();
+    config(mode);
+    const { run, ports } = team(root, env);
+    const writing = { ...ports, writeNew: realPorts(env).writeNew };
+    runPlan({ steps: [leadExec(run, 'claude', [], env)] }, writing);
+    const board = boardPath(run, env);
+    const template = readFileSync(join(builtinTemplateDir(), 'en', 'board.md'), 'utf8');
+    expect(readFileSync(board, 'utf8')).toBe(template.replace('{{RUN}}', run.run).replace('{{DATE}}', run.startedAt.slice(0, 10)));
+    write(board, 'mine');
+    expect(leadExec(run, 'claude', [], env)).not.toHaveProperty('board.text');
+    writing.writeNew(board, 'other');
+    expect(readFileSync(board, 'utf8')).toBe('mine');
+  });
+
+  it('starts the board from the project\'s template, and --print-cmd says so without writing it', () => {
+    const { root, env } = project();
+    const template = join(root, '.rein', 'templates', 'board.md');
+    write(template, '{{RUN}} on {{DATE}}, {{RUN}}');
+    const { run, ports } = team(root, env);
+    const step = leadExec(run, 'claude', [], env);
+    expect(describePlan({ steps: [step] }, ports)).toContain(`# write ${boardPath(run, env)}, the task board, from ${template}`);
+    expect(existsSync(boardPath(run, env))).toBe(false);
+    runPlan({ steps: [step] }, ports);
+    expect(ports.writes).toEqual([{ file: boardPath(run, env), text: `${run.run} on ${run.startedAt.slice(0, 10)}, ${run.run}` }]);
+  });
+
+  it('refuses a linked board template, uses rein\'s and says which file and why', () => {
+    const { root, env, base } = project();
+    write(join(base, 'secret.md'), 'secret');
+    const template = join(root, '.rein', 'templates', 'board.md');
+    mkdirSync(dirname(template), { recursive: true });
+    symlinkSync(join(base, 'secret.md'), template);
+    const { run, ports } = team(root, env);
+    runPlan({ steps: [leadExec(run, 'claude', [], env)] }, ports);
+    expect(ports.writes[0]!.text).toContain(`# Board: ${run.run}`);
+    expect(ports.warnings.join('\n')).toContain(`using rein's template, not ${template}: `);
+  });
+
   it('makes the work folder a run recorded elsewhere than the state folder with the others, on resume', () => {
     const { root, env, config } = project();
     config('external');
@@ -488,6 +529,16 @@ describe('a team, by the storage mode', () => {
         expect(text).not.toContain('$XDG_STATE_HOME');
         expect(text).not.toContain('{{');
       }
+    });
+
+    it('names the spec template to the pm: the project\'s own, else rein\'s in the team\'s language', () => {
+      const { root, env } = project();
+      const ports = fakePorts(undefined, env);
+      const run = claimNewRun({ ...teamFromPersonas(['pm']), lang: 'pt-BR' }, 'team', root, {}, ports);
+      const pm = () => prompt(memberArgs(run, run.members[0]!, builtin, undefined, undefined, ports));
+      expect(pm()).toContain(`a partir do modelo em \`${join(builtinTemplateDir(), 'pt-BR', 'spec.md')}\``);
+      write(join(root, '.rein', 'templates', 'spec.md'), 'ours');
+      expect(pm()).toContain(`a partir do modelo em \`${join(root, '.rein', 'templates', 'spec.md')}\``);
     });
 
     it('is the same board in the team text and in the persona, in pt-BR too', () => {

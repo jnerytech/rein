@@ -415,7 +415,8 @@ persona's language, else English), `{{EARS_GUIDE}}` (the path of the EARS spec g
 [`guides/<lang>/ears-specs.md`](guides/en/ears-specs.md), in the persona's language), `{{ADR_DIR}}` (the
 project's own folder for ADRs, see [Where rein keeps project files](#where-rein-keeps-project-files)), `{{BOARD}}` and `{{SPECS_DIR}}` (the team's
 board file and the project's specs folder, as the run records them; outside a
-team a plain description), and for the lead `{{TEAM}}` and
+team a plain description), `{{SPEC_TEMPLATE}}` (the path of the short spec template, see
+[Teams](#teams)), and for the lead `{{TEAM}}` and
 `{{REIN_MANUAL}}`.
 
 ### Project context
@@ -575,6 +576,7 @@ files outside the repository (`external`):
 | The architect's ADRs, when the project keeps none of its own | `.rein/adr/` | `~/.config/rein/projects/<key>/adr/` |
 | A team's task board | `.rein/runs/<run>/board.md` | `~/.local/state/rein/teams/<run>/board.md` |
 | The project's short specs, shared by its teams | `.rein/specs/` | `~/.config/rein/projects/<key>/specs/` |
+| Your [board and spec templates](#teams), if you add them | `.rein/templates/` | `.rein/templates/` |
 
 A project that keeps its ADRs in `docs/adr/` keeps using that folder in both modes.
 
@@ -613,7 +615,7 @@ board where it was. It also refuses to write through a symbolic link under `.rei
 context file, persona or team of `.rein/` through one (it skips the file and says why), because a repository
 can commit a link that points at a private file.
 
-**Git and `.rein/`.** While ignored, the whole `.rein/` is left out, including saved teams and personas. A
+**Git and `.rein/`.** While ignored, the whole `.rein/` is left out, including saved teams, personas and templates. A
 file that git already tracks stays tracked: `--gitignore` lists them and tells you to run
 `git rm -r --cached .rein`; rein does not change your index. The team boards in `.rein/runs/` and the
 specs in `.rein/specs/` have their own `.gitignore`: git leaves them out, tracked `.rein/` or not. If a
@@ -766,15 +768,22 @@ The lead plans, delegates, follows up, talks to you and decides. The work goes t
 | The task board | the pm, in `~/.local/state/rein/teams/<run>/board.md` (`$XDG_STATE_HOME`), outside the repository, or in `.rein/runs/<run>/board.md` when the project [keeps its files there](#where-rein-keeps-project-files); in a small team, the lead keeps it in its conversation |
 | Short specs | the pm, one per item of work, in `SP-NN-<slug>.md` in the project's [specs folder](#where-rein-keeps-project-files), numbered across its teams; pruning a run keeps them |
 
-The pm follows two fixed templates, so every run looks the same. The board has a header with the flow
-and the done checks, one line per task (ID, task, spec, owner now, status, note), the decisions and the
-backlog. Each decision is numbered once, there, with who decided (you or the lead) and the date. The only
-statuses are `todo`, `doing`, `review`, `integrating`, `done`, `blocked` and `dropped`; acceptance criteria stay
-in the spec, and a task's Note ends with the version or commits once it is integrated. A short spec has a
-small header (`id`, `title`, `size`, `priority`, `depends`, `board`), a line naming the board decisions it
-uses, and the sections Problem, Current state, Behaviour in EARS, Out of scope and Open questions. It has no
-status: that lives only on the board. The full spec, from the [EARS guide](guides/en/ears-specs.md), is
-written only when you or the lead ask for it.
+The board and the short specs start from two templates, so every run looks the same. When a team starts,
+rein writes `board.md` from the board template: a header with the date, the flow and the done checks, a
+table with one line per task (ID, task, spec, owner now, status, note), and the decisions, open questions
+and backlog. It never writes over a board that is there. Each decision is numbered once, there, with who
+decided (you or the lead) and the date. The only statuses are `todo`, `doing`, `review`, `integrating`,
+`done`, `blocked` and `dropped`; acceptance criteria stay in the spec, and a task's Note ends with the
+version or commits once it is integrated. A short spec has a small header (`id`, `title`, `size`,
+`priority`, `depends`, `run`, `task`), a line naming the board decisions it uses, and the sections Problem,
+Current state, Behaviour in EARS, Out of scope and Open questions. It has no status: that lives only on the
+board. The full spec, from the [EARS guide](guides/en/ears-specs.md), is written only when you or the lead
+ask for it.
+
+**Your own templates.** Put `board.md` or `spec.md` in the project's `.rein/templates/` to replace rein's,
+in any language. In the board, rein fills in `{{RUN}}` and `{{DATE}}`. A file behind a symbolic link, or
+outside `.rein/`, is not used: rein says which and takes its own. rein's templates are in
+[`templates/`](templates/en), in English and Portuguese; a team gets the ones in its language.
 
 In a team, rein enforces this when it opens the lead, with Claude Code settings passed as
 `--settings` (`--print-cmd` shows them as `<lead guard>`; see **See the commands first** below):
@@ -877,6 +886,7 @@ tmux set-option -t =rein-rein-team-01-developer-01: remain-on-exit on
 #   which runs: claude --dangerously-skip-permissions --append-system-prompt <developer persona + team preamble> --model sonnet --effort high --autocompact 256000 --name rein-team-01-developer-01 'Introduce yourself to the lead (rein-team-01-lead-01) in one line with SendMessage, then wait for work.'
 # make ~/.config/rein/projects/rein-3fa9c1e2
 # make ~/.local/state/rein/teams/rein-team-01
+# write ~/.local/state/rein/teams/rein-team-01/board.md, the task board, from …/templates/en/board.md
 # lead, in this terminal:
 REIN_TEAM_RUN=rein-team-01 REIN_LEAD_WRITABLE=~/.config/rein/projects/rein-3fa9c1e2 REIN_LEAD_MEMORY=~/.claude/projects/-home-me-rein/memory claude --remote-control --dangerously-skip-permissions --append-system-prompt <lead persona + team> --model opus --effort medium --autocompact 256000 --name rein-team-01-lead-01 --plugin-dir …/mods/rein-hub --settings <lead guard>
 ```

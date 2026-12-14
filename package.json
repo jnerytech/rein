@@ -28,6 +28,7 @@
     "personas",
     "blocks",
     "guides",
+    "templates",
     "mods/rein-hub",
     "!mods/rein-hub/tests",
     "!mods/rein-hub/.claude-plugin/types",

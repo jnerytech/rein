@@ -19,6 +19,7 @@ import {
 import { ignoreReinDir, projectPaths } from './project.js';
 import { suggestSessionName } from './session-name.js';
 import { REIN_DIR } from './storage.js';
+import { findTemplate, templateWarning } from './templates.js';
 
 export function claudeBin(env: NodeJS.ProcessEnv = process.env): string {
   return env.REIN_CLAUDE_BIN || 'claude';
@@ -168,6 +169,10 @@ export function prepare(catalog: PersonaCatalog, options: LaunchOptions, extras:
     // A prompt that names .rein/ is built only once git leaves it out, under --print-cmd too: the
     // printed command opens the same session (ADR 0011, section 1).
     if (paths.context === join(paths.root, REIN_DIR, 'context')) ignoreReinDir(paths.root, extras.env);
+    // Only a persona that names the spec template hears that the project's own is not used.
+    const spec = variant.body.includes('{{SPEC_TEMPLATE}}') ? findTemplate(paths.root, 'spec', options.lang) : undefined;
+    const refused = spec && templateWarning(spec, options.lang);
+    if (refused) console.error(`rein: ${refused}`);
     const rendered = renderPersona(variant.body, {
       userDir: userPersonaDir(),
       projectDir: projectPersonaDir(),
@@ -176,6 +181,7 @@ export function prepare(catalog: PersonaCatalog, options: LaunchOptions, extras:
       manual: extras.manual,
       board: extras.board,
       specs: extras.specs,
+      specTemplate: spec?.path,
       adrDir: paths.adr,
       tier: extras.tier,
       lang: options.lang,
