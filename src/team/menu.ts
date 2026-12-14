@@ -29,6 +29,7 @@ import {
   type Tuning,
 } from '../personas.js';
 import { parseAutocompact } from '../shared/session-record.js';
+import { isIgnored } from '../storage.js';
 import {
   LEAD_PERSONA,
   isValidName,
@@ -83,6 +84,11 @@ const OTHER_WINDOW = '\u0000other';
 
 /** Where a saved team lives, shown in its hint; the user's folder follows XDG_CONFIG_HOME. */
 const sourceDir = (source: TeamSource): string => (source === 'project' ? '.rein/teams' : shortPath(userTeamDir()));
+
+/** Where a team was saved, saying so when git leaves a project team out. */
+function savedNote(t: MenuTexts, path: string, source: TeamSource): string {
+  return source === 'project' && isIgnored(path) ? `${path}\n${t.storage.onlyHere}` : path;
+}
 
 /**
  * Wraps at spaces to the width of a note's content. clack keeps the space it breaks a line at, so a
@@ -279,7 +285,7 @@ export async function runTeamMenu(
         }
       }
       if (decision === BACK) continue;
-      if (after === 'saveStart' || after === 'saveOnly') note(saveTeam(team.name, { ...team.def, ...edits() }, team.source, cwd), words.savedTitle);
+      if (after === 'saveStart' || after === 'saveOnly') note(savedNote(t, saveTeam(team.name, { ...team.def, ...edits() }, team.source, cwd), team.source), words.savedTitle);
       const confirmed = decision === 'launch' && after !== 'saveOnly';
       outro(confirmed ? words.starting : words.notLaunched);
       if (confirmed && (language.given || changed)) rememberLang(def.lang!);
@@ -859,7 +865,7 @@ async function buildTeam(
 
   const def = draftDef(d);
   const name = d.name!;
-  if (d.save !== 'none') note(saveTeam(name, def, d.save, cwd), words.savedTitle);
+  if (d.save !== 'none') note(savedNote(t, saveTeam(name, def, d.save, cwd), d.save), words.savedTitle);
   const confirmed = decision === 'launch';
   outro(confirmed ? words.starting : words.notLaunched);
   if (confirmed && langsOf().length > 1) rememberLang(d.lang);

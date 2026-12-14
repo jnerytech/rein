@@ -3,8 +3,9 @@ import type { PersonaCatalog } from '../personas.js';
 import { parseTeamArgs, type StartArgs } from './args.js';
 import { intro, select } from '@clack/prompts';
 import { ask, menuLanguage, openSessionProject, wordKeyHints } from '../interactive.js';
-import type { MenuTexts } from '../menu-texts.js';
+import { MENU_TEXTS, type MenuTexts } from '../menu-texts.js';
 import { DEFAULT_LANG } from '../options.js';
+import { isIgnored } from '../storage.js';
 import {
   attachMember,
   findMember,
@@ -73,6 +74,7 @@ async function start(args: StartArgs, catalog: PersonaCatalog): Promise<void> {
     validateTeam(def, new Set(catalog.keys()));
     const path = saveTeam(args.save, def, args.project ? 'project' : 'user');
     console.error(`rein: saved team ${args.save} to ${path}`);
+    if (args.project && isIgnored(path)) console.error(MENU_TEXTS.en.storage.onlyHere);
     name = args.save;
   }
   if (!args.printCmd) await openSessionProject(process.cwd(), catalog, def.lang ?? DEFAULT_LANG);

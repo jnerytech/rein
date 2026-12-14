@@ -1,8 +1,9 @@
 /**
- * Where a project keeps its own rein files: outside the repository, or in its `.rein/` (ADR 0007).
- * This module reads the choice from `.rein/config.json`, tells whether git ignores `.rein/`, and
- * checks a `.rein/` path before rein writes there. Which mode rein is in also depends on what this
- * machine's user accepted (`projectStorage`, src/project.ts).
+ * Where a project keeps its own rein files: in its `.rein/` or outside the repository (ADR 0007,
+ * ADR 0011). This module reads the choice from `.rein/config.json`, tells whether git ignores
+ * `.rein/`, writes the `.gitignore` files rein keeps git out with, and checks a `.rein/` path before
+ * rein writes there. Where the context and the ADRs go also depends on what this machine's user
+ * chose to track (`projectStorage`, src/project.ts).
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -28,7 +29,10 @@ export function storageFile(root: string): string {
 }
 
 export interface StorageConfig {
-  /** What the file says; `external` when it is missing, has no `storage` key, or cannot be used. */
+  /**
+   * What the file says. Without a file, or a `storage` key: `repo` in a git work tree, else
+   * `external`. `external` too when the file cannot be used.
+   */
   mode: StorageMode;
   /** Why the file was not used: it is there, but invalid. */
   error?: string;
@@ -71,13 +75,18 @@ function readConfig(file: string): { data?: Record<string, unknown>; error?: str
   return { data: data as Record<string, unknown> };
 }
 
-/** The storage mode `<root>/.rein/config.json` asks for, where `root` is the project's main checkout. Writes nothing. */
+/** Whether `root` is in a git work tree: not outside git, and not a bare repository. */
+export function inWorkTree(root: string): boolean {
+  return git(root, 'rev-parse', '--is-inside-work-tree') === 'true';
+}
+
+/** The storage mode of the project whose main checkout is `root`, as `<root>/.rein/config.json` has it. Writes nothing. */
 export function readStorage(root: string): StorageConfig {
   const file = storageFile(root);
   const { data, error, problem } = readConfig(file);
   if (error) return { mode: 'external', error, problem };
   const value = data?.storage;
-  if (value === undefined) return { mode: 'external' };
+  if (value === undefined) return { mode: inWorkTree(root) ? 'repo' : 'external' };
   if (!isStorageMode(value)) return { mode: 'external', error: `${file}: "storage" must be "external" or "repo"`, problem: { file, kind: 'value' } };
   return { mode: value };
 }
@@ -124,7 +133,7 @@ export type IgnoreState = 'tracked' | 'ignored' | 'ignored-tracked';
 /** Of the repository at `root`: `check-ignore --no-index` asks the rules even about a file that is tracked. */
 export function ignoreState(root: string): IgnoreState {
   if (!git(root, 'check-ignore', '--no-index', '--', `${REIN_DIR}/config.json`)) return 'tracked';
-  return git(root, 'ls-files', '--', REIN_DIR) ? 'ignored-tracked' : 'ignored';
+  return tracksReinFiles(root) ? 'ignored-tracked' : 'ignored';
 }
 
 /**
@@ -147,8 +156,53 @@ export function isLocalRule(root: string, rule: string): boolean {
   return inside.startsWith('..') || isAbsolute(inside) || inside.split(sep).includes('.git');
 }
 
+/** The first line of every `.gitignore` rein writes: rein edits or deletes no file without it (ADR 0011, section 3). */
+const REIN_MARK = '# Written by rein';
+
+/** `.rein/.gitignore`: it ignores itself too, so it stays on this machine. */
+const REIN_GITIGNORE = `${REIN_MARK}\n# git ignores .rein/ on this machine. To track it: rein project store --no-gitignore\n*\n`;
+
 /** The task boards of a project's runs, ignored by git whatever the rest of `.rein/` does. */
-const RUNS_GITIGNORE = '# Written by rein: boards change all the time, so git never sees them.\n*\n';
+const RUNS_GITIGNORE = `${REIN_MARK}\n# Boards change all the time, so git never sees them.\n*\n`;
+
+/** `.rein/.gitignore`: not there, one rein wrote, or the user's own. */
+export type IgnoreFile = 'none' | 'rein' | 'edited';
+
+export function ignoreFileOf(root: string): IgnoreFile {
+  try {
+    return readFileSync(join(root, REIN_DIR, '.gitignore'), 'utf8').split('\n', 1)[0] === REIN_MARK ? 'rein' : 'edited';
+  } catch {
+    return 'none';
+  }
+}
+
+/** Writes rein's `.rein/.gitignore` when there is none; false when one is there already. Refuses a link in the way. */
+export function writeReinIgnore(root: string): boolean {
+  assertReinPath(root, '.gitignore');
+  mkdirSync(join(root, REIN_DIR), { recursive: true });
+  return writeNew(join(root, REIN_DIR, '.gitignore'), REIN_GITIGNORE);
+}
+
+/** Writes `text` in `file` unless something is there: the user may have written it differently. */
+function writeNew(file: string, text: string): boolean {
+  try {
+    writeFileSync(file, text, { flag: 'wx' });
+    return true;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+    return false;
+  }
+}
+
+/** Whether git tracks any file in `<root>/.rein/`. */
+export function tracksReinFiles(root: string): boolean {
+  return git(root, 'ls-files', '--', REIN_DIR) !== '';
+}
+
+/** Whether a rule makes git leave the file at `path` out: false for one git tracks already, and outside git. */
+export function isIgnored(path: string): boolean {
+  return git(dirname(path), 'check-ignore', '--', basename(path)) !== '';
+}
 
 /** Whether `workDir` is a run's folder under a project's `.rein/runs`, the kind `prepareRunDir` makes. */
 export function isRepoRunDir(workDir: string): boolean {
@@ -166,12 +220,7 @@ export function prepareRunDir(workDir: string): void {
   const root = dirname(dirname(runs));
   assertReinPath(root, 'runs', basename(workDir));
   mkdirSync(workDir, { recursive: true });
-  // Only when missing: the user may have written it differently.
-  try {
-    writeFileSync(join(runs, '.gitignore'), RUNS_GITIGNORE, { flag: 'wx' });
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
-  }
+  writeNew(join(runs, '.gitignore'), RUNS_GITIGNORE);
 }
 
 /** The folder of a project's runs in repo mode, `<root>/.rein/runs`, as `prepareRunDir` expects. */

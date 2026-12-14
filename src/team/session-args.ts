@@ -1,10 +1,9 @@
-import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { prepare } from '../launch.js';
 import { reinManual } from '../manual.js';
 import type { PersonaCatalog } from '../personas.js';
 import { contextInUse, pendingSetup, projectStorage } from '../project.js';
-import { storageFile } from '../storage.js';
+import { inWorkTree } from '../storage.js';
 import { SNAPSHOT_FLAG } from '../claude-cli.js';
 import { hubPluginArgs } from './hub.js';
 import { leadSettings, projectRoots } from './lead-settings.js';
@@ -116,13 +115,13 @@ export function memberArgs(
 }
 
 /**
- * What the lead's texts say of the project's storage mode: the mode in use, and whether the setup
- * asks for it, which is when `.rein/config.json` is missing or asks for `repo` before this machine
- * accepted it (ADR 0007, section 6c). A file that says `external` is an answer.
+ * What the lead's texts say of the project's files: where the context goes, and whether the setup
+ * asks if git should track `.rein/`, which is while this machine has not chosen (ADR 0011, section
+ * 1). A `config.json` that says `external` leaves nothing to ask.
  */
 function storageNote(cwd: string, env: NodeJS.ProcessEnv): StorageNote {
-  const { root, configured, mode } = projectStorage(cwd, env);
-  return { mode, ask: !existsSync(storageFile(root)) || (configured === 'repo' && mode !== 'repo') };
+  const { root, mode, filesIn, tracking } = projectStorage(cwd, env);
+  return { mode: filesIn, ask: mode === 'repo' && !tracking && inWorkTree(root) };
 }
 
 /** The lead's `claude` arguments: the only session that loads the rein hub pane. */

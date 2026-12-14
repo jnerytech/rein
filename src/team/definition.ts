@@ -1,9 +1,10 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { UsageError } from '../args.js';
 import { parseWindow } from '../command.js';
 import { describeProblem, repoFileProblem } from '../context.js';
 import { projectReinDir, reinConfigDir } from '../locations.js';
+import { ignoreReinDir } from '../project.js';
 import { assertReinLayerPath } from '../storage.js';
 import { writeJsonAtomic } from '../fs-util.js';
 import { MENU_TEXTS, type MenuTexts } from '../menu-texts.js';
@@ -325,13 +326,17 @@ export function saveTeam(
   where: TeamSource,
   cwd: string = process.cwd(),
   userDir: string = userTeamDir(),
+  env: NodeJS.ProcessEnv = process.env,
 ): string {
   if (!isValidName(name) || RESERVED_TEAM_NAMES.has(name)) {
     throw new UsageError(`Invalid team name "${name}": use lowercase letters, digits and hyphens, not a subcommand.`);
   }
   const dir = where === 'project' ? projectTeamDir(cwd) : userDir;
   const path = join(dir, `${name}.json`);
-  if (where === 'project') assertReinLayerPath(dir, `${name}.json`);
+  if (where === 'project') {
+    assertReinLayerPath(dir, `${name}.json`);
+    ignoreReinDir(dirname(dirname(dir)), env);
+  }
   writeJsonAtomic(path, def);
   return path;
 }

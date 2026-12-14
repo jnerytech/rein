@@ -6,6 +6,7 @@ import { UsageError } from '../args.js';
 import type { PersonaCatalog } from '../personas.js';
 import type { MenuTexts } from '../menu-texts.js';
 import { DEFAULT_TIER } from '../options.js';
+import { isIgnored } from '../storage.js';
 import { findTeam, invalidReason, saveTeam, userTeamDir, type TeamDef } from './definition.js';
 import type { TeamChange } from './set.js';
 
@@ -41,5 +42,6 @@ export function editTeam(
   const invalid = invalidReason(def, new Set(catalog.keys()), texts.problems);
   if (invalid) throw new UsageError(invalid);
   const path = saveTeam(saved.name, def, saved.source, cwd, userDir);
-  return texts.change.saved(saved.name, path, def.tier ?? DEFAULT_TIER, def.worktrees !== false);
+  const said = texts.change.saved(saved.name, path, def.tier ?? DEFAULT_TIER, def.worktrees !== false);
+  return saved.source === 'project' && isIgnored(path) ? `${said}\n${texts.storage.onlyHere}` : said;
 }

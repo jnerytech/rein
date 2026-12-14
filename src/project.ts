@@ -17,7 +17,7 @@ import {
 } from 'node:fs';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { LocalizedError, RefusedError, unknownPersona, UsageError } from './args.js';
-import { type ContextLayer, contextDirs, lineCount, linesLabel, MAX_CONTEXT_LINES, projectKey, projectName, readContextFile } from './context.js';
+import { type ContextLayer, contextDirs, lineCount, linesLabel, MAX_CONTEXT_LINES, projectKey, projectName, readContextFile, reinPathProblem } from './context.js';
 import { checkoutRoot, contextRoot, findProjectRoot, git, projectReinDir, realRoot, reinConfigDir, repositoryRoot } from './locations.js';
 import { writeJsonAtomic } from './fs-util.js';
 import { MENU_TEXTS, type MenuTexts } from './menu-texts.js';
@@ -26,13 +26,19 @@ import {
   assertReinPath,
   PathRefusal,
   type ConfigProblem,
+  ignoreFileOf,
+  type IgnoreFile,
   ignoreRule,
   ignoreState,
+  inWorkTree,
+  isIgnored,
   isLocalRule,
   isStorageMode,
   readStorage,
   REIN_DIR,
   runsDir,
+  tracksReinFiles,
+  writeReinIgnore,
   writeStorage,
   type IgnoreState,
   type StorageMode,
@@ -51,10 +57,10 @@ export interface ProjectRecord {
   /** `declined`: the user did not want the lead to set the project up (ADR 0003, section 3). */
   setup?: string;
   /**
-   * `repo`: the user accepted, on this machine, that the repository's `.rein/config.json` asks for
-   * `storage: repo` (ADR 0007, section 2). The decision, not the file's bytes: the file may change.
+   * What the user chose, on this machine, to have git track (ADR 0011, section 1). `rein`: the whole
+   * `.rein/`, so rein neither writes its `.gitignore` there nor keeps the context and ADRs outside.
    */
-  storageSeen?: StorageMode;
+  tracking?: { rein?: true };
 }
 
 export interface ProjectLookup {
@@ -131,7 +137,7 @@ function readRecord(file: string): ProjectRecord | undefined {
     Array.isArray(record) ||
     !text(record.path) ||
     !text(record.remote) ||
-    (record.storageSeen !== undefined && !isStorageMode(record.storageSeen))
+    (record.tracking !== undefined && (typeof record.tracking !== 'object' || record.tracking === null))
   ) {
     throw new RefusedError(`${file}: not a project record; fix or delete it`);
   }
@@ -219,17 +225,60 @@ export function linkProject(cwd: string, key: string, env: NodeJS.ProcessEnv = p
   return root;
 }
 
-/** Where a project's storage mode stands on this machine (ADR 0007, section 2). */
+/** Whether the user chose, on this machine, to have git track the `.rein/` of the project under `key`. */
+function choseToTrack(env: NodeJS.ProcessEnv, key: string): boolean {
+  try {
+    return readRecord(recordFile(env, key))?.tracking?.rein === true;
+  } catch {
+    return false; // A record that cannot be read chose nothing; `lookupProject` has already named it.
+  }
+}
+
+/**
+ * What git says of `.rein/`, counting the `.gitignore` rein writes before its first file there while
+ * this machine has not chosen to track it.
+ */
+function reinState(root: string, tracking: boolean): IgnoreState {
+  const state = ignoreState(root);
+  if (state !== 'tracked' || tracking || !inWorkTree(root) || ignoreFileOf(root) !== 'none') return state;
+  return tracksReinFiles(root) ? 'ignored-tracked' : 'ignored';
+}
+
+/**
+ * Where the context and the ADRs go (ADR 0011, section 1). In `repo` mode they are in `.rein/`,
+ * unless the repository keeps files of `.rein/` in git and this machine did not choose that: then
+ * rein writes nothing of the user's there. A `.rein/` that leads elsewhere through a link gets
+ * nothing either.
+ */
+function filesPlace(root: string, mode: StorageMode, tracking: boolean): StorageMode {
+  if (mode !== 'repo') return 'external';
+  if (['context', 'adr'].some((part) => reinPathProblem(root, part))) return 'external';
+  if (tracking || !inWorkTree(root)) return 'repo';
+  return reinState(root, false) === 'ignored' ? 'repo' : 'external';
+}
+
+/**
+ * Writes rein's `.rein/.gitignore` before rein, or a session it starts, writes there, unless this
+ * machine chose to track `.rein/` or the project is not in git (ADR 0011, section 1). `root` is the
+ * folder that holds the `.rein/`. True when this call wrote the file.
+ */
+export function ignoreReinDir(root: string, env: NodeJS.ProcessEnv = process.env): boolean {
+  return inWorkTree(root) && !choseToTrack(env, lookupProject(root, env).key) && writeReinIgnore(root);
+}
+
+/** Where a project's storage stands on this machine (ADR 0007, section 2; ADR 0011, section 1). */
 export interface ProjectStorage {
   /** The project's main checkout, the same from every worktree (a real path): where `.rein/config.json` is. */
   root: string;
   /** The key of the project's private folder. */
   key: string;
-  /** What `.rein/config.json` asks for: `external` when it is missing or invalid. */
-  configured: StorageMode;
-  /** The mode rein uses: `repo` only when the file asks for it and this machine accepted it (`storageSeen`). */
+  /** The mode: what `.rein/config.json` says, else `repo` in git. */
   mode: StorageMode;
-  /** One line for each thing to tell the user: an invalid file, or a `repo` that is not accepted yet. */
+  /** Where the context and the ADRs go: not in `.rein/` while the repository tracks it and this machine did not choose that. */
+  filesIn: StorageMode;
+  /** This machine chose to have git track `.rein/`. */
+  tracking: boolean;
+  /** One line for each thing to tell the user: an invalid file, or files kept outside a tracked `.rein/`. */
   notes: string[];
 }
 
@@ -260,23 +309,16 @@ function inRein(t: StorageTexts, root: string, ...parts: string[]): void {
   }
 }
 
-/** Reads the project of `cwd`'s storage mode. Writes nothing. */
+/** Reads where the project of `cwd` keeps its files. Writes nothing. */
 export function projectStorage(cwd: string, env: NodeJS.ProcessEnv = process.env, t: StorageTexts = EN): ProjectStorage {
   const { root, key } = lookupProject(cwd, env);
-  const { mode: configured, problem } = readStorage(root);
+  const { mode, problem } = readStorage(root);
   const notes: string[] = [];
   if (problem) notes.push(t.ignoringConfig(problemText(t, problem)));
-  let seen: StorageMode | undefined;
-  try {
-    seen = readRecord(recordFile(env, key))?.storageSeen;
-  } catch {
-    // A record that cannot be read accepted nothing; `lookupProject` has already named it.
-  }
-  const accepted = configured === 'repo' && seen === 'repo';
-  if (configured === 'repo' && !accepted) {
-    notes.push(t.asksRepo);
-  }
-  return { root, key, configured, mode: accepted ? 'repo' : 'external', notes };
+  const tracking = choseToTrack(env, key);
+  const filesIn = filesPlace(root, mode, tracking);
+  if (mode === 'repo' && filesIn === 'external') notes.push(t.keptOutside);
+  return { root, key, mode, filesIn, tracking, notes };
 }
 
 /** What `projectPaths` already told this process, so a team's many sessions say it once. */
@@ -287,7 +329,7 @@ export interface ProjectPaths {
   root: string;
   key: string;
   mode: StorageMode;
-  /** The folder the project's context ends up in: private, or `<root>/.rein/context` (layer 3) in repo mode. */
+  /** The folder the project's context ends up in: `<root>/.rein/context` (layer 3), or private. */
   context: string;
   /** The text of `{{ADR_DIR}}`: where the architect keeps ADRs when the repository has no folder of its own. */
   adr: string;
@@ -296,8 +338,7 @@ export interface ProjectPaths {
 }
 
 /**
- * The paths of the project of `cwd` for the mode in use. Without `.rein/config.json` (or until this
- * machine accepts it) they are the private ones of today. `warn` gets each note of `projectStorage`
+ * The paths of the project of `cwd`, as `projectStorage` places them. `warn` gets each of its notes
  * once per process. Writes nothing.
  */
 export function projectPaths(
@@ -305,47 +346,33 @@ export function projectPaths(
   env: NodeJS.ProcessEnv = process.env,
   warn: (line: string) => void = (line) => console.error(line),
 ): ProjectPaths {
-  const { root, key, mode, notes } = projectStorage(cwd, env);
+  const { root, key, mode, filesIn, tracking, notes } = projectStorage(cwd, env);
   for (const note of notes) {
     if (!told.has(`${root}\0${note}`)) warn(note);
     told.add(`${root}\0${note}`);
   }
   const keyDir = projectKeyDir(key, env);
   if (mode === 'external') return { root, key, mode, context: join(keyDir, 'context'), adr: join(keyDir, 'adr') };
+  const runs = runsDir(root);
   // The repository's own folder wins; else a tracked `.rein/` carries the ADRs to each worktree, and an
   // ignored one would lose them at the next sweep, so they go to the main checkout.
   const own = join('docs', 'adr');
-  const adr = existsSync(join(checkoutRoot(cwd), own))
-    ? own
-    : ignoreState(root) === 'tracked'
-      ? join(REIN_DIR, 'adr')
-      : join(root, REIN_DIR, 'adr');
-  return { root, key, mode, context: join(root, REIN_DIR, 'context'), adr, runs: runsDir(root) };
+  const hasOwn = existsSync(join(checkoutRoot(cwd), own));
+  if (filesIn === 'external') return { root, key, mode, context: join(keyDir, 'context'), adr: hasOwn ? own : join(keyDir, 'adr'), runs };
+  const adr = hasOwn ? own : reinState(root, tracking) === 'tracked' ? join(REIN_DIR, 'adr') : join(root, REIN_DIR, 'adr');
+  return { root, key, mode, context: join(root, REIN_DIR, 'context'), adr, runs };
 }
-
-/** What `rein project store --gitignore` writes in `.rein/.gitignore` (ADR 0007, section 3). */
-const REIN_GITIGNORE = '# Written by rein (rein project store --gitignore). Delete this file to track .rein/ again.\n*\n';
 
 /** Whether a folder is somewhere rein keeps project files: in a git repository, or under a folder with `.rein/`. */
 export function isProject(cwd: string): boolean {
   return repositoryRoot(cwd) !== undefined || existsSync(join(findProjectRoot(cwd), REIN_DIR));
 }
 
-/** `.rein/.gitignore`: absent, exactly what rein writes, or edited by the user. */
-export type IgnoreFile = 'none' | 'rein' | 'edited';
-
-function ignoreFileOf(root: string): IgnoreFile {
-  try {
-    return readFileSync(join(root, REIN_DIR, '.gitignore'), 'utf8') === REIN_GITIGNORE ? 'rein' : 'edited';
-  } catch {
-    return 'none';
-  }
-}
-
 /** What the menu and `rein project store` show of a project's files (ADR 0007, section 6). */
 export interface StorageState extends ProjectStorage {
-  /** What git says of `.rein/`. */
+  /** What git says of `.rein/`, counting the `.gitignore` rein is about to write (`reinState`). */
   ignore: IgnoreState;
+  /** `rein` also while the file is still to be written. */
   ignoreFile: IgnoreFile;
   /** Set when git ignores `.rein/` and rein's own `.gitignore` is not there: `file:line` of the rule, or '' if git does not say. */
   otherRule?: string;
@@ -356,8 +383,9 @@ export interface StorageState extends ProjectStorage {
 /** Where a project's files are kept, and whether git ignores `.rein/`. Writes nothing, and works outside a project too. */
 export function storageState(cwd: string, env: NodeJS.ProcessEnv = process.env, t: StorageTexts = EN): StorageState {
   const storage = projectStorage(cwd, env, t);
-  const ignore = ignoreState(storage.root);
-  const ignoreFile = ignoreFileOf(storage.root);
+  const ignore = reinState(storage.root, storage.tracking);
+  let ignoreFile = ignoreFileOf(storage.root);
+  if (ignoreFile === 'none' && ignore !== 'tracked' && ignoreState(storage.root) === 'tracked') ignoreFile = 'rein';
   if (ignore === 'tracked' || ignoreFile !== 'none') return { ...storage, ignore, ignoreFile };
   const otherRule = ignoreRule(storage.root);
   return { ...storage, ignore, ignoreFile, otherRule, ...(isLocalRule(storage.root, otherRule) ? { otherLocal: true } : {}) };
@@ -398,7 +426,10 @@ export interface StorageOptions {
   activeRuns: (root: string) => string[];
   /** How many active members a run has, to ask for a refresh when the caller's own team has some. Left out: none. */
   activeMembers?: (run: string) => number;
-  /** `true` writes `.rein/.gitignore`; `false` deletes it (only rein's own); left out keeps it as it is. */
+  /**
+   * `true` writes `.rein/.gitignore`; `false` deletes it (only rein's own) and records that this
+   * machine tracks `.rein/`; left out keeps it as it is.
+   */
   gitignore?: boolean;
   env?: NodeJS.ProcessEnv;
   /** How long to wait for another rein switching the same project (default 5 s). */
@@ -411,6 +442,8 @@ export interface StoragePlan {
   /** The mode in use, and the one asked for. */
   from: StorageMode;
   mode: StorageMode;
+  /** Where the context and the ADRs are, and where the switch leaves them (`ProjectStorage.filesIn`). */
+  place: { from: StorageMode; to: StorageMode };
   moves: StorageMove[];
   /** What `setStorage` is about to do, for a question before it does. */
   lines: string[];
@@ -430,7 +463,7 @@ export function planStorage(root: string, mode: StorageMode, opts: StorageOption
     const stops = running.map((run) => t.stop(run)).join(` ${t.and} `);
     throw new RefusedError(`${t.running(running.join(', '), running.length, stops)} ${t.nothingChanged}`);
   }
-  const { key, mode: from } = projectStorage(root, env, t);
+  const { key, mode: from, filesIn, tracking } = projectStorage(root, env, t);
   inRein(t, root);
   for (const part of ['context', 'adr', 'config.json']) inRein(t, root, part);
   const config = readStorage(root);
@@ -442,12 +475,16 @@ export function planStorage(root: string, mode: StorageMode, opts: StorageOption
     }
   }
 
+  const place = { from: filesIn, to: filesPlace(root, mode, opts.gitignore === undefined ? tracking : !opts.gitignore) };
+  // Into `.rein/` goes all that is kept outside. Out of it, only what rein kept there for this user:
+  // in a repository that tracks `.rein/` on its own, the files there are the repository's.
+  const source = place.to === 'repo' ? 'external' : place.from === 'repo' ? 'repo' : undefined;
   const moves: StorageMove[] = [];
-  if (from !== mode) {
-    const source = storageDirs(root, key, from, env);
-    const target = storageDirs(root, key, mode, env);
+  if (source) {
+    const sources = storageDirs(root, key, source, env);
+    const target = storageDirs(root, key, place.to, env);
     for (const kind of ['context', 'adr'] as const) {
-      for (const file of filesBelow(source[kind], '', t)) moves.push({ from: join(source[kind], file), to: join(target[kind], file) });
+      for (const file of filesBelow(sources[kind], '', t)) moves.push({ from: join(sources[kind], file), to: join(target[kind], file) });
     }
     const taken = moves.filter((move) => lstatSync(move.to, { throwIfNoEntry: false }) !== undefined);
     if (taken.length) {
@@ -455,8 +492,8 @@ export function planStorage(root: string, mode: StorageMode, opts: StorageOption
       throw new RefusedError(`${t.collisions(taken.length, list)}\n${t.nothingMoved}`);
     }
   }
-  const lines = moves.length ? [t.toMove(moves.length, t.where[mode]), ...moves.map((move) => moveLine(root, move))] : [];
-  return { from, mode, moves, lines };
+  const lines = moves.length ? [t.toMove(moves.length, t.where[place.to]), ...moves.map((move) => moveLine(root, move))] : [];
+  return { from, mode, place, moves, lines };
 }
 
 function moveLine(root: string, move: StorageMove): string {
@@ -529,31 +566,36 @@ function applyGitignore(root: string, on: boolean, t: StorageTexts): string[] {
   const reinDir = join(root, REIN_DIR);
   const file = join(REIN_DIR, '.gitignore');
   if (on) {
-    mkdirSync(reinDir, { recursive: true });
-    try {
-      writeFileSync(join(root, file), REIN_GITIGNORE, { flag: 'wx' });
-      lines.push(t.wroteIgnore(file));
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
-      lines.push(t.ignoreExists(file));
-    }
+    lines.push(writeReinIgnore(root) ? t.wroteIgnore(file) : t.ignoreExists(file));
     const tracked = git(root, 'ls-files', '--', REIN_DIR).split('\n').filter(Boolean);
     if (tracked.length) {
       lines.push(t.stillTracked, ...tracked.map((name) => `  ${name}`));
       lines.push(t.untrack);
     }
     if (['teams', 'personas'].some((name) => existsSync(join(reinDir, name)))) lines.push(t.teamsPersonasLeave);
-  } else if (ignoreFileOf(root) === 'rein') {
-    unlinkSync(join(root, file));
-    // Another rule (the user's own .gitignore, a global one) can ignore .rein/ still: say so, not "tracks again".
-    lines.push(ignoreState(root) === 'tracked' ? t.deletedIgnore(file) : t.deletedStillIgnored(file, ignoreRule(root)));
+    return lines;
   }
+  const ours = ignoreFileOf(root) === 'rein';
+  if (ours) unlinkSync(join(root, file));
+  // Another rule (the user's own .gitignore, a global one) can ignore .rein/ still: say so, not "tracks".
+  if (ignoreState(root) === 'tracked') lines.push(ours ? t.deletedIgnore(file) : t.tracksNow);
+  else lines.push(ours ? t.deletedStillIgnored(file, ignoreRule(root)) : t.ignoredByOther(ignoreRule(root)));
   return lines;
 }
 
+/** Records under the project's key what this machine chose for `.rein/`: `on`, that git ignores it. */
+function recordTracking(env: NodeJS.ProcessEnv, { root, key, moved }: ProjectLookup, on: boolean): void {
+  const old = readRecord(recordFile(env, key))?.tracking;
+  if (on && !old?.rein) return; // Nothing was chosen, so there is nothing to take back.
+  // A project that seems to have moved keeps no path, or nobody would ask about the move again.
+  const own = moved ? {} : { name: projectName(root), path: root, remote: originRemote(root) };
+  writeRecord(env, key, { ...own, tracking: on ? undefined : { ...old, rein: true } });
+}
+
 /**
- * Makes git ignore `.rein/` or track it again, and nothing else: the stored `storage` choice and
- * the files stay as they are. Refuses a `.gitignore` the user edited, and a link in the way.
+ * Makes git ignore `.rein/`, or records that this machine tracks it, and nothing else: the stored
+ * `storage` choice and the files stay as they are. Refuses a `.gitignore` of the user's, and a link
+ * in the way.
  */
 export function setGitignore(root: string, on: boolean, opts: Pick<StorageOptions, 'env' | 'lockTimeoutMs' | 'texts'> = {}): string[] {
   const env = opts.env ?? process.env;
@@ -561,15 +603,23 @@ export function setGitignore(root: string, on: boolean, opts: Pick<StorageOption
   if (!isProject(root)) throw new RefusedError(`${t.notProject(root)} ${t.nothingChanged}`);
   const project = lookupProject(root, env);
   const lock = { dir: projectKeyDir(project.key, env), timeoutMs: opts.lockTimeoutMs };
-  const check = () => {
+  const apply = () => {
     inRein(t, root);
     inRein(t, root, '.gitignore');
     if (!on && ignoreFileOf(root) === 'edited') {
       throw new RefusedError(`${t.gitignoreEdited(join(REIN_DIR, '.gitignore'))} ${t.nothingChanged}`);
     }
+    const lines = applyGitignore(root, on, t);
+    recordTracking(env, project, on);
+    if (!on) {
+      // What rein kept outside while nothing was chosen stays there until asked for.
+      const kept = storageDirs(root, project.key, 'external', env);
+      if (filesBelow(kept.context, '', t).length + filesBelow(kept.adr, '', t).length > 0) lines.push(t.stillOutside);
+    }
+    return lines;
   };
   try {
-    return withRunLock('store', () => (check(), applyGitignore(root, on, t)), lock);
+    return withRunLock('store', apply, lock);
   } catch (err) {
     if (err instanceof RunBusyError) {
       throw new RefusedError(`${(opts.texts ?? EN).locked(join(lock.dir, 'store.lock'))} ${(opts.texts ?? EN).nothingChanged}`);
@@ -582,18 +632,22 @@ function applyStorage(root: string, mode: StorageMode, opts: StorageOptions, pro
   const env = opts.env ?? process.env;
   const t = opts.texts ?? EN;
   // Checked again under the lock: what it saw may have changed while the lock was waited for.
-  const { from, moves } = planStorage(root, mode, opts);
+  const { from, place, moves } = planStorage(root, mode, opts);
   const ignoreBefore = ignoreState(root);
+  const changed = place.from !== place.to || moves.length > 0;
   // Asked before anything moves: only the note below depends on it, and it must not fail a switch that worked.
   const own = env.REIN_TEAM_RUN;
   let members = 0;
-  if (from !== mode && own) {
+  if (changed && own) {
     try {
       members = opts.activeMembers?.(own) ?? 0;
     } catch {
       members = 0;
     }
   }
+  // Before anything is written in `.rein/`.
+  const lines = opts.gitignore === true ? applyGitignore(root, true, t) : [];
+  if (opts.gitignore === undefined) ignoreReinDir(root, env);
   const made = copyMoves(root, moves, t);
 
   // From here the new mode is the project's, and the old files are only duplicates.
@@ -604,22 +658,20 @@ function applyStorage(root: string, mode: StorageMode, opts: StorageOptions, pro
     removeCopies(made); // The choice is not written: the old files are still the project's.
     throw err;
   }
-  const seen = readRecord(recordFile(env, project.key))?.storageSeen;
-  if (mode === 'repo' || seen !== undefined) {
-    const own = project.moved ? {} : { name: projectName(root), path: root, remote: originRemote(root) };
-    writeRecord(env, project.key, { ...own, storageSeen: mode });
-  }
-  const lines = opts.gitignore === undefined ? [] : applyGitignore(root, opts.gitignore, t);
+  if (opts.gitignore === false) lines.push(...applyGitignore(root, false, t));
+  if (opts.gitignore !== undefined) recordTracking(env, project, opts.gitignore);
 
   for (const { from: file } of moves) unlinkSync(file);
+  const source = place.to === 'repo' ? 'external' : 'repo';
   for (const kind of ['context', 'adr'] as const) {
-    for (const { from: file } of moves) removeEmptyDirs(dirname(file), storageDirs(root, project.key, from, env)[kind]);
+    for (const { from: file } of moves) removeEmptyDirs(dirname(file), storageDirs(root, project.key, source, env)[kind]);
   }
 
+  if (mode === 'repo' && place.to === 'external') lines.push(t.keptOutside);
   if (moves.length) {
-    lines.unshift(t.moved(moves.length, t.where[mode]), ...moves.map((move) => moveLine(root, move)));
-    if (mode === 'repo' && ignoreState(root) === 'tracked') lines.push(t.reviewBeforeCommit);
-    if (mode === 'external' && ignoreBefore !== 'ignored') lines.push(t.commitRemoval);
+    lines.unshift(t.moved(moves.length, t.where[place.to]), ...moves.map((move) => moveLine(root, move)));
+    if (place.to === 'repo' && ignoreState(root) === 'tracked') lines.push(t.reviewBeforeCommit);
+    if (place.to === 'external' && ignoreBefore !== 'ignored') lines.push(t.commitRemoval);
   } else if (from === mode) {
     lines.unshift(t.keptAlready(t.where[mode]));
   } else {
@@ -633,7 +685,7 @@ function applyStorage(root: string, mode: StorageMode, opts: StorageOptions, pro
 export function storageStatus(cwd: string, env: NodeJS.ProcessEnv = process.env, t: StorageTexts = EN): string[] {
   if (!isProject(cwd)) throw new RefusedError(t.notProject(cwd));
   const state = storageState(cwd, env, t);
-  const lines = [...state.notes, t.kept(t.where[state.mode]), t.git[state.ignore]];
+  const lines = [...state.notes, t.kept(t.where[state.filesIn]), t.git[state.ignore]];
   for (const mode of ['external', 'repo'] as const) {
     const dirs = storageDirs(state.root, state.key, mode, env);
     const files = (['context', 'adr'] as const).map((kind) => t.inDir(filesBelow(dirs[kind], '', t).length, shown(state.root, dirs[kind])));
@@ -704,12 +756,13 @@ function createFile(path: string): boolean {
 }
 
 /**
- * Removes a new context file that got no text, and the folders made for it (`madeDir` is the first)
- * while they are empty. False when the file has text.
+ * Removes a new context file that got no text, with the `.gitignore` written for it (`ignore`), and
+ * the folders made for it (`madeDir` is the first) while they are empty. False when the file has text.
  */
-function discardEmpty(path: string, madeDir: string | undefined): boolean {
+function discardEmpty(path: string, madeDir: string | undefined, ignore?: string): boolean {
   if (existsSync(path) && readFileSync(path, 'utf8').trim()) return false;
   rmSync(path, { force: true });
+  if (ignore !== undefined) rmSync(ignore, { force: true });
   if (madeDir === undefined) return true;
   for (let dir = dirname(path); ; dir = dirname(dir)) {
     try {
@@ -728,12 +781,15 @@ function editContext(cwd: string, name: string, layer: ContextLayer, env: NodeJS
   if (layer === 'repo') assertReinLayerPath(dirname(path), basename(path));
   const madeDir = mkdirSync(dirname(path), { recursive: true });
   const created = createFile(path);
+  const root = dirname(dirname(dirname(path)));
+  const ignore = layer === 'repo' && ignoreReinDir(root, env) ? join(root, REIN_DIR, '.gitignore') : undefined;
   out(`rein: editing ${path}`);
   try {
     openEditor(path, env);
   } finally {
     // An edit that wrote nothing leaves nothing, which would otherwise block a later `promote`.
-    if (created && discardEmpty(path, madeDir)) out(`rein: nothing written, so ${path} was removed.`);
+    if (created && discardEmpty(path, madeDir, ignore)) out(`rein: nothing written, so ${path} was removed.`);
+    else if (layer === 'repo' && isIgnored(path)) out(EN.onlyHere);
     else if (layer === 'project') {
       // So the file is still found if the folder moves. A project that seems to have moved is left
       // unrecorded, or no session would ask about it again.
@@ -759,6 +815,7 @@ function promoteContext(cwd: string, name: string, replace: boolean, env: NodeJS
   }
   const to = paths.repo;
   assertReinLayerPath(dirname(to), basename(to));
+  ignoreReinDir(dirname(dirname(dirname(to))), env);
   mkdirSync(dirname(to), { recursive: true });
   try {
     // Fails when anything is there, even a broken link. A rename would replace it, and cannot cross filesystems.
@@ -768,7 +825,16 @@ function promoteContext(cwd: string, name: string, replace: boolean, env: NodeJS
     throw new RefusedError(`${to} already exists: merge ${from} into it by hand. Nothing changed.`);
   }
   unlinkSync(from);
-  out(`rein: moved ${from} to ${to}. The repository shares it now: review it before you commit.`);
+  sayMoved(`rein: moved ${from} to ${to}.`, to, out);
+}
+
+/** After a file went into the repository's `.rein/`: what that means for git. */
+function sayMoved(moved: string, to: string, out: (line: string) => void): void {
+  if (!isIgnored(to)) out(`${moved} The repository shares it now: review it before you commit.`);
+  else {
+    out(moved);
+    out(EN.onlyHere);
+  }
 }
 
 function replaceContext(cwd: string, name: string, from: string, env: NodeJS.ProcessEnv, out: (line: string) => void): void {
@@ -776,6 +842,7 @@ function replaceContext(cwd: string, name: string, from: string, env: NodeJS.Pro
   const file = `${REIN_DIR}/context/${name}.md`;
   const to = join(project.root, file);
   assertReinPath(project.root, 'context', `${name}.md`);
+  ignoreReinDir(project.root, env);
   mkdirSync(dirname(to), { recursive: true });
   // Through a temporary file and a rename, so a reader sees the old text or the new, never half.
   const tmp = `${to}.${process.pid}.tmp`;
@@ -795,7 +862,7 @@ function replaceContext(cwd: string, name: string, from: string, env: NodeJS.Pro
     }
   }
   unlinkSync(from);
-  out(`rein: moved ${from} to ${to}, replacing the file there. The repository shares it now: review it before you commit.`);
+  sayMoved(`rein: moved ${from} to ${to}, replacing the file there.`, to, out);
 }
 
 /**
@@ -1048,7 +1115,8 @@ export interface OpenProjectOptions {
 /**
  * Records the project of `cwd` as a session opens in it, and tells of new repository context. A
  * project that seems to have moved is asked about once; with nobody to ask, nothing is recorded, so
- * the question stays for a terminal.
+ * the question stays for a terminal. In `repo` mode the session is given paths under `.rein/`, so
+ * git is made to ignore it first (`ignoreReinDir`).
  */
 export async function openProject(cwd: string, opts: OpenProjectOptions): Promise<void> {
   const { personas, env = process.env, confirm, warn = (line: string) => console.error(line), texts = MENU_TEXTS.en } = opts;
@@ -1057,6 +1125,13 @@ export async function openProject(cwd: string, opts: OpenProjectOptions): Promis
   for (const line of warnings) warn(line);
   if (!existsSync(root)) return;
   const announce = (record: string | undefined): void => {
+    // After the question about a move: the key may now be one that chose to track `.rein/`.
+    try {
+      const { mode, root: main } = projectStorage(cwd, env, texts.storage);
+      if (mode === 'repo') ignoreReinDir(main, env);
+    } catch (err) {
+      warn(`rein: ${(err as Error).message}`);
+    }
     // A key given here was just written, so its record reads.
     const seen = record === undefined ? undefined : readRecord(recordFile(env, record))?.seenRepo;
     const news = announceRepoContext(checkoutRoot(cwd), personas, seen, warn);

@@ -163,47 +163,54 @@ describe('the lead and where rein keeps the project files', () => {
   beforeEach(() => vi.spyOn(console, 'error').mockImplementation(() => {}));
   afterEach(() => vi.restoreAllMocks());
 
-  const ASK = 'Where rein keeps the files. This project has not chosen yet.';
+  const ASK = "Where rein keeps the files. This machine has not chosen whether git tracks this project's `.rein/`.";
   const SAVE = 'rein context promote <all|persona> --replace';
   const config = (root: string, storage: string) => write(join(root, '.rein', 'config.json'), JSON.stringify({ storage }));
-  /** What `rein project store repo` records on this machine. */
-  const accept = (base: string, root: string) =>
-    write(join(base, 'config', 'rein', 'projects', projectKey(root), 'project.json'), JSON.stringify({ path: root, storageSeen: 'repo' }));
+  /** What `rein project store --no-gitignore` records on this machine. */
+  const track = (base: string, root: string) =>
+    write(join(base, 'config', 'rein', 'projects', projectKey(root), 'project.json'), JSON.stringify({ path: root, tracking: { rein: true } }));
 
-  it('asks once in a project with no context and no config.json, in both languages, and says what to run', () => {
+  it('asks once in a project with no context, in both languages, whether git tracks .rein/', () => {
     const { lead } = sandbox();
     const prompt = lead();
     expect(prompt).toContain(ASK);
     expect(prompt).toContain('once the user approves the files and before you write them');
-    expect(prompt).toContain('outside the repository (the default), or inside it, in `.rein/`');
-    expect(prompt).toContain('whether git should ignore `.rein/`');
-    expect(prompt).toContain('`rein project store external` or `rein project store repo`, adding `--gitignore`');
-    expect(prompt).toContain('If the command refuses, tell the user why and go on in the current mode. If its output asks for a refresh, run it.');
+    expect(prompt).toContain('should git track `.rein/`, so the team shares the context and ADRs?');
+    expect(prompt).toContain('the default is no');
+    expect(prompt).toContain('`rein project store --no-gitignore`');
     expect(prompt).toContain(SAVE);
     // In the setup, before the global suggestion.
     expect(prompt.indexOf(ASK)).toBeGreaterThan(prompt.indexOf('Project setup.'));
     expect(prompt.indexOf(ASK)).toBeLessThan(prompt.indexOf('There is also no global context'));
     expect(prompt).not.toContain('{{');
     const pt = lead('pt-BR');
-    expect(pt).toContain('Onde o rein guarda os arquivos. Este projeto ainda não escolheu.');
-    expect(pt).toContain('`rein project store external` ou `rein project store repo`');
-    expect(pt).toContain('Se a saída pedir refresh, rode-o.');
+    expect(pt).toContain('Onde o rein guarda os arquivos. Esta máquina ainda não escolheu');
+    expect(pt).toContain('o git deve versionar o `.rein/`, para a equipe compartilhar o contexto e os ADRs?');
+    expect(pt).toContain('`rein project store --no-gitignore`');
   });
 
-  it('does not ask once config.json answers, in either mode, and keeps the lead out of .rein/ in external mode', () => {
-    const { lead, root } = sandbox();
+  it('does not ask in external mode, nor once this machine tracks .rein/, and keeps the lead out of .rein/ when external', () => {
+    const { lead, root, base } = sandbox();
     config(root, 'external');
     const prompt = lead();
     expect(prompt).toContain('Project setup.');
     expect(prompt).not.toContain(ASK);
     expect(prompt).not.toContain(SAVE);
     expect(prompt).not.toContain('This project keeps its context in the repository');
-  });
-
-  it('asks again while a repo setting that came with the repository is not accepted on this machine', () => {
-    const { lead, root } = sandbox();
     config(root, 'repo');
     expect(lead()).toContain(ASK);
+    track(base, root);
+    expect(lead()).not.toContain(ASK);
+    expect(lead()).toContain(SAVE);
+  });
+
+  it('asks, with no save step, in a repository that tracks .rein/ and this machine did not choose it', () => {
+    const { lead, root } = sandbox();
+    config(root, 'repo');
+    execFileSync('git', ['-C', root, 'add', '.rein/config.json']);
+    const prompt = lead();
+    expect(prompt).toContain(ASK);
+    expect(prompt).not.toContain('This project keeps its context in the repository');
   });
 
   it('does not ask when the setup was declined, and has no setup to ask in', async () => {
@@ -216,32 +223,27 @@ describe('the lead and where rein keeps the project files', () => {
   it.each([
     ['en', 'This project keeps its context in the repository, in `.rein/context/`.', 'only for text the user approved'],
     ['pt-BR', 'Este projeto guarda o contexto no repositório, em `.rein/context/`.', 'só para texto que o usuário aprovou'],
-  ])('puts the save step in the setup once repo mode is accepted (%s)', (lang, step, approved) => {
-    const { lead, root, base, dirs } = sandbox();
-    config(root, 'repo');
-    accept(base, root);
+  ])('puts the save step in the setup by default in git (%s)', (lang, step, approved) => {
+    const { lead, dirs } = sandbox();
     const prompt = lead(lang);
     expect(prompt).toContain(step);
     expect(prompt).toContain(approved);
     expect(prompt).toContain(SAVE);
     // The lead still writes only in the private folder; rein moves the file.
     expect(prompt).toContain(`${dirs.project}/`);
-    expect(prompt).not.toContain(ASK);
     expect(prompt).not.toContain('{{');
   });
 
-  it('puts the save step in the context text of a project that has context, in repo mode only', () => {
-    const { lead, root, base, dirs } = sandbox();
+  it('puts the save step in the context text of a project that has context, when it goes to .rein/', () => {
+    const { lead, root, dirs } = sandbox();
     write(join(dirs.repo, 'all.md'), 'A rule.');
-    const external = lead();
-    expect(external).toContain('Project context.');
-    expect(external).not.toContain(SAVE);
-    config(root, 'repo');
-    expect(lead()).not.toContain(SAVE);
-    accept(base, root);
     const prompt = lead();
     expect(prompt).toContain('Project context.');
     expect(prompt).toContain(`After you write an approved file in ${dirs.project}/, move it with \`${SAVE}\``);
     expect(prompt).not.toContain(ASK);
+    config(root, 'external');
+    const external = lead();
+    expect(external).toContain('Project context.');
+    expect(external).not.toContain(SAVE);
   });
 });

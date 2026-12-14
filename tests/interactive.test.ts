@@ -469,10 +469,12 @@ describe('Project settings (ADR 0007, step 3)', () => {
     execFileSync('git', ['init', '-q'], { cwd });
     project();
     const file = join(cwd, '.rein', '.gitignore');
-    answers = around('ignore', 'ignore');
+    // Ignored until this machine chooses otherwise: the first toggle records that it tracks .rein/.
+    answers = around('ignore');
     await runInteractive(catalog, 'claude', cwd);
-    expect(asked[2]!.options![1]).toMatchObject({ label: 'Git ignores .rein/: yes' });
-    expect(asked[3]!.options![1]).toMatchObject({ label: 'Git ignores .rein/: no' });
+    expect(asked[1]!.options![0]).toMatchObject({ label: 'Files: in the repository (.rein/)' });
+    expect(asked[1]!.options![1]).toMatchObject({ label: 'Git ignores .rein/: yes' });
+    expect(asked[2]!.options![1]).toMatchObject({ label: 'Git ignores .rein/: no' });
     expect(existsSync(file)).toBe(false);
 
     asked.length = 0;
@@ -483,14 +485,14 @@ describe('Project settings (ADR 0007, step 3)', () => {
     expect(asked.at(-1)!.options!.at(-1)).toMatchObject({ hint: expect.stringContaining('.rein/ ignored') });
   });
 
-  it('Ignore never changes the mode the file asks for, even one this machine has not accepted', async () => {
+  it('Ignore never changes the mode the file asks for', async () => {
     execFileSync('git', ['init', '-q'], { cwd });
     project();
     const file = join(cwd, '.rein', 'config.json');
-    writeFileSync(file, '{"storage":"repo"}');
-    answers = around('ignore');
+    writeFileSync(file, '{"storage":"external"}');
+    answers = around('ignore', 'ignore');
     await runInteractive(catalog, 'claude', cwd);
-    expect(readFileSync(file, 'utf8')).toBe('{"storage":"repo"}');
+    expect(readFileSync(file, 'utf8')).toBe('{"storage":"external"}');
     expect(existsSync(join(cwd, '.rein', '.gitignore'))).toBe(true);
   });
 
@@ -565,7 +567,7 @@ describe('Project settings (ADR 0007, step 3)', () => {
     writeFileSync(join(cwd, '.gitignore'), '.rein/\n');
     answers = around();
     await runInteractive(catalog, 'claude', cwd);
-    writeFileSync(join(cwd, '.rein', '.gitignore'), '# Written by rein (rein project store --gitignore). Delete this file to track .rein/ again.\n*\n');
+    writeFileSync(join(cwd, '.rein', '.gitignore'), '# Written by rein\n*\n');
     asked.length = 0;
     answers = around('ignore');
     await runInteractive(catalog, 'claude', cwd);
@@ -609,11 +611,11 @@ describe('Project settings (ADR 0007, step 3)', () => {
   it('shows the results in pt-BR: the toggle, the switch and a refusal', async () => {
     execFileSync('git', ['init', '-q'], { cwd });
     project();
-    writeFileSync(join(cwd, '.rein', 'config.json'), '{}');
+    writeFileSync(join(cwd, '.rein', 'config.json'), '{"storage":"external"}');
     answers = around('ignore', 'ignore', 'files', true);
     await runInteractive(catalog, 'claude', cwd, { language: menuLanguage('pt-BR') });
     expect(notes).toContain('rein: escrevi .rein/.gitignore: o git ignora o .rein/ agora.');
-    expect(notes).toContain('rein: apaguei .rein/.gitignore: o git volta a rastrear o .rein/.');
+    expect(notes).toContain('rein: o git rastreia o .rein/ nesta máquina agora.');
     expect(notes).toContain('rein: os arquivos deste projeto agora ficam no repositório (.rein/); não havia o que mover.');
     expect(notes.join('\n')).not.toMatch(/\b(wrote|deleted|kept|Nothing)\b/);
 

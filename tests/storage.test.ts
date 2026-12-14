@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RefusedError } from '../src/args.js';
@@ -9,7 +9,7 @@ import { prepare } from '../src/launch.js';
 import { builtinPersonaDir, loadPersonas, projectPersonaDir } from '../src/personas.js';
 import { projectPaths, projectStorage } from '../src/project.js';
 import { assertReinPath, ignoreState, prepareRunDir, readStorage, writeStorage } from '../src/storage.js';
-import { projectTeamDir, teamFromPersonas } from '../src/team/definition.js';
+import { projectTeamDir, saveTeam, teamFromPersonas } from '../src/team/definition.js';
 import { claimNewRun } from '../src/team/launch.js';
 import { leadExec, runPlan } from '../src/team/plan.js';
 import { boardPath, runDir } from '../src/team/registry.js';
@@ -25,7 +25,7 @@ function git(cwd: string, ...args: string[]): string {
   return execFileSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { encoding: 'utf8' });
 }
 
-/** A git project `shop` with one commit, its config and state homes, and a record that accepts `repo` when asked. */
+/** A git project `shop` with one commit, its config and state homes, and a record that tracks `.rein/` when asked. */
 function project() {
   const base = realpathSync(tmpDir('rein-storage-'));
   const root = join(base, 'shop');
@@ -37,31 +37,48 @@ function project() {
   const keyDir = join(env.XDG_CONFIG_HOME, 'rein', 'projects', key);
   const config = (storage: string, extra: Record<string, unknown> = {}) =>
     write(join(root, '.rein', 'config.json'), JSON.stringify({ storage, ...extra }));
-  /** What `rein project store repo` records on this machine. */
-  const accept = (seen = 'repo') => write(join(keyDir, 'project.json'), JSON.stringify({ path: root, storageSeen: seen }));
+  /** What `rein project store --no-gitignore` records on this machine. */
+  const track = () => write(join(keyDir, 'project.json'), JSON.stringify({ path: root, tracking: { rein: true } }));
+  /** A repository that keeps files of `.rein/` in git, as a clone of one that shares them does. */
+  const shared = () => {
+    write(join(root, '.rein', 'teams', 'duo.json'), '{}');
+    git(root, 'add', '.rein/teams/duo.json');
+    git(root, 'commit', '--quiet', '-m', 'share a team');
+  };
   const worktree = (name = 'feature') => {
     const path = join(base, name);
     git(root, 'worktree', 'add', '--quiet', path, '-b', name);
     return path;
   };
-  return { base, root, env, key, keyDir, config, accept, worktree };
+  return { base, root, env, key, keyDir, config, track, shared, worktree };
 }
 
 const error = vi.spyOn(console, 'error').mockImplementation(() => {});
 afterEach(() => error.mockClear());
 
-const ASK = 'rein: this repository asks to keep rein files in .rein/ (.rein/config.json). Run rein project store repo to accept.';
+const KEPT = 'rein: this repository keeps .rein/ in git: rein keeps your context and ADRs outside it until you run rein project store --no-gitignore.';
 
 describe('readStorage', () => {
   it.each([
-    ['no file', undefined, 'external'],
-    ['no storage key', '{"other": 1}', 'external'],
+    ['no file', undefined, 'repo'],
+    ['no storage key', '{"other": 1}', 'repo'],
     ['external', '{"storage": "external"}', 'external'],
     ['repo', '{"storage": "repo"}', 'repo'],
-  ])('reads %s as %s', (_name, text, mode) => {
+  ])('reads %s, in git, as %s', (_name, text, mode) => {
     const { root } = project();
     if (text !== undefined) write(join(root, '.rein', 'config.json'), text);
     expect(readStorage(root)).toEqual({ mode });
+  });
+
+  it('defaults to external outside git and in a bare repository, and takes a repo the file asks for', () => {
+    const { base } = project();
+    const plain = join(base, 'plain');
+    mkdirSync(plain);
+    expect(readStorage(plain)).toEqual({ mode: 'external' });
+    execFileSync('git', ['init', '--quiet', '--bare', join(base, 'bare.git')]);
+    expect(readStorage(join(base, 'bare.git'))).toEqual({ mode: 'external' });
+    write(join(plain, '.rein', 'config.json'), '{"storage": "repo"}');
+    expect(readStorage(plain)).toEqual({ mode: 'repo' });
   });
 
   it.each([
@@ -167,63 +184,76 @@ describe('prepareRunDir', () => {
 });
 
 describe('projectStorage', () => {
-  it('is external without .rein/config.json, and with one that says external', () => {
-    const { root, env, config } = project();
-    expect(projectStorage(root, env)).toMatchObject({ root, configured: 'external', mode: 'external', notes: [] });
+  it('is repo in a git project without config.json, with the files in .rein/', () => {
+    const { root, env } = project();
+    expect(projectStorage(root, env)).toMatchObject({ root, mode: 'repo', filesIn: 'repo', tracking: false, notes: [] });
+    // Reading writes nothing: the .gitignore comes with the first write.
+    expect(existsSync(join(root, '.rein'))).toBe(false);
+  });
+
+  it('takes external from the file', () => {
+    const { root, env, config, track } = project();
     config('external');
-    expect(projectStorage(root, env)).toMatchObject({ configured: 'external', mode: 'external', notes: [] });
+    expect(projectStorage(root, env)).toMatchObject({ mode: 'external', filesIn: 'external', notes: [] });
+    track();
+    expect(projectStorage(root, env)).toMatchObject({ mode: 'external', filesIn: 'external' });
   });
 
-  it('uses external for a repo the machine has not accepted, and says so', () => {
-    const { root, env, config, accept } = project();
-    config('repo');
-    expect(projectStorage(root, env)).toMatchObject({ configured: 'repo', mode: 'external', notes: [ASK] });
-    // An acceptance of another mode accepts nothing.
-    accept('external');
-    expect(projectStorage(root, env)).toMatchObject({ configured: 'repo', mode: 'external' });
+  it('keeps context and ADRs outside a repository that tracks .rein/, and says so, until this machine chose it', () => {
+    const { root, env, config, track, shared } = project();
+    shared();
+    // With the file of a repository that asks for `repo` too: it chooses nothing for this machine.
+    for (const asks of [false, true]) {
+      if (asks) config('repo');
+      expect(projectStorage(root, env)).toMatchObject({ mode: 'repo', filesIn: 'external', notes: [KEPT] });
+    }
+    track();
+    expect(projectStorage(root, env)).toMatchObject({ mode: 'repo', filesIn: 'repo', tracking: true, notes: [] });
   });
 
-  it('uses repo once the machine accepted it, and keeps it when the file gains keys or is reformatted', () => {
-    const { root, env, config, accept } = project();
-    config('repo');
-    accept();
-    expect(projectStorage(root, env)).toMatchObject({ configured: 'repo', mode: 'repo', notes: [] });
-    config('repo', { team: 'shop', note: 'by a teammate' });
-    expect(projectStorage(root, env).mode).toBe('repo');
-    write(join(root, '.rein', 'config.json'), '{\n\t"note": "x",\n\t"storage":   "repo"\n}\n');
-    expect(projectStorage(root, env).mode).toBe('repo');
+  it('keeps them outside a tracked .rein/ with rein\'s .gitignore too, and takes a .rein/ a rule ignores', () => {
+    const { root, env, shared } = project();
+    shared();
+    write(join(root, '.rein', '.gitignore'), '*\n');
+    expect(projectStorage(root, env).filesIn).toBe('external');
+    git(root, 'rm', '--quiet', '--cached', '.rein/teams/duo.json');
+    expect(projectStorage(root, env).filesIn).toBe('repo');
   });
 
-  it('does not use repo when the machine accepted it but the file no longer asks', () => {
-    const { root, env, config, accept } = project();
-    config('external');
-    accept();
-    expect(projectStorage(root, env)).toMatchObject({ configured: 'external', mode: 'external' });
+  it('keeps them outside when the folder for them is a link', () => {
+    const { base, root, env, track } = project();
+    mkdirSync(join(base, 'ssh'));
+    mkdirSync(join(root, '.rein'));
+    symlinkSync(join(base, 'ssh'), join(root, '.rein', 'adr'));
+    expect(projectStorage(root, env).filesIn).toBe('external');
+    track();
+    expect(projectStorage(root, env).filesIn).toBe('external');
   });
 
   it('uses external, and tells why, for an invalid file', () => {
-    const { root, env, accept } = project();
-    accept();
+    const { root, env, track } = project();
+    track();
     write(join(root, '.rein', 'config.json'), '{oops');
-    const { mode, notes } = projectStorage(root, env);
-    expect(mode).toBe('external');
+    const { mode, filesIn, notes } = projectStorage(root, env);
+    expect([mode, filesIn]).toEqual(['external', 'external']);
     expect(notes).toEqual([`rein: ignoring ${join(root, '.rein', 'config.json')}: not valid JSON; rein keeps this project's files outside the repository.`]);
   });
 
   it('answers the same in a worktree, from the main checkout\'s file and record', () => {
-    const { root, env, config, accept, worktree } = project();
+    const { root, env, config, track, worktree } = project();
     config('repo');
-    accept();
+    track();
     git(root, 'add', '-f', '.rein/config.json');
     git(root, 'commit', '--quiet', '-m', 'rein config');
     const feature = worktree();
-    expect(projectStorage(feature, env)).toMatchObject({ root, mode: 'repo' });
+    expect(projectStorage(feature, env)).toMatchObject({ root, mode: 'repo', filesIn: 'repo' });
   });
 });
 
 describe('projectPaths', () => {
-  it('is today\'s private folders without .rein/config.json', () => {
-    const { root, env, key, keyDir } = project();
+  it('is today\'s private folders, and runs in the state folder, in external mode', () => {
+    const { root, env, key, keyDir, config } = project();
+    config('external');
     expect(projectPaths(root, env, () => {})).toEqual({
       root,
       key,
@@ -233,52 +263,54 @@ describe('projectPaths', () => {
     });
   });
 
-  it('stays private, and says why once, while a repo is not accepted', () => {
-    const { root, env, config, keyDir } = project();
-    config('repo');
-    const lines: string[] = [];
-    const paths = projectPaths(root, env, (line) => lines.push(line));
-    expect(paths).toMatchObject({ mode: 'external', adr: join(keyDir, 'adr') });
-    expect(paths.runs).toBeUndefined();
-    projectPaths(root, env, (line) => lines.push(line));
-    expect(lines).toEqual([ASK]);
-  });
-
-  it('puts context in .rein/context of the main checkout and runs in .rein/runs, in repo mode', () => {
-    const { root, env, config, accept, worktree } = project();
-    config('repo');
-    accept();
+  it('puts context, ADRs and runs in the main checkout\'s .rein/ by default, the ADRs absolute', () => {
+    const { root, env, worktree } = project();
     for (const cwd of [root, worktree()]) {
       expect(projectPaths(cwd, env)).toMatchObject({
         mode: 'repo',
         context: join(root, '.rein', 'context'),
+        adr: join(root, '.rein', 'adr'),
         runs: join(root, '.rein', 'runs'),
       });
     }
   });
 
-  it('gives .rein/adr, relative to the checkout, while .rein/ is tracked', () => {
-    const { root, env, config, accept } = project();
-    config('repo');
-    accept();
+  it('gives private context and ADRs, and runs in .rein/runs, for a tracked .rein/ not chosen, saying so once', () => {
+    const { root, env, keyDir, shared } = project();
+    shared();
+    const lines: string[] = [];
+    const paths = projectPaths(root, env, (line) => lines.push(line));
+    expect(paths).toMatchObject({ mode: 'repo', context: join(keyDir, 'context'), adr: join(keyDir, 'adr'), runs: join(root, '.rein', 'runs') });
+    projectPaths(root, env, (line) => lines.push(line));
+    expect(lines).toEqual([KEPT]);
+  });
+
+  it('gives .rein/adr, relative to the checkout, once this machine tracks .rein/', () => {
+    const { root, env, track } = project();
+    track();
     expect(projectPaths(root, env).adr).toBe(join('.rein', 'adr'));
   });
 
-  it('gives the main checkout\'s .rein/adr, absolute, while .rein/ is ignored', () => {
-    const { root, env, config, accept, worktree } = project();
-    config('repo');
-    accept();
-    write(join(root, '.rein', '.gitignore'), '*\n');
-    expect(projectPaths(worktree(), env).adr).toBe(join(root, '.rein', 'adr'));
-  });
-
-  it('leaves the folder of the repository\'s own ADRs to it, in repo mode', () => {
-    const { root, env, config, accept, keyDir } = project();
+  it('leaves the folder of the repository\'s own ADRs to it, in either place', () => {
+    const { root, env, shared, track } = project();
     mkdirSync(join(root, 'docs', 'adr'), { recursive: true });
-    expect(projectPaths(root, env).adr).toBe(join(keyDir, 'adr'));
-    config('repo');
-    accept();
+    shared();
+    expect(projectPaths(root, env, () => {}).adr).toBe(join('docs', 'adr'));
+    track();
     expect(projectPaths(root, env).adr).toBe(join('docs', 'adr'));
+  });
+});
+
+describe('saving a team in the project', () => {
+  it('writes rein\'s .gitignore first, unless this machine tracks .rein/', () => {
+    const { root, env, track } = project();
+    const ignore = join(root, '.rein', '.gitignore');
+    saveTeam('duo', teamFromPersonas(['developer']), 'project', root, undefined, env);
+    expect(existsSync(ignore)).toBe(true);
+    rmSync(ignore);
+    track();
+    saveTeam('duo', teamFromPersonas(['developer']), 'project', root, undefined, env);
+    expect(existsSync(ignore)).toBe(false);
   });
 });
 
@@ -352,8 +384,9 @@ describe('a team, by the storage mode', () => {
   );
   const prompt = (args: string[]) => args[args.indexOf('--append-system-prompt') + 1]!;
 
-  it('records the run folder in the state folder without a config, and keeps the board there', () => {
-    const { root, env } = project();
+  it('records the run folder in the state folder in external mode, and keeps the board there', () => {
+    const { root, env, config } = project();
+    config('external');
     const { run, ports } = team(root, env);
     expect(run.options.workDir).toBe(runDir(run.run, env));
     expect(boardPath(run, ports.env)).toBe(join(runDir(run.run, env), 'board.md'));
@@ -366,9 +399,7 @@ describe('a team, by the storage mode', () => {
   });
 
   it('puts the board in the main checkout\'s .rein/runs/<run>, the same path for the lead and each member, in repo mode', () => {
-    const { root, env, config, accept } = project();
-    config('repo');
-    accept();
+    const { root, env } = project();
     const { run, ports } = team(root, env);
     const board = join(root, '.rein', 'runs', run.run, 'board.md');
     expect(run.options.workDir).toBe(join(root, '.rein', 'runs', run.run));
@@ -378,9 +409,8 @@ describe('a team, by the storage mode', () => {
   });
 
   it('makes the folder with its .gitignore when the lead starts, and git status shows no board', () => {
-    const { root, env, config, accept } = project();
-    config('repo');
-    accept();
+    const { root, env, track } = project();
+    track();
     const { run, ports } = team(root, env);
     runPlan({ steps: [leadExec(run, 'claude', [], env)] }, ports);
     write(join(run.options.workDir!, 'board.md'), 'T1');
@@ -390,7 +420,8 @@ describe('a team, by the storage mode', () => {
   });
 
   it('makes the work folder a run recorded elsewhere than the state folder with the others, on resume', () => {
-    const { root, env } = project();
+    const { root, env, config } = project();
+    config('external');
     const { run } = team(root, env);
     const moved = { ...run, options: { ...run.options, workDir: join(root, 'old-state', run.run) } };
     const ports = fakePorts(undefined, env);
@@ -399,9 +430,7 @@ describe('a team, by the storage mode', () => {
   });
 
   it('does not move a running team\'s board when the mode changes later', () => {
-    const { root, env, config, accept } = project();
-    config('repo');
-    accept();
+    const { root, env, config } = project();
     const { run, ports } = team(root, env);
     config('external');
     expect(boardPath(run, ports.env)).toBe(join(root, '.rein', 'runs', run.run, 'board.md'));
@@ -421,11 +450,8 @@ describe('a team, by the storage mode', () => {
       ['external', undefined],
       ['repo', '.rein/runs'],
     ] as const)('is the run\'s own board and specs for the lead and the pm in %s mode', (mode, inRepo) => {
-      const { root, env, config, accept } = project();
-      if (inRepo) {
-        config('repo');
-        accept();
-      }
+      const { root, env, config } = project();
+      config(mode);
       const { run, ports, board } = started(root, env);
       expect(board).toBe(join(inRepo ? join(root, inRepo) : dirname(runDir(run.run, env)), run.run, 'board.md'));
       const lead = prompt(leadArgs(run, builtin, undefined, undefined, ports));
@@ -441,9 +467,7 @@ describe('a team, by the storage mode', () => {
     });
 
     it('is the same board in the team text and in the persona, in pt-BR too', () => {
-      const { root, env, config, accept } = project();
-      config('repo');
-      accept();
+      const { root, env } = project();
       const ports = fakePorts(undefined, env);
       const run = claimNewRun({ ...teamFromPersonas(['pm']), lang: 'pt-BR' }, 'team', root, {}, ports);
       const board = boardPath(run, ports.env);
@@ -468,9 +492,8 @@ describe('a team, by the storage mode', () => {
   });
 
   it('refuses to start when .rein/runs is a symbolic link, and claims no run', () => {
-    const { root, env, base, config, accept } = project();
-    config('repo');
-    accept();
+    const { root, env, base } = project();
+    mkdirSync(join(root, '.rein'));
     mkdirSync(join(base, 'ssh'));
     symlinkSync(join(base, 'ssh'), join(root, '.rein', 'runs'));
     const ports = fakePorts(undefined, env);
@@ -478,15 +501,13 @@ describe('a team, by the storage mode', () => {
     expect(ports.runs.list()).toEqual([]);
   });
 
-  it('renders {{ADR_DIR}} as today\'s private folder, and as the paths of repo mode once accepted', () => {
-    const { root, env, keyDir, config, accept } = project();
+  it('renders {{ADR_DIR}} for where the ADRs go', () => {
+    const { root, env, keyDir, track, shared } = project();
     const adr = () => prompt(prepare(catalog, { persona: 'developer', lang: 'en', permission: 'yolo', session: 'new', passthrough: [] }, { cwd: root, env }));
-    expect(adr()).toContain(`ADRs: ${join(keyDir, 'adr')}`);
-    config('repo');
-    expect(adr()).toContain(`ADRs: ${join(keyDir, 'adr')}`);
-    accept();
-    expect(adr()).toContain(`ADRs: ${join('.rein', 'adr')}`);
-    write(join(root, '.rein', '.gitignore'), '*\n');
     expect(adr()).toContain(`ADRs: ${join(root, '.rein', 'adr')}`);
+    shared();
+    expect(adr()).toContain(`ADRs: ${join(keyDir, 'adr')}`);
+    track();
+    expect(adr()).toContain(`ADRs: ${join('.rein', 'adr')}`);
   });
 });

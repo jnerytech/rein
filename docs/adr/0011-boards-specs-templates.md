@@ -2,7 +2,7 @@
 id: "0011"
 title: "Boards and specs per project in .rein/, with templates in files"
 status: accepted
-implementation: not-started
+implementation: partial
 date: 2026-12-14
 related: ["0003", "0005", "0006", "0007", "0008"]
 supersedes: []
@@ -87,6 +87,15 @@ The user's decisions are listed under "Decided after review". No users yet: no m
 - **The lead's setup question** (ADR 0007 §6c) becomes: "rein keeps this project's files in `.rein/`,
   ignored by git. Should git track `.rein/`, so the team shares the context and ADRs?" Default: no.
   It is asked when this machine has no `tracking.rein` and the project has no context yet.
+
+> **Amended (2026-12-14), while implementing step 1:**
+> - rein also writes `.rein/.gitignore` when a session opens in a `repo` project: the session is given
+>   paths under `.rein/` and writes there itself.
+> - A bare repository has no checkout to hold `.rein/`, so its default is `external`.
+> - `rein project store repo` gathers the context and ADRs kept outside into `.rein/`, even when the
+>   mode is `repo` already. It never moves the files of a tracked `.rein/` out of a clone that chose
+>   nothing.
+> - A link at `.rein/context` or `.rein/adr` keeps the context and ADRs outside.
 
 ### 2. Where each file lives
 

@@ -185,11 +185,11 @@ export function teamDescription(run: TeamRun, catalog: PersonaCatalog, board: st
   ].join('\n');
 }
 
-/** What a lead's texts say of where the project's rein files live (ADR 0007, section 6). */
+/** What a lead's texts say of where the project's rein files live (ADR 0007, section 6; ADR 0011, section 1). */
 export interface StorageNote {
-  /** The mode in use: `repo` makes the lead move approved context into `.rein/context/` (`{{CONTEXT_SAVE}}`). */
+  /** Where the context goes: `repo` makes the lead move approved context into `.rein/context/` (`{{CONTEXT_SAVE}}`). */
   mode: StorageMode;
-  /** The project has not chosen a mode on this machine, so the setup asks the user once. */
+  /** This machine has not chosen whether git tracks `.rein/`, so the setup asks the user once. */
   ask: boolean;
 }
 

@@ -14,7 +14,7 @@ import {
   utimesSync,
   writeFileSync,
 } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LocalizedError, RefusedError, UsageError } from '../src/args.js';
 import { textsFor } from '../src/menu-texts.js';
@@ -39,6 +39,7 @@ import {
   storageState,
   storageStatus,
   type StorageOptions,
+  ignoreReinDir,
 } from '../src/project.js';
 import { tmpDir } from './fakes/tmp.js';
 
@@ -53,6 +54,9 @@ function write(path: string, text: string): void {
 function git(cwd: string, ...args: string[]): void {
   execFileSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { stdio: 'ignore' });
 }
+
+/** What follows a file rein puts in a `.rein/` that git ignores. */
+const ONLY_HERE = 'rein: git ignores .rein/, so only this machine has the file: rein project store --no-gitignore tracks .rein/.';
 
 /** A temporary folder with its own config home, and an `openProject` that records what it said and asked. */
 function sandbox() {
@@ -451,7 +455,7 @@ describe('rein context edit', () => {
     run(['edit', 'developer', ...flags], { EDITOR: fake('ed', 'echo Rule. >> "$1"') }, join(root, 'src'));
     expect(edited()).toEqual([`ed ${file}`]);
     expect(readFileSync(file, 'utf8')).toBe('Rule.\n');
-    expect(out).toEqual([`rein: editing ${file}`]);
+    expect(out).toEqual([`rein: editing ${file}`, ...(layer === 'repo' ? [ONLY_HERE] : [])]);
   });
 
   it('leaves what a file has, and takes the flag before the name', () => {
@@ -539,7 +543,7 @@ describe('rein context edit', () => {
 
     run(['edit', 'all', '--repo'], { EDITOR: fake('ed') });
     expect(readFileSync(file, 'utf8')).toBe('');
-    expect(out).toEqual([`rein: editing ${file}`]);
+    expect(out).toEqual([`rein: editing ${file}`, ONLY_HERE]);
   });
 
   it('says so when the editor fails, and still leaves no empty file', () => {
@@ -618,8 +622,18 @@ describe('rein context promote', () => {
     run(['promote', 'developer']);
     expect(existsSync(from)).toBe(false);
     expect(readFileSync(to, 'utf8')).toBe('Run the tests.\n');
-    expect(out).toEqual([`rein: moved ${from} to ${to}. The repository shares it now: review it before you commit.`]);
+    expect(out).toEqual([`rein: moved ${from} to ${to}.`, ONLY_HERE]);
     expect(loadContext(root, key(root), 'developer', env).files.map((f) => [f.layer, f.path])).toEqual([['repo', to]]);
+  });
+
+  it('says the repository shares a promoted file once this machine tracks .rein/', () => {
+    const { env, root, out, run, dirs } = contextSandbox();
+    setGitignore(root, false, { env });
+    write(join(dirs.project, 'all.md'), 'Mine.\n');
+
+    run(['promote', 'all']);
+    expect(out).toEqual([`rein: moved ${join(dirs.project, 'all.md')} to ${join(dirs.repo, 'all.md')}. The repository shares it now: review it before you commit.`]);
+    expect(existsSync(join(root, '.rein', '.gitignore'))).toBe(false);
   });
 
   it('refuses when the repository already has the file, changing neither', () => {
@@ -667,7 +681,7 @@ describe('rein context promote', () => {
     run(['promote', 'all', '--replace']);
     expect(existsSync(from)).toBe(false);
     expect(readFileSync(to, 'utf8')).toBe('Approved.\n');
-    expect(out.at(-1)).toBe(`rein: moved ${from} to ${to}, replacing the file there. The repository shares it now: review it before you commit.`);
+    expect(out.slice(-2)).toEqual([`rein: moved ${from} to ${to}, replacing the file there.`, ONLY_HERE]);
     expect(JSON.parse(readFileSync(join(projects, key(root), 'project.json'), 'utf8')).seenRepo['.rein/context/all.md']).toHaveLength(1);
     // A session that opens now has nothing new to be told about.
     await open(root);
@@ -1011,6 +1025,37 @@ function storeSandbox() {
   return { ...box, root, key, keyDir, repoDir, opts, set, seed, mode };
 }
 
+describe('a session opening in a project', () => {
+  const status = (root: string) => execFileSync('git', ['-C', root, 'status', '--porcelain'], { encoding: 'utf8' });
+
+  it('writes .rein/.gitignore in repo mode, so git sees nothing of what the session writes', async () => {
+    const { repo, open } = sandbox();
+    const root = repo('shop');
+    await open(root);
+    expect(readFileSync(join(root, '.rein', '.gitignore'), 'utf8').startsWith('# Written by rein\n')).toBe(true);
+    write(join(root, '.rein', 'adr', '0001-first.md'), 'ADR.\n');
+    expect(status(root)).toBe('');
+  });
+
+  it('writes nothing outside git, in external mode, or once this machine tracks .rein/', async () => {
+    const { base, env, repo, open } = sandbox();
+    const plain = join(base, 'plain');
+    mkdirSync(plain);
+    await open(plain);
+    expect(existsSync(join(plain, '.rein'))).toBe(false);
+
+    const external = repo('external');
+    write(join(external, '.rein', 'config.json'), '{"storage":"external"}');
+    await open(external);
+    expect(existsSync(join(external, '.rein', '.gitignore'))).toBe(false);
+
+    const tracked = repo('tracked');
+    setGitignore(tracked, false, { env });
+    await open(tracked);
+    expect(existsSync(join(tracked, '.rein'))).toBe(false);
+  });
+});
+
 describe('isProject', () => {
   it('is true in a git repository (a linked worktree too) and under a folder with .rein/, false elsewhere', () => {
     const { base, repo, root } = (() => {
@@ -1038,12 +1083,12 @@ describe('isProject', () => {
 describe('storageState', () => {
   it('reports the mode in use, what the file asks for and what git says, writing nothing', () => {
     const { root, env, repoDir, keys } = storeSandbox();
-    expect(storageState(root, env)).toMatchObject({ root, mode: 'external', configured: 'external', ignore: 'tracked', ignoreFile: 'none', notes: [] });
-    write(join(repoDir, 'config.json'), '{"storage":"repo"}');
+    // No file yet: what is reported is the `.gitignore` rein writes before its first file there.
+    expect(storageState(root, env)).toMatchObject({ root, mode: 'repo', filesIn: 'repo', ignore: 'ignored', ignoreFile: 'rein', notes: [] });
+    expect(existsSync(repoDir)).toBe(false);
+    write(join(repoDir, 'config.json'), '{"storage":"external"}');
     write(join(repoDir, '.gitignore'), '*\n');
-    const state = storageState(root, env);
-    expect(state).toMatchObject({ mode: 'external', configured: 'repo', ignore: 'ignored', ignoreFile: 'edited' });
-    expect(state.notes).toHaveLength(1);
+    expect(storageState(root, env)).toMatchObject({ mode: 'external', filesIn: 'external', ignore: 'ignored', ignoreFile: 'edited' });
     expect(keys()).toEqual([]);
   });
 
@@ -1057,41 +1102,74 @@ describe('storageState', () => {
 
 describe('setStorage', () => {
   it('moves context and ADRs into the repository, writes the choice, and deletes the old files last', () => {
-    const { root, env, keyDir, repoDir, set, seed, mode, record, key } = storeSandbox();
+    const { root, env, keyDir, repoDir, set, seed, mode, keys } = storeSandbox();
     seed();
     const lines = set('repo');
     expect(readFileSync(join(repoDir, 'context', 'all.md'), 'utf8')).toBe('All.\n');
     expect(readFileSync(join(repoDir, 'context', 'developer.md'), 'utf8')).toBe('Dev.\n');
     expect(readFileSync(join(repoDir, 'adr', 'sub', '0002-nested.md'), 'utf8')).toBe('ADR two.\n');
     expect(JSON.parse(readFileSync(join(repoDir, 'config.json'), 'utf8'))).toEqual({ storage: 'repo' });
-    expect(record(key).storageSeen).toBe('repo');
+    expect(readFileSync(join(repoDir, '.gitignore'), 'utf8').startsWith('# Written by rein\n')).toBe(true);
+    expect(execFileSync('git', ['-C', root, 'status', '--porcelain'], { encoding: 'utf8' })).toBe('');
+    expect(keys()).toEqual([basename(keyDir)]);
     expect(readdirSync(join(keyDir, 'context'))).toEqual([]);
     expect(existsSync(join(keyDir, 'adr', 'sub'))).toBe(false);
     expect(mode()).toBe('repo');
     expect(projectStorage(root, env).notes).toEqual([]);
     expect(lines[0]).toBe('rein: moved 4 files in the repository (.rein/):');
     expect(lines).toContain(`  ${join(keyDir, 'context', 'all.md')} -> ${join('.rein', 'context', 'all.md')}`);
-    expect(lines.at(-1)).toBe('rein: they are in a tracked .rein/: review them before you commit.');
+    expect(lines.some((l) => l.includes('review them'))).toBe(false);
   });
 
   it('moves them back, keeping the other keys of config.json, and says to commit the removal', () => {
-    const { keyDir, repoDir, set, seed, mode, record, key } = storeSandbox();
+    const { keyDir, repoDir, set, seed, mode } = storeSandbox();
     seed();
-    set('repo');
+    set('repo', { gitignore: false });
     write(join(repoDir, 'config.json'), JSON.stringify({ storage: 'repo', other: 1 }));
     const lines = set('external');
     expect(readFileSync(join(keyDir, 'context', 'all.md'), 'utf8')).toBe('All.\n');
     expect(readFileSync(join(keyDir, 'adr', 'sub', '0002-nested.md'), 'utf8')).toBe('ADR two.\n');
     expect(existsSync(join(repoDir, 'context', 'all.md'))).toBe(false);
     expect(JSON.parse(readFileSync(join(repoDir, 'config.json'), 'utf8'))).toEqual({ storage: 'external', other: 1 });
-    expect(record(key).storageSeen).toBe('external');
     expect(mode()).toBe('external');
     expect(lines.at(-1)).toBe('rein: deleted from the repository: commit the removal.');
   });
 
+  it('records that this machine tracks .rein/ with --no-gitignore, and writes its .gitignore no more', () => {
+    const { root, env, repoDir, set, seed, record, key } = storeSandbox();
+    seed();
+    const lines = set('repo', { gitignore: false });
+    expect(record(key).tracking).toEqual({ rein: true });
+    expect(existsSync(join(repoDir, '.gitignore'))).toBe(false);
+    expect(lines).toContain('rein: git tracks .rein/ on this machine now.');
+    expect(lines.at(-1)).toBe('rein: they are in a tracked .rein/: review them before you commit.');
+    set('repo');
+    ignoreReinDir(root, env);
+    expect(existsSync(join(repoDir, '.gitignore'))).toBe(false);
+    // --gitignore takes the choice back.
+    set('repo', { gitignore: true });
+    expect(record(key).tracking).toBeUndefined();
+  });
+
+  it('gathers the files kept outside a tracked .rein/ into it, and leaves the repository\'s own there on the way out', () => {
+    const { root, keyDir, repoDir, set, seed } = storeSandbox();
+    write(join(repoDir, 'context', 'team.md'), 'Shared.\n');
+    git(root, 'add', '.rein/context/team.md');
+    git(root, 'commit', '--quiet', '-m', 'share');
+    seed();
+    // A tracked clone this machine chose nothing for: the switch out moves nothing of the repository's.
+    expect(set('external')).toEqual(["rein: this project's files are kept outside the repository now; there was nothing to move."]);
+    expect(readFileSync(join(repoDir, 'context', 'team.md'), 'utf8')).toBe('Shared.\n');
+    expect(set('repo')).toContain('rein: this repository keeps .rein/ in git: rein keeps your context and ADRs outside it until you run rein project store --no-gitignore.');
+    expect(existsSync(join(repoDir, 'context', 'all.md'))).toBe(false);
+    set('repo', { gitignore: false });
+    expect(readFileSync(join(repoDir, 'context', 'all.md'), 'utf8')).toBe('All.\n');
+    expect(existsSync(join(keyDir, 'context', 'all.md'))).toBe(false);
+  });
+
   it('with nothing to move, writes the choice and says so; to the mode in use it only applies the options', () => {
     const { repoDir, set, mode } = storeSandbox();
-    expect(set('external')).toEqual(["rein: this project's files are kept outside the repository already."]);
+    expect(set('external')).toEqual(["rein: this project's files are kept outside the repository now; there was nothing to move."]);
     // The choice is written even when it is the mode in use: the lead reads the file as the answer.
     expect(JSON.parse(readFileSync(join(repoDir, 'config.json'), 'utf8'))).toEqual({ storage: 'external' });
     expect(set('repo')).toEqual(["rein: this project's files are kept in the repository (.rein/) now; there was nothing to move."]);
@@ -1118,7 +1196,7 @@ describe('setStorage', () => {
     expect(readFileSync(join(keyDir, 'context', 'developer.md'), 'utf8')).toBe('Dev.\n');
     expect(existsSync(join(repoDir, 'context', 'developer.md'))).toBe(false);
     expect(existsSync(join(repoDir, 'config.json'))).toBe(false);
-    expect(mode()).toBe('external');
+    expect(mode()).toBe('repo');
   });
 
   it('sees duplicates left by a stop during the deletion as collisions', () => {
@@ -1134,11 +1212,13 @@ describe('setStorage', () => {
     if (process.getuid?.() === 0) return; // root reads anything
     const { keyDir, repoDir, set, seed, mode } = storeSandbox();
     seed();
+    set('external');
     chmodSync(join(keyDir, 'adr', '0001-first.md'), 0o000);
+    write(join(repoDir, 'config.json'), '{"storage":"external"}');
     expect(() => set('repo')).toThrow();
     chmodSync(join(keyDir, 'adr', '0001-first.md'), 0o644);
     expect(existsSync(join(repoDir, 'context', 'all.md'))).toBe(false);
-    expect(existsSync(join(repoDir, 'config.json'))).toBe(false);
+    expect(JSON.parse(readFileSync(join(repoDir, 'config.json'), 'utf8'))).toEqual({ storage: 'external' });
     expect(readFileSync(join(keyDir, 'context', 'all.md'), 'utf8')).toBe('All.\n');
     expect(mode()).toBe('external');
   });
@@ -1149,6 +1229,7 @@ describe('setStorage', () => {
     seed();
     mkdirSync(join(repoDir, 'context'), { recursive: true });
     mkdirSync(join(repoDir, 'adr'), { recursive: true });
+    write(join(repoDir, '.gitignore'), '*\n');
     chmodSync(repoDir, 0o555);
     try {
       expect(() => set('repo')).toThrow();
@@ -1158,7 +1239,7 @@ describe('setStorage', () => {
     expect(readdirSync(join(repoDir, 'context'))).toEqual([]);
     expect(existsSync(join(repoDir, 'config.json'))).toBe(false);
     expect(readFileSync(join(keyDir, 'context', 'all.md'), 'utf8')).toBe('All.\n');
-    expect(mode()).toBe('external');
+    expect(mode()).toBe('repo');
   });
 
   it('refuses while a team of the project runs, naming it, but not for the caller\'s own', () => {
@@ -1169,7 +1250,6 @@ describe('setStorage', () => {
     expect(() => set('repo', { activeRuns: () => ['shop-team-01'] })).toThrow('shop-team-01 is running: run rein team stop shop-team-01 first.');
     expect(() => planStorage(storeSandbox().root, 'repo', { activeRuns: () => ['x-01'] })).toThrow(RefusedError);
     expect(readFileSync(join(keyDir, 'context', 'all.md'), 'utf8')).toBe('All.\n');
-    expect(mode()).toBe('external');
 
     // The lead asks from inside its own team (REIN_TEAM_RUN): that one does not count; another one does.
     const own = { activeRuns: () => ['shop-team-01'], env: { ...storeSandbox().env, REIN_TEAM_RUN: 'shop-team-01' } };
@@ -1190,7 +1270,7 @@ describe('setStorage', () => {
     const line = 'rein: the members of shop-team-01 still read the files in the old place: run rein team refresh --all.';
     expect(asked(2, 'repo')).toContain(line);
     expect(asked(0, 'repo')).not.toContain(line);
-    expect(asked(2, 'external')).not.toContain(line);
+    expect(asked(2, 'repo', false)).not.toContain(line);
   });
 
   it('succeeds without a refresh line when the caller\'s own run has no record, or the count fails', () => {
@@ -1259,7 +1339,7 @@ describe('setStorage', () => {
 
     const lines = set('external', { gitignore: true });
     const file = join(repoDir, '.gitignore');
-    expect(readFileSync(file, 'utf8')).toBe('# Written by rein (rein project store --gitignore). Delete this file to track .rein/ again.\n*\n');
+    expect(readFileSync(file, 'utf8')).toBe('# Written by rein\n# git ignores .rein/ on this machine. To track it: rein project store --no-gitignore\n*\n');
     expect(readFileSync(join(root, '.gitignore'), 'utf8')).toBe('node_modules\n');
     expect(lines).toContain('  .rein/teams/a.json');
     expect(lines).toContain('rein: run `git rm -r --cached .rein` and commit, to stop tracking them. rein does not run it for you.');
@@ -1271,14 +1351,14 @@ describe('setStorage', () => {
 
   it('--gitignore with nothing tracked or shared says only that it wrote the file', () => {
     const { root, repoDir, set, env } = storeSandbox();
-    expect(set('external', { gitignore: true })).toEqual(["rein: this project's files are kept outside the repository already.", 'rein: wrote .rein/.gitignore: git ignores .rein/ now.']);
+    expect(set('external', { gitignore: true })).toEqual(["rein: this project's files are kept outside the repository now; there was nothing to move.", 'rein: wrote .rein/.gitignore: git ignores .rein/ now.']);
     expect(storageState(root, env).ignore).toBe('ignored');
   });
 
-  it('--no-gitignore deletes the file only when it is exactly rein\'s, else refuses naming it', () => {
+  it('--no-gitignore deletes the file only when its first line is rein\'s, else refuses naming it', () => {
     const { root, repoDir, set, env } = storeSandbox();
     set('external', { gitignore: true });
-    expect(set('external', { gitignore: false })).toContain('rein: deleted .rein/.gitignore: git tracks .rein/ again.');
+    expect(set('external', { gitignore: false })).toContain('rein: deleted .rein/.gitignore: git tracks .rein/ now.');
     expect(existsSync(join(repoDir, '.gitignore'))).toBe(false);
     expect(storageState(root, env).ignore).toBe('tracked');
 
@@ -1290,7 +1370,7 @@ describe('setStorage', () => {
   it('does not say "review them" when the new .rein/ is ignored', () => {
     const { set, seed } = storeSandbox();
     seed();
-    const lines = set('repo', { gitignore: true });
+    const lines = set('repo');
     expect(lines.some((l) => l.includes('review them'))).toBe(false);
   });
 });
@@ -1302,7 +1382,7 @@ describe('setGitignore', () => {
     const lines = setGitignore(root, true, { env });
     expect(lines[0]).toBe('rein: wrote .rein/.gitignore: git ignores .rein/ now.');
     expect(JSON.parse(readFileSync(join(repoDir, 'config.json'), 'utf8'))).toEqual({ storage: 'repo' });
-    expect(setGitignore(root, false, { env })).toEqual(['rein: deleted .rein/.gitignore: git tracks .rein/ again.']);
+    expect(setGitignore(root, false, { env })).toEqual(['rein: deleted .rein/.gitignore: git tracks .rein/ now.']);
     write(join(repoDir, '.gitignore'), 'mine\n');
     expect(() => setGitignore(root, false, { env })).toThrow('is not the file rein wrote');
     expect(JSON.parse(readFileSync(join(repoDir, 'config.json'), 'utf8'))).toEqual({ storage: 'repo' });
@@ -1327,6 +1407,17 @@ describe('setGitignore', () => {
     expect(setGitignore(root, false, { env, texts: textsFor('pt-BR').storage })).toEqual([
       'rein: apaguei .rein/.gitignore, mas o git ainda ignora o .rein/ por outra regra (.gitignore:2); o rein não mexe nela.',
     ]);
+  });
+
+  it('records the choice with no file there yet, and names what is still outside', () => {
+    const { root, env, repoDir, seed, record, key } = storeSandbox();
+    seed();
+    expect(setGitignore(root, false, { env })).toEqual([
+      'rein: git tracks .rein/ on this machine now.',
+      'rein: some context and ADRs are still outside the repository: rein project store repo moves them into .rein/.',
+    ]);
+    expect(record(key).tracking).toEqual({ rein: true });
+    expect(existsSync(repoDir)).toBe(false);
   });
 
   it('storageState names the rule when rein has no file of its own and .rein/ is ignored', () => {
@@ -1379,7 +1470,7 @@ describe('rein project store in pt-BR', () => {
     expect(lines[0]).toBe('rein: 4 arquivos movidos no repositório (.rein/):');
     expect(lines).toContain(`  ${join(keyDir, 'context', 'all.md')} -> ${join('.rein', 'context', 'all.md')}`);
     expect(lines).toContain('rein: escrevi .rein/.gitignore: o git ignora o .rein/ agora.');
-    expect(setGitignore(root, false, { env, texts })).toEqual(['rein: apaguei .rein/.gitignore: o git volta a rastrear o .rein/.']);
+    expect(setGitignore(root, false, { env, texts })).toEqual(['rein: apaguei .rein/.gitignore: o git rastreia o .rein/ agora.']);
     expect(setStorage(root, 'repo', opts({ texts }))).toEqual(['rein: os arquivos deste projeto já ficam no repositório (.rein/).']);
 
     write(join(repoDir, '.gitignore'), 'mine\n');
@@ -1403,14 +1494,18 @@ describe('rein project store in pt-BR', () => {
     mkdirSync(join(base, 'out'));
     symlinkSync(join(base, 'out'), join(repoDir, 'adr'));
     expect(() => setStorage(root, 'repo', opts({ texts }))).toThrow('é um link simbólico, e o rein não escreve através de um. Nada mudou.');
-    expect(storageStatus(root, env, texts)[0]).toBe('rein: os arquivos deste projeto ficam fora do repositório.');
+    // The ADR folder is a link, so the files stay outside, and the status says so.
+    expect(storageStatus(root, env, texts).slice(0, 2)).toEqual([
+      expect.stringContaining('o rein guarda o seu contexto e os ADRs fora dele'),
+      'rein: os arquivos deste projeto ficam fora do repositório.',
+    ]);
   });
 
   it('rein project store takes --pt and --lang, and the usage error is worded too', () => {
     const { root, env } = storeSandbox();
     const out: string[] = [];
     runProject(['store'], NO_RUNS_TEXTS, root, env, (line) => out.push(line));
-    expect(out[1]).toBe('O .rein/ é rastreado pelo git.');
+    expect(out[1]).toBe('O .rein/ é ignorado pelo git.');
     expect(() => runProject(['nope'], NO_RUNS_TEXTS, root, env)).toThrow(LocalizedError);
     expect(() => runProject(['nope'], NO_RUNS_TEXTS, root, env)).toThrow('Uso: rein project store');
   });
@@ -1430,8 +1525,8 @@ describe('rein project store', () => {
     write(join(repoDir, 'context', 'all.md'), 'x');
     run(['store']);
     expect(out).toEqual([
-      "rein: this project's files are kept outside the repository.",
-      '.rein/ is tracked by git.',
+      "rein: this project's files are kept in the repository (.rein/).",
+      '.rein/ is ignored by git.',
       `  external: context and ADRs: 2 in ${join(keyDir, 'context')}, 2 in ${join(keyDir, 'adr')}`,
       `  repo: context and ADRs: 1 in ${join('.rein', 'context')}, 0 in ${join('.rein', 'adr')}`,
     ]);
@@ -1470,11 +1565,12 @@ describe('rein project store', () => {
     }
   });
 
-  it('reports a status that names a repo request this machine has not accepted', () => {
-    const { run, out, repoDir } = command();
+  it('reports a status that says why the files are outside a tracked .rein/', () => {
+    const { run, out, root, repoDir } = command();
     write(join(repoDir, 'config.json'), '{"storage":"repo"}');
+    git(root, 'add', '.rein/config.json');
     run(['store']);
-    expect(out[0]).toContain('this repository asks to keep rein files in .rein/');
+    expect(out[0]).toContain('this repository keeps .rein/ in git');
     expect(out[1]).toBe("rein: this project's files are kept outside the repository.");
     expect(storageStatus).toBeTypeOf('function');
   });

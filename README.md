@@ -326,7 +326,7 @@ Personas come in three layers; a later one replaces a persona with the same name
 1. **Built-in**, shipped with rein.
 2. **User**: `~/.config/rein/personas/<lang>/<name>.md`, yours in every project (`$XDG_CONFIG_HOME` is respected).
 3. **Project**: `.rein/personas/<lang>/<name>.md` at the project root, shared with the team through the
-   repository. The project root is the nearest folder with `.rein/`, else the git root, else the
+   repository once git tracks `.rein/` (see [Where rein keeps project files](#where-rein-keeps-project-files)). The project root is the nearest folder with `.rein/`, else the git root, else the
    current folder.
 
 The file name becomes the flag, and the file declares it as `name:`. `rein --list` and the menu tag
@@ -428,7 +428,7 @@ to specific:
 | --- | --- | --- |
 | You, in every project | `~/.config/rein/context/` | no |
 | You, in this project | `~/.config/rein/projects/<key>/context/` | no, outside the repository |
-| Everyone on the project | `.rein/context/` in the repository | yes, through the repository |
+| Everyone on the project | `.rein/context/` in the repository | once git tracks `.rein/` |
 
 In each folder, `all.md` is for every persona and `<persona>.md` (for example `developer.md`) for that
 one. Missing files are skipped; a file over 64 KB, or with a NUL byte (as UTF-16 has), is skipped with an
@@ -437,7 +437,8 @@ error. `rein --plain` gets none. `$XDG_CONFIG_HOME` is respected.
 The same project folder holds the architect's ADRs, in `~/.config/rein/projects/<key>/adr/`: outside the
 repository, shared by every team of the project, and kept by `rein team prune`. When the project already
 keeps its ADRs in the repository (an existing `docs/adr/`, for example) or its context says so, the
-architect saves them there instead. With `storage: repo` (below) they go to `.rein/adr/`.
+architect saves them there instead. In git they go to `.rein/adr/` by default (see
+[Where rein keeps project files](#where-rein-keeps-project-files)).
 
 In the prompt the files follow a header, `## Project context`, that names them. When a session opens, rein
 prints one line per file it loaded, with its layer (`global`, `project` or `repo`, as in the table) and line
@@ -498,9 +499,9 @@ content rein has not shown you, it says so (`the repository adds project context
 **Setting a project up, in a team.** While neither your folder for the project nor `.rein/context/` has an
 `all.md` or persona file with content, the lead's prompt carries a setup step, to run before it recruits or
 delegates: it explores the project with read-only subagents, asks you only what that left open, shows the
-files it proposes and writes them to your folder for the project once you approve. When the project has
-not chosen where rein keeps its files, it also asks you, once, after you approve the files and before it
-writes them (below). It never writes your
+files it proposes and writes them to your folder for the project once you approve. When this machine has
+not chosen whether git tracks `.rein/`, it also asks you, once, after you approve the files and before it
+writes them ([below](#where-rein-keeps-project-files)). It never writes your
 files for every project: while `~/.config/rein/context/` does not exist, it suggests `rein context edit all
 --global`. If you decline, it runs `rein context decline`, which you can also run yourself, so the setup is
 not offered here again; `rein context decline --undo` takes that back. Members, solo sessions (`rein
@@ -564,35 +565,45 @@ rein team set --tier high --run shop-team-01
 
 ### Where rein keeps project files
 
-By default rein keeps everything it stores for a project outside the repository (`external`). A project can
-instead keep these files in `.rein/` in the repository (`repo`), so the team shares them through git, or so
-they sit next to the code:
+In a git project rein keeps what it stores for the project in `.rein/` in the repository (`repo`), and git
+ignores that folder until you choose otherwise. Outside git, or when the project asks for it, rein keeps the
+files outside the repository (`external`):
 
-| File | `external` (default) | `repo` |
+| File | `repo` (default in git) | `external` |
 | --- | --- | --- |
-| Your context for this project | `~/.config/rein/projects/<key>/context/` | `.rein/context/` |
-| The architect's ADRs, when the project keeps none of its own | `~/.config/rein/projects/<key>/adr/` | `.rein/adr/` |
-| A team's task board and specs | `~/.local/state/rein/teams/<run>/` | `.rein/runs/<run>/` |
+| Your context for this project | `.rein/context/` | `~/.config/rein/projects/<key>/context/` |
+| The architect's ADRs, when the project keeps none of its own | `.rein/adr/` | `~/.config/rein/projects/<key>/adr/` |
+| A team's task board and specs | `.rein/runs/<run>/` | `~/.local/state/rein/teams/<run>/` |
 
-A project that keeps its ADRs in `docs/adr/` keeps using that folder in both modes. Saved teams and
-personas are unchanged: they already have their own `.rein/teams` and `.rein/personas`.
+A project that keeps its ADRs in `docs/adr/` keeps using that folder in both modes.
 
 **What never moves.** A team's record, lock and session files, the members' worktrees and
 `projects/<key>/project.json` stay outside the repository in both modes. They hold machine state, paths and
-what you have already seen.
+what you have chosen and already seen.
 
-**Choosing.** The choice is the `storage` key of `.rein/config.json` (`"repo"`; a missing file, a missing
-key or `"external"` means outside). It is made in three places, which all do the same thing:
+**Ignored until you choose.** Before anything is written in `.rein/`, when a session opens there or rein
+saves a file, rein writes `.rein/.gitignore` (first line `# Written by rein`, then `*`). The file ignores
+itself too, so it stays on your machine. An ignored `.rein/` is missing from worktrees, so members read the
+context, personas and saved teams of the main checkout, and the architect saves ADRs there.
 
-- `rein project store` shows the current mode, whether git ignores `.rein/`, and what each mode holds.
+**Sharing `.rein/` through git.** `rein project store --no-gitignore` removes that file and records, on this
+machine, that you track `.rein/`; rein does not write it back. The lead of a team asks you once, in the
+setup, whether git should track `.rein/`; the default is no.
+
+**A repository that already tracks `.rein/`.** A clone has made no choice, so rein keeps your context and
+ADRs in `~/.config/rein/projects/<key>/`, prints one line saying so, and leaves the repository's files as
+they are. A repository cannot choose for you: run `rein project store --no-gitignore` to work in its `.rein/`.
+
+**Choosing the mode.** It is the `storage` key of `.rein/config.json`: `"repo"` or `"external"`. A missing
+file or key means `repo` in git and `external` outside it.
+
+- `rein project store` shows the mode, whether git ignores `.rein/`, and what each place holds.
   `rein project store repo` or `rein project store external` moves the files, after listing the moves.
-  `--gitignore` writes `.rein/.gitignore` so git ignores the whole `.rein/`, and `--no-gitignore` removes it
-  when rein wrote it. rein never edits your own `.gitignore`.
+  `--gitignore` writes `.rein/.gitignore` again, and `--no-gitignore` removes it. rein only removes a file
+  it wrote, and never edits your own `.gitignore`.
 - The **Project settings** item of the first menu step shows the mode and the ignore state, and changes them.
   When the only ignore rule is on this machine, it says so and offers to write `.rein/.gitignore`. It is not
   shown outside a project.
-- The lead of a team asks you once, in the setup, when the project has no context and has not chosen. It
-  then runs `rein project store …` with your answer.
 
 Switching moves each file, checks the copy and only then deletes the original. It refuses and moves
 nothing when a file is already at the destination (merging two files is a hand edit), and while another
@@ -601,23 +612,18 @@ board where it was. It also refuses to write through a symbolic link under `.rei
 context file, persona or team of `.rein/` through one (it skips the file and says why), because a repository
 can commit a link that points at a private file.
 
-**A repository can ask for `repo`, but you accept.** `.rein/config.json` is meant to be committed, so a
-repository you cloned could ask for it. Until you run `rein project store repo` on this machine, rein
-keeps using the outside folders and prints one line saying so. After you accept, the file may gain other
-keys without asking again.
-
-**Ignoring `.rein/`.** With `.rein/.gitignore` in place, git ignores the whole `.rein/`, including saved
-teams and personas. A file that git already tracks stays tracked: rein lists them and tells you to run
-`git rm -r --cached .rein`; it does not change your index. Each team's board folder, `.rein/runs/`, always
-ignores itself, tracked `.rein/` or not. An ignored `.rein/` is missing from worktrees, so members read
-the context, personas and saved teams of the main checkout, and the architect saves ADRs there too.
+**Git and `.rein/`.** While ignored, the whole `.rein/` is left out, including saved teams and personas. A
+file that git already tracks stays tracked: `--gitignore` lists them and tells you to run
+`git rm -r --cached .rein`; rein does not change your index. Each team's board folder, `.rein/runs/`, always
+ignores itself, tracked `.rein/` or not.
 
 **Context in `repo` mode.** The lead still writes only in your private folder for the project, and its
 guard on the repository does not change. After you approve a text it runs `rein context promote <all|persona> --replace`,
-and rein moves the file into `.rein/context/`. Review the files before you commit them.
+and rein moves the file into `.rein/context/`. When git tracks `.rein/`, review the files before you commit
+them.
 
-**Do not run `git clean -x` in the main checkout while a team runs**: it deletes the ignored board and
-specs in `.rein/runs/`. `rein team prune` deletes a run's folder there with the run.
+**Do not run `git clean -x` in the main checkout while you use `.rein/`**: it deletes the ignored context,
+ADRs, board and specs there. `rein team prune` deletes a run's folder in `.rein/runs/` with the run.
 
 ### Why `--append-system-prompt`
 
