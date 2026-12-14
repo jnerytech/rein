@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { join } from 'node:path';
 import { unknownPersona } from './args.js';
 import { readBlock } from './blocks.js';
 import { buildClaudeArgs, forwardsFlag, shouldNameSession } from './command.js';
@@ -15,8 +16,9 @@ import {
   userPersonaDir,
   type PersonaCatalog,
 } from './personas.js';
-import { projectPaths } from './project.js';
+import { ignoreReinDir, projectPaths } from './project.js';
 import { suggestSessionName } from './session-name.js';
+import { REIN_DIR } from './storage.js';
 
 export function claudeBin(env: NodeJS.ProcessEnv = process.env): string {
   return env.REIN_CLAUDE_BIN || 'claude';
@@ -161,8 +163,11 @@ export function prepare(catalog: PersonaCatalog, options: LaunchOptions, extras:
       // Project personas come from the repository; say so, since they shape a session that may run in yolo mode.
       console.error(`rein: using project persona ${variant.path}`);
     }
-    // Read-only: a project not yet recorded gets its record when its session opens (openSessionProject), not here.
+    // A project not yet recorded gets its record when its session opens (openSessionProject), not here.
     const paths = projectPaths(extras.cwd ?? process.cwd(), extras.env);
+    // A prompt that names .rein/ is built only once git leaves it out, under --print-cmd too: the
+    // printed command opens the same session (ADR 0011, section 1).
+    if (paths.context === join(paths.root, REIN_DIR, 'context')) ignoreReinDir(paths.root, extras.env);
     const rendered = renderPersona(variant.body, {
       userDir: userPersonaDir(),
       projectDir: projectPersonaDir(),

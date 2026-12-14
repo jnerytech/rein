@@ -42,7 +42,8 @@ function project() {
   /** A repository that keeps files of `.rein/` in git, as a clone of one that shares them does. */
   const shared = () => {
     write(join(root, '.rein', 'teams', 'duo.json'), '{}');
-    git(root, 'add', '.rein/teams/duo.json');
+    // -f: a colleague's commit is not stopped by the .gitignore rein may have written here already.
+    git(root, 'add', '-f', '.rein/teams/duo.json');
     git(root, 'commit', '--quiet', '-m', 'share a team');
   };
   const worktree = (name = 'feature') => {
@@ -514,6 +515,24 @@ describe('a team, by the storage mode', () => {
     });
   });
 
+  it('writes .rein/.gitignore before building a prompt that names .rein/, as --print-cmd does', () => {
+    const { root, env } = project();
+    const builtin = loadPersonas(builtinPersonaDir(), '/nonexistent');
+    const text = prompt(prepare(builtin, { persona: 'architect', lang: 'en', permission: 'default', session: 'new', passthrough: [] }, { cwd: root, env }));
+    expect(text).toContain(join(root, '.rein', 'adr'));
+    expect(readFileSync(join(root, '.rein', '.gitignore'), 'utf8')).toMatch(/^# Written by rein\n[\s\S]*\n\*\n$/);
+    write(join(root, '.rein', 'adr', '0001-x.md'), 'decision');
+    expect(git(root, 'status', '--porcelain', '--untracked-files=all')).toBe('');
+  });
+
+  it('refuses to build that prompt when .rein/.gitignore is a symbolic link', () => {
+    const { root, env, base } = project();
+    mkdirSync(join(root, '.rein'));
+    symlinkSync(join(base, 'elsewhere'), join(root, '.rein', '.gitignore'));
+    const builtin = loadPersonas(builtinPersonaDir(), '/nonexistent');
+    expect(() => prepare(builtin, { persona: 'architect', lang: 'en', permission: 'default', session: 'new', passthrough: [] }, { cwd: root, env })).toThrow('symbolic link');
+  });
+
   it.each(['runs', 'specs'])('refuses to start when .rein/%s is a symbolic link, and claims no run', (folder) => {
     const { root, env, base } = project();
     mkdirSync(join(root, '.rein'));
@@ -530,7 +549,9 @@ describe('a team, by the storage mode', () => {
     expect(adr()).toContain(`ADRs: ${join(root, '.rein', 'adr')}`);
     shared();
     expect(adr()).toContain(`ADRs: ${join(keyDir, 'adr')}`);
+    // Choosing to track .rein/ also removes the .gitignore rein wrote (`rein project store --no-gitignore`).
     track();
+    rmSync(join(root, '.rein', '.gitignore'));
     expect(adr()).toContain(`ADRs: ${join('.rein', 'adr')}`);
   });
 });

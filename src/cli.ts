@@ -105,7 +105,7 @@ async function main(): Promise<void> {
     }
     case 'launch': {
       if (parsed.last) resumeLast(parsed.options);
-      // Only a session with a persona has project context; --print-cmd writes nothing.
+      // Only a session with a persona has project context; --print-cmd records nothing about the project.
       if (parsed.options.persona && !parsed.printCmd) await openSessionProject(process.cwd(), catalog, parsed.options.lang);
       const args = prepare(catalog, withPromptRefresh(parsed.options, bin));
       if (parsed.printCmd) console.log(formatCommand(bin, args));

@@ -90,7 +90,8 @@ The user's decisions are listed under "Decided after review". No users yet: no m
 
 > **Amended (2026-12-14), while implementing step 1:**
 > - rein also writes `.rein/.gitignore` when a session opens in a `repo` project: the session is given
->   paths under `.rein/` and writes there itself.
+>   paths under `.rein/` and writes there itself. `--print-cmd` writes it too, and nothing else: the
+>   command it prints opens the same session.
 > - A bare repository has no checkout to hold `.rein/`, so its default is `external`.
 > - `rein project store repo` gathers the context and ADRs kept outside into `.rein/`, even when the
 >   mode is `repo` already. It never moves the files of a tracked `.rein/` out of a clone that chose

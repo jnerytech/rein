@@ -80,7 +80,7 @@ rein context [...]          Show and edit your context files (see Project contex
 | `-i`, `--interactive` | Open the menu, even with other arguments |
 | `--list` | List personas, with their model and effort in each [cost tier](#cost-tiers) |
 | `--last` | Resume this folder's latest saved session of the persona (new one if none) |
-| `--print-cmd` | Print the `claude` command instead of running it |
+| `--print-cmd` | Print the `claude` command instead of running it; it may write [`.rein/.gitignore`](#where-rein-keeps-project-files) |
 | `-h`, `--help` | Show the help (`rein team --help` for teams) |
 | `--version` | Show rein's version |
 
@@ -852,7 +852,8 @@ rein team edit review --no-worktrees       # --worktrees turns them on again
 
 **See the commands first.** `--print-cmd` works when starting a team, with `rein team add` and with
 `rein team resume`. It prints exactly what rein would run, from the same plan it would follow, and
-records nothing. For each member, in a git repository: the `git worktree add` and `git worktree lock` commands that
+records nothing. The one file it may write is `.rein/.gitignore`, so that the
+[paths it names](#where-rein-keeps-project-files) stay out of git. For each member, in a git repository: the `git worktree add` and `git worktree lock` commands that
 give it a [worktree](#where-members-work-git-worktrees); then the `tmux new-session` command with the variables it passes
 (`-c` is the worktree, or your folder without one), the
 `tmux set-option` that keeps an exited pane visible, and a `#   which runs:` line with the member's
