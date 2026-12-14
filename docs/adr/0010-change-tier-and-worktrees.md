@@ -44,7 +44,11 @@ both are chosen only when a team is built.
   - `src/team/commands.ts:134`: status shows worktrees.
 
   If `set` only deleted `options.worktrees`, members that still have a worktree would never be swept,
-  even at `stop`. Their unmerged work would stay behind with no report.
+  even at `stop`. Their unmerged work would stay behind with no report. `worktreeSpec` also takes the
+  base from it (`src/team/workspace.ts:93-97`), so without it no member's worktree could be made again.
+- A removed member whose worktree the sweep took away keeps the folder it worked in, `workedIn`
+  (`src/team/sweep.ts:174-178`). `rein team add` gives it a worktree again, at the same path, only
+  while `options.worktrees` is set (`src/team/add.ts:111-115`).
 - A Claude Code conversation is saved under the folder it ran in
   (`src/team/session-args.ts:66-69`). A member moved from its worktree to `run.cwd` cannot resume its
   conversation. It would start over.
@@ -58,7 +62,8 @@ No users yet: a breaking change is fine, with no migration.
   recruits.
 - **Nothing is lost** (ADR 0005): no uncommitted or unmerged work, and no member conversation.
 - **The user's explicit choices win:** a model or effort the user set stays when the tier changes.
-- **Simple:** reuse refresh, the sweep and the menu steps. No new concept beyond one record field.
+- **Simple:** reuse refresh, the sweep and the menu steps. Two optional record fields, no new
+  concept.
 
 ## Decision
 
@@ -73,7 +78,7 @@ No users yet: a breaking change is fine, with no migration.
   live team and restarts members.
 - `edit` finds the team as `rein team <team>` does (project first, then user). `--project` picks the
   project file when both exist. It writes the same file back with `saveTeam`.
-- `set` finds the run as `refresh` and `add` do: `--run`, else the session's run (`REIN_RUN`), else
+- `set` finds the run as `refresh` and `add` do: `--run`, else the session's run (`REIN_TEAM_RUN`), else
   the one in this folder (`pickRun`, `src/team/index.ts:98`).
 - Each needs at least one flag. Without one it fails with exit 2 and its usage line.
 - `edit` and `set` join `RESERVED_TEAM_NAMES` (`definition.ts:82`).
@@ -92,6 +97,7 @@ No users yet: a breaking change is fine, with no migration.
      tier through `newMember`, with no other change;
    - for the lead and **every** member, removed ones included (they can be brought back), it computes
      `pickTuning(pinned, personaTuning(persona, lang, T))` and writes `model` and `effort`;
+   - a session whose persona is no longer in the catalog keeps its values and is listed;
    - it notes which sessions changed.
 3. **Then it restarts what changed, as refresh does** (`refreshMembers`, without `--force`). The
    lock is released first.
@@ -101,34 +107,54 @@ No users yet: a breaking change is fine, with no migration.
    - The **lead** is never restarted (refresh refuses it too). It takes the new values at the next
      `rein team resume`.
    - A member that is not running takes them when it starts.
+   - So `model` and `effort` in the record mean "what the next launch uses". Until a busy member or
+     the lead restarts, `rein team status` and the hub show the new values while the session still
+     runs on the old ones. This is accepted: the `set` output lists exactly those sessions, and a
+     `pending` field would add state for a gap of minutes.
 4. A run without `pinned` (created before this change) is read as `{}`: every session follows the
    new tier. That is acceptable with no users. This team's members have no per-member values.
 5. **No schema version change.** `pinned` is an optional field. An older reader ignores it and
-   still launches with `model`/`effort`, which stay the resolved values (ADR 0001 rule).
+   still launches with `model`/`effort`, which stay the resolved values (ADR 0001 rule). An older
+   rein that rewrites the record drops `pinned`, and a later `set` then treats every value as the
+   tier's. Accepted while there are no users.
 
 ### 3. Worktrees on a running team: new members only
 
-1. **`set --no-worktrees`** deletes `options.worktrees`. From then on, a recruit, and a member
-   brought back without a worktree, works in `run.cwd` (`newMember`, `add.ts:113` already check
-   `options.worktrees`).
-2. **Members that have a worktree keep it.** Nothing is moved: a move would lose the member's
-   conversation (it is saved under the worktree's folder). The worktree leaves as today: when the
-   member is removed, or at `stop` and `prune`, through the sweep, which keeps unmerged work and
-   reports it.
-3. **One question, one helper.** `usesWorktrees(run)` is true when `options.worktrees` is set **or**
-   an active or removed member still has `worktree`. The six places above ask it instead of
-   `options.worktrees`:
-   - `sweep.ts:265`, `resume.ts:196`, `session-args.ts:138` and `commands.ts:134` use `usesWorktrees`;
-   - `workspace.ts:173` makes a missing worktree for any member that has `worktree`;
-   - `member.ts:148` picks the text per member: its own worktree, or the shared folder. The lead
-     gets the "worktrees" text while any member has one, plus one line saying new members share
-     `run.cwd`.
-4. **`set --worktrees`** on a team without them: computes the base with
-   `worktreeBase(run.cwd, true, git)` (`workspace.ts:50`) and writes `options.worktrees { base }`.
-   If the folder is not a git checkout on a branch, it refuses with the same reasons as a start
-   (`not-git`, `detached`, `unborn`, `bare`, `linked`). Existing members stay in `run.cwd`, for the
-   same conversation reason. Recruits get a worktree.
-5. `set` changes no worktree on disk and restarts no member for a worktrees change.
+Each member keeps the folder it started in, for as long as it is in the team. Only members that are
+new to the team follow the change. This keeps every conversation, which is saved under the folder.
+
+1. **`options.worktrees` stays once a run has had worktrees.** It keeps the base, which
+   `worktreeSpec` needs to make a member's worktree again. A new optional field says what new members
+   get: `options.worktrees: { base: string; newMembers?: false }`. Absent `newMembers` means "new
+   members get a worktree", as today. So the six places above keep asking `options.worktrees` and
+   still sweep, remake and allow the worktrees that are left. No helper is needed.
+2. **New members** (`newMember`, a recruit or a new name) get a worktree only when
+   `options.worktrees` is set and `newMembers` is not `false`, and their persona works in a worktree.
+3. **Members brought back** (`rein team add <member>`, `add.ts:111-115`) go back to where they
+   worked, whatever the switch says now:
+   - a member with `worktree`, or with `workedIn` (the sweep took its worktree away), gets its
+     worktree again at the same path, from its branch or from the base. Its conversation resumes;
+   - a member with neither works in `run.cwd`, even after `set --worktrees`. Its conversation
+     resumes there.
+4. **`set --no-worktrees`** writes `newMembers: false`. Members with a worktree keep it. It leaves
+   as today: when the member is removed, or at `stop` and `prune`, through the sweep, which keeps
+   unmerged work and reports it.
+5. **`set --worktrees`**:
+   - on a run with `options.worktrees`, it removes `newMembers`;
+   - on a run without it, it computes the base with `worktreeBase(run.cwd, true, git)`
+     (`workspace.ts:50`) and writes `options.worktrees { base }`. If the folder is not a git checkout
+     on a branch, it refuses with the same reasons as a start (`not-git`, `detached`, `unborn`,
+     `bare`, `linked`). Current members stay in `run.cwd`.
+6. **Texts that change:**
+   - the team description (`member.ts:148`) is picked per member: its own worktree, or the shared
+     folder. The lead's version says which members have a worktree and what new members get;
+   - status (`commands.ts:134`) adds "new members share the folder" when `newMembers` is `false`.
+7. `set` changes no worktree on disk and restarts no member for a worktrees change.
+8. **The lead is not told by rein.** Its prompt and its `--settings` (`session-args.ts:138`, the
+   deny rule on the worktrees folder) are built when it starts. The hook still blocks its edits, so
+   this is not a hole, but after `--worktrees` the lead would coordinate new members with the old
+   text. So the `set` output ends with one line: resume the team, or tell the lead (section 5). When
+   `set` runs inside the lead's own session, the lead reads that line itself.
 
 ### 4. Saved team in the menu
 
@@ -150,7 +176,8 @@ When the user picks "Start" or "Cancel" after a change, the menu asks once where
 
 - After "Start", the first three appear. After "Cancel", only "Save only, do not start" and
   "Discard the changes" appear.
-- A language change counts as a change only for this question. Today it is never saved.
+- "Save" writes the file's own fields plus every change made on this screen, the language
+  included. A language the menu only filled in, because the file has none, is not written.
 
 ### 5. Command output (the CLI words it, ADR 0009)
 
@@ -163,7 +190,9 @@ When the user picks "Start" or "Cancel" after a change, the menu asks once where
 | lead | The lead takes it at the next rein team resume. | A líder pega o tier novo no próximo rein team resume. |
 | unchanged | No session changes model or effort: their values are set by hand. | Nenhuma sessão muda de modelo ou effort: os valores delas foram definidos à mão. |
 | `--no-worktrees` | Team {RUN}: new members share {CWD}. {MEMBERS} keep their worktrees until they leave the team. | Equipe {RUN}: os membros novos dividem {CWD}. {MEMBERS} mantêm as worktrees até sair da equipe. |
-| `--worktrees` | Team {RUN}: new members get a worktree from {BASE}. Current members stay in {CWD}. | Equipe {RUN}: os membros novos ganham uma worktree a partir de {BASE}. Os atuais continuam em {CWD}. |
+| `--worktrees` | Team {RUN}: new members get a worktree from {BASE}. Current members stay where they are. | Equipe {RUN}: os membros novos ganham uma worktree a partir de {BASE}. Os atuais continuam onde estão. |
+| missing persona | {MEMBERS}: persona not found, values kept. | {MEMBERS}: persona não encontrada, valores mantidos. |
+| lead, after any `set` | The lead keeps its current instructions until rein team resume: resume the team, or tell the lead. | A líder mantém as instruções atuais até o rein team resume: retome a equipe ou avise a líder. |
 | no flag | Nothing to change. Usage: … | Nada para mudar. Uso: … |
 
 `ON_OFF` is "on"/"off" in English and "ligadas"/"desligadas" in pt-BR.
@@ -192,21 +221,21 @@ When the user picks "Start" or "Cancel" after a change, the menu asks once where
 - **Easier:** the user can tune cost mid-run without stopping the team. A saved team can be fixed
   without starting it.
 - **Harder:** a running team can be mixed, with some members in worktrees and others in `run.cwd`.
-  `usesWorktrees` and the per-member text cover it. Devops merges branches for the first group and
+  The per-member text covers it. Devops merges branches for the first group and
   sees direct commits in `run.cwd` from the second, as in a team started with `--no-worktrees`.
-- **The record gains `pinned`.** It is an optional field, so this is a two-way door: removing it
-  later only loses the "keep explicit values" behavior. ADR 0008's version 4 schema lists it when
-  0008 is implemented.
+- **The record gains `pinned` and `options.worktrees.newMembers`.** Both are optional, so this is a
+  two-way door. ADR 0008's version 4 schema lists them when 0008 is implemented, and it must keep
+  `workedIn`, which section 3 now relies on to bring a member back to its worktree.
 - **One-way doors:** none. The command names are public, but with no users they can still change.
 
 ## Implementation plan
 
 Each step ships alone. Gate for each: `npm run typecheck`, `npm test`, `npm run build`.
 
-1. **`usesWorktrees` (no behavior change yet).** Add the helper in `src/shared/run-record.ts` and
-   use it at the six places, with per-member text in `member.ts`. Test: a run without
-   `options.worktrees` and one member with `worktree` is swept at `stop` and at `resume`, and its
-   lead's settings include the worktrees folder.
+1. **Bring members back to where they worked.** In `add.ts`, a member with `workedIn` gets its
+   worktree again when `options.worktrees` is set; a member with neither field stays in `run.cwd`.
+   Per-member team text in `member.ts`. Test: a removed and swept member is brought back at the same
+   worktree path, and a shared member brought back after a base is set stays in `run.cwd`.
 2. **`pinned` in the record.** `createRun` and `newMember` write it for every session. Test: a team
    file with a per-member `model: opus` and a team-level `effort` gives the right `pinned`, `default`
    included.
@@ -215,8 +244,9 @@ Each step ships alone. Gate for each: `npm run typecheck`, `npm test`, `npm run 
    `refreshMembers` for them. Texts in both languages. Tests: re-resolve keeps `pinned`; an idle
    member restarts; a busy one is listed; the lead is not restarted; removed members are
    re-resolved; `medium` removes `options.tier`.
-4. **`rein team set --worktrees / --no-worktrees`.** Tests: off keeps current worktrees and the next
-   recruit has none; on refuses outside git and gives the next recruit a worktree.
+4. **`rein team set --worktrees / --no-worktrees`.** Tests: off writes `newMembers: false`, keeps
+   current worktrees, gives the next recruit none, and `stop` still sweeps the worktrees left; on
+   refuses outside git and gives the next recruit a worktree.
 5. **`rein team edit`.** Parsing, `findTeam` + `saveTeam` back to the same path. Tests: the file
    keeps its other fields; `--project` picks the project file; a reserved name is refused.
 6. **Menu.** The two choices and the save question for a saved team, texts in `src/menu-texts.ts`
@@ -229,9 +259,9 @@ Each step ships alone. Gate for each: `npm run typecheck`, `npm test`, `npm run 
 - Should the lead run `rein team set --tier` on its own? It changes cost, which is the user's call.
   Proposed answer: yes, technically, with no guard in code. The team block tells the lead to change
   the tier only when the user asks.
-- Should `set` tell the lead when the user runs it from a shell? The lead's prompt keeps the old
-  tier and worktree text until its next resume. Proposed answer: no message for now. The status
-  table (`rein team status`) shows the current tier and worktrees. The user can tell the lead.
+- Should `set` message the lead itself when the user runs it from a shell? Proposed answer: no.
+  rein has no channel into a session, and the output line (section 3.8) tells the user to resume the
+  team or tell the lead.
 - Should `set` take `--force` to restart busy members too? Proposed answer: no. `rein team refresh
   --all --force` already does that, and `set` names it in its output.
 - Should the running-team menu (resume group) offer `set` as well? Proposed answer: no, not now.
