@@ -138,6 +138,30 @@ const en = {
     starting: 'Starting Claude Code…',
     notLaunched: 'Not launched.',
   },
+  /** What `rein team set` says, about a team that already exists (ADR 0010). */
+  change: {
+    nothing: (usage: string): string => `Nothing to change. Usage: ${usage}`,
+    tier: (run: string, tier: string, was: string): string => `Team ${run}: tier ${tier} (was ${was}).`,
+    restarted: (members: string): string => `Restarted with the new tier: ${members}.`,
+    busy: (command: string, members: string): string =>
+      `Busy, they take it at their next restart (${command}, or rein team refresh --all --force to restart them now): ${members}.`,
+    leadTier: 'The lead takes it at the next rein team resume.',
+    pinned: 'No session changes model or effort: their values are set by hand.',
+    unchanged: 'No session changes model or effort.',
+    missingPersona: (members: string): string => `${members}: persona not found, values kept.`,
+    worktreesOff: (run: string, cwd: string): string => `Team ${run}: new members share ${cwd}.`,
+    worktreesKept: (members: string): string => `${members} keep their worktrees until they leave the team.`,
+    worktreesOn: (run: string, base: string): string =>
+      `Team ${run}: new members get a worktree from ${base}. Current members stay where they are.`,
+    noWorktrees: {
+      'not-git': (cwd: string): string => `${cwd} is not in a git repository, so it cannot have worktrees.`,
+      bare: (cwd: string): string => `${cwd} is in a bare repository, so it cannot have worktrees.`,
+      detached: (cwd: string): string => `HEAD is detached in ${cwd}: check out a branch first.`,
+      unborn: (cwd: string): string => `The repository of ${cwd} has no commit yet: commit first.`,
+      linked: (cwd: string): string => `${cwd} is a linked git worktree, so its team shares it.`,
+    },
+    leadKeeps: 'The lead keeps its current instructions until rein team resume: resume the team, or tell the lead.',
+  },
   resume: {
     leadDown: 'lead not running',
     membersDown: (down: number, total: number): string => `${down}/${total} member${total === 1 ? '' : 's'} down`,
@@ -467,6 +491,28 @@ const ptBR: MenuTexts = {
     cancelHint: 'nada é iniciado',
     starting: 'Iniciando o Claude Code…',
     notLaunched: 'Nada foi iniciado.',
+  },
+  change: {
+    nothing: (usage) => `Nada para mudar. Uso: ${usage}`,
+    tier: (run, tier, was) => `Equipe ${run}: tier ${tier} (era ${was}).`,
+    restarted: (members) => `Reiniciados com o tier novo: ${members}.`,
+    busy: (command, members) =>
+      `Ocupados, pegam o tier novo no próximo reinício (${command}, ou rein team refresh --all --force para reiniciar agora): ${members}.`,
+    leadTier: 'A líder pega o tier novo no próximo rein team resume.',
+    pinned: 'Nenhuma sessão muda de modelo ou effort: os valores delas foram definidos à mão.',
+    unchanged: 'Nenhuma sessão muda de modelo ou effort.',
+    missingPersona: (members) => `${members}: persona não encontrada, valores mantidos.`,
+    worktreesOff: (run, cwd) => `Equipe ${run}: os membros novos dividem ${cwd}.`,
+    worktreesKept: (members) => `${members} mantêm as worktrees até sair da equipe.`,
+    worktreesOn: (run, base) => `Equipe ${run}: os membros novos ganham uma worktree a partir de ${base}. Os atuais continuam onde estão.`,
+    noWorktrees: {
+      'not-git': (cwd) => `${cwd} não está num repositório git, então não pode ter worktrees.`,
+      bare: (cwd) => `${cwd} está num repositório bare, então não pode ter worktrees.`,
+      detached: (cwd) => `O HEAD está solto em ${cwd}: faça checkout de uma branch primeiro.`,
+      unborn: (cwd) => `O repositório de ${cwd} ainda não tem commit: faça um commit primeiro.`,
+      linked: (cwd) => `${cwd} é um git worktree ligado, então a equipe o divide.`,
+    },
+    leadKeeps: 'A líder mantém as instruções atuais até o rein team resume: retome a equipe ou avise a líder.',
   },
   resume: {
     leadDown: 'líder parada',

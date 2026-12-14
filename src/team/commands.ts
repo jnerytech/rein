@@ -133,7 +133,8 @@ export function printStatus(run: TeamRun, ports: TeamPorts = realPorts()): void 
   ports.out.info(`  tier ${run.options.tier ?? DEFAULT_TIER}${dynamic}`);
   if (run.options.worktrees) {
     const worktrees = run.members.filter((m) => m.worktree && existsSync(m.worktree.root)).length;
-    ports.out.info(`  worktrees: ${worktrees} (base ${run.options.worktrees.base})`);
+    const shared = run.options.worktrees.newMembers === false ? ' · new members share the folder' : '';
+    ports.out.info(`  worktrees: ${worktrees} (base ${run.options.worktrees.base})${shared}`);
   }
   const width = Math.max('lead'.length, ...run.members.map((m) => m.name.length));
   const sessionWidth = Math.max(run.lead.session.length, ...run.members.map((m) => m.session.length));

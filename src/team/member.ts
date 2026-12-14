@@ -4,6 +4,7 @@ import type { ProjectSetup } from '../project.js';
 import type { StorageMode } from '../storage.js';
 import { resolveVariant, type PersonaCatalog } from '../personas.js';
 import { hostForMember, hostMissing, type SessionHost } from './host.js';
+import { catalogWorkspace } from './workspace.js';
 import { activeMembers, hostOf, type RunMember, type TeamRun } from './registry.js';
 import { teamText } from './texts.js';
 
@@ -25,21 +26,40 @@ function teammateLines(run: TeamRun, catalog: PersonaCatalog, except?: string): 
  * What a handoff id is in this run (ADR 0006, section 3): the commit hash of the member's branch when
  * members have worktrees, else a fingerprint of the diff, which every verifier and devops recompute.
  */
-export function handoffRule(run: TeamRun): string {
+export function handoffRule(run: TeamRun, shared = false): string {
   const { lang, worktrees } = run.options;
-  return worktrees ? teamText('team-handoff-worktree', lang, { BASE: worktrees.base }) : teamText('team-handoff-fingerprint', lang);
+  if (!worktrees) return teamText('team-handoff-fingerprint', lang);
+  const branch = teamText('team-handoff-worktree', lang, { BASE: worktrees.base });
+  if (!shared) return branch;
+  return teamText('team-handoff-mixed', lang, { WORKTREE: branch, CWD: run.cwd, SHARED: teamText('team-handoff-fingerprint', lang) });
+}
+
+/** Whether a persona's members write code: the ones that get a worktree. */
+function writesCode(catalog: PersonaCatalog, persona: string, lang: string): boolean {
+  return catalogWorkspace(catalog)(persona, lang) === 'worktree';
+}
+
+/** Whether a run with worktrees also has code written in the shared folder, or will (ADR 0010, section 3). */
+function sharesFolder(run: TeamRun, catalog: PersonaCatalog): boolean {
+  const { worktrees, lang } = run.options;
+  if (!worktrees) return false;
+  return worktrees.newMembers === false || activeMembers(run).some((m) => !m.worktree && writesCode(catalog, m.persona, lang));
 }
 
 /** The team's workflow, who hands work to whom and how (ADR 0006): the end of every member's preamble and of the lead's description. */
-export function teamWorkflow(run: TeamRun): string {
-  return teamText('team-workflow', run.options.lang, { HANDOFF: handoffRule(run) });
+export function teamWorkflow(run: TeamRun, shared = false): string {
+  return teamText('team-workflow', run.options.lang, { HANDOFF: handoffRule(run, shared) });
 }
 
 /** Where the member works, in its preamble (ADR 0005, section 7): its own worktree, the main checkout beside members' worktrees, or the shared folder. */
-function workspaceLine(run: TeamRun, member: RunMember): string {
+function workspaceLine(run: TeamRun, member: RunMember, catalog: PersonaCatalog): string {
   const { lang, worktrees } = run.options;
   if (!worktrees) return teamText('team-preamble-shared', lang);
-  if (!member.worktree) return teamText('team-preamble-main', lang, { RUN: run.run, BASE: worktrees.base });
+  if (!member.worktree) {
+    const main = teamText('team-preamble-main', lang, { RUN: run.run, BASE: worktrees.base });
+    // One that writes code here (ADR 0010) also coordinates with whoever else does.
+    return writesCode(catalog, member.persona, lang) ? `${main}\n${teamText('team-preamble-shared', lang)}` : main;
+  }
   return teamText('team-preamble-worktree', lang, { WORKTREE: member.worktree.cwd, BRANCH: member.worktree.branch, BASE: worktrees.base });
 }
 
@@ -53,12 +73,12 @@ export function memberPreamble(run: TeamRun, member: RunMember, catalog: Persona
     SESSION: member.session,
     LEAD: run.lead.session,
     BOARD: board,
-    WORKSPACE: workspaceLine(run, member),
+    WORKSPACE: workspaceLine(run, member, catalog),
     TEAMMATES: others.length
       ? teamText('team-preamble-teammates', lang, { LIST: others.join('\n') })
       : teamText('team-preamble-alone', lang),
   });
-  return `${preamble}\n\n${teamWorkflow(run)}`;
+  return `${preamble}\n\n${teamWorkflow(run, sharesFolder(run, catalog))}`;
 }
 
 /** What `rein team resume` did, told to the reopened lead. */
@@ -116,6 +136,16 @@ export function attachLine(member: RunMember, host?: SessionHost, lang: string =
   }
 }
 
+/** What the lead is told about where members work: all in worktrees, all in the folder, or some of each. */
+function worktreesLine(run: TeamRun, shared: boolean): string {
+  const { lang, worktrees } = run.options;
+  const vars = { RUN: run.run, BASE: worktrees?.base ?? '', CWD: run.cwd };
+  if (!worktrees) return teamText('team-description-shared', lang, vars);
+  if (!shared) return teamText('team-description-worktrees', lang, vars);
+  const next = teamText(worktrees.newMembers === false ? 'team-new-members-shared' : 'team-new-members-worktree', lang);
+  return teamText('team-description-worktrees-mixed', lang, { ...vars, NEW_MEMBERS: next });
+}
+
 /**
  * The lead's `{{TEAM}}`: the run and, for each member, its session name and how to open it
  * (`attachHint` of its host; `host` is the ports' host, used for members recorded in its kind).
@@ -123,6 +153,7 @@ export function attachLine(member: RunMember, host?: SessionHost, lang: string =
 export function teamDescription(run: TeamRun, catalog: PersonaCatalog, board: string, resume?: ResumeNote, host?: SessionHost): string {
   const lang = run.options.lang;
   const active = activeMembers(run);
+  const shared = sharesFolder(run, catalog);
   const members = active.map((m) => {
     const description = describe(catalog, m.persona, lang);
     const line = teamText('team-description-member', lang, {
@@ -145,14 +176,10 @@ export function teamDescription(run: TeamRun, catalog: PersonaCatalog, board: st
       BOARD: board,
       MEMBERS: [header, ...members].join('\n'),
     }),
-    teamText(run.options.worktrees ? 'team-description-worktrees' : 'team-description-shared', lang, {
-      RUN: run.run,
-      BASE: run.options.worktrees?.base ?? '',
-      CWD: run.cwd,
-    }),
+    worktreesLine(run, shared),
     ...(run.options.dynamic ? ['', dynamicPolicy(run)] : []),
     '',
-    teamWorkflow(run),
+    teamWorkflow(run, shared),
     ...(resume ? [resumeLine(resume, lang)] : []),
   ].join('\n');
 }

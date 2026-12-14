@@ -1,0 +1,223 @@
+import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { RefusedError } from '../../src/args.js';
+import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
+import { parseTeamArgs } from '../../src/team/args.js';
+import { printStatus, removeMember, stopRun } from '../../src/team/commands.js';
+import { teamFromPersonas, type TeamDef } from '../../src/team/definition.js';
+import { addMember, startTeam } from '../../src/team/launch.js';
+import { memberPreamble, teamDescription } from '../../src/team/member.js';
+import { realPorts, type TeamPorts } from '../../src/team/ports.js';
+import { setTeam, type TeamChange } from '../../src/team/set.js';
+import { realGit } from '../../src/team/worktree.js';
+import { fakePorts, type FakePorts } from '../fakes/ports.js';
+import { tmpDir } from '../fakes/tmp.js';
+import { GIT_ENV, sh } from '../fakes/repo.js';
+
+// ADR 0010: `rein team set` on a running team. The host and Claude Code are fakes; git is real when
+// the folder is a repository.
+
+const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
+const RUN = 'shop-team-01';
+const NOW = new Date('2026-12-11T12:00:00Z');
+
+/** A started team whose members are idle, each with a saved conversation. */
+function team(def: TeamDef, { repo = false } = {}) {
+  const base = realpathSync(tmpDir('rein-set-'));
+  const cwd = join(base, 'shop');
+  mkdirSync(cwd);
+  const env: NodeJS.ProcessEnv = { ...GIT_ENV, XDG_CONFIG_HOME: join(base, 'config'), XDG_STATE_HOME: join(base, 'state'), HOME: base };
+  const fake: FakePorts = fakePorts(NOW, env);
+  const { runs, sessions } = realPorts(env);
+  const ports: TeamPorts = { ...fake, runs, sessions };
+  if (repo) {
+    sh(cwd, 'init', '-q', '-b', 'main');
+    writeFileSync(join(cwd, 'a.txt'), 'a');
+    sh(cwd, 'add', '.');
+    sh(cwd, 'commit', '-q', '-m', 'a');
+    ports.git = realGit(env);
+  }
+  startTeam(def, 'team', catalog, { cwd }, ports);
+  const run = () => ports.runs.read(RUN);
+  const member = (name: string) => run().members.find((m) => m.name === name)!;
+  const idle = (name: string, status = 'idle') => {
+    const m = member(name);
+    fake.claude.live.set(m.session, status);
+    fake.claude.save(m.worktree?.cwd ?? cwd, m.session, `conversation-of-${name}`, NOW);
+  };
+  for (const { name } of run().members) idle(name);
+  const stop = fake.host.stop.bind(fake.host);
+  fake.host.stop = (id) => {
+    const m = run().members.find((x) => x.host!.id === id);
+    if (m) fake.claude.live.delete(m.session);
+    return stop(id);
+  };
+  fake.info.length = 0;
+  fake.host.starts.length = 0;
+  const set = (change: TeamChange) => setTeam(run(), change, catalog, ports);
+  const add = (persona: string) => addMember(run(), persona, {}, catalog, undefined, ports);
+  const tuning = () =>
+    Object.fromEntries([['lead', run().lead] as const, ...run().members.map((m) => [m.name, m] as const)].map(([n, s]) => [n, `${s.model ?? '-'} ${s.effort ?? '-'}`]));
+  const restarted = () => fake.host.starts.map((s) => s.id.replace(`rein-${RUN}-`, ''));
+  return { cwd, fake, ports, run, member, idle, set, add, tuning, restarted };
+}
+
+beforeEach(() => vi.spyOn(console, 'error').mockImplementation(() => {}));
+afterEach(() => vi.restoreAllMocks());
+
+describe('rein team set --tier', () => {
+  it('resolves every session again, keeps what was set by hand and restarts the members that changed', () => {
+    const def: TeamDef = teamFromPersonas(['developer', 'tech-writer']);
+    def.members[1] = { ...def.members[1]!, model: 'opus', effort: 'max' };
+    const t = team(def);
+
+    t.set({ tier: 'low' });
+    expect(t.tuning()).toEqual({ lead: 'sonnet high', 'developer-01': 'sonnet medium', 'tech-writer-01': 'opus max' });
+    expect(t.run().options.tier).toBe('low');
+    expect(t.restarted()).toEqual(['developer-01']);
+    expect(t.fake.info).toEqual([
+      `Team ${RUN}: tier low (was medium).`,
+      'Restarted with the new tier: developer-01.',
+      'The lead takes it at the next rein team resume.',
+      'The lead keeps its current instructions until rein team resume: resume the team, or tell the lead.',
+    ]);
+    t.add('tester');
+    expect(t.tuning()['tester-01']).toBe('sonnet medium');
+
+    t.set({ tier: 'medium' });
+    expect(t.run().options.tier).toBeUndefined();
+    expect(t.tuning()['developer-01']).toBe('sonnet high');
+  });
+
+  it('leaves a busy member running and says how to restart it', () => {
+    const t = team(teamFromPersonas(['developer', 'tester']));
+    t.idle('tester-01', 'busy');
+    t.set({ tier: 'low' });
+    expect(t.restarted()).toEqual(['developer-01']);
+    expect(t.tuning()['tester-01']).toBe('sonnet medium');
+    expect(t.fake.info).toContain(
+      'Busy, they take it at their next restart (rein team refresh tester-01, or rein team refresh --all --force to restart them now): tester-01.',
+    );
+  });
+
+  it('resolves a removed member too, without starting it, and keeps one whose persona is gone', () => {
+    const t = team(teamFromPersonas(['developer', 'tester']));
+    removeMember(t.run(), 'developer-01', undefined, {}, undefined, t.ports);
+    t.ports.runs.update(RUN, (run) => {
+      run.members[1]!.persona = 'gone';
+    });
+    t.fake.info.length = 0;
+    t.set({ tier: 'low' });
+    expect(t.tuning()).toMatchObject({ 'developer-01': 'sonnet medium', 'tester-01': 'sonnet high' });
+    expect(t.restarted()).toEqual([]);
+    expect(t.fake.info).toContain('tester-01: persona not found, values kept.');
+  });
+
+  it('says when nothing changes because every value was set by hand', () => {
+    const t = team({ ...teamFromPersonas(['developer']), model: 'opus', effort: 'low' });
+    t.set({ tier: 'high' });
+    expect(t.restarted()).toEqual([]);
+    expect(t.fake.info).toContain('No session changes model or effort: their values are set by hand.');
+  });
+
+  it('follows the new tier in a record from before `pinned`', () => {
+    const t = team({ ...teamFromPersonas(['developer']), model: 'opus' });
+    t.ports.runs.update(RUN, (run) => {
+      for (const s of [run.lead, ...run.members]) delete s.pinned;
+      delete run.options.model;
+    });
+    t.set({ tier: 'low' });
+    expect(t.tuning()['developer-01']).toBe('sonnet medium');
+  });
+
+  it('words what it did in the language of the run, and refuses a stopped one', () => {
+    const t = team({ ...teamFromPersonas(['developer']), lang: 'pt-BR' });
+    t.set({ tier: 'high' });
+    expect(t.fake.info[0]).toBe(`Equipe ${RUN}: tier high (era medium).`);
+    stopRun(t.run(), t.ports);
+    expect(() => t.set({ tier: 'low' })).toThrow(/is stopped/);
+    expect(t.run().options.tier).toBe('high');
+  });
+});
+
+describe('rein team set --worktrees', () => {
+  it('off: current members keep their worktrees, new ones get none, and stop still sweeps', () => {
+    const t = team(teamFromPersonas(['developer']), { repo: true });
+    const path = t.member('developer-01').worktree!.root;
+    t.set({ worktrees: false });
+    expect(t.run().options.worktrees).toEqual({ base: 'main', newMembers: false });
+    expect(t.fake.info).toEqual([
+      `Team ${RUN}: new members share ${t.cwd}. developer-01 keep their worktrees until they leave the team.`,
+      'The lead keeps its current instructions until rein team resume: resume the team, or tell the lead.',
+    ]);
+    expect(t.restarted()).toEqual([]);
+    t.add('tester');
+    expect(t.member('tester-01').worktree).toBeUndefined();
+    expect(t.member('developer-01').worktree!.root).toBe(path);
+
+    t.fake.info.length = 0;
+    printStatus(t.run(), t.ports);
+    expect(t.fake.info).toContain('  worktrees: 1 (base main) · new members share the folder');
+    stopRun(t.run(), t.ports);
+    expect(t.fake.info.join('\n')).toContain('developer-01: removed its worktree and branch (merged)');
+  });
+
+  it('tells the lead and each member where work happens once the team is mixed', () => {
+    const t = team(teamFromPersonas(['developer', 'reviewer']), { repo: true });
+    const describe = () => teamDescription(t.run(), catalog, '/board.md');
+    const preamble = (name: string) => memberPreamble(t.run(), t.member(name), catalog, '/board.md');
+    expect(describe()).not.toContain('the others share');
+    t.set({ worktrees: false });
+    t.add('tester');
+    expect(describe()).toContain(`the others share ${t.cwd}. New members get no worktree.`);
+    expect(preamble('tester-01')).toContain('You work in the main checkout.');
+    expect(preamble('tester-01')).toContain('Before editing a file another member may be editing');
+    expect(preamble('reviewer-01')).not.toContain('Before editing a file another member may be editing');
+    // Both kinds of handoff id, for the authors and for whoever verifies them.
+    for (const text of [describe(), preamble('tester-01'), preamble('reviewer-01')]) {
+      expect(text).toContain('Your id is the commit hash of your branch');
+      expect(text).toContain('Your id is a fingerprint of your diff');
+    }
+  });
+
+  it('on, for a team that never had them: the base is the branch, and only new members get one', () => {
+    const t = team({ ...teamFromPersonas(['developer']), worktrees: false }, { repo: true });
+    t.set({ worktrees: true });
+    expect(t.run().options.worktrees).toEqual({ base: 'main' });
+    expect(t.fake.info[0]).toBe(`Team ${RUN}: new members get a worktree from main. Current members stay where they are.`);
+    expect(t.member('developer-01').worktree).toBeUndefined();
+    t.add('tester');
+    expect(t.member('tester-01').worktree!.branch).toBe(`rein/${RUN}/tester-01`);
+    expect(teamDescription(t.run(), catalog, '/board.md')).toContain('New members that write code each get their own worktree.');
+  });
+
+  it('on again, after off', () => {
+    const t = team(teamFromPersonas(['developer']), { repo: true });
+    t.set({ worktrees: false });
+    t.set({ worktrees: true });
+    expect(t.run().options.worktrees).toEqual({ base: 'main' });
+  });
+
+  it('is refused outside git, and then the tier is not changed either', () => {
+    const t = team(teamFromPersonas(['developer']));
+    expect(() => t.set({ worktrees: true, tier: 'low' })).toThrow(RefusedError);
+    expect(() => t.set({ worktrees: true })).toThrow(`${t.cwd} is not in a git repository`);
+    expect(t.run().options.tier).toBeUndefined();
+    expect(t.run().options.worktrees).toBeUndefined();
+  });
+});
+
+describe('rein team set arguments', () => {
+  it('reads the tier, the worktrees switch and the run', () => {
+    expect(parseTeamArgs(['set', '--tier', 'high', '--no-worktrees', '--run', 'x-01'], {})).toEqual({ kind: 'set', run: 'x-01', tier: 'high', worktrees: false });
+    expect(parseTeamArgs(['set', '--worktrees'], {})).toEqual({ kind: 'set', run: undefined, worktrees: true });
+  });
+
+  it('asks for a change, a known tier and one worktrees switch', () => {
+    expect(() => parseTeamArgs(['set'], {})).toThrow(/Nothing to change. Usage: rein team set/);
+    expect(() => parseTeamArgs(['set', '--tier', 'best'], {})).toThrow(/Invalid tier/);
+    expect(() => parseTeamArgs(['set', '--worktrees', '--no-worktrees'], {})).toThrow(/not both/);
+    expect(() => parseTeamArgs(['set', 'feature', '--tier', 'low'], {})).toThrow(/Too many arguments/);
+  });
+});

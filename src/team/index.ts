@@ -27,6 +27,7 @@ import { realPorts } from './ports.js';
 import { prune } from './prune.js';
 import { sweepRun } from './sweep.js';
 import { refreshMembers } from './refresh.js';
+import { setTeam } from './set.js';
 import { timeAgo } from '../session-name.js';
 
 /** Applies command-line overrides to a team definition. */
@@ -173,6 +174,11 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
     case 'refresh': {
       const run = await pickRun(args.run);
       refreshMembers(run, args.members, { all: args.all, force: args.force }, catalog);
+      return;
+    }
+    case 'set': {
+      const run = await pickRun(args.run);
+      setTeam(run, args, catalog);
       return;
     }
     case 'remove': {

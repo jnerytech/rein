@@ -1,0 +1,1 @@
+The members listed with a worktree work on their own branch `rein/{{RUN}}/<member>`, based on `{{BASE}}`; the others share {{CWD}}. {{NEW_MEMBERS}} After devops merges a member's branch, devops runs `rein team sweep <member>`, which resets that branch to `{{BASE}}`.

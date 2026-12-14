@@ -21,6 +21,8 @@ Usage:
                                          the worktree of a member that left, and list the work it kept
   rein team refresh <member>... | --all [--force] [--run <run>]
                                          Restart idle members so they take the current project context
+  rein team set [--run <run>] [--tier <t>] [--worktrees | --no-worktrees]
+                                         Change a running team's cost tier or worktrees
   rein team stop [<run>]                 Stop the background members, and remove their merged worktrees
   rein team resume [<run>] [--run <run>] [--print-cmd]
                                          Bring back a team: restart missing members, reopen the lead here
@@ -73,6 +75,12 @@ refresh restarts members with their own conversation so their system prompt is c
 project context file changed (see rein context). Only idle or exited members restart: a busy one is
 refused unless --force, which interrupts its work. --all takes every active member. The lead is not
 restarted: its new context applies at its next rein team resume.
+set --tier gives every session the model and effort of the new tier, keeping the ones set by hand,
+and restarts the idle members whose values changed. A busy member takes them at its next restart
+(rein team refresh, or refresh --all --force to restart them now), the lead at the next rein team
+resume, and recruits from then on. set --no-worktrees and --worktrees change where members new to the
+team work: the current ones stay where they are, and a removed one comes back to where it worked. The
+lead keeps its instructions until rein team resume.
 A dynamic team (default name "dynamic") can start with the lead alone; it recruits with
 rein team add within the limits above, after you approve the first team, and announces each change.
 resume brings a team back after its terminal closed or the machine restarted: members that are

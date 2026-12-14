@@ -81,7 +81,7 @@ describe('rein team refresh', () => {
     expect(args).toContain(session('developer-01'));
     expect(args[args.indexOf('--append-system-prompt') + 1]).toContain('Always run the linter.');
     expect(args.at(-1)).toBe(
-      'Your system prompt was refreshed with `rein team refresh` because the project context changed ' +
+      "rein restarted your session with the team's current settings and project context " +
         `(context files in it now: ${join(context, 'developer.md')}). Your earlier conversation is above. ` +
         'Do not continue earlier work on your own: wait for work.',
     );
@@ -92,7 +92,7 @@ describe('rein team refresh', () => {
     refresh(['developer']);
     runMemberSession(RUN, 'developer-01', catalog, { refreshed: true }, ports);
     expect(fake.execs[0]!.args.at(-1)).toBe(
-      'Seu prompt de sistema foi atualizado com `rein team refresh` porque o contexto do projeto mudou. ' +
+      'O rein reiniciou a sua sessão com as configurações atuais da equipe e o contexto atual do projeto. ' +
         'Sua conversa anterior está acima. Não retome sozinho o trabalho anterior: aguarde trabalho.',
     );
   });

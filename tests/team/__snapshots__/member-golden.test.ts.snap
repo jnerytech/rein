@@ -257,6 +257,7 @@ Members (3), each in its own Claude Code session running in the background:
   session: golden-01-developer
   open it in a terminal: tmux attach -t rein-golden-01-developer
 Message a member with SendMessage using its session name. Run \`rein team status\` for the current list and state (members can be added later with \`rein team add\`).
+Run \`rein team set\` (it changes this team's cost tier or worktrees) only when the user asks.
 This team has no git worktrees (it turned them off, or the folder is not a git repository, or HEAD is detached, or the repository has no commit yet, or the folder is a linked git worktree): the members share /repos/golden.
 
 This is a dynamic team: you recruit, bring back and remove members yourself.
@@ -337,6 +338,7 @@ Members (3), each in its own Claude Code session running in the background:
   session: golden-01-developer
   open it in a terminal: tmux attach -t rein-golden-01-developer
 Message a member with SendMessage using its session name. Run \`rein team status\` for the current list and state (members can be added later with \`rein team add\`).
+Run \`rein team set\` (it changes this team's cost tier or worktrees) only when the user asks.
 This team has no git worktrees (it turned them off, or the folder is not a git repository, or HEAD is detached, or the repository has no commit yet, or the folder is a linked git worktree): the members share /repos/golden.
 
 # Team workflow
@@ -403,6 +405,7 @@ Members (3), each in its own Claude Code session running in the background:
   session: golden-01-developer
   open it in a terminal: tmux attach -t rein-golden-01-developer
 Message a member with SendMessage using its session name. Run \`rein team status\` for the current list and state (members can be added later with \`rein team add\`).
+Run \`rein team set\` (it changes this team's cost tier or worktrees) only when the user asks.
 This team has no git worktrees (it turned them off, or the folder is not a git repository, or HEAD is detached, or the repository has no commit yet, or the folder is a linked git worktree): the members share /repos/golden.
 
 # Team workflow
@@ -469,6 +472,7 @@ Members (3), each in its own Claude Code session running in the background:
   session: golden-01-developer
   open it in a terminal: tmux attach -t rein-golden-01-developer
 Message a member with SendMessage using its session name. Run \`rein team status\` for the current list and state (members can be added later with \`rein team add\`).
+Run \`rein team set\` (it changes this team's cost tier or worktrees) only when the user asks.
 This team has no git worktrees (it turned them off, or the folder is not a git repository, or HEAD is detached, or the repository has no commit yet, or the folder is a linked git worktree): the members share /repos/golden.
 
 # Team workflow
@@ -535,6 +539,7 @@ Members (3), each in its own Claude Code session running in the background:
   session: golden-01-developer
   open it in a terminal: tmux attach -t rein-golden-01-developer
 Message a member with SendMessage using its session name. Run \`rein team status\` for the current list and state (members can be added later with \`rein team add\`).
+Run \`rein team set\` (it changes this team's cost tier or worktrees) only when the user asks.
 This team has no git worktrees (it turned them off, or the folder is not a git repository, or HEAD is detached, or the repository has no commit yet, or the folder is a linked git worktree): the members share /repos/golden.
 
 # Team workflow
@@ -601,6 +606,7 @@ Members (3), each in its own Claude Code session running in the background:
   session: golden-01-developer
   open it in a terminal: tmux attach -t rein-golden-01-developer
 Message a member with SendMessage using its session name. Run \`rein team status\` for the current list and state (members can be added later with \`rein team add\`).
+Run \`rein team set\` (it changes this team's cost tier or worktrees) only when the user asks.
 This team has no git worktrees (it turned them off, or the folder is not a git repository, or HEAD is detached, or the repository has no commit yet, or the folder is a linked git worktree): the members share /repos/golden.
 
 This is a dynamic team: you recruit, bring back and remove members yourself.
@@ -680,6 +686,7 @@ Members (3), each in its own Claude Code session running in the background:
   session: golden-01-developer
   open it in a terminal: tmux attach -t rein-golden-01-developer
 Message a member with SendMessage using its session name. Run \`rein team status\` for the current list and state (members can be added later with \`rein team add\`).
+Run \`rein team set\` (it changes this team's cost tier or worktrees) only when the user asks.
 This team has no git worktrees (it turned them off, or the folder is not a git repository, or HEAD is detached, or the repository has no commit yet, or the folder is a linked git worktree): the members share /repos/golden.
 
 This is a dynamic team: you recruit, bring back and remove members yourself.
@@ -759,6 +766,7 @@ Members (3), each in its own Claude Code session running in the background:
   session: golden-01-developer
   open it in a terminal: tmux attach -t rein-golden-01-developer
 Message a member with SendMessage using its session name. Run \`rein team status\` for the current list and state (members can be added later with \`rein team add\`).
+Run \`rein team set\` (it changes this team's cost tier or worktrees) only when the user asks.
 This team has no git worktrees (it turned them off, or the folder is not a git repository, or HEAD is detached, or the repository has no commit yet, or the folder is a linked git worktree): the members share /repos/golden.
 
 This is a dynamic team: you recruit, bring back and remove members yourself.
@@ -838,6 +846,7 @@ Members (3), each in its own Claude Code session running in the background:
   session: golden-01-developer
   open it in a terminal: tmux attach -t rein-golden-01-developer
 Message a member with SendMessage using its session name. Run \`rein team status\` for the current list and state (members can be added later with \`rein team add\`).
+Run \`rein team set\` (it changes this team's cost tier or worktrees) only when the user asks.
 This team has no git worktrees (it turned them off, or the folder is not a git repository, or HEAD is detached, or the repository has no commit yet, or the folder is a linked git worktree): the members share /repos/golden.
 
 This is a dynamic team: you recruit, bring back and remove members yourself.
@@ -917,6 +926,7 @@ Members (3), each in its own Claude Code session running in the background:
   session: golden-01-developer
   open it in a terminal: tmux attach -t rein-golden-01-developer
 Message a member with SendMessage using its session name. Run \`rein team status\` for the current list and state (members can be added later with \`rein team add\`).
+Run \`rein team set\` (it changes this team's cost tier or worktrees) only when the user asks.
 This team has no git worktrees (it turned them off, or the folder is not a git repository, or HEAD is detached, or the repository has no commit yet, or the folder is a linked git worktree): the members share /repos/golden.
 
 This is a dynamic team: you recruit, bring back and remove members yourself.
@@ -987,6 +997,7 @@ Task board: /state/rein/teams/golden-01/board.md (kept by the pm).
 Short specs: the specs/ folder next to the board (written by the pm).
 No members yet.
 Message a member with SendMessage using its session name. Run \`rein team status\` for the current list and state (members can be added later with \`rein team add\`).
+Run \`rein team set\` (it changes this team's cost tier or worktrees) only when the user asks.
 This team has no git worktrees (it turned them off, or the folder is not a git repository, or HEAD is detached, or the repository has no commit yet, or the folder is a linked git worktree): the members share /repos/golden.
 
 # Team workflow
@@ -1052,6 +1063,7 @@ Members (3), each in its own Claude Code session running in the background:
   session: golden-01-developer
   open it in a terminal: tmux attach -t rein-golden-01-developer
 Message a member with SendMessage using its session name. Run \`rein team status\` for the current list and state (members can be added later with \`rein team add\`).
+Run \`rein team set\` (it changes this team's cost tier or worktrees) only when the user asks.
 This team has no git worktrees (it turned them off, or the folder is not a git repository, or HEAD is detached, or the repository has no commit yet, or the folder is a linked git worktree): the members share /repos/golden.
 
 # Team workflow
@@ -1118,6 +1130,7 @@ Members (3), each in its own Claude Code session running in the background:
   open it in a terminal: tmux attach -t rein-golden-01-developer
   works in its own git worktree, on branch rein/golden-01/developer
 Message a member with SendMessage using its session name. Run \`rein team status\` for the current list and state (members can be added later with \`rein team add\`).
+Run \`rein team set\` (it changes this team's cost tier or worktrees) only when the user asks.
 Members that write code each work in their own git worktree, on a branch \`rein/golden-01/<member>\` based on \`main\`. After devops merges a member's branch, devops runs \`rein team sweep <member>\`, which resets that branch to \`main\`.
 
 # Team workflow
@@ -1416,6 +1429,7 @@ Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plan
   sessão: golden-01-developer
   abrir num terminal: tmux attach -t rein-golden-01-developer
 Mande mensagem a um membro com SendMessage, pelo nome da sessão. Rode \`rein team status\` para ver a lista e o estado atuais (membros podem ser adicionados depois com \`rein team add\`).
+Rode \`rein team set\` (muda o tier de custo ou as worktrees desta equipe) só quando o usuário pedir.
 Esta equipe não tem git worktrees (foram desligados, ou a pasta não é um repositório git, ou o HEAD está solto, ou o repositório ainda não tem nenhum commit, ou a pasta é um git worktree ligado): os membros dividem /repos/golden.
 
 Esta é uma equipe dinâmica: você recruta, traz de volta e dispensa membros.
@@ -1496,6 +1510,7 @@ Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plan
   sessão: golden-01-developer
   abrir num terminal: tmux attach -t rein-golden-01-developer
 Mande mensagem a um membro com SendMessage, pelo nome da sessão. Rode \`rein team status\` para ver a lista e o estado atuais (membros podem ser adicionados depois com \`rein team add\`).
+Rode \`rein team set\` (muda o tier de custo ou as worktrees desta equipe) só quando o usuário pedir.
 Esta equipe não tem git worktrees (foram desligados, ou a pasta não é um repositório git, ou o HEAD está solto, ou o repositório ainda não tem nenhum commit, ou a pasta é um git worktree ligado): os membros dividem /repos/golden.
 
 # Fluxo da equipe
@@ -1562,6 +1577,7 @@ Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plan
   sessão: golden-01-developer
   abrir num terminal: tmux attach -t rein-golden-01-developer
 Mande mensagem a um membro com SendMessage, pelo nome da sessão. Rode \`rein team status\` para ver a lista e o estado atuais (membros podem ser adicionados depois com \`rein team add\`).
+Rode \`rein team set\` (muda o tier de custo ou as worktrees desta equipe) só quando o usuário pedir.
 Esta equipe não tem git worktrees (foram desligados, ou a pasta não é um repositório git, ou o HEAD está solto, ou o repositório ainda não tem nenhum commit, ou a pasta é um git worktree ligado): os membros dividem /repos/golden.
 
 # Fluxo da equipe
@@ -1628,6 +1644,7 @@ Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plan
   sessão: golden-01-developer
   abrir num terminal: tmux attach -t rein-golden-01-developer
 Mande mensagem a um membro com SendMessage, pelo nome da sessão. Rode \`rein team status\` para ver a lista e o estado atuais (membros podem ser adicionados depois com \`rein team add\`).
+Rode \`rein team set\` (muda o tier de custo ou as worktrees desta equipe) só quando o usuário pedir.
 Esta equipe não tem git worktrees (foram desligados, ou a pasta não é um repositório git, ou o HEAD está solto, ou o repositório ainda não tem nenhum commit, ou a pasta é um git worktree ligado): os membros dividem /repos/golden.
 
 # Fluxo da equipe
@@ -1694,6 +1711,7 @@ Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plan
   sessão: golden-01-developer
   abrir num terminal: tmux attach -t rein-golden-01-developer
 Mande mensagem a um membro com SendMessage, pelo nome da sessão. Rode \`rein team status\` para ver a lista e o estado atuais (membros podem ser adicionados depois com \`rein team add\`).
+Rode \`rein team set\` (muda o tier de custo ou as worktrees desta equipe) só quando o usuário pedir.
 Esta equipe não tem git worktrees (foram desligados, ou a pasta não é um repositório git, ou o HEAD está solto, ou o repositório ainda não tem nenhum commit, ou a pasta é um git worktree ligado): os membros dividem /repos/golden.
 
 # Fluxo da equipe
@@ -1760,6 +1778,7 @@ Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plan
   sessão: golden-01-developer
   abrir num terminal: tmux attach -t rein-golden-01-developer
 Mande mensagem a um membro com SendMessage, pelo nome da sessão. Rode \`rein team status\` para ver a lista e o estado atuais (membros podem ser adicionados depois com \`rein team add\`).
+Rode \`rein team set\` (muda o tier de custo ou as worktrees desta equipe) só quando o usuário pedir.
 Esta equipe não tem git worktrees (foram desligados, ou a pasta não é um repositório git, ou o HEAD está solto, ou o repositório ainda não tem nenhum commit, ou a pasta é um git worktree ligado): os membros dividem /repos/golden.
 
 Esta é uma equipe dinâmica: você recruta, traz de volta e dispensa membros.
@@ -1839,6 +1858,7 @@ Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plan
   sessão: golden-01-developer
   abrir num terminal: tmux attach -t rein-golden-01-developer
 Mande mensagem a um membro com SendMessage, pelo nome da sessão. Rode \`rein team status\` para ver a lista e o estado atuais (membros podem ser adicionados depois com \`rein team add\`).
+Rode \`rein team set\` (muda o tier de custo ou as worktrees desta equipe) só quando o usuário pedir.
 Esta equipe não tem git worktrees (foram desligados, ou a pasta não é um repositório git, ou o HEAD está solto, ou o repositório ainda não tem nenhum commit, ou a pasta é um git worktree ligado): os membros dividem /repos/golden.
 
 Esta é uma equipe dinâmica: você recruta, traz de volta e dispensa membros.
@@ -1918,6 +1938,7 @@ Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plan
   sessão: golden-01-developer
   abrir num terminal: tmux attach -t rein-golden-01-developer
 Mande mensagem a um membro com SendMessage, pelo nome da sessão. Rode \`rein team status\` para ver a lista e o estado atuais (membros podem ser adicionados depois com \`rein team add\`).
+Rode \`rein team set\` (muda o tier de custo ou as worktrees desta equipe) só quando o usuário pedir.
 Esta equipe não tem git worktrees (foram desligados, ou a pasta não é um repositório git, ou o HEAD está solto, ou o repositório ainda não tem nenhum commit, ou a pasta é um git worktree ligado): os membros dividem /repos/golden.
 
 Esta é uma equipe dinâmica: você recruta, traz de volta e dispensa membros.
@@ -1997,6 +2018,7 @@ Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plan
   sessão: golden-01-developer
   abrir num terminal: tmux attach -t rein-golden-01-developer
 Mande mensagem a um membro com SendMessage, pelo nome da sessão. Rode \`rein team status\` para ver a lista e o estado atuais (membros podem ser adicionados depois com \`rein team add\`).
+Rode \`rein team set\` (muda o tier de custo ou as worktrees desta equipe) só quando o usuário pedir.
 Esta equipe não tem git worktrees (foram desligados, ou a pasta não é um repositório git, ou o HEAD está solto, ou o repositório ainda não tem nenhum commit, ou a pasta é um git worktree ligado): os membros dividem /repos/golden.
 
 Esta é uma equipe dinâmica: você recruta, traz de volta e dispensa membros.
@@ -2076,6 +2098,7 @@ Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plan
   sessão: golden-01-developer
   abrir num terminal: tmux attach -t rein-golden-01-developer
 Mande mensagem a um membro com SendMessage, pelo nome da sessão. Rode \`rein team status\` para ver a lista e o estado atuais (membros podem ser adicionados depois com \`rein team add\`).
+Rode \`rein team set\` (muda o tier de custo ou as worktrees desta equipe) só quando o usuário pedir.
 Esta equipe não tem git worktrees (foram desligados, ou a pasta não é um repositório git, ou o HEAD está solto, ou o repositório ainda não tem nenhum commit, ou a pasta é um git worktree ligado): os membros dividem /repos/golden.
 
 Esta é uma equipe dinâmica: você recruta, traz de volta e dispensa membros.
@@ -2146,6 +2169,7 @@ Board de tarefas: /state/rein/teams/golden-01/board.md (mantido pelo pm).
 Specs curtas: pasta specs/ ao lado do board (escritas pelo pm).
 Nenhum membro ainda.
 Mande mensagem a um membro com SendMessage, pelo nome da sessão. Rode \`rein team status\` para ver a lista e o estado atuais (membros podem ser adicionados depois com \`rein team add\`).
+Rode \`rein team set\` (muda o tier de custo ou as worktrees desta equipe) só quando o usuário pedir.
 Esta equipe não tem git worktrees (foram desligados, ou a pasta não é um repositório git, ou o HEAD está solto, ou o repositório ainda não tem nenhum commit, ou a pasta é um git worktree ligado): os membros dividem /repos/golden.
 
 # Fluxo da equipe
@@ -2211,6 +2235,7 @@ Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plan
   sessão: golden-01-developer
   abrir num terminal: tmux attach -t rein-golden-01-developer
 Mande mensagem a um membro com SendMessage, pelo nome da sessão. Rode \`rein team status\` para ver a lista e o estado atuais (membros podem ser adicionados depois com \`rein team add\`).
+Rode \`rein team set\` (muda o tier de custo ou as worktrees desta equipe) só quando o usuário pedir.
 Esta equipe não tem git worktrees (foram desligados, ou a pasta não é um repositório git, ou o HEAD está solto, ou o repositório ainda não tem nenhum commit, ou a pasta é um git worktree ligado): os membros dividem /repos/golden.
 
 # Fluxo da equipe
@@ -2277,6 +2302,7 @@ Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plan
   abrir num terminal: tmux attach -t rein-golden-01-developer
   trabalha no próprio git worktree, na branch rein/golden-01/developer
 Mande mensagem a um membro com SendMessage, pelo nome da sessão. Rode \`rein team status\` para ver a lista e o estado atuais (membros podem ser adicionados depois com \`rein team add\`).
+Rode \`rein team set\` (muda o tier de custo ou as worktrees desta equipe) só quando o usuário pedir.
 Os membros que escrevem código trabalham cada um no seu git worktree, numa branch \`rein/golden-01/<membro>\` baseada em \`main\`. Depois que o devops integra a branch de um membro, o devops roda \`rein team sweep <membro>\`, que reposiciona essa branch em \`main\`.
 
 # Fluxo da equipe

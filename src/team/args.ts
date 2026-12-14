@@ -1,4 +1,4 @@
-import { languageOnly, takeValue, UsageError } from '../args.js';
+import { languageOnly, LocalizedError, takeValue, UsageError } from '../args.js';
 import { parseWindow } from '../command.js';
 import { isValidName, RESERVED_TEAM_NAMES } from './definition.js';
 import { MENU_TEXTS } from '../menu-texts.js';
@@ -49,6 +49,8 @@ export type TeamArgs =
   /** `members` empty: every member with a worktree. */
   | { kind: 'sweep'; members: string[]; run?: string }
   | { kind: 'resume'; run?: string; printCmd: boolean }
+  /** Change the tier or the worktrees of a running team (ADR 0010). */
+  | { kind: 'set'; run?: string; tier?: Tier; worktrees?: boolean }
   /** `members` is empty with `all`. */
   | { kind: 'refresh'; members: string[]; all: boolean; force: boolean; run?: string }
   /** `runs` empty: pick this folder's runs in a terminal. */
@@ -102,6 +104,18 @@ function readSimple(
   return { positionals, run, name, on, values };
 }
 
+/** The settings `rein team set` changes (ADR 0010); at least one. */
+function readChange(on: Set<string>, values: Map<string, string>, usage: string): { tier?: Tier; worktrees?: boolean } {
+  const tier = values.get('--tier');
+  if (tier !== undefined && !isTier(tier)) throw new UsageError(MENU_TEXTS.en.problems.badTier(tier));
+  if (on.has('--worktrees') && on.has('--no-worktrees')) throw new UsageError(`Pass --worktrees or --no-worktrees, not both. Usage: ${usage}`);
+  const worktrees = on.has('--worktrees') ? true : on.has('--no-worktrees') ? false : undefined;
+  if (tier === undefined && worktrees === undefined) {
+    throw new LocalizedError(MENU_TEXTS.en.change.nothing(usage), (texts) => texts.change.nothing(usage));
+  }
+  return { ...(tier !== undefined ? { tier } : {}), ...(worktrees !== undefined ? { worktrees } : {}) };
+}
+
 /** Parses the arguments after `rein team`. */
 export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.env, lang?: string): TeamArgs {
   const [first, ...rest] = argv;
@@ -153,6 +167,11 @@ export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.e
       if (positionals.length && on.has('--all')) throw new UsageError(`Name members or pass --all, not both. Usage: ${usage}`);
       if (!positionals.length && !on.has('--all')) throw new UsageError(`Which member? Usage: ${usage}`);
       return { kind: 'refresh', members: positionals, all: on.has('--all'), force: on.has('--force'), run };
+    }
+    case 'set': {
+      const usage = 'rein team set [--run <run>] [--tier <t>] [--worktrees | --no-worktrees]';
+      const { run, on, values } = readSimple(rest, 0, usage, ['--worktrees', '--no-worktrees'], ['--tier']);
+      return { kind: 'set', run, ...readChange(on, values, usage) };
     }
     case 'prune': {
       const usage = 'rein team prune [<run>... | --all] [--yes] [--dry-run] [--discard]';

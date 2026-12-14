@@ -159,7 +159,7 @@ rein team --members developer,reviewer --tier low   # lead and reviewer sonnet·
 
 Set it with `rein team --tier <t>`, in the [team menu](#teams), or with `"tier"` in a [team file](#teams)
 (`--tier` wins, and `--save` keeps it). It covers the lead, the members and the ones recruited or added later; the run records
-it, and `rein team status` shows it. A `--model`, `--effort` or other value you chose still wins, field by
+it, `rein team status` shows it, and `rein team set --tier <t>` changes it on a [running team](#teams). A `--model`, `--effort` or other value you chose still wins, field by
 field. Anything other than the three names is refused before the team starts. A single session has no tier:
 it runs on the `medium` values. A persona of yours without [tier lines](#your-own-personas) runs on its
 `model:`/`effort:` in every tier.
@@ -528,8 +528,8 @@ rein team refresh developer --force    # even while it works, which interrupts i
   (`developer-01 is busy: try again when it is idle.`) and the rest still restart; `--force` restarts it.
 - If a member is stopped but cannot start again, `rein team resume` brings it back, and the members
   after it are not tried, so a broken tmux does not stop them all.
-- The restarted member's first message says its system prompt was refreshed and which context files it
-  has; it waits for work instead of continuing on its own.
+- The restarted member's first message says rein restarted it with the current settings and project
+  context, and which context files it has; it waits for work instead of continuing on its own.
 - A member that is not running is left alone, since `rein team resume` starts it with the current files.
   A removed one cannot be refreshed, and `--all` skips it.
 - The lead is not restarted, as it is the terminal you are in.
@@ -537,6 +537,30 @@ rein team refresh developer --force    # even while it works, which interrupts i
   with an older one nothing is restarted.
 - A restart loses the member's prompt cache: its next request writes the whole conversation to the cache
   again, which for a long one is the main cost. Refresh the members whose files changed, not everyone.
+
+**Changing a running team.** `rein team set` changes the cost tier or the worktrees of a team that already
+exists. Pass at least one of the two; `--run` picks the team as in `refresh`:
+
+```sh
+rein team set --tier low                  # every session takes the model and effort of the new tier
+rein team set --no-worktrees              # members new to the team share your folder
+rein team set --worktrees                 # members new to the team get a git worktree
+rein team set --tier high --run shop-team-01
+```
+
+- **Tier.** Every session, removed members included, gets the model and effort its persona has in the new
+  [tier](#cost-tiers). A value you chose (`--model`, `--effort`, the team file) stays. A session whose
+  persona no longer exists keeps its values.
+- **Restarts.** The members whose values changed restart as with `rein team refresh`, with the same
+  conditions. A busy one takes the new values at its next restart: `rein team refresh <member>`, or
+  `rein team refresh --all --force` to restart it now. One that is not running takes them when it starts,
+  and the lead at the next `rein team resume`. Recruits use the new tier from then on.
+- **Worktrees.** The change is for members new to the team. The current ones stay where they are, with their
+  worktrees and uncommitted work, and a removed one comes back to where it worked. `--worktrees` on a team
+  that never had them takes the branch checked out in the team's folder as the base, and is refused where
+  [worktrees cannot be used](#where-members-work-git-worktrees).
+- **The lead** is not told: it keeps the instructions it started with until `rein team resume`. The lead
+  runs `rein team set` only when you ask it to.
 
 ### Where rein keeps project files
 
@@ -629,6 +653,7 @@ rein team status                           # members, session names, model·effo
 rein team remove debugger                  # stop one member and drop it from the team (--discard drops its unmerged work too)
 rein team add debugger                     # ...and later bring it back with its conversation
 rein team refresh developer                # restart a member so it takes changed project context
+rein team set --tier low                   # change a running team's cost tier or worktrees
 rein team sweep                            # after a merge: reset each member's worktree to the base
 rein team stop                             # stop the background members
 rein team resume                           # bring a team back after its terminal closed or a reboot
@@ -874,7 +899,8 @@ and a build in one session never picks up another's changes.
 - **Trust.** Claude Code trusts a worktree of a trusted repository, so one `claude` run at the repository's
   root is enough (see the requirements below).
 - **Off.** `rein team --no-worktrees`, `"worktrees": false` in a saved team, or the menu's **Git
-  worktrees** question. There are none outside git, in a bare repository, with a detached HEAD, in a
+  worktrees** question; for a running team, `rein team set --no-worktrees`, which applies to
+  members new to it. There are none outside git, in a bare repository, with a detached HEAD, in a
   repository that has no commit yet, or when the folder is itself a linked worktree; the lead's prompt says
   so, and the members share the folder.
 

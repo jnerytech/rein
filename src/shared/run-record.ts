@@ -117,8 +117,11 @@ export interface TeamRun {
      * `RunMember.autocompact`) hold the window of the team's start; before 0.13.0, nothing.
      */
     autocompact?: string;
-    /** Present when members have worktrees (ADR 0005): the branch they start from. Absent: the team shares `run.cwd`. */
-    worktrees?: { base: string };
+    /**
+     * Present once the run has had worktrees (ADR 0005): the branch they start from. Absent: the team shares `run.cwd`.
+     * `newMembers: false`: members new to the team share `run.cwd`, and the others keep their worktrees (ADR 0010).
+     */
+    worktrees?: { base: string; newMembers?: false };
     /**
      * The run's work folder, absolute: its task board and short specs (ADR 0007). Fixed at the team's
      * start, so switching the project's storage mode later does not move a running team's board. A run

@@ -207,7 +207,7 @@ export function newMember(
     ...tuningFields(tuning),
     pinned,
     autocompact: resolveWindow(env, autocompact, dynamic?.autocompact, run.options.autocompact),
-    ...(run.options.worktrees && workspaceOf(persona, run.options.lang) === 'worktree'
+    ...(run.options.worktrees && run.options.worktrees.newMembers !== false && workspaceOf(persona, run.options.lang) === 'worktree'
       ? { worktree: memberWorktree(run.run, memberName, run.cwd, repoOf(run.cwd), env) }
       : {}),
     addedAt: now.toISOString(),

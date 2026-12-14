@@ -1,1 +1,1 @@
-Your system prompt was refreshed with `rein team refresh` because the project context changed{{FILES}}. Your earlier conversation is above. Do not continue earlier work on your own: wait for work.
+rein restarted your session with the team's current settings and project context{{FILES}}. Your earlier conversation is above. Do not continue earlier work on your own: wait for work.

@@ -21,10 +21,13 @@ export interface RefreshOptions {
 }
 
 /**
- * What happened to one member: told to the person, or why it was not restarted. `startFailed`: it was
- * stopped and the host could not start it.
+ * What happened to one member: told to the person, or why it was not restarted. `down`: not running,
+ * so it starts with what the record says; `busy`: left running, to take it at its next restart;
+ * `gone`: removed meanwhile. `startFailed`: it was stopped and the host could not start it.
  */
-type Outcome = { done: string } | { refused: string; startFailed?: true };
+export type RestartOutcome =
+  | { kind: 'restarted' | 'down'; done: string }
+  | { kind: 'busy' | 'gone' | 'failed'; refused: string; startFailed?: true };
 
 function removedMessage(run: TeamRun, member: RunMember): string {
   return `${member.name} was removed from team ${run.run}: bring it back with rein team add ${member.name}.`;
@@ -74,47 +77,47 @@ function startFailure(err: unknown): string {
  * exited member is restarted, unless `force`: any other live status, and a session still starting, may
  * be in the middle of work.
  */
-function refreshMember(runId: string, name: string, force: boolean, catalog: PersonaCatalog, ports: TeamPorts): Outcome {
+function refreshMember(runId: string, name: string, force: boolean, catalog: PersonaCatalog, ports: TeamPorts): RestartOutcome {
   const run = ports.runs.read(runId);
   const member = run.members.find((m) => m.name === name)!;
-  if (member.removedAt) return { refused: removedMessage(run, member) };
+  if (member.removedAt) return { kind: 'gone', refused: removedMessage(run, member) };
   // Checked before the stop: the member's process could not start again.
-  if (!catalog.has(member.persona)) return { refused: `${name} uses the persona "${member.persona}", which no longer exists.` };
+  if (!catalog.has(member.persona)) return { kind: 'failed', refused: `${name} uses the persona "${member.persona}", which no longer exists.` };
   const host = memberHost(member, ports);
   const { id } = hostOf(member);
   const probe = host.probe(id);
   const live = ports.claude.liveState(member.session);
   // A second process on the same conversation would follow a restart.
   if (probe !== 'running' && live !== undefined) {
-    return { refused: `${name} is open outside its ${host.kind} session ${id}: close it there first.` };
+    return { kind: 'failed', refused: `${name} is open outside its ${host.kind} session ${id}: close it there first.` };
   }
-  const elsewhere = { done: `${name} was started by another rein meanwhile, so it was not restarted again.` };
-  if (probe === 'absent') return { done: `${name} is not running: rein team resume starts it with the current context.` };
+  const elsewhere: RestartOutcome = { kind: 'restarted', done: `${name} was started by another rein meanwhile, so it was not restarted again.` };
+  if (probe === 'absent') return { kind: 'down', done: `${name} is not running: rein team resume starts it with the current context.` };
   if (probe === 'exited') {
     if (host.stopIfExited) {
       if (!host.stopIfExited(id)) return elsewhere;
     } else host.stop(id);
   } else {
-    if (isOwnSession(member, ports)) return { refused: `${name} cannot refresh itself: ask the lead to.` };
-    if (live !== 'idle' && !force) return { refused: `${name} is busy: try again when it is idle.` };
+    if (isOwnSession(member, ports)) return { kind: 'busy', refused: `${name} cannot refresh itself: ask the lead to.` };
+    if (live !== 'idle' && !force) return { kind: 'busy', refused: `${name} is busy: try again when it is idle.` };
     host.stop(id);
   }
   if (!waitUntilClosed(member.session, ports)) {
-    return { refused: `${name} was stopped, but its Claude Code has not closed yet: run rein team resume once it has.` };
+    return { kind: 'failed', refused: `${name} was stopped, but its Claude Code has not closed yet: run rein team resume once it has.` };
   }
   const resumes = sessionResumeId(run, member, ports) !== undefined;
   return ports.runs.update(runId, (latest) => startAgain(latest, name, resumes, elsewhere, ports)).result;
 }
 
 /** The second part of `refreshMember`, under the run's lock: the member is stopped, now it starts. */
-function startAgain(run: TeamRun, name: string, resumes: boolean, elsewhere: { done: string }, ports: TeamPorts): Outcome {
+function startAgain(run: TeamRun, name: string, resumes: boolean, elsewhere: RestartOutcome, ports: TeamPorts): RestartOutcome {
   const member = run.members.find((m) => m.name === name)!;
-  if (member.removedAt) return { refused: removedMessage(run, member) };
-  if (run.stoppedAt) return { refused: stoppedMessage(run.run) };
+  if (member.removedAt) return { kind: 'gone', refused: removedMessage(run, member) };
+  if (run.stoppedAt) return { kind: 'failed', refused: stoppedMessage(run.run) };
   try {
     ensureWorktree(run, member, 'again', ports);
   } catch (err) {
-    if (err instanceof WorktreeError) return { refused: err.message };
+    if (err instanceof WorktreeError) return { kind: 'failed', refused: err.message };
     throw err;
   }
   const host = memberHost(member, ports);
@@ -124,20 +127,42 @@ function startAgain(run: TeamRun, name: string, resumes: boolean, elsewhere: { d
     if (host.start(id, spec) === 'exists') return elsewhere;
   } catch (err) {
     const refused = `${name} was stopped, but could not start again (${startFailure(err)}): run rein team resume.`;
-    return { refused, startFailed: true };
+    return { kind: 'failed', refused, startFailed: true };
   }
   // The member's process records the same when it starts; written here too so `status` is right at once.
   ports.sessions.record(run.run, member.session);
   const how = resumes ? 'its conversation resumes with the current context' : 'as a new session (it had never saved a conversation)';
-  return { done: `Refreshed ${name}: ${how}.` };
+  return { kind: 'restarted', done: `Refreshed ${name}: ${how}.` };
+}
+
+/**
+ * Restarts `members` of run `runId` one by one, telling `report` what happened to each. A failed
+ * start ends it: right after a stop that worked, it is likely the host's problem, and going on would
+ * stop every member. Returns the members that were not tried then.
+ */
+export function restartMembers(
+  runId: string,
+  members: RunMember[],
+  force: boolean,
+  catalog: PersonaCatalog,
+  report: (name: string, outcome: RestartOutcome) => void,
+  ports: TeamPorts,
+): string[] {
+  ports.host.check?.();
+  requireTrustedMembers(ports.runs.read(runId), members, ports);
+  for (const [i, { name }] of members.entries()) {
+    const outcome = refreshMember(runId, name, force, catalog, ports);
+    report(name, outcome);
+    if ('startFailed' in outcome) return members.slice(i + 1).map((m) => m.name);
+  }
+  return [];
 }
 
 /**
  * `rein team refresh` (ADR 0003, section 4): restarts members so their system prompt is composed
  * again. Each one is checked and stopped without the run's lock and started under it, one lock per
  * member and only for the start, so a concurrent add or remove is not kept waiting. The members that cannot restart are
- * reported together, after the others restarted. A failed start ends it: right after a stop that
- * worked, it is likely the host's problem, and going on would stop every member.
+ * reported together, after the others restarted.
  */
 export function refreshMembers(
   run: TeamRun,
@@ -157,22 +182,9 @@ export function refreshMembers(
     ports.out.info(`Team ${run.run} has no members to refresh.`);
     return;
   }
-  ports.host.check?.();
-  requireTrustedMembers(latest, members, ports);
-
   const refused: string[] = [];
-  for (const [i, { name }] of members.entries()) {
-    const result = refreshMember(run.run, name, opts.force === true, catalog, ports);
-    if ('done' in result) {
-      ports.out.info(result.done);
-      continue;
-    }
-    refused.push(result.refused);
-    if (result.startFailed) {
-      const rest = members.slice(i + 1).map((m) => m.name);
-      if (rest.length) refused.push(`not tried: ${rest.join(', ')} (fix tmux and run rein team refresh again)`);
-      break;
-    }
-  }
+  const report = (_name: string, outcome: RestartOutcome) => ('done' in outcome ? ports.out.info(outcome.done) : refused.push(outcome.refused));
+  const rest = restartMembers(run.run, members, opts.force === true, catalog, report, ports);
+  if (rest.length) refused.push(`not tried: ${rest.join(', ')} (fix tmux and run rein team refresh again)`);
   if (refused.length) throw new RefusedError(refused.join('\n'));
 }

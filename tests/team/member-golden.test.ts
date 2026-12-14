@@ -11,19 +11,19 @@ const BOARD = '/state/rein/teams/golden-01/board.md';
  * does not move these snapshots.
  */
 
-function persona(name: string, descriptions: Record<string, string>): Persona {
+function persona(name: string, descriptions: Record<string, string>, workspace?: 'main'): Persona {
   const variants = new Map(
     Object.entries(descriptions).map(([lang, description]) => [
       lang,
-      { lang, source: 'built-in' as const, path: `/p/${lang}/${name}.md`, description, body: '', warnings: [] },
+      { lang, source: 'built-in' as const, path: `/p/${lang}/${name}.md`, description, body: '', workspace, warnings: [] },
     ]),
   );
   return { name, variants };
 }
 
 const catalog: PersonaCatalog = new Map([
-  ['reviewer', persona('reviewer', { en: 'Code reviewer', 'pt-BR': 'Revisor de código' })],
-  ['debugger', persona('debugger', { en: 'Debugger' })],
+  ['reviewer', persona('reviewer', { en: 'Code reviewer', 'pt-BR': 'Revisor de código' }, 'main')],
+  ['debugger', persona('debugger', { en: 'Debugger' }, 'main')],
   ['developer', persona('developer', { en: '', 'pt-BR': '' })],
   ['lead', persona('lead', { en: 'Lead' })],
 ]);

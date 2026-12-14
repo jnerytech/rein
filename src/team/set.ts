@@ -1,0 +1,139 @@
+/**
+ * `rein team set` (ADR 0010): changes the cost tier or the worktrees of a running team. The record is
+ * written under the run's lock and members whose model or effort changed restart as `refresh` does;
+ * worktrees change for members new to the team only.
+ */
+import { RefusedError } from '../args.js';
+import { SNAPSHOT_FLAG } from '../claude-cli.js';
+import { claudeBin } from '../launch.js';
+import { textsFor, type MenuTexts } from '../menu-texts.js';
+import { DEFAULT_TIER, type Tier } from '../options.js';
+import { pickTuning, type PersonaCatalog } from '../personas.js';
+import { realPorts, type TeamPorts } from './ports.js';
+import { restartMembers, type RestartOutcome } from './refresh.js';
+import { activeMembers, refuseOlder, stoppedMessage, type RunMember, type TeamRun } from './registry.js';
+import { catalogTuning, type TuningOf } from './run-factory.js';
+import { worktreeBase, type NoWorktrees } from './workspace.js';
+
+export interface TeamChange {
+  tier?: Tier;
+  worktrees?: boolean;
+}
+
+/** What a tier change did to the record. */
+export interface Retuned {
+  was: Tier;
+  /** Active members whose model or effort changed, in the record's order. */
+  members: RunMember[];
+  lead: boolean;
+  /** No session changed, removed members included. */
+  unchanged: boolean;
+  /** Every session has both values set by hand. */
+  allPinned: boolean;
+  /** Sessions whose persona is not in the catalog any more: their values are kept. */
+  missing: string[];
+}
+
+/** Resolves every session of `run` in `tier` again, keeping what was set by hand. Changes `run`. */
+export function retune(run: TeamRun, tier: Tier, catalog: PersonaCatalog, tuningOf: TuningOf): Retuned {
+  const was = run.options.tier ?? DEFAULT_TIER;
+  if (tier === DEFAULT_TIER) delete run.options.tier;
+  else run.options.tier = tier;
+  const missing: string[] = [];
+  const changed = new Set<TeamRun['lead'] | RunMember>();
+  const sessions = [run.lead, ...run.members];
+  for (const s of sessions) {
+    if (!catalog.has(s.persona)) {
+      missing.push(s === run.lead ? 'lead' : (s as RunMember).name);
+      continue;
+    }
+    const { model, effort } = pickTuning(s.pinned, tuningOf(s.persona, run.options.lang, tier));
+    if (model === s.model && effort === s.effort) continue;
+    changed.add(s);
+    if (model === undefined) delete s.model;
+    else s.model = model;
+    if (effort === undefined) delete s.effort;
+    else s.effort = effort;
+  }
+  return {
+    was,
+    members: activeMembers(run).filter((m) => changed.has(m)),
+    lead: changed.has(run.lead),
+    unchanged: changed.size === 0,
+    allPinned: sessions.every((s) => s.pinned?.model !== undefined && s.pinned.effort !== undefined),
+    missing,
+  };
+}
+
+/**
+ * Turns worktrees on or off for members new to the team. Each current member stays where it is, so
+ * `options.worktrees` stays once a run has had worktrees. Changes `run`; refuses when the folder
+ * cannot have them.
+ */
+export function switchWorktrees(run: TeamRun, on: boolean, ports: TeamPorts): void {
+  const { worktrees } = run.options;
+  if (!on) {
+    if (worktrees) worktrees.newMembers = false;
+    return;
+  }
+  if (worktrees) {
+    delete worktrees.newMembers;
+    return;
+  }
+  const base = worktreeBase(run.cwd, true, ports.git);
+  if ('reason' in base) {
+    const why = textsFor(run.options.lang).change.noWorktrees;
+    throw new RefusedError(why[base.reason as Exclude<NoWorktrees, 'off'>](run.cwd));
+  }
+  run.options.worktrees = { base: base.base };
+}
+
+/** Restarts the members a tier change reached and says which; returns why the others could not. */
+function restartRetuned(runId: string, members: RunMember[], words: MenuTexts['change'], catalog: PersonaCatalog, ports: TeamPorts): string[] {
+  if (members.length === 0) return [];
+  if (ports.claudeSupports(SNAPSHOT_FLAG) === undefined) return [`${claudeBin(ports.env)} does not run, so no member was restarted.`];
+  const restarted: string[] = [];
+  const busy: string[] = [];
+  const failed: string[] = [];
+  const report = (name: string, outcome: RestartOutcome) => {
+    if (outcome.kind === 'restarted') restarted.push(name);
+    else if (outcome.kind === 'busy') busy.push(name);
+    else if (outcome.kind === 'failed') failed.push(outcome.refused);
+  };
+  const rest = restartMembers(runId, members, false, catalog, report, ports);
+  if (restarted.length) ports.out.info(words.restarted(restarted.join(', ')));
+  if (busy.length) ports.out.info(words.busy(`rein team refresh ${busy.join(' ')}`, busy.join(', ')));
+  if (rest.length) failed.push(`not tried: ${rest.join(', ')} (fix tmux and run rein team refresh again)`);
+  return failed;
+}
+
+/** `rein team set`, worded in the run's language. */
+export function setTeam(run: TeamRun, change: TeamChange, catalog: PersonaCatalog, ports: TeamPorts = realPorts()): void {
+  refuseOlder(run);
+  const tuningOf = catalogTuning(catalog, ports);
+  // One write, so a change that is refused leaves the other one unmade too.
+  const { run: latest, result: retuned } = ports.runs.update(run.run, (latest) => {
+    if (latest.stoppedAt) throw new RefusedError(stoppedMessage(latest.run));
+    if (change.worktrees !== undefined) switchWorktrees(latest, change.worktrees, ports);
+    return change.tier === undefined ? undefined : retune(latest, change.tier, catalog, tuningOf);
+  });
+  const words = textsFor(latest.options.lang).change;
+  const say = (line: string) => ports.out.info(line);
+  let failed: string[] = [];
+  if (retuned) {
+    say(words.tier(latest.run, change.tier!, retuned.was));
+    if (retuned.missing.length) say(words.missingPersona(retuned.missing.join(', ')));
+    // Outside the lock: restarting a member takes seconds.
+    failed = restartRetuned(latest.run, retuned.members, words, catalog, ports);
+    if (retuned.lead) say(words.leadTier);
+    if (retuned.unchanged) say(retuned.allPinned ? words.pinned : words.unchanged);
+  }
+  if (change.worktrees === false) {
+    const keep = activeMembers(latest).filter((m) => m.worktree).map((m) => m.name);
+    say([words.worktreesOff(latest.run, latest.cwd), ...(keep.length ? [words.worktreesKept(keep.join(', '))] : [])].join(' '));
+  }
+  if (change.worktrees === true) say(words.worktreesOn(latest.run, latest.options.worktrees!.base));
+  // Its prompt and its settings were built when it started: rein does not tell it.
+  say(words.leadKeeps);
+  if (failed.length) throw new RefusedError(failed.join('\n'));
+}

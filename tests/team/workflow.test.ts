@@ -29,7 +29,11 @@ function makeRun(lang: string, options: Partial<TeamRun['options']> = {}): TeamR
     cwd: '/repos/t',
     startedAt: '2026-12-09T00:00:00Z',
     lead: { persona: 'lead', session: 't-01-lead' },
-    members: [member('a'), member('b')],
+    // Developers write code: with worktrees each has one (without, the run would be a mixed one, ADR 0010).
+    members: ['a', 'b'].map((name) => ({
+      ...member(name),
+      ...(options.worktrees ? { worktree: { root: `/wt/${name}`, cwd: `/wt/${name}`, branch: `rein/t-01/${name}` } } : {}),
+    })),
     options: { lang, permission: 'yolo', ...options },
     stoppedAt: null,
   };
