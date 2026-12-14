@@ -1493,5 +1493,22 @@ Commit a change to `src/` without `dist/`. `mods/rein-hub/shared/` is not in git
 `src/shared/` that the hub needs inside its own folder, and `npm test`, `npm run test:hub`, `npm run build`
 and `npm pack` write it first (`npm run sync:hub` does it alone).
 
-Releasing to npm: bump `version` in `package.json`, then `npm publish` (it typechecks, tests and builds
-first), commit and tag `v<version>`.
+GitHub Actions runs `typecheck`, `test` and `build` on every push to `main` and on every pull request
+(`.github/workflows/ci.yml`), on Node 22 and 24.
+
+Releasing to npm: do not run `npm publish` yourself. Push a version tag, and GitHub Actions publishes it.
+
+```sh
+npm version 0.35.0 --no-git-tag-version   # updates package.json and package-lock.json
+git commit -am "Release 0.35.0: <summary>"
+git tag -a v0.35.0 -m v0.35.0
+git push origin main v0.35.0
+```
+
+`.github/workflows/release.yml` checks that the tag matches `package.json`, publishes with provenance and
+creates the GitHub release. It holds no token: npm trusts the repository and that file name (trusted
+publishing). The trust is set once, from an account with two-factor authentication:
+
+```sh
+npm trust github @jnerytech/rein --repo jnerytech/rein --file release.yml --allow-publish
+```
