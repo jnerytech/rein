@@ -429,7 +429,12 @@ describe('Project settings (ADR 0007, step 3)', () => {
     answers = around();
     await runInteractive(catalog, 'claude', cwd);
     const screen = asked[1]!;
-    expect(screen.options!.map((o) => o.label)).toEqual(['Files: outside the repository', 'Git ignores .rein/: no']);
+    expect(screen.options!.map((o) => o.label)).toEqual([
+      'Files: outside the repository',
+      'Git ignores .rein/: no',
+      'Specs in git: no',
+      'Board: one per team',
+    ]);
     expect(hasEscHint(screen)).toBe(true);
   });
 
@@ -576,6 +581,32 @@ describe('Project settings (ADR 0007, step 3)', () => {
     expect(asked[2]!.options![1]).toMatchObject({ label: 'Git ignores .rein/: yes (by another rule)' });
   });
 
+  it('switches the specs and the board, and shows the new state', async () => {
+    execFileSync('git', ['init', '-q'], { cwd });
+    project();
+    answers = around('specs', 'board');
+    await runInteractive(catalog, 'claude', cwd);
+    const last = asked.at(-2)!;
+    expect(last.options!.slice(2).map((o) => o.label)).toEqual(['Specs in git: yes', 'Board: one per project']);
+    expect(last.initialValue).toBe('board');
+    expect(JSON.parse(readFileSync(join(cwd, '.rein', 'config.json'), 'utf8'))).toEqual({ specs: 'tracked', board: 'project' });
+
+    asked.length = 0;
+    answers = around('specs', 'board');
+    await runInteractive(catalog, 'claude', cwd);
+    expect(asked.at(-2)!.options!.slice(2).map((o) => o.label)).toEqual(['Specs in git: no', 'Board: one per team']);
+  });
+
+  it('refuses tracked specs while the files are outside the repository', async () => {
+    execFileSync('git', ['init', '-q'], { cwd });
+    project();
+    writeFileSync(join(cwd, '.rein', 'config.json'), '{"storage":"external"}');
+    answers = around('specs');
+    await runInteractive(catalog, 'claude', cwd);
+    expect(notes.join('\n')).toContain('git can only track the specs');
+    expect(JSON.parse(readFileSync(join(cwd, '.rein', 'config.json'), 'utf8'))).toEqual({ storage: 'external' });
+  });
+
   it('says so when there is nothing to move', async () => {
     project();
     answers = around('files', false);
@@ -605,7 +636,12 @@ describe('Project settings (ADR 0007, step 3)', () => {
       hint: 'onde o rein guarda os arquivos deste projeto: fora do repositório, .rein/ rastreado',
     });
     expect(asked[2]!.message).toBe('Guardar os arquivos deste projeto no repositório (.rein/)?');
-    expect(asked[1]!.options!.map((o) => o.label)).toEqual(['Arquivos: fora do repositório', 'Git ignora .rein/: não']);
+    expect(asked[1]!.options!.map((o) => o.label)).toEqual([
+      'Arquivos: fora do repositório',
+      'Git ignora .rein/: não',
+      'Specs no git: não',
+      'Board: um por equipe',
+    ]);
   });
 
   it('shows the results in pt-BR: the toggle, the switch and a refusal', async () => {

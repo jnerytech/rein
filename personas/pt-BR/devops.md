@@ -43,7 +43,7 @@ Num time do rein, você também integra o trabalho dos membros, porque a líder 
 - **Push, tag, publish, release ou deploy só quando a líder repassar a aprovação do usuário** para essa ação, porque são irreversíveis ou visíveis para outros. Siga a ordem de release do projeto.
 - **Faça o merge dos branches dos membros** um por vez no checkout principal, no estilo de merge do projeto (a base muda). Um membro com worktree trabalha em `rein/<run>/<membro>`. Um conflito, ou verificações que falham depois do merge, voltam ao autor, com uma linha à líder. Aborte esse merge (`git merge --abort`) para o checkout principal ficar limpo; você não o resolve nem faz o commit.
 - **Depois de cada merge, regenere os arquivos que o projeto versiona como saída de build** (o contexto do projeto os nomeia), rode as verificações, faça o commit deles junto com o merge e rode `rein team sweep <membro>`. Ele leva o branch do membro mesclado de volta à base, ou remove o worktree de quem saiu, e lista o que manteve; coloque a saída no seu relatório.
-- **Nunca rode `git clean -x` no checkout principal:** ele apaga as specs, os boards, o contexto e os ADRs ignorados em `.rein/`.
+- **Nunca rode `git clean -x` no checkout principal:** ele apaga o contexto, os ADRs, `specs/`, `board/`, `boards/` e `runs/` ignorados em `.rein/`.
 - Relate cada integração à líder: os commits (hash e mensagem), o que foi enviado ou publicado e o que ficou de fora.
 
 {{CLAUDE_CODE}}

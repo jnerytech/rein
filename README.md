@@ -205,7 +205,8 @@ To change it:
   session and, for a new persona session, its name. For model and effort, `default (persona: opus)`
   keeps the persona's value.
 - **Team**: a lead plus members in the background. The menu continues as [`rein team`](#teams).
-- **Project settings**: where rein keeps this project's files, and whether git ignores `.rein/` (see
+- **Project settings**: where rein keeps this project's files, whether git ignores `.rein/` and tracks the
+  specs, and whether teams share one board (see
   [Where rein keeps project files](#where-rein-keeps-project-files)). When the only rule that ignores `.rein/`
   is on this machine (`.git/info/exclude`, or a global `core.excludesFile`), the item reads `Git ignores
   .rein/: yes (only on this machine)`: other clones would track `.rein/`. Enter explains that and offers to
@@ -606,9 +607,10 @@ file or key means `repo` in git and `external` outside it.
   `rein project store repo` or `rein project store external` moves the files, after listing the moves.
   `--gitignore` writes `.rein/.gitignore` again, and `--no-gitignore` removes it. rein only removes a file
   it wrote, and never edits your own `.gitignore`.
-- The **Project settings** item of the first menu step shows the mode and the ignore state, and changes them.
-  When the only ignore rule is on this machine, it says so and offers to write `.rein/.gitignore`. It is not
-  shown outside a project.
+- The **Project settings** item of the first menu step shows the mode, the ignore state, whether git tracks
+  the [specs](#specs-in-git) and which [board](#one-board-per-team-or-per-project) teams get; Enter changes
+  the one you pick. When the only ignore rule is on this machine, it says so and offers to write
+  `.rein/.gitignore`. It is not shown outside a project.
 
 Switching moves the context, the ADRs, the specs, the archived boards and the project's board: it copies each file, checks the
 copy and only then deletes the original. It refuses and moves nothing when a file is already at the
@@ -632,7 +634,7 @@ folders and says so.
 git does not see the specs until you ask: `rein project store --specs tracked` has git track `.rein/specs/`,
 while the rest of `.rein/` stays as it is, and `--specs ignored` goes back. It takes two things, so a
 repository cannot choose for you: `"specs": "tracked"` in `.rein/config.json` and your choice on this
-machine. The command records both. It is refused outside git, in `external` mode, while another team of the
+machine. The command records both, as does `Specs in git` in **Project settings**. It is refused outside git, in `external` mode, while another team of the
 project is running, and when a rule you wrote hides `.rein/`: rein names the rule and changes nothing.
 
 rein makes git see them by adding `!specs/` to its own `.rein/.gitignore` and deleting its
@@ -647,7 +649,7 @@ Going back to `ignored`, or switching to `external`, leaves them in git's index:
 
 By default each team has its own task board. `rein project store --board project` makes the project's teams
 share one instead: it stays across runs, task and decision IDs continue, and pruning a run keeps it.
-`--board run` goes back. It is the `board` key of `.rein/config.json`, and it applies to the teams started
+`--board run` goes back, and **Project settings** switches it too. It is the `board` key of `.rein/config.json`, and it applies to the teams started
 from then on. It is refused while another team of the project is running.
 
 Only one running team uses the project's board at a time:
@@ -801,7 +803,7 @@ The lead plans, delegates, follows up, talks to you and decides. The work goes t
 | Verification | the reviewer reads the diff; the tester runs the tests. The lead may run read-only checks (`git diff`, `git log`, a test command) |
 | Integration: commit, push, release | devops, with the lead's approval |
 | The task board | the pm, in `~/.local/state/rein/teams/<run>/board.md` (`$XDG_STATE_HOME`), outside the repository, or in `.rein/runs/<run>/board.md` when the project [keeps its files there](#where-rein-keeps-project-files). A project may [share one board](#one-board-per-team-or-per-project) across its teams. In a small team, the lead keeps it in its conversation |
-| Short specs | the pm, one per item of work, in `SP-NN-<slug>.md` in the project's [specs folder](#where-rein-keeps-project-files), numbered across its teams; pruning a run keeps them |
+| Short specs | the pm, one per item of work, in `SP-NN-<slug>.md` in the project's [specs folder](#where-rein-keeps-project-files), numbered across its teams; pruning a run keeps them. When git [tracks the specs](#specs-in-git), the pm commits each one |
 
 The board and the short specs start from two templates, so every run looks the same. When a team starts,
 rein writes `board.md` from the board template: a header with the date, the flow and the done checks, a
@@ -1081,7 +1083,7 @@ tracked in your state folder:
 | Saved team (shared through git, opt-in) | `.rein/teams/<name>.json` in the project |
 | Running team | `~/.local/state/rein/teams/<run>.json` (`$XDG_STATE_HOME`) |
 | A team's task board | `~/.local/state/rein/teams/<run>/`, or `.rein/runs/<run>/` when the project [keeps its files in the repository](#where-rein-keeps-project-files) |
-| A project's short specs | `.rein/specs/`, or `~/.config/rein/projects/<key>/specs/` when it keeps its files outside |
+| A project's short specs | `.rein/specs/` ([in git if you choose](#specs-in-git)), or `~/.config/rein/projects/<key>/specs/` when it keeps its files outside |
 | Each session's compaction window and [context](#project-context), for `status` and the hub | `~/.local/state/rein/teams/<run>/sessions/<session>.json` |
 
 These records stay after a team stops, so `resume` can bring it back. To delete old ones, see

@@ -33,7 +33,8 @@ import {
 } from './options.js';
 import { matchLang, personaTuning, resolveVariant, type PersonaCatalog, type Tuning } from './personas.js';
 import { RefusedError } from './args.js';
-import { isProject, openProject, planStorage, setGitignore, setStorage, storageState } from './project.js';
+import { readBoardMode } from './storage.js';
+import { isProject, openProject, planStorage, setBoardMode, setGitignore, setSpecsMode, setStorage, specsTracked, storageState } from './project.js';
 import { resumableSessions, suggestSessionName, timeAgo } from './session-name.js';
 import { activeRuns } from './team/active-runs.js';
 import { RUN_ENV } from './team/session-args.js';
@@ -284,28 +285,33 @@ export function wordKeyHints({ keys }: MenuTexts, back = false): void {
 }
 
 /**
- * The "Project settings" screen (ADR 0007 §6b): where this project's files live, and whether git
- * ignores `.rein/`. It runs the same functions as `rein project store`, so the results are the same
- * lines. Esc returns to Start.
+ * The "Project settings" screen (ADR 0007 §6b): where this project's files live, whether git
+ * ignores `.rein/` and tracks the specs, and which board teams get (ADR 0011). It runs the same
+ * functions as `rein project store`, so the results are the same lines. Esc returns to Start.
  */
 async function settingsMenu(cwd: string, t: MenuTexts): Promise<void> {
   const refuse = (err: unknown): void => {
     if (!(err instanceof RefusedError)) throw err;
     note(err.message, t.settings.refused);
   };
-  let at: 'files' | 'ignore' = 'files';
+  type Item = 'files' | 'ignore' | 'specs' | 'board';
+  let at: Item = 'files';
   for (;;) {
     const state = storageState(cwd, process.env, t.storage);
     if (state.notes.length > 0) note(state.notes.join('\n'), t.settings.message);
     // A file the user edited counts as on: turning it off is refused, naming the file.
     const isIgnoring = state.ignoreFile !== 'none';
+    const specs = specsTracked(state.root);
+    const board = readBoardMode(state.root).mode;
     wordKeyHints(t, true);
-    const picked: 'files' | 'ignore' | typeof BACK = await askStep(
-      select<'files' | 'ignore'>({
+    const picked: Item | typeof BACK = await askStep(
+      select<Item>({
         message: t.settings.message,
         options: [
           { value: 'files', label: t.settings.filesState(t.settings.modes[state.mode]) },
           { value: 'ignore', label: (state.otherLocal ? t.settings.ignoreLocal : state.otherRule === undefined ? t.settings.ignoreState : t.settings.ignoreOther)[state.ignore] },
+          { value: 'specs', label: t.settings.specsState(specs) },
+          { value: 'board', label: t.settings.boardState[board] },
         ],
         initialValue: at,
       }),
@@ -314,6 +320,14 @@ async function settingsMenu(cwd: string, t: MenuTexts): Promise<void> {
     if (picked === BACK) return;
     at = picked;
     try {
+      if (picked === 'specs') {
+        note(setSpecsMode(state.root, specs ? 'ignored' : 'tracked', { activeRuns, texts: t.storage }).join('\n'), t.settings.done);
+        continue;
+      }
+      if (picked === 'board') {
+        note(setBoardMode(state.root, board === 'run' ? 'project' : 'run', { activeRuns, texts: t.storage }).join('\n'), t.settings.done);
+        continue;
+      }
       if (picked === 'ignore') {
         // A rule that is only on this machine does not reach other clones: offer rein's own file, which does.
         if (state.otherLocal) {

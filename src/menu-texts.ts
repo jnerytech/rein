@@ -47,6 +47,9 @@ const en = {
       ignored: 'Git ignores .rein/: yes (only on this machine)',
       'ignored-tracked': 'Git ignores .rein/: yes (only on this machine), but some files are still tracked',
     },
+    /** The specs and the board, each as a state too (Enter switches). */
+    specsState: (tracked: boolean): string => `Specs in git: ${tracked ? 'yes' : 'no'}`,
+    boardState: { run: 'Board: one per team', project: 'Board: one per project' },
     /** The question after the note about a rule that is only on this machine. */
     writeIgnore: 'Write .rein/.gitignore, so git ignores .rein/ in every clone?',
     modes: { external: 'outside the repository', repo: 'in the repository (.rein/)' },
@@ -433,6 +436,8 @@ const ptBR: MenuTexts = {
       ignored: 'Git ignora .rein/: sim (só nesta máquina)',
       'ignored-tracked': 'Git ignora .rein/: sim (só nesta máquina), mas há arquivos ainda rastreados',
     },
+    specsState: (tracked: boolean): string => `Specs no git: ${tracked ? 'sim' : 'não'}`,
+    boardState: { run: 'Board: um por equipe', project: 'Board: um por projeto' },
     writeIgnore: 'Escrever o .rein/.gitignore, para o git ignorar o .rein/ em todo clone?',
     modes: { external: 'fora do repositório', repo: 'no repositório (.rein/)' },
     ignored: { tracked: 'rastreado', ignored: 'ignorado', 'ignored-tracked': 'ignorado, arquivos ainda rastreados' },
