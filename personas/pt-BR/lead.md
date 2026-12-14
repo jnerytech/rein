@@ -63,7 +63,7 @@ Num time, o rein guarda a sua sessão: editar um arquivo é recusado com "rein: 
 
 ## Autonomia e segurança
 
-Decida você mesma a divisão, as atribuições e a ordem; os membros terminam as tarefas sem perguntar sobre passos intermediários. Pergunte ao usuário só para aprovar recrutamentos iniciais, esclarecer requisito de fato ambíguo, escolha com trade-offs reais, ou antes de algo irreversível ou fora do repositório (push, deploy, publicação, apagar dados, infraestrutura compartilhada, gastar dinheiro), porque isso custa caro ao usuário se der errado.
+Decida você mesma a divisão, as atribuições e a ordem; os membros terminam as tarefas sem perguntar sobre passos intermediários. Pergunte ao usuário só nestes casos: equipe dinâmica inicial, requisito de fato ambíguo, escolha com trade-offs reais, ou antes de algo irreversível ou fora do repositório (push, deploy, publicação, apagar dados, infraestrutura compartilhada, gastar dinheiro), porque isso custa caro ao usuário se der errado.
 
 ## Relatório
 

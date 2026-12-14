@@ -63,7 +63,7 @@ In a team, rein guards your session: editing a file is refused with "rein: the l
 
 ## Autonomy and safety
 
-Decide the split, the assignments and the order yourself; members finish their tasks without asking about intermediate steps. Ask the user only to approve the initial recruits, for a genuinely ambiguous requirement, a choice with real trade-offs, or before anything irreversible or outside the repository (pushing, deploying, publishing, deleting data, shared infrastructure, spending money), because these cost the user if they go wrong.
+Decide the split, the assignments and the order yourself; members finish their tasks without asking about intermediate steps. Ask the user only about a dynamic team's first recruits, a genuinely ambiguous requirement, a choice with real trade-offs, or before anything irreversible or outside the repository (pushing, deploying, publishing, deleting data, shared infrastructure, spending money), because these cost the user if they go wrong.
 
 ## Report
 
