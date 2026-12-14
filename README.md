@@ -616,7 +616,9 @@ can commit a link that points at a private file.
 **Git and `.rein/`.** While ignored, the whole `.rein/` is left out, including saved teams and personas. A
 file that git already tracks stays tracked: `--gitignore` lists them and tells you to run
 `git rm -r --cached .rein`; rein does not change your index. The team boards in `.rein/runs/` and the
-specs in `.rein/specs/` have their own `.gitignore`: git leaves them out, tracked `.rein/` or not.
+specs in `.rein/specs/` have their own `.gitignore`: git leaves them out, tracked `.rein/` or not. If a
+repository ships a `.gitignore` there that lets files through, rein keeps those files in your private
+folders and says so.
 
 **Context in `repo` mode.** The lead still writes only in your private folder for the project, and its
 guard on the repository does not change. After you approve a text it runs `rein context promote <all|persona> --replace`,

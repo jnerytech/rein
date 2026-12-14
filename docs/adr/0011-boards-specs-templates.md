@@ -113,6 +113,11 @@ The user's decisions are listed under "Decided after review". No users yet: no m
 - Boards are always ignored by git, in both board modes: they change on every status update (ADR 0007
   rejected a tracked board). rein writes `.gitignore` (`*`) in `.rein/runs/`, `.rein/boards/` and
   `.rein/board/`. It never edits `.rein/.gitignore` for a board.
+
+> **Amended (2026-12-14), while implementing step 2:** a repository can commit its own `.gitignore` in
+> `.rein/specs/` or `.rein/runs/`. When the one there does not ignore everything, rein does not use
+> that folder: the specs or the board go to the private folder, and rein says so.
+
 - In external mode, prune moves the board from the state root (`<stateDir>/<run>/`) to the config
   root (`projects/<key>/boards/`).
 - Archives and specs are never deleted by any cleanup, like `adr/`. A storage switch (ADR 0007 §7)

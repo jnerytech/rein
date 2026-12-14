@@ -35,6 +35,7 @@ import {
   isLocalRule,
   isStorageMode,
   readStorage,
+  keepsOut,
   REIN_DIR,
   runsDir,
   tracksReinFiles,
@@ -318,6 +319,9 @@ export function projectStorage(cwd: string, env: NodeJS.ProcessEnv = process.env
   const tracking = choseToTrack(env, key);
   const filesIn = filesPlace(root, mode, tracking);
   if (mode === 'repo' && filesIn === 'external') notes.push(t.keptOutside);
+  if (mode === 'repo') {
+    for (const folder of ['specs', 'runs']) if (!keepsOut(join(root, REIN_DIR, folder))) notes.push(t.notKeptOut(`${REIN_DIR}/${folder}`));
+  }
   return { root, key, mode, filesIn, tracking, notes };
 }
 
@@ -355,9 +359,11 @@ export function projectPaths(
   }
   const keyDir = projectKeyDir(key, env);
   if (mode === 'external') return { root, key, mode, context: join(keyDir, 'context'), adr: join(keyDir, 'adr'), specs: join(keyDir, 'specs') };
-  const runs = runsDir(root);
-  // Specs ignore themselves, so they go into `.rein/` whatever git does with it.
-  const specs = join(root, REIN_DIR, 'specs');
+  // Specs and boards ignore themselves, so they go into `.rein/` whatever git does with the rest of it,
+  // unless the repository put a `.gitignore` there that lets them through.
+  const runs = keepsOut(runsDir(root)) ? runsDir(root) : undefined;
+  const ownSpecs = join(root, REIN_DIR, 'specs');
+  const specs = keepsOut(ownSpecs) ? ownSpecs : join(keyDir, 'specs');
   // The repository's own folder wins; else a tracked `.rein/` carries the ADRs to each worktree, and an
   // ignored one would lose them at the next sweep, so they go to the main checkout.
   const own = join('docs', 'adr');

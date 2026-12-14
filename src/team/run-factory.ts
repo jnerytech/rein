@@ -5,7 +5,7 @@ import { DEFAULT_LANG, type Tier } from '../options.js';
 import { personaTuning, pickTuning, type PersonaCatalog, type Tuning } from '../personas.js';
 import { contextRoot } from '../locations.js';
 import { projectPaths } from '../project.js';
-import { assertReinPath } from '../storage.js';
+import { assertReinPath, keepsOut } from '../storage.js';
 import { nextSessionName } from '../session-name.js';
 import { LEAD_NAME, LEAD_PERSONA, DEFAULT_DYNAMIC_MAX, isValidName, memberNameFor, numberMembers, type TeamDef } from './definition.js';
 import { realPorts, type RunStore, type TeamPorts } from './ports.js';
@@ -104,7 +104,7 @@ export function createRun(def: TeamDef, team: string, cwd: string, opts: CreateR
     assertReinPath(paths.root, 'runs');
     assertReinPath(paths.root, 'specs');
   }
-  const workDir = paths.runs !== undefined ? join(paths.runs, id) : runDir(id, ports.env);
+  const workDir = paths.runs !== undefined && keepsOut(join(paths.runs, id)) ? join(paths.runs, id) : runDir(id, ports.env);
   const addedAt = now.toISOString();
   return {
     run: id,

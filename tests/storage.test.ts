@@ -533,6 +533,25 @@ describe('a team, by the storage mode', () => {
     expect(() => prepare(builtin, { persona: 'architect', lang: 'en', permission: 'default', session: 'new', passthrough: [] }, { cwd: root, env })).toThrow('symbolic link');
   });
 
+  it.each([
+    ['specs', '!*\n'],
+    ['specs', ''],
+    ['runs', '# Written by rein\n*\n!*.md\n'],
+  ])('keeps the %s outside when the repository ships a .gitignore there that lets files through (%j)', (folder, rules) => {
+    const { root, env, keyDir } = project();
+    write(join(root, '.rein', folder, '.gitignore'), rules);
+    git(root, 'add', '-f', '.rein');
+    git(root, 'commit', '--quiet', '-m', 'ship a gitignore');
+    const { run, ports } = team(root, env);
+    if (folder === 'specs') expect(run.options.specs).toBe(join(keyDir, 'specs'));
+    else expect(run.options.board).toBe(join(runDir(run.run, env), 'board.md'));
+    const lines: string[] = [];
+    projectPaths(root, env, (line) => lines.push(line));
+    runPlan({ steps: [leadExec(run, 'claude', [], env)] }, ports);
+    expect(readFileSync(join(root, '.rein', folder, '.gitignore'), 'utf8')).toBe(rules);
+    expect(projectStorage(root, env).notes).toContain(`rein: .rein/${folder}/.gitignore does not ignore everything there, so rein keeps those files outside the repository.`);
+  });
+
   it.each(['runs', 'specs'])('refuses to start when .rein/%s is a symbolic link, and claims no run', (folder) => {
     const { root, env, base } = project();
     mkdirSync(join(root, '.rein'));

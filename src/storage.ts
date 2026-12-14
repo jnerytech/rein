@@ -231,6 +231,21 @@ export function runsDir(root: string): string {
   return resolve(root, REIN_DIR, 'runs');
 }
 
+/**
+ * Whether git leaves out whatever rein puts in `folder`: it has no `.gitignore` yet, so rein writes its
+ * own, or the one there ignores everything. A repository can commit another one (ADR 0011, section 2).
+ */
+export function keepsOut(folder: string): boolean {
+  let text: string;
+  try {
+    text = readFileSync(join(folder, '.gitignore'), 'utf8');
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === 'ENOENT';
+  }
+  const rules = text.split('\n').map((line) => line.trim()).filter((line) => line && !line.startsWith('#'));
+  return rules.includes('*') && !rules.some((rule) => rule.startsWith('!'));
+}
+
 /** Whether `dir` is a project's `.rein/specs`, the folder `prepareSpecsDir` makes. */
 export function isRepoSpecsDir(dir: string): boolean {
   return isAbsolute(dir) && resolve(dir) === dir && basename(dir) === 'specs' && basename(dirname(dir)) === REIN_DIR;
