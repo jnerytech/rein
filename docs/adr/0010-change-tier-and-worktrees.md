@@ -1,7 +1,7 @@
 ---
 id: "0010"
 title: "Change the tier and the worktrees of a saved or running team"
-status: proposed
+status: accepted
 implementation: not-started
 date: 2026-12-14
 related: ["0001", "0003", "0005", "0008", "0009"]
@@ -254,15 +254,19 @@ Each step ships alone. Gate for each: `npm run typecheck`, `npm test`, `npm run 
 7. **Docs, in the same commits as the behavior.** README "Teams": `edit` and `set`, and the
    worktrees rule ("new members only"). `rein team help` (`src/team/help.ts`).
 
-## Open questions
+## Decided after review
 
-- Should the lead run `rein team set --tier` on its own? It changes cost, which is the user's call.
-  Proposed answer: yes, technically, with no guard in code. The team block tells the lead to change
-  the tier only when the user asks.
-- Should `set` message the lead itself when the user runs it from a shell? Proposed answer: no.
-  rein has no channel into a session, and the output line (section 3.8) tells the user to resume the
-  team or tell the lead.
-- Should `set` take `--force` to restart busy members too? Proposed answer: no. `rein team refresh
-  --all --force` already does that, and `set` names it in its output.
-- Should the running-team menu (resume group) offer `set` as well? Proposed answer: no, not now.
-  The command covers it, and the user asked for the menu only for saved teams.
+- **D1. A tier change re-resolves every session and keeps explicit values** (user, 2026-12-14).
+  The record keeps `pinned` per session, and idle members restart at once (section 2).
+- **D2. Turning worktrees off or on in a running team applies to new members only** (user,
+  2026-12-14). A member brought back returns to where it worked (section 3).
+- **D3. Two commands: `rein team edit` for a saved team, `rein team set` for a running one** (user,
+  2026-12-14). The saved-team menu gets the tier and worktrees choices and the save question
+  (sections 1 and 4).
+- **D4. The lead runs `set` only when the user asks** (user, 2026-12-14). No guard in code: the team
+  block says so.
+- **D5. `set` does not message the lead** (user, 2026-12-14). Its output tells the user to resume
+  the team or tell the lead (section 3.8).
+- **D6. `set` has no `--force`** (user, 2026-12-14). `rein team refresh --all --force` restarts busy
+  members, and `set` names it in its output.
+- **D7. The running-team menu does not offer `set`** (user, 2026-12-14). The command covers it.
