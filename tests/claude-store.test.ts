@@ -1,8 +1,10 @@
-import { mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, realpathSync, utimesSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { fsClaudeStore, isSessionAlive, scanSessions } from '../src/claude-store.js';
+import { claudeMemoryDir, fsClaudeStore, isSessionAlive, scanSessions } from '../src/claude-store.js';
 import { encodeProjectDir, lastCustomTitle, parseProcStart } from '../src/shared/claude-paths.js';
+import { sh } from './fakes/repo.js';
 import { tmpDir } from './fakes/tmp.js';
 
 const cwd = '/home/dev/repos/imgx';
@@ -151,6 +153,28 @@ describe('fsClaudeStore', () => {
     expect(store.liveState(name)).toBe('idle');
     expect(store.isTrusted(cwd)).toBe(false);
     expect(store.isTrusted('/elsewhere')).toBe(true);
+  });
+});
+
+describe('claudeMemoryDir', () => {
+  const env = { CLAUDE_CONFIG_DIR: '/claude' };
+  const memory = (root: string) => join('/claude', 'projects', encodeProjectDir(root), 'memory');
+
+  it("is the main checkout's, from a subfolder or a linked worktree too", () => {
+    const base = realpathSync(tmpDir('rein-memory-'));
+    const repo = join(base, 'main.repo');
+    const linked = join(base, 'linked');
+    sh(base, 'init', '-q', repo);
+    sh(repo, 'commit', '-q', '--allow-empty', '-m', 'first');
+    sh(repo, 'worktree', 'add', '-q', '-b', 'side', linked);
+    mkdirSync(join(linked, 'pkg'));
+    for (const cwd of [repo, linked, join(linked, 'pkg')]) expect(claudeMemoryDir(cwd, env), cwd).toBe(memory(repo));
+  });
+
+  it("is the folder's own outside git, under ~/.claude unless CLAUDE_CONFIG_DIR says otherwise", () => {
+    const plain = realpathSync(tmpDir('rein-memory-'));
+    expect(claudeMemoryDir(plain, env)).toBe(memory(plain));
+    expect(claudeMemoryDir(plain, {})).toBe(join(homedir(), '.claude', 'projects', encodeProjectDir(plain), 'memory'));
   });
 });
 

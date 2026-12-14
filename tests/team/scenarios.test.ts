@@ -7,6 +7,7 @@ import { removeMember, stopRun } from '../../src/team/commands.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { addMember, claimNewRun, resumeTeam, startTeam } from '../../src/team/launch.js';
 import { boardPath, runDir, type TeamRun } from '../../src/team/registry.js';
+import { claudeMemoryDir } from '../../src/claude-store.js';
 import { leadSettings, leadWritableDir } from '../../src/team/lead-settings.js';
 import { memberArgs } from '../../src/team/session-args.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
@@ -85,13 +86,14 @@ describe('scenarios', () => {
     const [lead] = ports.execs;
     expect(argAfter(lead!.args, '--name')).toBe('imgx-team-01-lead-01');
     // The lead's guard (ADR 0004): its settings, and the folder it may write in, made before it starts.
-    expect(lead!.hooks?.env).toEqual({ REIN_TEAM_RUN: 'imgx-team-01', REIN_LEAD_WRITABLE: leadWritableDir(run.cwd, ports.env) });
+    expect(lead!.hooks?.env).toEqual({ REIN_TEAM_RUN: 'imgx-team-01', REIN_LEAD_WRITABLE: leadWritableDir(run.cwd, ports.env), REIN_LEAD_MEMORY: claudeMemoryDir(run.cwd, ports.env) });
     expect(JSON.parse(argAfter(lead!.args, '--settings')!)).toEqual(leadSettings(CWD));
     // And the run's folder, where the pm keeps the board both the lead and the members are told of.
     expect(ports.mkdirs).toEqual([leadWritableDir(run.cwd, ports.env), runDir('imgx-team-01', ports.env)]);
     expect(argAfter(lead!.args, '--append-system-prompt')).toContain(`Task board: ${boardPath(run, ports.env)} (kept by the pm).`);
     // Members get no guard.
     expect(ports.host.starts[0]!.spec.env).not.toHaveProperty('REIN_LEAD_WRITABLE');
+    expect(ports.host.starts[0]!.spec.env).not.toHaveProperty('REIN_LEAD_MEMORY');
   });
 
   it('start: a member session taken meanwhile undoes the whole start', () => {
@@ -330,7 +332,7 @@ describe('scenarios', () => {
     );
     const [lead] = ports.execs;
     expect(argAfter(lead!.args, '--resume')).toBe('conv-lead');
-    expect(lead!.hooks?.env).toEqual({ REIN_TEAM_RUN: 'app-dynamic-01', REIN_LEAD_WRITABLE: leadWritableDir(run.cwd, ports.env) });
+    expect(lead!.hooks?.env).toEqual({ REIN_TEAM_RUN: 'app-dynamic-01', REIN_LEAD_WRITABLE: leadWritableDir(run.cwd, ports.env), REIN_LEAD_MEMORY: claudeMemoryDir(run.cwd, ports.env) });
     expect(JSON.parse(argAfter(lead!.args, '--settings')!)).toEqual(leadSettings(cwd));
     expect(ports.mkdirs).toEqual([leadWritableDir(run.cwd, ports.env), runDir('app-dynamic-01', ports.env)]);
     expect(ports.chdirs).toEqual([cwd]);

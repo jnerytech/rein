@@ -1,7 +1,8 @@
 /**
  * Claude Code `PreToolUse` hook for a team's lead (ADR 0004): a file edit is allowed only inside
- * the folder in `REIN_LEAD_WRITABLE` (the project's private context). Anything else, a missing path
- * or a missing folder included, exits 2: Claude Code blocks the tool call and shows the model stderr.
+ * the folder in `REIN_LEAD_WRITABLE` (the project's private context) or the one in `REIN_LEAD_MEMORY`
+ * (Claude Code's memory of the project). Anything else, a missing path or a missing folder included,
+ * exits 2: Claude Code blocks the tool call and shows the model stderr.
  * Runs standalone from `dist/hooks/lead-guard.js`, so it imports only node.
  */
 import { lstatSync, readFileSync, readlinkSync, realpathSync } from 'node:fs';
@@ -9,6 +10,8 @@ import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const WRITABLE_ENV = 'REIN_LEAD_WRITABLE';
+/** A variable of its own, not a list in `WRITABLE_ENV`: no path is ever split on a separator. */
+export const MEMORY_ENV = 'REIN_LEAD_MEMORY';
 
 /** Links followed before giving up, as the kernel does (ELOOP). */
 const MAX_LINKS = 40;
@@ -36,17 +39,25 @@ function realish(path: string, links = 0): string {
 }
 
 /** Why the edit is refused, or undefined when it is allowed. `input` is the hook's stdin JSON. */
-export function refusal(input: unknown, writable: string | undefined): string | undefined {
-  const where = writable ? ` only ${writable} (project context)` : ' nothing (no writable folder is set)';
+export function refusal(input: unknown, context: string | undefined, memory?: string): string | undefined {
+  const folders = [
+    { dir: context, what: 'project context' },
+    { dir: memory, what: 'Claude Code memory' },
+  ].filter((folder): folder is { dir: string; what: string } => isAbsolute(folder.dir ?? ''));
+  const where = folders.length
+    ? ` only ${folders.map(({ dir, what }) => `${dir} (${what})`).join(' and ')}`
+    : ' nothing (no writable folder is set)';
   const message = `rein: the lead does not edit files;${where}. Delegate the change to a member.`;
-  if (!writable || !isAbsolute(writable)) return message;
   const event = (input ?? {}) as { cwd?: unknown; tool_input?: { file_path?: unknown; notebook_path?: unknown } };
   const target = event.tool_input?.file_path ?? event.tool_input?.notebook_path;
-  if (typeof target !== 'string' || target === '') return message;
+  if (!folders.length || typeof target !== 'string' || target === '') return message;
   const cwd = typeof event.cwd === 'string' ? event.cwd : process.cwd();
   const path = realish(resolve(cwd, target));
-  const root = realish(resolve(writable));
-  return path === root || path.startsWith(root.endsWith(sep) ? root : root + sep) ? undefined : message;
+  const holds = (dir: string): boolean => {
+    const root = realish(resolve(dir));
+    return path === root || path.startsWith(root.endsWith(sep) ? root : root + sep);
+  };
+  return folders.some(({ dir }) => holds(dir)) ? undefined : message;
 }
 
 /** Blocks on any failure too: for Claude Code, an exit other than 2 lets the tool run. */
@@ -59,7 +70,7 @@ function main(): void {
     } catch {
       input = undefined;
     }
-    why = refusal(input, process.env[WRITABLE_ENV]);
+    why = refusal(input, process.env[WRITABLE_ENV], process.env[MEMORY_ENV]);
   } catch (err) {
     why = `rein: the lead guard could not check this edit (${err instanceof Error ? err.message : String(err)}), so it is blocked. Delegate the change to a member.`;
   }

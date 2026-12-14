@@ -52,7 +52,7 @@ describe('the project setup of a team lead', () => {
     const prompt = lead();
     // First of all, so that a lead whose conversation was compacted does not interview again.
     expect(prompt).toContain(`Project setup. If ${dirs.project}/ already has files, the setup is done: skip to step 5.`);
-    expect(prompt).toContain(`in ${dirs.project}/ (the one place you write`);
+    expect(prompt).toContain(`in ${dirs.project}/ (never in the repository)`);
     expect(prompt).toContain('If the user declines the setup, run `rein context decline`');
     // The folder it is told to write in is inside the one its guard allows.
     expect(`${dirs.project}/`.startsWith(`${leadWritableDir(root, env)}/`)).toBe(true);
@@ -67,7 +67,7 @@ describe('the project setup of a team lead', () => {
     const prompt = lead('pt-BR');
     expect(prompt).toContain(`Preparação do projeto. Se ${dirs.project}/ já tem arquivos, a preparação está feita: pule para o passo 5.`);
     expect(prompt).toContain('rode `rein context decline`');
-    expect(prompt).toContain(`em ${dirs.project}/ (o único lugar onde você escreve`);
+    expect(prompt).toContain(`em ${dirs.project}/ (nunca no repositório)`);
     expect(prompt).toContain('Também ainda não há contexto global');
   });
 

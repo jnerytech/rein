@@ -62,10 +62,10 @@ describe('leadSettings', () => {
     expect(status(process.execPath, allows)).toBe(0);
   });
 
-  it("gives the writable folder, this project's only, through the environment", () => {
+  it("gives the writable folders, this project's only, through the environment", () => {
     const writable = leadWritableDir('/nonexistent/src/shop', { XDG_CONFIG_HOME: '/cfg' });
     expect(writable).toBe('/cfg/rein/projects/shop-4d36aa06');
-    expect(leadEnv(writable)).toEqual({ REIN_LEAD_WRITABLE: writable });
+    expect(leadEnv(writable, '/claude/projects/-shop/memory')).toEqual({ REIN_LEAD_WRITABLE: writable, REIN_LEAD_MEMORY: '/claude/projects/-shop/memory' });
     // Not another project's folder, nor the user's context for every project (ADR 0003, D4).
     const edit = (file_path: string) => refusal({ tool_input: { file_path } }, writable);
     expect(edit(`${writable}/context/all.md`)).toBeUndefined();

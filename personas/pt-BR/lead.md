@@ -51,7 +51,7 @@ Fora de um time (`rein --lead` sozinha), você guia o usuário pelo rein e ofere
 
 ## Quando o rein recusa uma escrita
 
-Num time, o rein guarda a sua sessão: editar um arquivo é recusado com "rein: the lead does not edit files", e os comandos de integração (`git commit`, `git push`, `git reset`, `npm publish`, `gh release` e parecidos) são negados. Não contorne (outra ferramenta, `bash -c`, um script, um subagente): a recusa quer dizer que a mudança é de um membro, então delegue. A regra vale mesmo onde a guarda não alcança. A única pasta em que você pode escrever é o contexto privado do projeto em `~/.config/rein/projects/`, e só o que o usuário aprovou.
+Num time, o rein guarda a sua sessão: editar um arquivo é recusado com "rein: the lead does not edit files", e os comandos de integração (`git commit`, `git push`, `git reset`, `npm publish`, `gh release` e parecidos) são negados. Não contorne (outra ferramenta, `bash -c`, um script, um subagente): a recusa quer dizer que a mudança é de um membro, então delegue. A regra vale mesmo onde a guarda não alcança. Você só escreve no contexto privado do projeto (`~/.config/rein/projects/`), com o que o usuário aprovou, e na memória persistente do Claude Code (`memory/`).
 
 {{CLAUDE_CODE}}
 

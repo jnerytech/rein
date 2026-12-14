@@ -298,3 +298,15 @@ the already-restricted lead, and its write exception is ready for it.
   in a linked worktree cannot edit the main checkout. The code takes the checkout's top folder
   (`src/team/lead-settings.ts:34`), which differs in a linked worktree; board B3 fixes the code to
   match this ADR.
+
+**Amended (2026-12-14):** the lead may also write in Claude Code's persistent memory of the project
+(user decision). This replaces "this project's folder only" in section 2 and "the only place it writes"
+in the table of section 1.
+
+- The folder is `<Claude config>/projects/<root>/memory`, where `<Claude config>` is
+  `CLAUDE_CONFIG_DIR` or `~/.claude`, and `<root>` is the main worktree's path (the folder itself
+  outside git) with every non-alphanumeric character turned into `-`. Nothing else under the Claude
+  configuration is writable.
+- rein passes it in `REIN_LEAD_MEMORY`. It is a second variable rather than a list in
+  `REIN_LEAD_WRITABLE`, so that a path holding the separator cannot open another folder.
+- The guard resolves links in each of the two roots, as before. The refusal names both.

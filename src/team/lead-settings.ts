@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { git, repositoryRoot } from '../locations.js';
-import { WRITABLE_ENV } from '../hooks/lead-guard.js';
+import { MEMORY_ENV, WRITABLE_ENV } from '../hooks/lead-guard.js';
 import { projectPrivateDir } from '../project.js';
 
 /** Commands a team's lead may not run: integration and destructive git (ADR 0004, section 2). */
@@ -22,7 +22,10 @@ export const LEAD_DENIED_COMMANDS = [
 
 const EDIT_TOOLS = ['Edit', 'Write', 'NotebookEdit'];
 
-/** The folder a team's lead may write in: the private context of the project `cwd` is in, `projects/<key>`. */
+/**
+ * The private context of the project `cwd` is in, `projects/<key>`: one of the two folders a team's
+ * lead may write in, with Claude Code's memory (`claudeMemoryDir`).
+ */
 export function leadWritableDir(cwd: string, env: NodeJS.ProcessEnv = process.env): string {
   return projectPrivateDir(cwd, env);
 }
@@ -39,8 +42,8 @@ export function projectRoots(cwd: string): string[] {
 }
 
 /** The environment the lead's session needs for its guard. */
-export function leadEnv(writable: string): Record<string, string> {
-  return { [WRITABLE_ENV]: writable };
+export function leadEnv(context: string, memory: string): Record<string, string> {
+  return { [WRITABLE_ENV]: context, [MEMORY_ENV]: memory };
 }
 
 /** A word for `sh`, quoted only when it needs to be. */
@@ -50,7 +53,7 @@ function shWord(word: string): string {
 
 /**
  * The `--settings` JSON that keeps a team's lead from editing the project (ADR 0004, section 2):
- * a hook that allows file edits only in the writable folder, deny rules on the project's files in
+ * a hook that allows file edits only in the writable folders, deny rules on the project's files in
  * case hooks are off, and deny rules for integration commands. `root` is the project's absolute path (each of them, for
  * a repository with linked worktrees);
  * `worktrees` is the folder of the run's members' worktrees (ADR 0005, section 6), when it has some.

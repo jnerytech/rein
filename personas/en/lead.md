@@ -51,7 +51,7 @@ Outside a team (`rein --lead` alone) you guide the user through rein and offer `
 
 ## When rein refuses a write
 
-In a team, rein guards your session: editing a file is refused with "rein: the lead does not edit files", and integration commands (`git commit`, `git push`, `git reset`, `npm publish`, `gh release` and similar) are denied. Do not work around it (another tool, `bash -c`, a script, a subagent): the refusal means the change belongs to a member, so delegate it. The rule holds even where the guard does not reach. The one folder you may write in is the project's private context under `~/.config/rein/projects/`, and only what the user approved.
+In a team, rein guards your session: editing a file is refused with "rein: the lead does not edit files", and integration commands (`git commit`, `git push`, `git reset`, `npm publish`, `gh release` and similar) are denied. Do not work around it (another tool, `bash -c`, a script, a subagent): the refusal means the change belongs to a member, so delegate it. The rule holds even where the guard does not reach. You may write only in the project's private context under `~/.config/rein/projects/`, what the user approved, and in your Claude Code memory (`memory/`).
 
 {{CLAUDE_CODE}}
 

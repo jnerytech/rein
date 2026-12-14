@@ -1,5 +1,6 @@
 import { textsFor } from '../menu-texts.js';
 import { UsageError } from '../args.js';
+import { claudeMemoryDir } from '../claude-store.js';
 import { formatCommand, shellQuote } from '../command.js';
 import { isRepoRunDir, prepareRunDir } from '../storage.js';
 import type { HostSpec, SessionHost } from './host.js';
@@ -93,7 +94,7 @@ export function existsError(host: SessionHost, id: string, what: string): UsageE
 }
 
 /**
- * The step that turns this terminal into the lead: the run id and the folder its guard lets it
+ * The step that turns this terminal into the lead: the run id and the folders its guard lets it
  * write in (from `env`, rein's own environment) go in its environment.
  */
 export function leadExec(run: TeamRun, bin: string, args: string[], env: NodeJS.ProcessEnv, label?: string): Step {
@@ -106,7 +107,7 @@ export function leadExec(run: TeamRun, bin: string, args: string[], env: NodeJS.
     lang: run.options.lang,
     bin,
     args,
-    env: { [RUN_ENV]: run.run, ...leadEnv(writable) },
+    env: { [RUN_ENV]: run.run, ...leadEnv(writable, claudeMemoryDir(run.cwd, env)) },
     dirs: [writable, runDir(run.run, env), ...(work !== undefined && !isRepoRunDir(work) && work !== runDir(run.run, env) ? [work] : [])],
     workDir: work !== undefined && isRepoRunDir(work) ? work : undefined,
     label,

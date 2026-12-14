@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { home, repositoryRoot } from './locations.js';
+import { home, realRoot, repositoryRoot } from './locations.js';
 import { customTitles, encodeProjectDir, parseProcStart } from './shared/claude-paths.js';
 
 // The one place that reads Claude Code's internal files. If Claude Code changes a format, the fix goes here.
@@ -62,6 +62,14 @@ export interface FsClaudeStoreOptions {
 
 export function claudeConfigDir(env: NodeJS.ProcessEnv = process.env): string {
   return env.CLAUDE_CONFIG_DIR || join(home(), '.claude');
+}
+
+/**
+ * Claude Code's persistent memory of the project `cwd` is in: `projects/<root>/memory`. The root is
+ * the main worktree's, so every worktree of a repository shares it; outside git it is `cwd`.
+ */
+export function claudeMemoryDir(cwd: string, env: NodeJS.ProcessEnv = process.env): string {
+  return join(claudeConfigDir(env), 'projects', encodeProjectDir(repositoryRoot(cwd) ?? realRoot(cwd)), 'memory');
 }
 
 /** Claude Code's global config, where folder trust is recorded. */

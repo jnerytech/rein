@@ -69,12 +69,59 @@ describe('lead guard', () => {
   });
 });
 
+describe("lead guard and Claude Code's memory", () => {
+  let claude: string;
+  let memory: string;
+  beforeEach(() => {
+    claude = join(home, '.claude');
+    memory = join(claude, 'projects', '-repos-shop', 'memory');
+    mkdirSync(memory, { recursive: true });
+  });
+  const check = (file_path: string) => refusal(edit(file_path), writable, memory);
+
+  it('allows a memory file, and still the project context', () => {
+    expect(check(join(memory, 'MEMORY.md'))).toBeUndefined();
+    expect(check(join(writable, 'context.md'))).toBeUndefined();
+  });
+
+  it("refuses the rest of Claude's folder, another project's memory and the project, naming both folders", () => {
+    for (const path of [
+      join(claude, 'settings.json'),
+      join(claude, 'CLAUDE.md'),
+      join(claude, 'projects', '-repos-shop', 'session.jsonl'),
+      join(claude, 'projects', '-repos-shop', 'memory-evil', 'a.md'),
+      join(claude, 'projects', '-repos-other', 'memory', 'a.md'),
+      join(memory, '..', '..', '..', 'settings.json'),
+      join(project, 'a.ts'),
+    ]) {
+      expect(check(path), path).toBe(
+        `rein: the lead does not edit files; only ${writable} (project context) and ${memory} (Claude Code memory). Delegate the change to a member.`,
+      );
+    }
+  });
+
+  it('refuses a symlink in the memory that points out of it', () => {
+    symlinkSync(claude, join(memory, 'out'));
+    expect(check(join(memory, 'out', 'settings.json'))).toBeDefined();
+    symlinkSync(join(claude, 'settings.json'), join(memory, 'dangling'));
+    expect(check(join(memory, 'dangling'))).toBeDefined();
+  });
+
+  it('follows a memory folder that is itself a link, and ignores a relative one', () => {
+    const elsewhere = join(home, 'dotfiles');
+    mkdirSync(elsewhere);
+    symlinkSync(elsewhere, join(claude, 'linked'));
+    expect(refusal(edit(join(elsewhere, 'a.md')), writable, join(claude, 'linked'))).toBeUndefined();
+    expect(refusal(edit('memory/a.md'), writable, 'memory')).toBeDefined();
+  });
+});
+
 describe('lead guard as a hook process', () => {
   // The compiled script is what Claude Code runs; type stripping runs the source the same way.
   const run = (input: string, env: Record<string, string>) =>
     spawnSync(process.execPath, ['--experimental-strip-types', '--no-warnings', 'src/hooks/lead-guard.ts'], {
       input,
-      env: { ...process.env, ...env },
+      env: { ...process.env, REIN_LEAD_MEMORY: '', ...env },
       encoding: 'utf8',
     });
 
@@ -85,6 +132,13 @@ describe('lead guard as a hook process', () => {
     expect(blocked.status).toBe(2);
     expect(blocked.stderr).toContain('rein: the lead does not edit files');
     expect(run('not json', env).status).toBe(2);
+  });
+
+  it('takes the memory folder from its own variable', () => {
+    const memory = join(home, '.claude', 'projects', '-repos-shop', 'memory');
+    const env = { REIN_LEAD_WRITABLE: writable, REIN_LEAD_MEMORY: memory };
+    expect(run(JSON.stringify(edit(join(memory, 'MEMORY.md'))), env)).toMatchObject({ status: 0, stderr: '' });
+    expect(run(JSON.stringify(edit(join(home, '.claude', 'settings.json'))), env).status).toBe(2);
   });
 
   describe('when the check itself fails', () => {
