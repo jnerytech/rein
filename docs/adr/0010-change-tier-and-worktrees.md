@@ -2,7 +2,7 @@
 id: "0010"
 title: "Change the tier and the worktrees of a saved or running team"
 status: accepted
-implementation: not-started
+implementation: done
 date: 2026-12-14
 related: ["0001", "0003", "0005", "0008", "0009"]
 supersedes: []
@@ -270,3 +270,21 @@ Each step ships alone. Gate for each: `npm run typecheck`, `npm test`, `npm run 
 - **D6. `set` has no `--force`** (user, 2026-12-14). `rein team refresh --all --force` restarts busy
   members, and `set` names it in its output.
 - **D7. The running-team menu does not offer `set`** (user, 2026-12-14). The command covers it.
+
+## Notes from implementation (2026-12-14)
+
+Where the code differs from the text above, or adds to it:
+
+- **A mixed team.** With members in worktrees and others writing code in the folder, one handoff id
+  does not fit. The workflow block then gives both (`team-handoff-mixed`), the lead's description
+  says who is where (`team-description-worktrees-mixed`), and a member in the folder whose persona
+  writes code also gets the shared-folder rule.
+- **The refresh notice** named `rein team refresh` and a change of the project context. `set` restarts
+  members too, so it now says the session was restarted with the current settings and context.
+- **The busy line** also names `rein team refresh --all --force` (D6).
+- **The unchanged line** says "their values are set by hand" only when every session has both values
+  pinned; otherwise it says "No session changes model or effort."
+- **`edit --project`.** A project team already comes before the user's, so the flag requires the
+  project's file instead of choosing between the two.
+- **Worktree refusals.** Starting a team prints no reason for having no worktrees, so `set` has its
+  own refusal line for each one.
