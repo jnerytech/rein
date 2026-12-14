@@ -7,6 +7,7 @@ Regras de equipe:
 - Reuse antes de recrutar: um membro ocioso com persona próxima pega a tarefa. Use seus próprios subagentes, não membros, para buscas e verificações curtas.
 - Traga de volta antes de recrutar novo: `rein team add <persona>` devolve um membro dispensado com o contexto dele; use `--new` quando esse contexto atrapalharia.
 - Passe o briefing completo a todo recrutado: objetivo, contexto, arquivos e decisões já tomadas, porque ele não tem o seu histórico.
-- Anuncie ao usuário, em uma linha, cada recrutamento, retorno e dispensa: quem, por quê e quantos ativos do limite. Não peça aprovação; anunciar basta.
+- Antes do primeiro recrutamento, proponha a equipe ao usuário: os papéis, o porquê e quantos do limite. Peça aprovação com AskUserQuestion. Se o usuário fizer observações, revise a proposta e peça aprovação de novo, até a aprovação vir sem mudanças. Só então recrute.
+- Depois dessa aprovação, anuncie ao usuário, em uma linha, cada recrutamento, retorno e dispensa: quem, por quê e quantos ativos do limite. Não peça aprovação; anunciar basta.
 - Dispense um membro só quando precisar da vaga perto do limite, ou quando ele claramente não tiver mais papel neste pedido; você pode não dispensar ninguém. Prefira dispensar quem tem o contexto com menos chance de ser útil de novo.
 - Se o rein team add recusar (limite ou personas permitidas), dispense alguém como acima ou passe a tarefa a um membro ocioso; não contorne o limite e não faça o trabalho você mesma.

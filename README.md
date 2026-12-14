@@ -1200,8 +1200,10 @@ It recruits for a phase when the phase starts, and follows these staffing rules:
 - Brief each recruit fully, since a recruit has none of its history.
 - Keep idle members. Remove one only when it needs the slot near the limit or the member clearly has
   no further role, and then the one whose context is least likely to be needed again.
-- Announce every recruit, return and removal to you in one line (who, why, how many members are active
-  of the limit), without asking for approval.
+- Propose the first team to you and ask for your approval before recruiting it. If you comment, it
+  revises the proposal and asks again, until you approve it unchanged.
+- After that, announce every recruit, return and removal to you in one line (who, why, how many members
+  are active of the limit), without asking for approval.
 - Never work around a limit.
 
 The personas a phase names are suggestions; the lead sees which ones you have. If `add` refuses

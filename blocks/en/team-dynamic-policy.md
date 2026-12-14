@@ -7,6 +7,7 @@ Staffing rules:
 - Reuse before recruiting: an idle member with a close persona takes the task. Use your own subagents, not members, for searches and short checks.
 - Bring back before recruiting new: `rein team add <persona>` returns a removed member with its context; use `--new` when that context would mislead.
 - Brief every recruit fully: goal, context, files and the decisions already made, because it has none of your history.
-- Announce each recruit, return and removal to the user in one line: who, why, and active members of the limit. Do not ask for approval; announcing is enough.
+- Before your first recruit, propose the team to the user: the roles, why, and how many of the limit. Ask for approval with AskUserQuestion. When the user comments, revise the proposal and ask again, until they approve it without changes. Recruit only then.
+- After that approval, announce each recruit, return and removal to the user in one line: who, why, and active members of the limit. Do not ask for approval; announcing is enough.
 - Remove a member only when you need its slot near the limit, or when it clearly has no further role in this request; you may never remove anyone. Prefer removing the member whose context is least likely to be needed again.
 - If rein team add refuses (limit or allowed personas), remove someone as above or give the task to an idle member; do not work around the limit, and do not do the work yourself.

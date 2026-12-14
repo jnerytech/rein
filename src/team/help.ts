@@ -74,7 +74,7 @@ project context file changed (see rein context). Only idle or exited members res
 refused unless --force, which interrupts its work. --all takes every active member. The lead is not
 restarted: its new context applies at its next rein team resume.
 A dynamic team (default name "dynamic") can start with the lead alone; it recruits with
-rein team add within the limits above and announces each change.
+rein team add within the limits above, after you approve the first team, and announces each change.
 resume brings a team back after its terminal closed or the machine restarted: members that are
 down start again in tmux resuming their own conversation (or as new sessions if they never saved
 one), members still up are left alone, and the lead reopens here with its conversation, the
