@@ -1,9 +1,10 @@
-import { readdirSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { textsFor, type MenuTexts } from '../menu-texts.js';
 import { RefusedError, UsageError } from '../args.js';
 import { claudeBin } from '../launch.js';
 import type { PersonaCatalog } from '../personas.js';
 import { projectPaths } from '../project.js';
+import { boardHolder, isProjectBoard, refuseTakenBoard } from './project-board.js';
 import { isDown, memberState } from './commands.js';
 import type { SessionHost } from './host.js';
 import type { ResumeNote } from './member.js';
@@ -141,7 +142,10 @@ export function planResumeSteps(
         latest.stoppedAt = null;
         latest.resumedAt = resumedAt;
         latest.options.specs = run.options.specs;
+        latest.options.board = run.options.board;
+        if (isProjectBoard(run.options.board)) latest.options.boardHolder = boardHolder();
       },
+      takes: run,
     },
   ];
   const bin = claudeBin(ports.env);
@@ -175,14 +179,17 @@ function holdsSpecs(dir: string): boolean {
 }
 
 /**
- * The run, pointing at the project's specs folder as it is now when the one it recorded holds nothing:
- * a storage switch moves the specs (ADR 0011, section 2).
+ * The run, pointing at the project's specs folder and board as they are now when the ones it recorded
+ * hold nothing: a storage switch moves them (ADR 0011, section 2). A run's own board stays.
  */
-function followSpecs(run: TeamRun, ports: TeamPorts): TeamRun {
-  const recorded = run.options.specs;
-  if (recorded === undefined || holdsSpecs(recorded)) return run;
-  const { specs } = projectPaths(run.cwd, ports.env, (line) => ports.out.warn(line));
-  return specs === recorded ? run : { ...run, options: { ...run.options, specs } };
+function followMoves(run: TeamRun, ports: TeamPorts): TeamRun {
+  const { specs, board } = run.options;
+  const movedSpecs = specs !== undefined && !holdsSpecs(specs);
+  const movedBoard = isProjectBoard(board) && !existsSync(board!);
+  if (!movedSpecs && !movedBoard) return run;
+  const paths = projectPaths(run.cwd, ports.env, (line) => ports.out.warn(line));
+  const options = { ...run.options, ...(movedSpecs ? { specs: paths.specs } : {}), ...(movedBoard ? { board: paths.projectBoard } : {}) };
+  return { ...run, options };
 }
 
 /** `rein team resume`: brings back the members that are down, then reopens the lead here. */
@@ -190,7 +197,8 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
   const { out } = ports;
   refuseOlder(run);
   checkPersonas(run, catalog);
-  run = followSpecs(run, ports);
+  run = followMoves(run, ports);
+  refuseTakenBoard(run, ports);
   const decision = planResume(run, undefined, ports);
   const revive = decision.members.filter((p) => p.action !== 'keep');
   const resumeIds = new Map(revive.map((p) => [p.member.name, sessionResumeId(run, p.member, ports)]));

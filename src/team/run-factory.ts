@@ -9,6 +9,7 @@ import { assertReinPath, keepsOut } from '../storage.js';
 import { nextSessionName } from '../session-name.js';
 import { LEAD_NAME, LEAD_PERSONA, DEFAULT_DYNAMIC_MAX, isValidName, memberNameFor, numberMembers, type TeamDef } from './definition.js';
 import { realPorts, type RunStore, type TeamPorts } from './ports.js';
+import { boardHolder, boardUser } from './project-board.js';
 import { ALL_WORKTREES, hasLeftovers, memberWorktree, worktreeBase, type WorkspaceOf } from './workspace.js';
 import { activeMembers, fsRunStore, runDir, RUN_SCHEMA_VERSION, runIdAfter, sessionNameFor, tmuxNameFor, type MemberHost, type RunMember, type TeamRun } from './registry.js';
 import type { PinnedTuning } from '../shared/run-record.js';
@@ -103,9 +104,13 @@ export function createRun(def: TeamDef, team: string, cwd: string, opts: CreateR
   if (paths.runs !== undefined) {
     assertReinPath(paths.root, 'runs');
     assertReinPath(paths.root, 'specs');
+    assertReinPath(paths.root, 'board');
   }
   const workDir = paths.runs !== undefined && keepsOut(join(paths.runs, id)) ? join(paths.runs, id) : runDir(id, ports.env);
   const addedAt = now.toISOString();
+  // The project's board when the project shares one and no team holds it; the claim checks again, under the lock.
+  const shared = paths.boardMode === 'project' && boardUser(paths.projectBoard, id, { ...ports, runs: runsFor(opts.dir, ports) }) === undefined;
+  const board = shared ? paths.projectBoard : join(workDir, 'board.md');
   return {
     run: id,
     team,
@@ -135,7 +140,8 @@ export function createRun(def: TeamDef, team: string, cwd: string, opts: CreateR
       ...(def.tier !== undefined ? { tier: def.tier } : {}),
       ...('base' in base ? { worktrees: { base: base.base } } : {}),
       workDir,
-      board: join(workDir, 'board.md'),
+      board,
+      ...(shared ? { boardHolder: boardHolder() } : {}),
       specs: paths.specs,
       ...(def.dynamic ? { dynamic: { ...def.dynamic, max: def.dynamic.max ?? DEFAULT_DYNAMIC_MAX } } : {}),
       ...(def.autocompact !== undefined ? { autocompact: parseWindow(def.autocompact, 'for the team') } : {}),

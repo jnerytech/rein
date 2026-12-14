@@ -212,6 +212,13 @@ rein project store [repo|external] [--gitignore|--no-gitignore] [--specs ignored
     (`projects/<key>/store.lock`, the one `rein project store` uses, `src/project.ts:515-517`). Two
     `rein team` at once cannot both take the project board.
 
+> **Amended (2026-12-14), while implementing step 5:** a team is not "active" until a session of it is up,
+> so the run record also keeps the rein process that started or resumed it on the project board
+> (`options.boardHolder`, pid and start time). A team that is not stopped holds the board while that
+> process is alive or the run is active. The board is chosen when the run is built and checked again, under
+> the lock, when the run is claimed; a start that loses that race takes a board of its own. A resumed team
+> whose project board was moved by a storage switch follows it, as it follows the specs.
+
 ### 5. Templates in files (D4)
 
 **Where they live, first match wins (D9):**

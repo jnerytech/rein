@@ -37,6 +37,10 @@ import {
   readStorage,
   keepsOut,
   prepareSelfIgnored,
+  isBoardMode,
+  readBoardMode,
+  writeBoardMode,
+  type BoardMode,
   REIN_DIR,
   SELF_IGNORED_FOLDERS,
   type SelfIgnored,
@@ -293,7 +297,7 @@ const EN: StorageTexts = MENU_TEXTS.en.storage;
 /** What was wrong with `config.json`, in the user's language. */
 function problemText(t: StorageTexts, problem: ConfigProblem): string {
   if (problem.kind === 'unreadable') return t.configRead(problem.file, problem.message);
-  return { json: t.configJson, object: t.configObject, value: t.configValue }[problem.kind](problem.file);
+  return { json: t.configJson, object: t.configObject, value: t.configValue, board: t.configBoard }[problem.kind](problem.file);
 }
 
 /** A path as the user reads it: under the project, from its root; elsewhere, whole. */
@@ -319,11 +323,13 @@ export function projectStorage(cwd: string, env: NodeJS.ProcessEnv = process.env
   const { mode, problem } = readStorage(root);
   const notes: string[] = [];
   if (problem) notes.push(t.ignoringConfig(problemText(t, problem)));
+  const board = readBoardMode(root);
+  if (board.problem) notes.push(problemText(t, board.problem));
   const tracking = choseToTrack(env, key);
   const filesIn = filesPlace(root, mode, tracking);
   if (mode === 'repo' && filesIn === 'external') notes.push(t.keptOutside);
   if (mode === 'repo') {
-    for (const folder of ['specs', 'boards', 'runs']) if (!keepsOut(join(root, REIN_DIR, folder))) notes.push(t.notKeptOut(`${REIN_DIR}/${folder}`));
+    for (const folder of ['specs', 'boards', 'board', 'runs']) if (!keepsOut(join(root, REIN_DIR, folder))) notes.push(t.notKeptOut(`${REIN_DIR}/${folder}`));
   }
   return { root, key, mode, filesIn, tracking, notes };
 }
@@ -344,6 +350,9 @@ export interface ProjectPaths {
   specs: string;
   /** Where prune keeps the boards of the runs it deletes: `<root>/.rein/boards`, or private in external mode. */
   boards: string;
+  /** The board the project's teams share, when `boardMode` says so: `<root>/.rein/board/board.md`, or private. */
+  projectBoard: string;
+  boardMode: BoardMode;
   /** In repo mode, the folder of the runs' work folders (`<root>/.rein/runs`); without it, a run's is `<stateDir>/<run>`. */
   runs?: string;
 }
@@ -363,24 +372,26 @@ export function projectPaths(
     told.add(`${root}\0${note}`);
   }
   const keyDir = projectKeyDir(key, env);
+  const boardMode = readBoardMode(root).mode;
   if (mode === 'external') {
-    return { root, key, mode, context: join(keyDir, 'context'), adr: join(keyDir, 'adr'), specs: join(keyDir, 'specs'), boards: join(keyDir, 'boards') };
+    const [context, adr, specs, boards] = [join(keyDir, 'context'), join(keyDir, 'adr'), join(keyDir, 'specs'), join(keyDir, 'boards')];
+    return { root, key, mode, context, adr, specs, boards, boardMode, projectBoard: join(keyDir, 'board', 'board.md') };
   }
   // Specs and boards ignore themselves, so they go into `.rein/` whatever git does with the rest of it,
   // unless the repository put a `.gitignore` there that lets them through.
   const runs = keepsOut(runsDir(root)) ? runsDir(root) : undefined;
   const kept = (folder: SelfIgnored) => (keepsOut(join(root, REIN_DIR, folder)) ? join(root, REIN_DIR, folder) : join(keyDir, folder));
   const specs = kept('specs');
-  const boards = kept('boards');
+  const shared = { boards: kept('boards'), boardMode, projectBoard: join(kept('board'), 'board.md') };
   // The repository's own folder wins; else a tracked `.rein/` carries the ADRs to each worktree, and an
   // ignored one would lose them at the next sweep, so they go to the main checkout.
   const own = join('docs', 'adr');
   const hasOwn = existsSync(join(checkoutRoot(cwd), own));
   if (filesIn === 'external') {
-    return { root, key, mode, context: join(keyDir, 'context'), adr: hasOwn ? own : join(keyDir, 'adr'), specs, boards, runs };
+    return { root, key, mode, context: join(keyDir, 'context'), adr: hasOwn ? own : join(keyDir, 'adr'), specs, ...shared, runs };
   }
   const adr = hasOwn ? own : reinState(root, tracking) === 'tracked' ? join(REIN_DIR, 'adr') : join(root, REIN_DIR, 'adr');
-  return { root, key, mode, context: join(root, REIN_DIR, 'context'), adr, specs, boards, runs };
+  return { root, key, mode, context: join(root, REIN_DIR, 'context'), adr, specs, ...shared, runs };
 }
 
 /** Whether a folder is somewhere rein keeps project files: in a git repository, or under a folder with `.rein/`. */
@@ -474,6 +485,37 @@ export interface StoragePlan {
 }
 
 
+/** Refuses while a team of the project runs, the caller's own (`REIN_TEAM_RUN`) apart. */
+function refuseRunning(root: string, activeRuns: StorageOptions['activeRuns'], env: NodeJS.ProcessEnv, t: StorageTexts): void {
+  const running = activeRuns(root).filter((run) => run !== env.REIN_TEAM_RUN);
+  if (running.length === 0) return;
+  const stops = running.map((run) => t.stop(run)).join(` ${t.and} `);
+  throw new RefusedError(`${t.running(running.join(', '), running.length, stops)} ${t.nothingChanged}`);
+}
+
+/**
+ * Runs `fn` holding the project's lock, `projects/<key>/store.lock`: one rein at a time switches the
+ * project's files or takes its board.
+ */
+export function withProjectLock<T>(key: string, env: NodeJS.ProcessEnv, fn: () => T, t: StorageTexts = EN, timeoutMs?: number): T {
+  const lock = { dir: projectKeyDir(key, env), timeoutMs };
+  let held = false;
+  try {
+    return withRunLock(
+      'store',
+      () => {
+        held = true;
+        return fn();
+      },
+      lock,
+    );
+  } catch (err) {
+    // Busy from inside `fn` is another lock, a run's: its own message names it.
+    if (err instanceof RunBusyError && !held) throw new RefusedError(`${t.locked(join(lock.dir, 'store.lock'))} ${t.nothingChanged}`);
+    throw err;
+  }
+}
+
 /**
  * What switching `root`'s files to `mode` would do, or why it cannot: a team is running, a symbolic
  * link is in the way, a destination file exists (all listed). Writes nothing.
@@ -482,11 +524,7 @@ export function planStorage(root: string, mode: StorageMode, opts: StorageOption
   const env = opts.env ?? process.env;
   const t = opts.texts ?? EN;
   if (!isProject(root)) throw new RefusedError(`${t.notProject(root)} ${t.nothingChanged}`);
-  const running = opts.activeRuns(root).filter((run) => run !== env.REIN_TEAM_RUN);
-  if (running.length) {
-    const stops = running.map((run) => t.stop(run)).join(` ${t.and} `);
-    throw new RefusedError(`${t.running(running.join(', '), running.length, stops)} ${t.nothingChanged}`);
-  }
+  refuseRunning(root, opts.activeRuns, env, t);
   const { key, mode: from, filesIn, tracking } = projectStorage(root, env, t);
   inRein(t, root);
   for (const part of ['context', 'adr', 'config.json']) inRein(t, root, part);
@@ -591,15 +629,26 @@ export function setStorage(root: string, mode: StorageMode, opts: StorageOptions
   const env = opts.env ?? process.env;
   if (!isProject(root)) planStorage(root, mode, opts); // Refuses, naming why.
   const project = lookupProject(root, env);
-  const lock = { dir: projectKeyDir(project.key, env), timeoutMs: opts.lockTimeoutMs };
-  try {
-    return withRunLock('store', () => applyStorage(root, mode, opts, project), lock);
-  } catch (err) {
-    if (err instanceof RunBusyError) {
-      throw new RefusedError(`${(opts.texts ?? EN).locked(join(lock.dir, 'store.lock'))} ${(opts.texts ?? EN).nothingChanged}`);
-    }
-    throw err;
-  }
+  return withProjectLock(project.key, env, () => applyStorage(root, mode, opts, project), opts.texts, opts.lockTimeoutMs);
+}
+
+/** Records which board the project's teams get from now on. Refused while another team of the project runs. */
+export function setBoardMode(root: string, board: BoardMode, opts: Pick<StorageOptions, 'activeRuns' | 'env' | 'lockTimeoutMs' | 'texts'>): string[] {
+  const env = opts.env ?? process.env;
+  const t = opts.texts ?? EN;
+  if (!isProject(root)) throw new RefusedError(`${t.notProject(root)} ${t.nothingChanged}`);
+  const project = lookupProject(root, env);
+  const apply = () => {
+    refuseRunning(root, opts.activeRuns, env, t);
+    inRein(t, root);
+    inRein(t, root, 'config.json');
+    const { problem } = readStorage(root);
+    if (problem) throw new RefusedError(`${t.configInvalid(problemText(t, problem))} ${t.nothingChanged}`);
+    ignoreReinDir(root, env);
+    writeBoardMode(root, board);
+    return [`rein: ${t.boardLine(board)}.`];
+  };
+  return withProjectLock(project.key, env, apply, t, opts.lockTimeoutMs);
 }
 
 /** Writes or deletes `.rein/.gitignore` (ADR 0007, section 3) and says what it did and what git still tracks. */
@@ -644,7 +693,6 @@ export function setGitignore(root: string, on: boolean, opts: Pick<StorageOption
   const t = opts.texts ?? EN;
   if (!isProject(root)) throw new RefusedError(`${t.notProject(root)} ${t.nothingChanged}`);
   const project = lookupProject(root, env);
-  const lock = { dir: projectKeyDir(project.key, env), timeoutMs: opts.lockTimeoutMs };
   const apply = () => {
     inRein(t, root);
     inRein(t, root, '.gitignore');
@@ -660,14 +708,7 @@ export function setGitignore(root: string, on: boolean, opts: Pick<StorageOption
     }
     return lines;
   };
-  try {
-    return withRunLock('store', apply, lock);
-  } catch (err) {
-    if (err instanceof RunBusyError) {
-      throw new RefusedError(`${(opts.texts ?? EN).locked(join(lock.dir, 'store.lock'))} ${(opts.texts ?? EN).nothingChanged}`);
-    }
-    throw err;
-  }
+  return withProjectLock(project.key, env, apply, t, opts.lockTimeoutMs);
 }
 
 function applyStorage(root: string, mode: StorageMode, opts: StorageOptions, project: ProjectLookup): string[] {
@@ -735,7 +776,7 @@ function applyStorage(root: string, mode: StorageMode, opts: StorageOptions, pro
 export function storageStatus(cwd: string, env: NodeJS.ProcessEnv = process.env, t: StorageTexts = EN): string[] {
   if (!isProject(cwd)) throw new RefusedError(t.notProject(cwd));
   const state = storageState(cwd, env, t);
-  const lines = [...state.notes, t.kept(t.where[state.filesIn]), t.git[state.ignore]];
+  const lines = [...state.notes, t.kept(t.where[state.filesIn]), t.git[state.ignore], t.boardLine(readBoardMode(state.root).mode)];
   for (const mode of ['external', 'repo'] as const) {
     const dirs = storageDirs(state.root, state.key, mode, env);
     const files = (['context', 'adr'] as const).map((kind) => t.inDir(filesBelow(dirs[kind], '', t).length, shown(state.root, dirs[kind])));
@@ -1099,23 +1140,35 @@ export function runProject(
   const usage = new LocalizedError(t.usage, (texts) => texts.storage.usage);
   const [command, ...args] = argv;
   if (command !== 'store') throw usage;
-  const flags = args.filter((arg) => arg.startsWith('-'));
-  const modes = args.filter((arg) => !arg.startsWith('-'));
+  const rest = [...args];
+  const boardAt = rest.indexOf('--board');
+  let board: BoardMode | undefined;
+  if (boardAt >= 0) {
+    const [, value] = rest.splice(boardAt, 2);
+    if (!isBoardMode(value)) throw usage;
+    board = value;
+  }
+  const flags = rest.filter((arg) => arg.startsWith('-'));
+  const modes = rest.filter((arg) => !arg.startsWith('-'));
   const gitignore = flags.includes('--gitignore') ? true : flags.includes('--no-gitignore') ? false : undefined;
   if (flags.some((flag) => flag !== '--gitignore' && flag !== '--no-gitignore') || flags.length > 1 || modes.length > 1) throw usage;
   const [mode] = modes;
-  if (mode === undefined) {
-    if (gitignore === undefined) {
-      for (const line of storageStatus(cwd, env, t)) out(line);
-    } else {
-      for (const line of setGitignore(projectStorage(cwd, env, t).root, gitignore, { env, texts: t })) out(line);
-    }
+  if (mode === undefined && gitignore === undefined && board === undefined) {
+    for (const line of storageStatus(cwd, env, t)) out(line);
     return;
   }
-  if (!isStorageMode(mode)) throw usage;
+  if (mode !== undefined && !isStorageMode(mode)) throw usage;
   if (!isProject(cwd)) throw new RefusedError(`${t.notProject(cwd)} ${t.nothingChanged}`);
   const { root } = projectStorage(cwd, env, t);
-  for (const line of setStorage(root, mode, { ...opts, gitignore, env })) out(line);
+  if (mode !== undefined) {
+    for (const line of setStorage(root, mode, { ...opts, gitignore, env })) out(line);
+  }
+  if (board !== undefined) {
+    for (const line of setBoardMode(root, board, { ...opts, env })) out(line);
+  }
+  if (mode === undefined && gitignore !== undefined) {
+    for (const line of setGitignore(root, gitignore, { env, texts: t })) out(line);
+  }
 }
 
 /**

@@ -551,12 +551,12 @@ describe('rein team prune: the run folder in the repository', () => {
 
 describe('rein team prune: the board is archived', () => {
   /** A stopped run of a git project, whose pm changed the board. */
-  function stoppedRun(mode: 'repo' | 'external' = 'repo') {
+  function stoppedRun(mode: 'repo' | 'external' = 'repo', boardMode: 'run' | 'project' = 'run') {
     const base = realpathSync(tmpDir('rein-prune-board-'));
     const root = join(base, 'shop');
     mkdirSync(root);
     sh(root, 'init', '--quiet');
-    write(join(root, '.rein', 'config.json'), JSON.stringify({ storage: mode }));
+    write(join(root, '.rein', 'config.json'), JSON.stringify({ storage: mode, board: boardMode }));
     const env = { XDG_CONFIG_HOME: join(base, 'config'), XDG_STATE_HOME: join(base, 'state') };
     const ports = fakePorts(NOW, env);
     const claimed = claimNewRun(teamFromPersonas(['pm']), 'team', root, {}, ports);
@@ -569,6 +569,15 @@ describe('rein team prune: the board is archived', () => {
     const go = (discard = false) => pruneRuns([ports.runs.read(run.run)], ports, { discard });
     return { base, root, env, ports, run, board, keyDir, go };
   }
+
+  it("leaves the project's board alone: it is not the run's", () => {
+    const { root, board, run, ports, go } = stoppedRun('repo', 'project');
+    expect(board).toBe(join(root, '.rein', 'board', 'board.md'));
+    expect(go()).toEqual([run.run]);
+    expect(readFileSync(board, 'utf8')).toBe('T-01 done\n');
+    expect(existsSync(join(root, '.rein', 'boards'))).toBe(false);
+    expect(ports.info.join('\n')).not.toContain('Archived');
+  });
 
   it('copies it to .rein/boards/<run>.md, which git does not see, and says where', () => {
     const { root, run, ports, go } = stoppedRun();

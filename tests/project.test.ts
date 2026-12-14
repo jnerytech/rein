@@ -1025,6 +1025,48 @@ function storeSandbox() {
   return { ...box, root, key, keyDir, repoDir, opts, set, seed, mode };
 }
 
+describe('rein project store --board', () => {
+  const config = (repoDir: string) => JSON.parse(readFileSync(join(repoDir, 'config.json'), 'utf8')) as object;
+  const project = (root: string, env: NodeJS.ProcessEnv, more: Partial<StorageOptions> = {}) => {
+    const out: string[] = [];
+    const run = (...argv: string[]) => runProject(['store', ...argv], { ...NO_RUNS, ...more }, root, env, (line) => out.push(line));
+    return { out, run };
+  };
+
+  it('records which board the teams get, beside the other keys, and shows it', () => {
+    const { root, env, repoDir } = storeSandbox();
+    const { out, run } = project(root, env);
+    run('external');
+    run('--board', 'project');
+    expect(config(repoDir)).toEqual({ storage: 'external', board: 'project' });
+    expect(out.at(-1)).toBe('rein: Board: one per project.');
+    run();
+    expect(out).toContain('Board: one per project');
+    run('repo', '--board', 'run');
+    expect(config(repoDir)).toEqual({ storage: 'repo', board: 'run' });
+  });
+
+  it("refuses another word, and while another team runs: the caller's own apart", () => {
+    const { root, env, repoDir } = storeSandbox();
+    const running = { activeRuns: () => ['shop-team-01'] };
+    expect(() => project(root, env).run('--board', 'team')).toThrow(LocalizedError);
+    expect(() => project(root, env).run('--board')).toThrow(LocalizedError);
+    expect(() => project(root, env, running).run('--board', 'project')).toThrow('shop-team-01 is running');
+    expect(existsSync(join(repoDir, 'config.json'))).toBe(false);
+    project(root, { ...env, REIN_TEAM_RUN: 'shop-team-01' }, running).run('--board', 'project');
+    expect(config(repoDir)).toEqual({ board: 'project' });
+  });
+
+  it('takes a value it does not know as one board per team, and says so', () => {
+    const { root, env, repoDir } = storeSandbox();
+    write(join(repoDir, 'config.json'), '{"board":"shared"}');
+    const { out, run } = project(root, env);
+    run();
+    expect(out.join('\n')).toContain('"board" must be "run" or "project"');
+    expect(out).toContain('Board: one per team');
+  });
+});
+
 describe('rein project store: specs, board archives and the project board', () => {
   const files = ['specs/SP-01-a.md', 'boards/shop-team-01.md', 'board/board.md'];
   const seed = (dir: string) => files.forEach((file) => write(join(dir, file), `${file}\n`));
@@ -1588,6 +1630,7 @@ describe('rein project store', () => {
     expect(out).toEqual([
       "rein: this project's files are kept in the repository (.rein/).",
       '.rein/ is ignored by git.',
+      'Board: one per team',
       `  external: context and ADRs: 2 in ${join(keyDir, 'context')}, 2 in ${join(keyDir, 'adr')}`,
       `  repo: context and ADRs: 1 in ${join('.rein', 'context')}, 0 in ${join('.rein', 'adr')}`,
     ]);

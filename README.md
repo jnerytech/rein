@@ -575,6 +575,7 @@ files outside the repository (`external`):
 | Your context for this project | `.rein/context/` | `~/.config/rein/projects/<key>/context/` |
 | The architect's ADRs, when the project keeps none of its own | `.rein/adr/` | `~/.config/rein/projects/<key>/adr/` |
 | A team's task board | `.rein/runs/<run>/board.md` | `~/.local/state/rein/teams/<run>/board.md` |
+| The [project's board](#one-board-per-team-or-per-project), when its teams share one | `.rein/board/board.md` | `~/.config/rein/projects/<key>/board/board.md` |
 | The project's short specs, shared by its teams | `.rein/specs/` | `~/.config/rein/projects/<key>/specs/` |
 | The boards of [pruned runs](#deleting-old-runs) | `.rein/boards/<run>.md` | `~/.config/rein/projects/<key>/boards/<run>.md` |
 | Your [board and spec templates](#teams), if you add them | `.rein/templates/` | `.rein/templates/` |
@@ -601,7 +602,7 @@ they are. A repository cannot choose for you: run `rein project store --no-gitig
 **Choosing the mode.** It is the `storage` key of `.rein/config.json`: `"repo"` or `"external"`. A missing
 file or key means `repo` in git and `external` outside it.
 
-- `rein project store` shows the mode, whether git ignores `.rein/`, and what each place holds.
+- `rein project store` shows the mode, whether git ignores `.rein/`, the board setting and what each place holds.
   `rein project store repo` or `rein project store external` moves the files, after listing the moves.
   `--gitignore` writes `.rein/.gitignore` again, and `--no-gitignore` removes it. rein only removes a file
   it wrote, and never edits your own `.gitignore`.
@@ -609,21 +610,34 @@ file or key means `repo` in git and `external` outside it.
   When the only ignore rule is on this machine, it says so and offers to write `.rein/.gitignore`. It is not
   shown outside a project.
 
-Switching moves the context, the ADRs, the specs and the archived boards: it copies each file, checks the
+Switching moves the context, the ADRs, the specs, the archived boards and the project's board: it copies each file, checks the
 copy and only then deletes the original. It refuses and moves nothing when a file is already at the
 destination (merging two files is a hand edit), and while another team of the project is running (`rein team
-stop <run>` first). The lead may ask for a switch from inside its own team: the specs then stay until you run
-the command again with the team stopped. A team started before a switch keeps its board where it was, and
-reads the specs from their new place when you resume it. It also refuses to write through a symbolic link under `.rein/`, and never reads a
+stop <run>` first). The lead may ask for a switch from inside its own team: the specs and the project's board
+then stay until you run the command again with the team stopped. A team started before a switch keeps its own
+board where it was, and reads the specs and the project's board from their new place when you resume it. It also refuses to write through a symbolic link under `.rein/`, and never reads a
 context file, persona or team of `.rein/` through one (it skips the file and says why), because a repository
 can commit a link that points at a private file.
 
 **Git and `.rein/`.** While ignored, the whole `.rein/` is left out, including saved teams, personas and templates. A
 file that git already tracks stays tracked: `--gitignore` lists them and tells you to run
 `git rm -r --cached .rein`; rein does not change your index. The team boards in `.rein/runs/` and
-`.rein/boards/` and the specs in `.rein/specs/` have their own `.gitignore`: git leaves them out, tracked
+`.rein/boards/`, the project's board in `.rein/board/` and the specs in `.rein/specs/` have their own `.gitignore`: git leaves them out, tracked
 `.rein/` or not. If a repository ships a `.gitignore` there that lets files through, rein keeps those files in your private
 folders and says so.
+
+#### One board per team, or per project
+
+By default each team has its own task board. `rein project store --board project` makes the project's teams
+share one instead: it stays across runs, task and decision IDs continue, and pruning a run keeps it.
+`--board run` goes back. It is the `board` key of `.rein/config.json`, and it applies to the teams started
+from then on. It is refused while another team of the project is running.
+
+Only one running team uses the project's board at a time:
+
+- A team started while another is on it gets a board of its own, and rein says which and where. The start is
+  not blocked.
+- Resuming a team that had the project's board, while another is on it, is refused: stop that one first.
 
 **Context in `repo` mode.** The lead still writes only in your private folder for the project, and its
 guard on the repository does not change. After you approve a text it runs `rein context promote <all|persona> --replace`,
@@ -769,7 +783,7 @@ The lead plans, delegates, follows up, talks to you and decides. The work goes t
 | Code and docs | developer, tech-writer and the other executor personas |
 | Verification | the reviewer reads the diff; the tester runs the tests. The lead may run read-only checks (`git diff`, `git log`, a test command) |
 | Integration: commit, push, release | devops, with the lead's approval |
-| The task board | the pm, in `~/.local/state/rein/teams/<run>/board.md` (`$XDG_STATE_HOME`), outside the repository, or in `.rein/runs/<run>/board.md` when the project [keeps its files there](#where-rein-keeps-project-files); in a small team, the lead keeps it in its conversation |
+| The task board | the pm, in `~/.local/state/rein/teams/<run>/board.md` (`$XDG_STATE_HOME`), outside the repository, or in `.rein/runs/<run>/board.md` when the project [keeps its files there](#where-rein-keeps-project-files). A project may [share one board](#one-board-per-team-or-per-project) across its teams. In a small team, the lead keeps it in its conversation |
 | Short specs | the pm, one per item of work, in `SP-NN-<slug>.md` in the project's [specs folder](#where-rein-keeps-project-files), numbered across its teams; pruning a run keeps them |
 
 The board and the short specs start from two templates, so every run looks the same. When a team starts,

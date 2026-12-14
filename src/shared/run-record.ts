@@ -131,6 +131,8 @@ export interface TeamRun {
     /** The task board file and the short specs folder, absolute and fixed at the start too (ADR 0011). */
     board?: string;
     specs?: string;
+    /** The rein process that last started or resumed a team on the project board: it holds the board until the sessions are up. */
+    boardHolder?: { pid: number; start?: string };
   };
   stoppedAt: string | null;
   /** Last time `rein team resume` brought the team back (absent in runs never resumed). */
@@ -169,7 +171,7 @@ const KNOWN = {
   run: ['schemaVersion', 'run', 'team', 'cwd', 'startedAt', 'lead', 'members', 'options', 'stoppedAt', 'resumedAt'],
   lead: ['persona', 'session', 'model', 'effort', 'pinned', 'autocompact'],
   member: ['name', 'persona', 'session', 'tmux', 'host', 'model', 'effort', 'pinned', 'addedAt', 'removedAt', 'revivedAt', 'autocompact', 'worktree', 'workedIn'],
-  options: ['lang', 'permission', 'model', 'effort', 'tier', 'dynamic', 'autocompact', 'worktrees', 'workDir', 'board', 'specs'],
+  options: ['lang', 'permission', 'model', 'effort', 'tier', 'dynamic', 'autocompact', 'worktrees', 'workDir', 'board', 'specs', 'boardHolder'],
   dynamic: ['max', 'allow', 'model', 'effort', 'autocompact'],
 } as const;
 

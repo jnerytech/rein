@@ -40,7 +40,7 @@ export interface StorageConfig {
 }
 
 /** Why `config.json` was not used, for the caller to word in the user's language. */
-export type ConfigProblem = { file: string; kind: 'unreadable'; message: string } | { file: string; kind: 'json' | 'object' | 'value' };
+export type ConfigProblem = { file: string; kind: 'unreadable'; message: string } | { file: string; kind: 'json' | 'object' | 'value' | 'board' };
 
 /** A `.rein` path that `assertReinPath` refuses: `link` (a symbolic link) or `leaves` (a real path outside the project). */
 export class PathRefusal extends RefusedError {
@@ -116,11 +116,38 @@ export function assertReinLayerPath(layerDir: string, ...parts: string[]): void 
  * file that is not valid JSON (the user can fix it) and a `.rein` that `assertReinPath` refuses.
  */
 export function writeStorage(root: string, mode: StorageMode): void {
+  writeConfig(root, { storage: mode });
+}
+
+function writeConfig(root: string, fields: Record<string, string>): void {
   assertReinPath(root, 'config.json');
   const file = storageFile(root);
   const { data, error } = readConfig(file);
   if (error) throw new RefusedError(`${error}; fix or delete it. Nothing changed.`);
-  writeJsonAtomic(file, { ...data, storage: mode });
+  writeJsonAtomic(file, { ...data, ...fields });
+}
+
+export const BOARD_MODES = ['run', 'project'] as const;
+
+/** Which board a team gets: its own, or the one the project's teams share (ADR 0011, section 4). */
+export type BoardMode = (typeof BOARD_MODES)[number];
+
+export function isBoardMode(value: unknown): value is BoardMode {
+  return BOARD_MODES.includes(value as BoardMode);
+}
+
+/** The `board` key of `<root>/.rein/config.json`: `run` when it says nothing, or nothing rein knows. */
+export function readBoardMode(root: string): { mode: BoardMode; problem?: ConfigProblem } {
+  const file = storageFile(root);
+  // A file that cannot be read at all is `readStorage`'s to report.
+  const value = readConfig(file).data?.board;
+  if (value === undefined) return { mode: 'run' };
+  return isBoardMode(value) ? { mode: value } : { mode: 'run', problem: { file, kind: 'board' } };
+}
+
+/** Records the `board` key, keeping every other one the file has. */
+export function writeBoardMode(root: string, board: BoardMode): void {
+  writeConfig(root, { board });
 }
 
 /**
@@ -262,6 +289,17 @@ export function isRepoSpecsDir(dir: string): boolean {
 export function prepareSpecsDir(dir: string): void {
   if (!isRepoSpecsDir(dir)) throw new Error(`${dir} is not a project's .rein/specs folder`);
   prepareSelfIgnored(dirname(dirname(dir)), 'specs');
+}
+
+/** Whether `dir` is a project's `.rein/board`, the folder of the board its teams share. */
+export function isRepoBoardDir(dir: string): boolean {
+  return isAbsolute(dir) && resolve(dir) === dir && basename(dir) === 'board' && basename(dirname(dir)) === REIN_DIR;
+}
+
+/** Makes a project's `.rein/board`, after the symbolic-link checks, with the `.gitignore` that keeps git out of it. */
+export function prepareBoardDir(dir: string): void {
+  if (!isRepoBoardDir(dir)) throw new Error(`${dir} is not a project's .rein/board folder`);
+  prepareSelfIgnored(dirname(dirname(dir)), 'board');
 }
 
 /** Makes `<root>/.rein/<folder>`, after the symbolic-link checks, with the `.gitignore` that keeps git out of it. */

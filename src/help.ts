@@ -13,9 +13,10 @@ export function contextHelpText(): string {
   rein context link <key>     Use that project's private context in this one, e.g. after it moved
   rein context decline [--undo]
                               Do not have a team's lead set this project up (--undo: offer it again)
-  rein project store [repo|external] [--gitignore|--no-gitignore]
+  rein project store [repo|external] [--gitignore|--no-gitignore] [--board run|project]
                               Show where this project's rein files are kept, or move them: outside
-                              the repository, or in its .rein/ (--gitignore: git ignores .rein/)`;
+                              the repository, or in its .rein/ (--gitignore: git ignores .rein/;
+                              --board project: the project's teams share one task board)`;
 }
 
 /** rein's main help, also embedded in the lead's manual. */

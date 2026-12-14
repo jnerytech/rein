@@ -1,14 +1,16 @@
 import { existsSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { textsFor } from '../menu-texts.js';
 import { UsageError } from '../args.js';
 import { claudeMemoryDir } from '../claude-store.js';
 import { formatCommand, shellQuote } from '../command.js';
 import { contextRoot } from '../locations.js';
-import { isRepoRunDir, isRepoSpecsDir, prepareRunDir, prepareSpecsDir } from '../storage.js';
+import { isRepoBoardDir, isRepoRunDir, isRepoSpecsDir, prepareBoardDir, prepareRunDir, prepareSpecsDir } from '../storage.js';
 import { renderBoard, templateWarning } from '../templates.js';
 import type { HostSpec, SessionHost } from './host.js';
 import { leadEnv, leadWritableDir } from './lead-settings.js';
 import { memberHost, type TeamPorts } from './ports.js';
+import { isProjectBoard, takeBoard } from './project-board.js';
 import { runDir, type RunMember, type TeamRun } from './registry.js';
 import { RUN_ENV } from './session-args.js';
 import { ensureWorktree, undoWorktree, worktreeSpec, type EnsureMode } from './workspace.js';
@@ -42,8 +44,11 @@ export type Step =
   | { kind: 'create-worktree'; run: TeamRun; member: RunMember; mode: EnsureMode }
   /** Ends a member's session; with `onlyIfExited`, only when its command is not running (else the member's start is skipped too). */
   | { kind: 'stop-session'; member: RunMember; hostId: string; onlyIfExited?: boolean; note?: string }
-  /** Changes the run record under its lock. Later session steps of a member the record has removed are skipped. */
-  | { kind: 'update-run'; run: string; describe: string; change: (run: TeamRun) => void }
+  /**
+   * Changes the run record under its lock. Later session steps of a member the record has removed are skipped.
+   * `takes`: the run whose board this update marks as used again (`takeBoard`).
+   */
+  | { kind: 'update-run'; run: string; describe: string; change: (run: TeamRun) => void; takes?: TeamRun }
   /** Lines for the person running rein; not a command, so --print-cmd leaves them out. */
   | { kind: 'say'; lines: string[] }
   /** Runs the lead in this terminal, with the run id in its environment. */
@@ -62,6 +67,8 @@ export type Step =
       workDir?: string;
       /** The project's `.rein/specs`, made the same way (`prepareSpecsDir`); a specs folder elsewhere is made with the others. */
       specsDir?: string;
+      /** The project's `.rein/board`, made the same way (`prepareBoardDir`). */
+      boardDir?: string;
       /** The task board rein writes when the run has none yet, from `template` (ADR 0011, section 5). */
       board?: { file: string; template: string; text: string; warning?: string };
       label?: string;
@@ -116,6 +123,9 @@ export function leadExec(run: TeamRun, bin: string, args: string[], env: NodeJS.
   const writable = leadWritableDir(run.cwd, env);
   const { workDir: work, specs } = run.options;
   const repoSpecs = specs !== undefined && isRepoSpecsDir(specs);
+  // The board the project's teams share has a folder of its own; a run's board is in the run's.
+  const shared = isProjectBoard(run.options.board) ? dirname(run.options.board!) : undefined;
+  const repoBoard = shared !== undefined && isRepoBoardDir(shared);
   return {
     kind: 'exec-lead',
     run: run.run,
@@ -124,9 +134,10 @@ export function leadExec(run: TeamRun, bin: string, args: string[], env: NodeJS.
     bin,
     args,
     env: { [RUN_ENV]: run.run, ...leadEnv(writable, claudeMemoryDir(run.cwd, env)) },
-    dirs: [writable, runDir(run.run, env), ...(work !== undefined && !isRepoRunDir(work) && work !== runDir(run.run, env) ? [work] : []), ...(specs !== undefined && !repoSpecs ? [specs] : [])],
+    dirs: [writable, runDir(run.run, env), ...(work !== undefined && !isRepoRunDir(work) && work !== runDir(run.run, env) ? [work] : []), ...(specs !== undefined && !repoSpecs ? [specs] : []), ...(shared !== undefined && !repoBoard ? [shared] : [])],
     workDir: work !== undefined && isRepoRunDir(work) ? work : undefined,
     specsDir: repoSpecs ? specs : undefined,
+    boardDir: repoBoard ? shared : undefined,
     board: newBoard(run),
     label,
   };
@@ -162,11 +173,17 @@ export function runPlan(plan: Plan, ports: TeamPorts): PlanResult {
     }
     switch (step.kind) {
       case 'claim':
-        if (!ports.runs.claim(step.run)) throw new ClaimTakenError(step.run.run);
+        takeBoard(step.run, ports, () => {
+          if (!ports.runs.claim(step.run)) throw new ClaimTakenError(step.run.run);
+        });
         claimed = step.run.run;
         break;
       case 'update-run':
-        result.run = ports.runs.update(step.run, step.change).run;
+        const record = () => {
+          result.run = ports.runs.update(step.run, step.change).run;
+        };
+        if (step.takes) takeBoard(step.takes, ports, record);
+        else record();
         break;
       case 'create-worktree': {
         if (skip.has(step.member.name) || isRemoved(step.member, result.run)) break;
@@ -220,6 +237,7 @@ export function runPlan(plan: Plan, ports: TeamPorts): PlanResult {
         for (const dir of step.dirs) ports.mkdir(dir);
         if (step.workDir !== undefined) prepareRunDir(step.workDir);
         if (step.specsDir !== undefined) prepareSpecsDir(step.specsDir);
+        if (step.boardDir !== undefined) prepareBoardDir(step.boardDir);
         if (step.board) {
           if (step.board.warning) ports.out.warn(`rein: ${step.board.warning}`);
           ports.writeNew(step.board.file, step.board.text);
@@ -281,7 +299,7 @@ export function describePlan(plan: Plan, ports: TeamPorts): string[] {
       case 'say':
         break;
       case 'exec-lead': {
-        for (const dir of [...step.dirs, step.workDir, step.specsDir]) if (dir !== undefined) lines.push(`# make ${dir}`);
+        for (const dir of [...step.dirs, step.workDir, step.specsDir, step.boardDir]) if (dir !== undefined) lines.push(`# make ${dir}`);
         if (step.board) lines.push(`# write ${step.board.file}, the task board, from ${step.board.template}`);
         lines.push(`# ${step.note ?? 'lead, in this terminal:'}`);
         const env = Object.entries(step.env).map(([key, value]) => `${key}=${formatCommand(value, [])}`);

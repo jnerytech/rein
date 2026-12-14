@@ -7,6 +7,7 @@ import type { PersonaCatalog } from '../personas.js';
 import { projectTeamNotice, validateTeam, type TeamDef } from './definition.js';
 import { attachLine } from './member.js';
 import { realPorts, type TeamPorts } from './ports.js';
+import { boardNote, BoardTakenError } from './project-board.js';
 import { activeMembers, hostOf, memberCwd, type RunMember, type TeamRun } from './registry.js';
 import { ClaimTakenError, leadExec, describePlan, runPlan, type Plan, type Step } from './plan.js';
 import { catalogTuning, createRun } from './run-factory.js';
@@ -98,6 +99,8 @@ function startSummary(run: TeamRun, ports: TeamPorts): string[] {
     lines.push(`\n◇  ${t.noMembersYet(run.run, mode)}\n`);
   }
   if (dynamic) lines.push(`   ${t.dynamic(dynamic.max)}`);
+  const note = boardNote(run, ports);
+  if (note) lines.push(`   ${note}`);
   lines.push(`   ${t.statusAndStop(run.run)}\n`);
   lines.push(`└  ${t.startingLead}\n`);
   return lines;
@@ -105,7 +108,8 @@ function startSummary(run: TeamRun, ports: TeamPorts): string[] {
 
 /**
  * Starts members in the background, then turns this terminal into the lead. When another
- * `rein team` claims the chosen run id meanwhile, plans again with the next one. A member session
+ * `rein team` claims the chosen run id meanwhile, plans again with the next one, and when one takes
+ * the project board, with a board of its own. A member session
  * taken meanwhile undoes the whole start (see `runPlan`).
  */
 export function startTeam(def: TeamDef, team: string, catalog: PersonaCatalog, opts: StartOptions = {}, ports: TeamPorts = realPorts()): void {
@@ -137,6 +141,8 @@ export function startTeam(def: TeamDef, team: string, catalog: PersonaCatalog, o
       runPlan(planStart(run, catalog, ports), ports);
       return;
     } catch (err) {
+      // Another team took the project board since `createRun` looked: the next one gets its own.
+      if (err instanceof BoardTakenError) continue;
       if (!(err instanceof ClaimTakenError)) throw err;
       taken.push(err.run);
     }
