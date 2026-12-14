@@ -67,6 +67,22 @@ const FILES: Record<string, string> = {
 }
 
 const enc = new TextEncoder()
+/**
+ * The bytes of a file's text and the time the fake disk gives it, for the text asked last: the fake disk is asked
+ * for the same file again and again (every read, stat and listing), and a test with a 33 MiB line would
+ * otherwise encode and add up all of it each time.
+ */
+let measured: { text: string; bytes: Uint8Array; written?: number } | undefined
+function measure(text: string) {
+  if (measured?.text !== text) measured = { text, bytes: enc.encode(text) }
+  return measured
+}
+/** A file written again shows a new time, as on disk: here, one that follows its text. */
+function writtenAt(text: string): number {
+  const m = measure(text)
+  m.written ??= NOW + [...text].reduce((sum, ch) => sum + ch.charCodeAt(0), 0)
+  return m.written
+}
 /** How many directory listings the hub made: one round per collection. */
 let listings = 0
 /** The paths the hub read through `fs.read`, in order. */
@@ -92,7 +108,7 @@ function world(on: On, env: Record<string, string>, opts: World = {}) {
     const text = FILES[e.path]
     if (text === undefined) throw missing(e.path)
     if (e.as !== 'bytes') return { value: text }
-    const bytes = enc.encode(text)
+    const bytes = measure(text).bytes
     const from = e.offset ?? 0
     return { value: { base64: toBase64(bytes.subarray(from, from + (e.length ?? bytes.length))) } }
   })
@@ -100,7 +116,7 @@ function world(on: On, env: Record<string, string>, opts: World = {}) {
     const text = FILES[e.path]
     if (text === undefined) throw missing(e.path)
     // As the engine answers for a link: the kind and size of what it leads to; `other` when to nothing.
-    return { value: { kind: LINKS.get(e.path) ?? 'file', size: enc.encode(text).length, mtimeMs: NOW, isLink: LINKS.has(e.path), version: 1 } }
+    return { value: { kind: LINKS.get(e.path) ?? 'file', size: measure(text).bytes.length, mtimeMs: NOW, isLink: LINKS.has(e.path), version: 1 } }
   })
   on('fs.exists', (_, e) => ({ value: FILES[e.path] !== undefined }))
   on('fs.list', (_, e) => {
@@ -110,12 +126,10 @@ function world(on: On, env: Record<string, string>, opts: World = {}) {
       .filter(p => p.startsWith(prefix) && !p.slice(prefix.length).includes('/'))
       .map(p => p.slice(prefix.length))
     if (names.length === 0) throw missing(e.path)
-    // A file written again shows a new time, as on disk: here, one that follows its text.
-    const written = (text: string) => NOW + [...text].reduce((sum, ch) => sum + ch.charCodeAt(0), 0)
     return {
       value: names.map(name => {
         const text = FILES[`${prefix}${name}`]!
-        return { name, kind: 'file', size: enc.encode(text).length, mtimeMs: written(text), isLink: false }
+        return { name, kind: 'file', size: measure(text).bytes.length, mtimeMs: writtenAt(text), isLink: false }
       }),
     }
   })

@@ -42,7 +42,10 @@
     "sync:hub": "node scripts/sync-hub-shared.mjs",
     "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
     "typecheck": "tsc -p .",
+    "pretest": "npm run sync:hub",
     "test": "vitest run",
+    "test:hub": "npm run sync:hub && claude plugin test mods/rein-hub",
+    "prepack": "npm run sync:hub",
     "prepublishOnly": "npm run typecheck && npm test && npm run build"
   },
   "devDependencies": {

@@ -4,3 +4,5 @@ coverage
 .DS_Store
 .env
 dist/
+# Written by `npm run sync:hub` from src/shared (run by test, build and pack).
+mods/rein-hub/shared/

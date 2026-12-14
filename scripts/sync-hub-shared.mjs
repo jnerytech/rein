@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Copies src/shared/*.ts into the rein hub plugin (mods/rein-hub/shared/), which Claude Code loads
-// from its own folder only (ADR 0001), and deletes copies whose source is gone.
-// tests/shared-sync.test.ts fails when the copies are out of date.
+// from its own folder only (ADR 0001), and deletes copies whose source is gone. The copies are not in git:
+// `npm test`, `npm run build` and `npm pack` write them first.
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,25 +14,25 @@ export const TARGET = join(root, 'mods', 'rein-hub', 'shared');
 
 const isModule = (name) => name.endsWith('.ts');
 
-export function syncHubShared() {
-  mkdirSync(TARGET, { recursive: true });
-  const sources = readdirSync(SOURCE).filter(isModule);
+export function syncHubShared(source = SOURCE, target = TARGET) {
+  mkdirSync(target, { recursive: true });
+  const sources = readdirSync(source).filter(isModule);
   const changed = [];
   for (const name of sources) {
-    const text = HEADER + readFileSync(join(SOURCE, name), 'utf8');
+    const text = HEADER + readFileSync(join(source, name), 'utf8');
     let current;
     try {
-      current = readFileSync(join(TARGET, name), 'utf8');
+      current = readFileSync(join(target, name), 'utf8');
     } catch {
       current = undefined;
     }
     if (current === text) continue;
-    writeFileSync(join(TARGET, name), text);
+    writeFileSync(join(target, name), text);
     changed.push(name);
   }
-  for (const name of readdirSync(TARGET).filter(isModule)) {
+  for (const name of readdirSync(target).filter(isModule)) {
     if (sources.includes(name)) continue;
-    rmSync(join(TARGET, name));
+    rmSync(join(target, name));
     changed.push(`${name} (removed)`);
   }
   return changed;
