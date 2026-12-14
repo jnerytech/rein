@@ -110,3 +110,11 @@ The mechanism above is unchanged; the number moved:
   no reading of older records.
 - `$XDG_STATE_HOME` follows the rule recorded in ADR 0003's notes (board D77): the variable when it
   is set, else `os.homedir()` + `.local/state`.
+
+**Amended (2026-12-14):** the copies are no longer in git (user decision). This replaces "The copies
+are committed" in §4 and the equality test in the consequences.
+
+- `npm test`, `npm run test:hub`, `npm run build` and `npm pack` generate `mods/rein-hub/shared/` with
+  `sync:hub`. The mod folder that npm ships still holds the copies.
+- The test that compared each copy with its source gave way to a test of the sync script
+  (`tests/shared-sync.test.ts`).

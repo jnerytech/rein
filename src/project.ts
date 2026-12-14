@@ -18,10 +18,9 @@ import {
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { LocalizedError, RefusedError, unknownPersona, UsageError } from './args.js';
 import { type ContextLayer, contextDirs, lineCount, linesLabel, MAX_CONTEXT_LINES, projectKey, projectName, readContextFile } from './context.js';
-import { checkoutRoot, contextRoot, git, projectReinDir, realRoot, reinConfigDir, repositoryRoot } from './locations.js';
+import { checkoutRoot, contextRoot, findProjectRoot, git, projectReinDir, realRoot, reinConfigDir, repositoryRoot } from './locations.js';
 import { writeJsonAtomic } from './fs-util.js';
 import { MENU_TEXTS, type MenuTexts } from './menu-texts.js';
-import { findProjectRoot } from './locations.js';
 import {
   assertReinLayerPath,
   assertReinPath,

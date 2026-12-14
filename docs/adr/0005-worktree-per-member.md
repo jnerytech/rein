@@ -692,3 +692,12 @@ From the audit (board D3, 2026-12-11):
 - **Trust:** section 6 now states the rule T13 shipped first, and marks the earlier ones (S3,
   `contextRoot`, "a trusted subfolder still passes") as replaced. The code was right; the ADR had
   drifted.
+
+**Amended (2026-12-14):** `mods/rein-hub/shared/` is no longer in git (user decision, which revises
+the one of 2026-12-11).
+
+- This replaces "members commit it already synced" in section 3 and "committed in sync" in the notes
+  above. Members commit `src/` alone.
+- `npm test`, `npm run test:hub`, `npm run build` and `npm pack` generate the folder with `sync:hub`.
+- The test that failed on a stale copy gave way to a test of the sync script
+  (`tests/shared-sync.test.ts`).

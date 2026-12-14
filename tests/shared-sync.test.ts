@@ -42,7 +42,7 @@ describe('src/shared and its copy in the rein hub', () => {
     expect(readFileSync(join(target, 'a.ts'), 'utf8')).toBe(`${HEADER as string}export const a = 1;\n`);
   });
 
-it.each(sources())('%s imports only its siblings, as ./name.js', (file) => {
+  it.each(sources())('%s imports only its siblings, as ./name.js', (file) => {
     const text = readFileSync(join(SOURCE as string, file), 'utf8');
     expect(specifiers(text).filter((spec) => !/^\.\/[\w.-]+\.js$/.test(spec))).toEqual([]);
     expect(text).not.toMatch(/\brequire\(|\bimport\(\s*[^'"\s]/);

@@ -9,7 +9,7 @@ export function write(path: string, text: string): void {
   writeFileSync(path, text);
 }
 
-/** The global configuration of the real git that tests run: a submodule may be a local path. rein's git clears `GIT_CONFIG_COUNT`, so it cannot say so. */
+/** The global configuration of the real git that tests run: a submodule may be a local path. A file, not `GIT_CONFIG_COUNT`: a test that passes its own configuration in that variable keeps this one. */
 const globalConfig = join(tmpDir('rein-gitconfig-'), 'config');
 write(globalConfig, '[protocol "file"]\n\tallow = always\n');
 
