@@ -267,21 +267,24 @@ function listDir(dir: string, source: TeamSource, texts: MenuTexts['problems'], 
   return readdirSync(dir)
     .filter((file) => file.endsWith('.json') && isValidName(file.slice(0, -5)))
     .map((file) => {
+      const name = file.slice(0, -5);
       const path = join(dir, file);
       // A project's team is the repository's choice, and git commits links: none is read through one.
       const problem = source === 'project' ? repoFileProblem(dir, file) : undefined;
       const { def, error } = problem
         ? { def: { members: [] }, error: texts.unreadable(path, describeProblem(problem, texts.repoFile)) }
         : readTeamFile(path, texts);
-      const invalid = error ?? (personas ? invalidReason(def, personas, texts) : undefined);
-      return { name: file.slice(0, -5), source, path, def, ...(invalid ? { error: invalid } : {}) };
+      // `rein team <name>` would run the subcommand, and saveTeam refuses the name.
+      const reserved = RESERVED_TEAM_NAMES.has(name) ? texts.reservedFile(name, path) : undefined;
+      const invalid = reserved ?? error ?? (personas ? invalidReason(def, personas, texts) : undefined);
+      return { name, source, path, def, ...(invalid ? { error: invalid } : {}) };
     });
 }
 
 /**
  * Saved teams; a project team hides a user team of the same name. A team that cannot start is
- * listed with its `error`: unreadable files always, and, given the known `personas`, definitions
- * `validateTeam` rejects.
+ * listed with its `error`: unreadable files and reserved names always, and, given the known
+ * `personas`, definitions `validateTeam` rejects.
  */
 export function listTeams(
   cwd: string = process.cwd(),

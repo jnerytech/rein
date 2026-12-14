@@ -358,6 +358,7 @@ const en = {
       `${members} members means ${members + 1} Claude sessions running at once; expect a high token cost.`,
     unreadable: (path: string, reason: string): string => `Could not read team file ${path}: ${reason}`,
     notATeam: 'The file is not a valid team definition.',
+    reservedFile: (name: string, path: string): string => `"${name}" is a rein team subcommand: rename the file ${path}.`,
     repoFile: {
       skipping: (path: string, why: string): string => `skipping context file ${path}: ${why}`,
       link: (path: string): string => `${path} is a symbolic link, and rein does not read repository files through one`,
@@ -704,6 +705,7 @@ const ptBR: MenuTexts = {
     manyMembers: (members) => `${members} membros são ${members + 1} sessões do Claude rodando ao mesmo tempo; espere um custo alto de tokens.`,
     unreadable: (path, reason) => `Não foi possível ler o arquivo de equipe ${path}: ${reason}`,
     notATeam: 'O arquivo não é uma definição de equipe válida.',
+    reservedFile: (name, path) => `"${name}" é um subcomando de rein team: renomeie o arquivo ${path}.`,
     repoFile: {
       skipping: (path, why) => `ignorando o arquivo de contexto ${path}: ${why}`,
       link: (path) => `${path} é um link simbólico, e o rein não lê arquivos do repositório através de um`,

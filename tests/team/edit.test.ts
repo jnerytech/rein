@@ -60,7 +60,7 @@ describe('rein team edit', () => {
     expect(() => t.edit({ team: 'nope', tier: 'low' })).toThrow('No saved team "nope"');
 
     writeFileSync(t.file('user', 'set'), JSON.stringify(DEF));
-    expect(() => t.edit({ team: 'set', tier: 'low' })).toThrow(/Invalid team name "set"/);
+    expect(() => t.edit({ team: 'set', tier: 'low' })).toThrow(`"set" is a rein team subcommand: rename the file ${t.file('user', 'set')}.`);
 
     writeFileSync(t.file('user'), JSON.stringify({ members: [{ name: 'gone-01', persona: 'gone' }] }));
     expect(() => t.edit({ tier: 'low' })).toThrow(/gone/);

@@ -798,3 +798,15 @@ describe('team menu: changing a saved team (ADR 0010)', () => {
     expect(existsSync(file())).toBe(false);
   });
 });
+
+describe('team menu: a saved team named like a subcommand', () => {
+  it('is listed disabled, with the file to rename', async () => {
+    saveTeamFile(userTeams(), 'edit', developerTeam);
+    saveTeamFile(userTeams(), 'mine', developerTeam);
+    answers = ['saved', 'mine', 'launch'];
+    await runTeamMenu(catalog, cwd);
+    const edit = asked.find((a) => a.message === 'Start a saved team')!.options!.find((o) => o.value === 'edit')!;
+    expect(edit.disabled).toBe(true);
+    expect(edit.hint).toContain(`invalid: "edit" is a rein team subcommand: rename the file ${join(userTeams(), 'edit.json')}.`);
+  });
+});
