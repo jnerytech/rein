@@ -30,7 +30,7 @@ export function confirmNote(entries: PruneEntry[], discard = false): string {
   const n = entries.reduce((sum, e) => sum + e.dead.length, 0);
   const closes = n ? `, and closes ${n} tmux session${n === 1 ? '' : 's'} whose program${n === 1 ? ' has' : 's have'} exited` : '';
   const worktrees = discard ? ' Worktrees and branches of members are deleted even with unmerged or uncommitted work.' : '';
-  return `Deletes rein's records, task boards and specs${closes}. Claude Code conversations are kept.${worktrees}`;
+  return `Deletes rein's records and task boards${closes}. Specs and Claude Code conversations are kept.${worktrees}`;
 }
 
 /** Why a run with something up cannot be pruned: prune never kills a live program. */

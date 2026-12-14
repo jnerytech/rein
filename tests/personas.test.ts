@@ -368,7 +368,7 @@ describe('renderPersona', () => {
     expect(renderPersona('adr {{ADR_DIR}}; user {{USER_PERSONA_DIR}}; project {{PROJECT_PERSONA_DIR}}', { ...context, adrDir: tricky, userDir: tricky, projectDir: tricky })).toBe(
       `adr ${tricky}; user ${tricky}; project ${tricky}`,
     );
-    expect(renderPersona('{{BOARD}} {{SPECS_DIR}}', { ...context, board: '/r/$&/board.md' })).toBe('`/r/$&/board.md` `/r/$&/specs/`');
+    expect(renderPersona('{{BOARD}} {{SPECS_DIR}}', { ...context, board: '/r/$&/board.md', specs: '/r/$&/specs' })).toBe('`/r/$&/board.md` `/r/$&/specs/`');
   });
 
   it('fills {{ADR_DIR}} with the folder it is given, else a generic path', () => {
@@ -378,13 +378,13 @@ describe('renderPersona', () => {
     expect(renderPersona('{{ADR_DIR}}', context)).toBe('~/.config/rein/projects/<key>/adr');
   });
 
-  it('fills {{BOARD}} and {{SPECS_DIR}} with the run\'s board, else a description in the text\'s language', () => {
+  it('fills {{BOARD}} and {{SPECS_DIR}} with the run\'s paths, else a description in the text\'s language', () => {
     const catalog = loadPersonas(tmpDir('rein-render-'), '/nonexistent');
     const context = { userDir: '/u', projectDir: '/p', catalog };
     const body = 'board {{BOARD}}; specs {{SPECS_DIR}}';
-    expect(renderPersona(body, { ...context, board: '/r/.rein/runs/t-01/board.md' })).toBe('board `/r/.rein/runs/t-01/board.md`; specs `/r/.rein/runs/t-01/specs/`');
-    expect(renderPersona(body, context)).toBe("board the team's `board.md` file; specs the `specs/` folder next to the board");
-    expect(renderPersona(body, { ...context, textLang: 'pt-BR' })).toBe('board `board.md`, na pasta da equipe; specs `specs/`, ao lado do board');
+    expect(renderPersona(body, { ...context, board: '/r/.rein/runs/t-01/board.md', specs: '/r/.rein/specs' })).toBe('board `/r/.rein/runs/t-01/board.md`; specs `/r/.rein/specs/`');
+    expect(renderPersona(body, context)).toBe("board the team's `board.md` file; specs the project's `specs/` folder");
+    expect(renderPersona(body, { ...context, textLang: 'pt-BR' })).toBe('board `board.md`, na pasta da equipe; specs `specs/`, pasta do projeto');
     expect(renderPersona(body, { ...context, textLang: 'es' })).toBe(renderPersona(body, context));
   });
 

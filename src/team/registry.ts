@@ -23,19 +23,24 @@ export function stateDir(env: NodeJS.ProcessEnv = process.env): string {
   return join(reinStateDir(env), 'teams');
 }
 
-/** A run's folder, next to its record: its session records live there, and its task board and specs unless the run recorded another `workDir`. */
+/** A run's folder, next to its record: its session records live there, and its task board unless the run recorded another `workDir`. */
 export function runDir(run: string, env: NodeJS.ProcessEnv = process.env): string {
   return join(stateDir(env), run);
 }
 
-/** Where a run keeps its task board and specs: the folder it recorded at its start (ADR 0007), else `runDir`. */
+/** A run's work folder: the one it recorded at its start (ADR 0007), else `runDir`. */
 export function runWorkDir(run: Pick<TeamRun, 'run' | 'options'>, env: NodeJS.ProcessEnv = process.env): string {
   return run.options.workDir ?? runDir(run.run, env);
 }
 
 /** The run's task board, kept by its pm, read by its lead (ADR 0004). */
 export function boardPath(run: Pick<TeamRun, 'run' | 'options'>, env: NodeJS.ProcessEnv = process.env): string {
-  return join(runWorkDir(run, env), 'board.md');
+  return run.options.board ?? join(runWorkDir(run, env), 'board.md');
+}
+
+/** The folder of the short specs: the project's, as the run recorded it (ADR 0011), else `specs/` beside `board`. */
+export function specsPath(run: Pick<TeamRun, 'options'>, board: string): string {
+  return run.options.specs ?? join(dirname(board), 'specs');
 }
 
 /**

@@ -414,7 +414,7 @@ subagents and when to work inline, from [`blocks/<lang>/claude-code.md`](blocks/
 persona's language, else English), `{{EARS_GUIDE}}` (the path of the EARS spec guide,
 [`guides/<lang>/ears-specs.md`](guides/en/ears-specs.md), in the persona's language), `{{ADR_DIR}}` (the
 project's own folder for ADRs, see [Where rein keeps project files](#where-rein-keeps-project-files)), `{{BOARD}}` and `{{SPECS_DIR}}` (the team's
-board file and its `specs/` folder, as the run records them, so in `.rein/runs/<run>/` in repo mode; outside a
+board file and the project's specs folder, as the run records them; outside a
 team a plain description), and for the lead `{{TEAM}}` and
 `{{REIN_MANUAL}}`.
 
@@ -573,7 +573,8 @@ files outside the repository (`external`):
 | --- | --- | --- |
 | Your context for this project | `.rein/context/` | `~/.config/rein/projects/<key>/context/` |
 | The architect's ADRs, when the project keeps none of its own | `.rein/adr/` | `~/.config/rein/projects/<key>/adr/` |
-| A team's task board and specs | `.rein/runs/<run>/` | `~/.local/state/rein/teams/<run>/` |
+| A team's task board | `.rein/runs/<run>/board.md` | `~/.local/state/rein/teams/<run>/board.md` |
+| The project's short specs, shared by its teams | `.rein/specs/` | `~/.config/rein/projects/<key>/specs/` |
 
 A project that keeps its ADRs in `docs/adr/` keeps using that folder in both modes.
 
@@ -614,8 +615,8 @@ can commit a link that points at a private file.
 
 **Git and `.rein/`.** While ignored, the whole `.rein/` is left out, including saved teams and personas. A
 file that git already tracks stays tracked: `--gitignore` lists them and tells you to run
-`git rm -r --cached .rein`; rein does not change your index. Each team's board folder, `.rein/runs/`, always
-ignores itself, tracked `.rein/` or not.
+`git rm -r --cached .rein`; rein does not change your index. The team boards in `.rein/runs/` and the
+specs in `.rein/specs/` have their own `.gitignore`: git leaves them out, tracked `.rein/` or not.
 
 **Context in `repo` mode.** The lead still writes only in your private folder for the project, and its
 guard on the repository does not change. After you approve a text it runs `rein context promote <all|persona> --replace`,
@@ -623,7 +624,7 @@ and rein moves the file into `.rein/context/`. When git tracks `.rein/`, review 
 them.
 
 **Do not run `git clean -x` in the main checkout while you use `.rein/`**: it deletes the ignored context,
-ADRs, board and specs there. `rein team prune` deletes a run's folder in `.rein/runs/` with the run.
+ADRs, boards and specs there. `rein team prune` deletes a run's folder in `.rein/runs/` with the run; specs stay.
 
 ### Why `--append-system-prompt`
 
@@ -761,7 +762,7 @@ The lead plans, delegates, follows up, talks to you and decides. The work goes t
 | Verification | the reviewer reads the diff; the tester runs the tests. The lead may run read-only checks (`git diff`, `git log`, a test command) |
 | Integration: commit, push, release | devops, with the lead's approval |
 | The task board | the pm, in `~/.local/state/rein/teams/<run>/board.md` (`$XDG_STATE_HOME`), outside the repository, or in `.rein/runs/<run>/board.md` when the project [keeps its files there](#where-rein-keeps-project-files); in a small team, the lead keeps it in its conversation |
-| Short specs | the pm, one per item of work, in `specs/SP-NN-<slug>.md` next to the board |
+| Short specs | the pm, one per item of work, in `SP-NN-<slug>.md` in the project's [specs folder](#where-rein-keeps-project-files), numbered across its teams; pruning a run keeps them |
 
 The pm follows two fixed templates, so every run looks the same. The board has a header with the flow
 and the done checks, one line per task (ID, task, spec, owner now, status, note), the decisions and the
@@ -1031,7 +1032,8 @@ tracked in your state folder:
 | Saved team (default) | `~/.config/rein/teams/<name>.json` |
 | Saved team (shared through git, opt-in) | `.rein/teams/<name>.json` in the project |
 | Running team | `~/.local/state/rein/teams/<run>.json` (`$XDG_STATE_HOME`) |
-| A team's task board and specs | `~/.local/state/rein/teams/<run>/`, or `.rein/runs/<run>/` when the project [keeps its files in the repository](#where-rein-keeps-project-files) |
+| A team's task board | `~/.local/state/rein/teams/<run>/`, or `.rein/runs/<run>/` when the project [keeps its files in the repository](#where-rein-keeps-project-files) |
+| A project's short specs | `.rein/specs/`, or `~/.config/rein/projects/<key>/specs/` when it keeps its files outside |
 | Each session's compaction window and [context](#project-context), for `status` and the hub | `~/.local/state/rein/teams/<run>/sessions/<session>.json` |
 
 These records stay after a team stops, so `resume` can bring it back. To delete old ones, see
@@ -1438,7 +1440,7 @@ first, and you mark the ones to delete with Space:
 Each line shows the run, its state (`stopped`, `resumable` or `running`) and the time since it last
 started, resumed or stopped; with `--all`, the folder comes after the run
 (`other-team-01 · ~/other · stopped · 20 d ago`). Then rein lists the chosen runs and asks
-`Delete these team runs?`, saying `Deletes rein's records, task boards and specs. Claude Code conversations are kept.`
+`Delete these team runs?`, saying `Deletes rein's records and task boards. Specs and Claude Code conversations are kept.`
 `--yes` skips this question. Picking needs an interactive terminal; elsewhere, name the runs and add
 `--yes`.
 
@@ -1453,9 +1455,9 @@ started, resumed or stopped; with `--all`, the folder comes after the run
 What it deletes and what it keeps:
 
 - **Deleted:** rein's files for the run in the state folder: `<run>.json`, the `<run>/` folder (session
-  files, the pm's `board.md` and `specs/`) and `<run>.lock`; for a run whose board is in `.rein/runs/<run>/`, that folder too. The run no longer appears in `list`, `status`, the menu or the hub, and cannot be
+  files and the pm's `board.md`) and `<run>.lock`; for a run whose board is in `.rein/runs/<run>/`, that folder too. The run no longer appears in `list`, `status`, the menu or the hub, and cannot be
   resumed.
-- **Kept:** everything of Claude Code: the conversations (you can still open one with `claude
+- **Kept:** the project's specs, and everything of Claude Code: the conversations (you can still open one with `claude
   --resume`), `~/.claude.json` and session titles. Saved team definitions are not touched either.
 - **Worktrees.** Before it deletes the record, `prune` [sweeps](#where-members-work-git-worktrees) the run's
   worktrees: merged ones go with their branches, and a run that still holds work is kept (`--discard` drops it).
@@ -1465,8 +1467,8 @@ What it deletes and what it keeps:
   team stop <run> first`. Run `rein team stop <run>` first; `prune` never stops a live session.
 - **Dead tmux sessions are closed.** A run that crashed can leave tmux sessions whose program has
   exited. They do not block `prune`: the list adds `· 1 dead session`, the confirmation says
-  `Deletes rein's records, task boards and specs, and closes 1 tmux session whose program has exited.
-  Claude Code conversations are kept.`, and rein closes them along with the files
+  `Deletes rein's records and task boards, and closes 1 tmux session whose program has exited.
+  Specs and Claude Code conversations are kept.`, and rein closes them along with the files
   (`Deleted team run proj-team-01 and closed rein-proj-team-01-developer-01.`). `--dry-run` names them
   (`… · 1 dead session, closing rein-proj-team-01-developer-01`).
 - **A busy run is kept.** If another rein holds the run's lock at that moment, rein warns

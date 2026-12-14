@@ -37,7 +37,7 @@ describe.each(['en', 'pt-BR'])('roles in %s', (lang) => {
     expect(pm).toContain('todo · doing · review · integrating · done · blocked · dropped');
   });
 
-  it('the pm writes short specs next to the board in a team, and the full guide only on request', () => {
+  it('the pm writes short specs in the specs folder in a team, and the full guide only on request', () => {
     const pm = read(lang, 'pm');
     expect(pm).toContain(pt ? 'em {{SPECS_DIR}}, com o nome `SP-NN-<slug>.md`' : 'in {{SPECS_DIR}}, named `SP-NN-<slug>.md`');
     // In repo mode the board is in the repository, so it is no longer said to be outside it.
@@ -49,7 +49,7 @@ describe.each(['en', 'pt-BR'])('roles in %s', (lang) => {
   it('the lead and the members are told where the specs are, like the board', () => {
     for (const block of ['team-description', 'team-preamble']) {
       const text = readFileSync(join(builtinBlockDir(), lang, `${block}.md`), 'utf8');
-      expect(text, block).toMatch(/\{\{BOARD\}\}.*\n.*specs\//);
+      expect(text, block).toMatch(/\{\{BOARD\}\}.*\n.*\{\{SPECS\}\}\//);
     }
   });
 
@@ -65,8 +65,8 @@ describe.each(['en', 'pt-BR'])('roles in %s', (lang) => {
     expect(devops).toMatch(pt ? /regenere os arquivos que o projeto versiona/ : /regenerate the files the project commits/);
   });
 
-  it('devops never cleans ignored files in the main checkout while a team runs, and the architect tells a relative ADR folder from an absolute one (ADR 0007)', () => {
-    expect(read(lang, 'devops')).toContain(pt ? 'Nunca rode `git clean -x` no checkout principal com uma equipe rodando' : 'Never run `git clean -x` in the main checkout while a team runs');
+  it('devops never cleans ignored files in the main checkout, and the architect tells a relative ADR folder from an absolute one (ADR 0007)', () => {
+    expect(read(lang, 'devops')).toContain(pt ? 'Nunca rode `git clean -x` no checkout principal' : 'Never run `git clean -x` in the main checkout');
     const architect = read(lang, 'architect');
     expect(architect).toContain('`{{ADR_DIR}}/NNNN-<slug>.md`');
     expect(architect).toContain(pt ? 'Um `{{ADR_DIR}}` relativo está no repositório: faça o commit' : 'A relative `{{ADR_DIR}}` is in the repository: commit the ADR');

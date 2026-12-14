@@ -123,11 +123,14 @@ export interface TeamRun {
      */
     worktrees?: { base: string; newMembers?: false };
     /**
-     * The run's work folder, absolute: its task board and short specs (ADR 0007). Fixed at the team's
-     * start, so switching the project's storage mode later does not move a running team's board. A run
-     * without it uses `<stateDir>/<run>/`.
+     * The run's work folder, absolute, which prune deletes (ADR 0007). Fixed at the team's start, so
+     * switching the project's storage mode later does not move a running team's files. A run without
+     * it uses `<stateDir>/<run>/`.
      */
     workDir?: string;
+    /** The task board file and the short specs folder, absolute and fixed at the start too (ADR 0011). */
+    board?: string;
+    specs?: string;
   };
   stoppedAt: string | null;
   /** Last time `rein team resume` brought the team back (absent in runs never resumed). */
@@ -166,7 +169,7 @@ const KNOWN = {
   run: ['schemaVersion', 'run', 'team', 'cwd', 'startedAt', 'lead', 'members', 'options', 'stoppedAt', 'resumedAt'],
   lead: ['persona', 'session', 'model', 'effort', 'pinned', 'autocompact'],
   member: ['name', 'persona', 'session', 'tmux', 'host', 'model', 'effort', 'pinned', 'addedAt', 'removedAt', 'revivedAt', 'autocompact', 'worktree', 'workedIn'],
-  options: ['lang', 'permission', 'model', 'effort', 'tier', 'dynamic', 'autocompact', 'worktrees', 'workDir'],
+  options: ['lang', 'permission', 'model', 'effort', 'tier', 'dynamic', 'autocompact', 'worktrees', 'workDir', 'board', 'specs'],
   dynamic: ['max', 'allow', 'model', 'effort', 'autocompact'],
 } as const;
 

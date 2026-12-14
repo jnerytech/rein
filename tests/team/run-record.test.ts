@@ -111,13 +111,13 @@ describe('run record versions', () => {
       schemaVersion: 99,
       host: { kind: 'other' },
       members: members.map((m) => ({ ...m, board: '/b' })),
-      options: { ...(base.options as object), board: true },
+      options: { ...(base.options as object), cloud: true },
     });
     expect(newer.newer).toBe(true);
     expect(newer.schemaVersion).toBe(99);
     expect(newer).not.toHaveProperty('host');
     expect(newer.members[0]).not.toHaveProperty('board');
-    expect(newer.options).not.toHaveProperty('board');
+    expect(newer.options).not.toHaveProperty('cloud');
     expect(newer.members).toEqual(members);
     expect(newer.options).toEqual(base.options);
     expect(newer.lead).toEqual(base.lead);

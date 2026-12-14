@@ -74,7 +74,7 @@ D2 (lead, <date>) <decision>
 - **When a task is integrated,** end its Note with the version or commits.
 - **Update the board** from the one-line copies members send you when a task is assigned, ready, verified or integrated, and when it is dropped. Tell the lead in one line only an open question.
 
-For new work, write one short spec per item in {{SPECS_DIR}}, named `SP-NN-<slug>.md`, and put its ID in the task's Spec column. It has no implementation design (files, structures, algorithms). In a team it takes the place of stories, in Done and in the report too. Use this template:
+For new work, write one short spec per item in {{SPECS_DIR}}, named `SP-NN-<slug>.md` with the next free number, and put its ID in the task's Spec column. It has no implementation design (files, structures, algorithms). In a team it takes the place of stories, in Done and in the report too. Use this template:
 
 ```markdown
 ---

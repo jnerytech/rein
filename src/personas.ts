@@ -388,8 +388,10 @@ export interface PersonaContext {
    * mode, the project's private folder. Default: a generic private path.
    */
   adrDir?: string;
-  /** The team's board file, for `{{BOARD}}` and `{{SPECS_DIR}}` (`specs/` beside it); outside a team they read as the team's board in general. */
+  /** The team's board file, for `{{BOARD}}`; outside a team it reads as the team's board in general. */
   board?: string;
+  /** The project's short specs folder, for `{{SPECS_DIR}}`; outside a team it reads in general too. */
+  specs?: string;
   /** Text for `{{REIN_MANUAL}}`: how rein works. */
   manual?: string;
   /** The session's language, for the model and effort each persona would run with (default `en`). */
@@ -411,8 +413,8 @@ const NO_TEAM = 'This session is not part of a rein team. Start one with `rein t
 const NO_ADR_DIR = '~/.config/rein/projects/<key>/adr';
 /** What `{{BOARD}}` and `{{SPECS_DIR}}` say outside a team, in the persona text's language (English for any other). */
 const NO_BOARD: Record<string, [board: string, specs: string]> = {
-  en: ["the team's `board.md` file", 'the `specs/` folder next to the board'],
-  'pt-BR': ['`board.md`, na pasta da equipe', '`specs/`, ao lado do board'],
+  en: ["the team's `board.md` file", "the project's `specs/` folder"],
+  'pt-BR': ['`board.md`, na pasta da equipe', '`specs/`, pasta do projeto'],
 };
 
 /**
@@ -440,7 +442,7 @@ export function renderPersona(body: string, context: PersonaContext): string {
     .replaceAll('{{EARS_GUIDE}}', () => guidePath('ears-specs', textLang, context.guideDir))
     .replaceAll('{{ADR_DIR}}', () => context.adrDir ?? NO_ADR_DIR)
     .replaceAll('{{BOARD}}', () => (context.board === undefined ? noBoard[0] : `\`${context.board}\``))
-    .replaceAll('{{SPECS_DIR}}', () => (context.board === undefined ? noBoard[1] : `\`${join(dirname(context.board), 'specs')}/\``))
+    .replaceAll('{{SPECS_DIR}}', () => (context.specs === undefined ? noBoard[1] : `\`${context.specs}/\``))
     .replaceAll('{{USER_PERSONA_DIR}}', () => context.userDir)
     .replaceAll('{{PROJECT_PERSONA_DIR}}', () => context.projectDir)
     .replaceAll('{{PERSONAS}}', () => personas || '(none)')

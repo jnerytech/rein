@@ -20,7 +20,7 @@ import {
   type ResumeNote,
 } from './member.js';
 import { realPorts, type TeamPorts } from './ports.js';
-import { boardPath, memberCwd, type RunMember, type TeamRun } from './registry.js';
+import { boardPath, memberCwd, specsPath, type RunMember, type TeamRun } from './registry.js';
 
 /**
  * Set in every session of a team (lead and members), so `rein team add/status/...` run from
@@ -103,10 +103,12 @@ export function memberArgs(
     event && 'refreshed' in event
       ? (files: string[]) => memberLaunchOptions(run, member, id, { ...event, files }).passthrough
       : undefined;
+  const board = boardPath(run, ports.env);
   return prepare(catalog, { ...options, refreshPrompt: id !== undefined && canRefreshPrompt(ports) }, {
-    appendix: memberPreamble(run, member, catalog, boardPath(run, ports.env)),
+    appendix: memberPreamble(run, member, catalog, board),
     passthrough,
-    board: boardPath(run, ports.env),
+    board,
+    specs: specsPath(run, board),
     manual: reinManual(memberCwd(run, member)),
     personaTuning: false,
     cwd: memberCwd(run, member),
@@ -139,12 +141,14 @@ export function leadArgs(
   const setup = pendingSetup(run.cwd, personas, ports.env);
   const inUse = setup ? undefined : contextInUse(run.cwd, personas, ports.env);
   const storage = storageNote(run.cwd, ports.env);
-  const team = [teamDescription(run, catalog, boardPath(run, ports.env), note, ports.host)];
+  const board = boardPath(run, ports.env);
+  const team = [teamDescription(run, catalog, board, note, ports.host)];
   if (setup) team.push(projectSetup(run.options.lang, setup, storage));
   if (inUse !== undefined) team.push(projectContext(run.options.lang, inUse, storage));
   return prepare(catalog, { ...options, refreshPrompt: id !== undefined && canRefreshPrompt(ports) }, {
     team: team.join('\n\n'),
-    board: boardPath(run, ports.env),
+    board,
+    specs: specsPath(run, board),
     manual: reinManual(run.cwd),
     tier: run.options.tier,
     personaTuning: false,

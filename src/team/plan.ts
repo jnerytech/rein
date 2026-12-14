@@ -2,7 +2,7 @@ import { textsFor } from '../menu-texts.js';
 import { UsageError } from '../args.js';
 import { claudeMemoryDir } from '../claude-store.js';
 import { formatCommand, shellQuote } from '../command.js';
-import { isRepoRunDir, prepareRunDir } from '../storage.js';
+import { isRepoRunDir, isRepoSpecsDir, prepareRunDir, prepareSpecsDir } from '../storage.js';
 import type { HostSpec, SessionHost } from './host.js';
 import { leadEnv, leadWritableDir } from './lead-settings.js';
 import { memberHost, type TeamPorts } from './ports.js';
@@ -57,6 +57,8 @@ export type Step =
       dirs: string[];
       /** The run's work folder when it is in the repository (ADR 0007), made after the checks of `prepareRunDir`; a run's other work folder is made with the others. */
       workDir?: string;
+      /** The project's `.rein/specs`, made the same way (`prepareSpecsDir`); a specs folder elsewhere is made with the others. */
+      specsDir?: string;
       label?: string;
       note?: string;
     };
@@ -99,7 +101,8 @@ export function existsError(host: SessionHost, id: string, what: string): UsageE
  */
 export function leadExec(run: TeamRun, bin: string, args: string[], env: NodeJS.ProcessEnv, label?: string): Step {
   const writable = leadWritableDir(run.cwd, env);
-  const work = run.options.workDir;
+  const { workDir: work, specs } = run.options;
+  const repoSpecs = specs !== undefined && isRepoSpecsDir(specs);
   return {
     kind: 'exec-lead',
     run: run.run,
@@ -108,8 +111,9 @@ export function leadExec(run: TeamRun, bin: string, args: string[], env: NodeJS.
     bin,
     args,
     env: { [RUN_ENV]: run.run, ...leadEnv(writable, claudeMemoryDir(run.cwd, env)) },
-    dirs: [writable, runDir(run.run, env), ...(work !== undefined && !isRepoRunDir(work) && work !== runDir(run.run, env) ? [work] : [])],
+    dirs: [writable, runDir(run.run, env), ...(work !== undefined && !isRepoRunDir(work) && work !== runDir(run.run, env) ? [work] : []), ...(specs !== undefined && !repoSpecs ? [specs] : [])],
     workDir: work !== undefined && isRepoRunDir(work) ? work : undefined,
+    specsDir: repoSpecs ? specs : undefined,
     label,
   };
 }
@@ -201,6 +205,7 @@ export function runPlan(plan: Plan, ports: TeamPorts): PlanResult {
       case 'exec-lead': {
         for (const dir of step.dirs) ports.mkdir(dir);
         if (step.workDir !== undefined) prepareRunDir(step.workDir);
+        if (step.specsDir !== undefined) prepareSpecsDir(step.specsDir);
         ports.sessions.record(step.run, step.session);
         ports.exec(step.bin, step.args, {
           env: step.env,
@@ -258,7 +263,7 @@ export function describePlan(plan: Plan, ports: TeamPorts): string[] {
       case 'say':
         break;
       case 'exec-lead': {
-        for (const dir of [...step.dirs, ...(step.workDir !== undefined ? [step.workDir] : [])]) lines.push(`# make ${dir}`);
+        for (const dir of [...step.dirs, step.workDir, step.specsDir]) if (dir !== undefined) lines.push(`# make ${dir}`);
         lines.push(`# ${step.note ?? 'lead, in this terminal:'}`);
         const env = Object.entries(step.env).map(([key, value]) => `${key}=${formatCommand(value, [])}`);
         lines.push([...env, formatCommand(step.bin, step.args, step.label, 'lead guard')].join(' '));

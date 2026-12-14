@@ -6,7 +6,7 @@ import { resolveVariant, type PersonaCatalog } from '../personas.js';
 import { hostForMember, hostMissing, type SessionHost } from './host.js';
 import { catalogWorkspace } from './workspace.js';
 import { effectiveTuning } from '../shared/member-state.js';
-import { activeMembers, hostOf, type RunMember, type TeamRun } from './registry.js';
+import { activeMembers, hostOf, specsPath, type RunMember, type TeamRun } from './registry.js';
 import { teamText } from './texts.js';
 
 function describe(catalog: PersonaCatalog, persona: string, lang: string): string {
@@ -74,6 +74,7 @@ export function memberPreamble(run: TeamRun, member: RunMember, catalog: Persona
     SESSION: member.session,
     LEAD: run.lead.session,
     BOARD: board,
+    SPECS: specsPath(run, board),
     WORKSPACE: workspaceLine(run, member, catalog),
     TEAMMATES: others.length
       ? teamText('team-preamble-teammates', lang, { LIST: others.join('\n') })
@@ -175,6 +176,7 @@ export function teamDescription(run: TeamRun, catalog: PersonaCatalog, board: st
       CWD: run.cwd,
       LEAD: run.lead.session,
       BOARD: board,
+      SPECS: specsPath(run, board),
       MEMBERS: [header, ...members].join('\n'),
     }),
     worktreesLine(run, shared),

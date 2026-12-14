@@ -8,7 +8,7 @@ exports[`golden team texts in en > memberPreamble > alone 1`] = `
 "# Team
 You are "reviewer", a member of the rein team "golden-01", running in your own Claude Code session named "golden-01-reviewer". Your lead is the session "golden-01-lead".
 Task board: /state/rein/teams/golden-01/board.md (kept by the pm).
-Short specs: the specs/ folder next to the board (written by the pm).
+Short specs: /state/rein/teams/golden-01/specs/ (written by the pm; every team of the project uses this folder).
 You have no teammates besides the lead yet.
 Work with them through the SendMessage tool, addressing sessions by the names above; use ListAgents to see who is online. Members added later introduce themselves by message.
 - As soon as you start, send the lead a one-line introduction and wait for work.
@@ -69,7 +69,7 @@ exports[`golden team texts in en > memberPreamble > main checkout beside worktre
 "# Team
 You are "reviewer", a member of the rein team "golden-01", running in your own Claude Code session named "golden-01-reviewer". Your lead is the session "golden-01-lead".
 Task board: /state/rein/teams/golden-01/board.md (kept by the pm).
-Short specs: the specs/ folder next to the board (written by the pm).
+Short specs: /state/rein/teams/golden-01/specs/ (written by the pm; every team of the project uses this folder).
 Teammates (session name, role):
 - golden-01-debugger — debugger (debugger): Debugger
 - golden-01-developer — developer (developer)
@@ -123,7 +123,7 @@ exports[`golden team texts in en > memberPreamble > with a worktree 1`] = `
 "# Team
 You are "developer", a member of the rein team "golden-01", running in your own Claude Code session named "golden-01-developer". Your lead is the session "golden-01-lead".
 Task board: /state/rein/teams/golden-01/board.md (kept by the pm).
-Short specs: the specs/ folder next to the board (written by the pm).
+Short specs: /state/rein/teams/golden-01/specs/ (written by the pm; every team of the project uses this folder).
 Teammates (session name, role):
 - golden-01-reviewer — reviewer (reviewer): Code reviewer
 - golden-01-debugger — debugger (debugger): Debugger
@@ -177,7 +177,7 @@ exports[`golden team texts in en > memberPreamble > with teammates 1`] = `
 "# Team
 You are "reviewer", a member of the rein team "golden-01", running in your own Claude Code session named "golden-01-reviewer". Your lead is the session "golden-01-lead".
 Task board: /state/rein/teams/golden-01/board.md (kept by the pm).
-Short specs: the specs/ folder next to the board (written by the pm).
+Short specs: /state/rein/teams/golden-01/specs/ (written by the pm; every team of the project uses this folder).
 Teammates (session name, role):
 - golden-01-debugger — debugger (debugger): Debugger
 - golden-01-developer — developer (developer)
@@ -245,7 +245,7 @@ exports[`golden team texts in en > memberRevivalNotice > valid date 1`] = `"You 
 exports[`golden team texts in en > teamDescription with a ResumeNote > dynamic, resume both 1`] = `
 "You coordinate the rein team "golden-01" in /repos/golden. Your own session is "golden-01-lead".
 Task board: /state/rein/teams/golden-01/board.md (kept by the pm).
-Short specs: the specs/ folder next to the board (written by the pm).
+Short specs: /state/rein/teams/golden-01/specs/ (written by the pm; every team of the project uses this folder).
 Members (3), each in its own Claude Code session running in the background:
 - reviewer (persona reviewer): Code reviewer
   session: golden-01-reviewer
@@ -326,7 +326,7 @@ This session was resumed with rein team resume at 2026-12-10 14:05 UTC. Restarte
 exports[`golden team texts in en > teamDescription with a ResumeNote > static, resume both 1`] = `
 "You coordinate the rein team "golden-01" in /repos/golden. Your own session is "golden-01-lead".
 Task board: /state/rein/teams/golden-01/board.md (kept by the pm).
-Short specs: the specs/ folder next to the board (written by the pm).
+Short specs: /state/rein/teams/golden-01/specs/ (written by the pm; every team of the project uses this folder).
 Members (3), each in its own Claude Code session running in the background:
 - reviewer (persona reviewer): Code reviewer
   session: golden-01-reviewer
@@ -393,7 +393,7 @@ This session was resumed with rein team resume at 2026-12-10 14:05 UTC. Restarte
 exports[`golden team texts in en > teamDescription with a ResumeNote > static, resume fresh 1`] = `
 "You coordinate the rein team "golden-01" in /repos/golden. Your own session is "golden-01-lead".
 Task board: /state/rein/teams/golden-01/board.md (kept by the pm).
-Short specs: the specs/ folder next to the board (written by the pm).
+Short specs: /state/rein/teams/golden-01/specs/ (written by the pm; every team of the project uses this folder).
 Members (3), each in its own Claude Code session running in the background:
 - reviewer (persona reviewer): Code reviewer
   session: golden-01-reviewer
@@ -460,7 +460,7 @@ This session was resumed with rein team resume at 2026-12-10 14:05 UTC. Members 
 exports[`golden team texts in en > teamDescription with a ResumeNote > static, resume nobody 1`] = `
 "You coordinate the rein team "golden-01" in /repos/golden. Your own session is "golden-01-lead".
 Task board: /state/rein/teams/golden-01/board.md (kept by the pm).
-Short specs: the specs/ folder next to the board (written by the pm).
+Short specs: /state/rein/teams/golden-01/specs/ (written by the pm; every team of the project uses this folder).
 Members (3), each in its own Claude Code session running in the background:
 - reviewer (persona reviewer): Code reviewer
   session: golden-01-reviewer
@@ -527,7 +527,7 @@ This session was resumed with rein team resume at 2026-12-10 14:05 UTC."
 exports[`golden team texts in en > teamDescription with a ResumeNote > static, resume restarted 1`] = `
 "You coordinate the rein team "golden-01" in /repos/golden. Your own session is "golden-01-lead".
 Task board: /state/rein/teams/golden-01/board.md (kept by the pm).
-Short specs: the specs/ folder next to the board (written by the pm).
+Short specs: /state/rein/teams/golden-01/specs/ (written by the pm; every team of the project uses this folder).
 Members (3), each in its own Claude Code session running in the background:
 - reviewer (persona reviewer): Code reviewer
   session: golden-01-reviewer
@@ -594,7 +594,7 @@ This session was resumed with rein team resume at 2026-12-10 14:05 UTC. Restarte
 exports[`golden team texts in en > teamDescription, dynamic > dynamic tuning only 1`] = `
 "You coordinate the rein team "golden-01" in /repos/golden. Your own session is "golden-01-lead".
 Task board: /state/rein/teams/golden-01/board.md (kept by the pm).
-Short specs: the specs/ folder next to the board (written by the pm).
+Short specs: /state/rein/teams/golden-01/specs/ (written by the pm; every team of the project uses this folder).
 Members (3), each in its own Claude Code session running in the background:
 - reviewer (persona reviewer): Code reviewer
   session: golden-01-reviewer
@@ -674,7 +674,7 @@ Call a role on its trigger:
 exports[`golden team texts in en > teamDescription, dynamic > effort only 1`] = `
 "You coordinate the rein team "golden-01" in /repos/golden. Your own session is "golden-01-lead".
 Task board: /state/rein/teams/golden-01/board.md (kept by the pm).
-Short specs: the specs/ folder next to the board (written by the pm).
+Short specs: /state/rein/teams/golden-01/specs/ (written by the pm; every team of the project uses this folder).
 Members (3), each in its own Claude Code session running in the background:
 - reviewer (persona reviewer): Code reviewer
   session: golden-01-reviewer
@@ -754,7 +754,7 @@ Call a role on its trigger:
 exports[`golden team texts in en > teamDescription, dynamic > model only 1`] = `
 "You coordinate the rein team "golden-01" in /repos/golden. Your own session is "golden-01-lead".
 Task board: /state/rein/teams/golden-01/board.md (kept by the pm).
-Short specs: the specs/ folder next to the board (written by the pm).
+Short specs: /state/rein/teams/golden-01/specs/ (written by the pm; every team of the project uses this folder).
 Members (3), each in its own Claude Code session running in the background:
 - reviewer (persona reviewer): Code reviewer
   session: golden-01-reviewer
@@ -834,7 +834,7 @@ Call a role on its trigger:
 exports[`golden team texts in en > teamDescription, dynamic > no tuning 1`] = `
 "You coordinate the rein team "golden-01" in /repos/golden. Your own session is "golden-01-lead".
 Task board: /state/rein/teams/golden-01/board.md (kept by the pm).
-Short specs: the specs/ folder next to the board (written by the pm).
+Short specs: /state/rein/teams/golden-01/specs/ (written by the pm; every team of the project uses this folder).
 Members (3), each in its own Claude Code session running in the background:
 - reviewer (persona reviewer): Code reviewer
   session: golden-01-reviewer
@@ -914,7 +914,7 @@ Call a role on its trigger:
 exports[`golden team texts in en > teamDescription, dynamic > team tuning, allow list 1`] = `
 "You coordinate the rein team "golden-01" in /repos/golden. Your own session is "golden-01-lead".
 Task board: /state/rein/teams/golden-01/board.md (kept by the pm).
-Short specs: the specs/ folder next to the board (written by the pm).
+Short specs: /state/rein/teams/golden-01/specs/ (written by the pm; every team of the project uses this folder).
 Members (3), each in its own Claude Code session running in the background:
 - reviewer (persona reviewer): Code reviewer
   session: golden-01-reviewer
@@ -994,7 +994,7 @@ Call a role on its trigger:
 exports[`golden team texts in en > teamDescription, static > no members 1`] = `
 "You coordinate the rein team "golden-01" in /repos/golden. Your own session is "golden-01-lead".
 Task board: /state/rein/teams/golden-01/board.md (kept by the pm).
-Short specs: the specs/ folder next to the board (written by the pm).
+Short specs: /state/rein/teams/golden-01/specs/ (written by the pm; every team of the project uses this folder).
 No members yet.
 Message a member with SendMessage using its session name. Run \`rein team status\` for the current list and state (members can be added later with \`rein team add\`).
 Run \`rein team set\` (it changes this team's cost tier or worktrees) only when the user asks.
@@ -1051,7 +1051,7 @@ Call a role on its trigger:
 exports[`golden team texts in en > teamDescription, static > static 1`] = `
 "You coordinate the rein team "golden-01" in /repos/golden. Your own session is "golden-01-lead".
 Task board: /state/rein/teams/golden-01/board.md (kept by the pm).
-Short specs: the specs/ folder next to the board (written by the pm).
+Short specs: /state/rein/teams/golden-01/specs/ (written by the pm; every team of the project uses this folder).
 Members (3), each in its own Claude Code session running in the background:
 - reviewer (persona reviewer): Code reviewer
   session: golden-01-reviewer
@@ -1117,7 +1117,7 @@ Call a role on its trigger:
 exports[`golden team texts in en > teamDescription, static > with worktrees 1`] = `
 "You coordinate the rein team "golden-01" in /repos/golden. Your own session is "golden-01-lead".
 Task board: /state/rein/teams/golden-01/board.md (kept by the pm).
-Short specs: the specs/ folder next to the board (written by the pm).
+Short specs: /state/rein/teams/golden-01/specs/ (written by the pm; every team of the project uses this folder).
 Members (3), each in its own Claude Code session running in the background:
 - reviewer (persona reviewer): Code reviewer
   session: golden-01-reviewer
@@ -1180,7 +1180,7 @@ exports[`golden team texts in pt-BR > memberPreamble > alone 1`] = `
 "# Equipe
 Você é "reviewer", membro da equipe rein "golden-01", rodando na sua própria sessão do Claude Code chamada "golden-01-reviewer". Sua líder é a sessão "golden-01-lead".
 Board de tarefas: /state/rein/teams/golden-01/board.md (mantido pelo pm).
-Specs curtas: pasta specs/ ao lado do board (escritas pelo pm).
+Specs curtas: /state/rein/teams/golden-01/specs/ (escritas pelo pm; todas as equipes do projeto usam esta pasta).
 Você ainda não tem outros colegas além da líder.
 Trabalhe com eles pela ferramenta SendMessage, endereçando as sessões pelos nomes acima; use ListAgents para ver quem está online. Membros adicionados depois se apresentam por mensagem.
 - Assim que começar, mande à líder uma apresentação de uma linha e aguarde trabalho.
@@ -1241,7 +1241,7 @@ exports[`golden team texts in pt-BR > memberPreamble > main checkout beside work
 "# Equipe
 Você é "reviewer", membro da equipe rein "golden-01", rodando na sua própria sessão do Claude Code chamada "golden-01-reviewer". Sua líder é a sessão "golden-01-lead".
 Board de tarefas: /state/rein/teams/golden-01/board.md (mantido pelo pm).
-Specs curtas: pasta specs/ ao lado do board (escritas pelo pm).
+Specs curtas: /state/rein/teams/golden-01/specs/ (escritas pelo pm; todas as equipes do projeto usam esta pasta).
 Colegas (nome da sessão, papel):
 - golden-01-debugger — debugger (debugger): Debugger
 - golden-01-developer — developer (developer)
@@ -1295,7 +1295,7 @@ exports[`golden team texts in pt-BR > memberPreamble > with a worktree 1`] = `
 "# Equipe
 Você é "developer", membro da equipe rein "golden-01", rodando na sua própria sessão do Claude Code chamada "golden-01-developer". Sua líder é a sessão "golden-01-lead".
 Board de tarefas: /state/rein/teams/golden-01/board.md (mantido pelo pm).
-Specs curtas: pasta specs/ ao lado do board (escritas pelo pm).
+Specs curtas: /state/rein/teams/golden-01/specs/ (escritas pelo pm; todas as equipes do projeto usam esta pasta).
 Colegas (nome da sessão, papel):
 - golden-01-reviewer — reviewer (reviewer): Revisor de código
 - golden-01-debugger — debugger (debugger): Debugger
@@ -1349,7 +1349,7 @@ exports[`golden team texts in pt-BR > memberPreamble > with teammates 1`] = `
 "# Equipe
 Você é "reviewer", membro da equipe rein "golden-01", rodando na sua própria sessão do Claude Code chamada "golden-01-reviewer". Sua líder é a sessão "golden-01-lead".
 Board de tarefas: /state/rein/teams/golden-01/board.md (mantido pelo pm).
-Specs curtas: pasta specs/ ao lado do board (escritas pelo pm).
+Specs curtas: /state/rein/teams/golden-01/specs/ (escritas pelo pm; todas as equipes do projeto usam esta pasta).
 Colegas (nome da sessão, papel):
 - golden-01-debugger — debugger (debugger): Debugger
 - golden-01-developer — developer (developer)
@@ -1417,7 +1417,7 @@ exports[`golden team texts in pt-BR > memberRevivalNotice > valid date 1`] = `"V
 exports[`golden team texts in pt-BR > teamDescription with a ResumeNote > dynamic, resume both 1`] = `
 "Você coordena a equipe rein "golden-01" em /repos/golden. A sua sessão é "golden-01-lead".
 Board de tarefas: /state/rein/teams/golden-01/board.md (mantido pelo pm).
-Specs curtas: pasta specs/ ao lado do board (escritas pelo pm).
+Specs curtas: /state/rein/teams/golden-01/specs/ (escritas pelo pm; todas as equipes do projeto usam esta pasta).
 Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plano:
 - reviewer (persona reviewer): Revisor de código
   sessão: golden-01-reviewer
@@ -1498,7 +1498,7 @@ Esta sessão foi retomada com rein team resume em 2026-12-10 14:05 UTC. Membros 
 exports[`golden team texts in pt-BR > teamDescription with a ResumeNote > static, resume both 1`] = `
 "Você coordena a equipe rein "golden-01" em /repos/golden. A sua sessão é "golden-01-lead".
 Board de tarefas: /state/rein/teams/golden-01/board.md (mantido pelo pm).
-Specs curtas: pasta specs/ ao lado do board (escritas pelo pm).
+Specs curtas: /state/rein/teams/golden-01/specs/ (escritas pelo pm; todas as equipes do projeto usam esta pasta).
 Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plano:
 - reviewer (persona reviewer): Revisor de código
   sessão: golden-01-reviewer
@@ -1565,7 +1565,7 @@ Esta sessão foi retomada com rein team resume em 2026-12-10 14:05 UTC. Membros 
 exports[`golden team texts in pt-BR > teamDescription with a ResumeNote > static, resume fresh 1`] = `
 "Você coordena a equipe rein "golden-01" em /repos/golden. A sua sessão é "golden-01-lead".
 Board de tarefas: /state/rein/teams/golden-01/board.md (mantido pelo pm).
-Specs curtas: pasta specs/ ao lado do board (escritas pelo pm).
+Specs curtas: /state/rein/teams/golden-01/specs/ (escritas pelo pm; todas as equipes do projeto usam esta pasta).
 Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plano:
 - reviewer (persona reviewer): Revisor de código
   sessão: golden-01-reviewer
@@ -1632,7 +1632,7 @@ Esta sessão foi retomada com rein team resume em 2026-12-10 14:05 UTC. Membros 
 exports[`golden team texts in pt-BR > teamDescription with a ResumeNote > static, resume nobody 1`] = `
 "Você coordena a equipe rein "golden-01" em /repos/golden. A sua sessão é "golden-01-lead".
 Board de tarefas: /state/rein/teams/golden-01/board.md (mantido pelo pm).
-Specs curtas: pasta specs/ ao lado do board (escritas pelo pm).
+Specs curtas: /state/rein/teams/golden-01/specs/ (escritas pelo pm; todas as equipes do projeto usam esta pasta).
 Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plano:
 - reviewer (persona reviewer): Revisor de código
   sessão: golden-01-reviewer
@@ -1699,7 +1699,7 @@ Esta sessão foi retomada com rein team resume em 2026-12-10 14:05 UTC."
 exports[`golden team texts in pt-BR > teamDescription with a ResumeNote > static, resume restarted 1`] = `
 "Você coordena a equipe rein "golden-01" em /repos/golden. A sua sessão é "golden-01-lead".
 Board de tarefas: /state/rein/teams/golden-01/board.md (mantido pelo pm).
-Specs curtas: pasta specs/ ao lado do board (escritas pelo pm).
+Specs curtas: /state/rein/teams/golden-01/specs/ (escritas pelo pm; todas as equipes do projeto usam esta pasta).
 Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plano:
 - reviewer (persona reviewer): Revisor de código
   sessão: golden-01-reviewer
@@ -1766,7 +1766,7 @@ Esta sessão foi retomada com rein team resume em 2026-12-10 14:05 UTC. Membros 
 exports[`golden team texts in pt-BR > teamDescription, dynamic > dynamic tuning only 1`] = `
 "Você coordena a equipe rein "golden-01" em /repos/golden. A sua sessão é "golden-01-lead".
 Board de tarefas: /state/rein/teams/golden-01/board.md (mantido pelo pm).
-Specs curtas: pasta specs/ ao lado do board (escritas pelo pm).
+Specs curtas: /state/rein/teams/golden-01/specs/ (escritas pelo pm; todas as equipes do projeto usam esta pasta).
 Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plano:
 - reviewer (persona reviewer): Revisor de código
   sessão: golden-01-reviewer
@@ -1846,7 +1846,7 @@ Chame um papel só quando o gatilho valer:
 exports[`golden team texts in pt-BR > teamDescription, dynamic > effort only 1`] = `
 "Você coordena a equipe rein "golden-01" em /repos/golden. A sua sessão é "golden-01-lead".
 Board de tarefas: /state/rein/teams/golden-01/board.md (mantido pelo pm).
-Specs curtas: pasta specs/ ao lado do board (escritas pelo pm).
+Specs curtas: /state/rein/teams/golden-01/specs/ (escritas pelo pm; todas as equipes do projeto usam esta pasta).
 Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plano:
 - reviewer (persona reviewer): Revisor de código
   sessão: golden-01-reviewer
@@ -1926,7 +1926,7 @@ Chame um papel só quando o gatilho valer:
 exports[`golden team texts in pt-BR > teamDescription, dynamic > model only 1`] = `
 "Você coordena a equipe rein "golden-01" em /repos/golden. A sua sessão é "golden-01-lead".
 Board de tarefas: /state/rein/teams/golden-01/board.md (mantido pelo pm).
-Specs curtas: pasta specs/ ao lado do board (escritas pelo pm).
+Specs curtas: /state/rein/teams/golden-01/specs/ (escritas pelo pm; todas as equipes do projeto usam esta pasta).
 Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plano:
 - reviewer (persona reviewer): Revisor de código
   sessão: golden-01-reviewer
@@ -2006,7 +2006,7 @@ Chame um papel só quando o gatilho valer:
 exports[`golden team texts in pt-BR > teamDescription, dynamic > no tuning 1`] = `
 "Você coordena a equipe rein "golden-01" em /repos/golden. A sua sessão é "golden-01-lead".
 Board de tarefas: /state/rein/teams/golden-01/board.md (mantido pelo pm).
-Specs curtas: pasta specs/ ao lado do board (escritas pelo pm).
+Specs curtas: /state/rein/teams/golden-01/specs/ (escritas pelo pm; todas as equipes do projeto usam esta pasta).
 Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plano:
 - reviewer (persona reviewer): Revisor de código
   sessão: golden-01-reviewer
@@ -2086,7 +2086,7 @@ Chame um papel só quando o gatilho valer:
 exports[`golden team texts in pt-BR > teamDescription, dynamic > team tuning, allow list 1`] = `
 "Você coordena a equipe rein "golden-01" em /repos/golden. A sua sessão é "golden-01-lead".
 Board de tarefas: /state/rein/teams/golden-01/board.md (mantido pelo pm).
-Specs curtas: pasta specs/ ao lado do board (escritas pelo pm).
+Specs curtas: /state/rein/teams/golden-01/specs/ (escritas pelo pm; todas as equipes do projeto usam esta pasta).
 Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plano:
 - reviewer (persona reviewer): Revisor de código
   sessão: golden-01-reviewer
@@ -2166,7 +2166,7 @@ Chame um papel só quando o gatilho valer:
 exports[`golden team texts in pt-BR > teamDescription, static > no members 1`] = `
 "Você coordena a equipe rein "golden-01" em /repos/golden. A sua sessão é "golden-01-lead".
 Board de tarefas: /state/rein/teams/golden-01/board.md (mantido pelo pm).
-Specs curtas: pasta specs/ ao lado do board (escritas pelo pm).
+Specs curtas: /state/rein/teams/golden-01/specs/ (escritas pelo pm; todas as equipes do projeto usam esta pasta).
 Nenhum membro ainda.
 Mande mensagem a um membro com SendMessage, pelo nome da sessão. Rode \`rein team status\` para ver a lista e o estado atuais (membros podem ser adicionados depois com \`rein team add\`).
 Rode \`rein team set\` (muda o tier de custo ou as worktrees desta equipe) só quando o usuário pedir.
@@ -2223,7 +2223,7 @@ Chame um papel só quando o gatilho valer:
 exports[`golden team texts in pt-BR > teamDescription, static > static 1`] = `
 "Você coordena a equipe rein "golden-01" em /repos/golden. A sua sessão é "golden-01-lead".
 Board de tarefas: /state/rein/teams/golden-01/board.md (mantido pelo pm).
-Specs curtas: pasta specs/ ao lado do board (escritas pelo pm).
+Specs curtas: /state/rein/teams/golden-01/specs/ (escritas pelo pm; todas as equipes do projeto usam esta pasta).
 Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plano:
 - reviewer (persona reviewer): Revisor de código
   sessão: golden-01-reviewer
@@ -2289,7 +2289,7 @@ Chame um papel só quando o gatilho valer:
 exports[`golden team texts in pt-BR > teamDescription, static > with worktrees 1`] = `
 "Você coordena a equipe rein "golden-01" em /repos/golden. A sua sessão é "golden-01-lead".
 Board de tarefas: /state/rein/teams/golden-01/board.md (mantido pelo pm).
-Specs curtas: pasta specs/ ao lado do board (escritas pelo pm).
+Specs curtas: /state/rein/teams/golden-01/specs/ (escritas pelo pm; todas as equipes do projeto usam esta pasta).
 Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plano:
 - reviewer (persona reviewer): Revisor de código
   sessão: golden-01-reviewer

@@ -98,9 +98,12 @@ export function createRun(def: TeamDef, team: string, cwd: string, opts: CreateR
     const n = Number(/-(\d+)$/.exec(id)?.[1] ?? '0') + 1;
     id = id.replace(/-\d+$/, `-${String(n).padStart(2, '0')}`);
   }
-  // The board and specs go where the project's storage mode says, and stay there for this run (ADR 0007).
+  // The board and specs go where the project's storage mode says, and stay there for this run (ADR 0007, ADR 0011).
   const paths = projectPaths(cwd, ports.env);
-  if (paths.runs !== undefined) assertReinPath(paths.root, 'runs');
+  if (paths.runs !== undefined) {
+    assertReinPath(paths.root, 'runs');
+    assertReinPath(paths.root, 'specs');
+  }
   const workDir = paths.runs !== undefined ? join(paths.runs, id) : runDir(id, ports.env);
   const addedAt = now.toISOString();
   return {
@@ -132,6 +135,8 @@ export function createRun(def: TeamDef, team: string, cwd: string, opts: CreateR
       ...(def.tier !== undefined ? { tier: def.tier } : {}),
       ...('base' in base ? { worktrees: { base: base.base } } : {}),
       workDir,
+      board: join(workDir, 'board.md'),
+      specs: paths.specs,
       ...(def.dynamic ? { dynamic: { ...def.dynamic, max: def.dynamic.max ?? DEFAULT_DYNAMIC_MAX } } : {}),
       ...(def.autocompact !== undefined ? { autocompact: parseWindow(def.autocompact, 'for the team') } : {}),
     },

@@ -260,6 +260,7 @@ describe('projectPaths', () => {
       mode: 'external',
       context: join(keyDir, 'context'),
       adr: join(keyDir, 'adr'),
+      specs: join(keyDir, 'specs'),
     });
   });
 
@@ -270,6 +271,7 @@ describe('projectPaths', () => {
         mode: 'repo',
         context: join(root, '.rein', 'context'),
         adr: join(root, '.rein', 'adr'),
+        specs: join(root, '.rein', 'specs'),
         runs: join(root, '.rein', 'runs'),
       });
     }
@@ -408,15 +410,35 @@ describe('a team, by the storage mode', () => {
     expect(prompt(leadArgs(run, catalog, undefined, undefined, ports))).toContain(`Task board: ${board}`);
   });
 
+  it.each([
+    ['repo', (root: string) => join(root, '.rein', 'specs')],
+    ['external', (_root: string, keyDir: string) => join(keyDir, 'specs')],
+  ] as const)('gives every run of the project one specs folder, told to members in worktrees too, in %s mode', (mode, folder) => {
+    const { root, env, config, keyDir } = project();
+    config(mode);
+    const first = team(root, env);
+    const second = team(root, env);
+    const specs = folder(root, keyDir);
+    expect([first.run.options.specs, second.run.options.specs]).toEqual([specs, specs]);
+    expect(second.run.options.board).toBe(boardPath(second.run, env));
+    const worktree = { root: join(dirname(root), 'wt'), cwd: join(dirname(root), 'wt'), branch: 'rein/x', tip: '' };
+    const member = { ...first.run.members[0]!, worktree };
+    const run = { ...first.run, members: [member], options: { ...first.run.options, worktrees: { base: 'main' } } };
+    expect(prompt(memberArgs(run, member, catalog, undefined, undefined, first.ports))).toContain(`Short specs: ${specs}/ (written by the pm`);
+    expect(prompt(leadArgs(run, catalog, undefined, undefined, first.ports))).toContain(`Short specs: ${specs}/ (written by the pm`);
+    runPlan({ steps: [leadExec(run, 'claude', [], env)] }, first.ports);
+    if (mode === 'external') expect(first.ports.mkdirs).toContain(specs);
+  });
+
   it('makes the folder with its .gitignore when the lead starts, and git status shows no board', () => {
     const { root, env, track } = project();
     track();
     const { run, ports } = team(root, env);
     runPlan({ steps: [leadExec(run, 'claude', [], env)] }, ports);
     write(join(run.options.workDir!, 'board.md'), 'T1');
-    write(join(run.options.workDir!, 'specs', 'SP-01.md'), 'spec');
-    expect(readFileSync(join(root, '.rein', 'runs', '.gitignore'), 'utf8')).toMatch(/\n\*\n$/);
-    expect(git(root, 'status', '--porcelain', '--untracked-files=all')).not.toContain('runs');
+    write(join(run.options.specs!, 'SP-01.md'), 'spec');
+    for (const folder of ['runs', 'specs']) expect(readFileSync(join(root, '.rein', folder, '.gitignore'), 'utf8')).toMatch(/^# Written by rein\n.*\n\*\n$/);
+    expect(git(root, 'status', '--porcelain', '--untracked-files=all')).not.toMatch(/runs|specs/);
   });
 
   it('makes the work folder a run recorded elsewhere than the state folder with the others, on resume', () => {
@@ -449,8 +471,8 @@ describe('a team, by the storage mode', () => {
     it.each([
       ['external', undefined],
       ['repo', '.rein/runs'],
-    ] as const)('is the run\'s own board and specs for the lead and the pm in %s mode', (mode, inRepo) => {
-      const { root, env, config } = project();
+    ] as const)('is the run\'s own board and the project\'s specs for the lead and the pm in %s mode', (mode, inRepo) => {
+      const { root, env, config, keyDir } = project();
       config(mode);
       const { run, ports, board } = started(root, env);
       expect(board).toBe(join(inRepo ? join(root, inRepo) : dirname(runDir(run.run, env)), run.run, 'board.md'));
@@ -458,7 +480,8 @@ describe('a team, by the storage mode', () => {
       expect(lead).toContain(`the pm keeps the board in \`${board}\`; read it`);
       const pm = prompt(memberArgs(run, run.members[0]!, builtin, undefined, undefined, ports));
       expect(pm).toContain(`you keep the board in \`${board}\`, because the lead reads it`);
-      expect(pm).toContain(`in \`${join(dirname(board), 'specs')}/\`, named \`SP-NN-<slug>.md\``);
+      const specs = inRepo ? join(root, '.rein', 'specs') : join(keyDir, 'specs');
+      expect(pm).toContain(`in \`${specs}/\`, named \`SP-NN-<slug>.md\``);
       expect(pm).not.toContain('outside the repository');
       for (const text of [lead, pm]) {
         expect(text).not.toContain('$XDG_STATE_HOME');
@@ -476,8 +499,8 @@ describe('a team, by the storage mode', () => {
     });
 
     it.each([
-      ['en', "the pm keeps the board in the team's `board.md` file; read it", 'in the `specs/` folder next to the board, named `SP-NN-<slug>.md`'],
-      ['pt-BR', 'o pm mantém o board em `board.md`, na pasta da equipe; leia-o', 'em `specs/`, ao lado do board, com o nome `SP-NN-<slug>.md`'],
+      ['en', "the pm keeps the board in the team's `board.md` file; read it", "in the project's `specs/` folder, named `SP-NN-<slug>.md`"],
+      ['pt-BR', 'o pm mantém o board em `board.md`, na pasta da equipe; leia-o', 'em `specs/`, pasta do projeto, com o nome `SP-NN-<slug>.md`'],
     ])('reads naturally with no team, and names no path (%s)', (lang, lead, specs) => {
       const { root, env } = project();
       const leadText = solo('lead', lang, root, env);
@@ -491,13 +514,13 @@ describe('a team, by the storage mode', () => {
     });
   });
 
-  it('refuses to start when .rein/runs is a symbolic link, and claims no run', () => {
+  it.each(['runs', 'specs'])('refuses to start when .rein/%s is a symbolic link, and claims no run', (folder) => {
     const { root, env, base } = project();
     mkdirSync(join(root, '.rein'));
     mkdirSync(join(base, 'ssh'));
-    symlinkSync(join(base, 'ssh'), join(root, '.rein', 'runs'));
+    symlinkSync(join(base, 'ssh'), join(root, '.rein', folder));
     const ports = fakePorts(undefined, env);
-    expect(() => claimNewRun(teamFromPersonas(['developer']), 'team', root, {}, ports)).toThrow(`${join(root, '.rein', 'runs')} is a symbolic link`);
+    expect(() => claimNewRun(teamFromPersonas(['developer']), 'team', root, {}, ports)).toThrow(`${join(root, '.rein', folder)} is a symbolic link`);
     expect(ports.runs.list()).toEqual([]);
   });
 

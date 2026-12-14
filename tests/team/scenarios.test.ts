@@ -89,7 +89,7 @@ describe('scenarios', () => {
     expect(lead!.hooks?.env).toEqual({ REIN_TEAM_RUN: 'imgx-team-01', REIN_LEAD_WRITABLE: leadWritableDir(run.cwd, ports.env), REIN_LEAD_MEMORY: claudeMemoryDir(run.cwd, ports.env) });
     expect(JSON.parse(argAfter(lead!.args, '--settings')!)).toEqual(leadSettings(CWD));
     // And the run's folder, where the pm keeps the board both the lead and the members are told of.
-    expect(ports.mkdirs).toEqual([leadWritableDir(run.cwd, ports.env), runDir('imgx-team-01', ports.env)]);
+    expect(ports.mkdirs).toEqual([leadWritableDir(run.cwd, ports.env), runDir('imgx-team-01', ports.env), run.options.specs]);
     expect(argAfter(lead!.args, '--append-system-prompt')).toContain(`Task board: ${boardPath(run, ports.env)} (kept by the pm).`);
     // Members get no guard.
     expect(ports.host.starts[0]!.spec.env).not.toHaveProperty('REIN_LEAD_WRITABLE');

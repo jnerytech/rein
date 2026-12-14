@@ -165,6 +165,9 @@ const REIN_GITIGNORE = `${REIN_MARK}\n# git ignores .rein/ on this machine. To t
 /** The task boards of a project's runs, ignored by git whatever the rest of `.rein/` does. */
 const RUNS_GITIGNORE = `${REIN_MARK}\n# Boards change all the time, so git never sees them.\n*\n`;
 
+/** `.rein/specs/.gitignore`: ignored whatever the rest of `.rein/` does (ADR 0011, section 1). */
+const SPECS_GITIGNORE = `${REIN_MARK}\n# git does not see the specs.\n*\n`;
+
 /** `.rein/.gitignore`: not there, one rein wrote, or the user's own. */
 export type IgnoreFile = 'none' | 'rein' | 'edited';
 
@@ -226,4 +229,17 @@ export function prepareRunDir(workDir: string): void {
 /** The folder of a project's runs in repo mode, `<root>/.rein/runs`, as `prepareRunDir` expects. */
 export function runsDir(root: string): string {
   return resolve(root, REIN_DIR, 'runs');
+}
+
+/** Whether `dir` is a project's `.rein/specs`, the folder `prepareSpecsDir` makes. */
+export function isRepoSpecsDir(dir: string): boolean {
+  return isAbsolute(dir) && resolve(dir) === dir && basename(dir) === 'specs' && basename(dirname(dir)) === REIN_DIR;
+}
+
+/** Makes a project's `.rein/specs`, after the symbolic-link checks, with the `.gitignore` that keeps git out of it. */
+export function prepareSpecsDir(dir: string): void {
+  if (!isRepoSpecsDir(dir)) throw new Error(`${dir} is not a project's .rein/specs folder`);
+  assertReinPath(dirname(dirname(dir)), 'specs', '.gitignore');
+  mkdirSync(dir, { recursive: true });
+  writeNew(join(dir, '.gitignore'), SPECS_GITIGNORE);
 }

@@ -26,7 +26,7 @@ export function reinManual(cwd: string = process.cwd()): string {
     `- Saved teams: ${userTeamDir()} (user) and .rein/teams in the project; a project team hides a user team of the same name.`,
     `- Running teams: ${stateDir()}/<run>.json (members, session names, host sessions).`,
     `- Task board: <project>/.rein/runs/<run>/board.md in a git project (git never sees it), or ${stateDir()}/<run>/board.md when rein keeps the project's files outside the repository. Kept by the pm and read by the lead. The path in the team text is the one to use.`,
-    '- Short specs: in specs/ next to the board, one per item of work, written by the pm.',
+    '- Short specs: in <project>/.rein/specs/ (git never sees them), or in rein\'s private folder for the project when rein keeps its files outside the repository. One per item of work, written by the pm. Pruning a run keeps them.',
     '- ADRs the repository does not keep itself: in <project>/.rein/adr in a git project, ignored by git until the user runs `rein project store --no-gitignore`; else in rein\'s private folder for the project. The architect\'s prompt gives the folder. `rein project store` shows which mode the project uses.',
     "- rein team prune deletes a run's record, folder and lock there, and closes its tmux sessions whose program has exited; Claude Code's conversations are never deleted. Without a terminal (your Bash tool has none) it needs the runs named and `--yes`, and a running run is refused.",
     '- Session names: <folder>-<persona>-NN for single sessions; <run>-<member> and <run>-lead-01 in a team. These names are the addresses for SendMessage and appear in /resume.',

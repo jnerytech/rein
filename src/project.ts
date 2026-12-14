@@ -333,6 +333,8 @@ export interface ProjectPaths {
   context: string;
   /** The text of `{{ADR_DIR}}`: where the architect keeps ADRs when the repository has no folder of its own. */
   adr: string;
+  /** The folder of the project's short specs: `<root>/.rein/specs`, or private in external mode (ADR 0011, section 2). */
+  specs: string;
   /** In repo mode, the folder of the runs' work folders (`<root>/.rein/runs`); without it, a run's is `<stateDir>/<run>`. */
   runs?: string;
 }
@@ -352,15 +354,17 @@ export function projectPaths(
     told.add(`${root}\0${note}`);
   }
   const keyDir = projectKeyDir(key, env);
-  if (mode === 'external') return { root, key, mode, context: join(keyDir, 'context'), adr: join(keyDir, 'adr') };
+  if (mode === 'external') return { root, key, mode, context: join(keyDir, 'context'), adr: join(keyDir, 'adr'), specs: join(keyDir, 'specs') };
   const runs = runsDir(root);
+  // Specs ignore themselves, so they go into `.rein/` whatever git does with it.
+  const specs = join(root, REIN_DIR, 'specs');
   // The repository's own folder wins; else a tracked `.rein/` carries the ADRs to each worktree, and an
   // ignored one would lose them at the next sweep, so they go to the main checkout.
   const own = join('docs', 'adr');
   const hasOwn = existsSync(join(checkoutRoot(cwd), own));
-  if (filesIn === 'external') return { root, key, mode, context: join(keyDir, 'context'), adr: hasOwn ? own : join(keyDir, 'adr'), runs };
+  if (filesIn === 'external') return { root, key, mode, context: join(keyDir, 'context'), adr: hasOwn ? own : join(keyDir, 'adr'), specs, runs };
   const adr = hasOwn ? own : reinState(root, tracking) === 'tracked' ? join(REIN_DIR, 'adr') : join(root, REIN_DIR, 'adr');
-  return { root, key, mode, context: join(root, REIN_DIR, 'context'), adr, runs };
+  return { root, key, mode, context: join(root, REIN_DIR, 'context'), adr, specs, runs };
 }
 
 /** Whether a folder is somewhere rein keeps project files: in a git repository, or under a folder with `.rein/`. */
