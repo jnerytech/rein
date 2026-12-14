@@ -1505,7 +1505,8 @@ git tag -a v0.35.0 -m v0.35.0
 git push origin main v0.35.0
 ```
 
-`.github/workflows/release.yml` checks that the tag matches `package.json`, publishes with provenance and
+`.github/workflows/release.yml` checks that the tag is on `main` and matches `package.json`. It tests,
+builds and packs the package in one job, publishes that package with provenance from another, and
 creates the GitHub release. It holds no token: npm trusts the repository and that file name (trusted
 publishing). The trust is set once, from an account with two-factor authentication:
 

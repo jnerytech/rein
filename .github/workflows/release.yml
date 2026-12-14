@@ -1,5 +1,7 @@
 # Publishes to npm when a version tag is pushed. npm trusts this repository and this file name
 # (trusted publishing over OIDC), so there is no token: renaming the file breaks the publish.
+# Only the publish job can get the OIDC token, and it runs no code from the repository or its
+# dependencies: it publishes the package the build job packed.
 name: Release
 
 on:
@@ -10,20 +12,23 @@ permissions:
   contents: read
 
 jobs:
-  publish:
+  build:
     runs-on: ubuntu-26.04
     timeout-minutes: 15
-    permissions:
-      contents: read
-      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
+      - name: Check that the tagged commit is on main
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::Tag $GITHUB_REF_NAME points to a commit that is not on main."
+            exit 1
+          fi
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          registry-url: https://registry.npmjs.org
           package-manager-cache: false
       - name: Check the tag against package.json
         run: |
@@ -32,14 +37,38 @@ jobs:
             echo "::error::Tag $GITHUB_REF_NAME does not match package.json ($version)."
             exit 1
           fi
-      # Trusted publishing needs npm 11.5.1 or newer.
-      - run: npm install -g npm@11.16.0
       - run: npm ci
       # The tmux tests stop a session and start another at once. With no other session the server is
       # still exiting and the start fails ("server exited unexpectedly"), so keep one open.
       - run: tmux new-session -d -s ci-keeper -- sleep 3600
-      # prepublishOnly typechecks, tests and builds.
-      - run: npm publish --provenance --access public
+      # Typecheck, test and build. Packing a tarball does not run this script by itself.
+      - run: npm run prepublishOnly
+      - run: mkdir pack && npm pack --pack-destination pack
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package
+          path: pack/*.tgz
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package
+          path: pack
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      # Trusted publishing needs npm 11.5.1 or newer.
+      - run: npm install -g --ignore-scripts npm@11.16.0
+      - run: npm publish ./pack/*.tgz --provenance --access public --ignore-scripts
 
   github-release:
     needs: publish
