@@ -4,7 +4,7 @@ import type { EngineInterface, Register, Timer } from 'claude-code'
 import type { HubRow, HubSnapshot } from '../types'
 import { newHub, resolvePaths, takeSnapshot } from './data'
 import type { Hub } from './data'
-import { activeCount, CONTEXT_MARK, fmtDuration, fmtUsd, liveCount, removedCount, totalCost, W } from './format'
+import { activeCount, CONTEXT_MARK, compactGap, estimateCompactAt, fmtDuration, fmtUsd, liveCount, modelWindow, removedCount, totalCost, W } from './format'
 import { fitPane, limitParts, modelLines, modelTable, orderRows, paneRows, table, topLines } from './table'
 import type { Segment } from './table'
 
@@ -92,6 +92,17 @@ async function readSelfLimit($: EngineInterface, ctx: Ctx): Promise<void> {
 
 type Usage = Awaited<ReturnType<EngineInterface['session']['usage']>>
 
+/**
+ * Moves the other sessions' compact figure from the window they were set to down to where Claude Code
+ * compacts them, by the gap the lead measured. The figure stays marked as an estimate (`~`).
+ */
+function estimateCompactAts(rows: HubRow[], gap: number): void {
+  for (const row of rows) {
+    if (row.isSelf || row.compact !== 'on' || row.compactAt === undefined) continue
+    row.compactAt = estimateCompactAt(row.compactAt, row.contextLimit ?? modelWindow(row.model), gap)
+  }
+}
+
 /** Writes this session's own figures, from the engine, onto its row and the account's limits onto the snapshot. */
 function applySelf(next: HubSnapshot, ctx: Ctx, usage: Usage): void {
   // The account's windows: the same in every session, so this one's reading serves the team.
@@ -104,6 +115,9 @@ function applySelf(next: HubSnapshot, ctx: Ctx, usage: Usage): void {
   if (usage.cost) self.costUsd = usage.cost.usd
   // The model's window, as every other row; ctx is measured against the threshold below when it is on.
   if (usage.context.window) self.contextLimit = usage.context.window
+  // The registry's figure is still on a row just collected; a row this function already wrote holds the engine's.
+  const gap = self.isCompactExact ? undefined : compactGap(self.compactAt, self.contextLimit ?? modelWindow(self.model), ctx.selfLimit)
+  if (gap !== undefined) estimateCompactAts(next.rows, gap)
   if (ctx.selfCompact) self.compact = ctx.selfCompact
   self.compactAt = ctx.selfLimit
   self.isCompactExact = ctx.selfLimit !== undefined

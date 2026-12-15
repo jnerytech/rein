@@ -23,18 +23,18 @@ Depois vêm as colunas:
 | `state` | `busy`, `idle`, `starting`, `exited` ou `stopped`; para busy e idle, há quanto tempo. |
 | `ctx` | Contexto usado, como uma barra e uma porcentagem do ponto em que a sessão auto-compacta quando a coluna compact mostra um valor (limitado à janela do modelo), senão da janela do modelo; para em 100%. |
 | `tokens` | Contexto usado e a janela de contexto do modelo, em tokens (por exemplo `270.8k/1.0M`). |
-| `compact` | `on · @256k · ~Nk left` (limite e tokens restantes antes da auto-compactação; `~` quando vem do que o rein registrou para a sessão, já que o Claude Code compacta um pouco antes), `off`, ou `auto` (nada registrado; equipes iniciadas antes da 0.13.0). A linha da própria líder mostra o limite real do Claude Code, sem `~`. |
+| `compact` | `on · @223k · ~Nk left` (limite e tokens restantes antes da auto-compactação), `off`, ou `auto` (nada registrado; equipes iniciadas antes da 0.13.0). A linha da própria líder mostra o limite real do Claude Code, sem `~`. A de um membro leva um `~`: o Claude Code compacta abaixo da janela em que a sessão foi configurada (a líder configurada em 256k compacta em 223k); por isso o hub tira essa diferença da líder e a subtrai da janela do membro. Sem medida da líder (configurada em `auto`, ou com a auto-compactação desligada), mostra a janela como foi registrada. O `ctx` usa o mesmo valor. |
 | `compacted` | Quantas vezes a sessão auto-compactou até agora (`2×`), contado a partir da transcrição dela; o `/compact` não conta. Em branco para nenhuma, e a coluna só aparece quando alguma sessão já compactou. |
 | `model`, `effort` | O modelo e o effort da sessão. |
 | `cost` | Custo estimado da sessão, a partir das contagens de tokens dela e dos preços de tabela embutidos no hub. É uma estimativa, não a sua fatura; o `*` marca um modelo para o qual o hub não tem preço. |
-| `turns`, `tools`, `out` | Turnos, chamadas de ferramenta e tokens de saída até agora. |
+| `turns`, `tools`, `out` | Turnos, chamadas de ferramenta e tokens de saída até agora. Um turno é um turno concluído da conversa principal da sessão (o que você envia e a resposta, com as ferramentas); os turnos dos subagentes não contam. A compactação mantém a contagem; o `/clear` começa uma nova conversa, e a contagem junto. |
 | `age` | Há quanto tempo a sessão está rodando. |
 | `last` | A última ferramenta que ela usou, e há quanto tempo (por exemplo `Bash 47s ago`). |
 
 As colunas com várias partes (`state`, `tokens`, `compact` e `last`) alinham cada parte com as linhas
 de cima e de baixo. Quando o painel está estreito, o nome da ferramenta em `last` é encurtado primeiro (`Send… 2m ago`),
 e o tempo dela nunca é cortado. Se isso não basta, as colunas saem nesta ordem: `age`, `out`, `tools`,
-`turns`, `last`, `effort`, `persona`, `branch`, `tokens`, `model`, `compacted`, `compact`. `member`, `state`, `ctx` e `cost`
+`last`, `effort`, `persona`, `branch`, `tokens`, `model`, `turns`, `compacted`, `compact`. `member`, `state`, `ctx` e `cost`
 ficam sempre.
 
 Sob a tabela, os **totais por modelo** mostram o que a equipe inteira usou: uma linha por modelo, com

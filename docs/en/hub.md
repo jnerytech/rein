@@ -23,18 +23,18 @@ Then come the columns:
 | `state` | `busy`, `idle`, `starting`, `exited` or `stopped`; for busy and idle, for how long. |
 | `ctx` | Context used, as a bar and a percentage of where the session auto-compacts when the compact column shows a figure (capped at the model's window), else of the model's window; stops at 100%. |
 | `tokens` | Context used and the model's context window, in tokens (for example `270.8k/1.0M`). |
-| `compact` | `on · @256k · ~Nk left` (threshold and tokens left before auto-compact; `~` when it comes from what rein recorded for the session, as Claude Code compacts a little earlier), `off`, or `auto` (nothing recorded; teams started before 0.13.0). The lead's own line shows Claude Code's actual threshold, without `~`. |
+| `compact` | `on · @223k · ~Nk left` (threshold and tokens left before auto-compact), `off`, or `auto` (nothing recorded; teams started before 0.13.0). The lead's own line shows Claude Code's actual threshold, without `~`. A member's carries a `~`: Claude Code compacts below the window a session is set to (the lead set to 256k compacts at 223k), so the hub takes that gap from the lead and subtracts it from the member's window. Without a measure from the lead (set to `auto`, or with auto-compact off), it shows the window as recorded. `ctx` uses the same figure. |
 | `compacted` | How many times the session auto-compacted so far (`2×`), counted from its transcript; `/compact` does not count. Blank for none, and the column shows only once some session has compacted. |
 | `model`, `effort` | The session's model and effort. |
 | `cost` | Estimated cost of the session, from its token counts and list prices built into the hub. It is an estimate, not your bill; `*` marks a model the hub has no price for. |
-| `turns`, `tools`, `out` | Turns, tool calls and output tokens so far. |
+| `turns`, `tools`, `out` | Turns, tool calls and output tokens so far. A turn is one finished turn of the session's main conversation (what you send and the answer, tools included); subagents' turns do not count. A compaction keeps the count; `/clear` starts a new conversation, and the count with it. |
 | `age` | How long the session has been running. |
 | `last` | The last tool it used, and how long ago (for example `Bash 47s ago`). |
 
 Columns with several parts (`state`, `tokens`, `compact` and `last`) align each part with the lines
 above and below. When the pane is narrow, the tool name in `last` is shortened first (`Send… 2m ago`),
 and its age is never cut. If that is not enough, columns go in this order: `age`, `out`, `tools`,
-`turns`, `last`, `effort`, `persona`, `branch`, `tokens`, `model`, `compacted`, `compact`. `member`, `state`, `ctx` and `cost`
+`last`, `effort`, `persona`, `branch`, `tokens`, `model`, `turns`, `compacted`, `compact`. `member`, `state`, `ctx` and `cost`
 always stay.
 
 Under the table, the **totals per model** show what the whole team used: one line per model, with

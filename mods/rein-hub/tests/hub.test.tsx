@@ -1,7 +1,7 @@
 import { expect, mock, test, type TestBody } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
-import { addLine, costOf, emptyTally, fmtK, modelWindow, parseAutocompact, parseProcStart, stateOf, tallyCost, tallyModels, W } from '../hooks/format'
+import { addLine, compactGap, costOf, emptyTally, estimateCompactAt, fmtK, modelWindow, parseAutocompact, parseProcStart, stateOf, tallyCost, tallyModels, W } from '../hooks/format'
 import { fitPane, modelLines, modelTable, orderRows, paneRows, table } from '../hooks/table'
 import { contextDigest } from '../shared/context-digest.js'
 import type { HubRow } from '../types'
@@ -90,7 +90,7 @@ const reads: string[] = []
 const toBase64 = (bytes: Uint8Array): string => (bytes as unknown as { toBase64(): string }).toBase64()
 
 /** Answers `$.fs` from FILES, and the session's own nouns, beneath the plugin. */
-type World = { rateLimits?: { kind: string; percentUsed: number; resetsAt?: string }[]; pane?: FakePane; opens?: object[] }
+type World = { threshold?: number | null; rateLimits?: { kind: string; percentUsed: number; resetsAt?: string }[]; pane?: FakePane; opens?: object[] }
 /** The hub's pane as the engine would list it; opening and closing it move `isOpen`. */
 type FakePane = { isOpen: boolean; isPlaced: boolean; isShown: boolean }
 const ON_SCREEN: FakePane = { isOpen: true, isPlaced: true, isShown: true }
@@ -134,14 +134,15 @@ function world(on: On, env: Record<string, string>, opts: World = {}) {
     }
   })
   on('session.id', () => ({ value: 'coord-id' }))
-  // The engine's own figures for this session (the lead): auto-compact at 367k, as `auto` settles it.
+  // The engine's own figures for this session (the lead): auto-compact at 367k, as `auto` settles it, unless the test sets one (null: off).
+  const threshold = opts.threshold === undefined ? 367_000 : (opts.threshold ?? undefined)
   on('session.usage', (_, e) => ({
     value: {
       context: {
         tokens: 50_000,
         window: 1_000_000,
         // Only the fields the hub reads; the rest of the breakdown is the engine's business.
-        ...(e?.breakdown ? { breakdown: { isAutoCompactEnabled: true, autoCompactThreshold: 367_000 } as never } : {}),
+        ...(e?.breakdown ? { breakdown: { isAutoCompactEnabled: threshold !== undefined, autoCompactThreshold: threshold } as never } : {}),
       },
       cost: { usd: 1.5 },
       rateLimits: opts.rateLimits ?? [],
@@ -227,20 +228,20 @@ test("last: the tool padded to the widest, its age right-aligned in a subcolumn,
       await ui.unmount()
       return lines
     }
-    const wide = await rows(140)
+    const wide = await rows(147)
     expect(wide.map(l => l.slice(-21))).toEqual(['SendMessage    5s ago', 'Bash           2m ago', 'Read        2h06m ago'])
     // Every age ends on the same column, and its subcolumn starts on the same one: the lines end together.
     expect(new Set(wide.map(l => [...l].length)).size).toBe(1)
     // Short of room, the tool gives way ("Send…", then "Se…") before the column goes; the age never does.
-    expect((await rows(128)).map(l => l.slice(-15))).toEqual(['Send…    5s ago', 'Bash     2m ago', 'Read  2h06m ago'])
-    const narrow = await rows(126)
+    expect((await rows(135)).map(l => l.slice(-15))).toEqual(['Send…    5s ago', 'Bash     2m ago', 'Read  2h06m ago'])
+    const narrow = await rows(133)
     expect(narrow.map(l => l.slice(-13))).toEqual(['Se…    5s ago', 'Ba…    2m ago', 'Re… 2h06m ago'])
     expect(new Set(narrow.map(l => [...l].length)).size).toBe(1)
-    expect(Math.max(...narrow.map(l => [...l].length))).toBeLessThanOrEqual(128)
+    expect(Math.max(...narrow.map(l => [...l].length))).toBeLessThanOrEqual(133)
     // Narrower still, the whole column goes, before effort and persona.
-    const narrower = await rows(124)
-    expect(narrower[0]).toMatch(/medium  \$1\.50$/)
-    expect(Math.max(...narrower.map(l => [...l].length))).toBeLessThanOrEqual(126)
+    const narrower = await rows(131)
+    expect(narrower[0]).toMatch(/medium  \$1\.50 +0$/)
+    expect(Math.max(...narrower.map(l => [...l].length))).toBeLessThanOrEqual(131)
   })
 })
 
@@ -643,19 +644,19 @@ test("a member's transcripts are read from its own folder: its worktree's, when 
       await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
       const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 80 }, surface: 'terminal' })
       const [dev] = await texts(ui, [/developer-01/])
-      expect(dev).toBe(`●  developer-01  busy 12s  ██░░░  40%  on · @256k · ~153k left  opus-5-5  $${DEV_COST.toFixed(2)}`)
+      expect(dev).toBe(`●  developer-01  busy 12s  ██░░░  40%  on · @256k · ~153k left  $${DEV_COST.toFixed(2)}      1`)
       await ui.unmount()
     },
   )
 })
 
-test('a narrow pane drops activity, then last, effort and persona, before cutting a name', async ($, on) => {
+test('a narrow pane drops activity, then last, effort, persona and model, before cutting a name', async ($, on) => {
   world(on, TEAM_ENV)
   await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
   const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 80 }, surface: 'terminal' })
   const [head, dev] = await texts(ui, [/^ +member/, /developer-01/])
-  expect(head).toBe('   member        state     ctx         compact                  model      cost')
-  expect(dev).toBe(`●  developer-01  busy 12s  ██░░░  40%  on · @256k · ~153k left  opus-5-5  $${DEV_COST.toFixed(2)}`)
+  expect(head).toBe('   member        state     ctx         compact                   cost  turns')
+  expect(dev).toBe(`●  developer-01  busy 12s  ██░░░  40%  on · @256k · ~153k left  $${DEV_COST.toFixed(2)}      1`)
   await ui.unmount()
   const tiny = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 44 }, surface: 'terminal' })
   expect((await tiny.find({ type: 'Text', text: /busy 12s/ }))?.text).toBe(`●  developer-01  busy 12s  ██░░░  40%  $${DEV_COST.toFixed(2)}`)
@@ -913,18 +914,56 @@ test("auto-compact settings parse, and so does the model's window", async () => 
 test("a member's own auto-compact wins, then the run's", async ($, on) => {
   const path = `${STATE}/rein-forge-01.json`
   const before = FILES[path]!
-  FILES[path] = JSON.stringify({ ...RUN, options: { ...RUN.options, autocompact: '512k' }, members: RUN.members.map(m => ({ ...m, autocompact: m.name === 'sdd-01' ? '1M' : undefined })) })
+  FILES[path] = JSON.stringify({ ...RUN, options: { ...RUN.options, autocompact: '400k' }, members: RUN.members.map(m => ({ ...m, autocompact: m.name === 'sdd-01' ? '1M' : undefined })) })
   try {
     world(on, TEAM_ENV)
     await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
     const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
-    // The tokens' window stays the model's; the member's own figure is the run's 512k, approximate.
-    expect((await ui.find({ type: 'Text', text: /developer-01/ }))?.text).toMatch(/ 20% +103\.0k\/1\.0M  on · @512k · ~409k left /)
-    expect((await ui.find({ type: 'Text', text: /sdd-01/ }))?.text).toMatch(/ on · @1M /)
+    // The tokens' window stays the model's; the member's own figure is the run's 400k, where the lead's
+    // 367k (33k under its 400k) puts it, approximate. sdd-01's own 1M, the same way: 967k.
+    expect((await ui.find({ type: 'Text', text: /developer-01/ }))?.text).toMatch(/ 28% +103\.0k\/1\.0M  on · @367k · ~264k left /)
+    expect((await ui.find({ type: 'Text', text: /sdd-01/ }))?.text).toMatch(/ on · @967k /)
     await ui.unmount()
   } finally {
     FILES[path] = before
   }
+})
+
+/** The compact cell of each line of a pane of 140 columns, the lead's engine threshold and the run's auto-compact as given. */
+async function compactCells($: Parameters<TestBody>[0], on: On, threshold: number | null, autocompact: string | undefined, advance?: () => Promise<void>) {
+  const path = `${STATE}/rein-forge-01.json`
+  const before = FILES[path]!
+  FILES[path] = JSON.stringify({ ...RUN, options: { ...RUN.options, autocompact }, members: RUN.members.map(m => ({ ...m, autocompact: undefined })) })
+  try {
+    const clock = world(on, TEAM_ENV, { threshold })
+    await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+    const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
+    if (advance) await clock.advance(3000)
+    const cell = async (name: RegExp) => ((await ui.find({ type: 'Text', text: name }))?.text.match(/on · @\S+ · +~?\S+ left/) ?? [])[0]
+    const cells = [await cell(/^○ +lead/), await cell(/developer-01/)]
+    await ui.unmount()
+    return cells
+  } finally {
+    FILES[path] = before
+  }
+}
+
+test("a member compacts where the lead's gap puts it: the configured window less what the lead measures, with a ~", async ($, on) => {
+  // The lead set to 256k compacts at 223k: 33k under. The member, set to the same, does too, but only estimated.
+  expect(await compactCells($, on, 223_000, '256000')).toEqual(['on · @223k ·  173k left', 'on · @223k · ~120k left'])
+})
+
+test("the estimate stays between the refreshes, while the lead's own row moves each second", async ($, on) => {
+  expect(await compactCells($, on, 223_000, '256000', async () => {})).toEqual(['on · @223k ·  173k left', 'on · @223k · ~120k left'])
+})
+
+test("without a figure from the lead, a member's compact is the configured window as before", async ($, on) => {
+  // The lead is set to nothing (auto): there is nothing to measure the gap against.
+  expect(await compactCells($, on, 367_000, undefined)).toEqual(['on · @367k · 317k left', undefined])
+})
+
+test("with auto-compact off in the lead there is no threshold to measure: a member's figure stays the configured window", async ($, on) => {
+  expect((await compactCells($, on, null, '256000'))[1]).toBe('on · @256k · ~153k left')
 })
 
 // The auto-compact a row shows, with the run record and the session files as given.
@@ -1206,6 +1245,25 @@ test('ctx stops at 100%, and a figure past the model window counts as the window
 const boundary = (trigger: 'auto' | 'manual', isSidechain = false) =>
   JSON.stringify({ type: 'system', subtype: 'compact_boundary', isSidechain, content: 'Conversation compacted', timestamp: '2026-12-10T18:59:00.000Z', compactMetadata: { trigger, preTokens: 256_000, postTokens: 30_000 } })
 
+const turnEnd = JSON.stringify({ type: 'system', subtype: 'turn_duration', durationMs: 5000, timestamp: '2026-12-10T18:59:30.000Z' })
+
+test('a turn is a finished turn of the main conversation: a compaction keeps the count, a subagent adds none', () => {
+  const t = emptyTally()
+  addLine(t, turnEnd)
+  addLine(t, turnEnd)
+  expect(t.turns).toBe(2)
+  // A compaction, auto or manual, writes a boundary into the same transcript: the turns before it stay.
+  addLine(t, boundary('auto'))
+  addLine(t, boundary('manual'))
+  expect(t.turns).toBe(2)
+  addLine(t, turnEnd)
+  expect(t.turns).toBe(3)
+  // A subagent's transcript, and a message that only quotes the entry, are not turns of the session.
+  addLine(t, turnEnd, false)
+  addLine(t, JSON.stringify({ type: 'user', message: { role: 'user', content: turnEnd } }))
+  expect(t.turns).toBe(3)
+})
+
 test('a transcript counts its auto compactions: not /compact, sidechains or subagents', () => {
   const t = emptyTally()
   for (const line of DEV_TRANSCRIPT.split('\n')) addLine(t, line)
@@ -1260,6 +1318,62 @@ test('the count has a column only once a session compacted, and it goes before c
   const shown = widths.map(width => table(compacted, NOW, width, W).shown)
   expect(shown.some(s => s.includes('compact') && !s.includes('compactions'))).toBe(true)
   expect(shown.some(s => s.includes('compactions') && !s.includes('compact'))).toBe(false)
+})
+
+/** A busy-free team as a 155-column pane draws it: the lead and two members on worktree branches. */
+function teamRows(): HubRow[] {
+  const row = (name: string, over: Partial<HubRow> = {}): HubRow => ({
+    name, persona: name.replace(/-\d+$/, ''), session: `rein-rein-01-${name}`, isLead: false, isSelf: false, state: 'idle', stateSince: NOW - 60_000,
+    contextTokens: 120_000, contextLimit: 1_000_000, compact: 'on', compactAt: 223_000, model: 'claude-opus-5-5', effort: 'medium',
+    costUsd: 12.5, turns: 42, tools: 310, outTokens: 90_000, compactions: 2, sessionStartedAt: NOW - 3_600_000, lastTool: 'Bash', lastToolAt: NOW - 5000, ...over,
+  })
+  return [
+    row('lead', { isLead: true, isSelf: true, persona: 'lead', isCompactExact: true }),
+    row('developer-01', { branch: 'rein/rein-rein-01/developer-01' }),
+    row('architect-01', { branch: 'rein/rein-rein-01/architect-01', turns: 7 }),
+    row('tech-writer-01', { branch: 'rein/rein-rein-01/tech-writer-01', turns: 123 }),
+  ]
+}
+
+test('turns show in a pane of 155 columns, with the names and branches, and go late', () => {
+  const t = table(teamRows(), NOW, 155, W)
+  // The persona repeats the member's name: it goes, and the turns stay with the branch.
+  expect(t.shown).toEqual(['mark', 'member', 'branch', 'state', 'ctx', 'tokens', 'compact', 'compactions', 'model', 'cost', 'turns'])
+  expect(table(teamRows(), NOW, 170, W).shown).toContain('persona')
+  const text = [t.header, ...t.lines].map(l => l.map(s => s.text).join(''))
+  expect(Math.max(...text.map(l => [...l].length))).toBeLessThanOrEqual(155)
+  expect(text[0]).toMatch(/ turns$/)
+  expect(text[2]).toContain('rein/rein-rein-01/developer-01')
+  expect(text[2]).toMatch(/ 42$/)
+  expect(text[3]).toMatch(/ 7$/)
+  expect(text[4]).toContain('rein/rein-rein-01/tech-writer-01')
+  // Narrowing a column at a time: the persona, which repeats the member's name, goes first, and the
+  // turns stay while the compact column does.
+  const shown = Array.from({ length: 120 }, (_, i) => table(teamRows(), NOW, 200 - i, W).shown)
+  expect(shown.every(s => !s.includes('persona') || s.includes('turns'))).toBe(true)
+  expect(shown.every(s => !s.includes('branch') || s.includes('turns'))).toBe(true)
+  expect(shown.every(s => !s.includes('turns') || s.includes('compact'))).toBe(true)
+})
+
+// ------------------------------------------------------------------ where a member compacts
+
+test('the lead measures how far below the configured window Claude Code compacts', () => {
+  expect(compactGap(256_000, 1_000_000, 223_000)).toBe(33_000)
+  // The window is never past the model's own.
+  expect(compactGap(256_000, 200_000, 167_000)).toBe(33_000)
+  expect(compactGap(1_000_000, 1_000_000, 967_000)).toBe(33_000)
+  // Nothing configured, nothing measured, or a threshold above the window: no figure to carry over.
+  expect(compactGap(undefined, 1_000_000, 223_000)).toBeUndefined()
+  expect(compactGap(256_000, 1_000_000, undefined)).toBeUndefined()
+  expect(compactGap(256_000, 1_000_000, 300_000)).toBeUndefined()
+})
+
+test('a member compacts below its configured window by the lead\'s gap, within its model\'s window', () => {
+  expect(estimateCompactAt(256_000, 1_000_000, 33_000)).toBe(223_000)
+  expect(estimateCompactAt(256_000, 200_000, 33_000)).toBe(167_000)
+  expect(estimateCompactAt(500_000, 1_000_000, 0)).toBe(500_000)
+  // A gap as large as the window leaves nothing to show: the configured figure stands.
+  expect(estimateCompactAt(30_000, 1_000_000, 40_000)).toBe(30_000)
 })
 
 // ------------------------------------------------------------------ who is working
@@ -1449,7 +1563,8 @@ test('a member in a worktree shows its branch; one without has an empty cell', a
   await withFiles({ [`${STATE}/rein-forge-01.json`]: JSON.stringify(run), [`${moved}/dev-id.jsonl`]: DEV_TRANSCRIPT }, async () => {
     world(on, TEAM_ENV)
     await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
-    const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
+    // Wider than the pane that drops the persona to keep the turns.
+    const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 200 }, surface: 'terminal' })
     const [head, coord, dev, sdd] = await texts(ui, [/^ +member/, /^○ +lead/, /developer-01/, /sdd-01/])
     expect(head).toMatch(/persona +branch +state/)
     expect(dev).toContain(`developer  ${branch}  busy`)
