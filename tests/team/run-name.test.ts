@@ -104,6 +104,17 @@ describe('the commands that take a run', () => {
     expect(() => resolveResumable('docs', undefined, HERE)).toThrow(/other folders/);
   });
 
+  it('resume leaves the run a stop ended for the one that is only down, and finds it when alone', () => {
+    vi.stubEnv('XDG_STATE_HOME', tmpDir('rein-run-name-'));
+    writeRun({ ...runs[1]!, stoppedAt: '2026-01-02T00:00:00Z' });
+    writeRun(runs[2]!);
+    expect(resolveResumable('review', undefined, HERE).run).toBe('agent-runtime-review-02');
+    expect(resolveResumable('review-01', undefined, HERE).run).toBe('agent-runtime-review-01');
+    vi.stubEnv('XDG_STATE_HOME', tmpDir('rein-run-name-'));
+    writeRun({ ...runs[1]!, stoppedAt: '2026-01-02T00:00:00Z' });
+    expect(resolveResumable('review', undefined, HERE).run).toBe('agent-runtime-review-01');
+  });
+
   it('with no name, the rule of the session stays: the team that runs in this folder', () => {
     stored();
     expect(fullRunName(undefined, HERE, { command: 'x' })).toBeUndefined();

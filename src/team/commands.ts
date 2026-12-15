@@ -129,7 +129,7 @@ export function resolveResumable(
   cwd: string = process.cwd(),
   naming: RunNaming = { command: 'rein team resume' },
 ): TeamRun {
-  return resolveResumableRun(fullRunName(id, cwd, naming, (r) => isResumable(r)), cwd, (r) => isResumable(r), undefined, fromEnv);
+  return resolveResumableRun(fullRunName(id, cwd, naming, (r) => !r.stoppedAt && isResumable(r)), cwd, (r) => isResumable(r), undefined, fromEnv);
 }
 
 /** A run counts as active until stopped, while its lead or any member is still up. */
