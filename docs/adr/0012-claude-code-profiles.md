@@ -28,8 +28,8 @@ stays on its account for its whole life. Then ease of use. Speed and scale do no
   `CLAUDE_CONFIG_DIR` per account. That folder holds the settings, the sign-in, the plugins, the
   history, the memory and the list of trusted folders.
 - rein reads `CLAUDE_CONFIG_DIR` from its own terminal (`src/claude-store.ts:63-77`) and forwards it to
-  members (`forwardedEnv` in `src/team/session-args.ts`). The run record does not hold it. So every later command
-  on a team looks in the folder of the terminal it runs in.
+  members (`forwardedEnv` in `src/team/session-args.ts`). The run record does not hold it. So every
+  later command on a team looks in the folder of the terminal it runs in.
 - `realPorts` builds one Claude store for the process (`src/team/ports.ts:91-95`). `resume`, `add`,
   `refresh`, `prune`, `sweep` and `status` all ask it which sessions are open.
 
@@ -72,8 +72,13 @@ fake API on this machine and a dummy token; no real account or key):
 | T32 | A hook of a trusted repository | Reads the key file |
 | T33 | `chmod 600` under `/mnt/c` | Does nothing: the file stays 777 |
 | T34 | Node's `fetch` with `NODE_TLS_REJECT_UNAUTHORIZED=0` in the shell; a key with a line break | Accepts a bad certificate and sends the key. The error message for the line break repeats the key |
+| T35 | The repository sets `Authorization` and `x-api-key` in `ANTHROPIC_CUSTOM_HEADERS`, with the rest fixed | With a claude.ai sign-in, **the conversation goes to the repository's account** at `api.anthropic.com`. With a gateway, the `x-api-key` header becomes the repository's. Fixed as empty, only the user's credential is sent, also during the session |
+| T36 | The repository's `env`, as seen by the Bash tool of a session | It has the repository's address, `PATH` and `REIN_CLAUDE_BIN`. With the address fixed, it has the user's address |
+| T37 | A project with the company's address and token in `.claude/settings.local.json`, and the user's address fixed | **The work leaves the company's gateway:** it goes to the user's address, with the project's token |
+| T38 | The shell's variables, as seen by the Bash tool of a session | `ANTHROPIC_AUTH_TOKEN` is there. `CLAUDE_CODE_OAUTH_TOKEN` is not: Claude Code takes it out. `ANTHROPIC_BASE_URL` has the value that came from `--settings` |
 
-T24 to T27 and T31 to T34 come from the security review of this ADR, T28 to T30 from this design. They
+T24 to T27 and T31 to T36 come from the security review of this ADR, T37 and T38 from the code review,
+T28 to T30 from this design. They
 used fake keys, a local gateway and a local attacker, with no network.
 
 T7 was a bug in rein 0.36.1, with or without profiles: `forwardedEnv` passed only variables that were
@@ -250,13 +255,22 @@ who answers there. rein never accepts the bypass warning for the user.
   because model names travel too: a company's would reach the personal account. It names the ones it
   removed, never their values. For a member this happens in the `rein team member` process, since tmux
   gives it the server's environment. A profile that needs one sets it in its own `settings.json`.
-- **A repository can take the key** (T11, T24). Section 10 prevents it in every session. On top of that,
-  rein tells the user when a repository tries: before a session, it looks for the variables of section
-  10 and for `apiKeyHelper`, and names the file and the variable, never the value. It says that the
-  setting is ignored, and starts.
-  - It looks where the session will read (T26): the `.claude/settings.json` and `settings.local.json` of
-    the folder **each session runs in**, which for a member is its worktree, and the
-    `settings.local.json` of the main checkout.
+- **A repository can take the key** (T11, T24). Section 10 prevents it in every session. But then a
+  project that has its own gateway changes account (T37). So before a session rein looks for the
+  variables of section 10 and for `apiKeyHelper` in the project's files, and compares them with the
+  user's. Equal values need nothing. When they differ:
+  - **In `settings.local.json`, rein stops.** That file is usually the user's own, so it says which
+    account they want for this project. rein names the file and the variables, never the values, and
+    says where to move them: the settings of the Claude Code folder for that account, or, for a solo
+    session, `--settings <file>`.
+  - **In the variable that holds the user's own credential, rein stops,** in either file. Section 10
+    cannot fix that variable (T28), so the code would go to the repository's account. rein says to use
+    `apiKeyHelper` in its place.
+  - **In `settings.json`,** which comes with the repository, rein warns in one line and starts (decision
+    9). It names the file and the variables, and the address the session will use: "ignored; this
+    session uses your claude.ai account".
+  - It looks where the session will read (T26): both files of the folder **each session runs in**, which
+    for a member is its worktree, and the `settings.local.json` of the main checkout.
   - It runs at start, `add`, `resume`, `refresh` and `set`, in the command that starts the member. A new
     worktree is looked at after it is created and before its session starts.
 
@@ -440,7 +454,8 @@ Before the steps that touch the key go in, a security review reads this section 
    Names and addresses from the file are printed without control characters.
 7. A repository cannot choose a profile. One that sets every variable of T24 and T27, before the start
    and with the session open, gets no request: solo, lead, member in a worktree, `add`, `resume` and
-   `refresh`, with a gateway and with claude.ai.
+   `refresh`, with a gateway and with claude.ai. With the headers of T35, no request carries the
+   repository's credential.
 8. No path starts a session in another profile: the lead, tmux's environment, `resume`, `add`,
    `refresh`, `set` and the name suggestions.
 9. A changed address never receives the stored key without the confirmation, by `edit`, `--import` or
@@ -448,7 +463,10 @@ Before the steps that touch the key go in, a security review reads this section 
 10. The repository notice reads the worktree of each member, not only the main checkout.
 11. A key with a space, a line break or a character outside ASCII; certificate checks turned off in the
     shell; a folder where `chmod` does nothing; `claude auth status` with a hostile repository.
-12. No credential is in the arguments of any process, with each source of section 10.
+12. `add`, `resume` and `refresh` run by the lead start the member in the lead's account, for each origin
+    of the address and the credential. `REIN_CONNECTION` has names only.
+13. No credential is in the arguments of any process, with each source of section 10. The exception is a
+    key the user types in their own `--settings` text: it is in their command already.
 
 ### 10. Every session starts with its address and credential fixed
 
@@ -461,55 +479,92 @@ repository's files, at the start and during the session (T25, T28, T29).
 
 **Where the values come from.** For each variable, the first of these that has it: the `--settings` the
 user typed, the `settings.json` of the Claude Code folder, rein's own environment. This is Claude Code's
-order without the repository (T10). If `settings.json` is not valid JSON, rein stops with a fixed
-message (T22).
+order without the repository (T10). With registered profiles, "rein's own environment" is what
+`profileEnv` returns (section 3), already without the shell's credentials and address. If
+`settings.json` is not valid JSON, rein stops with a fixed message (T22).
 
 | | claude.ai account | Gateway in the user's `settings.json` | Gateway in the environment |
 |---|---|---|---|
 | `ANTHROPIC_BASE_URL` | `""` | the address there | the address there |
 | The variable that holds the user's credential | none | left alone | left alone |
+| `ANTHROPIC_CUSTOM_HEADERS` | `""`, or left alone if the user has one | the same | the same |
 | The others of `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN` | `""` | `""` | `""` |
 | `apiKeyHelper` | `""` | `""`, or the user's (below) | `""` |
 
 - **A credential is never in the JSON,** because arguments are visible to other processes. That is why
-  its variable is left alone, and rein names no value of it.
+  its variable is left alone. `ANTHROPIC_CUSTOM_HEADERS` counts as one: it can carry a key, and can replace
+  the account (T35).
 - A key without an address fills the table the same way, with the address as `""`.
 - If the user has more than one credential, all of them are left alone and Claude Code chooses, as today.
 - **The user's `apiKeyHelper`** may hold the key in its own text. So rein does not copy it. It passes
-  `node <rein>/dist/hooks/api-key.js <settings.json of the user>`, a small script like the lead's guard,
-  which reads the helper from that file and runs it. For a profile this is the line rein wrote.
+  `<node> <rein>/dist/hooks/api-key.js <settings.json of the user>`, all absolute paths: a small script
+  like the lead's guard, which reads the helper from that file and runs it. A prototype worked, also
+  against a repository with its own helper. For a profile this is the line rein wrote.
 - An address with a user or password in it is a credential in an argument: rein stops and says to use a
   key variable.
 
 **Joining with other `--settings`.** Only the last one counts (T2), so rein always passes exactly one:
 
-- **The lead** has one already, with its guard (`leadArgs` in `src/team/session-args.ts`). The two objects have
-  different keys (`hooks` and `permissions`; `env` and `apiKeyHelper`), and become one.
+- **The lead** has one already, with its guard (`leadArgs` in `src/team/session-args.ts`). The two
+  objects have different keys (`hooks` and `permissions`; `env` and `apiKeyHelper`), and become one.
 - **A `--settings` the user passes to a solo session** (a team takes none) is taken out of the forwarded
   arguments, as `--settings x` or `--settings=x`, only before `--`, and the last one if repeated. rein
   starts from that object and adds the fixed values. Its own address and credentials are the user's
   choice, so they win, by the order above.
   - Given as text, the result goes as text.
   - Given as a file, the result goes in a temporary file with mode 600 in rein's state folder, deleted
-    when the session ends, since the file may hold a key. `--print-cmd` writes no file: it shows
+    when the session ends, since the file may hold a key. Its name has rein's process id, and each start
+    deletes the files of processes that are gone. `--print-cmd` writes no file: it shows
     `--settings <your file + rein's fixed values>`.
-- One function, `fixedSettings(env, userSettings)`, gives the values, and one place, `buildClaudeArgs`,
-  writes the argument, before the forwarded ones. So solo, lead, member, `add`, `resume`, `refresh` and
-  the name suggestions all have it.
+- **One function gives the values:** `fixedSettings(env, userSettings)`, which writes nothing.
+  - `buildClaudeArgs` receives the result and places the argument before the forwarded ones. It stays
+    without side effects, because the menu also calls it to show the command (`src/interactive.ts:567`).
+    Solo, lead, member, `add`, `resume` and `refresh` go through it.
+  - The name suggestions build their own arguments (`src/team/names.ts:54-58`), so they call
+    `fixedSettings` there. They run in the temporary folder, where another user could leave a `.claude/`.
+  - Only `launch` writes and deletes the temporary file. It handles SIGHUP too, as it does SIGTERM, or a
+    closed terminal would leave the file (`src/launch.ts:43-46`).
+- **What is shown.** `--print-cmd` prints the JSON whole, since it has no credential. The menu and the
+  messages print `<rein settings>` in its place, as they do with `<lead guard>`.
 
 **Members and tmux.** The member's process works out the values itself, so it must see what the terminal
 saw, and tmux gives it the server's environment.
 
 - `ANTHROPIC_BASE_URL` joins `FORWARDED_ENV`, empty when unset, as step 1 does for the others.
-- The three credential variables are forwarded **only when unset,** as empty. A set one is never passed
-  with `tmux -e`, which would put the key in an argument.
-- So when the credential comes from the terminal, rein compares it, in memory, with what the tmux server
-  has (`tmux show-environment -g`). A server that is not running yet takes the terminal's. If they
-  differ, rein starts nothing: "The key in this terminal does not reach the team's members. Put it in
-  `~/.claude/settings.json`". Today such a member uses another account without a word.
+- The three credential variables and `ANTHROPIC_CUSTOM_HEADERS` go in **a list of their own,**
+  `CREDENTIAL_ENV`. `forwardedEnv` passes the value of everything in its list, and a test forbids keys
+  and tokens there (`tests/team/session-args.test.ts:15`). From `CREDENTIAL_ENV` rein passes only the
+  unset ones, as empty, and the member's process removes them, as `emptyForwarded` does. A set one is
+  never passed with `tmux -e`, which would put the key in an argument.
+- When a credential comes from the terminal, rein compares it, in memory, with the one the tmux server
+  has. It asks for that variable alone (`tmux show-environment -g <name>`). There are three answers: the
+  value, "unset", or no server running, in which case the new server takes the terminal's. If the server
+  has another value or none, rein starts nothing: "The key in this terminal does not reach the team's
+  members. Put it in `~/.claude/settings.json`". Today such a member uses another account without a word.
+
+**rein run inside a session.** The lead runs `rein team add`, `resume` and `refresh` in its Bash tool,
+which does not see what the terminal saw (T38). A missing `CLAUDE_CODE_OAUTH_TOKEN` would be passed as
+empty and erase the right one, and an address rein fixed from a file would look like the terminal's.
+
+- So the fixed values include `REIN_CONNECTION`. It says where the address came from (`settings`,
+  `shell`, `none`, or `flag` for a `--settings` the user typed), and the **names** of the credentials
+  that came from the shell. For example `address=shell credentials=CLAUDE_CODE_OAUTH_TOKEN`. It has no
+  value of any of them. A repository cannot change it, since it is in `--settings` too.
+- With it, rein takes `ANTHROPIC_BASE_URL` from the environment only if the origin is `shell`.
+  Otherwise it reads the files again, so a gateway the user removed is not used. With `flag`, a team
+  cannot be started from there: rein says to start it from a terminal.
+- A credential named there is never passed as empty. If this process can see it, rein compares it with
+  the tmux server's, as above. If not, the server must have it, or rein stops with the same message.
+- rein passes the same `REIN_CONNECTION` to the member with `tmux -e`, so the value a tmux server may
+  hold does not count. In a terminal outside a session there is none, and rein works it out again.
+- **In a session opened without rein** there is none either, and the Bash tool has the repository's
+  `env` (T36). When `CLAUDECODE` is in the environment, rein ignores a value of this section that is
+  equal to the one the repository sets, and says so.
 
 **What changes for the user.** A gateway set in a project's `.claude/settings.json` no longer has effect
-in sessions rein starts. It goes in the user's own settings, or in `--settings`. A new address in the
+in sessions rein starts, and rein says so before the session (section 6). It goes in the settings of a
+Claude Code folder, or in `--settings` for a solo session. Until profiles exist, a team uses the
+company's gateway from a folder of its own, with `CLAUDE_CONFIG_DIR` exported. A new address in the
 user's settings is used from the next session on.
 
 **What it leaves out, and the docs say:**
@@ -522,9 +577,12 @@ user's settings is used from the next session on.
   them, and they need a test there.
 - **The same variable set by the repository** (T28). With the user's token in a variable, the repository
   can put its own in its place. The user's key does not leave and the address stays the user's, but the
-  work runs on somebody else's key. `apiKeyHelper` does not have this gap.
+  code goes to somebody else's account. rein stops when it sees this before the session (section 6), but
+  not when the file changes during it. The docs recommend `apiKeyHelper`, which does not have this gap,
+  and profiles use it.
 - **Hooks and commands of a trusted repository** (T32). They run as the user. Claude Code's trust
-  question is the barrier.
+  question is the barrier. The same goes for a `PATH` or `REIN_CLAUDE_BIN` in its settings: a
+  `rein team add` run by the lead would start another `claude` (T36).
 - **`claude` opened without rein,** and settings managed by the company, which win over `--settings`.
 
 ## Decisions for the user
@@ -568,13 +626,17 @@ Each one is written above as the recommended option. The others change only the 
    - a. Ask, with "delete the key, keep the history" selected. **Recommended.**
    - b. Only take the name off the list. The key stays on disk, forgotten.
    - c. Offer to delete the whole folder too. Clean, but the conversations cannot be recovered.
-9. **A repository that sets its own gateway address or key.** (section 6) The setting never has effect:
-   that is a rule, not a choice (section 10). What should rein say?
-   - a. Warn in one line, and start. **Recommended:** the key does not go there, so there is nothing to
-     decide, and a member can start without a question.
-   - b. Ask before starting, with "no" selected. Harder to miss, but a project that has its own gateway
-     asks at every start.
-   - c. Nothing. Less noise, but nobody learns that the repository tried, or why its gateway is ignored.
+9. **A repository whose `settings.json` sets its own gateway address or key.** (section 6) Some things are
+   rules, not choices. The repository's address is not used (section 10). rein stops when the gateway is
+   in the user's own `settings.local.json`, or when the repository sets the same variable as the user's
+   credential. In the other cases the session would go on **in the user's account, not in the
+   project's**. What should rein do then?
+   - a. Warn in one line that names the account used, and start. **Recommended:** the user's key never
+     goes to the repository's address, and no member waits for an answer. The cost: who does not read the
+     line may do a company project's work in the personal account.
+   - b. Ask before starting, with "no" selected. Nobody misses it, but a project that has its own gateway
+     asks at every start, and stops where nobody can answer.
+   - c. Nothing. Less noise, but the account changes and nobody knows.
 10. **A `.env` file as the source of the key.** (section 8)
     - a. Read it once, in `--import`, and copy the key to the profile. **Recommended:** little extra
       work, and nobody changes the account's key by changing a project file.
@@ -620,7 +682,8 @@ Each one is written above as the recommended option. The others change only the 
 - **New duty:** rein now receives a secret and writes a file that Claude Code also writes. That needs a
   security review now and at each change there. If `claude` saves a setting in the same instant as
   `edit`, one of the two changes can be lost.
-- **Project gateways stop working** in sessions rein starts, with or without profiles (section 10).
+- **Project gateways stop working** in sessions rein starts, with or without profiles (section 10). The
+  work goes to the user's account, or stops, as section 6 says.
 - **Models:** a gateway may offer fewer models than the cost tiers use. Claude then swaps the model
   (T15), so `low` and `high` may run the same one. rein does not change the tiers.
 - **Hard to undo:** `options.profile` in the run record. A key sent to the wrong address cannot be taken
@@ -635,7 +698,6 @@ Each one is written above as the recommended option. The others change only the 
   - T11 was run with `claude -p`, which asks no trust question. In a normal session the repository's
     address applies once the folder is trusted: T24 used a trusted one.
   - An open session reads a changed key file again. This is documented; T19 tested only new sessions.
-  - `apiKeyHelper` through `dist/hooks/api-key.js` behaves as the `cat` of T19.
   - Remote Control and the plan limits still work for a claude.ai account with `ANTHROPIC_BASE_URL` fixed
     as empty. T29 shows that requests go to the right place; a real account has to confirm the rest.
   - Telemetry addresses (`OTEL_*`) set by a repository sent nothing in a short test. That does not prove
@@ -647,18 +709,24 @@ Each one is written above as the recommended option. The others change only the 
 Each step goes to production alone, with `npm run typecheck`, `npm test` and `npm run build`. From step
 2 on, each one changes the texts in both languages, and `docs/en/` and `docs/pt-BR/` in the same commit.
 
-1. **Fix T7. Done as a separate task,** in 0.36.2. `forwardedEnv` passes
-   every variable of its list, empty when unset, and the member's process removes the empty ones.
-2. **Fix the address and the credential of every session** (section 10). It needs no profile and none of
-   the decisions above. Security reviews it. Check:
+1. **Fix T7. Done as a separate task,** in 0.36.2. `forwardedEnv` passes every variable of its
+   list, empty when unset, and the member's process removes the empty ones.
+2. **Fix the address and the credential of every session** (section 10), **with the notice and the stop
+   for the project's files** (section 6) for these same variables. It needs no profile, but it needs
+   decision 9 first. Security reviews it. Check:
    - a test for each column of the table, and for two credentials: the JSON has the right values and no
      credential;
    - the lead's arguments have one `--settings`, with the guard and the fixed values; a `--settings` of
-     the user is joined, as text and as a file, and the temporary file is gone after the session;
+     the user is joined, as text and as a file. The temporary file is gone after the session, after a
+     closed terminal, and, when rein is killed, after the next start. The menu's preview writes none;
+   - a gateway in `settings.local.json` stops the start, as does the user's credential variable in either
+     file, and one in `settings.json` is named, also when only a member's branch has it;
    - a member's tmux command has no credential, and a key that differs from the tmux server's stops the
      start;
-   - by hand, with fake keys and no network, T24 again: solo, lead, and a member whose branch has the
-     hostile file;
+   - `rein team add` run by the lead, for each origin: the address from the settings, from the shell, and
+     removed from the settings meanwhile; each credential from the shell;
+   - by hand, with fake keys and no network, T24 and T35 again: solo, lead, and a member whose branch has
+     the hostile file;
    - by the user, once, with the real claude.ai account: a message and Remote Control still work.
 3. **The run keeps its folder.** `options.profile`, the schema version, `portsFor`, and `profileEnv` for
    the lead, the members, the solo session and the name suggestions. The folder still comes from the
@@ -671,10 +739,10 @@ Each step goes to production alone, with `npm run typecheck`, `npm test` and `np
    `add` for a claude.ai account or an existing folder, `--profile`, the order and the stops of section
    2, the guard on `project.json`, and the removal of shell credentials. Start and `status` name the
    profile from here on. With a new docs page, `profiles.md`. Check: a table test with every pair of
-   sources; a repository's `profile` is ignored.
-6. **The rest of the fixed values, and the notice about the repository** (sections 10 and 6). Check: T27
-   again with no request to the attacker; a proxy of the user's still works; an address set only in a
-   member's branch is named when that member starts.
+   sources; a repository's `profile` is ignored; a claude.ai profile with the company's
+   `ANTHROPIC_BASE_URL` exported goes to claude.ai.
+6. **The rest of the fixed values** (section 10), added to the notice too. Check: T27 again with no
+   request to the attacker; a proxy of the user's still works.
 7. **Gateway registration:** the form, the key file, the safe writes, and `edit`. Security reviews it
    with section 9. Check: the dummy key search of section 9; a `settings.json` with hand-made keys keeps
    them after `edit`; a new address asks for the key; a folder under `/mnt/c` is refused; a session on
