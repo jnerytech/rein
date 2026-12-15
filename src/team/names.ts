@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename } from 'node:path';
+import { basename, join } from 'node:path';
 import { git } from '../locations.js';
 import { isValidName, RESERVED_TEAM_NAMES } from './definition.js';
 
@@ -37,26 +38,33 @@ export function parseNames(output: string, max = 4): string[] {
 
 /**
  * Asks Claude (haiku, no tools, not saved as a session, run outside the project) for team names.
- * Resolves to [] on any failure or after `timeoutMs`, so the menu never waits long.
+ * It reads only the user's own settings (`--setting-sources user`) and runs in a folder of its own: the
+ * temp folder is shared, and project settings planted there (a hook, another API address) would run
+ * with the user's credentials. Resolves to [] on any failure or after `timeoutMs`, so the menu never
+ * waits long.
  */
 export function suggestNamesWithClaude(bin: string, ctx: NameContext, timeoutMs = 20000): Promise<string[]> {
   return new Promise((resolve) => {
     let output = '';
     let done = false;
+    let cwd: string | undefined;
     const finish = (names: string[]): void => {
       if (done) return;
       done = true;
       clearTimeout(timer);
+      if (cwd) rmSync(cwd, { recursive: true, force: true });
       resolve(names);
     };
     let child;
     try {
+      cwd = mkdtempSync(join(tmpdir(), 'rein-names-'));
       child = spawn(
         bin,
-        ['-p', '--model', 'haiku', '--no-session-persistence', '--tools', '', '--', namePrompt(ctx, gitBranch(ctx.cwd))],
-        { cwd: tmpdir(), stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, CLAUDE_CODE_AUTO_CONNECT_IDE: 'false' } },
+        ['-p', '--model', 'haiku', '--no-session-persistence', '--setting-sources', 'user', '--tools', '', '--', namePrompt(ctx, gitBranch(ctx.cwd))],
+        { cwd, stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, CLAUDE_CODE_AUTO_CONNECT_IDE: 'false' } },
       );
     } catch {
+      if (cwd) rmSync(cwd, { recursive: true, force: true });
       resolve([]);
       return;
     }
