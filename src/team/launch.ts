@@ -7,7 +7,7 @@ import type { PersonaCatalog } from '../personas.js';
 import { MEMBER_ENV, type MemberEvent } from './member.js';
 import { fsSessionRecords, realPorts, type TeamPorts } from './ports.js';
 import { memberCwd, readRun, refuseOlder, stateDir, type LockOptions } from './registry.js';
-import { memberArgs, RUN_ENV } from './session-args.js';
+import { emptyForwarded, memberArgs, RUN_ENV } from './session-args.js';
 
 export { addMember, recordAdd, resolveAddTarget, type AddOptions, type AddResult, type AddTarget } from './add.js';
 export {
@@ -61,6 +61,6 @@ export function runMemberSession(
   ports.chdir(memberCwd(run, member));
   ports.sessions.record(run.run, member.session);
   ports.exec(claudeBin(ports.env), memberArgs(run, member, catalog, undefined, event, ports), {
-    env: { ...MEMBER_ENV, [RUN_ENV]: run.run },
+    env: { ...emptyForwarded(ports.env), ...MEMBER_ENV, [RUN_ENV]: run.run },
   });
 }

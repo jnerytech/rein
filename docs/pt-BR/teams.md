@@ -199,8 +199,9 @@ outras [janelas](#janela-de-compactação-por-sessão)). Só a líder começa co
 chegue ao terminal de um membro com `rein team attach`. O rein passa `REIN_AUTOCOMPACT` e
 `CLAUDE_CODE_AUTO_COMPACT_WINDOW` (com `REIN_LANG`, `REIN_CLAUDE_BIN`, `CLAUDE_CONFIG_DIR`,
 `XDG_CONFIG_HOME`, `XDG_STATE_HOME` e `PATH`) às sessões tmux dos membros, para que eles vejam as mesmas
-configurações do terminal de onde você inicia a equipe. O rein não passa nenhuma outra variável; qualquer outra coisa que um membro
-veja vem do próprio ambiente do servidor tmux.
+configurações do terminal de onde você inicia a equipe. Uma variável que não está definida ali chega ao membro sem
+definição, não com o valor que o servidor tmux guarda, então um membro nunca abre numa conta do Claude Code diferente da da líder.
+O rein não passa nenhuma outra variável; qualquer outra coisa que um membro veja vem do próprio ambiente do servidor tmux.
 
 **Autonomia.** Toda sessão roda em modo yolo por padrão e recebe a ordem de trabalhar com independência: os membros
 terminam as tarefas sem pedir aprovação para passos intermediários, e a líder só para diante de um requisito
@@ -267,7 +268,7 @@ dão a ele um [worktree](worktrees.md#onde-os-membros-trabalham-git-worktrees); 
 (`-c` é a worktree, ou a sua pasta sem um), o
 `tmux set-option` que mantém visível um painel encerrado, e uma linha `#   which runs:` com o comando
 `claude` do membro; depois o comando da líder, com a guarda. As linhas que começam com `#` descrevem o que o rein registraria.
-As variáveis `-e` são as que o rein repassa, quando definidas no seu shell: `XDG_STATE_HOME`, `XDG_CONFIG_HOME`,
+As variáveis `-e` são as que o rein repassa, vazias quando não definidas no seu shell: `XDG_STATE_HOME`, `XDG_CONFIG_HOME`,
 `CLAUDE_CONFIG_DIR`, `REIN_CLAUDE_BIN`, `REIN_LANG`, `REIN_AUTOCOMPACT`, `CLAUDE_CODE_AUTO_COMPACT_WINDOW` e `PATH`
 (veja "Padrões das sessões" acima), então uma chave de API ou um token nunca aparece ali.
 Por exemplo, num repositório git (caminhos encurtados, flags de `-e` e de `claude` abreviadas):

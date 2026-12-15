@@ -31,7 +31,8 @@ export const RUN_ENV = 'REIN_TEAM_RUN';
 
 /**
  * Variables a member must see as rein saw them. tmux sessions inherit the tmux server's
- * environment, not this shell's, so these are passed explicitly.
+ * environment, not this shell's, so these are passed explicitly, the unset ones too (see
+ * `forwardedEnv`).
  */
 export const FORWARDED_ENV = [
   'XDG_STATE_HOME',
@@ -44,10 +45,19 @@ export const FORWARDED_ENV = [
   'PATH',
 ];
 
+/**
+ * Every forwarded variable, empty when unset or empty here. tmux gives a session the server's value
+ * for one it is not told about, so skipping an unset variable sent a member to the account, language
+ * or folder of whoever opened the tmux server (a CLAUDE_CONFIG_DIR sent code to the wrong account).
+ * `runMemberSession` takes the empty ones out again, so the member sees them unset, as rein did.
+ */
 export function forwardedEnv(env: NodeJS.ProcessEnv = process.env): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const key of FORWARDED_ENV) if (env[key]) out[key] = env[key]!;
-  return out;
+  return Object.fromEntries(FORWARDED_ENV.map((key) => [key, env[key] ?? '']));
+}
+
+/** The forwarded variables that arrived empty: to be removed from a member's environment, not set to ''. */
+export function emptyForwarded(env: NodeJS.ProcessEnv = process.env): Record<string, undefined> {
+  return Object.fromEntries(FORWARDED_ENV.filter((key) => !env[key]).map((key) => [key, undefined]));
 }
 
 /** The command a member's tmux session runs: this same rein, in its internal member mode. */

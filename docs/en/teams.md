@@ -199,8 +199,9 @@ other [windows](#compaction-window-per-session)). Only the lead starts with
 reach a member's terminal with `rein team attach`. rein passes `REIN_AUTOCOMPACT` and
 `CLAUDE_CODE_AUTO_COMPACT_WINDOW` (with `REIN_LANG`, `REIN_CLAUDE_BIN`, `CLAUDE_CONFIG_DIR`,
 `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and `PATH`) to the members' tmux sessions, so they see the same
-settings as the terminal you start the team from. rein passes no other variable; anything else a member
-sees comes from the tmux server's own environment.
+settings as the terminal you start the team from. A variable that is not set there reaches the member unset,
+not with the value the tmux server holds, so a member never opens in another Claude Code account than the lead.
+rein passes no other variable; anything else a member sees comes from the tmux server's own environment.
 
 **Autonomy.** Every session runs in yolo mode by default and is told to work independently: members
 finish tasks without asking for approval of intermediate steps, and the lead only stops for a
@@ -267,7 +268,7 @@ give it a [worktree](worktrees.md#where-members-work-git-worktrees); then the `t
 (`-c` is the worktree, or your folder without one), the
 `tmux set-option` that keeps an exited pane visible, and a `#   which runs:` line with the member's
 `claude` command; then the lead's command, with the guard. Lines starting with `#` describe what rein would record.
-The `-e` variables are the ones rein forwards, when set in your shell: `XDG_STATE_HOME`, `XDG_CONFIG_HOME`,
+The `-e` variables are the ones rein forwards, empty when not set in your shell: `XDG_STATE_HOME`, `XDG_CONFIG_HOME`,
 `CLAUDE_CONFIG_DIR`, `REIN_CLAUDE_BIN`, `REIN_LANG`, `REIN_AUTOCOMPACT`, `CLAUDE_CODE_AUTO_COMPACT_WINDOW` and `PATH`
 (see "Session defaults" above), so an API key or token never appears there.
 For example, in a git repository (paths shortened, `-e` and `claude` flags abbreviated):
