@@ -47,12 +47,12 @@ describe('forwardedEnv with a real tmux server', () => {
     const out = join(dir, 'seen.json');
     const dump = `require('node:fs').writeFileSync(${JSON.stringify(out)}, JSON.stringify({ dir: process.env.CLAUDE_CONFIG_DIR ?? null }))`;
     try {
-      // The server starts holding the other account's folder, from a session of its own.
-      execFileSync('tmux', ['new-session', '-d', '-s', 'opener', '-e', 'CLAUDE_CONFIG_DIR=/other/account', 'sleep', '30']);
+      // The server starts holding the other account's folder: it is in the environment of the process that opens it.
+      execFileSync('tmux', ['new-session', '-d', '-s', 'opener', 'sleep', '30'], { env: { ...process.env, CLAUDE_CONFIG_DIR: '/other/account' } });
       new TmuxHost().start('rein-env', { cwd: dir, argv: [process.execPath, '-e', dump], env: forwardedEnv({}) });
       const until = Date.now() + 5000;
       while (!readSeen(out) && Date.now() < until) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
-      // Empty, not the server's: `rein team member` removes it before it starts claude.
+      // Empty, not the server's /other/account: `rein team member` removes it before it starts claude.
       expect(readSeen(out)).toEqual({ dir: '' });
     } finally {
       // By socket path: never the server the tests run in.

@@ -200,7 +200,7 @@ chegue ao terminal de um membro com `rein team attach`. O rein passa `REIN_AUTOC
 `CLAUDE_CODE_AUTO_COMPACT_WINDOW` (com `REIN_LANG`, `REIN_CLAUDE_BIN`, `CLAUDE_CONFIG_DIR`,
 `XDG_CONFIG_HOME`, `XDG_STATE_HOME` e `PATH`) às sessões tmux dos membros, para que eles vejam as mesmas
 configurações do terminal de onde você inicia a equipe. Uma variável que não está definida ali chega ao membro sem
-definição, não com o valor que o servidor tmux guarda, então um membro nunca abre numa conta do Claude Code diferente da da líder.
+definição, não com o valor que o servidor tmux guarda.
 O rein não passa nenhuma outra variável; qualquer outra coisa que um membro veja vem do próprio ambiente do servidor tmux.
 
 **Autonomia.** Toda sessão roda em modo yolo por padrão e recebe a ordem de trabalhar com independência: os membros

@@ -200,7 +200,7 @@ reach a member's terminal with `rein team attach`. rein passes `REIN_AUTOCOMPACT
 `CLAUDE_CODE_AUTO_COMPACT_WINDOW` (with `REIN_LANG`, `REIN_CLAUDE_BIN`, `CLAUDE_CONFIG_DIR`,
 `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and `PATH`) to the members' tmux sessions, so they see the same
 settings as the terminal you start the team from. A variable that is not set there reaches the member unset,
-not with the value the tmux server holds, so a member never opens in another Claude Code account than the lead.
+not with the value the tmux server holds.
 rein passes no other variable; anything else a member sees comes from the tmux server's own environment.
 
 **Autonomy.** Every session runs in yolo mode by default and is told to work independently: members
