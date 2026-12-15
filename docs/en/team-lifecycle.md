@@ -304,7 +304,7 @@ What it deletes and what it keeps:
 - **Worktrees.** Before it deletes the record, `prune` [sweeps](worktrees.md#where-members-work-git-worktrees) the run's
   worktrees: merged ones go with their branches, and a run that still holds work is kept (`--discard` drops it).
 - **Running runs are refused.** A run is running while a member's Claude Code process is alive, its
-  lead is open, or a member's host (see **Session hosts** above) is unknown to this rein, even if the run
+  lead is open, or a member's host (see **Session hosts** in [Where teams are stored](teams.md#where-teams-are-stored)) is unknown to this rein, even if the run
   was marked stopped. It is disabled in the list, and naming it fails with `<run> is running: rein
   team stop <run> first`. Run `rein team stop <run>` first; `prune` never stops a live session.
 - **Dead tmux sessions are closed.** A run that crashed can leave tmux sessions whose program has

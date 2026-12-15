@@ -1,0 +1,129 @@
+# Onde o rein guarda os arquivos do projeto
+
+[← rein](README.md) · [English](../en/project-files.md)
+
+**Nesta página**
+
+- [O que nunca muda de lugar](#o-que-nunca-muda-de-lugar)
+- [Ignorado até você escolher](#ignorado-até-você-escolher)
+- [Compartilhando o `.rein/` pelo git](#compartilhando-o-rein-pelo-git)
+- [Escolhendo o modo](#escolhendo-o-modo)
+- [Git e `.rein/`](#git-e-rein)
+- [Specs no git](#specs-no-git)
+- [Um board por equipe, ou por projeto](#um-board-por-equipe-ou-por-projeto)
+- [Contexto no modo `repo`](#contexto-no-modo-repo)
+- [Antes do `git clean`](#antes-do-git-clean)
+
+Num projeto git, o rein guarda o que armazena do projeto em `.rein/`, dentro do repositório (`repo`), e o git
+ignora essa pasta até você escolher o contrário. Fora do git, ou quando o projeto pede, o rein guarda os
+arquivos fora do repositório (`external`):
+
+| Arquivo | `repo` (padrão no git) | `external` |
+| --- | --- | --- |
+| O seu contexto para este projeto | `.rein/context/` | `~/.config/rein/projects/<key>/context/` |
+| Os ADRs do arquiteto, quando o projeto não guarda os seus | `.rein/adr/` | `~/.config/rein/projects/<key>/adr/` |
+| O board de tarefas de uma equipe | `.rein/runs/<run>/board.md` | `~/.local/state/rein/teams/<run>/board.md` |
+| O [board do projeto](#um-board-por-equipe-ou-por-projeto), quando as equipes dele compartilham um | `.rein/board/board.md` | `~/.config/rein/projects/<key>/board/board.md` |
+| As specs curtas do projeto, compartilhadas pelas equipes dele | `.rein/specs/` | `~/.config/rein/projects/<key>/specs/` |
+| Os boards de [runs podadas](team-lifecycle.md#apagar-runs-antigas) | `.rein/boards/<run>.md` | `~/.config/rein/projects/<key>/boards/<run>.md` |
+| Os seus [templates de board e de spec](teams.md#equipes), se você os adiciona | `.rein/templates/` | `.rein/templates/` |
+
+Um projeto que guarda os ADRs em `docs/adr/` continua usando essa pasta nos dois modos.
+
+## O que nunca muda de lugar
+
+O registro, o lock e os arquivos de sessão de uma equipe, as worktrees dos membros e
+o `projects/<key>/project.json` ficam fora do repositório nos dois modos. Eles guardam estado da máquina, caminhos e
+o que você já escolheu e já viu.
+
+## Ignorado até você escolher
+
+Antes de qualquer coisa ser gravada em `.rein/`, quando uma sessão abre ali ou o rein
+salva um arquivo, o rein escreve o `.rein/.gitignore` (primeira linha `# Written by rein`, depois `*`). O arquivo ignora
+a si mesmo também, então fica só na sua máquina. Um `.rein/` ignorado não existe nas worktrees, então os membros leem o
+contexto, as personas e as equipes salvas do checkout principal, e o arquiteto salva os ADRs lá.
+
+## Compartilhando o `.rein/` pelo git
+
+`rein project store --no-gitignore` remove esse arquivo e registra, nesta
+máquina, que você versiona o `.rein/`; o rein não o escreve de volta. A líder de uma equipe pergunta uma vez, na
+preparação, se o git deve versionar o `.rein/`; o padrão é não.
+
+**Um repositório que já versiona o `.rein/`.** Um clone ainda não fez nenhuma escolha, então o rein guarda o seu contexto e os
+ADRs em `~/.config/rein/projects/<key>/`, imprime uma linha dizendo isso e deixa os arquivos do repositório como
+estão. Um repositório não pode escolher por você: rode `rein project store --no-gitignore` para trabalhar no `.rein/` dele.
+
+## Escolhendo o modo
+
+É a chave `storage` do `.rein/config.json`: `"repo"` ou `"external"`. A falta do
+arquivo ou da chave significa `repo` no git e `external` fora dele.
+
+- `rein project store` mostra o modo, se o git ignora o `.rein/`, as configurações de specs e de board e o que cada lugar guarda.
+  `rein project store repo` ou `rein project store external` move os arquivos, depois de listar as mudanças.
+  `--gitignore` escreve o `.rein/.gitignore` de novo, e `--no-gitignore` o remove. O rein só remove um arquivo
+  que ele mesmo escreveu, e nunca edita o seu próprio `.gitignore`.
+- O item **Configurações do projeto** do primeiro passo do menu mostra o modo, o estado do ignore, se o git versiona
+  as [specs](#specs-no-git) e qual [board](#um-board-por-equipe-ou-por-projeto) as equipes recebem; Enter muda
+  o que você escolher. Quando a única regra de ignore está nesta máquina, ele diz isso e oferece escrever o
+  `.rein/.gitignore`. Ele não aparece fora de um projeto.
+
+Trocar de modo move o contexto, os ADRs, as specs, os boards arquivados e o board do projeto: ele copia cada arquivo, confere a
+cópia e só então apaga o original. Ele recusa e não move nada quando já existe um arquivo no
+destino (juntar dois arquivos é uma edição manual), e enquanto outra equipe do projeto está rodando (`rein team
+stop <run>` primeiro). A líder pode pedir uma troca de dentro da própria equipe: as specs e o board do projeto
+então ficam onde estão até você rodar o comando de novo com a equipe parada. Uma equipe iniciada antes de uma troca mantém o próprio
+board onde estava, e lê as specs e o board do projeto do novo lugar quando você a retoma. Ele também recusa escrever através de um link simbólico dentro do `.rein/`, e nunca lê um
+arquivo de contexto, uma persona ou uma equipe do `.rein/` através de um (ele pula o arquivo e diz por quê), porque um repositório
+pode ter um link commitado que aponta para um arquivo privado.
+
+## Git e `.rein/`
+
+Enquanto ignorado, o `.rein/` inteiro fica de fora, incluindo equipes salvas, personas e templates. Um
+arquivo que o git já versiona continua versionado: `--gitignore` os lista e manda você rodar
+`git rm -r --cached .rein`; o rein não mexe no seu índice. Os boards das equipes em `.rein/runs/` e
+`.rein/boards/`, o board do projeto em `.rein/board/` e as specs em `.rein/specs/`
+([a menos que você as versione](#specs-no-git)) têm o próprio `.gitignore`: o git os deixa de fora, com o
+`.rein/` versionado ou não. Se um repositório traz ali um `.gitignore` que deixa arquivos passarem, o rein mantém esses arquivos nas suas
+pastas privadas e avisa.
+
+## Specs no git
+
+O git não vê as specs até você pedir: `rein project store --specs tracked` faz o git versionar o `.rein/specs/`,
+enquanto o resto do `.rein/` continua como está, e `--specs ignored` volta atrás. Isso exige duas coisas, para que um
+repositório não possa escolher por você: `"specs": "tracked"` no `.rein/config.json` e a sua escolha nesta
+máquina. O comando registra as duas, assim como o item `Specs no git` em **Configurações do projeto**. Ele é recusado fora do git, no modo `external`, enquanto outra equipe do
+projeto está rodando, e quando uma regra que você escreveu esconde o `.rein/`: o rein cita a regra e não muda nada.
+
+O rein faz o git vê-las adicionando `!specs/` ao próprio `.rein/.gitignore` e apagando o
+`.rein/specs/.gitignore`. Ele nunca edita um `.gitignore` sem a primeira linha `# Written by rein`.
+
+Numa equipe, o pm faz o commit de cada spec quando ela está pronta, no checkout principal e só desse arquivo, para que a branch
+base possa avançar enquanto os membros trabalham. Specs commitadas não contam como um repositório que versiona o `.rein/`.
+Voltar para `ignored`, ou trocar para `external`, as deixa no índice do git: rode
+`git rm --cached -r .rein/specs` e faça o commit.
+
+## Um board por equipe, ou por projeto
+
+Por padrão, cada equipe tem o próprio board de tarefas. `rein project store --board project` faz as equipes do projeto
+compartilharem um só: ele permanece entre as runs, os IDs de tarefas e decisões continuam, e podar uma run o preserva.
+`--board run` volta ao padrão, e **Configurações do projeto** também alterna. É a chave `board` do `.rein/config.json`, e vale para as equipes iniciadas
+a partir daí. É recusado enquanto outra equipe do projeto está rodando.
+
+Só uma equipe em execução usa o board do projeto por vez:
+
+- Uma equipe iniciada enquanto outra está nele recebe um board próprio, e o rein diz qual e onde. O início
+  não é bloqueado.
+- Retomar uma equipe que tinha o board do projeto, enquanto outra está nele, é recusado: pare essa primeiro.
+
+## Contexto no modo `repo`
+
+A líder continua escrevendo só na sua pasta privada do projeto, e a
+proteção dela sobre o repositório não muda. Depois que você aprova um texto, ela roda `rein context promote <all|persona> --replace`,
+e o rein move o arquivo para `.rein/context/`. Quando o git versiona o `.rein/`, revise os arquivos antes de fazer o commit
+deles.
+
+## Antes do `git clean`
+
+Não rode `git clean -x` no checkout principal enquanto você usa o `.rein/`: ele apaga o contexto, os
+ADRs, os boards e as specs ignorados que estão ali. `rein team prune` apaga a pasta de uma run em `.rein/runs/` junto com a run; as specs e os
+boards arquivados ficam.

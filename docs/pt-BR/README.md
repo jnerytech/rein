@@ -1,0 +1,89 @@
+# rein
+
+[![npm](https://img.shields.io/npm/v/@jnerytech/rein)](https://www.npmjs.com/package/@jnerytech/rein)
+[![license](https://img.shields.io/npm/l/@jnerytech/rein)](../../LICENSE)
+[![coverage](https://sonarcloud.io/api/project_badges/measure?project=jnerytech_rein&metric=coverage)](https://sonarcloud.io/project/overview?id=jnerytech_rein)
+
+[English](../../README.md) · Português (Brasil)
+
+Inicie sessões do [Claude Code](https://claude.com/claude-code) com uma persona, em modo yolo por padrão,
+com nomes de sessão que distinguem projetos e personas. Monte uma equipe de personas que trabalham juntas,
+cada uma na sua própria git worktree, sob uma líder que planeja e delega.
+
+```sh
+rein --architect          # claude + persona architect, permissões puladas, sessão chamada <folder>-architect-01
+rein --reviewer --pt      # variante em português do Brasil da persona reviewer
+rein --architect --last   # retoma a última sessão de architect desta pasta
+rein                      # menu interativo: uma sessão de persona ou uma equipe
+rein team --members architect,reviewer   # uma líder aqui, dois membros em segundo plano
+```
+
+> **Yolo por padrão.** O rein inicia o Claude Code com `--dangerously-skip-permissions`, então o Claude roda
+> comandos e edita arquivos sem perguntar. Use `--safe` ou `--mode <mode>` (ou escolha outro modo no
+> menu) quando quiser pedidos de aprovação, e prefira o yolo em repositórios em que você confia.
+> Um `--permission-mode <mode>` ou `--dangerously-skip-permissions` que você repassa ao claude substitui a escolha do próprio rein.
+
+## Instalação
+
+Exige Node.js 26.15+ e a [CLI `claude`](https://docs.claude.com/en/docs/claude-code/setup) v2.1.221 ou mais nova
+no seu `PATH`: o rein passa `--autocompact`, que precisa dessa versão. Com um Claude Code mais antigo, defina
+`REIN_AUTOCOMPACT=off` (veja [Uso](usage.md#janela-de-contexto-compactação-em-256k)).
+
+```sh
+npm install -g @jnerytech/rein
+rein --version
+```
+
+O pacote tem escopo, mas o comando é só `rein`.
+
+- **Atualizar:** `npm install -g @jnerytech/rein@latest`. Isso sempre leva à versão mais recente, inclusive
+  entre versões menores `0.x` (`0.1` → `0.2`), que o `npm update -g` pode pular.
+- **Remover:** `npm uninstall -g @jnerytech/rein`.
+- **nvm:** os pacotes globais pertencem à versão ativa do Node. Instale de novo depois de trocar de versão.
+- **Código ainda não lançado:** use [um clone local](development.md#a-partir-de-um-clone-local).
+
+## Primeiros passos
+
+1. Vá para um projeto e rode `rein`. O menu pergunta o que iniciar: uma sessão de persona, uma equipe ou as configurações do projeto.
+2. Ou pule o menu: `rein --developer` inicia uma sessão de developer, e `rein --list` lista todas as personas.
+3. Para trabalhar com várias personas ao mesmo tempo, instale o [tmux](https://github.com/tmux/tmux/wiki) e rode
+   `rein team --members developer,reviewer`. O terminal vira a líder, e os membros rodam em segundo
+   plano. `rein team status` mostra todos eles.
+4. Qualquer outra coisa que você digitar vai para o `claude` sem mudança: `rein --debugger --model opus "why does the build fail?"`.
+
+## Personas
+
+Cada persona embutida existe em inglês e em português do Brasil (`--pt`).
+
+| Flag | O que faz |
+| --- | --- |
+| `--architect` | Desenha antes de codar: um design recomendado com trade-offs, registrado como um registro de decisão de arquitetura |
+| `--reviewer` | Revisa código atrás de bugs reais, falhas de segurança e regressões, cada um com evidência `file:line` |
+| `--debugger` | Acha primeiro a causa raiz e depois prova a correção com um teste de regressão |
+| `--pm` | Transforma um pedido em escopo, critérios de aceite e tarefas pequenas; mantém o board e as specs de uma equipe |
+| `--researcher` | Responde a uma pergunta com evidência citada do código, de docs e da web; nunca muda código |
+| `--developer` | Implementa funcionalidades e correções de ponta a ponta, com testes |
+| `--tester` | Escreve e roda testes que pegam bugs reais |
+| `--devops` | Build, CI/CD e infraestrutura; o integrador de uma equipe (commit, push, release) |
+| `--tech-writer` | READMEs, guias, docs de API e changelogs, conferidos rodando cada exemplo |
+| `--security` | Encontra vulnerabilidades exploráveis com evidência e as corrige com testes |
+| `--persona-creator` | Entrevista você e escreve um novo arquivo de persona |
+| `--lead` | Lidera uma equipe: planeja, delega e decide, sem nunca editar o projeto |
+
+Modelos, efforts, suas próprias personas e o método por trás delas estão em [Personas](personas.md).
+
+## Documentação
+
+| Documento | O que cobre |
+| --- | --- |
+| [Uso](usage.md) | Opções, modelo e effort, tiers de custo, Remote Control, compactação, o menu, nomes de sessão, variáveis de ambiente |
+| [Personas](personas.md) | A lista completa, suas próprias personas, por que `--append-system-prompt` |
+| [Contexto do projeto](project-context.md) | Arquivos de contexto que contam a toda persona sobre o seu projeto |
+| [Arquivos do projeto](project-files.md) | Onde o rein guarda os seus arquivos, o `.rein/` no git, specs e o board de tarefas |
+| [Equipes](teams.md) | Iniciar uma equipe, a líder, como o trabalho flui, opções e arquivos de equipe |
+| [Worktrees](worktrees.md) | Onde os membros da equipe trabalham, e como o rein limpa as branches deles |
+| [Ciclo de vida da equipe](team-lifecycle.md) | Equipes dinâmicas, adicionar, remover, trazer de volta, retomar e apagar execuções |
+| [O hub do rein](hub.md) | O painel que mostra o estado, o contexto e o custo de cada sessão |
+| [Desenvolvimento](development.md) | Clone, verificação, CI e release |
+| [Método das personas](../persona-methodology.md) (em inglês) | Como as personas embutidas são escritas |
+| [Decisões](../adr) (em inglês) | Registros de decisão de arquitetura |

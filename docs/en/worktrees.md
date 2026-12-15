@@ -22,7 +22,7 @@ and a build in one session never picks up another's changes.
 - **Uncommitted changes** in your checkout when the team starts are not in the worktrees. rein warns:
   `rein: uncommitted changes in <folder> are not in members' worktrees`.
 - **Trust.** Claude Code trusts a worktree of a trusted repository, so one `claude` run at the repository's
-  root is enough (see the requirements below).
+  root is enough (see the [requirements](teams.md#requirements-and-limits)).
 - **Off.** `rein team --no-worktrees`, `"worktrees": false` in a saved team, or the menu (**Git
   worktrees**, in a new team's advanced options and on a saved team's summary); for a running team, `rein team set --no-worktrees`, which applies to
   members new to it. There are none outside git, in a bare repository, with a detached HEAD, in a

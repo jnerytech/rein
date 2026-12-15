@@ -1,0 +1,184 @@
+# Personas
+
+[← rein](README.md) · [English](../en/personas.md)
+
+**Nesta página**
+
+- [Personas embutidas](#personas-embutidas)
+- [Suas próprias personas](#suas-próprias-personas)
+- [Por que `--append-system-prompt`](#por-que---append-system-prompt)
+
+## Personas embutidas
+
+Personas embutidas, cada uma em inglês (`en`) e em português do Brasil (`pt-BR`). Clique em um idioma para ler
+o texto exato que o rein anexa ao prompt de sistema do Claude.
+
+Depois do texto da persona, o rein acrescenta uma regra para toda persona, inclusive as suas: dê nome às coisas em vez de
+usar siglas ou IDs de tarefa, e explique as que usar ([en](../../blocks/en/writing.md) ·
+[pt-BR](../../blocks/pt-BR/writing.md)).
+
+| Flag | Papel | Modelo · effort | Prompt |
+| --- | --- | --- | --- |
+| `--architect` | Desenha antes de codar: requisitos, um design recomendado com trade-offs, ADRs | opus · medium | [en](../../personas/en/architect.md) · [pt-BR](../../personas/pt-BR/architect.md) |
+| `--reviewer` | Revisão de código focada em bugs reais, segurança e regressões, cada um com evidência `file:line` | opus · medium | [en](../../personas/en/reviewer.md) · [pt-BR](../../personas/pt-BR/reviewer.md) |
+| `--debugger` | Primeiro a causa raiz: reproduz, ordena hipóteses, reúne evidência, escreve o teste de regressão | opus · medium | [en](../../personas/en/debugger.md) · [pt-BR](../../personas/pt-BR/debugger.md) |
+| `--pm` | Transforma um pedido em problema, escopo, critérios de aceite e tarefas pequenas; mantém o board de tarefas de uma equipe e uma spec curta por item; escreve specs EARS completas quando você pede | opus · medium | [en](../../personas/en/pm.md) · [pt-BR](../../personas/pt-BR/pm.md) |
+| `--researcher` | Responde a uma pergunta com evidência citada do código, de docs e da web, dividindo o trabalho entre subagentes em paralelo; nunca muda código | opus · medium | [en](../../personas/en/researcher.md) · [pt-BR](../../personas/pt-BR/researcher.md) |
+| `--developer` | Implementa funcionalidades e correções de ponta a ponta, com testes, seguindo as convenções do projeto; tem modos para mudanças no servidor, na UI e refatoração | sonnet · high | [en](../../personas/en/developer.md) · [pt-BR](../../personas/pt-BR/developer.md) |
+| `--tester` | Escreve e roda testes que pegam bugs reais; reporta falhas com reprodução | sonnet · high | [en](../../personas/en/tester.md) · [pt-BR](../../personas/pt-BR/tester.md) |
+| `--devops` | Build, CI/CD, containers e infraestrutura como código; o integrador de uma equipe (commit, push, release); nenhum deploy sem aprovação | sonnet · high | [en](../../personas/en/devops.md) · [pt-BR](../../personas/pt-BR/devops.md) |
+| `--tech-writer` | READMEs, guias, docs de API e changelogs, conferidos rodando cada exemplo | sonnet · high | [en](../../personas/en/tech-writer.md) · [pt-BR](../../personas/pt-BR/tech-writer.md) |
+| `--security` | Encontra vulnerabilidades exploráveis com evidência e as corrige com testes | opus · medium | [en](../../personas/en/security.md) · [pt-BR](../../personas/pt-BR/security.md) |
+| `--persona-creator` | Lê o projeto, entrevista você com o diálogo de perguntas do Claude e escreve um novo arquivo de persona | opus · medium | [en](../../personas/en/persona-creator.md) · [pt-BR](../../personas/pt-BR/persona-creator.md) |
+| `--lead` | Lidera uma equipe do rein: planeja, delega, acompanha e decide, sem nunca editar o projeto; sozinha, é um guia do rein | opus · medium | [en](../../personas/en/lead.md) · [pt-BR](../../personas/pt-BR/lead.md) |
+
+As personas que pensam (architect, reviewer, debugger, pm, researcher) planejam, investigam e julgam; as personas
+que executam (developer, tester, devops, tech-writer, security) mudam código e reportam o que mudaram e
+como verificaram, o que as torna boas membros de equipe. A líder só coordena (veja
+[A líder só coordena](teams.md#a-líder-só-coordena)).
+
+As personas são divididas pelo modo de trabalhar, não pelo assunto. O developer cobre trabalho no servidor, na UI e
+refatoração, com uma seção curta para cada modo, e o pm escreve specs EARS (lendo antes
+[guides/pt-BR/ears-specs.md](../../guides/pt-BR/ears-specs.md)) quando você pede specs. O contexto
+do próprio projeto diz qual stack você usa.
+
+> **Nomes removidos.** `--backend`, `--frontend` e `--refactorer` (use `--developer`), `--sdd`
+> (use `--pm` e peça specs) e `--coordinator` (use `--lead`) deixaram de existir desde a 0.18.
+> `rein --persona sdd` falha com `Unknown persona "sdd"`, `rein --sdd` é passado ao `claude` como
+> qualquer outra flag que o rein não conhece, e `rein team --coordinator` falha com `Unknown option
+> --coordinator`. Um arquivo de persona seu com um desses nomes ainda funciona, como qualquer
+> [persona sua](#suas-próprias-personas).
+
+Toda persona segue o mesmo método, montado a partir da orientação de prompting da Anthropic e de pesquisas recentes sobre
+prompting com persona: uma identidade de uma linha sem alegar especialidade, depois foco e passagens de bastão,
+princípios com os seus motivos, um fluxo de trabalho que cita os métodos comprovados da disciplina (OWASP, ISTQB, Fowler, Diátaxis,
+ADRs, WCAG e outros), uma definição de pronto, regras de autonomia e um formato de relatório fixo. Veja
+[docs/persona-methodology.md](../persona-methodology.md) (em inglês).
+
+As personas também usam as ferramentas do próprio Claude Code. Toda persona embutida, exceto a persona-creator, inclui a
+[orientação de subagentes](../../blocks/pt-BR/claude-code.md) do rein: delegar buscas amplas e leituras longas a subagentes, rodar
+as buscas em haiku (`model: haiku`, já que o agente Explore do Claude Code roda, se não, no modelo
+da sessão) e trabalhar inline quando a tarefa leva poucas chamadas de ferramenta. Três personas rodam uma skill de revisão por
+conta própria, sem perguntar: o reviewer `/code-review` (de `low` até `high`, nunca `--fix` nem `--comment`),
+a persona security `/security-review` (só em trabalho commitado em uma branch, e quando `origin/HEAD` existe) e o
+developer `/simplify` (depois da própria passada, só quando toda mudança não commitada é dele). Essas skills acrescentam tokens a uma revisão, enquanto buscas em haiku custam menos que no modelo da sessão.
+
+As variantes `pt-BR` também dizem ao Claude para responder em português do Brasil.
+
+## Suas próprias personas
+
+As personas vêm em três camadas; uma camada posterior substitui uma persona com o mesmo nome e idioma:
+
+1. **Embutida**, que vem com o rein.
+2. **Usuário**: `~/.config/rein/personas/<lang>/<name>.md`, sua em todo projeto (`$XDG_CONFIG_HOME` é respeitado).
+3. **Projeto**: `.rein/personas/<lang>/<name>.md` na raiz do projeto, compartilhada com a equipe pelo
+   repositório quando o git rastreia o `.rein/` (veja [Onde o rein guarda os arquivos do projeto](project-files.md#onde-o-rein-guarda-os-arquivos-do-projeto)). A raiz do projeto é a pasta mais próxima com `.rein/`, ou então a raiz do git, ou então a
+   pasta atual.
+
+O nome do arquivo vira a flag, e o arquivo o declara como `name:`. `rein --list` e o menu marcam as
+personas que não são embutidas com `(user)` ou `(project)`, e o rein mostra o caminho sempre que usa uma persona de projeto. Se uma persona não existe no
+idioma pedido nem em outra variante dele (`pt-PT` → `pt-BR`), o rein usa a em inglês e avisa
+isso.
+
+O jeito mais fácil de escrever uma é `rein --persona-creator`: ele olha o projeto atual e as
+personas que você já tem, pergunta o que você precisa pelo diálogo de perguntas do Claude, mostra um rascunho e
+escreve o arquivo na camada de usuário ou de projeto, seguindo o
+[método das personas](../../docs/persona-methodology.md) (em inglês).
+
+> Uma persona de projeto é uma instrução vinda do repositório, como o `CLAUDE.md` dele, e o rein roda em modo yolo
+> por padrão. Em repositórios em que você não confia, confira o `.rein/personas` ou use `--safe`.
+
+Um arquivo de persona, aqui `en/dba.md`:
+
+```markdown
+---
+name: dba
+description: Shown by rein --list and in the menu
+model: sonnet
+effort: high
+tier-low: sonnet medium
+tier-high: opus high
+workspace: worktree
+---
+Tudo depois do frontmatter é anexado ao prompt de sistema do Claude.
+```
+
+`name:` é obrigatório e é o nome do arquivo sem `.md`. O rein não carrega um arquivo, e diz o motivo no
+stderr toda vez que roda, quando:
+
+- `name:` está ausente, ou não é o nome do arquivo;
+- o nome não são letras minúsculas, números e hífens, começando por uma letra ou um número;
+- o nome é uma flag do rein (`help`, `interactive`, `lang`, `last`, `list`, `mode`, `persona`, `plain`,
+  `print-cmd`, `pt`, `safe`, `version`) ou uma que ele passa ao claude (`autocompact`, `continue`, `effort`,
+  `model`, `name`, `print`, `rc`, `remote-control`, `resume`, `settings`);
+- não há prompt depois do frontmatter.
+
+Um arquivo recusado assim não substitui nada: a persona de mesmo nome e idioma em uma camada anterior
+continua valendo.
+
+`model:` e `effort:` são opcionais e definem o modelo e o effort padrão da persona, que
+[as suas escolhas substituem](usage.md#modelo-e-effort):
+
+| Campo | Valores |
+| --- | --- |
+| `model` | Um alias do Claude Code (`opus`, `sonnet`, `haiku`, `opusplan`) ou um id de modelo completo (`claude-opus-5-5`, com `[1m]` se você quiser). O rein não confere o nome; o Claude Code confere quando a sessão começa. |
+| `effort` | `low`, `medium`, `high`, `xhigh` ou `max`. |
+| qualquer um | `default`: sem padrão, então vale o do Claude Code. |
+| `workspace` | Em uma equipe em um repositório git: `worktree` (padrão, o membro ganha o seu próprio [git worktree](worktrees.md#onde-os-membros-trabalham-git-worktrees)) ou `main` (ele trabalha no seu checkout). Qualquer outro valor é ignorado com um aviso, e vale o padrão. |
+
+`tier-low:` e `tier-high:` também são opcionais, e dizem com o que a persona roda no [tier de custo](usage.md#tiers-de-custo)
+low ou high de uma equipe: um modelo e um effort em uma linha, cada um como na tabela acima. O `medium` não tem
+linha própria, pois é o `model:`/`effort:`, e um tier sem linha usa esses.
+
+Como o padrão de uma persona é encontrado:
+
+- **Cada arquivo vale por si.** O seu arquivo substitui o embutido de mesmo nome e idioma, frontmatter
+  incluído: um `en/architect.md` de usuário sem `model:` roda no padrão do Claude Code, não em opus. Para manter
+  os valores do embutido, copie as linhas `model:`, `effort:` e `tier-*:` dele.
+- **Os idiomas caem para o inglês, campo a campo.** Um arquivo `pt-BR` sem `model:` usa o `model:` da
+  persona `en` de mesmo nome (a que `rein --list` mostra); `model: default` no arquivo `pt-BR` impede
+  isso.
+- **Um valor errado é ignorado com um aviso,** e a sessão começa mesmo assim:
+  `rein: <path>: invalid effort "turbo" (expected low, medium, high, xhigh, max); ignoring it`.
+  `rein --list` marca essa persona com `⚠`. Uma linha `tier-*:` com uma metade errada é ignorada por inteiro, e
+  esse tier usa `model:`/`effort:`.
+
+`rein --list` mostra o modelo·effort de cada [tier de custo](usage.md#tiers-de-custo) (uma sessão avulsa usa `medium`)
+e onde trabalha um membro de equipe com a persona; `-` significa nenhum. Cada coluna só aparece quando alguma persona
+a declara:
+
+```text
+                                         low            medium       high         workspace
+  --architect        [en, pt-BR] (user)  -              -            -            worktree      My architect
+  --debugger         [en, pt-BR]         sonnet·high    opus·medium  opus·high    worktree      Debugger - finds the root cause …
+  --mine             [en] (user)         sonnet·-       sonnet·-     sonnet·-     worktree   ⚠  My persona
+```
+
+O texto de uma persona pode usar placeholders que o rein preenche ao iniciar: `{{USER_PERSONA_DIR}}`,
+`{{PROJECT_PERSONA_DIR}}`, `{{PERSONAS}}` (as personas que existem, com os seus idiomas, camadas,
+modelo e effort padrão, e descrições), `{{CLAUDE_CODE}}` (a orientação do rein sobre quando delegar a
+subagentes e quando trabalhar inline, de [`blocks/<lang>/claude-code.md`](../../blocks/pt-BR/claude-code.md) no
+idioma da persona, ou em inglês se não houver), `{{EARS_GUIDE}}` (o caminho do guia de specs EARS,
+[`guides/<lang>/ears-specs.md`](../../guides/pt-BR/ears-specs.md), no idioma da persona), `{{ADR_DIR}}` (a
+pasta do próprio projeto para ADRs, veja [Onde o rein guarda os arquivos do projeto](project-files.md#onde-o-rein-guarda-os-arquivos-do-projeto)), `{{BOARD}}` e `{{SPECS_DIR}}` (o
+arquivo de board da equipe e a pasta de specs do projeto, como a execução os registra; fora de uma
+equipe, uma descrição simples), `{{SPEC_TEMPLATE}}` (o caminho do template de spec curta, veja
+[Equipes](teams.md#equipes)), e, para a líder, `{{TEAM}}` e
+`{{REIN_MANUAL}}`.
+
+## Por que `--append-system-prompt`
+
+Uma persona é anexada ao prompt de sistema do próprio Claude Code em vez de substituí-lo:
+
+- **Não `--system-prompt`:** substituir o prompt tiraria as instruções embutidas do Claude Code para as suas
+  ferramentas, edição, git e segurança. Anexar mantém tudo isso e muda só a postura.
+- **Não uma primeira mensagem:** o prompt de sistema pesa mais, dura a sessão inteira e sobrevive à
+  compactação de contexto; o rein o envia de novo quando você retoma com `--last`, `--continue`, `--resume` ou o
+  menu, com os seus arquivos de contexto como estão agora (`--system-prompt-snapshot off`, quando o seu Claude Code
+  o tem). Trocar de conversa com `/resume` dentro de uma sessão mantém o prompt com que essa sessão começou.
+- **Não o `CLAUDE.md`:** o `CLAUDE.md` vale para o projeto inteiro. Uma persona é por sessão, então um
+  architect e um reviewer podem rodar lado a lado no mesmo repositório, com o `CLAUDE.md` valendo ainda
+  para os dois e sem mexer em nenhum arquivo do projeto.
+
+Anexar não consegue remover nada do prompt padrão, então as personas devem mudar o modo como o Claude trabalha
+em vez de contradizer as regras do próprio Claude Code.

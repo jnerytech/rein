@@ -100,7 +100,7 @@ While neither your folder for the project nor `.rein/context/` has an
 delegates: it explores the project with read-only subagents, asks you only what that left open, shows the
 files it proposes and writes them to your folder for the project once you approve. When this machine has
 not chosen whether git tracks `.rein/`, it also asks you, once, after you approve the files and before it
-writes them ([below](project-files.md#where-rein-keeps-project-files)). It never writes your
+writes them ([Where rein keeps project files](project-files.md#where-rein-keeps-project-files)). It never writes your
 files for every project: while `~/.config/rein/context/` does not exist, it suggests `rein context edit all
 --global`. If you decline, it runs `rein context decline`, which you can also run yourself, so the setup is
 not offered here again; `rein context decline --undo` takes that back. Members, solo sessions (`rein

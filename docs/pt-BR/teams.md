@@ -1,0 +1,450 @@
+# Equipes
+
+[← rein](README.md) · [English](../en/teams.md)
+
+**Nesta página**
+
+- [O menu da equipe](#o-menu-da-equipe)
+- [Nomes, várias equipes e a trava](#nomes-várias-equipes-e-a-trava)
+- [A líder só coordena](#a-líder-só-coordena)
+- [Como as sessões conversam e rodam](#como-as-sessões-conversam-e-rodam)
+- [Iniciar uma equipe: opções e verificações](#iniciar-uma-equipe-opções-e-verificações)
+- [Como o trabalho flui](#como-o-trabalho-flui)
+- [Janela de compactação por sessão](#janela-de-compactação-por-sessão)
+- [Onde as equipes ficam guardadas](#onde-as-equipes-ficam-guardadas)
+- [O arquivo da equipe](#o-arquivo-da-equipe)
+- [Requisitos e limites](#requisitos-e-limites)
+
+`rein team` inicia várias sessões do Claude Code que trabalham juntas. O terminal em que você o roda
+vira a **líder**, que planeja, delega e decide, mas não muda o projeto; cada **membro** roda em uma
+sessão tmux própria, em segundo plano, com a sua persona, e faz o trabalho.
+
+```sh
+rein team                                  # menu: escolha uma equipe salva ou monte uma (também: rein → Equipe)
+rein team --members architect,reviewer     # equipe ad hoc, sem menu
+rein team --dynamic                        # a líder recruta membros conforme o trabalho pede
+rein team feature                          # inicia a equipe salva "feature"
+rein team add debugger                     # mais um membro em segundo plano
+rein team attach reviewer                  # abre um membro aqui (para sair: Ctrl+B e depois D)
+rein team status                           # membros, nomes de sessão, modelo·effort, ocioso/ocupado, comandos de attach
+rein team remove debugger                  # para um membro e o tira da equipe (--discard descarta também o trabalho não integrado)
+rein team add debugger                     # ...e depois o traz de volta com a conversa dele
+rein team refresh developer                # reinicia um membro para ele pegar o contexto novo do projeto
+rein team edit review --tier low           # muda o tier de custo ou as worktrees de uma equipe salva
+rein team set --tier low                   # o mesmo, para uma equipe em execução
+rein team sweep                            # depois de um merge: volta a worktree de cada membro à base
+rein team stop                             # para os membros em segundo plano
+rein team resume                           # traz uma equipe de volta depois que o terminal fechou ou o computador reiniciou
+rein team list                             # equipes salvas, em execução e retomáveis
+rein team prune                            # escolha runs antigas desta pasta para apagar (só arquivos do rein; as conversas do Claude Code ficam)
+```
+
+Ao iniciar, o rein mostra o nome da sessão e o comando `tmux attach` de cada membro, e então abre a líder:
+
+```text
+◇  Team imgx-design-review-01: 2 members started in the background (yolo):
+
+   architect-01   session imgx-design-review-01-architect-01   tmux attach -t rein-imgx-design-review-01-architect-01
+   reviewer-01    session imgx-design-review-01-reviewer-01    tmux attach -t rein-imgx-design-review-01-reviewer-01
+```
+
+## O menu da equipe
+
+`rein team` (ou **Equipe** no primeiro passo do `rein`) começa perguntando o que fazer. Ele lista
+só as escolhas que existem:
+
+- **Retomar uma equipe**: uma das equipes desta pasta que pode ser [retomada](team-lifecycle.md#retomar-uma-equipe). A retomada começa
+  na hora, pois não cria nada novo.
+- **Iniciar uma equipe salva**: cada uma tem o rótulo `· sua` (salva em `~/.config/rein/teams`) ou `· do projeto`
+  (em `.rein/teams`), por exemplo `arch-council · sua`; a que está em destaque mostra também a pasta e os
+  membros, ou por que não pode iniciar. Quando nenhuma equipe salva pode iniciar, a escolha diz `nenhuma delas pode
+  iniciar`.
+- **Montar uma equipe nova**: **Membros fixos** (você escolhe os membros agora) ou **Dinâmica** (a líder
+  recruta conforme precisar; veja [Equipes dinâmicas](team-lifecycle.md#equipes-dinâmicas)).
+
+Uma equipe nova pergunta os membros (a líder sempre está lá), o idioma e o
+[tier de custo](usage.md#tiers-de-custo) (`medium`, a menos que você mude), sob uma tabela do modelo·effort que cada tier dá a
+cada sessão. Em seguida vêm as **Opções avançadas**, fechadas por padrão (**Pular**). **Abrir** lista o que você pode ajustar,
+até **Pronto**: modelo, effort e [janela de compactação](#janela-de-compactação-por-sessão) de todos, da
+líder, de cada membro (por exemplo, opus para a líder, sonnet ou haiku para os membros) e, numa equipe dinâmica, dos
+recrutas; e **Worktrees do git**, que diz se cada membro que escreve código ganha o seu próprio
+[worktree](worktrees.md#onde-os-membros-trabalham-git-worktrees) (sim por padrão, num repositório git). O que você ajusta ali vale mais que o tier.
+Uma equipe dinâmica faz perguntas próprias antes disso, depois que os membros são escolhidos: quantos membros ativos de uma
+vez no máximo (2 a 12, padrão 8), se a líder pode recrutar qualquer persona ou só as que você escolher, e quais. Depois pergunta o **nome da equipe**: o Claude sugere alguns (uma chamada rápida ao haiku com a pasta, a branch e
+as personas; sem ferramentas, não salva como sessão) ao lado das ideias do próprio rein, ou você digita um, e onde salvar
+a equipe.
+
+Antes de iniciar, o rein mostra um resumo: uma tabela com a persona, o modelo·effort (`*` marca o valor da
+persona no tier da equipe) e a janela de compactação (`256k`; `do claude` quando o rein não passa nenhuma) de cada sessão, o
+tier (`Tier de custo: medium.`), como os nomes de sessão são formados, as escolhas dos recrutas (equipe dinâmica), o modo de permissão, o idioma (`Idioma: Português (Brasil).`) e, para uma equipe que você escolheu salvar, `Será
+salva como "<name>" … ao Iniciar ou Cancelar (Ctrl+C não salva).` Depois pergunta:
+
+| Escolha | O que faz |
+| --- | --- |
+| **Iniciar** | Inicia a equipe. |
+| **Mudar o tipo (fixa ou dinâmica)**, **Mudar os membros** (**Mudar os membros iniciais** numa equipe dinâmica), **Mudar o recrutamento** (equipe dinâmica), **Mudar o idioma**, **Mudar o tier de custo**, **Mudar as opções avançadas**, **Mudar o nome ou onde salvar** | Pergunta de novo só essa parte e volta ao resumo. Só para equipes novas, exceto **Mudar o idioma** e **Mudar o tier de custo**, que as equipes salvas também oferecem. |
+| **Cancelar** | Sai sem iniciar nada. |
+
+Uma equipe nova é salva quando você sai do resumo, com **Iniciar** ou **Cancelar**. Ctrl+C não salva nada.
+
+O resumo de uma equipe salva oferece **Iniciar**, **Mudar o idioma**, **Mudar o tier de custo**, **Worktrees do git** e
+**Cancelar**. As mudanças ali valem para esta partida até você dizer o contrário: em **Iniciar** ou **Cancelar**, o rein pergunta
+uma vez se deve salvá-las no arquivo da equipe.
+
+| Resposta | Oferecida depois de | O que faz |
+| --- | --- | --- |
+| **Salvar e iniciar** | Iniciar | Escreve as mudanças no arquivo e depois inicia. |
+| **Iniciar sem salvar** | Iniciar | Inicia com as mudanças; o arquivo fica como estava. |
+| **Só salvar, sem iniciar** | Iniciar, Cancelar | Escreve as mudanças e não inicia nada. |
+| **Descartar as mudanças** | Cancelar | Não inicia nada e não escreve nada. |
+
+[Esc](usage.md#modo-interativo) volta ao passo anterior; no primeiro passo do `rein team` aberto pelo
+`rein`, volta a **Começar**.
+
+## Nomes, várias equipes e a trava
+
+**Nomes.** Uma run é `<folder>-<team>-NN` e os membros são numerados por persona, então os nomes de sessão ficam
+assim: `imgx-design-review-01-architect-01`, `imgx-design-review-01-reviewer-02` e
+`imgx-design-review-01-lead-01`. O nome da equipe vem do menu, da equipe salva ou de `--name`
+(padrão `team`, ou `dynamic` com `--dynamic`).
+
+**Várias equipes num projeto** ganham, cada uma, o seu número de run e as suas sessões. Os comandos rodados dentro da
+sessão de uma equipe (o `rein team add` da líder, por exemplo) agem sobre essa equipe, por meio de
+`REIN_TEAM_RUN`. De outro terminal, `rein team status` mostra todas as equipes que rodam na pasta, e
+`add`, `attach`, `remove`, `refresh`, `sweep` e `stop` perguntam qual (ou aceitam `--run <run>`). A líder, o devops, o reviewer e
+o pm de cada equipe trabalham no mesmo checkout, e todos os membros também quando as [worktrees](worktrees.md#onde-os-membros-trabalham-git-worktrees) estão
+desligadas: mantenha as equipes em partes separadas do código.
+
+**Uma mudança por vez em cada equipe.** `add`, `remove`, `resume` e `stop` pegam uma trava no registro da equipe
+(`<run>.lock` ao lado dele, na pasta de estado), para que dois deles nunca sobrescrevam as mudanças um do outro. Um
+comando espera até 5 segundos pela trava e depois falha com `Team <run> is busy: another rein team
+command (pid N) holds <path>. Try again in a moment.` Uma trava deixada por um processo que morreu, ou cujo pid outro processo recebeu depois de um reinício, é assumida
+sozinha. `rein team stop` ainda encerra as sessões quando a trava está ocupada, e avisa que o registro não foi marcado como parado. A trava vale só nesta máquina.
+
+Diga à líder o que você quer. Ela divide o trabalho, manda tarefas aos membros, acompanha os relatos deles, manda
+verificar o resultado e responde a você. Ela pode chamar um especialista com `rein team add <persona>`,
+[trazer de volta](team-lifecycle.md#trazer-de-volta-um-membro-removido) um membro que removeu antes e dispensar um de que não
+precisa mais com [`rein team remove`](team-lifecycle.md#remover-um-membro).
+
+## A líder só coordena
+
+A líder planeja, delega, acompanha, conversa com você e decide. O trabalho vai para os membros:
+
+| Trabalho | Quem faz |
+| --- | --- |
+| Código e docs | developer, tech-writer e as outras personas executoras |
+| Verificação | o reviewer lê o diff; o tester roda os testes. A líder pode rodar checagens só de leitura (`git diff`, `git log`, um comando de teste) |
+| Integração: commit, push, release | devops, com a aprovação da líder |
+| O board de tarefas | o pm, em `.rein/runs/<run>/board.md` (o padrão num projeto git), ou em `~/.local/state/rein/teams/<run>/board.md` (`$XDG_STATE_HOME`) quando o projeto [guarda os arquivos fora do repositório](project-files.md#onde-o-rein-guarda-os-arquivos-do-projeto). Um projeto pode [compartilhar um board](project-files.md#um-board-por-equipe-ou-por-projeto) entre as suas equipes. Numa equipe pequena, a líder o mantém na própria conversa |
+| Specs curtas | o pm, uma por item de trabalho, em `SP-NN-<slug>.md` na [pasta de specs](project-files.md#onde-o-rein-guarda-os-arquivos-do-projeto) do projeto, numeradas entre as suas equipes; apagar uma run as mantém. Quando o git [versiona as specs](project-files.md#specs-no-git), o pm faz o commit de cada uma |
+
+O board e as specs curtas partem de dois templates, para que toda run tenha a mesma cara. Quando uma equipe inicia,
+o rein escreve o `board.md` a partir do template do board: um cabeçalho com a data, o fluxo e as verificações de pronto, uma
+tabela com uma linha por tarefa (ID, tarefa, spec, dono (agora), status, nota), e as decisões, as perguntas em aberto
+e o backlog. Ele nunca escreve por cima de um board que já existe. Cada decisão é numerada uma só vez, ali, com quem
+decidiu (você ou a líder) e a data. Os únicos status são `todo`, `doing`, `review`, `integrating`,
+`done`, `blocked` e `dropped`; os critérios de aceite ficam na spec, e a Nota de uma tarefa termina com a
+versão ou os commits depois que ela é integrada. Uma spec curta tem um cabeçalho pequeno (`id`, `title`, `size`,
+`priority`, `depends`, `run`, `task`), uma linha que nomeia as decisões do board que ela usa, e as seções Problema,
+Estado atual, Comportamento em EARS, Fora do escopo e Perguntas em aberto. Ela não tem status: ele vive só no
+board. A spec completa, do [guia de EARS](../../guides/pt-BR/ears-specs.md), só é escrita quando você ou a líder
+pedem.
+
+**Seus próprios templates.** Ponha `board.md` ou `spec.md` em `.rein/templates/` do projeto para trocar os do rein,
+em qualquer idioma. No board, o rein preenche `{{RUN}}` e `{{DATE}}`. Um arquivo por trás de um link simbólico, ou
+fora de `.rein/`, não é usado: o rein diz qual e usa o próprio. Os templates do rein estão em
+[`templates/`](../../templates/pt-BR), em inglês e em português; uma equipe recebe os do seu idioma.
+
+Numa equipe, o rein faz valer isso quando abre a líder, com configurações do Claude Code passadas em
+`--settings` (`--print-cmd` as mostra como `<lead guard>`; veja **Veja os comandos antes** abaixo):
+
+- **Edições de arquivo são recusadas** fora de duas pastas deste projeto. Uma é
+  `~/.config/rein/projects/<key>/` (`$XDG_CONFIG_HOME`), o seu [contexto privado](project-context.md#contexto-do-projeto). A
+  outra é a memória persistente do Claude Code, `~/.claude/projects/<repository path>/memory/`
+  (`$CLAUDE_CONFIG_DIR`). Não a de outro projeto, nem o seu contexto de todos os projetos, nem qualquer outra coisa
+  em `~/.claude`. Um hook em Edit, Write e NotebookEdit as impede com `rein: the lead does not
+  edit files; only <folder> (project context) and <folder> (Claude Code memory). Delegate the change to a
+  member.`, e uma regra de negação sobre os arquivos do projeto reforça isso, caso as suas configurações desliguem os hooks. A regra
+  cobre o repositório inteiro: o checkout em que a líder roda e, quando ele é um worktree ligado, o
+  checkout principal também. O rein define `REIN_LEAD_WRITABLE` e `REIN_LEAD_MEMORY` com essas pastas para o hook.
+  Ele não segue a configuração `autoMemoryDirectory` do Claude Code nem `CLAUDE_CODE_PROJECT_DIR_NAME`: com
+  qualquer uma delas, a memória fica em outro lugar e a líder não consegue escrevê-la.
+- **Comandos de integração e destrutivos são negados:** `git commit`, `git push`, `git merge`,
+  `git rebase`, `git reset`, `git restore`, `git checkout`, `git tag`, `git stash`, `npm publish`,
+  `npm version`, `gh pr merge` e `gh release`.
+
+A guarda transforma um hábito ou um acidente numa recusa visível; ela não é um sandbox. Comandos como
+`bash -c '…'`, `git -c user.name=x commit` ou um redirecionamento do shell ainda passam, e a persona
+da líder manda não contornar a recusa. Um `lead.md` seu na camada do usuário ou do projeto
+continua sendo a líder e recebe a mesma guarda.
+
+Fora de uma equipe, `rein --lead` é um guia do rein: ele explica o rein e oferece `rein team` para o trabalho de verdade,
+sem mudar o projeto. O rein não põe guarda ali, e a sessão mantém o modo de permissão que você
+escolheu.
+
+## Como as sessões conversam e rodam
+
+**Como conversam.** As sessões usam a mensagem entre sessões do próprio Claude Code (as ferramentas `SendMessage` e `ListAgents`),
+endereçando umas às outras pelo nome da sessão: `<run>-<member>` e `<run>-lead-01`. Uma mensagem acorda
+uma sessão ociosa. O prompt de sistema da líder é gerado no início: ele lista os membros, os nomes
+de sessão e os comandos de attach deles, mais um manual dos comandos do rein. Para ver o estado, o
+contexto e o custo de cada sessão enquanto elas trabalham, use o [hub do rein](hub.md#acompanhando-a-equipe-o-hub-do-rein) ao lado do chat da
+líder. Os membros recebem um preâmbulo com os colegas e as regras da equipe, e se apresentam
+à líder quando começam.
+
+**Padrões das sessões.** A líder e cada membro começam com
+[compactação em 256K](usage.md#janela-de-contexto-compactação-em-256k) (uma equipe pode escolher
+outras [janelas](#janela-de-compactação-por-sessão)). Só a líder começa com
+[Remote Control](usage.md#remote-control): acompanhe a equipe por ele, pelo claude.ai ou pelo app do Claude, e
+chegue ao terminal de um membro com `rein team attach`. O rein passa `REIN_AUTOCOMPACT` e
+`CLAUDE_CODE_AUTO_COMPACT_WINDOW` (com `REIN_LANG`, `REIN_CLAUDE_BIN`, `CLAUDE_CONFIG_DIR`,
+`XDG_CONFIG_HOME`, `XDG_STATE_HOME` e `PATH`) às sessões tmux dos membros, para que eles vejam as mesmas
+configurações do terminal de onde você inicia a equipe. O rein não passa nenhuma outra variável; qualquer outra coisa que um membro
+veja vem do próprio ambiente do servidor tmux.
+
+**Autonomia.** Toda sessão roda em modo yolo por padrão e recebe a ordem de trabalhar com independência: os membros
+terminam as tarefas sem pedir aprovação para passos intermediários, e a líder só para diante de um requisito
+de fato ambíguo, de uma escolha com trade-offs reais, ou antes de uma ação irreversível fora
+do repositório (push, deploy, publicação). A líder pergunta a você com a ferramenta AskUserQuestion do Claude Code
+(duas a quatro opções, com a recomendação dela primeiro). Os membros nunca usam essa ferramenta, porque ninguém olha
+os terminais deles e a pergunta os travaria: eles perguntam à líder com `SendMessage`, e ela
+pergunta a você quando a resposta é sua. Isso dá a várias sessões liberdade total sobre o repositório ao mesmo tempo; use `--safe`
+ou `--mode <mode>` para mudar isso em todas elas, e rode equipes só em repositórios em que você confia.
+
+## Iniciar uma equipe: opções e verificações
+
+**Opções** para iniciar uma equipe: `--members a,b,c`, `--name <team>`, `--lang <tag>`/`--pt`,
+`--tier <t>` ([tier de custo](usage.md#tiers-de-custo)), `--model <m>`, `--effort <e>`,
+`--autocompact <w>` ([janela](#janela-de-compactação-por-sessão)), `--safe`/`--mode <m>`, `--no-worktrees`
+([Onde os membros trabalham](worktrees.md#onde-os-membros-trabalham-git-worktrees)), `--save <name>` (`--project` salva no repositório,
+e só funciona com `--save`), e `--print-cmd` para ver os comandos sem iniciar nada.
+`--dynamic` faz uma [equipe dinâmica](team-lifecycle.md#equipes-dinâmicas), com `--max`, `--allow` e
+`--recruit-model`/`--recruit-effort`/`--recruit-autocompact`. `rein team
+attach architect` e `rein team remove architect` funcionam quando só um membro ativo tem essa persona.
+Com mais de cinco membros, o rein avisa sobre o custo em tokens; numa equipe dinâmica, avisa só acima de um limite de
+oito (veja [Custo](team-lifecycle.md#equipes-dinâmicas)). `--save` se recusa a salvar uma equipe que não iniciaria.
+
+**Mudando uma equipe salva.** `rein team edit <team>` escreve um tier de custo novo ou uma configuração nova de worktrees no
+arquivo da equipe e não inicia nada; o resto do arquivo fica. Ele pega o arquivo de onde `rein team <team>`
+iniciaria, então o do projeto vem antes do seu; com `--project`, ele se recusa a cair no seu.
+Ele se recusa a escrever uma equipe que não iniciaria. Para mudar uma equipe que já está em execução, use
+`rein team set`.
+
+```sh
+rein team edit review --tier low
+rein team edit review --no-worktrees       # --worktrees volta a ligá-las
+```
+
+**Mudando uma equipe em execução.** `rein team set` muda o tier de custo ou as worktrees de uma equipe que já
+existe. Passe pelo menos um dos dois; `--run` escolhe a equipe como em `refresh`:
+
+```sh
+rein team set --tier low                  # toda sessão pega o modelo e o effort do tier novo
+rein team set --no-worktrees              # os membros novos na equipe dividem a sua pasta
+rein team set --worktrees                 # os membros novos na equipe ganham um git worktree
+rein team set --tier high --run shop-team-01
+```
+
+- **Tier.** Toda sessão, inclusive a dos membros removidos, recebe o modelo e o effort que a persona dela tem no
+  [tier](usage.md#tiers-de-custo) novo. Um valor que você escolheu (`--model`, `--effort`, o arquivo da equipe) fica. Uma sessão cuja
+  persona não existe mais mantém os seus valores.
+- **Reinícios.** Os membros cujos valores mudaram reiniciam como em `rein team refresh`, com as mesmas
+  condições. Um que está ocupado pega os valores novos no próximo reinício: `rein team refresh <member>`, ou
+  `rein team refresh --all --force` para reiniciá-lo agora. Um que não está rodando ou foi removido os pega quando inicia,
+  e também aparece na lista; a líder, no próximo `rein team resume`. Os recrutas usam o tier novo daí em diante.
+- **Worktrees.** A mudança vale para os membros novos na equipe. Os atuais ficam onde estão, com as suas
+  worktrees e o trabalho não commitado, e um removido volta para onde trabalhava. `--worktrees` numa equipe
+  que nunca as teve pega como base a branch em checkout na pasta da equipe, e é recusado onde
+  [worktrees não podem ser usadas](worktrees.md#onde-os-membros-trabalham-git-worktrees).
+- **A líder** não é avisada: ela mantém as instruções com que começou até o `rein team resume`. A líder
+  só roda `rein team set` quando você pede.
+
+**Veja os comandos antes.** `--print-cmd` funciona ao iniciar uma equipe, com `rein team add` e com
+`rein team resume`. Ele mostra exatamente o que o rein rodaria, a partir do mesmo plano que seguiria, e
+não registra nada. O único arquivo que ele pode escrever é `.rein/.gitignore`, para que os
+[caminhos que ele nomeia](project-files.md#onde-o-rein-guarda-os-arquivos-do-projeto) fiquem fora do git. Para cada membro, num repositório git: os comandos `git worktree add` e `git worktree lock` que
+dão a ele um [worktree](worktrees.md#onde-os-membros-trabalham-git-worktrees); depois o comando `tmux new-session` com as variáveis que ele passa
+(`-c` é o worktree, ou a sua pasta sem um), o
+`tmux set-option` que mantém visível um painel encerrado, e uma linha `#   which runs:` com o comando
+`claude` do membro; depois o comando da líder, com a guarda. As linhas que começam com `#` descrevem o que o rein registraria.
+As variáveis `-e` são as que o rein repassa, quando definidas no seu shell: `XDG_STATE_HOME`, `XDG_CONFIG_HOME`,
+`CLAUDE_CONFIG_DIR`, `REIN_CLAUDE_BIN`, `REIN_LANG`, `REIN_AUTOCOMPACT`, `CLAUDE_CODE_AUTO_COMPACT_WINDOW` e `PATH`
+(veja "Padrões das sessões" acima), então uma chave de API ou um token nunca aparece ali.
+Por exemplo, num repositório git (caminhos encurtados, flags de `-e` e de `claude` abreviadas):
+
+```text
+$ rein team --members developer --print-cmd
+# record team run rein-team-01 in the team registry
+# developer-01: its own git worktree on branch rein/rein-team-01/developer-01 from main
+git -C ~/rein worktree add -b rein/rein-team-01/developer-01 ~/.local/state/rein/teams/worktrees/rein-team-01/developer-01 main
+git -C ~/rein worktree lock --reason 'rein team rein-team-01' ~/.local/state/rein/teams/worktrees/rein-team-01/developer-01
+# developer-01: tmux session rein-rein-team-01-developer-01
+tmux new-session -d -s rein-rein-team-01-developer-01 -c ~/.local/state/rein/teams/worktrees/rein-team-01/developer-01 -x 200 -y 50 -e 'PATH=…' -- node …/dist/cli.js team member rein-team-01 developer-01
+tmux set-option -t =rein-rein-team-01-developer-01: remain-on-exit on
+#   which runs: claude --dangerously-skip-permissions --append-system-prompt <developer persona + team preamble> --model sonnet --effort high --autocompact 256000 --name rein-team-01-developer-01 'Introduce yourself to the lead (rein-team-01-lead-01) in one line with SendMessage, then wait for work.'
+# make ~/.config/rein/projects/rein-3fa9c1e2
+# make ~/.local/state/rein/teams/rein-team-01
+# make ~/rein/.rein/runs/rein-team-01
+# make ~/rein/.rein/specs
+# write ~/rein/.rein/runs/rein-team-01/board.md, the task board, from …/templates/en/board.md
+# lead, in this terminal:
+REIN_TEAM_RUN=rein-team-01 REIN_LEAD_WRITABLE=~/.config/rein/projects/rein-3fa9c1e2 REIN_LEAD_MEMORY=~/.claude/projects/-home-me-rein/memory claude --remote-control --dangerously-skip-permissions --append-system-prompt <lead persona + team> --model opus --effort medium --autocompact 256000 --name rein-team-01-lead-01 --plugin-dir …/mods/rein-hub --settings <lead guard>
+```
+
+Fora de um repositório git (ou com `--no-worktrees`), as linhas `git` não aparecem,
+e o `tmux -c` é a sua pasta.
+
+**Idioma.** `--lang` define o idioma das personas e dos textos de equipe do próprio rein: o
+preâmbulo dos membros, o prompt de equipe da líder e a primeira mensagem que cada membro recebe. Os textos de equipe ficam
+em `blocks/<lang>/team-*.md`. Os dois escolhem o idioma do mesmo jeito que uma sessão avulsa (veja
+[`--lang`](usage.md#uso)), então `--lang pt` dá a equipe inteira em português.
+
+**Modelo e effort por sessão.** Sem `--model`/`--effort`, cada sessão roda com o que a persona dela tem
+no [tier de custo](usage.md#tiers-de-custo) da equipe. Em `medium`, o padrão,
+`rein team --members developer,reviewer` dá à líder e ao reviewer opus·medium e ao developer sonnet·high. `--model opus` põe toda sessão no opus e deixa o effort de cada persona
+(o developer fica com opus·high). Em cada campo, o valor de um membro no arquivo da equipe vale mais que o da equipe,
+que vale mais que o da persona ([precedência](usage.md#modelo-e-effort)). O rein resolve os valores quando cria
+cada sessão e os registra na run. `rein team status` os mostra numa coluna `model·effort`
+(`-` quando nada foi registrado), e o [hub](hub.md#acompanhando-a-equipe-o-hub-do-rein) e o `resume` os usam também,
+então editar o frontmatter de uma persona não muda uma equipe em execução:
+
+```text
+Team imgx-review-01 in /home/me/imgx
+  tier medium
+  lead          imgx-review-01-lead-01         opus·medium  idle
+  developer-01  imgx-review-01-developer-01    sonnet·high  busy      tmux attach -t rein-imgx-review-01-developer-01
+  reviewer-01   imgx-review-01-reviewer-01     opus·medium  idle      tmux attach -t rein-imgx-review-01-reviewer-01
+```
+
+`--save` salva só o que você digitou, não os padrões das personas.
+
+## Como o trabalho flui
+
+A líder segura os portões, e o ciclo interno roda entre os membros, então a líder recebe resultados, não
+repasses. O texto da equipe para isso é `blocks/<lang>/team-workflow.md`; ele entra no prompt da líder e
+no preâmbulo de cada membro.
+
+- **O briefing.** Além do objetivo, do contexto, das restrições e das verificações de pronto, o briefing da líder nomeia a
+  **Tarefa** (o ID do board; toda mensagem sobre ela começa com ele), **Verificar com** (o reviewer, o tester ou o
+  security, ou "líder" em trabalho trivial) e **Integrar com** (uma sessão de devops, ou "ninguém").
+- **O ciclo.**
+  1. O autor manda "pronto em `<id>`" aos seus verificadores e à líder.
+  2. Um verificador manda os achados, cada um marcado como bloqueante ou não, ao autor. O autor corrige os bloqueantes
+     e manda "pronto" com um id novo, ou contesta.
+  3. Quando nenhum achado bloqueante está aberto, cada verificador manda à líder "verificado em `<id>`" com a evidência.
+  4. A líder manda ao devops "integre `<tarefa>` em `<id>`, aprovado", com a sua aprovação para um push ou uma
+     publicação quando for preciso. Isto é o aval: o devops não pergunta de novo.
+  5. O devops faz o merge e relata o commit, as checagens que rodou e o que foi enviado. A tarefa termina aqui.
+- **O id** é o hash do commit na branch do autor com worktrees, e uma impressão digital do diff com a
+  lista dos arquivos mudados sem elas, para que todos conferam a mesma coisa.
+- **Escalonamento.** Uma contestação, ou uma terceira rodada numa tarefa, vai à líder. A líder cutuca um membro que
+  ficou quieto (`rein team status` mostra quem está ocioso) e avisa todos quando um membro é removido ou uma tarefa é
+  cancelada.
+- **O board.** Quando há um pm, cada briefing, "pronto", "achados enviados", "verificado" e "integrado"
+  manda também uma linha a ele, que atualiza o board a partir delas.
+
+## Janela de compactação por sessão
+
+Cada sessão de uma equipe tem a sua própria janela de auto-compactação. Vale a primeira destas que estiver definida:
+
+1. a da própria sessão: `autocompact` num membro (ou em `lead`) do arquivo da equipe, as opções
+   avançadas do menu, ou `rein team add <persona> --autocompact <window>`;
+2. para um recruta, a dos recrutas: `rein team --dynamic --recruit-autocompact <window>`, as opções
+   avançadas do menu, ou `dynamic.autocompact` no arquivo da equipe;
+3. a da equipe, para todos: `rein team --autocompact <window>`, o menu, ou `autocompact` no arquivo da equipe;
+4. `REIN_AUTOCOMPACT`;
+5. `256000`.
+
+Uma janela é um número de tokens a partir de 100k (`200000`, `500k`, `1M`), `auto`, ou `off`, que não passa `--autocompact` e
+deixa com o Claude Code. Qualquer outra coisa é recusada, com os formatos aceitos, antes de qualquer coisa iniciar. O rein
+registra a janela de cada sessão na run quando cria a sessão, então `resume` e `refresh` a mantêm mesmo
+que `REIN_AUTOCOMPACT` tenha mudado desde então. Para mudar a de um membro, remova-o e traga-o de volta com
+`rein team add <member> --autocompact <window>`; mudar a da líder significa iniciar uma equipe nova.
+
+## Onde as equipes ficam guardadas
+
+**O seu repositório fica limpo.** As definições de equipe são salvas fora dele por padrão, e as equipes em execução são
+acompanhadas na sua pasta de estado:
+
+| O quê | Onde |
+| --- | --- |
+| Equipe salva (padrão) | `~/.config/rein/teams/<name>.json` |
+| Equipe salva (compartilhada pelo git, opcional) | `.rein/teams/<name>.json` no projeto |
+| Equipe em execução | `~/.local/state/rein/teams/<run>.json` (`$XDG_STATE_HOME`) |
+| O board de tarefas de uma equipe | `.rein/runs/<run>/` (o padrão num projeto git), ou `~/.local/state/rein/teams/<run>/` quando o projeto [guarda os arquivos fora do repositório](project-files.md#onde-o-rein-guarda-os-arquivos-do-projeto) |
+| As specs curtas de um projeto | `.rein/specs/` ([no git, se você escolher](project-files.md#specs-no-git)), ou `~/.config/rein/projects/<key>/specs/` quando ele guarda os arquivos fora |
+| A janela de compactação e o [contexto](project-context.md#contexto-do-projeto) de cada sessão, para o `status` e o hub | `~/.local/state/rein/teams/<run>/sessions/<session>.json` |
+
+Esses registros ficam depois que uma equipe para, para que o `resume` possa trazê-la de volta. Para apagar os antigos, veja
+[Apagar runs antigas](team-lifecycle.md#apagar-runs-antigas).
+
+**Registros de outras versões do rein.** O registro de uma equipe em execução leva um `schemaVersion`. As equipes iniciadas
+antes da líder (versões de registro abaixo de 2) não podem mais ser usadas: `status` e `list` as mostram com
+`(from an older rein; start a new team)`, `stop` para as sessões delas sem mudar o registro, e
+`resume`, `add` e `attach` falham com `run <run> is from an older rein; start a new team`. Termine ou
+pare as equipes em execução antes de atualizar. Um registro escrito por um rein mais novo
+é somente leitura: `status` e `list` o mostram, `stop` para as sessões dele sem mudar o registro e
+diz `rein: run <run> was written by a newer rein; stopped its sessions without updating the record`,
+e os comandos que o mudam (`add`, `remove`, `resume`) falham com `run <run> was written by a newer
+rein; upgrade rein`.
+
+**Hosts de sessão.** O registro de cada membro nomeia onde a sessão dele roda, como `host: {kind, id}`, ao lado do nome da
+sessão tmux, que ainda é gravado para versões mais antigas do rein. Hoje o único host é o tmux. Se um
+registro nomeia um host que este rein não tem (de um rein mais novo), `status` mostra esse membro como `unknown
+(<id>: session host <kind> is not available in this rein)`; `stop` avisa e para os outros membros, e `remove`
+avisa e ainda tira o membro da equipe;
+`attach` e trazer o membro de volta com `add` se recusam; e `resume` deixa o membro como está e
+reabre a líder.
+
+## O arquivo da equipe
+
+Um arquivo de equipe é assim; o `model` ou o `effort` de um membro vale mais que o da equipe, e ambos valem mais que o da
+persona. A líder é sempre a persona `lead`: o objeto opcional `lead` guarda só o seu `model`,
+`effort` e `autocompact`. `autocompact` ([janela](#janela-de-compactação-por-sessão)) também vale para a
+equipe, para um membro e para `dynamic`. `tier` ([tier de custo](usage.md#tiers-de-custo)) é o da equipe: `low`, `medium` ou `high`;
+um `model` ou `effort` definido em qualquer lugar do arquivo vale mais que ele.
+
+```json
+{
+  "lead": { "model": "opus" },
+  "members": [
+    { "name": "architect-01", "persona": "architect" },
+    { "name": "reviewer-01", "persona": "reviewer", "model": "sonnet", "effort": "high" }
+  ],
+  "lang": "en",
+  "model": "opus",
+  "autocompact": "500k"
+}
+```
+
+Uma [equipe dinâmica](team-lifecycle.md#equipes-dinâmicas) acrescenta um objeto `dynamic`, e os seus `members` podem ficar vazios. Todo campo de
+`dynamic` é opcional (`{}` quer dizer os padrões: até 8 membros ativos, qualquer persona, recrutas com o
+modelo e o effort da equipe, ou senão os da persona deles):
+
+```json
+{
+  "lead": { "model": "opus" },
+  "members": [],
+  "dynamic": { "max": 4, "allow": ["developer", "reviewer", "tester"], "model": "sonnet", "effort": "medium" }
+}
+```
+
+Um arquivo de equipe com uma chave `coordinator`, ou com uma `persona` em `lead`, é inválido: `A team cannot choose
+its leader: the lead always leads. Keep only lead: { model, effort, autocompact }.` (`rein team list` o mostra como
+`invalid`).
+
+## Requisitos e limites
+
+- tmux.
+- O Claude Code já precisa confiar na pasta, porque os membros em segundo plano não conseguem responder ao pedido de confiança.
+  Num repositório git, o que conta é a raiz do repositório (as worktrees e as subpastas a seguem; uma
+  pasta-mãe confiável não basta); fora do git, a pasta ou uma pasta-mãe. Se ela não é confiável, rode
+  `claude` nessa raiz uma vez e aceite o pedido.
+- Sair da líder não para os membros (o trabalho deles pode estar pela metade); o rein mostra o
+  comando `rein team stop`. Para reabrir a líder depois, use [`rein team resume`](team-lifecycle.md#retomar-uma-equipe).
+- Com as [worktrees](worktrees.md#onde-os-membros-trabalham-git-worktrees) desligadas (`--no-worktrees`, ou fora do git), os membros dividem uma
+  só árvore de trabalho, então a líder mantém dois membros longe dos mesmos arquivos.
+- `rein team add` se recusa a adicionar um membro cujo nome de sessão tmux (`rein-<run>-<member>`) já está ocupado por
+  outra sessão tmux: `A tmux session named <name> already exists, so <member> was not added. Close it
+  (tmux kill-session -t =<name>) and run the command again.`
+- As equipes dependem da mensagem entre sessões do Claude Code, entre sessões interativas locais.

@@ -1,0 +1,143 @@
+# Contexto do projeto
+
+[← rein](README.md) · [English](../en/project-context.md)
+
+**Nesta página**
+
+- [Editar e gerenciar os arquivos](#editar-e-gerenciar-os-arquivos)
+- [A chave do projeto](#a-chave-do-projeto)
+- [Contexto vindo do repositório](#contexto-vindo-do-repositório)
+- [Preparação do projeto, numa equipe](#preparação-do-projeto-numa-equipe)
+- [Contexto desatualizado](#contexto-desatualizado)
+- [Refresh dos membros](#refresh-dos-membros)
+
+Para contar à persona sobre o seu projeto sem substituí-la, escreva arquivos de contexto. O rein os anexa ao
+system prompt depois da persona e da regra de escrita dela (e antes do texto de equipe de um membro), do
+mais geral ao mais específico:
+
+| Camada | Pasta | Compartilhada |
+| --- | --- | --- |
+| Você, em todo projeto | `~/.config/rein/context/` | não |
+| Você, neste projeto | `~/.config/rein/projects/<key>/context/` | não, fica fora do repositório |
+| Todos do projeto | `.rein/context/` no repositório | quando o git versiona o `.rein/` |
+
+Em cada pasta, `all.md` vale para todas as personas e `<persona>.md` (por exemplo `developer.md`) para
+aquela persona. Arquivos que não existem são ignorados; um arquivo com mais de 64 KB, ou com um byte NUL
+(como o UTF-16 tem), é ignorado e gera um erro. `rein --plain` não carrega nenhum. O `$XDG_CONFIG_HOME` é respeitado.
+
+A mesma pasta do projeto guarda os ADRs do arquiteto, em `~/.config/rein/projects/<key>/adr/`: fora do
+repositório, compartilhados por todas as equipes do projeto e preservados por `rein team prune`. Quando o projeto
+já guarda os ADRs no repositório (um `docs/adr/` existente, por exemplo) ou o contexto diz isso, o arquiteto
+os salva lá. No git, eles vão para `.rein/adr/` por padrão (veja
+[Onde o rein guarda os arquivos do projeto](project-files.md#onde-o-rein-guarda-os-arquivos-do-projeto)).
+
+No prompt, os arquivos vêm depois de um cabeçalho, `## Project context`, que os nomeia. Quando uma sessão abre, o rein
+imprime uma linha por arquivo carregado, com a camada dele (`global`, `project` ou `repo`, como na tabela) e o
+número de linhas; numa equipe, cada membro imprime a sua no próprio painel. Acima de 80 linhas de contexto o rein avisa; nada
+nunca é cortado. O system prompt é um único argumento, que o Linux limita a 131071 bytes: um arquivo que
+passaria desse limite fica de fora por inteiro, junto com os seguintes, e cada um é citado num erro.
+
+## Editar e gerenciar os arquivos
+
+```sh
+rein context                    # a chave, os arquivos de cada camada e as linhas que cada persona recebe
+rein context status developer   # só o que uma sessão developer carrega
+rein context edit developer     # escreve o seu developer.md para este projeto
+rein context edit all --global  # o seu, para todo projeto; --repo edita o do repositório
+rein context promote developer  # move o seu developer.md deste projeto para .rein/context/
+rein context promote developer --replace  # o mesmo, no lugar do arquivo que já está lá
+rein context decline            # sem preparação pela líder de uma equipe aqui (--undo oferece de novo)
+```
+
+`edit` cria o arquivo se ele não existir e o abre com `$VISUAL`, senão `$EDITOR`, senão `vi`; se você
+deixar um arquivo novo vazio, ele é removido de novo. Um editor que abre a própria janela precisa ser avisado para esperar
+(`code --wait`). `promote` recusa quando o repositório já tem esse arquivo: juntar os dois é uma edição manual. Com
+`--replace`, ele toma o lugar desse arquivo, e o rein conta o texto novo como já visto, então não avisa
+sobre um texto que você acabou de aprovar. A líder usa esse comando para salvar o contexto que você aprovou (veja
+[Onde o rein guarda os arquivos do projeto](project-files.md#onde-o-rein-guarda-os-arquivos-do-projeto)).
+
+Os arquivos do repositório são os do checkout em que você está, então cada worktree lê os da sua própria branch;
+fora do git, o `.rein/context/` fica na mesma pasta das personas do projeto.
+
+## A chave do projeto
+
+Os seus arquivos privados de um projeto são compartilhados por todas as worktrees dele: `<key>` é o nome da pasta da
+**raiz do projeto** mais os 8 primeiros dígitos hexadecimais do SHA-256 do caminho real dela, por exemplo `shop-3fa9c1e2`.
+No git, a raiz do projeto é a worktree principal (o próprio repositório, quando ele é bare); com
+`--separate-git-dir`, cada checkout tem a sua chave. Um repositório bare numa pasta com ponto, como em `shop/.bare`,
+leva o nome da pasta acima (`shop-…`).
+
+```sh
+printf %s "$(realpath .)" | sha256sum | cut -c1-8   # rode na raiz do projeto
+```
+
+**Mudando um projeto de lugar.** Quando uma sessão com persona começa, ou você escreve o seu próprio arquivo do projeto com
+`rein context edit`, o rein grava `projects/<key>/project.json` com o nome do projeto, o caminho da raiz e a
+URL do `origin` (sem esquema, credenciais nem `.git`). É esse arquivo, e não o
+hash, que passa a decidir a chave daquele caminho. Se você inicia o rein num caminho novo cujo `origin` coincide com o de um projeto
+cuja pasta sumiu, ele pergunta uma vez, `Is this the project formerly at <path>?`: sim mantém a chave antiga e os
+arquivos dela, não começa uma nova. Sem terminal, e nas sessões de uma equipe, ele nunca pergunta: usa uma chave nova
+e imprime a antiga. Um segundo clone, com o primeiro ainda lá, sempre recebe a sua própria chave. Fora do git, uma
+pasta que mudou de lugar não é reconhecida.
+
+`rein context link <key>`, rodado no projeto, aponta-o para uma chave existente (uma pasta em `projects/`): os
+arquivos dela passam a ser usados daí em diante, aqui e não mais onde estavam. Uma chave cuja pasta ainda existe é recusada.
+As sessões que já estão rodando mantêm o que tinham ao começar.
+
+## Contexto vindo do repositório
+
+> Como uma persona do projeto, o `.rein/context` são instruções vindas do repositório. Em repositórios em que você
+> não confia, confira-o ou use `--safe`.
+
+Na primeira vez que você abre uma sessão ou inicia uma equipe em que o `all.md` ou o arquivo de uma persona em `.rein/context/` tem
+conteúdo que o rein ainda não mostrou a você, ele avisa (`the repository adds project context …`) e registra isso no
+`project.json`, então trocar de worktree não repete o aviso. Ele não interrompe a sessão.
+
+## Preparação do projeto, numa equipe
+
+Enquanto nem a sua pasta do projeto nem o `.rein/context/` têm um
+`all.md` ou um arquivo de persona com conteúdo, o prompt da líder traz um passo de preparação, a rodar antes de ela recrutar ou
+delegar: ela explora o projeto com subagentes só de leitura, pergunta apenas o que a exploração deixou em aberto, mostra os
+arquivos que propõe e os grava na sua pasta do projeto depois que você aprova. Quando esta máquina
+ainda não escolheu se o git versiona o `.rein/`, ela também pergunta uma vez, depois que você aprova os arquivos e antes de
+gravá-los ([Onde o rein guarda os arquivos do projeto](project-files.md#onde-o-rein-guarda-os-arquivos-do-projeto)). Ela nunca grava os seus
+arquivos de todos os projetos: enquanto o `~/.config/rein/context/` não existe, ela sugere `rein context edit all
+--global`. Se você recusa, ela roda `rein context decline`, que você também pode rodar por conta própria, para que a
+preparação não seja oferecida de novo aqui; `rein context decline --undo` desfaz isso. Membros, sessões avulsas (`rein
+--lead` incluído) e um projeto que o rein toma por um projeto movido (acima) não recebem o passo de preparação. Quando as sessões daqui
+já carregam algum contexto, o prompt da líder diz, em vez disso, como mantê-lo em dia: propor uma linha quando um erro se repete,
+gravá-la só com a sua aprovação e fazer refresh dos membros que ela afeta.
+
+## Contexto desatualizado
+
+Uma sessão em execução mantém o contexto com que começou. Cada sessão de uma equipe registra
+quais arquivos carregou; quando eles passam a diferir dos arquivos no disco, o `rein team status` a marca com `(context out of
+date)` e o [hub do rein](hub.md#acompanhando-a-equipe-o-hub-do-rein) coloca um `!` ao lado do nome dela. Uma sessão que começa
+ou é retomada carrega os arquivos atuais: os membros por meio de `rein team refresh` (abaixo), e a líder quando você a fecha
+e roda `rein team resume`.
+
+## Refresh dos membros
+
+`rein team refresh` reinicia membros para que carreguem os arquivos atuais, cada um
+retomando a própria conversa:
+
+```sh
+rein team refresh developer-01         # pelo nome do membro (ou pela persona, quando só um membro a tem)
+rein team refresh developer reviewer   # vários
+rein team refresh --all                # todo membro ativo
+rein team refresh developer --force    # mesmo enquanto trabalha, o que o interrompe
+```
+
+- Só reinicia um membro que está ocioso, ou cujo programa terminou. Qualquer outro é recusado
+  (`developer-01 is busy: try again when it is idle.`) e os demais ainda reiniciam; `--force` o reinicia.
+- Se um membro está parado mas não consegue iniciar de novo, o `rein team resume` o traz de volta, e os membros
+  depois dele não são tentados, para que um tmux quebrado não pare todos.
+- A primeira mensagem do membro reiniciado diz que o rein o reiniciou com as configurações e o contexto do
+  projeto atuais, e quais arquivos de contexto ele tem; ele espera por trabalho em vez de continuar por conta própria.
+- Um membro que não está rodando é deixado em paz, já que o `rein team resume` o inicia com os arquivos atuais.
+  Um membro removido não pode receber refresh, e o `--all` o pula.
+- A líder não é reiniciada, pois é o terminal em que você está.
+- É preciso um Claude Code capaz de compor de novo o prompt de uma sessão retomada (`--system-prompt-snapshot`);
+  com um mais antigo, nada é reiniciado.
+- Um reinício faz o membro perder o cache do prompt: a próxima requisição dele grava a conversa inteira no cache
+  de novo, o que, numa conversa longa, é o maior custo. Faça refresh dos membros cujos arquivos mudaram, não de todos.

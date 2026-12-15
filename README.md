@@ -4,7 +4,7 @@
 [![license](https://img.shields.io/npm/l/@jnerytech/rein)](LICENSE)
 [![coverage](https://sonarcloud.io/api/project_badges/measure?project=jnerytech_rein&metric=coverage)](https://sonarcloud.io/project/overview?id=jnerytech_rein)
 
-English · [Português (Brasil)](README.pt-BR.md)
+English · [Português (Brasil)](docs/pt-BR/README.md)
 
 Launch [Claude Code](https://claude.com/claude-code) sessions with a persona, in yolo mode by default,
 with session names that tell projects and personas apart. Start a team of personas that work together,
@@ -46,8 +46,9 @@ The package is scoped, but the command is just `rein`.
 
 1. Go to a project and run `rein`. The menu asks what to start: a persona session, a team or the project settings.
 2. Or skip the menu: `rein --developer` starts a developer session, and `rein --list` lists every persona.
-3. To work with several personas at once, run `rein team --members developer,reviewer`. The terminal becomes the
-   lead, and the members run in the background. `rein team status` shows them.
+3. To work with several personas at once, install [tmux](https://github.com/tmux/tmux/wiki) and run
+   `rein team --members developer,reviewer`. The terminal becomes the lead, and the members run in the
+   background. `rein team status` shows them.
 4. Anything else you type goes to `claude` unchanged: `rein --debugger --model opus "why does the build fail?"`.
 
 ## Personas

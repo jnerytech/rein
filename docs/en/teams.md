@@ -60,7 +60,7 @@ only the choices that exist:
   members, or why it cannot start. When no saved team can start, the choice says `none of them can
   start`.
 - **Build a new team**: **Fixed members** (you pick the members now) or **Dynamic** (the lead
-  recruits as needed; see [below](team-lifecycle.md#dynamic-teams)).
+  recruits as needed; see [Dynamic teams](team-lifecycle.md#dynamic-teams)).
 
 A new team asks for the members (the lead is always there), the language, and the
 [cost tier](usage.md#cost-tiers) (`medium` unless you change it), under a table of the model·effort each tier gives
@@ -216,7 +216,7 @@ or `--mode <mode>` to change it for all of them, and run teams only in repositor
 **Options** for starting a team: `--members a,b,c`, `--name <team>`, `--lang <tag>`/`--pt`,
 `--tier <t>` ([cost tier](usage.md#cost-tiers)), `--model <m>`, `--effort <e>`,
 `--autocompact <w>` ([window](#compaction-window-per-session)), `--safe`/`--mode <m>`, `--no-worktrees`
-([below](worktrees.md#where-members-work-git-worktrees)), `--save <name>` (`--project` saves in the repository,
+([Where members work](worktrees.md#where-members-work-git-worktrees)), `--save <name>` (`--project` saves in the repository,
 and works only with `--save`), and `--print-cmd` to see the commands without starting anything.
 `--dynamic` makes a [dynamic team](team-lifecycle.md#dynamic-teams), with `--max`, `--allow` and
 `--recruit-model`/`--recruit-effort`/`--recruit-autocompact`. `rein team
