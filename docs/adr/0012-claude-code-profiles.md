@@ -638,7 +638,7 @@ effect, also one written while the session is open.
 | Provider keys | `ANTHROPIC_FOUNDRY_API_KEY`, `ANTHROPIC_FOUNDRY_AUTH_TOKEN`, `ANTHROPIC_AWS_API_KEY` | `""`. The user's is left alone, as with the other credentials |
 | Anthropic's other accounts | `ANTHROPIC_PROFILE`, `ANTHROPIC_CONFIG_DIR`, `ANTHROPIC_UNIX_SOCKET`, `ANTHROPIC_IDENTITY_TOKEN`, `ANTHROPIC_IDENTITY_TOKEN_FILE`, `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_SERVICE_ACCOUNT_ID` | `""`. An `ANTHROPIC_IDENTITY_TOKEN` of the user's is left alone |
 | Proxies | `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, and the same in lower case | `""` |
-| Certificates | `NODE_TLS_REJECT_UNAUTHORIZED`, `NODE_EXTRA_CA_CERTS`, `CLAUDE_CODE_CERT_STORE`, `CLAUDE_CODE_CLIENT_CERT` | `1` for the first, `""` for the others |
+| Certificates | `NODE_TLS_REJECT_UNAUTHORIZED`, `NODE_EXTRA_CA_CERTS`, `CLAUDE_CODE_CERT_STORE`, `CLAUDE_CODE_CLIENT_CERT`, `CLAUDE_CODE_CLIENT_KEY`, `CLAUDE_CODE_CLIENT_KEY_PASSPHRASE` | `1` for the first, `""` for the others. A passphrase of the user's is left alone |
 
 - **The user's value** comes in the order above, for a solo session. For a team, the first six families come
   only from the folder. Proxies and certificates are the machine's network and not an account, so a team also
@@ -653,6 +653,12 @@ effect, also one written while the session is open.
   certificate value that neither `--settings` nor the folder gave: it may be the project's.
 - **A value with a user or a password in it is never put in an argument.** rein leaves that variable alone,
   in both cases for a proxy, and a project that sets it stops the start, as with the user's own key.
+  - **A proxy with an `@` anywhere has a password,** also without `http://` in front, as in
+    `user:password@host:8080`. rein does not depend on reading it as a URL, and no message shows its host.
+  - A proxy without an `@` can be just `host:8080`, and is fixed as it is. If rein cannot read its host, the
+    message says only "a proxy".
+  - A `CLAUDE_CODE_CLIENT_KEY_PASSPHRASE` is always a password. For a team, it follows the rule of a proxy with
+    a password.
 - **The names of the cloud's own tools** (`AWS_*`, `AZURE_*`, `GOOGLE_*`, `CLOUDSDK_*`) are never fixed. The
   agents' commands use them too, and another value could send a deploy to the wrong account. Without a
   provider turned on by the user, they do not touch the session, and rein ignores them. With one, they
@@ -1221,7 +1227,7 @@ Each step goes to production alone, with `npm run typecheck`, `npm test` and `np
        stops;
      - a user with only `HTTPS_PROXY`, and one with only `https_proxy`: Claude Code, and a Python and a Node
        command inside the session, all use the proxy. Two different values stay different;
-     - a user's proxy with a password is in no argument and not in the record, and a project that sets either
+     - a user's proxy with a password, with and without `http://`, is in no argument, message or record, and a project that sets either
        case of that name stops. A team whose terminal alone has it stops;
      - a solo session and a new team started inside a session stop for a proxy that only the environment has,
        and do not stop for `NODE_TLS_REJECT_UNAUTHORIZED=1`. A project with that `1` asks nothing;
