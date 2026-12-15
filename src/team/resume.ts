@@ -220,6 +220,12 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
   run = followMoves(run, ports);
   // A run from before the project kept its files in `.rein/`: its board and specs may move there, if the user says yes.
   let adoption = planAdoption(run, ports);
+  const standing = adoption && planResume(run, undefined, ports);
+  if (standing && (standing.lead.action === 'alive' || standing.members.some((p) => p.action === 'keep'))) {
+    // The lead or a member that stays up keeps the paths it started with: two boards in one team. Stop first.
+    out.warn(`rein: ${textsFor(run.options.lang).storage.adoptRunning(run.run)}`);
+    adoption = undefined;
+  }
   if (adoption) {
     const words = textsFor(run.options.lang);
     const lines = adoption.lines.join('\n');

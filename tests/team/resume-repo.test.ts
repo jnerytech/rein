@@ -21,7 +21,7 @@ const RUN = 'shop-team-01';
 const NOW = new Date('2026-12-11T12:00:00Z');
 
 /** A team that began while the project kept its files outside, with a board and a spec at the old places. */
-function team(after: 'repo' | 'external' | 'tracked' = 'repo') {
+function team(after: 'repo' | 'external' | 'tracked' = 'repo', up = false) {
   const base = realpathSync(tmpDir('rein-resume-repo-'));
   const cwd = join(base, 'shop');
   mkdirSync(cwd);
@@ -40,7 +40,7 @@ function team(after: 'repo' | 'external' | 'tracked' = 'repo') {
   mkdirSync(old.specs, { recursive: true });
   writeFileSync(old.board, 'OLD BOARD');
   writeFileSync(join(old.specs, 'spec.md'), 'OLD SPEC');
-  for (const m of run().members) fake.host.stop(m.host!.id);
+  if (!up) for (const m of run().members) fake.host.stop(m.host!.id);
   if (after === 'repo') {
     writeStorage(cwd, 'repo');
     ignoreReinDir(cwd, env);
@@ -77,7 +77,8 @@ describe('rein team resume, a run from before the project kept its files in .rei
     t.resume();
 
     expect(t.asked.filter((q) => /board and specs/.test(q))).toHaveLength(1);
-    expect(t.asked[0]).toContain(`board: ${t.old.board} -> .rein/runs/${RUN}/board.md`);
+    // The board is listed once: as the file that moves, not again as a line of its own.
+    expect(t.asked[0]!.split(`${t.old.board} -> .rein/runs/${RUN}/board.md`)).toHaveLength(2);
     expect(t.asked[0]).toContain(`specs: ${t.old.specs} -> .rein/specs`);
     const { options } = t.run();
     expect(options.workDir).toBe(t.inRein('runs', RUN));
@@ -144,7 +145,7 @@ describe('rein team resume, a run from before the project kept its files in .rei
 
     expect(t.asked).toEqual([]);
     const printed = t.fake.info.join('\n');
-    expect(printed).toContain(`#   board: ${t.old.board} -> .rein/runs/${RUN}/board.md`);
+    expect(printed).toContain(`#   ${t.old.board} -> .rein/runs/${RUN}/board.md`);
     expect(record(t.run())).toBe(before);
     expect(existsSync(t.inRein('runs'))).toBe(false);
   });
@@ -178,5 +179,19 @@ describe('rein team resume, a run from before the project kept its files in .rei
     expect(() => t.resume()).toThrow(/Stopped/);
     expect(record(t.run())).toBe(before);
     expect(existsSync(t.inRein('specs', 'spec.md'))).toBe(false);
+  });
+
+  it('with a member still up, moves nothing and says to stop the team first', () => {
+    const t = team('repo', true);
+    const before = record(t.run());
+    t.answer(true);
+    const warned: string[] = [];
+    t.ports.out.warn = (line) => warned.push(line);
+    t.resume();
+
+    expect(warned.join('\n')).toContain(`rein team stop ${RUN}`);
+    expect(t.asked.some((q) => /board and specs/.test(q))).toBe(false);
+    expect(record(t.run())).toBe(before);
+    expect(existsSync(t.inRein('runs'))).toBe(false);
   });
 });

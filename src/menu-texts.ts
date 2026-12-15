@@ -89,6 +89,8 @@ const en = {
       `This team's board and specs are outside the project, which keeps its files in .rein/ now. Copy them there and use them from now on? The old files stay where they are.\n${lines}`,
     adoptNoTerminal: (run: string): string =>
       `This team's board and specs are outside the project, which keeps its files in .rein/ now. There is no terminal to ask in, so the team keeps using them: run rein team resume ${run} in a terminal to move them.`,
+    adoptRunning: (run: string): string =>
+      `This team's board and specs are outside the project, which keeps its files in .rein/ now, but members are still running with them. Run rein team stop ${run}, then rein team resume ${run}, to move them.`,
     adoptKept: (file: string): string => `  already there, kept as it is: ${file}`,
     adoptDone: (files: number): string => `Copied ${files} file${files === 1 ? '' : 's'} into the project's .rein/; the old ones stay where they were.`,
     configSpecs: (file: string): string => `rein: ignoring ${file}: "specs" must be "ignored" or "tracked", so git does not see them.`,
@@ -583,6 +585,8 @@ const ptBR: MenuTexts = {
       `O board e as specs desta equipe estão fora do projeto, que agora guarda seus arquivos em .rein/. Copiar para lá e usar de agora em diante? Os arquivos antigos ficam onde estão.\n${lines}`,
     adoptNoTerminal: (run: string): string =>
       `O board e as specs desta equipe estão fora do projeto, que agora guarda seus arquivos em .rein/. Não há terminal para perguntar, então a equipe continua usando os de antes: rode rein team resume ${run} num terminal para movê-los.`,
+    adoptRunning: (run: string): string =>
+      `O board e as specs desta equipe estão fora do projeto, que agora guarda seus arquivos em .rein/, mas há membros rodando com eles. Rode rein team stop ${run} e depois rein team resume ${run} para movê-los.`,
     adoptKept: (file: string): string => `  já existe lá, mantido como está: ${file}`,
     adoptDone: (files: number): string => `${files} arquivo${files === 1 ? '' : 's'} copiado${files === 1 ? '' : 's'} para o .rein/ do projeto; os antigos ficam onde estavam.`,
     configSpecs: (file: string): string => `rein: ignorando ${file}: "specs" deve ser "ignored" ou "tracked", então o git não as vê.`,

@@ -57,7 +57,7 @@ export function planAdoption(run: TeamRun, ports: TeamPorts): Adoption | undefin
   const moves = candidates.filter((move) => !exists(move.to));
   const kept = candidates.filter((move) => exists(move.to)).map((move) => show(move.to));
   const lines = [
-    ...(board !== newBoard ? [`  board: ${show(board)} -> ${show(newBoard)}`] : []),
+    ...(board !== newBoard && !candidates.some((move) => move.to === newBoard) ? [`  board: ${show(board)} -> ${show(newBoard)}`] : []),
     ...(specs !== undefined && specs !== paths.specs ? [`  specs: ${show(specs)} -> ${show(paths.specs)}`] : []),
     ...moves.map((move) => `  ${show(move.from)} -> ${show(move.to)}`),
     ...kept.map((file) => t.adoptKept(file)),
