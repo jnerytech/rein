@@ -205,8 +205,12 @@ The folder has to hold the whole account, or rein stops before it starts anythin
 - a gateway in its `settings.json` needs an `apiKeyHelper` there, which gives the key;
 - without a gateway, it needs an `apiKeyHelper`, a `CLAUDE_CODE_OAUTH_TOKEN` in the `env` of that file, or a
   claude.ai login (open `claude` with that folder and use `/login`);
-- a provider switched on (`CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX`… set to `1`, `true`, `yes` or `on`) in that `env`,
-  without a gateway, is used as it is, and rein does not check it. With a gateway, only the `apiKeyHelper` counts.
+- a cloud provider switched on in that `env` (`CLAUDE_CODE_USE_BEDROCK`, `_VERTEX`, `_FOUNDRY`, `_ANTHROPIC_AWS`,
+  `_ANTHROPIC_GOOGLE_CLOUD` or `_MANTLE`, set to `1`, `true`, `yes` or `on`), without a gateway, is used as it is, and
+  rein does not check it. With a gateway, only the `apiKeyHelper` counts;
+- any other `CLAUDE_CODE_USE_*` switched on in that `env` (`CLAUDE_CODE_USE_GATEWAY`, for one) stops rein, and the
+  message names it: rein does not know what it changes in the account. Take it out, or set it to `0`. The few that do
+  not change the account (`_CCR_V2`, `_COWORK_PLUGINS`, `_NATIVE_FILE_SEARCH`, `_POWERSHELL_TOOL`) are fine.
 
 **A key in the `env` of that file stops rein.** A project can replace or empty a variable while a session is open,
 and an open session then sends the new key to the old address. Give the key through an `apiKeyHelper` that reads a
