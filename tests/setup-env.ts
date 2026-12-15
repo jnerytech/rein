@@ -1,5 +1,4 @@
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 
 /**
@@ -23,7 +22,8 @@ for (const name of Object.keys(process.env)) {
 }
 
 // A test that asks for the current folder gets an empty one: the repository's own `.rein/` (git ignores
-// it, so a clone has none) and the folders above it are never read. Removed when the worker ends.
-const here = mkdtempSync(join(realpathSync(tmpdir()), 'rein-tests-cwd-'));
+// it, so a clone has none) and the folders above it are never read. It lives in the home the config
+// makes for the run, which the config removes at the end.
+const here = join(realpathSync(process.env.HOME!), 'cwd');
+mkdirSync(here, { recursive: true });
 process.chdir(here);
-process.on('exit', () => rmSync(here, { recursive: true, force: true }));
