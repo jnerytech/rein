@@ -718,7 +718,7 @@ these steps.
   servers with the company's certificate may fail, in Claude Code and in the agents' commands. Go on without
   them?" When the project turns the checks off, the text says that rein keeps them on.
 - With both, one question has the two texts. Each names the project's file, and the `settings.json` of the user's
-  folder as the place to put the value in order to use it. The host is shown without a user or a password.
+  folder as the place to put the value in order to use it. The host of a proxy with an `@` is not shown.
 
 **Joining with other `--settings`.** Only the last one counts (T2), so rein always passes exactly one:
 
