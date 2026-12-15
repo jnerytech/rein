@@ -31,6 +31,7 @@ import {
 import { parseAutocompact } from '../shared/session-record.js';
 import { isIgnored } from '../storage.js';
 import {
+  defaultTeamSource,
   LEAD_PERSONA,
   isValidName,
   listTeams,
@@ -557,7 +558,7 @@ async function buildTeam(
     tier: DEFAULT_TIER,
     worktrees: true,
     chosen: {},
-    save: 'user',
+    save: defaultTeamSource(cwd),
   };
 
   // Claude's name ideas, asked for as soon as the members are known so they are ready by the name step.
@@ -831,8 +832,13 @@ async function buildTeam(
       t,
       words.save(d.name!),
       [
-        { value: 'user', label: words.saveUser, hint: words.saveUserHint(sourceDir('user')) },
-        { value: 'project', label: words.saveProject, hint: words.saveProjectHint },
+        // The default comes first.
+        ...(
+          [
+            { value: 'project', label: words.saveProject, hint: words.saveProjectHint },
+            { value: 'user', label: words.saveUser, hint: words.saveUserHint(sourceDir('user')) },
+          ] as const
+        ).toSorted((a, b) => Number(b.value === d.save) - Number(a.value === d.save)),
         { value: 'none', label: words.saveNone, hint: words.saveNoneHint },
       ],
       d.save,

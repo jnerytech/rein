@@ -914,6 +914,15 @@ function applyStorage(root: string, mode: StorageMode, opts: StorageOptions, pro
   return lines;
 }
 
+/** The names of the teams saved in `dir`, sorted; none when the folder is not there. */
+function savedTeamNames(dir: string): string[] {
+  try {
+    return readdirSync(dir).filter((file) => file.endsWith('.json')).map((file) => file.slice(0, -'.json'.length)).sort();
+  } catch {
+    return [];
+  }
+}
+
 /** What `rein project store` says with no mode: the mode, git's view of `.rein/`, and the files each mode holds. */
 export function storageStatus(cwd: string, env: NodeJS.ProcessEnv = process.env, t: StorageTexts = EN): string[] {
   if (!isProject(cwd)) throw new RefusedError(t.notProject(cwd));
@@ -925,6 +934,10 @@ export function storageStatus(cwd: string, env: NodeJS.ProcessEnv = process.env,
   if (asked.problem) lines.push(problemText(t, asked.problem));
   // Asked for, and not so: say why.
   else if (asked.mode === 'tracked' && !tracked) lines.push(state.mode === 'repo' && inWorkTree(state.root) ? t.specsNotChosen : t.specsNeedRepo);
+  for (const where of ['project', 'user'] as const) {
+    const dir = where === 'project' ? join(state.root, REIN_DIR, 'teams') : join(reinConfigDir(env), 'teams');
+    lines.push(t.teamsLine(t.teamsWhere[where], where === 'project' ? shown(state.root, dir) : dir, savedTeamNames(dir)));
+  }
   for (const mode of ['external', 'repo'] as const) {
     const dirs = storageDirs(state.root, state.key, mode, env);
     const files = (['context', 'adr'] as const).map((kind) => t.inDir(filesBelow(dirs[kind], '', t).length, shown(state.root, dirs[kind])));

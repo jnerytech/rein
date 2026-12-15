@@ -126,6 +126,9 @@ const en = {
     git: { tracked: '.rein/ is tracked by git.', ignored: '.rein/ is ignored by git.', 'ignored-tracked': '.rein/ is ignored by git, but some of its files are still tracked.' },
     inDir: (count: number, dir: string): string => `${count} in ${dir}`,
     statusLine: (mode: string, list: string): string => `  ${mode}: context and ADRs: ${list}`,
+    /** `rein project store`: the saved teams of each place, by name. */
+    teamsLine: (where: string, dir: string, names: string[]): string => `Saved teams ${where} (${dir}): ${names.join(', ') || 'none'}.`,
+    teamsWhere: { project: 'in the project', user: 'of yours' },
   },
   session: {
     persona: 'Persona',
@@ -269,10 +272,10 @@ const en = {
     reservedName: (name: string): string => `"${name}" is a rein team subcommand.`,
 
     save: (name: string): string => `Save the team "${name}"?`,
-    saveUser: 'Outside the repository',
-    saveUserHint: (dir: string): string => `${dir}, only for you`,
+    saveUser: 'For you, in every project',
+    saveUserHint: (dir: string): string => `${dir}, outside the repository`,
     saveProject: 'In the project',
-    saveProjectHint: '.rein/teams, shared through git',
+    saveProjectHint: '.rein/teams, with the rest of the project files',
     saveNone: "Don't save",
     saveNoneHint: 'just this time',
     savedTitle: 'Saved',
@@ -609,6 +612,8 @@ const ptBR: MenuTexts = {
     git: { tracked: 'O .rein/ é rastreado pelo git.', ignored: 'O .rein/ é ignorado pelo git.', 'ignored-tracked': 'O .rein/ é ignorado pelo git, mas alguns arquivos dele ainda são rastreados.' },
     inDir: (count: number, dir: string): string => `${count} em ${dir}`,
     statusLine: (mode: string, list: string): string => `  ${mode}: contexto e ADRs: ${list}`,
+    teamsLine: (where: string, dir: string, names: string[]): string => `Equipes salvas ${where} (${dir}): ${names.join(', ') || 'nenhuma'}.`,
+    teamsWhere: { project: 'no projeto', user: 'suas' },
   },
   session: {
     persona: 'Persona',
@@ -745,10 +750,10 @@ const ptBR: MenuTexts = {
     reservedName: (name) => `"${name}" é um subcomando de rein team.`,
 
     save: (name) => `Salvar a equipe "${name}"?`,
-    saveUser: 'Fora do repositório',
-    saveUserHint: (dir) => `${dir}, só para você`,
+    saveUser: 'Para você, em todo projeto',
+    saveUserHint: (dir) => `${dir}, fora do repositório`,
     saveProject: 'No projeto',
-    saveProjectHint: '.rein/teams, compartilhada pelo git',
+    saveProjectHint: '.rein/teams, com os outros arquivos do projeto',
     saveNone: 'Não salvar',
     saveNoneHint: 'só desta vez',
     savedTitle: 'Salva',

@@ -218,8 +218,9 @@ or `--mode <mode>` to change it for all of them, and run teams only in repositor
 **Options** for starting a team: `--members a,b,c`, `--name <team>`, `--lang <tag>`/`--pt`,
 `--tier <t>` ([cost tier](usage.md#cost-tiers)), `--model <m>`, `--effort <e>`,
 `--autocompact <w>` ([window](#compaction-window-per-session)), `--safe`/`--mode <m>`, `--no-worktrees`
-([Where members work](worktrees.md#where-members-work-git-worktrees)), `--save <name>` (`--project` saves in the repository,
-and works only with `--save`), and `--print-cmd` to see the commands without starting anything.
+([Where members work](worktrees.md#where-members-work-git-worktrees)), `--save <name>` (in a git project it saves in the repository's `.rein/teams`, with the
+rest of the project's files; elsewhere, or when the project keeps its files outside the repository, in `~/.config/rein/teams`.
+`--project` and `--user` choose the place, and work only with `--save`), and `--print-cmd` to see the commands without starting anything.
 `--dynamic` makes a [dynamic team](team-lifecycle.md#dynamic-teams), with `--max`, `--allow` and
 `--recruit-model`/`--recruit-effort`/`--recruit-autocompact`. `rein team
 attach architect` and `rein team remove architect` work when only one active member has that persona.
@@ -371,8 +372,8 @@ tracked in your state folder:
 
 | What | Where |
 | --- | --- |
-| Saved team (default) | `~/.config/rein/teams/<name>.json` |
-| Saved team (shared through git, opt-in) | `.rein/teams/<name>.json` in the project |
+| Saved team, in a git project (default there) | `.rein/teams/<name>.json` in the project |
+| Saved team, elsewhere, or with `--user` | `~/.config/rein/teams/<name>.json` |
 | Running team | `~/.local/state/rein/teams/<run>.json` (`$XDG_STATE_HOME`) |
 | A team's task board | `.rein/runs/<run>/` (the default in a git project), or `~/.local/state/rein/teams/<run>/` when the project [keeps its files outside the repository](project-files.md#where-rein-keeps-project-files) |
 | A project's short specs | `.rein/specs/` ([in git if you choose](project-files.md#specs-in-git)), or `~/.config/rein/projects/<key>/specs/` when it keeps its files outside |

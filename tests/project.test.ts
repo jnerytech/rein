@@ -20,6 +20,7 @@ import { LocalizedError, RefusedError, UsageError } from '../src/args.js';
 import { textsFor } from '../src/menu-texts.js';
 import { loadContext, projectKey } from '../src/context.js';
 import { openSessionProject } from '../src/interactive.js';
+import { reinConfigDir } from '../src/locations.js';
 import { prepare } from '../src/launch.js';
 import { loadPersonas } from '../src/personas.js';
 import { personaText } from './fakes/persona-file.js';
@@ -1623,15 +1624,20 @@ describe('rein project store', () => {
   }
 
   it('with no mode shows the mode, git\'s view of .rein/ and the files each mode holds', () => {
-    const { run, out, seed, keyDir, repoDir } = command();
+    const { run, out, seed, keyDir, repoDir, env } = command();
     seed();
     write(join(repoDir, 'context', 'all.md'), 'x');
+    write(join(repoDir, 'teams', 'review.json'), '{}');
+    write(join(repoDir, 'teams', 'build.json'), '{}');
+    write(join(reinConfigDir(env), 'teams', 'mine.json'), '{}');
     run(['store']);
     expect(out).toEqual([
       "rein: this project's files are kept in the repository (.rein/).",
       '.rein/ is ignored by git.',
       'Specs: ignored in git, in .rein/specs.',
       'Board: one per team',
+      'Saved teams in the project (.rein/teams): build, review.',
+      `Saved teams of yours (${join(reinConfigDir(env), 'teams')}): mine.`,
       `  external: context and ADRs: 2 in ${join(keyDir, 'context')}, 2 in ${join(keyDir, 'adr')}`,
       `  repo: context and ADRs: 1 in ${join('.rein', 'context')}, 0 in ${join('.rein', 'adr')}`,
     ]);

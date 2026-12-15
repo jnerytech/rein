@@ -4,7 +4,8 @@ import { UsageError } from '../args.js';
 import { parseWindow } from '../command.js';
 import { describeProblem, repoFileProblem } from '../context.js';
 import { projectReinDir, reinConfigDir } from '../locations.js';
-import { ignoreReinDir } from '../project.js';
+import { ignoreReinDir, projectStorage } from '../project.js';
+import { inWorkTree } from '../storage.js';
 import { assertReinLayerPath } from '../storage.js';
 import { writeJsonAtomic } from '../fs-util.js';
 import { MENU_TEXTS, type MenuTexts } from '../menu-texts.js';
@@ -239,6 +240,16 @@ export function userTeamDir(env: NodeJS.ProcessEnv = process.env): string {
 /** Teams shared with a project through its repository: `<project>/.rein/teams` (see `projectReinDir`). */
 export function projectTeamDir(cwd: string = process.cwd()): string {
   return join(projectReinDir(cwd), 'teams');
+}
+
+/**
+ * Where `--save` and the menu put a team when nobody says: the project's `.rein/teams` in a git project
+ * whose files are in `repo` mode, so everything rein keeps for the project is in one place; the user's
+ * folder outside git and in `external` mode.
+ */
+export function defaultTeamSource(cwd: string = process.cwd(), env: NodeJS.ProcessEnv = process.env): TeamSource {
+  const { root, mode } = projectStorage(cwd, env);
+  return mode === 'repo' && inWorkTree(root) ? 'project' : 'user';
 }
 
 /** A team file's definition, or why it cannot be read. */

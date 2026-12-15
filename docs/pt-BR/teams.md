@@ -218,8 +218,9 @@ ou `--mode <mode>` para mudar isso em todas elas, e rode equipes só em reposit�
 **Opções** para iniciar uma equipe: `--members a,b,c`, `--name <team>`, `--lang <tag>`/`--pt`,
 `--tier <t>` ([tier de custo](usage.md#tiers-de-custo)), `--model <m>`, `--effort <e>`,
 `--autocompact <w>` ([janela](#janela-de-compactação-por-sessão)), `--safe`/`--mode <m>`, `--no-worktrees`
-([Onde os membros trabalham](worktrees.md#onde-os-membros-trabalham-git-worktrees)), `--save <name>` (`--project` salva no repositório,
-e só funciona com `--save`), e `--print-cmd` para ver os comandos sem iniciar nada.
+([Onde os membros trabalham](worktrees.md#onde-os-membros-trabalham-git-worktrees)), `--save <name>` (num projeto git salva no `.rein/teams` do repositório, com os
+outros arquivos do projeto; nos demais casos, ou quando o projeto guarda os arquivos fora do repositório, em `~/.config/rein/teams`.
+`--project` e `--user` escolhem o lugar, e só funcionam com `--save`), e `--print-cmd` para ver os comandos sem iniciar nada.
 `--dynamic` faz uma [equipe dinâmica](team-lifecycle.md#equipes-dinâmicas), com `--max`, `--allow` e
 `--recruit-model`/`--recruit-effort`/`--recruit-autocompact`. `rein team
 attach architect` e `rein team remove architect` funcionam quando só um membro ativo tem essa persona.
@@ -372,8 +373,8 @@ acompanhadas na sua pasta de estado:
 
 | O quê | Onde |
 | --- | --- |
-| Equipe salva (padrão) | `~/.config/rein/teams/<name>.json` |
-| Equipe salva (compartilhada pelo git, opcional) | `.rein/teams/<name>.json` no projeto |
+| Equipe salva, num projeto git (o padrão nele) | `.rein/teams/<name>.json` no projeto |
+| Equipe salva, nos demais casos, ou com `--user` | `~/.config/rein/teams/<name>.json` |
 | Equipe em execução | `~/.local/state/rein/teams/<run>.json` (`$XDG_STATE_HOME`) |
 | O board de tarefas de uma equipe | `.rein/runs/<run>/` (o padrão num projeto git), ou `~/.local/state/rein/teams/<run>/` quando o projeto [guarda os arquivos fora do repositório](project-files.md#onde-o-rein-guarda-os-arquivos-do-projeto) |
 | As specs curtas de um projeto | `.rein/specs/` ([no git, se você escolher](project-files.md#specs-no-git)), ou `~/.config/rein/projects/<key>/specs/` quando ele guarda os arquivos fora |

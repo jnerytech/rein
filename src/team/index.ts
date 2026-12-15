@@ -18,7 +18,7 @@ import {
   stopRun,
 } from './commands.js';
 import { AmbiguousRunError, type TeamRun } from './registry.js';
-import { findTeam, saveTeam, teamFromPersonas, validateTeam, type TeamDef } from './definition.js';
+import { defaultTeamSource, findTeam, saveTeam, teamFromPersonas, validateTeam, type TeamDef } from './definition.js';
 import { teamHelpText } from './help.js';
 import { describeAdd } from './add.js';
 import { addMember, resumeTeam, RUN_ENV, runMemberSession, startTeam } from './launch.js';
@@ -72,9 +72,10 @@ async function start(args: StartArgs, catalog: PersonaCatalog): Promise<void> {
   if (args.save) {
     // Never save a team that would not start; startTeam prints the warnings.
     validateTeam(def, new Set(catalog.keys()));
-    const path = saveTeam(args.save, def, args.project ? 'project' : 'user');
+    const where = args.user ? 'user' : args.project ? 'project' : defaultTeamSource();
+    const path = saveTeam(args.save, def, where);
     console.error(`rein: saved team ${args.save} to ${path}`);
-    if (args.project && isIgnored(path)) console.error(MENU_TEXTS.en.storage.onlyHere);
+    if (where === 'project' && isIgnored(path)) console.error(MENU_TEXTS.en.storage.onlyHere);
     name = args.save;
   }
   if (!args.printCmd) await openSessionProject(process.cwd(), catalog, def.lang ?? DEFAULT_LANG);

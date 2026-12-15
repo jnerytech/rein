@@ -2,7 +2,9 @@ import { mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeF
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { MENU_TEXTS } from '../../src/menu-texts.js';
+import { sh, write } from '../fakes/repo.js';
 import {
+  defaultTeamSource,
   findTeam,
   listTeams,
   memberNameFor,
@@ -219,5 +221,18 @@ describe('team definitions', () => {
     const dir = tmpDir('rein-teams-');
     expect(() => saveTeam('list', teamFromPersonas(['tester']), 'user', dir, dir)).toThrow(/Invalid team name/);
     expect(() => saveTeam('My Team', teamFromPersonas(['tester']), 'user', dir, dir)).toThrow(/Invalid team name/);
+  });
+});
+
+describe('defaultTeamSource', () => {
+  const env = (): NodeJS.ProcessEnv => ({ ...process.env, XDG_CONFIG_HOME: tmpDir('rein-config-') });
+
+  it('is the project in a git project, and the user outside git or in external mode', () => {
+    const repo = tmpDir('rein-project-');
+    sh(repo, 'init', '-q');
+    expect(defaultTeamSource(repo, env())).toBe('project');
+    expect(defaultTeamSource(tmpDir('rein-plain-'), env())).toBe('user');
+    write(join(repo, '.rein', 'config.json'), '{"storage":"external"}');
+    expect(defaultTeamSource(repo, env())).toBe('user');
   });
 });

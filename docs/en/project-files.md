@@ -26,6 +26,7 @@ files outside the repository (`external`):
 | The [project's board](#one-board-per-team-or-per-project), when its teams share one | `.rein/board/board.md` | `~/.config/rein/projects/<key>/board/board.md` |
 | The project's short specs, shared by its teams | `.rein/specs/` | `~/.config/rein/projects/<key>/specs/` |
 | The boards of [pruned runs](team-lifecycle.md#deleting-old-runs) | `.rein/boards/<run>.md` | `~/.config/rein/projects/<key>/boards/<run>.md` |
+| Your [saved teams](teams.md#where-teams-are-stored), in a git project | `.rein/teams/` | `~/.config/rein/teams/` |
 | Your [board and spec templates](teams.md#teams), if you add them | `.rein/templates/` | `.rein/templates/` |
 
 A project that keeps its ADRs in `docs/adr/` keeps using that folder in both modes.

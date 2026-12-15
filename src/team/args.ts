@@ -19,7 +19,10 @@ export interface StartArgs {
   /** Team name for the run id of an ad hoc team (default `team`). */
   name?: string;
   save?: string;
+  /** `--project`: save in the project's `.rein/teams`, even where that is not the default. */
   project: boolean;
+  /** `--user`: save in the user's folder, even where the project's is the default. */
+  user: boolean;
   printCmd: boolean;
   /** `--dynamic`: the lead recruits and removes members within these limits. */
   dynamic: boolean;
@@ -202,7 +205,7 @@ export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.e
     }
   }
 
-  const start: StartArgs = { kind: 'start', project: false, printCmd: false, dynamic: false, lang: lang ?? (env.REIN_LANG || undefined) };
+  const start: StartArgs = { kind: 'start', project: false, user: false, printCmd: false, dynamic: false, lang: lang ?? (env.REIN_LANG || undefined) };
   for (let i = 0; i < argv.length; i++) {
     const token = argv[i]!;
     const value = (flag: string): string => {
@@ -231,6 +234,7 @@ export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.e
     } else if (is('--save')) start.save = value('--save');
     else if (is('--name')) start.name = value('--name');
     else if (token === '--project') start.project = true;
+    else if (token === '--user') start.user = true;
     else if (token === '--print-cmd') start.printCmd = true;
     else if (token === '--no-worktrees') start.noWorktrees = true;
     else if (token === '--dynamic') start.dynamic = true;
@@ -260,6 +264,9 @@ export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.e
   if (start.name && (!isValidName(start.name) || RESERVED_TEAM_NAMES.has(start.name))) {
     throw new UsageError(`Invalid team name "${start.name}": use lowercase letters, digits and hyphens, not a subcommand.`);
   }
-  if (start.project && !start.save) throw new UsageError('--project only applies together with --save <name>.');
+  for (const flag of ['project', 'user'] as const) {
+    if (start[flag] && !start.save) throw new UsageError(`--${flag} only applies together with --save <name>.`);
+  }
+  if (start.project && start.user) throw new UsageError('Use either --project or --user, not both.');
   return start;
 }

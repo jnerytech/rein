@@ -130,6 +130,7 @@ describe('rein team arguments', () => {
       lang: 'pt-BR',
       model: 'sonnet',
       project: false,
+      user: false,
       printCmd: true,
     });
     expect(parseTeamArgs(['feature', '--safe'], { REIN_LANG: 'pt-BR' })).toMatchObject({

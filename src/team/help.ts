@@ -49,8 +49,10 @@ Options for starting a team:
   --autocompact <w>      Auto-compact window for every session: tokens from 100k, auto or off
                          (default: $REIN_AUTOCOMPACT, else 256000; a team file can set one per session)
   --safe, --mode <m>     Leave yolo mode for every session (default: yolo)
-  --save <name>          Save the team definition (outside the repository by default)
-  --project              With --save: save it to the project's .rein/teams instead
+  --save <name>          Save the team definition: in the project's .rein/teams in a git project, else in your
+                         config folder (~/.config/rein/teams)
+  --project              With --save: save it in the project's .rein/teams, wherever the project is
+  --user                 With --save: save it in your config folder, for every project
   --print-cmd            Print the commands it would run instead of starting anything (also: add, resume)
   --no-worktrees         In a git repository, members share the folder instead of each having a git worktree
                          (a team file can set "worktrees": false)
