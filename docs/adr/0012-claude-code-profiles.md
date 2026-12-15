@@ -100,9 +100,11 @@ fake API on this machine and a dummy token; no real account or key):
 | T60 | `HTTP_PROXY` and `HTTPS_PROXY` with a value and the lower-case names as `""`, in other programs | Python and Node's `fetch` **use no proxy.** curl and Claude Code do. With the lower-case names set and the upper-case ones empty, all of them use it. With both set to the same value, Claude Code and Python's `requests` use it |
 | T61 | A tmux server opened without a proxy; a terminal with `HTTPS_PROXY` opens a window in it | The window does not have the proxy |
 | T62 | A proxy of the user's; the project sets `NO_PROXY=*` | Claude Code goes straight to the same address, without the proxy |
+| T63 | rein's own function opens a tmux server with `CLAUDECODE`, a proxy and a gateway address in its environment | A new window of that server has the proxy, and neither of the other two. So it looks like a terminal outside a session |
+| T64 | `NODE_TLS_REJECT_UNAUTHORIZED` as `0`, `false`, `FALSE`, `no`, `off`, `00` and `0` after a space, with a false certificate | Only `0` lets it pass |
 
 T24 to T27, T31 to T36, T42, T45 and T49 to T53 come from the security review of this ADR and its code,
-T37, T38, T54 and T60 to T62 from the code review, T28 to T30, T39 to T41, T43, T44, T46 to T48 and T55 to T59 from this
+T37, T38, T54 and T60 to T64 from the code review, T28 to T30, T39 to T41, T43, T44, T46 to T48 and T55 to T59 from this
 design. They used fake keys, a local gateway and a local attacker, with no network.
 
 T7 was a bug in rein 0.36.1, with or without profiles: `forwardedEnv` passed only variables that were
@@ -645,7 +647,7 @@ effect, also one written while the session is open.
   proxy" (T60), and the fixed values reach the agents' commands. The first place that sets either of them
   decides both. If it sets only one, rein fixes both with that value. If it sets two different values, each stays.
   One effect: curl ignores `HTTP_PROXY` on purpose, and now gets its value in `http_proxy`.
-- **Only `0` counts as a value in `NODE_TLS_REJECT_UNAUTHORIZED`.** Anything else leaves the checks on, like the
+- **Only `0` counts as a value in `NODE_TLS_REJECT_UNAUTHORIZED`** (T64). Anything else leaves the checks on, like the
   `1` that rein fixes. So neither a project with `1` nor the `1` of an outer session asks or stops.
 - **A solo session or a new team started inside a session stops** if the environment has a proxy or a
   certificate value that neither `--settings` nor the folder gave: it may be the project's.
@@ -659,11 +661,16 @@ effect, also one written while the session is open.
 - **The proxies and certificates of a team come from one place,** or the command and the member would see
   different values (T61): the folder's `settings.json`, and then the run record.
   - A new team, and `resume` in a terminal outside a session, write to `options.network` the values of the
-    terminal that the folder does not set, also when there are none. This is not the account, so a change asks
-    nothing. It is written with the rest, after all the questions.
+    terminal that the folder does not set, also when there are none. It is written with the rest, after all the
+    questions. This is not the account, so a change asks nothing, but `resume` says it in one line: "Proxy of the
+    team: before <host>, now none". A certificate has a line too, without its value. A terminal without the
+    proxy would otherwise leave the members with no network and no notice.
   - `add`, `refresh`, `set`, `resume` inside a session and the member's process read the record. They use
     nothing of their environment or of tmux, where a value may be the project's. rein removes these names from
     the environment of every `claude` of the team, and then fixes them.
+  - **Inside a session, the tmux commands that rein runs get none of the names of the table.** A server opened
+    there would keep the project's proxy without the mark of a session, and its windows would pass for the
+    user's terminal (T63). Outside a session the proxies and certificates stay, since they are the user's.
   - A proxy with a password is not written to the record. If only the terminal has it, a new team and
     `resume` stop, and say to put it in the folder's `settings.json`.
   - A record without this field is from before. The commands that read it stop, and say to run `resume` once in a
@@ -1220,6 +1227,11 @@ Each step goes to production alone, with `npm run typecheck`, `npm test` and `np
        and do not stop for `NODE_TLS_REJECT_UNAUTHORIZED=1`. A project with that `1` asks nothing;
      - the terminal and the project have the same proxy, and the tmux server is older and has none or another: the
        lead and the members of a new team, `add` from the lead and `refresh` all use the terminal's;
+     - T63 again, with rein run inside a plain `claude` whose project set a proxy and a certificate, and no tmux
+       server open: a new window of the server has neither. From a terminal outside a session, it has the user's;
+     - `resume` in a terminal without the proxy of the record says what changed, with no user and no password.
+       `options.network` is still there after the record is read and written (`KNOWN.options` in
+       `src/shared/run-record.ts`);
      - `add` inside a plain `claude` whose project set a proxy uses the record's. A record without
        `options.network` stops `add`, `refresh`, `set` and the member, and `resume` in a terminal writes it.
    - **Then, the cloud providers and the other names.** Check:
