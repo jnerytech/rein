@@ -52,7 +52,7 @@ describe('resolveRunName', () => {
   it('refuses a team of two runs, with the command of each', () => {
     expect(() => resolve('review')).toThrow(
       [
-        '"review" is the team of several runs here; name the one you mean:',
+        '"review" is the team of several runs in this project; name the one you mean:',
         '  rein team stop --run agent-runtime-review-01  (/repos/agent-runtime)',
         '  rein team stop --run agent-runtime-review-02  (/repos/agent-runtime)',
       ].join('\n'),
@@ -80,15 +80,16 @@ describe('resolveRunName', () => {
 
   it('says it in Portuguese too', () => {
     const pt = MENU_TEXTS['pt-BR'].runName;
-    expect(() => resolveRunName('review', runs, HERE, 'rein team stop', pt)).toThrow(/é a equipe de várias runs aqui/);
+    expect(() => resolveRunName('review', runs, HERE, 'rein team stop', pt)).toThrow(/é a equipe de várias runs neste projeto/);
   });
 });
 
+const stored = (): void => {
+  vi.stubEnv('XDG_STATE_HOME', tmpDir('rein-run-name-'));
+  for (const r of runs) writeRun(r);
+};
+
 describe('the commands that take a run', () => {
-  const stored = (): void => {
-    vi.stubEnv('XDG_STATE_HOME', tmpDir('rein-run-name-'));
-    for (const r of runs) writeRun(r);
-  };
 
   it('--run and the team of the session take the short name', () => {
     stored();
@@ -117,5 +118,32 @@ describe('the commands that take a run', () => {
     const lines = ports.info.filter((line) => line.includes('agent-runtime-coe-gen-ia-01'));
     expect(lines.length).toBeGreaterThan(0);
     for (const line of lines) expect(line).toContain('(team: coe-gen-ia)');
+  });
+});
+
+describe('a team started twice', () => {
+  const stopped = (id: string): TeamRun => ({ ...run(id, 'review', HERE), stoppedAt: '2026-01-02T00:00:00Z' });
+  const both = [stopped('agent-runtime-review-01'), run('agent-runtime-review-02', 'review', HERE)];
+  const live = (r: TeamRun): boolean => !r.stoppedAt;
+
+  it('takes the run the command can act on, not the stopped one beside it', () => {
+    expect(resolveRunName('review', both, HERE, 'rein team stop', texts, undefined, live)).toBe('agent-runtime-review-02');
+    expect(resolveRunName('review-02', both, HERE, 'rein team stop', texts, undefined, live)).toBe('agent-runtime-review-02');
+  });
+
+  it('still finds the stopped run when nothing else fits, and by its number', () => {
+    expect(resolveRunName('review-01', both, HERE, 'rein team stop', texts, undefined, live)).toBe('agent-runtime-review-01');
+    expect(resolveRunName('review', [both[0]!], HERE, 'rein team stop', texts, undefined, live)).toBe('agent-runtime-review-01');
+  });
+
+  it('refuses two runs that both fit, live or stopped', () => {
+    const two = [run('agent-runtime-review-01', 'review', HERE), run('agent-runtime-review-02', 'review', HERE)];
+    expect(() => resolveRunName('review', two, HERE, 'rein team stop', texts, undefined, live)).toThrow(/several runs in this project/);
+    const down = [stopped('agent-runtime-review-01'), stopped('agent-runtime-review-02')];
+    expect(() => resolveRunName('review', down, HERE, 'rein team resume', texts, undefined, live)).toThrow(/several runs in this project/);
+  });
+
+  it('takes an empty name as no name', () => {
+    expect(resolveRunName('', both, HERE, 'rein team stop', texts)).toBe('');
   });
 });

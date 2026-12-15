@@ -106,12 +106,20 @@ export function resumeHint(
 export interface RunNaming {
   command: string;
   texts?: MenuTexts['runName'];
+  /** The command acts on a stopped run as well (sweep): a name is not narrowed to the active runs. */
+  stopped?: boolean;
 }
 
 /** The run id a name on the command line means (see `resolveRunName`); `undefined` stays so. */
-export function fullRunName(id: string | undefined, cwd: string, naming: RunNaming, runs: readonly TeamRun[] = listRuns()): string | undefined {
-  if (id === undefined) return undefined;
-  return resolveRunName(id, runs, cwd, naming.command, naming.texts ?? MENU_TEXTS.en.runName, (team) => findTeam(team, cwd) !== undefined);
+export function fullRunName(
+  id: string | undefined,
+  cwd: string,
+  naming: RunNaming,
+  candidate: (run: TeamRun) => boolean = () => true,
+  runs: readonly TeamRun[] = listRuns(),
+): string | undefined {
+  if (!id) return undefined;
+  return resolveRunName(id, runs, cwd, naming.command, naming.texts ?? MENU_TEXTS.en.runName, (team) => findTeam(team, cwd) !== undefined, candidate);
 }
 
 /** The run `rein team resume` means (see `resolveResumableRun`). */
@@ -121,7 +129,7 @@ export function resolveResumable(
   cwd: string = process.cwd(),
   naming: RunNaming = { command: 'rein team resume' },
 ): TeamRun {
-  return resolveResumableRun(fullRunName(id, cwd, naming), cwd, (r) => isResumable(r), undefined, fromEnv);
+  return resolveResumableRun(fullRunName(id, cwd, naming, (r) => isResumable(r)), cwd, (r) => isResumable(r), undefined, fromEnv);
 }
 
 /** A run counts as active until stopped, while its lead or any member is still up. */
@@ -136,7 +144,7 @@ export function isRunActive(run: TeamRun, ports: TeamPorts = realPorts(), states
 
 /** The run a subcommand means; `orLatest` falls back to this folder's latest run (for status). */
 export function resolveActiveRun(id: string | undefined, orLatest = false, cwd: string = process.cwd(), naming: RunNaming = { command: 'rein team status' }): TeamRun {
-  return resolveRun(fullRunName(id, cwd, naming), cwd, (r) => isRunActive(r), undefined, orLatest);
+  return resolveRun(fullRunName(id, cwd, naming, (r) => naming.stopped || isRunActive(r)), cwd, (r) => isRunActive(r), undefined, orLatest);
 }
 
 export function printStatus(run: TeamRun, ports: TeamPorts = realPorts()): void {

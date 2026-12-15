@@ -200,7 +200,7 @@ const en = {
   },
   /** A run named by its team (`rein team stop coe-gen-ia`): what is said when the name does not point at one run. */
   runName: {
-    several: (name: string): string => `"${name}" is the team of several runs here; name the one you mean:`,
+    several: (name: string): string => `"${name}" is the team of several runs in this project; name the one you mean:`,
     elsewhere: (name: string): string => `"${name}" is the team of runs in other folders, not in this one; name the one you mean:`,
     none: (name: string): string => `No team run "${name}". See rein team list.`,
     didYouMean: (runs: string[]): string => `Did you mean ${runs.join(', ')}?`,
@@ -696,7 +696,7 @@ const ptBR: MenuTexts = {
     leadKeeps: 'A líder mantém as instruções atuais até o rein team resume: retome a equipe ou avise a líder.',
   },
   runName: {
-    several: (name) => `"${name}" é a equipe de várias runs aqui; diga a que você quer:`,
+    several: (name) => `"${name}" é a equipe de várias runs neste projeto; diga a que você quer:`,
     elsewhere: (name) => `"${name}" é a equipe de runs de outras pastas, não desta; diga a que você quer:`,
     none: (name) => `Nenhuma run de equipe "${name}". Veja rein team list.`,
     didYouMean: (runs) => `Você quis dizer ${runs.join(', ')}?`,

@@ -98,15 +98,15 @@ async function askWhichRun(runs: TeamRun[], hint: (run: TeamRun, texts: MenuText
 }
 
 /** How a command words a run name that matches no run, or several, in the menu's language. */
-const naming = (command: string): RunNaming => ({ command, texts: menuLanguage().texts.runName });
+const naming = (command: string, stopped = false): RunNaming => ({ command, texts: menuLanguage().texts.runName, stopped });
 
 /**
  * The team a subcommand acts on: `--run`, else the team of the session it runs in, else the one
  * running in this folder. With several, asks in a terminal and fails elsewhere.
  */
-async function pickRun(id: string | undefined, command: string): Promise<TeamRun> {
+async function pickRun(id: string | undefined, command: string, stopped = false): Promise<TeamRun> {
   try {
-    return resolveActiveRun(id ?? (process.env[RUN_ENV] || undefined), false, process.cwd(), naming(command));
+    return resolveActiveRun(id || process.env[RUN_ENV] || undefined, false, process.cwd(), naming(command, stopped));
   } catch (err) {
     if (!(err instanceof AmbiguousRunError) || !process.stdin.isTTY || !process.stdout.isTTY) throw err;
     return askWhichRun(err.runs, (r) => r.members.map((m) => m.name).join(', '));
@@ -201,7 +201,7 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
       return;
     }
     case 'sweep': {
-      const run = await pickRun(args.run, 'rein team sweep');
+      const run = await pickRun(args.run, 'rein team sweep', true);
       const members = args.members.map((name) => findMember(run, name).name);
       const entries = sweepRun(run.run, realPorts(), { members: members.length ? members : undefined });
       if (!entries.length) console.log(`Team ${run.run} has no worktrees to sweep.`);

@@ -23,7 +23,9 @@ const calledBy = (run: TeamRun, name: string): 'team' | 'numbered' | undefined =
  * like it, so the caller says what it says today; else a refusal with what it may have meant.
  *
  * `command` is what the user ran, without the run (`rein team stop`); `isSaved` says whether a
- * saved team has that name.
+ * saved team has that name. A team started twice leaves its stopped run beside the live one, so
+ * the runs the command can act on (`candidate`) are looked at first, and the others only when none
+ * of them fits: a stopped run is still found, to be told it is stopped.
  */
 export function resolveRunName(
   name: string,
@@ -32,14 +34,17 @@ export function resolveRunName(
   command: string,
   texts: RunNameTexts,
   isSaved: (team: string) => boolean = () => false,
+  candidate: (run: TeamRun) => boolean = () => true,
 ): string {
+  if (!name) return name;
   if (runs.some((r) => r.run === name)) return name;
   const here = runs.filter((r) => sameProject(r.cwd, cwd));
   const refuse = (found: readonly TeamRun[], why: string): never => {
     throw new RunNameError(`${why}\n${found.map((r) => `  ${command} --run ${r.run}  (${r.cwd})`).join('\n')}`);
   };
   for (const kind of ['team', 'numbered'] as const) {
-    const found = here.filter((r) => calledBy(r, name) === kind);
+    const named = here.filter((r) => calledBy(r, name) === kind);
+    const found = named.some(candidate) ? named.filter(candidate) : named;
     if (found.length === 1) return found[0]!.run;
     if (found.length > 1) return refuse(found, texts.several(name));
   }
