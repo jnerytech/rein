@@ -75,7 +75,7 @@ async function start(args: StartArgs, catalog: PersonaCatalog): Promise<void> {
     const where = args.user ? 'user' : args.project ? 'project' : defaultTeamSource();
     const path = saveTeam(args.save, def, where);
     console.error(`rein: saved team ${args.save} to ${path}`);
-    if (where === 'project' && isIgnored(path)) console.error(MENU_TEXTS.en.storage.onlyHere);
+    if (args.project && isIgnored(path)) console.error(MENU_TEXTS.en.storage.onlyHere);
     name = args.save;
   }
   if (!args.printCmd) await openSessionProject(process.cwd(), catalog, def.lang ?? DEFAULT_LANG);

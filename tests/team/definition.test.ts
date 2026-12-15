@@ -235,4 +235,13 @@ describe('defaultTeamSource', () => {
     write(join(repo, '.rein', 'config.json'), '{"storage":"external"}');
     expect(defaultTeamSource(repo, env())).toBe('user');
   });
+
+  it('is the user when the repository tracks .rein/ and the context is kept outside it', () => {
+    const repo = tmpDir('rein-project-');
+    sh(repo, 'init', '-q');
+    write(join(repo, '.rein', 'context', 'all.md'), 'x');
+    sh(repo, 'add', '.');
+    sh(repo, 'commit', '-q', '-m', 'tracks .rein');
+    expect(defaultTeamSource(repo, env())).toBe('user');
+  });
 });

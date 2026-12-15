@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { sh } from '../fakes/repo.js';
 import { tmpDir } from '../fakes/tmp.js';
 
 interface Asked {
@@ -844,5 +845,37 @@ describe('team menu: a saved team named like a subcommand', () => {
     const edit = asked.find((a) => a.message === 'Start a saved team')!.options!.find((o) => o.value === 'edit')!;
     expect(edit.disabled).toBe(true);
     expect(edit.hint).toContain(`invalid: "edit" is a rein team subcommand: rename the file ${join(userTeams(), 'edit.json')}.`);
+  });
+});
+
+describe('team menu: where a team is saved', () => {
+  const walkToSave = [
+    'build', 'dynamic', ['developer'], 4, 'all', 'en', 'high', 'skip', 'dynamic',
+  ];
+  /** The save question of a build that goes as far as it, in `cwd`. */
+  async function saveQuestion(): Promise<Asked> {
+    answers = [...walkToSave];
+    await expect(runTeamMenu(catalog, cwd)).rejects.toBeInstanceOf(MenuCancelled);
+    return asked.find((a) => a.message.startsWith('Save the team'))!;
+  }
+
+  it("offers the project's .rein/teams first, and starts on it, in a git project", async () => {
+    sh(cwd, 'init', '-q');
+    const question = await saveQuestion();
+    expect(labels(question)).toEqual(['In the project', 'For you, in every project', "Don't save"]);
+    expect(question.initialValue).toBe('project');
+  });
+
+  it('offers the user folder first, and starts on it, outside git', async () => {
+    const question = await saveQuestion();
+    expect(labels(question)).toEqual(['For you, in every project', 'In the project', "Don't save"]);
+    expect(question.initialValue).toBe('user');
+  });
+
+  it('keeps the user folder first in external mode', async () => {
+    sh(cwd, 'init', '-q');
+    mkdirSync(join(cwd, '.rein'), { recursive: true });
+    writeFileSync(join(cwd, '.rein', 'config.json'), '{"storage":"external"}');
+    expect((await saveQuestion()).initialValue).toBe('user');
   });
 });

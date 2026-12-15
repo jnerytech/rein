@@ -244,12 +244,13 @@ export function projectTeamDir(cwd: string = process.cwd()): string {
 
 /**
  * Where `--save` and the menu put a team when nobody says: the project's `.rein/teams` in a git project
- * whose files are in `repo` mode, so everything rein keeps for the project is in one place; the user's
+ * whose files are in `.rein/` (`repo` mode), so everything rein keeps for the project is in one place; the user's
  * folder outside git and in `external` mode.
  */
 export function defaultTeamSource(cwd: string = process.cwd(), env: NodeJS.ProcessEnv = process.env): TeamSource {
-  const { root, mode } = projectStorage(cwd, env);
-  return mode === 'repo' && inWorkTree(root) ? 'project' : 'user';
+  const { root, mode, filesIn } = projectStorage(cwd, env);
+  // A repository that tracks `.rein/` without this machine's choice keeps the context outside it: so do the teams.
+  return mode === 'repo' && filesIn === 'repo' && inWorkTree(root) ? 'project' : 'user';
 }
 
 /** A team file's definition, or why it cannot be read. */

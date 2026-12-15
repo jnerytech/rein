@@ -30,9 +30,11 @@ function startIn(kind: 'git' | 'plain' | 'external'): string {
 }
 
 const userFile = (name: string) => join(process.env.XDG_CONFIG_HOME!, 'rein', 'teams', `${name}.json`);
+const said: string[] = [];
 const save = (...flags: string[]) => {
+  said.length = 0;
   vi.spyOn(console, 'log').mockImplementation(() => {});
-  vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.spyOn(console, 'error').mockImplementation((line: string) => void said.push(line));
   return runTeam(['--members', 'reviewer', '--print-cmd', '--save', 'mine', ...flags], catalog);
 };
 
@@ -61,6 +63,11 @@ describe('rein team --save', () => {
     expect(existsSync(userFile('mine'))).toBe(false);
     // Git ignores it: the folder carries its own .gitignore.
     expect(sh(dir, 'status', '--porcelain')).toBe('');
+    // It is where it goes by default: no warning that only this machine has it.
+    expect(said.join('\n')).not.toMatch(/only this machine/);
+    // Asked for with --project, it is a team to share, so git leaving it out is said.
+    await save('--project');
+    expect(said.join('\n')).toMatch(/only this machine/);
   });
 
   it('goes to the user folder outside git, and in external mode', async () => {
