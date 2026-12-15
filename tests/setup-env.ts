@@ -1,3 +1,6 @@
+import { mkdirSync, realpathSync } from 'node:fs';
+import { join } from 'node:path';
+
 /**
  * Runs before every test file: the environment a test sees holds none of the account, network or rein
  * variables of the terminal it was started from. A rein session opens with some of them fixed, empty
@@ -17,3 +20,10 @@ const OF_THE_TERMINAL = [
 for (const name of Object.keys(process.env)) {
   if (OF_THE_TERMINAL.some((pattern) => pattern.test(name))) delete process.env[name];
 }
+
+// A test that asks for the current folder gets an empty one: the repository's own `.rein/` (git ignores
+// it, so a clone has none) and the folders above it are never read. It lives in the home the config
+// makes for the run, which the config removes at the end.
+const here = join(realpathSync(process.env.HOME!), 'cwd');
+mkdirSync(here, { recursive: true });
+process.chdir(here);

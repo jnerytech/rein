@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { refusal } from '../../src/hooks/lead-guard.js';
 import { tmpDir } from '../fakes/tmp.js';
@@ -132,8 +133,10 @@ describe("lead guard and Claude Code's memory", () => {
 
 describe('lead guard as a hook process', () => {
   // The compiled script is what Claude Code runs; type stripping runs the source the same way.
+  // By its path, not the current folder's: a test starts in a folder of its own (tests/setup-env.ts).
+  const script = fileURLToPath(new URL('../../src/hooks/lead-guard.ts', import.meta.url));
   const run = (input: string, env: Record<string, string>) =>
-    spawnSync(process.execPath, ['--experimental-strip-types', '--no-warnings', 'src/hooks/lead-guard.ts'], {
+    spawnSync(process.execPath, ['--experimental-strip-types', '--no-warnings', script], {
       input,
       env: { ...process.env, REIN_LEAD_MEMORY: '', ...env },
       encoding: 'utf8',
