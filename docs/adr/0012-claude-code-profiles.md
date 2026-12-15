@@ -524,8 +524,9 @@ order without the repository (T10). With registered profiles, "rein's own enviro
     `fixedSettings` there. They run in the temporary folder, where another user could leave a `.claude/`.
   - Only `launch` writes and deletes the temporary file. It handles SIGHUP too, as it does SIGTERM, or a
     closed terminal would leave the file (`src/launch.ts:43-46`).
-- **What is shown.** `--print-cmd` prints the JSON whole, since it has no credential. The menu and the
-  messages print `<rein settings>` in its place, as they do with `<lead guard>`.
+- **What is shown.** For a solo session, `--print-cmd` prints the JSON whole, since it has no credential,
+  and the menu's preview prints `<rein settings>` in its place. For a team, `--print-cmd` keeps
+  `<lead guard>` where the lead's JSON goes, as today.
 
 **Members and tmux.** The member's process works out the values itself, so it must see what the terminal
 saw, and tmux gives it the server's environment.
@@ -556,7 +557,12 @@ empty and erase the right one, and an address rein fixed from a file would look 
 - A credential named there is never passed as empty. If this process can see it, rein compares it with
   the tmux server's, as above. If not, the server must have it, or rein stops with the same message.
 - rein passes the same `REIN_CONNECTION` to the member with `tmux -e`, so the value a tmux server may
-  hold does not count. In a terminal outside a session there is none, and rein works it out again.
+  hold does not count.
+- **It counts only inside a session:** with `CLAUDECODE` in the environment, or in the `rein team member`
+  process. In any other terminal rein ignores it and works the values out again. A window the user opens
+  in a member's tmux session has the variable, and would otherwise hide the address they export there.
+- When rein calls tmux, it takes `REIN_CONNECTION` and `CLAUDECODE` out of that process's environment.
+  Otherwise a server started by the lead's `rein team add` would give both to every later session.
 - **In a session opened without rein** there is none either, and the Bash tool has the repository's
   `env` (T36). When `CLAUDECODE` is in the environment, rein ignores a value of this section that is
   equal to the one the repository sets, and says so.
@@ -725,6 +731,8 @@ Each step goes to production alone, with `npm run typecheck`, `npm test` and `np
      start;
    - `rein team add` run by the lead, for each origin: the address from the settings, from the shell, and
      removed from the settings meanwhile; each credential from the shell;
+   - `REIN_CONNECTION` is ignored in a window opened in a member's tmux session, and a tmux server started
+     by the lead has neither it nor `CLAUDECODE`;
    - by hand, with fake keys and no network, T24 and T35 again: solo, lead, and a member whose branch has
      the hostile file;
    - by the user, once, with the real claude.ai account: a message and Remote Control still work.
