@@ -91,7 +91,7 @@ to change behaviour. Cut whatever the model already does by default.
 ## Choosing a default model and effort
 
 `model:` and `effort:` set what the persona runs on when nobody picks a model; an explicit `--model` or
-`--effort`, or a team's, still wins ([README](../README.md#model-and-effort)). The built-ins follow one
+`--effort`, or a team's, still wins ([Usage](en/usage.md#model-and-effort)). The built-ins follow one
 rule:
 
 - **Personas that decide or judge** (lead, architect, security, reviewer, debugger, pm, researcher,
@@ -108,7 +108,7 @@ that leaves a field out uses the English one.
 ## Cost tiers
 
 A team runs in one of three cost tiers, `low`, `medium` or `high`
-([README](../README.md#cost-tiers)). `model:` and `effort:` are the `medium` tier, and what a single
+([Usage](en/usage.md#cost-tiers)). `model:` and `effort:` are the `medium` tier, and what a single
 session uses; `tier-low:` and `tier-high:` give the other two, each as a model and an effort on one line
 (`default` for either means Claude Code's). A persona without those lines runs on `model:`/`effort:` in
 every tier, so write them only when the role should get cheaper or stronger with the tier.

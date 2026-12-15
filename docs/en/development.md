@@ -1,0 +1,66 @@
+# Development
+
+[← rein](../../README.md) · [Português (Brasil)](../pt-BR/development.md)
+
+For working on rein itself: build it, check a change and release it.
+
+## From a local clone
+
+```sh
+git clone https://github.com/jnerytech/rein.git
+cd rein
+npm install
+npm run build
+npm link        # `rein` now runs your local build
+```
+
+Installing straight from GitHub does not work: the repository does not hold the compiled `dist/`, which
+`npm publish` builds. A clone runs `npm run build` before `rein` works.
+
+To check the published package without touching a linked `rein`: `npx @jnerytech/rein@latest --version`.
+
+## Checks
+
+```sh
+npm test          # vitest (copies src/shared into the hub first)
+npm run test:hub  # the hub's own tests, with `claude plugin test`
+npm run test:coverage  # the vitest run again, with a coverage report in coverage/
+npm run typecheck
+npm run build     # compiles src/ into dist/
+npm run dev       # recompiles dist/ on every save; with `npm link`, `rein` runs it right away
+```
+
+`dist/` is not in git: commit a change to `src/` without `dist/`. `mods/rein-hub/shared/` is not in git
+either: it is a copy of `src/shared/` that the hub needs inside its own folder, and `npm test`,
+`npm run test:hub`, `npm run build` and `npm pack` write it first (`npm run sync:hub` does it alone).
+
+## Continuous integration
+
+GitHub Actions runs `typecheck`, `test` and `build` on every push to `main` and on every pull request
+(`.github/workflows/ci.yml`), on Node 26.15, the oldest version `engines` allows. With nvm, `nvm use` picks
+the Node line from `.nvmrc`.
+
+Every push to `main` and every pull request against it is also analyzed by
+[SonarCloud](https://sonarcloud.io/project/overview?id=jnerytech_rein), with the coverage of `src/`
+(`.github/workflows/sonar.yml`). It only reports: a red quality gate blocks neither a merge nor a
+release. Pull requests from forks and from Dependabot get no token, so they are not analyzed.
+
+## Release
+
+Releasing to npm: do not run `npm publish` yourself. Push a version tag, and GitHub Actions publishes it.
+
+```sh
+npm version 0.35.0 --no-git-tag-version   # updates package.json and package-lock.json
+git commit -am "Release 0.35.0: <summary>"
+git tag -a v0.35.0 -m v0.35.0
+git push origin main v0.35.0
+```
+
+`.github/workflows/release.yml` checks that the tag is on `main` and matches `package.json`. It tests,
+builds and packs the package in one job, publishes that package with provenance from another, and
+creates the GitHub release. It holds no token: npm trusts the repository and that file name (trusted
+publishing). The trust is set once, from an account with two-factor authentication:
+
+```sh
+npm trust github @jnerytech/rein --repo jnerytech/rein --file release.yml --allow-publish
+```

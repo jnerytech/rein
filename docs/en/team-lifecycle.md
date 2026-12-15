@@ -1,0 +1,317 @@
+# Team lifecycle
+
+[← rein](../../README.md) · [Português (Brasil)](../pt-BR/team-lifecycle.md)
+
+**On this page**
+
+- [Dynamic teams](#dynamic-teams)
+- [Removing a member](#removing-a-member)
+- [Bringing back a removed member](#bringing-back-a-removed-member)
+- [Resuming a team](#resuming-a-team)
+- [Deleting old runs](#deleting-old-runs)
+
+How a team changes after it starts: recruit, remove, bring back, resume and delete. To start one, see [Teams](teams.md).
+
+## Dynamic teams
+
+In a dynamic team the lead decides who joins: it recruits members with `rein team add` when a
+phase of the work needs them, keeps them while idle, and removes them with `rein team remove` only when
+it needs the slot or a member clearly has no further role.
+Use it when you cannot tell up front which specialists the work needs; when you can, a fixed team
+with `--members` is simpler and more predictable.
+
+```sh
+rein team --dynamic                                  # the lead alone; up to 8 members, any persona
+rein team --dynamic --members developer              # a starting member, plus recruits
+rein team --dynamic --max 3 --allow developer,reviewer,tester --recruit-model sonnet --recruit-effort medium
+rein team feature --dynamic                          # make a saved team dynamic for this run
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--members a,b,c` | Starting members (optional). They count toward `--max`. |
+| `--max <n>` | Most active members at once, starting members included (default 8). Starting with more is an error. |
+| `--allow a,b,c` | Personas the lead may recruit (default: any). |
+| `--recruit-model <m>`, `--recruit-effort <e>` | Model and effort for recruits (default: the team's `--model`/`--effort`, else each persona's). |
+| `--recruit-autocompact <window>` | [Compaction window](teams.md#compaction-window-per-session) for recruits (default: the team's `--autocompact`). |
+
+`--max`, `--allow` and the `--recruit-*` options work only with `--dynamic`. In the
+[menu](teams.md#teams), **Build a new team** → **Dynamic** asks for optional starting members, the limit (2 to 12, default 8),
+the allowed personas (any, or a list), the language and the [cost tier](usage.md#cost-tiers). The recruits'
+model, effort and [compaction window](teams.md#compaction-window-per-session) are in **Advanced options**; by default
+they are everyone's, else each persona's in the tier (and the default window).
+
+**The limits are enforced by `rein team add`, not only by the prompt.** In a dynamic team, `add`
+refuses a persona outside `--allow` (`Persona "<p>" is not allowed in team <run>.`) and a member beyond
+`--max` (`Team <run> already has <max> active members (its limit). Remove one with rein team remove
+<member> first.`). The lead runs `add` in its Bash, so it sees the refusal there. Bringing back a
+removed member counts toward `--max` like a recruit, but skips `--allow`, since the member already
+joined the team once.
+
+Every member that was not removed counts toward `--max`, including one that is down (`stopped` or
+`exited` in `rein team status`). To free its place, remove it with `rein team remove <member>`; to start
+it again instead, use [`rein team resume`](#resuming-a-team).
+
+The limits control cost; they are not a security boundary. In yolo mode the lead can run most
+commands (the [guard](teams.md#the-lead-only-coordinates) blocks only file edits and integration commands), so it could get around them, for example by editing the team's record or starting another
+team. Its policy forbids that, but only the prompt stops it. If you need a hard limit, run the team
+with `--safe` or `--mode <mode>` and review its commands.
+
+**The lead's lifecycle.** A dynamic team starts with the lead alone, unless you give starting
+members. The lead sizes the request first and recruits only what it needs:
+
+| Request | Team |
+| --- | --- |
+| Trivial: a one-line fix, a question about the code | one developer, checked by the lead's read-only checks; devops only to commit |
+| Small: 1 to 3 tasks | + devops to integrate; the lead keeps the board in its conversation |
+| Larger: more than 3 tasks, or several phases | + pm from the start (scope, `board.md`); + reviewer and tester |
+
+Each recruit costs a system prompt and a first turn, so a pm and a devops idling through a one-line
+fix would be pure overhead. If `--allow` leaves out devops, the lead tells you who integrates. Its
+system prompt also adds the team's limits and an engineering lifecycle, going only through the phases
+the request needs: a small, clear fix goes straight to build and review, while a new feature or a
+risky change goes through all of them.
+
+1. Understand: requirements and acceptance criteria agreed with you (pm, which also writes EARS specs;
+   researcher when the answer needs investigation with sources).
+2. Design, for new components, interfaces, data or a hard-to-reverse choice (architect, with an ADR).
+3. Security, when the change touches authentication, user input, secrets, personal data or
+   dependencies (security, on the design and on the final diff).
+4. Build (developer; several in parallel only on separate files).
+5. Test (tester; debugger for failures nobody can explain).
+6. Review gate: a reviewer on every non-trivial diff; nothing is delivered with a blocking finding
+   open.
+7. Document, when what users see changes (tech-writer).
+8. Deliver: devops integrates the verified change (commit, push, CI, release or deploy) with the lead's
+   approval; the lead may run read-only checks to confirm.
+
+It recruits for a phase when the phase starts, and follows these staffing rules:
+
+- Give work to an idle member before recruiting.
+- Bring a removed member back before recruiting a new one (`--new` when its old context would
+  mislead).
+- Use its own subagents for searches and short checks.
+- Brief each recruit fully, since a recruit has none of its history.
+- Keep idle members. Remove one only when it needs the slot near the limit or the member clearly has
+  no further role, and then the one whose context is least likely to be needed again.
+- Propose the first team to you and ask for your approval before recruiting it. If you comment, it
+  revises the proposal and asks again, until you approve it unchanged.
+- After that, announce every recruit, return and removal to you in one line (who, why, how many members
+  are active of the limit), without asking for approval.
+- Never work around a limit.
+
+The personas a phase names are suggestions; the lead sees which ones you have. If `add` refuses
+(limit or `--allow`), it removes a member as above or gives the task to an idle member; it never does
+the work itself. Its member list is only the starting point:
+`rein team status` is the source of truth, and for a dynamic team it shows `dynamic · N/max active
+members` after the tier.
+
+**Cost.** An idle member costs no tokens: it waits for a message and does nothing until one arrives
+(in a test, an idle member's transcript stayed unchanged for about five minutes). What costs tokens is
+how many members work at the same time. Each open session also uses memory, about 250 MB per Claude
+Code process, so the default limit of 8 means up to nine sessions, around 2 GB. Above a limit of eight,
+rein warns: `A dynamic limit of <max> allows <max + 1> Claude sessions at once. Idle members cost no
+tokens, but each one that works does, and each session uses memory (about 250 MB).` On a machine with
+little memory, pass a lower `--max`. rein never removes a member on its own; to free memory, ask the
+lead to remove idle members, or run `rein team remove` yourself.
+
+## Removing a member
+
+`rein team remove <member>` stops one member of a running team, fixed or dynamic, and keeps the rest
+running:
+
+```sh
+rein team remove reviewer-01           # by member name
+rein team remove reviewer              # by persona, when only one active member has it
+rein team remove tester-01 --run imgx-review-01
+```
+
+The member stays in the team's record as removed:
+
+- `rein team status` shows it as `removed <time> ago` (for example `removed 2 h ago`), with no attach
+  command; `attach` refuses it.
+- `rein team resume` does not bring it back. `rein team list`, the team prompt of a resumed lead
+  and the preamble of members started later leave it out.
+- Its worktree, when it had one, goes with it if its branch is merged and nothing is uncommitted. If not,
+  rein keeps the worktree and the branch and lists the work in them; get it merged, or drop it with
+  `rein team remove <member> --discard` ([sweep](worktrees.md#where-members-work-git-worktrees)).
+- Its name is never given to a new member: after removing `reviewer-01`, a new reviewer
+  (`rein team add reviewer --new`) is `reviewer-02`, a new conversation. To get `reviewer-01` back
+  instead, see [below](#bringing-back-a-removed-member).
+
+To end the whole team, including the lead, use `rein team stop` (`rein team remove lead` says so:
+`The lead is not a member; stop the whole team with rein team stop <run>.`). A removed member's session
+is gone, so its teammates can no longer message it; the lead tells them when it removes one.
+
+## Bringing back a removed member
+
+`rein team add` brings a removed member back by default, resuming its own conversation, so it keeps
+what it learned:
+
+```sh
+rein team add reviewer                 # the removed reviewer, when only one reviewer was removed
+rein team add reviewer-01              # that member, by name
+rein team add reviewer --new           # a new member instead (reviewer-02)
+rein team add tester --autocompact 1M  # the removed tester, now with its own window
+rein team add reviewer --print-cmd     # show the commands, without doing anything
+```
+
+How `add` reads its argument:
+
+| You pass | What happens |
+| --- | --- |
+| A removed member's name (`reviewer-01`) | Brings that member back. |
+| An active member's name | Error: `reviewer-01 is already in team <run> (<state>).` |
+| A persona with no removed member | Starts a new member, as before. |
+| A persona with one removed member | Brings that member back. |
+| A persona with two or more removed members | Error listing them, e.g. `reviewer-01 (removed 3 h ago), reviewer-02 (removed 10 min ago)`, and suggesting `rein team add <name>` or `--new`. rein does not choose. |
+| A persona with `--new` or `--name <n>` | Starts a new member. With a member's name instead, `--new` and `--name` are errors. |
+| Neither a member nor a persona | Error: `Unknown persona or member "<x>". Personas: …` |
+
+The output says what happened:
+
+```text
+Brought back reviewer-01 (reviewer) to team imgx-review-01, resuming its conversation (removed 2 h ago).
+  session: imgx-review-01-reviewer-01  (it will tell imgx-review-01-lead-01 it is back)
+  open it: tmux attach -t rein-imgx-review-01-reviewer-01
+```
+
+The member's first new message is a one-time notice: it was brought back (with the removal time in
+UTC), the team may have changed, its current teammates are in its system prompt, and it must not
+continue earlier work on its own. It introduces itself to the lead and waits for a task. A
+member that never saved a conversation comes back `as a new session` and introduces itself like a new
+member. A later `rein team resume` does not repeat the notice.
+
+In a dynamic team, a member brought back counts toward `--max` again (`add` refuses it at the limit)
+but is not checked against `--allow`. It keeps the model, effort and compaction window it had. If its persona no longer
+exists, `add` refuses it.
+
+## Resuming a team
+
+If the lead's terminal closes or the machine restarts, bring the team back from the project
+folder:
+
+```sh
+rein team resume                  # this folder's team that has something down
+rein team resume imgx-review-01   # a specific run (also: --run imgx-review-01)
+rein team resume --print-cmd      # show what it would do, without doing it
+```
+
+What comes back:
+
+| Session | What `resume` does |
+| --- | --- |
+| Lead | Reopens in this terminal, in the team's folder, resuming its own conversation. Its team prompt is generated again from the current members (including ones added with `rein team add`), with a note saying when it was resumed (UTC) and which members were restarted, so it can check their work. `REIN_TEAM_RUN` is set again. |
+| Member that is down | Starts again in tmux, resuming its own conversation, with no first message: it waits for the lead. A member whose pane exited is restarted the same way. |
+| Member still up (or starting) | Left alone, so two processes never share one session. |
+| Session that never saved a conversation | Starts as a new session with the same name; a member introduces itself to the lead, as on start. |
+
+With worktrees, `resume` sweeps the team's worktrees first, and a member it starts gets its worktree again
+when it is gone (`rein team stop` removes merged ones), on the member's own branch.
+
+rein finds each conversation by its exact session name, among the transcripts saved in the team's
+folder since the team started and not open right now. A session counts as open only while its
+Claude Code process runs: after a crash or reboot, the session file Claude Code leaves behind does not
+count, even when its PID now belongs to another process (checked on Linux through `/proc`; elsewhere
+only the PID is checked). This also applies to `status`, `list` and the menu.
+
+Model, effort, cost tier, compaction window, permission mode and language come from the run, so `--model`, `--effort`, `--tier`,
+`--autocompact`, `--mode` and `--lang` are rejected. `/model` changes a model inside a session until it ends; resuming passes the
+recorded model again, when the run has one. Each session keeps the model and
+effort recorded when it was created, even if its persona's frontmatter changed since. Teams started
+before persona defaults existed (rein 0.13 and earlier) recorded none, so their sessions keep running
+without them; a member added later with `rein team add` gets its persona's default.
+
+Which team, without `<run>`:
+
+1. The team of the session you run it in (`$REIN_TEAM_RUN`), e.g. a member's Bash, unless that team
+   was stopped: then it says `Nothing to resume here.` and names it.
+2. Otherwise this folder's team (or one in a folder above or below it) that is not stopped and has
+   its lead closed or a member down. With several, rein asks which one, or, outside an
+   interactive terminal, lists them for `--run`. With none, it says `Nothing to resume here.` and names
+   any stopped teams.
+
+A team stopped with `rein team stop` is resumed only when you name it with `<run>` or `--run`, and
+resuming it marks it as running again.
+A stopped team takes no new session otherwise: `rein team add` and `rein team refresh` say `Team <run> is stopped: bring it back with rein team resume <run> first.`, and a `resume` that a `stop` interrupts starts no further member. A `rein team add` that fails leaves the team's record as it was.
+
+`resume` reopens the lead only in an interactive terminal, and only when it is not open
+already. Otherwise it brings back the members that are down, names them (`resumed: x, y · started
+fresh: z`, or `no member needed reviving`) and leaves the lead alone:
+
+- If the lead is open in another terminal, `resume` says so.
+- Outside a terminal (for example, from a member's Bash), it prints `Open it in a terminal with: rein
+  team resume <run>`.
+
+Both cases exit with code 0. Running `resume` again when everything is up changes nothing.
+
+rein shows where resuming is possible: `rein team status` ends with `Resume with: rein team resume
+<run>`, `rein team list` marks running teams whose lead is closed and lists teams with nothing
+up (after a reboot, for example) under **Resumable here**, and the [team menu](teams.md#teams) (`rein team`, or
+**Team** in `rein`) offers **Resume a team** first. tmux and a trusted folder are needed only when a member
+has to start.
+
+## Deleting old runs
+
+Each run keeps its record in the state folder after it stops. `rein team prune` deletes the records of
+runs you no longer need:
+
+```sh
+rein team prune                                # pick among this folder's runs
+rein team prune --all                          # pick among the runs of every folder
+rein team prune imgx-review-01 rein-team-02    # delete these runs, from any folder
+rein team prune --dry-run                      # list what it would delete, delete nothing
+rein team prune imgx-review-01 --yes           # outside a terminal (a script), --yes is required
+rein team prune imgx-review-01 --discard       # also drop worktrees that hold unmerged work
+```
+
+Without a run name, rein lists this folder's runs (every folder's with `--all`), least recently active
+first, and you mark the ones to delete with Space:
+
+```text
+◆  Team runs to delete (space selects, enter confirms)
+│  ◻ proj-team-01 · stopped · 9 d ago (1 member)
+│  ◻ proj-team-02 · running · 1 d ago (rein team stop proj-team-02 first)
+```
+
+Each line shows the run, its state (`stopped`, `resumable` or `running`) and the time since it last
+started, resumed or stopped; with `--all`, the folder comes after the run
+(`other-team-01 · ~/other · stopped · 20 d ago`). Then rein lists the chosen runs and asks
+`Delete these team runs?`, saying `Deletes rein's records. Task boards are archived; specs and Claude Code conversations are kept.`
+`--yes` skips this question. Picking needs an interactive terminal; elsewhere, name the runs and add
+`--yes`.
+
+| Option | What it does |
+| --- | --- |
+| `<run>...` | Deletes these runs, from any folder. Only run names are accepted (`<folder>-<team>-NN`, as `rein team list` shows them); a path or `..` is refused. In a terminal it asks first, unless you pass `--yes`; outside one it fails with `not a terminal: add --yes to delete without asking`. |
+| `--all` | Lists the runs of every folder instead of only this one's. |
+| `--dry-run` | Prints one line per run and deletes nothing, in a terminal or not: `Would delete proj-team-01 · stopped · 9 d ago` (the state is `stopped` or `resumable`), with the folder after the run (`· ~/proj ·`) with `--all` or named runs. A running run shows as `proj-team-02 is running: skipped`, and one whose worktrees hold unmerged work as `proj-team-03 holds work in worktrees: skipped (developer-01); rein team prune --discard drops it`. Naming a running run is an error. |
+| `--yes` | Deletes without the confirmation. |
+| `--discard` | Deletes the board without archiving it, and removes the run's worktrees and their branches even when they hold work that is not merged. Without it, a run with such work is kept and rein names the members (`rein: <run> kept: its worktrees hold work (<members>); merge it, or run rein team prune --discard <run>`). |
+
+What it deletes and what it keeps:
+
+- **Deleted:** rein's files for the run in the state folder: `<run>.json`, the `<run>/` folder (session
+  files and the pm's `board.md`) and `<run>.lock`; for a run whose board is in `.rein/runs/<run>/`, that folder too. The run no longer appears in `list`, `status`, the menu or the hub, and cannot be
+  resumed.
+- **Archived:** the run's `board.md`, copied to `.rein/boards/<run>.md`, or to your private folder for the
+  project in `external` mode or when the project folder is gone. rein prints `Archived the board of <run> in
+  <path>.` It never writes over an archive: a run name used again gets `<run>.2.md`. A board nobody changed
+  is not kept, and `--discard` keeps none. When the board cannot be archived, the run is kept and rein says
+  why.
+- **Kept:** the project's specs and archived boards, and everything of Claude Code: the conversations (you can still open one with `claude
+  --resume`), `~/.claude.json` and session titles. Saved team definitions are not touched either.
+- **Worktrees.** Before it deletes the record, `prune` [sweeps](worktrees.md#where-members-work-git-worktrees) the run's
+  worktrees: merged ones go with their branches, and a run that still holds work is kept (`--discard` drops it).
+- **Running runs are refused.** A run is running while a member's Claude Code process is alive, its
+  lead is open, or a member's host (see **Session hosts** above) is unknown to this rein, even if the run
+  was marked stopped. It is disabled in the list, and naming it fails with `<run> is running: rein
+  team stop <run> first`. Run `rein team stop <run>` first; `prune` never stops a live session.
+- **Dead tmux sessions are closed.** A run that crashed can leave tmux sessions whose program has
+  exited. They do not block `prune`: the list adds `· 1 dead session`, the confirmation says
+  `Deletes rein's records, and closes 1 tmux session whose program has exited. Task boards are
+  archived; specs and Claude Code conversations are kept.`, and rein closes them along with the files
+  (`Deleted team run proj-team-01 and closed rein-proj-team-01-developer-01.`). `--dry-run` names them
+  (`… · 1 dead session, closing rein-proj-team-01-developer-01`).
+- **A busy run is kept.** If another rein holds the run's lock at that moment, rein warns
+  `rein: <run> is busy (another rein holds its lock); try again` and goes on with the others.

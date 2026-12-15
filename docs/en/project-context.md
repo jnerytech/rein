@@ -1,0 +1,143 @@
+# Project context
+
+[← rein](../../README.md) · [Português (Brasil)](../pt-BR/project-context.md)
+
+**On this page**
+
+- [Edit and manage the files](#edit-and-manage-the-files)
+- [The project key](#the-project-key)
+- [Context from the repository](#context-from-the-repository)
+- [Setting a project up, in a team](#setting-a-project-up-in-a-team)
+- [Context out of date](#context-out-of-date)
+- [Refreshing members](#refreshing-members)
+
+To tell a persona about your project without replacing it, write context files. rein appends them to the
+system prompt after the persona and its writing rule (and before a team member's team text), from general
+to specific:
+
+| Layer | Folder | Shared |
+| --- | --- | --- |
+| You, in every project | `~/.config/rein/context/` | no |
+| You, in this project | `~/.config/rein/projects/<key>/context/` | no, outside the repository |
+| Everyone on the project | `.rein/context/` in the repository | once git tracks `.rein/` |
+
+In each folder, `all.md` is for every persona and `<persona>.md` (for example `developer.md`) for that
+one. Missing files are skipped; a file over 64 KB, or with a NUL byte (as UTF-16 has), is skipped with an
+error. `rein --plain` gets none. `$XDG_CONFIG_HOME` is respected.
+
+The same project folder holds the architect's ADRs, in `~/.config/rein/projects/<key>/adr/`: outside the
+repository, shared by every team of the project, and kept by `rein team prune`. When the project already
+keeps its ADRs in the repository (an existing `docs/adr/`, for example) or its context says so, the
+architect saves them there instead. In git they go to `.rein/adr/` by default (see
+[Where rein keeps project files](project-files.md#where-rein-keeps-project-files)).
+
+In the prompt the files follow a header, `## Project context`, that names them. When a session opens, rein
+prints one line per file it loaded, with its layer (`global`, `project` or `repo`, as in the table) and line
+count; in a team, each member prints its own in its pane. Past 80 lines of context rein warns; nothing is
+ever cut. The system prompt is a single argument, which Linux caps at 131071 bytes: a file that would pass
+it is left out whole, with the ones after it, each named in an error.
+
+## Edit and manage the files
+
+```sh
+rein context                    # the key, each layer's files and the lines each persona gets
+rein context status developer   # only what a developer session loads
+rein context edit developer     # write your developer.md for this project
+rein context edit all --global  # yours for every project; --repo edits the repository's
+rein context promote developer  # move your developer.md for this project into .rein/context/
+rein context promote developer --replace  # the same, taking the place of the file already there
+rein context decline            # no setup by a team's lead here (--undo offers it again)
+```
+
+`edit` creates the file if it is missing and opens it with `$VISUAL`, else `$EDITOR`, else `vi`; if you
+leave a new file empty, it is removed again. An editor that opens its own window must be told to wait
+(`code --wait`). `promote` refuses when the repository already has that file: merging the two is a hand edit. With
+`--replace` it takes the place of that file, and rein counts the new text as seen, so it does not warn you
+about text you just approved. The lead uses it to save context you approved (see
+[Where rein keeps project files](project-files.md#where-rein-keeps-project-files)).
+
+The repository's files are those of the checkout you are in, so each worktree reads its own branch's;
+outside git, `.rein/context/` is in the same folder as project personas.
+
+## The project key
+
+Your private files for a project are shared by all its worktrees: `<key>` is the folder name of the
+**project root** and the first 8 hex digits of the SHA-256 of its real path, for example `shop-3fa9c1e2`.
+In git the project root is the main worktree (the repository itself when it is bare); with
+`--separate-git-dir`, each checkout has its own key. A bare repository in a dot folder, as in `shop/.bare`,
+takes the name of the folder above (`shop-…`).
+
+```sh
+printf %s "$(realpath .)" | sha256sum | cut -c1-8   # run in the project root
+```
+
+**Moving a project.** When a session with a persona starts, or you write your own file for the project with
+`rein context edit`, rein writes `projects/<key>/project.json` with the project's name, root path and
+`origin` URL (without scheme, credentials or `.git`). That file, not the
+hash, then decides the key of that path. If you start rein in a new path whose `origin` matches a project
+whose folder is gone, it asks once, `Is this the project formerly at <path>?`: yes keeps the old key and its
+files, no starts a new one. Without a terminal, and in a team's sessions, it never asks: it uses a new key
+and prints the old one. A second clone, with the first still there, always gets its own key. Outside git a
+moved folder is not recognized.
+
+`rein context link <key>`, run in the project, points it at an existing key (a folder in `projects/`): its
+files are used from then on, here and no longer where it was. A key whose folder still exists is refused.
+Sessions already running keep what they started with.
+
+## Context from the repository
+
+> Like a project persona, `.rein/context` is instructions from the repository. In repositories you do not
+> trust, check it or use `--safe`.
+
+The first time you open a session or start a team where `all.md` or a persona's file in `.rein/context/` has
+content rein has not shown you, it says so (`the repository adds project context …`) and remembers it in
+`project.json`, so switching between worktrees does not repeat it. It does not stop the session.
+
+## Setting a project up, in a team
+
+While neither your folder for the project nor `.rein/context/` has an
+`all.md` or persona file with content, the lead's prompt carries a setup step, to run before it recruits or
+delegates: it explores the project with read-only subagents, asks you only what that left open, shows the
+files it proposes and writes them to your folder for the project once you approve. When this machine has
+not chosen whether git tracks `.rein/`, it also asks you, once, after you approve the files and before it
+writes them ([below](project-files.md#where-rein-keeps-project-files)). It never writes your
+files for every project: while `~/.config/rein/context/` does not exist, it suggests `rein context edit all
+--global`. If you decline, it runs `rein context decline`, which you can also run yourself, so the setup is
+not offered here again; `rein context decline --undo` takes that back. Members, solo sessions (`rein
+--lead` included) and a project rein takes for a moved one (above) get no setup step. Once sessions here
+take some context, the lead's prompt says instead how to keep it up: propose a line when a mistake repeats,
+write it only with your approval, and refresh the members it affects.
+
+## Context out of date
+
+A running session keeps the context it started with. Each session of a team records
+which files it took; once they differ from the files on disk, `rein team status` marks it `(context out of
+date)` and the [rein hub](hub.md#watching-the-team-the-rein-hub) puts `!` beside its name. A session that starts
+or resumes loads the current files: members through `rein team refresh` (below), and the lead when you close
+it and run `rein team resume`.
+
+## Refreshing members
+
+`rein team refresh` restarts members so they take the current files, each one
+resuming its own conversation:
+
+```sh
+rein team refresh developer-01         # by member name (or persona, when only one member has it)
+rein team refresh developer reviewer   # several
+rein team refresh --all                # every active member
+rein team refresh developer --force    # even while it works, which interrupts it
+```
+
+- Only a member that is idle, or whose program has exited, restarts. Any other is refused
+  (`developer-01 is busy: try again when it is idle.`) and the rest still restart; `--force` restarts it.
+- If a member is stopped but cannot start again, `rein team resume` brings it back, and the members
+  after it are not tried, so a broken tmux does not stop them all.
+- The restarted member's first message says rein restarted it with the current settings and project
+  context, and which context files it has; it waits for work instead of continuing on its own.
+- A member that is not running is left alone, since `rein team resume` starts it with the current files.
+  A removed one cannot be refreshed, and `--all` skips it.
+- The lead is not restarted, as it is the terminal you are in.
+- It needs a Claude Code that can compose a resumed session's prompt again (`--system-prompt-snapshot`);
+  with an older one nothing is restarted.
+- A restart loses the member's prompt cache: its next request writes the whole conversation to the cache
+  again, which for a long one is the main cost. Refresh the members whose files changed, not everyone.

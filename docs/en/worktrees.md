@@ -1,0 +1,85 @@
+# Where members work: git worktrees
+
+[← rein](../../README.md) · [Português (Brasil)](../pt-BR/worktrees.md)
+
+In a git repository, each member that writes code works in its own
+[git worktree](https://git-scm.com/docs/git-worktree), so one member never sees another's half-done files
+and a build in one session never picks up another's changes.
+
+- **Who.** The lead, devops, the reviewer and the pm work in your checkout (`workspace: main` in their
+  persona). Every other persona, custom ones included, gets a worktree. A persona of your own chooses with
+  `workspace: main` or `workspace: worktree` in its frontmatter.
+- **Where.** In rein's state folder, `<state>/teams/worktrees/<run>/<member>` (`$XDG_STATE_HOME/rein`, by default
+  `~/.local/state/rein`), on the branch `rein/<run>/<member>`. The base is the branch checked out in your
+  checkout when the team starts; a member added later branches from that branch as it is then.
+  `rein team status` shows `worktrees: N (base <branch>)` and the hub shows each member's branch.
+- **What is in it.** The tracked files, plus the ignored files that the project's `.worktreeinclude` lists
+  (Claude Code's convention: patterns like `.gitignore`, and only ignored files are copied). Nothing else is
+  copied: a `.claude/settings.local.json` comes along only if `.worktreeinclude` lists it. There are no
+  installed dependencies or build output: members set the worktree up as the
+  [project context](project-context.md#project-context) says, and rein runs no install command. The copies live under the state
+  folder while the worktree exists, so a `.env` listed there is a copy of a secret outside the repository.
+- **Uncommitted changes** in your checkout when the team starts are not in the worktrees. rein warns:
+  `rein: uncommitted changes in <folder> are not in members' worktrees`.
+- **Trust.** Claude Code trusts a worktree of a trusted repository, so one `claude` run at the repository's
+  root is enough (see the requirements below).
+- **Off.** `rein team --no-worktrees`, `"worktrees": false` in a saved team, or the menu (**Git
+  worktrees**, in a new team's advanced options and on a saved team's summary); for a running team, `rein team set --no-worktrees`, which applies to
+  members new to it. There are none outside git, in a bare repository, with a detached HEAD, in a
+  repository that has no commit yet, or when the folder is itself a linked worktree; the lead's prompt says
+  so, and the members share the folder.
+
+## From a member's branch to the base
+
+The member commits on its branch and rebases it on the base before it
+says "ready". Devops merges each branch into the base in your checkout, one at a time. A conflict, or checks that
+fail after the merge, go back to its author, and devops aborts that merge. After a merge that stands, devops runs `rein team sweep <member>`.
+
+## Sweeping worktrees
+
+`rein team sweep [<member>...] [--run <run>]` looks at each member's worktree and never loses work.
+It decides without the run's lock and changes a worktree only inside it, checking again first:
+
+| What it finds | What it does |
+| --- | --- |
+| Merged, clean, member active and idle | Resets the branch to the base. The worktree stays, so the member keeps its setup. |
+| Merged and clean, member busy | Leaves it for the next sweep. |
+| Merged and clean, member leaving (`remove`, `stop`, `prune`) | Removes the worktree and its branch. |
+| New commits not in the base, uncommitted changes, or HEAD off the branch | Keeps it and says what is there, for example `developer-01: kept in progress (3 commits not in main, 2 changed files) in <path> on rein/<run>/developer-01`; it says `kept unmerged work` when the member is leaving. |
+| The member's session is still open | Keeps it: a folder is not taken from under a running session. |
+
+rein runs the same sweep by itself in `rein team remove`, `stop`, `resume` and `prune`, so there is no manual
+cleanup. A record written by a newer rein is not swept. `rein team stop` removes merged, clean worktrees;
+`rein team resume` makes one again for each member it starts.
+
+When a worktree is created, removed or swept, rein also looks after what could go wrong:
+
+- **A failed create leaves nothing.** If git, the lock or the copy of a `.worktreeinclude` file fails, rein
+  removes the worktree and the branch it had made, so the member's name is free again.
+- **Submodules.** A worktree whose submodule has commits that no remote has is kept, and the sweep names the
+  submodule: push the commits, or use `--discard`.
+- **Ignored files** that git does not keep (build output, say) go with a removed worktree. They do not hold the
+  removal back; the sweep names the first five in a warning. Files that `.worktreeinclude` copied are not named,
+  because the project still has them.
+- **Your own worktrees stay.** rein drops only the entry of a member's worktree from git's list, never the
+  ones you made with `git worktree add`, even when their folder is missing.
+- **A renamed or deleted base.** When the base branch is gone (`master` renamed to `main`, say), a branch of
+  yours that has the member's commits stands in for it, the one you have checked out first. With none, the
+  sweep keeps the worktree and says the base is gone, without suggesting `--discard`: fix the base or merge
+  the work by hand. `--discard` would still delete it, along with work rein could not check.
+- **A worktree whose folder you deleted by hand.** When its member leaves, rein drops it from git's list, without
+  a warning once the work was merged. When the member stays, the sweep says the worktree is gone, and
+  `rein team resume` or `add` makes it again.
+
+## Discarding unmerged work
+
+`--discard` is the only way rein deletes work that is not merged: `rein team remove <member> --discard`
+and `rein team prune --discard` remove the worktree and its branch with whatever is in them, and print what
+they dropped. Without it, rein keeps the work and says so; the lead asks you before it uses `--discard`. A
+run whose worktrees still hold work is kept by `prune`, and `prune --dry-run` says so.
+
+## Git version
+
+To tell that a branch was merged, rein uses `git merge-tree --write-tree` (git 2.38 or
+later), which also sees squash and rebase merges. With an older git it checks ancestry only, so a
+squash-merged branch looks unmerged and is kept until you use `--discard`.

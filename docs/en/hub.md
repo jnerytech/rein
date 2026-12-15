@@ -1,0 +1,69 @@
+# Watching the team: the rein hub
+
+[← rein](../../README.md) · [Português (Brasil)](../pt-BR/hub.md)
+
+The lead's session shows the **rein hub**, a pane beside the chat with one line per session
+(the lead and every member still in the team). While the pane is not on screen, a one-line summary stands
+above the prompt in its place. Type `/team` in the lead to show or hide the pane.
+
+The pane's top line shows the team and run, the active members (of the limit, in a dynamic team), how
+many sessions are up, how many members were removed (`N removed`; a removed member has no line, but
+what it spent stays in the total), the team's estimated total cost, and your account's usage limits: the 5-hour and
+7-day windows, the percentage used and the time until each one renews. The limits come from Claude
+Code and belong to your account, so they cover all your sessions, not only this team. When the line
+does not fit the pane's width, it goes on below: the usage limits move to a second line first.
+
+Then come the columns:
+
+| Column | What it shows |
+| --- | --- |
+| `member` | `lead` or the member's name. A `!` after it means its [context is out of date](project-context.md#project-context): its context files changed since it started. The pane's last line says so. |
+| `persona` | The member's persona. |
+| `branch` | The member's git branch, when it works in its own worktree. The column shows only when some member has one; a long branch loses its start, not its end. |
+| `state` | `busy`, `idle`, `starting`, `exited` or `stopped`; for busy and idle, for how long. |
+| `ctx` | Context used, as a bar and a percentage of where the session auto-compacts when the compact column shows a figure (capped at the model's window), else of the model's window; stops at 100%. |
+| `tokens` | Context used and the model's context window, in tokens (for example `270.8k/1.0M`). |
+| `compact` | `on · @256k · ~Nk left` (threshold and tokens left before auto-compact; `~` when it comes from what rein recorded for the session, as Claude Code compacts a little earlier), `off`, or `auto` (nothing recorded; teams started before 0.13.0). The lead's own line shows Claude Code's actual threshold, without `~`. |
+| `compacted` | How many times the session auto-compacted so far (`2×`), counted from its transcript; `/compact` does not count. Blank for none, and the column shows only once some session has compacted. |
+| `model`, `effort` | The session's model and effort. |
+| `cost` | Estimated cost of the session, from its token counts and list prices built into the hub. It is an estimate, not your bill; `*` marks a model the hub has no price for. |
+| `turns`, `tools`, `out` | Turns, tool calls and output tokens so far. |
+| `age` | How long the session has been running. |
+| `last` | The last tool it used, and how long ago (for example `Bash 47s ago`). |
+
+Columns with several parts (`state`, `tokens`, `compact` and `last`) align each part with the lines
+above and below. When the pane is narrow, the tool name in `last` is shortened first (`Send… 2m ago`),
+and its age is never cut. If that is not enough, columns go in this order: `age`, `out`, `tools`,
+`turns`, `last`, `effort`, `persona`, `branch`, `tokens`, `model`, `compacted`, `compact`. `member`, `state`, `ctx` and `cost`
+always stay.
+
+Under the table, the **totals per model** show what the whole team used: one line per model, with
+`in`, `out`, `cache wr` (tokens written to the cache) and `cache rd` (tokens read from it) apart, since
+cache reads are usually most of the tokens, and the estimated `cost`; a `sum` line adds them up once
+there are two models (it can differ a little from the `total` in the top line, which uses the lead's cost as Claude Code reports it). They count every session of the run, the lead and the removed members included,
+and the subagents, each response once under the model that produced it. When the pane is short, the
+totals go after the blank lines and the rule and before any member, and the last line says `totals hidden`.
+The hub finds a session's transcript through `~/.claude/sessions/`, which Claude Code may clear when a
+session ends: a member that left before the hub was loaded, or reloaded, can be missing from the totals.
+
+A busy member stands out: its name and state in bold orange, and nothing on its line in grey. A name
+that is yellow for an out-of-date context stays yellow.
+
+Color only signals something: a busy member's name and state; the state mark (yellow for a member idle more than 5 minutes); a member's name and its `!`
+in yellow when its context is out of date; `ctx` in
+yellow from 50% and red above 80%; `compact` in yellow with less than 10% left; and a
+usage limit in yellow from 80% and red from 95%.
+
+The summary line above the prompt shows the team, the active and busy members, the exited ones, the
+estimated cost, the usage percentages and `/team`. It is hidden while the pane is on screen, which shows
+the same, and is back when you close the pane, when another pane's tab covers it, or when the
+terminal is too narrow to draw it.
+
+Times count up every second; the data is read again every 5 seconds. The hub only reads: it changes
+nothing in the team. The pane opens by itself at start only in a wide terminal (144 columns or more,
+a Claude Code rule for panes nobody asked for); `/team` opens it at any width. The hub is in English,
+whatever the team's language.
+
+The hub is a Claude Code mod shipped inside the rein package (`mods/rein-hub`). rein loads it only into
+the lead, with `--plugin-dir`, when it starts or resumes a team; members and single sessions
+don't load it. Set `REIN_HUB=off` to start the lead without it; the team works the same.

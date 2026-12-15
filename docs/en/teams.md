@@ -1,0 +1,450 @@
+# Teams
+
+[← rein](../../README.md) · [Português (Brasil)](../pt-BR/teams.md)
+
+**On this page**
+
+- [The team menu](#the-team-menu)
+- [Names, several teams and the lock](#names-several-teams-and-the-lock)
+- [The lead only coordinates](#the-lead-only-coordinates)
+- [How the sessions talk and run](#how-the-sessions-talk-and-run)
+- [Starting a team: options and checks](#starting-a-team-options-and-checks)
+- [How work flows](#how-work-flows)
+- [Compaction window per session](#compaction-window-per-session)
+- [Where teams are stored](#where-teams-are-stored)
+- [The team file](#the-team-file)
+- [Requirements and limits](#requirements-and-limits)
+
+`rein team` starts several Claude Code sessions that work together. The terminal you run it in becomes
+the **lead**, which plans, delegates and decides but does not change the project; each **member** runs
+in its own detached tmux session with its own persona and does the work.
+
+```sh
+rein team                                  # menu: pick a saved team or build one (also: rein → Team)
+rein team --members architect,reviewer     # ad hoc team, no menu
+rein team --dynamic                        # the lead recruits members as the work needs them
+rein team feature                          # start the saved team "feature"
+rein team add debugger                     # one more member in the background
+rein team attach reviewer                  # open a member here (detach: Ctrl+B then D)
+rein team status                           # members, session names, model·effort, idle/busy, attach commands
+rein team remove debugger                  # stop one member and drop it from the team (--discard drops its unmerged work too)
+rein team add debugger                     # ...and later bring it back with its conversation
+rein team refresh developer                # restart a member so it takes changed project context
+rein team edit review --tier low           # change a saved team's cost tier or worktrees
+rein team set --tier low                   # the same, for a running team
+rein team sweep                            # after a merge: reset each member's worktree to the base
+rein team stop                             # stop the background members
+rein team resume                           # bring a team back after its terminal closed or a reboot
+rein team list                             # saved, running and resumable teams
+rein team prune                            # pick old runs of this folder to delete (rein's files only; Claude Code conversations stay)
+```
+
+On start, rein prints each member's session name and `tmux attach` command, then opens the lead:
+
+```text
+◇  Team imgx-design-review-01: 2 members started in the background (yolo):
+
+   architect-01   session imgx-design-review-01-architect-01   tmux attach -t rein-imgx-design-review-01-architect-01
+   reviewer-01    session imgx-design-review-01-reviewer-01    tmux attach -t rein-imgx-design-review-01-reviewer-01
+```
+
+## The team menu
+
+`rein team` (or **Team** at the first step of `rein`) first asks what to do. It lists
+only the choices that exist:
+
+- **Resume a team**: one of this folder's teams that can be [resumed](team-lifecycle.md#resuming-a-team). Resuming starts
+  right away, since it creates nothing new.
+- **Start a saved team**: each one is labeled `· yours` (saved in `~/.config/rein/teams`) or `· project`
+  (in `.rein/teams`), for example `arch-council · yours`; the highlighted one also shows its folder and
+  members, or why it cannot start. When no saved team can start, the choice says `none of them can
+  start`.
+- **Build a new team**: **Fixed members** (you pick the members now) or **Dynamic** (the lead
+  recruits as needed; see [below](team-lifecycle.md#dynamic-teams)).
+
+A new team asks for the members (the lead is always there), the language, and the
+[cost tier](usage.md#cost-tiers) (`medium` unless you change it), under a table of the model·effort each tier gives
+each session. **Advanced options** come next, closed by default (**Skip**). **Open** lists what you can set,
+until **Done**: model, effort and [compaction window](#compaction-window-per-session) for everyone, for the
+lead, for each member (e.g. opus for the lead, sonnet or haiku for members) and, in a dynamic team, for
+recruits; and **Git worktrees**, which says whether each member that writes code gets its own
+[worktree](worktrees.md#where-members-work-git-worktrees) (yes by default, in a git repository). What you set there wins over the tier.
+A dynamic team asks its own questions before this, once the members are chosen: the most active members at
+once (2 to 12, default 8), whether the lead may recruit any persona or only the ones you pick, and which. Then it asks for the **team name**: Claude suggests a few (a quick haiku call with the folder, branch and
+personas; no tools, not saved as a session) next to rein's own ideas, or you type one, and where to save
+the team.
+
+Before launching, rein shows a summary: a table with each session's persona, model·effort (`*` marks the
+persona's value in the team's tier) and compaction window (`256k`; `claude's` when rein passes none), the
+tier (`Cost tier: medium.`), how the session names are formed, the recruits' choices (dynamic team), the permission mode, the language (`Language: English.`) and, for a team you chose to save, `Will be
+saved as "<name>" … on Launch or Cancel (Ctrl+C saves nothing).` Then it asks:
+
+| Choice | What it does |
+| --- | --- |
+| **Launch** | Starts the team. |
+| **Change kind (fixed or dynamic)**, **Change members** (**Change starting members** in a dynamic team), **Change recruiting** (dynamic team), **Change language**, **Change cost tier**, **Change advanced options**, **Change name or saving** | Asks only that part again, then comes back to the summary. New teams only, except **Change language** and **Change cost tier**, which saved teams offer too. |
+| **Cancel** | Leaves without starting anything. |
+
+A new team is saved when you leave the summary, with **Launch** or **Cancel**. Ctrl+C saves nothing.
+
+A saved team's summary offers **Launch**, **Change language**, **Change cost tier**, **Git worktrees** and
+**Cancel**. Changes there are for this start until you say otherwise: on **Launch** or **Cancel**, rein asks
+once whether to save them in the team's file.
+
+| Answer | Offered after | What it does |
+| --- | --- | --- |
+| **Save and start** | Launch | Writes the changes to the file, then starts. |
+| **Start without saving** | Launch | Starts with the changes; the file stays as it was. |
+| **Save only, do not start** | Launch, Cancel | Writes the changes and starts nothing. |
+| **Discard the changes** | Cancel | Starts nothing and writes nothing. |
+
+[Esc](usage.md#interactive-mode) returns to the previous step; from the first step of `rein team` opened through
+`rein`, it returns to **Start**.
+
+## Names, several teams and the lock
+
+**Names.** A run is `<folder>-<team>-NN` and members are numbered per persona, so session names look
+like `imgx-design-review-01-architect-01`, `imgx-design-review-01-reviewer-02` and
+`imgx-design-review-01-lead-01`. The team name comes from the menu, the saved team or `--name`
+(default `team`, or `dynamic` with `--dynamic`).
+
+**Several teams in one project** each get their own run number and sessions. Commands run inside a
+team's session (the lead's `rein team add`, for example) act on that team, through
+`REIN_TEAM_RUN`. From another terminal, `rein team status` shows every team running in the folder, and
+`add`, `attach`, `remove`, `refresh`, `sweep` and `stop` ask which one (or take `--run <run>`). The lead, devops, the reviewer and
+the pm of every team work in the same checkout, and so do all members when [worktrees](worktrees.md#where-members-work-git-worktrees) are
+off: keep teams on separate parts of the code.
+
+**One change at a time per team.** `add`, `remove`, `resume` and `stop` take a lock on the team's record
+(`<run>.lock` next to it in the state folder), so two of them never overwrite each other's changes. A
+command waits up to 5 seconds for the lock, then fails with `Team <run> is busy: another rein team
+command (pid N) holds <path>. Try again in a moment.` A lock left by a process that died, or whose pid another process got after a reboot, is taken over
+on its own. `rein team stop` still ends the sessions when the lock is busy, and says the record was not marked stopped. The lock works only on this machine.
+
+Tell the lead what you want. It splits the work, sends tasks to members, follows their reports, has
+the result verified and reports back. It can bring in a specialist with `rein team add <persona>`,
+[bring back](team-lifecycle.md#bringing-back-a-removed-member) a member it removed earlier, and let go of one it no longer
+needs with [`rein team remove`](team-lifecycle.md#removing-a-member).
+
+## The lead only coordinates
+
+The lead plans, delegates, follows up, talks to you and decides. The work goes to members:
+
+| Work | Who does it |
+| --- | --- |
+| Code and docs | developer, tech-writer and the other executor personas |
+| Verification | the reviewer reads the diff; the tester runs the tests. The lead may run read-only checks (`git diff`, `git log`, a test command) |
+| Integration: commit, push, release | devops, with the lead's approval |
+| The task board | the pm, in `.rein/runs/<run>/board.md` (the default in a git project), or in `~/.local/state/rein/teams/<run>/board.md` (`$XDG_STATE_HOME`) when the project [keeps its files outside the repository](project-files.md#where-rein-keeps-project-files). A project may [share one board](project-files.md#one-board-per-team-or-per-project) across its teams. In a small team, the lead keeps it in its conversation |
+| Short specs | the pm, one per item of work, in `SP-NN-<slug>.md` in the project's [specs folder](project-files.md#where-rein-keeps-project-files), numbered across its teams; pruning a run keeps them. When git [tracks the specs](project-files.md#specs-in-git), the pm commits each one |
+
+The board and the short specs start from two templates, so every run looks the same. When a team starts,
+rein writes `board.md` from the board template: a header with the date, the flow and the done checks, a
+table with one line per task (ID, task, spec, owner now, status, note), and the decisions, open questions
+and backlog. It never writes over a board that is there. Each decision is numbered once, there, with who
+decided (you or the lead) and the date. The only statuses are `todo`, `doing`, `review`, `integrating`,
+`done`, `blocked` and `dropped`; acceptance criteria stay in the spec, and a task's Note ends with the
+version or commits once it is integrated. A short spec has a small header (`id`, `title`, `size`,
+`priority`, `depends`, `run`, `task`), a line naming the board decisions it uses, and the sections Problem,
+Current state, Behaviour in EARS, Out of scope and Open questions. It has no status: that lives only on the
+board. The full spec, from the [EARS guide](../../guides/en/ears-specs.md), is written only when you or the lead
+ask for it.
+
+**Your own templates.** Put `board.md` or `spec.md` in the project's `.rein/templates/` to replace rein's,
+in any language. In the board, rein fills in `{{RUN}}` and `{{DATE}}`. A file behind a symbolic link, or
+outside `.rein/`, is not used: rein says which and takes its own. rein's templates are in
+[`templates/`](../../templates/en), in English and Portuguese; a team gets the ones in its language.
+
+In a team, rein enforces this when it opens the lead, with Claude Code settings passed as
+`--settings` (`--print-cmd` shows them as `<lead guard>`; see **See the commands first** below):
+
+- **File edits are refused** outside two folders of this project. One is
+  `~/.config/rein/projects/<key>/` (`$XDG_CONFIG_HOME`), its [private context](project-context.md#project-context). The
+  other is Claude Code's persistent memory, `~/.claude/projects/<repository path>/memory/`
+  (`$CLAUDE_CONFIG_DIR`). Not another project's, nor your context for every project, nor anything else
+  under `~/.claude`. A hook on Edit, Write and NotebookEdit stops them with `rein: the lead does not
+  edit files; only <folder> (project context) and <folder> (Claude Code memory). Delegate the change to a
+  member.`, and a deny rule on the project's files backs it up if your settings turn hooks off. The rule
+  covers the whole repository: the checkout the lead runs in and, when that is a linked worktree, the
+  main checkout too. rein sets `REIN_LEAD_WRITABLE` and `REIN_LEAD_MEMORY` to those folders for the hook.
+  It does not follow Claude Code's `autoMemoryDirectory` setting or `CLAUDE_CODE_PROJECT_DIR_NAME`: with
+  either, memory lives elsewhere and the lead cannot write it.
+- **Integration and destructive commands are denied:** `git commit`, `git push`, `git merge`,
+  `git rebase`, `git reset`, `git restore`, `git checkout`, `git tag`, `git stash`, `npm publish`,
+  `npm version`, `gh pr merge` and `gh release`.
+
+The guard turns a habit or an accident into a visible refusal; it is not a sandbox. Commands such as
+`bash -c '…'`, `git -c user.name=x commit` or a shell redirection still get through, and the lead
+persona tells it not to work around the refusal. A `lead.md` of your own in the user or project layer
+is still the lead and gets the same guard.
+
+Outside a team, `rein --lead` is a guide to rein: it explains rein and offers `rein team` for real work,
+without changing the project. rein adds no guard there, and the session keeps the permission mode you
+chose.
+
+## How the sessions talk and run
+
+**How they talk.** Sessions use Claude Code's own session messaging (the `SendMessage` and `ListAgents`
+tools), addressing each other by session name: `<run>-<member>` and `<run>-lead-01`. A message wakes
+an idle session. The lead's system prompt is generated at start: it lists the members, their
+session names and attach commands, plus a manual of rein's commands. To see every session's state,
+context and cost while they work, use the [rein hub](hub.md#watching-the-team-the-rein-hub) beside the
+lead's chat. Members get a preamble with their teammates and the team's rules, and introduce
+themselves to the lead when they start.
+
+**Session defaults.** The lead and every member start with
+[compaction at 256K](usage.md#context-window-compaction-at-256k) (a team can choose
+other [windows](#compaction-window-per-session)). Only the lead starts with
+[Remote Control](usage.md#remote-control): follow the team from claude.ai or the Claude app through it, and
+reach a member's terminal with `rein team attach`. rein passes `REIN_AUTOCOMPACT` and
+`CLAUDE_CODE_AUTO_COMPACT_WINDOW` (with `REIN_LANG`, `REIN_CLAUDE_BIN`, `CLAUDE_CONFIG_DIR`,
+`XDG_CONFIG_HOME`, `XDG_STATE_HOME` and `PATH`) to the members' tmux sessions, so they see the same
+settings as the terminal you start the team from. rein passes no other variable; anything else a member
+sees comes from the tmux server's own environment.
+
+**Autonomy.** Every session runs in yolo mode by default and is told to work independently: members
+finish tasks without asking for approval of intermediate steps, and the lead only stops for a
+genuinely ambiguous requirement, a choice with real trade-offs, or before an irreversible action outside
+the repository (push, deploy, publish). The lead asks you with Claude Code's AskUserQuestion tool
+(two to four options, its recommendation first). Members never use that tool, because nobody watches
+their terminals and the question would block them: they ask the lead with `SendMessage`, and it
+asks you when the answer is yours to give. That gives several sessions free rein over the repository at once; use `--safe`
+or `--mode <mode>` to change it for all of them, and run teams only in repositories you trust.
+
+## Starting a team: options and checks
+
+**Options** for starting a team: `--members a,b,c`, `--name <team>`, `--lang <tag>`/`--pt`,
+`--tier <t>` ([cost tier](usage.md#cost-tiers)), `--model <m>`, `--effort <e>`,
+`--autocompact <w>` ([window](#compaction-window-per-session)), `--safe`/`--mode <m>`, `--no-worktrees`
+([below](worktrees.md#where-members-work-git-worktrees)), `--save <name>` (`--project` saves in the repository,
+and works only with `--save`), and `--print-cmd` to see the commands without starting anything.
+`--dynamic` makes a [dynamic team](team-lifecycle.md#dynamic-teams), with `--max`, `--allow` and
+`--recruit-model`/`--recruit-effort`/`--recruit-autocompact`. `rein team
+attach architect` and `rein team remove architect` work when only one active member has that persona.
+Above five members rein warns about the token cost; for a dynamic team it warns only above a limit of
+eight (see [Cost](team-lifecycle.md#dynamic-teams)). `--save` refuses to save a team that would not start.
+
+**Changing a saved team.** `rein team edit <team>` writes a new cost tier or worktrees setting into the
+team's file and starts nothing; the rest of the file stays. It takes the file `rein team <team>` would
+start from, so the project's one comes before yours; with `--project` it refuses to fall back to yours.
+It refuses to write a team that would not start. To change a team that is already running, use
+`rein team set`.
+
+```sh
+rein team edit review --tier low
+rein team edit review --no-worktrees       # --worktrees turns them on again
+```
+
+**Changing a running team.** `rein team set` changes the cost tier or the worktrees of a team that already
+exists. Pass at least one of the two; `--run` picks the team as in `refresh`:
+
+```sh
+rein team set --tier low                  # every session takes the model and effort of the new tier
+rein team set --no-worktrees              # members new to the team share your folder
+rein team set --worktrees                 # members new to the team get a git worktree
+rein team set --tier high --run shop-team-01
+```
+
+- **Tier.** Every session, removed members included, gets the model and effort its persona has in the new
+  [tier](usage.md#cost-tiers). A value you chose (`--model`, `--effort`, the team file) stays. A session whose
+  persona no longer exists keeps its values.
+- **Restarts.** The members whose values changed restart as with `rein team refresh`, with the same
+  conditions. A busy one takes the new values at its next restart: `rein team refresh <member>`, or
+  `rein team refresh --all --force` to restart it now. One that is not running or was removed takes them when it starts,
+  and is listed too; the lead at the next `rein team resume`. Recruits use the new tier from then on.
+- **Worktrees.** The change is for members new to the team. The current ones stay where they are, with their
+  worktrees and uncommitted work, and a removed one comes back to where it worked. `--worktrees` on a team
+  that never had them takes the branch checked out in the team's folder as the base, and is refused where
+  [worktrees cannot be used](worktrees.md#where-members-work-git-worktrees).
+- **The lead** is not told: it keeps the instructions it started with until `rein team resume`. The lead
+  runs `rein team set` only when you ask it to.
+
+**See the commands first.** `--print-cmd` works when starting a team, with `rein team add` and with
+`rein team resume`. It prints exactly what rein would run, from the same plan it would follow, and
+records nothing. The one file it may write is `.rein/.gitignore`, so that the
+[paths it names](project-files.md#where-rein-keeps-project-files) stay out of git. For each member, in a git repository: the `git worktree add` and `git worktree lock` commands that
+give it a [worktree](worktrees.md#where-members-work-git-worktrees); then the `tmux new-session` command with the variables it passes
+(`-c` is the worktree, or your folder without one), the
+`tmux set-option` that keeps an exited pane visible, and a `#   which runs:` line with the member's
+`claude` command; then the lead's command, with the guard. Lines starting with `#` describe what rein would record.
+The `-e` variables are the ones rein forwards, when set in your shell: `XDG_STATE_HOME`, `XDG_CONFIG_HOME`,
+`CLAUDE_CONFIG_DIR`, `REIN_CLAUDE_BIN`, `REIN_LANG`, `REIN_AUTOCOMPACT`, `CLAUDE_CODE_AUTO_COMPACT_WINDOW` and `PATH`
+(see "Session defaults" above), so an API key or token never appears there.
+For example, in a git repository (paths shortened, `-e` and `claude` flags abbreviated):
+
+```text
+$ rein team --members developer --print-cmd
+# record team run rein-team-01 in the team registry
+# developer-01: its own git worktree on branch rein/rein-team-01/developer-01 from main
+git -C ~/rein worktree add -b rein/rein-team-01/developer-01 ~/.local/state/rein/teams/worktrees/rein-team-01/developer-01 main
+git -C ~/rein worktree lock --reason 'rein team rein-team-01' ~/.local/state/rein/teams/worktrees/rein-team-01/developer-01
+# developer-01: tmux session rein-rein-team-01-developer-01
+tmux new-session -d -s rein-rein-team-01-developer-01 -c ~/.local/state/rein/teams/worktrees/rein-team-01/developer-01 -x 200 -y 50 -e 'PATH=…' -- node …/dist/cli.js team member rein-team-01 developer-01
+tmux set-option -t =rein-rein-team-01-developer-01: remain-on-exit on
+#   which runs: claude --dangerously-skip-permissions --append-system-prompt <developer persona + team preamble> --model sonnet --effort high --autocompact 256000 --name rein-team-01-developer-01 'Introduce yourself to the lead (rein-team-01-lead-01) in one line with SendMessage, then wait for work.'
+# make ~/.config/rein/projects/rein-3fa9c1e2
+# make ~/.local/state/rein/teams/rein-team-01
+# make ~/rein/.rein/runs/rein-team-01
+# make ~/rein/.rein/specs
+# write ~/rein/.rein/runs/rein-team-01/board.md, the task board, from …/templates/en/board.md
+# lead, in this terminal:
+REIN_TEAM_RUN=rein-team-01 REIN_LEAD_WRITABLE=~/.config/rein/projects/rein-3fa9c1e2 REIN_LEAD_MEMORY=~/.claude/projects/-home-me-rein/memory claude --remote-control --dangerously-skip-permissions --append-system-prompt <lead persona + team> --model opus --effort medium --autocompact 256000 --name rein-team-01-lead-01 --plugin-dir …/mods/rein-hub --settings <lead guard>
+```
+
+Outside a git repository (or with `--no-worktrees`) the `git` lines are not there,
+and `tmux -c` is your folder.
+
+**Language.** `--lang` sets the language of the personas and of rein's own team texts: the members'
+preamble, the lead's team prompt and the first message each member gets. The team texts live in
+`blocks/<lang>/team-*.md`. Both pick the language the same way as a single session (see
+[`--lang`](usage.md#usage)), so `--lang pt` gives the whole team in Portuguese.
+
+**Model and effort per session.** Without `--model`/`--effort`, each session runs on what its persona has
+in the team's [cost tier](usage.md#cost-tiers). In `medium`, the default,
+`rein team --members developer,reviewer` gives the lead and the reviewer opus·medium and the developer sonnet·high. `--model opus` puts every session on opus and leaves each persona's effort
+(the developer gets opus·high). For each field, a member's value in the team file wins over the team's,
+which wins over the persona's ([precedence](usage.md#model-and-effort)). rein resolves the values when it creates
+each session and records them in the run. `rein team status` shows them in a `model·effort` column
+(`-` when nothing was recorded), and the [hub](hub.md#watching-the-team-the-rein-hub) and `resume` use them too,
+so editing a persona's frontmatter does not change a running team:
+
+```text
+Team imgx-review-01 in /home/me/imgx
+  tier medium
+  lead          imgx-review-01-lead-01         opus·medium  idle
+  developer-01  imgx-review-01-developer-01    sonnet·high  busy      tmux attach -t rein-imgx-review-01-developer-01
+  reviewer-01   imgx-review-01-reviewer-01     opus·medium  idle      tmux attach -t rein-imgx-review-01-reviewer-01
+```
+
+`--save` saves only what you typed, not the persona defaults.
+
+## How work flows
+
+The lead holds the gates, and the inner loop runs between the members, so the lead gets outcomes, not
+relays. The team's text for this is `blocks/<lang>/team-workflow.md`; it goes into the lead's prompt and
+every member's preamble.
+
+- **The brief.** Besides the goal, context, constraints and done checks, the lead's brief names the
+  **Task** (the board ID; every message about it starts with it), **Verify by** (the reviewer, tester or
+  security, or "lead" for trivial work) and **Integrate by** (a devops session, or "none").
+- **The loop.**
+  1. The author sends "ready at `<id>`" to its verifiers and the lead.
+  2. A verifier sends findings, each marked blocking or not, to the author. The author fixes the blocking
+     ones and sends "ready" with a new id, or disputes.
+  3. When no blocking finding is open, every verifier sends the lead "verified at `<id>`" with the evidence.
+  4. The lead sends devops "integrate `<task>` at `<id>`, approved", with your approval for a push or a
+     publish when one is needed. That is the go: devops does not ask again.
+  5. Devops merges and reports the commit, the checks it ran and what was pushed. The task is done here.
+- **The id** is the commit hash on the author's branch with worktrees, and a fingerprint of the diff with the
+  list of changed files without them, so everyone checks the same thing.
+- **Escalation.** A dispute, or a third round on one task, goes to the lead. The lead nudges a member that
+  went quiet (`rein team status` shows who is idle) and tells everyone when a member is removed or a task is
+  cancelled.
+- **The board.** When there is a pm, each brief, "ready", "findings sent", "verified" and "integrated"
+  also sends it one line, and it updates the board from them.
+
+## Compaction window per session
+
+Each session of a team has its own auto-compact window. The first of these that is set wins:
+
+1. the session's own: `autocompact` in a member (or in `lead`) of the team file, the menu's advanced
+   options, or `rein team add <persona> --autocompact <window>`;
+2. for a recruit, the recruits': `rein team --dynamic --recruit-autocompact <window>`, the menu's advanced
+   options, or `dynamic.autocompact` in the team file;
+3. the team's, for everyone: `rein team --autocompact <window>`, the menu, or `autocompact` in the team file;
+4. `REIN_AUTOCOMPACT`;
+5. `256000`.
+
+A window is tokens from 100k (`200000`, `500k`, `1M`), `auto`, or `off`, which passes no `--autocompact` and
+leaves it to Claude Code. Anything else is refused, with the accepted formats, before anything starts. rein
+records each session's window in the run when it creates the session, so `resume` and `refresh` keep it even
+if `REIN_AUTOCOMPACT` changed since. To change a member's, remove it and bring it back with
+`rein team add <member> --autocompact <window>`; changing the lead's means starting a new team.
+
+## Where teams are stored
+
+**Your repository stays clean.** Team definitions are saved outside it by default and running teams are
+tracked in your state folder:
+
+| What | Where |
+| --- | --- |
+| Saved team (default) | `~/.config/rein/teams/<name>.json` |
+| Saved team (shared through git, opt-in) | `.rein/teams/<name>.json` in the project |
+| Running team | `~/.local/state/rein/teams/<run>.json` (`$XDG_STATE_HOME`) |
+| A team's task board | `.rein/runs/<run>/` (the default in a git project), or `~/.local/state/rein/teams/<run>/` when the project [keeps its files outside the repository](project-files.md#where-rein-keeps-project-files) |
+| A project's short specs | `.rein/specs/` ([in git if you choose](project-files.md#specs-in-git)), or `~/.config/rein/projects/<key>/specs/` when it keeps its files outside |
+| Each session's compaction window and [context](project-context.md#project-context), for `status` and the hub | `~/.local/state/rein/teams/<run>/sessions/<session>.json` |
+
+These records stay after a team stops, so `resume` can bring it back. To delete old ones, see
+[Deleting old runs](team-lifecycle.md#deleting-old-runs).
+
+**Records from other rein versions.** A running team's record carries a `schemaVersion`. Teams started
+before the lead (record versions below 2) can no longer be used: `status` and `list` show them with
+`(from an older rein; start a new team)`, `stop` stops their sessions without changing the record, and
+`resume`, `add` and `attach` fail with `run <run> is from an older rein; start a new team`. Finish or
+stop running teams before upgrading. A record written by a newer rein
+is read-only: `status` and `list` show it, `stop` stops its sessions without changing the record and
+says `rein: run <run> was written by a newer rein; stopped its sessions without updating the record`,
+and commands that change it (`add`, `remove`, `resume`) fail with `run <run> was written by a newer
+rein; upgrade rein`.
+
+**Session hosts.** Each member's record names where its session runs, as `host: {kind, id}`, next to the
+tmux session name, which is still recorded for older rein versions. Today the only host is tmux. If a
+record names a host this rein does not have (from a newer rein), `status` shows that member as `unknown
+(<id>: session host <kind> is not available in this rein)`; `stop` warns and stops the other members, and `remove`
+warns and still drops the member from the team;
+`attach` and bringing the member back with `add` refuse; and `resume` leaves the member as it is and
+reopens the lead.
+
+## The team file
+
+A team file looks like this; a member's `model` or `effort` overrides the team's, and both override the
+persona's. The lead is always the `lead` persona: the optional `lead` object holds only its `model`,
+`effort` and `autocompact`. `autocompact` ([window](#compaction-window-per-session)) is also valid for the
+team, a member and `dynamic`. `tier` ([cost tier](usage.md#cost-tiers)) is the team's: `low`, `medium` or `high`;
+a `model` or `effort` set anywhere in the file wins over it.
+
+```json
+{
+  "lead": { "model": "opus" },
+  "members": [
+    { "name": "architect-01", "persona": "architect" },
+    { "name": "reviewer-01", "persona": "reviewer", "model": "sonnet", "effort": "high" }
+  ],
+  "lang": "en",
+  "model": "opus",
+  "autocompact": "500k"
+}
+```
+
+A [dynamic team](team-lifecycle.md#dynamic-teams) adds a `dynamic` object, and its `members` can be empty. Every field of
+`dynamic` is optional (`{}` means the defaults: up to 8 active members, any persona, recruits on the
+team's model and effort, else their persona's):
+
+```json
+{
+  "lead": { "model": "opus" },
+  "members": [],
+  "dynamic": { "max": 4, "allow": ["developer", "reviewer", "tester"], "model": "sonnet", "effort": "medium" }
+}
+```
+
+A team file with a `coordinator` key, or with a `persona` in `lead`, is invalid: `A team cannot choose
+its leader: the lead always leads. Keep only lead: { model, effort, autocompact }.` (`rein team list` shows it as
+`invalid`).
+
+## Requirements and limits
+
+- tmux.
+- Claude Code must already trust the folder, because background members cannot answer the trust prompt.
+  In a git repository it is the repository's root that counts (worktrees and subfolders follow it; a
+  trusted parent folder does not); outside git, the folder or a parent. If it isn't trusted, run
+  `claude` at that root once and accept the prompt.
+- Leaving the lead does not stop the members (their work may be half done); rein prints the
+  `rein team stop` command. To reopen the lead later, use [`rein team resume`](team-lifecycle.md#resuming-a-team).
+- With [worktrees](worktrees.md#where-members-work-git-worktrees) off (`--no-worktrees`, or outside git), members share one
+  working tree, so the lead keeps two members off the same files.
+- `rein team add` refuses a member whose tmux session name (`rein-<run>-<member>`) is already taken by
+  another tmux session: `A tmux session named <name> already exists, so <member> was not added. Close it
+  (tmux kill-session -t =<name>) and run the command again.`
+- Teams depend on Claude Code's session messaging between local interactive sessions.

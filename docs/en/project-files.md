@@ -1,0 +1,129 @@
+# Where rein keeps project files
+
+[← rein](../../README.md) · [Português (Brasil)](../pt-BR/project-files.md)
+
+**On this page**
+
+- [What never moves](#what-never-moves)
+- [Ignored until you choose](#ignored-until-you-choose)
+- [Sharing `.rein/` through git](#sharing-rein-through-git)
+- [Choosing the mode](#choosing-the-mode)
+- [Git and `.rein/`](#git-and-rein)
+- [Specs in git](#specs-in-git)
+- [One board per team, or per project](#one-board-per-team-or-per-project)
+- [Context in `repo` mode](#context-in-repo-mode)
+- [Before `git clean`](#before-git-clean)
+
+In a git project rein keeps what it stores for the project in `.rein/` in the repository (`repo`), and git
+ignores that folder until you choose otherwise. Outside git, or when the project asks for it, rein keeps the
+files outside the repository (`external`):
+
+| File | `repo` (default in git) | `external` |
+| --- | --- | --- |
+| Your context for this project | `.rein/context/` | `~/.config/rein/projects/<key>/context/` |
+| The architect's ADRs, when the project keeps none of its own | `.rein/adr/` | `~/.config/rein/projects/<key>/adr/` |
+| A team's task board | `.rein/runs/<run>/board.md` | `~/.local/state/rein/teams/<run>/board.md` |
+| The [project's board](#one-board-per-team-or-per-project), when its teams share one | `.rein/board/board.md` | `~/.config/rein/projects/<key>/board/board.md` |
+| The project's short specs, shared by its teams | `.rein/specs/` | `~/.config/rein/projects/<key>/specs/` |
+| The boards of [pruned runs](team-lifecycle.md#deleting-old-runs) | `.rein/boards/<run>.md` | `~/.config/rein/projects/<key>/boards/<run>.md` |
+| Your [board and spec templates](teams.md#teams), if you add them | `.rein/templates/` | `.rein/templates/` |
+
+A project that keeps its ADRs in `docs/adr/` keeps using that folder in both modes.
+
+## What never moves
+
+A team's record, lock and session files, the members' worktrees and
+`projects/<key>/project.json` stay outside the repository in both modes. They hold machine state, paths and
+what you have chosen and already seen.
+
+## Ignored until you choose
+
+Before anything is written in `.rein/`, when a session opens there or rein
+saves a file, rein writes `.rein/.gitignore` (first line `# Written by rein`, then `*`). The file ignores
+itself too, so it stays on your machine. An ignored `.rein/` is missing from worktrees, so members read the
+context, personas and saved teams of the main checkout, and the architect saves ADRs there.
+
+## Sharing `.rein/` through git
+
+`rein project store --no-gitignore` removes that file and records, on this
+machine, that you track `.rein/`; rein does not write it back. The lead of a team asks you once, in the
+setup, whether git should track `.rein/`; the default is no.
+
+**A repository that already tracks `.rein/`.** A clone has made no choice, so rein keeps your context and
+ADRs in `~/.config/rein/projects/<key>/`, prints one line saying so, and leaves the repository's files as
+they are. A repository cannot choose for you: run `rein project store --no-gitignore` to work in its `.rein/`.
+
+## Choosing the mode
+
+It is the `storage` key of `.rein/config.json`: `"repo"` or `"external"`. A missing
+file or key means `repo` in git and `external` outside it.
+
+- `rein project store` shows the mode, whether git ignores `.rein/`, the specs and board settings and what each place holds.
+  `rein project store repo` or `rein project store external` moves the files, after listing the moves.
+  `--gitignore` writes `.rein/.gitignore` again, and `--no-gitignore` removes it. rein only removes a file
+  it wrote, and never edits your own `.gitignore`.
+- The **Project settings** item of the first menu step shows the mode, the ignore state, whether git tracks
+  the [specs](#specs-in-git) and which [board](#one-board-per-team-or-per-project) teams get; Enter changes
+  the one you pick. When the only ignore rule is on this machine, it says so and offers to write
+  `.rein/.gitignore`. It is not shown outside a project.
+
+Switching moves the context, the ADRs, the specs, the archived boards and the project's board: it copies each file, checks the
+copy and only then deletes the original. It refuses and moves nothing when a file is already at the
+destination (merging two files is a hand edit), and while another team of the project is running (`rein team
+stop <run>` first). The lead may ask for a switch from inside its own team: the specs and the project's board
+then stay until you run the command again with the team stopped. A team started before a switch keeps its own
+board where it was, and reads the specs and the project's board from their new place when you resume it. It also refuses to write through a symbolic link under `.rein/`, and never reads a
+context file, persona or team of `.rein/` through one (it skips the file and says why), because a repository
+can commit a link that points at a private file.
+
+## Git and `.rein/`
+
+While ignored, the whole `.rein/` is left out, including saved teams, personas and templates. A
+file that git already tracks stays tracked: `--gitignore` lists them and tells you to run
+`git rm -r --cached .rein`; rein does not change your index. The team boards in `.rein/runs/` and
+`.rein/boards/`, the project's board in `.rein/board/` and the specs in `.rein/specs/`
+([unless you track them](#specs-in-git)) have their own `.gitignore`: git leaves them out, tracked
+`.rein/` or not. If a repository ships a `.gitignore` there that lets files through, rein keeps those files in your private
+folders and says so.
+
+## Specs in git
+
+git does not see the specs until you ask: `rein project store --specs tracked` has git track `.rein/specs/`,
+while the rest of `.rein/` stays as it is, and `--specs ignored` goes back. It takes two things, so a
+repository cannot choose for you: `"specs": "tracked"` in `.rein/config.json` and your choice on this
+machine. The command records both, as does `Specs in git` in **Project settings**. It is refused outside git, in `external` mode, while another team of the
+project is running, and when a rule you wrote hides `.rein/`: rein names the rule and changes nothing.
+
+rein makes git see them by adding `!specs/` to its own `.rein/.gitignore` and deleting its
+`.rein/specs/.gitignore`. It never edits a `.gitignore` without its `# Written by rein` first line.
+
+In a team, the pm commits each spec when it is ready, in the main checkout and only that file, so the base
+branch can move while members work. Committed specs do not count as a repository that tracks `.rein/`.
+Going back to `ignored`, or switching to `external`, leaves them in git's index: run
+`git rm --cached -r .rein/specs` and commit.
+
+## One board per team, or per project
+
+By default each team has its own task board. `rein project store --board project` makes the project's teams
+share one instead: it stays across runs, task and decision IDs continue, and pruning a run keeps it.
+`--board run` goes back, and **Project settings** switches it too. It is the `board` key of `.rein/config.json`, and it applies to the teams started
+from then on. It is refused while another team of the project is running.
+
+Only one running team uses the project's board at a time:
+
+- A team started while another is on it gets a board of its own, and rein says which and where. The start is
+  not blocked.
+- Resuming a team that had the project's board, while another is on it, is refused: stop that one first.
+
+## Context in `repo` mode
+
+The lead still writes only in your private folder for the project, and its
+guard on the repository does not change. After you approve a text it runs `rein context promote <all|persona> --replace`,
+and rein moves the file into `.rein/context/`. When git tracks `.rein/`, review the files before you commit
+them.
+
+## Before `git clean`
+
+Do not run `git clean -x` in the main checkout while you use `.rein/`: it deletes the ignored context,
+ADRs, boards and specs there. `rein team prune` deletes a run's folder in `.rein/runs/` with the run; specs and
+archived boards stay.
