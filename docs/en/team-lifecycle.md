@@ -195,7 +195,10 @@ folder:
 rein team resume                  # this folder's team that has something down
 rein team resume imgx-review-01   # a specific run (also: --run imgx-review-01)
 rein team resume --print-cmd      # show what it would do, without doing it
+rein team resume --tier low       # come back in another cost tier (also --worktrees, --no-worktrees)
 ```
+
+Typing only `rein team`, the menu's "Resume a team" shows the team's cost tier, with "Resume" and "Change cost tier"; Esc goes back to the list.
 
 What comes back:
 
@@ -205,6 +208,13 @@ What comes back:
 | Member that is down | Starts again in tmux, resuming its own conversation, with no first message: it waits for the lead. A member whose pane exited is restarted the same way. |
 | Member still up (or starting) | Left alone, so two processes never share one session. |
 | Session that never saved a conversation | Starts as a new session with the same name; a member introduces itself to the lead, as on start. |
+
+`--tier` and `--worktrees` make the change [`rein team set`](teams.md) makes, before anything starts: the lead and
+the members it starts take the new model and effort, and a member that stayed up with a value that changed is
+restarted as `set` does (a busy one is named, to refresh later). An invalid tier is refused and nothing is written.
+`resume` asks its questions first (the project's files, the account) and writes the tier and worktrees only after
+the last "yes": a "no", or `--print-cmd`, leaves the team's record as it was. With no terminal, the option still
+applies and nothing more is asked.
 
 With worktrees, `resume` sweeps the team's worktrees first, and a member it starts gets its worktree again
 when it is gone (`rein team stop` removes merged ones), on the member's own branch.

@@ -195,7 +195,10 @@ projeto:
 rein team resume                  # a equipe desta pasta que tem algo parado
 rein team resume imgx-review-01   # uma run específica (também: --run imgx-review-01)
 rein team resume --print-cmd      # mostra o que faria, sem fazer
+rein team resume --tier low       # volta em outro tier de custo (também --worktrees, --no-worktrees)
 ```
+
+Digitando só `rein team`, o "Retomar uma equipe" do menu mostra o tier de custo da equipe, com "Retomar" e "Mudar o tier de custo"; Esc volta à lista.
 
 O que volta:
 
@@ -205,6 +208,13 @@ O que volta:
 | Membro parado | Inicia de novo no tmux, retomando a conversa dele, sem primeira mensagem: ele espera a líder. Um membro cujo painel saiu é reiniciado do mesmo jeito. |
 | Membro ainda ativo (ou iniciando) | Fica como está, para que dois processos nunca dividam uma sessão. |
 | Sessão que nunca salvou uma conversa | Inicia como uma sessão nova com o mesmo nome; um membro se apresenta à líder, como no início. |
+
+`--tier` e `--worktrees` fazem a mudança que o [`rein team set`](teams.md) faz, antes de qualquer coisa começar: a líder
+e os membros que ele inicia pegam o modelo e o effort novos, e um membro que ficou ativo com um valor que mudou é
+reiniciado como o `set` faz (um ocupado é citado, para reiniciar depois). Um tier inválido é recusado e nada é gravado.
+O `resume` faz as perguntas primeiro (os arquivos do projeto, a conta) e grava o tier e as worktrees só depois do
+último "sim": um "não", ou o `--print-cmd`, deixa o registro da equipe como estava. Sem terminal, a opção vale
+e nada mais é perguntado.
 
 Com worktrees, o `resume` faz primeiro a varredura das worktrees da equipe, e um membro que ele inicia ganha a worktree de volta
 quando ela não existe mais (o `rein team stop` remove as já integradas), na branch do próprio membro.

@@ -27,8 +27,9 @@ Usage:
   rein team set [--run <run>] [--tier <t>] [--worktrees | --no-worktrees]
                                          Change a running team's cost tier or worktrees
   rein team stop [<run>]                 Stop the background members, and remove their merged worktrees
-  rein team resume [<run>] [--run <run>] [--print-cmd]
+  rein team resume [<run>] [--run <run>] [--print-cmd] [--tier <t>] [--worktrees | --no-worktrees]
                                          Bring back a team: restart missing members, reopen the lead here
+                                         (--tier, --worktrees: change them first, as rein team set does)
   rein team list                         Saved, running and resumable teams
   rein team prune [<run>... | --all] [--yes] [--dry-run] [--discard]
                                          Delete old runs: pick this folder's (--all: every folder's), or

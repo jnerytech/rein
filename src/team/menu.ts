@@ -52,7 +52,7 @@ import { describeTeamAccount } from './account.js';
 import { suggestNamesWithClaude } from './names.js';
 import { realPorts } from './ports.js';
 import { shortPath } from './prune.js';
-import { runFolderName, sessionNameFor, type TeamRun } from './registry.js';
+import { activeMembers, runFolderName, sessionNameFor, type TeamRun } from './registry.js';
 
 export type MenuResult =
   | {
@@ -65,7 +65,8 @@ export type MenuResult =
       projectFile?: string;
     }
   /** Bring back a team of this folder: nothing new is created, so there is no confirmation. */
-  | { kind: 'resume'; run: TeamRun }
+  /** `tier`: the one picked on the way, when it is not the run's. */
+  | { kind: 'resume'; run: TeamRun; tier?: Tier }
   /** Esc on the first screen: the caller shows its own previous step (only when asked for). */
   | { kind: 'back' };
 
@@ -195,8 +196,27 @@ export async function runTeamMenu(
         continue;
       }
       const run = resumable.find((r) => r.run === id)!;
+      const was = run.options.tier ?? DEFAULT_TIER;
+      let tier = was;
+      let next: 'resume' | 'tier' | typeof BACK;
+      // Nothing is written here: the tier goes to the resume, which writes it after its questions.
+      while (
+        (next = await choose<'resume' | 'tier'>(
+          t,
+          words.resumeWith(run.run, tier),
+          [
+            { value: 'resume', label: words.resumeChoice },
+            { value: 'tier', label: words.changeTier },
+          ],
+          'resume',
+        )) === 'tier'
+      ) {
+        const picked = await askTier(t, defOfRun(run), catalog, tier);
+        if (picked !== BACK) tier = picked;
+      }
+      if (next === BACK) continue;
       outro(words.resuming(run.run));
-      return { kind: 'resume', run };
+      return { kind: 'resume', run, ...(tier !== was ? { tier } : {}) };
     }
 
     if (group === 'saved') {
@@ -334,6 +354,15 @@ function tierTable(t: MenuTexts, def: TeamDef, catalog: PersonaCatalog): string 
     ...(def.dynamic ? [t.team.tierRecruits] : []),
     ...(set ? [t.team.tierExplicit] : []),
   ].join('\n');
+}
+
+/** A running team as the tier table reads a team: its sessions, with what was set by hand for each. */
+function defOfRun(run: TeamRun): TeamDef {
+  return {
+    lead: { ...run.lead.pinned },
+    members: activeMembers(run).map((m) => ({ name: m.name, persona: m.persona, ...m.pinned })),
+    lang: run.options.lang,
+  };
 }
 
 /** The cost tier, under a table of what each one gives. */

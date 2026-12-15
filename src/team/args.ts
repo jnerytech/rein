@@ -48,7 +48,8 @@ export type TeamArgs =
   | { kind: 'remove'; member: string; run?: string; discard: boolean }
   /** `members` empty: every member with a worktree. */
   | { kind: 'sweep'; members: string[]; run?: string }
-  | { kind: 'resume'; run?: string; printCmd: boolean }
+  /** `tier` and `worktrees`: the change `rein team set` makes, applied as the team comes back. */
+  | { kind: 'resume'; run?: string; printCmd: boolean; tier?: Tier; worktrees?: boolean }
   /** Change the tier or the worktrees of a saved team (ADR 0010). */
   | { kind: 'edit'; team: string; tier?: Tier; worktrees?: boolean; project: boolean }
   /** Change the tier or the worktrees of a running team (ADR 0010). */
@@ -107,12 +108,12 @@ function readSimple(
 }
 
 /** The settings `rein team edit` and `set` change (ADR 0010); at least one. */
-function readChange(on: Set<string>, values: Map<string, string>, usage: string): { tier?: Tier; worktrees?: boolean } {
+function readChange(on: Set<string>, values: Map<string, string>, usage: string, optional = false): { tier?: Tier; worktrees?: boolean } {
   const tier = values.get('--tier');
   if (tier !== undefined && !isTier(tier)) throw new UsageError(MENU_TEXTS.en.problems.badTier(tier));
   if (on.has('--worktrees') && on.has('--no-worktrees')) throw new UsageError(`Pass --worktrees or --no-worktrees, not both. Usage: ${usage}`);
   const worktrees = on.has('--worktrees') ? true : on.has('--no-worktrees') ? false : undefined;
-  if (tier === undefined && worktrees === undefined) {
+  if (!optional && tier === undefined && worktrees === undefined) {
     throw new LocalizedError(MENU_TEXTS.en.change.nothing(usage), (texts) => texts.change.nothing(usage));
   }
   return { ...(tier !== undefined ? { tier } : {}), ...(worktrees !== undefined ? { worktrees } : {}) };
@@ -160,8 +161,9 @@ export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.e
       return { kind: first, run: run ?? positionals[0] };
     }
     case 'resume': {
-      const { positionals, run, on } = readSimple(rest, 1, 'rein team resume [<run>] [--print-cmd]', ['--print-cmd']);
-      return { kind: 'resume', run: run ?? positionals[0], printCmd: on.has('--print-cmd') };
+      const usage = 'rein team resume [<run>] [--print-cmd] [--tier <t>] [--worktrees | --no-worktrees]';
+      const { positionals, run, on, values } = readSimple(rest, 1, usage, ['--print-cmd', '--worktrees', '--no-worktrees'], ['--tier']);
+      return { kind: 'resume', run: run ?? positionals[0], printCmd: on.has('--print-cmd'), ...readChange(on, values, usage, true) };
     }
     case 'refresh': {
       const usage = 'rein team refresh <member>... | --all [--force] [--run <run>]';

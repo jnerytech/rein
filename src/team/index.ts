@@ -136,7 +136,7 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
       const result = await runTeamMenu(catalog, process.cwd(), { language });
       if (result.kind === 'resume') {
         await openSessionProject(result.run.cwd, catalog, result.run.options.lang);
-        resumeTeam(result.run, catalog);
+        resumeTeam(result.run, catalog, result.tier ? { change: { tier: result.tier } } : {});
       } else if (result.kind === 'start' && result.confirmed) {
         await openSessionProject(process.cwd(), catalog, result.def.lang ?? language.lang);
         startTeam(result.def, result.name, catalog, { projectFile: result.projectFile });
@@ -171,7 +171,7 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
     case 'resume': {
       const run = await pickResumable(args.run);
       if (!args.printCmd) await openSessionProject(run.cwd, catalog, run.options.lang);
-      resumeTeam(run, catalog, { printCmd: args.printCmd });
+      resumeTeam(run, catalog, { printCmd: args.printCmd, change: { tier: args.tier, worktrees: args.worktrees } });
       return;
     }
     case 'refresh': {

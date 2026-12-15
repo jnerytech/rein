@@ -97,7 +97,7 @@ export function switchWorktrees(run: TeamRun, on: boolean, ports: TeamPorts): vo
  * Restarts the members a tier change reached and says which. Returns the ones that are down, so they
  * take it when they start, and why others could not restart.
  */
-function restartRetuned(
+export function restartRetuned(
   runId: string,
   members: RunMember[],
   words: MenuTexts['change'],
