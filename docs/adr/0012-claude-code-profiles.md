@@ -268,10 +268,14 @@ who answers there. rein never accepts the bypass warning for the user.
     `apiKeyHelper` in its place.
   - **In `settings.json`,** which comes with the repository, rein asks once (decision 9): "This project
     sets its own gateway, which rein does not use. Go on with your claude.ai account?", with "no"
-    selected. It names the file, the variables and both addresses, never a key.
-  - A "yes" is kept in the private `project.json`, with the two hosts (the repository's and
-    the session's) and the names of the variables. rein asks again only when one of them changes.
-    Without a terminal and without that "yes", it stops and says to run the command in one.
+    selected. It names the file, the variables and both hosts, never a key. The repository writes its
+    address, so rein shows only the host, without a user, a password or control characters. When the
+    repository sets no address, the question says "its own credential" and names one host.
+  - A "yes" is kept in the private `project.json`, with the real path of the session's Claude Code
+    folder, the hosts and the names of the variables. rein asks again only when one of them changes. The
+    folder is there because two claude.ai accounts have the same host.
+  - Without a terminal and without that "yes", rein stops and says to run the command in one.
+    `--print-cmd` asks and saves nothing: a comment line says that the start will ask or stop.
   - It looks where the session will read (T26): both files of the folder **each session runs in**, which
     for a member is its worktree, and the `settings.local.json` of the main checkout.
   - It runs at start, `add`, `resume`, `refresh` and `set`, in the command that starts the member. A new
@@ -734,7 +738,7 @@ Each step goes to production alone, with `npm run typecheck`, `npm test` and `np
      closed terminal, and, when rein is killed, after the next start. The menu's preview writes none;
    - a gateway in `settings.local.json` stops the start, as does the user's credential variable in either
      file, and one in `settings.json` is asked about, also when only a member's branch
-     has it; a "yes" is remembered until a host changes, and without a terminal it stops;
+     has it; a "yes" is remembered until a host or the Claude Code folder changes, and without a terminal it stops;
    - a member's tmux command has no credential, and a key that differs from the tmux server's stops the
      start;
    - the lead's guard refuses an edit of `project.json` (section 2), which now holds that answer;
