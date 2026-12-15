@@ -161,7 +161,8 @@ The first of these that answers gives the profile:
 
 ### 3. The run keeps its profile
 
-- The record gets `options.profile: { name?: string; dir: string; kind?: string }`, written at the start.
+- The record gets `options.profile: { name?: string; dir: string; kind?: string; host?: string }`, written at
+  the start.
   `dir` is the real path, also for `default`; no `name` means an unregistered folder.
 - A reader that ignores this field starts members in the wrong account, so the schema version goes up with
   it, in step 2 of the plan. An older rein then reads the record as newer, and does not change it. ADR 0008
@@ -206,12 +207,39 @@ The first of these that answers gives the profile:
 | A project's profile was removed | The next start stops and asks, as in section 2 |
 | The folder is gone | `resume`, `add` and `refresh` stop and name the folder. `status`, `attach` and `stop` work. `prune` skips the run unless it is named, since rein cannot tell whether the lead is open |
 
+**The account of a team does not change** (decision 13). The folder of its profile can still change under it,
+with `edit` or by hand, and the team's work would then go to another account. So the record also keeps what
+the account was when the team started: `kind` is a claude.ai account, a key at Anthropic, a gateway or
+another provider, and `host` is the gateway's, with its port. No key is kept, and no hash of one. rein
+compares them with the folder before a session starts: in `resume`, `add`, `refresh` and `set` with a cost
+tier, before anything changes, and in the member's own process.
+
+| What changed in the folder | What rein does |
+|---|---|
+| The kind | Stops, without a question. The message says what the account was and what it is now, and gives two ways out: undo the change, or start a new team |
+| The host, and it is still a gateway | The same, except in `resume` run in a terminal outside a session, which asks once |
+| Only the key, the models or the options | Goes on |
+
+- **The question of `resume`** shows both hosts and asks if this is the same gateway at a new address, with
+  "no" selected. rein cannot tell that from another gateway. "Yes" records the new host before any session
+  starts. "No" records and starts nothing, and where nobody can answer rein stops.
+- After a "yes", the sessions that are still open keep the old address, and their `apiKeyHelper` gives them
+  no key (T54). rein names the open members and says to run `rein team refresh`. If the lead is open, it
+  says to close it and run `resume` again.
+- `status`, `attach`, `stop` and `remove` work in every case.
+- **A run with a folder and no `kind`** comes from between steps 2 and 3 of the plan. `resume` in a terminal
+  shows the account that the folder has now and asks once, as section 10 says for a run with no folder. The
+  other commands stop and say to run it.
+
+Two limits. Another claude.ai account signed in to the same folder has the same kind, so rein does not see
+it, and the team goes on in that account. A wrong "yes" takes the team's conversations to the other gateway.
+
 ### 4. One team, one profile
 
 Members in different profiles are out of scope. Teammates find each other by name inside one config
 folder (T3), and the hub reads open sessions, conversations and costs from that same folder. Supporting
 it would need socket addresses in place of names, which change at every start. Two teams in different
-profiles can work in the same project.
+profiles can work in the same project, so who wants the company's gateway starts another team.
 
 ### 5. rein checks the profile before it starts a team
 
@@ -423,6 +451,9 @@ rein's own. Whoever wants (b) can write an `apiKeyHelper`, which rein keeps.
 **Edit.** `edit` asks what to change: key, address, models, options, or only the test. Changing the key
 replaces only the key file.
 
+- **`edit` does not change the kind of account.** It says to register another profile.
+- **Before it saves a new host, it lists the teams that run in the folder,** and says that each one needs
+  `rein team resume` in a terminal (section 3).
 - The form starts on what `settings.json` has now, so a change made by hand is seen. `add` does the
   same for a folder that exists.
 - **A new address asks for the key again.** When the host changes, by hand or by an import, the stored
@@ -493,8 +524,8 @@ Before the steps that touch the key go in, a security review reads this section 
 11. A key with a space, a line break or a character outside ASCII; certificate checks turned off in the
     shell; a folder where `chmod` does nothing; `claude auth status` with a hostile repository.
 12. `add`, `resume`, `refresh` and `set` run by the lead start the member in the account of the recorded
-    folder, whatever the terminal, the tmux server and the project have. The record has no address and no
-    credential.
+    folder, whatever the terminal, the tmux server and the project have. The record has the
+    gateway's host, and no credential.
 13. No credential is in the arguments of any process, with each source of section 10. The exception is a
     key the user types in their own `--settings` text: it is in their command already.
 
@@ -573,7 +604,9 @@ below, says why and what happens to an exported key. So the last column of the t
     without side effects, because the menu also calls it to show the command (`src/interactive.ts:567`).
     Solo, lead, member, `add`, `resume` and `refresh` go through it.
   - The name suggestions build their own arguments (`src/team/names.ts:54-58`), so they call
-    `fixedSettings` there. They run in a new private folder, with `--setting-sources user` too: when a folder above it is a git repository, Claude Code reads the `.claude/` of that one, with its address and its hooks.
+    `fixedSettings` there. They run in a new private folder, with `--setting-sources user` too:
+    when a folder above it is a git repository, Claude Code reads the `.claude/` of that one, with its
+    address and its hooks.
   - Only `launch` writes and deletes the temporary file. It handles SIGHUP too, as it does SIGTERM, or a
     closed terminal would leave the file (`src/launch.ts:43-46`).
 - **What is shown.** For a solo session, `--print-cmd` prints the JSON whole, since rein puts no
@@ -593,12 +626,13 @@ its Claude Code folder: the `settings.json`, with an `apiKeyHelper`, or the clau
 `CLAUDE_SECURESTORAGE_CONFIG_DIR`. Fixing the values of the table above is not enough: others also change
 the account (T49).
 
-- **The run record keeps only the folder:** `options.profile: { name?, dir }`, where `dir` is always the
-  real path and the name `default` means `~/.claude`. It is the field of section 3, written from this step
-  on, before the first session starts. The lead's guard already refuses edits there, and a project cannot
-  send rein to another folder of records (T44).
-- **The address is read from the folder each time a session starts.** A gateway or a key added there,
-  changed or removed holds from the next start on.
+- **The run record keeps the folder, not the address or a key:** `options.profile: { name?, dir }`, where
+  `dir` is always the real path and the name `default` means `~/.claude`. It is the field of section 3,
+  written from this step on, before the first session starts. The lead's guard already refuses edits
+  there, and a project cannot send rein to another folder of records (T44).
+- **The address is read from the folder each time a session starts.** A new key or model holds
+  from the next start on. Another kind of account or another host stops the team from step 3 of the plan on
+  (section 3). Until then it holds from the next start on too.
 - **rein removes the account variables from every `claude` of a team,** whatever their source, and sets
   `CLAUDE_CONFIG_DIR` to the folder, or removes it for `default`. This is the protection, and it does not
   depend on any question or comparison. Three places do it:
@@ -784,7 +818,7 @@ user's settings is used from the next session on.
 
 ## Decisions of the user
 
-**Decided on 2026-12-15: option a in all of them,** the first ten together and the last two later that day.
+**Decided on 2026-12-15: option a in all of them,** the first ten together and the last three later that day.
 The sections above already describe it. The other options
 stay here as the record of what was not chosen.
 
@@ -856,6 +890,14 @@ stay here as the record of what was not chosen.
     - b. Stop every time, until the variable is gone or the folder sets it. No wrong account by a hurried
       "yes", but it blocks those same people.
     - Decision 4 still holds when profiles are registered.
+13. **Can a team change its account?** (sections 3, 4 and 8) No. A team has one profile, with no option to
+    change it, because the change takes the team's context to another account. Who wants the company's
+    gateway starts another team. If the folder changes to another kind of account, the team stops, without a
+    question. If it is still a gateway, but at another host:
+    - a. `resume` in a terminal asks once if it is the same gateway at a new address, with "no" selected. The
+      company can move its gateway, and the teams go on with their conversations.
+    - b. Stop always. Closer to "no change", but each new address of the company's gateway means new teams.
+      The board, specs and branches stay, the conversations do not.
 
 ## Alternatives considered
 
@@ -1000,6 +1042,14 @@ Each step goes to production alone, with `npm run typecheck`, `npm test` and `np
    new team still comes from the terminal. Check: each command of section 3, run from a terminal in another
    folder, sees the team as it is (T6), and `resume` opens the lead in the recorded folder. A test fails if
    rein starts `claude` outside `profileEnv`.
+   Also `kind` and `host` in the record, with the stops and the question of section 3 (decision 13). Check:
+   - another kind stops `resume`, `add`, `refresh`, `set` with a cost tier and the member's process. No member
+     is stopped, the tier is not written, and nothing is asked;
+   - another host stops the same ones, and `resume` in a terminal asks. "No" changes nothing, and so does no
+     terminal. "Yes" records the host, and a second `resume` does not ask;
+   - a new key, model or option starts normally;
+   - a record without `kind` asks once in `resume`, and stops the others;
+   - the record and the messages have no key.
 4. **The check before a team starts** (section 5), for an exported folder. Check: a new folder starts no
    session, and the printed command makes it ready.
 5. **Profiles without a key, and the choice,** in one release: `rein profile list`, `use`, `remove`,
@@ -1012,8 +1062,9 @@ Each step goes to production alone, with `npm run typecheck`, `npm test` and `np
    T27 again with no request to the attacker; a proxy of the user's still works.
 7. **Gateway registration:** the form, the key file, the safe writes, and `edit`. Security reviews it
    with section 9. Check: the dummy key search of section 9; a `settings.json` with hand-made keys keeps
-   them after `edit`; a new address asks for the key; a folder under `/mnt/c` is refused; a session on
-   the fake gateway sends the right name and key.
+   them after `edit`; a new address asks for the key, and lists the teams of that folder before it is
+   saved; another kind of account is refused; a folder under `/mnt/c` is refused; a session on the fake gateway
+   sends the right name and key.
 8. **Import** of the JSON and the `.env`, then **the connection test,** in two commits. Security reviews
    both. Check: a file with `hooks` imports none; the company's marker asks for the key; the test against
    a fake server for 200, 401, 404, a redirect and an answer that repeats the key. `fetch` is passed in,
