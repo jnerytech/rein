@@ -3,7 +3,9 @@
 
 import { LocalizedError, UsageError } from '../args.js';
 import { claudeBin } from '../launch.js';
+import { textsFor } from '../menu-texts.js';
 import type { PersonaCatalog } from '../personas.js';
+import { checkSessionProject } from '../project-connection.js';
 import { checkFolder, folderEnv, folderHooks, teamFolder } from './account.js';
 import { MEMBER_ENV, type MemberEvent } from './member.js';
 import { fsSessionRecords, realPorts, type TeamPorts } from './ports.js';
@@ -76,6 +78,9 @@ export function runMemberSession(
   const ports = given ? { ...given, env } : realPorts(env);
   // Read again here: the folder can change between the command and the start. `claude auth status` is not asked again.
   checkFolder(folder, undefined);
+  // Nothing of this environment or of tmux's: the proxies and certificates are the folder's and the record's (ADR 0012, section 10).
+  if (run.options.network === undefined) throw new LocalizedError(`Team ${runId} has no recorded proxies and certificates.`, (t) => t.connection.needsNetwork(runId));
+  checkSessionProject({ cwd: memberCwd(run, member), env: ports.env, team: true, network: run.options.network, texts: textsFor(run.options.lang), ask: ports.ask, say: (line) => ports.out.warn(`rein: ${line}`) });
   ports.chdir(memberCwd(run, member));
   ports.sessions.record(run.run, member.session);
   ports.exec(claudeBin(ports.env), memberArgs(run, member, catalog, undefined, event, ports), {

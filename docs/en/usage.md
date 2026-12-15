@@ -185,10 +185,44 @@ the login in place of the key, and the login goes to your gateway. rein checks t
 starts. To avoid it, give the key through an `apiKeyHelper` in the `settings.json` of your Claude Code folder:
 rein fixes it, and a project cannot change it.
 
-**What this does not cover:** a proxy or a certificate (`HTTPS_PROXY`, `NODE_EXTRA_CA_CERTS`), the cloud
-providers (Bedrock, Vertex, Foundry), a variable that a repository's hook or command sets during the session
-(rein stops only for what it finds in the files before the session starts), a `claude` you open without rein,
-and the settings your company manages, which win over any `--settings`.
+**What this does not cover:** the cloud providers (Bedrock, Vertex, Foundry), a variable that a repository's hook or
+command sets during the session (rein stops only for what it finds in the files before the session starts), a `claude`
+you open without rein, and the settings your company manages, which win over any `--settings`. For proxies and
+certificates, see the next section.
+
+### Proxies and certificates
+
+A project can also set a proxy or a certificate in its own files, and send the traffic of Claude Code (and with it your
+login) through a server that is not yours. So rein fixes these variables in the `--settings` of every session, at **your**
+value or at none:
+
+- proxies: `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, and the same three in lower case. The two spellings of one
+  proxy count as one name: the first place that sets either decides both. If you set only `HTTPS_PROXY`, rein fixes
+  `https_proxy` with the same value too. If you set two different values, each stays as it is;
+- certificates: `NODE_EXTRA_CA_CERTS`, `CLAUDE_CODE_CERT_STORE`, `CLAUDE_CODE_CLIENT_CERT` and
+  `CLAUDE_CODE_CLIENT_KEY` stay empty when you have none, and `NODE_TLS_REJECT_UNAUTHORIZED` stays at `1`. Only a `0`
+  of yours turns the checks off.
+
+Your value comes from the same places as the address: the `--settings` you pass, the `settings.json` of your Claude
+Code folder, then your terminal. A proxy of yours keeps working. `NO_PROXY` and `SSL_CERT_FILE` are not touched.
+
+- **A proxy or a certificate in the project's `.claude/settings.json`** is not used. rein asks once, with **no** as the
+  default, and names the file and, for a proxy, its host (never a user or a password). The text says that the agents'
+  commands (`npm`, `git`) also run without that proxy, and where to put it if you want it: in the `env` of the
+  `settings.json` of your Claude Code folder. A project that turns the checks off (`NODE_TLS_REJECT_UNAUTHORIZED=0`) is
+  told that rein keeps them on. A yes is kept as for a gateway. Where nobody can answer, rein stops.
+- **In `.claude/settings.local.json`**, rein stops without a question.
+- **A proxy of yours with a user or a password** (an `@` anywhere in it, also `user:password@host:8080`, and the
+  passphrase `CLAUDE_CODE_CLIENT_KEY_PASSPHRASE`) is never put in an argument, a record or a message, and its host is not
+  shown. rein leaves that variable alone, so a project that sets the same one stops the start. Put the value in a way that
+  the project cannot change, or take the password out of the proxy.
+- **Inside a Claude Code session**, rein stops when the environment has a proxy or a certificate that neither your
+  `--settings` nor your `settings.json` gives (`NODE_TLS_REJECT_UNAUTHORIZED=1` does not count), because it may be the
+  project's.
+
+What stays open: a project that sets `NO_PROXY` makes the session skip your proxy for the hosts it lists; a proxy of yours
+with a password can be replaced by the project while a session is open; the cloud providers come later; a
+proxy or certificate name that rein does not know is not fixed.
 
 ## A team's account
 
@@ -248,6 +282,19 @@ that terminal uses and its account, and asks once whether it is the team's; a ye
 starts, with the lead and the members open and untouched. `add`, `refresh` and `set` stop and say to run `resume`
 first; so does `resume` without a terminal. A command run in a terminal with another folder than the team's stops and
 shows both.
+
+**Proxies and certificates of a team.** A team takes them from the `env` of the folder's `settings.json`, then from its
+record (`options.network`): the proxies and certificates of the terminal that started the team, or resumed it in a
+terminal, that the folder does not set. rein records them also when there are none, and writes them after every question.
+The lead, the members, `add`, `refresh`, `set` and `resume` inside a session read only the folder and the record, never
+their own environment or the tmux server's, and rein takes these variables out of what every `claude` of the team starts
+with. A proxy with a user or a password that only your terminal has stops a new team and `resume`: put it in the `env`
+of the folder's `settings.json`, since rein never writes it to the record. `resume` in a terminal says in one line when
+the proxy or the certificates changed (for example "Proxy of the team: before proxy.example:3128, now none"), without a
+user, a password or a certificate value, and asks nothing. A team started by an older rein has no record of them:
+`add`, `refresh`, `set`, `resume` inside a session and the members stop and say to run `rein team resume <run>` once in
+a terminal. A new team started inside a Claude Code session stops for a proxy or a certificate that the folder does not
+set. A tmux server that rein opens from inside a session holds none of these variables.
 
 **What a team loses.** A team does not use the `--settings` you pass, a key or address of your terminal, a different
 account for one member, or a project's own gateway. To have another account for a team, start it from a terminal whose

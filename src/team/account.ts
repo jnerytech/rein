@@ -15,7 +15,12 @@ import {
   hostOf,
   insideSession,
   isAccountVar,
+  hasSecret,
   isModelVar,
+  isNone,
+  NETWORK_ENV,
+  otherCase,
+  PROXY_ENV,
   readSettingsFile,
   resolveConnection,
   settingsEnv,
@@ -44,16 +49,16 @@ export function folderAt(dir: string): RunProfile {
 
 /** `env` as a session of a team sees it: no account variable, and `CLAUDE_CONFIG_DIR` set to the folder (removed for `default`). */
 export function folderEnv(env: NodeJS.ProcessEnv, folder: RunProfile): NodeJS.ProcessEnv {
-  const kept = Object.fromEntries(Object.entries(env).filter(([name]) => !isAccountVar(name) && name !== 'CLAUDE_CONFIG_DIR'));
+  const kept = Object.fromEntries(Object.entries(env).filter(([name]) => !isAccountVar(name) && !NETWORK_ENV.includes(name) && name !== 'CLAUDE_CONFIG_DIR'));
   return folder.name === 'default' ? kept : { ...kept, CLAUDE_CONFIG_DIR: folder.dir };
 }
 
 /**
- * What to take out of, and put in, the environment of a `claude` of the team: each account variable of `env`
- * is removed, and `CLAUDE_CONFIG_DIR` points to the folder or is removed for `default`. For `launch` and the hosts.
+ * What to take out of, and put in, the environment of a `claude` of the team: each account variable of `env`, and each proxy and certificate
+ * (they come from the folder and the record, and rein fixes them in `--settings`), is removed, and `CLAUDE_CONFIG_DIR` points to the folder or is removed for `default`. For `launch` and the hosts.
  */
 export function folderHooks(env: NodeJS.ProcessEnv, folder: RunProfile): Record<string, string | undefined> {
-  const hooks: Record<string, string | undefined> = Object.fromEntries(Object.keys(env).filter(isAccountVar).map((name) => [name, undefined]));
+  const hooks: Record<string, string | undefined> = Object.fromEntries(Object.keys(env).filter((name) => isAccountVar(name) || NETWORK_ENV.includes(name)).map((name) => [name, undefined]));
   if (folder.name !== 'default') hooks.CLAUDE_CONFIG_DIR = folder.dir;
   else if (env.CLAUDE_CONFIG_DIR !== undefined) hooks.CLAUDE_CONFIG_DIR = undefined;
   return hooks;
@@ -163,6 +168,42 @@ export function exportedAccount(env: NodeJS.ProcessEnv, folder: RunProfile): { n
   return { names: names.sort(), models: models.sort() };
 }
 
+/**
+ * The proxies and certificates of `env` that a new team started inside a session cannot take: they have a value, and the folder does not set that
+ * value. They may be the project's, and the team's sessions all go through them (ADR 0012, section 10). A value of none counts as no value.
+ */
+export function insideNetwork(env: NodeJS.ProcessEnv, folder: RunProfile): string[] {
+  const own = settingsEnv(readSettingsFile(join(folder.dir, 'settings.json')));
+  // The folder's value counts in the other spelling too: rein fixes both.
+  const same = (name: string): boolean => own[name] === env[name] || (PROXY_ENV.includes(name) && own[otherCase(name)] === env[name]);
+  return NETWORK_ENV.filter((name) => env[name] && !isNone(name, env[name]) && !same(name)).sort();
+}
+
+/**
+ * The proxies and certificates of a terminal that a team takes (ADR 0012, section 10): the ones with a value that the folder does not set (for a
+ * proxy, in either case), as they go in the record. A proxy with a password is left out and named in `secrets`: it is never kept.
+ */
+export function terminalNetwork(env: NodeJS.ProcessEnv, folder: RunProfile): { network: Record<string, string>; secrets: string[] } {
+  const own = settingsEnv(readSettingsFile(join(folder.dir, 'settings.json')));
+  const network: Record<string, string> = {};
+  const secrets: string[] = [];
+  for (const name of NETWORK_ENV) {
+    const value = env[name];
+    if (!value || isNone(name, value)) continue;
+    if ((PROXY_ENV.includes(name) ? [name, otherCase(name)] : [name]).some((spelling) => own[spelling] !== undefined)) continue;
+    if (hasSecret(name, value)) secrets.push(name);
+    else network[name] = value;
+  }
+  return { network, secrets };
+}
+
+/** What a team's proxy or certificates are, to say a change: the hosts of the proxies, or the names of the certificate variables; never a value. */
+function networkSummary(network: Record<string, string>, proxies: boolean, t: MenuTexts["connection"]): string {
+  const names = Object.keys(network).filter((name) => PROXY_ENV.includes(name) === proxies);
+  const shown = proxies ? [...new Set(names.map((name) => hostOf(network[name]!) || t.networkSomeProxy))] : names;
+  return shown.length ? shown.sort().join(', ') : t.networkNone;
+}
+
 /** The answer a "yes" is kept as: the folder, its host and source, and the names, never a value. */
 function answerOf(folder: RunProfile, account: FolderAccount, names: string[]) {
   return { configDir: folder.dir, host: account.host, source: account.source, names };
@@ -202,7 +243,7 @@ export class WouldAsk extends Error {
  * Everything a team's command checks before a session starts or anything changes. Returns the folder and the run
  * (the same one, or with the folder recorded after a "yes"). Throws `LocalizedError` where rein must not go on.
  */
-export function checkTeamAccount(ports: TeamPorts, start: TeamStart): { folder: RunProfile; run?: TeamRun } {
+export function checkTeamAccount(ports: TeamPorts, start: TeamStart): { folder: RunProfile; run?: TeamRun; /** The new network of a `resume`, in `run` but not yet in the record. */ network?: Record<string, string> } {
   const texts = textsFor(start.lang);
   const t = texts.connection;
   const env = ports.env;
@@ -221,6 +262,11 @@ export function checkTeamAccount(ports: TeamPorts, start: TeamStart): { folder: 
     const [a, b] = [folderLabel(recorded), folderLabel(terminal)];
     fail(`This team runs in ${a}, and this terminal uses ${b}.`, (x) => x.connection.folderOther(a, b));
   }
+  // A record from before `options.network` is read by no command but `resume` in a terminal, which writes it (ADR 0012, section 10).
+  if (start.kind !== 'new' && start.run && start.run.options.network === undefined && (start.kind !== 'resume' || inside)) {
+    const id = start.run.run;
+    fail(`Team ${id} has no recorded proxies and certificates.`, (x) => x.connection.needsNetwork(id));
+  }
   const folder = recorded ?? terminal;
   const account = checkFolder(folder, (dir) => ports.signedIn(dir));
   const { names, models } = start.kind === 'other' ? { names: [], models: [] } : exportedAccount(env, folder);
@@ -229,6 +275,17 @@ export function checkTeamAccount(ports: TeamPorts, start: TeamStart): { folder: 
   const holds = names.length > 0 && kept(start.cwd, env, folder, account, names);
   const exportedFail = (reason: 'declined' | 'nobody' | 'inside', message: string): never =>
     fail(message, (x) => `${x.connection.exportedStop(reason, names)} ${x.connection.exportedWays(names, folderLabel(folder))}`);
+  if (start.kind === 'new' && inside) {
+    const network = insideNetwork(env, folder);
+    if (network.length) fail(`A new team started inside a session does not go on with ${network.join(', ')}.`, (x) => x.connection.networkInside(network));
+  }
+  // What the terminal gives the team, for a new team and a `resume` outside a session; a proxy with a password is never kept.
+  const takesNetwork = (start.kind === 'new' || start.kind === 'resume') && !inside;
+  const fromTerminal = takesNetwork ? terminalNetwork(env, folder) : undefined;
+  if (fromTerminal?.secrets.length) {
+    const secrets = fromTerminal.secrets;
+    fail(`This terminal has ${secrets.join(', ')} with a user or a password.`, (x) => x.connection.networkSecret(secrets));
+  }
   if (names.length && start.kind === 'new' && inside) exportedFail('inside', `A new team started inside a session does not go on with ${names.join(', ')}.`);
   if (holds && !start.dry) ports.out.warn(`rein: ${t.accountKept(folderLabel(folder), t.account(account.host, account.source), names)}`);
   // Inside a session `resume` ignores what is exported and asks nothing about it.
@@ -252,7 +309,24 @@ export function checkTeamAccount(ports: TeamPorts, start: TeamStart): { folder: 
       latest.options.profile = folder;
     }).run;
   }
-  return { folder, run };
+  // A change of the network asks nothing, but says so, since the members would otherwise lose it unnoticed. It goes to the record in `network`:
+  // the caller writes it after its last question (the project's files), so a "no" leaves the record as it was.
+  let network: Record<string, string> | undefined;
+  if (start.kind === 'resume' && fromTerminal && run && !start.dry) {
+    const before = run.options.network;
+    const now = fromTerminal.network;
+    if (before !== undefined) {
+      const part = (network: Record<string, string>, proxies: boolean): string => JSON.stringify(Object.entries(network).filter(([name]) => PROXY_ENV.includes(name) === proxies));
+      for (const [kind, proxies] of [['proxy', true], ['certificates', false]] as const) {
+        if (part(before, proxies) !== part(now, proxies)) ports.out.warn(`rein: ${t.networkChanged(kind, networkSummary(before, proxies, t), networkSummary(now, proxies, t))}`);
+      }
+    }
+    if (JSON.stringify(before) !== JSON.stringify(now)) {
+      network = now;
+      run = { ...run, options: { ...run.options, network: now } };
+    }
+  }
+  return { folder, run, network };
 }
 
 /** The line `--print-cmd` shows when a command would ask or stop for the account; undefined when it would do neither. */

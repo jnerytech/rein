@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fixedSettings, readUserSettings, resolveConnection, userSettingsFile } from '../connection.js';
 import { git } from '../locations.js';
-import { folderEnv, teamFolder } from './account.js';
+import { folderEnv, teamFolder, terminalNetwork } from './account.js';
 import { isValidName, RESERVED_TEAM_NAMES } from './definition.js';
 
 export interface NameContext {
@@ -62,11 +62,12 @@ export function suggestNamesWithClaude(bin: string, ctx: NameContext, timeoutMs 
       cwd = mkdtempSync(join(tmpdir(), 'rein-names-'));
       // It sends the folder's name and branch, so it goes where the team will: the account of the Claude Code folder, none of the terminal's
       // (ADR 0012, section 10).
-      const env = { ...folderEnv(process.env, teamFolder(process.env)), CLAUDE_CODE_AUTO_CONNECT_IDE: 'false' };
+      const folder = teamFolder(process.env);
+      const env = { ...folderEnv(process.env, folder), CLAUDE_CODE_AUTO_CONNECT_IDE: 'false' };
       // The folder above the private one may be a git repository with its own `.claude/`, and Claude Code reads that one too, with its address and
       // its hooks: so the folder's address and helper are fixed in `--settings` and only the user's own settings are read.
       const user = readUserSettings(env);
-      const fixed = fixedSettings(resolveConnection(env, user, undefined, { team: true }), user, undefined, userSettingsFile(env));
+      const fixed = fixedSettings(resolveConnection(env, user, undefined, { team: true, network: terminalNetwork(process.env, folder).network }), user, undefined, userSettingsFile(env));
       const args = ['-p', '--model', 'haiku', '--no-session-persistence', '--setting-sources', 'user', '--tools', '', '--settings', JSON.stringify(fixed), '--', namePrompt(ctx, gitBranch(ctx.cwd))];
       child = spawn(bin, args, { cwd, stdio: ['ignore', 'pipe', 'ignore'], env });
     } catch {

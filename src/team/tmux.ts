@@ -1,14 +1,16 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { UsageError } from '../args.js';
-import { isAccountVar } from '../connection.js';
+import { insideSession, isAccountVar, NETWORK_ENV } from '../connection.js';
 
 /**
  * The environment tmux runs with. A tmux server keeps the environment of the command that opened it, and
  * a member's window inherits it, so rein leaves out of it the mark of a session (`CLAUDECODE`) and every account
- * variable: a server that rein starts never holds a key or an address (ADR 0012, section 10).
+ * variable: a server that rein starts never holds a key or an address. Inside a session it also leaves out the proxies and
+ * certificates, which may be the project's: a server opened there would pass for the user's terminal (ADR 0012, section 10, T63).
  */
 export function tmuxEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
-  return Object.fromEntries(Object.entries(env).filter(([name]) => name !== 'CLAUDECODE' && !isAccountVar(name)));
+  const inside = insideSession(env);
+  return Object.fromEntries(Object.entries(env).filter(([name]) => name !== 'CLAUDECODE' && !isAccountVar(name) && !(inside && NETWORK_ENV.includes(name))));
 }
 
 function tmux(args: string[]): string {

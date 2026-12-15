@@ -87,7 +87,7 @@ function refreshMember(runId: string, name: string, force: boolean, catalog: Per
   if (!catalog.has(member.persona)) return { kind: 'failed', refused: `${name} uses the persona "${member.persona}", which no longer exists.` };
   // Before the stop too: a member that cannot start again must not be stopped.
   try {
-    checkConnection(ports, memberCwd(run, member), run.options.lang);
+    checkConnection(ports, memberCwd(run, member), run.options.lang, run.options.network);
   } catch (err) {
     if (err instanceof LocalizedError) return { kind: 'failed', refused: `${name}: ${err.message}` };
     throw err;
@@ -125,7 +125,7 @@ function startAgain(run: TeamRun, name: string, resumes: boolean, elsewhere: Res
   if (run.stoppedAt) return { kind: 'failed', refused: stoppedMessage(run.run) };
   try {
     // A worktree made again holds its branch's files, which have not been looked at.
-    if (ensureWorktree(run, member, 'again', ports) === 'created') checkConnection(ports, memberCwd(run, member), run.options.lang);
+    if (ensureWorktree(run, member, 'again', ports) === 'created') checkConnection(ports, memberCwd(run, member), run.options.lang, run.options.network);
   } catch (err) {
     if (err instanceof WorktreeError) return { kind: 'failed', refused: err.message };
     if (err instanceof LocalizedError) return { kind: 'failed', refused: `${err.message} Run rein team resume after fixing it.` };

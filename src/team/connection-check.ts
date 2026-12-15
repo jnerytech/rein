@@ -10,12 +10,12 @@ import { checkFolder, teamFolder } from './account.js';
 import type { TeamPorts } from './ports.js';
 
 /** Stops, or asks once, before a session starts in `cwd`; `lang` is the team's. */
-export function checkConnection(ports: TeamPorts, cwd: string, lang: string): void {
+export function checkConnection(ports: TeamPorts, cwd: string, lang: string, network?: Record<string, string>): void {
   checkFolder(teamFolder(ports.env), undefined);
-  checkSessionProject({ cwd, env: ports.env, team: true, texts: textsFor(lang), ask: ports.ask, say: (line) => ports.out.warn(`rein: ${line}`) });
+  checkSessionProject({ cwd, env: ports.env, team: true, network, texts: textsFor(lang), ask: ports.ask, say: (line) => ports.out.warn(`rein: ${line}`) });
 }
 
 /** The line `--print-cmd` shows when the check would ask or stop for a session in `cwd`. */
-export function describeConnection(ports: TeamPorts, cwd: string): string | undefined {
-  return describeSessionProject({ cwd, env: ports.env, team: true, texts: textsFor('en'), say: () => {} });
+export function describeConnection(ports: TeamPorts, cwd: string, network?: Record<string, string>): string | undefined {
+  return describeSessionProject({ cwd, env: ports.env, team: true, network, texts: textsFor('en'), say: () => {} });
 }

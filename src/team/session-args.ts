@@ -125,7 +125,7 @@ export function memberArgs(
     personaTuning: false,
     cwd: memberCwd(run, member),
     env: ports.env,
-    connection: { team: true },
+    connection: { team: true, network: run.options.network },
   });
 }
 
@@ -169,6 +169,6 @@ export function leadArgs(
     cwd: run.cwd,
     env: ports.env,
     settings,
-    connection: { team: true },
+    connection: { team: true, network: run.options.network },
   });
 }

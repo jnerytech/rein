@@ -1,4 +1,5 @@
 import { checkTeamAccount, describeTeamAccount } from './account.js';
+import { checkConnection } from './connection-check.js';
 import { existsSync, readdirSync } from 'node:fs';
 import { textsFor, type MenuTexts } from '../menu-texts.js';
 import { RefusedError, UsageError } from '../args.js';
@@ -161,6 +162,7 @@ export function planResumeSteps(
       kind: 'start-session',
       member,
       lang: run.options.lang,
+      network: run.options.network,
       hostId,
       // The member process makes the same resume-or-new choice itself (sessionResumeId).
       spec: { cwd: memberCwd(run, member), argv: memberCommand(run.run, member.name), env: forwardedEnv(ports.env) },
@@ -197,6 +199,8 @@ function followMoves(run: TeamRun, ports: TeamPorts): TeamRun {
 /** `rein team resume`: brings back the members that are down, then reopens the lead here. */
 export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOptions = {}, ports: TeamPorts = realPorts()): void {
   const { out } = ports;
+  // The terminal's proxies and certificates when they changed: in `run`, and written to the record after the last question.
+  let newNetwork: Record<string, string> | undefined;
   refuseOlder(run);
   checkPersonas(run, catalog);
   // Before anything else: the folder, its account, and the question about what the terminal exports (ADR 0012, section 10).
@@ -204,7 +208,9 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
     const account = describeTeamAccount(ports, { kind: 'resume', cwd: run.cwd, lang: run.options.lang, run });
     if (account) out.info(`# ${account}`);
   } else {
-    run = checkTeamAccount(ports, { kind: 'resume', cwd: run.cwd, lang: run.options.lang, run }).run!;
+    const account = checkTeamAccount(ports, { kind: 'resume', cwd: run.cwd, lang: run.options.lang, run });
+    run = account.run!;
+    newNetwork = account.network;
   }
   run = followMoves(run, ports);
   refuseTakenBoard(run, ports);
@@ -232,6 +238,14 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
   if (revive.length) {
     ports.host.check?.();
     requireTrustedMembers(run, revive.map((p) => p.member), ports);
+  }
+  // The project's files are asked about with the new network, and only then it is written: a "no" leaves the record as it was (ADR 0012, section 10).
+  if (newNetwork) {
+    for (const step of plan.steps) if (step.kind === 'start-session') checkConnection(ports, step.spec.cwd, step.lang, step.network);
+    if (decision.lead.action === 'open') checkConnection(ports, run.cwd, run.options.lang, run.options.network);
+    run = ports.runs.update(run.run, (latest) => {
+      latest.options.network = newNetwork;
+    }).run;
   }
   // Before any session starts: merged branches go back to the base, work in progress stays (ADR 0005, section 4).
   if (run.options.worktrees) sweepRun(run.run, ports);

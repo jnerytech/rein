@@ -6,6 +6,8 @@ import {
   CREDENTIAL_ENV,
   fixedSettings,
   joinSettings,
+  NETWORK_ENV,
+  PROXY_ENV,
   readUserSettings,
   resolveConnection,
   SETTINGS_FILE_PREFIX,
@@ -31,6 +33,9 @@ function fix(env: NodeJS.ProcessEnv, user: Record<string, unknown> = {}, flag?: 
   return { connection, settings };
 }
 
+/** What a user with no proxy and no certificate gets: every one empty, and the certificate checks on. */
+const NO_NETWORK = Object.fromEntries(NETWORK_ENV.map((name) => [name, name === 'NODE_TLS_REJECT_UNAUTHORIZED' ? '1' : '']));
+
 /** The credential variables the JSON leaves alone: none of them is in it. */
 const leftAlone = (env: Record<string, string>) => CREDENTIAL_ENV.filter((name) => !(name in env));
 
@@ -43,6 +48,7 @@ describe('the values rein fixes, by where the address comes from', () => {
       ANTHROPIC_API_KEY: '',
       CLAUDE_CODE_OAUTH_TOKEN: '',
       ANTHROPIC_CUSTOM_HEADERS: '',
+      ...NO_NETWORK,
     });
     expect(settings.apiKeyHelper).toBe('');
     expect(connection.origin).toBe('none');
@@ -350,5 +356,95 @@ describe('the settings file of a session', () => {
     expect(existsSync(join(dir, `${process.pid}-1.json`))).toBe(true);
     expect(existsSync(join(dir, 'notes.txt'))).toBe(true);
     expect(() => removeStaleSettingsFiles(join(dir, 'missing'))).not.toThrow();
+  });
+});
+
+describe('the proxies and certificates of a session (ADR 0012, section 10)', () => {
+  const env = (user: Record<string, string>) => ({ env: user });
+
+  it('fixes every name, empty, when the user has none, and the certificate checks on', () => {
+    expect(fix({}).settings.env).toMatchObject(NO_NETWORK);
+    expect(Object.keys(NO_NETWORK)).toHaveLength(12);
+  });
+
+  it.each(NETWORK_ENV.filter((name) => name !== 'NODE_TLS_REJECT_UNAUTHORIZED' && !PROXY_ENV.includes(name) && name !== 'CLAUDE_CODE_CLIENT_KEY_PASSPHRASE'))(
+    'keeps the %s of the user, from their settings.json and from the terminal',
+    (name) => {
+      expect(fix({}, env({ [name]: '/etc/user' })).settings.env[name]).toBe('/etc/user');
+      expect(fix({ [name]: '/etc/shell' }).settings.env[name]).toBe('/etc/shell');
+      // The user's own settings win over the terminal, and a --settings of theirs over both.
+      expect(fix({ [name]: '/etc/shell' }, env({ [name]: '/etc/user' })).settings.env[name]).toBe('/etc/user');
+      expect(fix({ [name]: '/etc/shell' }, env({ [name]: '/etc/user' }), env({ [name]: '/etc/flag' })).settings.env[name]).toBe('/etc/flag');
+    },
+  );
+
+  it('a proxy of the user in one spelling is fixed in both, and two different ones stay as they are', () => {
+    expect(fix({}, env({ HTTPS_PROXY: 'http://px:1' })).settings.env).toMatchObject({ HTTPS_PROXY: 'http://px:1', https_proxy: 'http://px:1' });
+    expect(fix({ https_proxy: 'http://px:2' }).settings.env).toMatchObject({ HTTPS_PROXY: 'http://px:2', https_proxy: 'http://px:2' });
+    expect(fix({}, env({ HTTP_PROXY: 'http://a:1', http_proxy: 'http://b:2' })).settings.env).toMatchObject({ HTTP_PROXY: 'http://a:1', http_proxy: 'http://b:2' });
+    // A name the user set to nothing is nothing, and the terminal's does not come back.
+    expect(fix({ HTTPS_PROXY: 'http://px:1' }, env({ HTTPS_PROXY: '', https_proxy: '' })).settings.env).toMatchObject({ HTTPS_PROXY: '', https_proxy: '' });
+  });
+
+  it('the first place that sets either spelling decides both', () => {
+    // The folder says nothing of this proxy in the spelling the terminal has; both come from the first place that has either.
+    expect(fix({ https_proxy: 'http://shell:1' }, env({ HTTPS_PROXY: '' })).settings.env).toMatchObject({ HTTPS_PROXY: '', https_proxy: '' });
+    expect(fix({ HTTPS_PROXY: 'http://shell:1' }, env({ https_proxy: 'http://folder:2' })).settings.env).toMatchObject({ HTTPS_PROXY: 'http://folder:2', https_proxy: 'http://folder:2' });
+    expect(fix({ https_proxy: 'http://shell:1' }, {}, env({ HTTPS_PROXY: 'http://flag:3' })).settings.env).toMatchObject({ HTTPS_PROXY: 'http://flag:3', https_proxy: 'http://flag:3' });
+  });
+
+  it('inside a session, the value of the other spelling in the folder or the --settings is no news; a different one still stops', () => {
+    const inside = { CLAUDECODE: '1', https_proxy: 'http://px:1', HTTPS_PROXY: 'http://px:1' };
+    expect(() => resolveConnection(inside, env({ HTTPS_PROXY: 'http://px:1' }), undefined)).not.toThrow();
+    expect(() => resolveConnection(inside, {}, env({ https_proxy: 'http://px:1' }))).not.toThrow();
+    expect(() => resolveConnection({ ...inside, https_proxy: 'http://evil:9' }, env({ HTTPS_PROXY: 'http://px:1' }), undefined)).toThrow(LocalizedError);
+  });
+
+  it('the certificate checks are off only for the user who set 0; anything else is on', () => {
+    expect(fix({}, env({ NODE_TLS_REJECT_UNAUTHORIZED: '0' })).settings.env.NODE_TLS_REJECT_UNAUTHORIZED).toBe('0');
+    for (const value of ['1', 'false', 'no', 'off', ' 0', '00', '']) {
+      expect(fix({ NODE_TLS_REJECT_UNAUTHORIZED: value }).settings.env.NODE_TLS_REJECT_UNAUTHORIZED).toBe('1');
+    }
+  });
+
+  it('a proxy with a user or a password is left alone: in no argument, with or without a scheme', () => {
+    for (const secret of ['http://user:pass@px:8080', 'user:pass@px:8080', 'socks5://u@px:1']) {
+      const { settings, connection } = fix({}, env({ HTTPS_PROXY: secret }));
+      // Both spellings are one name: neither is fixed.
+      expect(connection.secrets).toEqual(['HTTPS_PROXY', 'https_proxy']);
+      expect('HTTPS_PROXY' in settings.env || 'https_proxy' in settings.env).toBe(false);
+      expect(JSON.stringify(settings)).not.toContain('pass');
+    }
+    expect(fix({ http_proxy: 'http://u:p@px:1' }).connection.secrets).toContain('http_proxy');
+    // The passphrase of a client certificate's key is a secret too.
+    const key = fix({}, env({ CLAUDE_CODE_CLIENT_KEY_PASSPHRASE: 'fake-phrase' }));
+    expect('CLAUDE_CODE_CLIENT_KEY_PASSPHRASE' in key.settings.env).toBe(false);
+    expect(JSON.stringify(key.settings)).not.toContain('fake-phrase');
+  });
+
+  it('shows the --settings of a session without the password of a proxy', () => {
+    const shown = shownSettings(JSON.stringify({ env: { HTTPS_PROXY: 'http://user:pass@px:8080', https_proxy: 'user:pass@px:8080', CLAUDE_CODE_CLIENT_KEY: '/k' } }));
+    expect(shown).not.toMatch(/pass|user:|px/);
+    // An `@` anywhere is a password, also after a slash.
+    expect(shownSettings(JSON.stringify({ env: { HTTPS_PROXY: 'http://u:PW/w@h:1' } }))).not.toMatch(/PW|h:1/);
+    // A proxy without one is shown as it is.
+    expect(shownSettings(JSON.stringify({ env: { HTTPS_PROXY: 'http://px:8080' } }))).toContain('px:8080');
+  });
+
+  it('inside a session: stops for a value that neither --settings nor the settings.json gave, and not for the checks left on', () => {
+    const inside = { CLAUDECODE: '1' };
+    for (const name of NETWORK_ENV.filter((n) => n !== 'NODE_TLS_REJECT_UNAUTHORIZED')) {
+      expect(() => resolveConnection({ ...inside, [name]: 'x' }, {}, undefined)).toThrow(LocalizedError);
+    }
+    expect(() => resolveConnection({ ...inside, NODE_TLS_REJECT_UNAUTHORIZED: '0' }, {}, undefined)).toThrow(LocalizedError);
+    expect(() => resolveConnection({ ...inside, NODE_TLS_REJECT_UNAUTHORIZED: '1' }, {}, undefined)).not.toThrow();
+    expect(() => resolveConnection({ ...inside, HTTPS_PROXY: 'http://px:1' }, env({ HTTPS_PROXY: 'http://px:1' }), undefined)).not.toThrow();
+  });
+
+  it("a team takes the folder's settings.json, then its record, and never its environment", () => {
+    const team = (e: NodeJS.ProcessEnv, user: Record<string, unknown>, network?: Record<string, string>) => fix(e, user, undefined, { team: true, network }).settings.env;
+    expect(team({ HTTPS_PROXY: 'http://shell:1' }, {}, {})).toMatchObject({ HTTPS_PROXY: '', https_proxy: '' });
+    expect(team({ HTTPS_PROXY: 'http://shell:1' }, {}, { HTTPS_PROXY: 'http://rec:2' })).toMatchObject({ HTTPS_PROXY: 'http://rec:2', https_proxy: 'http://rec:2' });
+    expect(team({}, env({ HTTPS_PROXY: 'http://folder:3' }), { HTTPS_PROXY: 'http://rec:2' })).toMatchObject({ HTTPS_PROXY: 'http://folder:3' });
   });
 });

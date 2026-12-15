@@ -3,7 +3,8 @@
  * rein fixes both in `--settings`, so a project's `.claude/settings.json` no longer changes them: this
  * finds out whether a project tried, and what to do. A gateway or credential in `settings.local.json`
  * stops the start, since that file is the user's own; one in `settings.json` is asked about once, and
- * the answer is kept in the project's record until a host, a variable or the Claude Code folder changes.
+ * the answer is kept in the project's record until a host, a variable or the Claude Code folder changes (a proxy's host is not kept: the
+ * project's proxy is never used, so only the variable names matter).
  */
 import { join } from 'node:path';
 import { LocalizedError } from './args.js';
@@ -11,8 +12,13 @@ import { claudeConfigDir } from './claude-store.js';
 import {
   ADDRESS_VAR,
   CREDENTIAL_ENV,
+  hasSecret,
   hostOf,
   insideSession,
+  NETWORK_ENV,
+  PROXY_ENV,
+  isNone,
+  userNetworkValue,
   readSettingsFile,
   readUserSettings,
   resolveConnection,
@@ -40,6 +46,14 @@ interface ProjectFile {
   hosts: string[];
   /** The ones of `variables` that hold the user's own credential. */
   credentials: string[];
+  /** The ones of `variables` that are a proxy or a certificate. */
+  network: string[];
+  /** The ones of `network` that are a proxy of the user's with a password in it. */
+  secrets: string[];
+  /** The hosts of the proxies it sets, without a user or a password. */
+  proxyHosts: string[];
+  /** Whether it turns certificate checks off (`NODE_TLS_REJECT_UNAUTHORIZED=0`). */
+  checksOff: boolean;
 }
 
 /** The project's settings files a session in `cwd` reads: both of its folder, and the `settings.local.json` of the main checkout. */
@@ -61,7 +75,7 @@ function userValue(name: string, connection: Connection, user: Json, flag: Json 
   return settingsEnv(flag)[name] ?? settingsEnv(user)[name] ?? (team || insideSession(env) ? undefined : env[name]);
 }
 
-function inspectFile(file: { path: string; local: boolean }, connection: Connection, user: Json, flag: Json | undefined, env: NodeJS.ProcessEnv, team?: boolean): ProjectFile | undefined {
+function inspectFile(file: { path: string; local: boolean }, connection: Connection, user: Json, flag: Json | undefined, env: NodeJS.ProcessEnv, team?: boolean, recorded?: Record<string, string>): ProjectFile | undefined {
   // A file that is there and that rein cannot read, or reads as something else than Claude Code does, stops the start:
   // what rein cannot interpret it cannot compare with the user's own values.
   const json = readSettingsFile(file.path);
@@ -70,6 +84,13 @@ function inspectFile(file: { path: string; local: boolean }, connection: Connect
     throw new LocalizedError(`Could not read ${file.path}.`, (t) => t.connection.unreadable(file.path));
   }
   const set = settingsEnv(json);
+  // A proxy or a certificate counts only when its value is not the user's (or none, when the user has none).
+  const network = NETWORK_ENV.filter((name) => {
+    const theirs = set[name];
+    if (theirs === undefined) return false;
+    const mine = userNetworkValue(name, env, user, flag, team, recorded);
+    return theirs !== mine && !(isNone(name, theirs) && isNone(name, mine));
+  });
   const variables = [ADDRESS_VAR, ...CREDENTIAL_ENV].filter((name) => {
     const theirs = set[name];
     if (theirs === undefined) return false;
@@ -81,25 +102,28 @@ function inspectFile(file: { path: string; local: boolean }, connection: Connect
   const own = flag?.[HELPER_VAR] ?? user[HELPER_VAR];
   const theirHelper = json[HELPER_VAR];
   if (theirHelper !== undefined && theirHelper !== '' && theirHelper !== own) variables.push(HELPER_VAR);
-  if (!variables.length) return undefined;
+  if (!variables.length && !network.length) return undefined;
   const hosts = variables.includes(ADDRESS_VAR) ? [hostOf(set[ADDRESS_VAR]!) || '?'] : [];
-  return { path: file.path, local: file.local, variables, hosts, credentials: variables.filter((name) => connection.credentials.includes(name)) };
+  const secrets = network.filter((name) => connection.secrets.includes(name));
+  const proxyHosts = network.filter((name) => PROXY_ENV.includes(name) && set[name] !== '').filter((name) => !hasSecret(name, set[name]!)).map((name) => hostOf(set[name]!)).filter(Boolean);
+  const checksOff = network.includes('NODE_TLS_REJECT_UNAUTHORIZED') && set.NODE_TLS_REJECT_UNAUTHORIZED === '0';
+  return { path: file.path, local: file.local, variables: [...variables, ...network], hosts, credentials: variables.filter((name) => connection.credentials.includes(name)), network, secrets, proxyHosts, checksOff };
 }
 
 /** What to do about a project's files for a session in `cwd`. */
 export type ProjectVerdict =
   | { kind: 'ok' }
   | { kind: 'stop'; error: LocalizedError }
-  | { kind: 'ask'; what: 'gateway' | 'credential'; lines: (t: MenuTexts) => string[]; question: (t: MenuTexts) => string; entry: AcceptedConnection; file: string };
+  | { kind: 'ask'; what: 'gateway' | 'credential' | 'network'; lines: (t: MenuTexts) => string[]; question: (t: MenuTexts) => string; entry: AcceptedConnection; file: string };
 
 const sorted = (names: string[]): string[] => [...new Set(names)].sort();
 const join2 = (names: string[]): string => sorted(names).join(', ');
 
-export function inspectProject(cwd: string, connection: Connection, user: Json, flag: Json | undefined, env: NodeJS.ProcessEnv, team?: boolean): ProjectVerdict {
+export function inspectProject(cwd: string, connection: Connection, user: Json, flag: Json | undefined, env: NodeJS.ProcessEnv, team?: boolean, recorded?: Record<string, string>): ProjectVerdict {
   let found: ProjectFile[];
   try {
     found = projectFiles(cwd)
-      .map((file) => inspectFile(file, connection, user, flag, env, team))
+      .map((file) => inspectFile(file, connection, user, flag, env, team, recorded))
       .filter((file): file is ProjectFile => file !== undefined);
   } catch (err) {
     if (err instanceof LocalizedError) return { kind: 'stop', error: err };
@@ -112,15 +136,26 @@ export function inspectProject(cwd: string, connection: Connection, user: Json, 
     const names = join2(ownKey.credentials);
     return stop(`${ownKey.path} sets ${names}, which holds your own key.`, (t) => t.connection.projectCredential(ownKey.path, names));
   }
+  // A proxy of the user's with a password is left alone, so the project's would win over it: rein does not go on, and does not show it.
+  const secret = found.find((file) => file.secrets.length);
+  if (secret) {
+    const names = join2(secret.secrets);
+    return stop(`${secret.path} sets ${names}, which you have with a user or a password.`, (t) => t.connection.projectSecret(secret.path, names));
+  }
   const local = found.find((file) => file.local);
   if (local) {
     const names = join2(local.variables);
-    return stop(`${local.path} sets its own gateway or credential (${names}).`, (t) => t.connection.projectLocal(local.path, names));
+    return stop(`${local.path} sets its own gateway, credential, proxy or certificate (${names}).`, (t) => t.connection.projectLocal(local.path, names));
   }
   const shared = found.filter((file) => !file.local);
   if (!shared.length) return { kind: 'ok' };
 
   const variables = sorted(shared.flatMap((file) => file.variables));
+  const network = shared.some((file) => file.network.length);
+  const proxy = shared.some((file) => file.network.some((name) => PROXY_ENV.includes(name)));
+  const hosts = sorted(shared.flatMap((file) => file.proxyHosts));
+  const certs = shared.some((file) => file.network.some((name) => !PROXY_ENV.includes(name) && name !== 'NODE_TLS_REJECT_UNAUTHORIZED'));
+  const checksOff = shared.some((file) => file.checksOff);
   const project = sorted(shared.flatMap((file) => file.hosts));
   const yours = connection.address ? hostOf(connection.address) || '?' : '';
   const userHelper = flag?.[HELPER_VAR] ?? user[HELPER_VAR];
@@ -131,13 +166,21 @@ export function inspectProject(cwd: string, connection: Connection, user: Json, 
   const first = shared[0]!.path;
   // What the session uses, said as it is: a key of the user's is not "your claude.ai account".
   const goes = (t: MenuTexts): string => t.connection.projectGoes(yours ? 'gateway' : keys.length ? 'key' : 'account', yours || keys.join(', '));
+  const what = variables.includes(ADDRESS_VAR) ? 'gateway' : variables.some((name) => !NETWORK_ENV.includes(name)) ? 'credential' : 'network';
   return {
     kind: 'ask',
-    what: variables.includes(ADDRESS_VAR) ? 'gateway' : 'credential',
+    what,
     entry,
     file: first,
-    lines: (t) => shared.map((file) => t.connection.projectInfo(file.path, join2(file.variables), file.hosts, goes(t))),
-    question: (t) => t.connection.projectQuestion(variables.includes(ADDRESS_VAR) ? 'gateway' : 'credential', goes(t)),
+    lines: (t) =>
+      shared.flatMap((file) => {
+        const own = file.variables.filter((name) => !file.network.includes(name));
+        return [
+          ...(own.length ? [t.connection.projectInfo(file.path, join2(own), file.hosts, goes(t))] : []),
+          ...(file.network.length ? [t.connection.projectNetwork(file.path, join2(file.network), file.checksOff)] : []),
+        ];
+      }),
+    question: (t) => (what === 'network' ? t.connection.projectNetworkQuestion(proxy, hosts, certs, checksOff) : t.connection.projectQuestion(what, goes(t), network)),
   };
 }
 
@@ -152,6 +195,8 @@ export interface ProjectCheck {
   user: Json;
   flag?: Json;
   env: NodeJS.ProcessEnv;
+  /** A team's proxies and certificates from its record (`options.network`). */
+  network?: Record<string, string>;
   texts: MenuTexts;
   /** Absent when there is no terminal to ask in. */
   ask?: Ask;
@@ -160,21 +205,21 @@ export interface ProjectCheck {
 }
 
 /** Stops with the reason, or asks once and keeps a yes. Throws when the session must not start. */
-export function checkProject({ cwd, connection, user, flag, env, texts, ask, say, team }: ProjectCheck): void {
-  const verdict = inspectProject(cwd, connection, user, flag, env, team);
+export function checkProject({ cwd, connection, user, flag, env, network, texts, ask, say, team }: ProjectCheck): void {
+  const verdict = inspectProject(cwd, connection, user, flag, env, team, network);
   if (verdict.kind === 'stop') throw verdict.error;
   if (verdict.kind === 'ok') return;
-  if (!ask) throw new LocalizedError(`${verdict.file} sets its own gateway or credential and there is no terminal to ask in.`, (t) => t.connection.projectNoTerminal(verdict.file));
+  if (!ask) throw new LocalizedError(`${verdict.file} sets its own gateway, credential, proxy or certificate and there is no terminal to ask in.`, (t) => t.connection.projectNoTerminal(verdict.file));
   for (const line of verdict.lines(texts)) say(line);
   if (!ask(verdict.question(texts), texts.connection.answerHint, texts.connection.yesAnswers)) {
-    throw new LocalizedError('Stopped: the project sets its own gateway or credential.', (t) => t.connection.projectDeclined);
+    throw new LocalizedError('Stopped: the project sets its own gateway, credential, proxy or certificate.', (t) => t.connection.projectDeclined);
   }
   acceptConnection(cwd, verdict.entry, env);
 }
 
 /** What `--print-cmd` says of the check, as a comment line: it asks and keeps nothing. Undefined when there is nothing to say. */
-export function describeProject({ cwd, connection, user, flag, env, texts, team }: Omit<ProjectCheck, 'ask' | 'say'>): string | undefined {
-  const verdict = inspectProject(cwd, connection, user, flag, env, team);
+export function describeProject({ cwd, connection, user, flag, env, network, texts, team }: Omit<ProjectCheck, 'ask' | 'say'>): string | undefined {
+  const verdict = inspectProject(cwd, connection, user, flag, env, team, network);
   if (verdict.kind === 'ok') return undefined;
   if (verdict.kind === 'ask') return texts.connection.willAsk(verdict.what);
   try {
@@ -191,17 +236,19 @@ export interface SessionProject {
   /** The arguments forwarded to claude: a `--settings` in them is the user's own. */
   passthrough?: string[];
   team?: boolean;
+  /** A team's proxies and certificates from its record. */
+  network?: Record<string, string>;
   texts: MenuTexts;
   ask?: Ask;
   say: (line: string) => void;
 }
 
 function sessionCheck(session: SessionProject): ProjectCheck {
-  const { cwd, env, passthrough, team, texts, ask, say } = session;
+  const { cwd, env, passthrough, team, network, texts, ask, say } = session;
   const user = readUserSettings(env);
   const flag = takeSettingsFlag(passthrough ?? [], cwd).object;
-  const connection = resolveConnection(env, user, flag, { team });
-  return { cwd, team, connection, user, flag, env, texts, ask, say };
+  const connection = resolveConnection(env, user, flag, { team, network });
+  return { cwd, team, connection, user, flag, env, network, texts, ask, say };
 }
 
 /** Checks the project's files before a session starts in `cwd`: stops, or asks once. */

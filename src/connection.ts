@@ -14,6 +14,34 @@ export const ADDRESS_VAR = 'ANTHROPIC_BASE_URL';
 /** The variables that hold a credential: a session leaves the ones the user has alone, and fixes the others as empty (ADR 0012, section 10). */
 export const CREDENTIAL_ENV = ['ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_CUSTOM_HEADERS'];
 
+/** The proxies of a session, in both cases: Claude Code reads the lower-case ones too, so fixing only one case does not stop the other. */
+export const PROXY_ENV = ['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'http_proxy', 'https_proxy', 'all_proxy'];
+/** The certificate variables of a session: a project that sets them can make a false certificate pass, or show its own to a proxy. */
+export const CERT_ENV = ['NODE_TLS_REJECT_UNAUTHORIZED', 'NODE_EXTRA_CA_CERTS', 'CLAUDE_CODE_CERT_STORE', 'CLAUDE_CODE_CLIENT_CERT', 'CLAUDE_CODE_CLIENT_KEY', 'CLAUDE_CODE_CLIENT_KEY_PASSPHRASE'];
+/**
+ * The network variables a session fixes (ADR 0012, section 10): at the user's value, or at none. They are the machine's network and not an
+ * account, so they are not account variables: the terminal's reach a team's sessions.
+ */
+export const NETWORK_ENV = [...PROXY_ENV, ...CERT_ENV];
+
+/** What a network variable is when the user has none: certificate checks on (`1`), and nothing for the others. */
+export function networkNone(name: string): string {
+  return name === 'NODE_TLS_REJECT_UNAUTHORIZED' ? '1' : '';
+}
+
+/** Whether `value` is no value for `name`: the check of certificates counts only when it is `0` (rein fixes `1` itself), the others when empty. */
+export function isNone(name: string, value: string | undefined): boolean {
+  return name === 'NODE_TLS_REJECT_UNAUTHORIZED' ? value !== '0' : value === undefined || value === '';
+}
+
+/**
+ * Whether a network value is a secret: a proxy with an `@` anywhere in it (a user or a password, with or without a scheme: `user:pass@host:8080`),
+ * or the passphrase of the client certificate's key. Such a value is never put in an argument, a record or a message, and its host is not shown.
+ */
+export function hasSecret(name: string, value: string): boolean {
+  return PROXY_ENV.includes(name) ? value.includes('@') : name === 'CLAUDE_CODE_CLIENT_KEY_PASSPHRASE' && value !== '';
+}
+
 /**
  * An account variable: one that can change the address, the credential or the account of a session.
  * A team's sessions run without any of them from the terminal (ADR 0012, section 10).
@@ -138,6 +166,10 @@ export interface Connection {
   origin: AddressOrigin;
   /** The credential variables the user has, wherever they are set: left alone. */
   credentials: string[];
+  /** The network variables (`NETWORK_ENV`) at the user's value, or at none; the ones in `secrets` are not here. */
+  network: Record<string, string>;
+  /** The proxies of the user that have a user or a password in them: left alone, and never shown. */
+  secrets: string[];
 }
 
 export interface ConnectionContext {
@@ -146,6 +178,11 @@ export interface ConnectionContext {
    * environment (ADR 0012, section 10).
    */
   team?: boolean;
+  /**
+   * A team's proxies and certificates from its record (ADR 0012, section 10): used after the folder's `settings.json`, and in place of the
+   * environment. Without it a team takes them from the environment of the process, as the name suggestions do.
+   */
+  network?: Record<string, string>;
 }
 
 /** The host of an address, to show: no user, password or control characters. Empty when it has none. */
@@ -175,6 +212,30 @@ export function insideSession(env: NodeJS.ProcessEnv): boolean {
   return Boolean(env.CLAUDECODE);
 }
 
+/** The other spelling of a proxy variable (`HTTPS_PROXY` and `https_proxy`), which Claude Code and the agents' tools read too. */
+export function otherCase(name: string): string {
+  return name === name.toUpperCase() ? name.toLowerCase() : name.toUpperCase();
+}
+
+/**
+ * What the user has for a network variable, as text; its `networkNone` when they have none. The first that has it: the `--settings` they typed
+ * (not for a team), their `settings.json`, then the environment of the process that starts the session (a team's: the record's `network`, if it
+ * has one; it is the machine's network).
+ * A value that is not text counts as none. The two spellings of a proxy are one name: the first place that sets either decides both, so a proxy the
+ * user has in one spelling is theirs in both (Python and Node read either one, and fixing the other as empty would take the proxy from the agents'
+ * commands). Two different values in one place each stay.
+ */
+export function userNetworkValue(name: string, env: NodeJS.ProcessEnv, user: Json, flag: Json | undefined, team?: boolean, recorded?: Record<string, string>): string {
+  const places: (Record<string, string | undefined> | undefined)[] = [team ? undefined : settingsEnv(flag), settingsEnv(user), team && recorded ? recorded : env];
+  const text = (spelling: string, value: string): string => (value === NOT_TEXT || isNone(spelling, value) ? networkNone(spelling) : value);
+  for (const place of places) {
+    if (!place) continue;
+    const written = place[name] ?? (PROXY_ENV.includes(name) ? place[otherCase(name)] : undefined);
+    if (written !== undefined) return text(name, written);
+  }
+  return networkNone(name);
+}
+
 /**
  * Which address and credentials the user chose. For each variable, the first that has it: the
  * `--settings` the user typed, the `settings.json` of the Claude Code folder, rein's own environment
@@ -188,8 +249,10 @@ export function resolveConnection(env: NodeJS.ProcessEnv, user: Json, flag: Json
   const userEnv = settingsEnv(user);
   const shell = team ? {} : env;
   if (!team && insideSession(env)) {
-    for (const name of [ADDRESS_VAR, ...CREDENTIAL_ENV]) {
-      if (env[name] && flagEnv[name] === undefined && userEnv[name] === undefined) {
+    for (const name of [ADDRESS_VAR, ...CREDENTIAL_ENV, ...NETWORK_ENV]) {
+      // A proxy that the other spelling gives with the same value is no news: rein fixes both spellings.
+      const same = (place: Record<string, string>): boolean => place[name] !== undefined || (PROXY_ENV.includes(name) && place[otherCase(name)] === env[name]);
+      if (env[name] && !isNone(name, env[name]) && !same(flagEnv) && !same(userEnv)) {
         throw new LocalizedError(`This session's environment has ${name}, which neither --settings nor your settings.json set.`, (t) => t.connection.onlyInEnvironment(name));
       }
     }
@@ -217,7 +280,14 @@ export function resolveConnection(env: NodeJS.ProcessEnv, user: Json, flag: Json
       credentials.push(name);
     }
   }
-  return { address, origin, credentials };
+  const network: Record<string, string> = {};
+  const secrets: string[] = [];
+  for (const name of NETWORK_ENV) {
+    const value = userNetworkValue(name, env, user, flag, team, context.network);
+    if (hasSecret(name, value)) secrets.push(name);
+    else network[name] = value;
+  }
+  return { address, origin, credentials, network, secrets };
 }
 
 /**
@@ -232,12 +302,13 @@ export function apiKeyCommand(file: string, address: string, node: string = proc
 
 /**
  * The values rein fixes in a session's `--settings` (ADR 0012, section 10): the address, `""` for every
- * credential variable the user does not have, and the user's `apiKeyHelper` (if they have one) through a script, or `""`.
- * No credential is in it. Writes nothing.
+ * credential variable the user does not have, the user's proxies and certificates (or none), and the user's `apiKeyHelper` (if they have one)
+ * through a script, or `""`. No credential is in it, and no proxy with a password: those variables are left alone. Writes nothing.
  */
 export function fixedSettings(connection: Connection, user: Json, flag: Json | undefined, file: string): Json {
   const env: Record<string, string> = { [ADDRESS_VAR]: connection.address };
   for (const name of CREDENTIAL_ENV) if (!connection.credentials.includes(name)) env[name] = '';
+  for (const name of NETWORK_ENV) if (!connection.secrets.includes(name)) env[name] = connection.network[name] ?? networkNone(name);
   const settings: Json = { env };
   // The user's own helper stays whatever the address is: without it a claude.ai account would take the place of their key.
   const helper = typeof user.apiKeyHelper === 'string' && user.apiKeyHelper !== '';
@@ -260,13 +331,18 @@ export const SETTINGS_FILE_PREFIX = 'rein-settings-file:';
 /** The names of variables whose value is never shown in a command line: a key, a token, a secret, a password or headers. */
 const SECRET_NAME = /KEY|TOKEN|SECRET|PASSWORD|HEADERS/i;
 
-/** What a command line shows of a `--settings` value: no credential, and no file's content. */
+/** A proxy address to show: all of it is hidden when it has a user or a password (an `@` anywhere), host included. */
+function hideProxyUser(text: unknown): unknown {
+  return typeof text === 'string' && hasSecret('HTTPS_PROXY', text) ? '<hidden>' : text;
+}
+
+/** What a command line shows of a `--settings` value: no credential, no password of a proxy, and no file's content. */
 export function shownSettings(value: string): string {
   if (value.startsWith(SETTINGS_FILE_PREFIX)) return "<your file + rein's fixed values>";
   try {
     const data: unknown = JSON.parse(value);
     if (!isObject(data)) return value;
-    const env = isObject(data.env) ? Object.fromEntries(Object.entries(data.env).map(([name, text]) => [name, SECRET_NAME.test(name) && text !== '' ? '<hidden>' : text])) : data.env;
+    const env = isObject(data.env) ? Object.fromEntries(Object.entries(data.env).map(([name, text]) => [name, SECRET_NAME.test(name) && text !== '' ? '<hidden>' : PROXY_ENV.includes(name) ? hideProxyUser(text) : text])) : data.env;
     const helper = typeof data.apiKeyHelper === 'string' && data.apiKeyHelper !== '' && !data.apiKeyHelper.includes('api-key.js') ? '<hidden>' : data.apiKeyHelper;
     return JSON.stringify({ ...data, ...(env === undefined ? {} : { env }), ...(helper === undefined ? {} : { apiKeyHelper: helper }) });
   } catch {

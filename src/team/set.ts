@@ -133,7 +133,7 @@ export function setTeam(run: TeamRun, change: TeamChange, catalog: PersonaCatalo
   if (change.tier !== undefined) {
     checkTeamAccount(ports, { kind: 'other', cwd: run.cwd, lang: run.options.lang, run });
     // The files of each member's folder too: a stop there must leave the record as it was.
-    for (const member of activeMembers(run)) checkConnection(ports, memberCwd(run, member), run.options.lang);
+    for (const member of activeMembers(run)) checkConnection(ports, memberCwd(run, member), run.options.lang, run.options.network);
   }
   const tuningOf = catalogTuning(catalog, ports);
   // One write, so a change that is refused leaves the other one unmade too.

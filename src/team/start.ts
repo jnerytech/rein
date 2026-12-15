@@ -70,6 +70,7 @@ export function planStart(run: TeamRun, catalog: PersonaCatalog, ports: TeamPort
     kind: 'start-session',
     member: m,
     lang: run.options.lang,
+    network: run.options.network,
     hostId: hostOf(m).id,
     spec: { cwd: memberCwd(run, m), argv: memberCommand(run.run, m.name), env: forwardedEnv(ports.env) },
     // Some other process took a session with this name since createRun checked.

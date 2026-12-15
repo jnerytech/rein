@@ -141,6 +141,7 @@ export function planAdd(run: TeamRun, added: Omit<AddResult, 'resumes'>, catalog
     kind: 'start-session',
     member,
     lang: run.options.lang,
+    network: run.options.network,
     hostId,
     spec: { cwd: memberCwd(run, member), argv: memberCommand(run.run, member.name, revived ? (removedAt ?? '') : undefined), env: forwardedEnv(ports.env) },
     note: `${member.name} (${member.persona}): ${revived ? 'brought back' : 'new member'}, ${host.kind} session ${hostId}`,

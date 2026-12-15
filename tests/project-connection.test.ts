@@ -39,11 +39,11 @@ interface Run {
 }
 
 /** Checks a session in `cwd`; `answer` is the user's reply, undefined for no terminal. */
-function check(cwd: string, env: NodeJS.ProcessEnv, answer?: boolean, passthrough?: string[]): Run {
+function check(cwd: string, env: NodeJS.ProcessEnv, answer?: boolean, passthrough?: string[], team?: { network?: Record<string, string> }): Run {
   const run: Run = { said: [], asked: [] };
   const ask: Ask | undefined = answer === undefined ? undefined : (question, hint) => (run.asked.push(`${question} [${hint}]`), answer);
   try {
-    checkSessionProject({ cwd, env, passthrough, texts: MENU_TEXTS.en, ask, say: (line) => run.said.push(line) });
+    checkSessionProject({ cwd, env, passthrough, ...(team ? { team: true, network: team.network } : {}), texts: MENU_TEXTS.en, ask, say: (line) => run.said.push(line) });
   } catch (err) {
     if (!(err instanceof LocalizedError)) throw err;
     run.error = err;
@@ -132,9 +132,9 @@ describe("a project's settings.json with a gateway of its own", () => {
     }
     // The same in Portuguese.
     const pt = MENU_TEXTS['pt-BR'].connection;
-    expect(pt.projectQuestion('gateway', pt.projectGoes('key', 'ANTHROPIC_API_KEY'))).toMatch(/Seguir com a sua chave \(ANTHROPIC_API_KEY\)\?/);
-    expect(pt.projectQuestion('gateway', pt.projectGoes('gateway', 'gateway.example.com'))).toMatch(/o seu gateway \(host gateway\.example\.com\)/);
-    expect(pt.projectQuestion('gateway', pt.projectGoes('account', ''))).toMatch(/a sua conta claude\.ai/);
+    expect(pt.projectQuestion('gateway', pt.projectGoes('key', 'ANTHROPIC_API_KEY'), false)).toMatch(/Seguir com a sua chave \(ANTHROPIC_API_KEY\)\?/);
+    expect(pt.projectQuestion('gateway', pt.projectGoes('gateway', 'gateway.example.com'), false)).toMatch(/o seu gateway \(host gateway\.example\.com\)/);
+    expect(pt.projectQuestion('gateway', pt.projectGoes('account', ''), false)).toMatch(/a sua conta claude\.ai/);
   });
 
   it('asks again when the key the session uses is not the one the yes was given for', () => {
@@ -328,5 +328,97 @@ describe('the host shown', () => {
     expect(hostOf('https://me:s3cret@evil.example.com:8443/v1?k=1')).toBe('evil.example.com:8443');
     expect(hostOf('https://evil.example.com\u001b[31m')).not.toMatch(/[\u0000-\u001f\u007f]/);
     expect(hostOf('not a url')).toBe('');
+  });
+});
+
+describe("a project's proxy or certificates (ADR 0012, section 10)", () => {
+  const PROXY = 'http://proxy.project.example:3128';
+  const proxyFile = { 'settings.json': { env: { HTTPS_PROXY: `http://me:s3cret@proxy.project.example:3128` } } };
+
+  it('asks once, with no as the default, naming the file, the host without the user or password, and the way out', () => {
+    const { env } = world();
+    const cwd = project({ 'settings.json': { env: { HTTPS_PROXY: PROXY, NO_PROXY: 'x' } } });
+    const run = check(cwd, env, false);
+    expect(run.asked).toEqual([
+      "This project sets its own proxy (proxy.project.example:3128), which rein does not use. Without it, Claude Code and the agents' commands may have no network inside a company. Go on without it? [y/N]",
+    ]);
+    expect(run.said.join('\n')).toContain(join(cwd, '.claude', 'settings.json'));
+    expect(run.said.join('\n')).toContain('settings.json of your Claude Code folder');
+    expect(acceptedConnections(cwd, env)).toEqual([]);
+    // A value with a user or a password shows no host at all, and no part of it.
+    const secret = check(project(proxyFile), env, false);
+    expect(secret.asked[0]).toMatch(/^This project sets its own proxy, which rein/);
+    expect(words(secret)).not.toMatch(/s3cret|me:|proxy\.project/);
+    expect(check(project({ 'settings.json': { env: { https_proxy: 'me:s3cret@proxy.project.example:3128' } } }), env, false).asked.join()).not.toMatch(/s3cret|me:|proxy\.project/);
+  });
+
+  it('goes on after a yes, remembers it, and does not ask again', () => {
+    const { env } = world();
+    const cwd = project({ 'settings.json': { env: { HTTP_PROXY: PROXY, https_proxy: PROXY } } });
+    expect(check(cwd, env, true).error).toBeUndefined();
+    expect(acceptedConnections(cwd, env)[0]!.variables).toEqual(['HTTP_PROXY', 'https_proxy']);
+    expect(check(cwd, env, undefined)).toEqual({ said: [], asked: [] });
+    // Another proxy name is another question.
+    const other = project({ 'settings.json': { env: { ALL_PROXY: PROXY } } });
+    expect(check(other, env, false).asked).toHaveLength(1);
+  });
+
+  it('each name and both cases are seen: all six proxies, and the four certificate names', () => {
+    const { env } = world();
+    for (const name of ['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'http_proxy', 'https_proxy', 'all_proxy', 'NODE_EXTRA_CA_CERTS', 'CLAUDE_CODE_CERT_STORE', 'CLAUDE_CODE_CLIENT_CERT', 'CLAUDE_CODE_CLIENT_KEY']) {
+      const cwd = project({ 'settings.json': { env: { [name]: 'x' } } });
+      expect(check(cwd, env, false).asked, name).toHaveLength(1);
+    }
+    const checks = project({ 'settings.json': { env: { NODE_TLS_REJECT_UNAUTHORIZED: '0' } } });
+    expect(check(checks, env, false).asked[0]).toContain('rein keeps them on');
+  });
+
+  it('a proxy and certificates together are one question with both texts; a certificate only, the certificate text', () => {
+    const { env } = world();
+    const both = check(project({ 'settings.json': { env: { HTTPS_PROXY: PROXY, NODE_EXTRA_CA_CERTS: '/c.pem' } } }), env, false);
+    expect(both.asked).toHaveLength(1);
+    expect(both.asked[0]).toMatch(/own proxy.*own certificates.*Go on without them\?/);
+    const certs = check(project({ 'settings.json': { env: { NODE_EXTRA_CA_CERTS: '/c.pem' } } }), env, false);
+    expect(certs.asked[0]).toMatch(/^This project sets its own certificates/);
+  });
+
+  it('asks nothing for the same value as the user has, in either case, and for the checks left on', () => {
+    const { env } = world({ env: { HTTPS_PROXY: PROXY } });
+    expect(check(project({ 'settings.json': { env: { HTTPS_PROXY: PROXY } } }), env, true)).toEqual({ said: [], asked: [] });
+    expect(check(project({ 'settings.json': { env: { https_proxy: PROXY } } }), env, true)).toEqual({ said: [], asked: [] });
+    expect(check(project({ 'settings.json': { env: { NODE_TLS_REJECT_UNAUTHORIZED: '1', NO_PROXY: 'x', SSL_CERT_FILE: '/c' } } }), env, true)).toEqual({ said: [], asked: [] });
+  });
+
+  it('stops when there is no terminal to ask in, and for settings.local.json, without a value', () => {
+    const { env } = world();
+    const noOne = check(project(proxyFile), env, undefined);
+    expect(noOne.error).toBeInstanceOf(LocalizedError);
+    expect(noOne.error!.localized(MENU_TEXTS.en)).not.toMatch(/s3cret|me:/);
+    const local = check(project({ 'settings.local.json': { env: { HTTPS_PROXY: PROXY } } }), env, true);
+    expect(local.asked).toEqual([]);
+    expect(local.error!.localized(MENU_TEXTS.en)).toContain('settings.local.json');
+    expect(local.error!.localized(MENU_TEXTS.en)).not.toContain('proxy.project.example');
+  });
+
+  it("stops without showing the password when the user has a proxy with one that the project also sets, in either case", () => {
+    for (const mine of [{ HTTPS_PROXY: 'http://me:s3cret@px:1' }, { https_proxy: 'me:s3cret@px:1' }]) {
+      const { env } = world({ env: mine });
+      for (const theirs of [{ HTTPS_PROXY: PROXY }, { https_proxy: PROXY }]) {
+        const run = check(project({ 'settings.json': { env: theirs } }), env, true);
+        expect(run.asked).toEqual([]);
+        expect(run.error).toBeInstanceOf(LocalizedError);
+        expect(words(run)).not.toMatch(/s3cret|me:/);
+        expect(describeSessionProject({ cwd: project({ 'settings.json': { env: theirs } }), env, texts: MENU_TEXTS.en, say: () => {} }) ?? '').not.toMatch(/s3cret/);
+      }
+    }
+  });
+
+  it("a team compares with its record and not with the terminal's environment", () => {
+    const { env } = world();
+    const cwd = project({ 'settings.json': { env: { HTTPS_PROXY: PROXY } } });
+    // The record has the same proxy: equal values need nothing, whatever the environment says.
+    expect(check(cwd, { ...env, HTTPS_PROXY: 'http://other:1' }, true, undefined, { network: { HTTPS_PROXY: PROXY, https_proxy: PROXY } })).toEqual({ said: [], asked: [] });
+    // The record has none: the project's proxy is a difference, even when the environment has the same one.
+    expect(check(cwd, { ...env, HTTPS_PROXY: PROXY }, false, undefined, { network: {} }).asked).toHaveLength(1);
   });
 });

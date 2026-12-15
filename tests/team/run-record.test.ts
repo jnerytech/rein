@@ -107,6 +107,18 @@ describe('run record versions', () => {
     expect(run.options.profile).toBeUndefined();
   });
 
+  it('keeps the proxies and certificates of the terminal (options.network): known, and still there after a change', () => {
+    const network = { HTTPS_PROXY: 'http://px:1', https_proxy: 'http://px:1', NODE_EXTRA_CA_CERTS: '/c.pem' };
+    const base = v3('v0-0.12-static.json');
+    const run = migrateRun({ ...base, schemaVersion: 99, options: { ...(base.options as object), network } });
+    expect(run.options.network).toEqual(network);
+    const { dir, id, path } = stateHolding({ ...current('v0-0.12-static.json'), options: { ...(raw('v0-0.12-static.json').options as object), network } });
+    updateRun(id, () => {}, { dir });
+    expect(JSON.parse(readFileSync(path, 'utf8')).options.network).toEqual(network);
+    // A record without the field has none: the commands that need it say so.
+    expect(migrateRun(v3('v0-0.12-static.json')).options.network).toBeUndefined();
+  });
+
   it('reads a record from a newer rein leniently: known fields only, marked newer', () => {
     const base = v3('v0-0.14-removed-revived.json');
     const members = base.members as Record<string, unknown>[];

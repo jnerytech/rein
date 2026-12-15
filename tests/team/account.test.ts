@@ -5,7 +5,7 @@ import { LocalizedError } from '../../src/args.js';
 import { MENU_TEXTS } from '../../src/menu-texts.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { acceptedAccounts } from '../../src/project.js';
-import { isAccountVar } from '../../src/connection.js';
+import { isAccountVar, NETWORK_ENV } from '../../src/connection.js';
 import { checkFolder, folderHooks, teamFolder } from '../../src/team/account.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { addMember, refreshMembers, resumeTeam, runMemberSession, startTeam } from '../../src/team/launch.js';
@@ -784,5 +784,211 @@ describe('what a session of a team removes from its environment', () => {
     });
     expect(folderHooks({ PATH: '/bin', CLAUDE_CONFIG_DIR: '/x' }, { name: 'default', dir: '/h/.claude' })).toEqual({ CLAUDE_CONFIG_DIR: undefined });
     expect(folderHooks({ PATH: '/bin' }, { name: 'default', dir: '/h/.claude' })).toEqual({});
+  });
+});
+
+describe('the proxies and certificates of a team come from one place (ADR 0012, section 10)', () => {
+  const PROXY = 'http://proxy.corp.example:3128';
+  const SECRET = 'http://me:s3cret@proxy.corp.example:3128';
+  const network = (f: Fixture) => f.ports.runs.read(RUN).options.network;
+  /** The values of `--settings` of the lead, and of the env that the member's claude starts with. */
+  const leadEnv = (f: Fixture) => (JSON.parse(f.ports.execs[0]!.args[f.ports.execs[0]!.args.indexOf('--settings') + 1]!) as { env: Record<string, string> }).env;
+
+  it('a new team records what the terminal has and the folder does not set, also none, and never a password', () => {
+    const f = fixture({ HTTPS_PROXY: PROXY, NODE_EXTRA_CA_CERTS: '/c.pem', NO_PROXY: 'localhost', NODE_TLS_REJECT_UNAUTHORIZED: '1' });
+    start(f);
+    expect(network(f)).toEqual({ HTTPS_PROXY: PROXY, NODE_EXTRA_CA_CERTS: '/c.pem' });
+    const none = fixture();
+    start(none);
+    expect(network(none)).toEqual({});
+  });
+
+  it("skips the terminal's proxy in both cases when the folder sets either, and records the checks turned off", () => {
+    const f = fixture({ HTTPS_PROXY: PROXY, https_proxy: PROXY, HTTP_PROXY: PROXY, NODE_TLS_REJECT_UNAUTHORIZED: '0' });
+    settings(f.folder, { env: { https_proxy: 'http://folder.example:1' } });
+    start(f);
+    expect(network(f)).toEqual({ HTTP_PROXY: PROXY, NODE_TLS_REJECT_UNAUTHORIZED: '0' });
+  });
+
+  it('stops for a proxy with a password only in the terminal, in either case, and writes nothing', () => {
+    for (const name of ['HTTPS_PROXY', 'https_proxy']) {
+      const f = fixture({ [name]: SECRET });
+      const said = stopped(() => start(f));
+      expect(said).toContain('settings.json');
+      expect(said).not.toMatch(/s3cret|me:|proxy\.corp/);
+      expectUntouched(f);
+      expect(everything(f.base)).not.toContain('s3cret');
+    }
+    const phrase = fixture({ CLAUDE_CODE_CLIENT_KEY_PASSPHRASE: 'fake-phrase' });
+    expect(stopped(() => start(phrase))).not.toContain('fake-phrase');
+    // The same proxy in the folder's settings.json is the folder's, and the team goes on.
+    const folderHas = fixture({ HTTPS_PROXY: SECRET });
+    settings(folderHas.folder, { env: { HTTPS_PROXY: SECRET } });
+    start(folderHas);
+    expect(network(folderHas)).toEqual({});
+    expect(everything(join(folderHas.base, 'state'))).not.toContain('s3cret');
+  });
+
+  it("the lead and the members take the folder's, then the record's, and nothing of their environment or of tmux", () => {
+    const f = fixture({ HTTPS_PROXY: PROXY, ALL_PROXY: 'http://all.example:9' });
+    settings(f.folder, { env: { HTTP_PROXY: 'http://folder.example:80' } });
+    start(f, ['developer', 'reviewer']);
+    expect(leadEnv(f)).toMatchObject({
+      HTTPS_PROXY: PROXY,
+      https_proxy: PROXY,
+      ALL_PROXY: 'http://all.example:9',
+      all_proxy: 'http://all.example:9',
+      NODE_TLS_REJECT_UNAUTHORIZED: '1',
+      NODE_EXTRA_CA_CERTS: '',
+    });
+    // The folder's own proxy is not in the argument: Claude Code reads the folder itself, after the project's files, so rein fixes it too.
+    expect(leadEnv(f).HTTP_PROXY).toBe('http://folder.example:80');
+    f.ports.execs.length = 0;
+    // The member's process sees a tmux server with other values, and a changed environment: none of it is used.
+    const held = { ...f.env, HTTPS_PROXY: 'http://evil.example:6', https_proxy: 'http://evil.example:6', NODE_EXTRA_CA_CERTS: '/evil.pem' };
+    runMemberSession(RUN, 'reviewer-01', catalog, undefined, { ...f.ports, env: held });
+    const exec = f.ports.execs[0]!;
+    const fixed = (JSON.parse(exec.args[exec.args.indexOf('--settings') + 1]!) as { env: Record<string, string> }).env;
+    expect(fixed).toMatchObject({ HTTPS_PROXY: PROXY, https_proxy: PROXY, NODE_EXTRA_CA_CERTS: '' });
+    expect(JSON.stringify(exec.args)).not.toContain('evil');
+    expect(exec.hooks!.env).toMatchObject({ HTTPS_PROXY: undefined, https_proxy: undefined, NODE_EXTRA_CA_CERTS: undefined });
+  });
+
+  it('is removed from the environment of every claude of the team, and tmux keeps it outside a session only', () => {
+    const env = Object.fromEntries(NETWORK_ENV.map((name) => [name, 'x']));
+    expect(folderHooks({ PATH: '/bin', ...env }, { dir: '/c' })).toEqual({ ...Object.fromEntries(NETWORK_ENV.map((name) => [name, undefined])), CLAUDE_CONFIG_DIR: '/c' });
+    expect(tmuxEnv({ PATH: '/bin', ...env })).toEqual({ PATH: '/bin', ...env });
+    expect(tmuxEnv({ PATH: '/bin', CLAUDECODE: '1', ...env })).toEqual({ PATH: '/bin' });
+    expect(tmuxEnv({ PATH: '/bin', CLAUDECODE: '1', NO_PROXY: 'x', SSL_CERT_FILE: '/c' })).toEqual({ PATH: '/bin', NO_PROXY: 'x', SSL_CERT_FILE: '/c' });
+    expect(Object.keys(forwardedEnv({ PATH: '/bin', ...env })).filter((name) => NETWORK_ENV.includes(name))).toEqual([]);
+  });
+
+  it('a new team started inside a session stops for a proxy or a certificate that the folder does not set, and goes on for the same value', () => {
+    const f = fixture({ CLAUDECODE: '1', HTTPS_PROXY: PROXY });
+    expect(stopped(() => start(f))).toContain('HTTPS_PROXY');
+    expectUntouched(f);
+    const checksOn = fixture({ CLAUDECODE: '1', NODE_TLS_REJECT_UNAUTHORIZED: '1' });
+    start(checksOn);
+    expect(network(checksOn)).toEqual({});
+    const same = fixture({ CLAUDECODE: '1', HTTPS_PROXY: PROXY });
+    settings(same.folder, { env: { HTTPS_PROXY: PROXY } });
+    start(same);
+    expect(network(same)).toEqual({});
+    // The folder has the other spelling with this value: rein fixed both in the session, so it is no news.
+    const lower = fixture({ CLAUDECODE: '1', HTTPS_PROXY: PROXY, https_proxy: PROXY });
+    settings(lower.folder, { env: { HTTPS_PROXY: PROXY } });
+    start(lower);
+    expect(network(lower)).toEqual({});
+    const other = fixture({ CLAUDECODE: '1', https_proxy: 'http://evil.example:6' });
+    settings(other.folder, { env: { HTTPS_PROXY: PROXY } });
+    expect(stopped(() => start(other))).toContain('https_proxy');
+  });
+
+  it('resume in a terminal writes the new values, says a change in one line with no password and no certificate value, and asks nothing', () => {
+    const f = fixture({ HTTPS_PROXY: PROXY, NODE_EXTRA_CA_CERTS: '/c.pem' });
+    start(f);
+    f.ports.warnings.length = 0;
+    f.ports.env.HTTPS_PROXY = 'http://new.corp.example:8080';
+    f.ports.env.NODE_EXTRA_CA_CERTS = '/other.pem';
+    resume(f);
+    expect(f.asked).toEqual([]);
+    expect(network(f)).toEqual({ HTTPS_PROXY: 'http://new.corp.example:8080', NODE_EXTRA_CA_CERTS: '/other.pem' });
+    const lines = f.ports.warnings.join('\n');
+    expect(lines).toContain('Proxy of the team: before proxy.corp.example:3128, now new.corp.example:8080');
+    expect(lines).toMatch(/Certificates of the team: before NODE_EXTRA_CA_CERTS, now NODE_EXTRA_CA_CERTS/);
+    expect(lines).not.toMatch(/\.pem/);
+    // The terminal lost the proxy: the team has none now.
+    f.ports.warnings.length = 0;
+    delete f.ports.env.HTTPS_PROXY;
+    resume(f);
+    expect(f.ports.warnings.join('\n')).toContain('Proxy of the team: before new.corp.example:8080, now none');
+    expect(network(f)).toEqual({ NODE_EXTRA_CA_CERTS: '/other.pem' });
+    // No change: nothing is said.
+    f.ports.warnings.length = 0;
+    resume(f);
+    expect(f.ports.warnings.filter((line) => /of the team/.test(line))).toEqual([]);
+  });
+
+  it("resume writes the new network only after the project's question: a no leaves the record as it was, a yes writes it", () => {
+    const f = fixture({ HTTPS_PROXY: PROXY }, false);
+    start(f, ['developer']);
+    // The project sets a proxy of its own, which asks a question at resume.
+    mkdirSync(join(f.cwd, '.claude'), { recursive: true });
+    writeFileSync(join(f.cwd, '.claude', 'settings.json'), JSON.stringify({ env: { HTTPS_PROXY: 'http://project.example:1' } }));
+    for (const { tmux } of f.ports.runs.read(RUN).members) f.ports.host.exit(tmux);
+    const before = JSON.stringify(f.ports.runs.read(RUN));
+    f.ports.env.HTTPS_PROXY = 'http://new.corp.example:8080';
+    expect(stopped(() => resume(f))).toBeTruthy();
+    expect(f.asked.some((q) => /own proxy/.test(q))).toBe(true);
+    expect(JSON.stringify(f.ports.runs.read(RUN))).toBe(before);
+    expect(network(f)).toEqual({ HTTPS_PROXY: PROXY });
+    f.ports.ask = (question) => (f.asked.push(question), true);
+    resume(f);
+    expect(network(f)).toEqual({ HTTPS_PROXY: 'http://new.corp.example:8080' });
+  });
+
+  it('resume in a terminal stops for a proxy with a password, and --print-cmd of it writes nothing', () => {
+    const f = fixture({ HTTPS_PROXY: PROXY });
+    start(f);
+    f.ports.env.HTTPS_PROXY = SECRET;
+    expect(stopped(() => resume(f))).not.toMatch(/s3cret|me:/);
+    expect(network(f)).toEqual({ HTTPS_PROXY: PROXY });
+    f.ports.env.HTTPS_PROXY = 'http://changed.example:1';
+    resumeTeam(f.ports.runs.read(RUN), catalog, { interactive: true, printCmd: true }, f.ports);
+    expect(network(f)).toEqual({ HTTPS_PROXY: PROXY });
+  });
+
+  it('resume inside a session, and add and set, use the record and do not read or write the environment', () => {
+    const f = fixture({ HTTPS_PROXY: PROXY });
+    start(f, ['developer', 'reviewer']);
+    const run = () => f.ports.runs.read(RUN);
+    f.ports.env.HTTPS_PROXY = 'http://changed.example:1';
+    f.ports.env.CLAUDECODE = '1';
+    resume(f);
+    expect(network(f)).toEqual({ HTTPS_PROXY: PROXY });
+    for (const exec of f.ports.execs) expect(exec.args.join(' ')).not.toContain('changed.example');
+    delete f.ports.env.CLAUDECODE;
+    f.ports.execs.length = 0;
+    addMember(run(), 'developer', {}, catalog, NOW, f.ports);
+    setTeam(run(), { tier: 'high' }, catalog, f.ports);
+    expect(network(f)).toEqual({ HTTPS_PROXY: PROXY });
+    expect(f.ports.execs.map((exec) => exec.args.join(' ')).join('\n')).not.toContain('changed.example');
+  });
+
+  it('a record without it: add, refresh, set, resume inside a session and a member stop and say to run resume; resume in a terminal writes it', () => {
+    const f = fixture({ HTTPS_PROXY: PROXY });
+    start(f);
+    f.ports.runs.update(RUN, (latest) => {
+      delete latest.options.network;
+    });
+    const run = f.ports.runs.read(RUN);
+    const member = run.members[0]!;
+    f.ports.claude.live.set(member.session, 'idle');
+    f.ports.host.starts.length = 0;
+    for (const act of [
+      () => addMember(run, 'developer', {}, catalog, NOW, f.ports),
+      () => refreshMembers(run, [member.name], {}, catalog, f.ports),
+      () => setTeam(run, { tier: 'high' }, catalog, f.ports),
+      () => runMemberSession(RUN, 'reviewer-01', catalog, undefined, f.ports),
+    ]) {
+      expect(stopped(act)).toContain(`rein team resume ${RUN}`);
+    }
+    f.ports.env.CLAUDECODE = '1';
+    expect(stopped(() => resume(f))).toContain(`rein team resume ${RUN}`);
+    expect(stopped(() => resume(f), 'pt-BR')).toContain('rein team resume');
+    expect(f.ports.host.starts).toEqual([]);
+    expect(network(f)).toBeUndefined();
+    delete f.ports.env.CLAUDECODE;
+    resume(f);
+    expect(network(f)).toEqual({ HTTPS_PROXY: PROXY });
+  });
+
+  it('in a plain claude whose project sets a proxy, rein run uses the record: the new tmux window has neither the project\'s nor the terminal\'s', () => {
+    const f = fixture({ HTTPS_PROXY: PROXY });
+    start(f);
+    const insideProject = { PATH: '/bin', CLAUDECODE: '1', HTTPS_PROXY: 'http://project.example:1', https_proxy: 'http://project.example:1', NODE_EXTRA_CA_CERTS: '/project.pem' };
+    expect(tmuxEnv(insideProject)).toEqual({ PATH: '/bin' });
+    // From a terminal outside a session the user's own values are kept.
+    expect(tmuxEnv({ PATH: '/bin', HTTPS_PROXY: PROXY })).toEqual({ PATH: '/bin', HTTPS_PROXY: PROXY });
   });
 });

@@ -66,6 +66,24 @@ describe('team names from Claude', () => {
       // Not the project folder: a private one, so the project's own files are not read.
       expect(cwd).not.toBe(dir);
     });
+
+    it("fixes the terminal's proxy and certificates, in both cases, and removes them from the environment (the project's files rank above the folder)", async () => {
+      const dir = realpathSync(tmpDir('rein-names-'));
+      const seen = join(dir, 'seen.json');
+      const bin = join(dir, 'claude');
+      writeFileSync(bin, `#!/usr/bin/env node\nrequire('node:fs').writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ args: process.argv.slice(2), env: process.env }));\nconsole.log('delta-crew');\n`);
+      chmodSync(bin, 0o755);
+      vi.stubEnv('CLAUDE_CONFIG_DIR', dir);
+      vi.stubEnv('CLAUDECODE', '');
+      vi.stubEnv('HTTPS_PROXY', 'http://proxy.corp.example:3128');
+      vi.stubEnv('NODE_EXTRA_CA_CERTS', '/corp.pem');
+      expect(await suggestNamesWithClaude(bin, { cwd: dir, members: [] })).toEqual(['delta-crew']);
+      const { args, env } = JSON.parse(readFileSync(seen, 'utf8')) as { args: string[]; env: Record<string, string> };
+      const fixed = JSON.parse(args[args.indexOf('--settings') + 1]!) as { env: Record<string, string> };
+      expect(fixed.env).toMatchObject({ HTTPS_PROXY: 'http://proxy.corp.example:3128', https_proxy: 'http://proxy.corp.example:3128', NODE_EXTRA_CA_CERTS: '/corp.pem', NODE_TLS_REJECT_UNAUTHORIZED: '1' });
+      expect(env.HTTPS_PROXY).toBeUndefined();
+      expect(env.NODE_EXTRA_CA_CERTS).toBeUndefined();
+    });
   });
 });
 

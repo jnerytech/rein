@@ -142,6 +142,12 @@ export interface TeamRun {
      * section 10). Written when the team starts. Absent in a record from before it, which `rein team resume` asks about.
      */
     profile?: RunProfile;
+    /**
+     * The proxies and certificates of the terminal that started or resumed the team, the ones the folder does not set (ADR 0012, section 10): the
+     * sessions take them from the folder and then from here, never from their own environment. No proxy with a password is in it. Absent in a
+     * record from before it, which `rein team resume` writes in a terminal.
+     */
+    network?: Record<string, string>;
     /** The task board file and the short specs folder, absolute and fixed at the start too (ADR 0011). */
     board?: string;
     specs?: string;
@@ -185,7 +191,7 @@ const KNOWN = {
   run: ['schemaVersion', 'run', 'team', 'cwd', 'startedAt', 'lead', 'members', 'options', 'stoppedAt', 'resumedAt'],
   lead: ['persona', 'session', 'model', 'effort', 'pinned', 'autocompact'],
   member: ['name', 'persona', 'session', 'tmux', 'host', 'model', 'effort', 'pinned', 'addedAt', 'removedAt', 'revivedAt', 'autocompact', 'worktree', 'workedIn'],
-  options: ['lang', 'permission', 'model', 'effort', 'tier', 'dynamic', 'autocompact', 'worktrees', 'workDir', 'board', 'specs', 'boardHolder', 'profile'],
+  options: ['lang', 'permission', 'model', 'effort', 'tier', 'dynamic', 'autocompact', 'worktrees', 'workDir', 'board', 'specs', 'boardHolder', 'profile', 'network'],
   dynamic: ['max', 'allow', 'model', 'effort', 'autocompact'],
 } as const;
 

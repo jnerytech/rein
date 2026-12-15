@@ -38,7 +38,7 @@ export type Step =
    * (e.g. "team x was not started"): the plan then fails, undoing what it started and claimed.
    * Without it, `runPlan` reports the member in `existed` and goes on.
    */
-  | { kind: 'start-session'; member: RunMember; hostId: string; spec: HostSpec; lang: string; ifExists?: string; note?: string; shows?: () => Shown }
+  | { kind: 'start-session'; member: RunMember; hostId: string; spec: HostSpec; lang: string; network?: Record<string, string>; ifExists?: string; note?: string; shows?: () => Shown }
   /**
    * Makes the member's git worktree (ADR 0005), under the run's lock, before its session starts. `new`
    * fails when the branch or the folder exists and, when the plan fails later, takes the worktree away
@@ -63,6 +63,8 @@ export type Step =
       cwd: string;
       /** The team's language, for what rein says when the lead exits. */
       lang: string;
+      /** The team's proxies and certificates (`options.network`), to compare the project's files with. */
+      network?: Record<string, string>;
       bin: string;
       args: string[];
       /** What the lead's environment gets; an undefined value takes that variable out (the account variables, ADR 0012, section 10). */
@@ -140,6 +142,7 @@ export function leadExec(run: TeamRun, bin: string, args: string[], env: NodeJS.
     session: run.lead.session,
     cwd: run.cwd,
     lang: run.options.lang,
+    network: run.options.network,
     bin,
     args,
     env: { ...folderHooks(env, runFolder(run, env)), [RUN_ENV]: run.run, ...leadEnv(writable, claudeMemoryDir(run.cwd, env)) },
@@ -167,7 +170,7 @@ export function runPlan(plan: Plan, ports: TeamPorts): PlanResult {
   let claimed: string | undefined;
   const skip = new Set<string>();
   // Before anything starts: the lead's terminal may be asked, and a start that is stopped leaves nothing behind.
-  for (const step of plan.steps) if (step.kind === 'exec-lead') checkConnection(ports, step.cwd, step.lang);
+  for (const step of plan.steps) if (step.kind === 'exec-lead') checkConnection(ports, step.cwd, step.lang, step.network);
   /** The worktrees this plan made on new branches, as the run recorded them. */
   const made: { run: TeamRun; member: RunMember }[] = [];
   const undo = () => {
@@ -229,7 +232,7 @@ export function runPlan(plan: Plan, ports: TeamPorts): PlanResult {
         try {
           host = memberHost(step.member, ports);
           // The member's worktree exists by now: its branch's files are what its session would read.
-          checkConnection(ports, step.spec.cwd, step.lang);
+          checkConnection(ports, step.spec.cwd, step.lang, step.network);
           outcome = host.start(step.hostId, step.spec);
           if (outcome === 'exists' && step.ifExists !== undefined) throw existsError(host, step.hostId, step.ifExists);
         } catch (err) {
@@ -305,7 +308,7 @@ export function describePlan(plan: Plan, ports: TeamPorts): string[] {
       case 'start-session': {
         const host = memberHost(step.member, ports);
         lines.push(`# ${step.note ?? `${step.member.name}: ${host.kind} session ${step.hostId}`}`);
-        const check = describeConnection(ports, step.spec.cwd);
+        const check = describeConnection(ports, step.spec.cwd, step.network);
         if (check) lines.push(`# ${check}`);
         commands(host.describeStart(step.hostId, step.spec));
         const shown = step.shows?.();
@@ -317,7 +320,7 @@ export function describePlan(plan: Plan, ports: TeamPorts): string[] {
       case 'exec-lead': {
         for (const dir of [...step.dirs, step.workDir, step.specsDir, step.boardDir]) if (dir !== undefined) lines.push(`# make ${dir}`);
         if (step.board) lines.push(`# write ${step.board.file}, the task board, from ${step.board.template}`);
-        const lead = describeConnection(ports, step.cwd);
+        const lead = describeConnection(ports, step.cwd, step.network);
         if (lead) lines.push(`# ${lead}`);
         lines.push(`# ${step.note ?? 'lead, in this terminal:'}`);
         // The names of what the lead does not get, never a value.
