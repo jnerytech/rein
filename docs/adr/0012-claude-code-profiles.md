@@ -877,8 +877,9 @@ user's settings is used from the next solo session on. For a team, section 3 say
 
 **What it leaves out, and the docs say:**
 
-- **Proxies, certificate checks and cloud providers, until step 6 of the plan.** A repository can use them to
-  take the conversation, the user's cloud credentials (T55) and the claude.ai login (T57).
+- **Proxies, certificate checks and cloud providers, until each part of step 6 of the plan.** A
+  repository can use them to take the conversation, the user's cloud credentials (T55) and the claude.ai
+  login (T57).
 - **After step 6, a name that rein does not know, written while a session is open.** rein stops for one it
   finds before the start, but it can only fix names it knows. One with none of the prefixes above is not
   seen at all. A new Claude Code version can bring one, so the list needs a look when the version changes.
@@ -1173,22 +1174,30 @@ Each step goes to production alone, with `npm run typecheck`, `npm test` and `np
    `ANTHROPIC_BASE_URL` exported goes to claude.ai.
 6. **The rest of the fixed values** (section 10, "Cloud providers, proxies and certificates"), added to the
    check of the project's files too. **It goes before step 3:** it needs only step 2, and closes an open gap.
-   Security reviews it. Check:
-   - one test for each name of the table: fixed at the user's value, and empty without one. No key and no
-     password is in the JSON;
-   - T27, T55, T56 and T57 again, with fake keys and no network, before and during the session: nothing goes
-     to the attacker, for a solo session, the lead and a member;
-   - a proxy and a certificate of the user's still work, from the folder and from the terminal. By the user,
-     once, on a company network if there is one;
-   - a project with Bedrock in `settings.json`: asks once, "no" starts nothing, and "yes" uses the user's
-     account. With Bedrock in the user's folder too, `1` or `true`, it asks nothing. In
-     `settings.local.json` it stops;
-   - an invented `CLAUDE_CODE_USE_SOMETHING` or `ANTHROPIC_SOMETHING_URL` in a project stops, and the same one
-     in the user's folder with the same value does not. A model name does not stop;
-   - `AWS_PROFILE` in a project asks nothing with a claude.ai account, and reaches the commands. With Bedrock
-     turned on by the user, it stops, and `AWS_REGION` does not;
-   - a team whose folder has `CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD` is on that provider, and one whose folder
-     has `CLAUDE_CODE_USE_GATEWAY` stops.
+   It ships in two parts, and security reviews each. In both, one test for each name: fixed at the user's
+   value, and empty (or `1`) without one, with no key and no password in the JSON.
+   - **First, proxies and certificates,** since `ALL_PROXY` alone takes the claude.ai login (T57). Check:
+     - T57, and the proxy cases of T27, again with fake keys and no network, before and during the session:
+       nothing goes to the attacker, for a solo session, the lead and a member;
+     - a proxy and a certificate of the user's still work, from the folder and from the terminal, in upper and
+       in lower case. By the user, once, on a company network if there is one;
+     - a project with a proxy in `settings.json`: asks once, "no" starts nothing, and "yes" starts without
+       that proxy. With the same value in the user's folder it asks nothing. In `settings.local.json` it
+       stops;
+     - a user's proxy with a password is in no argument, and a project that sets that variable stops;
+     - a solo session and a new team started inside a session stop for a proxy that only the environment has.
+       `add` from the lead goes on, with the user's proxy.
+   - **Then, the cloud providers and the other names.** Check:
+     - T55, T56 and the provider cases of T27 in the same way;
+     - a project with Bedrock in `settings.json`: asks once, "no" starts nothing, and "yes" uses the user's
+       account. With Bedrock in the user's folder too, `1` or `true`, it asks nothing. In
+       `settings.local.json` it stops;
+     - an invented `CLAUDE_CODE_USE_SOMETHING` or `ANTHROPIC_SOMETHING_URL` in a project stops, and the same
+       one in the user's folder with the same value does not. A model name does not stop;
+     - `AWS_PROFILE` in a project asks nothing with a claude.ai account, and reaches the commands. With
+       Bedrock turned on by the user, it stops, and `AWS_REGION` does not;
+     - a team whose folder has `CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD` is on that provider, and one whose
+       folder has `CLAUDE_CODE_USE_GATEWAY` stops.
 7. **Gateway registration:** the form, the key file, the safe writes, and `edit`. Security reviews it
    with section 9. Check: the dummy key search of section 9; a `settings.json` with hand-made keys keeps
    them after `edit`; a new address asks for the key, and lists the teams of that folder, open and closed,
