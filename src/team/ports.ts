@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fsClaudeStore, type ClaudeStore } from '../claude-store.js';
+import { LocalizedError } from '../args.js';
 import { terminalAsk } from '../ask-sync.js';
 import { autocompactWindow } from '../command.js';
 import { claudeBin, launch, type LaunchHooks } from '../launch.js';
@@ -112,7 +113,12 @@ export function realPorts(env: NodeJS.ProcessEnv = process.env): TeamPorts {
     // Looked up on each call, so a spy on console sees it.
     out: { info: (line) => console.log(line), warn: (line) => console.error(line) },
     claudeSupports: (flag) => claudeSupports(claudeBin(env), flag),
-    signedIn: (dir) => claudeSignedIn(claudeBin(env), dir, folderEnv(env, folderAt(dir))),
+    signedIn: (dir) => {
+      const bin = claudeBin(env);
+      const signedIn = claudeSignedIn(bin, dir, folderEnv(env, folderAt(dir)));
+      if (signedIn === undefined) throw new LocalizedError(`"${bin}" did not answer "auth status".`, (t) => t.connection.claudeNotRun(bin));
+      return signedIn;
+    },
     git: realGit(env),
     now: () => new Date(),
     ask: terminalAsk(),

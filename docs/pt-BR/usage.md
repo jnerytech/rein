@@ -165,9 +165,9 @@ terminal exporta um gateway. O seu próprio `apiKeyHelper` continua valendo, tam
   Claude Code, ou passe `--settings <arquivo>` numa sessão solo. Para uma chave, use um `apiKeyHelper` lá. Um valor
   vazio conta também.
 - **Um arquivo do projeto que o rein não lê como o Claude Code lê** faz o rein parar e nomeia o arquivo: não é
-  JSON válido, começa com uma marca de ordem de bytes (uma marca invisível que alguns editores põem), não pode ser
-  aberto, ou uma dessas variáveis tem um valor que não é texto (lista, número, `null`). Um arquivo que não existe não
-  é problema.
+  JSON válido, não pode ser aberto, ou o `env` dele não é um objeto. Um arquivo que não existe não é problema. Uma
+  marca de ordem de bytes (uma marca invisível que alguns editores põem) e um valor que não é texto (lista, número,
+  `null`) são lidos como o Claude Code os lê: o projeto passa a definir essa variável, e valem as regras acima.
 - **Dentro de uma sessão do Claude Code** (um `rein` solo rodado na ferramenta Bash de uma sessão), o rein não pega
   nada do ambiente: ele para quando o ambiente tem um endereço ou uma credencial que nem o seu `--settings` nem o
   `settings.json` da sua pasta do Claude Code dão, e nomeia a variável, porque o ambiente de uma sessão pode ser do
@@ -228,7 +228,7 @@ pergunta uma vez, com **não** como padrão, dizendo a pasta, a conta dela (o ho
 variáveis que ele ignora, nunca os valores. Um sim fica no `project.json` privado do projeto, para aquela pasta, aquele
 host e aquela origem da credencial, e vale também quando uma variável tem outro valor ou quando há uma variável a
 menos. O rein pergunta de novo quando aparece uma variável nova, ou a pasta, o host ou a origem mudam. Depois de um
-sim, todo `rein team start` e `resume` diz numa linha qual conta a equipe usa e quais variáveis ignora. Um não não
+sim, todo início com `rein team` e todo `resume` diz numa linha qual conta a equipe usa e quais variáveis ignora. Um não não
 abre nada, não grava nada e mostra três saídas:
 
 1. ponha a chave da equipe na pasta: um `apiKeyHelper` no `settings.json` dela, e o endereço no `env`;
@@ -250,8 +250,12 @@ antes; o `resume` sem terminal também. Um comando rodado num terminal com outra
 conta diferente para um membro, nem o gateway próprio de um projeto. Para ter outra conta numa equipe, abra-a de um
 terminal cujo `CLAUDE_CONFIG_DIR` aponte para uma pasta com essa conta.
 
-**O que isto não cobre** é o mesmo de uma sessão solo, e os riscos são os de cima: uma chave que muda antes do
-endereço, e outra conta claude.ai logada na mesma pasta, sobre a qual o rein não pergunta de novo.
+**Antes de trocar a conta de uma pasta** (o endereço, a chave ou um `/login`), feche as sessões que a usam, as das
+equipes também. Se a chave muda antes do endereço, uma sessão aberta manda a chave nova ao gateway antigo, e um
+`/login` em outra conta muda as sessões abertas também.
+
+**O que isto não cobre** é o mesmo de uma sessão solo, e os riscos são os de cima, e outra conta claude.ai logada na
+mesma pasta, sobre a qual o rein não pergunta de novo.
 
 ## Janela de contexto: compactação em 256K
 

@@ -23,15 +23,17 @@ export function claudeSupports(bin: string, flag: string): boolean | undefined {
  * Whether the Claude Code folder `dir` has a claude.ai sign-in, by `claude auth status` run in that folder (not the project's)
  * with `env`, which has no account variable: a key in the terminal cannot answer for the folder (ADR 0012, section 10). Only
  * `claude.ai` as the method counts: another tool's account is not the user's. Nothing of what it prints is kept.
+ * Undefined when `claude` did not run (no such binary, too slow, an answer that is not JSON): that says nothing about the sign-in.
  */
-export function claudeSignedIn(bin: string, dir: string, env: NodeJS.ProcessEnv): boolean {
+export function claudeSignedIn(bin: string, dir: string, env: NodeJS.ProcessEnv): boolean | undefined {
   const result = spawnSync(bin, ['auth', 'status'], { encoding: 'utf8', timeout: 20_000, cwd: dir, env });
-  if (result.status !== 0 && !result.stdout) return false;
+  if (result.error || (result.status !== 0 && !result.stdout)) return undefined;
   try {
     const data: unknown = JSON.parse(`${result.stdout}`);
-    return typeof data === 'object' && data !== null && (data as { authMethod?: unknown }).authMethod === 'claude.ai';
+    if (typeof data !== 'object' || data === null) return undefined;
+    return (data as { authMethod?: unknown }).authMethod === 'claude.ai';
   } catch {
-    return false;
+    return undefined;
   }
 }
 

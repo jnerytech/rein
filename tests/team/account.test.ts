@@ -8,6 +8,7 @@ import { acceptedAccounts } from '../../src/project.js';
 import { checkFolder, folderHooks, teamFolder } from '../../src/team/account.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { addMember, refreshMembers, resumeTeam, runMemberSession, startTeam } from '../../src/team/launch.js';
+import { memberCwd } from '../../src/shared/run-record.js';
 import { setTeam } from '../../src/team/set.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
@@ -121,6 +122,14 @@ describe('the folder of a team has the whole account, or the team does not start
     }
     settings(dir, { env: { CLAUDE_CODE_USE_VERTEX: 'true' } });
     expect(check(dir, false).source).toBe('provider');
+  });
+
+  it('names CLAUDE_CONFIG_DIR in the way out only for a folder that is not the default one', () => {
+    const dir = dirOf();
+    const said = (own: boolean) => MENU_TEXTS.en.connection.folderNoAccount(dir, own);
+    expect(said(true)).toContain(`CLAUDE_CONFIG_DIR=${dir}`);
+    expect(said(false)).not.toContain('CLAUDE_CONFIG_DIR');
+    expect(MENU_TEXTS['pt-BR'].connection.folderNoAccount(dir, false)).not.toContain('CLAUDE_CONFIG_DIR');
   });
 
   it('stops for a folder that does not exist, naming it', () => {
@@ -484,6 +493,23 @@ describe('a team keeps its folder', () => {
     expect(f.ports.host.starts).toEqual([]);
     expect(f.ports.host.sessions.has(member.tmux)).toBe(true);
     expect(JSON.stringify(f.ports.runs.read(RUN))).toBe(before);
+  });
+
+  it("set --tier stops for a project file in a member's folder, and the record stays as it was", () => {
+    const f = fixture();
+    start(f, ['developer']);
+    const run = f.ports.runs.read(RUN);
+    const member = run.members[0]!;
+    const cwd = memberCwd(run, member);
+    mkdirSync(join(cwd, '.claude'), { recursive: true });
+    writeFileSync(join(cwd, '.claude', 'settings.local.json'), JSON.stringify({ env: { ANTHROPIC_BASE_URL: OTHER } }));
+    f.ports.claude.live.set(member.session, 'idle');
+    f.ports.host.starts.length = 0;
+    const before = JSON.stringify(f.ports.runs.read(RUN));
+    expect(stopped(() => setTeam(run, { tier: 'high' }, catalog, f.ports))).toContain('settings.local.json');
+    expect(JSON.stringify(f.ports.runs.read(RUN))).toBe(before);
+    expect(f.ports.host.starts).toEqual([]);
+    expect(f.ports.host.sessions.has(member.tmux)).toBe(true);
   });
 
   it('add, refresh and set ask nothing about an exported account, and use none of it', () => {

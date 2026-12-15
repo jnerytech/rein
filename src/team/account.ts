@@ -120,7 +120,7 @@ export function checkFolder(folder: RunProfile, signedIn: ((dir: string) => bool
   if (PROVIDER_SWITCHES.some((name) => PROVIDER_ON.test(env[name] ?? ''))) return { host, source: 'provider' };
   if (helper) return { host, source: 'apiKeyHelper' };
   if (filled(env.CLAUDE_CODE_OAUTH_TOKEN)) return { host, source: 'oauth-token' };
-  if (signedIn?.(dir) === false) throw new LocalizedError(`${dir} has no account a team can use.`, (t) => t.connection.folderNoAccount(dir));
+  if (signedIn?.(dir) === false) throw new LocalizedError(`${dir} has no account a team can use.`, (t) => t.connection.folderNoAccount(dir, folder.name !== 'default'));
   return { host, source: 'claude.ai' };
 }
 

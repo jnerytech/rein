@@ -163,8 +163,9 @@ exports a gateway. Your own `apiKeyHelper` stays in use, also in a solo session 
   project file, stops rein without a question. Move it to the `settings.json` of your Claude Code folder, or pass
   `--settings <file>` in a solo session. For a key, use an `apiKeyHelper` there. An empty value counts too.
 - **A project file rein cannot read the way Claude Code does** stops rein, and names the file: it is not valid
-  JSON, it starts with a byte order mark (an invisible mark some editors add), it cannot be opened, or one of these
-  variables has a value that is not text (a list, a number, `null`). A file that does not exist is fine.
+  JSON, it cannot be opened, or its `env` is not an object. A file that does not exist is fine. A byte order mark (an
+  invisible mark some editors add) and a value that is not text (a list, a number, `null`) are read as Claude Code
+  reads them: the project then sets that variable, and the rules above apply.
 - **Inside a Claude Code session** (a solo `rein` run from the Bash tool of a session), rein takes nothing from the
   environment: it stops when the environment has an address or a credential that neither your `--settings` nor the
   `settings.json` of your Claude Code folder gives, and names the variable, because the environment of a session
@@ -225,7 +226,7 @@ not use it. rein asks once, with **no** as the default, naming the folder, its a
 claude.ai) and the variables it ignores, never their values. A yes is kept in the project's private `project.json`,
 for that folder, host and source of the credential, and holds also when a variable has another value or when there
 is one variable less. rein asks again when a new variable appears, or the folder, the host or the source changes.
-After a yes, every `rein team start` and `resume` says in one line which account the team uses and which variables it
+After a yes, every `rein team` start and `resume` says in one line which account the team uses and which variables it
 ignores. A no starts nothing and records nothing, and shows three ways out:
 
 1. put the team's key in the folder: an `apiKeyHelper` in its `settings.json`, and the address in its `env`;
@@ -248,8 +249,12 @@ shows both.
 account for one member, or a project's own gateway. To have another account for a team, start it from a terminal whose
 `CLAUDE_CONFIG_DIR` points to a folder with that account.
 
-**What this does not cover** is the same as for a solo session, and the risks are the ones above: a key that changes
-before its address, and another claude.ai account signed in to the same folder, which rein does not ask about again.
+**Before you change the account of a folder** (its address, its key or a `/login`), close the sessions that use it,
+those of teams too. If the key changes before the address, an open session sends the new key to the old gateway, and a
+`/login` to another account changes the open sessions too.
+
+**What this does not cover** is the same as for a solo session, and the risks are the ones above, and another claude.ai
+account signed in to the same folder, which rein does not ask about again.
 
 ## Context window: compaction at 256K
 

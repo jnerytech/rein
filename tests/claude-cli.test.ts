@@ -2,7 +2,7 @@ import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseArgs } from '../src/args.js';
-import { claudeSupports, withPromptRefresh } from '../src/claude-cli.js';
+import { claudeSignedIn, claudeSupports, withPromptRefresh } from '../src/claude-cli.js';
 import { buildClaudeArgs } from '../src/command.js';
 import type { LaunchOptions } from '../src/options.js';
 import { tmpDir } from './fakes/tmp.js';
@@ -76,5 +76,28 @@ describe('withPromptRefresh (a resumed solo session)', () => {
     expect(argv(current, '--continue')).not.toContain('--system-prompt-snapshot');
     expect(argv(current, '--developer', '--', '--continue')).not.toContain('--system-prompt-snapshot');
     expect(argv(current, '--developer', '-c', '--system-prompt-snapshot', 'on').filter((a) => a === '--system-prompt-snapshot')).toHaveLength(1);
+  });
+});
+
+describe('claudeSignedIn', () => {
+  /** A fake `claude` whose `auth status` prints `out` and exits with `code`. */
+  function authClaude(out: string, code = 0): string {
+    const bin = join(tmpDir('rein-auth-'), 'claude');
+    writeFileSync(bin, `#!/bin/sh\nprintf '%s' '${out}'\nexit ${code}\n`);
+    chmodSync(bin, 0o755);
+    return bin;
+  }
+  const dir = tmpDir('rein-auth-dir-');
+
+  it('is true for a claude.ai sign-in and false for another method or none', () => {
+    expect(claudeSignedIn(authClaude('{"loggedIn":true,"authMethod":"claude.ai"}'), dir, {})).toBe(true);
+    expect(claudeSignedIn(authClaude('{"loggedIn":true,"authMethod":"api_key"}'), dir, {})).toBe(false);
+    expect(claudeSignedIn(authClaude('{"loggedIn":false}', 1), dir, {})).toBe(false);
+  });
+
+  it('is undefined when claude did not run or did not answer, which says nothing about the sign-in', () => {
+    expect(claudeSignedIn(join(dir, 'no-such-claude'), dir, {})).toBeUndefined();
+    expect(claudeSignedIn(authClaude('', 1), dir, {})).toBeUndefined();
+    expect(claudeSignedIn(authClaude('not json'), dir, {})).toBeUndefined();
   });
 });

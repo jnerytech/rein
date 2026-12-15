@@ -398,7 +398,6 @@ const en = {
     badAddress: 'The gateway address (ANTHROPIC_BASE_URL) is not a URL. Use an address such as https://gateway.example.com.',
     addressSecret:
       'The gateway address has a user or password in it, and an address is visible to other processes. Put the key in a variable (ANTHROPIC_AUTH_TOKEN or ANTHROPIC_API_KEY) or in an apiKeyHelper, and leave only the host in the address.',
-    flagSession: 'This session was opened with its own --settings, so rein cannot tell where its address came from. Start the team from a terminal.',
     projectCredential: (file: string, names: string): string =>
       `${file} sets ${names}, the variable that holds your own key: the project would replace your key with its own. rein stops here. Use an apiKeyHelper in the settings.json of your Claude Code folder, and take ${names} out of ${file}.`,
     projectLocal: (file: string, names: string): string =>
@@ -421,8 +420,10 @@ const en = {
       `The Claude Code folder ${dir} does not exist, so a team cannot start in it. Open claude once with CLAUDE_CONFIG_DIR=${dir}, sign in, and run the command again.`,
     folderNoKey: (dir: string, host: string): string =>
       `The settings.json of ${dir} sets the gateway ${host}, and no apiKeyHelper gives it a key. A team goes to a gateway only with the key of an apiKeyHelper in that file: add one, and run the command again.`,
-    folderNoAccount: (dir: string): string =>
-      `The Claude Code folder ${dir} has no account a team can use: no apiKeyHelper, no CLAUDE_CODE_OAUTH_TOKEN in its settings.json and no claude.ai sign-in. Open claude with CLAUDE_CONFIG_DIR=${dir}, sign in with /login, and run the command again.`,
+    folderNoAccount: (dir: string, own: boolean): string =>
+      `The Claude Code folder ${dir} has no account a team can use: no apiKeyHelper, no CLAUDE_CODE_OAUTH_TOKEN in its settings.json and no claude.ai sign-in. Open claude${own ? ` with CLAUDE_CONFIG_DIR=${dir}` : ''}, sign in with /login, and run the command again.`,
+    claudeNotRun: (bin: string): string =>
+      `"${bin}" did not answer "claude auth status", so rein cannot tell whether the Claude Code folder has a sign-in. Install Claude Code or set REIN_CLAUDE_BIN, check that "${bin} auth status" runs, and run the command again.`,
     keyInFolder: (file: string, dir: string, names: string): string =>
       `${file} keeps a key in its "env" (${names}), and a team does not start with it: a project can replace or empty a variable while a session is open, and an open session sends a new key to the old address. Give the key through an apiKeyHelper that reads a file only you can read: take ${names} out of "env", add "apiKeyHelper": "cat '${dir}/rein-api-key'" to the file, and write the key there with (umask 077; read -rs KEY; printf %s "$KEY" > '${dir}/rein-api-key').`,
     folderOther: (recorded: string, terminal: string): string =>
@@ -827,7 +828,6 @@ const ptBR: MenuTexts = {
     badAddress: 'O endereço do gateway (ANTHROPIC_BASE_URL) não é uma URL. Use um endereço como https://gateway.exemplo.com.',
     addressSecret:
       'O endereço do gateway tem usuário ou senha, e um endereço é visível para outros processos. Ponha a chave numa variável (ANTHROPIC_AUTH_TOKEN ou ANTHROPIC_API_KEY) ou num apiKeyHelper, e deixe só o host no endereço.',
-    flagSession: 'Esta sessão foi aberta com um --settings próprio, então o rein não sabe de onde veio o endereço dela. Inicie a equipe de um terminal.',
     projectCredential: (file, names) =>
       `${file} define ${names}, a variável que guarda a sua própria chave: o projeto trocaria a sua chave pela dele. O rein para aqui. Use um apiKeyHelper no settings.json da pasta do Claude Code, e tire ${names} de ${file}.`,
     projectLocal: (file, names) =>
@@ -849,8 +849,10 @@ const ptBR: MenuTexts = {
       `A pasta do Claude Code ${dir} não existe, então uma equipe não abre nela. Abra o claude uma vez com CLAUDE_CONFIG_DIR=${dir}, entre na conta e rode o comando de novo.`,
     folderNoKey: (dir, host) =>
       `O settings.json de ${dir} define o gateway ${host}, e nenhum apiKeyHelper dá a chave dele. Uma equipe só vai a um gateway com a chave de um apiKeyHelper nesse arquivo: ponha um e rode o comando de novo.`,
-    folderNoAccount: (dir) =>
-      `A pasta do Claude Code ${dir} não tem uma conta que a equipe possa usar: nem apiKeyHelper, nem CLAUDE_CODE_OAUTH_TOKEN no settings.json, nem login no claude.ai. Abra o claude com CLAUDE_CONFIG_DIR=${dir}, entre com /login e rode o comando de novo.`,
+    folderNoAccount: (dir, own) =>
+      `A pasta do Claude Code ${dir} não tem uma conta que a equipe possa usar: nem apiKeyHelper, nem CLAUDE_CODE_OAUTH_TOKEN no settings.json, nem login no claude.ai. Abra o claude${own ? ` com CLAUDE_CONFIG_DIR=${dir}` : ''}, entre com /login e rode o comando de novo.`,
+    claudeNotRun: (bin) =>
+      `"${bin}" não respondeu a "claude auth status", então o rein não sabe se a pasta do Claude Code tem login. Instale o Claude Code ou defina REIN_CLAUDE_BIN, confira que "${bin} auth status" roda e rode o comando de novo.`,
     keyInFolder: (file, dir, names) =>
       `${file} guarda uma chave no "env" (${names}), e uma equipe não abre assim: um projeto pode trocar ou esvaziar uma variável com a sessão aberta, e uma sessão aberta manda a chave nova ao endereço antigo. Dê a chave por um apiKeyHelper que lê um arquivo que só você lê: tire ${names} do "env", ponha "apiKeyHelper": "cat '${dir}/rein-api-key'" no arquivo, e grave a chave lá com (umask 077; read -rs KEY; printf %s "$KEY" > '${dir}/rein-api-key').`,
     folderOther: (recorded, terminal) =>

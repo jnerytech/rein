@@ -10,9 +10,10 @@ import { textsFor, type MenuTexts } from '../menu-texts.js';
 import { DEFAULT_TIER, type Tier } from '../options.js';
 import { pickTuning, type PersonaCatalog } from '../personas.js';
 import { checkTeamAccount } from './account.js';
+import { checkConnection } from './connection-check.js';
 import { realPorts, type TeamPorts } from './ports.js';
 import { restartMembers, type RestartOutcome } from './refresh.js';
-import { activeMembers, refuseOlder, stoppedMessage, type RunMember, type TeamRun } from './registry.js';
+import { activeMembers, memberCwd, refuseOlder, stoppedMessage, type RunMember, type TeamRun } from './registry.js';
 import { catalogTuning, type TuningOf } from './run-factory.js';
 import { worktreeBase, type NoWorktrees } from './workspace.js';
 
@@ -129,7 +130,11 @@ function restartRetuned(
 export function setTeam(run: TeamRun, change: TeamChange, catalog: PersonaCatalog, ports: TeamPorts = realPorts()): void {
   refuseOlder(run);
   // Before the tier is written, and before a member is stopped (ADR 0012, section 10).
-  if (change.tier !== undefined) checkTeamAccount(ports, { kind: 'other', cwd: run.cwd, lang: run.options.lang, run });
+  if (change.tier !== undefined) {
+    checkTeamAccount(ports, { kind: 'other', cwd: run.cwd, lang: run.options.lang, run });
+    // The files of each member's folder too: a stop there must leave the record as it was.
+    for (const member of activeMembers(run)) checkConnection(ports, memberCwd(run, member), run.options.lang);
+  }
   const tuningOf = catalogTuning(catalog, ports);
   // One write, so a change that is refused leaves the other one unmade too.
   const { run: latest, result: retuned } = ports.runs.update(run.run, (latest) => {

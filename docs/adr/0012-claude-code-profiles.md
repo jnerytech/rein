@@ -284,8 +284,10 @@ who answers there. rein never accepts the bypass warning for the user.
     counts too: it can send the user's claude.ai login to their gateway (T40). rein says to use
     `apiKeyHelper` in its place.
   - **When rein cannot tell what the file says, it stops** (T42), and names the file: the file exists but
-    rein cannot read it or parse it, it starts with a byte order mark, or one of these variables has a
-    value that is not text. A file that does not exist is not such a case.
+    rein cannot read it or parse it, or its `env` is not an object. A file that does not exist is not such a
+    case. A byte order mark at the start, and a value that is not text (a list, a number, `null`), are read
+    as Claude Code reads them (T42): the variable counts as set by the project, so it asks, or stops where
+    it is the variable of the user's own key or the file is `settings.local.json`.
   - **In `settings.json`,** which comes with the repository, rein asks once (decision 9): "This project
     sets its own gateway, which rein does not use. Go on with your claude.ai account?", with "no"
     selected. It names the file, the variables and both hosts, never a key. The repository writes its
@@ -984,9 +986,9 @@ Each step goes to production alone, with `npm run typecheck`, `npm test` and `np
    - a solo start inside a session stops for an address or a credential that only the environment has;
    - `""` in the user's `settings.json`, for the address, each credential and `apiKeyHelper`, wins over the
      shell;
-   - the start stops for a project file with a byte order mark, one that is not JSON, one without read
-     permission, and a list, a number or `null` in one of the variables; and for `""` in the variable of
-     the user's credential;
+   - the start stops for a project file that is not JSON, one without read permission, and one whose `env`
+     is not an object; a byte order mark, and a list, a number or `null` in one of the variables, count as
+     the project setting that variable; and the start stops for `""` in the variable of the user's credential;
    - a tmux server started by rein, from a terminal or by the lead, has neither `CLAUDECODE` nor an account
      variable;
    - by hand, with fake keys and no network, T24 and T35 again: solo, lead, and a member whose branch has

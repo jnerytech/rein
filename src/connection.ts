@@ -238,7 +238,7 @@ export function apiKeyCommand(file: string, address: string, node: string = proc
 export function fixedSettings(connection: Connection, user: Json, flag: Json | undefined, file: string): Json {
   const env: Record<string, string> = { [ADDRESS_VAR]: connection.address };
   for (const name of CREDENTIAL_ENV) if (!connection.credentials.includes(name)) env[name] = '';
-    const settings: Json = { env };
+  const settings: Json = { env };
   // The user's own helper stays whatever the address is: without it a claude.ai account would take the place of their key.
   const helper = typeof user.apiKeyHelper === 'string' && user.apiKeyHelper !== '';
   if (typeof flag?.apiKeyHelper !== 'string') settings.apiKeyHelper = helper ? apiKeyCommand(file, settingsEnv(user)[ADDRESS_VAR] ?? '') : '';
