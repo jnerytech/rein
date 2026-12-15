@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { apiKeyCommand } from '../../src/connection.js';
 import { write } from '../fakes/repo.js';
@@ -9,8 +10,11 @@ import { tmpDir } from '../fakes/tmp.js';
 // reads the helper from that file, so the helper's text, which may hold a key, is never in an argument.
 // Every key is a fake one.
 
+// By its path, not the current folder's: a test starts in a folder of its own (tests/setup-env.ts).
+const script = fileURLToPath(new URL('../../src/hooks/api-key.ts', import.meta.url));
+
 const run = (file: string, address = '') =>
-  spawnSync(process.execPath, ['--experimental-strip-types', '--no-warnings', 'src/hooks/api-key.ts', file, address], { encoding: 'utf8' });
+  spawnSync(process.execPath, ['--experimental-strip-types', '--no-warnings', script, file, address], { encoding: 'utf8' });
 
 describe('the apiKeyHelper script', () => {
   it("prints what the user's helper prints, and exits with its code", () => {
