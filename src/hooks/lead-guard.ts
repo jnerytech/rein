@@ -53,6 +53,10 @@ export function refusal(input: unknown, context: string | undefined, memory?: st
   if (!folders.length || typeof target !== 'string' || target === '') return message;
   const cwd = typeof event.cwd === 'string' ? event.cwd : process.cwd();
   const path = realish(resolve(cwd, target));
+  // `project.json` keeps what the user said yes to about the project's own gateway (ADR 0012, section 2): not the lead's to edit.
+  if (context !== undefined && isAbsolute(context) && path === join(realish(resolve(context)), 'project.json')) {
+    return `rein: ${path} holds the choices you made about this project, so the lead does not edit it.`;
+  }
   const holds = (dir: string): boolean => {
     const root = realish(resolve(dir));
     return path === root || path.startsWith(root.endsWith(sep) ? root : root + sep);

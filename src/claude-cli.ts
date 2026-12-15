@@ -19,6 +19,22 @@ export function claudeSupports(bin: string, flag: string): boolean | undefined {
   return new RegExp(`(^|\\s)${flag.replace(/[-]/g, '\\-')}(\\s|=|$)`, 'm').test(help);
 }
 
+/**
+ * Whether the Claude Code folder `dir` has a claude.ai sign-in, by `claude auth status` run in that folder (not the project's)
+ * with `env`, which has no account variable: a key in the terminal cannot answer for the folder (ADR 0012, section 10). Only
+ * `claude.ai` as the method counts: another tool's account is not the user's. Nothing of what it prints is kept.
+ */
+export function claudeSignedIn(bin: string, dir: string, env: NodeJS.ProcessEnv): boolean {
+  const result = spawnSync(bin, ['auth', 'status'], { encoding: 'utf8', timeout: 20_000, cwd: dir, env });
+  if (result.status !== 0 && !result.stdout) return false;
+  try {
+    const data: unknown = JSON.parse(`${result.stdout}`);
+    return typeof data === 'object' && data !== null && (data as { authMethod?: unknown }).authMethod === 'claude.ai';
+  } catch {
+    return false;
+  }
+}
+
 /** The flag that makes a resumed conversation see the system prompt of this launch (Claude Code 2.1.345+). */
 export const SNAPSHOT_FLAG = '--system-prompt-snapshot';
 

@@ -11,8 +11,17 @@
  * Version 3 added where each member works (`RunMember.worktree`, ADR 0005): an older rein would start
  * a member in `run.cwd`, so it reads a version 3 record as newer. A version 2 record has no worktrees,
  * so it is read as it is: every member works in `run.cwd`.
+ * Version 4 added the Claude Code folder the team runs in (`options.profile`, ADR 0012): an older rein would start a member in the folder of its
+ * own terminal, and with the account of that one. A version 3 record is still read, and has no folder; it is told by that field, not by the number,
+ * since every write gives a record the current version.
  */
-export const RUN_SCHEMA_VERSION = 3;
+export const RUN_SCHEMA_VERSION = 4;
+
+/** The Claude Code folder of a team: the one its sessions take their address, credential and sign-in from. */
+export interface RunProfile {
+  name?: string;
+  dir: string;
+}
 
 /** Same values as `PERMISSION_MODES` in src/options.ts (registry.ts checks they stay equal). */
 export type RunPermission = 'yolo' | 'default' | 'acceptEdits' | 'plan';
@@ -128,6 +137,11 @@ export interface TeamRun {
      * it uses `<stateDir>/<run>/`.
      */
     workDir?: string;
+    /**
+     * The Claude Code folder every session of the team runs in, as the real path (`dir`); `name` is `default` for `~/.claude` (ADR 0012,
+     * section 10). Written when the team starts. Absent in a record from before it, which `rein team resume` asks about.
+     */
+    profile?: RunProfile;
     /** The task board file and the short specs folder, absolute and fixed at the start too (ADR 0011). */
     board?: string;
     specs?: string;
@@ -171,7 +185,7 @@ const KNOWN = {
   run: ['schemaVersion', 'run', 'team', 'cwd', 'startedAt', 'lead', 'members', 'options', 'stoppedAt', 'resumedAt'],
   lead: ['persona', 'session', 'model', 'effort', 'pinned', 'autocompact'],
   member: ['name', 'persona', 'session', 'tmux', 'host', 'model', 'effort', 'pinned', 'addedAt', 'removedAt', 'revivedAt', 'autocompact', 'worktree', 'workedIn'],
-  options: ['lang', 'permission', 'model', 'effort', 'tier', 'dynamic', 'autocompact', 'worktrees', 'workDir', 'board', 'specs', 'boardHolder'],
+  options: ['lang', 'permission', 'model', 'effort', 'tier', 'dynamic', 'autocompact', 'worktrees', 'workDir', 'board', 'specs', 'boardHolder', 'profile'],
   dynamic: ['max', 'allow', 'model', 'effort', 'autocompact'],
 } as const;
 

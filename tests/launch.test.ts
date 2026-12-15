@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseArgs } from '../src/args.js';
 import { prepare } from '../src/launch.js';
 import { builtinPersonaDir, loadPersonas } from '../src/personas.js';
@@ -198,7 +198,44 @@ describe('the lead alone', () => {
     if (parsed.action !== 'launch') throw new Error(`expected launch, got ${parsed.action}`);
     const args = prepare(builtins, parsed.options);
     expect(flag(args, '--append-system-prompt')).toHaveLength(1);
-    expect(args).not.toContain('--settings');
+    // Only the address and the credential rein fixes (ADR 0012, section 10): no guard, no deny rules.
+    const settings = JSON.parse(flag(args, '--settings')[0]!) as Record<string, unknown>;
+    expect(Object.keys(settings).sort()).toEqual(['apiKeyHelper', 'env']);
     expect(args.join(' ')).not.toContain('lead-guard');
+  });
+});
+
+describe('the address and credential rein fixes in every solo session (ADR 0012, section 10)', () => {
+  // The developer's own shell may export an address or a key.
+  beforeEach(() => {
+    for (const name of ['ANTHROPIC_BASE_URL', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_CUSTOM_HEADERS', 'CLAUDECODE', 'CLAUDE_CONFIG_DIR']) vi.stubEnv(name, '');
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  const settingsOf = (args: string[]) => flag(args, '--settings').map((value) => JSON.parse(value) as { env: Record<string, string>; apiKeyHelper?: string; model?: string });
+
+  it('passes exactly one --settings, before the forwarded arguments', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const args = argv('--print', 'hello');
+    expect(settingsOf(args)).toHaveLength(1);
+    expect(args.indexOf('--settings')).toBeLessThan(args.indexOf('--print'));
+    expect(settingsOf(args)[0]!.env.ANTHROPIC_BASE_URL).toBe('');
+  });
+
+  it("joins the user's own --settings text with the fixed values, and takes it out of the forwarded arguments", () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const args = argv('--settings', '{"model":"opus"}', '--print', 'hello');
+    expect(settingsOf(args)).toHaveLength(1);
+    expect(settingsOf(args)[0]).toMatchObject({ model: 'opus', env: { ANTHROPIC_BASE_URL: '' } });
+    expect(args.slice(args.indexOf('--print'))).toEqual(['--print', 'hello']);
+  });
+
+  it("marks the user's --settings file, so the result is written to a file and not passed as an argument", () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const file = join(tmpDir('rein-flag-'), 's.json');
+    writeFileSync(file, '{"model":"opus","env":{"ANTHROPIC_AUTH_TOKEN":"sk-fake-in-file"}}');
+    const [value] = flag(argv('--settings', file), '--settings');
+    expect(value!.startsWith('rein-settings-file:')).toBe(true);
+    expect(JSON.parse(value!.slice('rein-settings-file:'.length))).toMatchObject({ model: 'opus', env: { ANTHROPIC_AUTH_TOKEN: 'sk-fake-in-file', ANTHROPIC_BASE_URL: '' } });
   });
 });

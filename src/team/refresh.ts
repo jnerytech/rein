@@ -1,8 +1,10 @@
-import { RefusedError } from '../args.js';
+import { LocalizedError, RefusedError } from '../args.js';
 import { SNAPSHOT_FLAG } from '../claude-cli.js';
 import { claudeBin } from '../launch.js';
 import type { PersonaCatalog } from '../personas.js';
+import { checkTeamAccount } from './account.js';
 import { findMember } from './commands.js';
+import { checkConnection } from './connection-check.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import { activeMembers, hostOf, memberCwd, refuseOlder, stoppedMessage, type RunMember, type TeamRun } from './registry.js';
 import { forwardedEnv, memberCommand, sessionResumeId } from './session-args.js';
@@ -83,6 +85,13 @@ function refreshMember(runId: string, name: string, force: boolean, catalog: Per
   if (member.removedAt) return { kind: 'gone', refused: removedMessage(run, member) };
   // Checked before the stop: the member's process could not start again.
   if (!catalog.has(member.persona)) return { kind: 'failed', refused: `${name} uses the persona "${member.persona}", which no longer exists.` };
+  // Before the stop too: a member that cannot start again must not be stopped.
+  try {
+    checkConnection(ports, memberCwd(run, member), run.options.lang);
+  } catch (err) {
+    if (err instanceof LocalizedError) return { kind: 'failed', refused: `${name}: ${err.message}` };
+    throw err;
+  }
   const host = memberHost(member, ports);
   const { id } = hostOf(member);
   const probe = host.probe(id);
@@ -115,9 +124,11 @@ function startAgain(run: TeamRun, name: string, resumes: boolean, elsewhere: Res
   if (member.removedAt) return { kind: 'gone', refused: removedMessage(run, member) };
   if (run.stoppedAt) return { kind: 'failed', refused: stoppedMessage(run.run) };
   try {
-    ensureWorktree(run, member, 'again', ports);
+    // A worktree made again holds its branch's files, which have not been looked at.
+    if (ensureWorktree(run, member, 'again', ports) === 'created') checkConnection(ports, memberCwd(run, member), run.options.lang);
   } catch (err) {
     if (err instanceof WorktreeError) return { kind: 'failed', refused: err.message };
+    if (err instanceof LocalizedError) return { kind: 'failed', refused: `${err.message} Run rein team resume after fixing it.` };
     throw err;
   }
   const host = memberHost(member, ports);
@@ -148,8 +159,11 @@ export function restartMembers(
   report: (name: string, outcome: RestartOutcome) => void,
   ports: TeamPorts,
 ): string[] {
+  // Before any member is stopped (ADR 0012, section 10).
+  const run = ports.runs.read(runId);
+  checkTeamAccount(ports, { kind: 'other', cwd: run.cwd, lang: run.options.lang, run });
   ports.host.check?.();
-  requireTrustedMembers(ports.runs.read(runId), members, ports);
+  requireTrustedMembers(run, members, ports);
   for (const [i, { name }] of members.entries()) {
     const outcome = refreshMember(runId, name, force, catalog, ports);
     report(name, outcome);

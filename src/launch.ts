@@ -1,10 +1,21 @@
 import { spawn } from 'node:child_process';
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { unknownPersona } from './args.js';
 import { readBlock } from './blocks.js';
 import { buildClaudeArgs, forwardsFlag, shouldNameSession } from './command.js';
+import {
+  type ConnectionContext,
+  fixedSettings,
+  joinSettings,
+  readUserSettings,
+  resolveConnection,
+  SETTINGS_FILE_PREFIX,
+  takeSettingsFlag,
+  userSettingsFile,
+} from './connection.js';
 import { contextBlock, linesLabel, loadContext, MAX_CONTEXT_LINES, type ContextFile } from './context.js';
-import { checkoutRoot } from './locations.js';
+import { checkoutRoot, reinStateDir } from './locations.js';
 import { textsFor } from './menu-texts.js';
 import type { LaunchOptions, Tier } from './options.js';
 import {
@@ -32,6 +43,51 @@ export interface LaunchHooks {
   onExit?: () => void;
 }
 
+/** Where the `--settings` files of sessions are kept, in rein's state folder: `settings/<rein's process id>-<n>.json`. */
+export function settingsFilesDir(env: NodeJS.ProcessEnv = process.env): string {
+  return join(reinStateDir(env), 'settings');
+}
+
+/** Whether a process with this id still runs. */
+function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
+
+/** Deletes the settings files of rein processes that are gone: killed ones did not delete theirs. */
+export function removeStaleSettingsFiles(dir: string): void {
+  let names: string[];
+  try {
+    names = readdirSync(dir);
+  } catch {
+    return;
+  }
+  for (const name of names) {
+    const pid = /^(\d+)-\d+\.json$/.exec(name)?.[1];
+    if (pid !== undefined && !alive(Number(pid))) rmSync(join(dir, name), { force: true });
+  }
+}
+
+/**
+ * Writes the `--settings` value that holds a file's content (`SETTINGS_FILE_PREFIX`) to a file of mode
+ * 600, since the user's file may hold a key and an argument is visible to other processes. Returns the
+ * arguments with the file's path, and the file to delete when the session ends.
+ */
+export function withSettingsFile(args: string[], dir: string): { args: string[]; file?: string } {
+  // Every start deletes what killed processes left, whether or not this one writes a file.
+  removeStaleSettingsFiles(dir);
+  const at = args.findIndex((arg, i) => args[i - 1] === '--settings' && arg.startsWith(SETTINGS_FILE_PREFIX));
+  if (at === -1) return { args };
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const file = join(dir, `${process.pid}-${Date.now()}.json`);
+  writeFileSync(file, args[at]!.slice(SETTINGS_FILE_PREFIX.length), { mode: 0o600, flag: 'wx' });
+  return { args: args.map((arg, i) => (i === at ? file : arg)), file };
+}
+
 /** Runs claude in the foreground and exits rein with claude's exit code. */
 export function launch(bin: string, args: string[], hooks: LaunchHooks = {}): void {
   const env = { ...process.env };
@@ -39,13 +95,22 @@ export function launch(bin: string, args: string[], hooks: LaunchHooks = {}): vo
     if (value === undefined) delete env[key];
     else env[key] = value;
   }
-  const child = spawn(bin, args, { stdio: 'inherit', env });
+  const settings = withSettingsFile(args, settingsFilesDir());
+  const cleanUp = (): void => {
+    if (settings.file) rmSync(settings.file, { force: true });
+  };
+  const child = spawn(bin, settings.args, { stdio: 'inherit', env });
   // The terminal sends Ctrl+C to claude too; rein just waits for it to finish.
   const ignore = (): void => {};
   process.on('SIGINT', ignore);
-  process.on('SIGTERM', () => child.kill('SIGTERM'));
+  // A closed terminal sends SIGHUP: rein passes it on, and goes on to delete the file when claude ends.
+  const passTerm = (): void => void child.kill('SIGTERM');
+  const passHup = (): void => void child.kill('SIGHUP');
+  process.on('SIGTERM', passTerm);
+  process.on('SIGHUP', passHup);
 
   child.on('error', (err: NodeJS.ErrnoException) => {
+    cleanUp();
     if (err.code === 'ENOENT') {
       console.error(`rein: "${bin}" not found. Install Claude Code or set REIN_CLAUDE_BIN.`);
     } else {
@@ -55,6 +120,10 @@ export function launch(bin: string, args: string[], hooks: LaunchHooks = {}): vo
   });
   child.on('exit', (code, signal) => {
     process.off('SIGINT', ignore);
+    // Without them the signal below ends rein as it ended claude, not with code 0.
+    process.off('SIGTERM', passTerm);
+    process.off('SIGHUP', passHup);
+    cleanUp();
     hooks.onExit?.();
     if (signal) process.kill(process.pid, signal);
     else process.exit(code ?? 0);
@@ -99,6 +168,10 @@ function withProjectContext(
 }
 
 export interface PrepareExtras {
+  /** The session's own `--settings` object, such as a lead's guard; rein joins it with the fixed address and credential. */
+  settings?: object;
+  /** The session is a team member's process, or a team's. */
+  connection?: ConnectionContext;
   /** Text for the `{{TEAM}}` placeholder. */
   team?: string;
   /** Text for the `{{BOARD}}` placeholder: the team's board file. */
@@ -195,5 +268,15 @@ export function prepare(catalog: PersonaCatalog, options: LaunchOptions, extras:
   if (extras.passthrough) options = { ...options, passthrough: extras.passthrough(files) };
   const name =
     !options.name && shouldNameSession(options) ? suggestSessionName(process.cwd(), options.persona!) : undefined;
-  return buildClaudeArgs(options, prompt, name);
+  const env = extras.env ?? process.env;
+  const taken = takeSettingsFlag(options.passthrough, extras.cwd);
+  const user = readUserSettings(env);
+  // A team's sessions take the user's `--settings` from nobody: their address and credential come from the folder's settings.json and
+  // sign-in alone (ADR 0012, section 10). They are fixed in `--settings` all the same, or the project's files would win over the folder's.
+  const team = extras.connection?.team === true;
+  const flag = team ? undefined : taken.object;
+  const connection = resolveConnection(env, user, flag, extras.connection);
+  const settings = joinSettings(fixedSettings(connection, user, flag, userSettingsFile(env)), flag, extras.settings as Record<string, unknown> | undefined);
+  const value = JSON.stringify(settings);
+  return buildClaudeArgs({ ...options, passthrough: taken.passthrough }, prompt, name, undefined, taken.file && !team ? SETTINGS_FILE_PREFIX + value : value);
 }

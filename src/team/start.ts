@@ -5,6 +5,7 @@ import { textsFor } from '../menu-texts.js';
 import { DEFAULT_LANG } from '../options.js';
 import type { PersonaCatalog } from '../personas.js';
 import { projectTeamNotice, validateTeam, type TeamDef } from './definition.js';
+import { checkTeamAccount, describeTeamAccount } from './account.js';
 import { attachLine } from './member.js';
 import { realPorts, type TeamPorts } from './ports.js';
 import { boardNote, BoardTakenError } from './project-board.js';
@@ -68,6 +69,7 @@ export function planStart(run: TeamRun, catalog: PersonaCatalog, ports: TeamPort
   const sessions: Step[] = run.members.map((m) => ({
     kind: 'start-session',
     member: m,
+    lang: run.options.lang,
     hostId: hostOf(m).id,
     spec: { cwd: memberCwd(run, m), argv: memberCommand(run.run, m.name), env: forwardedEnv(ports.env) },
     // Some other process took a session with this name since createRun checked.
@@ -121,11 +123,17 @@ export function startTeam(def: TeamDef, team: string, catalog: PersonaCatalog, o
   const tuningOf = catalogTuning(catalog, ports);
   const workspaceOf = catalogWorkspace(catalog);
 
+  const lang = def.lang ?? DEFAULT_LANG;
   if (opts.printCmd) {
     const run = createRun(def, team, cwd, { tuningOf, workspaceOf }, ports);
+    const account = describeTeamAccount(ports, { kind: 'new', cwd, lang });
+    if (account) out.info(`# ${account}`);
     for (const line of describePlan(planStart(run, catalog, ports), ports)) out.info(line);
     return;
   }
+
+  // Before anything is made: the folder's account, and what the terminal exports that the team will not use (ADR 0012, section 10).
+  checkTeamAccount(ports, { kind: 'new', cwd, lang });
 
   // A dynamic team may start with the lead alone; `rein team add` checks the host and trust later.
   if (def.members.length > 0) ports.host.check?.();

@@ -7,13 +7,22 @@ import { tmpDir } from './fakes/tmp.js';
 
 type Text = string | ((...args: (string | number)[]) => string);
 
+/** A function's text with sample values: numbers, and lists of names for the texts that take them. */
+function sample(text: (...args: (string | number)[]) => string): string {
+  try {
+    return text(2, 3, 4, 5);
+  } catch {
+    return text(...([2, 3, 4, 5].map((n) => [`n${n}`]) as unknown as number[]));
+  }
+}
+
 /** Every text of a language by its dotted key, a function's filled with sample values. */
 function flatten(node: object, prefix = ''): Map<string, string> {
   const out = new Map<string, string>();
   for (const [key, value] of Object.entries(node) as [string, Text | object][]) {
     const path = `${prefix}${key}`;
     if (typeof value === 'object') for (const [k, v] of flatten(value, `${path}.`)) out.set(k, v);
-    else out.set(path, typeof value === 'function' ? value(2, 3, 4) : value);
+    else out.set(path, typeof value === 'function' ? sample(value) : value);
   }
   return out;
 }

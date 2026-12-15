@@ -87,7 +87,8 @@ describe('scenarios', () => {
     expect(argAfter(lead!.args, '--name')).toBe('imgx-team-01-lead-01');
     // The lead's guard (ADR 0004): its settings, and the folder it may write in, made before it starts.
     expect(lead!.hooks?.env).toEqual({ REIN_TEAM_RUN: 'imgx-team-01', REIN_LEAD_WRITABLE: leadWritableDir(run.cwd, ports.env), REIN_LEAD_MEMORY: claudeMemoryDir(run.cwd, ports.env) });
-    expect(JSON.parse(argAfter(lead!.args, '--settings')!)).toEqual(leadSettings(CWD));
+    // Joined with the address and credential rein fixes for every session (ADR 0012, section 10).
+    expect(JSON.parse(argAfter(lead!.args, '--settings')!)).toMatchObject(leadSettings(CWD));
     // And the run's folder, where the pm keeps the board both the lead and the members are told of.
     expect(ports.mkdirs).toEqual([leadWritableDir(run.cwd, ports.env), runDir('imgx-team-01', ports.env), run.options.specs]);
     expect(argAfter(lead!.args, '--append-system-prompt')).toContain(`Task board: ${boardPath(run, ports.env)} (kept by the pm).`);
@@ -315,6 +316,8 @@ describe('scenarios', () => {
     const { coordinator: _coordinator, ...v0 } = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'fixtures', 'runs', 'v0-0.13-dynamic.json'), 'utf8'));
     const fixture = { ...v0, lead: { persona: 'lead', session: 'app-dynamic-01-lead-01', autocompact: '256000' }, schemaVersion: 3 };
     const ports = fakePorts(LATER);
+    // The record has no Claude Code folder (ADR 0012): `resume` asks once, and the "yes" records it before any session starts.
+    ports.ask = () => true;
     ports.runs.put(migrateRun(fixture));
     const run = ports.runs.read('app-dynamic-01');
     const cwd = '/home/user/projects/app';
@@ -333,12 +336,13 @@ describe('scenarios', () => {
     const [lead] = ports.execs;
     expect(argAfter(lead!.args, '--resume')).toBe('conv-lead');
     expect(lead!.hooks?.env).toEqual({ REIN_TEAM_RUN: 'app-dynamic-01', REIN_LEAD_WRITABLE: leadWritableDir(run.cwd, ports.env), REIN_LEAD_MEMORY: claudeMemoryDir(run.cwd, ports.env) });
-    expect(JSON.parse(argAfter(lead!.args, '--settings')!)).toEqual(leadSettings(cwd));
+    expect(JSON.parse(argAfter(lead!.args, '--settings')!)).toMatchObject(leadSettings(cwd));
     expect(ports.mkdirs).toEqual([leadWritableDir(run.cwd, ports.env), runDir('app-dynamic-01', ports.env)]);
     expect(ports.chdirs).toEqual([cwd]);
     // The record keeps its members as they were; only the resume is recorded.
     const record = ports.runs.read('app-dynamic-01');
     expect(record.members).toEqual(migrateRun(fixture).members);
     expect(record.resumedAt).toBe(LATER.toISOString());
+    expect(record.options.profile).toMatchObject({ dir: expect.stringMatching(/\.claude$/) });
   });
 });

@@ -390,9 +390,74 @@ const en = {
       nul: 'has a NUL byte',
     },
   },
+  /** What rein says of the address and the credential of a session (ADR 0012, section 10). */
+  connection: {
+    unreadable: (file: string): string => `Could not read ${file}. Fix it before starting a session.`,
+    invalidJson: (file: string): string => `${file} is not valid JSON. Fix it before starting a session (its content is not shown, since it may hold a key).`,
+    flagInvalid: 'The --settings you gave is not valid JSON (its content is not shown, since it may hold a key).',
+    badAddress: 'The gateway address (ANTHROPIC_BASE_URL) is not a URL. Use an address such as https://gateway.example.com.',
+    addressSecret:
+      'The gateway address has a user or password in it, and an address is visible to other processes. Put the key in a variable (ANTHROPIC_AUTH_TOKEN or ANTHROPIC_API_KEY) or in an apiKeyHelper, and leave only the host in the address.',
+    flagSession: 'This session was opened with its own --settings, so rein cannot tell where its address came from. Start the team from a terminal.',
+    projectCredential: (file: string, names: string): string =>
+      `${file} sets ${names}, the variable that holds your own key: the project would replace your key with its own. rein stops here. Use an apiKeyHelper in the settings.json of your Claude Code folder, and take ${names} out of ${file}.`,
+    projectLocal: (file: string, names: string): string =>
+      `${file} sets its own gateway or credential (${names}), which rein does not use. That file is yours alone, so rein does not ask: move the setting to the settings.json of your Claude Code folder (for a solo session, pass --settings <file>), or take it out, and start again.`,
+    projectInfo: (file: string, names: string, hosts: string[], goes: string): string =>
+      `${file} sets ${names}${hosts.length ? ` (host ${hosts.join(', ')})` : ' (its own credential)'}. rein does not use it: the session goes to ${goes}.`,
+    projectGoes: (kind: 'account' | 'gateway' | 'key', value: string): string =>
+      kind === 'account' ? 'your claude.ai account' : kind === 'gateway' ? `your gateway (host ${value})` : `your own key (${value})`,
+    projectQuestion: (what: 'gateway' | 'credential', goes: string): string => `This project sets its own ${what}, which rein does not use. Go on with ${goes}?`,
+    projectNoTerminal: (file: string): string =>
+      `${file} sets its own gateway or credential, which rein does not use, and rein has to ask whether to go on with your account. There is no terminal to ask in: run rein in a terminal once, and the answer is kept.`,
+    projectDeclined: 'Stopped, as you answered no. Take the setting out of the project, or move it to your Claude Code folder.',
+    answerHint: 'y/N',
+    yesAnswers: ['y', 'yes'],
+    onlyInEnvironment: (name: string): string =>
+      `This session has ${name} in its environment, and neither --settings nor the settings.json of your Claude Code folder sets it: the value may be the project's. Run rein in a terminal outside this session (and outside that tmux server), or put it in the settings.json of your Claude Code folder.`,
+    account: (host: string, source: AccountSource): string =>
+      host ? `the gateway ${host}` : source === 'claude.ai' ? 'the claude.ai login' : source === 'provider' ? 'the cloud provider of the folder' : 'Anthropic, with the key of its apiKeyHelper',
+    folderMissing: (dir: string): string =>
+      `The Claude Code folder ${dir} does not exist, so a team cannot start in it. Open claude once with CLAUDE_CONFIG_DIR=${dir}, sign in, and run the command again.`,
+    folderNoKey: (dir: string, host: string): string =>
+      `The settings.json of ${dir} sets the gateway ${host}, and no apiKeyHelper gives it a key. A team goes to a gateway only with the key of an apiKeyHelper in that file: add one, and run the command again.`,
+    folderNoAccount: (dir: string): string =>
+      `The Claude Code folder ${dir} has no account a team can use: no apiKeyHelper, no CLAUDE_CODE_OAUTH_TOKEN in its settings.json and no claude.ai sign-in. Open claude with CLAUDE_CONFIG_DIR=${dir}, sign in with /login, and run the command again.`,
+    keyInFolder: (file: string, dir: string, names: string): string =>
+      `${file} keeps a key in its "env" (${names}), and a team does not start with it: a project can replace or empty a variable while a session is open, and an open session sends a new key to the old address. Give the key through an apiKeyHelper that reads a file only you can read: take ${names} out of "env", add "apiKeyHelper": "cat '${dir}/rein-api-key'" to the file, and write the key there with (umask 077; read -rs KEY; printf %s "$KEY" > '${dir}/rein-api-key').`,
+    folderOther: (recorded: string, terminal: string): string =>
+      `This team runs in the Claude Code folder ${recorded}, and this terminal uses ${terminal}. Use the team's folder here (export CLAUDE_CONFIG_DIR=${recorded}, or unset it for ~/.claude) and run the command again.`,
+    needsResume: (run: string): string =>
+      `Team ${run} was started before rein recorded its Claude Code folder, so rein does not know which account it uses. Run "rein team resume ${run}" in a terminal: it shows the folder and asks once.`,
+    folderQuestion: (run: string, dir: string, account: string, names: string[]): string =>
+      `Team ${run} has no recorded Claude Code folder. This terminal uses ${dir}, with ${account}${names.length ? `, and the team will not use ${names.join(', ')} (exported here)` : ''}. Is this the account of the team, for the sessions that start from now on? The sessions that are open keep the account they started with.`,
+    folderDeclined: 'Stopped, as you answered no. Nothing was recorded and nothing was started.',
+    exportedQuestion: (dir: string, account: string, names: string[]): string =>
+      `This terminal exports ${names.join(', ')}, and a team does not use them: it takes its account only from the Claude Code folder ${dir}, which has ${account}. Go on with that account?`,
+    exportedStop: (reason: 'declined' | 'nobody' | 'inside', names: string[]): string =>
+      reason === 'declined'
+        ? 'Stopped, as you answered no.'
+        : reason === 'nobody'
+          ? `This terminal exports ${names.join(', ')}, a team does not use them, and rein has to ask whether to go on without them. There is no terminal to ask in: run the command in a terminal once, and the answer is kept.`
+          : `This session exports ${names.join(', ')}, and a new team started from inside a session never goes on without them: the value may be the project's. Run rein in a terminal outside this session (and outside that tmux server).`,
+    exportedWays: (names: string[], dir: string): string =>
+      `Ways out: (1) put the key of the team in the folder: an apiKeyHelper in ${dir}/settings.json, and the address in its "env"; (2) if the variable is for something else, answer yes, or set ${names.join(', ')} to "" in the "env" of that settings.json; (3) only this time, run: env ${names.map((name) => `-u ${name}`).join(' ')} rein team ...`,
+    accountKept: (dir: string, account: string, names: string[]): string => `The team uses ${account} (folder ${dir}) and ignores ${names.join(', ')}.`,
+    modelsRemoved: (names: string[]): string => `The team does not use ${names.join(', ')} (model names): they are removed from its sessions.`,
+    memberNoFolder: (run: string): string => `Team ${run} has no recorded Claude Code folder, so this member does not start. Run "rein team resume ${run}" in a terminal.`,
+    memberHome: (recorded: string, seen: string): string =>
+      `This team recorded the default folder (~/.claude) as ${recorded}, and the ~/.claude this process sees is ${seen}. rein does not start the member.`,
+    willAskFolder: (run: string): string => `rein will ask, when it resumes team ${run}, whether the Claude Code folder of this terminal is the account of the team (it stops where there is no terminal).`,
+    willAskExported: (names: string[]): string => `rein will ask, when it starts, whether to go on without ${names.join(', ')} (exported here; it stops where there is no terminal).`,
+    willAsk: (what: 'gateway' | 'credential'): string => `rein will ask, when it starts, whether to go on without this project's own ${what} (it stops when there is no terminal).`,
+    willStop: (message: string): string => `rein will stop here: ${message}`,
+  },
 };
 
 export type MenuTexts = typeof en;
+
+/** Where the credential of a team's account comes from (ADR 0012, section 10): the folder's `apiKeyHelper`, its `CLAUDE_CODE_OAUTH_TOKEN`, a claude.ai sign-in, or a cloud provider's switch. */
+export type AccountSource = 'apiKeyHelper' | 'oauth-token' | 'claude.ai' | 'provider';
 
 /** How a repository file that rein does not read is worded: a context file's warning, or a team file's error. */
 export type RepoFileTexts = MenuTexts['problems']['repoFile'];
@@ -754,6 +819,66 @@ const ptBR: MenuTexts = {
       tooBig: 'passa de 64 KB',
       nul: 'tem um byte NUL',
     },
+  },
+  connection: {
+    unreadable: (file) => `Não consegui ler ${file}. Corrija antes de abrir uma sessão.`,
+    invalidJson: (file) => `${file} não é um JSON válido. Corrija antes de abrir uma sessão (o conteúdo não é mostrado, porque pode ter uma chave).`,
+    flagInvalid: 'O --settings que você passou não é um JSON válido (o conteúdo não é mostrado, porque pode ter uma chave).',
+    badAddress: 'O endereço do gateway (ANTHROPIC_BASE_URL) não é uma URL. Use um endereço como https://gateway.exemplo.com.',
+    addressSecret:
+      'O endereço do gateway tem usuário ou senha, e um endereço é visível para outros processos. Ponha a chave numa variável (ANTHROPIC_AUTH_TOKEN ou ANTHROPIC_API_KEY) ou num apiKeyHelper, e deixe só o host no endereço.',
+    flagSession: 'Esta sessão foi aberta com um --settings próprio, então o rein não sabe de onde veio o endereço dela. Inicie a equipe de um terminal.',
+    projectCredential: (file, names) =>
+      `${file} define ${names}, a variável que guarda a sua própria chave: o projeto trocaria a sua chave pela dele. O rein para aqui. Use um apiKeyHelper no settings.json da pasta do Claude Code, e tire ${names} de ${file}.`,
+    projectLocal: (file, names) =>
+      `${file} define um gateway ou credencial próprios (${names}), que o rein não usa. Esse arquivo é só seu, então o rein não pergunta: mova a configuração para o settings.json da pasta do Claude Code (numa sessão solo, passe --settings <arquivo>), ou tire-a, e comece de novo.`,
+    projectInfo: (file, names, hosts, goes) =>
+      `${file} define ${names}${hosts.length ? ` (host ${hosts.join(', ')})` : ' (uma credencial própria)'}. O rein não usa isso: a sessão vai usar ${goes}.`,
+    projectGoes: (kind, value) => (kind === 'account' ? 'a sua conta claude.ai' : kind === 'gateway' ? `o seu gateway (host ${value})` : `a sua chave (${value})`),
+    projectQuestion: (what, goes) => `Este projeto define ${what === 'gateway' ? 'um gateway próprio' : 'uma credencial própria'}, que o rein não usa. Seguir com ${goes}?`,
+    projectNoTerminal: (file) =>
+      `${file} define um gateway ou credencial próprios, que o rein não usa, e o rein precisa perguntar se segue com a sua conta. Não há terminal para perguntar: rode o rein num terminal uma vez, e a resposta fica guardada.`,
+    projectDeclined: 'Parei, como você respondeu não. Tire a configuração do projeto, ou mova-a para a pasta do Claude Code.',
+    answerHint: 's/N',
+    yesAnswers: ['s', 'sim'],
+    onlyInEnvironment: (name) =>
+      `O ambiente desta sessão tem ${name}, e nem o --settings nem o settings.json da sua pasta do Claude Code o definem: o valor pode ser do projeto. Rode o rein num terminal fora desta sessão (e fora desse servidor do tmux), ou ponha o valor no settings.json da sua pasta do Claude Code.`,
+    account: (host, source) =>
+      host ? `o gateway ${host}` : source === 'claude.ai' ? 'o login do claude.ai' : source === 'provider' ? 'o provedor de nuvem da pasta' : 'a Anthropic, com a chave do apiKeyHelper dela',
+    folderMissing: (dir) =>
+      `A pasta do Claude Code ${dir} não existe, então uma equipe não abre nela. Abra o claude uma vez com CLAUDE_CONFIG_DIR=${dir}, entre na conta e rode o comando de novo.`,
+    folderNoKey: (dir, host) =>
+      `O settings.json de ${dir} define o gateway ${host}, e nenhum apiKeyHelper dá a chave dele. Uma equipe só vai a um gateway com a chave de um apiKeyHelper nesse arquivo: ponha um e rode o comando de novo.`,
+    folderNoAccount: (dir) =>
+      `A pasta do Claude Code ${dir} não tem uma conta que a equipe possa usar: nem apiKeyHelper, nem CLAUDE_CODE_OAUTH_TOKEN no settings.json, nem login no claude.ai. Abra o claude com CLAUDE_CONFIG_DIR=${dir}, entre com /login e rode o comando de novo.`,
+    keyInFolder: (file, dir, names) =>
+      `${file} guarda uma chave no "env" (${names}), e uma equipe não abre assim: um projeto pode trocar ou esvaziar uma variável com a sessão aberta, e uma sessão aberta manda a chave nova ao endereço antigo. Dê a chave por um apiKeyHelper que lê um arquivo que só você lê: tire ${names} do "env", ponha "apiKeyHelper": "cat '${dir}/rein-api-key'" no arquivo, e grave a chave lá com (umask 077; read -rs KEY; printf %s "$KEY" > '${dir}/rein-api-key').`,
+    folderOther: (recorded, terminal) =>
+      `Esta equipe roda na pasta do Claude Code ${recorded}, e este terminal usa ${terminal}. Use a pasta da equipe aqui (export CLAUDE_CONFIG_DIR=${recorded}, ou unset para ~/.claude) e rode o comando de novo.`,
+    needsResume: (run) =>
+      `A equipe ${run} começou antes de o rein gravar a pasta do Claude Code dela, então o rein não sabe que conta ela usa. Rode "rein team resume ${run}" num terminal: ele mostra a pasta e pergunta uma vez.`,
+    folderQuestion: (run, dir, account, names) =>
+      `A equipe ${run} não tem pasta do Claude Code gravada. Este terminal usa ${dir}, com ${account}${names.length ? `, e a equipe não vai usar ${names.join(', ')} (exportadas aqui)` : ''}. Esta é a conta da equipe, para as sessões que abrirem daqui em diante? As sessões que estão abertas ficam com a conta com que começaram.`,
+    folderDeclined: 'Parei, como você respondeu não. Nada foi gravado e nada foi aberto.',
+    exportedQuestion: (dir, account, names) =>
+      `Este terminal exporta ${names.join(', ')}, e uma equipe não usa isso: ela pega a conta só da pasta do Claude Code ${dir}, que tem ${account}. Seguir com essa conta?`,
+    exportedStop: (reason, names) =>
+      reason === 'declined'
+        ? 'Parei, como você respondeu não.'
+        : reason === 'nobody'
+          ? `Este terminal exporta ${names.join(', ')}, a equipe não usa isso, e o rein precisa perguntar se segue sem elas. Não há terminal para perguntar: rode o comando num terminal uma vez, e a resposta fica guardada.`
+          : `Esta sessão exporta ${names.join(', ')}, e uma equipe nova aberta de dentro de uma sessão nunca segue sem elas: o valor pode ser do projeto. Rode o rein num terminal fora desta sessão (e fora desse servidor do tmux).`,
+    exportedWays: (names, dir) =>
+      `Saídas: (1) ponha a chave da equipe na pasta: um apiKeyHelper em ${dir}/settings.json, e o endereço no "env" dele; (2) se a variável é para outra coisa, responda sim, ou defina ${names.join(', ')} como "" no "env" desse settings.json; (3) só desta vez, rode: env ${names.map((name) => `-u ${name}`).join(' ')} rein team ...`,
+    accountKept: (dir, account, names) => `A equipe usa ${account} (pasta ${dir}) e ignora ${names.join(', ')}.`,
+    modelsRemoved: (names) => `A equipe não usa ${names.join(', ')} (nomes de modelo): saem das sessões dela.`,
+    memberNoFolder: (run) => `A equipe ${run} não tem pasta do Claude Code gravada, então este membro não abre. Rode "rein team resume ${run}" num terminal.`,
+    memberHome: (recorded, seen) =>
+      `Esta equipe gravou a pasta padrão (~/.claude) como ${recorded}, e o ~/.claude que este processo vê é ${seen}. O rein não abre o membro.`,
+    willAskFolder: (run) => `O rein vai perguntar, ao retomar a equipe ${run}, se a pasta do Claude Code deste terminal é a conta da equipe (e para quando não há terminal).`,
+    willAskExported: (names) => `O rein vai perguntar, ao começar, se segue sem ${names.join(', ')} (exportadas aqui; e para quando não há terminal).`,
+    willAsk: (what) => `O rein vai perguntar, ao começar, se segue sem ${what === 'gateway' ? 'o gateway próprio' : 'a credencial própria'} deste projeto (e para quando não há terminal).`,
+    willStop: (message) => `O rein vai parar aqui: ${message}`,
   },
 };
 

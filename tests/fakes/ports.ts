@@ -1,3 +1,6 @@
+import { mkdirSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import type { LaunchHooks } from '../../src/launch.js';
 import type { TeamPorts } from '../../src/team/ports.js';
 import { FakeClaudeStore } from './fake-claude-store.js';
@@ -28,6 +31,10 @@ export interface FakePorts extends TeamPorts {
   unsupported: Set<string>;
   /** True: the fake `claude` does not run, so nothing is known of its flags. */
   isUnrunnable: boolean;
+  /** Whether `claude auth status` answers a claude.ai sign-in for a folder. */
+  login: boolean;
+  /** Every folder asked about. */
+  asked: string[];
 }
 
 export function fakePorts(now: Date = new Date('2026-12-10T12:00:00Z'), env: NodeJS.ProcessEnv = {}): FakePorts {
@@ -41,6 +48,9 @@ export function fakePorts(now: Date = new Date('2026-12-10T12:00:00Z'), env: Nod
   const warnings: string[] = [];
   const sleeps: number[] = [];
   const unsupported = new Set<string>();
+  const asked: string[] = [];
+  // The team's default Claude Code folder is the test home's `~/.claude`: it exists, so a team can start in it.
+  mkdirSync(join(homedir(), '.claude'), { recursive: true });
   return {
     runs: new FakeRunStore(),
     claude: new FakeClaudeStore(),
@@ -59,6 +69,10 @@ export function fakePorts(now: Date = new Date('2026-12-10T12:00:00Z'), env: Nod
     },
     // No git: a team in a fake folder shares it. A test of worktrees gives `realGit()` and a real repository.
     git: () => ({ ok: false, out: '', err: 'no git in this test' }),
+    signedIn(dir) {
+      asked.push(dir);
+      return this.login;
+    },
     now: () => now,
     sleep: (ms) => sleeps.push(ms),
     env,
@@ -73,5 +87,7 @@ export function fakePorts(now: Date = new Date('2026-12-10T12:00:00Z'), env: Nod
     sleeps,
     unsupported,
     isUnrunnable: false,
+    login: true,
+    asked,
   };
 }

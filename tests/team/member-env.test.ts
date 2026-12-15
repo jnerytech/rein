@@ -1,3 +1,4 @@
+import { realpathSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { removeMember } from '../../src/team/commands.js';
@@ -5,10 +6,12 @@ import { teamFromPersonas } from '../../src/team/definition.js';
 import { addMember, refreshMembers, resumeTeam, runMemberSession, startTeam } from '../../src/team/launch.js';
 import { FORWARDED_ENV } from '../../src/team/session-args.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
+import { tmpDir } from '../fakes/tmp.js';
 
 // A member's tmux session gets the tmux server's environment for every variable it is not told
 // about. So each way to start a member names all of FORWARDED_ENV, and the member's own process
-// then removes the empty ones, so claude sees them unset (an empty CLAUDE_CONFIG_DIR is "unset").
+// then removes the empty ones, so claude sees them unset. No account variable is among them: the member reads
+// the Claude Code folder its team recorded, and its own process takes every account variable out (ADR 0012, section 10).
 
 const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
 const CWD = '/repos/imgx';
@@ -23,8 +26,7 @@ const sent = (ports: FakePorts) => ports.host.starts.map((s) => s.spec.env);
 function expectAllNamed(envs: Record<string, string>[]) {
   expect(envs.length).toBeGreaterThan(0);
   for (const env of envs) {
-    expect(Object.keys(env)).toEqual(FORWARDED_ENV);
-    expect(env.CLAUDE_CONFIG_DIR).toBe('');
+    expect(Object.keys(env)).toEqual([...FORWARDED_ENV]);
     expect(env.REIN_LANG).toBe('en');
   }
 }
@@ -72,8 +74,33 @@ describe('the environment a member starts with', () => {
     runMemberSession(RUN, 'tester-01', catalog, undefined, ports);
     const { env } = ports.execs.at(-1)!.hooks!;
     // `undefined` removes a variable from the process environment: the tmux server's value goes with it.
-    expect(env).toMatchObject({ CLAUDE_CONFIG_DIR: undefined, REIN_AUTOCOMPACT: undefined, XDG_CONFIG_HOME: undefined });
-    expect(Object.keys(env!)).toEqual(expect.arrayContaining(['CLAUDE_CONFIG_DIR', 'REIN_AUTOCOMPACT']));
+    expect(env).toMatchObject({ REIN_AUTOCOMPACT: undefined, XDG_CONFIG_HOME: undefined });
+    expect(Object.keys(env!)).toEqual(expect.arrayContaining(['REIN_AUTOCOMPACT']));
     for (const key of ['REIN_LANG', 'PATH', 'XDG_STATE_HOME']) expect(env).not.toHaveProperty(key);
+  });
+
+  it("the member's own process removes every account variable the tmux server held, and sets the recorded folder", () => {
+    const folder = realpathSync(tmpDir('rein-claude-'));
+    const ports = fakePorts(NOW, { ...ENV, CLAUDE_CONFIG_DIR: folder });
+    startTeam(teamFromPersonas(['tester']), 'team', catalog, { cwd: CWD }, ports);
+    expect(ports.runs.read(RUN).options.profile).toEqual({ dir: folder });
+    // What the tmux server held when the member's process began: an account of someone else, and another folder.
+    const held = {
+      ANTHROPIC_BASE_URL: 'https://server.example.com',
+      ANTHROPIC_API_KEY: 'sk-fake-server',
+      ANTHROPIC_AUTH_TOKEN: 'sk-fake-server',
+      ANTHROPIC_MODEL: 'x',
+      CLAUDE_CODE_OAUTH_TOKEN: 'oauth-fake',
+      CLAUDE_CODE_USE_BEDROCK: '1',
+      CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR: '3',
+      CLAUDE_SECURESTORAGE_CONFIG_DIR: '/elsewhere',
+      CLAUDE_CONFIG_DIR: '/elsewhere',
+    };
+    const member = { ...ports, env: { ...ENV, ...held } };
+    runMemberSession(RUN, 'tester-01', catalog, undefined, member);
+    const { env } = ports.execs.at(-1)!.hooks!;
+    for (const name of Object.keys(held).filter((n) => n !== 'CLAUDE_CONFIG_DIR')) expect(env, name).toHaveProperty(name, undefined);
+    expect(env).toHaveProperty('CLAUDE_CONFIG_DIR', folder);
+    expect(JSON.stringify(ports.execs.at(-1)!.args)).not.toContain('sk-fake');
   });
 });

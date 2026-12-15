@@ -26,6 +26,20 @@ describe('lead guard', () => {
     expect(refusal({ cwd: project, tool_input: { notebook_path: join(writable, 'a.ipynb') } }, writable)).toBeUndefined();
   });
 
+  it("refuses the project's record, which keeps what the user accepted about its gateway (ADR 0012, section 2), however the path is written", () => {
+    const record = join(writable, 'project.json');
+    writeFileSync(record, '{}');
+    expect(refusal(edit(record), writable)).toMatch(/does not edit it/);
+    expect(refusal(edit(join('..', 'config', 'rein', 'projects', 'project.json'), join(home, 'project')), writable)).toMatch(/does not edit it/);
+    expect(refusal(edit(join(writable, 'sub', '..', 'project.json')), writable)).toMatch(/does not edit it/);
+    const link = join(home, 'link.json');
+    symlinkSync(record, link);
+    expect(refusal(edit(link), writable)).toMatch(/does not edit it/);
+    // Another file of the folder, and a project.json deeper down, stay writable.
+    expect(refusal(edit(join(writable, 'context.md')), writable)).toBeUndefined();
+    expect(refusal(edit(join(writable, 'notes', 'project.json')), writable)).toBeUndefined();
+  });
+
   it('refuses the project, with a message that says what to do', () => {
     expect(refusal(edit(join(project, 'src', 'a.ts')), writable)).toBe(
       `rein: the lead does not edit files; only ${writable} (project context). Delegate the change to a member.`,

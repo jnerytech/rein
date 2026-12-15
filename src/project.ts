@@ -64,6 +64,41 @@ export interface ProjectRecord {
    * `specs`: its specs, when `config.json` asks for that too.
    */
   tracking?: { rein?: true; specs?: true };
+  /**
+   * What the user said yes to about the project's own gateway or credential (ADR 0012, section 6):
+   * rein goes on with the user's account until a host, a variable or the Claude Code folder changes.
+   */
+  connection?: AcceptedConnection[];
+  /**
+   * What the user said yes to about an account a terminal exports and a team does not use (ADR 0012, section 10): asked
+   * again when the folder, the host, the source of the credential or the names change.
+   */
+  account?: AcceptedAccount[];
+}
+
+/** One answer of yes about an exported account: names, never a value or anything made from one. */
+export interface AcceptedAccount {
+  /** The real path of the team's Claude Code folder. */
+  configDir: string;
+  /** The gateway host of that folder; empty when it has none. */
+  host: string;
+  /** Where its credential comes from. */
+  source: string;
+  /** The variables that were shown, sorted. */
+  names: string[];
+}
+
+/** One answer of yes: where it was given (the real path of the Claude Code folder) and what it was about, by host and variable name. */
+export interface AcceptedConnection {
+  configDir: string;
+  /** The hosts the project's files set, sorted. */
+  project: string[];
+  /** The host the session goes to instead: empty when there is none. */
+  yours: string;
+  /** The names of the keys the session uses instead (`apiKeyHelper` for a helper), sorted: empty for a claude.ai account. */
+  keys: string[];
+  /** The variables the project's files set, sorted. */
+  variables: string[];
 }
 
 export interface ProjectLookup {
@@ -727,6 +762,48 @@ function applyGitignore(root: string, on: boolean, t: StorageTexts, specs = fals
   if (ignoreState(root) === 'tracked') lines.push(ours ? t.deletedIgnore(file) : t.tracksNow);
   else lines.push(ours ? t.deletedStillIgnored(file, ignoreRule(root)) : t.ignoredByOther(ignoreRule(root)));
   return lines;
+}
+
+const isNames = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === 'string');
+
+/** The yes answers kept for the project `cwd` is in; an entry that is not what rein writes is left out. */
+export function acceptedConnections(cwd: string, env: NodeJS.ProcessEnv = process.env): AcceptedConnection[] {
+  const found = readRecord(recordFile(env, lookupProject(cwd, env).key))?.connection;
+  if (!Array.isArray(found)) return [];
+  return found.filter(
+    (entry): entry is AcceptedConnection =>
+      typeof entry === 'object' && entry !== null && typeof entry.configDir === 'string' && typeof entry.yours === 'string' && isNames(entry.keys) && isNames(entry.project) && isNames(entry.variables),
+  );
+}
+
+/** The yes answers about an exported account kept for the project `cwd` is in. */
+export function acceptedAccounts(cwd: string, env: NodeJS.ProcessEnv = process.env): AcceptedAccount[] {
+  const found = readRecord(recordFile(env, lookupProject(cwd, env).key))?.account;
+  if (!Array.isArray(found)) return [];
+  return found.filter(
+    (entry): entry is AcceptedAccount =>
+      typeof entry === 'object' && entry !== null && typeof entry.configDir === 'string' && typeof entry.host === 'string' && typeof entry.source === 'string' && isNames(entry.names),
+  );
+}
+
+/** How many answers a project keeps: a team's members can each have a branch of their own. */
+const MAX_ACCEPTED = 20;
+
+/** Keeps a yes answer in the project's record (the newest last). */
+export function acceptConnection(cwd: string, entry: AcceptedConnection, env: NodeJS.ProcessEnv = process.env): void {
+  const lookup = lookupProject(cwd, env);
+  const kept = acceptedConnections(cwd, env).filter((old) => JSON.stringify(old) !== JSON.stringify(entry));
+  // A project that seems to have moved keeps no path, or nobody would ask about the move again.
+  const own = lookup.moved ? {} : { name: projectName(lookup.root), path: lookup.root, remote: originRemote(lookup.root) };
+  writeRecord(env, lookup.key, { ...own, connection: [...kept, entry].slice(-MAX_ACCEPTED) });
+}
+
+/** Keeps a yes about an exported account (the newest last); one for the same folder, host and source is replaced. */
+export function acceptAccount(cwd: string, entry: AcceptedAccount, env: NodeJS.ProcessEnv = process.env): void {
+  const lookup = lookupProject(cwd, env);
+  const kept = acceptedAccounts(cwd, env).filter((old) => old.configDir !== entry.configDir || old.host !== entry.host || old.source !== entry.source);
+  const own = lookup.moved ? {} : { name: projectName(lookup.root), path: lookup.root, remote: originRemote(lookup.root) };
+  writeRecord(env, lookup.key, { ...own, account: [...kept, entry].slice(-MAX_ACCEPTED) });
 }
 
 /** Records under the project's key whether this machine chose to have git track `.rein/`, or the specs. */

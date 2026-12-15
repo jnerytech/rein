@@ -6,7 +6,9 @@ import { formatCommand, shouldNameSession } from './command.js';
 import { helpText } from './help.js';
 import { claudeBin, launch, prepare } from './launch.js';
 import { menuLanguage, MenuCancelled, openSessionProject, runInteractive } from './interactive.js';
-import { MENU_TEXTS } from './menu-texts.js';
+import { terminalAsk } from './ask-sync.js';
+import { MENU_TEXTS, type MenuTexts } from './menu-texts.js';
+import { checkSessionProject, describeSessionProject } from './project-connection.js';
 import type { LaunchOptions } from './options.js';
 import { loadPersonas, personaList, projectPersonaDir, type PersonaCatalog } from './personas.js';
 import { runContext, runProject } from './project.js';
@@ -23,6 +25,14 @@ function version(): string {
     version: string;
   };
   return pkg.version;
+}
+
+/** The project's files before a solo session: stops, or asks once. With `printCmd`, asks nothing and returns the comment to show. */
+function checkSoloProject(passthrough: string[], texts: MenuTexts, printCmd = false): string | undefined {
+  const session = { cwd: process.cwd(), env: process.env, passthrough, texts, ask: terminalAsk(), say: (line: string) => console.error(`rein: ${line}`) };
+  if (printCmd) return describeSessionProject(session);
+  checkSessionProject(session);
+  return undefined;
 }
 
 function printList(catalog: PersonaCatalog, lang: string): void {
@@ -99,12 +109,17 @@ async function main(): Promise<void> {
       }
       const { options, confirmed } = result;
       if (!confirmed) return;
+      checkSoloProject(options.passthrough, language.texts);
       if (options.persona) await openSessionProject(process.cwd(), catalog, options.lang);
       launch(bin, prepare(catalog, options));
       return;
     }
     case 'launch': {
       if (parsed.last) resumeLast(parsed.options);
+      const texts = menuLanguage(languageFlag(process.argv.slice(2))).texts;
+      // A project's own gateway or credential stops the start, or is asked about once (ADR 0012, section 6); --print-cmd only says so.
+      const note = checkSoloProject(parsed.options.passthrough, texts, parsed.printCmd);
+      if (note) console.log(`# ${note}`);
       // Only a session with a persona has project context; --print-cmd records nothing about the project.
       if (parsed.options.persona && !parsed.printCmd) await openSessionProject(process.cwd(), catalog, parsed.options.lang);
       const args = prepare(catalog, withPromptRefresh(parsed.options, bin));

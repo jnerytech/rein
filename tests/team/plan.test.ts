@@ -183,10 +183,10 @@ describe('--print-cmd with tmux', () => {
     const expected = new TmuxHost().describeStart(id, spec).map(([bin, ...args]) => formatCommand(bin!, args));
     expect(expected).toHaveLength(2);
     for (const line of expected) expect(shown.info).toContain(line);
-    // Unset variables go empty: tmux would give a session the server's own value for them.
-    expect(expected[0]).toContain(
-      ' -e XDG_STATE_HOME= -e XDG_CONFIG_HOME= -e CLAUDE_CONFIG_DIR= -e REIN_CLAUDE_BIN= -e REIN_LANG=en -e REIN_AUTOCOMPACT= -e CLAUDE_CODE_AUTO_COMPACT_WINDOW= -e PATH=/usr/bin:/bin -- ',
-    );
+    // Unset variables go empty: tmux would give a session the server's own value for them. No account variable is in it:
+    // the member reads the folder its team recorded (ADR 0012).
+    expect(expected[0]).toContain(' -e XDG_STATE_HOME= -e XDG_CONFIG_HOME= -e REIN_CLAUDE_BIN= -e REIN_LANG=en -e REIN_AUTOCOMPACT= -e CLAUDE_CODE_AUTO_COMPACT_WINDOW= -e PATH=/usr/bin:/bin -- ');
+    expect(expected[0]).not.toMatch(/ANTHROPIC|CLAUDE_CODE_OAUTH|REIN_CONNECTION|CLAUDE_CONFIG_DIR/);
     expect(expected[1]).toBe('tmux set-option -t =rein-imgx-team-01-tester-01: remain-on-exit on');
   });
 });

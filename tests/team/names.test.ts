@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { gitBranch, namePrompt, parseNames, suggestNamesWithClaude } from '../../src/team/names.js';
 import { tmpDir } from '../fakes/tmp.js';
 
@@ -36,6 +36,36 @@ describe('team names from Claude', () => {
       if (saved === undefined) delete process.env.GIT_DIR;
       else process.env.GIT_DIR = saved;
     }
+  });
+
+  describe('the account it sends the folder name to', () => {
+    afterEach(() => vi.unstubAllEnvs());
+
+    it('is the Claude Code folder alone: no account variable of the terminal, the values of the folder fixed, the folder set (ADR 0012)', async () => {
+      const dir = realpathSync(tmpDir('rein-names-'));
+      const seen = join(dir, 'seen.json');
+      const bin = join(dir, 'claude');
+      writeFileSync(bin, `#!/usr/bin/env node\nrequire('node:fs').writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ args: process.argv.slice(2), env: process.env, cwd: process.cwd() }));\nconsole.log('delta-crew');\n`);
+      chmodSync(bin, 0o755);
+      vi.stubEnv('CLAUDE_CONFIG_DIR', dir);
+      vi.stubEnv('CLAUDECODE', '');
+      vi.stubEnv('ANTHROPIC_BASE_URL', 'https://exported.example.com');
+      vi.stubEnv('ANTHROPIC_API_KEY', 'sk-fake-key-1234');
+      vi.stubEnv('CLAUDE_CODE_OAUTH_TOKEN', 'oauth-fake-1234');
+      vi.stubEnv('CLAUDE_CODE_USE_BEDROCK', '1');
+      expect(await suggestNamesWithClaude(bin, { cwd: dir, members: [] })).toEqual(['delta-crew']);
+      const { args, env, cwd } = JSON.parse(readFileSync(seen, 'utf8')) as { args: string[]; env: Record<string, string>; cwd: string };
+      // Only the user's settings are read, and the folder's address is fixed: a `.claude/` above the private folder cannot change them.
+      expect(args[args.indexOf('--setting-sources') + 1]).toBe('user');
+      const fixed = JSON.parse(args[args.indexOf('--settings') + 1]!) as { env: Record<string, string> };
+      expect(fixed.env.ANTHROPIC_BASE_URL).toBe('');
+      expect(fixed.env.ANTHROPIC_API_KEY).toBe('');
+      expect(args.join(' ')).not.toContain('sk-fake');
+      expect(Object.keys(env).filter((name) => /^(ANTHROPIC_|CLAUDE_CODE_OAUTH_|CLAUDE_CODE_USE_)/.test(name))).toEqual([]);
+      expect(env.CLAUDE_CONFIG_DIR).toBe(dir);
+      // Not the project folder: a private one, so the project's own files are not read.
+      expect(cwd).not.toBe(dir);
+    });
   });
 });
 

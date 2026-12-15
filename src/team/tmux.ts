@@ -1,8 +1,18 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { UsageError } from '../args.js';
+import { isAccountVar } from '../connection.js';
+
+/**
+ * The environment tmux runs with. A tmux server keeps the environment of the command that opened it, and
+ * a member's window inherits it, so rein leaves out of it the mark of a session (`CLAUDECODE`) and every account
+ * variable: a server that rein starts never holds a key or an address (ADR 0012, section 10).
+ */
+export function tmuxEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  return Object.fromEntries(Object.entries(env).filter(([name]) => name !== 'CLAUDECODE' && !isAccountVar(name)));
+}
 
 function tmux(args: string[]): string {
-  return execFileSync('tmux', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  return execFileSync('tmux', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: tmuxEnv() });
 }
 
 export function hasTmux(): boolean {

@@ -9,6 +9,8 @@ import { specsTracked } from '../project.js';
 import { isRepoBoardDir, isRepoRunDir, isRepoSpecsDir, prepareBoardDir, prepareRunDir, prepareSpecsDir } from '../storage.js';
 import { renderBoard, templateWarning } from '../templates.js';
 import type { HostSpec, SessionHost } from './host.js';
+import { checkConnection, describeConnection } from './connection-check.js';
+import { folderHooks, runFolder } from './account.js';
 import { leadEnv, leadWritableDir } from './lead-settings.js';
 import { memberHost, type TeamPorts } from './ports.js';
 import { isProjectBoard, takeBoard } from './project-board.js';
@@ -36,7 +38,7 @@ export type Step =
    * (e.g. "team x was not started"): the plan then fails, undoing what it started and claimed.
    * Without it, `runPlan` reports the member in `existed` and goes on.
    */
-  | { kind: 'start-session'; member: RunMember; hostId: string; spec: HostSpec; ifExists?: string; note?: string; shows?: () => Shown }
+  | { kind: 'start-session'; member: RunMember; hostId: string; spec: HostSpec; lang: string; ifExists?: string; note?: string; shows?: () => Shown }
   /**
    * Makes the member's git worktree (ADR 0005), under the run's lock, before its session starts. `new`
    * fails when the branch or the folder exists and, when the plan fails later, takes the worktree away
@@ -57,11 +59,14 @@ export type Step =
       kind: 'exec-lead';
       run: string;
       session: string;
+      /** The folder the lead runs in: its project's files are checked first (ADR 0012, section 6). */
+      cwd: string;
       /** The team's language, for what rein says when the lead exits. */
       lang: string;
       bin: string;
       args: string[];
-      env: Record<string, string>;
+      /** What the lead's environment gets; an undefined value takes that variable out (the account variables, ADR 0012, section 10). */
+      env: Record<string, string | undefined>;
       /** Folders made first: the one its guard lets it write in, the run's, where its session records are, and its work folder when that is somewhere else. */
       dirs: string[];
       /** The run's work folder when it is in the repository (ADR 0007), made after the checks of `prepareRunDir`; a run's other work folder is made with the others. */
@@ -133,10 +138,11 @@ export function leadExec(run: TeamRun, bin: string, args: string[], env: NodeJS.
     kind: 'exec-lead',
     run: run.run,
     session: run.lead.session,
+    cwd: run.cwd,
     lang: run.options.lang,
     bin,
     args,
-    env: { [RUN_ENV]: run.run, ...leadEnv(writable, claudeMemoryDir(run.cwd, env)) },
+    env: { ...folderHooks(env, runFolder(run, env)), [RUN_ENV]: run.run, ...leadEnv(writable, claudeMemoryDir(run.cwd, env)) },
     dirs: [writable, runDir(run.run, env), ...(work !== undefined && !isRepoRunDir(work) && work !== runDir(run.run, env) ? [work] : []), ...(specs !== undefined && !repoSpecs ? [specs] : []), ...(shared !== undefined && !repoBoard ? [shared] : [])],
     workDir: work !== undefined && isRepoRunDir(work) ? work : undefined,
     specsDir: repoSpecs ? specs : undefined,
@@ -160,6 +166,8 @@ export function runPlan(plan: Plan, ports: TeamPorts): PlanResult {
   const startedIds: { host: SessionHost; id: string }[] = [];
   let claimed: string | undefined;
   const skip = new Set<string>();
+  // Before anything starts: the lead's terminal may be asked, and a start that is stopped leaves nothing behind.
+  for (const step of plan.steps) if (step.kind === 'exec-lead') checkConnection(ports, step.cwd, step.lang);
   /** The worktrees this plan made on new branches, as the run recorded them. */
   const made: { run: TeamRun; member: RunMember }[] = [];
   const undo = () => {
@@ -220,6 +228,8 @@ export function runPlan(plan: Plan, ports: TeamPorts): PlanResult {
         let outcome: 'started' | 'exists';
         try {
           host = memberHost(step.member, ports);
+          // The member's worktree exists by now: its branch's files are what its session would read.
+          checkConnection(ports, step.spec.cwd, step.lang);
           outcome = host.start(step.hostId, step.spec);
           if (outcome === 'exists' && step.ifExists !== undefined) throw existsError(host, step.hostId, step.ifExists);
         } catch (err) {
@@ -295,6 +305,8 @@ export function describePlan(plan: Plan, ports: TeamPorts): string[] {
       case 'start-session': {
         const host = memberHost(step.member, ports);
         lines.push(`# ${step.note ?? `${step.member.name}: ${host.kind} session ${step.hostId}`}`);
+        const check = describeConnection(ports, step.spec.cwd);
+        if (check) lines.push(`# ${check}`);
         commands(host.describeStart(step.hostId, step.spec));
         const shown = step.shows?.();
         if (shown) lines.push(`#   which runs: ${formatCommand(shown.bin, shown.args, shown.label)}`);
@@ -305,8 +317,13 @@ export function describePlan(plan: Plan, ports: TeamPorts): string[] {
       case 'exec-lead': {
         for (const dir of [...step.dirs, step.workDir, step.specsDir, step.boardDir]) if (dir !== undefined) lines.push(`# make ${dir}`);
         if (step.board) lines.push(`# write ${step.board.file}, the task board, from ${step.board.template}`);
+        const lead = describeConnection(ports, step.cwd);
+        if (lead) lines.push(`# ${lead}`);
         lines.push(`# ${step.note ?? 'lead, in this terminal:'}`);
-        const env = Object.entries(step.env).map(([key, value]) => `${key}=${formatCommand(value, [])}`);
+        // The names of what the lead does not get, never a value.
+        const removed = Object.entries(step.env).filter(([, value]) => value === undefined).map(([key]) => key);
+        if (removed.length) lines.push(`# without ${removed.join(', ')}`);
+        const env = Object.entries(step.env).flatMap(([key, value]) => (value === undefined ? [] : [`${key}=${formatCommand(value, [])}`]));
         lines.push([...env, formatCommand(step.bin, step.args, step.label, 'lead guard')].join(' '));
         break;
       }

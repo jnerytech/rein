@@ -564,8 +564,9 @@ export async function runInteractive(
 
       const promptLabel = persona ? t.session.prompt(persona, resolveVariant(catalog.get(persona)!, lang).variant.lang) : undefined;
       // The persona's model and effort as prepare() adds them; its warnings print at launch.
-      const args = buildClaudeArgs(withPersonaTuning(catalog, options).options, promptLabel ? 'persona' : undefined);
-      note(formatCommand(claudeBin, args, promptLabel), t.session.command);
+      // The session's `--settings` (the address and credential rein fixes) shows as a label: it has no effect here.
+      const args = buildClaudeArgs(withPersonaTuning(catalog, options).options, promptLabel ? 'persona' : undefined, undefined, undefined, '{}');
+      note(formatCommand(claudeBin, args, promptLabel, 'rein settings'), t.session.command);
 
       if (!givenLang()) {
         const answer = await askStep(

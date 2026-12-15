@@ -1,4 +1,5 @@
 import { LocalizedError, UsageError } from './args.js';
+import { shownSettings } from './connection.js';
 import type { LaunchOptions } from './options.js';
 import { parseAutocompact } from './shared/session-record.js';
 
@@ -121,12 +122,17 @@ export function shouldNameSession(options: LaunchOptions): boolean {
   return !hasBlocker(options.passthrough);
 }
 
-/** Builds the `claude` argv. rein's flags come first; forwarded arguments keep their order at the end. */
+/**
+ * Builds the `claude` argv. rein's flags come first; forwarded arguments keep their order at the end.
+ * `settings` is the one `--settings` of the session (ADR 0012, section 10): a JSON text, or a file's
+ * (`SETTINGS_FILE_PREFIX`); it stays out of the forwarded arguments, which hold none.
+ */
 export function buildClaudeArgs(
   options: LaunchOptions,
   personaPrompt?: string,
   sessionName?: string,
   env: NodeJS.ProcessEnv = process.env,
+  settings?: string,
 ): string[] {
   const args: string[] = [];
 
@@ -155,6 +161,8 @@ export function buildClaudeArgs(
   const name = options.name ?? sessionName;
   if (name) args.push('--name', name);
 
+  if (settings !== undefined) args.push('--settings', settings);
+
   args.push(...options.passthrough);
 
   // Remote Control is for interactive sessions: not with -p, and not twice when the user asked for it.
@@ -180,7 +188,9 @@ export function formatCommand(bin: string, args: string[], promptLabel?: string,
       ? `<${promptLabel}>`
       : settingsLabel && args[i - 1] === '--settings'
         ? `<${settingsLabel}>`
-        : shellQuote(arg),
+        : args[i - 1] === '--settings'
+          ? shellQuote(shownSettings(arg))
+          : shellQuote(arg),
   );
   return [shellQuote(bin), ...shown].join(' ');
 }

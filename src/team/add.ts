@@ -2,6 +2,7 @@ import { UsageError } from '../args.js';
 import { claudeBin } from '../launch.js';
 import type { PersonaCatalog } from '../personas.js';
 import { timeAgo } from '../session-name.js';
+import { checkTeamAccount, describeTeamAccount } from './account.js';
 import { memberState } from './commands.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import { activeMembers, hostOf, memberCwd, refuseOlder, stoppedMessage, type RunMember, type TeamRun } from './registry.js';
@@ -139,6 +140,7 @@ export function planAdd(run: TeamRun, added: Omit<AddResult, 'resumes'>, catalog
   steps.push({
     kind: 'start-session',
     member,
+    lang: run.options.lang,
     hostId,
     spec: { cwd: memberCwd(run, member), argv: memberCommand(run.run, member.name, revived ? (removedAt ?? '') : undefined), env: forwardedEnv(ports.env) },
     note: `${member.name} (${member.persona}): ${revived ? 'brought back' : 'new member'}, ${host.kind} session ${hostId}`,
@@ -164,8 +166,9 @@ export function describeAdd(
   ports: TeamPorts = realPorts(),
 ): string[] {
   const latest = structuredClone(ports.runs.read(run.run));
+  const account = describeTeamAccount(ports, { kind: 'other', cwd: run.cwd, lang: run.options.lang, run: latest });
   const added = recordAdd(latest, target, opts, new Set(catalog.keys()), now ?? ports.now(), catalogTuning(catalog, ports), ports, catalogWorkspace(catalog));
-  return [`# record: ${added.revived ? `${added.member.name} active again` : `new member ${added.member.name}`} in team run ${run.run}`, ...describePlan(planAdd(latest, added, catalog, ports), ports)];
+  return [...(account ? [`# ${account}`] : []), `# record: ${added.revived ? `${added.member.name} active again` : `new member ${added.member.name}`} in team run ${run.run}`, ...describePlan(planAdd(latest, added, catalog, ports), ports)];
 }
 
 /**
@@ -183,6 +186,8 @@ export function addMember(
 ): AddResult {
   refuseOlder(run);
   const at = now ?? ports.now();
+  // Before the record changes or a session starts (ADR 0012, section 10).
+  checkTeamAccount(ports, { kind: 'other', cwd: run.cwd, lang: run.options.lang, run });
   ports.host.check?.();
   const tuningOf = catalogTuning(catalog, ports);
   const { result } = ports.runs.update(run.run, (latest) => {

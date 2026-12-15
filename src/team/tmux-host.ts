@@ -41,6 +41,7 @@ export class TmuxHost implements SessionHost {
     return killSessionIfDead(id);
   }
 
+
   attach(id: string): number {
     return attachSession(id);
   }

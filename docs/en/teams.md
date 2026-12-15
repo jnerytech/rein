@@ -197,10 +197,11 @@ themselves to the lead when they start.
 other [windows](#compaction-window-per-session)). Only the lead starts with
 [Remote Control](usage.md#remote-control): follow the team from claude.ai or the Claude app through it, and
 reach a member's terminal with `rein team attach`. rein passes `REIN_AUTOCOMPACT` and
-`CLAUDE_CODE_AUTO_COMPACT_WINDOW` (with `REIN_LANG`, `REIN_CLAUDE_BIN`, `CLAUDE_CONFIG_DIR`,
-`XDG_CONFIG_HOME`, `XDG_STATE_HOME` and `PATH`) to the members' tmux sessions, so they see the same
-settings as the terminal you start the team from. A variable that is not set there reaches the member unset,
-not with the value the tmux server holds.
+`CLAUDE_CODE_AUTO_COMPACT_WINDOW` (with `REIN_LANG`, `REIN_CLAUDE_BIN`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and
+`PATH`) to the members' tmux sessions, so they see the same settings as the terminal you start the team from. A
+variable that is not set there reaches the member unset, not with the value the tmux server holds. The account is the
+exception: no address, key or Claude Code folder travels in the tmux command. Every member reads the folder the run
+recorded, and takes every account variable out of its own process: see [A team's account](usage.md#a-teams-account).
 rein passes no other variable; anything else a member sees comes from the tmux server's own environment.
 
 **Autonomy.** Every session runs in yolo mode by default and is told to work independently: members
@@ -269,8 +270,9 @@ give it a [worktree](worktrees.md#where-members-work-git-worktrees); then the `t
 `tmux set-option` that keeps an exited pane visible, and a `#   which runs:` line with the member's
 `claude` command; then the lead's command, with the guard. Lines starting with `#` describe what rein would record.
 The `-e` variables are the ones rein forwards, empty when not set in your shell: `XDG_STATE_HOME`, `XDG_CONFIG_HOME`,
-`CLAUDE_CONFIG_DIR`, `REIN_CLAUDE_BIN`, `REIN_LANG`, `REIN_AUTOCOMPACT`, `CLAUDE_CODE_AUTO_COMPACT_WINDOW` and `PATH`
-(see "Session defaults" above), so an API key or token never appears there.
+`REIN_CLAUDE_BIN`, `REIN_LANG`, `REIN_AUTOCOMPACT`, `CLAUDE_CODE_AUTO_COMPACT_WINDOW` and `PATH`. No account variable is
+among them (see "Session defaults" above and [A team's account](usage.md#a-teams-account)), so an address, an API key or a
+token never appears there. Where rein would ask about an account your terminal exports, or stop, a `#` line says so.
 For example, in a git repository (paths shortened, `-e` and `claude` flags abbreviated):
 
 ```text

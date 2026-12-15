@@ -1,9 +1,10 @@
 // The team use cases, split by module (start, add, resume, run-factory, session-args), each over
 // the ports in ports.ts. This module keeps the names callers import, and what a member process runs.
 
-import { UsageError } from '../args.js';
+import { LocalizedError, UsageError } from '../args.js';
 import { claudeBin } from '../launch.js';
 import type { PersonaCatalog } from '../personas.js';
+import { checkFolder, folderEnv, folderHooks, teamFolder } from './account.js';
 import { MEMBER_ENV, type MemberEvent } from './member.js';
 import { fsSessionRecords, realPorts, type TeamPorts } from './ports.js';
 import { memberCwd, readRun, refuseOlder, stateDir, type LockOptions } from './registry.js';
@@ -45,22 +46,39 @@ export function recordSessionAutocompact(runId: string, member: string | null, o
   if (session) fsSessionRecords(dir, env).record(runId, session);
 }
 
-/** Internal `rein team member <run> <member>`: what each member's tmux session runs. */
+/**
+ * Internal `rein team member <run> <member>`: what each member's tmux session runs, and where every path that starts a
+ * member ends. The member's account is the folder its team recorded (ADR 0012, section 10): the tmux server's
+ * environment may hold another one, so this process takes every account variable out and sets the folder, and stops
+ * when it cannot know the folder or the account is gone from it.
+ */
 export function runMemberSession(
   runId: string,
   memberName: string,
   catalog: PersonaCatalog,
   event?: MemberEvent,
-  ports: TeamPorts = realPorts(),
+  given?: TeamPorts,
 ): void {
-  const run = ports.runs.read(runId);
+  const first = given ?? realPorts();
+  const run = first.runs.read(runId);
   refuseOlder(run);
   const member = run.members.find((m) => m.name === memberName);
   if (!member) throw new UsageError(`Team ${runId} has no member "${memberName}".`);
   if (member.removedAt) throw new UsageError(`${memberName} was removed from team ${runId}.`);
+  const folder = run.options.profile;
+  if (folder === undefined) throw new LocalizedError(`Team ${runId} has no recorded Claude Code folder.`, (t) => t.connection.memberNoFolder(runId));
+  // `default` is `~/.claude` of whoever runs this: the path the record has must be the one this process sees.
+  const seen = teamFolder(folderEnv(first.env, folder));
+  if (folder.name === 'default' && seen.dir !== folder.dir) {
+    throw new LocalizedError(`The ~/.claude of this process is not the recorded folder ${folder.dir}.`, (t) => t.connection.memberHome(folder.dir, seen.dir));
+  }
+  const env = folderEnv(first.env, folder);
+  const ports = given ? { ...given, env } : realPorts(env);
+  // Read again here: the folder can change between the command and the start. `claude auth status` is not asked again.
+  checkFolder(folder, undefined);
   ports.chdir(memberCwd(run, member));
   ports.sessions.record(run.run, member.session);
   ports.exec(claudeBin(ports.env), memberArgs(run, member, catalog, undefined, event, ports), {
-    env: { ...emptyForwarded(ports.env), ...MEMBER_ENV, [RUN_ENV]: run.run },
+    env: { ...folderHooks(first.env, folder), ...emptyForwarded(first.env), ...MEMBER_ENV, [RUN_ENV]: run.run },
   });
 }

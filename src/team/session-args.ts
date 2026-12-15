@@ -32,12 +32,13 @@ export const RUN_ENV = 'REIN_TEAM_RUN';
 /**
  * Variables a member must see as rein saw them. tmux sessions inherit the tmux server's
  * environment, not this shell's, so these are passed explicitly, the unset ones too (see
- * `forwardedEnv`).
+ * `forwardedEnv`). The account is not among them: a team's address, credential and Claude Code folder
+ * come from its record and the folder's settings.json, which the member's process reads itself
+ * (ADR 0012, section 10).
  */
 export const FORWARDED_ENV = [
   'XDG_STATE_HOME',
   'XDG_CONFIG_HOME',
-  'CLAUDE_CONFIG_DIR',
   'REIN_CLAUDE_BIN',
   'REIN_LANG',
   'REIN_AUTOCOMPACT',
@@ -47,9 +48,9 @@ export const FORWARDED_ENV = [
 
 /**
  * Every forwarded variable, empty when unset or empty here. tmux gives a session the server's value
- * for one it is not told about, so skipping an unset variable sent a member to the account, language
- * or folder of whoever opened the tmux server (a CLAUDE_CONFIG_DIR sent code to the wrong account).
- * `runMemberSession` takes the empty ones out again, so the member sees them unset, as rein did.
+ * for one it is not told about, so skipping an unset variable sent a member to the language
+ * or folder of whoever opened the tmux server. `runMemberSession` takes the empty ones out again, so
+ * the member sees them unset, as rein did.
  */
 export function forwardedEnv(env: NodeJS.ProcessEnv = process.env): Record<string, string> {
   return Object.fromEntries(FORWARDED_ENV.map((key) => [key, env[key] ?? '']));
@@ -124,6 +125,7 @@ export function memberArgs(
     personaTuning: false,
     cwd: memberCwd(run, member),
     env: ports.env,
+    connection: { team: true },
   });
 }
 
@@ -147,7 +149,8 @@ export function leadArgs(
 ): string[] {
   const id = resumeId ?? sessionResumeId(run, run.lead, ports);
   // The guard that keeps a team's lead from editing the project's repository (ADR 0004); a solo `rein --lead` has none.
-  const options = { ...leadLaunchOptions(run, id), passthrough: [...hubPluginArgs(), '--settings', JSON.stringify(leadSettings(projectRoots(run.cwd), undefined, undefined, run.options.worktrees ? worktreesDir(run.run, ports.env) : undefined))] };
+  const options = { ...leadLaunchOptions(run, id), passthrough: hubPluginArgs() };
+  const settings = leadSettings(projectRoots(run.cwd), undefined, undefined, run.options.worktrees ? worktreesDir(run.run, ports.env) : undefined);
   const personas = new Set(catalog.keys());
   const setup = pendingSetup(run.cwd, personas, ports.env);
   const inUse = setup ? undefined : contextInUse(run.cwd, personas, ports.env);
@@ -165,5 +168,7 @@ export function leadArgs(
     personaTuning: false,
     cwd: run.cwd,
     env: ports.env,
+    settings,
+    connection: { team: true },
   });
 }

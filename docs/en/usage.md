@@ -9,6 +9,8 @@
 - [Model and effort](#model-and-effort)
 - [Cost tiers](#cost-tiers)
 - [Remote Control](#remote-control)
+- [Gateway and credential](#gateway-and-credential)
+- [A team's account](#a-teams-account)
 - [Context window: compaction at 256K](#context-window-compaction-at-256k)
 - [Interactive mode](#interactive-mode)
 - [Session names](#session-names)
@@ -136,6 +138,118 @@ and steer it from claude.ai or the Claude app. It shows there under the session'
 - Leaving the flag out does not override Claude Code: with **Enable Remote Control for all sessions** on
   in `/config`, team members connect too.
 - `REIN_REMOTE_CONTROL=off` turns it off.
+
+## Gateway and credential
+
+Every session rein opens goes where **you** chose, whatever the project's own files say. A solo session and a
+team choose in different places: a solo session from your options, your Claude Code folder and your terminal; a
+team only from its Claude Code folder (see [A team's account](#a-teams-account)).
+
+**A solo session** works out the address and the credential from, in this order: the `--settings` you pass, the
+`settings.json` of your Claude Code folder (`$CLAUDE_CONFIG_DIR`, `~/.claude` by default), then the
+variables of your terminal. It passes them to Claude Code in one `--settings`, which wins over the files of the
+repository. A project can no longer send your key to its own gateway, or move your work to another account
+without you knowing. With none of them set, the session uses your claude.ai account. An empty value is a
+choice too: `"ANTHROPIC_BASE_URL": ""` in your `settings.json` means Anthropic's own address, also when your terminal
+exports a gateway. Your own `apiKeyHelper` stays in use, also in a solo session with a gateway in your terminal.
+
+- **A gateway in the project's `.claude/settings.json`** is not used. rein asks once: "This project sets its
+  own gateway, which rein does not use. Go on with your claude.ai account?" The question names what the
+  session will use instead: your gateway (its host), your own key (its variable name, never its value) or
+  your claude.ai account. It shows the host only, and the default is no. A yes is kept in the project's
+  private `project.json` (see [Project files](project-files.md)), for that Claude Code folder, until a host
+  or a variable of the project changes, or the gateway or the key you use does. Where nobody can answer (a team member that restarts in the background, a script), rein stops.
+- **A gateway or a credential in `.claude/settings.local.json`**, or your own credential variable in either
+  project file, stops rein without a question. Move it to the `settings.json` of your Claude Code folder, or pass
+  `--settings <file>` in a solo session. For a key, use an `apiKeyHelper` there. An empty value counts too.
+- **A project file rein cannot read the way Claude Code does** stops rein, and names the file: it is not valid
+  JSON, it starts with a byte order mark (an invisible mark some editors add), it cannot be opened, or one of these
+  variables has a value that is not text (a list, a number, `null`). A file that does not exist is fine.
+- **Inside a Claude Code session** (a solo `rein` run from the Bash tool of a session), rein takes nothing from the
+  environment: it stops when the environment has an address or a credential that neither your `--settings` nor the
+  `settings.json` of your Claude Code folder gives, and names the variable, because the environment of a session
+  may be the project's. Run rein in a terminal, or put the value in that `settings.json`.
+- **`--settings`**: a file or a JSON text you pass is the base; rein adds its fixed values to it. A file becomes
+  a temporary copy (mode 600, in `$XDG_STATE_HOME/rein/settings`) that rein deletes when the session ends, and
+  the files of sessions that were killed at the next start. An invalid file stops rein with a message that does not repeat its content.
+- **A key in your terminal** (`ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`,
+  `ANTHROPIC_CUSTOM_HEADERS`) stays in the terminal's environment: rein never puts it in a file or a command.
+  A solo session uses it; a team does not (see below).
+- `--print-cmd` asks nothing and saves nothing; it shows `<your file + rein's fixed values>` (quoted as the shell needs) and a comment
+  when it would ask.
+
+**A risk rein cannot prevent.** If your key is in a variable, your Claude Code folder also holds a claude.ai login,
+and the project's `settings.json` changes **during** the session to set that variable to `""`, Claude Code uses
+the login in place of the key, and the login goes to your gateway. rein checks the files only when the session
+starts. To avoid it, give the key through an `apiKeyHelper` in the `settings.json` of your Claude Code folder:
+rein fixes it, and a project cannot change it.
+
+**What this does not cover:** a proxy or a certificate (`HTTPS_PROXY`, `NODE_EXTRA_CA_CERTS`), the cloud
+providers (Bedrock, Vertex, Foundry), a variable that a repository's hook or command sets during the session
+(rein stops only for what it finds in the files before the session starts), a `claude` you open without rein,
+and the settings your company manages, which win over any `--settings`.
+
+## A team's account
+
+A team takes its address and its credential **only** from the `settings.json` and the sign-in of one Claude Code
+folder: the folder of the terminal that starts it (`$CLAUDE_CONFIG_DIR`, `~/.claude` by default). The run records
+the folder, and every later command and every member uses it, so the lead and the members are always in the same
+account, whatever the tmux server or your terminal hold. rein fixes the folder's address and its `apiKeyHelper` in the
+`--settings` of the lead and of every member, so the files of the project cannot change them, and takes every
+`ANTHROPIC_*`, `CLAUDE_CODE_OAUTH_*` and `CLAUDE_CODE_USE_*` variable out of what the lead, the members and the name
+suggestions start with. A `--settings` you pass is not used by a team.
+
+The folder has to hold the whole account, or rein stops before it starts anything and says what is missing:
+
+- a gateway in its `settings.json` needs an `apiKeyHelper` there, which gives the key;
+- without a gateway, it needs an `apiKeyHelper`, a `CLAUDE_CODE_OAUTH_TOKEN` in the `env` of that file, or a
+  claude.ai login (open `claude` with that folder and use `/login`);
+- a provider switched on (`CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX`… set to `1`, `true`, `yes` or `on`) in that `env`,
+  without a gateway, is used as it is, and rein does not check it. With a gateway, only the `apiKeyHelper` counts.
+
+**A key in the `env` of that file stops rein.** A project can replace or empty a variable while a session is open,
+and an open session then sends the new key to the old address. Give the key through an `apiKeyHelper` that reads a
+file only you can read. The message prints the lines for your folder; they are these:
+
+```sh
+(umask 077; read -rs KEY; printf %s "$KEY" > ~/.claude/rein-api-key)
+# in ~/.claude/settings.json: "apiKeyHelper": "cat ~/.claude/rein-api-key"
+```
+
+The `apiKeyHelper` rein starts reads the file again at each call, and gives no key when the address in it is no longer
+the one the session started with: open the session again. Changing only the key does not stop a session.
+
+**An account your terminal exports.** If your terminal exports an address or a credential that the folder's
+`settings.json` does not set (`ANTHROPIC_BASE_URL`, `ANTHROPIC_API_KEY`, `CLAUDE_CODE_USE_BEDROCK`…), the team does
+not use it. rein asks once, with **no** as the default, naming the folder, its account (the gateway's host or
+claude.ai) and the variables it ignores, never their values. A yes is kept in the project's private `project.json`,
+for that folder, host and source of the credential, and holds also when a variable has another value or when there
+is one variable less. rein asks again when a new variable appears, or the folder, the host or the source changes.
+After a yes, every `rein team start` and `resume` says in one line which account the team uses and which variables it
+ignores. A no starts nothing and records nothing, and shows three ways out:
+
+1. put the team's key in the folder: an `apiKeyHelper` in its `settings.json`, and the address in its `env`;
+2. if the variable is for something else, answer yes, or set it to `""` in that `env`;
+3. only this time, run the command with the variable removed: `env -u ANTHROPIC_API_KEY rein team ...`.
+
+Where nobody can answer (no terminal), rein stops with the same text, unless a yes already holds. A new team started
+inside a Claude Code session stops for any of these variables, also with a kept yes, because the value may be the
+project's; `resume` inside a session ignores them and asks nothing, and `add`, `refresh` and `set` always ignore them.
+The model variables (`ANTHROPIC_MODEL`, `ANTHROPIC_DEFAULT_*_MODEL`…) are only removed, with a note.
+`--print-cmd` asks nothing and prints a comment line where rein would ask or stop.
+
+**Teams started by an older rein** have no recorded folder. `rein team resume <run>` in a terminal shows the folder
+that terminal uses and its account, and asks once whether it is the team's; a yes records it before any session
+starts, with the lead and the members open and untouched. `add`, `refresh` and `set` stop and say to run `resume`
+first; so does `resume` without a terminal. A command run in a terminal with another folder than the team's stops and
+shows both.
+
+**What a team loses.** A team does not use the `--settings` you pass, a key or address of your terminal, a different
+account for one member, or a project's own gateway. To have another account for a team, start it from a terminal whose
+`CLAUDE_CONFIG_DIR` points to a folder with that account.
+
+**What this does not cover** is the same as for a solo session, and the risks are the ones above: a key that changes
+before its address, and another claude.ai account signed in to the same folder, which rein does not ask about again.
 
 ## Context window: compaction at 256K
 

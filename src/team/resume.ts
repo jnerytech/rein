@@ -1,3 +1,4 @@
+import { checkTeamAccount, describeTeamAccount } from './account.js';
 import { existsSync, readdirSync } from 'node:fs';
 import { textsFor, type MenuTexts } from '../menu-texts.js';
 import { RefusedError, UsageError } from '../args.js';
@@ -159,6 +160,7 @@ export function planResumeSteps(
     steps.push({
       kind: 'start-session',
       member,
+      lang: run.options.lang,
       hostId,
       // The member process makes the same resume-or-new choice itself (sessionResumeId).
       spec: { cwd: memberCwd(run, member), argv: memberCommand(run.run, member.name), env: forwardedEnv(ports.env) },
@@ -197,6 +199,13 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
   const { out } = ports;
   refuseOlder(run);
   checkPersonas(run, catalog);
+  // Before anything else: the folder, its account, and the question about what the terminal exports (ADR 0012, section 10).
+  if (opts.printCmd) {
+    const account = describeTeamAccount(ports, { kind: 'resume', cwd: run.cwd, lang: run.options.lang, run });
+    if (account) out.info(`# ${account}`);
+  } else {
+    run = checkTeamAccount(ports, { kind: 'resume', cwd: run.cwd, lang: run.options.lang, run }).run!;
+  }
   run = followMoves(run, ports);
   refuseTakenBoard(run, ports);
   const decision = planResume(run, undefined, ports);

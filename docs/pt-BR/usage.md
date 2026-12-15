@@ -9,6 +9,8 @@
 - [Modelo e effort](#modelo-e-effort)
 - [Tiers de custo](#tiers-de-custo)
 - [Remote Control](#remote-control)
+- [Gateway e credencial](#gateway-e-credencial)
+- [A conta de uma equipe](#a-conta-de-uma-equipe)
 - [Janela de contexto: compactação em 256K](#janela-de-contexto-compactação-em-256k)
 - [Modo interativo](#modo-interativo)
 - [Nomes de sessão](#nomes-de-sessão)
@@ -136,6 +138,120 @@ e conduzi-la pelo claude.ai ou pelo app do Claude. Ela aparece ali com o nome da
 - Deixar a flag de fora não anula o Claude Code: com **Enable Remote Control for all sessions** ligado
   em `/config`, os membros da equipe também se conectam.
 - `REIN_REMOTE_CONTROL=off` o desliga.
+
+## Gateway e credencial
+
+Toda sessão que o rein abre vai para onde **você** escolheu, seja o que for que os arquivos do projeto digam. Uma
+sessão solo e uma equipe escolhem em lugares diferentes: a sessão solo, pelas suas opções, pela sua pasta do Claude
+Code e pelo seu terminal; a equipe, só pela pasta do Claude Code dela (veja [A conta de uma equipe](#a-conta-de-uma-equipe)).
+
+**Uma sessão solo** descobre o endereço e a credencial nesta ordem: o `--settings` que você passa, o
+`settings.json` da sua pasta do Claude Code (`$CLAUDE_CONFIG_DIR`, `~/.claude` por padrão) e as variáveis do
+terminal. Ele os passa ao Claude Code num só `--settings`, que vale mais do que os arquivos do repositório. Um
+projeto não consegue mais mandar a sua chave para o gateway dele, nem levar o seu trabalho para outra conta
+sem você saber. Sem nenhum deles, a sessão usa a sua conta do claude.ai. Um valor vazio também é uma
+escolha: `"ANTHROPIC_BASE_URL": ""` no seu `settings.json` quer dizer o endereço da própria Anthropic, mesmo quando o
+terminal exporta um gateway. O seu próprio `apiKeyHelper` continua valendo, também numa sessão solo com um gateway no terminal.
+
+- **Um gateway no `.claude/settings.json` do projeto** não é usado. O rein pergunta uma vez: "Este projeto
+  define um gateway próprio, que o rein não usa. Seguir com a sua conta claude.ai?" A pergunta diz o que a
+  sessão vai usar no lugar: o seu gateway (o host), a sua chave (o nome da variável, nunca o valor) ou a sua
+  conta claude.ai. Mostra só o host, e o padrão é não. Um sim fica guardado no `project.json` privado do
+  projeto (veja [Arquivos do projeto](project-files.md)), para aquela pasta do Claude Code, até um host ou uma
+  variável do projeto mudar, ou o gateway ou a chave que você usa mudar. Onde ninguém pode responder (um membro da equipe que reinicia em segundo plano, um script), o
+  rein para.
+- **Um gateway ou uma credencial no `.claude/settings.local.json`**, ou a variável da sua própria credencial
+  em qualquer arquivo do projeto, faz o rein parar sem perguntar. Mova-a para o `settings.json` da sua pasta do
+  Claude Code, ou passe `--settings <arquivo>` numa sessão solo. Para uma chave, use um `apiKeyHelper` lá. Um valor
+  vazio conta também.
+- **Um arquivo do projeto que o rein não lê como o Claude Code lê** faz o rein parar e nomeia o arquivo: não é
+  JSON válido, começa com uma marca de ordem de bytes (uma marca invisível que alguns editores põem), não pode ser
+  aberto, ou uma dessas variáveis tem um valor que não é texto (lista, número, `null`). Um arquivo que não existe não
+  é problema.
+- **Dentro de uma sessão do Claude Code** (um `rein` solo rodado na ferramenta Bash de uma sessão), o rein não pega
+  nada do ambiente: ele para quando o ambiente tem um endereço ou uma credencial que nem o seu `--settings` nem o
+  `settings.json` da sua pasta do Claude Code dão, e nomeia a variável, porque o ambiente de uma sessão pode ser do
+  projeto. Rode o rein num terminal, ou ponha o valor nesse `settings.json`.
+- **`--settings`**: um arquivo ou um texto JSON que você passa é a base; o rein soma os valores fixos dele. Um
+  arquivo vira uma cópia temporária (modo 600, em `$XDG_STATE_HOME/rein/settings`) que o rein apaga quando a
+  sessão termina, e os das sessões que foram mortas, no próximo início. Um arquivo inválido faz o rein parar com uma mensagem que não repete o conteúdo.
+- **Uma chave no terminal** (`ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`,
+  `ANTHROPIC_CUSTOM_HEADERS`) fica no ambiente do terminal: o rein nunca a põe num arquivo nem num comando. Uma
+  sessão solo a usa; uma equipe não (veja abaixo).
+- `--print-cmd` não pergunta nem grava nada; mostra `<your file + rein's fixed values>` (entre aspas, como o shell pede) e um comentário quando
+  perguntaria.
+
+**Um risco que o rein não impede.** Se a sua chave está numa variável, a sua pasta do Claude Code guarda também um
+login do claude.ai, e o `settings.json` do projeto muda **durante** a sessão para definir essa variável como `""`, o
+Claude Code usa o login no lugar da chave, e o login vai para o seu gateway. O rein confere os arquivos só quando a
+sessão começa. Para evitar, forneça a chave por um `apiKeyHelper` no `settings.json` da sua pasta do Claude Code: o
+rein o fixa, e um projeto não consegue mudá-lo.
+
+**O que isto não cobre:** proxy ou certificado (`HTTPS_PROXY`, `NODE_EXTRA_CA_CERTS`), os provedores de nuvem
+(Bedrock, Vertex, Foundry), uma variável que um hook ou comando do repositório define durante a sessão (o rein
+só para pelo que encontra nos arquivos antes de a sessão começar), um `claude` aberto sem o rein e as
+configurações gerenciadas pela sua empresa, que valem mais do que qualquer `--settings`.
+
+## A conta de uma equipe
+
+Uma equipe pega o endereço e a credencial **só** do `settings.json` e do login de uma pasta do Claude Code: a do
+terminal que a inicia (`$CLAUDE_CONFIG_DIR`, `~/.claude` por padrão). A run grava a pasta, e todo comando seguinte e
+todo membro a usam, então a líder e os membros ficam sempre na mesma conta, seja o que for que o servidor do tmux ou o
+seu terminal guardem. O rein fixa o endereço da pasta e o `apiKeyHelper` dela no `--settings` da líder e de cada membro,
+então os arquivos do projeto não conseguem mudá-los, e tira toda variável `ANTHROPIC_*`, `CLAUDE_CODE_OAUTH_*` e
+`CLAUDE_CODE_USE_*` do que a líder, os membros e as sugestões de nome recebem. Um `--settings` que você passa não vale
+para uma equipe.
+
+A pasta precisa ter a conta inteira, ou o rein para antes de abrir qualquer coisa e diz o que falta:
+
+- um gateway no `settings.json` dela exige um `apiKeyHelper` ali, que dá a chave;
+- sem gateway, ela exige um `apiKeyHelper`, um `CLAUDE_CODE_OAUTH_TOKEN` no `env` desse arquivo ou um login no
+  claude.ai (abra o `claude` com essa pasta e use `/login`);
+- um provedor ligado (`CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX`… com `1`, `true`, `yes` ou `on`) nesse `env`,
+  sem gateway, é usado como está, e o rein não o confere. Com gateway, só o `apiKeyHelper` conta.
+
+**Uma chave no `env` desse arquivo faz o rein parar.** Um projeto pode trocar ou esvaziar uma variável com a sessão
+aberta, e a sessão aberta passa a mandar a chave nova ao endereço antigo. Dê a chave por um `apiKeyHelper` que lê um
+arquivo que só você lê. A mensagem mostra as linhas para a sua pasta; são estas:
+
+```sh
+(umask 077; read -rs KEY; printf %s "$KEY" > ~/.claude/rein-api-key)
+# in ~/.claude/settings.json: "apiKeyHelper": "cat ~/.claude/rein-api-key"
+```
+
+O `apiKeyHelper` que o rein inicia lê o arquivo de novo a cada chamada, e não dá chave quando o endereço nele já não é
+o da partida da sessão: abra a sessão de novo. Mudar só a chave não derruba a sessão.
+
+**Uma conta que o seu terminal exporta.** Se o terminal exporta um endereço ou uma credencial que o `settings.json` da
+pasta não define (`ANTHROPIC_BASE_URL`, `ANTHROPIC_API_KEY`, `CLAUDE_CODE_USE_BEDROCK`…), a equipe não os usa. O rein
+pergunta uma vez, com **não** como padrão, dizendo a pasta, a conta dela (o host do gateway ou o claude.ai) e as
+variáveis que ele ignora, nunca os valores. Um sim fica no `project.json` privado do projeto, para aquela pasta, aquele
+host e aquela origem da credencial, e vale também quando uma variável tem outro valor ou quando há uma variável a
+menos. O rein pergunta de novo quando aparece uma variável nova, ou a pasta, o host ou a origem mudam. Depois de um
+sim, todo `rein team start` e `resume` diz numa linha qual conta a equipe usa e quais variáveis ignora. Um não não
+abre nada, não grava nada e mostra três saídas:
+
+1. ponha a chave da equipe na pasta: um `apiKeyHelper` no `settings.json` dela, e o endereço no `env`;
+2. se a variável é para outra coisa, responda sim, ou defina-a como `""` nesse `env`;
+3. só desta vez, rode o comando sem a variável: `env -u ANTHROPIC_API_KEY rein team ...`.
+
+Onde ninguém pode responder (sem terminal), o rein para com o mesmo texto, a não ser que um sim já valha. Uma equipe
+nova aberta dentro de uma sessão do Claude Code para por qualquer uma dessas variáveis, também com um sim guardado,
+porque o valor pode ser do projeto; o `resume` dentro de uma sessão as ignora e não pergunta nada, e `add`, `refresh` e
+`set` sempre as ignoram. As variáveis de modelo (`ANTHROPIC_MODEL`, `ANTHROPIC_DEFAULT_*_MODEL`…) só são retiradas, com um aviso.
+O `--print-cmd` não pergunta nada e imprime uma linha de comentário onde o rein perguntaria ou pararia.
+
+**Equipes abertas por um rein mais antigo** não têm pasta gravada. O `rein team resume <run>` num terminal mostra a
+pasta que aquele terminal usa e a conta dela, e pergunta uma vez se é a da equipe; um sim a grava antes de qualquer
+sessão abrir, com a líder e os membros abertos e intocados. `add`, `refresh` e `set` param e mandam rodar o `resume`
+antes; o `resume` sem terminal também. Um comando rodado num terminal com outra pasta que não a da equipe para e mostra as duas.
+
+**O que uma equipe perde.** Uma equipe não usa o `--settings` que você passa, uma chave ou um endereço do terminal, uma
+conta diferente para um membro, nem o gateway próprio de um projeto. Para ter outra conta numa equipe, abra-a de um
+terminal cujo `CLAUDE_CONFIG_DIR` aponte para uma pasta com essa conta.
+
+**O que isto não cobre** é o mesmo de uma sessão solo, e os riscos são os de cima: uma chave que muda antes do
+endereço, e outra conta claude.ai logada na mesma pasta, sobre a qual o rein não pergunta de novo.
 
 ## Janela de contexto: compactação em 256K
 

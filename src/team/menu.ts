@@ -48,6 +48,7 @@ import {
 } from './definition.js';
 import { resumableHere, resumeHint } from './commands.js';
 import { changedTeam } from './edit.js';
+import { describeTeamAccount } from './account.js';
 import { suggestNamesWithClaude } from './names.js';
 import { realPorts } from './ports.js';
 import { shortPath } from './prune.js';
@@ -533,8 +534,14 @@ async function buildTeam(
   // Claude's name ideas, asked for as soon as the members are known so they are ready by the name step.
   // A dynamic team's members are not known yet, so it goes by "dynamic" and rein's own ideas.
   let ideas: { key: string; names: Promise<string[]> } | undefined;
+  // Looking at the folder can run `claude auth status`, which waits: it is asked once per language, not at each call.
+  let account: { lang: string; pending: string | undefined } | undefined;
   const claudeNames = (): Promise<string[]> => {
     if (d.dynamic) return Promise.resolve([]);
+    // They go to the account of the Claude Code folder, after the stops and the question of `rein team` (ADR 0012, section 10):
+    // while one of them is still to come, rein's own ideas do.
+    if (account?.lang !== d.lang) account = { lang: d.lang, pending: describeTeamAccount(realPorts(), { kind: 'new', cwd, lang: d.lang }) };
+    if (account.pending !== undefined) return Promise.resolve([]);
     const key = d.members.join(',');
     if (ideas?.key !== key) {
       ideas = {

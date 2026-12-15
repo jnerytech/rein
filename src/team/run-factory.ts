@@ -7,6 +7,7 @@ import { contextRoot } from '../locations.js';
 import { projectPaths } from '../project.js';
 import { assertReinPath, keepsOut } from '../storage.js';
 import { nextSessionName } from '../session-name.js';
+import { teamFolder } from './account.js';
 import { LEAD_NAME, LEAD_PERSONA, DEFAULT_DYNAMIC_MAX, isValidName, memberNameFor, numberMembers, type TeamDef } from './definition.js';
 import { realPorts, type RunStore, type TeamPorts } from './ports.js';
 import { boardHolder, boardUser } from './project-board.js';
@@ -141,6 +142,8 @@ export function createRun(def: TeamDef, team: string, cwd: string, opts: CreateR
       ...('base' in base ? { worktrees: { base: base.base } } : {}),
       workDir,
       board,
+      // The Claude Code folder the team's sessions take their account from (ADR 0012, section 10): written before the first starts.
+      profile: teamFolder(ports.env),
       ...(shared ? { boardHolder: boardHolder() } : {}),
       specs: paths.specs,
       ...(def.dynamic ? { dynamic: { ...def.dynamic, max: def.dynamic.max ?? DEFAULT_DYNAMIC_MAX } } : {}),

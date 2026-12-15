@@ -55,6 +55,8 @@ vi.mock('@clack/prompts', () => {
 });
 // No claude process in tests: one fixed idea for the team name, unless a test holds it back.
 const claude = vi.hoisted(() => ({ ideas: (): Promise<string[]> => Promise.resolve(['idea']) }));
+// A sign-in answers for the Claude Code folder, so the menu may ask Claude for names.
+vi.mock('../../src/claude-cli.js', async (original) => ({ ...(await original<object>()), claudeSignedIn: () => true }));
 vi.mock('../../src/team/names.js', () => ({ suggestNamesWithClaude: () => claude.ideas() }));
 
 const { MenuCancelled, menuLanguage, NONE } = await import('../../src/interactive.js');

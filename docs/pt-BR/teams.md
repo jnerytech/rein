@@ -197,10 +197,11 @@ líder. Os membros recebem um preâmbulo com os colegas e as regras da equipe, e
 outras [janelas](#janela-de-compactação-por-sessão)). Só a líder começa com
 [Remote Control](usage.md#remote-control): acompanhe a equipe por ele, pelo claude.ai ou pelo app do Claude, e
 chegue ao terminal de um membro com `rein team attach`. O rein passa `REIN_AUTOCOMPACT` e
-`CLAUDE_CODE_AUTO_COMPACT_WINDOW` (com `REIN_LANG`, `REIN_CLAUDE_BIN`, `CLAUDE_CONFIG_DIR`,
-`XDG_CONFIG_HOME`, `XDG_STATE_HOME` e `PATH`) às sessões tmux dos membros, para que eles vejam as mesmas
-configurações do terminal de onde você inicia a equipe. Uma variável que não está definida ali chega ao membro sem
-definição, não com o valor que o servidor tmux guarda.
+`CLAUDE_CODE_AUTO_COMPACT_WINDOW` (com `REIN_LANG`, `REIN_CLAUDE_BIN`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME` e
+`PATH`) às sessões tmux dos membros, para que eles vejam as mesmas configurações do terminal de onde você inicia a
+equipe. Uma variável que não está definida ali chega ao membro sem definição, não com o valor que o servidor tmux
+guarda. A conta é a exceção: nenhum endereço, chave ou pasta do Claude Code viaja no comando do tmux. Cada membro lê a
+pasta que a run gravou e tira toda variável de conta do próprio processo: veja [A conta de uma equipe](usage.md#a-conta-de-uma-equipe).
 O rein não passa nenhuma outra variável; qualquer outra coisa que um membro veja vem do próprio ambiente do servidor tmux.
 
 **Autonomia.** Toda sessão roda em modo yolo por padrão e recebe a ordem de trabalhar com independência: os membros
@@ -269,8 +270,10 @@ dão a ele um [worktree](worktrees.md#onde-os-membros-trabalham-git-worktrees); 
 `tmux set-option` que mantém visível um painel encerrado, e uma linha `#   which runs:` com o comando
 `claude` do membro; depois o comando da líder, com a guarda. As linhas que começam com `#` descrevem o que o rein registraria.
 As variáveis `-e` são as que o rein repassa, vazias quando não definidas no seu shell: `XDG_STATE_HOME`, `XDG_CONFIG_HOME`,
-`CLAUDE_CONFIG_DIR`, `REIN_CLAUDE_BIN`, `REIN_LANG`, `REIN_AUTOCOMPACT`, `CLAUDE_CODE_AUTO_COMPACT_WINDOW` e `PATH`
-(veja "Padrões das sessões" acima), então uma chave de API ou um token nunca aparece ali.
+`REIN_CLAUDE_BIN`, `REIN_LANG`, `REIN_AUTOCOMPACT`, `CLAUDE_CODE_AUTO_COMPACT_WINDOW` e `PATH`. Nenhuma variável de conta
+está entre elas (veja "Padrões das sessões" acima e [A conta de uma equipe](usage.md#a-conta-de-uma-equipe)), então um
+endereço, uma chave de API ou um token nunca aparece ali. Onde o rein perguntaria sobre uma conta que o seu terminal
+exporta, ou pararia, uma linha com `#` diz isso.
 Por exemplo, num repositório git (caminhos encurtados, flags de `-e` e de `claude` abreviadas):
 
 ```text

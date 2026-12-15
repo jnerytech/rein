@@ -1,10 +1,13 @@
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fsClaudeStore, type ClaudeStore } from '../claude-store.js';
+import { terminalAsk } from '../ask-sync.js';
 import { autocompactWindow } from '../command.js';
 import { claudeBin, launch, type LaunchHooks } from '../launch.js';
-import { claudeSupports } from '../claude-cli.js';
+import { claudeSignedIn, claudeSupports } from '../claude-cli.js';
+import type { Ask } from '../project-connection.js';
 import { writeNew } from '../storage.js';
+import { folderAt, folderEnv } from './account.js';
 import { hostForMember, type SessionHost } from './host.js';
 import { realGit, type Git } from './worktree.js';
 import { fsRunStore, readRun, sleepSync, stateDir, type RunMember, type TeamRun } from './registry.js';
@@ -51,9 +54,13 @@ export interface TeamPorts {
   out: { info(line: string): void; warn(line: string): void };
   /** Whether the `claude` that `env` names takes `flag`; undefined when it does not run (see `claudeSupports`). */
   claudeSupports(flag: string): boolean | undefined;
+  /** Whether the Claude Code folder `dir` has a claude.ai sign-in (`claude auth status`, run in it without any account variable). */
+  signedIn(dir: string): boolean;
   /** Runs `git` for worktrees and the main checkout (ADR 0005). Tests that need none give a git that fails. */
   git: Git;
   now(): Date;
+  /** Asks a yes or no question in this terminal; absent when there is none (ADR 0012, section 6). */
+  ask?: Ask;
   /** Blocks this process (a command waiting for a session to close). */
   sleep(ms: number): void;
   env: NodeJS.ProcessEnv;
@@ -105,8 +112,10 @@ export function realPorts(env: NodeJS.ProcessEnv = process.env): TeamPorts {
     // Looked up on each call, so a spy on console sees it.
     out: { info: (line) => console.log(line), warn: (line) => console.error(line) },
     claudeSupports: (flag) => claudeSupports(claudeBin(env), flag),
+    signedIn: (dir) => claudeSignedIn(claudeBin(env), dir, folderEnv(env, folderAt(dir))),
     git: realGit(env),
     now: () => new Date(),
+    ask: terminalAsk(),
     sleep: sleepSync,
     env,
   };

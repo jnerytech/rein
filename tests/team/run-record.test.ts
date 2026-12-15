@@ -27,6 +27,8 @@ function versioned(file: string, schemaVersion: number): Record<string, unknown>
 
 /** A record at the current version. */
 const v3 = (file: string): Record<string, unknown> => versioned(file, 3);
+/** The same at the version rein writes now. */
+const current = (file: string): Record<string, unknown> => versioned(file, RUN_SCHEMA_VERSION);
 
 /** A state dir holding `record` as `<run>.json`, with an old mtime. */
 function stateHolding(record: Record<string, unknown>): { dir: string; id: string; path: string } {
@@ -49,7 +51,7 @@ describe('run record versions', () => {
   });
 
   it('lists a record before version 2 under the new name, marked older: no migration (ADR 0004)', () => {
-    expect(RUN_SCHEMA_VERSION).toBe(3);
+    expect(RUN_SCHEMA_VERSION).toBe(4);
     for (const file of V0) {
       const { coordinator, ...rest } = raw(file);
       const run = migrateRun(raw(file));
@@ -60,10 +62,10 @@ describe('run record versions', () => {
     expect([v1.schemaVersion, v1.older]).toEqual([1, true]);
   });
 
-  it('reads a version 2 record as a version 3 one without worktrees: every member works in the run\'s folder', () => {
+  it('reads a version 2 record as a current one without worktrees: every member works in the run\'s folder', () => {
     const record = versioned('v0-0.14-removed-revived.json', 2);
     const run = migrateRun(record);
-    expect(run).toEqual({ ...record, stoppedAt: record.stoppedAt ?? null, schemaVersion: 3 });
+    expect(run).toEqual({ ...record, stoppedAt: record.stoppedAt ?? null, schemaVersion: RUN_SCHEMA_VERSION });
     expect([run.older, run.newer]).toEqual([undefined, undefined]);
     expect(run.members.map((m) => memberCwd(run, m))).toEqual(run.members.map(() => run.cwd));
   });
@@ -80,7 +82,7 @@ describe('run record versions', () => {
     expect(revived.members.some((m) => m.revivedAt)).toBe(true);
   });
 
-  it('reads a version 3 record as it is, with each member\'s worktree and the team\'s base', () => {
+  it('reads a version 3 record as a current one, with each member\'s worktree and the team\'s base', () => {
     const record = v3('v0-0.12-static.json');
     const worktree = { root: '/state/worktrees/app-forge-01/architect-01', cwd: '/state/worktrees/app-forge-01/architect-01/pkg', branch: 'rein/app-forge-01/architect-01' };
     const members = record.members as Record<string, unknown>[];
@@ -90,17 +92,19 @@ describe('run record versions', () => {
       options: { ...(record.options as object), worktrees: { base: 'main' } },
     };
     const run = migrateRun(withWorktrees);
-    expect(run).toEqual(withWorktrees);
+    expect(run).toEqual({ ...withWorktrees, schemaVersion: RUN_SCHEMA_VERSION });
     expect(run.members[0]!.worktree).toEqual(worktree);
     expect(run.options.worktrees).toEqual({ base: 'main' });
     expect(run.older).toBeUndefined();
   });
 
-  it('reads a version 3 record without worktrees as it is: the team shares one folder', () => {
+  it('reads a version 3 record without worktrees or a Claude Code folder: the team shares one folder', () => {
     const record = v3('v0-0.12-static.json');
     const run = migrateRun(record);
-    expect(run).toEqual(record);
+    expect(run).toEqual({ ...record, schemaVersion: RUN_SCHEMA_VERSION });
     expect(run.older).toBeUndefined();
+    // No folder: the field says so, and not the version (ADR 0012).
+    expect(run.options.profile).toBeUndefined();
   });
 
   it('reads a record from a newer rein leniently: known fields only, marked newer', () => {
@@ -162,16 +166,18 @@ describe('registry and record versions', () => {
     }
   });
 
-  it('changes a version 2 record and writes it as version 3, keeping the other fields', () => {
+  it('changes a version 2 record and writes it at the current version, keeping the other fields', () => {
     const { dir, id, path } = stateHolding(versioned('v0-0.14-removed-revived.json', 2));
     updateRun(id, () => {}, { dir });
-    expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual(v3('v0-0.14-removed-revived.json'));
+    expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual(current('v0-0.14-removed-revived.json'));
   });
 
-  it('keeps a version 3 record at version 3 when it is changed, keeping the other fields', () => {
+  it('writes a version 3 record at version 4 when it is changed, keeping the other fields and adding no folder', () => {
     const { dir, id, path } = stateHolding(v3('v0-0.14-removed-revived.json'));
     updateRun(id, () => {}, { dir });
-    expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual(v3('v0-0.14-removed-revived.json'));
+    const written = JSON.parse(readFileSync(path, 'utf8'));
+    expect(written).toEqual(current('v0-0.14-removed-revived.json'));
+    expect(written.options).not.toHaveProperty('profile');
   });
 
   it('writes the current version in new records', () => {
@@ -179,10 +185,10 @@ describe('registry and record versions', () => {
     const run = { ...migrateRun(v3('v0-0.12-static.json')), run: 'app-forge-02' };
     delete (run as { schemaVersion?: number }).schemaVersion;
     expect(claimRun(run, dir)).toBe(true);
-    expect(JSON.parse(readFileSync(join(dir, 'app-forge-02.json'), 'utf8')).schemaVersion).toBe(3);
+    expect(JSON.parse(readFileSync(join(dir, 'app-forge-02.json'), 'utf8')).schemaVersion).toBe(RUN_SCHEMA_VERSION);
     const other = { ...run, run: 'app-forge-03', schemaVersion: undefined };
     writeRun(other, dir);
-    expect(JSON.parse(readFileSync(join(dir, 'app-forge-03.json'), 'utf8')).schemaVersion).toBe(3);
+    expect(JSON.parse(readFileSync(join(dir, 'app-forge-03.json'), 'utf8')).schemaVersion).toBe(RUN_SCHEMA_VERSION);
   });
 
   it('lists a record from a newer rein but refuses to change it, leaving the file alone', () => {

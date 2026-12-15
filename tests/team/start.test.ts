@@ -14,6 +14,8 @@ const tmux = vi.hoisted(() => ({
   killSession: vi.fn(() => true),
 }));
 vi.mock('../../src/team/tmux.js', async (original) => ({ ...(await original<object>()), ...tmux }));
+// …`claude auth status` answers a sign-in (no real claude runs)…
+vi.mock('../../src/claude-cli.js', async (original) => ({ ...(await original<object>()), claudeSignedIn: () => true }));
 // …and runs the lead's claude in this process; never spawn a real one.
 const launch = vi.hoisted(() => vi.fn());
 vi.mock('../../src/launch.js', async (original) => ({ ...(await original<object>()), launch }));
