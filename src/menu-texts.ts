@@ -420,6 +420,8 @@ const en = {
       `The Claude Code folder ${dir} does not exist, so a team cannot start in it. Open claude once with CLAUDE_CONFIG_DIR=${dir}, sign in, and run the command again.`,
     folderNoKey: (dir: string, host: string): string =>
       `The settings.json of ${dir} sets the gateway ${host}, and no apiKeyHelper gives it a key. A team goes to a gateway only with the key of an apiKeyHelper in that file: add one, and run the command again.`,
+    folderUnknownSwitch: (file: string, names: string): string =>
+      `${file} switches on ${names} in its "env", and rein does not know what that changes in the account: a team does not start with it. Take ${names} out of the "env", or set it to 0, and run the command again.`,
     folderNoAccount: (dir: string, own: boolean): string =>
       `The Claude Code folder ${dir} has no account a team can use: no apiKeyHelper, no CLAUDE_CODE_OAUTH_TOKEN in its settings.json and no claude.ai sign-in. Open claude${own ? ` with CLAUDE_CONFIG_DIR=${dir}` : ''}, sign in with /login, and run the command again.`,
     claudeNotRun: (bin: string): string =>
@@ -849,6 +851,8 @@ const ptBR: MenuTexts = {
       `A pasta do Claude Code ${dir} não existe, então uma equipe não abre nela. Abra o claude uma vez com CLAUDE_CONFIG_DIR=${dir}, entre na conta e rode o comando de novo.`,
     folderNoKey: (dir, host) =>
       `O settings.json de ${dir} define o gateway ${host}, e nenhum apiKeyHelper dá a chave dele. Uma equipe só vai a um gateway com a chave de um apiKeyHelper nesse arquivo: ponha um e rode o comando de novo.`,
+    folderUnknownSwitch: (file, names) =>
+      `${file} liga ${names} no "env", e o rein não sabe o que isso muda na conta: uma equipe não abre assim. Tire ${names} do "env", ou ponha 0, e rode o comando de novo.`,
     folderNoAccount: (dir, own) =>
       `A pasta do Claude Code ${dir} não tem uma conta que a equipe possa usar: nem apiKeyHelper, nem CLAUDE_CODE_OAUTH_TOKEN no settings.json, nem login no claude.ai. Abra o claude${own ? ` com CLAUDE_CONFIG_DIR=${dir}` : ''}, entre com /login e rode o comando de novo.`,
     claudeNotRun: (bin) =>

@@ -80,9 +80,25 @@ function headerKey(value: string): boolean {
   return value === NOT_TEXT || /^\s*(authorization|x-api-key)\s*:/im.test(value);
 }
 
-/** The switches of Claude Code's cloud providers, and the values that turn one on: `0`, `false` and the like do not. */
-const PROVIDER_SWITCHES = ['CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY', 'CLAUDE_CODE_USE_ANTHROPIC_AWS', 'CLAUDE_CODE_USE_MANTLE'];
-const PROVIDER_ON = /^\s*(1|true|yes|on)\s*$/i;
+/** The switches of Claude Code's cloud providers (2.1.347: `claude auth status` says `third_party` for each), and the values that turn one on: `0`, `false` and the like do not. */
+const PROVIDER_SWITCHES = [
+  'CLAUDE_CODE_USE_BEDROCK',
+  'CLAUDE_CODE_USE_VERTEX',
+  'CLAUDE_CODE_USE_FOUNDRY',
+  'CLAUDE_CODE_USE_ANTHROPIC_AWS',
+  'CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD',
+  'CLAUDE_CODE_USE_MANTLE',
+];
+/** The other `CLAUDE_CODE_USE_*` switches Claude Code has, which do not change the account. */
+const HARMLESS_SWITCHES = ['CLAUDE_CODE_USE_CCR_V2', 'CLAUDE_CODE_USE_COWORK_PLUGINS', 'CLAUDE_CODE_USE_NATIVE_FILE_SEARCH', 'CLAUDE_CODE_USE_POWERSHELL_TOOL'];
+const SWITCH_ON = /^\s*(1|true|yes|on)\s*$/i;
+/** Whether the `env` of a settings file turns `name` on: Claude Code reads the value as text (`1`, `true` and `[1]` are on; `0`, `false`, `null` and `[]` are not). */
+function switchedOn(settings: Record<string, unknown>, name: string): boolean {
+  const env = settings.env;
+  if (typeof env !== 'object' || env === null || Array.isArray(env)) return false;
+  const value = (env as Record<string, unknown>)[name];
+  return value !== undefined && SWITCH_ON.test(String(value));
+}
 
 /**
  * Looks at the folder before a session of the team starts, and stops (`LocalizedError`) when it lacks the
@@ -99,6 +115,15 @@ export function checkFolder(folder: RunProfile, signedIn: ((dir: string) => bool
   const gateway = filled(address) ? address! : '';
   // The address and the one-off checks of a gateway are the ones a solo session does.
   resolveConnection({}, settings, undefined, { team: true });
+
+  // A switch rein does not know (`CLAUDE_CODE_USE_GATEWAY` among them) may change the account: the team does not guess it is claude.ai.
+  const unknown = Object.keys(env)
+    .filter((name) => name.startsWith('CLAUDE_CODE_USE_') && !PROVIDER_SWITCHES.includes(name) && !HARMLESS_SWITCHES.includes(name) && switchedOn(settings, name))
+    .sort();
+  if (unknown.length) {
+    const names = unknown.join(', ');
+    throw new LocalizedError(`${file} switches on ${names}, which rein does not know.`, (t) => t.connection.folderUnknownSwitch(file, names));
+  }
 
   const keys = [
     ...['ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_API_KEY'].filter((name) => filled(env[name])),
@@ -117,7 +142,7 @@ export function checkFolder(folder: RunProfile, signedIn: ((dir: string) => bool
     if (!helper) throw new LocalizedError(`The gateway ${host} of ${file} has no apiKeyHelper.`, (t) => t.connection.folderNoKey(dir, host));
     return { host, source: 'apiKeyHelper' };
   }
-  if (PROVIDER_SWITCHES.some((name) => PROVIDER_ON.test(env[name] ?? ''))) return { host, source: 'provider' };
+  if (PROVIDER_SWITCHES.some((name) => switchedOn(settings, name))) return { host, source: 'provider' };
   if (helper) return { host, source: 'apiKeyHelper' };
   if (filled(env.CLAUDE_CODE_OAUTH_TOKEN)) return { host, source: 'oauth-token' };
   if (signedIn?.(dir) === false) throw new LocalizedError(`${dir} has no account a team can use.`, (t) => t.connection.folderNoAccount(dir, folder.name !== 'default'));

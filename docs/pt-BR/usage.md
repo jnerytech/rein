@@ -207,8 +207,12 @@ A pasta precisa ter a conta inteira, ou o rein para antes de abrir qualquer cois
 - um gateway no `settings.json` dela exige um `apiKeyHelper` ali, que dá a chave;
 - sem gateway, ela exige um `apiKeyHelper`, um `CLAUDE_CODE_OAUTH_TOKEN` no `env` desse arquivo ou um login no
   claude.ai (abra o `claude` com essa pasta e use `/login`);
-- um provedor ligado (`CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX`… com `1`, `true`, `yes` ou `on`) nesse `env`,
-  sem gateway, é usado como está, e o rein não o confere. Com gateway, só o `apiKeyHelper` conta.
+- um provedor de nuvem ligado nesse `env` (`CLAUDE_CODE_USE_BEDROCK`, `_VERTEX`, `_FOUNDRY`, `_ANTHROPIC_AWS`,
+  `_ANTHROPIC_GOOGLE_CLOUD` ou `_MANTLE`, com `1`, `true`, `yes` ou `on`), sem gateway, é usado como está, e o rein não
+  o confere. Com gateway, só o `apiKeyHelper` conta;
+- qualquer outro `CLAUDE_CODE_USE_*` ligado nesse `env` (`CLAUDE_CODE_USE_GATEWAY`, por exemplo) faz o rein parar, e a
+  mensagem o nomeia: o rein não sabe o que ele muda na conta. Tire-o, ou ponha `0`. Os poucos que não mudam a conta
+  (`_CCR_V2`, `_COWORK_PLUGINS`, `_NATIVE_FILE_SEARCH`, `_POWERSHELL_TOOL`) não têm problema.
 
 **Uma chave no `env` desse arquivo faz o rein parar.** Um projeto pode trocar ou esvaziar uma variável com a sessão
 aberta, e a sessão aberta passa a mandar a chave nova ao endereço antigo. Dê a chave por um `apiKeyHelper` que lê um

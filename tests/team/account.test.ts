@@ -5,11 +5,14 @@ import { LocalizedError } from '../../src/args.js';
 import { MENU_TEXTS } from '../../src/menu-texts.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { acceptedAccounts } from '../../src/project.js';
+import { isAccountVar } from '../../src/connection.js';
 import { checkFolder, folderHooks, teamFolder } from '../../src/team/account.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { addMember, refreshMembers, resumeTeam, runMemberSession, startTeam } from '../../src/team/launch.js';
 import { memberCwd } from '../../src/shared/run-record.js';
+import { FORWARDED_ENV, forwardedEnv } from '../../src/team/session-args.js';
 import { setTeam } from '../../src/team/set.js';
+import { tmuxEnv } from '../../src/team/tmux.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
 
@@ -106,6 +109,62 @@ describe('the folder of a team has the whole account, or the team does not start
     expect(check(dir, false).source).toBe('provider');
     settings(dir, gatewayWithHelper);
     expect(check(dir, false)).toEqual({ host: 'gateway.example.com', source: 'apiKeyHelper' });
+  });
+
+  it('knows every cloud provider of Claude Code, and the account of a folder that switches one on is that provider', () => {
+    const dir = dirOf();
+    for (const name of ['BEDROCK', 'VERTEX', 'FOUNDRY', 'ANTHROPIC_AWS', 'ANTHROPIC_GOOGLE_CLOUD', 'MANTLE']) {
+      for (const value of ['1', 'true', 'YES', ' on ']) {
+        settings(dir, { env: { [`CLAUDE_CODE_USE_${name}`]: value } });
+        // A provider is no claude.ai sign-in, with a login or without one.
+        for (const signedIn of [true, false]) expect(check(dir, signedIn)).toEqual({ host: '', source: 'provider' });
+      }
+      settings(dir, { env: { [`CLAUDE_CODE_USE_${name}`]: '0' } });
+      expect(check(dir, true).source).toBe('claude.ai');
+    }
+  });
+
+  it('reads a switch that is not text as Claude Code does: 1, true and [1] are on; 0, false, null and [] are off', () => {
+    const dir = dirOf();
+    for (const name of ['CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_GATEWAY', 'CLAUDE_CODE_USE_SOMETHING_NEW']) {
+      const known = name === 'CLAUDE_CODE_USE_BEDROCK';
+      for (const on of [1, true, [1]]) {
+        settings(dir, { env: { [name]: on } });
+        if (known) expect(check(dir, false).source).toBe('provider');
+        else expect(message(dir)).toContain(name);
+      }
+      for (const off of [0, false, null, [], {}, 2, 'y']) {
+        settings(dir, { env: { [name]: off } });
+        expect(check(dir, true).source).toBe('claude.ai');
+        expect(message(dir, false)).toContain('has no account');
+      }
+    }
+  });
+
+  it('stops for a switch rein does not know, whatever the folder has, and names it', () => {
+    const dir = dirOf();
+    for (const name of ['CLAUDE_CODE_USE_GATEWAY', 'CLAUDE_CODE_USE_SOMETHING_NEW']) {
+      for (const extra of [{}, { CLAUDE_CODE_USE_BEDROCK: '1' }, { ANTHROPIC_BASE_URL: GATEWAY }]) {
+        settings(dir, { env: { [name]: '1', ...extra }, ...('ANTHROPIC_BASE_URL' in extra ? { apiKeyHelper: 'cat /k' } : {}) });
+        for (const signedIn of [true, false]) expect(message(dir, signedIn)).toContain(name);
+      }
+      expect(stopped(() => checkFolder({ dir }, () => true), 'pt-BR')).toContain(name);
+      // Off, it changes nothing.
+      settings(dir, { env: { [name]: '0' } });
+      expect(check(dir, true).source).toBe('claude.ai');
+    }
+    settings(dir, { env: { CLAUDE_CODE_USE_GATEWAY: '1', CLAUDE_CODE_USE_ZZZ: 'true', CLAUDE_CODE_USE_BEDROCK: '1' } });
+    expect(message(dir)).toContain('CLAUDE_CODE_USE_GATEWAY, CLAUDE_CODE_USE_ZZZ');
+    expect(message(dir)).not.toContain('CLAUDE_CODE_USE_BEDROCK');
+  });
+
+  it('lets the switches that are no provider be, with a login and without one', () => {
+    const dir = dirOf();
+    for (const name of ['CCR_V2', 'COWORK_PLUGINS', 'NATIVE_FILE_SEARCH', 'POWERSHELL_TOOL']) {
+      settings(dir, { env: { [`CLAUDE_CODE_USE_${name}`]: '1' } });
+      expect(check(dir, true).source).toBe('claude.ai');
+      expect(message(dir, false)).toContain('has no account');
+    }
   });
 
   it('stops for a gateway without a helper whatever provider switch the folder has, and a switch that is off is no provider', () => {
@@ -655,6 +714,19 @@ describe("a member's own process", () => {
     expect(f.ports.execs).toEqual([]);
   });
 
+  it('stops when the folder switched on a provider rein does not know, or one it knows, between the command and the start', () => {
+    const f = fixture();
+    start(f);
+    f.ports.execs.length = 0;
+    settings(f.folder, { env: { CLAUDE_CODE_USE_GATEWAY: '1' } });
+    expect(stopped(() => runMemberSession(RUN, 'reviewer-01', catalog, undefined, f.ports))).toContain('CLAUDE_CODE_USE_GATEWAY');
+    expect(f.ports.execs).toEqual([]);
+    // A known provider is the folder's account, and the member goes on.
+    settings(f.folder, { env: { CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD: '1' } });
+    runMemberSession(RUN, 'reviewer-01', catalog, undefined, f.ports);
+    expect(f.ports.execs).toHaveLength(1);
+  });
+
   it('starts claude with the account variables removed and the folder set, whatever the tmux server held', () => {
     const f = fixture();
     start(f);
@@ -672,6 +744,29 @@ describe("a member's own process", () => {
       latest.options.profile = { name: 'default', dir: '/home/someone-else/.claude' };
     });
     expect(stopped(() => runMemberSession(RUN, 'reviewer-01', catalog, undefined, f.ports))).toContain('/home/someone-else/.claude');
+  });
+});
+
+describe('what a team removes of a provider switch the terminal exports', () => {
+  const names = ['CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD', 'CLAUDE_CODE_USE_GATEWAY', 'CLAUDE_CODE_USE_MANTLE', 'CLAUDE_CODE_USE_SOMETHING_NEW'];
+
+  it('is an account variable, and neither the tmux server nor the lead, the members and the name suggestions get it', () => {
+    const env = Object.fromEntries(names.map((name) => [name, '1']));
+    for (const name of names) expect(isAccountVar(name)).toBe(true);
+    expect(folderHooks({ PATH: '/bin', ...env }, { dir: '/c' })).toEqual({ ...Object.fromEntries(names.map((name) => [name, undefined])), CLAUDE_CONFIG_DIR: '/c' });
+    expect(tmuxEnv({ PATH: '/bin', ...env })).toEqual({ PATH: '/bin' });
+    expect(Object.keys(forwardedEnv({ PATH: '/bin', ...env }))).toEqual([...FORWARDED_ENV]);
+    expect(FORWARDED_ENV.filter((name) => names.includes(name))).toEqual([]);
+  });
+
+  it('start runs the lead and the members without them, and says it left them out', () => {
+    const f = fixture(Object.fromEntries(names.map((name) => [name, '1'])), false);
+    expect(stopped(() => start(f))).toContain('CLAUDE_CODE_USE_GATEWAY');
+    expect(f.ports.host.starts).toEqual([]);
+    const g = fixture(Object.fromEntries(names.map((name) => [name, '1'])), true);
+    start(g);
+    expect(g.asked[0]).toContain('CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD');
+    for (const { spec } of g.ports.host.starts) expect(JSON.stringify(spec)).not.toMatch(/CLAUDE_CODE_USE_/);
   });
 });
 
