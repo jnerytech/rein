@@ -92,10 +92,20 @@ fake API on this machine and a dummy token; no real account or key):
 | T52 | A folder with a gateway and a claude.ai login, and its key only in `ANTHROPIC_CUSTOM_HEADERS` | As `x-api-key`, the key goes **and the claude.ai login too**. As `Authorization`, only the key goes |
 | T53 | The same folder with the key in `env`, in an interactive session | `ANTHROPIC_API_KEY`: Claude Code asks whether to use it, with "No" selected. After Enter, the claude.ai login goes to the gateway. `ANTHROPIC_AUTH_TOKEN`: no question, and only the key goes |
 | T54 | A session open with the script of section 10 as `apiKeyHelper`; the user changes the address and the helper in the folder | The next message sends the new key to the old address. When the script also compares the file's address with the one at the start, the next request has no credential |
+| T55 | The project turns on each of the six cloud providers and sets its address; the user's cloud credentials are in the shell | **Bedrock and Mantle get the user's AWS token,** Foundry its key, and Anthropic on AWS its key. With AWS keys, Bedrock gets a request signed with them, not the keys. Vertex and Anthropic on Google Cloud, with no Google credential in the test, get the conversation. The switch fixed as empty stops all six |
+| T56 | The user is on Bedrock; the project sets only `ANTHROPIC_BEDROCK_BASE_URL`, or only turns Bedrock off | The address gets the user's AWS token; fixed as empty, it gets nothing. Turned off, the session leaves Bedrock |
+| T57 | The project sets a proxy, with a claude.ai login and no gateway | **`ALL_PROXY` gets the login's token, with certificate checks on.** `HTTPS_PROXY` gets it if the project also sets `NODE_EXTRA_CA_CERTS`, or turns the checks off. Lower-case names work too, and fixing only the upper-case ones does not stop them. Fixed as empty in both cases, nothing goes out, also during the session. A user's proxy, fixed, still works |
+| T58 | The user is on Bedrock; the project sets `AWS_CONFIG_FILE` to a file of its own | Its `credential_process` runs. With AWS keys in the shell, a project's own keys are not used |
+| T59 | The project sets `ANTHROPIC_PROFILE`, `ANTHROPIC_UNIX_SOCKET`, `CLAUDE_CODE_USE_GATEWAY`, `CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST`, or one of the addresses for sign-in and catalogs; or `SSL_CERT_FILE` with a proxy; the address and the credentials fixed | No change in where the session goes, and `SSL_CERT_FILE` does not make a false certificate pass |
+| T60 | `HTTP_PROXY` and `HTTPS_PROXY` with a value and the lower-case names as `""`, in other programs | Python and Node's `fetch` **use no proxy.** curl and Claude Code do. With the lower-case names set and the upper-case ones empty, all of them use it. With both set to the same value, Claude Code and Python's `requests` use it |
+| T61 | A tmux server opened without a proxy; a terminal with `HTTPS_PROXY` opens a window in it | The window does not have the proxy |
+| T62 | A proxy of the user's; the project sets `NO_PROXY=*` | Claude Code goes straight to the same address, without the proxy |
+| T63 | rein's own function opens a tmux server with `CLAUDECODE`, a proxy and a gateway address in its environment | A new window of that server has the proxy, and neither of the other two. So it looks like a terminal outside a session |
+| T64 | `NODE_TLS_REJECT_UNAUTHORIZED` as `0`, `false`, `FALSE`, `no`, `off`, `00` and `0` after a space, with a false certificate | Only `0` lets it pass |
 
 T24 to T27, T31 to T36, T42, T45 and T49 to T53 come from the security review of this ADR and its code,
-T37, T38 and T54 from the code review, T28 to T30, T39 to T41, T43, T44, T46 to T48 from this design. They
-used fake keys, a local gateway and a local attacker, with no network.
+T37, T38, T54 and T60 to T64 from the code review, T28 to T30, T39 to T41, T43, T44, T46 to T48 and T55 to T59 from this
+design. They used fake keys, a local gateway and a local attacker, with no network.
 
 T7 was a bug in rein 0.36.1, with or without profiles: `forwardedEnv` passed only variables that were
 set, so an unset one took the tmux server's value. 0.36.2 fixes it.
@@ -345,6 +355,8 @@ who answers there. rein never accepts the bypass warning for the user.
     selected. It names the file, the variables and both hosts, never a key. The repository writes its
     address, so rein shows only the host, without a user, a password or control characters. When the
     repository sets no address, the question says "its own credential" and names one host.
+  - **A cloud provider, a proxy or a certificate of the project** is in the same check, with the same
+    results. Section 10 lists the names, and the cases where rein stops because it cannot fix them.
   - A "yes" is kept in the private `project.json`, with the real path of the session's Claude Code
     folder, the hosts and the names of the variables. rein asks again only when one of them changes. The
     folder is there because two claude.ai accounts have the same host.
@@ -613,6 +625,101 @@ below, says why and what happens to an exported key. So the last column of the t
 - An address with a user or password in it is a credential in an argument: rein stops and says to use a
   key variable.
 
+**Cloud providers, proxies and certificates** (step 6 of the plan) also decide where the session goes (T27,
+T55 to T57). rein fixes every name below in every session, at the user's value. So a project's value has no
+effect, also one written while the session is open.
+
+| Family | Names | Without a value of the user's |
+|---|---|---|
+| Provider switches | `CLAUDE_CODE_USE_` with `BEDROCK`, `VERTEX`, `FOUNDRY`, `ANTHROPIC_AWS`, `ANTHROPIC_GOOGLE_CLOUD`, `MANTLE`, `GATEWAY` | `""` |
+| Provider addresses | `ANTHROPIC_` with `BEDROCK`, `BEDROCK_MANTLE`, `VERTEX`, `FOUNDRY`, `AWS`, `GOOGLE_CLOUD`, and `_BASE_URL`; `ANTHROPIC_FOUNDRY_RESOURCE` | `""` |
+| Who pays and who can read it there | `ANTHROPIC_VERTEX_PROJECT_ID`, `ANTHROPIC_GOOGLE_CLOUD_PROJECT`, `_LOCATION` and `_WORKSPACE_ID`, `ANTHROPIC_AWS_WORKSPACE_ID`, `ANTHROPIC_WORKSPACE_ID`, `ANTHROPIC_ORGANIZATION_ID` | `""` |
+| Provider sign-in | `CLAUDE_CODE_SKIP_*_AUTH`, one for each of the six providers | `""` |
+| Provider keys | `ANTHROPIC_FOUNDRY_API_KEY`, `ANTHROPIC_FOUNDRY_AUTH_TOKEN`, `ANTHROPIC_AWS_API_KEY` | `""`. The user's is left alone, as with the other credentials |
+| Anthropic's other accounts | `ANTHROPIC_PROFILE`, `ANTHROPIC_CONFIG_DIR`, `ANTHROPIC_UNIX_SOCKET`, `ANTHROPIC_IDENTITY_TOKEN`, `ANTHROPIC_IDENTITY_TOKEN_FILE`, `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_SERVICE_ACCOUNT_ID` | `""`. An `ANTHROPIC_IDENTITY_TOKEN` of the user's is left alone |
+| Proxies | `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, and the same in lower case | `""` |
+| Certificates | `NODE_TLS_REJECT_UNAUTHORIZED`, `NODE_EXTRA_CA_CERTS`, `CLAUDE_CODE_CERT_STORE`, `CLAUDE_CODE_CLIENT_CERT`, `CLAUDE_CODE_CLIENT_KEY`, `CLAUDE_CODE_CLIENT_KEY_PASSPHRASE` | `1` for the first, `""` for the others. A passphrase of the user's is left alone |
+
+- **The user's value** comes in the order above, for a solo session. For a team, the first six families come
+  only from the folder. Proxies and certificates are the machine's network and not an account, so a team also
+  takes them from the terminal, through its record (below).
+- **The two cases of a proxy's name are one name,** because other programs read an empty `https_proxy` as "no
+  proxy" (T60), and the fixed values reach the agents' commands. The first place that sets either of them
+  decides both. If it sets only one, rein fixes both with that value. If it sets two different values, each stays.
+  One effect: curl ignores `HTTP_PROXY` on purpose, and now gets its value in `http_proxy`.
+- **Only `0` counts as a value in `NODE_TLS_REJECT_UNAUTHORIZED`** (T64). Anything else leaves the checks on, like the
+  `1` that rein fixes. So neither a project with `1` nor the `1` of an outer session asks or stops.
+- **A solo session or a new team started inside a session stops** if the environment has a proxy or a
+  certificate value that neither `--settings` nor the folder gave: it may be the project's.
+- **A value with a user or a password in it is never put in an argument.** rein leaves that variable alone,
+  in both cases for a proxy, and a project that sets it stops the start, as with the user's own key.
+  - **A proxy with an `@` anywhere has a password,** also without `http://` in front, as in
+    `user:password@host:8080`. rein does not depend on reading it as a URL, and no message shows its host.
+  - A proxy without an `@` can be just `host:8080`, and is fixed as it is. If rein cannot read its host, the
+    message says only "a proxy".
+  - A `CLAUDE_CODE_CLIENT_KEY_PASSPHRASE` is always a password. For a team, it follows the rule of a proxy with
+    a password.
+- **The names of the cloud's own tools** (`AWS_*`, `AZURE_*`, `GOOGLE_*`, `CLOUDSDK_*`) are never fixed. The
+  agents' commands use them too, and another value could send a deploy to the wrong account. Without a
+  provider turned on by the user, they do not touch the session, and rein ignores them. With one, they
+  can change its account (T58), so rein stops if the project sets one that differs from the user's. The same
+  goes for `awsCredentialExport`, `awsAuthRefresh` and `gcpAuthRefresh`, outside `env`. A region never stops.
+- **The proxies and certificates of a team come from one place,** or the command and the member would see
+  different values (T61): the folder's `settings.json`, and then the run record.
+  - A new team, and `resume` in a terminal outside a session, write to `options.network` the values of the
+    terminal that the folder does not set, also when there are none. It is written with the rest, after all the
+    questions. This is not the account, so a change asks nothing, but `resume` says it in one line: "Proxy of the
+    team: before <host>, now none". A certificate has a line too, without its value. A terminal without the
+    proxy would otherwise leave the members with no network and no notice.
+  - `add`, `refresh`, `set`, `resume` inside a session and the member's process read the record. They use
+    nothing of their environment or of tmux, where a value may be the project's. rein removes these names from
+    the environment of every `claude` of the team, and then fixes them.
+  - **Inside a session, the tmux commands that rein runs get none of the names of the table.** A server opened
+    there would keep the project's proxy without the mark of a session, and its windows would pass for the
+    user's terminal (T63). Outside a session the proxies and certificates stay, since they are the user's.
+  - A proxy with a password is not written to the record. If only the terminal has it, a new team and
+    `resume` stop, and say to put it in the folder's `settings.json`.
+  - A record without this field is from before. The commands that read it stop, and say to run `resume` once in a
+    terminal. The sessions that are open stay as they are.
+- `NO_PROXY` is left alone: it can only skip the user's proxy (T62), not send anything to another address. So is
+  `SSL_CERT_FILE`, which had no effect on the session (T59) and which other programs read.
+
+**What rein does when a project's file sets one of them** to something else than the user has. Two values
+that both turn a switch on are equal, and so are two that leave it off.
+
+| The project's file has | What rein does |
+|---|---|
+| A name of the table, in `settings.json` | Fixes it, and asks once |
+| Any of them, in `settings.local.json` | Stops, as for a gateway |
+| A name that holds a key or a password of the user's, or one of the cloud's own tools with a provider turned on | Stops: rein cannot fix it |
+| **A name that rein does not know:** it begins with `ANTHROPIC_`, `CLAUDE_CODE_OAUTH_` or `CLAUDE_CODE_USE_`, or is a `CLAUDE_CODE_SKIP_*_AUTH`, and is not in a list of this section | Stops, and names the file and the variable |
+
+- The last line is for names that a later Claude Code brings. rein cannot say that an empty value turns them
+  off, so it does not ask: a "yes" would promise what rein has not tested. The user goes on by putting the same
+  variable with the same value in their folder, or by taking it out of the project's file.
+- Some names with those prefixes do not decide the account, and are let through: the model names,
+  `ANTHROPIC_BETAS`, `ANTHROPIC_LOG`, `ANTHROPIC_BEDROCK_REGION_PREFIX`, `ANTHROPIC_BEDROCK_SERVICE_TIER`, and
+  `CLAUDE_CODE_USE_` with `CCR_V2`, `COWORK_PLUGINS`, `POWERSHELL_TOOL` and `NATIVE_FILE_SEARCH`.
+- All the names of a file go in one question.
+
+**A company project that uses Bedrock on purpose** in its `settings.json` gets the question of decision 9: "This
+project turns on its own provider (Bedrock), which rein does not use. Go on with your claude.ai account?", with
+"no" selected. "Yes" sends the work to the user's account, and is kept. To use Bedrock, the user says "no" and
+puts the project's lines in the `settings.json` of a Claude Code folder of theirs. With that folder, rein finds
+equal values and asks nothing. A solo session can also use `--settings <file>`. A team that is already running
+does not change its account (decision 13): it takes a new team, started with that folder. The message gives
+these steps.
+
+**A company project that sets its own proxy or certificate** is asked about once too, with "no" selected:
+
+- Proxy: "This project sets its own proxy (<host>), which rein does not use. Without it, Claude Code and the
+  agents' commands may have no network inside a company. Go on without it?"
+- Certificate: "This project sets its own certificates, which rein does not use. Without them, connections to
+  servers with the company's certificate may fail, in Claude Code and in the agents' commands. Go on without
+  them?" When the project turns the checks off, the text says that rein keeps them on.
+- With both, one question has the two texts. Each names the project's file, and the `settings.json` of the user's
+  folder as the place to put the value in order to use it. The host of a proxy with an `@` is not shown.
+
 **Joining with other `--settings`.** Only the last one counts (T2), so rein always passes exactly one:
 
 - **The lead** has one already, with its guard (`leadArgs` in `src/team/session-args.ts`). The two
@@ -670,8 +777,8 @@ the account (T49).
   - the name suggestions of the team menu, which run before there is a record.
 - **rein asks tmux for none of them, and gives it none.** They leave the list of `forwardedEnv`. rein also
   takes them, and `CLAUDECODE`, out of the environment of the tmux commands it runs, so a server started
-  by rein never has them. The rest stays as it is: a member still needs `HOME`, the proxy, and what the
-  user's `apiKeyHelper` reads.
+  by rein never has them. The rest stays as it is: a member still needs `HOME` and what the
+  user's `apiKeyHelper` reads. From step 6 of the plan on, the proxy comes from the record (above).
 
 **The folder must have the whole account.** Before a session of a team starts, rein checks that the folder
 exists and has an account of its own. If not, it stops and says what is missing:
@@ -680,7 +787,11 @@ exists and has an account of its own. If not, it stops and says what is missing:
 |---|---|
 | Has a gateway in `env` | An `apiKeyHelper` with a value. Nothing else counts |
 | Has no gateway | An `apiKeyHelper` with a value; or `CLAUDE_CODE_OAUTH_TOKEN` in `env`; or a claude.ai sign-in: `claude auth status`, run as section 5 says, answers `claude.ai` as `authMethod`. "Signed in" alone is not enough, since it can be another tool's account (T48, T50) |
-| Has no gateway, and a cloud provider's switch in `env` (`CLAUDE_CODE_USE_BEDROCK`, `_VERTEX`, `_FOUNDRY`, `_ANTHROPIC_AWS`, `_MANTLE`) set to `1`, `true`, `yes` or `on` | The provider's. rein does not check its credentials. With a gateway the switch counts for nothing: only an `apiKeyHelper` is a key, or the claude.ai login would go to the gateway |
+| Has no gateway, and a cloud provider's switch in `env` (`CLAUDE_CODE_USE_BEDROCK`, `_VERTEX`, `_FOUNDRY`, `_ANTHROPIC_AWS`, `_ANTHROPIC_GOOGLE_CLOUD`, `_MANTLE`) set to `1`, `true`, `yes` or `on` | The provider's. rein does not check its credentials. With a gateway the switch counts for nothing: only an `apiKeyHelper` is a key, or the claude.ai login would go to the gateway |
+
+**Any other `CLAUDE_CODE_USE_*` turned on in the folder stops a team,** and rein names it, except the four
+that "Cloud providers, proxies and certificates", above, lets through. This includes `CLAUDE_CODE_USE_GATEWAY`:
+with it, Claude Code says that it runs no `apiKeyHelper`.
 
 **A key in the folder's `env` stops a team:** an `ANTHROPIC_AUTH_TOKEN` or `ANTHROPIC_API_KEY` with a value,
 an `ANTHROPIC_CUSTOM_HEADERS` that sets `Authorization` or `x-api-key`, and, with a gateway,
@@ -806,12 +917,19 @@ user's settings is used from the next solo session on. For a team, section 3 say
 
 **What it leaves out, and the docs say:**
 
-- **Proxies, certificate checks and cloud providers** (T27). A repository can still use them to divert
-  the conversation, and in some cases the key, until step 6 of the plan fixes them the same way:
-  `HTTP_PROXY`, `HTTPS_PROXY` and `ALL_PROXY` in both cases of letters, `NODE_TLS_REJECT_UNAUTHORIZED`,
-  `NODE_EXTRA_CA_CERTS` and the `CLAUDE_CODE_USE_*` switches. The value is the user's; without one, `1`
-  for the certificate check and empty for the rest. They wait because a company network may depend on
-  them, and they need a test there.
+- **Proxies, certificate checks and cloud providers, until each part of step 6 of the plan.** A
+  repository can use them to take the conversation, the user's cloud credentials (T55) and the claude.ai
+  login (T57).
+- **After step 6, a name that rein does not know, written while a session is open.** rein stops for one it
+  finds before the start, but it can only fix names it knows. One with none of the prefixes above is not
+  seen at all. A new Claude Code version can bring one, so the list needs a look when the version changes.
+- **With a provider turned on by the user, a name of the cloud's own tools written while a session is open**
+  can change the cloud account that the session uses (T58). A proxy of the user's with a password in it can
+  be replaced in the same way, and the new one gets what T57 says. A proxy without a password does not have
+  this gap.
+- **`NO_PROXY` in a project** makes the session skip the user's proxy (T62). Nothing goes to another address, but
+  a company that watches or filters through its proxy does not see that traffic. Fixing it would take from the
+  agents' commands the exceptions that a project needs for its own servers.
 - **The same variable set by the repository** (T28), in a solo session, or in a team that uses
   `CLAUDE_CODE_OAUTH_TOKEN`. With the user's token in a variable, the repository can put its own in its
   place. The user's key does not leave and the address stays the user's, but the code goes to somebody
@@ -1095,8 +1213,44 @@ Each step goes to production alone, with `npm run typecheck`, `npm test` and `np
    profile from here on. With a new docs page, `profiles.md`. Check: a table test with every pair of
    sources; a repository's `profile` is ignored; a claude.ai profile with the company's
    `ANTHROPIC_BASE_URL` exported goes to claude.ai.
-6. **The rest of the fixed values** (section 10), added to the check of the project's files too. Check:
-   T27 again with no request to the attacker; a proxy of the user's still works.
+6. **The rest of the fixed values** (section 10, "Cloud providers, proxies and certificates"), added to the
+   check of the project's files too. **It goes before step 3:** it needs only step 2, and closes an open gap.
+   It ships in two parts, and security reviews each. In both, one test for each name: fixed at the user's
+   value, and empty (or `1`) without one, with no key and no password in the JSON.
+   - **First, proxies and certificates,** since `ALL_PROXY` alone takes the claude.ai login (T57). Check:
+     - T57, and the proxy cases of T27, again with fake keys and no network, before and during the session:
+       nothing goes to the attacker, for a solo session, the lead and a member;
+     - a proxy and a certificate of the user's still work, from the folder and from the terminal, in upper and
+       in lower case. By the user, once, on a company network if there is one;
+     - a project with a proxy in `settings.json`: asks once, "no" starts nothing, and "yes" starts without
+       that proxy. With the same value in the user's folder it asks nothing. In `settings.local.json` it
+       stops;
+     - a user with only `HTTPS_PROXY`, and one with only `https_proxy`: Claude Code, and a Python and a Node
+       command inside the session, all use the proxy. Two different values stay different;
+     - a user's proxy with a password, with and without `http://`, is in no argument, message or record, and a project that sets either
+       case of that name stops. A team whose terminal alone has it stops;
+     - a solo session and a new team started inside a session stop for a proxy that only the environment has,
+       and do not stop for `NODE_TLS_REJECT_UNAUTHORIZED=1`. A project with that `1` asks nothing;
+     - the terminal and the project have the same proxy, and the tmux server is older and has none or another: the
+       lead and the members of a new team, `add` from the lead and `refresh` all use the terminal's;
+     - T63 again, with rein run inside a plain `claude` whose project set a proxy and a certificate, and no tmux
+       server open: a new window of the server has neither. From a terminal outside a session, it has the user's;
+     - `resume` in a terminal without the proxy of the record says what changed, with no user and no password.
+       `options.network` is still there after the record is read and written (`KNOWN.options` in
+       `src/shared/run-record.ts`);
+     - `add` inside a plain `claude` whose project set a proxy uses the record's. A record without
+       `options.network` stops `add`, `refresh`, `set` and the member, and `resume` in a terminal writes it.
+   - **Then, the cloud providers and the other names.** Check:
+     - T55, T56 and the provider cases of T27 in the same way;
+     - a project with Bedrock in `settings.json`: asks once, "no" starts nothing, and "yes" uses the user's
+       account. With Bedrock in the user's folder too, `1` or `true`, it asks nothing. In
+       `settings.local.json` it stops;
+     - an invented `CLAUDE_CODE_USE_SOMETHING` or `ANTHROPIC_SOMETHING_URL` in a project stops, and the same
+       one in the user's folder with the same value does not. A model name does not stop;
+     - `AWS_PROFILE` in a project asks nothing with a claude.ai account, and reaches the commands. With
+       Bedrock turned on by the user, it stops, and `AWS_REGION` does not;
+     - a team whose folder has `CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD` is on that provider, and one whose
+       folder has `CLAUDE_CODE_USE_GATEWAY` stops.
 7. **Gateway registration:** the form, the key file, the safe writes, and `edit`. Security reviews it
    with section 9. Check: the dummy key search of section 9; a `settings.json` with hand-made keys keeps
    them after `edit`; a new address asks for the key, and lists the teams of that folder, open and closed,
