@@ -70,8 +70,9 @@ type Column = {
 
 /**
  * Dropped in this order when the pane is too narrow: activity first, compact last. The persona and the
- * branch repeat the member's name, so they go before the turns; tokens and model are said nowhere else,
- * and stay after them. A pane of about 155 columns shows the turns. Mark, member, state, ctx and cost always stay.
+ * branch repeat the member's name, so they go early; tokens and model are said nowhere else, and stay
+ * longer. Mark, member, state, ctx, cost and turns always stay: the turns show a member in a loop, and
+ * with them the line is about 55 columns wide, which any pane has.
  */
 const DROP_ORDER: readonly ColumnId[] = [
   'age',
@@ -81,7 +82,6 @@ const DROP_ORDER: readonly ColumnId[] = [
   'effort',
   'persona',
   'branch',
-  'turns',
   'tokens',
   'model',
   'compactions',
