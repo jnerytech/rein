@@ -44,7 +44,7 @@ rein project store [...]    Show or move where rein keeps this project's files (
 | `--version` | Mostra a versão do rein |
 
 O rein sai com o código 2 quando se recusa a rodar, com uma mensagem de uma linha e sem a linha "see rein --help". Isso vale
-para um lock de equipe ocupado, uma worktree que não pode ser criada, um registro de projeto que não pode ser lido e um editor que falha.
+para uma trava de equipe ocupada, uma worktree que não pode ser criada, um registro de projeto que não pode ser lido e um editor que falha.
 
 Todo o resto é repassado ao `claude` sem mudança, na mesma ordem:
 
@@ -91,7 +91,7 @@ seu, então o modelo da persona também é passado.
 >   `rein --architect` agora roda em opus, e `rein --architect --last` também.
 > - Um modelo que você escolheu com `/model` dentro de uma sessão dura até a sessão acabar. Retomá-la com
 >   `--last`, `-c` ou `--resume` passa o padrão da persona de novo; o `rein team resume` de uma equipe passa
->   o valor registrado na execução.
+>   o valor registrado na run.
 > - Para desligar isso, passe `--model`/`--effort` você mesmo, ou escreva a sua própria cópia da persona
 >   na camada de usuário ou de projeto com `model: default` e `effort: default`
 >   (veja [Suas próprias personas](personas.md#suas-próprias-personas)).
@@ -116,7 +116,7 @@ rein team --members developer,reviewer --tier low   # lead e reviewer sonnet·hi
 ```
 
 Defina-o com `rein team --tier <t>`, no [menu de equipe](teams.md#equipes), ou com `"tier"` em um [arquivo de equipe](teams.md#equipes)
-(`--tier` vale mais, e `--save` o guarda). Ele vale para a líder, os membros e os que forem recrutados ou adicionados depois; a execução o
+(`--tier` vale mais, e `--save` o guarda). Ele vale para a líder, os membros e os que forem recrutados ou adicionados depois; a run o
 registra, `rein team status` o mostra, e `rein team set --tier <t>` o muda em uma [equipe em execução](teams.md#equipes). Um `--model`, `--effort` ou outro valor que você escolheu continua valendo mais, campo
 a campo. Qualquer coisa além dos três nomes é recusada antes de a equipe começar. Uma sessão avulsa não tem tier:
 ela roda com os valores de `medium`. Uma persona sua sem [linhas de tier](personas.md#suas-próprias-personas) roda com o seu
@@ -198,7 +198,7 @@ modos de permissão e flags são os mesmos em todo idioma. O menu usa o primeiro
 Um idioma dado por flag ou por `REIN_LANG` é também o das personas e da equipe, inclusive das equipes salvas (como
 em `rein team <name> --lang`): o menu não pergunta de novo e oferece **Mudar o idioma**
 antes de iniciar. Uma equipe salva que não indica idioma começa no do menu, e o resumo dela oferece
-**Mudar o idioma** também. Uma tag que o menu não tem aparece em inglês, com um aviso, e ainda vale para as
+**Mudar o idioma** também. Com uma tag que o menu não tem, ele aparece em inglês, com um aviso, e ainda vale para as
 personas que a têm.
 
 Fora dos menus, o que o terminal diz depois que uma equipe começa ou é retomada está no idioma da equipe, e

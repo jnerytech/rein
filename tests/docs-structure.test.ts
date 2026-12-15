@@ -39,6 +39,29 @@ function prose(text: string): string {
     .join('\n');
 }
 
+/**
+ * The fenced code blocks, in order. Commands and sample output stay in English, so the two
+ * languages must match. Comments after `#` in a shell block are prose and may be translated,
+ * and a persona-file example in a markdown block has one translated sentence.
+ */
+function codeBlocks(text: string): string[] {
+  const blocks: string[] = [];
+  let current: string[] | undefined;
+  for (const line of text.split('\n')) {
+    if (!/^\s*```/.test(line)) {
+      current?.push(line);
+    } else if (current === undefined) {
+      current = [line.trim()];
+    } else {
+      const [fence = '', ...body] = current;
+      if (fence === '```markdown') blocks.push(fence);
+      else blocks.push([fence, ...body.map((l) => (fence === '```sh' ? l.replace(/\s+#\s.*$/, '') : l))].join('\n'));
+      current = undefined;
+    }
+  }
+  return blocks;
+}
+
 function headings(text: string): { level: number; title: string }[] {
   return [...prose(text).matchAll(/^(#{1,6}) +(.+?) *$/gm)].map((m) => ({ level: m[1]!.length, title: m[2]! }));
 }
@@ -71,10 +94,14 @@ function relativeLinks(text: string): string[] {
   return [...noCode.matchAll(/\]\(([^)\s]+)\)/g)].map((m) => m[1]!).filter((url) => !/^[a-z][a-z0-9+.-]*:/i.test(url));
 }
 
-const pages: { lang: Lang; path: string }[] = LANGS.flatMap((lang) => [
-  { lang, path: READMES[lang] },
-  ...docNames(lang).map((name) => ({ lang, path: `docs/${lang}/${name}` })),
-]);
+const pages: { lang: Lang; path: string }[] = [
+  ...LANGS.flatMap((lang) => [
+    { lang, path: READMES[lang] },
+    ...docNames(lang).map((name) => ({ lang, path: `docs/${lang}/${name}` })),
+  ]),
+  // Links into the usage document from the persona method, which exists only in English.
+  { lang: 'en' as Lang, path: 'docs/persona-methodology.md' },
+];
 
 describe('docs in two languages', () => {
   it('has the same documents in every language', () => {
@@ -95,7 +122,7 @@ describe('docs in two languages', () => {
       });
 
       it('has the same code blocks and the same number of links', () => {
-        expect(pt.match(/^\s*```/gm)?.length).toBe(en.match(/^\s*```/gm)?.length);
+        expect(codeBlocks(pt)).toEqual(codeBlocks(en));
         expect(relativeLinks(pt).length).toBe(relativeLinks(en).length);
       });
 
@@ -167,8 +194,4 @@ describe('docs in two languages', () => {
     }
   });
 
-  it('points the persona method at sections of the English usage document', () => {
-    const links = relativeLinks(read('docs/persona-methodology.md')).filter((url) => url.includes('usage.md'));
-    expect(links.length).toBeGreaterThan(0);
-  });
 });

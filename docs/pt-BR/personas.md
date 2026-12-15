@@ -124,7 +124,7 @@ continua valendo.
 | `model` | Um alias do Claude Code (`opus`, `sonnet`, `haiku`, `opusplan`) ou um id de modelo completo (`claude-opus-5-5`, com `[1m]` se você quiser). O rein não confere o nome; o Claude Code confere quando a sessão começa. |
 | `effort` | `low`, `medium`, `high`, `xhigh` ou `max`. |
 | qualquer um | `default`: sem padrão, então vale o do Claude Code. |
-| `workspace` | Em uma equipe em um repositório git: `worktree` (padrão, o membro ganha o seu próprio [git worktree](worktrees.md#onde-os-membros-trabalham-git-worktrees)) ou `main` (ele trabalha no seu checkout). Qualquer outro valor é ignorado com um aviso, e vale o padrão. |
+| `workspace` | Em uma equipe em um repositório git: `worktree` (padrão, o membro ganha a sua própria [git worktree](worktrees.md#onde-os-membros-trabalham-git-worktrees)) ou `main` (ele trabalha no seu checkout). Qualquer outro valor é ignorado com um aviso, e vale o padrão. |
 
 `tier-low:` e `tier-high:` também são opcionais, e dizem com o que a persona roda no [tier de custo](usage.md#tiers-de-custo)
 low ou high de uma equipe: um modelo e um effort em uma linha, cada um como na tabela acima. O `medium` não tem
@@ -161,7 +161,7 @@ subagentes e quando trabalhar inline, de [`blocks/<lang>/claude-code.md`](../../
 idioma da persona, ou em inglês se não houver), `{{EARS_GUIDE}}` (o caminho do guia de specs EARS,
 [`guides/<lang>/ears-specs.md`](../../guides/pt-BR/ears-specs.md), no idioma da persona), `{{ADR_DIR}}` (a
 pasta do próprio projeto para ADRs, veja [Onde o rein guarda os arquivos do projeto](project-files.md#onde-o-rein-guarda-os-arquivos-do-projeto)), `{{BOARD}}` e `{{SPECS_DIR}}` (o
-arquivo de board da equipe e a pasta de specs do projeto, como a execução os registra; fora de uma
+arquivo de board da equipe e a pasta de specs do projeto, como a run os registra; fora de uma
 equipe, uma descrição simples), `{{SPEC_TEMPLATE}}` (o caminho do template de spec curta, veja
 [Equipes](teams.md#equipes)), e, para a líder, `{{TEAM}}` e
 `{{REIN_MANUAL}}`.

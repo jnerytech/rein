@@ -26,7 +26,7 @@ e um build numa sessão nunca pegue as mudanças de outra.
 - **Desligar.** `rein team --no-worktrees`, `"worktrees": false` numa equipe salva, ou o menu (**Worktrees
   do git**, nas opções avançadas de uma equipe nova e no resumo de uma equipe salva); para uma equipe em execução, `rein team set --no-worktrees`, que vale para
   os membros novos nela. Não há worktrees fora do git, num repositório bare, com HEAD solto, num
-  repositório que ainda não tem commit, ou quando a pasta já é um worktree ligado; o prompt da líder diz
+  repositório que ainda não tem commit, ou quando a pasta já é uma worktree ligada; o prompt da líder diz
   isso, e os membros dividem a pasta.
 
 ## Da branch do membro até a base
@@ -38,7 +38,7 @@ falham depois do merge, voltam para o autor, e o devops aborta aquele merge. Dep
 ## Varrendo as worktrees
 
 `rein team sweep [<member>...] [--run <run>]` examina a worktree de cada membro e nunca perde trabalho.
-Ele decide sem o lock da run e só muda uma worktree dentro dele, conferindo de novo antes:
+Ele decide sem a trava da run e só muda uma worktree dentro dele, conferindo de novo antes:
 
 | O que encontra | O que faz |
 | --- | --- |
@@ -54,7 +54,7 @@ manual. Um registro escrito por um rein mais novo não é varrido. `rein team st
 
 Quando uma worktree é criada, removida ou varrida, o rein também cuida do que pode dar errado:
 
-- **Uma criação que falha não deixa nada.** Se o git, o lock ou a cópia de um arquivo do `.worktreeinclude` falha, o rein
+- **Uma criação que falha não deixa nada.** Se o git, a trava ou a cópia de um arquivo do `.worktreeinclude` falha, o rein
   remove a worktree e a branch que tinha feito, e o nome do membro fica livre de novo.
 - **Submódulos.** Uma worktree cujo submódulo tem commits que nenhum remoto tem é mantida, e a varredura cita o
   submódulo: envie os commits com push, ou use `--discard`.

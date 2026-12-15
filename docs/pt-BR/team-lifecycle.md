@@ -92,7 +92,7 @@ Ela recruta para uma fase quando a fase começa, e segue estas regras de composi
   atrapalharia).
 - Use os próprios subagentes dela para buscas e checagens curtas.
 - Passe a cada recruta o briefing completo, já que um recruta não tem o histórico dela.
-- Mantenha os membros ociosos. Remova um só quando ele precisar da vaga perto do limite ou quando o membro claramente não tiver
+- Mantenha os membros ociosos. Remova um só quando a líder precisar da vaga perto do limite ou quando o membro claramente não tiver
   mais papel, e então aquele cujo contexto tem menos chance de ser útil de novo.
 - Proponha a primeira equipe a você e peça a sua aprovação antes de recrutá-la. Se você comentar, ela
   revisa a proposta e pergunta de novo, até você aprová-la sem mudanças.
@@ -296,7 +296,7 @@ O que ele apaga e o que mantém:
   retomada.
 - **Arquivado:** o `board.md` da run, copiado para `.rein/boards/<run>.md`, ou para a sua pasta privada do
   projeto no modo `external` ou quando a pasta do projeto não existe mais. O rein imprime `Archived the board of <run> in
-  <path>.` Ele nunca escreve por cima de um arquivo: o nome de uma run usado de novo recebe `<run>.2.md`. Um board que ninguém mudou
+  <path>.` Ele nunca escreve por cima de um board já arquivado: o nome de uma run usado de novo recebe `<run>.2.md`. Um board que ninguém mudou
   não é mantido, e o `--discard` não mantém nenhum. Quando o board não pode ser arquivado, a run é mantida e o rein diz
   por quê.
 - **Mantido:** as specs e os boards arquivados do projeto, e tudo do Claude Code: as conversas (você ainda pode abrir uma com `claude
@@ -304,7 +304,7 @@ O que ele apaga e o que mantém:
 - **Worktrees.** Antes de apagar o registro, o `prune` faz a [varredura](worktrees.md#onde-os-membros-trabalham-git-worktrees) das
   worktrees da run: as já integradas vão com as branches delas, e uma run que ainda tem trabalho é mantida (o `--discard` a descarta).
 - **Runs em execução são recusadas.** Uma run está em execução enquanto o processo do Claude Code de um membro está vivo, a
-  líder dela está aberta, ou o host de um membro (veja **Session hosts** em [Onde as equipes ficam guardadas](teams.md#onde-as-equipes-ficam-guardadas)) é desconhecido para este rein, mesmo que a run
+  líder dela está aberta, ou o host de um membro (veja **Hosts de sessão** em [Onde as equipes ficam guardadas](teams.md#onde-as-equipes-ficam-guardadas)) é desconhecido para este rein, mesmo que a run
   tenha sido marcada como parada. Ela fica desabilitada na lista, e nomeá-la falha com `<run> is running: rein
   team stop <run> first`. Rode antes `rein team stop <run>`; o `prune` nunca para uma sessão viva.
 - **Sessões tmux mortas são fechadas.** Uma run que caiu pode deixar sessões tmux cujo programa
@@ -313,5 +313,5 @@ O que ele apaga e o que mantém:
   archived; specs and Claude Code conversations are kept.`, e o rein as fecha junto com os arquivos
   (`Deleted team run proj-team-01 and closed rein-proj-team-01-developer-01.`). O `--dry-run` as nomeia
   (`… · 1 dead session, closing rein-proj-team-01-developer-01`).
-- **Uma run ocupada é mantida.** Se outro rein segura o lock da run naquele momento, o rein avisa
+- **Uma run ocupada é mantida.** Se outro rein segura a trava da run naquele momento, o rein avisa
   `rein: <run> is busy (another rein holds its lock); try again` e segue com as outras.

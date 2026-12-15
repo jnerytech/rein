@@ -32,7 +32,7 @@ Um projeto que guarda os ADRs em `docs/adr/` continua usando essa pasta nos dois
 
 ## O que nunca muda de lugar
 
-O registro, o lock e os arquivos de sessão de uma equipe, as worktrees dos membros e
+O registro, a trava e os arquivos de sessão de uma equipe, as worktrees dos membros e
 o `projects/<key>/project.json` ficam fora do repositório nos dois modos. Eles guardam estado da máquina, caminhos e
 o que você já escolheu e já viu.
 
@@ -61,7 +61,7 @@ arquivo ou da chave significa `repo` no git e `external` fora dele.
 - `rein project store` mostra o modo, se o git ignora o `.rein/`, as configurações de specs e de board e o que cada lugar guarda.
   `rein project store repo` ou `rein project store external` move os arquivos, depois de listar as mudanças.
   `--gitignore` escreve o `.rein/.gitignore` de novo, e `--no-gitignore` o remove. O rein só remove um arquivo
-  que ele mesmo escreveu, e nunca edita o seu próprio `.gitignore`.
+  que ele mesmo escreveu, e nunca edita um `.gitignore` que você escreveu.
 - O item **Configurações do projeto** do primeiro passo do menu mostra o modo, o estado do ignore, se o git versiona
   as [specs](#specs-no-git) e qual [board](#um-board-por-equipe-ou-por-projeto) as equipes recebem; Enter muda
   o que você escolher. Quando a única regra de ignore está nesta máquina, ele diz isso e oferece escrever o

@@ -165,7 +165,7 @@ Numa equipe, o rein faz valer isso quando abre a líder, com configurações do 
   em `~/.claude`. Um hook em Edit, Write e NotebookEdit as impede com `rein: the lead does not
   edit files; only <folder> (project context) and <folder> (Claude Code memory). Delegate the change to a
   member.`, e uma regra de negação sobre os arquivos do projeto reforça isso, caso as suas configurações desliguem os hooks. A regra
-  cobre o repositório inteiro: o checkout em que a líder roda e, quando ele é um worktree ligado, o
+  cobre o repositório inteiro: o checkout em que a líder roda e, quando ele é uma worktree ligada, o
   checkout principal também. O rein define `REIN_LEAD_WRITABLE` e `REIN_LEAD_MEMORY` com essas pastas para o hook.
   Ele não segue a configuração `autoMemoryDirectory` do Claude Code nem `CLAUDE_CODE_PROJECT_DIR_NAME`: com
   qualquer uma delas, a memória fica em outro lugar e a líder não consegue escrevê-la.
@@ -241,7 +241,7 @@ existe. Passe pelo menos um dos dois; `--run` escolhe a equipe como em `refresh`
 ```sh
 rein team set --tier low                  # toda sessão pega o modelo e o effort do tier novo
 rein team set --no-worktrees              # os membros novos na equipe dividem a sua pasta
-rein team set --worktrees                 # os membros novos na equipe ganham um git worktree
+rein team set --worktrees                 # os membros novos na equipe ganham uma git worktree
 rein team set --tier high --run shop-team-01
 ```
 
@@ -264,7 +264,7 @@ rein team set --tier high --run shop-team-01
 não registra nada. O único arquivo que ele pode escrever é `.rein/.gitignore`, para que os
 [caminhos que ele nomeia](project-files.md#onde-o-rein-guarda-os-arquivos-do-projeto) fiquem fora do git. Para cada membro, num repositório git: os comandos `git worktree add` e `git worktree lock` que
 dão a ele um [worktree](worktrees.md#onde-os-membros-trabalham-git-worktrees); depois o comando `tmux new-session` com as variáveis que ele passa
-(`-c` é o worktree, ou a sua pasta sem um), o
+(`-c` é a worktree, ou a sua pasta sem um), o
 `tmux set-option` que mantém visível um painel encerrado, e uma linha `#   which runs:` com o comando
 `claude` do membro; depois o comando da líder, com a guarda. As linhas que começam com `#` descrevem o que o rein registraria.
 As variáveis `-e` são as que o rein repassa, quando definidas no seu shell: `XDG_STATE_HOME`, `XDG_CONFIG_HOME`,
