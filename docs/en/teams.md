@@ -35,7 +35,7 @@ rein team set --tier low                   # the same, for a running team
 rein team sweep                            # after a merge: reset each member's worktree to the base
 rein team stop                             # stop the background members
 rein team resume                           # bring a team back after its terminal closed or a reboot
-rein team list                             # saved, running and resumable teams
+rein team list                             # saved, running and resumable teams (each run with its team)
 rein team prune                            # pick old runs of this folder to delete (rein's files only; Claude Code conversations stay)
 ```
 

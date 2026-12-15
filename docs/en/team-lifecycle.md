@@ -8,6 +8,7 @@
 - [Removing a member](#removing-a-member)
 - [Bringing back a removed member](#bringing-back-a-removed-member)
 - [Resuming a team](#resuming-a-team)
+- [Naming a run by its team](#naming-a-run-by-its-team)
 - [Deleting old runs](#deleting-old-runs)
 
 How a team changes after it starts: recruit, remove, bring back, resume and delete. To start one, see [Teams](teams.md).
@@ -262,6 +263,25 @@ rein shows where resuming is possible: `rein team status` ends with `Resume with
 up (after a reboot, for example) under **Resumable here**, and the [team menu](teams.md#teams) (`rein team`, or
 **Team** in `rein`) offers **Resume a team** first. tmux and a trusted folder are needed only when a member
 has to start.
+
+## Naming a run by its team
+
+A run is called `<folder>-<team>-NN` (`rein team list` shows it, with `(team: <name>)` beside it), but you
+may type the team's name wherever a `<run>` or `--run` is taken: `resume`, `status`, `stop`, `set`,
+`refresh`, `add`, `remove`, `attach`, `sweep` and `prune`. rein looks, in this order:
+
+1. A run with exactly that name.
+2. The team of that name, among the runs of this folder (or one above or below it): `rein team resume coe-gen-ia`.
+3. The team with its number, among the same runs: `rein team stop coe-gen-ia-01`.
+
+If the name fits more than one run (`-01` and `-02`), or only runs of other folders, rein picks nothing: it
+lists the runs, each with the command that names it in full. A short name never takes a run of another
+folder. With no name at all, the rules above stay: the team of the session you run it in, else the one
+running in this folder.
+
+If nothing fits, rein says `No team run "<name>". See rein team list.`, then `Did you mean ...?` when a run's
+name contains what you typed, and, when a saved team has that name, that it is a saved team, not a running one,
+and how to start it: `rein team <name>`.
 
 ## Deleting old runs
 

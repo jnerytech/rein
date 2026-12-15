@@ -12,7 +12,9 @@ import { timeAgo } from '../session-name.js';
 import { assertReinPath, isRepoRunDir, REIN_DIR, prepareSelfIgnored, writeNew } from '../storage.js';
 import { renderBoard } from '../templates.js';
 import type { HostProbe } from '../shared/host-probe.js';
+import { findTeam } from './definition.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
+import { resolveRunName } from './run-name.js';
 import { boardPath, hostOf, RunBusyError, runDir, runWorkDir, sameProject, type RunMember, type TeamRun } from './registry.js';
 import { keptWork, sweepRun } from './sweep.js';
 import { worktreesDir } from './workspace.js';
@@ -141,8 +143,9 @@ function dryRunLine(entry: PruneEntry, now: Date, withFolder: boolean, ports: Te
 
 
 /** The runs named on the command line, of any folder; one that is unknown or running is refused. */
-export function namedRuns(ids: string[], ports: TeamPorts = realPorts()): PruneEntry[] {
-  return ids.map((id) => {
+export function namedRuns(ids: string[], ports: TeamPorts = realPorts(), cwd: string = process.cwd()): PruneEntry[] {
+  return ids.map((given) => {
+    const id = resolveRunName(given, ports.runs.list(), cwd, 'rein team prune', MENU_TEXTS.en.runName, (team) => findTeam(team, cwd) !== undefined);
     if (!RUN_ID.test(id)) throw new UsageError(`"${id}" is not a team run id (like imgx-team-01). See rein team list.`);
     const run = ports.runs.read(id);
     if (run.run !== id) throw new UsageError(`The record of team run "${id}" names another run ("${run.run}"); not deleted.`);
@@ -344,7 +347,7 @@ export async function prune(
   const now = ports.now();
   let chosen: PruneEntry[];
   if (args.runs.length) {
-    const named = namedRuns(args.runs, ports);
+    const named = namedRuns(args.runs, ports, cwd);
     if (args.dryRun) {
       for (const e of named) ports.out.info(dryRunLine(e, now, true, ports, args.discard, opts.home));
       return [];

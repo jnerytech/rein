@@ -5,9 +5,10 @@ import { timeAgo } from '../session-name.js';
 import { DEFAULT_TIER } from '../options.js';
 import { tuningCell } from '../personas.js';
 import { deriveMemberState, effectiveTuning } from '../shared/member-state.js';
-import { listTeams } from './definition.js';
+import { findTeam, listTeams } from './definition.js';
 import { hostMissing, type SessionHost } from './host.js';
 import { attachLine } from './member.js';
+import { resolveRunName } from './run-name.js';
 import { memberHost, realPorts, type RunStore, type TeamPorts } from './ports.js';
 import { sweepRun } from './sweep.js';
 import {
@@ -101,13 +102,26 @@ export function resumeHint(
   return parts.join(' · ');
 }
 
+/** How a command says what a run name did not match: the command, to print the ready ones, and the words. */
+export interface RunNaming {
+  command: string;
+  texts?: MenuTexts['runName'];
+}
+
+/** The run id a name on the command line means (see `resolveRunName`); `undefined` stays so. */
+export function fullRunName(id: string | undefined, cwd: string, naming: RunNaming, runs: readonly TeamRun[] = listRuns()): string | undefined {
+  if (id === undefined) return undefined;
+  return resolveRunName(id, runs, cwd, naming.command, naming.texts ?? MENU_TEXTS.en.runName, (team) => findTeam(team, cwd) !== undefined);
+}
+
 /** The run `rein team resume` means (see `resolveResumableRun`). */
 export function resolveResumable(
   id: string | undefined,
   fromEnv: string | undefined,
   cwd: string = process.cwd(),
+  naming: RunNaming = { command: 'rein team resume' },
 ): TeamRun {
-  return resolveResumableRun(id, cwd, (r) => isResumable(r), undefined, fromEnv);
+  return resolveResumableRun(fullRunName(id, cwd, naming), cwd, (r) => isResumable(r), undefined, fromEnv);
 }
 
 /** A run counts as active until stopped, while its lead or any member is still up. */
@@ -121,8 +135,8 @@ export function isRunActive(run: TeamRun, ports: TeamPorts = realPorts(), states
 }
 
 /** The run a subcommand means; `orLatest` falls back to this folder's latest run (for status). */
-export function resolveActiveRun(id: string | undefined, orLatest = false, cwd: string = process.cwd()): TeamRun {
-  return resolveRun(id, cwd, (r) => isRunActive(r), undefined, orLatest);
+export function resolveActiveRun(id: string | undefined, orLatest = false, cwd: string = process.cwd(), naming: RunNaming = { command: 'rein team status' }): TeamRun {
+  return resolveRun(fullRunName(id, cwd, naming), cwd, (r) => isRunActive(r), undefined, orLatest);
 }
 
 export function printStatus(run: TeamRun, ports: TeamPorts = realPorts()): void {
@@ -283,14 +297,14 @@ export function printList(personas?: ReadonlySet<string>, cwd: string = process.
   if (running.length === 0) ports.out.info('  (none)');
   for (const run of running) {
     const lead = isOlder(run) ? `  ${OLDER_NOTE}` : states.get(run.lead.session) ? '' : '  (lead not running)';
-    ports.out.info(`  ${run.run}  ${run.cwd}  members: ${activeMembers(run).map((m) => m.name).join(', ') || '(none)'}${lead}`);
+    ports.out.info(`  ${run.run}  (team: ${run.team})  ${run.cwd}  members: ${activeMembers(run).map((m) => m.name).join(', ') || '(none)'}${lead}`);
   }
   // Not stopped, yet nothing is up (e.g. after a reboot): only resume can bring these back.
   const down = runsHere(cwd).filter((r) => !r.stoppedAt && !isRunActive(r, ports, states));
   const resumable = down.filter((r) => !isOlder(r));
   if (resumable.length) {
     ports.out.info('\nResumable here:');
-    for (const run of resumable) ports.out.info(`  ${run.run}  started ${timeAgo(new Date(run.startedAt))}  rein team resume ${run.run}`);
+    for (const run of resumable) ports.out.info(`  ${run.run}  (team: ${run.team})  started ${timeAgo(new Date(run.startedAt))}  rein team resume ${run.run}`);
   }
   // Resume refuses these (ADR 0004), so they are not listed as resumable.
   const older = down.filter(isOlder);

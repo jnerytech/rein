@@ -13,6 +13,7 @@ import {
   printStatus,
   removeMember,
   resolveActiveRun,
+  type RunNaming,
   resolveResumable,
   resumeHint,
   stopRun,
@@ -96,13 +97,16 @@ async function askWhichRun(runs: TeamRun[], hint: (run: TeamRun, texts: MenuText
   return runs.find((r) => r.run === chosen)!;
 }
 
+/** How a command words a run name that matches no run, or several, in the menu's language. */
+const naming = (command: string): RunNaming => ({ command, texts: menuLanguage().texts.runName });
+
 /**
  * The team a subcommand acts on: `--run`, else the team of the session it runs in, else the one
  * running in this folder. With several, asks in a terminal and fails elsewhere.
  */
-async function pickRun(id: string | undefined): Promise<TeamRun> {
+async function pickRun(id: string | undefined, command: string): Promise<TeamRun> {
   try {
-    return resolveActiveRun(id ?? (process.env[RUN_ENV] || undefined));
+    return resolveActiveRun(id ?? (process.env[RUN_ENV] || undefined), false, process.cwd(), naming(command));
   } catch (err) {
     if (!(err instanceof AmbiguousRunError) || !process.stdin.isTTY || !process.stdout.isTTY) throw err;
     return askWhichRun(err.runs, (r) => r.members.map((m) => m.name).join(', '));
@@ -112,7 +116,7 @@ async function pickRun(id: string | undefined): Promise<TeamRun> {
 /** The team `rein team resume` brings back; with several candidates, asks in a terminal. */
 async function pickResumable(id: string | undefined): Promise<TeamRun> {
   try {
-    return resolveResumable(id, process.env[RUN_ENV] || undefined);
+    return resolveResumable(id, process.env[RUN_ENV] || undefined, process.cwd(), naming('rein team resume'));
   } catch (err) {
     if (!(err instanceof AmbiguousRunError) || !process.stdin.isTTY || !process.stdout.isTTY) throw err;
     return askWhichRun(err.runs, (r, texts) => resumeHint(r, undefined, undefined, texts));
@@ -153,7 +157,7 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
     case 'status': {
       const id = args.run ?? (process.env[RUN_ENV] || undefined);
       try {
-        printStatus(resolveActiveRun(id, true));
+        printStatus(resolveActiveRun(id, true, process.cwd(), naming('rein team status')));
       } catch (err) {
         if (!(err instanceof AmbiguousRunError)) throw err;
         err.runs.forEach((run, i) => {
@@ -164,7 +168,7 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
       return;
     }
     case 'stop': {
-      const run = await pickRun(args.run);
+      const run = await pickRun(args.run, 'rein team stop');
       const stopped = stopRun(run);
       console.log(`Stopped ${stopped} member session${stopped === 1 ? '' : 's'} of team ${run.run}.`);
       return;
@@ -176,7 +180,7 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
       return;
     }
     case 'refresh': {
-      const run = await pickRun(args.run);
+      const run = await pickRun(args.run, 'rein team refresh');
       refreshMembers(run, args.members, { all: args.all, force: args.force }, catalog);
       return;
     }
@@ -184,12 +188,12 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
       console.log(editTeam(args, catalog, menuLanguage(lang).texts));
       return;
     case 'set': {
-      const run = await pickRun(args.run);
+      const run = await pickRun(args.run, 'rein team set');
       setTeam(run, args, catalog);
       return;
     }
     case 'remove': {
-      const run = await pickRun(args.run);
+      const run = await pickRun(args.run, `rein team remove ${args.member}`);
       const member = removeMember(run, args.member);
       console.log(`Removed ${member.name} from team ${run.run}.`);
       // Its session is stopped: now its worktree can go, or be kept with the work in it (ADR 0005, S5).
@@ -197,17 +201,17 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
       return;
     }
     case 'sweep': {
-      const run = await pickRun(args.run);
+      const run = await pickRun(args.run, 'rein team sweep');
       const members = args.members.map((name) => findMember(run, name).name);
       const entries = sweepRun(run.run, realPorts(), { members: members.length ? members : undefined });
       if (!entries.length) console.log(`Team ${run.run} has no worktrees to sweep.`);
       return;
     }
     case 'attach':
-      process.exitCode = attachMember(await pickRun(args.run), args.member);
+      process.exitCode = attachMember(await pickRun(args.run, `rein team attach ${args.member}`), args.member);
       return;
     case 'add': {
-      const run = await pickRun(args.run);
+      const run = await pickRun(args.run, `rein team add ${args.target}`);
       const opts = { fresh: args.fresh, name: args.name, autocompact: args.autocompact };
       if (args.printCmd) {
         for (const line of describeAdd(run, args.target, opts, catalog)) console.log(line);

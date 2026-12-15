@@ -89,6 +89,15 @@ describe('rein team prune', () => {
     expect(pruneCandidates(CWD, ports).map((e) => e.run.run)).not.toContain('imgx-2-twin-01');
   });
 
+  it("takes a run by its team's name, in this folder only", async () => {
+    const ports = machine();
+    const prune1 = (name: string) => prune({ runs: [name], all: false, yes: true, dryRun: false }, { cwd: CWD, interactive: false, ports });
+    expect(await prune1('old')).toEqual(['imgx-old-01']);
+    // The run of another folder keeps to its own name.
+    await expect(prune1('elsewhere')).rejects.toThrow(/team of runs in other folders[^]*--run other-elsewhere-01/);
+    expect(ports.runs.records.has('other-elsewhere-01')).toBe(true);
+  });
+
   it('a run whose lock another rein holds is kept, with a warning', async () => {
     const ports = machine();
     ports.runs.busy.add('imgx-old-01');

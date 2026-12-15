@@ -8,6 +8,7 @@
 - [Remover um membro](#remover-um-membro)
 - [Trazer de volta um membro removido](#trazer-de-volta-um-membro-removido)
 - [Retomar uma equipe](#retomar-uma-equipe)
+- [Nomear uma run pela equipe](#nomear-uma-run-pela-equipe)
 - [Apagar runs antigas](#apagar-runs-antigas)
 
 Como uma equipe muda depois que começa: recrutar, remover, trazer de volta, retomar e apagar. Para iniciar uma, veja [Equipes](teams.md#equipes).
@@ -262,6 +263,25 @@ O rein mostra onde dá para retomar: o `rein team status` termina com `Resume wi
 ativo (depois de uma reinicialização, por exemplo) em **Resumable here**, e o [menu de equipe](teams.md#equipes) (`rein team`, ou
 **Equipe** no `rein`) oferece **Retomar uma equipe** primeiro. O tmux e uma pasta confiável são necessários só quando um membro
 precisa iniciar.
+
+## Nomear uma run pela equipe
+
+Uma run se chama `<pasta>-<equipe>-NN` (o `rein team list` mostra, com `(team: <nome>)` ao lado), mas você pode
+digitar o nome da equipe onde um `<run>` ou `--run` é aceito: `resume`, `status`, `stop`, `set`,
+`refresh`, `add`, `remove`, `attach`, `sweep` e `prune`. O rein procura, nesta ordem:
+
+1. Uma run com exatamente esse nome.
+2. A equipe com esse nome, entre as runs desta pasta (ou de uma acima ou abaixo dela): `rein team resume coe-gen-ia`.
+3. A equipe com o número, entre as mesmas runs: `rein team stop coe-gen-ia-01`.
+
+Se o nome serve para mais de uma run (`-01` e `-02`), ou só para runs de outras pastas, o rein não escolhe nenhuma: ele
+lista as runs, cada uma com o comando que a nomeia por inteiro. Um nome curto nunca pega a run de outra
+pasta. Sem nome nenhum, as regras acima continuam: a equipe da sessão em que você roda o comando, senão a que
+roda nesta pasta.
+
+Se nada serve, o rein diz `No team run "<nome>". See rein team list.`, depois `Did you mean ...?` quando o nome de uma run
+contém o que você digitou e, quando uma equipe salva tem esse nome, que ela é uma equipe salva, não está rodando,
+e como iniciá-la: `rein team <nome>`.
 
 ## Apagar runs antigas
 

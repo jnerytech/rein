@@ -3,6 +3,7 @@ export function teamHelpText(): string {
   return `rein team - a lead and background members, each a Claude Code session with a persona
 
 Usage:
+  (wherever a <run> is taken, the team's name works too when it points at one run of this folder)
   rein team                              Menu (also: rein → Team): pick a saved team or build one, then start it
   rein team <name> [options]             Start the saved team <name>
   rein team --members a,b,c [options]    Start an ad hoc team with these member personas
@@ -30,7 +31,7 @@ Usage:
   rein team resume [<run>] [--run <run>] [--print-cmd] [--tier <t>] [--worktrees | --no-worktrees]
                                          Bring back a team: restart missing members, reopen the lead here
                                          (--tier, --worktrees: change them first, as rein team set does)
-  rein team list                         Saved, running and resumable teams
+  rein team list                         Saved, running and resumable teams, each run with its team's name
   rein team prune [<run>... | --all] [--yes] [--dry-run] [--discard]
                                          Delete old runs: pick this folder's (--all: every folder's), or
                                          name them; rein's records only, Claude Code's conversations stay;
