@@ -165,8 +165,8 @@ The first of these that answers gives the profile:
   at the start. `dir` is the real path, also for `default`; no `name` means an unregistered folder.
 - A reader that ignores this field starts members in the wrong account, so the schema version goes up with
   it, in step 2 of the plan. An older rein then reads the record as newer, and does not change it. ADR 0008
-  also raises the version. **Each release that changes the record takes its own number:** the first to
-  ship is 4 and the second is 5.
+  also raises the version. **Each release that changes the record takes the next free number.** Step 2
+  took 4. Step 3 and ADR 0008 each take another.
 - A version 3 record is still read, and has no folder: `resume` asks (section 10). It is never read as
   `default`, or a team of the company's could resume in the personal account. If ADR 0008 ships first, its
   decisions 3 and 4 refuse that record, and the question is not needed.
@@ -210,9 +210,15 @@ The first of these that answers gives the profile:
 with `edit` or by hand, and the team's work would then go to another account. So the record also keeps what
 the account was when the team started:
 
-- `kind`: a claude.ai account, a key at Anthropic, a gateway, or a cloud provider by the name of the variable
-  that turns it on, such as `CLAUDE_CODE_USE_BEDROCK`. So Bedrock and Vertex are two kinds. With more than
-  one turned on, all the names.
+- `kind`: the first line of this table that fits the folder:
+
+  | The folder has | `kind` |
+  |---|---|
+  | A gateway in `env` | gateway |
+  | A cloud provider turned on in `env` | the name of its variable, such as `CLAUDE_CODE_USE_BEDROCK`, or all the names if there is more than one. So Bedrock and Vertex are two kinds |
+  | An `apiKeyHelper` | key at Anthropic |
+  | A `CLAUDE_CODE_OAUTH_TOKEN`, or the sign-in | claude.ai. A change between these two goes on |
+
 - `origin`: the scheme, host and port of the gateway, or of the address that the folder sets for the
   provider, such as `ANTHROPIC_BEDROCK_BASE_URL`. For Foundry, the name in `ANTHROPIC_FOUNDRY_RESOURCE`
   when that is what the folder sets. Empty without one.
@@ -231,6 +237,9 @@ No key is kept, and no hash of one. rein compares them with the folder before a 
 - **The question of `resume`** shows both origins and asks if this is the same gateway at a new address, with
   "no" selected. rein cannot tell that from another gateway. "Yes" records the new one before any session
   starts. "No" records and starts nothing, and where nobody can answer rein stops.
+- **`resume` asks everything first, and writes once.** With an exported account (section 10) there can be two
+  questions: the new origin and the ignored variables. rein writes the run record and `project.json` only
+  after a "yes" to every one, and before any session starts. One "no" leaves both as they were.
 - After a "yes", the sessions that are still open keep the old address, and their `apiKeyHelper` gives them
   no key (T54). rein names the open members and says to run `rein team refresh`. If the lead is open, it
   says to close it and run `resume` again.
@@ -467,8 +476,11 @@ rein's own. Whoever wants (b) can write an `apiKeyHelper`, which rein keeps.
 replaces only the key file.
 
 - **`edit` does not change the kind of account.** It says to register another profile.
-- **Before it saves a new origin, it lists the teams that run in the folder,** and says that each one needs
-  `rein team resume` in a terminal (section 3).
+- **Before it saves a new origin, it lists the teams recorded in the folder,** open and closed. It says to
+  close the sessions that are open, and that each team then needs `rein team resume` in a terminal (section 3).
+- **A new address and a new key change together.** rein writes the new key to a key file with another name,
+  which nothing uses yet, then replaces `settings.json` once, with the address and the `apiKeyHelper`, and
+  then deletes the old key file. So no session finds one without the other: an open one gets no key (T54).
 - The form starts on what `settings.json` has now, so a change made by hand is seen. `add` does the
   same for a folder that exists.
 - **A new address asks for the key again.** When the host changes, by hand or by an import, the stored
@@ -775,7 +787,7 @@ says to use a terminal adds: one outside that tmux server.
 in sessions rein starts, and rein says so before the session (section 6). It goes in the settings of a
 Claude Code folder, or in `--settings` for a solo session. Until profiles exist, a team uses the
 company's gateway from a folder of its own, with `CLAUDE_CONFIG_DIR` exported. A new address in the
-user's settings is used from the next session on.
+user's settings is used from the next solo session on. For a team, section 3 says what happens.
 
 **What a team loses,** and the docs say:
 
@@ -1010,7 +1022,8 @@ Each step goes to production alone, with `npm run typecheck`, `npm test` and `np
      and another credential. The lead, a member from each command and the name suggestions send only the
      folder's, to the folder's address, with the key from a helper, from
      `CLAUDE_CODE_OAUTH_TOKEN`, and from the sign-in;
-   - the same after the address or the key in the folder changes, and after `refresh` of the only member;
+   - the same after the address or the key in the folder changes (from step 3 on, another origin stops the
+     team instead), and after `refresh` of the only member;
    - one test for each cell of the table of section 10, for `add` with a new member and one that comes back,
      and for `set` with a tier. Where rein stops, no session starts, no member is stopped and the record
      does not change. The message has the names of the variables and no value;
@@ -1065,8 +1078,13 @@ Each step goes to production alone, with `npm run typecheck`, `npm test` and `np
      is stopped, the tier is not written, and nothing is asked;
    - so do Bedrock to Vertex, another address of the same provider, and a gateway from `https` to `http`;
    - another gateway host stops the same ones, and `resume` in a terminal asks. "No" changes nothing, and
-     neither does a start without a terminal. "Yes" records it, and a second `resume` does not ask;
-   - a new key, model or option starts normally;
+     neither does a start without a terminal. Inside a session `resume` stops and does not ask.
+     "Yes" records it, and a second `resume` does not ask;
+   - with another gateway host and an exported variable, "yes" to one question and "no" to the other, in
+     either order, leave the run record and `project.json` as they were, and start nothing. `add` after that
+     still stops. A record without `kind` has one question for both, and "no" leaves the two files too;
+   - a new key, model or option starts normally, and so does a change between the sign-in and
+     `CLAUDE_CODE_OAUTH_TOKEN`;
    - a record without `kind`, and one without a folder, ask once in `resume`, and stop the others;
    - the record and the messages have no key.
 4. **The check before a team starts** (section 5), for an exported folder. Check: a new folder starts no
@@ -1081,8 +1099,9 @@ Each step goes to production alone, with `npm run typecheck`, `npm test` and `np
    T27 again with no request to the attacker; a proxy of the user's still works.
 7. **Gateway registration:** the form, the key file, the safe writes, and `edit`. Security reviews it
    with section 9. Check: the dummy key search of section 9; a `settings.json` with hand-made keys keeps
-   them after `edit`; a new address asks for the key, and lists the teams of that folder before it is
-   saved; another kind of account is refused; a folder under `/mnt/c` is refused; a session on the fake gateway
+   them after `edit`; a new address asks for the key, and lists the teams of that folder, open and closed,
+   before it is saved; after a new address and a new key are saved, an open session sends no key;
+   another kind of account is refused; a folder under `/mnt/c` is refused; a session on the fake gateway
    sends the right name and key.
 8. **Import** of the JSON and the `.env`, then **the connection test,** in two commits. Security reviews
    both. Check: a file with `hooks` imports none; the company's marker asks for the key; the test against
