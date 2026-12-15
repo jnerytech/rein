@@ -1,5 +1,7 @@
 import { checkTeamAccount, describeTeamAccount } from './account.js';
 import { checkConnection } from './connection-check.js';
+import { catalogTuning } from './run-factory.js';
+import { restartRetuned, retune, switchWorktrees, type Retuned, type TeamChange } from './set.js';
 import { existsSync, readdirSync } from 'node:fs';
 import { textsFor, type MenuTexts } from '../menu-texts.js';
 import { RefusedError, UsageError } from '../args.js';
@@ -68,6 +70,8 @@ export interface ResumeOptions {
   now?: Date;
   /** Whether this terminal can host the lead (default: stdin and stdout are TTYs). */
   interactive?: boolean;
+  /** `--tier` and `--worktrees`: what `rein team set` changes, made before the members start and written after the last question. */
+  change?: TeamChange;
 }
 
 /**
@@ -213,6 +217,17 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
     newNetwork = account.network;
   }
   run = followMoves(run, ports);
+  // The change goes into `run` now, so the plan and the commands use it; the record gets it with the network, after the questions.
+  const change = opts.change;
+  const tuningOf = catalogTuning(catalog, ports);
+  let retuned: Retuned | undefined;
+  if (change && (change.tier !== undefined || change.worktrees !== undefined)) {
+    const next = structuredClone(run);
+    if (change.worktrees !== undefined) switchWorktrees(next, change.worktrees, ports);
+    if (change.tier !== undefined) retuned = retune(next, change.tier, catalog, tuningOf);
+    run = next;
+  }
+  const words = textsFor(run.options.lang).change;
   refuseTakenBoard(run, ports);
   const decision = planResume(run, undefined, ports);
   const revive = decision.members.filter((p) => p.action !== 'keep');
@@ -223,6 +238,8 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
   if (leadId !== undefined || [...resumeIds.values()].some((id) => id !== undefined)) warnIfStalePrompt(ports);
 
   if (opts.printCmd) {
+    if (retuned) out.info(`# ${words.tier(run.run, change!.tier!, retuned.was)}`);
+    if (change?.worktrees !== undefined) out.info(`# worktrees for new members: ${change.worktrees ? 'on' : 'off'}`);
     for (const { member, state, action } of decision.members) if (action === 'keep') out.info(`# ${member.name}: keep (${state})`);
     for (const line of describePlan(plan, ports)) out.info(line);
     if (decision.lead.action === 'alive') {
@@ -239,13 +256,21 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
     ports.host.check?.();
     requireTrustedMembers(run, revive.map((p) => p.member), ports);
   }
-  // The project's files are asked about with the new network, and only then it is written: a "no" leaves the record as it was (ADR 0012, section 10).
-  if (newNetwork) {
+  // The project's files are asked about first, and only then the network and the change are written: a "no" leaves the record as it was (ADR 0012, section 10).
+  const writes = newNetwork !== undefined || retuned !== undefined || change?.worktrees !== undefined;
+  if (writes) {
     for (const step of plan.steps) if (step.kind === 'start-session') checkConnection(ports, step.spec.cwd, step.lang, step.network);
     if (decision.lead.action === 'open') checkConnection(ports, run.cwd, run.options.lang, run.options.network);
+  }
+  if (writes) {
     run = ports.runs.update(run.run, (latest) => {
-      latest.options.network = newNetwork;
+      if (newNetwork) latest.options.network = newNetwork;
+      if (change?.worktrees !== undefined) switchWorktrees(latest, change.worktrees, ports);
+      if (change?.tier !== undefined) retune(latest, change.tier, catalog, tuningOf);
     }).run;
+    if (retuned) out.info(words.tier(run.run, change!.tier!, retuned.was));
+    if (change?.worktrees === false) out.info(words.worktreesOff(run.run, run.cwd));
+    if (change?.worktrees === true) out.info(words.worktreesOn(run.run, run.options.worktrees!.base));
   }
   // Before any session starts: merged branches go back to the base, work in progress stays (ADR 0005, section 4).
   if (run.options.worktrees) sweepRun(run.run, ports);
@@ -273,12 +298,17 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
   ].filter(Boolean);
   out.info(`\n◇  ${t.resumedTeam(run.run, summary.join(' · '))}\n`);
   if (activeMembers(run).length) printMembers(run, ports);
+  // The ones that stayed up run with the old tier: restarted as `rein team set` does, or told when they are busy.
+  const stayedUp = new Set(decision.members.filter((p) => p.action === 'keep').map((p) => p.member.name));
+  const restartFailed = retuned ? restartRetuned(run.run, retuned.members.filter((m) => stayedUp.has(m.name)), words, catalog, ports).failed : [];
+  for (const line of restartFailed) out.warn(`rein: ${line}`);
 
   // Checked again right before opening: another terminal may have reopened it meanwhile.
   const leadState = ports.claude.liveState(run.lead.session);
   const interactive = opts.interactive ?? Boolean(process.stdin.isTTY && process.stdout.isTTY);
   const step = leadStep(leadState !== undefined, interactive);
   if (step === 'alive') {
+    if (retuned?.lead) out.info(words.leadTier);
     out.info(`\n${t.leadAlreadyOpen(run.lead.session, leadState!, revivedList(resumed, fresh, t))}`);
     return;
   }

@@ -114,7 +114,7 @@ describe('team menu: the first screen', () => {
   it('with a team to resume and saved teams, offers the three groups and starts on resuming', async () => {
     const run = claimNewRun(teamFromPersonas(['developer']), 'team', cwd, {}, realPorts());
     saveTeamFile(userTeams(), 'mine', developerTeam);
-    answers = ['resume', ESC, 'resume', run.run];
+    answers = ['resume', ESC, 'resume', run.run, 'resume'];
 
     const result = await runTeamMenu(catalog, cwd);
 
@@ -122,9 +122,37 @@ describe('team menu: the first screen', () => {
     expect(asked[0]!.options![0]!.hint).toBe('1 in this folder can be resumed');
     expect(asked[0]!.initialValue).toBe('resume');
     // The run list, Esc to the first screen, and the run list again.
-    expect(messages()).toEqual(['Team', 'Resume a team', 'Team', 'Resume a team']);
+    expect(messages()).toEqual(['Team', 'Resume a team', 'Team', 'Resume a team', `Team ${run.run}, cost tier medium`]);
     expect(labels(asked[1]!)).toEqual([run.run]);
     expect(result).toMatchObject({ kind: 'resume', run: { run: run.run } });
+  });
+
+  it("resumes as it is, or with another tier that goes to the result and is written nowhere, and Esc goes back to the list", async () => {
+    const run = claimNewRun(teamFromPersonas(['developer']), 'team', cwd, {}, realPorts());
+    const before = JSON.stringify(realPorts().runs.read(run.run));
+
+    answers = ['resume', run.run, 'resume'];
+    const plain = await runTeamMenu(catalog, cwd);
+    expect(plain).toMatchObject({ kind: 'resume', run: { run: run.run } });
+    expect(plain).not.toHaveProperty('tier');
+    expect(asked.at(-1)!.message).toBe(`Team ${run.run}, cost tier medium`);
+    expect(labels(asked.at(-1)!)).toEqual(['Resume', 'Change cost tier']);
+
+    asked.length = 0;
+    answers = ['resume', run.run, 'tier', 'low', 'resume'];
+    expect(await runTeamMenu(catalog, cwd)).toMatchObject({ kind: 'resume', tier: 'low' });
+    // The table of what each tier gives, the tier question, and the team again with the new tier.
+    expect(messages().slice(2)).toEqual([`Team ${run.run}, cost tier medium`, 'Cost tier (model and effort of each session)', `Team ${run.run}, cost tier low`]);
+
+    // Choosing the tier it already has is no change.
+    answers = ['resume', run.run, 'tier', 'medium', 'resume'];
+    expect(await runTeamMenu(catalog, cwd)).not.toHaveProperty('tier');
+
+    // Esc on the choice: the list of teams again, and Esc there: the first screen.
+    asked.length = 0;
+    answers = ['resume', run.run, ESC, ESC, CANCEL];
+    await expect(runTeamMenu(catalog, cwd)).rejects.toBeInstanceOf(MenuCancelled);
+    expect(JSON.stringify(realPorts().runs.read(run.run))).toBe(before);
   });
 
   it('takes no saved team that cannot start, also when none can', async () => {
@@ -649,7 +677,7 @@ describe('team menu: in pt-BR', () => {
 
   it('says in pt-BR why a typed window is refused, and shows a resumable team in pt-BR', async () => {
     const claimed = claimNewRun(teamFromPersonas(['developer']), 'team', cwd, {}, realPorts());
-    answers = ['resume', claimed.run];
+    answers = ['resume', claimed.run, 'resume'];
     await run();
     expect(step('Retomar uma equipe').options![0]!.hint).toContain('líder parada · 1/1 membro parado · agora há pouco');
 
