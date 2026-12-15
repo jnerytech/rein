@@ -1,8 +1,8 @@
 ---
 id: "0012"
 title: "Claude Code profiles: a name for a config folder, chosen per project and fixed per team"
-status: proposed
-implementation: not-started
+status: accepted
+implementation: partial
 date: 2026-12-15
 related: ["0001", "0002", "0003", "0007", "0008", "0011"]
 supersedes: []
@@ -601,9 +601,10 @@ user's settings is used from the next session on.
   `rein team add` run by the lead would start another `claude` (T36).
 - **`claude` opened without rein,** and settings managed by the company, which win over `--settings`.
 
-## Decisions for the user
+## Decisions of the user
 
-Each one is written above as the recommended option. The others change only the section named.
+**Decided on 2026-12-15: option a in all ten.** The sections above already describe it. The other options
+stay here as the record of what was not chosen.
 
 1. **Where is the usual profile saved?** (section 2)
    - a. In the project only. **Recommended:** the code decides the account.
@@ -729,8 +730,8 @@ Each step goes to production alone, with `npm run typecheck`, `npm test` and `np
 1. **Fix T7. Done as a separate task,** in 0.36.2. `forwardedEnv` passes every variable of its
    list, empty when unset, and the member's process removes the empty ones.
 2. **Fix the address and the credential of every session** (section 10), **with the question and
-   the stop for the project's files** (section 6) for these same variables. It needs no profile, but it needs
-   decision 9 first. Security reviews it. Check:
+   the stop for the project's files** (section 6) for these same variables. It needs no profile.
+   Security reviews it. Check:
    - a test for each column of the table, and for two credentials: the JSON has the right values and no
      credential;
    - the lead's arguments have one `--settings`, with the guard and the fixed values; a `--settings` of
@@ -738,7 +739,8 @@ Each step goes to production alone, with `npm run typecheck`, `npm test` and `np
      closed terminal, and, when rein is killed, after the next start. The menu's preview writes none;
    - a gateway in `settings.local.json` stops the start, as does the user's credential variable in either
      file, and one in `settings.json` is asked about, also when only a member's branch
-     has it; a "yes" is remembered until a host or the Claude Code folder changes, and without a terminal it stops;
+     has it; a "yes" is remembered until a host or the Claude Code folder changes, and without a terminal
+     it stops;
    - a member's tmux command has no credential, and a key that differs from the tmux server's stops the
      start;
    - the lead's guard refuses an edit of `project.json` (section 2), which now holds that answer;
