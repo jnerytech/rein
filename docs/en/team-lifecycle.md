@@ -216,6 +216,8 @@ restarted as `set` does (a busy one is named, to refresh later). An invalid tier
 the last "yes": a "no", or `--print-cmd`, leaves the team's record as it was. With no terminal, the option still
 applies and nothing more is asked.
 
+A team that began before its project kept its files in `.rein/` also gets the question of moving its board and specs there: see [Where rein keeps project files](project-files.md#choosing-the-mode).
+
 With worktrees, `resume` sweeps the team's worktrees first, and a member it starts gets its worktree again
 when it is gone (`rein team stop` removes merged ones), on the member's own branch.
 

@@ -216,6 +216,8 @@ O `resume` faz as perguntas primeiro (os arquivos do projeto, a conta) e grava o
 último "sim": um "não", ou o `--print-cmd`, deixa o registro da equipe como estava. Sem terminal, a opção vale
 e nada mais é perguntado.
 
+Uma equipe que começou antes de o projeto guardar os arquivos no `.rein/` recebe também a pergunta de mover o board e as specs para lá: veja [Onde o rein guarda os arquivos do projeto](project-files.md#escolhendo-o-modo).
+
 Com worktrees, o `resume` faz primeiro a varredura das worktrees da equipe, e um membro que ele inicia ganha a worktree de volta
 quando ela não existe mais (o `rein team stop` remove as já integradas), na branch do próprio membro.
 

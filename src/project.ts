@@ -340,7 +340,7 @@ function problemText(t: StorageTexts, problem: ConfigProblem): string {
 }
 
 /** A path as the user reads it: under the project, from its root; elsewhere, whole. */
-function shown(root: string, path: string): string {
+export function shown(root: string, path: string): string {
   return path.startsWith(`${root}${sep}`) ? relative(root, path) : path;
 }
 
@@ -468,7 +468,7 @@ function storageDirs(root: string, key: string, mode: StorageMode, env: NodeJS.P
 }
 
 /** Every file below `dir`, as paths relative to it. A symbolic link is refused: rein does not move one. */
-function filesBelow(dir: string, path = '', t: StorageTexts = EN): string[] {
+export function filesBelow(dir: string, path = '', t: StorageTexts = EN): string[] {
   let entries;
   try {
     entries = readdirSync(join(dir, path), { withFileTypes: true });
@@ -633,7 +633,7 @@ function removeEmptyDirs(dir: string, stop: string): void {
 }
 
 /** Copies each move without overwriting and reads the copy back; on any failure removes the copies made. */
-function copyMoves(root: string, moves: StorageMove[], t: StorageTexts): string[] {
+export function copyMoves(root: string, moves: StorageMove[], t: StorageTexts): string[] {
   const made: string[] = [];
   try {
     for (const { from, to } of moves) {

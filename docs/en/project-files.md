@@ -73,7 +73,10 @@ copy and only then deletes the original. It refuses and moves nothing when a fil
 destination (merging two files is a hand edit), and while another team of the project is running (`rein team
 stop <run>` first). The lead may ask for a switch from inside its own team: the specs and the project's board
 then stay until you run the command again with the team stopped. A team started before a switch keeps its own
-board where it was, and reads the specs and the project's board from their new place when you resume it. It also refuses to write through a symbolic link under `.rein/`, and never reads a
+board where it was until you resume it: `rein team resume` then shows where its board and specs would go in `.rein/` (the same places a new team gets),
+and asks. On yes it copies what is there (never over a file already at the new place, which stays as it is, and it deletes nothing), checks the copies and records the new paths. On no, or with no
+terminal to ask in, the team keeps using the old ones, and `--print-cmd` shows the move without making it. Nothing is asked for a project that keeps its files outside `.rein/`, or
+whose repository tracks `.rein/` itself. It also refuses to write through a symbolic link under `.rein/`, and never reads a
 context file, persona or team of `.rein/` through one (it skips the file and says why), because a repository
 can commit a link that points at a private file.
 

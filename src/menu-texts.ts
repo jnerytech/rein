@@ -84,6 +84,13 @@ const en = {
     /** A new team that would share the project's board, while another holds it. */
     boardTaken: (other: string, path: string): string => `The project board is in use by team ${other}: this team uses ${path}.`,
     boardHeld: (other: string, run: string): string => `The project board is in use by team ${other}: stop it first, then resume ${run}.`,
+    /** A resumed team whose board and specs are outside a project that keeps its files in `.rein/` now. */
+    adoptQuestion: (lines: string): string =>
+      `This team's board and specs are outside the project, which keeps its files in .rein/ now. Copy them there and use them from now on? The old files stay where they are.\n${lines}`,
+    adoptNoTerminal: (run: string): string =>
+      `This team's board and specs are outside the project, which keeps its files in .rein/ now. There is no terminal to ask in, so the team keeps using them: run rein team resume ${run} in a terminal to move them.`,
+    adoptKept: (file: string): string => `  already there, kept as it is: ${file}`,
+    adoptDone: (files: number): string => `Copied ${files} file${files === 1 ? '' : 's'} into the project's .rein/; the old ones stay where they were.`,
     configSpecs: (file: string): string => `rein: ignoring ${file}: "specs" must be "ignored" or "tracked", so git does not see them.`,
     specsLine: (tracked: boolean, dir: string): string => `Specs: ${tracked ? 'tracked' : 'ignored'} in git, in ${dir}.`,
     specsNotChosen: 'This repository asks for tracked specs: run rein project store --specs tracked to have git track them on this machine.',
@@ -572,6 +579,12 @@ const ptBR: MenuTexts = {
     boardLine: (mode: 'run' | 'project'): string => `Board: um por ${mode === 'run' ? 'equipe' : 'projeto'}`,
     boardTaken: (other: string, path: string): string => `O board do projeto está em uso pela equipe ${other}: esta equipe usa ${path}.`,
     boardHeld: (other: string, run: string): string => `O board do projeto está em uso pela equipe ${other}: pare-a primeiro e depois retome ${run}.`,
+    adoptQuestion: (lines: string): string =>
+      `O board e as specs desta equipe estão fora do projeto, que agora guarda seus arquivos em .rein/. Copiar para lá e usar de agora em diante? Os arquivos antigos ficam onde estão.\n${lines}`,
+    adoptNoTerminal: (run: string): string =>
+      `O board e as specs desta equipe estão fora do projeto, que agora guarda seus arquivos em .rein/. Não há terminal para perguntar, então a equipe continua usando os de antes: rode rein team resume ${run} num terminal para movê-los.`,
+    adoptKept: (file: string): string => `  já existe lá, mantido como está: ${file}`,
+    adoptDone: (files: number): string => `${files} arquivo${files === 1 ? '' : 's'} copiado${files === 1 ? '' : 's'} para o .rein/ do projeto; os antigos ficam onde estavam.`,
     configSpecs: (file: string): string => `rein: ignorando ${file}: "specs" deve ser "ignored" ou "tracked", então o git não as vê.`,
     specsLine: (tracked: boolean, dir: string): string => `Specs: ${tracked ? 'versionadas' : 'ignoradas'} no git, em ${dir}.`,
     specsNotChosen: 'Este repositório pede specs versionadas: rode rein project store --specs tracked para o git versioná-las nesta máquina.',
