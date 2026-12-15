@@ -644,19 +644,19 @@ test("a member's transcripts are read from its own folder: its worktree's, when 
       await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
       const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 80 }, surface: 'terminal' })
       const [dev] = await texts(ui, [/developer-01/])
-      expect(dev).toBe(`●  developer-01  busy 12s  ██░░░  40%  on · @256k · ~153k left  $${DEV_COST.toFixed(2)}      1`)
+      expect(dev).toBe(`●  developer-01  busy 12s  ██░░░  40%  on · @256k · ~153k left  opus-5-5  $${DEV_COST.toFixed(2)}`)
       await ui.unmount()
     },
   )
 })
 
-test('a narrow pane drops activity, then last, effort, persona and model, before cutting a name', async ($, on) => {
+test('a narrow pane drops activity, then last, effort and persona, before cutting a name', async ($, on) => {
   world(on, TEAM_ENV)
   await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
   const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 80 }, surface: 'terminal' })
   const [head, dev] = await texts(ui, [/^ +member/, /developer-01/])
-  expect(head).toBe('   member        state     ctx         compact                   cost  turns')
-  expect(dev).toBe(`●  developer-01  busy 12s  ██░░░  40%  on · @256k · ~153k left  $${DEV_COST.toFixed(2)}      1`)
+  expect(head).toBe('   member        state     ctx         compact                  model      cost')
+  expect(dev).toBe(`●  developer-01  busy 12s  ██░░░  40%  on · @256k · ~153k left  opus-5-5  $${DEV_COST.toFixed(2)}`)
   await ui.unmount()
   const tiny = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 44 }, surface: 'terminal' })
   expect((await tiny.find({ type: 'Text', text: /busy 12s/ }))?.text).toBe(`●  developer-01  busy 12s  ██░░░  40%  $${DEV_COST.toFixed(2)}`)
@@ -1337,7 +1337,7 @@ function teamRows(): HubRow[] {
 
 test('turns show in a pane of 155 columns, with the names and branches, and go late', () => {
   const t = table(teamRows(), NOW, 155, W)
-  // The persona repeats the member's name: it goes, and the turns stay with the branch.
+  // The persona repeats the member's name, and so does the branch: with 155 columns the persona goes and the turns stay.
   expect(t.shown).toEqual(['mark', 'member', 'branch', 'state', 'ctx', 'tokens', 'compact', 'compactions', 'model', 'cost', 'turns'])
   expect(table(teamRows(), NOW, 170, W).shown).toContain('persona')
   const text = [t.header, ...t.lines].map(l => l.map(s => s.text).join(''))
@@ -1347,12 +1347,12 @@ test('turns show in a pane of 155 columns, with the names and branches, and go l
   expect(text[2]).toMatch(/ 42$/)
   expect(text[3]).toMatch(/ 7$/)
   expect(text[4]).toContain('rein/rein-rein-01/tech-writer-01')
-  // Narrowing a column at a time: the persona, which repeats the member's name, goes first, and the
-  // turns stay while the compact column does.
+  // Narrowing a column at a time: the persona and the branch repeat the member's name and go first;
+  // the tokens and the model, said nowhere else, stay after the turns.
   const shown = Array.from({ length: 120 }, (_, i) => table(teamRows(), NOW, 200 - i, W).shown)
   expect(shown.every(s => !s.includes('persona') || s.includes('turns'))).toBe(true)
   expect(shown.every(s => !s.includes('branch') || s.includes('turns'))).toBe(true)
-  expect(shown.every(s => !s.includes('turns') || s.includes('compact'))).toBe(true)
+  expect(shown.every(s => !s.includes('turns') || ['tokens', 'model', 'compact'].every(id => s.includes(id as never)))).toBe(true)
 })
 
 // ------------------------------------------------------------------ where a member compacts
@@ -1366,6 +1366,11 @@ test('the lead measures how far below the configured window Claude Code compacts
   expect(compactGap(undefined, 1_000_000, 223_000)).toBeUndefined()
   expect(compactGap(256_000, 1_000_000, undefined)).toBeUndefined()
   expect(compactGap(256_000, 1_000_000, 300_000)).toBeUndefined()
+  // A gap too wide to be Claude Code's own room: the lead switched model since it read the threshold,
+  // or the environment set another window than the one recorded. The members keep the configured figure.
+  expect(compactGap(256_000, 1_000_000, 167_000)).toBeUndefined()
+  expect(compactGap(1_000_000, 1_000_000, 117_000)).toBeUndefined()
+  expect(compactGap(256_000, 1_000_000, 206_000)).toBe(50_000)
 })
 
 test('a member compacts below its configured window by the lead\'s gap, within its model\'s window', () => {

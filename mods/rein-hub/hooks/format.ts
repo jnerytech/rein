@@ -27,15 +27,22 @@ export function compactOf(autocompact: number | 'off' | undefined): Compact {
 }
 
 /**
+ * The widest gap below the window that is taken as Claude Code's own room for a summary and a buffer.
+ * Past it the lead's figures say something else (a window set by the environment, a model switched
+ * since the threshold was read) and the gap is not carried to the members.
+ */
+const MAX_COMPACT_GAP = 50_000
+
+/**
  * How far below the configured window Claude Code compacts, from what the lead measures: the window
- * it was set to (never past the model's own) less the threshold the engine reports. Claude Code keeps
- * a summary's room and a buffer under the window (33k on a 256k setting: 223k), the same whatever
- * the window; undefined when the figures do not say (nothing configured, or a threshold above it).
+ * it was set to (never past the model's own) less the threshold the engine reports. Measured on a
+ * 256k setting: 223k, 33k under; assumed the same for any window and model. Undefined when the
+ * figures do not say: nothing configured, a threshold above the window, or a gap too wide to be that room.
  */
 export function compactGap(configured: number | undefined, window: number, threshold: number | undefined): number | undefined {
   if (configured === undefined || threshold === undefined) return undefined
   const gap = Math.min(configured, window) - threshold
-  return gap >= 0 ? gap : undefined
+  return gap >= 0 && gap <= MAX_COMPACT_GAP ? gap : undefined
 }
 
 /** Where a session set to `configured` compacts, by the lead's gap: below the configured window, or the model's when that is smaller. */

@@ -34,7 +34,7 @@ Then come the columns:
 Columns with several parts (`state`, `tokens`, `compact` and `last`) align each part with the lines
 above and below. When the pane is narrow, the tool name in `last` is shortened first (`Send… 2m ago`),
 and its age is never cut. If that is not enough, columns go in this order: `age`, `out`, `tools`,
-`last`, `effort`, `persona`, `branch`, `tokens`, `model`, `turns`, `compacted`, `compact`. `member`, `state`, `ctx` and `cost`
+`last`, `effort`, `persona`, `branch`, `turns`, `tokens`, `model`, `compacted`, `compact`. `member`, `state`, `ctx` and `cost`
 always stay.
 
 Under the table, the **totals per model** show what the whole team used: one line per model, with

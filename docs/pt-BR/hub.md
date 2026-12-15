@@ -34,7 +34,7 @@ Depois vêm as colunas:
 As colunas com várias partes (`state`, `tokens`, `compact` e `last`) alinham cada parte com as linhas
 de cima e de baixo. Quando o painel está estreito, o nome da ferramenta em `last` é encurtado primeiro (`Send… 2m ago`),
 e o tempo dela nunca é cortado. Se isso não basta, as colunas saem nesta ordem: `age`, `out`, `tools`,
-`last`, `effort`, `persona`, `branch`, `tokens`, `model`, `turns`, `compacted`, `compact`. `member`, `state`, `ctx` e `cost`
+`last`, `effort`, `persona`, `branch`, `turns`, `tokens`, `model`, `compacted`, `compact`. `member`, `state`, `ctx` e `cost`
 ficam sempre.
 
 Sob a tabela, os **totais por modelo** mostram o que a equipe inteira usou: uma linha por modelo, com
