@@ -498,6 +498,17 @@ command line: ..." with the command it replaces, so the person learns it.
 | `rein team add`, step "Profile" | "Profile of the new member", starting on the team's | `rein team add <persona> --profile <name>` |
 | `rein team status` | A column "Profile" with the name and host | `rein team status` |
 
+**Changed after acceptance, 2026-12-16 (the user asked for a setup by questions, with the key typed in the
+terminal):** `rein profile add` with no argument in a terminal runs these same questions, in the same order as
+the menu: the name, the gateway's address, the model names, how the key reaches Claude Code (`helper` or
+`token`), where to save (the user file is the default), then the key in a hidden field (input that does not
+echo; never an argument, an environment variable or standard input, and nothing from outside the field).
+A flag answers its question and skips it. At the end rein shows the equivalent command line, without the key,
+and asks "Test the models now?" (item 5c, "no" selected; the command is `rein profile test <name>`). **Without
+a terminal** (a pipe, CI) `add` writes nothing and says how to get a profile there: `rein profile import
+<file>` or writing the user file by hand. `edit` without a terminal may change what its flags name, never the
+key.
+
 The screens show a profile with a problem in red text and the reason. A profile with `http` outside the
 machine, or a key in a file git tracks, cannot be saved from the menu.
 
