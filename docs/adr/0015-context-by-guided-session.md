@@ -154,7 +154,8 @@ What exists today:
   (`en` and the user's own languages) and covers `all`, each catalog name and each persona folder file
   except the maintainer path. A name the catalog does not have yet is left to the hook and the hashes.
   Where the maintainer is offered (`default` mode only, section 7) the project's persona folder takes no
-  folder rule and the rest of its files are held by the guard and the hashes, with every write asking.
+  folder rule and the rest of its files are held by the guard and the hashes, with every write
+  asking (unless the user's own `allow` rule covers it).
   Tests: in `acceptEdits` and `yolo` the folder keeps its whole rule and there is no offer; in `default`
   with the offer, a sibling file of the maintainer is refused by the guard.
 - A session that ends without changing a file leaves it alone.
@@ -340,7 +341,8 @@ workflow and the release. It suits a small project, or a user who does not want 
   `echo x > .rein/personas/en/developer.md` overwrote a project persona, with the hook silent because it
   sees only Edit and Write; a pattern that leaves out one name (`[!m]*`) was not reliable. So the
   suggestion is made only when the session runs in `default`, where every write and every Bash command
-  asks and the user sees the command. In `acceptEdits` or `yolo` (`--mode`) there is no maintainer
+  asks, unless the user has an `allow` rule of their own that covers it (the session warns of broad ones),
+  and the user sees the command. In `acceptEdits` or `yolo` (`--mode`) there is no maintainer
   suggestion, the maintainer path is not in the guard's list and the persona folders of the project keep
   `Edit(<folder>/**)` whole. A draft file that rein installs after the review (a path in the private
   folder, outside `.rein/personas`) would allow the offer in every mode; it is left out for now, since
