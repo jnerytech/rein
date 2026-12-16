@@ -137,7 +137,7 @@ async function main(): Promise<void> {
       if (parsed.argv[0] === 'copy') {
         const texts = menuLanguage(parsed.lang).texts;
         const request = parsePersonaCopy(parsed.argv.slice(1), new Set(builtinPersonaNames()), texts);
-        endLike(await runPersonaCopy(request, catalog, parsed.lang ?? (process.env.REIN_LANG || undefined)));
+        endLike(await runPersonaCopy(request, catalog, parsed.lang ?? (process.env.REIN_LANG || undefined), (passthrough) => void checkSoloProject(passthrough, texts)));
         return;
       }
       if (parsed.argv[0] !== 'new') throw new UsageError('Usage: rein persona new [<name>] [--project|--user] [--mode <mode>|--safe]\n       rein persona copy <persona>... [--lang <lang>] [--mode <mode>|--safe]');

@@ -62,7 +62,7 @@ muda. `all` vale para todas as personas. A sessão começa em modo `default`, n�
 O `rein --list` e o menu marcam a persona que tem instruções do projeto (`+project context`). O git ignora o `.rein/` por
 padrão, então o arquivo fica só na sua máquina até você mandar o git rastrear.
 
-Um hook deixa a sessão editar só esse arquivo, e o `--settings` do rein nega `sed`, `cp`, `mv`, `rm`, `rmdir`, `touch` e `mkdir`
+Um hook deixa a sessão editar só esse arquivo, e o `--settings` do rein nega `sed`, `cp`, `mv`, `rm`, `rmdir`, `touch`, `mkdir` e `ln`
 e todo outro arquivo de contexto e de persona. A sessão começa com `--setting-sources user`, então as configurações do
 próprio projeto (permissões, hooks, ambiente) não valem; o `CLAUDE.md` dele continua sendo lido. O rein avisa antes da
 sessão se o seu Claude Code não é a versão em que isto foi medido (2.1.349). O que fica fora da proteção:

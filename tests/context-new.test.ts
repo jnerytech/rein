@@ -233,7 +233,7 @@ describe('the guard of the creator session (ADR 0015, section 2)', () => {
     expect(settings).toEqual({
       hooks: { PreToolUse: [{ matcher: 'Edit|Write|NotebookEdit', hooks: [{ type: 'command', command: '/usr/bin/node /opt/rein/dist/hooks/lead-guard.js || exit 2' }] }] },
       permissions: {
-        deny: ['Bash(sed:*)', 'Bash(cp:*)', 'Bash(mv:*)', 'Bash(rm:*)', 'Bash(rmdir:*)', 'Bash(touch:*)', 'Bash(mkdir:*)', 'Edit(//x/other.md)'],
+        deny: ['Bash(sed:*)', 'Bash(cp:*)', 'Bash(mv:*)', 'Bash(rm:*)', 'Bash(rmdir:*)', 'Bash(touch:*)', 'Bash(mkdir:*)', 'Bash(ln:*)', 'Edit(//x/other.md)'],
       },
     });
   });

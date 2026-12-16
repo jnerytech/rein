@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFi
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { UsageError } from '../src/args.js';
-import { contextNewLaunch, contextNewPrompt, contextNewSession } from '../src/context-new.js';
+import { contextNewGuard, contextNewLaunch, contextNewPrompt, contextNewSession } from '../src/context-new.js';
 import { builtinPersonaDir, loadPersonas } from '../src/personas.js';
 import { prepare } from '../src/launch.js';
 import { contextFiles, runContext } from '../src/project.js';
@@ -24,6 +24,7 @@ import {
   personaCopyPath,
   prepareCopyDirs,
   readMark,
+  removeUnusable,
   sourceHash,
   stampCopy,
   copyItems,
@@ -257,6 +258,44 @@ describe('a copy path the session left as something else', () => {
   });
 });
 
+describe('removing what a session left at a copy path', () => {
+  it('never follows a link in a folder above the copy: the folder it points to stays whole', () => {
+    const { base, env } = sandbox();
+    const config = join(env.XDG_CONFIG_HOME, 'rein');
+    const other = join(base, 'other');
+    write(join(other, 'personas', 'developer.md', 'keep.txt'), 'mine\n');
+    mkdirSync(join(config, 'copies'), { recursive: true });
+    symlinkSync(other, join(config, 'copies', 'pt-BR'));
+    const path = personaCopyPath('developer', 'pt-BR', env);
+    const said: string[] = [];
+    finishCopies([{ path, source: { name: 'x.md', text: 'x\n' } }], texts.promptCopy, (line) => said.push(line), DATE, env);
+    expect(said).toEqual([texts.promptCopy.unusable(path)]);
+    expect(readFileSync(join(other, 'personas', 'developer.md', 'keep.txt'), 'utf8')).toBe('mine\n');
+  });
+
+  it('removes a link at the copy path as a link, and a real folder with what is in it', () => {
+    const { base, env } = sandbox();
+    write(join(base, 'target.md'), 'alvo\n');
+    const link = personaCopyPath('reviewer', 'pt-BR', env);
+    mkdirSync(dirname(link), { recursive: true });
+    symlinkSync(join(base, 'target.md'), link);
+    removeUnusable(link, env);
+    expect(existsSync(link)).toBe(false);
+    expect(readFileSync(join(base, 'target.md'), 'utf8')).toBe('alvo\n');
+    const folder = personaCopyPath('developer', 'pt-BR', env);
+    write(join(folder, 'inside', 'x.md'), 'x\n');
+    symlinkSync(join(base, 'target.md'), join(folder, 'inside', 'link.md'));
+    removeUnusable(folder, env);
+    expect(existsSync(folder)).toBe(false);
+    expect(readFileSync(join(base, 'target.md'), 'utf8')).toBe('alvo\n');
+  });
+
+  it('denies ln to the creator session, so it cannot plant a link', () => {
+    const { settings } = contextNewGuard(['/x'], []) as { settings: { permissions: { deny: string[] } } };
+    expect(settings.permissions.deny).toContain('Bash(ln:*)');
+  });
+});
+
 describe('finishCopies', () => {
   it('stamps the copy of a kept file and deletes the copy of an undone one, in order, and says what a copy is', () => {
     const { env } = sandbox();
@@ -466,6 +505,18 @@ describe('copyItems: which copies the end of a session finishes', () => {
     write(copy, 'Texto.\n');
     // The review put "v1" back: the session had written "v2".
     expect(copyItems([entry], watch, ['v2\n'], new Set())).toEqual([{ path: copy, source: { name: 'project/developer.md', text: 'v1\n' }, undone: true }]);
+  });
+
+  it('says the review is pending, not that the file was undone, when nothing was decided', () => {
+    const { env, english, copy, entry } = setup();
+    write(english, 'v1\n');
+    const watch = watchCopies([[english, copy]]);
+    write(english, 'v2\n');
+    write(copy, 'Texto.\n');
+    expect(copyItems([entry], watch, ['v2\n'], new Set())).toEqual([{ path: copy, source: { name: 'project/developer.md', text: 'v2\n' }, undone: true, pending: true }]);
+    const said: string[] = [];
+    finishCopies(copyItems([entry], watch, ['v2\n'], new Set()), texts.promptCopy, (line) => said.push(line), DATE, env);
+    expect(said).toEqual([texts.promptCopy.pending(copy)]);
   });
 
   it('marks the copy of an English file the session did not change', () => {

@@ -68,11 +68,13 @@ export function clearDeclineAfter(end: SessionEnd, kept: ContextSessionResult['k
  * The persona-creator's session that writes the reading copy of built-in personas (`rein persona copy`): the guard lists
  * only the copy paths, and each copy is checked and marked at the end. The English files are rein's own and are not reviewed.
  */
-export async function runPersonaCopy(request: PersonaCopyRequest, catalog: PersonaCatalog, lang: string | undefined): Promise<SessionEnd> {
+export async function runPersonaCopy(request: PersonaCopyRequest, catalog: PersonaCatalog, lang: string | undefined, check: (passthrough: string[]) => void = () => {}): Promise<SessionEnd> {
   const { texts } = menuLanguage(lang);
   const personas = new Set(catalog.keys());
   const bin = claudeBin();
   const { options, paths } = personaCopyLaunch(request, texts, lang ?? DEFAULT_LANG, personas);
+  // The project's own gateway or credential stops the start or is asked about, as for every session (ADR 0012, section 6).
+  check(options.passthrough);
   const guard = personaCopySession(paths, personas, bin, texts, options.permission);
   for (const line of guard.notes) printErr(line);
   const args = prepare(catalog, withPromptRefresh(withSoloHub(options), bin), { settings: guard.settings });

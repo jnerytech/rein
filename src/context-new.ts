@@ -46,7 +46,7 @@ export const MEASURED_CLAUDE_VERSION = '2.1.349';
 export const CONTEXT_NEW_FLAGS = ['--setting-sources', 'user'];
 
 /** File commands the session may not run; a deny rule wins over any allow rule, whatever answer a prompt got. */
-const DENIED_COMMANDS = ['sed', 'cp', 'mv', 'rm', 'rmdir', 'touch', 'mkdir'];
+const DENIED_COMMANDS = ['sed', 'cp', 'mv', 'rm', 'rmdir', 'touch', 'mkdir', 'ln'];
 
 /** The arguments after `new`. With no name the session writes `all`; a name given twice counts once. */
 export function parseContextNew(args: string[], personas: ReadonlySet<string>): ContextNewRequest {

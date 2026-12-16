@@ -7,7 +7,7 @@
  * - built-in persona: `<config>/copies/<lang>/personas/<name>.md`, a sibling of `personas/`.
  */
 import { createHash } from 'node:crypto';
-import { lstatSync, mkdirSync, readdirSync, realpathSync, rmSync } from 'node:fs';
+import { lstatSync, mkdirSync, readdirSync, realpathSync, rmSync, unlinkSync } from 'node:fs';
 import { dirname, join, sep } from 'node:path';
 import { RefusedError } from './args.js';
 import { copyHardChars, splitLines } from './context-review.js';
@@ -133,6 +133,27 @@ export function stampCopy(path: string, source: { name: string; text: string } |
   return { result: 'stamped' };
 }
 
+/**
+ * Removes what a session left at a copy path in place of a file. Only a path that passes `assertCopyPath` is touched, so a
+ * link in a folder above it is never followed and nothing outside the config folder is deleted. A link at the path itself
+ * is removed as a link; a real folder goes with what is in it (`rmSync` does not follow links inside). Anything else stays.
+ */
+export function removeUnusable(path: string, env: NodeJS.ProcessEnv = process.env): void {
+  try {
+    const stat = lstatSync(path, { throwIfNoEntry: false });
+    if (!stat) return;
+    if (stat.isSymbolicLink()) {
+      assertCopyPath(dirname(path), env);
+      unlinkSync(path);
+    } else {
+      assertCopyPath(path, env);
+      rmSync(path, { recursive: stat.isDirectory(), force: true });
+    }
+  } catch {
+    // Left as it is; the caller says so.
+  }
+}
+
 /** Deletes the copy at `path`, when the user undid the English file it was made from. */
 export function dropCopy(path: string, env: NodeJS.ProcessEnv = process.env): boolean {
   assertCopyPath(path, env);
@@ -224,6 +245,8 @@ export interface FinishedCopy {
   source: { name: string; text: string } | undefined;
   /** The user undid the English file: the copy goes. */
   undone?: boolean;
+  /** With `undone`: the review is still pending (no terminal), the English file is as the session left it. */
+  pending?: boolean;
 }
 
 /**
@@ -236,7 +259,7 @@ export function finishCopies(items: readonly FinishedCopy[], texts: MenuTexts['p
   for (const item of items) {
     if (item.undone) {
       try {
-        if (dropCopy(item.path, env)) out(texts.dropped(item.path));
+        if (dropCopy(item.path, env)) out(item.pending ? texts.pending(item.path) : texts.dropped(item.path));
       } catch {
         out(texts.unusable(item.path));
       }
@@ -247,11 +270,7 @@ export function finishCopies(items: readonly FinishedCopy[], texts: MenuTexts['p
       done = stampCopy(item.path, item.source, date, env);
     } catch {
       // A folder or a link the session left in the place of the copy: it is not a copy, so it goes, and the others are still checked.
-      try {
-        rmSync(item.path, { recursive: true, force: true });
-      } catch {
-        // Left as it is; the line below says so.
-      }
+      removeUnusable(item.path, env);
       out(texts.unusable(item.path));
       continue;
     }
@@ -295,7 +314,7 @@ export function copyItems(
     if (copy === undefined || copy === before.copy) return;
     const now = englishAt(entry.english);
     const decided = written[i] === before.english || kept.has(entry.english);
-    items.push({ path: entry.copy, source: now === undefined ? undefined : { name: entry.label, text: now }, ...(decided ? {} : { undone: true }) });
+    items.push({ path: entry.copy, source: now === undefined ? undefined : { name: entry.label, text: now }, ...(decided ? {} : { undone: true, ...(now === written[i] ? { pending: true } : {}) }) });
   });
   return items;
 }

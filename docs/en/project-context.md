@@ -62,7 +62,7 @@ changes first. `all` is for every persona. The session starts in `default` mode,
 the menu mark a persona that has instructions for the project (`+project context`). Git ignores `.rein/` by default, so the file stays
 on your machine until you have git track it.
 
-A hook lets the session edit only that file, and rein's `--settings` deny `sed`, `cp`, `mv`, `rm`, `rmdir`, `touch` and `mkdir`
+A hook lets the session edit only that file, and rein's `--settings` deny `sed`, `cp`, `mv`, `rm`, `rmdir`, `touch`, `mkdir` and `ln`
 and every other context and persona file. The session starts with `--setting-sources user`, so the project's own settings
 (permissions, hooks, environment) do not apply; its `CLAUDE.md` is still read. rein tells you before the session if your
 Claude Code is not the version this was measured on (2.1.349). What stays outside the guard:
