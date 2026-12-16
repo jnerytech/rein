@@ -17,7 +17,7 @@ import { checkoutRoot } from './locations.js';
 import type { MenuTexts } from './menu-texts.js';
 import { projectPersonaDir, userPersonaDir } from './personas.js';
 import { contextText } from './shared/context-digest.js';
-import { contextFiles, contextPrevDir, lookupProject, markContextSeen, type ContextTarget } from './project.js';
+import { contextFiles, contextPrevDir, lookupProject, markContextSeen, refuseContextWrite, type ContextTarget } from './project.js';
 import { assertReinPath } from './storage.js';
 import { printErr } from './terminal.js';
 
@@ -482,6 +482,7 @@ export async function reviewSession(snapshot: ContextSnapshot, io: ReviewIo, tex
  */
 export async function reviewPending(cwd: string, personas: ReadonlySet<string>, io: ReviewIo, texts: Texts, env: NodeJS.ProcessEnv = process.env): Promise<boolean> {
   if (!hasPendingReview(cwd, env)) return false;
+  refuseContextWrite('review', env, true);
   if (!io.interactive) throw new RefusedError(texts.pendingRefused);
   const dir = contextPrevDir(cwd, env);
   const read = safeRead(join(dir, MANIFEST), MAX_BYTES);

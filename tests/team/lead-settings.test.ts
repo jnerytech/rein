@@ -3,7 +3,7 @@ import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { refusal } from '../../src/hooks/lead-guard.js';
-import { leadEnv, leadSettings, leadWritableDir, projectRoots } from '../../src/team/lead-settings.js';
+import { leadEnv, leadSettings, projectRoots } from '../../src/team/lead-settings.js';
 import { tmpDir } from '../fakes/tmp.js';
 
 describe('leadSettings', () => {
@@ -62,14 +62,12 @@ describe('leadSettings', () => {
     expect(status(process.execPath, allows)).toBe(0);
   });
 
-  it("gives the writable folders, this project's only, through the environment", () => {
-    const writable = leadWritableDir('/nonexistent/src/shop', { XDG_CONFIG_HOME: '/cfg' });
-    expect(writable).toBe('/cfg/rein/projects/shop-4d36aa06');
-    expect(leadEnv(writable, '/claude/projects/-shop/memory')).toEqual({ REIN_LEAD_WRITABLE: writable, REIN_LEAD_MEMORY: '/claude/projects/-shop/memory' });
-    // Not another project's folder, nor the user's context for every project (ADR 0003, D4).
-    const edit = (file_path: string) => refusal({ tool_input: { file_path } }, writable);
-    expect(edit(`${writable}/context/all.md`)).toBeUndefined();
-    for (const path of ['/cfg/rein/projects/other-12345678/context/all.md', '/cfg/rein/context/all.md', '/cfg/rein/projects/x.md']) {
+  it("gives the memory folder only, through the environment, and no folder for the project's context (ADR 0015, section 1)", () => {
+    const memory = '/claude/projects/-shop/memory';
+    expect(leadEnv(memory)).toEqual({ REIN_LEAD_MEMORY: memory });
+    const edit = (file_path: string) => refusal({ tool_input: { file_path } }, memory);
+    expect(edit(`${memory}/MEMORY.md`)).toBeUndefined();
+    for (const path of ['/cfg/rein/projects/shop-4d36aa06/context/all.md', '/cfg/rein/projects/other-12345678/context/all.md', '/cfg/rein/context/all.md']) {
       expect(edit(path)).toContain('rein: the lead does not edit files');
     }
   });

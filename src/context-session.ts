@@ -60,7 +60,8 @@ export function clearDeclineAfter(end: SessionEnd, kept: ContextSessionResult['k
   try {
     declineSetup(cwd, true, env, () => {});
   } catch (err) {
-    if (!(err instanceof RefusedError)) throw err;
+    // Taking the no back is a courtesy: whatever goes wrong with the record must not cost the user the session's result.
+    if (!(err instanceof RefusedError)) printErr(`rein: could not take the setup decline back: ${(err as Error).message}`);
   }
 }
 

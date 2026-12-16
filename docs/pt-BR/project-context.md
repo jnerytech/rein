@@ -95,8 +95,7 @@ Sem flag, `edit` e `new` usam `.rein/context/` num projeto que guarda os arquivo
 deixar um arquivo novo vazio, ele é removido de novo. Um editor que abre a própria janela precisa ser avisado para esperar
 (`code --wait`). `promote` recusa quando o repositório já tem esse arquivo: juntar os dois é uma edição manual. Com
 `--replace`, ele toma o lugar desse arquivo, e o rein conta o texto novo como já visto, então não avisa
-sobre um texto que você acabou de aprovar. A líder usa esse comando para salvar o contexto que você aprovou (veja
-[Onde o rein guarda os arquivos do projeto](project-files.md#onde-o-rein-guarda-os-arquivos-do-projeto)).
+sobre um texto que você acabou de aprovar.
 
 Os arquivos do repositório são os do checkout em que você está, então cada worktree lê os da sua própria branch;
 fora do git, o `.rein/context/` fica na mesma pasta das personas do projeto.
@@ -147,18 +146,20 @@ conteúdo que o rein ainda não mostrou a você, ele avisa (`the repository adds
 
 ## Preparação do projeto, numa equipe
 
-Enquanto nem a sua pasta do projeto nem o `.rein/context/` têm um
-`all.md` ou um arquivo de persona com conteúdo, o prompt da líder traz um passo de preparação, a rodar antes de ela recrutar ou
-delegar: ela explora o projeto com subagentes só de leitura, pergunta apenas o que a exploração deixou em aberto, mostra os
-arquivos que propõe e os grava na sua pasta do projeto depois que você aprova. Quando esta máquina
-ainda não escolheu se o git versiona o `.rein/`, ela também pergunta uma vez, depois que você aprova os arquivos e antes de
-gravá-los ([Onde o rein guarda os arquivos do projeto](project-files.md#onde-o-rein-guarda-os-arquivos-do-projeto)). Ela nunca grava os seus
-arquivos de todos os projetos: enquanto o `~/.config/rein/context/` não existe, ela sugere `rein context edit all
---global`. Se você recusa, ela roda `rein context decline`, que você também pode rodar por conta própria, para que a
-preparação não seja oferecida de novo aqui; `rein context decline --undo` desfaz isso. Membros, sessões avulsas (`rein
---lead` incluído) e um projeto que o rein toma por um projeto movido (acima) não recebem o passo de preparação. Quando as sessões daqui
-já carregam algum contexto, o prompt da líder diz, em vez disso, como mantê-lo em dia: propor uma linha quando um erro se repete,
-gravá-la só com a sua aprovação e fazer refresh dos membros que ela afeta.
+A líder de uma equipe nunca escreve contexto (ADR 0015). Contexto é o que toda sessão seguinte lê, então você o aprova
+num terminal seu, numa sessão guiada: `rein context new` (abaixo) ou [a oferta quando uma equipe
+começa](#a-oferta-quando-uma-equipe-começa). Enquanto nem a sua pasta do projeto nem o `.rein/context/` têm um
+`all.md` ou um arquivo de persona com conteúdo, a líder diz uma vez, em palavras simples, que `rein context new all` o prepara, e
+segue com o seu pedido. Quando as sessões daqui já carregam algum contexto, a líder avisa quando uma linha parece velha ou errada,
+ou um erro se repete, e como atualizar (`rein context new <persona>`, ou a escolha de atualizar o contexto ao retomar a
+equipe). Ela faz refresh dos membros que uma mudança afeta, quando estiverem ociosos. Membros, sessões avulsas (`rein
+--lead` incluído) e um projeto que o rein toma por um projeto movido (acima) não recebem o aviso. `rein context decline`, que você
+pode rodar por conta própria, evita que o rein ofereça a preparação quando uma equipe começa; `rein context decline --undo` desfaz isso.
+
+`new`, `edit`, `promote`, `link` e a revisão recusam dentro de uma sessão do Claude Code, o atalho `!` incluído, e sem
+terminal: uma sessão da líder poderia, senão, mudar o que toda sessão seguinte lê. Rode-os de outro terminal.
+Isso para um agente confuso, não um hostil; o rein também avisa no próximo início quando um arquivo de contexto mudou fora
+do rein.
 
 ## A oferta quando uma equipe começa
 

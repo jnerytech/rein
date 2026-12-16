@@ -27,23 +27,9 @@ describe('lead guard', () => {
     expect(refusal({ cwd: project, tool_input: { notebook_path: join(writable, 'a.ipynb') } }, writable)).toBeUndefined();
   });
 
-  it("refuses the project's record, which keeps what the user accepted about its gateway (ADR 0012, section 2), however the path is written", () => {
-    const record = join(writable, 'project.json');
-    writeFileSync(record, '{}');
-    expect(refusal(edit(record), writable)).toMatch(/does not edit it/);
-    expect(refusal(edit(join('..', 'config', 'rein', 'projects', 'project.json'), join(home, 'project')), writable)).toMatch(/does not edit it/);
-    expect(refusal(edit(join(writable, 'sub', '..', 'project.json')), writable)).toMatch(/does not edit it/);
-    const link = join(home, 'link.json');
-    symlinkSync(record, link);
-    expect(refusal(edit(link), writable)).toMatch(/does not edit it/);
-    // Another file of the folder, and a project.json deeper down, stay writable.
-    expect(refusal(edit(join(writable, 'context.md')), writable)).toBeUndefined();
-    expect(refusal(edit(join(writable, 'notes', 'project.json')), writable)).toBeUndefined();
-  });
-
   it('refuses the project, with a message that says what to do', () => {
     expect(refusal(edit(join(project, 'src', 'a.ts')), writable)).toBe(
-      `rein: the lead does not edit files; only ${writable} (project context). Delegate the change to a member.`,
+      `rein: the lead does not edit files; only ${writable} (Claude Code memory). Delegate the change to a member.`,
     );
     // A relative path is the project's (the session's cwd).
     expect(refusal(edit('README.md'), writable)).toBeDefined();
@@ -184,11 +170,12 @@ describe("lead guard and Claude Code's memory", () => {
     memory = join(claude, 'projects', '-repos-shop', 'memory');
     mkdirSync(memory, { recursive: true });
   });
-  const check = (file_path: string) => refusal(edit(file_path), writable, memory);
+  const check = (file_path: string) => refusal(edit(file_path), memory);
 
-  it('allows a memory file, and still the project context', () => {
+  it('allows a memory file, and no longer the private context of the project (ADR 0015, section 1)', () => {
     expect(check(join(memory, 'MEMORY.md'))).toBeUndefined();
-    expect(check(join(writable, 'context.md'))).toBeUndefined();
+    expect(check(join(writable, 'context', 'all.md'))).toBeDefined();
+    expect(check(join(writable, 'project.json'))).toBeDefined();
   });
 
   it("refuses the rest of Claude's folder, another project's memory and the project, naming both folders", () => {
@@ -202,7 +189,7 @@ describe("lead guard and Claude Code's memory", () => {
       join(project, 'a.ts'),
     ]) {
       expect(check(path), path).toBe(
-        `rein: the lead does not edit files; only ${writable} (project context) and ${memory} (Claude Code memory). Delegate the change to a member.`,
+        `rein: the lead does not edit files; only ${memory} (Claude Code memory). Delegate the change to a member.`,
       );
     }
   });
@@ -218,8 +205,8 @@ describe("lead guard and Claude Code's memory", () => {
     const elsewhere = join(home, 'dotfiles');
     mkdirSync(elsewhere);
     symlinkSync(elsewhere, join(claude, 'linked'));
-    expect(refusal(edit(join(elsewhere, 'a.md')), writable, join(claude, 'linked'))).toBeUndefined();
-    expect(refusal(edit('memory/a.md'), writable, 'memory')).toBeDefined();
+    expect(refusal(edit(join(elsewhere, 'a.md')), join(claude, 'linked'))).toBeUndefined();
+    expect(refusal(edit('memory/a.md'), 'memory')).toBeDefined();
   });
 });
 
@@ -235,7 +222,7 @@ describe('lead guard as a hook process', () => {
     });
 
   it('exits 0 to allow and 2 with the message on stderr to block', () => {
-    const env = { REIN_LEAD_WRITABLE: writable };
+    const env = { REIN_LEAD_MEMORY: writable };
     expect(run(JSON.stringify(edit(join(writable, 'a.md'))), env)).toMatchObject({ status: 0, stderr: '' });
     const blocked = run(JSON.stringify(edit(join(project, 'a.ts'))), env);
     expect(blocked.status).toBe(2);
@@ -245,7 +232,7 @@ describe('lead guard as a hook process', () => {
 
   it('takes the memory folder from its own variable', () => {
     const memory = join(home, '.claude', 'projects', '-repos-shop', 'memory');
-    const env = { REIN_LEAD_WRITABLE: writable, REIN_LEAD_MEMORY: memory };
+    const env = { REIN_LEAD_MEMORY: memory };
     expect(run(JSON.stringify(edit(join(memory, 'MEMORY.md'))), env)).toMatchObject({ status: 0, stderr: '' });
     expect(run(JSON.stringify(edit(join(home, '.claude', 'settings.json'))), env).status).toBe(2);
   });
@@ -259,7 +246,7 @@ describe('lead guard as a hook process', () => {
 
     it('blocks a symlink loop (ELOOP), not lets the edit run', () => {
       symlinkSync(join(writable, 'loop'), join(writable, 'loop'));
-      const blocked = run(JSON.stringify(edit(join(writable, 'loop'))), { REIN_LEAD_WRITABLE: writable });
+      const blocked = run(JSON.stringify(edit(join(writable, 'loop'))), { REIN_LEAD_MEMORY: writable });
       expect(blocked.status).toBe(2);
       expect(blocked.stderr).toContain('rein: the lead guard could not check this edit (too many symbolic links');
     });
@@ -267,7 +254,7 @@ describe('lead guard as a hook process', () => {
     it.skipIf(process.getuid?.() === 0)('blocks a folder it cannot read (EACCES)', () => {
       locked = join(home, 'config');
       chmodSync(locked, 0o000);
-      const blocked = run(JSON.stringify(edit(join(writable, 'a.md'))), { REIN_LEAD_WRITABLE: writable });
+      const blocked = run(JSON.stringify(edit(join(writable, 'a.md'))), { REIN_LEAD_MEMORY: writable });
       expect(blocked.status).toBe(2);
       expect(blocked.stderr).toMatch(/could not check this edit \(EACCES/);
       expect(existsSync(home)).toBe(true);

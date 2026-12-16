@@ -323,6 +323,31 @@ describe('linkProject', () => {
   });
 });
 
+describe('the commands that change the context, inside a session and with no terminal (ADR 0015, section 1)', () => {
+  it.each([['edit', 'all'], ['promote', 'all'], ['link', 'shop-00000000']])('refuses %s with CLAUDECODE, and with no terminal, before it does anything', (command, argument) => {
+    const { env, repo } = sandbox();
+    const root = repo('shop', '');
+    const out: string[] = [];
+    const before = readdirSync(root);
+    expect(() => runContext([command!, argument!], PERSONAS, root, { ...env, CLAUDECODE: '1', EDITOR: 'false' }, (line) => out.push(line), true)).toThrow(
+      new RefusedError(`rein context ${command} changes what every session of this project reads, so it does not run inside a Claude Code session. Run it in a terminal of your own. Nothing changed.`),
+    );
+    expect(() => runContext([command!, argument!], PERSONAS, root, { ...env, EDITOR: 'false' }, (line) => out.push(line), false)).toThrow(
+      new RefusedError(`rein context ${command} needs a terminal, to ask you before anything changes. Run it in one. Nothing changed.`),
+    );
+    expect(out).toEqual([]);
+    expect(readdirSync(root)).toEqual(before);
+  });
+
+  it('leaves status to a session, which only reads', () => {
+    const { env, repo } = sandbox();
+    const root = repo('shop', '');
+    const out: string[] = [];
+    runContext(['status'], PERSONAS, root, { ...env, CLAUDECODE: '1' }, (line) => out.push(line), false);
+    expect(out.length).toBeGreaterThan(0);
+  });
+});
+
 describe('rein context link', () => {
   it('points the project at the key, and says so', async () => {
     const { base, env, repo, open, record, key } = sandbox();

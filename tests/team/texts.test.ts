@@ -51,12 +51,8 @@ function everyText(lang: string, personas: PersonaCatalog = catalog): string[] {
     memberKickoff(run, member('late', { addedAt: '2026-12-09T05:00:00Z' })),
     memberRevivalNotice(run, run.members[0]!, '2026-12-09T01:00:00Z'),
     memberRevivalNotice(run, run.members[0]!),
-    projectSetup(lang, { context: '/c/' }),
-    projectSetup(lang, { context: '/c/', global: '/g/' }),
-    projectSetup(lang, { context: '/c/', global: '/g/' }, { mode: 'repo', ask: false }),
-    projectSetup(lang, { context: '/c/' }, { mode: 'external', ask: true }),
-    projectContext(lang, '/c/'),
-    projectContext(lang, '/c/', { mode: 'repo', ask: false }),
+    projectSetup(),
+    projectContext(),
     memberRefreshNotice(run, ['/c/all.md', '/c/developer.md']),
     memberRefreshNotice(run, []),
   ];
@@ -65,7 +61,7 @@ function everyText(lang: string, personas: PersonaCatalog = catalog): string[] {
 describe('team text blocks', () => {
   it('exist for every team text, in English only (ADR 0016)', () => {
     expect(blockLangs).toEqual(['en']);
-    const files = readdirSync(join(builtinBlockDir(), 'en')).filter((f) => /^(team-|project-setup)/.test(f));
+    const files = readdirSync(join(builtinBlockDir(), 'en')).filter((f) => /^team-/.test(f));
     expect(files.sort()).toEqual(TEAM_TEXT_NAMES.map((n) => `${n}.md`).sort());
   });
 

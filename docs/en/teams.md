@@ -161,15 +161,13 @@ outside `.rein/`, is not used: rein says which and takes its own. rein's templat
 In a team, rein enforces this when it opens the lead, with Claude Code settings passed as
 `--settings` (`--print-cmd` shows them as `<lead guard>`; see **See the commands first** below):
 
-- **File edits are refused** outside two folders of this project. One is
-  `~/.config/rein/projects/<key>/` (`$XDG_CONFIG_HOME`), its [private context](project-context.md#project-context). The
-  other is Claude Code's persistent memory, `~/.claude/projects/<repository path>/memory/`
-  (`$CLAUDE_CONFIG_DIR`). Not another project's, nor your context for every project, nor anything else
-  under `~/.claude`. A hook on Edit, Write and NotebookEdit stops them with `rein: the lead does not
-  edit files; only <folder> (project context) and <folder> (Claude Code memory). Delegate the change to a
+- **File edits are refused** outside one folder of this project: Claude Code's persistent memory,
+  `~/.claude/projects/<repository path>/memory/` (`$CLAUDE_CONFIG_DIR`). Not another project's, nor your context
+  (the lead [never writes it](project-context.md#setting-a-project-up-in-a-team)), nor anything else under `~/.claude`. A hook on Edit, Write and NotebookEdit stops them with `rein: the lead does not
+  edit files; only <folder> (Claude Code memory). Delegate the change to a
   member.`, and a deny rule on the project's files backs it up if your settings turn hooks off. The rule
   covers the whole repository: the checkout the lead runs in and, when that is a linked worktree, the
-  main checkout too. rein sets `REIN_LEAD_WRITABLE` and `REIN_LEAD_MEMORY` to those folders for the hook.
+  main checkout too. rein sets `REIN_LEAD_MEMORY` to that folder for the hook.
   It does not follow Claude Code's `autoMemoryDirectory` setting or `CLAUDE_CODE_PROJECT_DIR_NAME`: with
   either, memory lives elsewhere and the lead cannot write it.
 - **Integration and destructive commands are denied:** `git commit`, `git push`, `git merge`,
@@ -295,7 +293,7 @@ tmux set-option -t =rein-rein-team-01-developer-01: remain-on-exit on
 # make ~/rein/.rein/specs
 # write ~/rein/.rein/runs/rein-team-01/board.md, the task board, from …/templates/en/board.md
 # lead, in this terminal:
-REIN_TEAM_RUN=rein-team-01 REIN_LEAD_WRITABLE=~/.config/rein/projects/rein-3fa9c1e2 REIN_LEAD_MEMORY=~/.claude/projects/-home-me-rein/memory claude --remote-control --dangerously-skip-permissions --append-system-prompt <lead persona + team> --model opus --effort medium --autocompact 256000 --name rein-team-01-lead-01 --plugin-dir …/mods/rein-hub --settings <lead guard>
+REIN_TEAM_RUN=rein-team-01 REIN_LEAD_MEMORY=~/.claude/projects/-home-me-rein/memory claude --remote-control --dangerously-skip-permissions --append-system-prompt <lead persona + team> --model opus --effort medium --autocompact 256000 --name rein-team-01-lead-01 --plugin-dir …/mods/rein-hub --settings <lead guard>
 ```
 
 Outside a git repository (or with `--no-worktrees`) the `git` lines are not there,

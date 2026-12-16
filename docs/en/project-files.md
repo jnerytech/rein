@@ -48,8 +48,8 @@ context, personas and saved teams of the main checkout, and the architect saves 
 ## Sharing `.rein/` through git
 
 `rein project store --no-gitignore` removes that file and records, on this
-machine, that you track `.rein/`; rein does not write it back. The lead of a team asks you once, in the
-setup, whether git should track `.rein/`; the default is no.
+machine, that you track `.rein/`; rein does not write it back. When a team starts in a project with no context,
+rein asks you once, before the guided session, whether git should track `.rein/`; the default is no.
 
 **A repository that already tracks `.rein/`.** A clone has made no choice, so rein keeps your context and
 ADRs in `~/.config/rein/projects/<key>/`, prints one line saying so, and leaves the repository's files as
@@ -122,10 +122,9 @@ Only one running team uses the project's board at a time:
 
 ## Context in `repo` mode
 
-The lead still writes only in your private folder for the project, and its
-guard on the repository does not change. After you approve a text it runs `rein context promote <all|persona> --replace`,
-and rein moves the file into `.rein/context/`. When git tracks `.rein/`, review the files before you commit
-them.
+The lead writes no context, and its guard on the repository does not change. A guided session (`rein context new`)
+writes the files where `rein project store` says they go, and rein asks you to keep each one. When git tracks `.rein/`,
+review the files before you commit them.
 
 ## Before `git clean`
 

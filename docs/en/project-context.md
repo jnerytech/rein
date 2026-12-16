@@ -95,8 +95,7 @@ Without a flag, `edit` and `new` use `.rein/context/` in a project that keeps it
 leave a new file empty, it is removed again. An editor that opens its own window must be told to wait
 (`code --wait`). `promote` refuses when the repository already has that file: merging the two is a hand edit. With
 `--replace` it takes the place of that file, and rein counts the new text as seen, so it does not warn you
-about text you just approved. The lead uses it to save context you approved (see
-[Where rein keeps project files](project-files.md#where-rein-keeps-project-files)).
+about text you just approved.
 
 The repository's files are those of the checkout you are in, so each worktree reads its own branch's;
 outside git, `.rein/context/` is in the same folder as project personas.
@@ -147,18 +146,20 @@ content rein has not shown you, it says so (`the repository adds project context
 
 ## Setting a project up, in a team
 
-While neither your folder for the project nor `.rein/context/` has an
-`all.md` or persona file with content, the lead's prompt carries a setup step, to run before it recruits or
-delegates: it explores the project with read-only subagents, asks you only what that left open, shows the
-files it proposes and writes them to your folder for the project once you approve. When this machine has
-not chosen whether git tracks `.rein/`, it also asks you, once, after you approve the files and before it
-writes them ([Where rein keeps project files](project-files.md#where-rein-keeps-project-files)). It never writes your
-files for every project: while `~/.config/rein/context/` does not exist, it suggests `rein context edit all
---global`. If you decline, it runs `rein context decline`, which you can also run yourself, so the setup is
-not offered here again; `rein context decline --undo` takes that back. Members, solo sessions (`rein
---lead` included) and a project rein takes for a moved one (above) get no setup step. Once sessions here
-take some context, the lead's prompt says instead how to keep it up: propose a line when a mistake repeats,
-write it only with your approval, and refresh the members it affects.
+The lead of a team never writes context (ADR 0015). Context is what every later session reads, so you approve it
+in a terminal of your own, in a guided session: `rein context new` (below) or [the offer when a team
+starts](#the-offer-when-a-team-starts). While neither your folder for the project nor `.rein/context/` has an
+`all.md` or persona file with content, the lead says once, in plain words, that `rein context new all` sets it up, and
+goes on with your request. Once sessions here take some context, the lead tells you when a line looks old or wrong, or
+a mistake repeats, and how to update it (`rein context new <persona>`, or the choice to update the context when you
+resume the team). It refreshes the members a change affects, once they are idle. Members, solo sessions (`rein
+--lead` included) and a project rein takes for a moved one (above) get no notice. `rein context decline`, which you can
+run yourself, keeps rein from offering the setup when a team starts; `rein context decline --undo` takes that back.
+
+`new`, `edit`, `promote`, `link` and the review refuse inside a Claude Code session, the `!` shortcut included, and
+with no terminal: a session of the lead could otherwise change what every later session reads. Run them from another terminal.
+This stops a confused agent, not a hostile one; rein also tells you at the next start when a context file changed outside
+rein.
 
 ## The offer when a team starts
 

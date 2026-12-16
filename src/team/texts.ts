@@ -3,9 +3,6 @@ import { DEFAULT_LANG } from '../options.js';
 
 /** Every text of a team's sessions, one `blocks/en/<name>.md`: what is sent to a model is English (ADR 0016). */
 export const TEAM_TEXT_NAMES = [
-  'project-setup',
-  'project-setup-global',
-  'project-setup-storage',
   'team-preamble',
   'team-preamble-teammates',
   'team-preamble-alone',
@@ -44,7 +41,7 @@ export const TEAM_TEXT_NAMES = [
   'team-refresh',
   'team-refresh-files',
   'team-context',
-  'team-context-save',
+  'team-context-none',
 ] as const;
 
 export type TeamTextName = (typeof TEAM_TEXT_NAMES)[number];
