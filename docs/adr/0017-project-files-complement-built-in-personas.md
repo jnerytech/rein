@@ -226,10 +226,13 @@ Each step ships alone and leaves `main` green. The old `context/` folders are re
     session with no mode chosen passes no flag (the tests of `command.test` that expect no flag stay); the
     warning of each mode is printed and the session still starts; Remote Control is off; the tests that
     expect the error change.
-    (Added 2026-12-16, after step 2b was built: `runInteractive` in `src/interactive.ts` asks the mode for every
-    session and then replaces it with `CONTEXT_NEW_PERMISSION` for a guided one, so the user's choice is
-    dropped; that line goes, the mode step uses `default` as its initial value in a guided session, and a
-    test shows that `auto` picked in the menu reaches `--permission-mode auto`.)
+    (Added 2026-12-16, after step 2b was built: `runInteractive` in `src/interactive.ts` asks the mode for
+    every session and then replaces it with `CONTEXT_NEW_PERMISSION` for a guided one, so the user's choice
+    is dropped; that line goes, the mode step uses `default` as its initial value in a guided session, and a
+    test shows that `auto` picked in the menu reaches `--permission-mode auto`. The initial value is worked
+    out where the step runs, once the menu knows the session is guided, and again if the user goes back and
+    changes the persona. The mode of a guided session is not saved as the last choice (`saveLastChoices`):
+    one guided session does not change the default of the common sessions, and a test shows it.)
 3. **Move to `personas/en`, in one commit** (developer-01; security-01 verifies). Change the value of step 2
    and, in the same commit: the private layer; the reader, the writes, `status`, the storage switch and the
    flags of `rein persona new` (`--global|--project|--repo`); the set of names (below); the callers of
