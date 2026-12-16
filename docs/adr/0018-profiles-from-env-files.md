@@ -52,6 +52,12 @@ with **nothing after it**, and with a claude.ai login in the folder the login's 
 (ADR 0012, T28). So item 5 has a second way for the key to reach `claude`, and a rule that a profile session
 always has one of the two.
 
+**Measured by reviewer-01 with a user `apiKeyHelper` in `HOME`.** (A) Only the user's helper: both headers, with
+the helper's key. (B) `ANTHROPIC_AUTH_TOKEN` and `--settings {"apiKeyHelper":""}`: `Authorization` alone with
+the token, and the user's helper does not run. (C) The token **without** the `""`: `Authorization` with the
+token **and** `x-api-key` with the user's helper key, which goes to the gateway. So the rule "`token` mode sets
+`apiKeyHelper` to `""`" is needed (item 5).
+
 **A measure with the real gateway (step 0, run by the user with a probe script; no key and no address were
 printed).** The example key is valid. With a model name taken from `modelOverrides` (the gateway's own name),
 the gateway answered **200 to all three forms**: `Authorization` alone, `Authorization` with `x-api-key`, and
@@ -75,7 +81,8 @@ with three entries; `model`. No value of it is in this ADR.
 - **Compatibility.** With no `REIN_` profile in any file, nothing new is asked or shown. A key rein did not
   write keeps working in the user's own `settings.json` (ADR 0012, section 10).
 - **Usability.** Every step has a menu screen, a command and a plain message when it refuses.
-- **Cost.** One new reader, one new helper script, one new record field. No dependency.
+- **Cost.** One new reader, one new helper script, a few record fields with names and hosts and no key. No
+  dependency.
 
 ## Decision
 
@@ -83,12 +90,13 @@ with three entries; `model`. No value of it is in this ADR.
 
 - The folders: the user's own file `~/.config/rein/profiles.env`, and, in the repository root where the
   command runs (the top folder of the git work tree; outside git, the current folder), `.env` and then
-  `.env.local`. **A later file wins over an earlier one, for a whole profile:** the last file that sets a
-  profile's `GATEWAY_URL` gives all of that profile's keys, the key too. A key of that profile in another
-  file is not used, and rein says so with the name. A key in one file and the address in another is "has a
-  problem" (a file written by an agent cannot take a key from your user file to its own address).
-- rein reads no parent folder, no sibling folder and no other `.env.*` name. A member never reads one: the
-  team's profiles are worked out once, in the main checkout, when the team starts, adds or resumes (item 8).
+  `.env.local`. **A later file wins over an earlier one, for a whole profile:** the profile comes
+  whole from the last file that sets its `GATEWAY_URL`, the key too. Any key of the same name in another file
+  is ignored, and rein says so with the name. If that last file has no key, the profile "has a problem" (a
+  file written by an agent cannot take a key from your user file to its own address).
+- rein reads no parent folder, no sibling folder and no other `.env.*` name. A member never reads a
+  file of its own worktree: the team's profiles are worked out once, in the main checkout, when the team
+  starts, adds or resumes, and the member's process reads only the files named on its command (item 8).
 - A file is opened with `O_NOFOLLOW` and `O_NONBLOCK`, and `fstat` is asked on the same descriptor, so a swap
   between the check and the read is of no use. An error of the reader says the file and the line number,
   never the text of the line.
@@ -234,7 +242,8 @@ checks "now tracked by git" and "origin changed" at each call do not exist. Befo
 - In `token` mode the key never goes through an argument, a file of rein's or tmux. A solo session starts
   `claude` with it in the environment of that one child. A member's `rein team member` process reads the
   files itself and starts its `claude` the same way, so the team's tmux session and server never hold it
-  (a test looks at `tmux show-environment -g`).
+  (a test looks at `tmux show-environment -g`). A member's process that restarts compares the origin it
+  reads with `options.gateways[<name>].host` of the record and stops if it changed (item 8).
 - **A profile session always has one of the two.** In `helper` mode `apiKeyHelper` is the profile's; in
   `token` mode it is `""` and the token is set. Without either, and with a claude.ai login in the folder, the
   login's token would go to the gateway (measured). So the profile's value wins over a typed `--settings`:
@@ -265,11 +274,27 @@ error in the middle of a session. rein cannot see inside the session, so it chec
 - On a 403 of the class "model", rein says: "the gateway refused model `<model>` of profile `<name>`.
   Check `REIN_MODEL_<FAMILY>` against the gateway's list". The model name is shown, **the key never**. A 401 or
   another 403 gets its own plain message (key refused, access denied), and a timeout says it timed out.
-- The names come from the profile's `REIN_MODEL_*`, which `rein profile import` fills from the `modelOverrides`
-  and model variables of a file that has them. `availableModels` and `model` are derived from those names
+- The names come from the profile's `REIN_MODEL_*`, which `rein profile import` fills from a `.env` or from the
+  `modelOverrides` of a `settings.json` (item 7b). `availableModels` and `model` are derived from those names
   (item 2), not typed separately, so they cannot disagree with the gateway's names.
-- The test needs a terminal only for the question; `--yes` is not offered. The request goes to the address
-  that the first-use question of item 3 accepted, and refuses if that was not accepted.
+- **The request is the one place where rein itself sends the key,** so it has its own rules:
+  - It goes to the profile's own origin: a profile of the user's file uses its own address; a profile of a
+    project's file needs the recorded "yes" of item 3, and without it the test refuses. Only `https`, or
+    `http` to loopback (item 2).
+  - **Redirects are not followed:** `redirect: 'manual'`, and any 3xx is an error ("the gateway redirected:
+    refused"), never a hop. (Measured in
+    Node: with the default, a 307 to another origin carries `x-api-key` with the key there.) A test has a
+    fake server that redirects to a second fake server, and the second receives no header at all.
+  - It sends only the header that the profile's mode uses (`helper`: both, as `claude` does; `token`:
+    `Authorization`).
+  - The key comes from the **same read and the same checks** as the helper (item 3 and item 5: a regular file,
+    no link, not tracked by git, one read that gives origin and key).
+  - **The body and the headers of the answer are never printed or logged** (gateways sometimes repeat the
+    request). The message comes from a class only: key refused (401), model refused (403 of the model
+    class), access denied (another 403), redirect refused, timed out. The wait is short (30 seconds).
+  - Node's `fetch` does not use `HTTPS_PROXY`. A gateway reachable only through a proxy gives "timed out" in
+    the test and works in the session; the message says so.
+- The test needs a terminal only for the question; `--yes` is not offered.
 
 ### 6. What an agent can reach
 
@@ -318,18 +343,33 @@ The user may already have a `.env` or `.env.local` filled with `REIN_` keys. **`
 `~/.config/rein/profiles.env`. After that the source can be deleted and everything keeps working. The menu has
 the same path, "Import from a .env" (item 11).
 
-- **What it copies:** only the names on the list of item 2, for each profile of the file (the unnamed keys are
-  the profile `env`). `--name` takes one profile of the file (`env` for the unnamed keys); `--as` gives it
-  another name on arrival. Without `--name`, every profile of the file is copied. **A profile is copied
-  whole** (item 1): one that is broken is refused and named, with the key and never the value, and the
-  others go on. `REIN_CONFIG_DIR` is not copied from a project's file (item 2). Other lines are not read.
+- **What it copies:** only the names on the list of item 2, **except `REIN_PROFILE`, which is never
+  copied:** a profile that becomes the default of all projects is a choice the user makes with `rein profile
+  use` or by editing their own file. For each profile of the file (the unnamed keys are the profile `env` of
+  the source; on arrival `env` is refused as a name, so **unnamed keys need `--as <name>`** and the menu
+  asks for it; a test imports a `.env` with unnamed keys and no `--as` and expects a refusal). `--name`
+  takes one profile of the file (`env` for the unnamed keys); `--as` gives it another name on arrival.
+  Without `--name`, every profile of the file is copied. **A profile is copied whole** (item 1): one that is
+  broken is refused and named, with the key and never the value, and the others go on. `REIN_CONFIG_DIR` is
+  not copied from a project's file (item 2). Other lines are not read.
+- **A `settings.json` file** (JSON, the shape the company gives out: `env`, `modelOverrides`, `availableModels`,
+  `model`) is imported too. rein takes the file for JSON when its name ends in `.json` or its first character
+  is `{`. The reader has the same file checks and the 64 KB limit, then `JSON.parse`, and takes **only**
+  these names: `env.ANTHROPIC_BASE_URL` (the address), `env.ANTHROPIC_AUTH_TOKEN` or `env.ANTHROPIC_API_KEY`
+  (the key), the **values** of `modelOverrides` (each checked by the model-name rule of item 2, one for each
+  family that the table in `src/shared/` knows), `env.ANTHROPIC_DEFAULT_<FAMILY>_MODEL`, and
+  `env.ENABLE_TOOL_SEARCH`. `apiKeyHelper`, `hooks`, `permissions`, `availableModels`, `model`, the rest of
+  `env` and anything else are **ignored: never run, never copied.** The file has no profile name, so
+  `--as <name>` is needed (the menu asks); the key goes into the user's file and is never printed. The
+  summary shows the origin like any import, and the file is outside a repository most of the time, so the
+  question is the only defense (below).
 - **The same checks as a project's file** (item 3): a regular file, not a link, owned by the user, no one else
   can write it; a file that git tracks is **refused** and rein says how to fix it; one that git does not
   ignore gets the warning. The key is never printed. The destination has mode 600 (item 7), written by
   `writeFileAtomic`, only the lines of the imported profiles; the rest of the file stays.
 - **One summary, then one question.** The summary lists each profile, its origin (scheme, host, port) and
-  "key: set", never the key. The user is asked "Copy these profiles into your user file?", "no" selected.
-  The same question is the host question of item 3 for a file that is the user's own choice.
+  "key: set", never the key. The user is asked "These profiles apply in all your projects and send their code
+  to <origin>. Copy them into your user file?", "no" selected. This question stands in for the one of item 3.
 - **A name that exists in the user's file:** this is the weak point, since a file that came from outside can
   carry a profile named like yours (`empresa-a`) with another address, and after the import **nothing asks
   again, in any project.** So rein asks "Overwrite `<name>`?", "no" selected, and the question shows the
@@ -371,7 +411,8 @@ Where each thing lives:
   (or the menu's step); the team's default. A member name beats a persona name.
 - **Not from the team file.** `.rein/teams/*.json` is committed, so a profile name in it would let a clone
   pick which of the user's accounts a role uses (ADR 0012, section 2). rein still ignores a `profile` there
-  and says so. The user's choices are in the private `project.json`, per team name, and the menu fills them.
+  and says so. The user's choices are in the private `project.json`, in a `teamProfiles` field per team name
+  (`{ default?, byMember: { <persona|member>: <profile> } }`), and the menu fills them.
 - **One Claude Code folder for the whole team.** ADR 0012 measured that `SendMessage` by name between sessions
   of different folders fails (T3), and the hub reads sessions and costs from one folder. So **a team has the
   folder it has today** (ADR 0012: `--profile` of a folder, an exported `CLAUDE_CONFIG_DIR`, or `~/.claude`),
@@ -400,7 +441,11 @@ Where each thing lives:
 - `prune`, `sweep`, `status`, `resume` and `refresh` need no new store: the folder is one, so
   `src/team/ports.ts` keeps building one `claude` store, as today.
 - The tmux session of a member starts the member's process, which works out its own `--settings` from the
-  record's profile name and the files' paths. It does not read any file in its worktree.
+  record's profile name and the files' paths. **The paths are on the command that starts the member** (absolute,
+  from the main checkout, never from its worktree); the record keeps none. At every start of that process,
+  restarts included, it compares the origin it reads with `options.gateways[<name>].host` and stops with a
+  line if it changed, so a profile never changes under a member in `token` mode either. It does not read any
+  file in its worktree.
 
 ### 9. The hub and the quota
 
@@ -461,7 +506,8 @@ machine, or a key in a file git tracks, cannot be saved from the menu.
 - **Read any `REIN_` name from the files.** It would let a file set `REIN_CLAUDE_BIN` and run a program.
   The allow-list costs a table and avoids that class of bug.
 - **Pass the key in `ANTHROPIC_AUTH_TOKEN` in the environment.** Simple, and it is the gateway's own form.
-  Every command the agent runs would get it, and a project could replace it (ADR 0012, T20, T28). Rejected.
+  Every command the agent runs would get it, and a project could replace it (ADR 0012, T20, T28). Rejected as
+  the default; it exists only by the profile's choice, `REIN_KEY_MODE=token` (item 5).
 - **A profile name in the team file.** Convenient, and a cloned repository could then choose the account.
   Rejected, as in ADR 0012, section 2.
 - **Copy the key into a file in the run's folder at each start.** Needs cleaning after a crash and leaves
