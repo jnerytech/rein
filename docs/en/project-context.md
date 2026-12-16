@@ -73,7 +73,7 @@ Claude Code is not the version this was measured on (2.1.349). What stays outsid
   what it covers. rein's deny rules win over it, so the deny list above holds. A redirection (`echo x > file`) and what the
   deny list does not cover pass without a question. rein warns you in one line when it finds `Bash(*)` or `Edit(*)` there.
 - A deny rule on a command does not look inside `bash -c '...'`.
-- In `acceptEdits`, `auto` and `yolo`, a redirection (`echo x > file`) or a file command inside the project can overwrite or create a persona of the project, or any other file, without a question. For a new persona name no rule holds it either. What is left is rein's warning before the session and the review after it, which restores the context and persona files and only tells you about the other files that changed. In `default`, a broad `allow` rule of yours lets the same write pass.
+- In `acceptEdits`, `auto` and `yolo`, a redirection (`echo x > file`) or a file command inside the project can overwrite or create a persona of the project, or any other file, without a question. For a new persona name no rule holds it either. What is left is rein's warning before the session and the review after it, which restores the context and persona files and does not look at the rest of the repository. In `default`, a broad `allow` rule of yours lets the same write pass.
 - If your own settings turn hooks off (`disableAllHooks`) or allow only managed hooks, the guard may not run. rein says so, and in the modes that do not ask every write in the project passes. The session starts anyway.
 - The deny rules name each file by its path. A project folder with `[`, `*` or `?` in its name may make them miss; the hook still holds.
 

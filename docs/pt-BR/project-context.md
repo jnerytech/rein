@@ -73,7 +73,7 @@ sessão se o seu Claude Code não é a versão em que isto foi medido (2.1.349).
   ela cobre. As regras de bloqueio do rein vencem essa, então a lista acima segue de pé. Uma redireção (`echo x > arquivo`) e o
   que a lista não cobre passam sem pergunta. O rein avisa em uma linha quando acha `Bash(*)` ou `Edit(*)` ali.
 - Uma regra de bloqueio de comando não olha dentro de `bash -c '...'`.
-- Em `acceptEdits`, `auto` e `yolo`, uma redireção (`echo x > arquivo`) ou um comando de arquivo dentro do projeto pode sobrescrever ou criar uma persona do projeto, ou qualquer outro arquivo, sem perguntar. Para um nome de persona novo nem uma regra segura isso. Sobram o aviso do rein antes da sessão e a revisão depois dela, que restaura os arquivos de contexto e de persona e só avisa você dos outros arquivos que mudaram. Em `default`, uma regra `allow` ampla sua deixa passar a mesma escrita.
+- Em `acceptEdits`, `auto` e `yolo`, uma redireção (`echo x > arquivo`) ou um comando de arquivo dentro do projeto pode sobrescrever ou criar uma persona do projeto, ou qualquer outro arquivo, sem perguntar. Para um nome de persona novo nem uma regra segura isso. Sobram o aviso do rein antes da sessão e a revisão depois dela, que restaura os arquivos de contexto e de persona e não olha o resto do repositório. Em `default`, uma regra `allow` ampla sua deixa passar a mesma escrita.
 - Se as suas configurações desligam os hooks (`disableAllHooks`) ou só permitem hooks gerenciados, a proteção pode não rodar. O rein avisa, e nos modos que não perguntam toda escrita no projeto passa. A sessão começa mesmo assim.
 - As regras de bloqueio citam cada arquivo pelo caminho. Uma pasta de projeto com `[`, `*` ou `?` no nome pode fazê-las falhar; o hook continua valendo.
 
