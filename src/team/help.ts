@@ -104,7 +104,7 @@ A session's auto-compact window is the
 first of: its own (team file, the menu's advanced options, or rein team add --autocompact), for a
 recruit the recruits' (--recruit-autocompact, the menu or the file), the team's (--autocompact, the
 menu or the file), REIN_AUTOCOMPACT, 256000. It is recorded in the run and kept by resume and
-refresh. The lead also loads the rein hub,
+refresh. The lead also loads the rein hub (a single session does too; /hub shows its pane),
 a pane beside its chat with each member's state, context, model, cost and activity (REIN_HUB=off
 leaves it out).`;
 }

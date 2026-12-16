@@ -20,6 +20,7 @@ import { styleText } from 'node:util';
 import { withPromptRefresh } from './claude-cli.js';
 import { buildClaudeArgs, formatCommand } from './command.js';
 import { withPersonaTuning } from './launch.js';
+import { withSoloHub } from './solo-hub.js';
 import { reinConfigDir } from './locations.js';
 import { MENU_TEXTS, textsFor, type MenuTexts } from './menu-texts.js';
 import {
@@ -565,7 +566,7 @@ export async function runInteractive(
       const promptLabel = persona ? t.session.prompt(persona, resolveVariant(catalog.get(persona)!, lang).variant.lang) : undefined;
       // The persona's model and effort as prepare() adds them; its warnings print at launch.
       // The session's `--settings` (the address and credential rein fixes) shows as a label: it has no effect here.
-      const args = buildClaudeArgs(withPersonaTuning(catalog, options).options, promptLabel ? 'persona' : undefined, undefined, undefined, '{}');
+      const args = buildClaudeArgs(withPersonaTuning(catalog, withSoloHub(options)).options, promptLabel ? 'persona' : undefined, undefined, undefined, '{}');
       note(formatCommand(claudeBin, args, promptLabel, 'rein settings'), t.session.command);
 
       if (!givenLang()) {

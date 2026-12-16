@@ -7,6 +7,7 @@ import type { Hub } from './data'
 import { activeCount, CONTEXT_MARK, compactGap, estimateCompactAt, fmtDuration, fmtUsd, liveCount, modelWindow, removedCount, totalCost, W } from './format'
 import { fitPane, limitParts, modelLines, modelTable, orderRows, paneRows, table, topLines } from './table'
 import type { Segment } from './table'
+import { registerSolo, soloBandRow, soloStart, soloTurnComplete } from './solo'
 
 const PANE = 'rein-hub'
 const REFRESH_MS = 5000
@@ -182,6 +183,8 @@ async function refresh($: EngineInterface, ctx: Ctx): Promise<void> {
 
 export const register: Register = on => {
   const ctx: Ctx = { isRefreshing: false }
+  // A session with no team has its own, smaller hub (solo.tsx).
+  registerSolo(on)
 
   on('session.start', async ($, e, next) => {
     const result = await next(e)
@@ -194,6 +197,8 @@ export const register: Register = on => {
       await readSelfLimit($, ctx)
       await refresh($, ctx)
       void openPane($, ctx, await read($, snapshot))
+    } else {
+      await soloStart($)
     }
     return result
   })
@@ -212,6 +217,8 @@ export const register: Register = on => {
       ctx.self = { state: 'idle', since: await $.clock.now() }
       await readSelfLimit($, ctx)
       await refresh($, ctx)
+    } else if (e.agentId === undefined) {
+      await soloTurnComplete($)
     }
     return result
   })
@@ -318,7 +325,8 @@ export const register: Register = on => {
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const s = await read($, snapshot)
     // The pane's top line says what the band does, and its last how to close it: one of the two shows.
-    if (e.props.hasSurvey || !s || s.error || (await read($, isPaneUp))) return next(e)
+    if (!s) return (await soloBandRow($, e, e.props.hasSurvey)) ?? next(e)
+    if (e.props.hasSurvey || s.error || (await read($, isPaneUp))) return next(e)
     const { Text } = $.ui.resolve(e)
     const w = W
     const busy = s.rows.filter(r => r.state === 'busy').length

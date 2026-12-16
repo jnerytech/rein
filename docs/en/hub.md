@@ -65,5 +65,25 @@ a Claude Code rule for panes nobody asked for); `/team` opens it at any width. T
 whatever the team's language.
 
 The hub is a Claude Code mod shipped inside the rein package (`mods/rein-hub`). rein loads it only into
-the lead, with `--plugin-dir`, when it starts or resumes a team; members and single sessions
-don't load it. Set `REIN_HUB=off` to start the lead without it; the team works the same.
+the lead, with `--plugin-dir`, when it starts or resumes a team, and into a single session (below);
+members don't load it. Set `REIN_HUB=off` to start either without it; the team and the session work the same.
+
+## A single session
+
+A session with no team, started with `rein` (the menu, a persona or `rein --last`), shows a smaller
+hub: one session, no table. Not in print mode (`-p`), where there is nothing to draw on. New and resumed
+sessions get it alike.
+
+The pane shows the model and effort, the context used against where the session auto-compacts (with a
+bar, the percentage and the tokens left; against the model's window when auto-compact is off),
+the estimated cost, the number of prompts sent, and your account's 5-hour and 7-day limits with when
+they renew (yellow from 80%, red from 95%). With an API key or a gateway the account reports no limits, and
+the pane shows none. Above the prompt a one-line summary says the same while the pane is not on screen:
+
+```text
+rein │ opus-5-5 · medium │ ctx 83k/230k 36% · 147k left │ $1.23 est. · 14 turns │ 5h 44% · 7d 37% │ /hub
+```
+
+`/hub` shows or hides the pane (`/team` is the lead's). The pane opens by itself only in a wide terminal
+(144 columns or more); `/hub` opens it at any width. The effort is the one rein started the session with;
+changing it with `/effort` is not seen.

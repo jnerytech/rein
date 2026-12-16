@@ -5,6 +5,7 @@ import { withPromptRefresh } from './claude-cli.js';
 import { formatCommand, shouldNameSession } from './command.js';
 import { helpText } from './help.js';
 import { claudeBin, launch, prepare } from './launch.js';
+import { exportEffort, withSoloHub } from './solo-hub.js';
 import { menuLanguage, MenuCancelled, openSessionProject, runInteractive } from './interactive.js';
 import { terminalAsk } from './ask-sync.js';
 import { MENU_TEXTS, type MenuTexts } from './menu-texts.js';
@@ -111,7 +112,9 @@ async function main(): Promise<void> {
       if (!confirmed) return;
       checkSoloProject(options.passthrough, language.texts);
       if (options.persona) await openSessionProject(process.cwd(), catalog, options.lang);
-      launch(bin, prepare(catalog, options));
+      const args = prepare(catalog, withSoloHub(options));
+      exportEffort(args);
+      launch(bin, args);
       return;
     }
     case 'launch': {
@@ -122,9 +125,12 @@ async function main(): Promise<void> {
       if (note) console.log(`# ${note}`);
       // Only a session with a persona has project context; --print-cmd records nothing about the project.
       if (parsed.options.persona && !parsed.printCmd) await openSessionProject(process.cwd(), catalog, parsed.options.lang);
-      const args = prepare(catalog, withPromptRefresh(parsed.options, bin));
+      const args = prepare(catalog, withPromptRefresh(withSoloHub(parsed.options), bin));
       if (parsed.printCmd) console.log(formatCommand(bin, args));
-      else launch(bin, args);
+      else {
+        exportEffort(args);
+        launch(bin, args);
+      }
       return;
     }
   }
