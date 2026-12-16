@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync,
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { RefusedError } from '../src/args.js';
-import { checkText, diffLines, escaped, hasPendingReview, reviewPending, reviewSession, takeSnapshot, type ReviewIo } from '../src/context-review.js';
+import { checkText, diffLines, escaped, hasPendingReview, reviewPending, reviewSession, splitLines, takeSnapshot, terminalReviewIo, type ReviewIo } from '../src/context-review.js';
 import { textsFor } from '../src/menu-texts.js';
 import { announceContextChanges, contextPrevDir, contextTarget, lookupProject } from '../src/project.js';
 import { tmpDir } from './fakes/tmp.js';
@@ -91,6 +91,33 @@ describe('the flags', () => {
   });
 });
 
+describe('the lines of a text', () => {
+  it('does not count the line feed that ends the file as a line', () => {
+    expect(splitLines('a\nb\n')).toEqual(['a', 'b']);
+    expect(splitLines('a\r\nb')).toEqual(['a', 'b']);
+    expect(splitLines('')).toEqual([]);
+    expect(splitLines('a\n\n')).toEqual(['a', '']);
+  });
+
+  it('counts two lines for a file of two lines', async () => {
+    const { repo, env, target } = sandbox();
+    const t = target('developer');
+    const snapshot = takeSnapshot(repo, [t], env);
+    writeFileSync(t.path, 'one\ntwo\n');
+    const { io, said } = fakeIo([false]);
+    await reviewSession(snapshot, io, texts);
+    expect(said).toContain(texts.total(2, undefined));
+    expect(said).not.toContain('+ ');
+  });
+
+  it('asks the terminal whether it is one when the question comes, not before the session', () => {
+    const io = terminalReviewIo();
+    const before = io.interactive;
+    expect(typeof before).toBe('boolean');
+    expect(Object.getOwnPropertyDescriptor(io, 'interactive')?.get).toBeTypeOf('function');
+  });
+});
+
 describe('the diff and its escapes', () => {
   it('shows what was added and removed with two lines around, and escapes what is not printable ASCII or an accented letter', () => {
     const ops = diffLines(['a', 'b', 'c', 'd', 'e', 'f', 'g'], ['a', 'b', 'c', 'D', 'e', 'f', 'g']);
@@ -106,7 +133,7 @@ describe('the diff and its escapes', () => {
     writeFileSync(t.path, 'one\nTWO\nthree\n');
     const { io, said, asked } = fakeIo([true]);
     await reviewSession(snapshot, io, texts);
-    expect(said).toEqual(expect.arrayContaining([texts.title(t.path), '  one', '- two', '+ TWO', '  three', texts.total(4, undefined)]));
+    expect(said).toEqual(expect.arrayContaining([texts.title(t.path), '  one', '- two', '+ TWO', '  three', texts.total(3, undefined)]));
     expect(asked).toEqual([texts.keep]);
   });
 });
