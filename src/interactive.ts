@@ -397,6 +397,8 @@ export async function runInteractive(
   let typedName: string | undefined;
   /** A saved session picked on the Continue step: the settings steps are skipped, its command is next. */
   let quick = false;
+  /** "New session" picked on the Continue step: it already answered the Session step. */
+  let fresh = false;
   let options!: LaunchOptions;
   let confirmed = false;
 
@@ -449,6 +451,7 @@ export async function runInteractive(
   // Straight after the persona: whoever has a session to go back to should not walk the settings to find it.
   const continueStep: Step = async () => {
     quick = false;
+    fresh = false;
     const saved = savedSessions();
     if (saved.length === 0) return 'skip';
     const picked = await askStep(
@@ -470,6 +473,7 @@ export async function runInteractive(
     if (picked === BACK) return 'back';
     if (picked === 'more') return 'next';
     sessionChoice = picked;
+    fresh = picked === 'new';
     if (picked.startsWith('id:')) {
       // The persona's own model and effort apply again on resume.
       quick = true;
@@ -547,7 +551,7 @@ export async function runInteractive(
   };
 
   const sessionStep: Step = async () => {
-    if (quick) return 'skip';
+    if (quick || fresh) return 'skip';
     const saved = savedSessions();
     const picked = await askStep(
       select<string>({

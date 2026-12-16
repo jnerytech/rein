@@ -717,11 +717,21 @@ describe('continuing a saved session from the menu', () => {
 
   it('New session goes on through the steps and names the session', async () => {
     twoSessions();
-    answers = ['persona', 'architect', 'new', 'en', 'yolo', NONE, NONE, 'new', '', false];
+    answers = ['persona', 'architect', 'new', 'en', 'yolo', NONE, NONE, '', false];
     const { options } = await runInteractive(catalog, 'claude', cwd);
-    expect(messages()).toContain('Permissions');
-    expect(messages()).toContain('Session name');
+    expect(messages()).toEqual(['Start', 'Persona', 'Saved sessions here', 'Language', 'Permissions', 'Model', 'Effort', 'Session name', 'Launch?']);
     expect(options.session).toBe('new');
+  });
+
+  it('Esc from New session\'s steps goes back to the question; More options... then asks Session', async () => {
+    twoSessions();
+    answers = ['persona', 'architect', 'new', ESC, 'more', 'en', 'yolo', NONE, NONE, 'continue', false];
+    const { options } = await runInteractive(catalog, 'claude', cwd);
+    expect(messages()).toEqual([
+      'Start', 'Persona', 'Saved sessions here', 'Language', 'Saved sessions here',
+      'Language', 'Permissions', 'Model', 'Effort', 'Session', 'Launch?',
+    ]);
+    expect(options.session).toBe('continue');
   });
 
   it('More options... runs today\'s steps, Session included', async () => {
