@@ -396,6 +396,10 @@ export async function runInteractive(
   let effort = validDefault(last.effort ?? NONE, EFFORT_CHOICES) ?? NONE;
   let sessionChoice: string = validDefault(last.session, SESSION_MODES) ?? 'new';
   let typedName: string | undefined;
+  /** A saved session picked on the Continue step: the settings steps are skipped, its command is next. */
+  let quick = false;
+  /** "New session" picked on the Continue step: it already answered the Session step. */
+  let fresh = false;
   let options!: LaunchOptions;
   let confirmed = false;
 
@@ -442,7 +446,46 @@ export async function runInteractive(
     return 'next';
   };
 
+  /** Saved sessions of this persona here, newest first; `id:` marks a choice of one. */
+  const savedSessions = () => (persona ? resumableSessions(cwd, persona).slice(0, MAX_RESUME_CHOICES) : []);
+
+  // Straight after the persona: whoever has a session to go back to should not walk the settings to find it.
+  const continueStep: Step = async () => {
+    quick = false;
+    fresh = false;
+    const saved = savedSessions();
+    if (saved.length === 0) return 'skip';
+    const picked = await askStep(
+      select<string>({
+        message: t.session.continueMessage,
+        options: [
+          ...saved.map((s, i) => ({
+            value: `id:${s.id}`,
+            label: i === 0 ? t.session.continueNamed(s.name) : t.session.resumeNamed(s.name),
+            hint: t.session.lastUsed(timeAgo(s.updatedAt, new Date(), t.ago)),
+          })),
+          { value: 'new', label: t.session.new },
+          { value: 'more', label: t.session.moreOptions },
+        ],
+        initialValue: `id:${saved[0]!.id}`,
+      }),
+      t,
+    );
+    if (picked === BACK) return 'back';
+    if (picked === 'more') return 'next';
+    sessionChoice = picked;
+    fresh = picked === 'new';
+    if (picked.startsWith('id:')) {
+      // The persona's own model and effort apply again on resume.
+      quick = true;
+      model = NONE;
+      effort = NONE;
+    }
+    return 'next';
+  };
+
   const langStep: Step = async () => {
+    if (quick) return 'skip';
     const langs = langsOf();
     // A language given on the way in is not asked; the last step offers to change it.
     const given = givenLang();
@@ -461,6 +504,7 @@ export async function runInteractive(
   };
 
   const permissionStep: Step = async () => {
+    if (quick) return 'skip';
     const picked = await askStep(
       select<PermissionMode>({
         message: t.session.permissions,
@@ -478,6 +522,7 @@ export async function runInteractive(
   const declared = (): Tuning => (persona ? personaTuning(catalog.get(persona)!, lang) : {});
 
   const modelStep: Step = async () => {
+    if (quick) return 'skip';
     const picked = await askStep(
       select<string>({
         message: t.session.model,
@@ -492,6 +537,7 @@ export async function runInteractive(
   };
 
   const effortStep: Step = async () => {
+    if (quick) return 'skip';
     const picked = await askStep(
       select<string>({
         message: t.session.effort,
@@ -506,8 +552,8 @@ export async function runInteractive(
   };
 
   const sessionStep: Step = async () => {
-    // Saved sessions of this persona here can be resumed by name; `id:` marks those choices.
-    const saved = persona ? resumableSessions(cwd, persona).slice(0, MAX_RESUME_CHOICES) : [];
+    if (quick || fresh) return 'skip';
+    const saved = savedSessions();
     const picked = await askStep(
       select<string>({
         message: t.session.message,
@@ -531,7 +577,7 @@ export async function runInteractive(
   };
 
   const nameStep: Step = async () => {
-    if (!persona || sessionOf() !== 'new') return 'skip';
+    if (quick || !persona || sessionOf() !== 'new') return 'skip';
     const suggested = suggestSessionName(cwd, persona);
     const typed = await askStep(
       text({
@@ -601,7 +647,7 @@ export async function runInteractive(
     }
   };
 
-  const steps = [personaStep, langStep, permissionStep, modelStep, effortStep, sessionStep, nameStep, launchStep];
+  const steps = [personaStep, continueStep, langStep, permissionStep, modelStep, effortStep, sessionStep, nameStep, launchStep];
   let start = validDefault(last.start, START_CHOICES) ?? 'persona';
   // Where the cursor starts on Start: back from the settings, on them.
   let at: StartChoice | 'settings' = start;

@@ -340,6 +340,12 @@ To change it:
   .rein/: yes (only on this machine)`: other clones would track `.rein/`. Enter explains that and offers to
   write `.rein/.gitignore`, which reaches every clone. Not shown outside a project.
 
+When the persona has saved sessions in this folder, the menu asks about them right after the persona:
+the latest is selected (`Continue imgx-architect-02`, with when it was last used), then the others,
+**New session** and **More options...** (the steps below). Picking a saved session skips the settings
+steps and goes to the command, with the permissions and language of last time and the persona's model
+and effort. With no saved sessions, nothing changes.
+
 The session step offers a new session, the persona's five most recent saved sessions in this folder
 (e.g. `Resume imgx-architect-02`, with when it was last used), continue latest or Claude's own picker.
 rein then shows the resulting `claude` command and asks before launching.

@@ -1,7 +1,8 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { encodeProjectDir } from '../src/shared/claude-paths.js';
 import { tmpDir } from './fakes/tmp.js';
 
 interface Asked {
@@ -663,5 +664,111 @@ describe('Project settings (ADR 0007, step 3)', () => {
     answers = around('files');
     await runInteractive(catalog, 'claude', cwd, { language: menuLanguage('pt-BR') });
     expect(notes.join('\n')).toContain('é um link simbólico, e o rein não escreve através de um. Nada mudou.');
+  });
+});
+
+describe('continuing a saved session from the menu', () => {
+  const saveSessions = (persona: string, names: [string, string, string][]) => {
+    const project = join(process.env.CLAUDE_CONFIG_DIR!, 'projects', encodeProjectDir(cwd));
+    mkdirSync(project, { recursive: true });
+    for (const [id, name, date] of names) {
+      const file = join(project, `${id}.jsonl`);
+      writeFileSync(file, JSON.stringify({ type: 'custom-title', customTitle: name, sessionId: id }));
+      utimesSync(file, new Date(date), new Date(date));
+    }
+    return persona;
+  };
+  const base = () => `${basename(cwd)}-architect`;
+  const twoSessions = () =>
+    saveSessions('architect', [
+      ['old', `${base()}-01`, '2026-01-01'],
+      ['new', `${base()}-02`, '2026-02-01'],
+    ]);
+  const messages = () => asked.map((a) => a.message);
+
+  it('asks right after the persona, the latest first and selected', async () => {
+    twoSessions();
+    answers = ['persona', 'architect', 'id:new', true];
+    const { options, confirmed } = await runInteractive(catalog, 'claude', cwd);
+    const step = asked[2]!;
+    expect(messages()).toEqual(['Start', 'Persona', 'Saved sessions here', 'Launch?']);
+    expect(step.options!.map((o) => o.label)).toEqual([
+      `Continue ${base()}-02`,
+      `Resume ${base()}-01`,
+      'New session',
+      'More options...',
+    ]);
+    expect(step.initialValue).toBe('id:new');
+    expect(confirmed).toBe(true);
+    expect(options).toMatchObject({ persona: 'architect', session: 'resume', resumeId: 'new', permission: 'yolo' });
+    expect(options.model).toBeUndefined();
+    expect(unfold(notes.at(-1))).toContain('--resume new');
+  });
+
+  it('takes the permissions and language of last time', async () => {
+    twoSessions();
+    mkdirSync(dirname(lastChoicesPath()), { recursive: true });
+    writeFileSync(lastChoicesPath(), JSON.stringify({ permission: 'plan', lang: 'pt-BR', model: 'haiku' }));
+    answers = ['persona', 'architect', 'id:old', true];
+    const { options } = await runInteractive(catalog, 'claude', cwd);
+    expect(options).toMatchObject({ session: 'resume', resumeId: 'old', permission: 'plan', lang: 'pt-BR' });
+    expect(options.model).toBeUndefined();
+  });
+
+  it('New session goes on through the steps and names the session', async () => {
+    twoSessions();
+    answers = ['persona', 'architect', 'new', 'en', 'yolo', NONE, NONE, '', false];
+    const { options } = await runInteractive(catalog, 'claude', cwd);
+    expect(messages()).toEqual(['Start', 'Persona', 'Saved sessions here', 'Language', 'Permissions', 'Model', 'Effort', 'Session name', 'Launch?']);
+    expect(options.session).toBe('new');
+  });
+
+  it('Esc from New session\'s steps goes back to the question; More options... then asks Session', async () => {
+    twoSessions();
+    answers = ['persona', 'architect', 'new', ESC, 'more', 'en', 'yolo', NONE, NONE, 'continue', false];
+    const { options } = await runInteractive(catalog, 'claude', cwd);
+    expect(messages()).toEqual([
+      'Start', 'Persona', 'Saved sessions here', 'Language', 'Saved sessions here',
+      'Language', 'Permissions', 'Model', 'Effort', 'Session', 'Launch?',
+    ]);
+    expect(options.session).toBe('continue');
+  });
+
+  it('More options... runs today\'s steps, Session included', async () => {
+    twoSessions();
+    answers = ['persona', 'architect', 'more', 'en', 'yolo', NONE, NONE, 'id:old', false];
+    const { options } = await runInteractive(catalog, 'claude', cwd);
+    expect(messages()).toEqual(['Start', 'Persona', 'Saved sessions here', 'Language', 'Permissions', 'Model', 'Effort', 'Session', 'Launch?']);
+    expect(options).toMatchObject({ session: 'resume', resumeId: 'old' });
+  });
+
+  it('Esc on Launch? goes back to the question, and Esc there to the persona', async () => {
+    twoSessions();
+    answers = ['persona', 'architect', 'id:new', ESC, ESC, 'architect', 'id:old', false];
+    const { options } = await runInteractive(catalog, 'claude', cwd);
+    expect(messages()).toEqual(['Start', 'Persona', 'Saved sessions here', 'Launch?', 'Saved sessions here', 'Persona', 'Saved sessions here', 'Launch?']);
+    expect(options.resumeId).toBe('old');
+  });
+
+  it('changes nothing when the persona has no saved session', async () => {
+    saveSessions('architect', [['x', `${basename(cwd)}-reviewer-01`, '2026-01-01']]);
+    answers = ['persona', 'architect', 'en', 'yolo', NONE, NONE, 'new', '', false];
+    await runInteractive(catalog, 'claude', cwd);
+    expect(messages()).not.toContain('Saved sessions here');
+    expect(messages()).toContain('Permissions');
+  });
+
+  it('is not asked without a persona', async () => {
+    answers = ['persona', NONE, 'yolo', NONE, NONE, 'new', false];
+    await runInteractive(catalog, 'claude', cwd);
+    expect(messages()).not.toContain('Saved sessions here');
+  });
+
+  it('works for a persona with a hyphen in its name', async () => {
+    const hyphen = 'persona-creator';
+    saveSessions(hyphen, [['h', `${basename(cwd)}-${hyphen}-01`, '2026-01-01']]);
+    answers = ['persona', hyphen, 'id:h', false];
+    const { options } = await runInteractive(catalog, 'claude', cwd);
+    expect(options).toMatchObject({ persona: hyphen, session: 'resume', resumeId: 'h' });
   });
 });
