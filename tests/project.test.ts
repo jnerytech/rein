@@ -4,6 +4,7 @@ import {
   chmodSync,
   existsSync,
   lstatSync,
+  mkdtempSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -14,6 +15,7 @@ import {
   utimesSync,
   writeFileSync,
 } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LocalizedError, RefusedError, UsageError } from '../src/args.js';
@@ -698,6 +700,23 @@ describe('rein context promote', () => {
     // A session that opens now has nothing new to be told about.
     await open(root);
     expect(said).toEqual([]);
+  });
+
+  it('--replace does not write through a link put where the temporary file used to be', () => {
+    const { root, run, dirs } = contextSandbox();
+    const from = join(dirs.project, 'all.md');
+    const to = join(dirs.repo, 'all.md');
+    const outside = mkdtempSync(join(tmpdir(), 'rein-outside-'));
+    const victim = join(outside, 'victim.txt');
+    write(victim, 'untouched');
+    write(from, 'Approved.\n');
+    write(to, 'Old.\n');
+    symlinkSync(victim, `${to}.${process.pid}.tmp`);
+    run(['promote', 'all', '--replace']);
+    expect(readFileSync(victim, 'utf8')).toBe('untouched');
+    expect(readFileSync(to, 'utf8')).toBe('Approved.\n');
+    rmSync(outside, { recursive: true, force: true });
+    expect(existsSync(root)).toBe(true);
   });
 
   it('--replace writes into the main checkout, from a worktree too, and keeps the hashes it had', () => {

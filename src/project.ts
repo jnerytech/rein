@@ -5,7 +5,7 @@ import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { LocalizedError, RefusedError, unknownPersona, UsageError } from './args.js';
 import { type ContextLayer, contextDirs, lineCount, linesLabel, MAX_CONTEXT_LINES, projectKey, projectName, readContextFile, reinPathProblem } from './context.js';
 import { checkoutRoot, contextRoot, findProjectRoot, git, projectReinDir, realRoot, reinConfigDir, repositoryRoot } from './locations.js';
-import { writeJsonAtomic } from './fs-util.js';
+import { writeFileAtomic, writeJsonAtomic } from './fs-util.js';
 import { MENU_TEXTS, type MenuTexts } from './menu-texts.js';
 import {
   assertReinLayerPath,
@@ -1173,13 +1173,7 @@ function replaceContext(cwd: string, name: string, from: string, env: NodeJS.Pro
   ignoreReinDir(project.root, env);
   mkdirSync(dirname(to), { recursive: true });
   // Through a temporary file and a rename, so a reader sees the old text or the new, never half.
-  const tmp = `${to}.${process.pid}.tmp`;
-  try {
-    copyFileSync(from, tmp);
-    renameSync(tmp, to);
-  } finally {
-    rmSync(tmp, { force: true });
-  }
+  writeFileAtomic(to, readFileSync(from));
   const text = readContextFile(to);
   if (text !== undefined && !project.moved) {
     const hash = createHash('sha256').update(text).digest('hex');

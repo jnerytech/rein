@@ -4,7 +4,7 @@ import { RefusedError, UsageError } from '../args.js';
 import { reinStateDir } from '../locations.js';
 import type { PermissionMode, Tier } from '../options.js';
 import { isSessionAlive, nextSessionName, procStartTime } from '../session-name.js';
-import { writeJsonAtomic } from '../fs-util.js';
+import { tempPathOf, writeJsonAtomic } from '../fs-util.js';
 import { migrateRun, NewerRunError, olderRunMessage, RUN_SCHEMA_VERSION, type ReadRun, type RunPermission, type RunTier, type TeamRun } from '../shared/run-record.js';
 import type { RunStore } from './ports.js';
 
@@ -99,9 +99,9 @@ export function claimRun(run: TeamRun, dir: string = stateDir()): boolean {
   mkdirSync(dir, { recursive: true });
   const path = join(dir, `${run.run}.json`);
   const text = `${JSON.stringify(recordToWrite(run), null, 2)}\n`;
-  const tmp = `${path}.${process.pid}.tmp`;
+  const tmp = tempPathOf(path);
   try {
-    writeFileSync(tmp, text);
+    writeFileSync(tmp, text, { flag: 'wx' });
     linkSync(tmp, path);
     return true;
   } catch (err) {

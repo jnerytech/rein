@@ -1,12 +1,31 @@
-import { closeSync, constants, fstatSync, mkdirSync, openSync, readSync, renameSync, writeFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { closeSync, constants, fstatSync, mkdirSync, openSync, readSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
+
+/** A temporary name beside `path` that nobody can predict, so a link put there beforehand is never the file written. */
+export function tempPathOf(path: string): string {
+  return `${path}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`;
+}
+
+/**
+ * Writes `data` through a temporary file and a rename, so readers never see half a file. The temporary file is
+ * created exclusively (`wx`: never through a link) under a random name, and goes away when anything fails. The
+ * rename replaces what is at `path`, even a link, and does not follow it.
+ */
+export function writeFileAtomic(path: string, data: string | Buffer): void {
+  mkdirSync(dirname(path), { recursive: true });
+  const tmp = tempPathOf(path);
+  try {
+    writeFileSync(tmp, data, { flag: 'wx' });
+    renameSync(tmp, path);
+  } finally {
+    rmSync(tmp, { force: true });
+  }
+}
 
 /** Writes `data` as JSON through a temporary file and a rename, so readers never see half a file. */
 export function writeJsonAtomic(path: string, data: unknown): void {
-  mkdirSync(dirname(path), { recursive: true });
-  const tmp = `${path}.${process.pid}.tmp`;
-  writeFileSync(tmp, `${JSON.stringify(data, null, 2)}\n`);
-  renameSync(tmp, path);
+  writeFileAtomic(path, `${JSON.stringify(data, null, 2)}\n`);
 }
 
 /** The most bytes `safeRead` takes by default: for files a session of a team can write. */
