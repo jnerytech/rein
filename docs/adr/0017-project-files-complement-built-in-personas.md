@@ -63,7 +63,7 @@ Recommended: **A**. The user decides between A and B (an open question below say
 
 1. **The rule (both options).** A persona file of the user layer or the project layer is refused when its name
    is the name of a built-in persona (`developer`, `lead`, and the rest of `personas/en/`). The file is
-   not loaded, the built-in stays, and rein prints one line on the first use, as it does for other refused
+   not loaded, the built-in stays, and rein prints one line at each run, as it does for other refused
    files (`catalog.refused`, `src/cli.ts`): `<path>: "developer" is a built-in persona; to add to it, run
    rein context new developer; not loading it`. A header, a model line or a `workspace:` line makes no
    difference: the check is the name. The user layer follows the same rule (decided here from "a default
@@ -74,18 +74,26 @@ Recommended: **A**. The user decides between A and B (an open question below say
 3. **`rein persona new <name>`.** Refuses a built-in name with the same line as item 1. With no name it works
    as today. In the maintainer offer of ADR 0015 (`maintainerOffer`, `src/context-new.ts`), the case "a built-in
    persona already has this name" is no longer a question of replacing: if rein ships a built-in `maintainer`
-   one day, the project's is refused and the offer is not made.
+   one day, the project's is refused and the offer is not made. A session of the persona-creator with no
+   name can still choose `developer`, and the file would be written and refused only at the next start. So
+   the creator's text changes (`personas/en/persona-creator.md` says "Later layers replace a persona of the
+   same name", and `personaNewPrompt`, `src/persona-new.ts`, says to ask before shadowing one): a built-in
+   name is not accepted. The review of a persona (ADR 0015, section 4) also says "rein will not load this
+   file: `developer` is a built-in persona", as it does for `invalid` fields, with undo as the default.
 4. **The lead.** `lead.md` in the user or project layer no longer overrides the lead (a sentence of ADR 0004
    and `docs/en/teams.md`). The user writes `context/lead.md`, which a lead already reads like any persona.
-5. **Language (ADR 0016).** Unchanged under A: persona files in a language folder are the user's own
-   personas, as ADR 0016 keeps them, and the complement has no language. Under B the complement could not
+5. **Language (ADR 0016).** Unchanged under A, with one line more: persona files in a language folder are
+   the user's own personas, as ADR 0016 keeps them, and the complement has no language. The rule also
+   refuses `personas/pt-BR/developer.md`, a translation of a built-in that loads today as a variant of it.
+   A translation to read is the copy of ADR 0016 (`rein persona copy`), not a persona file. Under B the complement could not
    sit in a language folder without changing what it means, because a variant is chosen by the session's
    language and a complement applies to every session; so B would read `personas/en/` only, for every
    session, and ignore a complement in another folder with a warning.
-6. **Impact on the work of ADR 0015.** Under A: none on `context new`, the guard list, the hashes, `rein context
-   status`, the offer when a team is created, and `rein team refresh` ("context out of date" is computed
-   from the context files, `src/shared/context-digest.ts`). `rein --list` and the menu never show a built-in
-   name as `(project)` or `(user)`, since such a file is refused. The one change in the sessions is item 3.
+6. **Impact on the work of ADR 0015.** Under A: none on `context new`, the guard list, the hashes, `rein
+   context status`, the offer when a team is created, and `rein team refresh` ("context out of date" is
+   computed from the context files, `src/shared/context-digest.ts`). `rein --list` and the menu never show a
+   built-in name as `(project)` or `(user)`, since such a file is refused. The one change in the sessions is
+   item 3.
 
 ## Alternatives considered
 
@@ -94,10 +102,10 @@ Recommended: **A**. The user decides between A and B (an open question below say
   - The private layer of the project has no equivalent: personas have no `projects/<key>/personas/`. Either
     that folder is created (a new layer, with its own rules for links and for what a repository can plant) or
     the private context is dropped, and with it the way most projects begin (`storage: external`, ADR 0007).
-  - A file's meaning would depend on the set of built-in names, which rein changes. A header on a name that
-    later becomes a built-in would turn from a persona into a refused file at the next upgrade. The header
+  - A file's meaning would depend on the set of built-in names, which rein changes: a file with no header
+    on a name that later becomes a built-in would turn from a refused file into a complement. The header
     check (a header on a built-in name is refused; no header on a new name is refused) keeps it from
-    changing silently, and still breaks a project at an upgrade.
+    changing silently. (A has its own upgrade case, the third open question, so this is a smaller cost.)
   - The guided sessions of ADR 0015 were built on `context/`: the Edit rules per file (a deny rule cannot
     have an exception, so a folder that holds both the complements and the new personas loses its folder rule),
     the hashes of two kinds of file in one folder, `contextTarget`, `contextFiles`, `promote`, `link`, the
@@ -132,11 +140,17 @@ Under A, each step ships alone:
    and the one that says `lead` may be overridden (line 179).
 2. **`persona new`.** `src/persona-new.ts` refuses a built-in name, and `src/context-new.ts` drops the
    `elsewhere: 'built-in'` case of the maintainer offer. Tests: `rein persona new developer` exits with the
-   line and writes nothing; the offer is not made when a built-in has the name.
+   line and writes nothing; the offer is not made when a built-in has the name; the creator's texts no longer
+   say a later layer replaces a persona; the review of a persona file named like a built-in says it will not
+   be loaded and defaults to undo.
 3. **Docs, both languages, in the same commit as the behaviour.** `docs/en/personas.md` ("Your own personas":
    the sentence that a later layer replaces a persona, and "Each file stands alone"), `docs/en/teams.md` (the
    `lead.md` sentence), `docs/en/project-context.md` (one line that this is the way to add to a built-in), the
-   same pages in `docs/pt-BR/`. `tests/docs-structure.test.ts` stays green.
+   same pages in `docs/pt-BR/`. `tests/docs-structure.test.ts` stays green. Also here: the sentence of ADR 0004
+   (lines 69 and 284) that a `lead.md` overrides the lead gets the same dated note "Changed after acceptance",
+   pointing to this ADR. The value `model: default` stays (it still stops a fallback from the `en` variant
+   to a `pt-BR` one of the user's own persona); only the comment of `personaTuning`
+   (`src/personas.ts`, "how an override drops a built-in's model") changes.
 
 Under B the plan is longer and is written only if the user picks it (a new ADR, or this one rewritten
 before it is accepted).
@@ -161,5 +175,6 @@ before it is accepted).
 - **What if rein ships a built-in later that a project persona already uses (`maintainer`)?** Proposed
   answer: the project's file is refused with the same line and the project renames it. No users yet, so
   no cost today; with users, the release note says it.
-- **Should `rein --list` show that a built-in is complemented by context?** Proposed answer: not in this ADR; it
-  can be added to `rein context status`, which already lists the files.
+- **Should `rein --list` mark a built-in that has a complement, as `developer (+ context)`?** Proposed answer:
+  not in this ADR, but it is the cheap answer to the wish to see the complement next to the personas, which
+  is what B gives and A does not. It can come later in `rein --list` and `rein context status`.
