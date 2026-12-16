@@ -84,11 +84,11 @@ Recommended: **A**. The user decides between A and B (an open question below say
    and `docs/en/teams.md`). The user writes `context/lead.md`, which a lead already reads like any persona.
 5. **Language (ADR 0016).** Unchanged under A, with one line more: persona files in a language folder are
    the user's own personas, as ADR 0016 keeps them, and the complement has no language. The rule also
-   refuses `personas/pt-BR/developer.md`, a translation of a built-in that loads today as a variant of it.
-   A translation to read is the copy of ADR 0016 (`rein persona copy`), not a persona file. Under B the complement could not
-   sit in a language folder without changing what it means, because a variant is chosen by the session's
-   language and a complement applies to every session; so B would read `personas/en/` only, for every
-   session, and ignore a complement in another folder with a warning.
+   refuses `personas/pt-BR/developer.md`, a translation of a built-in that loads today as a variant of it. A
+   translation to read is the copy of ADR 0016 (`rein persona copy`), not a persona file. Under B the
+   complement could not sit in a language folder without changing what it means, because a variant is chosen
+   by the session's language and a complement applies to every session; so B would read `personas/en/` only,
+   for every session, and ignore a complement in another folder with a warning.
 6. **Impact on the work of ADR 0015.** Under A: none on `context new`, the guard list, the hashes, `rein
    context status`, the offer when a team is created, and `rein team refresh` ("context out of date" is
    computed from the context files, `src/shared/context-digest.ts`). `rein --list` and the menu never show a
@@ -148,8 +148,8 @@ Under A, each step ships alone:
    `lead.md` sentence), `docs/en/project-context.md` (one line that this is the way to add to a built-in), the
    same pages in `docs/pt-BR/`. `tests/docs-structure.test.ts` stays green. Also here: the sentence of ADR 0004
    (lines 69 and 284) that a `lead.md` overrides the lead gets the same dated note "Changed after acceptance",
-   pointing to this ADR. The value `model: default` stays (it still stops a fallback from the `en` variant
-   to a `pt-BR` one of the user's own persona); only the comment of `personaTuning`
+   pointing to this ADR. The value `model: default` stays (it still stops the fallback from the variant of
+   the session's language, such as `pt-BR`, to the `en` one of the user's own persona); only the comment of `personaTuning`
    (`src/personas.ts`, "how an override drops a built-in's model") changes.
 
 Under B the plan is longer and is written only if the user picks it (a new ADR, or this one rewritten
