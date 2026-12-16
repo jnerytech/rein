@@ -66,7 +66,7 @@ private file for this project when it keeps them outside (`--repo`, `--project` 
 reads the project (README, `CLAUDE.md`, structure, recent commits, the files that exist), asks what is specific to it for that
 persona, shows a draft of up to 15 short lines and writes it only after you approve. For a file that exists, it shows what
 changes first. `all` is for every persona. The session starts in `default` mode, not yolo, because it reads text that may come from others and what it writes becomes the prompt of later sessions; `--mode <mode>` changes that, and the mode you pick holds (see "The mode is yours" below). The text reaches new sessions; a running team needs `rein team refresh`. `rein --list` and
-the menu mark a persona that has instructions for the project (`+project context`). Git ignores `.rein/` by default, so the file stays
+the menu mark a built-in persona that has a complement in any layer: `(+ complement, N lines)` in `rein --list` and `+complement N` in the menu, with the lines of the three layers added up. Git ignores `.rein/` by default, so the file stays
 on your machine until you have git track it.
 
 A hook lets the session edit only that file, and rein's `--settings` deny `sed`, `cp`, `mv`, `rm`, `rmdir`, `touch`, `mkdir` and `ln`
@@ -78,7 +78,7 @@ Claude Code is not the version this was measured on (2.1.349). What stays outsid
   cannot turn a plugin on (its `enabledPlugins` is not read).
 - An `allow` rule in your own `~/.claude/settings.json`, such as `Bash(*)`, still applies, so the session stops asking for
   what it covers. rein's deny rules win over it, so the deny list above holds. A redirection (`echo x > file`) and what the
-  deny list does not cover pass without a question. rein warns you in one line when it finds `Bash(*)` or `Edit(*)` there.
+  deny list does not cover pass without a question. rein warns you in one line when your own `settings.json` (the project's does not count) has an `allow` rule of `Bash`, `Edit`, `Write` or `NotebookEdit` with no pattern or with `*`, a wildcard after a command that writes or runs code (`Bash(echo:*)`, `cat`, `sh`, `node` and the like), or a path that covers a persona folder. The list of commands is open: `env`, `xargs` or `/bin/echo` do not trigger the warning.
 - A deny rule on a command does not look inside `bash -c '...'`.
 - In `acceptEdits`, `auto` and `yolo`, a redirection (`echo x > file`) or a file command inside the project can overwrite or create a persona of the project, or any other file, without a question. For a new persona name no rule holds it either. What is left is rein's warning before the session and the review after it, which restores the context and persona files and does not look at the rest of the repository. In `default`, a broad `allow` rule of yours lets the same write pass.
 - If your own settings turn hooks off (`disableAllHooks`) or allow only managed hooks, the guard may not run. rein says so, and in the modes that do not ask every write in the project passes. The session starts anyway.

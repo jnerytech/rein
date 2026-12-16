@@ -67,7 +67,7 @@ privado deste projeto quando os guarda fora (`--repo`, `--project` e `--global` 
 (README, `CLAUDE.md`, estrutura, commits recentes, os arquivos que existem), pergunta o que é específico dele para essa persona,
 mostra um rascunho de até 15 linhas curtas e só escreve depois da sua aprovação. Se o arquivo já existe, mostra antes o que
 muda. `all` vale para todas as personas. A sessão começa em modo `default`, não em yolo, porque lê texto que pode vir de outros e o que escreve vira o prompt das sessões seguintes; `--mode <modo>` muda isso, e o modo escolhido vale (veja "O modo é seu" abaixo). O texto chega às sessões novas; uma equipe em andamento precisa de `rein team refresh`.
-O `rein --list` e o menu marcam a persona que tem instruções do projeto (`+project context`). O git ignora o `.rein/` por
+O `rein --list` e o menu marcam uma persona embutida que tem um complemento em qualquer camada: `(+ complemento, N linhas)` no `rein --list` e `+complemento N` no menu, com as linhas das três camadas somadas. O git ignora o `.rein/` por
 padrão, então o arquivo fica só na sua máquina até você mandar o git rastrear.
 
 Um hook deixa a sessão editar só esse arquivo, e o `--settings` do rein nega `sed`, `cp`, `mv`, `rm`, `rmdir`, `touch`, `mkdir` e `ln`
@@ -79,7 +79,7 @@ sessão se o seu Claude Code não é a versão em que isto foi medido (2.1.349).
   você; o projeto não liga plugin (o `enabledPlugins` dele não é lido).
 - Uma regra `allow` no seu `~/.claude/settings.json`, como `Bash(*)`, continua valendo, e a sessão deixa de perguntar o que
   ela cobre. As regras de bloqueio do rein vencem essa, então a lista acima segue de pé. Uma redireção (`echo x > arquivo`) e o
-  que a lista não cobre passam sem pergunta. O rein avisa em uma linha quando acha `Bash(*)` ou `Edit(*)` ali.
+  que a lista não cobre passam sem pergunta. O rein avisa em uma linha quando o seu próprio `settings.json` (o do projeto não conta) tem uma regra `allow` de `Bash`, `Edit`, `Write` ou `NotebookEdit` sem padrão ou com `*`, um curinga depois de um comando que escreve ou roda código (`Bash(echo:*)`, `cat`, `sh`, `node` e parecidos), ou um caminho que cobre uma pasta de personas. A lista de comandos é aberta: `env`, `xargs` ou `/bin/echo` não disparam o aviso.
 - Uma regra de bloqueio de comando não olha dentro de `bash -c '...'`.
 - Em `acceptEdits`, `auto` e `yolo`, uma redireção (`echo x > arquivo`) ou um comando de arquivo dentro do projeto pode sobrescrever ou criar uma persona do projeto, ou qualquer outro arquivo, sem perguntar. Para um nome de persona novo nem uma regra segura isso. Sobram o aviso do rein antes da sessão e a revisão depois dela, que restaura os arquivos de contexto e de persona e não olha o resto do repositório. Em `default`, uma regra `allow` ampla sua deixa passar a mesma escrita.
 - Se as suas configurações desligam os hooks (`disableAllHooks`) ou só permitem hooks gerenciados, a proteção pode não rodar. O rein avisa, e nos modos que não perguntam toda escrita no projeto passa. A sessão começa mesmo assim.
