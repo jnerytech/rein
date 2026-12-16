@@ -8,10 +8,15 @@ import { teamFromPersonas } from '../../src/team/definition.js';
 import { addMember, claimNewRun, resumeTeam, startTeam } from '../../src/team/launch.js';
 import { boardPath, runDir, type TeamRun } from '../../src/team/registry.js';
 import { claudeMemoryDir } from '../../src/claude-store.js';
+import { reinConfigDir } from '../../src/locations.js';
+import { lookupProject } from '../../src/project.js';
 import { leadSettings } from '../../src/team/lead-settings.js';
 import { memberArgs } from '../../src/team/session-args.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
+
+/** The config folder and project key the lead's settings deny the persona folders of (ADR 0017, section 5). */
+const configOf = (cwd: string, env: NodeJS.ProcessEnv) => ({ dir: reinConfigDir(env), key: lookupProject(cwd, env).key });
 
 // Whole team use cases over fakes only: no tmux, no Claude files, no registry on disk.
 // A real port reached by mistake (a forgotten `realPorts()` default) fails the test instead.
@@ -88,7 +93,7 @@ describe('scenarios', () => {
     // The lead's guard (ADR 0004): its settings, and the folder it may write in, made before it starts.
     expect(lead!.hooks?.env).toEqual({ REIN_TEAM_RUN: 'imgx-team-01', REIN_LEAD_MEMORY: claudeMemoryDir(run.cwd, ports.env) });
     // Joined with the address and credential rein fixes for every session (ADR 0012, section 10).
-    expect(JSON.parse(argAfter(lead!.args, '--settings')!)).toMatchObject(leadSettings(CWD));
+    expect(JSON.parse(argAfter(lead!.args, '--settings')!)).toMatchObject(leadSettings(CWD, undefined, undefined, undefined, configOf(CWD, ports.env)));
     // And the run's folder, where the pm keeps the board both the lead and the members are told of.
     expect(ports.mkdirs).toEqual([runDir('imgx-team-01', ports.env), run.options.specs]);
     expect(argAfter(lead!.args, '--append-system-prompt')).toContain(`Task board: ${boardPath(run, ports.env)} (kept by the pm).`);
@@ -336,7 +341,7 @@ describe('scenarios', () => {
     const [lead] = ports.execs;
     expect(argAfter(lead!.args, '--resume')).toBe('conv-lead');
     expect(lead!.hooks?.env).toEqual({ REIN_TEAM_RUN: 'app-dynamic-01', REIN_LEAD_MEMORY: claudeMemoryDir(run.cwd, ports.env) });
-    expect(JSON.parse(argAfter(lead!.args, '--settings')!)).toMatchObject(leadSettings(cwd));
+    expect(JSON.parse(argAfter(lead!.args, '--settings')!)).toMatchObject(leadSettings(cwd, undefined, undefined, undefined, configOf(cwd, ports.env)));
     expect(ports.mkdirs).toEqual([runDir('app-dynamic-01', ports.env)]);
     expect(ports.chdirs).toEqual([cwd]);
     // The record keeps its members as they were; only the resume is recorded.

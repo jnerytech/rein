@@ -35,12 +35,26 @@ function sandbox(name = 'shop') {
     env,
     dirs,
     lead: (lang?: string) => promptOf(leadArgs(run(lang), catalog, undefined, undefined, ports)),
+    leadArgv: () => leadArgs(run(), catalog, undefined, undefined, ports),
     member: () => {
       const started = run();
       return promptOf(memberArgs(started, started.members[0]!, catalog, undefined, undefined, ports));
     },
   };
 }
+
+describe("the lead's settings hold the persona folders (ADR 0017, section 5)", () => {
+  it("deny a redirection into the user's, the project's and every project's persona folders", () => {
+    const { env, leadArgv, root } = sandbox();
+    const args = leadArgv();
+    const settings = JSON.parse(args[args.indexOf('--settings') + 1]!) as { permissions: { deny: string[] } };
+    const config = join(env.XDG_CONFIG_HOME, 'rein').replace(/^\/+/, '');
+    const key = projectKey(root);
+    for (const rule of [`personas/**`, `projects/*/personas/**`, `projects/${key}/personas/**`, `context/**`, `projects/${key}/context/**`]) {
+      expect(settings.permissions.deny).toContain(`Edit(//${config}/${rule})`);
+    }
+  });
+});
 
 describe('what the lead is told about the context of the project (ADR 0015, section 1)', () => {
   beforeEach(() => vi.spyOn(console, 'error').mockImplementation(() => {}));

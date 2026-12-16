@@ -279,7 +279,7 @@ export function creatorSession(
   const installed = claudeVersion(bin);
   if (installed !== undefined && installed !== MEASURED_CLAUDE_VERSION) notes.push(texts.contextNew.versionDiffers(installed, MEASURED_CLAUDE_VERSION));
   const broad = broadAllow(claudeDir, watchedDirs(cwd, env), checkoutRoot(cwd));
-  if (broad) notes.push(texts.contextNew.broadAllow(broad.file, broad.rules.join(', ')));
+  if (broad) notes.push(texts.contextNew.broadAllow(broad.file, broad.rules.join(', ').replace(/\p{Cc}/gu, ' ')));
   return { ...guard, notes };
 }
 

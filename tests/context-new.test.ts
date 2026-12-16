@@ -327,6 +327,12 @@ describe('the guard of the creator session (ADR 0015, section 2)', () => {
       texts.contextNew.versionDiffers('2.0.1', MEASURED_CLAUDE_VERSION),
       texts.contextNew.broadAllow(join(claude, 'settings.json'), 'Bash(*)'),
     ]);
+    // The text of a rule goes to the terminal: a control character in it cannot draw anything.
+    writeFileSync(join(claude, 'settings.json'), JSON.stringify({ permissions: { allow: ['Bash(echo:*\u001b[2J)'] } }));
+    const noted = session(sessionEnv).notes.at(-1)!;
+    expect(noted).toContain('Bash(echo:* [2J)');
+    expect(noted).not.toContain('\u001b');
+    writeFileSync(join(claude, 'settings.json'), JSON.stringify({ permissions: { allow: ['Bash(*)'] } }));
     expect(contextNewSession([target], personas, bin, texts, 'acceptEdits', repo, sessionEnv).notes[0]).toBe(texts.contextNew.acceptEdits);
     expect(contextNewSession([target], personas, bin, texts, 'auto', repo, sessionEnv).notes[0]).toBe(texts.contextNew.auto);
     expect(contextNewSession([target], personas, bin, texts, 'yolo', repo, sessionEnv).notes).toContain(texts.contextNew.yolo);

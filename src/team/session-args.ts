@@ -2,8 +2,8 @@ import { fileURLToPath } from 'node:url';
 import { prepare } from '../launch.js';
 import { reinManual } from '../manual.js';
 import { complementNames, type PersonaCatalog } from '../personas.js';
-import { contextRoot } from '../locations.js';
-import { contextInUse, pendingSetup, projectStorage, specsTracked } from '../project.js';
+import { contextRoot, reinConfigDir } from '../locations.js';
+import { contextInUse, lookupProject, pendingSetup, projectStorage, specsTracked } from '../project.js';
 import { inWorkTree } from '../storage.js';
 import { SNAPSHOT_FLAG } from '../claude-cli.js';
 import { hubPluginArgs } from './hub.js';
@@ -144,7 +144,7 @@ export function leadArgs(
   // The guard that keeps a team's lead from editing the project's repository (ADR 0004); a solo `rein --lead` has none.
   const options = { ...leadLaunchOptions(run, id), passthrough: hubPluginArgs() };
   const settings = mergeSettings(
-    leadSettings(projectRoots(run.cwd), undefined, undefined, run.options.worktrees ? worktreesDir(run.run, ports.env) : undefined),
+    leadSettings(projectRoots(run.cwd), undefined, undefined, run.options.worktrees ? worktreesDir(run.run, ports.env) : undefined, { dir: reinConfigDir(ports.env), key: lookupProject(run.cwd, ports.env).key }),
     mergeSettings(meterSettings(run, 'lead', ports), modelCallsSettings(run, 'lead', ports.env)),
   );
   const personas = complementNames();

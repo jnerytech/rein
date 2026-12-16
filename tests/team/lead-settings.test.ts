@@ -41,6 +41,24 @@ describe('leadSettings', () => {
     ]);
   });
 
+  it("denies edits to the persona folders of the user and of every project, and the old context folders, for a Bash redirection too (ADR 0017, section 5)", () => {
+    const withConfig = leadSettings('/repos/shop', '/usr/bin/node', '/opt/guard.js', undefined, { dir: '/cfg/rein', key: 'shop-4d36aa06' }) as typeof settings;
+    const rules = withConfig.permissions.deny.filter((rule) => rule.startsWith('Edit(//cfg/rein'));
+    expect(rules).toEqual([
+      'Edit(//cfg/rein/personas/**)',
+      'Edit(//cfg/rein/projects/*/personas/**)',
+      'Edit(//cfg/rein/projects/shop-4d36aa06/personas/**)',
+      'Edit(//cfg/rein/context/**)',
+      'Edit(//cfg/rein/projects/*/context/**)',
+      'Edit(//cfg/rein/projects/shop-4d36aa06/context/**)',
+    ]);
+    // The project's files and the integration commands stay as they were.
+    expect(withConfig.permissions.deny).toContain('Edit(//repos/shop/**)');
+    expect(withConfig.permissions.deny).toContain('Bash(git commit:*)');
+    // Without a config folder nothing is added.
+    expect(settings.permissions.deny.some((rule) => rule.includes('personas'))).toBe(false);
+  });
+
   it('quotes paths with spaces for the shell, and points at the built guard by default', () => {
     const quoted = leadSettings('/r', "/my node/node", "/it's/guard.js") as typeof settings;
     expect(quoted.hooks.PreToolUse[0]!.hooks[0]!.command).toBe(`'/my node/node' '/it'\\''s/guard.js' || exit 2`);
@@ -67,7 +85,7 @@ describe('leadSettings', () => {
     expect(leadEnv(memory)).toEqual({ REIN_LEAD_MEMORY: memory });
     const edit = (file_path: string) => refusal({ tool_input: { file_path } }, memory);
     expect(edit(`${memory}/MEMORY.md`)).toBeUndefined();
-    for (const path of ['/cfg/rein/projects/shop-4d36aa06/context/all.md', '/cfg/rein/projects/other-12345678/context/all.md', '/cfg/rein/context/all.md']) {
+    for (const path of ['/cfg/rein/projects/shop-4d36aa06/context/all.md', '/cfg/rein/projects/other-12345678/context/all.md', '/cfg/rein/context/all.md', '/cfg/rein/personas/en/all.md', '/cfg/rein/projects/shop-4d36aa06/personas/en/developer.md']) {
       expect(edit(path)).toContain('rein: the lead does not edit files');
     }
   });
