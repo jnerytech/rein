@@ -150,7 +150,7 @@ decidiu (você ou a líder) e a data. Os únicos status são `todo`, `doing`, `r
 versão ou os commits depois que ela é integrada. Uma spec curta tem um cabeçalho pequeno (`id`, `title`, `size`,
 `priority`, `depends`, `run`, `task`), uma linha que nomeia as decisões do board que ela usa, e as seções Problema,
 Estado atual, Comportamento em EARS, Fora do escopo e Perguntas em aberto. Ela não tem status: ele vive só no
-board. A spec completa, do [guia de EARS](../../guides/pt-BR/ears-specs.md), só é escrita quando você ou a líder
+board. A spec completa, do [guia de EARS](../../guides/en/ears-specs.md), só é escrita quando você ou a líder
 pedem.
 
 **Seus próprios templates.** Ponha `board.md` ou `spec.md` em `.rein/templates/` do projeto para trocar os do rein,

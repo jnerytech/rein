@@ -7,11 +7,11 @@ import { builtinTemplateDir } from '../src/templates.js';
 import { builtinBlockDir, readBlock } from '../src/blocks.js';
 
 // Built-in personas follow docs/persona-methodology.md; this keeps them from drifting.
-const HEADINGS: Record<string, string[]> = {
-  en: ['## Focus', '## Principles', '## How you work', '## Done means', '## Report'],
-  'pt-BR': ['## Foco', '## Princípios', '## Como você trabalha', '## Pronto significa', '## Relatório'],
-};
-const AUTONOMY: Record<string, string> = { en: '## Autonomy and safety', 'pt-BR': '## Autonomia e segurança' };
+// Personas are prompt texts, and prompts are English (ADR 0016). The board and spec templates stay bilingual.
+const LANGS = ['en'];
+const TEMPLATE_LANGS = ['en', 'pt-BR'];
+const HEADINGS = ['## Focus', '## Principles', '## How you work', '## Done means', '## Report'];
+const AUTONOMY = '## Autonomy and safety';
 // The persona creator does not act on the user's code, so it has no autonomy section.
 const NO_AUTONOMY = new Set(['persona-creator']);
 // Model and effort each built-in runs with in each team cost tier. `medium` is `model:`/`effort:`,
@@ -34,18 +34,17 @@ const BUILTIN_TUNING: Record<string, Row> = {
 
 // Longest a persona's prompt may be, in words. The pm keeps the rules of the team's board and short
 // specs beside the spec mode, so its cap is higher.
-// The architect's is a little higher too: its ADR folder rules take words, and Portuguese needs more.
-// The lead and the devops carry the worktree rules of ADR 0005 (merge, sweep, --discard), and
-// Portuguese needs more words for them. The lead also carries the fixed block
+// The architect's is a little higher too: its ADR folder rules take words.
+// The lead and the devops carry the worktree rules of ADR 0005 (merge, sweep, --discard). The lead also carries the fixed block
 // it reports a member's message in. The devops and the persona-creator also carry the team
 // workflow of ADR 0006 (the integrate message, asking through the lead); the persona-creator also has a second mode,
 // the project's instructions for an existing persona, or a new persona with its place chosen. Each cap is just above the
-// longest of its two languages.
+// longest of the personas that share it.
 const WORD_CAP = 1000;
 const WORD_CAPS: Record<string, number> = { pm: 1200, architect: 1050, lead: 1400, devops: 1115, 'persona-creator': 1420 };
 
 const dir = builtinPersonaDir();
-const files = Object.keys(HEADINGS).flatMap((lang) =>
+const files = LANGS.flatMap((lang) =>
   readdirSync(join(dir, lang))
     .filter((f) => f.endsWith('.md'))
     .map((f) => ({ lang, name: f.slice(0, -3), text: readFileSync(join(dir, lang, f), 'utf8') })),
@@ -56,7 +55,7 @@ const BLOCKS: Record<string, string> = { '{{CLAUDE_CODE}}': 'claude-code' };
 
 describe('shared blocks', () => {
   for (const [placeholder, block] of Object.entries(BLOCKS)) {
-    for (const lang of Object.keys(HEADINGS)) {
+    for (const lang of LANGS) {
       it(`${placeholder} has text in ${lang}`, () => {
         const text = readFileSync(join(builtinBlockDir(), lang, `${block}.md`), 'utf8');
         expect(text.trim().length).toBeGreaterThan(100);
@@ -87,9 +86,9 @@ describe('shared blocks', () => {
 });
 
 describe('built-in personas', () => {
-  it('exist in both languages, under the same declared names', () => {
+  it('exist in English only, under the declared names', () => {
     const names = (lang: string) => files.filter((f) => f.lang === lang).map((f) => parsePersonaFile(f.text).name).sort();
-    expect(names('pt-BR')).toEqual(names('en'));
+    expect(readdirSync(dir)).toEqual(['en']);
     expect(names('en')).toEqual(Object.keys(BUILTIN_TUNING).sort());
   });
 
@@ -100,8 +99,8 @@ describe('built-in personas', () => {
         expect(description).toBeDefined();
         expect(description!.length).toBeLessThanOrEqual(120);
         expect(description).toMatch(/^[^-]+ - /);
-        for (const heading of HEADINGS[lang]!) expect(text).toContain(`\n${heading}\n`);
-        if (!NO_AUTONOMY.has(name)) expect(text).toContain(`\n${AUTONOMY[lang]}\n`);
+        for (const heading of HEADINGS) expect(text).toContain(`\n${heading}\n`);
+        if (!NO_AUTONOMY.has(name)) expect(text).toContain(`\n${AUTONOMY}\n`);
       });
 
       it('declares its file name as `name:`', () => {
@@ -130,12 +129,6 @@ describe('built-in personas', () => {
         expect(words).toBeGreaterThanOrEqual(400);
         expect(words).toBeLessThanOrEqual(WORD_CAPS[name] ?? WORD_CAP);
       });
-
-      if (lang === 'pt-BR') {
-        it('answers in Brazilian Portuguese', () => {
-          expect(text).toMatch(/Responda sempre em português do Brasil[.,]/);
-        });
-      }
     });
   }
 });
@@ -148,7 +141,7 @@ describe('team board and short spec templates', () => {
   const statuses = (board: string) => /Status: (.+)$/m.exec(board)![1]!;
 
   it('keep the same structure in every language', () => {
-    for (const lang of Object.keys(HEADINGS)) {
+    for (const lang of TEMPLATE_LANGS) {
       expect(keys(template('spec', lang)), lang).toEqual(['id', 'title', 'size', 'priority', 'depends', 'run', 'task']);
       expect(headings(template('spec', lang)), lang).toEqual(headings(template('spec', 'en')));
       expect(headings(template('board', lang)), lang).toEqual(headings(template('board', 'en')));
@@ -160,21 +153,19 @@ describe('team board and short spec templates', () => {
   });
 
   it('give a spec no status and no decisions of its own: both live only on the board', () => {
-    for (const lang of Object.keys(HEADINGS)) {
+    for (const lang of TEMPLATE_LANGS) {
       const spec = template('spec', lang);
       expect(keys(spec)).not.toContain('status');
       expect(spec).not.toMatch(/^## Decis/m);
-      const pm = files.find((f) => f.lang === lang && f.name === 'pm')!.text;
-      expect(pm).toMatch(/`D1 \((user|usuário), /);
     }
+    const pm = files.find((f) => f.name === 'pm')!.text;
+    expect(pm).toMatch(/`D1 \(user, /);
   });
 
   it("keep the lead's reports to the user to four cases, and the six-field block for what it does pass on", () => {
-    for (const lang of Object.keys(HEADINGS)) {
-      const lead = files.find((f) => f.lang === lang && f.name === 'lead')!.text;
-      expect(lead, lang).toContain('AskUserQuestion');
-      expect(lead, lang).toMatch(/task · who · state · next step|tarefa · quem · estado · próximo passo/);
-      expect(lead, lang).toMatch(/at most one short line|no máximo uma linha curta/);
-    }
+    const lead = files.find((f) => f.name === 'lead')!.text;
+    expect(lead).toContain('AskUserQuestion');
+    expect(lead).toContain('task · who · state · next step');
+    expect(lead).toContain('at most one short line');
   });
 });

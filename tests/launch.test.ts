@@ -42,14 +42,13 @@ function flag(args: string[], name: string): string[] {
 describe('shared blocks in solo sessions', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it('follow the language of the persona text, not the session one', () => {
+  it('are in English, whatever the session language is (ADR 0016)', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const prompt = (lang: string) => {
       const args = argv('--english', '--lang', lang);
       return args[args.indexOf('--append-system-prompt') + 1]!;
     };
     expect(prompt('pt-BR')).toContain(readBlock('claude-code', 'en'));
-    expect(prompt('pt-BR')).not.toContain(readBlock('claude-code', 'pt-BR'));
     expect(prompt('en')).toContain(readBlock('claude-code', 'en'));
   });
 });
@@ -57,11 +56,11 @@ describe('shared blocks in solo sessions', () => {
 describe('the writing rule', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it('follows the text of every persona, in its language, with no placeholder asking for it', () => {
+  it('follows the text of every persona, in English, with no placeholder asking for it', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const builtins = loadPersonas(builtinPersonaDir(), '/nonexistent');
     for (const lang of ['en', 'pt-BR']) {
-      const rule = readBlock('writing', lang);
+      const rule = readBlock('writing', 'en');
       expect(rule, lang).not.toBe('');
       for (const persona of builtins.keys()) {
         const args = prepare(builtins, { persona, lang, permission: 'yolo', session: 'new', passthrough: [] });

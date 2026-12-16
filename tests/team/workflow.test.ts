@@ -11,6 +11,7 @@ import { GIT_ENV } from '../fakes/repo.js';
 
 // ADR 0006, step 1: the workflow block every team session carries, and the handoff id it renders.
 
+// The team texts are English only (ADR 0016): a team that answers in another language gets the same ones.
 const LANGS = ['en', 'pt-BR'];
 const BOARD = '/state/rein/teams/t-01/board.md';
 const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
@@ -39,11 +40,11 @@ function makeRun(lang: string, options: Partial<TeamRun['options']> = {}): TeamR
   };
 }
 
-describe.each(LANGS)('team workflow block in %s', (lang) => {
+describe.each(LANGS)('team workflow block in a %s team', (lang) => {
   const WORKTREES = { worktrees: { base: 'main' } };
 
   it('is in every member preamble and in the lead description, once, static or dynamic', () => {
-    const heading = read(lang, 'team-workflow').split('\n')[0]!;
+    const heading = read('en', 'team-workflow').split('\n')[0]!;
     for (const options of [{}, { dynamic: { max: 4 } }, WORKTREES]) {
       const run = makeRun(lang, options);
       const texts = [memberPreamble(run, run.members[0]!, catalog, BOARD), teamDescription(run, catalog, BOARD)];
@@ -68,10 +69,9 @@ describe.each(LANGS)('team workflow block in %s', (lang) => {
 
   it('keeps the brief fields, the loop and the ways out', () => {
     const text = teamWorkflow(makeRun(lang));
-    const en = lang === 'en';
-    for (const field of en ? ['Task', 'Verify by', 'Integrate by'] : ['Tarefa', 'Verificar com', 'Integrar com']) expect(text).toContain(`**${field}**`);
-    expect(text).toMatch(en ? /integrate `<task>` at `<id>`, approved/ : /integre `<tarefa>` em `<id>`, aprovado/);
-    expect(text).toMatch(en ? /findings sent, N blocking/ : /achados enviados, N bloqueantes/);
+    for (const field of ['Task', 'Verify by', 'Integrate by']) expect(text).toContain(`**${field}**`);
+    expect(text).toMatch(/integrate `<task>` at `<id>`, approved/);
+    expect(text).toMatch(/findings sent, N blocking/);
     for (const role of ['Architect', 'Researcher', 'Security', 'Tester', 'Debugger', 'Tech-writer']) expect(text).toContain(`**${role}`);
   });
 });
@@ -79,20 +79,16 @@ describe.each(LANGS)('team workflow block in %s', (lang) => {
 describe('team workflow texts', () => {
   const NAMES = ['team-workflow', 'team-handoff-fingerprint', 'team-handoff-worktree'];
 
-  it('carry the same placeholders in both languages', () => {
-    for (const name of NAMES) expect(placeholders(read('pt-BR', name)), name).toEqual(placeholders(read('en', name)));
+  it('carry the placeholders the code fills', () => {
     expect(placeholders(read('en', 'team-workflow'))).toEqual(['{{HANDOFF}}']);
     expect(placeholders(read('en', 'team-handoff-worktree'))).toEqual(['{{BASE}}']);
   });
 
   // ADR 0006, section 5: the block is in every session's prompt, so it cannot grow unnoticed. The
   // handoff texts are counted apart, because only one of them is in a prompt.
-  it.each([
-    ['en', 600],
-    ['pt-BR', 700],
-  ])('keeps the block within %s words: %i', (lang, cap) => {
-    expect(words(read(lang, 'team-workflow'))).toBeLessThanOrEqual(cap);
-    for (const name of NAMES.slice(1)) expect(words(read(lang, name)), name).toBeLessThanOrEqual(130);
+  it('keeps the block within 600 words', () => {
+    expect(words(read('en', 'team-workflow'))).toBeLessThanOrEqual(600);
+    for (const name of NAMES.slice(1)) expect(words(read('en', name)), name).toBeLessThanOrEqual(130);
   });
 });
 

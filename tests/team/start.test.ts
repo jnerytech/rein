@@ -159,7 +159,7 @@ describe('createRun', () => {
 });
 
 describe('shared blocks in team sessions', () => {
-  it('follow the language of the persona text, not the team one', () => {
+  it('are in English, whatever the team language is (ADR 0016)', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const run = createRun({ ...teamFromPersonas(['english']), lang: 'pt-BR' }, 'team', '/repos/imgx', {
       dir: tmpDir('rein-state-'),
@@ -167,7 +167,6 @@ describe('shared blocks in team sessions', () => {
     const args = memberArgs(run, run.members[0]!, tunedCatalog());
     const prompt = args[args.indexOf('--append-system-prompt') + 1]!;
     expect(prompt).toContain(readBlock('claude-code', 'en'));
-    expect(prompt).not.toContain(readBlock('claude-code', 'pt-BR'));
     vi.restoreAllMocks();
   });
 });

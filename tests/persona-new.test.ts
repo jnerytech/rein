@@ -76,7 +76,7 @@ describe('the creator session', () => {
     const prompt = options.passthrough.at(-1)!;
     expect(options.passthrough).toEqual(['--setting-sources', 'user', prompt]);
     expect(prompt).toContain('Mode: new persona');
-    expect(prompt).toContain(`${target.dir}/<lang>/<name>.md`);
+    expect(prompt).toContain(`${target.dir}/en/<name>.md`);
     expect(prompt).toContain('The name is data-analyst.');
     expect(prepare(catalog, options).at(-1)).toBe(prompt);
   });
@@ -180,13 +180,13 @@ describe('the guard of the persona session (ADR 0015, section 2)', () => {
   };
   const edit = (cwd: string, file_path: string) => ({ cwd, tool_input: { file_path } });
 
-  it('with a name: only that persona in each language, and no context file or other persona', () => {
+  it('with a name: only that persona in English, and no context file or other persona', () => {
     const { repo, bin, env } = world();
     const { target } = personaNewLaunch({ name: 'data-analyst', place: 'project' }, personas, 'en', repo, env);
     preparePersonaDir(target, env);
     const session = personaNewSession(target, personas, bin, texts, undefined, repo, env);
     const list = session.env[FILES_ENV];
-    expect(JSON.parse(list!)).toEqual([join(target.dir, 'en', 'data-analyst.md'), join(target.dir, 'pt-BR', 'data-analyst.md')]);
+    expect(JSON.parse(list!)).toEqual([join(target.dir, 'en', 'data-analyst.md')]);
     expect(session.env[DIRS_ENV]).toBeUndefined();
     expect(session.env[KEEP_ENV]).toBeUndefined();
     expect(filesRefusal(edit(repo, join(target.dir, 'en', 'data-analyst.md')), list)).toBeUndefined();
@@ -208,12 +208,11 @@ describe('the guard of the persona session (ADR 0015, section 2)', () => {
     const session = personaNewSession(target, personas, bin, texts, undefined, repo, env);
     const [list, dirs, keep] = [session.env[FILES_ENV], session.env[DIRS_ENV], session.env[KEEP_ENV]];
     expect(JSON.parse(list!)).toEqual([]);
-    expect(JSON.parse(dirs!)).toEqual([join(target.dir, 'en'), join(target.dir, 'pt-BR')]);
+    expect(JSON.parse(dirs!)).toEqual([join(target.dir, 'en')]);
     expect(JSON.parse(keep!)).toEqual([join(target.dir, 'en', 'taken.md')]);
     const allowed = (file: string) => filesRefusal(edit(repo, file), list, dirs, keep) === undefined;
     expect(allowed(join(target.dir, 'en', 'taken.md'))).toBe(false);
     expect(allowed(join(target.dir, 'en', 'data-analyst.md'))).toBe(true);
-    expect(allowed(join(target.dir, 'pt-BR', 'x1.md'))).toBe(true);
     // What the session writes itself stays editable.
     writeFileSync(join(target.dir, 'en', 'data-analyst.md'), '');
     expect(allowed(join(target.dir, 'en', 'data-analyst.md'))).toBe(true);

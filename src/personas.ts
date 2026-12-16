@@ -81,9 +81,8 @@ export function builtinGuideDir(): string {
 }
 
 /** The path of a guide in `lang`, else the English one (which may not exist on a broken install). */
-export function guidePath(name: string, lang: string, dir: string = builtinGuideDir()): string {
-  const path = (candidate: string) => join(dir, candidate, `${name}.md`);
-  return existsSync(path(lang)) ? path(lang) : path(DEFAULT_LANG);
+export function guidePath(name: string, dir: string = builtinGuideDir()): string {
+  return join(dir, DEFAULT_LANG, `${name}.md`);
 }
 
 export function userPersonaDir(env: NodeJS.ProcessEnv = process.env): string {
@@ -431,11 +430,6 @@ export interface PersonaContext {
   lang?: string;
   /** The team's cost tier, for the same (default `medium`). */
   tier?: Tier;
-  /**
-   * The language of the persona text being rendered, for the shared blocks (default: `lang`). It
-   * differs from `lang` when the session's language fell back to another variant.
-   */
-  textLang?: string;
   /** Where the shared blocks are read from (default: the built-in ones). */
   blockDir?: string;
   /** Where the guides are found (default: the built-in ones). */
@@ -444,17 +438,13 @@ export interface PersonaContext {
 
 const NO_TEAM = 'This session is not part of a rein team. Start one with `rein team`.';
 const NO_ADR_DIR = '~/.config/rein/projects/<key>/adr';
-/** What `{{BOARD}}` and `{{SPECS_DIR}}` say outside a team, in the persona text's language (English for any other). */
-const NO_BOARD: Record<string, [board: string, specs: string]> = {
-  en: ["the team's `board.md` file", "the project's `specs/` folder"],
-  'pt-BR': ['`board.md`, na pasta da equipe', '`specs/`, pasta do projeto'],
-};
+/** What `{{BOARD}}` and `{{SPECS_DIR}}` say outside a team. */
+const NO_BOARD: [board: string, specs: string] = ["the team's `board.md` file", "the project's `specs/` folder"];
 
 /**
  * Fills the placeholders a persona can use: `{{USER_PERSONA_DIR}}`, `{{PROJECT_PERSONA_DIR}}`,
  * `{{PERSONAS}}` (one line per existing persona with its languages, source, model and effort, and description), `{{TEAM}}`,
- * `{{REIN_MANUAL}}`, `{{CLAUDE_CODE}}` (the shared guidance on using Claude Code's subagents, in the
- * language of the persona text), `{{EARS_GUIDE}}` (the path of the spec-writing guide, in that language) and
+ * `{{REIN_MANUAL}}`, `{{CLAUDE_CODE}}` (the shared guidance on using Claude Code's subagents), `{{EARS_GUIDE}}` (the path of the spec-writing guide) and
  * `{{ADR_DIR}}` (where the architect writes ADRs: `docs/adr`, `.rein/adr`, or a private folder in external mode), `{{BOARD}}` and `{{SPECS_DIR}}` (where the
  * team's board and short specs are, as the run recorded them; plain words outside a team, as they are not in one). Blocks go in first, as is, so a placeholder quoted by the text the
  * other placeholders insert is left alone.
@@ -468,15 +458,13 @@ export function renderPersona(body: string, context: PersonaContext): string {
       return `- ${p.name}: ${langs}${tuning ? ` (${tuning})` : ''}${description ? ` — ${description}` : ''}`;
     })
     .join('\n');
-  const textLang = context.textLang ?? context.lang ?? DEFAULT_LANG;
-  const noBoard = NO_BOARD[textLang] ?? NO_BOARD.en!;
   return body
-    .replaceAll('{{CLAUDE_CODE}}', () => readBlock('claude-code', textLang, context.blockDir))
-    .replaceAll('{{EARS_GUIDE}}', () => guidePath('ears-specs', textLang, context.guideDir))
+    .replaceAll('{{CLAUDE_CODE}}', () => readBlock('claude-code', DEFAULT_LANG, context.blockDir))
+    .replaceAll('{{EARS_GUIDE}}', () => guidePath('ears-specs', context.guideDir))
     .replaceAll('{{ADR_DIR}}', () => context.adrDir ?? NO_ADR_DIR)
-    .replaceAll('{{BOARD}}', () => (context.board === undefined ? noBoard[0] : `\`${context.board}\``))
-    .replaceAll('{{SPECS_DIR}}', () => (context.specs === undefined ? noBoard[1] : `\`${context.specs}/\``))
-    .replaceAll('{{SPEC_TEMPLATE}}', () => `\`${context.specTemplate ?? builtinTemplate('spec', textLang)}\``)
+    .replaceAll('{{BOARD}}', () => (context.board === undefined ? NO_BOARD[0] : `\`${context.board}\``))
+    .replaceAll('{{SPECS_DIR}}', () => (context.specs === undefined ? NO_BOARD[1] : `\`${context.specs}/\``))
+    .replaceAll('{{SPEC_TEMPLATE}}', () => `\`${context.specTemplate ?? builtinTemplate('spec', context.lang ?? DEFAULT_LANG)}\``)
     .replaceAll('{{USER_PERSONA_DIR}}', () => context.userDir)
     .replaceAll('{{PROJECT_PERSONA_DIR}}', () => context.projectDir)
     .replaceAll('{{PERSONAS}}', () => personas || '(none)')

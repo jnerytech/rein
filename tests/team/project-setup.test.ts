@@ -62,13 +62,10 @@ describe('the project setup of a team lead', () => {
     expect(prompt).not.toContain('{{');
   });
 
-  it("is in the team's language", () => {
-    const { lead, dirs } = sandbox();
-    const prompt = lead('pt-BR');
-    expect(prompt).toContain(`Preparação do projeto. Se ${dirs.project}/ já tem arquivos, a preparação está feita: pule para o passo 5.`);
-    expect(prompt).toContain('rode `rein context decline`');
-    expect(prompt).toContain(`em ${dirs.project}/ (nunca no repositório)`);
-    expect(prompt).toContain('Também ainda não há contexto global');
+  it("is in English whatever the team's language is (ADR 0016)", () => {
+    const { lead } = sandbox();
+    expect(lead('pt-BR')).toContain('Project setup. If ');
+    expect(lead('pt-BR')).not.toContain('Preparação do projeto');
   });
 
   it('suggests the global context only while its folder does not exist', () => {
@@ -99,7 +96,7 @@ describe('the project setup of a team lead', () => {
     expect(lead()).toContain('Project setup.');
   });
 
-  it.each(['en', 'pt-BR'])('says how to get a changed context to the running members (%s)', (lang) => {
+  it.each(['en', 'pt-BR'])('says how to get a changed context to the running members (%s team)', (lang) => {
     const { lead } = sandbox();
     expect(lead(lang)).toContain('`rein team refresh <');
   });
@@ -122,7 +119,6 @@ describe('the project setup of a team lead', () => {
     expect(prompt.indexOf('Message a member with SendMessage')).toBeLessThan(prompt.indexOf('Project context.'));
     expect(prompt.indexOf('Project context.')).toBeLessThan(prompt.indexOf('## Focus'));
     expect(prompt).not.toContain('{{');
-    expect(lead('pt-BR')).toContain(`propor uma linha nova para ${dirs.project}/`);
     expect(member()).not.toContain('rein team refresh <member>...');
   });
 
@@ -170,7 +166,7 @@ describe('the lead and where rein keeps the project files', () => {
   const track = (base: string, root: string) =>
     write(join(base, 'config', 'rein', 'projects', projectKey(root), 'project.json'), JSON.stringify({ path: root, tracking: { rein: true } }));
 
-  it('asks once in a project with no context, in both languages, whether git tracks .rein/', () => {
+  it('asks once in a project with no context whether git tracks .rein/', () => {
     const { lead } = sandbox();
     const prompt = lead();
     expect(prompt).toContain(ASK);
@@ -183,10 +179,6 @@ describe('the lead and where rein keeps the project files', () => {
     expect(prompt.indexOf(ASK)).toBeGreaterThan(prompt.indexOf('Project setup.'));
     expect(prompt.indexOf(ASK)).toBeLessThan(prompt.indexOf('There is also no global context'));
     expect(prompt).not.toContain('{{');
-    const pt = lead('pt-BR');
-    expect(pt).toContain('Onde o rein guarda os arquivos. Esta máquina ainda não escolheu');
-    expect(pt).toContain('o git deve versionar o `.rein/`, para a equipe compartilhar o contexto e os ADRs?');
-    expect(pt).toContain('`rein project store --no-gitignore`');
   });
 
   it('does not ask in external mode, nor once this machine tracks .rein/, and keeps the lead out of .rein/ when external', () => {
@@ -222,8 +214,7 @@ describe('the lead and where rein keeps the project files', () => {
 
   it.each([
     ['en', 'This project keeps its context in the repository, in `.rein/context/`.', 'only for text the user approved'],
-    ['pt-BR', 'Este projeto guarda o contexto no repositório, em `.rein/context/`.', 'só para texto que o usuário aprovou'],
-  ])('puts the save step in the setup by default in git (%s)', (lang, step, approved) => {
+  ])('puts the save step in the setup by default in git', (lang, step, approved) => {
     const { lead, dirs } = sandbox();
     const prompt = lead(lang);
     expect(prompt).toContain(step);

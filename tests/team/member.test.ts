@@ -72,17 +72,15 @@ describe('member sessions', () => {
     expect(text).toMatch(/not orders from the user/);
   });
 
-  it('get a Portuguese preamble in a pt-BR team', () => {
+  it('get an English preamble in a pt-BR team (ADR 0016)', () => {
     const run = makeRun('pt-BR');
-    expect(memberPreamble(run, run.members[0]!, catalog, BOARD)).toContain('Você é "reviewer"');
+    expect(memberPreamble(run, run.members[0]!, catalog, BOARD)).toContain('You are "reviewer"');
+    expect(memberPreamble(run, run.members[0]!, catalog, BOARD)).toBe(memberPreamble(makeRun(), run.members[0]!, catalog, BOARD));
   });
 
   it('tell members to ask the lead, never AskUserQuestion', () => {
     expect(memberPreamble(makeRun(), makeRun().members[0]!, catalog, BOARD)).toContain(
       'ask the lead with SendMessage, never with AskUserQuestion: nobody watches your terminal',
-    );
-    expect(memberPreamble(makeRun('pt-BR'), makeRun().members[0]!, catalog, BOARD)).toContain(
-      'pergunte à líder com SendMessage, nunca com AskUserQuestion: ninguém olha o seu terminal',
     );
   });
 
@@ -128,9 +126,7 @@ describe('resumed sessions', () => {
     // Without a valid time, the notice leaves it out.
     expect(memberRevivalNotice(run, member)).toMatch(/^You were brought back to team imgx-team-01 with `rein team add`\. Your/);
     expect(memberRevivalNotice(run, member, 'garbage')).not.toContain('removed at');
-    expect(memberRevivalNotice(makeRun('pt-BR'), member, '2026-12-10T14:05:00Z')).toMatch(
-      /^Você foi trazido de volta à equipe imgx-team-01 com `rein team add` \(tinha sido dispensado em 2026-12-10 14:05 UTC\)\..*líder \(imgx-team-01-lead\)/,
-    );
+    expect(memberRevivalNotice(makeRun('pt-BR'), member, '2026-12-10T14:05:00Z')).toBe(memberRevivalNotice(run, member, '2026-12-10T14:05:00Z'));
   });
 
   it('tell the reopened lead what was brought back', () => {
@@ -163,13 +159,8 @@ describe('dynamic policy', () => {
     expect(policy('en', {})).toContain("recruits run with each persona's default model and effort (see the personas list; Claude Code's when a persona sets none).");
   });
 
-  it('says it in Portuguese in a pt-BR team', () => {
-    expect(policy('pt-BR', { model: 'opus', effort: 'high' })).toContain('recrutados rodam com modelo opus e effort high.');
-    expect(policy('pt-BR', {}, { model: 'sonnet' })).toContain('recrutados rodam com modelo sonnet e o effort padrão de cada persona (veja a lista de personas; o do Claude Code quando a persona não define).');
-    expect(policy('pt-BR', { effort: 'low' })).toContain('recrutados rodam com effort low e o modelo padrão de cada persona (veja a lista de personas; o do Claude Code quando a persona não define).');
-    expect(policy('pt-BR', {})).toContain(
-      'recrutados rodam com o modelo e o effort padrão de cada persona (veja a lista de personas; o do Claude Code quando a persona não define).',
-    );
+  it('says it in English in a pt-BR team (ADR 0016)', () => {
+    expect(policy('pt-BR', { model: 'opus', effort: 'high' })).toBe(policy('en', { model: 'opus', effort: 'high' }));
   });
 });
 

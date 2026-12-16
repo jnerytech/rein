@@ -114,7 +114,7 @@ describe('persona tuning', () => {
 });
 
 describe('loadPersonas', () => {
-  it('ships the built-in personas in en and pt-BR', () => {
+  it('ships the built-in personas in English only (ADR 0016)', () => {
     const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
     expect(catalog.refused).toEqual([]);
     expect([...catalog.keys()]).toEqual([
@@ -122,7 +122,7 @@ describe('loadPersonas', () => {
       'pm', 'researcher', 'reviewer', 'security', 'tech-writer', 'tester',
     ]);
     for (const persona of catalog.values()) {
-      expect([...persona.variants.keys()].sort()).toEqual(['en', 'pt-BR']);
+      expect([...persona.variants.keys()].sort()).toEqual(['en']);
       for (const variant of persona.variants.values()) {
         expect(variant.description).not.toBe('');
         expect(variant.body.length).toBeGreaterThan(100);
@@ -378,39 +378,35 @@ describe('renderPersona', () => {
     expect(renderPersona('{{ADR_DIR}}', context)).toBe('~/.config/rein/projects/<key>/adr');
   });
 
-  it('fills {{BOARD}} and {{SPECS_DIR}} with the run\'s paths, else a description in the text\'s language', () => {
+  it('fills {{BOARD}} and {{SPECS_DIR}} with the run\'s paths, else a description', () => {
     const catalog = loadPersonas(tmpDir('rein-render-'), '/nonexistent');
     const context = { userDir: '/u', projectDir: '/p', catalog };
     const body = 'board {{BOARD}}; specs {{SPECS_DIR}}';
     expect(renderPersona(body, { ...context, board: '/r/.rein/runs/t-01/board.md', specs: '/r/.rein/specs' })).toBe('board `/r/.rein/runs/t-01/board.md`; specs `/r/.rein/specs/`');
     expect(renderPersona(body, context)).toBe("board the team's `board.md` file; specs the project's `specs/` folder");
-    expect(renderPersona(body, { ...context, textLang: 'pt-BR' })).toBe('board `board.md`, na pasta da equipe; specs `specs/`, pasta do projeto');
-    expect(renderPersona(body, { ...context, textLang: 'es' })).toBe(renderPersona(body, context));
   });
 
   it('fills {{CLAUDE_CODE}} with the shared block in the session language, else English, else nothing', () => {
     const blocks = tmpDir('rein-blocks-');
     writeRaw(blocks, 'en', 'claude-code', '\nUse subagents wisely. Cost: $& and $1 stay as written.\n');
-    writeRaw(blocks, 'pt-BR', 'claude-code', 'Use subagents com critério.');
     const catalog = loadPersonas(blocks, '/nonexistent');
     const render = (lang?: string, blockDir = blocks) =>
       renderPersona('Body.\n\n{{CLAUDE_CODE}}\n{{UNKNOWN}}', { userDir: '/u', projectDir: '/p', catalog, lang, blockDir });
     expect(render()).toBe('Body.\n\nUse subagents wisely. Cost: $& and $1 stay as written.\n{{UNKNOWN}}');
-    expect(render('pt-BR')).toBe('Body.\n\nUse subagents com critério.\n{{UNKNOWN}}');
     expect(render('fr')).toContain('Use subagents wisely.');
     // No block (e.g. a user persona with the placeholder on an older install): it renders empty.
     expect(render('en', tmpDir('rein-blocks-'))).toBe('Body.\n\n\n{{UNKNOWN}}');
     expect(readBlock('nope', 'en', blocks)).toBe('');
   });
 
-  it('takes the block in the language of the persona text, before the other placeholders', () => {
+  it('takes the English block, before the other placeholders', () => {
     const blocks = tmpDir('rein-blocks-');
     writeRaw(blocks, 'en', 'claude-code', 'English block.');
-    writeRaw(blocks, 'pt-BR', 'claude-code', 'Bloco em português.');
+    writeRaw(blocks, 'pt-BR', 'claude-code', 'Bloco em português.'); // not read: blocks are English (ADR 0016)
     const catalog = loadPersonas(blocks, '/nonexistent');
     const context = { userDir: '/u', projectDir: '/p', catalog, blockDir: blocks };
     // A pt-BR session on an English-only persona: the English block, matching the text around it.
-    expect(renderPersona('{{CLAUDE_CODE}}', { ...context, lang: 'pt-BR', textLang: 'en' })).toBe('English block.');
+    expect(renderPersona('{{CLAUDE_CODE}}', { ...context, lang: 'pt-BR' })).toBe('English block.');
     // Text that another placeholder inserts may quote the marker; it is not expanded.
     expect(renderPersona('{{CLAUDE_CODE}}\n{{TEAM}}', { ...context, team: 'Use {{CLAUDE_CODE}} in a persona.' })).toBe(
       'English block.\nUse {{CLAUDE_CODE}} in a persona.',
@@ -551,16 +547,13 @@ describe('persona workspace', () => {
     ]);
   });
 
-  it('is `main` for the personas that only read the repository, in every language', () => {
+  it('is `main` for the personas that only read the repository', () => {
     const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
-    for (const lang of ['en', 'pt-BR']) {
+    for (const lang of ['en']) {
       const places = Object.fromEntries([...catalog.values()].map((p) => [p.name, personaWorkspace(p, lang).workspace]));
       expect(Object.keys(places).filter((name) => places[name] === 'main').sort()).toEqual(['devops', 'lead', 'pm', 'reviewer']);
     }
-    // Declared in each file, so a user's file in one language does not borrow the other's.
-    for (const name of ['devops', 'lead', 'pm', 'reviewer']) {
-      for (const lang of ['en', 'pt-BR']) expect(catalog.get(name)!.variants.get(lang)!.workspace).toBe('main');
-    }
+    for (const name of ['devops', 'lead', 'pm', 'reviewer']) expect(catalog.get(name)!.variants.get('en')!.workspace).toBe('main');
   });
 
   it('is a column of `rein --list` once some persona declares it', () => {
@@ -620,7 +613,7 @@ describe('in a terminal of a given width', () => {
       // Every line keeps its flag, its languages and the marks before the description.
       for (const name of catalog.keys()) expect(lines.some((l) => l.includes(`--${name} `))).toBe(true);
       expect(lines.find((l) => l.includes('--developer'))).toContain('+context 3');
-      expect(lines.find((l) => l.includes('--developer'))).toContain('[en, pt-BR]');
+      expect(lines.find((l) => l.includes('--developer'))).toContain('[en]');
     });
 
     it('leaves the description out below 70 columns, and cuts it with … when it does not fit', () => {

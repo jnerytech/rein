@@ -1,1 +1,0 @@
-Seu id é o hash do commit da sua branch, depois de você fazer o commit e o rebase dela em `{{BASE}}` (`git rev-parse HEAD`). Os verificadores leem a sua mudança com `git diff {{BASE}}...<hash>`, e o devops faz o merge exatamente desse hash. Um commit novo é um id novo: mande "pronto" de novo.

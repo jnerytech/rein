@@ -69,7 +69,12 @@ const { shortPath } = await import('../../src/team/prune.js');
 const { claimNewRun } = await import('../../src/team/run-factory.js');
 const { realPorts } = await import('../../src/team/ports.js');
 
-const catalog = loadPersonas(undefined, tmpDir('rein-personas-'));
+// The built-in personas are English only (ADR 0016): the persona language is asked only for a persona that
+// has another, so the user's `developer` has a pt-BR version too.
+const userPersonas = tmpDir('rein-personas-');
+mkdirSync(join(userPersonas, 'pt-BR'), { recursive: true });
+writeFileSync(join(userPersonas, 'pt-BR', 'developer.md'), '---\nname: developer\ndescription: Desenvolvedor - muda o código\n---\nVocê é o desenvolvedor.\n');
+const catalog = loadPersonas(undefined, userPersonas);
 let cwd: string;
 const savedEnv = { ...process.env };
 

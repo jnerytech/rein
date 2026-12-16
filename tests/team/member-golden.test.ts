@@ -58,7 +58,8 @@ function worktreeRun(lang: string): TeamRun {
   return run;
 }
 
-const LANGS = ['en', 'pt-BR'];
+// The team texts are English only (ADR 0016), so one language has the golden texts.
+const LANGS = ['en'];
 const AT = new Date('2026-12-10T14:05:33Z');
 
 describe.each(LANGS)('golden team texts in %s', (lang) => {

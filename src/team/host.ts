@@ -56,8 +56,8 @@ export interface SessionHost {
 }
 
 /** What rein says of a session host it does not have, wherever it comes up. */
-export function hostMissing(kind: string, lang: string = DEFAULT_LANG): string {
-  return teamText('team-host-missing', lang, { KIND: kind });
+export function hostMissing(kind: string): string {
+  return teamText('team-host-missing', { KIND: kind });
 }
 
 /** The host of a kind; a kind this rein does not have (e.g. from a newer rein) is a UsageError. */
