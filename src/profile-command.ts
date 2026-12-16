@@ -401,7 +401,8 @@ export async function importProfiles(io: ProfileIo, file: string | undefined, fl
   }
   if (!imported.length) return;
   io.say(t.deleteWarning);
-  if (source.kind === 'json' && source.hasOther) {
+  // A settings.json is never edited or deleted: rewriting JSON would lose the rest of it.
+  if (source.kind === 'json') {
     io.say(t.settingsKept(path));
     return;
   }

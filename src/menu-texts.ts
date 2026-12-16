@@ -864,7 +864,7 @@ const en = {
     skipped: (name: string): string => `Profile ${name} kept as it was.`,
     imported: (name: string, file: string): string => `Profile ${name} copied into ${file}.`,
     deleteWarning: 'A delete does not erase the file from the disk or from git history: a key that was ever committed or shared must be replaced at the gateway.',
-    settingsKept: (file: string): string => `${file} holds other settings, so rein does not offer to delete it.`,
+    settingsKept: (file: string): string => `${file} is a settings file, so rein does not edit or delete it.`,
     qDeleteSource: (file: string, trim: boolean): string => (trim ? `Take only the copied lines out of ${file}? The other variables stay.` : `Delete ${file}?`),
     cleaned: (file: string, result: string): string =>
       ({ deleted: `${file} deleted.`, trimmed: `The copied lines are out of ${file}.`, changed: `${file} changed since it was read, or is not the same file, so rein left it alone.`, gone: `${file} is already gone.` } as Record<string, string>)[result] ?? `${file}: ${result}`,
@@ -1740,7 +1740,7 @@ const ptBR: MenuTexts = {
     skipped: (name) => `Perfil ${name} ficou como estava.`,
     imported: (name, file) => `Perfil ${name} copiado para ${file}.`,
     deleteWarning: 'Apagar não tira o arquivo do disco nem do histórico do git: uma chave que já foi commitada ou compartilhada tem de ser trocada no gateway.',
-    settingsKept: (file) => `${file} tem outras configurações, então o rein não oferece apagá-lo.`,
+    settingsKept: (file) => `${file} é um arquivo de configurações, então o rein não o edita nem o apaga.`,
     qDeleteSource: (file, trim) => (trim ? `Tirar de ${file} só as linhas copiadas? As outras variáveis ficam.` : `Apagar ${file}?`),
     cleaned: (file, result) =>
       ({ deleted: `${file} apagado.`, trimmed: `As linhas copiadas saíram de ${file}.`, changed: `${file} mudou desde a leitura, ou não é o mesmo arquivo, então o rein não mexeu.`, gone: `${file} já não existe.` } as Record<string, string>)[result] ?? `${file}: resultado ${result}`,

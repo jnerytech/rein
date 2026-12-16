@@ -139,6 +139,20 @@ describe('rein profile import of a settings.json', () => {
   });
 });
 
+describe('a settings.json with only profile keys', () => {
+  it('is never offered for deletion and stays as it was', async () => {
+    const w = profileSetup();
+    const source = join(w.base, 'settings.json');
+    const text = JSON.stringify({ env: { ANTHROPIC_BASE_URL: URL_A, ANTHROPIC_AUTH_TOKEN: KEY, ANTHROPIC_DEFAULT_SONNET_MODEL: 'gw-sonnet' } });
+    w.put(source, text);
+    const prompter = scripted([true, true]);
+    await importProfiles(w.io({ terminal: true, prompter }), source, flags({ as: 'co' }));
+    expect(prompter.asked).toHaveLength(1);
+    expect(readFileSync(source, 'utf8')).toBe(text);
+    expect(w.lines.join('\n')).toContain('does not edit or delete');
+  });
+});
+
 describe('an existing profile of the same name', () => {
   const old = `REIN_ACME_GATEWAY_URL='${URL_B}'\nREIN_ACME_GATEWAY_KEY='sk-FAKE-old'\nREIN_ACME_MODEL_FABLE='old-fable'\n# keep\n`;
 

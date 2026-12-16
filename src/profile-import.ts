@@ -180,7 +180,7 @@ export function cleanSource(file: string, source: Source, imported: string[]): C
   }
   const again = readDotenvFile(file);
   if (!stat.isFile() || 'unreadable' in again || again.text !== source.file.text || again.dev !== source.file.dev || again.ino !== source.file.ino) return 'changed';
-  if (source.hasOther && source.kind === 'env') {
+  if (source.hasOther) {
     let text = source.file.text;
     for (const name of imported) text = editProfileText(text, name, 'remove');
     writeFileAtomic(file, text, source.file.mode & 0o777);
