@@ -1,0 +1,58 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { launch, runSession } from '../src/launch.js';
+
+const node = process.execPath;
+
+describe('runSession (ADR 0015)', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('resolves with the exit code of claude, and rein does not exit', async () => {
+    const exit = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
+    expect(await runSession(node, ['-e', 'process.exit(3)'])).toEqual({ code: 3 });
+    expect(await runSession(node, ['-e', ''])).toEqual({ code: 0 });
+    expect(exit).not.toHaveBeenCalled();
+  });
+
+  it('resolves with the signal that ended claude', async () => {
+    expect(await runSession(node, ['-e', "process.kill(process.pid, 'SIGTERM')"])).toEqual({ signal: 'SIGTERM' });
+  });
+
+  it('says that claude is missing and resolves with 127', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    expect(await runSession('/nonexistent/claude-bin', [])).toEqual({ code: 127 });
+    expect(error).toHaveBeenCalledWith('rein: "/nonexistent/claude-bin" not found. Install Claude Code or set REIN_CLAUDE_BIN.');
+  });
+
+  it('runs onExit once and leaves no signal handler of its own behind', async () => {
+    const before = ['SIGINT', 'SIGTERM', 'SIGHUP'].map((s) => process.listenerCount(s));
+    const onExit = vi.fn();
+    await runSession(node, ['-e', ''], { onExit });
+    expect(onExit).toHaveBeenCalledTimes(1);
+    expect(['SIGINT', 'SIGTERM', 'SIGHUP'].map((s) => process.listenerCount(s))).toEqual(before);
+  });
+
+  it('passes the environment of the hooks to claude', async () => {
+    const end = await runSession(node, ['-e', 'process.exit(process.env.REIN_TEST_X === "1" ? 0 : 9)'], { env: { REIN_TEST_X: '1' } });
+    expect(end).toEqual({ code: 0 });
+  });
+});
+
+describe('launch', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('exits with the code of claude', async () => {
+    const exited = new Promise<number>((resolve) => {
+      vi.spyOn(process, 'exit').mockImplementation(((code?: number) => resolve(code ?? -1)) as never);
+    });
+    launch(node, ['-e', 'process.exit(5)']);
+    expect(await exited).toBe(5);
+  });
+
+  it('ends rein by the same signal that ended claude', async () => {
+    const killed = new Promise<[number, string | number | undefined]>((resolve) => {
+      vi.spyOn(process, 'kill').mockImplementation(((pid: number, signal?: string | number) => resolve([pid, signal])) as never);
+    });
+    launch(node, ['-e', "process.kill(process.pid, 'SIGTERM')"]);
+    expect(await killed).toEqual([process.pid, 'SIGTERM']);
+  });
+});
