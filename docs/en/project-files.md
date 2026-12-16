@@ -142,7 +142,8 @@ of these in a new git repository and checks that `git status` is empty and that 
 | --- | --- | --- | --- |
 | Context of the project | `rein context new`, `edit`, `promote` | `.rein/personas/en/` (`repo` mode, or `--repo`) | No |
 | Your private context for the project | `rein context new --project`, `edit --project` | `~/.config/rein/projects/<key>/personas/en/` | Not in the repository |
-| Project personas | `rein persona new`, `rein --persona-creator` | `.rein/personas/<lang>/` in both modes | No |
+| Personas of the project | `rein persona new --repo` (or without a flag in `repo` mode), `rein --persona-creator` | `.rein/personas/<lang>/` | No |
+| Your private personas for the project | `rein persona new --project` (or without a flag in `external` mode) | `~/.config/rein/projects/<key>/personas/<lang>/` | Not in the repository |
 | Saved teams of the project | `rein team ... --save --project` | `.rein/teams/` | No |
 | ADRs of the architect | the architect persona | `.rein/adr/` (`repo` mode) | No |
 | Specs, project board, archived boards | a team's lead, `rein team prune` | `.rein/specs/`, `.rein/board/`, `.rein/boards/`: each also has a `.gitignore` of its own | No |
@@ -150,7 +151,7 @@ of these in a new git repository and checks that `git status` is empty and that 
 | Board and spec templates | you | `.rein/templates/` in both modes | No |
 | The storage choice | `rein project store` | `.rein/config.json` | No, unless your repository tracks it |
 
-In `external` mode the personas, templates and teams of the project stay in `.rein/`, so rein still writes
-`.rein/.gitignore` when a session starts in a project that has a `.rein/`, and when it makes a persona. Outside git there is
+In `external` mode the templates and teams of the project stay in `.rein/`, so rein still writes
+`.rein/.gitignore` when a session starts in a project that has a `.rein/`. Outside git there is
 nothing to ignore. Two cases show in git on purpose: you chose to track `.rein/` (`rein project store --no-gitignore`),
 and the specs when you chose to have git track them.
