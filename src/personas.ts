@@ -61,7 +61,7 @@ export type PersonaCatalog = Map<string, Persona> & {
 export const PERSONA_NAME = /^[a-z0-9][a-z0-9-]*$/;
 
 /** A persona named like a flag would take it over: `--model` would pick the persona instead. */
-const RESERVED_PERSONA_NAMES = new Set([
+export const RESERVED_PERSONA_NAMES = new Set([
   // rein's own
   'help', 'interactive', 'lang', 'last', 'list', 'mode', 'persona', 'plain', 'print-cmd', 'pt', 'safe', 'version',
   // claude's, which rein passes on

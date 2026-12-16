@@ -13,6 +13,7 @@ import { checkSessionProject, describeSessionProject } from './project-connectio
 import type { LaunchOptions } from './options.js';
 import { loadPersonas, personaList, projectPersonaDir, type PersonaCatalog } from './personas.js';
 import { contextNewLaunch, parseContextNew } from './context-new.js';
+import { parsePersonaNew, personaNewLaunch, preparePersonaDir } from './persona-new.js';
 import { personaContextLines, prepareContextFile, runContext, runProject } from './project.js';
 import { latestOrNewSession, timeAgo } from './session-name.js';
 import { activeMemberCount, activeRuns } from './team/active-runs.js';
@@ -35,6 +36,15 @@ function checkSoloProject(passthrough: string[], texts: MenuTexts, printCmd = fa
   if (printCmd) return describeSessionProject(session);
   checkSessionProject(session);
   return undefined;
+}
+
+/** Opens the persona-creator session that `context new` and `persona new` prepared. */
+async function launchCreator(options: LaunchOptions, catalog: PersonaCatalog, bin: string, lang?: string): Promise<void> {
+  checkSoloProject(options.passthrough, menuLanguage(lang).texts);
+  await openSessionProject(process.cwd(), catalog, options.lang);
+  const args = prepare(catalog, withPromptRefresh(withSoloHub(options), bin));
+  exportEffort(args);
+  launch(bin, args);
 }
 
 function printList(catalog: PersonaCatalog, lang: string, context: ReadonlyMap<string, number>): void {
@@ -84,15 +94,18 @@ async function main(): Promise<void> {
       if (parsed.argv[0] === 'new') {
         const { options, target } = contextNewLaunch(parseContextNew(parsed.argv.slice(1), new Set(catalog.keys())), new Set(catalog.keys()), parsed.lang ?? (process.env.REIN_LANG || undefined));
         for (const line of prepareContextFile(process.cwd(), target)) console.error(line);
-        checkSoloProject(options.passthrough, menuLanguage(parsed.lang).texts);
-        await openSessionProject(process.cwd(), catalog, options.lang);
-        const args = prepare(catalog, withPromptRefresh(withSoloHub(options), bin));
-        exportEffort(args);
-        launch(bin, args);
+        await launchCreator(options, catalog, bin, parsed.lang);
         return;
       }
       runContext(parsed.argv, new Set(catalog.keys()));
       return;
+    case 'persona': {
+      if (parsed.argv[0] !== 'new') throw new UsageError('Usage: rein persona new [<name>] [--project|--user] [--mode <mode>|--safe]');
+      const { options, target } = personaNewLaunch(parsePersonaNew(parsed.argv.slice(1)), new Set(catalog.keys()), parsed.lang ?? (process.env.REIN_LANG || undefined));
+      for (const line of preparePersonaDir(target)) console.error(line);
+      await launchCreator(options, catalog, bin, parsed.lang);
+      return;
+    }
     case 'project':
       runProject(parsed.argv, { activeRuns, activeMembers: activeMemberCount, texts: menuLanguage(parsed.lang).texts.storage });
       return;
@@ -120,9 +133,10 @@ async function main(): Promise<void> {
         }
         return;
       }
-      const { options, confirmed, contextNew } = result;
+      const { options, confirmed, contextNew, personaNew } = result;
       if (!confirmed) return;
       if (contextNew) for (const line of prepareContextFile(process.cwd(), contextNew)) console.error(line);
+      if (personaNew) for (const line of preparePersonaDir(personaNew)) console.error(line);
       checkSoloProject(options.passthrough, language.texts);
       if (options.persona) await openSessionProject(process.cwd(), catalog, options.lang);
       const args = prepare(catalog, withSoloHub(options));

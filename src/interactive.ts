@@ -37,6 +37,7 @@ import { RefusedError } from './args.js';
 import { readBoardMode } from './storage.js';
 import { contextTarget, isProject, openProject, personaContextLines, planStorage, setBoardMode, setGitignore, setSpecsMode, setStorage, specsTracked, storageState } from './project.js';
 import type { ContextTarget } from './project.js';
+import { personaNameProblem, personaNewPrompt, personaTarget, type PersonaPlace, type PersonaTarget } from './persona-new.js';
 import { CONTEXT_NEW_PERMISSION, contextNewPrompt, CREATOR } from './context-new.js';
 import { resumableSessions, suggestSessionName, timeAgo } from './session-name.js';
 import { activeRuns } from './team/active-runs.js';
@@ -56,9 +57,9 @@ interface LastChoices {
 export const NONE = '';
 
 /** The first step of the menu: one session with a persona, or a team. */
-type StartChoice = 'persona' | 'context' | 'team';
+type StartChoice = 'persona' | 'context' | 'newPersona' | 'team';
 
-const START_CHOICES: StartChoice[] = ['persona', 'context', 'team'];
+const START_CHOICES: StartChoice[] = ['persona', 'context', 'newPersona', 'team'];
 
 export const LANG_LABELS: Record<string, string> = {
   en: 'English',
@@ -372,6 +373,8 @@ export interface InteractiveResult {
   startTeam?: boolean;
   /** The context file the guided session writes: the caller makes its folder ready before launching. */
   contextNew?: ContextTarget;
+  /** The folder a guided new persona goes in; rein makes it ready before the session. */
+  personaNew?: PersonaTarget;
 }
 
 /**
@@ -404,8 +407,8 @@ export async function runInteractive(
   let quick = false;
   /** "New session" picked on the Continue step: it already answered the Session step. */
   let fresh = false;
-  /** The guided "project instructions" session: the creator's first message, and the file it writes. */
-  let guided: { prompt: string; target: ContextTarget } | undefined;
+  /** A guided session of the creator: its first message, and the file or folder it writes. */
+  let guided: { prompt: string; target?: ContextTarget; persona?: PersonaTarget } | undefined;
   const withContext = personaContextLines(cwd, new Set([...personaNames, 'all']));
   let options!: LaunchOptions;
   let confirmed = false;
@@ -685,6 +688,49 @@ export async function runInteractive(
     return 'next';
   };
 
+  let newPersona: { place: PersonaPlace; name?: string } = { place: 'user' };
+  /** Where a persona made with Claude goes. */
+  const personaPlaceStep: Step = async () => {
+    const picked = await askStep(
+      select<PersonaPlace>({
+        message: t.newPersona.place,
+        options: [
+          { value: 'project', label: t.newPersona.project, hint: t.newPersona.projectHint },
+          { value: 'user', label: t.newPersona.user, hint: t.newPersona.userHint },
+        ],
+        initialValue: guided ? newPersona.place : personaTarget(cwd, undefined).place,
+      }),
+      t,
+    );
+    if (picked === BACK) return 'back';
+    newPersona = { ...newPersona, place: picked };
+    return 'next';
+  };
+
+  /** The name, or none: Claude and the user choose it. Checked here; it goes into the prompt. */
+  const personaNameStep: Step = async () => {
+    const typed = await askStep(
+      text({
+        message: t.newPersona.name,
+        initialValue: newPersona.name ?? '',
+        validate: (value) => (value?.trim() ? personaNameProblem(value.trim()) : undefined),
+      }),
+      t,
+    );
+    if (typed === BACK) return 'back';
+    const name = typed.trim() || undefined;
+    newPersona = { ...newPersona, ...(name ? { name } : { name: undefined }) };
+    const target = personaTarget(cwd, newPersona.place, process.env, name);
+    guided = { prompt: personaNewPrompt(name, target, new Set(catalog.keys())), persona: target };
+    persona = CREATOR;
+    lang = language.lang;
+    model = NONE;
+    effort = NONE;
+    sessionChoice = 'new';
+    typedName = undefined;
+    return 'next';
+  };
+
   const steps = [personaStep, continueStep, langStep, permissionStep, modelStep, effortStep, sessionStep, nameStep, launchStep];
   let start = validDefault(last.start, START_CHOICES) ?? 'persona';
   // Where the cursor starts on Start: back from the settings, on them.
@@ -698,7 +744,12 @@ export async function runInteractive(
         message: t.start.message,
         options: [
           { value: 'persona', label: t.start.persona, hint: t.start.personaHint },
-          ...(catalog.has(CREATOR) ? [{ value: 'context' as const, label: t.start.context, hint: t.start.contextHint }] : []),
+          ...(catalog.has(CREATOR)
+            ? [
+                { value: 'context' as const, label: t.start.context, hint: t.start.contextHint },
+                { value: 'newPersona' as const, label: t.start.newPersona, hint: t.start.newPersonaHint },
+              ]
+            : []),
           { value: 'team', label: t.start.team, hint: t.start.teamHint },
           ...(project
             ? [{ value: 'settings' as const, label: t.start.settings, hint: t.start.settingsHint(t.settings.modes[project.mode], t.settings.ignored[project.ignore]) }]
@@ -725,11 +776,15 @@ export async function runInteractive(
       if ((await walk([contextStep, launchStep])) === 'done') break;
       continue;
     }
+    if (start === 'newPersona') {
+      if ((await walk([personaPlaceStep, personaNameStep, launchStep])) === 'done') break;
+      continue;
+    }
     if ((await walk(steps)) === 'done') break;
   }
 
   // The steps set it; the compiler cannot see through them.
-  const chosen = guided as { target: ContextTarget } | undefined;
+  const chosen = guided as { target?: ContextTarget; persona?: PersonaTarget } | undefined;
   outro(confirmed ? t.session.starting : t.session.notLaunched);
   if (confirmed) {
     saveLastChoices(lastPath, {
@@ -744,5 +799,5 @@ export async function runInteractive(
       session: resumeIdOf() ? 'new' : sessionOf(),
     });
   }
-  return { options, confirmed, ...(chosen ? { contextNew: chosen.target } : {}) };
+  return { options, confirmed, ...(chosen?.target ? { contextNew: chosen.target } : {}), ...(chosen?.persona ? { personaNew: chosen.persona } : {}) };
 }

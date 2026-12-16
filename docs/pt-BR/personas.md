@@ -83,7 +83,20 @@ isso.
 Para contar a uma persona que já existe como é este projeto, em vez de escrever uma nova, use
 [`rein context new <persona>`](project-context.md#editar-e-gerenciar-os-arquivos).
 
-O jeito mais fácil de escrever uma é `rein --persona-creator`: ele olha o projeto atual e as
+```sh
+rein persona new                 # o Claude lê o projeto, pergunta e escreve a persona
+rein persona new data-analyst    # com o nome já escolhido
+rein persona new --user          # sua, em todos os projetos (--project: este projeto)
+```
+
+Sem flag, a persona vai para o `.rein/personas` do projeto quando você está num projeto (repositório git ou pasta
+com `.rein/`), senão para as suas personas (`~/.config/rein/personas`). É o mesmo lugar toda vez, numa mesma pasta. O rein escolhe a pasta e avisa o Claude, então ele não pergunta onde salvar. O Claude escreve
+os arquivos `en` e `pt-BR` e termina dizendo como testar (`rein --list`, depois `rein --<nome>`). O git ignora o
+`.rein/` por padrão, então uma persona de projeto fica só na sua máquina até você mandar o git rastrear. A sessão
+começa em `acceptEdits`, não em yolo, porque lê texto que pode vir de outros; `--mode <modo>` e `--safe` mudam isso.
+O menu tem o mesmo como **Persona nova**.
+
+Você também pode abrir `rein --persona-creator` e dizer onde a persona vai. Ele olha o projeto atual e as
 personas que você já tem, pergunta o que você precisa pelo diálogo de perguntas do Claude, mostra um rascunho e
 escreve o arquivo na camada de usuário ou de projeto, seguindo o
 [método das personas](../../docs/persona-methodology.md) (em inglês).

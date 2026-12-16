@@ -86,7 +86,7 @@ describe('runInteractive start step', () => {
     answers = ['team'];
     await runInteractive(catalog, 'claude', cwd);
     expect(asked[0]!.message).toBe('Start');
-    expect(asked[0]!.options!.map((o) => o.label)).toEqual(['Persona', 'Project instructions', 'Team']);
+    expect(asked[0]!.options!.map((o) => o.label)).toEqual(['Persona', 'Project instructions', 'New persona', 'Team']);
     expect(asked[0]!.initialValue).toBe('persona');
   });
 
@@ -257,7 +257,7 @@ describe('the persona menu in pt-BR', () => {
     answers = ['persona', 'architect', 'yolo', NONE, NONE, 'new', '', 'cancel'];
     const { options, confirmed } = await runInteractive(catalog, 'claude', cwd, { language: pt() });
     expect(messages()).toEqual(['Começar', 'Persona', 'Permissões', 'Modelo', 'Effort', 'Sessão', 'Nome da sessão', 'Iniciar?']);
-    expect(step('Começar').options!.map((o) => o.label)).toEqual(['Persona', 'Instruções do projeto', 'Equipe']);
+    expect(step('Começar').options!.map((o) => o.label)).toEqual(['Persona', 'Instruções do projeto', 'Persona nova', 'Equipe']);
     expect(step('Persona').options!.at(-1)!.label).toBe('Nenhuma');
     expect(step('Permissões').options!.map((o) => o.label)).toEqual(['yolo', 'default', 'acceptEdits', 'plan']);
     expect(step('Modelo').options!.map((o) => o.label)).toEqual(['padrão (persona: opus)', 'opus', 'sonnet', 'haiku']);
@@ -403,14 +403,14 @@ describe('Project settings (ADR 0007, step 3)', () => {
   it('is not offered outside a project', async () => {
     answers = ['team'];
     await runInteractive(catalog, 'claude', cwd);
-    expect(labels()).toEqual(['Persona', 'Project instructions', 'Team']);
+    expect(labels()).toEqual(['Persona', 'Project instructions', 'New persona', 'Team']);
   });
 
   it('is offered inside one, with the state as its hint', async () => {
     project();
     answers = ['team'];
     await runInteractive(catalog, 'claude', cwd);
-    expect(labels()).toEqual(['Persona', 'Project instructions', 'Team', 'Project settings']);
+    expect(labels()).toEqual(['Persona', 'Project instructions', 'New persona', 'Team', 'Project settings']);
     expect(asked[0]!.options!.at(-1)).toMatchObject({
       hint: "where rein keeps this project's files: outside the repository, .rein/ tracked",
     });
@@ -819,5 +819,33 @@ describe('project instructions from the menu', () => {
     expect(own.options!.find((o) => o.value === 'developer')).toMatchObject({ hint: 'has 2 lines of project instructions' });
     const persona = asked.find((a) => a.message === 'Persona')!;
     expect(persona.options!.find((o) => o.value === 'developer')!.label).toBe('developer +project context (2 lines)');
+  });
+});
+
+describe('a new persona from the menu', () => {
+  const messages = () => asked.map((a) => a.message);
+
+  it('asks where, then the name, and leaves the creator session with the folder chosen', async () => {
+    answers = ['newPersona', 'user', 'data-analyst', true];
+    const { options, confirmed, personaNew } = await runInteractive(catalog, 'claude', cwd);
+    expect(messages()).toEqual(['Start', 'Where does the new persona live?', 'Name of the persona (empty: choose it with Claude)', 'Launch?']);
+    expect(confirmed).toBe(true);
+    expect(options.persona).toBe('persona-creator');
+    expect(options.permission).toBe('acceptEdits');
+    expect(personaNew!.place).toBe('user');
+    expect(options.passthrough[0]).toContain('Mode: new persona');
+    expect(options.passthrough[0]).toContain('The name is data-analyst.');
+    expect(options.passthrough[0]).toContain(`${personaNew!.dir}/<lang>/<name>.md`);
+  });
+
+  it('checks the name as it is typed, and an empty one leaves the choice to Claude', async () => {
+    answers = ['newPersona', 'project', '', true];
+    const { options } = await runInteractive(catalog, 'claude', cwd);
+    const name = asked.find((a) => a.message.startsWith('Name of the persona')) as unknown as { validate: (v: string) => string | undefined };
+    expect(name.validate('Bad Name')).toContain('is not a persona name');
+    expect(name.validate('model')).toContain('command-line flag');
+    expect(name.validate('data-analyst')).toBeUndefined();
+    expect(name.validate('')).toBeUndefined();
+    expect(options.passthrough[0]).toContain('Choose the name with the user.');
   });
 });

@@ -24,6 +24,15 @@ const en = {
     allHint: 'every persona of this project',
     has: (lines: number): string => `has ${lines} line${lines === 1 ? '' : 's'} of project instructions`,
   },
+  /** The guided session that creates a persona. */
+  newPersona: {
+    place: 'Where does the new persona live?',
+    project: 'This project',
+    projectHint: 'shared through the repository, in .rein/personas (git ignores it by default)',
+    user: 'Yours',
+    userHint: 'in every project, in your rein settings',
+    name: 'Name of the persona (empty: choose it with Claude)',
+  },
   /** The "default" choice of a model or effort: the persona's value when it declares one. */
   defaultValue: (persona?: string): string => (persona ? `default (persona: ${persona})` : 'default'),
 
@@ -34,6 +43,8 @@ const en = {
     team: 'Team',
     context: 'Project instructions',
     contextHint: "for a persona, written with Claude's help: it reads the project and asks",
+    newPersona: 'New persona',
+    newPersonaHint: "a persona of your own or of this project, written with Claude's help",
     teamHint: 'a lead plus members in the background',
     settings: 'Project settings',
     settingsHint: (mode: string, ignore: string): string => `where rein keeps this project's files: ${mode}, .rein/ ${ignore}`,
@@ -594,6 +605,14 @@ const ptBR: MenuTexts = {
     allHint: 'todas as personas deste projeto',
     has: (lines) => `tem ${lines} ${lines === 1 ? 'linha' : 'linhas'} de instruções do projeto`,
   },
+  newPersona: {
+    place: 'Onde fica a persona nova?',
+    project: 'Este projeto',
+    projectHint: 'compartilhada pelo repositório, em .rein/personas (o git ignora por padrão)',
+    user: 'Sua',
+    userHint: 'em todos os projetos, nas suas configurações do rein',
+    name: 'Nome da persona (vazio: escolher com o Claude)',
+  },
   defaultValue: (persona) => (persona ? `padrão (persona: ${persona})` : 'padrão'),
 
   start: {
@@ -603,6 +622,8 @@ const ptBR: MenuTexts = {
     team: 'Equipe',
     context: 'Instruções do projeto',
     contextHint: 'para uma persona, escritas com ajuda do Claude: ele lê o projeto e pergunta',
+    newPersona: 'Persona nova',
+    newPersonaHint: 'uma persona sua ou deste projeto, escrita com ajuda do Claude',
     teamHint: 'uma líder e membros em segundo plano',
     settings: 'Configurações do projeto',
     settingsHint: (mode: string, ignore: string): string => `onde o rein guarda os arquivos deste projeto: ${mode}, .rein/ ${ignore}`,

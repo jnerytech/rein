@@ -21,11 +21,12 @@ The commands, then the options they share.
 ## Commands
 
 ```
-rein                        Interactive menu: one persona session, project instructions or a team
+rein                        Interactive menu: one persona session, project instructions, a new persona or a team
 rein --<persona> [args...]  Start claude with that persona (yolo by default)
 rein --<persona> --last     Resume this folder's latest session of that persona
 rein --plain [args...]      Start claude with rein's defaults, no persona
 rein team [...]             Start or manage a team of personas (see Teams)
+rein persona new [...]      Have Claude write a new persona (see Personas)
 rein context [...]          Show, write with Claude (new) and edit your context files (see Project context)
 rein project store [...]    Show or move where rein keeps this project's files (see Project files)
 ```
@@ -335,6 +336,8 @@ To change it:
 - **Project instructions**: Claude writes this project's instructions for a persona (or all of them): it reads the
   project, asks, shows a draft and writes it after you approve. The same as
   [`rein context new`](project-context.md#edit-and-manage-the-files). The persona list marks the personas that have some.
+- **New persona**: Claude writes a persona for this project or for you, with the place already chosen. The same as
+  [`rein persona new`](personas.md#your-own-personas).
 - **Team**: a lead plus members in the background. The menu continues as [`rein team`](teams.md#teams).
 - **Project settings**: where rein keeps this project's files, whether git ignores `.rein/` and tracks the
   specs, and whether teams share one board (see

@@ -38,10 +38,10 @@ const BUILTIN_TUNING: Record<string, Row> = {
 // The lead and the devops carry the worktree rules of ADR 0005 (merge, sweep, --discard), and
 // Portuguese needs more words for them. The devops and the persona-creator also carry the team
 // workflow of ADR 0006 (the integrate message, asking through the lead); the persona-creator also has a second mode,
-// the project's instructions for an existing persona. Each cap is just above the
+// the project's instructions for an existing persona, or a new persona with its place chosen. Each cap is just above the
 // longest of its two languages.
 const WORD_CAP = 1000;
-const WORD_CAPS: Record<string, number> = { pm: 1200, architect: 1050, lead: 1040, devops: 1115, 'persona-creator': 1340 };
+const WORD_CAPS: Record<string, number> = { pm: 1200, architect: 1050, lead: 1040, devops: 1115, 'persona-creator': 1370 };
 
 const dir = builtinPersonaDir();
 const files = Object.keys(HEADINGS).flatMap((lang) =>

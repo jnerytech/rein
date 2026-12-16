@@ -1071,6 +1071,11 @@ export interface ContextTarget {
   notes: string[];
 }
 
+/** Refuses a path with a control character: it goes into a prompt and the terminal, where a newline in a folder name could carry text of its own. */
+export function assertPlainPath(path: string): void {
+  if (/\p{Cc}/u.test(path)) throw new RefusedError(`${JSON.stringify(path)} has a control character; rename the folder`);
+}
+
 /**
  * Where the `name` context file goes for `layer`, the same place `rein context edit` resolves; without a layer, the repository's
  * `.rein/context/` for a project that keeps its files there, else the private folder of this project. Writes nothing.
@@ -1080,7 +1085,7 @@ export function contextTarget(cwd: string, name: string, layer: ContextLayer | u
   const { paths, notes } = contextFiles(cwd, name, env);
   const path = paths[chosen];
   // The path goes into a prompt and the terminal: a control character (a newline in a folder name) could carry text of its own.
-  if (/\p{Cc}/u.test(path)) throw new RefusedError(`${JSON.stringify(path)} has a control character; rename the folder`);
+  assertPlainPath(path);
   return { path, layer: chosen, exists: statSync(path, { throwIfNoEntry: false })?.isFile() === true, notes: chosen === 'project' ? notes : [] };
 }
 

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { UsageError } from '../src/args.js';
@@ -150,4 +150,30 @@ describe('the mark of a persona with instructions of the project', () => {
     expect(list.find((l) => l.includes('--developer'))).toContain('[+project context (12 lines)]');
     expect(list.find((l) => l.includes('--reviewer'))).not.toContain('project context');
   });
+});
+
+describe('a link in the way of the file', () => {
+  /** What the repository wired in `.rein/`, as `prepareContextFile` finds it; the folder outside stays empty. */
+  const refused = (wire: (rein: string, outside: string) => void) => {
+    const { base, repo, env } = sandbox();
+    const outside = join(base, 'outside');
+    mkdirSync(outside);
+    mkdirSync(join(repo, '.rein'), { recursive: true });
+    wire(join(repo, '.rein'), outside);
+    const target = contextTarget(repo, 'developer', 'repo', env);
+    expect(() => prepareContextFile(repo, target, env)).toThrow(/does not write through one|leaves/);
+    expect(readdirSync(outside)).toEqual([]);
+  };
+
+  it('is refused when it is .rein/context', () => refused((rein, outside) => symlinkSync(outside, join(rein, 'context'))));
+  it('is refused when it is the file itself', () =>
+    refused((rein, outside) => {
+      mkdirSync(join(rein, 'context'));
+      symlinkSync(join(outside, 'x.md'), join(rein, 'context', 'developer.md'));
+    }));
+  it('is refused when it is .rein', () =>
+    refused((rein, outside) => {
+      rmSync(rein, { recursive: true });
+      symlinkSync(outside, rein);
+    }));
 });

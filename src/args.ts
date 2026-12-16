@@ -25,6 +25,7 @@ export type ParsedArgs =
   /** `lang` is what `--lang`/`--pt` asked for before `team`; the arguments after it may ask again. */
   | { action: 'team'; argv: string[]; lang?: string }
   | { action: 'context'; argv: string[]; lang?: string }
+  | { action: 'persona'; argv: string[]; lang?: string }
   /** `lang` is what `--lang`/`--pt` asked for, taken out of `argv`. */
   | { action: 'project'; argv: string[]; lang?: string }
   | { action: 'launch'; options: LaunchOptions; printCmd: boolean; last: boolean };
@@ -95,6 +96,10 @@ export function parseArgs(
   const leading = leadingLanguage(argv);
   const [command, ...after] = leading.rest;
   if (command === 'team') return { action: 'team', argv: after, ...(leading.lang !== undefined ? { lang: leading.lang } : {}) };
+  if (command === 'persona') {
+    if (argv.includes('-h') || argv.includes('--help')) return { action: 'help' };
+    return { action: 'persona', argv: after, ...(leading.lang !== undefined ? { lang: leading.lang } : {}) };
+  }
   if (command === 'context' || command === 'project') {
     if (argv.includes('-h') || argv.includes('--help')) return { action: 'help' };
     if (command === 'project') {

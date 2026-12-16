@@ -32,9 +32,13 @@ export function helpText(): string {
   return `rein - launch Claude Code with a persona
 
 Usage:
-  rein                        Interactive menu: one persona session, project instructions or a team
+  rein                        Interactive menu: one persona session, project instructions, a new persona or a team
   rein --<persona> [args...]  Start claude with that persona (yolo by default)
   rein --plain [args...]      Start claude with rein's defaults, no persona
+  rein persona new [<name>] [--project|--user] [--mode <mode>|--safe]
+                              Have Claude write a new persona: it reads the project and asks. It goes in
+                              the project's .rein/personas in a project (git ignores it), else in your own
+                              personas; --project and --user choose. It starts in acceptEdits, not yolo
   rein team [...]             Start or manage a team of personas (rein team --help)
 ${contextHelpText()}
 
