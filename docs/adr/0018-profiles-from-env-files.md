@@ -431,6 +431,9 @@ Where each thing lives:
   This is **record version 5** (as ADR 0008 did for version 4): an older rein would ignore `gateway` and
   start a member in the lead's account. `options.profile.dir`, `members[].session` and `members[].tmux` stay
   as they are, so a version 4 reader still shows and uses what it did (ADR 0008).
+  **Changed after acceptance, 2026-12-16 (step 3a):** the field `host` holds the whole origin as text,
+  `scheme://host:port` with the port always written (for example `https://a.example.com:443`), the same text
+  as `Origin.text` of `src/env-profile.ts`. The checks of this item compare that text.
 - **A member never changes profile.** `add` without one gives the team's. To change it the user removes the
   member and adds another. This protects the rule that each session's code goes to one account.
 - At `resume`, `refresh` and `add` rein reads the files again and checks each profile **by name and host**:
