@@ -424,9 +424,14 @@ still writes. Step 8 can wait.
   links, the `auto` mode and the interactive session beyond `mv`. A new Claude Code version can change
   the list, so the check is run again before step 3 ships and whenever the version in use changes. The
   hashes of the folders are the guard that does not depend on it.
-- That `--setting-sources user` leaves rein's `--settings` hook working, and that a project with
-  `disableAllHooks: true` does not switch the guard off in the creator's session: a lab check before step 2
-  ships.
+- `--setting-sources user` was measured on 2.1.349 (researcher-01): the project's `settings.json` and
+  `settings.local.json` are ignored whole (permissions, hooks, `disableAllHooks`), and rein's own
+  `--settings` file keeps its hook and its deny rules. Without the option a project's `disableAllHooks:
+  true` also switches off a user hook, so the option is what keeps the guard on. Not measured: a managed
+  policy (it wins over everything, and on WSL `/etc/claude-code` may be writable by the user),
+  `disableAllHooks` coming from the user's settings or from `--settings`, plugins under the option, the
+  interactive session, a real model. `hooks-check` covers the managed and user cases by falling back to
+  `default` mode.
 - The limits of the design, which no test can remove: a hostile agent with Bash (`bash -c`, an interpreter)
   or a member in yolo can write context; the detection of step 7 warns, it does not prevent.
 - What the keyboard buffer does around the question after a real session, and that the first Ctrl+C is not
