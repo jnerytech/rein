@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { UsageError } from '../src/args.js';
 import { prepare } from '../src/launch.js';
 import { loadPersonas } from '../src/personas.js';
-import { DIRS_ENV, FILES_ENV, filesRefusal } from '../src/hooks/lead-guard.js';
+import { CREATE_ONLY_ENV, DIRS_ENV, FILES_ENV, filesRefusal } from '../src/hooks/lead-guard.js';
 import { textsFor } from '../src/menu-texts.js';
 import { parsePersonaNew, personaNewLaunch, personaNewPrompt, personaNewSession, personaTarget, preparePersonaDir } from '../src/persona-new.js';
 import { tmpDir } from './fakes/tmp.js';
@@ -188,6 +188,7 @@ describe('the guard of the persona session (ADR 0015, section 2)', () => {
     const list = session.env[FILES_ENV];
     expect(JSON.parse(list!)).toEqual([join(target.dir, 'en', 'data-analyst.md'), join(target.dir, 'pt-BR', 'data-analyst.md')]);
     expect(session.env[DIRS_ENV]).toBeUndefined();
+    expect(session.env[CREATE_ONLY_ENV]).toBe('1');
     expect(filesRefusal(edit(repo, join(target.dir, 'en', 'data-analyst.md')), list)).toBeUndefined();
     expect(filesRefusal(edit(repo, join(target.dir, 'en', 'developer.md')), list)).toBeDefined();
     expect(filesRefusal(edit(repo, join(repo, '.rein', 'context', 'all.md')), list)).toBeDefined();
@@ -206,7 +207,11 @@ describe('the guard of the persona session (ADR 0015, section 2)', () => {
     const [list, dirs] = [session.env[FILES_ENV], session.env[DIRS_ENV]];
     expect(JSON.parse(list!)).toEqual([]);
     expect(JSON.parse(dirs!)).toEqual([join(target.dir, 'en'), join(target.dir, 'pt-BR')]);
-    const allowed = (file: string) => filesRefusal(edit(repo, file), list, dirs) === undefined;
+    expect(session.env[CREATE_ONLY_ENV]).toBe('1');
+    const allowed = (file: string) => filesRefusal(edit(repo, file), list, dirs, true) === undefined;
+    mkdirSync(join(target.dir, 'en'), { recursive: true });
+    writeFileSync(join(target.dir, 'en', 'taken.md'), '');
+    expect(allowed(join(target.dir, 'en', 'taken.md'))).toBe(false);
     expect(allowed(join(target.dir, 'en', 'data-analyst.md'))).toBe(true);
     expect(allowed(join(target.dir, 'pt-BR', 'x1.md'))).toBe(true);
     for (const file of [

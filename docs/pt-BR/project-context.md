@@ -70,7 +70,7 @@ sessão se o seu Claude Code não é a versão em que isto foi medido (2.1.349).
   ela cobre. As regras de bloqueio do rein vencem essa, então a lista acima segue de pé. Uma redireção (`echo x > arquivo`) e o
   que a lista não cobre passam sem pergunta. O rein avisa em uma linha quando acha `Bash(*)` ou `Edit(*)` ali.
 - Uma regra de bloqueio de comando não olha dentro de `bash -c '...'`.
-- `--mode acceptEdits` aprova alguns comandos de arquivo dentro do projeto sem perguntar; o rein avisa antes da sessão. Se as suas configurações desligam os hooks (`disableAllHooks`) ou só permitem hooks gerenciados, a proteção pode não rodar: o rein avisa e recusa `acceptEdits`.
+- `--mode acceptEdits` e `--mode yolo` perguntam menos: `acceptEdits` aprova alguns comandos de arquivo dentro do projeto, `yolo` não pergunta nada antes de escrever. O rein avisa antes da sessão. Se as suas configurações desligam os hooks (`disableAllHooks`) ou só permitem hooks gerenciados, a proteção pode não rodar: o rein avisa e recusa `acceptEdits`.
 - As regras de bloqueio citam cada arquivo pelo caminho. Uma pasta de projeto com `[`, `*` ou `?` no nome pode fazê-las falhar; o hook continua valendo.
 
 A rede de segurança é a revisão depois da sessão, que cobre os arquivos de contexto e de persona, não o resto do repositório.

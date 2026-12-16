@@ -94,7 +94,7 @@ with a `.rein/`), else in your own personas (`~/.config/rein/personas`). It is t
 the `en` and `pt-BR` files, and ends by saying how to try it (`rein --list`, then `rein --<name>`). Git ignores
 `.rein/` by default, so a project persona stays on your machine until you have git track it. The session starts in
 `default` mode, not yolo, because it reads text that may come from others; `--mode <mode>` changes that.
-The session has the same guard as `rein context new`: a hook lets it write only the persona files of the folder (the name you gave, or any persona name in each language folder), and the project's own settings do not apply to it. The menu has the same as **New persona**.
+The session has the same guard as `rein context new`: a hook lets it write only the persona files of the folder (the name you gave, or any persona name in each language folder), and the project's own settings do not apply to it. It never overwrites a persona file that is there: choose another name, or edit that file by hand. The menu has the same as **New persona**.
 
 You can also start `rein --persona-creator` yourself and say where the persona goes. It looks at the current project and the
 personas you already have, asks what you need through Claude's question dialog, shows a draft and

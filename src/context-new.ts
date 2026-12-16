@@ -6,7 +6,7 @@
 import { fileURLToPath } from 'node:url';
 import { takeValue, UsageError, unknownPersona } from './args.js';
 import type { ContextLayer } from './context.js';
-import { DIRS_ENV, FILES_ENV, realish } from './hooks/lead-guard.js';
+import { CREATE_ONLY_ENV, DIRS_ENV, FILES_ENV, realish } from './hooks/lead-guard.js';
 import { DEFAULT_LANG, isPermissionMode, PERMISSION_MODES, type LaunchOptions, type PermissionMode } from './options.js';
 import { claudeVersion } from './claude-cli.js';
 import { claudeConfigDir } from './claude-store.js';
@@ -128,6 +128,7 @@ export function contextNewGuard(
   dirs: readonly string[] = [],
   node: string = process.execPath,
   guard: string = fileURLToPath(new URL('./hooks/lead-guard.js', import.meta.url)),
+  createOnly = false,
 ): { settings: object; env: Record<string, string> } {
   // Only exit 2 blocks a tool, so a guard that cannot run must end in it.
   const command = `${shWord(node)} ${shWord(guard)} || exit 2`;
@@ -136,7 +137,7 @@ export function contextNewGuard(
       hooks: { PreToolUse: [{ matcher: EDIT_TOOLS.join('|'), hooks: [{ type: 'command', command }] }] },
       permissions: { deny: [...DENIED_COMMANDS.map((cmd) => `Bash(${cmd}:*)`), ...denied] },
     },
-    env: { [FILES_ENV]: JSON.stringify(files), ...(dirs.length ? { [DIRS_ENV]: JSON.stringify(dirs) } : {}) },
+    env: { [FILES_ENV]: JSON.stringify(files), ...(dirs.length ? { [DIRS_ENV]: JSON.stringify(dirs) } : {}), ...(createOnly ? { [CREATE_ONLY_ENV]: '1' } : {}) },
   };
 }
 
@@ -148,7 +149,7 @@ export function contextNewGuard(
  * guard cannot be trusted: rein says so and refuses `acceptEdits`, where nothing else would ask.
  */
 export function creatorSession(
-  scope: { files: readonly string[]; dirs?: readonly string[]; personaFolders: boolean },
+  scope: { files: readonly string[]; dirs?: readonly string[]; personaFolders: boolean; createOnly?: boolean },
   personas: ReadonlySet<string>,
   bin: string,
   texts: MenuTexts,
@@ -159,7 +160,7 @@ export function creatorSession(
   // The hook compares resolved paths and an entry must be its own resolved path, so rein resolves them here (a link above the folder, such as ~/.config, is common).
   const files = scope.files.map((file) => realish(file));
   const dirs = (scope.dirs ?? []).map((dir) => realish(dir));
-  const guard = contextNewGuard(files, deniedEdits(cwd, personas, [...scope.files, ...files], env, scope.personaFolders), dirs);
+  const guard = contextNewGuard(files, deniedEdits(cwd, personas, [...scope.files, ...files], env, scope.personaFolders), dirs, undefined, undefined, scope.createOnly);
   const notes: string[] = [];
   const claudeDir = claudeConfigDir(env);
   const off = hooksBlock(claudeDir, undefined);
@@ -168,6 +169,7 @@ export function creatorSession(
     notes.push(texts.contextNew.hooksOff(off.file));
   }
   if (permission === 'acceptEdits') notes.push(texts.contextNew.acceptEdits);
+  if (permission === 'yolo') notes.push(texts.contextNew.yolo);
   const installed = claudeVersion(bin);
   if (installed !== undefined && installed !== MEASURED_CLAUDE_VERSION) notes.push(texts.contextNew.versionDiffers(installed, MEASURED_CLAUDE_VERSION));
   const broad = broadAllow(claudeDir);

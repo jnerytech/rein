@@ -24,6 +24,9 @@ export const FILES_ENV = 'REIN_GUARD_FILES';
  */
 export const DIRS_ENV = 'REIN_GUARD_DIRS';
 
+/** `1`: the session only creates files. A listed file that exists is refused, so a new persona never replaces one. */
+export const CREATE_ONLY_ENV = 'REIN_GUARD_CREATE_ONLY';
+
 /** What a persona's file is called: lowercase letters, digits and hyphens (`PERSONA_NAME` in `personas.ts`, which this script cannot import). */
 const PERSONA_FILE = /^[a-z0-9][a-z0-9-]*\.md$/;
 
@@ -95,7 +98,7 @@ function stringsOf(list: string | undefined): string[] {
  * a link `ctx/all.md -> outside/victim.md` would pass, since both sides resolve to the same file. A list that is not an
  * array of strings allows nothing, and the message says which entries were left out.
  */
-export function filesRefusal(input: unknown, list: string | undefined, dirs?: string): string | undefined {
+export function filesRefusal(input: unknown, list: string | undefined, dirs?: string, createOnly = false): string | undefined {
   const plain = (path: string): boolean => isAbsolute(path) && !/\p{Cc}/u.test(path) && realish(path) === path;
   const files = stringsOf(list);
   const folders = stringsOf(dirs);
@@ -111,8 +114,11 @@ export function filesRefusal(input: unknown, list: string | undefined, dirs?: st
   if (typeof target !== 'string' || target === '') return message;
   const cwd = typeof event.cwd === 'string' ? event.cwd : process.cwd();
   const path = realish(resolve(cwd, target));
-  if (allowed.includes(path)) return undefined;
-  return PERSONA_FILE.test(basename(path)) && allowedDirs.includes(dirname(path)) ? undefined : message;
+  if (!allowed.includes(path) && !(PERSONA_FILE.test(basename(path)) && allowedDirs.includes(dirname(path)))) return message;
+  if (createOnly && lstatSync(path, { throwIfNoEntry: false })) {
+    return `rein: ${path} exists, and this session creates new files only. Choose another name, or edit that file by hand.`;
+  }
+  return undefined;
 }
 
 /** Blocks on any failure too: for Claude Code, an exit other than 2 lets the tool run. */
@@ -125,7 +131,7 @@ function main(): void {
     } catch {
       input = undefined;
     }
-    why = FILES_ENV in process.env ? filesRefusal(input, process.env[FILES_ENV], process.env[DIRS_ENV]) : refusal(input, process.env[WRITABLE_ENV], process.env[MEMORY_ENV]);
+    why = FILES_ENV in process.env ? filesRefusal(input, process.env[FILES_ENV], process.env[DIRS_ENV], process.env[CREATE_ONLY_ENV] === '1') : refusal(input, process.env[WRITABLE_ENV], process.env[MEMORY_ENV]);
   } catch (err) {
     why = `rein: the lead guard could not check this edit (${err instanceof Error ? err.message : String(err)}), so it is blocked. Delegate the change to a member.`;
   }

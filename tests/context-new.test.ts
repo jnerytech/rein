@@ -236,6 +236,8 @@ describe('the guard of the creator session (ADR 0015, section 2)', () => {
       texts.contextNew.broadAllow(join(claude, 'settings.json'), 'Bash(*)'),
     ]);
     expect(contextNewSession(target, personas, bin, texts, 'acceptEdits', repo, sessionEnv).notes[0]).toBe(texts.contextNew.acceptEdits);
+    expect(contextNewSession(target, personas, bin, texts, 'yolo', repo, sessionEnv).notes).toContain(texts.contextNew.yolo);
+    expect(contextNewSession(target, personas, bin, texts, 'default', repo, sessionEnv).notes).not.toContain(texts.contextNew.yolo);
     writeFileSync(join(claude, 'settings.json'), JSON.stringify({ disableAllHooks: true }));
     expect(session(sessionEnv).notes[0]).toBe(texts.contextNew.hooksOff(join(claude, 'settings.json')));
     expect(() => contextNewSession(target, personas, bin, texts, 'acceptEdits', repo, sessionEnv)).toThrow(UsageError);

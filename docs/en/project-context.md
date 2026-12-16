@@ -70,7 +70,7 @@ Claude Code is not the version this was measured on (2.1.349). What stays outsid
   what it covers. rein's deny rules win over it, so the deny list above holds. A redirection (`echo x > file`) and what the
   deny list does not cover pass without a question. rein warns you in one line when it finds `Bash(*)` or `Edit(*)` there.
 - A deny rule on a command does not look inside `bash -c '...'`.
-- `--mode acceptEdits` approves some file commands inside the project without asking; rein says so before the session. If your own settings turn hooks off (`disableAllHooks`) or allow only managed hooks, the guard may not run: rein says so, and refuses `acceptEdits`.
+- `--mode acceptEdits` and `--mode yolo` ask less: `acceptEdits` approves some file commands inside the project, `yolo` asks nothing before a write. rein says so before the session. If your own settings turn hooks off (`disableAllHooks`) or allow only managed hooks, the guard may not run: rein says so, and refuses `acceptEdits`.
 - The deny rules name each file by its path. A project folder with `[`, `*` or `?` in its name may make them miss; the hook still holds.
 
 The safety net is the review after the session, which covers the context and persona files, not the rest of the repository.
