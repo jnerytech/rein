@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { invalidLanguage, isEnglish, languageName } from './lang.js';
 import { DEFAULT_LANG } from './options.js';
 
 /** The blocks that ship with rein. */
@@ -26,4 +27,15 @@ export function readBlock(name: string, lang: string, dir: string = builtinBlock
     }
   }
   return '';
+}
+
+/**
+ * The one instruction that tells the model which language to answer the user in (ADR 0016): the last text
+ * of every prompt, empty when the session is in English. A tag that is not a plain, known one is refused.
+ */
+export function replyLanguage(lang: string, dir: string = builtinBlockDir()): string {
+  const name = languageName(lang);
+  if (name === undefined) throw invalidLanguage(lang);
+  if (isEnglish(lang)) return '';
+  return readBlock('reply-language', DEFAULT_LANG, dir).replaceAll('{{LANGUAGE}}', name);
 }
