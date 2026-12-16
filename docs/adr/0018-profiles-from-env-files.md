@@ -227,9 +227,10 @@ From the specific to the general:
 - **One Claude Code folder for the whole team.** ADR 0012 measured that `SendMessage` by name between sessions
   of different folders fails (T3), and the hub reads sessions and costs from one folder. So **a team has the
   folder it has today** (ADR 0012: `--profile` of a folder, an exported `CLAUDE_CONFIG_DIR`, or `~/.claude`),
-  and no profile changes it. A profile that sets `REIN_CONFIG_DIR` is refused in a team, at start and at
-  `add`, with one line that names the profile and the key. `REIN_CONFIG_DIR` is for a solo session. The step
-  has no path to compare, and `ports.ts` keeps one `claude` store.
+  and no profile changes it. A profile that sets `REIN_CONFIG_DIR` is refused in a team, at start, `add`,
+  `resume` and `refresh` (a profile can gain it later), with one line that names the profile and the key.
+  `REIN_CONFIG_DIR` is for a solo session. The step has no path to compare, and `ports.ts` keeps one
+  `claude` store.
 - **The run record keeps only names and hosts.** `options.profile` stays as it is: the folder, with its `dir`
   (ADR 0012). New fields: `options.gateway` (the team's profile name), `lead.gateway` and `members[].gateway`
   (the name each uses) and `options.gateways: { <name>: { host } }`. They hold no key and no path. `profile`
