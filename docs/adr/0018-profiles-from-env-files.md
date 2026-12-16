@@ -225,10 +225,11 @@ From the specific to the general:
   pick which of the user's accounts a role uses (ADR 0012, section 2). rein still ignores a `profile` there
   and says so. The user's choices are in the private `project.json`, per team name, and the menu fills them.
 - **One Claude Code folder for the whole team.** ADR 0012 measured that `SendMessage` by name between sessions
-  of different folders fails (T3), and the hub reads sessions and costs from one folder. So **every profile of
-  a team gives the same folder,** the team's (`options.profile.dir`, from the lead's profile). A member whose
-  profile has another `REIN_CONFIG_DIR` is refused at start and at `add`, naming both. `REIN_CONFIG_DIR` is
-  for a solo session. `ports.ts` keeps one `claude` store.
+  of different folders fails (T3), and the hub reads sessions and costs from one folder. So **a team has the
+  folder it has today** (ADR 0012: `--profile` of a folder, an exported `CLAUDE_CONFIG_DIR`, or `~/.claude`),
+  and no profile changes it. A profile that sets `REIN_CONFIG_DIR` is refused in a team, at start and at
+  `add`, with one line that names the profile and the key. `REIN_CONFIG_DIR` is for a solo session. The step
+  has no path to compare, and `ports.ts` keeps one `claude` store.
 - **The run record keeps only names and hosts.** `options.profile` stays as it is: the folder, with its `dir`
   (ADR 0012). New fields: `options.gateway` (the team's profile name), `lead.gateway` and `members[].gateway`
   (the name each uses) and `options.gateways: { <name>: { host } }`. They hold no key and no path. `profile`
@@ -312,14 +313,14 @@ machine, or a key in a file git tracks, cannot be saved from the menu.
   Rejected, as in ADR 0012, section 2.
 - **Copy the key into a file in the run's folder at each start.** Needs cleaning after a crash and leaves
   a second copy. The helper that reads the source is smaller.
-- **A new store for each profile.** The conversations are saved per Claude Code folder, so the store follows
-  the folder, and two profiles in one folder need one store.
+- **A Claude Code folder for each member.** Each profile with its own folder would give a store for each one,
+  but `SendMessage` by name does not cross folders (ADR 0012, T3) and the hub reads one. Rejected.
 
 ## Consequences
 
 - **Easier:** a gateway is set in one file, or in the menu; a team can mix accounts; a solo session can pick
   one; the key is in one place and a rotation is one edit.
-- **Harder:** record version 5 (older rein cannot resume such a team); a store for each folder; a question
+- **Harder:** record version 5 (older rein cannot resume such a team); a question
   at the first use of a host; the helper must stay a stand-alone script.
 - **One-way decisions:** the names of the keys (`REIN_<NAME>_...`), the record's field names, and "a member
   never changes profile". The parser's syntax is two-way.
