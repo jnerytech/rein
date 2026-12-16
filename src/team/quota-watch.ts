@@ -8,7 +8,7 @@
 import { execFileSync } from 'node:child_process';
 import { lstatSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { CLIMB_SPAN_MS, MAX_READING_AGE_MS, cleanState, freshPct, isHeld, levelRank, quotaLevel, QUOTA_WINDOWS, type QuotaLevel, type QuotaState, type QuotaWindow } from '../shared/quota.js';
+import { DEFAULT_MAX_RESUMES, notWokenNow, type NotWoken, type NotWokenReason, type ResumeBlock, CLIMB_SPAN_MS, MAX_READING_AGE_MS, cleanState, freshPct, isHeld, levelRank, quotaLevel, QUOTA_WINDOWS, type QuotaLevel, type QuotaState, type QuotaWindow } from '../shared/quota.js';
 import { plain, safeRead } from '../fs-util.js';
 import { textsFor } from '../menu-texts.js';
 import type { TeamPorts } from './ports.js';
@@ -16,6 +16,7 @@ import { quotaOf } from './quota.js';
 import { flagFile, flagText, quotaDir, readCheckpoint, readMeters, writeFlag } from './quota-files.js';
 import { activeMembers, hostOf, type TeamRun } from './registry.js';
 import { memberHost } from './ports.js';
+import { latestReset, resumeVerdict, reviveMembers } from './quota-resume.js';
 
 /** The same failure is told again after this long, if it lasts. */
 export const WARN_AGAIN_MS = 10 * 60_000;
@@ -107,7 +108,7 @@ function worst(state: QuotaState): { window: (typeof QUOTA_WINDOWS)[number]; pct
 
 /** The comparison that decides whether the record is written: what the numbers do not change every minute. */
 const shape = (state: QuotaState | undefined): string =>
-  JSON.stringify(state && { level: state.level, notified: state.notified, silent: state.silent, tampered: state.tampered, idleAtStart: state.idleAtStart, wakeAt: state.wakeAt, pane: state.pane, windows: Object.entries(state.windows).map(([k, w]) => [k, w.level, w.limit, w.margins, w.resetsAt]) });
+  JSON.stringify(state && { level: state.level, notified: state.notified, resumes: state.resumes, lastResumeAt: state.lastResumeAt, blocked: state.blocked, notWoken: state.notWoken, silent: state.silent, tampered: state.tampered, idleAtStart: state.idleAtStart, wakeAt: state.wakeAt, pane: state.pane, windows: Object.entries(state.windows).map(([k, w]) => [k, w.level, w.limit, w.margins, w.resetsAt]) });
 
 /** What one process remembers between its ticks: the readings of the last minutes and the last wake it acted on. */
 export interface WatchMemory {
@@ -129,7 +130,13 @@ export function climbOf(samples: WatchMemory['samples']): Partial<Record<QuotaWi
 }
 
 /** What a tick tells the user, made under the lock. */
-type Notice = { kind: 'level'; level: QuotaLevel; state: QuotaState } | { kind: 'silent' };
+type Notice =
+  | { kind: 'level'; level: QuotaLevel; state: QuotaState }
+  | { kind: 'silent' }
+  | { kind: 'forecast'; state: QuotaState }
+  | { kind: 'resumed'; state: QuotaState }
+  | { kind: 'blocked'; reason: ResumeBlock; at: number }
+  | { kind: 'notWoken'; member: string; reason: NotWokenReason };
 
 /**
  * One look of the process `who` (`lead` or a member's name). Every failure is shown as a warning and ends
@@ -176,13 +183,37 @@ export function quotaTick(
     const climb = climbOf(memory.samples);
     const live = (member: { session: string }): string | undefined => ports.claude.liveState(member.session);
     const pane = who === 'lead' ? paneOf(ports.env) : undefined;
+    // The lead's process resumes the team; a member's does it only when the lead's has gone silent (condition 5).
+    const mayResume = who === 'lead' || silentWatchers(runId, ports.env, now).some((w) => w.who === 'lead');
     /** The state the record should hold, with what to tell; undefined when the record is right as it is. */
     const next = (current: TeamRun): { state: QuotaState; notices: Notice[] } | undefined => {
       const was = cleanState(current.quotaState);
       const wasQuota = quotaOf(current);
       if (!wasQuota) return undefined;
+      const reset = was && isHeld(was.level) ? latestReset(was) : undefined;
+      let blocked: ResumeBlock | undefined;
+      if (was && reset !== undefined && reset <= now) {
+        // Every window that holds the team has passed its reset: the five conditions of decision 6 say whether it is freed.
+        const verdict = resumeVerdict(was, wasQuota, now);
+        if (!verdict.go) blocked = verdict.reason;
+        else if (mayResume) {
+          const released = quotaLevel(wasQuota, meters, now, undefined, climb);
+          const state: QuotaState = {
+            ...released,
+            level: 'resuming',
+            since: now,
+            resumes: (was.resumes ?? 0) + 1,
+            lastResumeAt: now,
+            wakeAt: now,
+            ...(was.tampered ? { tampered: true } : {}),
+            ...((pane ?? was.pane) ? { pane: (pane ?? was.pane)! } : {}),
+          };
+          return { state, notices: [{ kind: 'resumed', state }] };
+        }
+      }
       const level = quotaLevel(wasQuota, meters, now, was, climb);
       const members = activeMembers(current);
+      const notWoken = notWokenNow(was).map(([name, entry]): [string, NotWoken] => [name, { ...entry }]);
       const entering = !was || levelRank(was.level) < levelRank('checkpoint');
       let since = was && was.level === level.level ? (was.since ?? now) : now;
       let idleAtStart: string[] | undefined;
@@ -199,6 +230,10 @@ export function quotaTick(
         since,
         ...(idleAtStart ? { idleAtStart } : {}),
         ...(was?.wakeAt !== undefined ? { wakeAt: was.wakeAt } : {}),
+        ...(was?.resumes !== undefined ? { resumes: was.resumes } : {}),
+        ...(was?.lastResumeAt !== undefined ? { lastResumeAt: was.lastResumeAt } : {}),
+        ...(notWoken.length > 0 ? { notWoken: Object.fromEntries(notWoken) } : {}),
+        ...(blocked && isHeld(level.level) ? { blocked } : {}),
         ...(was?.tampered && level.level !== 'ok' ? { tampered: true } : {}),
         ...(was?.silent ? { silent: true } : {}),
         ...((pane ?? was?.pane) ? { pane: (pane ?? was?.pane)! } : {}),
@@ -206,8 +241,18 @@ export function quotaTick(
       // A held level that went down did so because the limit or the margins changed: that frees the team like `--continue`.
       if (was && isHeld(was.level) && levelRank(state.level) < levelRank(was.level)) state.wakeAt = now;
       const notices: Notice[] = [];
+      // The lead's pane says once, per member and wake, that a member was not woken.
+      if (who === 'lead') {
+        for (const [member, entry] of notWoken) {
+          if (entry.told) continue;
+          entry.told = true;
+          notices.push({ kind: 'notWoken', member, reason: entry.reason });
+        }
+      }
       // A level is told once: when it is higher than the one told last. It falls with the level.
       if (levelRank(level.level) > levelRank(was?.notified ?? 'ok')) notices.push({ kind: 'level', level: level.level, state });
+      if (state.blocked && was?.blocked !== state.blocked) notices.push({ kind: 'blocked', reason: state.blocked, at: reset! });
+      if (level.level === 'stopped' && levelRank(level.level) > levelRank(was?.notified ?? 'ok')) notices.push({ kind: 'forecast', state });
       if (level.level === 'ok') delete state.notified;
       else state.notified = level.level;
       // No reading in ten minutes: told once; the next reading clears it.
@@ -243,10 +288,24 @@ export function quotaTick(
     wakeMember(latest, who, cleanState(latest.quotaState), memory, ports, live);
     const target = cleanState(latest.quotaState)?.pane;
     const t = textsFor(run.options.lang).quota.notice;
+    const words = textsFor(run.options.lang).quota;
+    const when = (at: number | undefined): string => (at === undefined ? '?' : new Date(at).toLocaleString(run.options.lang));
     for (const notice of notices) {
-      const text = notice.kind === 'silent' ? t.silent : textOf(notice.level, notice.state, t, run.options.lang);
+      let text: string | undefined;
+      if (notice.kind === 'silent') text = t.silent;
+      else if (notice.kind === 'level') text = textOf(notice.level, notice.state, t, run.options.lang);
+      else if (notice.kind === 'resumed') text = t.resumed(notice.state.resumes ?? 1, quota.maxResumes ?? DEFAULT_MAX_RESUMES);
+      else if (notice.kind === 'notWoken') text = t.notWoken(notice.member, words.notWokenWhy[notice.reason]);
+      else if (notice.kind === 'blocked') text = t.blocked(when(notice.at), words.blockedWhy[notice.reason]);
+      else {
+        const at = latestReset(notice.state);
+        const verdict = at === undefined ? undefined : resumeVerdict(notice.state, quota, at);
+        text = verdict?.go ? t.forecastAt(when(at)) : t.forecastStays(words.blockedWhy[verdict?.reason ?? 'wait']);
+      }
       if (text && target) display(target, text);
     }
+    // The lead's process brings back the members whose session was closed; a member's cannot.
+    if (who === 'lead' && notices.some((n) => n.kind === 'resumed')) reviveMembers(runId, ports, (message) => (target ? display(target, message) : ports.out.warn(message)));
     return 'on';
   } catch (err) {
     warn(`rein: quota watcher: ${plain((err as Error).message)}`);
@@ -288,15 +347,30 @@ function wakeMember(run: TeamRun, who: string, state: QuotaState | undefined, me
   if (who === 'lead') return;
   const at = state?.wakeAt ?? 0;
   if (memory.woken === undefined) {
-    memory.woken = at;
-    return;
+    // At start the wake already seen is not acted on, but one from the last two minutes is: a member that was just brought back asks for it.
+    memory.woken = ports.now().getTime() - at > 2 * 60_000 ? at : 0;
+    if (memory.woken === at) return;
   }
   if (at <= memory.woken) return;
   const member = activeMembers(run).find((m) => m.name === who);
   if (!member) return;
   const now = ports.now().getTime();
-  if (live(member) === 'idle' && memberHost(member, ports).send?.(hostOf(member).id, textsFor(run.options.lang).quota.wakeText)) memory.woken = at;
+  const sent = live(member) === 'idle' ? memberHost(member, ports).send?.(hostOf(member).id, textsFor(run.options.lang).quota.wakeText) : undefined;
+  const result = sent === 'text' ? 'failed' : sent;
+  if (result === 'sent') memory.woken = at;
   else if (now - at > WAKE_GIVE_UP_MS) memory.woken = at;
+  // A refusal is written to the record, so the lead's pane, `status` and `quota` say that this member sleeps; a success clears it.
+  const noted = state?.notWoken?.[who];
+  if (result === 'sent' ? noted !== undefined : result !== undefined && (noted?.reason !== result || noted.wakeAt !== at)) {
+    ports.runs.update(run.run, (current) => {
+      const latest = cleanState(current.quotaState);
+      if (!latest || latest.wakeAt !== at) return;
+      const { [who]: _gone, ...rest } = latest.notWoken ?? {};
+      const notWoken = result === 'sent' ? rest : { ...rest, [who]: { reason: result as NotWokenReason, at: now, wakeAt: at } };
+      const { notWoken: _old, ...others } = latest;
+      current.quotaState = Object.keys(notWoken).length > 0 ? { ...others, notWoken } : others;
+    });
+  }
 }
 
 /**

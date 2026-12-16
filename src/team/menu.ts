@@ -28,7 +28,8 @@ import {
   type PersonaCatalog,
   type Tuning,
 } from '../personas.js';
-import { normalizeQuota, parseLimits, QUOTA_WINDOWS, type QuotaOptions } from '../shared/quota.js';
+import { cleanState, isHeld, normalizeQuota, parseLimits, QUOTA_WINDOWS, type QuotaOptions } from '../shared/quota.js';
+import { setQuota } from './quota.js';
 import { parseAutocompact } from '../shared/session-record.js';
 import { isIgnored } from '../storage.js';
 import {
@@ -200,19 +201,31 @@ export async function runTeamMenu(
       const run = resumable.find((r) => r.run === id)!;
       const was = run.options.tier ?? DEFAULT_TIER;
       let tier = was;
-      let next: 'resume' | 'tier' | typeof BACK;
+      let next: 'resume' | 'tier' | 'continue' | typeof BACK;
       // Nothing is written here: the tier goes to the resume, which writes it after its questions.
+      // The quota's `--continue` is the one exception: a team held by its quota limit is freed at once (ADR 0013).
       while (
-        (next = await choose<'resume' | 'tier'>(
+        (next = await choose<'resume' | 'tier' | 'continue'>(
           t,
           words.resumeWith(run.run, tier),
           [
             { value: 'resume', label: words.resumeChoice },
             { value: 'tier', label: words.changeTier },
+            ...(run.options.quota && isHeld(cleanState(run.quotaState)?.level ?? 'ok') ? [{ value: 'continue' as const, label: words.continueChoice }] : []),
           ],
           'resume',
-        )) === 'tier'
+        )) !== 'resume' && next !== BACK
       ) {
+        if (next === 'continue') {
+          try {
+            // The menu is a terminal's own prompt, so a person answers here; a Claude Code session is still refused inside `setQuota`.
+            const ports = realPorts();
+            setQuota(run, { continue: true }, { ...ports, ask: ports.ask ?? (() => true) });
+          } catch (err) {
+            note(words.continueFailed((err as Error).message), words.resume);
+          }
+          continue;
+        }
         const picked = await askTier(t, defOfRun(run), catalog, tier);
         if (picked !== BACK) tier = picked;
       }

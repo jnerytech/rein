@@ -21,7 +21,7 @@ export function quotaOf(run: TeamRun): HubQuota | undefined {
   return { level: state?.level ?? 'ok', windows }
 }
 
-const TONE: Record<QuotaLevel, string | undefined> = { ok: undefined, warn: 'warning', checkpoint: 'warning', checkpointed: 'warning', stopped: 'error' }
+const TONE: Record<QuotaLevel, string | undefined> = { ok: undefined, warn: 'warning', checkpoint: 'warning', checkpointed: 'warning', resuming: undefined, stopped: 'error' }
 
 /** "5h 44/80% · 7d 37/60%", the team's share first and its limit after; "–" for a window without a fresh reading. */
 export function quotaParts(quota: HubQuota | undefined): Segment[] {

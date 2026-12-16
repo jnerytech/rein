@@ -1,3 +1,4 @@
+import type { SendRefusal } from '../../src/team/tmux-send.js';
 import type { HostProbe, HostSpec, SessionHost } from '../../src/team/host.js';
 
 /**
@@ -14,7 +15,7 @@ export class FakeHost implements SessionHost {
   /** Every `send` call, in order, with whether it was let through. */
   readonly sent: { id: string; text: string; sent: boolean }[] = [];
   /** Ids whose `send` is refused, as a screen with a draft on it would. */
-  readonly refuseSend = new Set<string>();
+  readonly refuseSend = new Map<string, SendRefusal>();
   /** Set to make `check()` throw it (e.g. a UsageError for "tmux is not installed"). */
   checkError: Error | undefined;
   private nextStartError: Error | undefined;
@@ -52,10 +53,10 @@ export class FakeHost implements SessionHost {
     return this.sessions.get(id)?.state === 'exited' && this.sessions.delete(id);
   }
 
-  send(id: string, text: string): boolean {
-    const sent = this.sessions.get(id)?.state === 'running' && !this.refuseSend.has(id);
-    this.sent.push({ id, text, sent });
-    return sent;
+  send(id: string, text: string): 'sent' | SendRefusal {
+    const result = this.sessions.get(id)?.state === 'running' ? (this.refuseSend.get(id) ?? 'sent') : 'dead';
+    this.sent.push({ id, text, sent: result === 'sent' });
+    return result;
   }
 
   attach(id: string): number {

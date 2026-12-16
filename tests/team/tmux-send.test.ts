@@ -143,13 +143,13 @@ describe('the tmux call', () => {
     expect(sends()).toHaveLength(0);
   });
 
-  it('TmuxHost.send is true only when the text was sent', () => {
+  it('TmuxHost.send says sent only when the text was sent, and else why not', () => {
     screen(box());
     process.env.CLAUDE_CONFIG_DIR = folder().CLAUDE_CONFIG_DIR;
     try {
-      expect(new TmuxHost().send('rein-x', TEXT)).toBe(true);
+      expect(new TmuxHost().send('rein-x', TEXT)).toBe('sent');
       screen(box('draft'));
-      expect(new TmuxHost().send('rein-x', TEXT)).toBe(false);
+      expect(new TmuxHost().send('rein-x', TEXT)).toBe('draft');
     } finally {
       delete process.env.CLAUDE_CONFIG_DIR;
     }
@@ -166,10 +166,10 @@ describe('FakeHost.send', () => {
   it('records the calls, and refuses a session that is not running or is set to refuse', () => {
     const host = new FakeHost();
     host.start('a', { cwd: '/x', argv: ['c'], env: {} });
-    expect(host.send('a', 'hi')).toBe(true);
-    host.refuseSend.add('a');
-    expect(host.send('a', 'hi')).toBe(false);
-    expect(host.send('missing', 'hi')).toBe(false);
+    expect(host.send('a', 'hi')).toBe('sent');
+    host.refuseSend.set('a', 'draft');
+    expect(host.send('a', 'hi')).toBe('draft');
+    expect(host.send('missing', 'hi')).toBe('dead');
     expect(host.sent.map((s) => s.sent)).toEqual([true, false, false]);
   });
 });
@@ -220,13 +220,13 @@ describe.skipIf(!REAL)('typing into a real tmux session', () => {
 
   it('types the text once, with Enter, into an empty box', () => {
     start(`${RULE}\n❯ \n${RULE}`);
-    expect(new TmuxHost().send(id, TEXT)).toBe(true);
+    expect(new TmuxHost().send(id, TEXT)).toBe('sent');
     expect(logged()).toBe(`${TEXT}\n`);
   });
 
   it('types nothing when a draft is on the screen', () => {
     start(`${RULE}\n❯ a draft\n${RULE}`);
-    expect(new TmuxHost().send(id, TEXT)).toBe(false);
+    expect(new TmuxHost().send(id, TEXT)).toBe('draft');
     expect(logged()).toBe('');
   });
 

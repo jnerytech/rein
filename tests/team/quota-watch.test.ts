@@ -8,6 +8,7 @@ import { printStatus } from '../../src/team/commands.js';
 import { teamFromPersonas, type TeamDef } from '../../src/team/definition.js';
 import { resumeTeam, startTeam } from '../../src/team/launch.js';
 import { realPorts, type TeamPorts } from '../../src/team/ports.js';
+import { quotaStatus, showQuota } from '../../src/team/quota.js';
 import { flagFile, quotaDir } from '../../src/team/quota-files.js';
 import { BRAKE_MS, climbOf, forTmux, paneOf, paneUsable, quotaTick, quotaWatcher, silentWatchers } from '../../src/team/quota-watch.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
@@ -85,12 +86,13 @@ describe('the tick', () => {
       'rein quota: 5h at 71% of its 80% limit: warning.',
       'rein quota: 5h at 76% of its 80% limit: checkpoint level, the members are saving their work.',
       expect.stringMatching(/^rein quota: 5h at 79% of its 80% limit: stop level, resets /),
+      expect.stringMatching(/^rein quota: the team will resume by itself at /),
     ]);
     expect(t.run().quotaState?.level).toBe('stopped');
   });
 
-  it('holds the stop level when a reading goes missing or old, and at the reset', () => {
-    const t = team(limited());
+  it('holds the stop level when a reading goes missing or old, and at the reset when the team will not resume by itself', () => {
+    const t = team({ ...limited(), quota: { limits: { '5h': 80, '7d': 60 }, resume: 'manual' } });
     t.pct(79);
     quotaTick(RUN, 'lead', t.ports);
     expect(t.run().quotaState?.level).toBe('stopped');
@@ -464,6 +466,43 @@ describe('checkpoint, flag file, brake and wake', () => {
     expect(t.fake.host.sent).toHaveLength(1);
     expect(t.fake.host.sent[0]).toMatchObject({ id: member.tmux, sent: true });
     expect(t.fake.host.sent[0]!.text).toMatch(/quota window was reset/);
+  });
+
+  it.each([
+    ['draft', 'its input box is not empty'],
+    ['editor-mode', 'its editor is in vim mode'],
+    ['dead', 'its window is closed'],
+  ] as const)('says that a member was not woken (%s): in status, in quota and once in the lead\'s pane', (refusal, why) => {
+    const t = team(limited());
+    const member = memberOf(t);
+    t.fake.claude.live.set(member.session, 'idle');
+    t.pct(10);
+    const memory = { samples: [] };
+    quotaTick(RUN, member.name, t.ports, undefined, undefined, memory);
+    t.ports.runs.update(RUN, (r) => {
+      r.quotaState = { ...r.quotaState!, wakeAt: NOW.getTime() + 1, pane };
+    });
+    t.fake.host.refuseSend.set(member.tmux, refusal);
+    const shown: string[] = [];
+    const display = (_pane: unknown, text: string) => void shown.push(text);
+    quotaTick(RUN, member.name, t.ports, display, undefined, memory);
+    expect(t.run().quotaState?.notWoken).toEqual({ [member.name]: { reason: refusal, at: NOW.getTime(), wakeAt: NOW.getTime() + 1 } });
+    // The member's process tries again each tick and writes nothing new.
+    quotaTick(RUN, member.name, t.ports, display, undefined, memory);
+    quotaTick(RUN, 'lead', t.ports, display);
+    quotaTick(RUN, 'lead', t.ports, display);
+    quotaTick(RUN, member.name, t.ports, display, undefined, memory);
+    quotaTick(RUN, 'lead', t.ports, display);
+    expect(shown).toEqual([`rein quota: ${member.name} was not woken: ${why}. Run rein team attach ${member.name} and type in its session, or rein team quota --continue to try again.`]);
+    expect(t.run().quotaState?.notWoken?.[member.name]?.told).toBe(true);
+    expect(quotaStatus(t.run(), t.ports)).toContain(`member not woken: ${member.name}: ${why}`);
+    showQuota(t.run(), t.ports);
+    expect(t.fake.info.some((line) => line.includes(`member not woken: ${member.name}: ${why}`))).toBe(true);
+    // Once the line goes through, the entry goes away; a later wake starts again.
+    t.fake.host.refuseSend.delete(member.tmux);
+    quotaTick(RUN, member.name, t.ports, display, undefined, memory);
+    expect(t.run().quotaState?.notWoken).toBeUndefined();
+    expect(t.fake.host.sent.at(-1)).toMatchObject({ sent: true });
   });
 
   it('counts a climbing window two minutes ahead', () => {

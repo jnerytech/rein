@@ -1,3 +1,4 @@
+import type { SendRefusal } from './tmux-send.js';
 import { UsageError } from '../args.js';
 import { DEFAULT_LANG } from '../options.js';
 import type { HostProbe } from '../shared/host-probe.js';
@@ -38,12 +39,12 @@ export interface SessionHost {
   stopIfExited?(id: string): boolean;
   /**
    * Types `text` and Enter into the session's input, so an idle member starts a turn (ADR 0013, decision 6).
-   * True only when the text was sent; false when a check of the host failed (a draft or a question on the
+   * `'sent'` only when the text was sent; else why a check of the host failed (a draft or a question on the
    * screen, an editor mode that is vim, a session that is not there): nothing is typed then. The caller has
    * checked that the member is idle and that the call comes from the member's own process. A host that
    * cannot type leaves the method out.
    */
-  send?(id: string, text: string): boolean;
+  send?(id: string, text: string): 'sent' | SendRefusal;
   /** Opens the session in this terminal; returns the exit code. */
   attach(id: string): number;
   /** One line telling a person (or the lead) how to open it, e.g. `tmux attach -t rein-x`. */

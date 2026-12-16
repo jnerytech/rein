@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url';
 /** The flag is a few dozen bytes; anything bigger is not ours. */
 const FLAG_MAX_BYTES = 4096;
 const MEMBER = /^[a-z0-9][a-z0-9-]{0,62}$/;
-const LEVELS = ['ok', 'warn', 'checkpoint', 'checkpointed', 'stopped'] as const;
+const LEVELS = ['ok', 'resuming', 'warn', 'checkpoint', 'checkpointed', 'stopped'] as const;
 type Level = (typeof LEVELS)[number];
 
 export const GUARD_ENV = { flag: 'REIN_QUOTA_FLAG', member: 'REIN_QUOTA_MEMBER', checkpoint: 'REIN_QUOTA_CHECKPOINT', lang: 'REIN_QUOTA_LANG' } as const;

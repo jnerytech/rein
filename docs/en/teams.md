@@ -364,7 +364,20 @@ rein team quota --limit 5h=70
   each one's own process types a fixed line into its idle session. From the stop level, every window must be below its checkpoint line,
   or the command says which one is not (`--limit 7d=70 --continue` raises it and goes on together). From the checkpoint levels the team stays `checkpointed`.
   A change of the limit or the margins that lowers the level goes on the same way, and so does `--off`. The lead is not woken: you are there.
-- **In the menu.** The new-team menu has the limit in the advanced options (`5h=80,7d=60`; empty for none).
+- **Resuming by itself.** By default (`--resume auto`) the team goes on when the windows that stopped it reset, with no one there. The lead's
+  process does it (a member's, if the lead's has been silent for a minute) when all of this holds: every window at the checkpoint level or above has
+  reset; the wait from the stop to the last of those resets is at most `--max-wait-hours` (6; exactly 6 resumes); fewer than `--max-resumes` (2) automatic
+  resumes were done; the last one was more than 30 minutes ago; a rein process is up. The notice at the stop says "will resume at 14:10" or
+  "stays stopped: the wait for the reset is longer than --max-wait-hours". The first reading after the reset is not trusted as zero: a team still high stops again,
+  and that counts as a resume. If one condition fails, nothing frees the team: the level stays, the hook goes on blocking, and the pane notice, `rein team status`
+  and `rein team quota` say which condition (manual resume, resumes used up, less than 30 minutes, wait too long). Only `--continue` (or `--off`) frees it; a person at a terminal who runs `--continue`, a new limit or `--resume` counts the automatic resumes from zero
+  (from inside a Claude Code session or with no terminal the change is written but the count is kept, so no session can renew the resumes). `--resume manual` and `--off` also stop the wait. Members whose session was closed (the hard brake, a restart) are started by the
+  lead's process, as `rein team resume` does; if that would ask a question (the account, the network, a folder to trust), it starts nobody and says to run `rein team resume`.
+  If a member's input box is not empty or its editor mode is vim, the line that wakes it is not typed (a person's text is never mixed with it): the member stays idle and
+  the team is not stopped, but nothing is silent: `rein team status` and `rein team quota` say "member not woken: <member>: its input box is not empty" (or vim mode, or a closed window) with the time, and
+  the lead's pane says so once per member and wake, with what to run: `rein team attach <member>` and type there, or `rein team quota --continue` to try again.
+- **In the menu.** The new-team menu has the limit in the advanced options (`5h=80,7d=60`; empty for none). The menu of a team to resume shows
+  "Go on after the quota stop" while the team is held, which is `rein team quota --continue`.
   The hub shows `team 5h 44/80% · 7d 37/60%` in its top line, and, at the stop level, when its window resets.
 - **Changing it.** `rein team quota [<run>]` takes `--limit`, `--margins`, `--resume`, `--max-resumes`,
   `--max-wait-hours`, `--off` and `--continue`. A session of Claude Code, or a command with no terminal to answer in, can tighten the limit but

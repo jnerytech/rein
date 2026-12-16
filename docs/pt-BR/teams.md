@@ -365,7 +365,21 @@ rein team quota --limit 5h=70
   o processo de cada um digita uma linha fixa na sua própria sessão ociosa. Do nível de parada, toda janela precisa estar abaixo da sua linha de ponto de salvamento,
   ou o comando diz qual não está (`--limit 7d=70 --continue` sobe o limite e segue junto). Dos níveis de ponto de salvamento a equipe continua `checkpointed`.
   Uma mudança do limite ou das margens que baixa o nível segue do mesmo jeito, e o `--off` também. A líder não é acordada: você está lá.
-- **No menu.** O menu de nova equipe tem o limite nas opções avançadas (`5h=80,7d=60`; vazio para nenhum).
+- **Retomada sozinha.** Por padrão (`--resume auto`) a equipe segue quando as janelas que a pararam são renovadas, sem ninguém por perto. O processo da
+  líder faz isso (o de um membro, se o da líder ficou um minuto em silêncio) quando tudo vale: toda janela no nível de ponto de salvamento ou acima foi renovada;
+  a espera da parada até a última renovação é de no máximo `--max-wait-hours` (6; exatamente 6 retoma); houve menos de `--max-resumes` (2) retomadas automáticas;
+  a última foi há mais de 30 minutos; há um processo do rein de pé. O aviso da parada diz "retoma às 14:10" ou "continua parada: a espera pela renovação é maior que
+  --max-wait-hours". A primeira leitura depois da renovação não vale como zero: uma equipe ainda alta para de novo, e isso conta como retomada. Se uma condição falha,
+  nada libera a equipe: o nível fica, o hook segue barrando, e o aviso no painel, `rein team status` e `rein team quota` dizem qual (retomada manual, retomadas
+  acabaram, menos de 30 minutos, espera longa). Só `--continue` (ou `--off`) a libera; uma pessoa num terminal que rode `--continue`, novo limite ou `--resume` zera a conta das retomadas automáticas
+  (de dentro de uma sessão do Claude Code ou sem terminal a mudança é gravada mas a conta é mantida, então nenhuma sessão renova as retomadas).
+  `--resume manual` e `--off` também param a espera. Os membros com a sessão fechada (o freio duro, uma reinicialização) são iniciados pelo processo da líder, como o
+  `rein team resume` faz; se isso fizesse uma pergunta (a conta, a rede, uma pasta a confiar), ele não inicia ninguém e diz para rodar `rein team resume`.
+  Se a caixa de entrada de um membro não está vazia ou o modo do editor é vim, a linha que o acorda não é digitada (o texto de uma pessoa nunca se mistura com ela):
+  o membro fica ocioso e a equipe não fica parada, mas nada fica em silêncio: `rein team status` e `rein team quota` dizem "membro não acordado: <membro>: a caixa de entrada dele não está vazia" (ou modo vim, ou janela fechada) com a hora, e
+  o painel da líder avisa uma vez por membro e por acordar, com o que rodar: `rein team attach <membro>` e digitar lá, ou `rein team quota --continue` para tentar de novo.
+- **No menu.** O menu de nova equipe tem o limite nas opções avançadas (`5h=80,7d=60`; vazio para nenhum). O menu de uma equipe a retomar mostra
+  "Seguir depois da parada por cota" enquanto a equipe está retida, que é `rein team quota --continue`.
   O hub mostra `team 5h 44/80% · 7d 37/60%` na linha de cima e, no nível de parada, quando a janela zera.
 - **Mudar.** `rein team quota [<run>]` aceita `--limit`, `--margins`, `--resume`, `--max-resumes`,
   `--max-wait-hours`, `--off` e `--continue`. Uma sessão do Claude Code, ou um comando sem terminal para responder, pode apertar o limite mas

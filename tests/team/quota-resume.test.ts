@@ -1,0 +1,272 @@
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanState } from '../../src/shared/quota.js';
+import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
+import { teamFromPersonas, type TeamDef } from '../../src/team/definition.js';
+import { startTeam } from '../../src/team/launch.js';
+import { realPorts, type TeamPorts } from '../../src/team/ports.js';
+import { setQuota } from '../../src/team/quota.js';
+import { flagFile, quotaDir } from '../../src/team/quota-files.js';
+import { resumeVerdict, latestReset } from '../../src/team/quota-resume.js';
+import { quotaTick } from '../../src/team/quota-watch.js';
+import { parseTeamArgs } from '../../src/team/args.js';
+import { fakePorts, type FakePorts } from '../fakes/ports.js';
+import { tmpDir } from '../fakes/tmp.js';
+
+// ADR 0013, decision 6: the automatic resume at a window's reset. The clock moves; Claude Code and tmux are fakes.
+
+const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
+const RUN = 'shop-team-01';
+const NOW = new Date('2026-12-11T12:00:00Z');
+const HOUR = 3_600_000;
+const changeOf = (line: string) => {
+  const args = parseTeamArgs(['quota', ...line.split(' ')]);
+  if (args.kind !== 'quota') throw new Error('not a quota command');
+  return args.change;
+};
+const pane = { socket: '/tmp/sock', pane: '%3' };
+
+function team(quota: object = { limits: { '5h': 80, '7d': 60 } }) {
+  const base = realpathSync(tmpDir('rein-resume-'));
+  const cwd = join(base, 'shop');
+  mkdirSync(cwd);
+  const env: NodeJS.ProcessEnv = { XDG_CONFIG_HOME: join(base, 'config'), XDG_STATE_HOME: join(base, 'state'), HOME: base };
+  const fake: FakePorts = fakePorts(NOW, env);
+  const { runs, sessions } = realPorts(env);
+  let clock = NOW.getTime();
+  const ports: TeamPorts = { ...fake, runs, sessions, ask: () => true, now: () => new Date(clock) };
+  const def: TeamDef = { ...teamFromPersonas(['developer']), quota } as TeamDef;
+  startTeam(def, 'team', catalog, { cwd }, ports);
+  const shown: string[] = [];
+  const display = (_pane: unknown, text: string) => void shown.push(text);
+  const meter = (window: '5h' | '7d', pct: number, resetsAt: number) =>
+    writeFileSync(join(quotaDir(RUN, env), 'lead.json'), JSON.stringify({ at: clock, [window === '5h' ? 'fiveHour' : 'sevenDay']: { pct, resetsAt } }));
+  const tick = (who = 'lead') => quotaTick(RUN, who, ports, display, undefined, memories.get(who) ?? memories.set(who, { samples: [] }).get(who));
+  const memories = new Map<string, { samples: never[] }>();
+  const run = () => ports.runs.read(RUN);
+  const at = (ms: number) => void (clock = ms);
+  mkdirSync(quotaDir(RUN, env), { recursive: true });
+  // The lead's pane is where the notices are shown.
+  ports.runs.update(RUN, (r) => void (r.quotaState = { level: 'ok', windows: {}, pane }));
+  return { env, ports, run, meter, tick, at, shown, fake, display, clock: () => clock };
+}
+
+/** A team stopped by `window` at NOW, whose reset is `hours` away. */
+function stoppedBy(window: '5h' | '7d', hours: number, quota?: object) {
+  const t = team(quota);
+  const resetsAt = NOW.getTime() + hours * HOUR;
+  t.meter(window, window === '5h' ? 79 : 59, resetsAt);
+  t.tick();
+  t.ports.runs.update(RUN, (r) => void (r.quotaState = { ...r.quotaState!, pane }));
+  expect(t.run().quotaState?.level).toBe('stopped');
+  return { ...t, resetsAt };
+}
+
+beforeEach(() => vi.spyOn(console, 'error').mockImplementation(() => {}));
+afterEach(() => vi.restoreAllMocks());
+
+describe('the verdict', () => {
+  const held = (extra = {}) => ({ level: 'stopped' as const, since: 0, windows: { '5h': { level: 'stopped' as const, limit: 80, margins: [10, 5, 2] as [number, number, number], pct: 79, resetsAt: HOUR } }, ...extra });
+
+  it('waits for the latest reset of the windows that hold the team, and not for a window that is only at warn', () => {
+    const state = held();
+    state.windows['7d' as never] = { level: 'warn', limit: 60, margins: [10, 5, 2], pct: 50, resetsAt: 100 * HOUR } as never;
+    expect(latestReset(state)).toBe(HOUR);
+    state.windows['7d' as never] = { level: 'stopped', limit: 60, margins: [10, 5, 2], pct: 59, resetsAt: 3 * HOUR } as never;
+    expect(latestReset(state)).toBe(3 * HOUR);
+  });
+
+  it('allows a wait of exactly six hours and not a minute more, and applies the other conditions in order', () => {
+    expect(resumeVerdict(held({ since: -5 * HOUR }), { limits: {} }, 0)).toEqual({ go: true });
+    expect(resumeVerdict(held({ since: -5 * HOUR - 1 }), { limits: {} }, 0)).toEqual({ go: false, reason: 'wait' });
+    expect(resumeVerdict(held(), { limits: {}, resume: 'manual' }, 0)).toEqual({ go: false, reason: 'manual' });
+    expect(resumeVerdict(held({ resumes: 2 }), { limits: {} }, 0)).toEqual({ go: false, reason: 'resumes' });
+    expect(resumeVerdict(held({ resumes: 2 }), { limits: {}, maxResumes: 3 }, 0)).toEqual({ go: true });
+    expect(resumeVerdict(held({ lastResumeAt: -30 * 60_000 }), { limits: {} }, 0)).toEqual({ go: false, reason: 'recent' });
+    expect(resumeVerdict(held({ lastResumeAt: -30 * 60_000 - 1 }), { limits: {} }, 0)).toEqual({ go: true });
+    expect(resumeVerdict(held({ lastResumeAt: 10 * HOUR }), { limits: {} }, 0)).toEqual({ go: true });
+  });
+});
+
+describe('the resume at a reset', () => {
+  it('tells at the stop when the team will resume, and resumes at the reset of a 5h stop', () => {
+    const t = stoppedBy('5h', 1);
+    t.at(NOW.getTime() + 2 * 60_000);
+    t.meter('5h', 79, t.resetsAt);
+    t.tick();
+    expect(t.shown.some((s) => /will resume by itself/.test(s))).toBe(true);
+    // Before the reset: held, whatever the numbers.
+    t.at(t.resetsAt - 1000);
+    t.meter('5h', 5, t.resetsAt);
+    t.tick();
+    expect(t.run().quotaState?.level).toBe('stopped');
+    // After it, a fresh reading of the new window.
+    t.at(t.resetsAt + 1000);
+    t.meter('5h', 2, t.resetsAt + 5 * HOUR);
+    t.tick();
+    const state = t.run().quotaState!;
+    expect(state).toMatchObject({ level: 'resuming', resumes: 1, lastResumeAt: t.resetsAt + 1000, wakeAt: t.resetsAt + 1000 });
+    expect(JSON.parse(readFileSync(flagFile(RUN, t.env), 'utf8')).level).toBe('resuming');
+    expect(t.shown.some((s) => /resumes \(resume 1 of 2\)/.test(s))).toBe(true);
+    // The next reading sets the level.
+    t.at(t.resetsAt + 20_000);
+    t.meter('5h', 2, t.resetsAt + 5 * HOUR);
+    t.tick();
+    expect(t.run().quotaState?.level).toBe('ok');
+    expect(t.run().quotaState?.resumes).toBe(1);
+  });
+
+  it('a team still high after the reset stops again and counts the resume', () => {
+    const t = stoppedBy('5h', 1);
+    t.at(t.resetsAt + 1000);
+    t.meter('5h', 79, t.resetsAt + 5 * HOUR);
+    t.tick();
+    expect(t.run().quotaState?.level).toBe('resuming');
+    t.at(t.resetsAt + 20_000);
+    t.tick();
+    expect(t.run().quotaState).toMatchObject({ level: 'stopped', resumes: 1 });
+  });
+
+  it('keeps a stop by 7d whose wait is over six hours, and says why once', () => {
+    const t = stoppedBy('7d', 3 * 24);
+    expect(t.shown.some((s) => /stays stopped at the reset: the wait for the reset is longer than --max-wait-hours/.test(s))).toBe(true);
+    t.at(t.resetsAt + 1000);
+    t.meter('7d', 1, t.resetsAt + 7 * 24 * HOUR);
+    t.tick();
+    t.tick();
+    expect(t.run().quotaState).toMatchObject({ level: 'stopped', blocked: 'wait' });
+    expect(t.shown.filter((s) => /still held: the wait/.test(s))).toHaveLength(1);
+  });
+
+  it('resumes a stop by 7d whose wait is exactly six hours', () => {
+    const t = stoppedBy('7d', 6);
+    t.at(t.resetsAt + 1000);
+    t.meter('7d', 1, t.resetsAt + 7 * 24 * HOUR);
+    t.tick();
+    expect(t.run().quotaState?.level).toBe('resuming');
+  });
+
+  it('does not resume with --resume manual, even while it waits, and names the reason', () => {
+    const t = stoppedBy('5h', 1);
+    setQuota(t.run(), changeOf('--resume manual'), t.ports);
+    t.at(t.resetsAt + 1000);
+    t.meter('5h', 1, t.resetsAt + 5 * HOUR);
+    t.tick();
+    expect(t.run().quotaState).toMatchObject({ level: 'stopped', blocked: 'manual' });
+    expect(t.shown.some((s) => /still held: manual resume/.test(s))).toBe(true);
+  });
+
+  it('resumes twice, then asks for the user; the user acting counts from zero again', () => {
+    const t = stoppedBy('5h', 1);
+    let reset = t.resetsAt;
+    for (let i = 1; i <= 2; i++) {
+      t.at(reset + 1000);
+      t.meter('5h', 79, reset + 5 * HOUR);
+      t.tick();
+      expect(t.run().quotaState).toMatchObject({ level: 'resuming', resumes: i });
+      t.at(reset + 2000);
+      t.tick();
+      expect(t.run().quotaState?.level).toBe('stopped');
+      reset += 5 * HOUR;
+      t.ports.runs.update(RUN, (r) => void (r.quotaState = { ...r.quotaState!, pane }));
+    }
+    t.at(reset + 1000);
+    t.meter('5h', 1, reset + 5 * HOUR);
+    t.tick();
+    expect(t.run().quotaState).toMatchObject({ level: 'stopped', blocked: 'resumes', resumes: 2 });
+    expect(t.shown.some((s) => /automatic resumes are used up/.test(s))).toBe(true);
+  });
+
+  it('waits 30 minutes between two automatic resumes', () => {
+    const t = stoppedBy('5h', 1);
+    t.ports.runs.update(RUN, (r) => void (r.quotaState = { ...r.quotaState!, lastResumeAt: NOW.getTime() + HOUR - 10 * 60_000 }));
+    t.at(t.resetsAt + 1000);
+    t.meter('5h', 1, t.resetsAt + 5 * HOUR);
+    t.tick();
+    expect(t.run().quotaState).toMatchObject({ level: 'stopped', blocked: 'recent' });
+  });
+
+  it('is done by the lead\'s process; a member\'s does it only when the lead\'s has gone silent', () => {
+    const t = stoppedBy('5h', 1);
+    const member = t.run().members[0]!.name;
+    t.at(t.resetsAt + 1000);
+    t.meter('5h', 1, t.resetsAt + 5 * HOUR);
+    t.tick('lead');
+    t.at(t.resetsAt - 0);
+    t.ports.runs.update(RUN, (r) => void (r.quotaState = { level: 'stopped', since: NOW.getTime(), windows: { '5h': { level: 'stopped', limit: 80, margins: [10, 5, 2], pct: 79, resetsAt: t.resetsAt } }, pane }));
+    t.at(t.resetsAt + 1000);
+    t.tick(member);
+    expect(t.run().quotaState?.level).toBe('stopped');
+    // The lead's watch file is old: the member's process may resume.
+    t.at(t.resetsAt + 10 * 60_000);
+    t.meter('5h', 1, t.resetsAt + 5 * HOUR);
+    t.tick(member);
+    expect(t.run().quotaState?.level).toBe('resuming');
+  });
+
+  it('does not lower a held level for a missing reading', () => {
+    const t = stoppedBy('5h', 1);
+    t.at(t.resetsAt - 1000);
+    writeFileSync(join(quotaDir(RUN, t.env), 'lead.json'), '{}');
+    t.tick();
+    expect(cleanState(t.run().quotaState)?.level).toBe('stopped');
+  });
+});
+
+describe('--off and the user\'s own commands', () => {
+  it('--off while it waits ends the wait: the flag is ok and nothing resumes later', () => {
+    const t = stoppedBy('5h', 1);
+    setQuota(t.run(), changeOf('--off'), t.ports);
+    t.at(t.resetsAt + 1000);
+    t.tick();
+    expect(t.run().quotaState?.level).toBe('ok');
+    expect(t.run().quotaState?.resumes).toBeUndefined();
+  });
+
+  it('does not count from zero for a change from inside a session or with no terminal', () => {
+    const t = stoppedBy('5h', 1);
+    t.ports.runs.update(RUN, (r) => void (r.quotaState = { ...r.quotaState!, resumes: 2, blocked: 'resumes' }));
+    const confined = { ...t.ports, ask: undefined };
+    for (const line of ['--limit 5h=70', '--limit 5h=70,7d=60', '--resume manual']) setQuota(t.run(), changeOf(line), confined);
+    expect(t.run().quotaState).toMatchObject({ resumes: 2, blocked: 'resumes' });
+    setQuota(t.run(), changeOf('--limit 5h=60'), { ...t.ports, env: { ...t.env, CLAUDECODE: '1' } });
+    expect(t.run().quotaState?.resumes).toBe(2);
+  });
+
+  it('--continue and a new limit count the automatic resumes from zero', () => {
+    const t = stoppedBy('5h', 1);
+    t.ports.runs.update(RUN, (r) => void (r.quotaState = { ...r.quotaState!, resumes: 2, blocked: 'resumes' }));
+    setQuota(t.run(), changeOf('--limit 5h=90'), t.ports);
+    expect(t.run().quotaState?.resumes).toBeUndefined();
+    expect(t.run().quotaState?.blocked).toBeUndefined();
+  });
+});
+
+describe('bringing members back', () => {
+  it('starts a member whose session was closed, with the steps of resume and no question', () => {
+    const t = stoppedBy('5h', 1);
+    const member = t.run().members[0]!;
+    t.fake.host.sessions.delete(member.tmux);
+    t.at(t.resetsAt + 1000);
+    t.meter('5h', 1, t.resetsAt + 5 * HOUR);
+    t.tick();
+    expect(t.run().quotaState?.level).toBe('resuming');
+    expect(t.fake.host.sessions.has(member.tmux)).toBe(true);
+    expect(t.shown.some((s) => new RegExp(`started the members that were closed: ${member.name}`).test(s))).toBe(true);
+  });
+
+  it('starts nobody when resume would ask a question, and tells the user to run rein team resume', () => {
+    const t = stoppedBy('5h', 1);
+    const member = t.run().members[0]!;
+    t.fake.host.sessions.delete(member.tmux);
+    // A record without its recorded folder: resume would ask about it.
+    t.ports.runs.update(RUN, (r) => void delete r.options.profile);
+    t.ports.runs.update(RUN, (r) => void (r.options.network = undefined));
+    t.at(t.resetsAt + 1000);
+    t.meter('5h', 1, t.resetsAt + 5 * HOUR);
+    t.tick();
+    expect(t.fake.host.sessions.has(member.tmux)).toBe(false);
+    expect(t.shown.some((s) => /rein team resume/.test(s))).toBe(true);
+  });
+});

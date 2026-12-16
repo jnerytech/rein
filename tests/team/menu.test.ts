@@ -128,6 +128,23 @@ describe('team menu: the first screen', () => {
     expect(result).toMatchObject({ kind: 'resume', run: { run: run.run } });
   });
 
+  it('offers --continue only for a team held by its quota limit, and goes on without leaving the menu', async () => {
+    const run = claimNewRun({ ...teamFromPersonas(['developer']), quota: { limits: { '5h': 80 } } }, 'team', cwd, {}, realPorts());
+    answers = ['resume', run.run, 'resume'];
+    await runTeamMenu(catalog, cwd);
+    expect(labels(asked.at(-1)!)).toEqual(['Resume', 'Change cost tier']);
+
+    asked.length = 0;
+    realPorts().runs.update(run.run, (r) => {
+      r.quotaState = { level: 'checkpointed', windows: {}, since: 1 };
+    });
+    answers = ['resume', run.run, 'continue', 'resume'];
+    await runTeamMenu(catalog, cwd);
+    expect(labels(asked.at(-2)!)).toEqual(['Resume', 'Change cost tier', 'Go on after the quota stop (rein team quota --continue)']);
+    expect(realPorts().runs.read(run.run).quotaState).toMatchObject({ level: 'checkpointed' });
+    expect(realPorts().runs.read(run.run).quotaState?.wakeAt).toBeTypeOf('number');
+  });
+
   it("resumes as it is, or with another tier that goes to the result and is written nowhere, and Esc goes back to the list", async () => {
     const run = claimNewRun(teamFromPersonas(['developer']), 'team', cwd, {}, realPorts());
     const before = JSON.stringify(realPorts().runs.read(run.run));

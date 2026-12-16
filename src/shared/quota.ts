@@ -52,10 +52,11 @@ export interface QuotaReading {
 
 /**
  * The levels of a window or of the team. `checkpointed` is the team's only: `checkpoint` once every member
- * saved its work (set by the tick, not by numbers). The hook allows it, as it allows `ok` and `warn`.
+ * saved its work, and `resuming`, the moment after an automatic resume: both are set by the tick, not by numbers. The hook
+ * allows them, as it allows `ok` and `warn`. The next reading sets the level.
  */
-export type QuotaLevel = 'ok' | 'warn' | 'checkpoint' | 'checkpointed' | 'stopped';
-const LEVELS: readonly QuotaLevel[] = ['ok', 'warn', 'checkpoint', 'checkpointed', 'stopped'];
+export type QuotaLevel = 'ok' | 'resuming' | 'warn' | 'checkpoint' | 'checkpointed' | 'stopped';
+const LEVELS: readonly QuotaLevel[] = ['ok', 'resuming', 'warn', 'checkpoint', 'checkpointed', 'stopped'];
 
 /** From these levels up a level is held: it does not go down by itself, not at a reset and not by a reading. */
 export const isHeld = (level: QuotaLevel): boolean => level === 'checkpoint' || level === 'checkpointed' || level === 'stopped';
@@ -93,7 +94,38 @@ export interface QuotaState {
   wakeAt?: number;
   /** True when the flag file was found deleted or changed and was written again (decision 5). */
   tampered?: boolean;
+  /** Automatic resumes since the user last acted (`--continue`, a new limit, `--resume`). */
+  resumes?: number;
+  /** When the last automatic resume happened: two are never less than 30 minutes apart. */
+  lastResumeAt?: number;
+  /** The members whose wake line was not typed, by name, until the next wake (decision 6). */
+  notWoken?: Record<string, NotWoken>;
+  /** Why the window's reset did not resume the team, told once; cleared when the team leaves its held level. */
+  blocked?: ResumeBlock;
 }
+
+/** Why a wake line was not typed into a member's session, as a short word. */
+export type NotWokenReason = 'draft' | 'editor-mode' | 'dead' | 'screen' | 'failed';
+const NOT_WOKEN_REASONS: readonly string[] = ['draft', 'editor-mode', 'dead', 'screen', 'failed'];
+
+/** One member that was not woken: why, when it was first seen, for which wake, and whether the lead's pane said so. */
+export interface NotWoken {
+  reason: NotWokenReason;
+  at: number;
+  wakeAt: number;
+  told?: true;
+}
+
+/** The members not woken for the wake the record holds now: an older entry is from a wake that was done with. */
+export const notWokenNow = (state: QuotaState | undefined): [string, NotWoken][] =>
+  Object.entries(state?.notWoken ?? {}).filter(([, entry]) => entry.wakeAt === state?.wakeAt);
+
+/** What keeps the automatic resume from freeing a held team at a reset (ADR 0013, decision 6). */
+export type ResumeBlock = 'manual' | 'resumes' | 'recent' | 'wait';
+const BLOCKS: readonly string[] = ['manual', 'resumes', 'recent', 'wait'];
+
+/** The least time between two automatic resumes. */
+export const RESUME_GAP_MS = 30 * 60_000;
 
 /** A refused or malformed quota setting; the message is for the person who typed it. */
 export class QuotaError extends Error {}
@@ -386,7 +418,14 @@ export function quotaLevel(
       level: kept && rank(kept.level) > rank(fresh) ? kept.level : fresh,
       limit,
       margins,
-      ...(best ? { pct: best.pct, resetsAt: best.resetsAt } : kept?.resetsAt !== undefined ? { pct: kept.pct, resetsAt: kept.resetsAt } : {}),
+      // A held window that has reset keeps its own reset time: the resume waits for it, not for the next window's.
+      ...(best && kept?.resetsAt !== undefined && kept.resetsAt <= now
+        ? { pct: best.pct, resetsAt: kept.resetsAt }
+        : best
+          ? { pct: best.pct, resetsAt: best.resetsAt }
+          : kept?.resetsAt !== undefined
+            ? { pct: kept.pct, resetsAt: kept.resetsAt }
+            : {}),
     };
     windows[window] = state;
     level = higher(level, state.level);
@@ -426,5 +465,23 @@ export function cleanState(input: unknown): QuotaState | undefined {
     ...(finite(input.wakeAt) ? { wakeAt: input.wakeAt } : {}),
     ...(Array.isArray(input.idleAtStart) ? { idleAtStart: input.idleAtStart.filter((n): n is string => typeof n === 'string' && /^[a-z0-9][a-z0-9-]{0,62}$/.test(n)).slice(0, 64) } : {}),
     ...(input.tampered === true ? { tampered: true } : {}),
+    ...(finite(input.resumes) && input.resumes >= 0 ? { resumes: Math.floor(input.resumes) } : {}),
+    ...(finite(input.lastResumeAt) ? { lastResumeAt: input.lastResumeAt } : {}),
+    ...notWokenOf(input.notWoken),
+    ...(typeof input.blocked === 'string' && BLOCKS.includes(input.blocked) ? { blocked: input.blocked as ResumeBlock } : {}),
   };
+}
+
+const MEMBER_NAME = /^[a-z0-9][a-z0-9-]{0,62}$/;
+
+/** The `notWoken` of a record, which a member can write: only entries of the right shape. */
+function notWokenOf(input: unknown): { notWoken: Record<string, NotWoken> } | Record<string, never> {
+  if (!isObject(input)) return {};
+  const out: Record<string, NotWoken> = {};
+  for (const [name, entry] of Object.entries(input)) {
+    if (!MEMBER_NAME.test(name) || !isObject(entry)) continue;
+    if (typeof entry.reason !== 'string' || !NOT_WOKEN_REASONS.includes(entry.reason) || !finite(entry.at) || !finite(entry.wakeAt)) continue;
+    out[name] = { reason: entry.reason as NotWokenReason, at: entry.at, wakeAt: entry.wakeAt, ...(entry.told === true ? { told: true as const } : {}) };
+  }
+  return Object.keys(out).length > 0 ? { notWoken: out } : {};
 }

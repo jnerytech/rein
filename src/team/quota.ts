@@ -20,6 +20,7 @@ import {
   DEFAULT_RESUME,
   isHeld,
   levelRank,
+  notWokenNow,
   loosening,
   marginsFor,
   normalizeQuota,
@@ -205,6 +206,13 @@ export function setQuota(run: TeamRun, change: QuotaChange, ports: TeamPorts): T
       current.quotaState = resumed;
       continued = true;
     }
+    // The user acted (`--continue`, a new limit or margins, `--resume`): the automatic resumes are counted from zero again.
+    const acted = change.continue || change.limits || change.margins || change.windowMargins || change.resume !== undefined;
+    // Only a person at a terminal does this: from a session, a change that keeps the limit would undo the brake.
+    if (acted && !confined && current.quotaState) {
+      const { resumes: _count, blocked: _why, ...rest } = current.quotaState;
+      current.quotaState = rest;
+    }
     measured = before === undefined && next !== undefined;
   });
   const quota = quotaOf(latest);
@@ -231,7 +239,10 @@ export function quotaStatus(run: TeamRun, ports: Pick<TeamPorts, 'env' | 'now'>)
     const window = state.windows[w]!;
     return `${w} ${window.pct === undefined ? '–' : Math.round(window.pct)}/${window.limit}`;
   });
-  return `quota: ${cells.join(' · ')} (${t.levels[state.level]})`;
+  const recorded = cleanState(run.quotaState);
+  const why = recorded?.blocked;
+  const asleep = notWokenNow(recorded).map(([name, entry]) => ` · ${t.notWokenLine(name, t.notWokenWhy[entry.reason], new Date(entry.at).toLocaleTimeString(run.options.lang)).trim()}`);
+  return `quota: ${cells.join(' · ')} (${t.levels[state.level]})${why ? ` · ${t.blockedWhy[why]}` : ''}${asleep.join('')}`;
 }
 
 /** `rein team quota <run>` without a change: each window's limit, share, level and steps, and the files it ignored. */
@@ -266,6 +277,9 @@ export function showQuota(run: TeamRun, ports: TeamPorts): void {
     }
   }
   out.info(t.options(quota.resume ?? DEFAULT_RESUME, quota.maxResumes ?? DEFAULT_MAX_RESUMES, quota.maxWaitHours ?? DEFAULT_MAX_WAIT_HOURS));
+  if (recorded && (recorded.resumes ?? 0) > 0) out.info(t.resumesLine(recorded.resumes!, quota.maxResumes ?? DEFAULT_MAX_RESUMES, quota.resume ?? DEFAULT_RESUME));
+  if (recorded?.blocked) out.info(`  ${t.blockedWhy[recorded.blocked]}`);
+  for (const [name, entry] of notWokenNow(recorded)) out.info(t.notWokenLine(name, t.notWokenWhy[entry.reason], new Date(entry.at).toLocaleString(run.options.lang)));
   for (const { file, why } of meters.problems) out.warn(t.ignored(file, t.unreadable[why === 'invalid' ? 'invalid' : why]));
   if (!meters.readings.some((r) => r.fiveHour || r.sevenDay)) out.info(t.noReadings);
 }
