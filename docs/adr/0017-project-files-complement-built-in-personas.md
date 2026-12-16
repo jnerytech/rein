@@ -78,11 +78,14 @@ yet, so nothing old needs a migration.
    A new persona has no complement of its own: its file is the whole persona, and `maintainer.md` is read once.
 6. **How a complement is read.** As a context file is today (`readContextFile`): at most 64 KB, no NUL byte,
    only a regular file, and rein does not read through a link in any of the three layers: it checks with
-   `lstat` the file and the folders down to `personas/en` (`repoFileProblem` does it for the repository
-   today; the user and private layers use `statSync`, which follows a link, so a link to
-   `~/.aws/credentials` would enter the prompt). A warning past 80 lines, empty files skipped. The order is
-   user, private, repository; in each, `all.md` then `<persona>.md`; the same header names the files in the
-   prompt (`contextBlock`). `contextPaths` asks for `<persona>.md` only when the persona is a built-in.
+   `lstat` the file and the folders from the root of the layer (`~/.config/rein`,
+   `~/.config/rein/projects/<key>`, the checkout) down to `personas/en`; a link above the root is the user's
+   choice (a `~/.config/rein` linked by a dotfiles manager must keep working), as `reinPathProblem` measures
+   below `<root>/.rein` today (`repoFileProblem` does it for the repository today; the user and private
+   layers use `statSync`, which follows a link, so a link to `~/.aws/credentials` would enter the prompt). A
+   warning past 80 lines, empty files skipped. The order is user, private, repository; in each, `all.md`
+   then `<persona>.md`; the same header names the files in the prompt (`contextBlock`). `contextPaths` asks
+   for `<persona>.md` only when the persona is a built-in.
 7. **`lead.md`.** A file `lead.md` in a layer is now a complement of the lead, not its replacement (it was
    one in ADR 0004 and `docs/en/teams.md`). A full persona with a header in that name is refused by item 5.
 8. **`rein --list`** marks a built-in that has a complement in any layer: `developer (+ complement)` in English,
@@ -165,9 +168,11 @@ Each step ships alone and leaves `main` green. The old `context/` folders are re
    `src/team/lead-settings.ts`. The hook already refuses a write outside the memory folder of Claude Code,
    so `projects/<key>/personas/` is refused for Write and Edit. The gap is Bash: `leadSettings` denies
    `Edit` only on the project roots and worktrees. Add `Edit` deny rules for `<rein config>/personas/**`,
-   `<rein config>/projects/*/personas/**` and the old `context/` folders while they exist; a rule
-   `Edit(<folder>/**)` also holds `echo >`, `cp` and `tee` there (measured for ADR 0015). Test: the lead
-   cannot write any of the three folders, by Write, Edit or a Bash redirection.
+   `<rein config>/projects/*/personas/**` (a real test with `claude` and a fake server must show that `echo
+   >` there is denied; the `*` in the middle of a path is not measured, so use the project's concrete key if
+   it fails) and the old `context/` folders while they exist; a rule `Edit(<folder>/**)` also holds `echo
+   >`, `cp` and `tee` there (measured for ADR 0015). Test: the lead cannot write any of the three folders,
+   by Write, Edit or a Bash redirection.
 6. **The mark in `rein --list`** (developer-02). `personaList`, `menu-texts.ts` in both languages; tests with a
    complement in one layer and in two.
 7. **Docs, both languages, in the same commits as the steps** (tech-writer-01): `docs/en/personas.md` ("Your
