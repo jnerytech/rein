@@ -64,23 +64,23 @@ describe('contextTarget', () => {
   it('is .rein/context in a git project that keeps its files in the repository', () => {
     const { repo, env } = sandbox();
     const target = contextTarget(repo, 'developer', undefined, env);
-    expect(target).toMatchObject({ path: join(repo, '.rein', 'context', 'developer.md'), layer: 'repo', exists: false });
+    expect(target).toMatchObject({ path: join(repo, '.rein', 'personas', 'en', 'developer.md'), layer: 'repo', exists: false });
   });
 
   it('is the private folder of the project in external mode, and --repo still forces the repository', () => {
     const { repo, env } = sandbox('external');
     expect(contextTarget(repo, 'developer', undefined, env)).toMatchObject({ layer: 'project' });
     expect(contextTarget(repo, 'developer', undefined, env).path).toContain(join(env.XDG_CONFIG_HOME, 'rein', 'projects'));
-    expect(contextTarget(repo, 'developer', 'repo', env).path).toBe(join(repo, '.rein', 'context', 'developer.md'));
-    expect(contextTarget(repo, 'developer', 'global', env).path).toBe(join(env.XDG_CONFIG_HOME, 'rein', 'context', 'developer.md'));
+    expect(contextTarget(repo, 'developer', 'repo', env).path).toBe(join(repo, '.rein', 'personas', 'en', 'developer.md'));
+    expect(contextTarget(repo, 'developer', 'global', env).path).toBe(join(env.XDG_CONFIG_HOME, 'rein', 'personas', 'en', 'developer.md'));
   });
 
   it('writes nothing, and sees a file that is there', () => {
     const { repo, env } = sandbox();
     contextTarget(repo, 'all', undefined, env);
     expect(existsSync(join(repo, '.rein'))).toBe(false);
-    mkdirSync(join(repo, '.rein', 'context'), { recursive: true });
-    writeFileSync(join(repo, '.rein', 'context', 'all.md'), 'Run npm test.\n');
+    mkdirSync(join(repo, '.rein', 'personas', 'en'), { recursive: true });
+    writeFileSync(join(repo, '.rein', 'personas', 'en', 'all.md'), 'Run npm test.\n');
     expect(contextTarget(repo, 'all', undefined, env).exists).toBe(true);
   });
 });
@@ -100,7 +100,7 @@ describe('prepareContextFile', () => {
     const { repo, env } = sandbox();
     const target = contextTarget(repo, 'developer', undefined, env);
     const lines = prepareContextFile(repo, target, env);
-    expect(existsSync(join(repo, '.rein', 'context'))).toBe(true);
+    expect(existsSync(join(repo, '.rein', 'personas', 'en'))).toBe(true);
     expect(readFileSync(join(repo, '.rein', '.gitignore'), 'utf8')).toContain('*');
     expect(lines.join('\n')).toContain(target.path);
     writeFileSync(target.path, 'x\n');
@@ -143,7 +143,7 @@ describe('the creator session', () => {
   it('lists one path for each name, in the order given, and asks one interview', () => {
     const { repo, env } = sandbox();
     const { options, targets } = contextNewLaunch({ names: ['all', 'developer', 'reviewer'], layer: 'repo' }, personas, 'en', repo, env);
-    expect(targets.map((t) => t.path)).toEqual(['all', 'developer', 'reviewer'].map((name) => join(repo, '.rein', 'context', `${name}.md`)));
+    expect(targets.map((t) => t.path)).toEqual(['all', 'developer', 'reviewer'].map((name) => join(repo, '.rein', 'personas', 'en', `${name}.md`)));
     const lines = options.passthrough.at(-1)!.split('\n');
     expect(lines.filter((line) => line.startsWith('- '))).toEqual([
       `- ${targets[0]!.path} (every persona; does not exist yet)`,
@@ -158,8 +158,8 @@ describe('the creator session', () => {
     const session = contextNewSession(targets, personas, bin, texts, undefined, repo, env);
     expect(JSON.parse(session.env[FILES_ENV]!)).toEqual(targets.map((t) => realish(t.path)));
     const deny = (session.settings as { permissions: { deny: string[] } }).permissions.deny;
-    expect(deny.some((rule) => rule.endsWith('/.rein/context/developer.md)'))).toBe(false);
-    expect(deny.some((rule) => rule.endsWith('/.rein/context/architect.md)'))).toBe(true);
+    expect(deny.some((rule) => rule.endsWith('/.rein/personas/en/developer.md)'))).toBe(false);
+    expect(deny.some((rule) => rule.endsWith('/.rein/personas/en/architect.md)'))).toBe(true);
   });
 
   it('adds the paths it is given for the reading copies to the guard list, after the targets', () => {
@@ -179,10 +179,10 @@ describe('the creator session', () => {
 describe('the mark of a persona with instructions of the project', () => {
   it('counts the lines of the project and repository files of each persona, not the global ones', () => {
     const { repo, env } = sandbox();
-    mkdirSync(join(repo, '.rein', 'context'), { recursive: true });
-    writeFileSync(join(repo, '.rein', 'context', 'developer.md'), 'One.\nTwo.\n');
-    mkdirSync(join(env.XDG_CONFIG_HOME, 'rein', 'context'), { recursive: true });
-    writeFileSync(join(env.XDG_CONFIG_HOME, 'rein', 'context', 'reviewer.md'), 'Global.\n');
+    mkdirSync(join(repo, '.rein', 'personas', 'en'), { recursive: true });
+    writeFileSync(join(repo, '.rein', 'personas', 'en', 'developer.md'), 'One.\nTwo.\n');
+    mkdirSync(join(env.XDG_CONFIG_HOME, 'rein', 'personas', 'en'), { recursive: true });
+    writeFileSync(join(env.XDG_CONFIG_HOME, 'rein', 'personas', 'en', 'reviewer.md'), 'Global.\n');
     const lines = personaContextLines(repo, personas, env);
     expect(lines.get('developer')).toBe(2);
     expect(lines.has('reviewer')).toBe(false);
@@ -208,11 +208,16 @@ describe('a link in the way of the file', () => {
     expect(readdirSync(outside)).toEqual([]);
   };
 
-  it('is refused when it is .rein/context', () => refused((rein, outside) => symlinkSync(outside, join(rein, 'context'))));
+  it('is refused when it is .rein/personas', () => refused((rein, outside) => symlinkSync(outside, join(rein, 'personas'))));
+  it('is refused when it is .rein/personas/en', () =>
+    refused((rein, outside) => {
+      mkdirSync(join(rein, 'personas'));
+      symlinkSync(outside, join(rein, 'personas', 'en'));
+    }));
   it('is refused when it is the file itself', () =>
     refused((rein, outside) => {
-      mkdirSync(join(rein, 'context'));
-      symlinkSync(join(outside, 'x.md'), join(rein, 'context', 'developer.md'));
+      mkdirSync(join(rein, 'personas', 'en'), { recursive: true });
+      symlinkSync(join(outside, 'x.md'), join(rein, 'personas', 'en', 'developer.md'));
     }));
   it('is refused when it is .rein', () =>
     refused((rein, outside) => {
@@ -222,7 +227,7 @@ describe('a link in the way of the file', () => {
 });
 
 describe('the guard of the creator session (ADR 0015, section 2)', () => {
-  const file = '/x/shop/.rein/context/all.md';
+  const file = '/x/shop/.rein/personas/en/all.md';
 
   it('runs in default mode, and keeps the project settings out', () => {
     expect(CONTEXT_NEW_PERMISSION).toBe('default');
@@ -281,18 +286,21 @@ describe('the guard of the creator session (ADR 0015, section 2)', () => {
     });
   });
 
-  it('denies every other context file of every layer and the persona folders, not the one in the list', () => {
+  it('denies every other context file of every layer and the persona folders of the other layers, not the one in the list', () => {
     const { repo, env } = sandbox();
     const { targets } = contextNewLaunch({ names: ['developer'], layer: 'repo' }, personas, 'en', repo, env);
     const target = targets[0]!;
     const denied = deniedEdits(repo, personas, [target.path], env);
     const rule = (path: string) => `Edit(//${path.replace(/^\/+/, '')})`;
     expect(denied).not.toContain(rule(target.path));
-    expect(denied).toContain(rule(join(repo, '.rein', 'context', 'all.md')));
-    expect(denied).toContain(rule(join(repo, '.rein', 'context', 'reviewer.md')));
+    expect(denied).toContain(rule(join(repo, '.rein', 'personas', 'en', 'all.md')));
+    expect(denied).toContain(rule(join(repo, '.rein', 'personas', 'en', 'reviewer.md')));
     expect(denied.filter((r) => r.endsWith('developer.md)')).length).toBe(2);
-    expect(denied).toContain(rule(join(repo, '.rein', 'personas')) .replace(/\)$/, '/**)'));
-    expect(denied.some((r) => r === rule(join(env.XDG_CONFIG_HOME, 'rein', 'personas')).replace(/\)$/, '/**)'))).toBe(true);
+    // The file of the list lives in the persona folder of its layer, so that folder is not denied whole (a deny rule wins over the hook, and would hold the file too); the other layers' folders are.
+    expect(denied).not.toContain(rule(join(repo, '.rein', 'personas')).replace(/\)$/, '/**)'));
+    expect(denied).toContain(rule(join(env.XDG_CONFIG_HOME, 'rein', 'personas')).replace(/\)$/, '/**)'));
+    // Another layer's file is denied by name as well as by folder.
+    expect(denied).toContain(rule(join(env.XDG_CONFIG_HOME, 'rein', 'personas', 'en', 'developer.md')));
   });
 
   it('says when the installed Claude Code is not the one measured, and when the user allows Bash(*)', () => {
@@ -403,7 +411,7 @@ describe('the maintainer suggestion (ADR 0015, section 7)', () => {
     expect(maintainerOffer(repo, catalog)).toBeUndefined();
   });
 
-  it('is made only in default mode, where Bash asks, and the persona folder stays denied as a whole elsewhere', () => {
+  it('is made only in default mode, where Bash asks, and the persona folders of the other layers stay denied as a whole', () => {
     const { repo, env } = sandbox();
     expect(maintainerOffer(repo, catalog, 'default')).toBeDefined();
     for (const mode of ['acceptEdits', 'yolo', 'plan'] as const) expect(maintainerOffer(repo, catalog, mode), mode).toBeUndefined();
@@ -413,7 +421,9 @@ describe('the maintainer suggestion (ADR 0015, section 7)', () => {
     const session = contextNewSession(targets, personas, '/nonexistent/claude', textsFor('en'), 'acceptEdits', repo, env, [], offer);
     expect(JSON.parse(session.env[FILES_ENV]!)).not.toContain(realish(offer.path));
     const rules = (session.settings as { permissions: { deny: string[] } }).permissions.deny;
-    expect(rules.some((rule) => rule.includes(`${join(repo, '.rein', 'personas')}/**`))).toBe(true);
+    // The file of the list is in the project's folder, so that folder is not denied whole; the hook's list holds the other files, and the other layers' folders are denied.
+    expect(rules.some((rule) => rule.includes(`${join(repo, '.rein', 'personas')}/**`))).toBe(false);
+    expect(rules.some((rule) => rule.includes(`${join(env.XDG_CONFIG_HOME, 'rein', 'personas')}/**`))).toBe(true);
   });
 
   it('does not apply when a folder of the path is a link, which would take the write out of the project', () => {

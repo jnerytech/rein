@@ -82,6 +82,11 @@ export function builtinPersonaNames(dir: string = builtinPersonaDir()): string[]
     .sort();
 }
 
+/** The names a file of a persona folder has as a complement of a built-in persona; `all` is the one of every persona (ADR 0017). */
+export function complementNames(dir: string = builtinPersonaDir()): Set<string> {
+  return new Set(builtinPersonaNames(dir));
+}
+
 /** Longer reference text a persona reads on demand, by path: `<dir>/<lang>/<name>.md`. */
 export function builtinGuideDir(): string {
   // Works from both src/ (tests) and dist/ (installed), which sit next to guides/.
@@ -95,6 +100,11 @@ export function guidePath(name: string, dir: string = builtinGuideDir()): string
 
 export function userPersonaDir(env: NodeJS.ProcessEnv = process.env): string {
   return join(reinConfigDir(env), 'personas');
+}
+
+/** The personas of one project that stay on this machine: `~/.config/rein/projects/<key>/personas` (ADR 0017). */
+export function privatePersonaDir(key: string, env: NodeJS.ProcessEnv = process.env): string {
+  return join(reinConfigDir(env), 'projects', key, 'personas');
 }
 
 /** Personas shared with a project through its repository: `<project>/.rein/personas` (see `projectReinDir`). */
@@ -454,6 +464,8 @@ export function sourceTag(source: PersonaSource): string {
 export interface PersonaContext {
   userDir: string;
   projectDir: string;
+  /** The project's private personas folder; a generic path when the caller has no project. */
+  privateDir?: string;
   catalog: PersonaCatalog;
   /** Text for `{{TEAM}}`: the team this session belongs to. */
   team?: string;
@@ -512,6 +524,7 @@ export function renderPersona(body: string, context: PersonaContext): string {
     .replaceAll('{{SPECS_DIR}}', () => (context.specs === undefined ? NO_BOARD[1] : `\`${context.specs}/\``))
     .replaceAll('{{SPEC_TEMPLATE}}', () => `\`${context.specTemplate ?? builtinTemplate('spec', context.lang ?? DEFAULT_LANG)}\``)
     .replaceAll('{{USER_PERSONA_DIR}}', () => context.userDir)
+    .replaceAll('{{PRIVATE_PERSONA_DIR}}', () => context.privateDir ?? '~/.config/rein/projects/<project>/personas')
     .replaceAll('{{PROJECT_PERSONA_DIR}}', () => context.projectDir)
     .replaceAll('{{PERSONAS}}', () => personas || '(none)')
     .replaceAll('{{TEAM}}', () => context.team ?? NO_TEAM)

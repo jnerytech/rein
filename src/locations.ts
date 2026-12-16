@@ -94,7 +94,7 @@ export function findProjectRoot(cwd: string): string {
 }
 
 /**
- * The folder whose `.rein/context` a session in `cwd` reads: the current checkout, so a worktree
+ * The folder whose `.rein/personas/en` a session in `cwd` reads: the current checkout, so a worktree
  * gets its own branch's files; outside git, `findProjectRoot`.
  */
 export function checkoutRoot(cwd: string): string {

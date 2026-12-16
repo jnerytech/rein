@@ -46,8 +46,10 @@ const en = {
   /** The guided session that creates a persona. */
   newPersona: {
     place: 'Where does the new persona live?',
-    project: 'This project',
-    projectHint: 'shared through the repository, in .rein/personas (git ignores it by default)',
+    repo: 'This project, shared',
+    repoHint: 'through the repository, in .rein/personas (git ignores it by default)',
+    project: 'This project, only yours',
+    projectHint: 'kept in your rein settings, for this project only',
     user: 'Yours',
     userHint: 'in every project, in your rein settings',
     name: 'Name of the persona (empty: choose it with Claude)',
@@ -771,8 +773,10 @@ const ptBR: MenuTexts = {
   },
   newPersona: {
     place: 'Onde fica a persona nova?',
-    project: 'Este projeto',
-    projectHint: 'compartilhada pelo repositório, em .rein/personas (o git ignora por padrão)',
+    repo: 'Este projeto, compartilhada',
+    repoHint: 'pelo repositório, em .rein/personas (o git ignora por padrão)',
+    project: 'Este projeto, só sua',
+    projectHint: 'nas suas configurações do rein, só para este projeto',
     user: 'Sua',
     userHint: 'em todos os projetos, nas suas configurações do rein',
     name: 'Nome da persona (vazio: escolher com o Claude)',

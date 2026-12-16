@@ -21,6 +21,7 @@ import { DEFAULT_LANG, type LaunchOptions, type Tier } from './options.js';
 import {
   personaTuning,
   pickTuning,
+  privatePersonaDir,
   projectPersonaDir,
   renderPersona,
   resolveVariant,
@@ -285,6 +286,7 @@ export function prepare(catalog: PersonaCatalog, options: LaunchOptions, extras:
     const rendered = renderPersona(variant.body, {
       userDir: userPersonaDir(),
       projectDir: projectPersonaDir(),
+      privateDir: privatePersonaDir(paths.key, extras.env),
       catalog,
       team: extras.team,
       manual: extras.manual,

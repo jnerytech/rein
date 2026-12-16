@@ -11,7 +11,7 @@ import { terminalAsk } from './ask-sync.js';
 import { MENU_TEXTS, textsFor, type MenuTexts } from './menu-texts.js';
 import { checkSessionProject, describeSessionProject } from './project-connection.js';
 import type { LaunchOptions } from './options.js';
-import { builtinPersonaNames, loadPersonas, personaList, projectPersonaDir, type PersonaCatalog } from './personas.js';
+import { builtinPersonaNames, complementNames, loadPersonas, personaList, projectPersonaDir, type PersonaCatalog } from './personas.js';
 import { reviewPending, terminalReviewIo } from './context-review.js';
 import { finishPendingReview, runPersonaCopy, runPersonaReviewed, runReviewed } from './context-session.js';
 import { parsePersonaCopy } from './persona-copy.js';
@@ -19,7 +19,7 @@ import { markLabel, personaCopyMarks } from './prompt-copy.js';
 import { contextNewLaunch, contextNewSession, maintainerOffer, parseContextNew, withNotices } from './context-new.js';
 import type { ContextTarget } from './project.js';
 import { parsePersonaNew, personaNewLaunch, personaNewSession, preparePersonaDir, type PersonaTarget } from './persona-new.js';
-import { personaContextLines, prepareContextFile, refuseContextWrite, runContext, runProject } from './project.js';
+import { personaContextLines, prepareContextFile, privatePersonasOf, refuseContextWrite, runContext, runProject } from './project.js';
 import { printErr, printOut, terminalWidth } from './terminal.js';
 import { latestOrNewSession, timeAgo } from './session-name.js';
 import { activeMemberCount, activeRuns } from './team/active-runs.js';
@@ -45,7 +45,7 @@ function checkSoloProject(passthrough: string[], texts: MenuTexts, printCmd = fa
 
 /** The guard of a creator session over the context file or the persona it writes (ADR 0015, section 2), and the lines to tell first. */
 function creatorGuard(target: { context?: ContextTarget[]; persona?: PersonaTarget; copies?: string[] }, catalog: PersonaCatalog, bin: string, texts: MenuTexts, permission: LaunchOptions['permission']) {
-  const personas = new Set(catalog.keys());
+  const personas = complementNames();
   const guard = target.context
     ? contextNewSession(target.context, personas, bin, texts, permission, process.cwd(), process.env, target.copies, maintainerOffer(process.cwd(), catalog, permission))
     : target.persona
@@ -100,7 +100,7 @@ function resumeLast(options: LaunchOptions): void {
 
 async function main(): Promise<void> {
   const bin = claudeBin();
-  const catalog = loadPersonas(undefined, undefined, projectPersonaDir());
+  const catalog = loadPersonas(undefined, undefined, projectPersonaDir(), privatePersonasOf(process.cwd()));
   // Before the arguments are read: to the parser a refused persona is an unknown one, and this says why.
   for (const warning of catalog.refused ?? []) printErr(`rein: ${warning}`);
   const parsed = parseArgs(process.argv.slice(2), new Set(catalog.keys()));
@@ -113,7 +113,7 @@ async function main(): Promise<void> {
       console.log(version());
       return;
     case 'list':
-      printList(catalog, parsed.lang, personaContextLines(process.cwd(), new Set(catalog.keys())));
+      printList(catalog, parsed.lang, personaContextLines(process.cwd(), complementNames()));
       return;
     case 'team':
       await runTeam(parsed.argv, catalog, parsed.lang);
@@ -122,19 +122,19 @@ async function main(): Promise<void> {
       if (parsed.argv[0] === 'review') {
         const texts = menuLanguage(parsed.lang).texts;
         if (parsed.argv.length > 1) throw new UsageError('Usage: rein context review');
-        if (!(await reviewPending(process.cwd(), new Set(catalog.keys()), terminalReviewIo(), texts.contextReview))) printOut(texts.contextReview.nothingPending);
+        if (!(await reviewPending(process.cwd(), complementNames(), terminalReviewIo(), texts.contextReview))) printOut(texts.contextReview.nothingPending);
         return;
       }
       if (parsed.argv[0] === 'new') {
         refuseContextWrite('context new', process.env, Boolean(process.stdin.isTTY && process.stdout.isTTY));
-        await finishPendingReview(new Set(catalog.keys()), menuLanguage(parsed.lang).texts);
-        const request = parseContextNew(parsed.argv.slice(1), new Set(catalog.keys()));
+        await finishPendingReview(complementNames(), menuLanguage(parsed.lang).texts);
+        const request = parseContextNew(parsed.argv.slice(1), complementNames());
         const { options, targets, copies } = contextNewLaunch(request, new Set(catalog.keys()), parsed.lang ?? (process.env.REIN_LANG || undefined), process.cwd(), process.env, maintainerOffer(process.cwd(), catalog, request.permission));
         for (const target of targets) for (const line of prepareContextFile(process.cwd(), target)) printErr(line);
         await launchCreator(options, catalog, bin, parsed.lang, { context: targets, copies });
         return;
       }
-      runContext(parsed.argv, new Set(catalog.keys()), process.cwd(), process.env, undefined, Boolean(process.stdin.isTTY && process.stdout.isTTY));
+      runContext(parsed.argv, complementNames(), process.cwd(), process.env, undefined, Boolean(process.stdin.isTTY && process.stdout.isTTY));
       return;
     case 'persona': {
       if (parsed.argv[0] === 'copy' || parsed.argv[0] === 'new') refuseContextWrite(`persona ${parsed.argv[0]}`, process.env, Boolean(process.stdin.isTTY && process.stdout.isTTY));
@@ -144,7 +144,7 @@ async function main(): Promise<void> {
         endLike(await runPersonaCopy(request, catalog, parsed.lang ?? (process.env.REIN_LANG || undefined), (passthrough) => void checkSoloProject(passthrough, texts)));
         return;
       }
-      if (parsed.argv[0] !== 'new') throw new UsageError('Usage: rein persona new [<name>] [--project|--user] [--mode <mode>|--safe]\n       rein persona copy <persona>... [--lang <lang>] [--mode <mode>|--safe]');
+      if (parsed.argv[0] !== 'new') throw new UsageError('Usage: rein persona new [<name>] [--global|--project|--repo] [--mode <mode>|--safe]\n       rein persona copy <persona>... [--lang <lang>] [--mode <mode>|--safe]');
       const request = parsePersonaNew(parsed.argv.slice(1));
       const { options, target } = personaNewLaunch(request, new Set(catalog.keys()), parsed.lang ?? (process.env.REIN_LANG || undefined), process.cwd(), process.env, maintainerOffer(process.cwd(), catalog, request.permission));
       for (const line of preparePersonaDir(target)) printErr(line);
@@ -176,7 +176,7 @@ async function main(): Promise<void> {
       if (!confirmed) return;
       if (contextNew) refuseContextWrite('context new', process.env, true);
       if (personaNew) refuseContextWrite('persona new', process.env, true);
-      if (contextNew) await finishPendingReview(new Set(catalog.keys()), language.texts);
+      if (contextNew) await finishPendingReview(complementNames(), language.texts);
       for (const target of contextNew ?? []) for (const line of prepareContextFile(process.cwd(), target)) printErr(line);
       if (personaNew) for (const line of preparePersonaDir(personaNew)) printErr(line);
       checkSoloProject(options.passthrough, language.texts);

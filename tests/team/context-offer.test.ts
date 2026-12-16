@@ -68,8 +68,8 @@ describe('the offer to set a project up when a team starts', () => {
     expect(never.calls).toEqual([]);
 
     const own = setup([true]);
-    mkdirSync(join(own.cwd, '.rein', 'context'), { recursive: true });
-    writeFileSync(join(own.cwd, '.rein', 'context', 'all.md'), 'Use pnpm.\n');
+    mkdirSync(join(own.cwd, '.rein', 'personas', 'en'), { recursive: true });
+    writeFileSync(join(own.cwd, '.rein', 'personas', 'en', 'all.md'), 'Use pnpm.\n');
     expect(await offerSetup(['lead'], own.deps(never.session), own.ports)).toBeUndefined();
     expect(own.terminal.asked).toEqual([]);
   });

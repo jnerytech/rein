@@ -47,7 +47,7 @@ function team(personas: string[] = ['developer'], lang = 'en') {
   fake.info.length = 0;
   fake.execs.length = 0;
   fake.host.starts.length = 0;
-  const context = join(reinConfigDir(env), 'projects', projectKey(cwd), 'context');
+  const context = join(reinConfigDir(env), 'projects', projectKey(cwd), 'personas', 'en');
   const write = (file: string, text: string) => {
     mkdirSync(dirname(join(context, file)), { recursive: true });
     writeFileSync(join(context, file), text);

@@ -136,7 +136,7 @@ describe("a session's project context", () => {
     const real: TeamPorts = { ...ports, runs, sessions };
     const config = reinConfigDir(env);
     const files = (persona: string) =>
-      [join(config, 'context'), join(config, 'projects', projectKey(cwd), 'context'), join(cwd, '.rein', 'context')].flatMap((dir) => [
+      [join(config, 'personas', 'en'), join(config, 'projects', projectKey(cwd), 'personas', 'en'), join(cwd, '.rein', 'personas', 'en')].flatMap((dir) => [
         join(dir, 'all.md'),
         join(dir, `${persona}.md`),
       ]);

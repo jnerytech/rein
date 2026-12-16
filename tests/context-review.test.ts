@@ -164,7 +164,7 @@ describe('keeping and undoing', () => {
     await reviewSession(snapshot, fakeIo([true, true]).io, texts);
     expect(readFileSync(repoFile.path, 'utf8')).toBe('repo rule\n');
     expect(Object.keys(record().seenContext as object).sort()).toEqual(['project/reviewer.md', 'repo/developer.md']);
-    expect(Object.keys(record().seenRepo as object)).toEqual(['.rein/context/developer.md']);
+    expect(Object.keys(record().seenRepo as object)).toEqual(['.rein/personas/en/developer.md']);
   });
 
   it('removes a file that did not exist before when the answer is no', async () => {

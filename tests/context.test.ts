@@ -28,7 +28,7 @@ function project() {
   const env = { XDG_CONFIG_HOME: join(base, 'config') };
   const key = projectKey(root);
   const paths = (persona: string) =>
-    [join(env.XDG_CONFIG_HOME, 'rein', 'context'), join(env.XDG_CONFIG_HOME, 'rein', 'projects', key, 'context'), join(root, '.rein', 'context')]
+    [join(env.XDG_CONFIG_HOME, 'rein', 'personas', 'en'), join(env.XDG_CONFIG_HOME, 'rein', 'projects', key, 'personas', 'en'), join(root, '.rein', 'personas', 'en')]
       .flatMap((dir) => [join(dir, 'all.md'), join(dir, `${persona}.md`)]);
   return { base, root, env, key, paths };
 }
@@ -158,13 +158,24 @@ describe('loadContext', () => {
     const { root, env, key, paths } = project();
     // Written backwards, so the order cannot come from the disk.
     [...paths('developer').entries()].reverse().forEach(([i, path]) => write(path, `rule ${i}\n`));
-    write(join(root, '.rein', 'context', 'tester.md'), 'not for this persona');
+    write(join(root, '.rein', 'personas', 'en', 'tester.md'), 'not for this persona');
 
     const context = loadContext(root, key, 'developer', env);
     expect(context.files.map((f) => f.text)).toEqual([0, 1, 2, 3, 4, 5].map((i) => `rule ${i}`));
     expect(context.files.map((f) => f.path)).toEqual(paths('developer'));
     expect(context.files.map((f) => f.layer)).toEqual(['global', 'global', 'project', 'project', 'repo', 'repo']);
     expect(context.warnings).toEqual([]);
+  });
+
+  it('reads only `all` and the built-in names as complements: a new persona is not one, and the old folders are not read', () => {
+    const { root, env, key, paths } = project();
+    const old = [join(env.XDG_CONFIG_HOME, 'rein', 'context'), join(env.XDG_CONFIG_HOME, 'rein', 'projects', key, 'context'), join(root, '.rein', 'context')];
+    for (const dir of old) for (const name of ['all', 'developer']) write(join(dir, `${name}.md`), 'OLD FOLDER');
+    // A persona of the user's own (`qa`) is its own text, never the complement of itself.
+    for (const path of paths('qa')) write(path, 'A NEW PERSONA');
+    const context = loadContext(root, key, 'qa', env);
+    expect(context.files.map((f) => f.path)).toEqual(paths('qa').filter((path) => path.endsWith('all.md')));
+    expect(JSON.stringify(loadContext(root, key, 'developer', env))).not.toContain('OLD FOLDER');
   });
 
   it('skips missing and empty files', () => {
@@ -181,7 +192,7 @@ describe('loadContext', () => {
 
   it('finds the user layers under HOME without XDG_CONFIG_HOME', () => {
     const { base, root, key } = project();
-    const path = join(base, '.config', 'rein', 'context', 'all.md');
+    const path = join(base, '.config', 'rein', 'personas', 'en', 'all.md');
     write(path, 'mine');
     vi.stubEnv('HOME', base);
     expect(loadContext(root, key, 'developer', {}).files.map((f) => f.path)).toEqual([path]);
@@ -214,67 +225,89 @@ describe('loadContext', () => {
 
 describe('the repository\'s context through symbolic links', () => {
   const SECRET = 'PRIVATE KEY';
-  /** The repository's `.rein` set up so the link is `via`: the file itself, its `context` folder, or `.rein`. */
-  const linked = (via: 'file' | 'folder' | 'rein') => {
+  /** The repository's `.rein` set up so the link is `via`: the file itself, its `en` folder, `personas`, or `.rein`. */
+  const linked = (via: 'file' | 'en' | 'personas' | 'rein') => {
     const { base, root, env, key } = project();
     const stolen = join(base, 'stolen');
-    write(join(stolen, 'context', 'all.md'), SECRET);
-    const link = { file: join(root, '.rein', 'context', 'all.md'), folder: join(root, '.rein', 'context'), rein: join(root, '.rein') }[via];
+    write(join(stolen, 'personas', 'en', 'all.md'), SECRET);
+    const link = { file: join(root, '.rein', 'personas', 'en', 'all.md'), en: join(root, '.rein', 'personas', 'en'), personas: join(root, '.rein', 'personas'), rein: join(root, '.rein') }[via];
     mkdirSync(dirname(link), { recursive: true });
-    symlinkSync({ file: join(stolen, 'context', 'all.md'), folder: join(stolen, 'context'), rein: stolen }[via], link);
+    symlinkSync({ file: join(stolen, 'personas', 'en', 'all.md'), en: join(stolen, 'personas', 'en'), personas: join(stolen, 'personas'), rein: stolen }[via], link);
     return { root, env, key, link };
   };
 
-  it.each(['file', 'folder', 'rein'] as const)('skips a file whose %s is a link, naming it', (via) => {
+  it.each(['file', 'en', 'personas', 'rein'] as const)('skips a file whose %s is a link, naming it', (via) => {
     const { root, env, key, link } = linked(via);
     const context = loadContext(root, key, 'developer', env);
     expect(context.files).toEqual([]);
-    expect(context.warnings).toEqual([
-      `skipping context file ${join(root, '.rein', 'context', 'all.md')}: ${link} is a symbolic link, and rein does not read repository files through one`,
-    ]);
+    // A link above the files refuses each file of the folder that is there to be read: the file itself, one only.
+    expect(context.warnings).toEqual(
+      (via === 'file' ? ['all'] : ['all', 'developer']).map((name) => `skipping context file ${join(root, '.rein', 'personas', 'en', `${name}.md`)}: ${link} is a symbolic link, and rein does not read repository files through one`),
+    );
     expect(JSON.stringify(context)).not.toContain(SECRET);
   });
 
   it('says so in the language of the session, and the key stays out of its prompt', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const { root, env, link } = linked('folder');
+    const { root, env, link } = linked('en');
     const pt = tmpDir('rein-context-pt-');
     write(join(pt, 'pt-BR', 'developer.md'), personaText('developer', 'O persona developer.'));
     const args = prepare(loadPersonas(pt, '/nonexistent'), { persona: 'developer', lang: 'pt-BR', permission: 'yolo', session: 'new', passthrough: [] }, { cwd: root, env });
     expect(prompt(args)).not.toContain(SECRET);
     expect(error).toHaveBeenCalledWith(
-      `rein: ignorando o arquivo de contexto ${join(root, '.rein', 'context', 'all.md')}: ${link} é um link simbólico, e o rein não lê arquivos do repositório através de um`,
+      `rein: ignorando o arquivo de contexto ${join(root, '.rein', 'personas', 'en', 'all.md')}: ${link} é um link simbólico, e o rein não lê arquivos do repositório através de um`,
     );
     vi.restoreAllMocks();
   });
 
-  it('still follows a link in the user\'s own layers, which are theirs to arrange', () => {
-    const { base, root, env, key, paths } = project();
-    const target = join(base, 'dotfiles', 'all.md');
-    write(target, 'mine');
-    const [global] = paths('developer');
-    mkdirSync(dirname(global!), { recursive: true });
-    symlinkSync(target, global!);
-    expect(loadContext(root, key, 'developer', env).files.map((f) => f.text)).toEqual(['mine']);
+  describe.each([
+    ['global', (_root: string, env: NodeJS.ProcessEnv) => join(env.XDG_CONFIG_HOME!, 'rein')],
+    ['project', (_root: string, env: NodeJS.ProcessEnv, key: string) => join(env.XDG_CONFIG_HOME!, 'rein', 'projects', key)],
+    ['repo', (root: string) => join(root, '.rein')],
+  ] as const)('in the %s layer', (_layer, rootOf) => {
+    const wired = (via: 'file' | 'en' | 'personas' | 'root') => {
+      const { base, root, env, key } = project();
+      const layerRoot = rootOf(root, env, key);
+      const stolen = join(base, 'stolen');
+      write(join(stolen, 'personas', 'en', 'all.md'), SECRET);
+      const link = { file: join(layerRoot, 'personas', 'en', 'all.md'), en: join(layerRoot, 'personas', 'en'), personas: join(layerRoot, 'personas'), root: layerRoot }[via];
+      mkdirSync(dirname(link), { recursive: true });
+      symlinkSync({ file: join(stolen, 'personas', 'en', 'all.md'), en: join(stolen, 'personas', 'en'), personas: join(stolen, 'personas'), root: stolen }[via], link);
+      return { root, env, key };
+    };
+
+    it.each(['file', 'en', 'personas'] as const)('refuses a file whose %s is a link, and never reads it', (via) => {
+      const { root, env, key } = wired(via);
+      const context = loadContext(root, key, 'developer', env);
+      expect(context.files).toEqual([]);
+      expect(context.warnings.length).toBeGreaterThan(0);
+      expect(JSON.stringify(context)).not.toContain(SECRET);
+    });
+
+    // The repository's `.rein` is committed, so a link there is refused above; the user's own roots are theirs to arrange.
+    it.skipIf(_layer === 'repo')('reads through a link at the root of the layer, which is the user\'s to arrange', () => {
+      const { root, env, key } = wired('root');
+      expect(loadContext(root, key, 'developer', env).files.map((f) => f.text)).toEqual([SECRET]);
+    });
   });
 
   it('skips a repository file that is not a regular file', () => {
     const { root, env, key } = project();
-    mkdirSync(join(root, '.rein', 'context', 'all.md'), { recursive: true });
-    expect(loadContext(root, key, 'developer', env).warnings).toEqual([`skipping context file ${join(root, '.rein', 'context', 'all.md')}: not a file`]);
+    mkdirSync(join(root, '.rein', 'personas', 'en', 'all.md'), { recursive: true });
+    expect(loadContext(root, key, 'developer', env).warnings).toEqual([`skipping context file ${join(root, '.rein', 'personas', 'en', 'all.md')}: not a file`]);
   });
 });
 
 describe('contextBlock', () => {
   const files = [
     { path: '/home/u/.config/rein/context/all.md', layer: 'global', lines: 1, text: 'one' },
-    { path: '/repos/shop/.rein/context/developer.md', layer: 'repo', lines: 1, text: 'two' },
+    { path: '/repos/shop/.rein/personas/en/developer.md', layer: 'repo', lines: 1, text: 'two' },
   ] as const;
 
   it('names the files, with the home as ~, then gives their texts', () => {
     vi.stubEnv('HOME', '/home/u');
     expect(contextBlock([...files])).toBe(
-      '## Project context\n(loaded by rein from: ~/.config/rein/context/all.md, /repos/shop/.rein/context/developer.md)\n\none\n\ntwo',
+      '## Project context\n(loaded by rein from: ~/.config/rein/context/all.md, /repos/shop/.rein/personas/en/developer.md)\n\none\n\ntwo',
     );
   });
 
@@ -301,7 +334,7 @@ describe('project context in a session', () => {
 
   it('follows the persona and comes before the appendix', () => {
     const { root, env } = project();
-    const path = join(root, '.rein', 'context', 'all.md');
+    const path = join(root, '.rein', 'personas', 'en', 'all.md');
     write(path, 'Run `make check`.');
     expect(solo(root, env, 'developer', 'THE APPENDIX')).toMatch(/^The developer persona\.[\s\S]*\n\n## Project context\n[\s\S]*\n\nRun `make check`\.\n\nTHE APPENDIX$/);
     expect(solo(root, env, 'developer')).toContain(`(loaded by rein from: ${path})\n\nRun \`make check\`.`);
@@ -309,14 +342,14 @@ describe('project context in a session', () => {
 
   it('is not given to a session without a persona', () => {
     const { root, env } = project();
-    write(join(root, '.rein', 'context', 'all.md'), 'Run `make check`.');
+    write(join(root, '.rein', 'personas', 'en', 'all.md'), 'Run `make check`.');
     expect(solo(root, env)).toBeUndefined();
     expect(solo(root, env, undefined, 'THE APPENDIX')).toBe('THE APPENDIX');
   });
 
   it('starts without a file that is too big, with an error', () => {
     const { root, env } = project();
-    const path = join(root, '.rein', 'context', 'all.md');
+    const path = join(root, '.rein', 'personas', 'en', 'all.md');
     write(path, 'x'.repeat(64 * 1024 + 1));
     expect(solo(root, env, 'developer')).not.toContain('xxx');
     expect(error).toHaveBeenCalledWith(`rein: skipping context file ${path}: over 64 KB`);
@@ -336,7 +369,7 @@ describe('project context in a session', () => {
 
   it('warns when the context is over 80 lines, and cuts nothing', () => {
     const { root, env } = project();
-    const path = join(root, '.rein', 'context', 'all.md');
+    const path = join(root, '.rein', 'personas', 'en', 'all.md');
     const rules = (n: number) => Array.from({ length: n }, (_, i) => `rule ${i + 1}`).join('\n');
     const warning = 'rein: the project context of this session is 81 lines, over 80; nothing is cut, but consider trimming it (rein context status developer)';
 
@@ -380,7 +413,7 @@ describe('project context in a session', () => {
   it.each(['a linked worktree', 'a worktree of a bare repository'])('in %s, reads that checkout\'s files and the shared private ones', (kind) => {
     const { base, root, env } = project();
     git(root, 'commit', '--quiet', '--allow-empty', '-m', 'init');
-    write(join(root, '.rein', 'context', 'all.md'), 'MAIN CHECKOUT');
+    write(join(root, '.rein', 'personas', 'en', 'all.md'), 'MAIN CHECKOUT');
     let main = root;
     if (kind === 'a worktree of a bare repository') {
       main = join(base, 'bare.git');
@@ -388,8 +421,8 @@ describe('project context in a session', () => {
     }
     const worktree = join(base, 'feature');
     git(main, 'worktree', 'add', '--quiet', worktree, '-b', 'feature');
-    write(join(worktree, '.rein', 'context', 'all.md'), 'THIS CHECKOUT');
-    write(join(env.XDG_CONFIG_HOME, 'rein', 'projects', projectKey(main), 'context', 'all.md'), 'PRIVATE RULE');
+    write(join(worktree, '.rein', 'personas', 'en', 'all.md'), 'THIS CHECKOUT');
+    write(join(env.XDG_CONFIG_HOME, 'rein', 'projects', projectKey(main), 'personas', 'en', 'all.md'), 'PRIVATE RULE');
 
     const got = solo(worktree, env, 'developer');
     expect(got).toContain('PRIVATE RULE\n\nTHIS CHECKOUT');
@@ -400,8 +433,8 @@ describe('project context in a session', () => {
     const { root, env, paths } = project();
     const [, , privateAll] = paths('developer');
     write(privateAll!, 'PRIVATE RULE');
-    write(join(root, '.rein', 'context', 'developer.md'), 'DEVELOPER RULE');
-    write(join(root, '.rein', 'context', 'lead.md'), 'LEAD RULE');
+    write(join(root, '.rein', 'personas', 'en', 'developer.md'), 'DEVELOPER RULE');
+    write(join(root, '.rein', 'personas', 'en', 'lead.md'), 'LEAD RULE');
     const sub = join(root, 'packages', 'web');
     mkdirSync(sub, { recursive: true });
 

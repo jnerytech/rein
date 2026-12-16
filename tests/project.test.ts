@@ -424,8 +424,8 @@ describe('rein context decline', () => {
   it('keeps the other fields of the record', async () => {
     const { env, repo, open, record, key } = sandbox();
     const root = repo('shop');
-    mkdirSync(join(root, '.rein', 'context'), { recursive: true });
-    writeFileSync(join(root, '.rein', 'context', 'all.md'), 'A rule.');
+    mkdirSync(join(root, '.rein', 'personas', 'en'), { recursive: true });
+    writeFileSync(join(root, '.rein', 'personas', 'en', 'all.md'), 'A rule.');
     await open(root);
     const before = record(key(root));
     expect(before.seenRepo).toBeDefined();
@@ -470,9 +470,9 @@ function contextSandbox() {
     runContext(argv, PERSONAS, cwd, { ...env, ...vars }, (line) => out.push(line), true);
   const config = join(box.env.XDG_CONFIG_HOME, 'rein');
   const dirs = {
-    global: join(config, 'context'),
-    project: join(config, 'projects', box.key(root), 'context'),
-    repo: join(root, '.rein', 'context'),
+    global: join(config, 'personas', 'en'),
+    project: join(config, 'projects', box.key(root), 'personas', 'en'),
+    repo: join(root, '.rein', 'personas', 'en'),
   };
   const edited = () => (existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : []);
   return { ...box, root, out, run, dirs, fake, edited };
@@ -731,7 +731,7 @@ describe('rein context promote', () => {
     expect(existsSync(from)).toBe(false);
     expect(readFileSync(to, 'utf8')).toBe('Approved.\n');
     expect(out.slice(-2)).toEqual([`rein: moved ${from} to ${to}, replacing the file there.`, ONLY_HERE]);
-    expect(JSON.parse(readFileSync(join(projects, key(root), 'project.json'), 'utf8')).seenRepo['.rein/context/all.md']).toHaveLength(1);
+    expect(JSON.parse(readFileSync(join(projects, key(root), 'project.json'), 'utf8')).seenRepo['.rein/personas/en/all.md']).toHaveLength(1);
     // A session that opens now has nothing new to be told about.
     await open(root);
     expect(said).toEqual([]);
@@ -773,12 +773,12 @@ describe('rein context promote', () => {
     const tree = join(base, 'tree');
     git(root, 'worktree', 'add', '--quiet', tree);
     write(join(dirs.project, 'all.md'), 'New.\n');
-    write(join(projects, key(root), 'project.json'), JSON.stringify({ path: root, seenRepo: { '.rein/context/all.md': ['old'] } }));
+    write(join(projects, key(root), 'project.json'), JSON.stringify({ path: root, seenRepo: { '.rein/personas/en/all.md': ['old'] } }));
 
     run(['promote', 'all', '--replace'], {}, tree);
     expect(readFileSync(join(dirs.repo, 'all.md'), 'utf8')).toBe('New.\n');
     expect(existsSync(join(tree, '.rein'))).toBe(false);
-    const seen = JSON.parse(readFileSync(join(projects, key(root), 'project.json'), 'utf8')).seenRepo['.rein/context/all.md'];
+    const seen = JSON.parse(readFileSync(join(projects, key(root), 'project.json'), 'utf8')).seenRepo['.rein/personas/en/all.md'];
     expect(seen).toHaveLength(2);
     expect(seen[0]).toBe('old');
   });
@@ -802,29 +802,36 @@ describe('rein context promote', () => {
 });
 
 describe('rein context through links in .rein', () => {
-  /** The repository's `.rein` set up so that `via` (`context`, or `.rein` itself) is a link to a folder elsewhere. */
-  const linked = (via: 'context' | 'rein') => {
+  /** The repository's `.rein` set up so that `via` (`.rein`, `personas` or `en`) is a link to a folder elsewhere. */
+  const linked = (via: 'en' | 'personas' | 'rein') => {
     const box = contextSandbox();
     const elsewhere = join(box.base, 'elsewhere');
-    mkdirSync(join(elsewhere, 'context'), { recursive: true });
-    mkdirSync(via === 'rein' ? box.root : join(box.root, '.rein'), { recursive: true });
-    symlinkSync(via === 'rein' ? elsewhere : join(elsewhere, 'context'), via === 'rein' ? join(box.root, '.rein') : box.dirs.repo);
+    mkdirSync(join(elsewhere, 'personas', 'en'), { recursive: true });
+    const rein = join(box.root, '.rein');
+    if (via === 'rein') symlinkSync(elsewhere, rein);
+    else if (via === 'personas') {
+      mkdirSync(rein, { recursive: true });
+      symlinkSync(join(elsewhere, 'personas'), join(rein, 'personas'));
+    } else {
+      mkdirSync(join(rein, 'personas'), { recursive: true });
+      symlinkSync(join(elsewhere, 'personas', 'en'), box.dirs.repo);
+    }
     return { ...box, elsewhere };
   };
 
-  it.each(['context', 'rein'] as const)('refuses to edit the repository\'s file through a link at %s, writing and opening nothing', (via) => {
+  it.each(['en', 'personas', 'rein'] as const)('refuses to edit the repository\'s file through a link at %s, writing and opening nothing', (via) => {
     const { run, fake, edited, elsewhere } = linked(via);
     expect(() => run(['edit', 'developer', '--repo'], { EDITOR: fake('ed', 'echo Rule. >> "$1"') })).toThrow(/is a symbolic link, and rein does not write through one/);
-    expect(readdirSync(join(elsewhere, 'context'))).toEqual([]);
+    expect(readdirSync(join(elsewhere, 'personas', 'en'))).toEqual([]);
     expect(edited()).toEqual([]);
   });
 
-  it.each(['context', 'rein'] as const)('refuses to promote through a link at %s, and keeps the private file', (via) => {
+  it.each(['en', 'personas', 'rein'] as const)('refuses to promote through a link at %s, and keeps the private file', (via) => {
     const { run, dirs, elsewhere } = linked(via);
     write(join(dirs.project, 'all.md'), 'Mine.\n');
     expect(() => run(['promote', 'all'])).toThrow(RefusedError);
     expect(() => run(['promote', 'all'])).toThrow(/is a symbolic link, and rein does not write through one\. Nothing changed\./);
-    expect(readdirSync(join(elsewhere, 'context'))).toEqual([]);
+    expect(readdirSync(join(elsewhere, 'personas', 'en'))).toEqual([]);
     expect(readFileSync(join(dirs.project, 'all.md'), 'utf8')).toBe('Mine.\n');
   });
 
@@ -832,8 +839,8 @@ describe('rein context through links in .rein', () => {
     const { base, repo, open, said } = sandbox();
     const root = repo('shop');
     write(join(base, 'secret.md'), 'PRIVATE KEY');
-    mkdirSync(join(root, '.rein', 'context'), { recursive: true });
-    symlinkSync(join(base, 'secret.md'), join(root, '.rein', 'context', 'all.md'));
+    mkdirSync(join(root, '.rein', 'personas', 'en'), { recursive: true });
+    symlinkSync(join(base, 'secret.md'), join(root, '.rein', 'personas', 'en', 'all.md'));
     await open(root);
     expect(said).toEqual([]);
   });
@@ -846,20 +853,20 @@ describe('new repository context', () => {
   it('is announced when new or changed, once, and its hash recorded', async () => {
     const { repo, open, said, record, key } = sandbox();
     const root = repo('shop');
-    const all = join(root, '.rein', 'context', 'all.md');
+    const all = join(root, '.rein', 'personas', 'en', 'all.md');
     write(all, 'one\ntwo\n');
-    write(join(root, '.rein', 'context', 'developer.md'), 'three');
+    write(join(root, '.rein', 'personas', 'en', 'developer.md'), 'three');
     // Neither is a persona, so no session loads them and none is announced.
-    write(join(root, '.rein', 'context', 'README.md'), 'about this folder');
-    write(join(root, '.rein', 'context', 'notes.md'), 'not a persona');
+    write(join(root, '.rein', 'personas', 'en', 'README.md'), 'about this folder');
+    write(join(root, '.rein', 'personas', 'en', 'notes.md'), 'not a persona');
 
     await open(root);
-    expect(said).toEqual([notice('.rein/context/all.md', '2 lines'), notice('.rein/context/developer.md', '1 line', 'every developer session')]);
+    expect(said).toEqual([notice('.rein/personas/en/all.md', '2 lines'), notice('.rein/personas/en/developer.md', '1 line', 'every developer session')]);
     const seen = record(key(root)).seenRepo;
     const hash = (text: string) => createHash('sha256').update(text).digest('hex');
     expect(seen).toEqual({
-      '.rein/context/all.md': [hash('one\ntwo')],
-      '.rein/context/developer.md': [hash('three')],
+      '.rein/personas/en/all.md': [hash('one\ntwo')],
+      '.rein/personas/en/developer.md': [hash('three')],
     });
 
     said.length = 0;
@@ -868,10 +875,10 @@ describe('new repository context', () => {
 
     write(all, 'one\nchanged\n');
     await open(root);
-    expect(said).toEqual([notice('.rein/context/all.md', '2 lines')]);
+    expect(said).toEqual([notice('.rein/personas/en/all.md', '2 lines')]);
     expect(record(key(root)).seenRepo).toEqual({
-      '.rein/context/all.md': [hash('one\ntwo'), hash('one\nchanged')],
-      '.rein/context/developer.md': [hash('three')],
+      '.rein/personas/en/all.md': [hash('one\ntwo'), hash('one\nchanged')],
+      '.rein/personas/en/developer.md': [hash('three')],
     });
 
     // Going back to a content already seen is no news.
@@ -887,19 +894,19 @@ describe('new repository context', () => {
     git(root, 'commit', '--quiet', '--allow-empty', '-m', 'init');
     const worktree = join(base, 'feature');
     git(root, 'worktree', 'add', '--quiet', worktree);
-    write(join(root, '.rein', 'context', 'all.md'), 'main rule');
-    write(join(worktree, '.rein', 'context', 'all.md'), 'branch rule');
+    write(join(root, '.rein', 'personas', 'en', 'all.md'), 'main rule');
+    write(join(worktree, '.rein', 'personas', 'en', 'all.md'), 'branch rule');
 
     for (const checkout of [root, worktree, root, worktree]) await open(checkout);
-    expect(said).toEqual([notice('.rein/context/all.md', '1 line'), notice('.rein/context/all.md', '1 line')]);
+    expect(said).toEqual([notice('.rein/personas/en/all.md', '1 line'), notice('.rein/personas/en/all.md', '1 line')]);
   });
 
   it('is not repeated for what rein 0.22 recorded as a single hash', async () => {
     const { repo, open, said, projects, key } = sandbox();
     const root = repo('shop');
     await open(root);
-    write(join(root, '.rein', 'context', 'all.md'), 'rule');
-    const seenRepo = { '.rein/context/all.md': createHash('sha256').update('rule').digest('hex') };
+    write(join(root, '.rein', 'personas', 'en', 'all.md'), 'rule');
+    const seenRepo = { '.rein/personas/en/all.md': createHash('sha256').update('rule').digest('hex') };
     writeFileSync(join(projects, key(root), 'project.json'), JSON.stringify({ name: 'shop', path: root, seenRepo }));
 
     await open(root);
@@ -912,11 +919,11 @@ describe('new repository context', () => {
     git(root, 'commit', '--quiet', '--allow-empty', '-m', 'init');
     const worktree = join(base, 'feature');
     git(root, 'worktree', 'add', '--quiet', worktree);
-    write(join(worktree, '.rein', 'context', 'all.md'), 'branch rule');
+    write(join(worktree, '.rein', 'personas', 'en', 'all.md'), 'branch rule');
     await open(root);
     expect(said).toEqual([]);
     await open(worktree);
-    expect(said).toEqual([notice('.rein/context/all.md', '1 line')]);
+    expect(said).toEqual([notice('.rein/personas/en/all.md', '1 line')]);
   });
 
   it('is announced without recording while the move question is open', async () => {
@@ -925,18 +932,18 @@ describe('new repository context', () => {
     await open(was);
     const now = join(base, 'moved');
     renameSync(was, now);
-    write(join(now, '.rein', 'context', 'all.md'), 'rule');
+    write(join(now, '.rein', 'personas', 'en', 'all.md'), 'rule');
     const before = keys();
 
     await open(now);
-    expect(said).toContain(notice('.rein/context/all.md', '1 line'));
+    expect(said).toContain(notice('.rein/personas/en/all.md', '1 line'));
     expect(keys()).toEqual(before);
   });
 
   it('goes to the old key when the answer is that the project moved', async () => {
     const { base, repo, open, record, said, key } = sandbox();
     const was = repo('shop');
-    write(join(was, '.rein', 'context', 'all.md'), 'rule');
+    write(join(was, '.rein', 'personas', 'en', 'all.md'), 'rule');
     await open(was);
     const old = key(was);
     const now = join(base, 'moved');
@@ -945,7 +952,7 @@ describe('new repository context', () => {
 
     await open(now, true);
     expect(said).toEqual([]);
-    expect(Object.keys(record(old).seenRepo)).toEqual(['.rein/context/all.md']);
+    expect(Object.keys(record(old).seenRepo)).toEqual(['.rein/personas/en/all.md']);
   });
 });
 
@@ -955,7 +962,7 @@ describe('rein context status', () => {
     const root = box.repo('shop');
     const key = projectKey(root);
     const config = join(box.env.XDG_CONFIG_HOME, 'rein');
-    const dirs = { global: join(config, 'context'), project: join(config, 'projects', key, 'context'), repo: join(root, '.rein', 'context') };
+    const dirs = { global: join(config, 'personas', 'en'), project: join(config, 'projects', key, 'personas', 'en'), repo: join(root, '.rein', 'personas', 'en') };
     const status = (...argv: string[]) => {
       const out: string[] = [];
       runContext(argv, PERSONAS, root, box.env, (line) => out.push(line), true);
@@ -1068,8 +1075,8 @@ describe('a session', () => {
     writeFileSync(join(personas, 'en', 'developer.md'), personaText('developer', 'The developer.'));
     const was = repo('shop');
     await open(was);
-    mkdirSync(join(projects, key(was), 'context'));
-    writeFileSync(join(projects, key(was), 'context', 'all.md'), 'PRIVATE RULE');
+    mkdirSync(join(projects, key(was), 'personas', 'en'), { recursive: true });
+    writeFileSync(join(projects, key(was), 'personas', 'en', 'all.md'), 'PRIVATE RULE');
     const now = join(base, 'moved');
     renameSync(was, now);
     await open(now, true);
@@ -1093,8 +1100,8 @@ function storeSandbox() {
   const opts = (more: Partial<StorageOptions> = {}): StorageOptions => ({ ...NO_RUNS, env: box.env, ...more });
   const set = (mode: 'repo' | 'external', more: Partial<StorageOptions> = {}) => setStorage(root, mode, opts(more));
   const seed = () => {
-    write(join(keyDir, 'context', 'all.md'), 'All.\n');
-    write(join(keyDir, 'context', 'developer.md'), 'Dev.\n');
+    write(join(keyDir, 'personas', 'en', 'all.md'), 'All.\n');
+    write(join(keyDir, 'personas', 'en', 'developer.md'), 'Dev.\n');
     write(join(keyDir, 'adr', '0001-first.md'), 'ADR one.\n');
     write(join(keyDir, 'adr', 'sub', '0002-nested.md'), 'ADR two.\n');
   };
@@ -1285,20 +1292,30 @@ describe('setStorage', () => {
     const { root, env, keyDir, repoDir, set, seed, mode, keys } = storeSandbox();
     seed();
     const lines = set('repo');
-    expect(readFileSync(join(repoDir, 'context', 'all.md'), 'utf8')).toBe('All.\n');
-    expect(readFileSync(join(repoDir, 'context', 'developer.md'), 'utf8')).toBe('Dev.\n');
+    expect(readFileSync(join(repoDir, 'personas', 'en', 'all.md'), 'utf8')).toBe('All.\n');
+    expect(readFileSync(join(repoDir, 'personas', 'en', 'developer.md'), 'utf8')).toBe('Dev.\n');
     expect(readFileSync(join(repoDir, 'adr', 'sub', '0002-nested.md'), 'utf8')).toBe('ADR two.\n');
     expect(JSON.parse(readFileSync(join(repoDir, 'config.json'), 'utf8'))).toEqual({ storage: 'repo' });
     expect(readFileSync(join(repoDir, '.gitignore'), 'utf8').startsWith('# Written by rein\n')).toBe(true);
     expect(execFileSync('git', ['-C', root, 'status', '--porcelain'], { encoding: 'utf8' })).toBe('');
     expect(keys()).toEqual([basename(keyDir)]);
-    expect(readdirSync(join(keyDir, 'context'))).toEqual([]);
+    expect(readdirSync(join(keyDir, 'personas', 'en'))).toEqual([]);
     expect(existsSync(join(keyDir, 'adr', 'sub'))).toBe(false);
     expect(mode()).toBe('repo');
     expect(projectStorage(root, env).notes).toEqual([]);
     expect(lines[0]).toBe('rein: moved 4 files in the repository (.rein/):');
-    expect(lines).toContain(`  ${join(keyDir, 'context', 'all.md')} -> ${join('.rein', 'context', 'all.md')}`);
+    expect(lines).toContain(`  ${join(keyDir, 'personas', 'en', 'all.md')} -> ${join('.rein', 'personas', 'en', 'all.md')}`);
     expect(lines.some((l) => l.includes('review them'))).toBe(false);
+  });
+
+  it('moves the complements and leaves a persona of the user\'s own where it is', () => {
+    const { keyDir, repoDir, set, seed } = storeSandbox();
+    seed();
+    writeFileSync(join(keyDir, 'personas', 'en', 'qa.md'), '---\ndescription: QA\n---\nThe qa persona.\n');
+    set('repo');
+    expect(readFileSync(join(repoDir, 'personas', 'en', 'all.md'), 'utf8')).toBe('All.\n');
+    expect(existsSync(join(repoDir, 'personas', 'en', 'qa.md'))).toBe(false);
+    expect(readFileSync(join(keyDir, 'personas', 'en', 'qa.md'), 'utf8')).toContain('The qa persona.');
   });
 
   it('moves them back, keeping the other keys of config.json, and says to commit the removal', () => {
@@ -1307,9 +1324,9 @@ describe('setStorage', () => {
     set('repo', { gitignore: false });
     write(join(repoDir, 'config.json'), JSON.stringify({ storage: 'repo', other: 1 }));
     const lines = set('external');
-    expect(readFileSync(join(keyDir, 'context', 'all.md'), 'utf8')).toBe('All.\n');
+    expect(readFileSync(join(keyDir, 'personas', 'en', 'all.md'), 'utf8')).toBe('All.\n');
     expect(readFileSync(join(keyDir, 'adr', 'sub', '0002-nested.md'), 'utf8')).toBe('ADR two.\n');
-    expect(existsSync(join(repoDir, 'context', 'all.md'))).toBe(false);
+    expect(existsSync(join(repoDir, 'personas', 'en', 'all.md'))).toBe(false);
     expect(JSON.parse(readFileSync(join(repoDir, 'config.json'), 'utf8'))).toEqual({ storage: 'external', other: 1 });
     expect(mode()).toBe('external');
     expect(lines.at(-1)).toBe('rein: deleted from the repository: commit the removal.');
@@ -1333,18 +1350,18 @@ describe('setStorage', () => {
 
   it('gathers the files kept outside a tracked .rein/ into it, and leaves the repository\'s own there on the way out', () => {
     const { root, keyDir, repoDir, set, seed } = storeSandbox();
-    write(join(repoDir, 'context', 'team.md'), 'Shared.\n');
-    git(root, 'add', '.rein/context/team.md');
+    write(join(repoDir, 'personas', 'en', 'team.md'), 'Shared.\n');
+    git(root, 'add', '.rein/personas/en/team.md');
     git(root, 'commit', '--quiet', '-m', 'share');
     seed();
     // A tracked clone this machine chose nothing for: the switch out moves nothing of the repository's.
     expect(set('external')).toEqual(["rein: this project's files are kept outside the repository now; there was nothing to move."]);
-    expect(readFileSync(join(repoDir, 'context', 'team.md'), 'utf8')).toBe('Shared.\n');
+    expect(readFileSync(join(repoDir, 'personas', 'en', 'team.md'), 'utf8')).toBe('Shared.\n');
     expect(set('repo')).toContain('rein: this repository keeps .rein/ in git: rein keeps your context and ADRs outside it until you run rein project store --no-gitignore.');
-    expect(existsSync(join(repoDir, 'context', 'all.md'))).toBe(false);
+    expect(existsSync(join(repoDir, 'personas', 'en', 'all.md'))).toBe(false);
     set('repo', { gitignore: false });
-    expect(readFileSync(join(repoDir, 'context', 'all.md'), 'utf8')).toBe('All.\n');
-    expect(existsSync(join(keyDir, 'context', 'all.md'))).toBe(false);
+    expect(readFileSync(join(repoDir, 'personas', 'en', 'all.md'), 'utf8')).toBe('All.\n');
+    expect(existsSync(join(keyDir, 'personas', 'en', 'all.md'))).toBe(false);
   });
 
   it('with nothing to move, writes the choice and says so; to the mode in use it only applies the options', () => {
@@ -1360,7 +1377,7 @@ describe('setStorage', () => {
   it('refuses every collision at once and changes nothing', () => {
     const { keyDir, repoDir, set, seed, mode } = storeSandbox();
     seed();
-    write(join(repoDir, 'context', 'all.md'), 'Theirs.\n');
+    write(join(repoDir, 'personas', 'en', 'all.md'), 'Theirs.\n');
     write(join(repoDir, 'adr', '0001-first.md'), 'Theirs too.\n');
     let message = '';
     try {
@@ -1369,12 +1386,12 @@ describe('setStorage', () => {
       expect(err).toBeInstanceOf(RefusedError);
       message = (err as Error).message;
     }
-    expect(message).toContain(join(keyDir, 'context', 'all.md'));
+    expect(message).toContain(join(keyDir, 'personas', 'en', 'all.md'));
     expect(message).toContain(join('.rein', 'adr', '0001-first.md'));
     expect(message).not.toContain('developer.md');
     expect(message.endsWith('Nothing moved.')).toBe(true);
-    expect(readFileSync(join(keyDir, 'context', 'developer.md'), 'utf8')).toBe('Dev.\n');
-    expect(existsSync(join(repoDir, 'context', 'developer.md'))).toBe(false);
+    expect(readFileSync(join(keyDir, 'personas', 'en', 'developer.md'), 'utf8')).toBe('Dev.\n');
+    expect(existsSync(join(repoDir, 'personas', 'en', 'developer.md'))).toBe(false);
     expect(existsSync(join(repoDir, 'config.json'))).toBe(false);
     expect(mode()).toBe('repo');
   });
@@ -1384,8 +1401,8 @@ describe('setStorage', () => {
     seed();
     set('repo');
     // The old file that a crash would have left in place.
-    write(join(keyDir, 'context', 'all.md'), 'All.\n');
-    expect(() => set('external')).toThrow(join(keyDir, 'context', 'all.md'));
+    write(join(keyDir, 'personas', 'en', 'all.md'), 'All.\n');
+    expect(() => set('external')).toThrow(join(keyDir, 'personas', 'en', 'all.md'));
   });
 
   it('removes the copies it made when one fails, leaving the old mode whole', () => {
@@ -1397,9 +1414,9 @@ describe('setStorage', () => {
     write(join(repoDir, 'config.json'), '{"storage":"external"}');
     expect(() => set('repo')).toThrow();
     chmodSync(join(keyDir, 'adr', '0001-first.md'), 0o644);
-    expect(existsSync(join(repoDir, 'context', 'all.md'))).toBe(false);
+    expect(existsSync(join(repoDir, 'personas', 'en', 'all.md'))).toBe(false);
     expect(JSON.parse(readFileSync(join(repoDir, 'config.json'), 'utf8'))).toEqual({ storage: 'external' });
-    expect(readFileSync(join(keyDir, 'context', 'all.md'), 'utf8')).toBe('All.\n');
+    expect(readFileSync(join(keyDir, 'personas', 'en', 'all.md'), 'utf8')).toBe('All.\n');
     expect(mode()).toBe('external');
   });
 
@@ -1407,7 +1424,7 @@ describe('setStorage', () => {
     if (process.getuid?.() === 0) return;
     const { keyDir, repoDir, set, seed, mode } = storeSandbox();
     seed();
-    mkdirSync(join(repoDir, 'context'), { recursive: true });
+    mkdirSync(join(repoDir, 'personas', 'en'), { recursive: true });
     mkdirSync(join(repoDir, 'adr'), { recursive: true });
     write(join(repoDir, '.gitignore'), '*\n');
     chmodSync(repoDir, 0o555);
@@ -1416,9 +1433,9 @@ describe('setStorage', () => {
     } finally {
       chmodSync(repoDir, 0o755);
     }
-    expect(readdirSync(join(repoDir, 'context'))).toEqual([]);
+    expect(readdirSync(join(repoDir, 'personas', 'en'))).toEqual([]);
     expect(existsSync(join(repoDir, 'config.json'))).toBe(false);
-    expect(readFileSync(join(keyDir, 'context', 'all.md'), 'utf8')).toBe('All.\n');
+    expect(readFileSync(join(keyDir, 'personas', 'en', 'all.md'), 'utf8')).toBe('All.\n');
     expect(mode()).toBe('repo');
   });
 
@@ -1429,7 +1446,7 @@ describe('setStorage', () => {
     expect(() => set('repo', running)).toThrow('shop-team-01, shop-other-01 are running: run rein team stop shop-team-01 and rein team stop shop-other-01 first. Nothing changed.');
     expect(() => set('repo', { activeRuns: () => ['shop-team-01'] })).toThrow('shop-team-01 is running: run rein team stop shop-team-01 first.');
     expect(() => planStorage(storeSandbox().root, 'repo', { activeRuns: () => ['x-01'] })).toThrow(RefusedError);
-    expect(readFileSync(join(keyDir, 'context', 'all.md'), 'utf8')).toBe('All.\n');
+    expect(readFileSync(join(keyDir, 'personas', 'en', 'all.md'), 'utf8')).toBe('All.\n');
 
     // The lead asks from inside its own team (REIN_TEAM_RUN): that one does not count; another one does.
     const own = { activeRuns: () => ['shop-team-01'], env: { ...storeSandbox().env, REIN_TEAM_RUN: 'shop-team-01' } };
@@ -1460,8 +1477,8 @@ describe('setStorage', () => {
       const env = { ...box.env, REIN_TEAM_RUN: 'shop-team-01' };
       const lines = setStorage(box.root, 'repo', { activeRuns: () => [], activeMembers: count, env });
       expect(lines.some((l) => l.includes('refresh'))).toBe(false);
-      expect(readFileSync(join(box.repoDir, 'context', 'all.md'), 'utf8')).toBe('All.\n');
-      expect(existsSync(join(box.keyDir, 'context', 'all.md'))).toBe(false);
+      expect(readFileSync(join(box.repoDir, 'personas', 'en', 'all.md'), 'utf8')).toBe('All.\n');
+      expect(existsSync(join(box.keyDir, 'personas', 'en', 'all.md'))).toBe(false);
     }
   });
 
@@ -1493,9 +1510,9 @@ describe('setStorage', () => {
     expect(readdirSync(elsewhere)).toEqual([]);
     rmSync(join(repoDir, 'adr'));
 
-    symlinkSync(join(keyDir, 'context', 'all.md'), join(keyDir, 'context', 'link.md'));
-    expect(() => set('repo')).toThrow(`${join(keyDir, 'context', 'link.md')} is a symbolic link, and rein does not move one.`);
-    expect(existsSync(join(repoDir, 'context'))).toBe(false);
+    symlinkSync(join(keyDir, 'personas', 'en', 'all.md'), join(keyDir, 'personas', 'en', 'link.md'));
+    expect(() => set('repo')).toThrow(`${join(keyDir, 'personas', 'en', 'link.md')} is a symbolic link, and rein does not move one.`);
+    expect(existsSync(join(repoDir, 'personas', 'en'))).toBe(false);
   });
 
   it('refuses outside a project, and a config.json it cannot read, changing nothing', () => {
@@ -1648,7 +1665,7 @@ describe('rein project store in pt-BR', () => {
     seed();
     const lines = setStorage(root, 'repo', opts({ texts, gitignore: true }));
     expect(lines[0]).toBe('rein: 4 arquivos movidos no repositório (.rein/):');
-    expect(lines).toContain(`  ${join(keyDir, 'context', 'all.md')} -> ${join('.rein', 'context', 'all.md')}`);
+    expect(lines).toContain(`  ${join(keyDir, 'personas', 'en', 'all.md')} -> ${join('.rein', 'personas', 'en', 'all.md')}`);
     expect(lines).toContain('rein: escrevi .rein/.gitignore: o git ignora o .rein/ agora.');
     expect(setGitignore(root, false, { env, texts })).toEqual(['rein: apaguei .rein/.gitignore: o git rastreia o .rein/ agora.']);
     expect(setStorage(root, 'repo', opts({ texts }))).toEqual(['rein: os arquivos deste projeto já ficam no repositório (.rein/).']);
@@ -1658,8 +1675,8 @@ describe('rein project store in pt-BR', () => {
     expect(() => setStorage(root, 'external', opts({ texts, activeRuns: () => ['shop-a-01', 'shop-b-01'] }))).toThrow(
       'Estão rodando: shop-a-01, shop-b-01. Rode rein team stop shop-a-01 e rein team stop shop-b-01 primeiro. Nada mudou.',
     );
-    write(join(keyDir, 'context', 'all.md'), 'x');
-    write(join(repoDir, 'context', 'all.md'), 'y');
+    write(join(keyDir, 'personas', 'en', 'all.md'), 'x');
+    write(join(repoDir, 'personas', 'en', 'all.md'), 'y');
     expect(() => setStorage(root, 'external', opts({ texts }))).toThrow('Existe um arquivo nos dois lugares; una à mão e tente de novo:');
   });
 
@@ -1702,7 +1719,7 @@ describe('rein project store', () => {
   it('with no mode shows the mode, git\'s view of .rein/ and the files each mode holds', () => {
     const { run, out, seed, keyDir, repoDir, env } = command();
     seed();
-    write(join(repoDir, 'context', 'all.md'), 'x');
+    write(join(repoDir, 'personas', 'en', 'all.md'), 'x');
     write(join(repoDir, 'teams', 'review.json'), '{}');
     write(join(repoDir, 'teams', 'build.json'), '{}');
     write(join(reinConfigDir(env), 'teams', 'mine.json'), '{}');
@@ -1714,8 +1731,8 @@ describe('rein project store', () => {
       'Board: one per team',
       'Saved teams in the project (.rein/teams): build, review.',
       `Saved teams of yours (${join(reinConfigDir(env), 'teams')}): mine.`,
-      `  external: context and ADRs: 2 in ${join(keyDir, 'context')}, 2 in ${join(keyDir, 'adr')}`,
-      `  repo: context and ADRs: 1 in ${join('.rein', 'context')}, 0 in ${join('.rein', 'adr')}`,
+      `  external: context and ADRs: 2 in ${join(keyDir, 'personas', 'en')}, 2 in ${join(keyDir, 'adr')}`,
+      `  repo: context and ADRs: 1 in ${join('.rein', 'personas', 'en')}, 0 in ${join('.rein', 'adr')}`,
     ]);
   });
 
@@ -1736,7 +1753,7 @@ describe('rein project store', () => {
     git(root, 'commit', '--quiet', '-m', 'init');
     git(root, 'worktree', 'add', '--quiet', join(base, 'tree'));
     run(['store', 'repo'], join(base, 'tree'));
-    expect(existsSync(join(repoDir, 'context', 'all.md'))).toBe(true);
+    expect(existsSync(join(repoDir, 'personas', 'en', 'all.md'))).toBe(true);
     expect(existsSync(join(base, 'tree', '.rein'))).toBe(false);
   });
 

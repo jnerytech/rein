@@ -8,7 +8,7 @@ import { RefusedError } from '../args.js';
 import type { ContextSessionResult } from '../context-session.js';
 import type { SessionEnd } from '../launch.js';
 import { textsFor } from '../menu-texts.js';
-import type { PersonaCatalog } from '../personas.js';
+import { complementNames, type PersonaCatalog } from '../personas.js';
 import { contextInUse, declineSetup, gitQuestionRoot, pendingSetup, setGitignore } from '../project.js';
 import { realPorts, type TeamPorts } from './ports.js';
 import { restartMembers } from './refresh.js';
@@ -25,9 +25,10 @@ export interface OfferDeps {
   drop?: () => Promise<void>;
 }
 
-/** `all`, then each persona once, leaving out the ones the catalog does not have. */
-function contextNames(personas: readonly string[], catalog: PersonaCatalog): string[] {
-  return ['all', ...new Set(personas.filter((name) => catalog.has(name)))];
+/** `all`, then each built-in persona once: a persona of the user's own has no complement, its file is the persona (ADR 0017). */
+function contextNames(personas: readonly string[]): string[] {
+  const complements = complementNames();
+  return ['all', ...new Set(personas.filter((name) => complements.has(name)))];
 }
 
 /** A session that did not end with 0, or was ended by a signal: the team does not start after it. */
@@ -54,7 +55,7 @@ export async function offerSetup(personas: readonly string[], deps: OfferDeps, p
   const { env, ask, out } = ports;
   const words = textsFor(deps.lang);
   const t = words.contextOffer;
-  if (!ask || insideSession(env) || !pendingSetup(cwd, new Set(deps.catalog.keys()), env)) return undefined;
+  if (!ask || insideSession(env) || !pendingSetup(cwd, complementNames(), env)) return undefined;
   const yes = async (question: string): Promise<boolean> => {
     await deps.drop?.();
     return ask(question, words.connection.answerHint, words.connection.yesAnswers);
@@ -74,12 +75,12 @@ export async function offerSetup(personas: readonly string[], deps: OfferDeps, p
       out.warn(t.gitRefused(err.message));
     }
   }
-  const { end } = await deps.session(contextNames(personas, deps.catalog));
+  const { end } = await deps.session(contextNames(personas));
   if (failed(end)) {
     out.warn(t.sessionEnded);
     return end;
   }
-  if (!contextInUse(cwd, new Set(deps.catalog.keys()), env)) {
+  if (!contextInUse(cwd, complementNames(), env)) {
     recordDecline(cwd, ports);
     out.info(t.nothingKept);
   }
@@ -99,7 +100,7 @@ export async function offerUpdate(run: TeamRun, deps: OfferDeps, ports: TeamPort
   const here = deps.cwd ?? process.cwd();
   const real = (path: string): string => (existsSync(path) ? realpathSync(path) : path);
   if (real(run.cwd) !== real(here)) throw new RefusedError(t.otherFolder(run.run, run.cwd));
-  const { end, kept } = await deps.session(contextNames([run.lead.persona, ...activeMembers(run).map((m) => m.persona)], deps.catalog));
+  const { end, kept } = await deps.session(contextNames([run.lead.persona, ...activeMembers(run).map((m) => m.persona)]));
   if (failed(end)) {
     out.warn(t.sessionEnded);
     return end;

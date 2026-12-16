@@ -4,14 +4,14 @@ import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync,
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { insideSession } from './connection.js';
 import { LocalizedError, RefusedError, unknownPersona, UsageError } from './args.js';
-import { type ContextLayer, CONTEXT_SEGMENTS, contextDirs, contextFolder, lineCount, linesLabel, MAX_CONTEXT_LINES, projectKey, projectName, readContextFile, reinPathProblem } from './context.js';
+import { type ContextLayer, CONTEXT_SEGMENTS, contextBase, contextDirs, contextFolder, lineCount, linesLabel, MAX_CONTEXT_LINES, projectKey, projectName, readContextFile, reinPathProblem } from './context.js';
 import { checkoutRoot, contextRoot, findProjectRoot, git, projectReinDir, realRoot, reinConfigDir, repositoryRoot } from './locations.js';
 import { writeFileAtomic, writeJsonAtomic } from './fs-util.js';
+import { ALL_COMPLEMENT, builtinPersonaNames, privatePersonaDir } from './personas.js';
 import { MENU_TEXTS, type MenuTexts } from './menu-texts.js';
 import { contextCopyMarks, markLabel } from './prompt-copy.js';
 import { printErr, printOut, shortPath, shownPath, terminalWidth } from './terminal.js';
 import {
-  assertReinLayerPath,
   assertReinPath,
   PathRefusal,
   type ConfigProblem,
@@ -233,6 +233,15 @@ function freeKey(root: string, records: Map<string, ProjectRecord>): string {
   }
 }
 
+/** The private personas folder of the project of `cwd`, or undefined when the project cannot be looked up: a list must not fail for that. */
+export function privatePersonasOf(cwd: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
+  try {
+    return privatePersonaDir(lookupProject(cwd, env).key, env);
+  } catch {
+    return undefined;
+  }
+}
+
 /** Which key a session in `cwd` uses: the one recorded for its project root, else a new one. Writes nothing. */
 export function lookupProject(cwd: string, env: NodeJS.ProcessEnv = process.env): ProjectLookup {
   const root = realRoot(contextRoot(cwd));
@@ -390,7 +399,7 @@ export interface ProjectPaths {
   root: string;
   key: string;
   mode: StorageMode;
-  /** The folder the project's context ends up in: `<root>/.rein/context` (layer 3), or private. */
+  /** The folder the project's context ends up in: `<root>/.rein/personas/en` (layer 3), or private. */
   context: string;
   /** The text of `{{ADR_DIR}}`: where the architect keeps ADRs when the repository has no folder of its own. */
   adr: string;
@@ -490,6 +499,17 @@ export function filesBelow(dir: string, path = '', t: StorageTexts = EN): string
     if (entry.isDirectory()) return filesBelow(dir, rel, t);
     return entry.isFile() ? [rel] : [];
   });
+}
+
+/**
+ * The files of the project's `kind` that follow the storage mode. The folder of the context files holds personas too,
+ * and a persona stays where it is: only a complement (a built-in's name, or `all`) moves (ADR 0017).
+ */
+function storedFiles(dirs: Record<'context' | 'adr', string>, kind: 'context' | 'adr', t: StorageTexts): string[] {
+  const files = filesBelow(dirs[kind], '', t);
+  if (kind === 'adr') return files;
+  const names = new Set([ALL_COMPLEMENT, ...builtinPersonaNames()]);
+  return files.filter((file) => file.endsWith('.md') && names.has(file.slice(0, -3)));
 }
 
 export interface StorageMove {
@@ -595,7 +615,7 @@ export function planStorage(root: string, mode: StorageMode, opts: StorageOption
     const sources = storageDirs(root, key, source, env);
     const target = storageDirs(root, key, place.to, env);
     for (const kind of ['context', 'adr'] as const) {
-      for (const file of filesBelow(sources[kind], '', t)) moves.push({ from: join(sources[kind], file), to: join(target[kind], file) });
+      for (const file of storedFiles(sources, kind, t)) moves.push({ from: join(sources[kind], file), to: join(target[kind], file) });
     }
   }
   const placed = moves.length;
@@ -949,7 +969,7 @@ export function storageStatus(cwd: string, env: NodeJS.ProcessEnv = process.env,
   }
   for (const mode of ['external', 'repo'] as const) {
     const dirs = storageDirs(state.root, state.key, mode, env);
-    const files = (['context', 'adr'] as const).map((kind) => t.inDir(filesBelow(dirs[kind], '', t).length, shown(state.root, dirs[kind])));
+    const files = (['context', 'adr'] as const).map((kind) => t.inDir(storedFiles(dirs, kind, t).length, shown(state.root, dirs[kind])));
     lines.push(t.statusLine(mode, files.join(', ')));
   }
   return lines;
@@ -1035,8 +1055,8 @@ function discardEmpty(path: string, madeDir: string | undefined, ignore?: string
   }
 }
 
-/** Where a context file goes without a flag: the repository's `.rein/context/` for a project that keeps its files there, else this project's private folder. */
-function defaultContextLayer(cwd: string, env: NodeJS.ProcessEnv): ContextLayer {
+/** Where a context file goes without a flag: the repository's `.rein/personas/en/` for a project that keeps its files there, else this project's private folder. */
+export function defaultContextLayer(cwd: string, env: NodeJS.ProcessEnv): ContextLayer {
   return projectStorage(cwd, env).mode === 'repo' ? 'repo' : 'project';
 }
 
@@ -1061,10 +1081,10 @@ function editContext(cwd: string, name: string, chosen: ContextLayer | undefined
   }
   if (layer === 'project') notes.forEach(out);
   const path = paths[layer];
-  if (layer === 'repo') assertReinLayerPath(dirname(path), basename(path));
+  if (layer === 'repo') assertReinPath(repoRootOf(path), ...CONTEXT_SEGMENTS, basename(path));
   const madeDir = mkdirSync(dirname(path), { recursive: true });
   const created = createFile(path);
-  const root = dirname(dirname(dirname(path)));
+  const root = repoRootOf(path);
   const ignore = layer === 'repo' && ignoreReinDir(root, env) ? join(root, REIN_DIR, '.gitignore') : undefined;
   out(`rein: editing ${shownPath(path, checkoutRoot(cwd), process.stderr)}`);
   try {
@@ -1101,7 +1121,7 @@ export function assertPlainPath(path: string): void {
 
 /**
  * Where the `name` context file goes for `layer`, the same place `rein context edit` resolves; without a layer, the repository's
- * `.rein/context/` for a project that keeps its files there, else the private folder of this project. Writes nothing.
+ * `.rein/personas/en/` for a project that keeps its files there, else the private folder of this project. Writes nothing.
  */
 export function contextTarget(cwd: string, name: string, layer: ContextLayer | undefined, env: NodeJS.ProcessEnv = process.env): ContextTarget {
   const chosen = layer ?? defaultContextLayer(cwd, env);
@@ -1116,9 +1136,9 @@ export function contextTarget(cwd: string, name: string, layer: ContextLayer | u
 export function prepareContextFile(cwd: string, target: ContextTarget, env: NodeJS.ProcessEnv = process.env): string[] {
   const { path, layer } = target;
   const out = [...target.notes];
-  if (layer === 'repo') assertReinLayerPath(dirname(path), basename(path));
+  if (layer === 'repo') assertReinPath(repoRootOf(path), ...CONTEXT_SEGMENTS, basename(path));
   mkdirSync(dirname(path), { recursive: true });
-  if (layer === 'repo') ignoreReinDir(dirname(dirname(dirname(path))), env);
+  if (layer === 'repo') ignoreReinDir(repoRootOf(path), env);
   if (layer === 'project') {
     const project = lookupProject(cwd, env);
     if (!project.moved) recordProject(project, env, (line) => out.push(line));
@@ -1152,7 +1172,7 @@ export function personaContextLines(cwd: string, personas: ReadonlySet<string>, 
 
 /**
  * Moves the user's private file of this project into the repository, which must not have one. With
- * `replace` it goes to the main checkout's `.rein/context/` and takes the place of the file there, and
+ * `replace` it goes to the main checkout's `.rein/personas/en/` and takes the place of the file there, and
  * its content counts as seen: the user approved that text before it came here (ADR 0007, section 5).
  */
 function promoteContext(cwd: string, name: string, replace: boolean, env: NodeJS.ProcessEnv, out: (line: string) => void): void {
@@ -1165,8 +1185,8 @@ function promoteContext(cwd: string, name: string, replace: boolean, env: NodeJS
     return;
   }
   const to = paths.repo;
-  assertReinLayerPath(dirname(to), basename(to));
-  ignoreReinDir(dirname(dirname(dirname(to))), env);
+  assertReinPath(repoRootOf(to), ...CONTEXT_SEGMENTS, basename(to));
+  ignoreReinDir(repoRootOf(to), env);
   mkdirSync(dirname(to), { recursive: true });
   try {
     // Fails when anything is there, even a broken link. A rename would replace it, and cannot cross filesystems.
@@ -1189,7 +1209,12 @@ function sayMoved(moved: string, to: string, out: (line: string) => void): void 
   }
 }
 
-/** The file of a persona's context in the repository, as the record of seen files names it: `.rein/context/<name>.md`. */
+/** The project's root, from the path of a context file of its repository (`<root>/.rein/personas/en/<name>.md`). */
+function repoRootOf(path: string): string {
+  return dirname(contextBase(path)!);
+}
+
+/** The file of a persona's context in the repository, as the record of seen files names it: `.rein/personas/en/<name>.md`. */
 function repoContextFile(name: string): string {
   return [REIN_DIR, ...CONTEXT_SEGMENTS, `${name}.md`].join('/');
 }

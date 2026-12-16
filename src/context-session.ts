@@ -12,7 +12,7 @@ import { claudeBin, prepare, runSession, type SessionEnd } from './launch.js';
 import { menuLanguage } from './interactive.js';
 import type { MenuTexts } from './menu-texts.js';
 import { DEFAULT_LANG } from './options.js';
-import type { PersonaCatalog } from './personas.js';
+import { complementNames, type PersonaCatalog } from './personas.js';
 import { RefusedError } from './args.js';
 import { join } from 'node:path';
 import type { PersonaTarget } from './persona-new.js';
@@ -96,7 +96,7 @@ export async function runPersonaCopy(request: PersonaCopyRequest, catalog: Perso
   const { options, paths } = personaCopyLaunch(request, texts, lang ?? DEFAULT_LANG, personas);
   // The project's own gateway or credential stops the start or is asked about, as for every session (ADR 0012, section 6).
   check(options.passthrough);
-  const guard = personaCopySession(paths, personas, bin, texts, options.permission);
+  const guard = personaCopySession(paths, complementNames(), bin, texts, options.permission);
   for (const line of guard.notes) printErr(line);
   const args = prepare(catalog, withPromptRefresh(withSoloHub(withNotices(options, guard)), bin), { settings: guard.settings });
   exportEffort(args);
@@ -119,11 +119,11 @@ export async function finishPendingReview(personas: ReadonlySet<string>, texts: 
 /** One session for the files of `names` (`all` and personas), in the project's default layer, as `rein context new` runs it. The caller has opened the project. */
 export async function guidedContextSession(names: string[], catalog: PersonaCatalog, lang: string | undefined): Promise<ContextSessionResult> {
   const { texts } = menuLanguage(lang);
-  const personas = new Set(catalog.keys());
+  const personas = complementNames();
   await finishPendingReview(personas, texts);
   const bin = claudeBin();
   const maintainer = maintainerOffer(process.cwd(), catalog);
-  const { options, targets, copies } = contextNewLaunch({ names }, personas, lang ?? DEFAULT_LANG, process.cwd(), process.env, maintainer);
+  const { options, targets, copies } = contextNewLaunch({ names }, new Set(catalog.keys()), lang ?? DEFAULT_LANG, process.cwd(), process.env, maintainer);
   for (const target of targets) for (const line of prepareContextFile(process.cwd(), target)) printErr(line);
   const guard = contextNewSession(targets, personas, bin, texts, options.permission, process.cwd(), process.env, copies, maintainer);
   for (const line of guard.notes) printErr(line);

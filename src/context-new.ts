@@ -16,7 +16,7 @@ import { languageName } from './lang.js';
 import { claudeConfigDir } from './claude-store.js';
 import type { MenuTexts } from './menu-texts.js';
 import { projectPersonaDir, userPersonaDir, type PersonaCatalog } from './personas.js';
-import { contextFiles, contextTarget, isProject, type ContextTarget } from './project.js';
+import { contextFiles, contextTarget, isProject, privatePersonasOf, type ContextTarget } from './project.js';
 import { broadAllow, hooksBlock } from './team/hooks-check.js';
 import { absoluteRulePath, EDIT_TOOLS, shWord } from './team/lead-settings.js';
 
@@ -217,7 +217,7 @@ export function deniedEdits(cwd: string, personas: ReadonlySet<string>, listed: 
   const rules = files.flatMap(forms).filter((file) => !listed.includes(file)).map((file) => `Edit(${absoluteRulePath(file)})`);
   // A folder with a listed file in it (the maintainer's) is not denied as a whole: the guard's list still holds every other file out.
   const open = (dir: string): boolean => listed.some((file) => file.startsWith(`${dir}${sep}`));
-  const folders = (personaFolders ? [projectPersonaDir(cwd), userPersonaDir(env)] : []).filter((dir) => !open(dir)).flatMap(forms).map((dir) => `Edit(${absoluteRulePath(dir)}/**)`);
+  const folders = (personaFolders ? [projectPersonaDir(cwd), privatePersonasOf(cwd, env), userPersonaDir(env)].filter((dir): dir is string => dir !== undefined) : []).filter((dir) => !open(dir)).flatMap(forms).map((dir) => `Edit(${absoluteRulePath(dir)}/**)`);
   return [...new Set([...rules, ...folders])];
 }
 

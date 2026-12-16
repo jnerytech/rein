@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { prepare } from '../launch.js';
 import { reinManual } from '../manual.js';
-import type { PersonaCatalog } from '../personas.js';
+import { complementNames, type PersonaCatalog } from '../personas.js';
 import { contextRoot } from '../locations.js';
 import { contextInUse, pendingSetup, projectStorage, specsTracked } from '../project.js';
 import { inWorkTree } from '../storage.js';
@@ -147,7 +147,7 @@ export function leadArgs(
     leadSettings(projectRoots(run.cwd), undefined, undefined, run.options.worktrees ? worktreesDir(run.run, ports.env) : undefined),
     mergeSettings(meterSettings(run, 'lead', ports), modelCallsSettings(run, 'lead', ports.env)),
   );
-  const personas = new Set(catalog.keys());
+  const personas = complementNames();
   const setup = pendingSetup(run.cwd, personas, ports.env);
   const inUse = setup ? undefined : contextInUse(run.cwd, personas, ports.env);
   const board = boardPath(run, ports.env);

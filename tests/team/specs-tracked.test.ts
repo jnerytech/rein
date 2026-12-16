@@ -39,7 +39,7 @@ describe('rein project store --specs (ADR 0011, section 3)', () => {
     const { root, env, store, write, read, seen, spec, out } = project();
     store('--specs', 'ignored');
     write(spec, 'A.\n');
-    write('.rein/context/all.md', 'Mine.\n');
+    write('.rein/personas/en/all.md', 'Mine.\n');
     expect(seen()).toBe('');
 
     store('--specs', 'tracked');

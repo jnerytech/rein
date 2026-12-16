@@ -262,7 +262,7 @@ describe('projectPaths', () => {
       root,
       key,
       mode: 'external',
-      context: join(keyDir, 'context'),
+      context: join(keyDir, 'personas', 'en'),
       adr: join(keyDir, 'adr'),
       specs: join(keyDir, 'specs'),
       boards: join(keyDir, 'boards'),
@@ -276,7 +276,7 @@ describe('projectPaths', () => {
     for (const cwd of [root, worktree()]) {
       expect(projectPaths(cwd, env)).toMatchObject({
         mode: 'repo',
-        context: join(root, '.rein', 'context'),
+        context: join(root, '.rein', 'personas', 'en'),
         adr: join(root, '.rein', 'adr'),
         specs: join(root, '.rein', 'specs'),
         runs: join(root, '.rein', 'runs'),
@@ -289,7 +289,7 @@ describe('projectPaths', () => {
     shared();
     const lines: string[] = [];
     const paths = projectPaths(root, env, (line) => lines.push(line));
-    expect(paths).toMatchObject({ mode: 'repo', context: join(keyDir, 'context'), adr: join(keyDir, 'adr'), runs: join(root, '.rein', 'runs') });
+    expect(paths).toMatchObject({ mode: 'repo', context: join(keyDir, 'personas', 'en'), adr: join(keyDir, 'adr'), runs: join(root, '.rein', 'runs') });
     projectPaths(root, env, (line) => lines.push(line));
     expect(lines).toEqual([KEPT]);
   });
@@ -345,17 +345,17 @@ describe('projectReinDir', () => {
 describe('a worktree whose .rein is ignored, and so missing', () => {
   it('reads the repository context from the main checkout, as the main checkout does', () => {
     const { root, env, key, worktree } = project();
-    write(join(root, '.rein', 'context', 'all.md'), 'FROM THE MAIN CHECKOUT');
+    write(join(root, '.rein', 'personas', 'en', 'all.md'), 'FROM THE MAIN CHECKOUT');
     const feature = worktree();
-    expect(contextDirs(checkoutRoot(feature), key, env).find(([layer]) => layer === 'repo')![1]).toBe(join(root, '.rein', 'context'));
+    expect(contextDirs(checkoutRoot(feature), key, env).find(([layer]) => layer === 'repo')![1]).toBe(join(root, '.rein', 'personas', 'en'));
     expect(loadContext(checkoutRoot(feature), key, 'developer', env).files.map((f) => [f.layer, f.text])).toEqual([['repo', 'FROM THE MAIN CHECKOUT']]);
   });
 
   it('reads the context of its own checkout when it has one (a tracked .rein)', () => {
     const { root, env, key, worktree } = project();
-    write(join(root, '.rein', 'context', 'all.md'), 'MAIN');
+    write(join(root, '.rein', 'personas', 'en', 'all.md'), 'MAIN');
     const feature = worktree();
-    write(join(feature, '.rein', 'context', 'all.md'), 'OWN');
+    write(join(feature, '.rein', 'personas', 'en', 'all.md'), 'OWN');
     expect(loadContext(checkoutRoot(feature), key, 'developer', env).files.map((f) => f.text)).toEqual(['OWN']);
   });
 

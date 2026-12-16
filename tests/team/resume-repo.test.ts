@@ -47,8 +47,8 @@ function team(after: 'repo' | 'external' | 'tracked' = 'repo', up = false) {
   } else if (after === 'tracked') {
     // The repository versions `.rein/` on its own, and this machine did not choose that.
     writeStorage(cwd, 'repo');
-    mkdirSync(join(cwd, '.rein', 'context'), { recursive: true });
-    writeFileSync(join(cwd, '.rein', 'context', 'all.md'), 'theirs');
+    mkdirSync(join(cwd, '.rein', 'personas', 'en'), { recursive: true });
+    writeFileSync(join(cwd, '.rein', 'personas', 'en', 'all.md'), 'theirs');
     sh(cwd, 'add', '-f', '.rein');
     sh(cwd, 'commit', '-q', '-m', 'rein files');
   }

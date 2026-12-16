@@ -15,7 +15,7 @@ import { type ContextLayer, contextDirs, MAX_CONTEXT_LINES, readContextFile } fr
 import { safeRead, tempPathOf, writeFileAtomic, writeJsonAtomic } from './fs-util.js';
 import { checkoutRoot } from './locations.js';
 import type { MenuTexts } from './menu-texts.js';
-import { parsePersonaFile, projectPersonaDir, userPersonaDir } from './personas.js';
+import { ALL_COMPLEMENT, complementNames, parsePersonaFile, projectPersonaDir, userPersonaDir } from './personas.js';
 import { contextText } from './shared/context-digest.js';
 import { contextFiles, contextPrevDir, lookupProject, markContextSeen, refuseContextWrite, type ContextTarget } from './project.js';
 import { assertReinPath } from './storage.js';
@@ -89,15 +89,21 @@ function scan(dirs: readonly string[]): { tree: Map<string, Entry>; truncated: b
   return { tree, truncated };
 }
 
-/** Whether `path` is in a persona folder, the project's or the user's. */
-function inPersonaFolder(path: string, cwd: string, env: NodeJS.ProcessEnv): boolean {
-  return [projectPersonaDir(cwd), userPersonaDir(env)].some((dir) => path.startsWith(`${dir}${sep}`));
+/**
+ * Whether `path` is a persona file: in a persona folder of a layer, and not the complement of a built-in persona (a rein
+ * persona's name, or `all`), which is plain text (ADR 0017).
+ */
+function isPersonaFile(path: string, cwd: string, env: NodeJS.ProcessEnv): boolean {
+  const name = basename(path, '.md');
+  if (name === ALL_COMPLEMENT || complementNames().has(name)) return false;
+  return watchedDirs(cwd, env).some((dir) => path.startsWith(`${dir}${sep}`));
 }
 
-/** The folders a guided session must not change beyond its targets: every layer's context folder and the persona folders. */
+/** The folders a guided session must not change beyond its targets: the persona folder of every layer, which holds the context files too. */
 export function watchedDirs(cwd: string, env: NodeJS.ProcessEnv = process.env): string[] {
   const { key } = lookupProject(cwd, env);
-  return [...contextDirs(checkoutRoot(cwd), key, env).map(([, dir]) => dir), projectPersonaDir(cwd), userPersonaDir(env)];
+  const layers = contextDirs(checkoutRoot(cwd), key, env).map(([, dir]) => dirname(dir));
+  return [...new Set([...layers, projectPersonaDir(cwd), userPersonaDir(env)])];
 }
 
 interface SnapTarget {
@@ -540,7 +546,7 @@ export async function reviewSession(snapshot: ContextSnapshot, io: ReviewIo, tex
     if (targetPaths.has(path)) continue;
     if (same(snapshot.tree.get(path), after.tree.get(path))) continue;
     const expected = snapshot.expected.files.includes(path) || snapshot.expected.dirs.includes(dirname(path));
-    items.push({ path, before: snapshot.tree.get(path), ...(expected ? { expected } : {}), ...(inPersonaFolder(path, cwd, env) ? { persona: true } : {}) });
+    items.push({ path, before: snapshot.tree.get(path), ...(expected ? { expected } : {}), ...(isPersonaFile(path, cwd, env) ? { persona: true } : {}) });
   }
   if (snapshot.truncated || after.truncated) io.out(texts.truncated(MAX_WATCHED));
   if (!items.length) io.out(texts.nothingChanged);

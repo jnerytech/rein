@@ -32,7 +32,7 @@ import {
   type PermissionMode,
   type SessionMode,
 } from './options.js';
-import { interfaceDescription, matchLang, personaTuning, resolveVariant, type PersonaCatalog, type Tuning } from './personas.js';
+import { complementNames, interfaceDescription, matchLang, personaTuning, resolveVariant, type PersonaCatalog, type Tuning } from './personas.js';
 import { RefusedError } from './args.js';
 import { readBoardMode } from './storage.js';
 import { contextTarget, isProject, openProject, personaContextLines, planStorage, setBoardMode, setGitignore, setSpecsMode, setStorage, specsTracked, storageState } from './project.js';
@@ -198,7 +198,7 @@ export async function openSessionProject(
 ): Promise<void> {
   const texts = textsFor(lang);
   const reply = answer ?? ((message: string) => ask(confirm({ message, active: texts.yes, inactive: texts.no }), texts));
-  await openProject(cwd, { personas: new Set(catalog.keys()), env, texts, confirm: tty && !env[RUN_ENV] ? reply : undefined });
+  await openProject(cwd, { personas: complementNames(), env, texts, confirm: tty && !env[RUN_ENV] ? reply : undefined });
 }
 
 /** How many saved sessions of the persona the Session step offers to resume. */
@@ -404,7 +404,7 @@ export async function runInteractive(
   let fresh = false;
   /** A guided session of the creator: its first message, and the file or folder it writes. */
   let guided: { prompt: (mode: PermissionMode) => string; target?: ContextTarget[]; persona?: PersonaTarget } | undefined;
-  const withContext = personaContextLines(cwd, new Set([...personaNames, 'all']));
+  const withContext = personaContextLines(cwd, new Set([...complementNames(), 'all']));
   let options!: LaunchOptions;
   let confirmed = false;
 
@@ -686,15 +686,16 @@ export async function runInteractive(
     return 'next';
   };
 
-  let newPersona: { place: PersonaPlace; name?: string } = { place: 'user' };
+  let newPersona: { place: PersonaPlace; name?: string } = { place: 'global' };
   /** Where a persona made with Claude goes. */
   const personaPlaceStep: Step = async () => {
     const picked = await askStep(
       select<PersonaPlace>({
         message: t.newPersona.place,
         options: [
+          { value: 'repo', label: t.newPersona.repo, hint: t.newPersona.repoHint },
           { value: 'project', label: t.newPersona.project, hint: t.newPersona.projectHint },
-          { value: 'user', label: t.newPersona.user, hint: t.newPersona.userHint },
+          { value: 'global', label: t.newPersona.user, hint: t.newPersona.userHint },
         ],
         initialValue: guided ? newPersona.place : personaTarget(cwd, undefined).place,
       }),

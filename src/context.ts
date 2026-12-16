@@ -5,6 +5,7 @@ import type { RepoFileTexts } from './menu-texts.js';
 import { git, home, projectReinDir, realRoot, reinConfigDir } from './locations.js';
 import { readBlock } from './blocks.js';
 import { DEFAULT_LANG } from './options.js';
+import { complementNames } from './personas.js';
 import { contextText, MAX_CONTEXT_FILE_BYTES } from './shared/context-digest.js';
 
 /** Whose context a file is: the user's for every project, the user's for this one, or the repository's. */
@@ -101,19 +102,40 @@ export function repoFileProblem(layerDir: string, ...parts: string[]): FileProbl
 
 /**
  * The path segments of the folder that holds the context files, below the root of a layer (`~/.config/rein`, a
- * project's private folder, `.rein`). The one place that says where they are (ADR 0017).
+ * project's private folder, `.rein`): the complement of a persona is a file of its personas folder (ADR 0017).
+ * The one place that says where they are.
  */
-export const CONTEXT_SEGMENTS: readonly string[] = ['context'];
+export const CONTEXT_SEGMENTS: readonly string[] = ['personas', 'en'];
 
 /** The folder of the context files of the layer whose root is `root`. */
 export function contextFolder(root: string): string {
   return join(root, ...CONTEXT_SEGMENTS);
 }
 
-/** Whether `path` is a file of the repository's context folder, `.rein/context/<name>.md`. */
-function isRepoContextFile(path: string): boolean {
-  const folders = dirname(path).split(sep);
-  return folders.slice(-(CONTEXT_SEGMENTS.length + 1)).join(sep) === ['.rein', ...CONTEXT_SEGMENTS].join(sep);
+/** The root of the layer a context file is in (`~/.config/rein`, a project's private folder, `.rein`); undefined for a path not in a context folder. */
+export function contextBase(path: string): string | undefined {
+  let base = dirname(path);
+  for (const segment of [...CONTEXT_SEGMENTS].reverse()) {
+    if (basename(base) !== segment) return undefined;
+    base = dirname(base);
+  }
+  return base;
+}
+
+/**
+ * Why rein does not read what `parts` name below `base`, a layer's root of the user's (`~/.config/rein` or a project's
+ * private folder): a symbolic link on the way, whoever made it, since any session of the user can write there. What is
+ * not there is fine, and a link above `base` is the user's own choice (a dotfiles manager).
+ */
+export function configPathProblem(base: string, ...parts: string[]): FileProblem | undefined {
+  let path = base;
+  for (const part of parts) {
+    path = join(path, part);
+    const stat = lstatSync(path, { throwIfNoEntry: false });
+    if (!stat) return undefined;
+    if (stat.isSymbolicLink()) return { reason: 'link', path };
+  }
+  return undefined;
 }
 
 /** The name in a project's key and record: its folder's, or, for a bare repository in a dot folder (`shop/.bare`), the one above. */
@@ -150,9 +172,10 @@ export function contextDirs(checkout: string, key: string, env: NodeJS.ProcessEn
  */
 export function readContextFile(path: string): string | undefined {
   try {
-    // The repository chose these files, and git commits links: none is read through one.
-    if (isRepoContextFile(path)) {
-      const problem = repoFileProblem(dirname(path), basename(path));
+    // The repository chose these files, and git commits links; any session of the user can write the user's: none is read through a link.
+    const base = contextBase(path);
+    if (base !== undefined) {
+      const problem = basename(base) === '.rein' ? reinPathProblem(dirname(base), ...CONTEXT_SEGMENTS, basename(path)) : configPathProblem(base, ...CONTEXT_SEGMENTS, basename(path));
       if (problem) throw new ContextFileError(problem);
     }
     const stat = statSync(path);
@@ -180,11 +203,13 @@ export function linesLabel(lines: number): string {
   return `${lines} line${lines === 1 ? '' : 's'}`;
 }
 
-/** Where a session of `persona` can take context from, in reading order, whether the files are there or not. */
+/**
+ * Where a session of `persona` can take context from, in reading order, whether the files are there or not. Only a built-in
+ * persona has a complement: the file of a persona of the user's own is the persona (ADR 0017).
+ */
 export function contextPaths(checkout: string, key: string, persona: string, env: NodeJS.ProcessEnv = process.env): [ContextLayer, string][] {
-  return contextDirs(checkout, key, env).flatMap(([layer, dir]) =>
-    [...new Set(['all', persona])].map((name): [ContextLayer, string] => [layer, join(dir, `${name}.md`)]),
-  );
+  const names = complementNames().has(persona) ? ['all', persona] : ['all'];
+  return contextDirs(checkout, key, env).flatMap(([layer, dir]) => names.map((name): [ContextLayer, string] => [layer, join(dir, `${name}.md`)]));
 }
 
 /**

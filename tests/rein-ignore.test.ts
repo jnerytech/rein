@@ -61,8 +61,8 @@ describe.each(['repo', 'external', 'asked'] as const)('what rein makes in .rein/
       prepareContextFile(root, target, env);
       return [put(target.path)];
     },
-    'a project persona (rein persona new --project)': (root, env) => {
-      const target = personaTarget(root, 'project', env);
+    'a repository persona (rein persona new --repo)': (root, env) => {
+      const target = personaTarget(root, 'repo', env);
       preparePersonaDir(target, env);
       return [put(join(target.dir, 'en', 'analyst.md')), put(join(target.dir, 'pt-BR', 'analyst.md'))];
     },
@@ -75,7 +75,7 @@ describe.each(['repo', 'external', 'asked'] as const)('what rein makes in .rein/
       prepareContextFile(root, target, env);
       put(target.path);
       runContext(['promote', 'developer'], personas, root, env, () => {}, true);
-      return [join(root, '.rein', 'context', 'developer.md')];
+      return [join(root, '.rein', 'personas', 'en', 'developer.md')];
     },
     'the storage choice (rein project store, config.json)': (root, env) => {
       // A repository that asks for external storage tracks this file itself.

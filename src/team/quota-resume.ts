@@ -7,6 +7,7 @@ import { levelRank, QUOTA_WINDOWS, RESUME_GAP_MS, type QuotaOptions, type QuotaS
 import { DEFAULT_MAX_RESUMES, DEFAULT_MAX_WAIT_HOURS, DEFAULT_RESUME } from '../shared/quota.js';
 import { textsFor } from '../menu-texts.js';
 import { loadPersonas, projectPersonaDir } from '../personas.js';
+import { privatePersonasOf } from '../project.js';
 import { checkTeamAccount } from './account.js';
 import type { TeamPorts } from './ports.js';
 import { checkPersonas, planResume, planResumeSteps } from './resume.js';
@@ -57,7 +58,7 @@ export function reviveMembers(runId: string, ports: TeamPorts, tell: (message: s
   if (down.length === 0) return [];
   const names = down.map((p) => p.member.name).join(', ');
   try {
-    const catalog = loadPersonas(undefined, undefined, projectPersonaDir());
+    const catalog = loadPersonas(undefined, undefined, projectPersonaDir(), privatePersonasOf(process.cwd()));
     checkPersonas(run, catalog);
     // No terminal to answer in: a question that would be asked fails here instead.
     checkTeamAccount({ ...ports, ask: undefined }, { kind: 'resume', cwd: run.cwd, lang: run.options.lang, run });

@@ -6,7 +6,7 @@ export function contextHelpText(): string {
                               Show this project's context files and their size
   rein context new [<all|persona>...] [--repo|--project|--global] [--mode <mode>|--safe]
                               Have Claude write this project's instructions for a persona: it reads
-                              the project and asks. Saved in .rein/context (git ignores it), or in
+                              the project and asks. Saved in .rein/personas/en (git ignores it), or in
                               your private folder for this project when rein keeps the files outside
                               the repository; --project and --global choose a private layer. It starts in
                               the default mode (every write asks), and when it ends rein shows
@@ -37,7 +37,7 @@ Usage:
   rein                        Interactive menu: one persona session, project instructions, a new persona or a team
   rein --<persona> [args...]  Start claude with that persona (yolo by default)
   rein --plain [args...]      Start claude with rein's defaults, no persona
-  rein persona new [<name>] [--project|--user] [--mode <mode>|--safe]
+  rein persona new [<name>] [--global|--project|--repo] [--mode <mode>|--safe]
                               Have Claude write a new persona: it reads the project and asks. It goes in
                               the project's .rein/personas in a project (git ignores it), else in your own
                               personas; --project and --user choose. It starts in acceptEdits, not yolo

@@ -25,7 +25,7 @@ function sandbox(name = 'shop') {
   const env = { XDG_CONFIG_HOME: join(base, 'config'), HOME: base };
   const config = join(env.XDG_CONFIG_HOME, 'rein');
   const project = join(config, 'projects', projectKey(root));
-  const dirs = { global: join(config, 'context'), project: join(project, 'context'), repo: join(root, '.rein', 'context') };
+  const dirs = { global: join(config, 'personas', 'en'), project: join(project, 'personas', 'en'), repo: join(root, '.rein', 'personas', 'en') };
   const ports = fakePorts(new Date('2026-12-11T12:00:00Z'), env);
   const run = (lang = 'en') => claimNewRun({ ...teamFromPersonas(['developer']), lang }, 'team', root, {}, ports);
   const promptOf = (args: string[]) => args[args.indexOf('--append-system-prompt') + 1]!;
