@@ -852,7 +852,7 @@ describe('project instructions from the menu', () => {
     const own = asked.find((a) => a.message === 'Whose project instructions?')!;
     expect(own.options!.find((o) => o.value === 'developer')).toMatchObject({ hint: 'has 2 lines of project instructions' });
     const persona = asked.find((a) => a.message === 'Persona')!;
-    expect(persona.options!.find((o) => o.value === 'developer')!.label).toBe('developer +project context (2 lines)');
+    expect(persona.options!.find((o) => o.value === 'developer')!.label).toBe('developer (+ complement, 2 lines)');
   });
 });
 
