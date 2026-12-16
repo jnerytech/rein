@@ -58,9 +58,9 @@ yet, so nothing old needs a migration.
    folders. `rein persona new` takes the same three flags: `--user` goes, and `--project` now means the private
    layer (it meant the repository's folder before). The default layer follows `defaultContextLayer`, as now.
 3. **`all.md` is `personas/en/all.md`.** The complement of every persona is a file in the same folder as the
-   rest, so one listing shows everything. `all` is a reserved name: it cannot be a new persona
-   (`RESERVED_PERSONA_NAMES` or a rule beside it). The alternative, `personas/all.md` outside the language
-   folder, would be the one file with a different place.
+   rest, so one listing shows everything. `all` is a reserved name in every layer (user, private and
+   repository): it cannot be a new persona (`RESERVED_PERSONA_NAMES` or a rule beside it). The alternative,
+   `personas/all.md` outside the language folder, would be the one file with a different place.
 4. **Complements are read from `en/` only.** They have no language: a complement applies to every session,
    in whatever language, and ADR 0016 sends the model English. A complement in another folder
    (`pt-BR/developer.md`) is not read, and rein says "complements are read from en/". A new persona in a
@@ -72,11 +72,15 @@ yet, so nothing old needs a migration.
      persona; a file with its name is plain text that adds to it; remove the header, or use another name for a
      new persona";
    - a new name with no header: refused as today ("no `name:`");
-   - the refusals use `catalog.refused` (`src/cli.ts:105`) and are printed at each run.
+   - the refusals use `catalog.refused` (`src/cli.ts:105`) and are printed at each run, with the file name
+     escaped (a name may hold a control character).
 
    A new persona has no complement of its own: its file is the whole persona, and `maintainer.md` is read once.
-6. **How a complement is read.** As a context file is today (`readContextFile`): at most 64 KB, no NUL byte, no
-   link in the repository layer (`repoFileProblem`), a warning past 80 lines, empty files skipped. The order is
+6. **How a complement is read.** As a context file is today (`readContextFile`): at most 64 KB, no NUL byte,
+   only a regular file, and rein does not read through a link in any of the three layers: it checks with
+   `lstat` the file and the folders down to `personas/en` (`repoFileProblem` does it for the repository
+   today; the user and private layers use `statSync`, which follows a link, so a link to
+   `~/.aws/credentials` would enter the prompt). A warning past 80 lines, empty files skipped. The order is
    user, private, repository; in each, `all.md` then `<persona>.md`; the same header names the files in the
    prompt (`contextBlock`). `contextPaths` asks for `<persona>.md` only when the persona is a built-in.
 7. **`lead.md`.** A file `lead.md` in a layer is now a complement of the lead, not its replacement (it was
@@ -98,7 +102,7 @@ yet, so nothing old needs a migration.
 | hashes before and after, and the review | the folders watched are the three `personas/` ones; a file outside the list that changed is a target "changed outside the list", undo by default; the review tells a complement from a new persona (it prints the fields of a persona, not of a complement) |
 | `maintainerOffer` | unchanged: `maintainer` is a new name; if rein ships a built-in `maintainer`, the project's would be a complement and the offer is not made |
 | `rein persona new <name>` | a built-in name or `all` is refused with "run `rein context new <name>`"; the persona-creator's texts stop saying that a later layer replaces a persona |
-| lead guard (`src/hooks/lead-guard.ts`) | refuses `projects/<key>/personas/` as it refuses `projects/<key>/`; the repository's folder is already denied to the lead |
+| lead guard (`src/hooks/lead-guard.ts`) | the hook already refuses `projects/<key>/personas/` for Write and Edit; step 5 adds `Edit` deny rules for the Bash gap; the repository's folder is already denied to the lead |
 | `rein --list`, the menu | the mark of item 8; the source tag `(private)` for a new persona of the private layer |
 
 ## Alternatives considered
@@ -118,8 +122,10 @@ yet, so nothing old needs a migration.
   every project. `rein --list` shows what is complemented.
 - Harder: nobody can replace a built-in; they write a new persona with another name. A complement adds and
   cannot remove a rule of the built-in, which is what the user asked for.
-- The private persona layer is new. Its files are the user's own, read as the user layer is; a repository cannot
-  plant anything there, so it is not a new attack surface.
+- The private persona layer is new. It has the same trust as the user layer, but it is read without following
+  links, like the other two. Any session of the same user can write in `~/.config/rein` (a team member has no
+  hook, a session in `yolo`), so "only the user writes there" is not a reason to follow a link. This also
+  closes the same gap that the context folders have today.
 - A name that rein later takes for a built-in (`maintainer`) turns a project's persona into a refused file at
   the upgrade, with the line of item 5; the project renames it. With users, the release note says so.
 - One-way parts: the folder of a layer and the names of the flags are public once projects track them. No users
@@ -140,21 +146,28 @@ Each step ships alone and leaves `main` green. The old `context/` folders are re
    `contextPaths` for built-in names only, `isRepoContextFile`, `readContextFile`), `src/launch.ts`
    (`keepsInRein`), `src/project.ts` (`contextNames`, `isUsed`, `pendingSetup`, `contextInUse`,
    `announceContextChanges`, `seenRepo`). Tests: a complement of each layer reaches the prompt in order; the
-   old folders are not read; a link in the repository layer is refused; `all` and a built-in name only; the
-   digest changes when a complement does. security-01 verifies this step: the private layer and the links.
+   old folders are not read; a link (to the file, or in a folder above it) is refused in each of the three
+   layers, and a file that is not regular; `all` and a built-in name only; the digest changes when a complement
+   does. security-01 verifies this step: the three layers and the links. A leak of a credential through a link
+   blocks this step.
 3. **Write and move** (developer-01). `contextTarget`, `contextFiles`, `defaultContextLayer`, `replaceContext`,
    `promote`, `link`, `edit`, `status`, `contextPrevDir`, the storage switch, the flags of `rein persona new`
    (`--global|--project|--repo`). Tests: each command in each layer with the new folder; the switch moves the
    complements and leaves a new persona; `persona new` with a built-in name refuses.
-4. **The guided sessions** (developer-01; security-01 verifies, since this is the guard). The guard's list and
-   the `Edit` rules of the table above, the hashes and the review for the new folders, the persona-creator's
-   texts (`personas/en/persona-creator.md`: plain text for a complement, a header for a persona; no "later
-   layers replace"), `maintainerOffer`. Tests: the guard refuses a file outside the list, a link, a relative
-   path; the per-file rules exist for `all` and each built-in name; a changed file outside the list is a review
+4. **The guided sessions** (developer-01; security-01 verifies, since this is the guard). The guard's list
+   and the `Edit` rules of the table above, the hashes and the review for the new folders, the
+   persona-creator's texts (`personas/en/persona-creator.md`: plain text for a complement, a header for a
+   persona; no "later layers replace"), `maintainerOffer`, `--mode` (the answer of the open question) and
+   `broadAllow` (the second one). Tests: the guard refuses a file outside the list, a link, a relative path;
+   the per-file rules exist for `all` and each built-in name; a changed file outside the list is a review
    target; the lab check of the permission modes of ADR 0015 runs again for the new folder.
 5. **The lead's guard** (developer-01; security-01 verifies). `src/hooks/lead-guard.ts` and
-   `src/team/lead-settings.ts` refuse `projects/<key>/personas/`; a test that the lead cannot write any of the
-   three folders.
+   `src/team/lead-settings.ts`. The hook already refuses a write outside the memory folder of Claude Code,
+   so `projects/<key>/personas/` is refused for Write and Edit. The gap is Bash: `leadSettings` denies
+   `Edit` only on the project roots and worktrees. Add `Edit` deny rules for `<rein config>/personas/**`,
+   `<rein config>/projects/*/personas/**` and the old `context/` folders while they exist; a rule
+   `Edit(<folder>/**)` also holds `echo >`, `cp` and `tee` there (measured for ADR 0015). Test: the lead
+   cannot write any of the three folders, by Write, Edit or a Bash redirection.
 6. **The mark in `rein --list`** (developer-02). `personaList`, `menu-texts.ts` in both languages; tests with a
    complement in one layer and in two.
 7. **Docs, both languages, in the same commits as the steps** (tech-writer-01): `docs/en/personas.md` ("Your
@@ -189,11 +202,20 @@ files.
 - **The modes of the guided session, with persona files in the folder.** The folder of a layer holds the
   complement targets and any new persona, so no folder deny rule can hold it (a deny wins over an allow). In
   `acceptEdits` or `yolo` a redirection (`echo > .rein/personas/en/x.md`) is held only by the hashes and the
-  review after the session. ADR 0015 chose `default` for the session and a warning for `--mode`. Proposed
-  answer: `rein context new` and `rein persona new` accept only `default` (and `plan`) from now on; `--mode
-  acceptEdits` and `yolo` are refused with the reason. Every persona file is a prompt of every session, and
-  this closes the class instead of warning of it. The user chose to keep `--mode` in ADR 0015, so the lead
-  asks again; security-01 gives the view before step 4.
+  review after the session; and the review runs only with the terminal open (`pending.json` keeps a copy of the
+  targets only, so a new or overwritten file outside the list does not come back if the terminal closes). ADR
+  0015 chose `default` for the session and a warning for `--mode`. Proposed answer: `rein context new` and
+  `rein persona new` accept only `default` (and `plan`) from now on; `--mode acceptEdits` and `yolo` are
+  refused with the reason. Every persona file is a prompt of every session, and this closes the class instead
+  of warning of it. security-01 agrees. The user chose to keep `--mode` in ADR 0015, so the lead asks again
+  before step 4.
+- **A broad `allow` rule of the user in `default` mode.** The protection of `default` is "every write and
+  every Bash asks". A broad rule of the user (`Bash(echo:*)`, `Bash(*)`, `Write(*)`; `--setting-sources
+  user` keeps it) reopens the same hole, and today the session only warns. Proposed answer: with no folder
+  rule left to hold the rest, `broadAllow` on Bash or Write refuses to start the session, as `hooksBlock`
+  already does in `acceptEdits`; at least the warning says the consequence. The per-file `Edit` rules for
+  `all` and each built-in name stay as the layer that holds the overwrite of a complement; a new name has
+  only the guard and the hashes.
 - **Does `rein persona copy` change?** Proposed answer: no. It copies built-in personas to read, to the same
   place, and the copy of a complement of ADR 0016 stays at `projects/<key>/copies/<lang>/context/<name>.md`.
 - **Should the name `rein context` change?** Proposed answer: no. The word still says what the text is for, and
