@@ -16,8 +16,8 @@ const en = {
   ago: AGO_EN as AgoWords,
   /** A persona's layer, after its name; built-ins have none. */
   personaSource: { 'built-in': '', user: ' (user)', project: ' (project)' },
-  /** A language tag that is not a plain one (`pt-BR`, `fr`). */
-  invalidLanguage: (tag: string): string => `"${tag}" is not a language tag rein can use (e.g. en, pt-BR).`,
+  /** A language tag that is not a plain one (`pt-BR`, `fr`); `tag` comes already quoted and escaped. */
+  invalidLanguage: (tag: string): string => `${tag} is not a language tag rein can use (e.g. en, pt-BR).`,
   /** Appended to a persona that has instructions of this project. */
   personaContext: (lines: number): string => ` +project context (${lines} line${lines === 1 ? '' : 's'})`,
   /** The mark in `rein --list`: short, so a narrow terminal still shows it. */
@@ -650,7 +650,7 @@ const ptBR: MenuTexts = {
     days: (n) => `há ${n} d`,
   },
   personaSource: { 'built-in': '', user: ' (sua)', project: ' (projeto)' },
-  invalidLanguage: (tag) => `"${tag}" não é um código de idioma que o rein possa usar (ex.: en, pt-BR).`,
+  invalidLanguage: (tag) => `${tag} não é um código de idioma que o rein possa usar (ex.: en, pt-BR).`,
   personaContextShort: (lines) => `+contexto ${lines}`,
   personaContext: (lines) => ` +contexto do projeto (${lines} ${lines === 1 ? 'linha' : 'linhas'})`,
   context: {
