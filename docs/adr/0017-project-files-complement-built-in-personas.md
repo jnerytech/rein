@@ -98,8 +98,10 @@ yet, so nothing old needs a migration.
    responsible for the choice. rein does not refuse a mode and does not refuse a start because of an `allow`
    rule. The user picks the mode with `--mode`, `--safe` or the mode choice of the interactive menu; with none
    it is `default`. What rein does:
-   - It always passes the mode explicitly (`--permission-mode <chosen>`), so a `defaultMode` in the user's
-     settings cannot change the mode in silence (a bug found in a real test).
+   - In the guided sessions (`rein context new`, `rein persona new`, `rein persona copy`) it always passes the
+     mode explicitly (`--permission-mode <chosen>`), so a `defaultMode` in the user's settings cannot change
+     the mode in silence (a bug found in a real test). The other sessions (a common persona, a team member,
+     `--print-cmd`) stay as they are: with no mode chosen they pass no flag, and the user's `defaultMode` holds.
    - Before the session it says in plain language, in one or two lines, what the mode leaves unprotected: in
      `acceptEdits`, `auto` and `yolo` a command such as `echo x > .rein/personas/en/developer.md` can
      overwrite or create a persona of the project without asking, and in `default` an `allow` rule of the
@@ -209,16 +211,20 @@ Each step ships alone and leaves `main` green. The old `context/` folders are re
    edit` writes while `promote` still writes the old place, a window in which a file is written where
    nothing reads.
 2b. **The explicit mode** (developer-01, before step 3; it does not depend on the folders). The mode work of
-   item 9 that is not about persona files: `auto` becomes a mode of rein (`PERMISSION_MODES` in
-   `src/options.ts`, `--mode`, the help, the menu choices, the texts in both languages, `--permission-mode
-   auto` in `src/command.ts`), after a measurement with the real `claude` (`MEASURED_CLAUDE_VERSION`); the mode
-   is always passed (`src/command.ts` passes `--permission-mode` only when the mode is not `default` today,
-   which lets a `defaultMode` in the settings win); `hooksOffRefused` (`src/context-new.ts`, which throws an
-   error in `acceptEdits` today) and the texts `contextNew.acceptEdits` and `contextNew.yolo` become warnings,
-   with one for `auto` and the line about the hook being off, shown in the first message; `remoteControl:
-   false` in the guided sessions. Tests: the session gets `--permission-mode <chosen>` for each of the five
-   modes, also when the user's settings hold another `defaultMode`; the warning of each mode is printed and
-   the session still starts; Remote Control is off; the tests that expect the error change.
+    item 9 that is not about persona files: `auto` becomes a mode of rein (`PERMISSION_MODES` in
+    `src/options.ts`, `--mode`, the help, the menu choices, the texts in both languages, `--permission-mode
+    auto` in `src/command.ts`), after a measurement with the real `claude` (`MEASURED_CLAUDE_VERSION`); the
+    mode is always passed in the guided sessions only (`context new`, `persona new`, `persona copy`;
+    `src/command.ts` builds the command of every session and passes `--permission-mode` only when the mode
+    is not `default` today, which lets a `defaultMode` in the settings win; the other sessions keep that, so
+    a user's `defaultMode` is not overwritten there); `hooksOffRefused` (`src/context-new.ts`, which throws
+    an error in `acceptEdits` today) and the texts `contextNew.acceptEdits` and `contextNew.yolo` become
+    warnings, with one for `auto` and the line about the hook being off, shown in the first message;
+    `remoteControl: false` in the guided sessions. Tests: a guided session gets `--permission-mode <chosen>`
+    for each of the five modes, also when the user's settings hold another `defaultMode`, and a common
+    session with no mode chosen passes no flag (the tests of `command.test` that expect no flag stay); the
+    warning of each mode is printed and the session still starts; Remote Control is off; the tests that
+    expect the error change.
 3. **Move to `personas/en`, in one commit** (developer-01; security-01 verifies). Change the value of step 2
    and, in the same commit: the private layer; the reader, the writes, `status`, the storage switch and the
    flags of `rein persona new` (`--global|--project|--repo`); the set of names (below); the callers of
