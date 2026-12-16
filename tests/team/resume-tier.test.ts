@@ -61,7 +61,7 @@ afterEach(() => vi.restoreAllMocks());
 
 describe('rein team resume --tier', () => {
   it('reads the tier and the worktrees like set does, and refuses a tier that does not exist', () => {
-    expect(parseTeamArgs(['resume', '--tier', 'low'], {})).toEqual({ kind: 'resume', run: undefined, printCmd: false, tier: 'low' });
+    expect(parseTeamArgs(['resume', '--tier', 'low'], {})).toEqual({ kind: 'resume', run: undefined, printCmd: false, context: false, tier: 'low' });
     expect(parseTeamArgs(['resume', 'r1', '--no-worktrees', '--print-cmd'], {})).toMatchObject({ run: 'r1', printCmd: true, worktrees: false });
     expect(() => parseTeamArgs(['resume', '--tier', 'cheap'], {})).toThrow(UsageError);
     expect(() => parseTeamArgs(['resume', '--tier', 'cheap'], {})).toThrow(/Invalid tier "cheap"/);

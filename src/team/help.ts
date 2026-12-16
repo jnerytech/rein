@@ -35,9 +35,10 @@ Usage:
                                          Show the model-call limit of a turn, or change it; a session
                                          cannot loosen it (a higher number, off)
   rein team stop [<run>]                 Stop the background members, and remove their merged worktrees
-  rein team resume [<run>] [--run <run>] [--print-cmd] [--tier <t>] [--worktrees | --no-worktrees]
+  rein team resume [<run>] [--run <run>] [--print-cmd] [--context] [--tier <t>] [--worktrees | --no-worktrees]
                                          Bring back a team: restart missing members, reopen the lead here
-                                         (--tier, --worktrees: change them first, as rein team set does)
+                                         (--tier, --worktrees: change them first, as rein team set does;
+                                         --context: a guided session updates the project's context first)
   rein team list                         Saved, running and resumable teams, each run with its team's name
   rein team prune [<run>... | --all] [--yes] [--dry-run] [--discard]
                                          Delete old runs: pick this folder's (--all: every folder's), or
@@ -110,6 +111,7 @@ one), members still up are left alone, and the lead reopens here with its conver
 team prompt and REIN_TEAM_RUN (outside a terminal it only revives members and says how to open the
 lead). Without <run> it acts on the session's own team ($REIN_TEAM_RUN), else this folder's
 team that has something down; a stopped team is resumed only when named with <run> or --run.
+A team that starts in a project with no context asks once, in a terminal, to set the context up first.
 Model, effort, tier, window, mode and language come from the run.
 Every session gets --autocompact 256000, and only the lead starts with Remote Control; REIN_LANG,
 REIN_CLAUDE_BIN, REIN_AUTOCOMPACT and CLAUDE_CODE_AUTO_COMPACT_WINDOW are passed to the members.

@@ -59,7 +59,7 @@ export type TeamArgs =
   /** `members` empty: every member with a worktree. */
   | { kind: 'sweep'; members: string[]; run?: string }
   /** `tier` and `worktrees`: the change `rein team set` makes, applied as the team comes back. */
-  | { kind: 'resume'; run?: string; printCmd: boolean; tier?: Tier; worktrees?: boolean }
+  | { kind: 'resume'; run?: string; printCmd: boolean; context: boolean; tier?: Tier; worktrees?: boolean }
   /** Change the tier or the worktrees of a saved team (ADR 0010). */
   | { kind: 'edit'; team: string; tier?: Tier; worktrees?: boolean; project: boolean }
   /** Change the tier or the worktrees of a running team (ADR 0010). */
@@ -175,9 +175,10 @@ export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.e
       return { kind: first, run: run ?? positionals[0] };
     }
     case 'resume': {
-      const usage = 'rein team resume [<run>] [--print-cmd] [--tier <t>] [--worktrees | --no-worktrees]';
-      const { positionals, run, on, values } = readSimple(rest, 1, usage, ['--print-cmd', '--worktrees', '--no-worktrees'], ['--tier']);
-      return { kind: 'resume', run: run ?? positionals[0], printCmd: on.has('--print-cmd'), ...readChange(on, values, usage, true) };
+      const usage = 'rein team resume [<run>] [--print-cmd] [--context] [--tier <t>] [--worktrees | --no-worktrees]';
+      const { positionals, run, on, values } = readSimple(rest, 1, usage, ['--print-cmd', '--context', '--worktrees', '--no-worktrees'], ['--tier']);
+      if (on.has('--context') && on.has('--print-cmd')) throw new LocalizedError(MENU_TEXTS.en.contextOffer.withPrint, (texts) => texts.contextOffer.withPrint);
+      return { kind: 'resume', run: run ?? positionals[0], printCmd: on.has('--print-cmd'), context: on.has('--context'), ...readChange(on, values, usage, true) };
     }
     case 'refresh': {
       const usage = 'rein team refresh <member>... | --all [--force] [--run <run>]';

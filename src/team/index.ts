@@ -35,6 +35,15 @@ import { setModelCalls, modelCallsLines } from './model-calls.js';
 import { setTeam } from './set.js';
 import { editTeam } from './edit.js';
 import { timeAgo } from '../session-name.js';
+import { endLike } from '../launch.js';
+import { guidedContextSession } from '../context-session.js';
+import { offerSetup, offerUpdate, type OfferDeps } from './context-offer.js';
+
+/** The offers of a guided context session, with the real session behind them. */
+const offerDeps = (catalog: PersonaCatalog, lang: string): OfferDeps => ({ catalog, lang, session: (names) => guidedContextSession(names, catalog, lang) });
+
+/** The personas a team of `def` has: the lead's and each member's. */
+const teamPersonas = (def: TeamDef): string[] => ['lead', ...def.members.map((m) => m.persona)];
 
 /** Applies command-line overrides to a team definition. */
 function withOverrides(def: TeamDef, args: StartArgs): TeamDef {
@@ -84,7 +93,11 @@ async function start(args: StartArgs, catalog: PersonaCatalog): Promise<void> {
     if (args.project && isIgnored(path)) printErr(MENU_TEXTS.en.storage.onlyHere);
     name = args.save;
   }
-  if (!args.printCmd) await openSessionProject(process.cwd(), catalog, def.lang ?? DEFAULT_LANG);
+  if (!args.printCmd) {
+    await openSessionProject(process.cwd(), catalog, def.lang ?? DEFAULT_LANG);
+    const ended = await offerSetup(teamPersonas(def), offerDeps(catalog, def.lang ?? DEFAULT_LANG));
+    if (ended) return endLike(ended);
+  }
   startTeam(def, name, catalog, { printCmd: args.printCmd, projectFile });
 }
 
@@ -146,9 +159,15 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
       const result = await runTeamMenu(catalog, process.cwd(), { language });
       if (result.kind === 'resume') {
         await openSessionProject(result.run.cwd, catalog, result.run.options.lang);
+        if (result.context) {
+          const ended = await offerUpdate(result.run, offerDeps(catalog, result.run.options.lang));
+          if (ended) return endLike(ended);
+        }
         resumeTeam(result.run, catalog, result.tier ? { change: { tier: result.tier } } : {});
       } else if (result.kind === 'start' && result.confirmed) {
         await openSessionProject(process.cwd(), catalog, result.def.lang ?? language.lang);
+        const ended = await offerSetup(teamPersonas(result.def), offerDeps(catalog, result.def.lang ?? language.lang));
+        if (ended) return endLike(ended);
         startTeam(result.def, result.name, catalog, { projectFile: result.projectFile });
       }
       return;
@@ -181,6 +200,10 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
     case 'resume': {
       const run = await pickResumable(args.run);
       if (!args.printCmd) await openSessionProject(run.cwd, catalog, run.options.lang);
+      if (args.context) {
+        const ended = await offerUpdate(run, offerDeps(catalog, run.options.lang));
+        if (ended) return endLike(ended);
+      }
       resumeTeam(run, catalog, { printCmd: args.printCmd, change: { tier: args.tier, worktrees: args.worktrees } });
       return;
     }

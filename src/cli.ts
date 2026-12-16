@@ -4,7 +4,7 @@ import { languageFlag, LocalizedError, parseArgs, RefusedError, UsageError } fro
 import { withPromptRefresh } from './claude-cli.js';
 import { formatCommand, shouldNameSession } from './command.js';
 import { helpText } from './help.js';
-import { claudeBin, endLike, launch, prepare, runSession } from './launch.js';
+import { claudeBin, endLike, launch, prepare } from './launch.js';
 import { exportEffort, withSoloHub } from './solo-hub.js';
 import { menuLanguage, MenuCancelled, openSessionProject, runInteractive } from './interactive.js';
 import { terminalAsk } from './ask-sync.js';
@@ -12,7 +12,8 @@ import { MENU_TEXTS, textsFor, type MenuTexts } from './menu-texts.js';
 import { checkSessionProject, describeSessionProject } from './project-connection.js';
 import type { LaunchOptions } from './options.js';
 import { loadPersonas, personaList, projectPersonaDir, type PersonaCatalog } from './personas.js';
-import { reviewPending, reviewSession, takeSnapshot, terminalReviewIo } from './context-review.js';
+import { reviewPending, terminalReviewIo } from './context-review.js';
+import { finishPendingReview, runReviewed } from './context-session.js';
 import { contextNewLaunch, contextNewSession, parseContextNew } from './context-new.js';
 import type { ContextTarget } from './project.js';
 import { parsePersonaNew, personaNewLaunch, personaNewSession, preparePersonaDir, type PersonaTarget } from './persona-new.js';
@@ -61,26 +62,8 @@ async function launchCreator(options: LaunchOptions, catalog: PersonaCatalog, bi
   const guard = creatorGuard(target, catalog, bin, texts, options.permission);
   const args = prepare(catalog, withPromptRefresh(withSoloHub(options), bin), guard ? { settings: guard.settings } : {});
   exportEffort(args);
-  if (target.context) await runReviewed(bin, args, guard?.env, target.context, texts);
+  if (target.context) endLike((await runReviewed(bin, args, guard?.env, target.context, texts)).end);
   else launch(bin, args, guard ? { env: guard.env } : {});
-}
-
-/** A creator session over context files: after it, rein reviews what changed, and then ends as the session did (ADR 0015, section 4). */
-async function runReviewed(bin: string, args: string[], env: Record<string, string> | undefined, targets: ContextTarget[], texts: MenuTexts): Promise<void> {
-  const io = terminalReviewIo();
-  const snapshot = takeSnapshot(process.cwd(), targets);
-  const end = await runSession(bin, args, env ? { env } : {});
-  try {
-    await reviewSession(snapshot, io, texts.contextReview);
-  } catch (err) {
-    printErr(`rein: ${(err as Error).message}`);
-  }
-  endLike(end);
-}
-
-/** The review a closed terminal left, before a new session builds on the files it changed. */
-async function finishPendingReview(personas: ReadonlySet<string>, texts: MenuTexts): Promise<void> {
-  await reviewPending(process.cwd(), personas, terminalReviewIo(), texts.contextReview);
 }
 
 function printList(catalog: PersonaCatalog, lang: string, context: ReadonlyMap<string, number>): void {
@@ -188,7 +171,7 @@ async function main(): Promise<void> {
       const guard = creatorGuard({ context: contextNew, persona: personaNew }, catalog, bin, language.texts, options.permission);
       const args = prepare(catalog, withSoloHub(options), guard ? { settings: guard.settings } : {});
       exportEffort(args);
-      if (contextNew) await runReviewed(bin, args, guard?.env, contextNew, language.texts);
+      if (contextNew) endLike((await runReviewed(bin, args, guard?.env, contextNew, language.texts)).end);
       else launch(bin, args, guard ? { env: guard.env } : {});
       return;
     }

@@ -69,7 +69,7 @@ export type MenuResult =
     }
   /** Bring back a team of this folder: nothing new is created, so there is no confirmation. */
   /** `tier`: the one picked on the way, when it is not the run's. */
-  | { kind: 'resume'; run: TeamRun; tier?: Tier }
+  | { kind: 'resume'; run: TeamRun; tier?: Tier; context?: true }
   /** Esc on the first screen: the caller shows its own previous step (only when asked for). */
   | { kind: 'back' };
 
@@ -201,20 +201,21 @@ export async function runTeamMenu(
       const run = resumable.find((r) => r.run === id)!;
       const was = run.options.tier ?? DEFAULT_TIER;
       let tier = was;
-      let next: 'resume' | 'tier' | 'continue' | typeof BACK;
+      let next: 'resume' | 'context' | 'tier' | 'continue' | typeof BACK;
       // Nothing is written here: the tier goes to the resume, which writes it after its questions.
       // The quota's `--continue` is the one exception: a team held by its quota limit is freed at once (ADR 0013).
       while (
-        (next = await choose<'resume' | 'tier' | 'continue'>(
+        (next = await choose<'resume' | 'context' | 'tier' | 'continue'>(
           t,
           words.resumeWith(run.run, tier),
           [
             { value: 'resume', label: words.resumeChoice },
+            { value: 'context', label: words.resumeContextChoice },
             { value: 'tier', label: words.changeTier },
             ...(run.options.quota && isHeld(cleanState(run.quotaState)?.level ?? 'ok') ? [{ value: 'continue' as const, label: words.continueChoice }] : []),
           ],
           'resume',
-        )) !== 'resume' && next !== BACK
+        )) !== 'resume' && next !== 'context' && next !== BACK
       ) {
         if (next === 'continue') {
           try {
@@ -231,7 +232,7 @@ export async function runTeamMenu(
       }
       if (next === BACK) continue;
       outro(words.resuming(run.run));
-      return { kind: 'resume', run, ...(tier !== was ? { tier } : {}) };
+      return { kind: 'resume', run, ...(tier !== was ? { tier } : {}), ...(next === 'context' ? { context: true as const } : {}) };
     }
 
     if (group === 'saved') {

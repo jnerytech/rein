@@ -435,13 +435,13 @@ async function decide(item: Item, io: ReviewIo, texts: Texts, cwd: string, env: 
 
 /**
  * Reviews a session: each target that changed, and each file of the watched folders that changed, appeared or went away
- * without being a target. Without a terminal nothing is decided and the copies stay for `rein context review`.
+ * without being a target. Returns the targets the user kept. Without a terminal nothing is decided and the copies stay for `rein context review`.
  */
-export async function reviewSession(snapshot: ContextSnapshot, io: ReviewIo, texts: Texts): Promise<void> {
+export async function reviewSession(snapshot: ContextSnapshot, io: ReviewIo, texts: Texts): Promise<{ layer: ContextLayer; name: string }[]> {
   const { cwd, env } = snapshot;
   if (!io.interactive) {
     io.out(texts.pendingLeft);
-    return;
+    return [];
   }
   const items: Item[] = [];
   const targetPaths = new Set(snapshot.targets.map((target) => target.path));
@@ -455,8 +455,10 @@ export async function reviewSession(snapshot: ContextSnapshot, io: ReviewIo, tex
   }
   if (snapshot.truncated || after.truncated) io.out(texts.truncated(MAX_WATCHED));
   if (!items.length) io.out(texts.nothingChanged);
-  for (const item of items) await decide(item, io, texts, cwd, env);
+  const kept: { layer: ContextLayer; name: string }[] = [];
+  for (const item of items) if ((await decide(item, io, texts, cwd, env)) && item.target) kept.push(item.target);
   clearPending(cwd, env);
+  return kept;
 }
 
 /**

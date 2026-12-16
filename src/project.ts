@@ -1207,7 +1207,7 @@ function replaceContext(cwd: string, name: string, from: string, env: NodeJS.Pro
  * Records that the user does not want the lead to set this project up, or takes that back (`undo`).
  * A project that seems to have moved is refused: recording it would end the question about the move.
  */
-function declineSetup(cwd: string, undo: boolean, env: NodeJS.ProcessEnv, out: (line: string) => void): void {
+export function declineSetup(cwd: string, undo: boolean, env: NodeJS.ProcessEnv, out: (line: string) => void): void {
   const { root, key, moved, warnings } = lookupProject(cwd, env);
   warnings.forEach(out);
   if (moved) throw new RefusedError(`${movedHint(moved)}. Nothing changed.`);
@@ -1220,6 +1220,12 @@ function declineSetup(cwd: string, undo: boolean, env: NodeJS.ProcessEnv, out: (
   } else {
     out(`rein: the setup of ${root} was not declined; nothing changed.`);
   }
+}
+
+/** The project's root when the git question of the offer is worth asking: a work tree where this machine did not choose to track `.rein/` (ADR 0015, section 3). */
+export function gitQuestionRoot(cwd: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const { root, tracking } = projectStorage(cwd, env);
+  return inWorkTree(root) && !tracking ? root : undefined;
 }
 
 /** The context files in `dir` that some session would load: `all.md` first, then one per persona. */

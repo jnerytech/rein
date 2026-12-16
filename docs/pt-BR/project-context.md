@@ -8,6 +8,7 @@
 - [A chave do projeto](#a-chave-do-projeto)
 - [Contexto vindo do repositório](#contexto-vindo-do-repositório)
 - [Preparação do projeto, numa equipe](#preparação-do-projeto-numa-equipe)
+- [A oferta quando uma equipe começa](#a-oferta-quando-uma-equipe-começa)
 - [Contexto desatualizado](#contexto-desatualizado)
 - [Refresh dos membros](#refresh-dos-membros)
 
@@ -148,6 +149,35 @@ preparação não seja oferecida de novo aqui; `rein context decline --undo` des
 --lead` incluído) e um projeto que o rein toma por um projeto movido (acima) não recebem o passo de preparação. Quando as sessões daqui
 já carregam algum contexto, o prompt da líder diz, em vez disso, como mantê-lo em dia: propor uma linha quando um erro se repete,
 gravá-la só com a sua aprovação e fazer refresh dos membros que ela afeta.
+
+## A oferta quando uma equipe começa
+
+Quando você inicia uma equipe num terminal, num projeto sem contexto e em que você não recusou, o rein pergunta antes de
+começar qualquer coisa: "Este projeto ainda não tem contexto. Preparar agora?" A resposta padrão é não.
+
+- **Sim** pergunta, uma vez, se o git deve acompanhar o `.rein/` (a mesma escolha do `rein project store`; não deixa os
+  arquivos só nesta máquina) e depois roda uma sessão guiada, como a do `rein context new`, para `all`, a líder e as
+  personas da equipe. Você revisa como descrito acima, e a equipe começa depois dela. Uma sessão que termina com erro ou
+  por sinal não inicia a equipe.
+- **Não** registra a recusa e diz como desfazê-la (`rein context decline --undo`), então a próxima equipe começa sem
+  perguntar.
+- Uma sessão em que você não mantém nada conta como um não, e o rein avisa.
+
+O rein não pergunta com `--print-cmd` nem sem terminal.
+
+### Atualizar o contexto ao retomar
+
+`rein team resume --context`, e a escolha "Retomar e atualizar o contexto antes" no menu de equipes, rodam a mesma sessão
+guiada para a líder e as personas da equipe, revisam e depois retomam. Um `rein team resume` simples não pergunta nada
+novo. Depois da revisão:
+
+- **A equipe está parada:** o rein diz quais arquivos foram mantidos e segue com a retomada.
+- **Há membros ativos:** o rein pergunta uma vez se reinicia agora os ociosos (o código do `rein team refresh`). Um membro
+  ocupado fica como está, e o rein diz para rodar `rein team refresh <membro>` quando ele estiver ocioso.
+- **A líder está aberta em outro terminal:** o rein não consegue reiniciá-la. Ela usa o contexto novo quando você a fechar
+  (`/exit`) e rodar `rein team resume` em outro terminal.
+
+`--context` precisa de um terminal e não combina com `--print-cmd`.
 
 ## Contexto desatualizado
 

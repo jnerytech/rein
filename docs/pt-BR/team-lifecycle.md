@@ -196,10 +196,11 @@ projeto:
 rein team resume                  # a equipe desta pasta que tem algo parado
 rein team resume imgx-review-01   # uma run específica (também: --run imgx-review-01)
 rein team resume --print-cmd      # mostra o que faria, sem fazer
+rein team resume --context        # uma sessão guiada atualiza o contexto do projeto antes
 rein team resume --tier low       # volta em outro tier de custo (também --worktrees, --no-worktrees)
 ```
 
-Digitando só `rein team`, o "Retomar uma equipe" do menu mostra o tier de custo da equipe, com "Retomar" e "Mudar o tier de custo"; Esc volta à lista.
+Digitando só `rein team`, o "Retomar uma equipe" do menu mostra o tier de custo da equipe, com "Retomar", "Retomar e atualizar o contexto antes" e "Mudar o tier de custo"; Esc volta à lista.
 
 O que volta:
 

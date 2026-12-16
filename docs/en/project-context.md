@@ -8,6 +8,7 @@
 - [The project key](#the-project-key)
 - [Context from the repository](#context-from-the-repository)
 - [Setting a project up, in a team](#setting-a-project-up-in-a-team)
+- [The offer when a team starts](#the-offer-when-a-team-starts)
 - [Context out of date](#context-out-of-date)
 - [Refreshing members](#refreshing-members)
 
@@ -148,6 +149,35 @@ not offered here again; `rein context decline --undo` takes that back. Members, 
 --lead` included) and a project rein takes for a moved one (above) get no setup step. Once sessions here
 take some context, the lead's prompt says instead how to keep it up: propose a line when a mistake repeats,
 write it only with your approval, and refresh the members it affects.
+
+## The offer when a team starts
+
+When you start a team in a terminal, in a project that has no context and where you did not decline, rein asks before
+anything starts: "This project has no context yet. Set it up now?" The default is no.
+
+- **Yes** asks, once, whether git should track `.rein/` (the same choice as `rein project store`; no keeps the files on
+  this machine), and then runs one guided session, as `rein context new` does, for `all`, the lead and the personas of the
+  team. You review it as above, and the team starts after it. A session that ends with an error or a signal does not start
+  the team.
+- **No** records the decline and says how to undo it (`rein context decline --undo`), so the next team starts without
+  asking.
+- A session in which you keep nothing counts as a no, and rein says so.
+
+rein asks nothing with `--print-cmd` or without a terminal.
+
+### Updating the context when you resume
+
+`rein team resume --context`, and the choice "Resume and update the context first" in the team menu, run the same guided
+session for the lead and the personas of the team, review it, and then resume. A plain `rein team resume` asks nothing
+new. After the review:
+
+- **The team is down:** rein says which files were kept and goes on with the resume.
+- **Members are up:** rein asks once whether to restart the idle ones now (the code of `rein team refresh`). A busy
+  member is left alone, and rein says to run `rein team refresh <member>` when it is idle.
+- **The lead is open in another terminal:** rein cannot restart it. It takes the new context when you close it (`/exit`)
+  and run `rein team resume` in a new terminal.
+
+`--context` needs a terminal and does not go with `--print-cmd`.
 
 ## Context out of date
 

@@ -111,9 +111,11 @@ describe('rein team arguments', () => {
   });
 
   it('parses resume', () => {
-    expect(parseTeamArgs(['resume'], {})).toEqual({ kind: 'resume', run: undefined, printCmd: false });
-    expect(parseTeamArgs(['resume', 'imgx-team-01'], {})).toEqual({ kind: 'resume', run: 'imgx-team-01', printCmd: false });
-    expect(parseTeamArgs(['resume', '--run', 'r1', '--print-cmd'], {})).toEqual({ kind: 'resume', run: 'r1', printCmd: true });
+    expect(parseTeamArgs(['resume'], {})).toEqual({ kind: 'resume', run: undefined, printCmd: false, context: false });
+    expect(parseTeamArgs(['resume', 'imgx-team-01'], {})).toEqual({ kind: 'resume', run: 'imgx-team-01', printCmd: false, context: false });
+    expect(parseTeamArgs(['resume', '--run', 'r1', '--print-cmd'], {})).toEqual({ kind: 'resume', run: 'r1', printCmd: true, context: false });
+    expect(parseTeamArgs(['resume', '--context'], {})).toEqual({ kind: 'resume', run: undefined, printCmd: false, context: true });
+    expect(() => parseTeamArgs(['resume', '--context', '--print-cmd'], {})).toThrow('--context does not go with --print-cmd');
     // The session settings come from the run record.
     for (const flag of ['--model', '--effort', '--mode', '--lang']) {
       expect(() => parseTeamArgs(['resume', flag, 'x'], {})).toThrow(`Unknown option ${flag}`);

@@ -196,10 +196,11 @@ folder:
 rein team resume                  # this folder's team that has something down
 rein team resume imgx-review-01   # a specific run (also: --run imgx-review-01)
 rein team resume --print-cmd      # show what it would do, without doing it
+rein team resume --context        # a guided session updates the project's context first
 rein team resume --tier low       # come back in another cost tier (also --worktrees, --no-worktrees)
 ```
 
-Typing only `rein team`, the menu's "Resume a team" shows the team's cost tier, with "Resume" and "Change cost tier"; Esc goes back to the list.
+Typing only `rein team`, the menu's "Resume a team" shows the team's cost tier, with "Resume", "Resume and update the context first" and "Change cost tier"; Esc goes back to the list.
 
 What comes back:
 

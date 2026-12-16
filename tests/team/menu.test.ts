@@ -137,7 +137,7 @@ describe('team menu: the first screen', () => {
     const run = claimNewRun({ ...teamFromPersonas(['developer']), quota: { limits: { '5h': 80 } } }, 'team', cwd, {}, realPorts());
     answers = ['resume', run.run, 'resume'];
     await runTeamMenu(catalog, cwd);
-    expect(labels(asked.at(-1)!)).toEqual(['Resume', 'Change cost tier']);
+    expect(labels(asked.at(-1)!)).toEqual(['Resume', 'Resume and update the context first', 'Change cost tier']);
 
     asked.length = 0;
     realPorts().runs.update(run.run, (r) => {
@@ -145,9 +145,15 @@ describe('team menu: the first screen', () => {
     });
     answers = ['resume', run.run, 'continue', 'resume'];
     await runTeamMenu(catalog, cwd);
-    expect(labels(asked.at(-2)!)).toEqual(['Resume', 'Change cost tier', 'Go on after the quota stop (rein team quota --continue)']);
+    expect(labels(asked.at(-2)!)).toEqual(['Resume', 'Resume and update the context first', 'Change cost tier', 'Go on after the quota stop (rein team quota --continue)']);
     expect(realPorts().runs.read(run.run).quotaState).toMatchObject({ level: 'checkpointed' });
     expect(realPorts().runs.read(run.run).quotaState?.wakeAt).toBeTypeOf('number');
+  });
+
+  it('returns the context flag when the user picks to update the context first', async () => {
+    const run = claimNewRun(teamFromPersonas(['developer']), 'team', cwd, {}, realPorts());
+    answers = ['resume', run.run, 'context'];
+    expect(await runTeamMenu(catalog, cwd)).toMatchObject({ kind: 'resume', run: { run: run.run }, context: true });
   });
 
   it("resumes as it is, or with another tier that goes to the result and is written nowhere, and Esc goes back to the list", async () => {
@@ -159,7 +165,7 @@ describe('team menu: the first screen', () => {
     expect(plain).toMatchObject({ kind: 'resume', run: { run: run.run } });
     expect(plain).not.toHaveProperty('tier');
     expect(asked.at(-1)!.message).toBe(`Team ${run.run}, cost tier medium`);
-    expect(labels(asked.at(-1)!)).toEqual(['Resume', 'Change cost tier']);
+    expect(labels(asked.at(-1)!)).toEqual(['Resume', 'Resume and update the context first', 'Change cost tier']);
 
     asked.length = 0;
     answers = ['resume', run.run, 'tier', 'low', 'resume'];
