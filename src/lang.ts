@@ -7,6 +7,8 @@ import { LocalizedError } from './args.js';
 import type { MenuTexts } from './menu-texts.js';
 
 /** Language, script and region, nothing else: no variant, no extension, no private use. */
+/** Codes the platform knows that are no language a person speaks. */
+const NOT_A_LANGUAGE = new Set(['und', 'zxx', 'mul', 'mis']);
 const TAG = /^[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|\d{3}))?$/;
 
 /** The canonical form of `tag` (`pt_BR` and `pt-br` are `pt-BR`, `EN` is `en`); the same text when it is not a language tag at all. */
@@ -21,7 +23,7 @@ export function normalizeLang(tag: string): string {
 /** The English name of the language of `tag` (`pt-BR`: "Brazilian Portuguese"); undefined for a tag that is not a plain one or that the platform does not know. */
 export function languageName(tag: string): string | undefined {
   const lang = normalizeLang(tag);
-  if (!TAG.test(lang)) return undefined;
+  if (!TAG.test(lang) || NOT_A_LANGUAGE.has(lang.split('-')[0]!)) return undefined;
   try {
     const name = new Intl.DisplayNames(['en'], { type: 'language' }).of(lang);
     return name && name !== lang ? name : undefined;
@@ -35,7 +37,12 @@ export function isEnglish(tag: string): boolean {
   return normalizeLang(tag).toLowerCase().split('-')[0] === 'en';
 }
 
+/** The tag as text for a message: quoted, with control, separator and direction characters as \u escapes. */
+function quoted(tag: string): string {
+  return JSON.stringify(tag).replace(/[\p{C}\p{Z}]/gu, (c) => (c === ' ' ? c : `\\u{${c.codePointAt(0)!.toString(16)}}`));
+}
+
 /** The refusal of a language tag that is not a plain, known one. */
 export function invalidLanguage(tag: string): LocalizedError {
-  return new LocalizedError(`${JSON.stringify(tag)} is not a language tag rein can use (e.g. en, pt-BR).`, (texts: MenuTexts) => texts.invalidLanguage(JSON.stringify(tag)));
+  return new LocalizedError(`${quoted(tag)} is not a language tag rein can use (e.g. en, pt-BR).`, (texts: MenuTexts) => texts.invalidLanguage(quoted(tag)));
 }
