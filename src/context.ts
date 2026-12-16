@@ -5,7 +5,7 @@ import type { RepoFileTexts } from './menu-texts.js';
 import { git, home, projectReinDir, realRoot, reinConfigDir } from './locations.js';
 import { readBlock } from './blocks.js';
 import { DEFAULT_LANG } from './options.js';
-import { complementNames } from './personas.js';
+import { complementNames, hasHeader } from './personas.js';
 import { contextText, MAX_CONTEXT_FILE_BYTES } from './shared/context-digest.js';
 
 /** Whose context a file is: the user's for every project, the user's for this one, or the repository's. */
@@ -184,6 +184,8 @@ export function readContextFile(path: string): string | undefined {
     // Most likely a log pasted by mistake.
     if (stat.size > MAX_CONTEXT_FILE_BYTES) throw new ContextFileError({ reason: 'too-big', path });
     const content = readFileSync(path, 'utf8');
+    // A header makes it the shape of a persona: the persona loader refuses it ("not loading it"), and it is not read as plain text either.
+    if (hasHeader(content)) return undefined;
     const text = contextText(content);
     // Claude would not start with one. A UTF-16 file has them.
     if (text === undefined && content.includes('\0')) throw new ContextFileError({ reason: 'nul', path });

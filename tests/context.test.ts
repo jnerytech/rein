@@ -178,6 +178,16 @@ describe('loadContext', () => {
     expect(JSON.stringify(loadContext(root, key, 'developer', env))).not.toContain('OLD FOLDER');
   });
 
+  it.each(['lead', 'all'])('skips a file named %s that has a header, which the persona loader refuses too', (name) => {
+    const { root, env, key } = project();
+    write(join(root, '.rein', 'personas', 'en', `${name}.md`), `---\nname: ${name}\ndescription: x\n---\nYou are the ${name}.\n`);
+    write(join(env.XDG_CONFIG_HOME, 'rein', 'personas', 'en', 'all.md'), 'plain rule\n');
+    const context = loadContext(root, key, 'lead', env);
+    expect(JSON.stringify(context)).not.toContain('---');
+    expect(context.files.map((f) => f.layer)).toEqual(['global']);
+    expect(context.warnings).toEqual([]);
+  });
+
   it('skips missing and empty files', () => {
     const { root, env, key, paths } = project();
     expect(loadContext(root, key, 'developer', env)).toEqual({ files: [], warnings: [] });

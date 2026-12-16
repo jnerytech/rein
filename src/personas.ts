@@ -185,7 +185,7 @@ export const ALL_COMPLEMENT = 'all';
 const COMPLEMENT_LANG = DEFAULT_LANG;
 
 /** Whether a file starts with a frontmatter block: a persona's shape, not a complement's. */
-function hasHeader(text: string): boolean {
+export function hasHeader(text: string): boolean {
   return /^\uFEFF?---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/.test(text);
 }
 

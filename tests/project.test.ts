@@ -801,6 +801,43 @@ describe('rein context promote', () => {
   });
 });
 
+describe('rein context through links in the user\'s layers', () => {
+  it.each(['global', 'project'] as const)('refuses to edit the %s file through a link at personas, en or the file, writing and opening nothing', (layer) => {
+    for (const via of ['personas', 'en', 'file'] as const) {
+      const { base, run, fake, edited, dirs } = contextSandbox();
+      const elsewhere = join(base, 'elsewhere');
+      mkdirSync(join(elsewhere, 'personas', 'en'), { recursive: true });
+      write(join(elsewhere, 'target.md'), 'TARGET\n');
+      const en = dirs[layer];
+      if (via === 'personas') {
+        mkdirSync(join(en, '..', '..'), { recursive: true });
+        symlinkSync(join(elsewhere, 'personas'), join(en, '..'));
+      } else if (via === 'en') {
+        mkdirSync(join(en, '..'), { recursive: true });
+        symlinkSync(join(elsewhere, 'personas', 'en'), en);
+      } else {
+        mkdirSync(en, { recursive: true });
+        symlinkSync(join(elsewhere, 'target.md'), join(en, 'developer.md'));
+      }
+      expect(() => run(['edit', 'developer', `--${layer}`], { EDITOR: fake('ed', 'echo Rule. >> "$1"') })).toThrow(/is a symbolic link, and rein does not write through one/);
+      expect(readdirSync(join(elsewhere, 'personas', 'en'))).toEqual([]);
+      expect(readFileSync(join(elsewhere, 'target.md'), 'utf8')).toBe('TARGET\n');
+      expect(edited()).toEqual([]);
+    }
+  });
+
+  it('lets through a layer whose root is a link of the user\'s own, such as a dotfiles folder', () => {
+    const { base, run, fake, dirs } = contextSandbox();
+    const dotfiles = join(base, 'dotfiles');
+    mkdirSync(dotfiles);
+    const root = join(dirs.global, '..', '..');
+    mkdirSync(join(root, '..'), { recursive: true });
+    symlinkSync(dotfiles, root);
+    run(['edit', 'developer', '--global'], { EDITOR: fake('ed', 'echo Rule. >> "$1"') });
+    expect(readFileSync(join(dotfiles, 'personas', 'en', 'developer.md'), 'utf8')).toBe('Rule.\n');
+  });
+});
+
 describe('rein context through links in .rein', () => {
   /** The repository's `.rein` set up so that `via` (`.rein`, `personas` or `en`) is a link to a folder elsewhere. */
   const linked = (via: 'en' | 'personas' | 'rein') => {

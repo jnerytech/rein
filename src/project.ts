@@ -4,7 +4,7 @@ import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync,
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { insideSession } from './connection.js';
 import { LocalizedError, RefusedError, unknownPersona, UsageError } from './args.js';
-import { type ContextLayer, CONTEXT_SEGMENTS, contextBase, contextDirs, contextFolder, lineCount, linesLabel, MAX_CONTEXT_LINES, projectKey, projectName, readContextFile, reinPathProblem } from './context.js';
+import { type ContextLayer, CONTEXT_SEGMENTS, configPathProblem, contextBase, contextDirs, contextFolder, lineCount, linesLabel, MAX_CONTEXT_LINES, projectKey, projectName, readContextFile, reinPathProblem } from './context.js';
 import { checkoutRoot, contextRoot, findProjectRoot, git, projectReinDir, realRoot, reinConfigDir, repositoryRoot } from './locations.js';
 import { writeFileAtomic, writeJsonAtomic } from './fs-util.js';
 import { ALL_COMPLEMENT, builtinPersonaNames, privatePersonaDir } from './personas.js';
@@ -1072,6 +1072,21 @@ function markEdited(cwd: string, layer: ContextLayer, name: string, path: string
   }
 }
 
+/**
+ * Refuses a write through a symbolic link on the way to a context file: in the repository's `.rein/`, where git commits
+ * links, and in the user's layers, where any session of the user can write one. A link above the layer's root is the
+ * user's own choice.
+ */
+function assertNoLinkAt(path: string, layer: ContextLayer): void {
+  if (layer === 'repo') {
+    assertReinPath(repoRootOf(path), ...CONTEXT_SEGMENTS, basename(path));
+    return;
+  }
+  const base = contextBase(path);
+  const problem = base === undefined ? undefined : configPathProblem(base, ...CONTEXT_SEGMENTS, basename(path));
+  if (problem) throw new RefusedError(`${problem.path} is a symbolic link, and rein does not write through one. Nothing changed.`);
+}
+
 function editContext(cwd: string, name: string, chosen: ContextLayer | undefined, env: NodeJS.ProcessEnv, out: (line: string) => void): void {
   const { paths, notes } = contextFiles(cwd, name, env);
   const layer = chosen ?? defaultContextLayer(cwd, env);
@@ -1081,7 +1096,7 @@ function editContext(cwd: string, name: string, chosen: ContextLayer | undefined
   }
   if (layer === 'project') notes.forEach(out);
   const path = paths[layer];
-  if (layer === 'repo') assertReinPath(repoRootOf(path), ...CONTEXT_SEGMENTS, basename(path));
+  assertNoLinkAt(path, layer);
   const madeDir = mkdirSync(dirname(path), { recursive: true });
   const created = createFile(path);
   const root = repoRootOf(path);
@@ -1136,7 +1151,7 @@ export function contextTarget(cwd: string, name: string, layer: ContextLayer | u
 export function prepareContextFile(cwd: string, target: ContextTarget, env: NodeJS.ProcessEnv = process.env): string[] {
   const { path, layer } = target;
   const out = [...target.notes];
-  if (layer === 'repo') assertReinPath(repoRootOf(path), ...CONTEXT_SEGMENTS, basename(path));
+  assertNoLinkAt(path, layer);
   mkdirSync(dirname(path), { recursive: true });
   if (layer === 'repo') ignoreReinDir(repoRootOf(path), env);
   if (layer === 'project') {
