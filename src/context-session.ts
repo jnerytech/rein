@@ -45,7 +45,11 @@ export async function runReviewed(bin: string, args: string[], env: Record<strin
     printErr(`rein: ${(err as Error).message}`);
   }
   const keptPaths = new Set(targets.filter((target) => kept.some((item) => item.layer === target.layer && `${item.name}.md` === basename(target.path))).map((target) => target.path));
-  finishCopies(copyItems(entries, watch, written, keptPaths), texts.promptCopy, printErr);
+  try {
+    finishCopies(copyItems(entries, watch, written, keptPaths), texts.promptCopy, printErr);
+  } catch (err) {
+    printErr(`rein: ${(err as Error).message}`);
+  }
   clearDeclineAfter(end, kept, process.cwd(), process.env);
   return { end, kept };
 }
@@ -76,7 +80,11 @@ export async function runPersonaCopy(request: PersonaCopyRequest, catalog: Perso
   const before = watchCopies(request.names.map((name, i) => [personaEnglishPath(name), paths[i]!] as const));
   const end = await runSession(bin, args, { env: guard.env });
   const items = personaCopyItems(request.names, paths).filter((item, i) => englishAt(item.path) !== undefined && englishAt(item.path) !== before.before[i]!.copy);
-  finishCopies(items, texts.promptCopy, printErr);
+  try {
+    finishCopies(items, texts.promptCopy, printErr);
+  } catch (err) {
+    printErr(`rein: ${(err as Error).message}`);
+  }
   return end;
 }
 

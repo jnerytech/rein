@@ -186,6 +186,21 @@ export function hardChars(line: string): string[] {
   return [...line].filter((char) => HARD.test(char) && !allowed(char)).map(escapeChar);
 }
 
+/**
+ * The characters of `line` that a reading copy may not carry. The copy is never sent to a model, so it may hold what the
+ * writing of its language needs: a no-break space (U+00A0), a narrow no-break space (U+202F), and a zero-width non-joiner
+ * (U+200C) between two letters. Every other character of the hard set is refused.
+ */
+export function copyHardChars(line: string): string[] {
+  const chars = [...line];
+  return chars
+    .filter((char, i) => {
+      if (!HARD.test(char) || allowed(char) || char === '\u00a0' || char === '\u202f') return false;
+      return !(char === '\u200c' && i > 0 && i < chars.length - 1 && /[\p{L}\p{M}]/u.test(chars[i - 1]!) && /\p{L}/u.test(chars[i + 1]!));
+    })
+    .map(escapeChar);
+}
+
 function escapeChar(char: string): string {
   return `\\u{${char.codePointAt(0)!.toString(16)}}`;
 }

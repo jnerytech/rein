@@ -166,7 +166,7 @@ describe('stampCopy', () => {
   it('deletes a copy with a character you cannot see, one for each class of the hard set', () => {
     const { env } = sandbox();
     const path = personaCopyPath('developer', 'pt-BR', env);
-    for (const char of ['\u0007', '\u001b', '\u200b', '\u202e', '\u00a0', '\u{e0041}', '\ufe0f', '\u2028', '\ufeff', '\u00ad']) {
+    for (const char of ['\u0007', '\u001b', '\u200b', '\u202e', '\u2003', '\u{e0041}', '\ufe0f', '\u2028', '\ufeff', '\u00ad']) {
       write(path, `Texto${char}aqui\n`);
       const done = stampCopy(path, english, DATE, env);
       expect(done.result, JSON.stringify(char)).toBe('refused');
@@ -199,6 +199,61 @@ describe('stampCopy', () => {
     expect(stampCopy(path, english, DATE, env).result).toBe('refused');
     expect(existsSync(path)).toBe(false);
     write(join(base, 't.md'), 'x\n');
+  });
+});
+
+describe('a copy in the writing of its language', () => {
+  const english = { name: 'project/all.md', text: 'x\n' };
+
+  it('keeps the no-break spaces of French and the zero-width non-joiner of Persian', () => {
+    const { env } = sandbox();
+    const path = personaCopyPath('developer', 'fr', env);
+    write(path, 'Bonjour\u202f! Attention\u00a0: « prudence »\u202f?\n');
+    expect(stampCopy(path, english, DATE, env).result).toBe('stamped');
+    const fa = personaCopyPath('reviewer', 'fa', env);
+    write(fa, 'می\u200cخواهم کد را بخوانم\n');
+    expect(stampCopy(fa, english, DATE, env).result).toBe('stamped');
+  });
+
+  it('still refuses a zero-width non-joiner that is not between two letters, and the rest of the hard set', () => {
+    const { env } = sandbox();
+    const path = personaCopyPath('developer', 'fa', env);
+    for (const text of ['\u200cabc\n', 'abc\u200c\n', 'a \u200c b\n', 'a\u200c1\n', 'a\u200db\n', 'a\u200bb\n', 'a\u2003b\n']) {
+      write(path, text);
+      const done = stampCopy(path, english, DATE, env);
+      expect(done.result, JSON.stringify(text)).toBe('refused');
+      expect(done.chars!.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('shows the character that deleted the copy as an escape', () => {
+    const { env } = sandbox();
+    const path = personaCopyPath('developer', 'fa', env);
+    write(path, 'a\u200bb\n');
+    const said: string[] = [];
+    finishCopies([{ path, source: english }], texts.promptCopy, (line) => said.push(line), DATE, env);
+    expect(said[0]).toContain('\\u{200b}');
+  });
+});
+
+describe('a copy path the session left as something else', () => {
+  it('says so for a folder or a link, keeps checking the other copies, and does not throw', () => {
+    const { base, env } = sandbox();
+    const folder = personaCopyPath('developer', 'pt-BR', env);
+    const link = personaCopyPath('reviewer', 'pt-BR', env);
+    const good = personaCopyPath('tester', 'pt-BR', env);
+    mkdirSync(join(folder, 'inside'), { recursive: true });
+    write(join(base, 'target.md'), 'alvo\n');
+    symlinkSync(join(base, 'target.md'), link);
+    write(good, 'Texto.\n');
+    const source = { name: 'x.md', text: 'x\n' };
+    const said: string[] = [];
+    finishCopies([{ path: folder, source }, { path: link, source }, { path: good, source }], texts.promptCopy, (line) => said.push(line), DATE, env);
+    expect(said).toContain(texts.promptCopy.unusable(folder));
+    expect(said).toContain(texts.promptCopy.unusable(link));
+    expect(said).toContain(texts.promptCopy.stamped(good));
+    expect(readFileSync(join(base, 'target.md'), 'utf8')).toBe('alvo\n');
+    expect(readMark(readFileSync(good, 'utf8'))).toBeDefined();
   });
 });
 

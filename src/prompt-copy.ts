@@ -10,7 +10,7 @@ import { createHash } from 'node:crypto';
 import { lstatSync, mkdirSync, readdirSync, realpathSync, rmSync } from 'node:fs';
 import { dirname, join, sep } from 'node:path';
 import { RefusedError } from './args.js';
-import { hardChars, splitLines } from './context-review.js';
+import { copyHardChars, splitLines } from './context-review.js';
 import { safeRead, writeFileAtomic } from './fs-util.js';
 import { languageName, normalizeLang } from './lang.js';
 import type { MenuTexts } from './menu-texts.js';
@@ -124,7 +124,7 @@ export function stampCopy(path: string, source: { name: string; text: string } |
   }
   const lines = splitLines(read.text);
   if (lines.length && LOOKS_LIKE_MARK.test(lines[0]!)) lines.shift();
-  const chars = [...new Set(lines.flatMap(hardChars))];
+  const chars = [...new Set(lines.flatMap(copyHardChars))];
   if (chars.length || read.text.includes('\0')) {
     rmSync(path, { force: true });
     return { result: 'refused', chars };
@@ -235,10 +235,27 @@ export function finishCopies(items: readonly FinishedCopy[], texts: MenuTexts['p
   let saved = false;
   for (const item of items) {
     if (item.undone) {
-      if (dropCopy(item.path, env)) out(texts.dropped(item.path));
+      try {
+        if (dropCopy(item.path, env)) out(texts.dropped(item.path));
+      } catch {
+        out(texts.unusable(item.path));
+      }
       continue;
     }
-    const { result, chars } = stampCopy(item.path, item.source, date, env);
+    let done: ReturnType<typeof stampCopy>;
+    try {
+      done = stampCopy(item.path, item.source, date, env);
+    } catch {
+      // A folder or a link the session left in the place of the copy: it is not a copy, so it goes, and the others are still checked.
+      try {
+        rmSync(item.path, { recursive: true, force: true });
+      } catch {
+        // Left as it is; the line below says so.
+      }
+      out(texts.unusable(item.path));
+      continue;
+    }
+    const { result, chars } = done;
     if (result === 'stamped') {
       saved = true;
       out(texts.stamped(item.path));
