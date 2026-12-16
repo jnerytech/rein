@@ -2,7 +2,7 @@
 id: "0018"
 title: "Profiles from .env files: a gateway per session and per team member, set up in the menu"
 status: accepted
-implementation: not-started
+implementation: partial
 date: 2026-12-16
 related: ["0008", "0011", "0012", "0013", "0017"]
 supersedes: []
