@@ -94,7 +94,7 @@ com `.rein/`), senão para as suas personas (`~/.config/rein/personas`). É o me
 os arquivos `en` e `pt-BR` e termina dizendo como testar (`rein --list`, depois `rein --<nome>`). O git ignora o
 `.rein/` por padrão, então uma persona de projeto fica só na sua máquina até você mandar o git rastrear. A sessão
 começa em modo `default`, não em yolo, porque lê texto que pode vir de outros; `--mode <modo>` muda isso.
-A sessão tem a mesma proteção do `rein context new`: um hook deixa escrever só os arquivos de persona da pasta (o nome que você deu, ou qualquer nome de persona em cada pasta de idioma), e as configurações do próprio projeto não valem nela. Ela nunca sobrescreve um arquivo de persona que já existe: escolha outro nome, ou edite o arquivo à mão. O menu tem o mesmo como **Persona nova**.
+A sessão tem a mesma proteção do `rein context new`: um hook deixa escrever só os arquivos de persona da pasta (o nome que você deu, ou qualquer nome de persona em cada pasta de idioma), e as configurações do próprio projeto não valem nela. Ela nunca sobrescreve um arquivo de persona que já existia antes da sessão: edite esse arquivo à mão. Um arquivo que a própria sessão escreveu continua editável nela. O menu tem o mesmo como **Persona nova**.
 
 Você também pode abrir `rein --persona-creator` e dizer onde a persona vai. Ele olha o projeto atual e as
 personas que você já tem, pergunta o que você precisa pelo diálogo de perguntas do Claude, mostra um rascunho e

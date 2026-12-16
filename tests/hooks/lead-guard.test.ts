@@ -131,17 +131,18 @@ describe('guard of a guided context session (ADR 0015, section 2)', () => {
     }
   });
 
-  it('creates only, when told so: a file that is there is refused with what to do, a new one passes', () => {
+  it('keeps the files that were there before the session, and lets it edit what it made', () => {
     const dirs = JSON.stringify([join(writable, 'context')]);
     writeFileSync(file, '');
-    expect(filesRefusal(edit(file), listed(), undefined, false)).toBeUndefined();
-    expect(filesRefusal(edit(file), listed(), undefined, true)).toMatch(/exists, and this session creates new files only. Choose another name, or edit that file by hand/);
-    expect(filesRefusal(edit(join(writable, 'context', 'old.md')), '[]', dirs, true)).toBeUndefined();
-    writeFileSync(join(writable, 'context', 'old.md'), '');
-    expect(filesRefusal(edit(join(writable, 'context', 'old.md')), '[]', dirs, true)).toMatch(/exists/);
-    expect(filesRefusal(edit(join(writable, 'context', 'new.md')), '[]', dirs, true)).toBeUndefined();
-    // A link to a file that is there counts as there: the path is resolved first, and the link itself is refused as an entry.
-    expect(filesRefusal(edit(join(writable, 'context', 'x.txt')), '[]', dirs, true)).toMatch(/^rein: this session edits only/);
+    const keep = JSON.stringify([file, join(writable, 'context', 'old.md')]);
+    expect(filesRefusal(edit(file), listed(), undefined, undefined)).toBeUndefined();
+    expect(filesRefusal(edit(file), listed(), undefined, keep)).toMatch(/was there before this session, and rein never overwrites a file/);
+    expect(filesRefusal(edit(join(writable, 'context', 'old.md')), '[]', dirs, keep)).toMatch(/never overwrites/);
+    // A file made after the start is not in the list: written twice, it passes both times.
+    for (let i = 0; i < 2; i++) {
+      writeFileSync(join(writable, 'context', 'new.md'), String(i));
+      expect(filesRefusal(edit(join(writable, 'context', 'new.md')), '[]', dirs, keep)).toBeUndefined();
+    }
   });
 
   it('says which entries were left out', () => {
