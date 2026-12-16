@@ -2,7 +2,7 @@
 id: "0016"
 title: "Prompts are always English; the language setting steers the interface and the reply"
 status: accepted
-implementation: not-started
+implementation: done
 date: 2026-12-16
 related: ["0003", "0004", "0009", "0013", "0015"]
 supersedes: []
