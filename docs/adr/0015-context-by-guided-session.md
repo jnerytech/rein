@@ -146,16 +146,18 @@ What exists today:
   line that in that mode redirections and `cp`, `sed -i`, `rm` and `touch` inside the project pass without
   asking and are covered only for the files above. What is left out in any mode: a hostile agent with
   `bash -c` or an interpreter, which asks, and the user who answers yes.
-  (Changed after acceptance, 2026-12-16, by a decision of the user after a real test: the session asks which
-  mode the user wants, and the mode the user picks holds, any of `default`, `plan`, `acceptEdits`, `auto` or
-  `yolo`; the operator is responsible. rein only warns, in plain language, of what the mode leaves
-  unprotected, and goes on: this replaces the refusal of `--mode acceptEdits` when `hooks-check` finds
-  `disableAllHooks` or `allowManagedHooksOnly`, which is now a warning too. What stays: the mode is always
-  passed explicitly (`--permission-mode <chosen>`, so a `defaultMode` in the user's settings does not change
-  it in silence), the guard hook, the deny rules, `--setting-sources user`, the hashes, the review with
-  undo as the default, and Remote Control off in the guided sessions. In `acceptEdits`, `auto` and `yolo` a
-  redirection can still overwrite a project file with no question; the review after the session and the
-  warning are what is left. ADR 0017, item 9, has the full rule.)
+  (Changed after acceptance, 2026-12-16, by a decision of the user after a real test: the mode the user picks
+  holds, any of `default`, `plan`, `acceptEdits`, `auto` or `yolo`; the operator is responsible. The user picks
+  it with `--mode` or `--safe`, or in the mode choice of the interactive menu (`PERMISSION_CHOICES`,
+  `src/interactive.ts`); with no choice the mode is `default`. rein only warns, in plain language, of what the
+  mode leaves unprotected, and goes on: this replaces the refusal of `--mode acceptEdits` when `hooks-check`
+  finds `disableAllHooks` or `allowManagedHooksOnly`, which is now a warning too. What stays: the guard hook,
+  the deny rules, `--setting-sources user`, the hashes, and the review with undo as the default. What is
+  added: the mode is always passed explicitly (`--permission-mode <chosen>`, so a `defaultMode` in the user's
+  settings does not change it in silence), `auto` becomes a mode of rein, and Remote Control is turned off in
+  the guided sessions (it is on by default today). In `acceptEdits`, `auto` and `yolo` a redirection can
+  still overwrite a project file with no question; the review after the session and the warning are what is
+  left. ADR 0017, item 9, has the full rule.)
 - `mkdir` is in the deny list and stays there: rein creates the folder of a new persona before the session
   starts, as `preparePersonaDir` (`src/persona-new.ts`) does today, and the Write tool creates a file in a
   folder that exists. A session never needs `mkdir`.
@@ -352,7 +354,7 @@ workflow and the release. It suits a small project, or a user who does not want 
   sees only Edit and Write; a pattern that leaves out one name (`[!m]*`) was not reliable. So the
   suggestion is made only when the session runs in `default`, where every write and every Bash command
   asks, unless the user has an `allow` rule of their own that covers it (the session warns of broad ones),
-  and the user sees the command. In `acceptEdits` or `yolo` (`--mode`) there is no maintainer
+  and the user sees the command. In any mode other than `default` (`--mode`) there is no maintainer
   suggestion, the maintainer path is not in the guard's list and the persona folders of the project keep
   `Edit(<folder>/**)` whole. A draft file that rein installs after the review (a path in the private
   folder, outside `.rein/personas`) would allow the offer in every mode; it is left out for now, since

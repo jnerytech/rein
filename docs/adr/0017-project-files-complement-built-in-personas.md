@@ -96,7 +96,8 @@ yet, so nothing old needs a migration.
 9. **The user chooses the permission mode; rein warns and goes on.** `rein context new` and `rein persona new`
    run in the mode the user picks (`default`, `plan`, `acceptEdits`, `auto` or `yolo`); the operator is
    responsible for the choice. rein does not refuse a mode and does not refuse a start because of an `allow`
-   rule. What rein does:
+   rule. The user picks the mode with `--mode`, `--safe` or the mode choice of the interactive menu; with none
+   it is `default`. What rein does:
    - It always passes the mode explicitly (`--permission-mode <chosen>`), so a `defaultMode` in the user's
      settings cannot change the mode in silence (a bug found in a real test).
    - Before the session it says in plain language, in one or two lines, what the mode leaves unprotected: in
@@ -111,23 +112,36 @@ yet, so nothing old needs a migration.
      user's settings count (`<claudeDir>/settings.json`): the session runs with `--setting-sources user`
      (`CONTEXT_NEW_FLAGS`, `src/context-new.ts`), so a rule in the project's `.claude/` does not apply to it;
      step 4 measures this with the real `claude` and a fake server.
-   - Remote Control is off in the guided sessions.
-   - What stays in every mode: the hook that holds Write and Edit to the files in the list, the per-file
-     `Edit` rules for `all` and each built-in name, the Bash deny list of ADR 0015, `--setting-sources user`,
-     the hashes of the three persona folders before and after, and the review "Keep? [y/N]" with undo as the
-     default.
+   - When the user's settings (or the managed ones) hold `disableAllHooks` or `allowManagedHooksOnly`, the
+     hook does not run, and the warning says "the hook is off: every write in the project passes" in the
+     modes that do not ask; the project's settings do not count.
+   - Remote Control is turned off in the guided sessions (`remoteControl: false`; it is on by default in an
+     interactive session today, and the team member is the only one that turns it off). A remote client can
+     answer the permission prompts, which would undo "the user sees the command" of `default`.
+   - What stays in every mode, measured by security-01 on the real `claude` with a fake server and a
+     `defaultMode` of `acceptEdits`, `auto` and `bypassPermissions` (the mode of `yolo`): the hook that holds
+     Write and Edit to the files in the list, the `Edit` rules for the files and folders that rein can name,
+     the Bash deny list of ADR 0015 (`cp` is denied), `--setting-sources user`, and the review "Keep? [y/N]"
+     with undo as the default.
+   - Two cheap defenses, in every mode, so that the limit below is smaller. (1) Before the session rein keeps
+     the name, the hash and a copy of every existing file of the three persona folders (each is at most 64
+     KB); `rein context review` afterwards compares, restores the overwritten ones and removes the created
+     ones, with the question "Keep? [y/N]" and undo as the default, so this does not depend on the terminal
+     staying open. (2) Before and after, rein reads `git status --porcelain`, and the review prints one line,
+     "these files outside the persona folders changed in the session: ...", with no automatic undo (the user
+     decides); this is what gives a meaning to "what is left is the review", since `echo >` can change
+     `package.json`, `.github/`, `.claude/` or `CLAUDE.md` too.
    - The limit that is left, said plainly: in `acceptEdits`, `auto` and `yolo` a redirection can overwrite or
-     create a persona of the project with no question, and for a new name not even a per-file rule holds it.
-     What is left is the review after the session (the diff, and the restore of the files that rein keeps a
-     copy of) and the warning. The review runs only while the terminal is open, and `pending.json` keeps a
-     copy of the targets only, so a file created or overwritten outside the list does not come back if the
-     terminal closes.
+     create a persona of the project, or any other file, with no question, and for a new persona name not even
+     a rule holds it. What is left is the warning and the review after the session: it restores the persona
+     folders, and only tells the user about the other files.
 
    Decided by the user on 2026-12-16 ("the mode I choose holds, no restriction; the operator is responsible").
-   *Changed the same day, after a real test:* the first text of this item and of the next one made the
-   commands accept only `default` and `plan` and refused to start with a broad `allow` rule; the user chose
-   to be free to pick `auto`, so both refusals became the warning above. ADR 0015's refusal of
-   `--mode acceptEdits` when `hooks-check` finds `disableAllHooks` is a warning too (see its dated note).
+   The two defenses above are the architect's addition, from security-01. *Changed the same day, after a real
+   test:* the first text of this item and of the next one made the commands accept only `default` and `plan`
+   and refused to start with a broad `allow` rule; the user chose to be free to pick `auto`, so both
+   refusals became the warning above. ADR 0015's refusal of `--mode acceptEdits` when `hooks-check` finds
+   `disableAllHooks` is a warning too (see its dated note).
 10. **No refusal by `allow` rule.** Item 9 is the whole rule; this number is kept so that the steps and the
     messages that cite it stay valid. The warning of a broad rule is item 9's third part; its test shows it
     for `Bash(*)`, `Write(*)`, `Bash(echo:*)` and `Write(.rein/**)`, and not for a narrow rule.
@@ -228,15 +242,30 @@ Each step ships alone and leaves `main` green. The old `context/` folders are re
 4. **The guided sessions** (developer-01; security-01 verifies, since this is the guard). The guard's list
    and the `Edit` rules of the table above, the hashes and the review for the new folders, the
    persona-creator's texts (`personas/en/persona-creator.md`: plain text for a complement, a header for a
-   persona; no "later layers replace"), `maintainerOffer`, and item 9: the mode is always passed explicitly,
-   the warning of what the mode leaves unprotected (and of a broad `allow` rule), Remote Control off. Tests:
-   the guard refuses a file outside the list, a link, a relative path; the per-file rules exist for `all`
-   and each built-in name; a changed file outside the list is a review target; the session gets
+   persona; no "later layers replace"), `maintainerOffer` (made only in `default`; the code tests
+   `permission !== 'default'`, which covers `auto`), and item 9, which is work in code that does not exist
+   yet:
+   - `auto` becomes a mode of rein (`PERMISSION_MODES` in `src/options.ts`, `--mode`, the help, the menu
+     choices, the texts in both languages, `--permission-mode auto` in `src/command.ts`), after a measurement
+     with the real `claude` (`MEASURED_CLAUDE_VERSION`).
+   - The mode is always passed: `src/command.ts` passes `--permission-mode` only when the mode is not
+     `default` today, which lets a `defaultMode` in the settings win.
+   - `hooksOffRefused` (`src/context-new.ts`, which throws an error in `acceptEdits` today) and the texts
+     `contextNew.acceptEdits` and `contextNew.yolo` become warnings, with one for `auto` and the line about
+     the hook being off; the tests that expect the error change.
+   - `remoteControl: false` in the guided sessions.
+   - The two defenses: the copy of every file of the three folders before the session, in `pending.json` or
+     beside it; and the lines of `git status --porcelain` before and after.
+   Tests: the guard refuses a file outside the list, a link, a relative path; the per-file rules exist for
+   `all` and each built-in name; a changed file outside the list is a review target; the session gets
    `--permission-mode <chosen>` for each of the five modes, also when the user's settings hold another
    `defaultMode`; the warning of each mode is printed and the session still starts; a broad rule of the
    user's settings (`Bash(*)`, `Write(*)`, `Bash(echo:*)`, `Write(.rein/**)`) is named in the warning, a
    narrow one (`Bash(git status)`) is not; the project's `.claude/` rule is measured, as item 9 says; Remote
-   Control is off; the lab check of the permission modes of ADR 0015 runs again for the new folder.
+   Control is off; after a session that overwrote one persona file and created another, closing the terminal
+   and running `rein context review` restores the first and removes the second; a changed `package.json` is
+   listed in the review and not touched; the lab check of the permission modes of ADR 0015 runs again for the
+   new folder, now also for `auto` and `yolo`.
 5. **The lead's guard** (developer-01; security-01 verifies). `src/hooks/lead-guard.ts` and
    `src/team/lead-settings.ts`. The hook already refuses a write outside the memory folder of Claude Code,
    so `projects/<key>/personas/` is refused for Write and Edit. The gap is Bash: `leadSettings` denies
