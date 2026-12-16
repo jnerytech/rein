@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { RefusedError } from '../src/args.js';
@@ -450,6 +450,38 @@ describe('a review the terminal never finished', () => {
     symlinkSync(join(base, 'elsewhere'), contextPrevDir(repo, env));
     expect(() => takeSnapshot(repo, [t], env)).toThrow(RefusedError);
     expect(readdirSync(join(base, 'elsewhere'))).toEqual([]);
+  });
+});
+
+describe('a folder the session swapped for a link', () => {
+  it.each(['global', 'project'] as const)('writes and removes nothing through it in the %s layer, and the target of the link is intact', async (layer) => {
+    for (const via of ['personas', 'en'] as const) {
+      const { base, repo, env, target } = sandbox();
+      const t = target('developer', layer);
+      const en = join(t.path, '..');
+      const personasDir = join(en, '..');
+      writeFileSync(join(en, 'qa.md'), 'OLD QA\n');
+      const snapshot = takeSnapshot(repo, [t], env);
+      const outside = join(base, `outside-${via}`);
+      mkdirSync(join(outside, 'en'), { recursive: true });
+      writeFileSync(join(outside, 'en', 'qa.md'), 'OUTSIDE-ORIGINAL\n');
+      writeFileSync(join(outside, 'en', 'extra.md'), 'OUTSIDE-EXTRA\n');
+      if (via === 'personas') {
+        renameSync(personasDir, join(base, 'moved'));
+        symlinkSync(outside, personasDir);
+      } else {
+        renameSync(en, join(base, 'moved'));
+        symlinkSync(join(outside, 'en'), en);
+      }
+      const { io, said } = fakeIo([false, false, false, false]);
+      await reviewSession(snapshot, io, texts);
+      expect(readFileSync(join(outside, 'en', 'qa.md'), 'utf8')).toBe('OUTSIDE-ORIGINAL\n');
+      expect(readFileSync(join(outside, 'en', 'extra.md'), 'utf8')).toBe('OUTSIDE-EXTRA\n');
+      expect(said.some((line) => line.startsWith('Restored'))).toBe(false);
+      expect(said.some((line) => line.includes('is a symbolic link, and rein does not write through one'))).toBe(true);
+      // Only the link itself goes, never what it leads to.
+      if (via === 'en') expect(lstatSync(en, { throwIfNoEntry: false })).toBeUndefined();
+    }
   });
 });
 

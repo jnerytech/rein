@@ -49,6 +49,22 @@ describe('broadAllow', () => {
     w.set(file, '{ nope');
     expect(broadAllow(w.claude)).toBeUndefined();
   });
+
+  it('names a rule that writes anywhere, or inside a persona folder, and not a narrow one (ADR 0017, item 9)', () => {
+    const w = world();
+    const file = join(w.claude, 'settings.json');
+    const folders = ['/repos/shop/.rein/personas', '/home/u/.config/rein/personas'];
+    const rules = (...allow: string[]): string[] | undefined => {
+      w.set(file, { permissions: { allow } });
+      return broadAllow(w.claude, folders, '/repos/shop')?.rules;
+    };
+    expect(rules('NotebookEdit', 'Write(*)')).toEqual(['NotebookEdit', 'Write(*)']);
+    expect(rules('Bash(echo:*)', 'Bash(tee *)', 'Bash(python:*)')).toEqual(['Bash(echo:*)', 'Bash(tee *)', 'Bash(python:*)']);
+    expect(rules('Write(.rein/**)', 'Edit(/repos/shop/.rein/personas/en/qa.md)', 'Edit(//home/u/.config/rein/**)')).toEqual([
+      'Write(.rein/**)', 'Edit(/repos/shop/.rein/personas/en/qa.md)', 'Edit(//home/u/.config/rein/**)',
+    ]);
+    expect(rules('Bash(git status)', 'Bash(git diff:*)', 'Bash(echo hi)', 'Write(src/**)', 'Edit(/repos/other/**)', 'Read(*)', 'Bash(npm test:*)')).toBeUndefined();
+  });
 });
 
 describe('hooksBlock', () => {

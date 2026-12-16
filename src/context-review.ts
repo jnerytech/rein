@@ -13,7 +13,7 @@ import { lstatSync, mkdirSync, readdirSync, readlinkSync, renameSync, rmSync, sy
 import { basename, dirname, join, normalize, relative, sep } from 'node:path';
 import { createInterface } from 'node:readline';
 import { RefusedError } from './args.js';
-import { type ContextLayer, contextDirs, MAX_CONTEXT_LINES, readContextFile } from './context.js';
+import { type ContextLayer, CONTEXT_SEGMENTS, configPathProblem, contextDirs, MAX_CONTEXT_LINES, readContextFile } from './context.js';
 import { safeRead, tempPathOf, writeFileAtomic } from './fs-util.js';
 import { checkoutRoot, runGit } from './locations.js';
 import type { MenuTexts } from './menu-texts.js';
@@ -386,8 +386,11 @@ export function checkText(before: string | undefined, after: string): { findings
 function assertNoReinLink(path: string): void {
   const at = path.lastIndexOf(`${sep}.rein${sep}`);
   if (at < 0) {
-    // A user layer: the folder the file is in may not have been swapped for a link by the session.
-    if (lstatSync(dirname(path), { throwIfNoEntry: false })?.isSymbolicLink()) throw new RefusedError(`${dirname(path)} is a symbolic link, and rein does not write through one. Nothing changed.`);
+    // A user layer: any folder from `personas` down may have been swapped for a link by the session. A link above the layer's root is the user's own.
+    const marker = `${sep}${CONTEXT_SEGMENTS[0]}${sep}`;
+    const start = path.indexOf(marker);
+    const problem = start < 0 ? undefined : configPathProblem(path.slice(0, start), ...path.slice(start + 1).split(sep).slice(0, -1));
+    if (problem) throw new RefusedError(`${problem.path} is a symbolic link, and rein does not write through one. Nothing changed.`);
     return;
   }
   const root = path.slice(0, at);

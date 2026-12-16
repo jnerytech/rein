@@ -14,6 +14,8 @@ import { claudeVersion } from './claude-cli.js';
 import { copyLang, copyPaths, prepareCopyDirs } from './prompt-copy.js';
 import { languageName } from './lang.js';
 import { claudeConfigDir } from './claude-store.js';
+import { watchedDirs } from './context-review.js';
+import { checkoutRoot } from './locations.js';
 import type { MenuTexts } from './menu-texts.js';
 import { projectPersonaDir, userPersonaDir, type PersonaCatalog } from './personas.js';
 import { contextFiles, contextTarget, isProject, privatePersonasOf, type ContextTarget } from './project.js';
@@ -276,7 +278,7 @@ export function creatorSession(
   notes.push(texts.contextNew.remoteControl);
   const installed = claudeVersion(bin);
   if (installed !== undefined && installed !== MEASURED_CLAUDE_VERSION) notes.push(texts.contextNew.versionDiffers(installed, MEASURED_CLAUDE_VERSION));
-  const broad = broadAllow(claudeDir);
+  const broad = broadAllow(claudeDir, watchedDirs(cwd, env), checkoutRoot(cwd));
   if (broad) notes.push(texts.contextNew.broadAllow(broad.file, broad.rules.join(', ')));
   return { ...guard, notes };
 }

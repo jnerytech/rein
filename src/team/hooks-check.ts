@@ -10,6 +10,7 @@ import { realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { UsageError } from '../args.js';
 import { claudeConfigDir } from '../claude-store.js';
+import { home } from '../locations.js';
 import { safeRead } from '../fs-util.js';
 import { textsFor } from '../menu-texts.js';
 
@@ -60,19 +61,49 @@ export function hooksBlock(claudeDir: string, cwd: string | undefined, managed: 
   return undefined;
 }
 
-/** Rules in `permissions.allow` that let a tool run anywhere without asking. */
-const BROAD_ALLOW = ['Bash', 'Bash(*)', 'Edit', 'Edit(*)', 'Write', 'Write(*)'];
+/** The tools whose `allow` rules can write a file. */
+const WRITE_TOOLS = ['Bash', 'Edit', 'Write', 'NotebookEdit'];
+/** Commands that write or run code: a wildcard after one of them lets it write anywhere (an open list, a known limit). */
+const WRITING_COMMANDS = ['echo', 'printf', 'tee', 'cat', 'cp', 'mv', 'sed', 'dd', 'install', 'sh', 'bash', 'node', 'python', 'perl'];
+
+/** Whether the path pattern of a rule covers something inside one of `folders` (a literal path inside, or a wildcard above). */
+function coversFolder(pattern: string, folders: readonly string[], root: string | undefined): boolean {
+  let path = pattern.replace(/^\/\//, '/').replace(/^~(?=\/)/, home());
+  if (!path.startsWith('/') && root !== undefined) path = join(root, path.replace(/^\.\//, ''));
+  const literal = path.split('*')[0] ?? '';
+  const wild = path.includes('*');
+  return folders.some((folder) => (wild ? `${folder}/`.startsWith(literal) : false) || literal.startsWith(`${folder}/`) || path === folder);
+}
 
 /**
- * The broad rules the user's own settings allow (`Bash(*)`, `Edit(*)` and the like) and the file that has them. Under
- * `--setting-sources user` they still apply, so a `default` session stops asking for what they cover (ADR 0015); the
- * `--settings` deny rules of rein win over them. Undefined when there is none.
+ * Whether one rule of `permissions.allow` is broad (ADR 0017, section 9): of `Bash`, `Edit`, `Write` or `NotebookEdit`, and (a)
+ * with no pattern, or `*`; (b) a `Bash` pattern with a wildcard after a command that writes or runs code (`Bash(echo:*)`);
+ * or (c) a path pattern that covers a persona folder.
  */
-export function broadAllow(claudeDir: string): { file: string; rules: string[] } | undefined {
+function isBroad(rule: string, folders: readonly string[], root: string | undefined): boolean {
+  const match = /^(\w+)(?:\((.*)\))?$/s.exec(rule.trim());
+  if (!match || !WRITE_TOOLS.includes(match[1]!)) return false;
+  const tool = match[1]!;
+  const pattern = match[2]?.trim();
+  if (pattern === undefined || pattern === '' || pattern === '*') return true;
+  if (tool === 'Bash') {
+    const command = pattern.split(/[\s:]/)[0] ?? '';
+    return WRITING_COMMANDS.includes(command) && pattern.includes('*');
+  }
+  return coversFolder(pattern, folders, root);
+}
+
+/**
+ * The broad rules the user's own settings allow (`Bash(*)`, `Edit(*)`, `Bash(echo:*)`, a path in a persona folder, and the
+ * like) and the file that has them. Under `--setting-sources user` they still apply, so a `default` session stops asking
+ * for what they cover (ADR 0015); the `--settings` deny rules of rein win over them. `folders` are the persona folders
+ * and `root` the project's: a path rule is read against them. Undefined when there is none.
+ */
+export function broadAllow(claudeDir: string, folders: readonly string[] = [], root?: string): { file: string; rules: string[] } | undefined {
   const file = join(claudeDir, 'settings.json');
   const permissions = settingsOf(file)?.permissions;
   const allow = typeof permissions === 'object' && permissions !== null ? (permissions as { allow?: unknown }).allow : undefined;
-  const rules = Array.isArray(allow) ? BROAD_ALLOW.filter((rule) => allow.includes(rule)) : [];
+  const rules = Array.isArray(allow) ? allow.filter((rule): rule is string => typeof rule === 'string' && isBroad(rule, folders, root)) : [];
   return rules.length ? { file, rules } : undefined;
 }
 
