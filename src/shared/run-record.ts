@@ -4,6 +4,8 @@
  * See docs/adr/0001-versioned-run-record.md.
  */
 
+import type { QuotaOptions, QuotaState } from './quota.js';
+
 /**
  * The version rein writes. Raise it only for a change an older reader would misread; a new optional
  * field does not raise it. Version 0 is a record without `schemaVersion` (rein up to 0.14.x).
@@ -153,7 +155,11 @@ export interface TeamRun {
     specs?: string;
     /** The rein process that last started or resumed a team on the project board: it holds the board until the sessions are up. */
     boardHolder?: { pid: number; start?: string };
+    /** The team's quota limit (ADR 0013); absent: no limit, and nothing is measured. A new optional field: no new record version. */
+    quota?: QuotaOptions;
   };
+  /** What the rein found and did about the quota (ADR 0013): kept apart from what the user chose in `options.quota`. */
+  quotaState?: QuotaState;
   stoppedAt: string | null;
   /** Last time `rein team resume` brought the team back (absent in runs never resumed). */
   resumedAt?: string;
@@ -188,10 +194,10 @@ function isObject(value: unknown): value is Fields {
 
 /** The fields this version knows, for a record from a newer rein (anything else is dropped). */
 const KNOWN = {
-  run: ['schemaVersion', 'run', 'team', 'cwd', 'startedAt', 'lead', 'members', 'options', 'stoppedAt', 'resumedAt'],
+  run: ['schemaVersion', 'run', 'team', 'cwd', 'startedAt', 'lead', 'members', 'options', 'stoppedAt', 'resumedAt', 'quotaState'],
   lead: ['persona', 'session', 'model', 'effort', 'pinned', 'autocompact'],
   member: ['name', 'persona', 'session', 'tmux', 'host', 'model', 'effort', 'pinned', 'addedAt', 'removedAt', 'revivedAt', 'autocompact', 'worktree', 'workedIn'],
-  options: ['lang', 'permission', 'model', 'effort', 'tier', 'dynamic', 'autocompact', 'worktrees', 'workDir', 'board', 'specs', 'boardHolder', 'profile', 'network'],
+  options: ['lang', 'permission', 'model', 'effort', 'tier', 'dynamic', 'autocompact', 'worktrees', 'workDir', 'board', 'specs', 'boardHolder', 'profile', 'network', 'quota'],
   dynamic: ['max', 'allow', 'model', 'effort', 'autocompact'],
 } as const;
 

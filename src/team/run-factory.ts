@@ -13,6 +13,7 @@ import { realPorts, type RunStore, type TeamPorts } from './ports.js';
 import { boardHolder, boardUser } from './project-board.js';
 import { ALL_WORKTREES, hasLeftovers, memberWorktree, worktreeBase, type WorkspaceOf } from './workspace.js';
 import { activeMembers, fsRunStore, runDir, RUN_SCHEMA_VERSION, runIdAfter, sessionNameFor, tmuxNameFor, type MemberHost, type RunMember, type TeamRun } from './registry.js';
+import { normalizeQuota } from '../shared/quota.js';
 import type { PinnedTuning } from '../shared/run-record.js';
 
 /** The model and effort a persona declares for sessions in a language and cost tier (see `personaTuning`). */
@@ -151,6 +152,7 @@ export function createRun(def: TeamDef, team: string, cwd: string, opts: CreateR
       specs: paths.specs,
       ...(def.dynamic ? { dynamic: { ...def.dynamic, max: def.dynamic.max ?? DEFAULT_DYNAMIC_MAX } } : {}),
       ...(def.autocompact !== undefined ? { autocompact: parseWindow(def.autocompact, 'for the team') } : {}),
+      ...(def.quota !== undefined ? { quota: normalizeQuota(def.quota) } : {}),
     },
     stoppedAt: null,
   };

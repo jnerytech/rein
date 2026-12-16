@@ -2,6 +2,8 @@ import { languageOnly, LocalizedError, takeValue, UsageError } from '../args.js'
 import { parseWindow } from '../command.js';
 import { isValidName, RESERVED_TEAM_NAMES } from './definition.js';
 import { MENU_TEXTS } from '../menu-texts.js';
+import { applyQuotaChange, QuotaError, type QuotaChange, type QuotaOptions } from '../shared/quota.js';
+import { quotaChange, type QuotaFlags } from './quota-flags.js';
 import { isPermissionMode, isTier, PERMISSION_MODES, type PermissionMode, type Tier } from '../options.js';
 
 export interface StartArgs {
@@ -34,6 +36,8 @@ export interface StartArgs {
   recruitAutocompact?: string;
   /** `--no-worktrees`: the members share the folder (ADR 0005, section 8). */
   noWorktrees?: boolean;
+  /** `--quota`, with `--quota-margins` and `--quota-resume`: the team's quota limit (ADR 0013). */
+  quota?: QuotaOptions;
 }
 
 export type TeamArgs =
@@ -57,6 +61,8 @@ export type TeamArgs =
   | { kind: 'edit'; team: string; tier?: Tier; worktrees?: boolean; project: boolean }
   /** Change the tier or the worktrees of a running team (ADR 0010). */
   | { kind: 'set'; run?: string; tier?: Tier; worktrees?: boolean }
+  /** Show the quota limit of a running team, or change it (ADR 0013). `change` is empty to show. */
+  | { kind: 'quota'; run?: string; change: QuotaChange }
   /** `members` is empty with `all`. */
   | { kind: 'refresh'; members: string[]; all: boolean; force: boolean; run?: string }
   /** `runs` empty: pick this folder's runs in a terminal. */
@@ -181,6 +187,30 @@ export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.e
       if (!positionals[0]) throw new UsageError(`Which team? Usage: ${usage}`);
       return { kind: 'edit', team: positionals[0], project: on.has('--project'), ...readChange(on, values, usage) };
     }
+    case 'quota': {
+      const usage = 'rein team quota [<run>] [--limit <5h=70,7d=50>] [--margins <10,5,2>]... [--resume auto|manual] [--max-resumes <n>] [--max-wait-hours <n>] [--off]';
+      // --margins may come once per window, which `readSimple` (one value per option) cannot hold.
+      const margins: string[] = [];
+      const others: string[] = [];
+      for (let i = 0; i < rest.length; i++) {
+        const token = rest[i]!;
+        if (token === '--margins' || token.startsWith('--margins=')) {
+          const { value, used } = takeValue(rest, i, '--margins');
+          margins.push(value);
+          i += used;
+        } else others.push(token);
+      }
+      const { positionals, run, on, values } = readSimple(others, 1, usage, ['--off'], ['--limit', '--resume', '--max-resumes', '--max-wait-hours']);
+      const flags: QuotaFlags = {
+        margins,
+        ...(values.has('--limit') ? { limit: values.get('--limit') } : {}),
+        ...(values.has('--resume') ? { resume: values.get('--resume') } : {}),
+        ...(values.has('--max-resumes') ? { maxResumes: values.get('--max-resumes') } : {}),
+        ...(values.has('--max-wait-hours') ? { maxWaitHours: values.get('--max-wait-hours') } : {}),
+        ...(on.has('--off') ? { off: true } : {}),
+      };
+      return { kind: 'quota', run: positionals[0] ?? run, change: quotaChange(flags, true) };
+    }
     case 'set': {
       const usage = 'rein team set [--run <run>] [--tier <t>] [--worktrees | --no-worktrees]';
       const { run, on, values } = readSimple(rest, 0, usage, ['--worktrees', '--no-worktrees'], ['--tier']);
@@ -205,6 +235,7 @@ export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.e
     }
   }
 
+  const quotaFlags: QuotaFlags = { margins: [] };
   const start: StartArgs = { kind: 'start', project: false, user: false, printCmd: false, dynamic: false, lang: lang ?? (env.REIN_LANG || undefined) };
   for (let i = 0; i < argv.length; i++) {
     const token = argv[i]!;
@@ -226,6 +257,9 @@ export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.e
       if (!isTier(tier)) throw new UsageError(MENU_TEXTS.en.problems.badTier(tier));
       start.tier = tier;
     } else if (is('--autocompact')) start.autocompact = parseWindow(value('--autocompact'), 'for --autocompact');
+    else if (is('--quota')) quotaFlags.limit = value('--quota');
+    else if (is('--quota-margins')) quotaFlags.margins.push(value('--quota-margins'));
+    else if (is('--quota-resume')) quotaFlags.resume = value('--quota-resume');
     else if (token === '--safe') start.permission = 'default';
     else if (is('--mode')) {
       const mode = value('--mode');
@@ -251,6 +285,16 @@ export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.e
     else throw new UsageError(`Unexpected argument "${token}". See rein team --help.`);
   }
 
+  if (quotaFlags.limit !== undefined) {
+    try {
+      start.quota = applyQuotaChange(undefined, quotaChange(quotaFlags, false));
+    } catch (err) {
+      if (err instanceof QuotaError) throw new UsageError(err.message);
+      throw err;
+    }
+  } else if (quotaFlags.margins.length || quotaFlags.resume !== undefined) {
+    throw new UsageError('--quota-margins and --quota-resume only apply together with --quota.');
+  }
   if (!start.dynamic) {
     const flag = start.max !== undefined ? '--max' : start.allow ? '--allow' : start.recruitModel ? '--recruit-model' : start.recruitEffort ? '--recruit-effort' : start.recruitAutocompact ? '--recruit-autocompact' : undefined;
     if (flag) throw new UsageError(`${flag} only applies together with --dynamic.`);

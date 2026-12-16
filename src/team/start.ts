@@ -8,6 +8,7 @@ import { projectTeamNotice, validateTeam, type TeamDef } from './definition.js';
 import { checkTeamAccount, describeTeamAccount } from './account.js';
 import { attachLine } from './member.js';
 import { realPorts, type TeamPorts } from './ports.js';
+import { quotaNotes } from './quota.js';
 import { boardNote, BoardTakenError } from './project-board.js';
 import { activeMembers, hostOf, memberCwd, type RunMember, type TeamRun } from './registry.js';
 import { ClaimTakenError, leadExec, describePlan, runPlan, type Plan, type Step } from './plan.js';
@@ -144,7 +145,11 @@ export function startTeam(def: TeamDef, team: string, catalog: PersonaCatalog, o
   for (;;) {
     const run = createRun(def, team, cwd, { tuningOf, workspaceOf, taken }, ports);
     if (run.members.length > 0) requireTrustedMembers(run, run.members, ports);
-    if (!warned) warnUncommitted(run, ports);
+    if (!warned) {
+      warnUncommitted(run, ports);
+      // The limits that count, before a session opens: a saved team's file may have set them.
+      for (const line of quotaNotes(run)) out.info(line);
+    }
     warned = true;
     try {
       runPlan(planStart(run, catalog, ports), ports);

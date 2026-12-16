@@ -21,6 +21,7 @@ import {
   type ResumeNote,
 } from './member.js';
 import { realPorts, type TeamPorts } from './ports.js';
+import { meterSettings } from './quota.js';
 import { boardPath, memberCwd, specsPath, type RunMember, type TeamRun } from './registry.js';
 
 /**
@@ -125,6 +126,8 @@ export function memberArgs(
     personaTuning: false,
     cwd: memberCwd(run, member),
     env: ports.env,
+    // The quota meter, only while the team has a limit: without one the session gets no status line of ours.
+    settings: meterSettings(run, member.name, ports),
     connection: { team: true, network: run.options.network },
   });
 }
@@ -150,7 +153,10 @@ export function leadArgs(
   const id = resumeId ?? sessionResumeId(run, run.lead, ports);
   // The guard that keeps a team's lead from editing the project's repository (ADR 0004); a solo `rein --lead` has none.
   const options = { ...leadLaunchOptions(run, id), passthrough: hubPluginArgs() };
-  const settings = leadSettings(projectRoots(run.cwd), undefined, undefined, run.options.worktrees ? worktreesDir(run.run, ports.env) : undefined);
+  const settings = {
+    ...leadSettings(projectRoots(run.cwd), undefined, undefined, run.options.worktrees ? worktreesDir(run.run, ports.env) : undefined),
+    ...meterSettings(run, 'lead', ports),
+  };
   const personas = new Set(catalog.keys());
   const setup = pendingSetup(run.cwd, personas, ports.env);
   const inUse = setup ? undefined : contextInUse(run.cwd, personas, ports.env);

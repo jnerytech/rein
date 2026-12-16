@@ -29,6 +29,7 @@ import { realPorts } from './ports.js';
 import { prune } from './prune.js';
 import { sweepRun } from './sweep.js';
 import { refreshMembers } from './refresh.js';
+import { setQuota, showQuota } from './quota.js';
 import { setTeam } from './set.js';
 import { editTeam } from './edit.js';
 import { timeAgo } from '../session-name.js';
@@ -43,6 +44,7 @@ function withOverrides(def: TeamDef, args: StartArgs): TeamDef {
   if (args.autocompact) next.autocompact = args.autocompact;
   if (args.permission) next.permission = args.permission;
   if (args.noWorktrees) next.worktrees = false;
+  if (args.quota) next.quota = args.quota;
   if (args.dynamic) {
     next.dynamic = { ...next.dynamic };
     if (args.max !== undefined) next.dynamic.max = args.max;
@@ -187,6 +189,12 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
     case 'edit':
       console.log(editTeam(args, catalog, menuLanguage(lang).texts));
       return;
+    case 'quota': {
+      const run = await pickRun(args.run, 'rein team quota');
+      if (Object.keys(args.change).length === 0) showQuota(run, realPorts());
+      else setQuota(run, args.change, realPorts());
+      return;
+    }
     case 'set': {
       const run = await pickRun(args.run, 'rein team set');
       setTeam(run, args, catalog);

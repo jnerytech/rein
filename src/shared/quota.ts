@@ -1,0 +1,345 @@
+/**
+ * A team's quota limit (ADR 0013): the options the user chose, the readings of the account's usage
+ * windows, and the one function that turns numbers into a level. Pure: no Node or DOM imports, so the
+ * quota meter, the commands and the rein hub (through its generated copy) use the same rules. Every
+ * time here is milliseconds; the status line's `resets_at` is in seconds and is converted on the way in.
+ */
+
+/** The usage windows a limit can watch. */
+export const QUOTA_WINDOWS = ['5h', '7d'] as const;
+export type QuotaWindow = (typeof QUOTA_WINDOWS)[number];
+
+/** Points below a limit for the three steps: the warning, the checkpoint request and the stop. */
+export type Margins = readonly [number, number, number];
+
+export const DEFAULT_MARGINS: Margins = [10, 5, 2];
+export const DEFAULT_RESUME = 'auto';
+export const DEFAULT_MAX_RESUMES = 2;
+export const DEFAULT_MAX_WAIT_HOURS = 6;
+/** A reading older than this is missing. */
+export const MAX_READING_AGE_MS = 10 * 60_000;
+/** The longest wait for a reset that `auto` can be told to accept. */
+const MAX_WAIT_HOURS_LIMIT = 24 * 7;
+const MAX_RESUMES_LIMIT = 100;
+
+/** What the user chose (`options.quota` of the run record). Absent: no limit, nothing is measured. */
+export interface QuotaOptions {
+  /** The limit of each window, in % (1 to 99). A window with no limit is not watched. */
+  limits: Partial<Record<QuotaWindow, number>>;
+  /** For every window; `DEFAULT_MARGINS` when absent. */
+  margins?: Margins;
+  /** For one window, over `margins`. */
+  windowMargins?: Partial<Record<QuotaWindow, Margins>>;
+  resume?: 'auto' | 'manual';
+  maxResumes?: number;
+  maxWaitHours?: number;
+}
+
+/** What a usage window had at a moment: the share spent and when it resets. */
+export interface WindowReading {
+  pct: number;
+  resetsAt: number;
+}
+
+/** One meter reading: what a member's status line saw (`<run>/quota/<member>.json`). */
+export interface QuotaReading {
+  at: number;
+  session?: string;
+  fiveHour?: WindowReading;
+  sevenDay?: WindowReading;
+  costUsd?: number;
+}
+
+export type QuotaLevel = 'ok' | 'warn' | 'checkpoint' | 'stopped';
+const LEVELS: readonly QuotaLevel[] = ['ok', 'warn', 'checkpoint', 'stopped'];
+
+/** What the team knows of one window: its level, and what the level came from. */
+export interface WindowState {
+  level: QuotaLevel;
+  limit: number;
+  margins: Margins;
+  /** The highest share among the fresh readings; absent when none was fresh. */
+  pct?: number;
+  resetsAt?: number;
+}
+
+export interface QuotaState {
+  /** The highest level of the windows. */
+  level: QuotaLevel;
+  windows: Partial<Record<QuotaWindow, WindowState>>;
+}
+
+/** A refused or malformed quota setting; the message is for the person who typed it. */
+export class QuotaError extends Error {}
+
+/** The window of a status line's JSON that a reading keeps it in. */
+const READING_KEY = { '5h': 'fiveHour', '7d': 'sevenDay' } as const;
+
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+const isWindow = (name: string): name is QuotaWindow => (QUOTA_WINDOWS as readonly string[]).includes(name);
+
+/** The margins of `window`: its own, else the team's, else the default. */
+export function marginsFor(options: QuotaOptions, window: QuotaWindow): Margins {
+  return options.windowMargins?.[window] ?? options.margins ?? DEFAULT_MARGINS;
+}
+
+/** Where each step starts for a limit: `limit - margin`, in % (80 with 10, 5, 2 gives 70, 75, 78). */
+export function thresholds(limit: number, margins: Margins): Margins {
+  return [limit - margins[0], limit - margins[1], limit - margins[2]];
+}
+
+/** The level a share of a window has under a limit. */
+export function levelFor(pct: number, limit: number, margins: Margins): QuotaLevel {
+  const [warn, checkpoint, stop] = thresholds(limit, margins);
+  return pct >= stop ? 'stopped' : pct >= checkpoint ? 'checkpoint' : pct >= warn ? 'warn' : 'ok';
+}
+
+const rank = (level: QuotaLevel): number => LEVELS.indexOf(level);
+const higher = (a: QuotaLevel, b: QuotaLevel): QuotaLevel => (rank(a) >= rank(b) ? a : b);
+
+function parseLimit(text: string, what: string): number {
+  if (!/^\d{1,2}$/.test(text) || Number(text) < 1 || Number(text) > 99) {
+    throw new QuotaError(`${what} must be a whole number from 1 to 99, not "${text}".`);
+  }
+  return Number(text);
+}
+
+/**
+ * `80` (every window), or `5h=80,7d=60`. With `allowRemoval`, an empty value (`7d=`) takes the limit from a
+ * window, and is `null` in the result.
+ */
+export function parseLimits(text: string, allowRemoval = false): Partial<Record<QuotaWindow, number | null>> {
+  const out: Partial<Record<QuotaWindow, number | null>> = {};
+  if (/^\d/.test(text) && !text.includes('=')) {
+    const limit = parseLimit(text.trim(), 'The limit');
+    for (const window of QUOTA_WINDOWS) out[window] = limit;
+    return out;
+  }
+  for (const part of text.split(',')) {
+    const [name = '', value, ...extra] = part.trim().split('=');
+    if (!isWindow(name) || value === undefined || extra.length) {
+      throw new QuotaError(`"${part.trim()}" is not <window>=<percent>; the windows are ${QUOTA_WINDOWS.join(' and ')}, for example 5h=80,7d=60.`);
+    }
+    if (name in out) throw new QuotaError(`The ${name} window is given twice.`);
+    if (value === '' && allowRemoval) out[name] = null;
+    else out[name] = parseLimit(value.trim(), `The limit of ${name}`);
+  }
+  return out;
+}
+
+/** `10,5,2` (every window) or `7d=15,8,3` (one window). */
+export function parseMargins(text: string): { window?: QuotaWindow; margins: Margins } {
+  const at = text.indexOf('=');
+  const window = at === -1 ? undefined : text.slice(0, at).trim();
+  if (window !== undefined && !isWindow(window)) throw new QuotaError(`"${window}" is not a window; the windows are ${QUOTA_WINDOWS.join(' and ')}.`);
+  const numbers = (at === -1 ? text : text.slice(at + 1)).split(',').map((n) => n.trim());
+  if (numbers.length !== 3 || !numbers.every((n) => /^\d{1,2}$/.test(n))) {
+    throw new QuotaError(`The margins are three whole numbers, such as 10,5,2 (warning, checkpoint, stop), not "${text}".`);
+  }
+  return { ...(window !== undefined ? { window } : {}), margins: numbers.map(Number) as unknown as Margins };
+}
+
+function checkMargins(margins: Margins, where: string): void {
+  const [a, b, c] = margins;
+  if (!(a > b && b > c) || c < 0) throw new QuotaError(`The margins ${where} must fall: warning, then checkpoint, then stop, such as 10,5,2 (not ${margins.join(',')}).`);
+}
+
+/**
+ * Checks `options` and returns them cleaned, whatever they came from (a command line, a saved team's file,
+ * a record): only the fields this version knows, only the right types. Throws `QuotaError` for what
+ * cannot be a limit. The margins must fall and `limit - margins[0]` must be at least 1, so a team never
+ * starts stopped.
+ */
+export function normalizeQuota(input: unknown): QuotaOptions {
+  if (!isObject(input)) throw new QuotaError('The quota is an object with "limits".');
+  const limits: QuotaOptions['limits'] = {};
+  if (!isObject(input.limits)) throw new QuotaError('The quota has no "limits".');
+  for (const [name, value] of Object.entries(input.limits)) {
+    if (!isWindow(name)) throw new QuotaError(`"${name}" is not a window; the windows are ${QUOTA_WINDOWS.join(' and ')}.`);
+    if (!Number.isInteger(value) || (value as number) < 1 || (value as number) > 99) throw new QuotaError(`The limit of ${name} must be a whole number from 1 to 99.`);
+    limits[name] = value as number;
+  }
+  if (!QUOTA_WINDOWS.some((window) => limits[window] !== undefined)) throw new QuotaError('The quota has no limit for any window.');
+  const triple = (value: unknown, where: string): Margins => {
+    if (!Array.isArray(value) || value.length !== 3 || !value.every((n) => Number.isInteger(n) && n >= 0 && n <= 99)) {
+      throw new QuotaError(`The margins ${where} are three whole numbers, such as 10,5,2.`);
+    }
+    checkMargins(value as unknown as Margins, where);
+    return [...value] as unknown as Margins;
+  };
+  const out: QuotaOptions = { limits };
+  if (input.margins !== undefined) out.margins = triple(input.margins, 'of the team');
+  if (input.windowMargins !== undefined) {
+    if (!isObject(input.windowMargins)) throw new QuotaError('"windowMargins" is an object with a list per window.');
+    out.windowMargins = {};
+    for (const [name, value] of Object.entries(input.windowMargins)) {
+      if (!isWindow(name)) throw new QuotaError(`"${name}" is not a window; the windows are ${QUOTA_WINDOWS.join(' and ')}.`);
+      out.windowMargins[name] = triple(value, `of ${name}`);
+    }
+  }
+  if (input.resume !== undefined) {
+    if (input.resume !== 'auto' && input.resume !== 'manual') throw new QuotaError('"resume" is auto or manual.');
+    out.resume = input.resume;
+  }
+  if (input.maxResumes !== undefined) {
+    if (!Number.isInteger(input.maxResumes) || (input.maxResumes as number) < 0 || (input.maxResumes as number) > MAX_RESUMES_LIMIT) {
+      throw new QuotaError(`"maxResumes" is a whole number from 0 to ${MAX_RESUMES_LIMIT}.`);
+    }
+    out.maxResumes = input.maxResumes as number;
+  }
+  if (input.maxWaitHours !== undefined) {
+    const hours = input.maxWaitHours;
+    if (typeof hours !== 'number' || !Number.isFinite(hours) || hours <= 0 || hours > MAX_WAIT_HOURS_LIMIT) {
+      throw new QuotaError(`"maxWaitHours" is a number above 0, up to ${MAX_WAIT_HOURS_LIMIT}.`);
+    }
+    out.maxWaitHours = hours;
+  }
+  for (const window of QUOTA_WINDOWS) {
+    const limit = limits[window];
+    if (limit !== undefined && limit - marginsFor(out, window)[0] < 1) {
+      throw new QuotaError(`The limit of ${window} (${limit}) is too low for the margins ${marginsFor(out, window).join(',')}: the warning would start below 1%.`);
+    }
+  }
+  return out;
+}
+
+/** What `rein team quota` changes. A limit of `null` takes the window's limit away. */
+export interface QuotaChange {
+  limits?: Partial<Record<QuotaWindow, number | null>>;
+  margins?: Margins;
+  windowMargins?: Partial<Record<QuotaWindow, Margins>>;
+  resume?: 'auto' | 'manual';
+  maxResumes?: number;
+  maxWaitHours?: number;
+  /** Turn the limit off: nothing is measured or watched. */
+  off?: boolean;
+}
+
+/** `options` with `change` applied and checked; `undefined` for `off`, or when nothing is left to watch. */
+export function applyQuotaChange(options: QuotaOptions | undefined, change: QuotaChange): QuotaOptions | undefined {
+  if (change.off) return undefined;
+  const next: Record<string, unknown> = { ...options, limits: { ...options?.limits } };
+  for (const [window, limit] of Object.entries(change.limits ?? {})) {
+    if (limit === null) delete (next.limits as Record<string, unknown>)[window];
+    else (next.limits as Record<string, unknown>)[window] = limit;
+  }
+  if (change.margins) next.margins = change.margins;
+  if (change.windowMargins) next.windowMargins = { ...options?.windowMargins, ...change.windowMargins };
+  for (const field of ['resume', 'maxResumes', 'maxWaitHours'] as const) if (change[field] !== undefined) next[field] = change[field];
+  if (!Object.keys(next.limits as object).length) return undefined;
+  return normalizeQuota(next);
+}
+
+/**
+ * What a change loosens, or undefined when it only keeps or tightens the limit. `after` undefined is `off`.
+ * A step that starts at a higher percentage than before is looser, whether the limit or a margin moved it.
+ */
+export type Loosening = 'off' | 'limit-removed' | 'limit' | 'margins' | 'resume' | 'max-resumes' | 'max-wait';
+
+export function loosening(before: QuotaOptions, after: QuotaOptions | undefined): Loosening | undefined {
+  if (after === undefined) return 'off';
+  let found: Loosening | undefined;
+  for (const window of QUOTA_WINDOWS) {
+    const was = before.limits[window];
+    if (was === undefined) continue;
+    const now = after.limits[window];
+    if (now === undefined) return 'limit-removed';
+    if (now > was) return 'limit';
+    const was3 = thresholds(was, marginsFor(before, window));
+    const now3 = thresholds(now, marginsFor(after, window));
+    if (now3.some((step, i) => step > was3[i]!)) found ??= 'margins';
+  }
+  if (found) return found;
+  if ((before.resume ?? DEFAULT_RESUME) === 'manual' && (after.resume ?? DEFAULT_RESUME) === 'auto') return 'resume';
+  if ((after.maxResumes ?? DEFAULT_MAX_RESUMES) > (before.maxResumes ?? DEFAULT_MAX_RESUMES)) return 'max-resumes';
+  if ((after.maxWaitHours ?? DEFAULT_MAX_WAIT_HOURS) > (before.maxWaitHours ?? DEFAULT_MAX_WAIT_HOURS)) return 'max-wait';
+  return undefined;
+}
+
+const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+const validPct = (value: unknown): value is number => finite(value) && value >= 0 && value <= 100;
+const SESSION = /^[A-Za-z0-9_-]{1,64}$/;
+
+function windowOf(value: unknown, seconds: boolean): WindowReading | undefined {
+  if (!isObject(value)) return undefined;
+  const pct = value[seconds ? 'used_percentage' : 'pct'];
+  const resets = value[seconds ? 'resets_at' : 'resetsAt'];
+  if (!validPct(pct) || !finite(resets) || resets <= 0) return undefined;
+  return { pct, resetsAt: seconds ? resets * 1000 : resets };
+}
+
+/**
+ * A reading from the JSON Claude Code gives a status line: `rate_limits.five_hour` and `.seven_day`
+ * (`used_percentage`, `resets_at` in seconds), `session_id` and `cost.total_cost_usd`. Only numbers and
+ * a session id of a fixed pattern are kept; a window that is missing or not numbers is left out.
+ */
+export function readingFromStatusLine(input: unknown, now: number): QuotaReading {
+  const data = isObject(input) ? input : {};
+  const limits = isObject(data.rate_limits) ? data.rate_limits : {};
+  const cost = isObject(data.cost) ? data.cost.total_cost_usd : undefined;
+  const fiveHour = windowOf(limits.five_hour, true);
+  const sevenDay = windowOf(limits.seven_day, true);
+  return {
+    at: now,
+    ...(typeof data.session_id === 'string' && SESSION.test(data.session_id) ? { session: data.session_id } : {}),
+    ...(fiveHour ? { fiveHour } : {}),
+    ...(sevenDay ? { sevenDay } : {}),
+    ...(finite(cost) && cost >= 0 ? { costUsd: cost } : {}),
+  };
+}
+
+/** A meter file's reading, or undefined when it is not a valid one. Numbers in milliseconds, as `readingFromStatusLine` leaves them. */
+export function parseReading(text: string): QuotaReading | undefined {
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  if (!isObject(data) || !finite(data.at) || data.at <= 0) return undefined;
+  const fiveHour = windowOf(data.fiveHour, false);
+  const sevenDay = windowOf(data.sevenDay, false);
+  return {
+    at: data.at,
+    ...(typeof data.session === 'string' && SESSION.test(data.session) ? { session: data.session } : {}),
+    ...(fiveHour ? { fiveHour } : {}),
+    ...(sevenDay ? { sevenDay } : {}),
+    ...(finite(data.costUsd) && data.costUsd >= 0 ? { costUsd: data.costUsd } : {}),
+  };
+}
+
+/**
+ * The team's quota: for each window with a limit, the highest share among the readings of the last
+ * `MAX_READING_AGE_MS` whose reset is still ahead (the highest is the safe one: a file rewritten to show
+ * 0% does not count). `previous` is what was known before: a level only goes down when its window passed
+ * its reset or its limit or margins changed. A reading that is old, missing or not valid never lowers it,
+ * so a stopped team does not come back because a member stopped answering.
+ */
+export function quotaLevel(options: QuotaOptions, readings: readonly QuotaReading[], now: number, previous?: QuotaState): QuotaState {
+  const windows: QuotaState['windows'] = {};
+  let level: QuotaLevel = 'ok';
+  for (const window of QUOTA_WINDOWS) {
+    const limit = options.limits[window];
+    if (limit === undefined) continue;
+    const margins = marginsFor(options, window);
+    let best: WindowReading | undefined;
+    for (const reading of readings) {
+      const seen = reading[READING_KEY[window]];
+      if (!seen || now - reading.at > MAX_READING_AGE_MS || reading.at > now + MAX_READING_AGE_MS || seen.resetsAt <= now) continue;
+      if (best === undefined || seen.pct > best.pct) best = seen;
+    }
+    const was = previous?.windows[window];
+    const kept =
+      was !== undefined && was.limit === limit && was.margins.join() === margins.join() && (was.resetsAt === undefined || was.resetsAt > now) ? was : undefined;
+    const fresh = best ? levelFor(best.pct, limit, margins) : 'ok';
+    const state: WindowState = {
+      level: kept && rank(kept.level) > rank(fresh) ? kept.level : fresh,
+      limit,
+      margins,
+      ...(best ? { pct: best.pct, resetsAt: best.resetsAt } : kept?.resetsAt !== undefined ? { pct: kept.pct, resetsAt: kept.resetsAt } : {}),
+    };
+    windows[window] = state;
+    level = higher(level, state.level);
+  }
+  return { level, windows };
+}

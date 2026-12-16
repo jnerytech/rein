@@ -9,6 +9,7 @@
 - [A líder só coordena](#a-líder-só-coordena)
 - [Como as sessões conversam e rodam](#como-as-sessões-conversam-e-rodam)
 - [Iniciar uma equipe: opções e verificações](#iniciar-uma-equipe-opções-e-verificações)
+- [O limite de cota](#o-limite-de-cota)
 - [Como o trabalho flui](#como-o-trabalho-flui)
 - [Janela de compactação por sessão](#janela-de-compactação-por-sessão)
 - [Onde as equipes ficam guardadas](#onde-as-equipes-ficam-guardadas)
@@ -322,6 +323,38 @@ Team imgx-review-01 in /home/me/imgx
 ```
 
 `--save` salva só o que você digitou, não os padrões das personas.
+
+## O limite de cota
+
+Uma assinatura tem uma parte de uso para cada janela de tempo: as últimas 5 horas (`5h`) e os últimos 7 dias (`7d`).
+Uma equipe pode gastá-la rápido. `--quota` dá à equipe um limite para cada janela, em porcentagem da parte:
+`5h=80,7d=60` para um por janela, ou `80` para as duas. O rein mede o uso enquanto a equipe trabalha e diz onde
+ela está. Esta primeira versão só mede e mostra: nada para ainda.
+
+```sh
+rein team --members developer,reviewer --quota 5h=80,7d=60
+rein team quota
+rein team quota --limit 5h=70
+```
+
+- **Degraus.** Abaixo de cada limite ficam três degraus: um aviso 10 pontos abaixo, um ponto de salvamento 5 abaixo e uma parada
+  2 abaixo (80 dá 70, 75 e 78). `--quota-margins 10,5,2` muda as distâncias; `--quota-margins 7d=15,8,3` muda uma janela.
+  `--quota-resume auto|manual` diz o que vem depois de uma parada; fica guardado para a próxima versão.
+- **Como mede.** Cada sessão mostra uma linha de status que guarda os números que o Claude Code entrega (a parte de
+  cada janela e quando ela zera) num arquivo da pasta da run da equipe. Ela mostra `quota 5h 62/80 · 7d 31/60`,
+  ou a sua própria linha de status, quando a pasta do Claude Code da equipe tem uma. A linha de status do projeto fica desligada enquanto o limite estiver ligado,
+  e o rein avisa na partida. Uma equipe sem limite não tem linha de status nossa, nem arquivo, nem configuração.
+- **O nível da equipe** é o mais alto entre as janelas, pela leitura mais alta dos últimos dez minutos. O nível
+  mostrado agora é calculado de novo a cada vez a partir das leituras; uma versão futura o guarda, para que só desça quando a janela zera ou você muda o limite.
+  `rein team status` mostra a linha, e `rein team quota` mostra cada janela, seus degraus e os arquivos que ignorou.
+- **Mudar.** `rein team quota [<run>]` aceita `--limit`, `--margins`, `--resume`, `--max-resumes`,
+  `--max-wait-hours` e `--off`. Uma sessão do Claude Code, ou um comando sem terminal para responder, pode apertar o limite mas
+  não afrouxá-lo (limite maior, janela sem limite, margens menores, mais retomadas, `--off`): rode esses você mesmo, num terminal.
+  Um limite dado a uma equipe que não tinha vale quando as sessões reiniciam: `rein team refresh --all`, e `rein team resume` para a líder.
+- **Contas.** As partes vêm com uma conta de assinatura (claude.ai). Uma conta com chave de API não dá nenhuma, e
+  a equipe mostra `ainda sem leitura`.
+- **Um arquivo de equipe** pode ter o mesmo num objeto `quota`: `"quota": { "limits": { "5h": 80, "7d": 60 }, "margins": [10, 5, 2] }`.
+  A partida mostra os limites em vigor antes de abrir uma sessão.
 
 ## Como o trabalho flui
 

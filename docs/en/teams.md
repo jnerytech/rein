@@ -9,6 +9,7 @@
 - [The lead only coordinates](#the-lead-only-coordinates)
 - [How the sessions talk and run](#how-the-sessions-talk-and-run)
 - [Starting a team: options and checks](#starting-a-team-options-and-checks)
+- [The quota limit](#the-quota-limit)
 - [How work flows](#how-work-flows)
 - [Compaction window per session](#compaction-window-per-session)
 - [Where teams are stored](#where-teams-are-stored)
@@ -321,6 +322,38 @@ Team imgx-review-01 in /home/me/imgx
 ```
 
 `--save` saves only what you typed, not the persona defaults.
+
+## The quota limit
+
+A subscription has a share of use for each window of time: the last 5 hours (`5h`) and the last 7 days (`7d`).
+A team can use it up fast. `--quota` gives the team a limit for each window, in percent of the share:
+`5h=80,7d=60` for one per window, or `80` for both. rein measures the use as the team works and tells you where
+it stands. This first version only measures and shows: nothing stops yet.
+
+```sh
+rein team --members developer,reviewer --quota 5h=80,7d=60
+rein team quota
+rein team quota --limit 5h=70
+```
+
+- **Steps.** Under each limit sit three steps: a warning 10 points under it, a checkpoint 5 under and a stop 2 under
+  (80 gives 70, 75 and 78). `--quota-margins 10,5,2` changes the distances; `--quota-margins 7d=15,8,3` changes one window.
+  `--quota-resume auto|manual` says what comes after a stop; it is kept for the next version.
+- **How it measures.** Each session shows a status line that keeps the numbers Claude Code gives it (the share of
+  each window and when it resets) in a file of the team's run folder. It shows `quota 5h 62/80 · 7d 31/60`,
+  or your own status line when your Claude Code folder has one. The status line of the project is turned off while the limit is on,
+  and rein says so at the start. A team with no limit has no status line of ours, no file and no setting.
+- **The team's level** is the highest of the windows, from the highest reading of the last ten minutes. A level
+  shown now is worked out again from the readings each time; a later version will keep it, so that it falls only when the window resets or you change the limit.
+  `rein team status` shows the line, and `rein team quota` shows each window, its steps and any file it ignored.
+- **Changing it.** `rein team quota [<run>]` takes `--limit`, `--margins`, `--resume`, `--max-resumes`,
+  `--max-wait-hours` and `--off`. A session of Claude Code, or a command with no terminal to answer in, can tighten the limit but
+  cannot loosen it (a higher limit, no limit for a window, smaller margins, more resumes, `--off`): run those yourself in a terminal.
+  A limit given to a team that had none takes hold when the sessions restart: `rein team refresh --all`, and `rein team resume` for the lead.
+- **Accounts.** The shares come with a subscription account (claude.ai). An account with an API key gives none, and
+  the team shows `no reading yet`.
+- **A team file** can hold the same as a `quota` object: `"quota": { "limits": { "5h": 80, "7d": 60 }, "margins": [10, 5, 2] }`.
+  The start prints the limits in force before a session opens.
 
 ## How work flows
 

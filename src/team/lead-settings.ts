@@ -47,7 +47,7 @@ export function leadEnv(context: string, memory: string): Record<string, string>
 }
 
 /** A word for `sh`, quoted only when it needs to be. */
-function shWord(word: string): string {
+export function shWord(word: string): string {
   return /^[\w@%+=:,./-]+$/.test(word) ? word : `'${word.replace(/'/g, `'\\''`)}'`;
 }
 

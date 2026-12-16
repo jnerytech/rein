@@ -1,0 +1,307 @@
+import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { RefusedError, UsageError } from '../../src/args.js';
+import { SETTINGS_FILE_PREFIX } from '../../src/connection.js';
+import { safeRead } from '../../src/fs-util.js';
+import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
+import { parseTeamArgs } from '../../src/team/args.js';
+import { printStatus } from '../../src/team/commands.js';
+import { teamFromPersonas, validateTeam, type TeamDef } from '../../src/team/definition.js';
+import { startTeam } from '../../src/team/launch.js';
+import type { TeamPorts } from '../../src/team/ports.js';
+import { meterSettings, quotaNotes, setQuota, showQuota } from '../../src/team/quota.js';
+import { quotaDir, readMeters } from '../../src/team/quota-files.js';
+import { leadArgs, memberArgs } from '../../src/team/session-args.js';
+import { realPorts } from '../../src/team/ports.js';
+import { fakePorts, type FakePorts } from '../fakes/ports.js';
+import { tmpDir } from '../fakes/tmp.js';
+
+// ADR 0013, delivery 1a: measuring and showing the quota limit, and the one place that writes it.
+// The host and Claude Code are fakes; the run files and the meter folder are real.
+
+const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
+const RUN = 'shop-team-01';
+const NOW = new Date('2026-12-11T12:00:00Z');
+const LATER = NOW.getTime() + 3_600_000;
+
+function team(def: TeamDef, { env: extra = {}, terminal = true }: { env?: NodeJS.ProcessEnv; terminal?: boolean } = {}) {
+  const base = realpathSync(tmpDir('rein-quota-'));
+  const cwd = join(base, 'shop');
+  mkdirSync(cwd);
+  const env: NodeJS.ProcessEnv = { XDG_CONFIG_HOME: join(base, 'config'), XDG_STATE_HOME: join(base, 'state'), HOME: base, ...extra };
+  const fake: FakePorts = fakePorts(NOW, env);
+  const { runs, sessions } = realPorts(env);
+  const ports: TeamPorts = { ...fake, runs, sessions, ...(terminal ? { ask: (() => undefined) as unknown as TeamPorts['ask'] } : {}) };
+  startTeam(def, 'team', catalog, { cwd }, ports);
+  const run = () => ports.runs.read(RUN);
+  const meter = (member: string, reading: object) => {
+    const dir = quotaDir(RUN, env);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, `${member}.json`), JSON.stringify(reading));
+  };
+  return { base, cwd, env, fake, ports, run, meter };
+}
+
+const withLimit = (quota: TeamDef['quota']): TeamDef => ({ ...teamFromPersonas(['developer']), quota });
+const limit = (change: string) => parseTeamArgs(['quota', ...change.split(' ')]);
+const changeOf = (line: string) => {
+  const args = limit(line);
+  if (args.kind !== 'quota') throw new Error('not a quota command');
+  return args.change;
+};
+const settingsOf = (args: string[]): { statusLine?: { type: string; command: string; refreshInterval: number } } => {
+  const value = args[args.indexOf('--settings') + 1]!;
+  return JSON.parse(value.startsWith(SETTINGS_FILE_PREFIX) ? value.slice(SETTINGS_FILE_PREFIX.length) : value);
+};
+
+beforeEach(() => vi.spyOn(console, 'error').mockImplementation(() => {}));
+afterEach(() => vi.restoreAllMocks());
+
+describe('the meter in the sessions', () => {
+  it('puts the meter as the status line of the lead and every member while a limit is on', () => {
+    const t = team(withLimit({ limits: { '5h': 80, '7d': 60 } }));
+    for (const [who, args] of [
+      ['lead', leadArgs(t.run(), catalog, undefined, undefined, t.ports)],
+      ['developer-01', memberArgs(t.run(), t.run().members[0]!, catalog, undefined, undefined, t.ports)],
+    ] as const) {
+      const line = settingsOf(args).statusLine!;
+      expect(line.type).toBe('command');
+      expect(line.refreshInterval).toBe(30);
+      expect(line.command).toContain('quota-meter.js');
+      expect(line.command).toContain(`${who} `);
+      expect(line.command).toContain('5h=80,7d=60');
+      expect(line.command).toContain(quotaDir(RUN, t.env));
+    }
+  });
+
+  it('adds nothing without a limit: no status line, no setting, no file', () => {
+    const t = team(teamFromPersonas(['developer']));
+    expect(meterSettings(t.run(), 'lead', t.ports)).toBeUndefined();
+    expect(JSON.stringify(settingsOf(leadArgs(t.run(), catalog, undefined, undefined, t.ports)))).not.toContain('statusLine');
+    const member = memberArgs(t.run(), t.run().members[0]!, catalog, undefined, undefined, t.ports);
+    expect(member.join(' ')).not.toContain('statusLine');
+    expect(t.run().options.quota).toBeUndefined();
+    expect(readMeters(quotaDir(RUN, t.env))).toEqual({ readings: [], problems: [] });
+  });
+
+  it('puts no key, address or account value in the command', () => {
+    const t = team(withLimit({ limits: { '5h': 80 } }));
+    const env = { ...t.env, ANTHROPIC_API_KEY: 'sk-fake-key-123', ANTHROPIC_BASE_URL: 'http://127.0.0.1:9' };
+    const { command } = (meterSettings(t.run(), 'lead', { env }) as { statusLine: { command: string } }).statusLine;
+    expect(command).toContain('quota-meter.js');
+    expect(command).not.toMatch(/sk-fake|127\.0\.0\.1|ANTHROPIC/);
+  });
+});
+
+describe('the start', () => {
+  it('says the limits in force before a session opens, from a team file too', () => {
+    const t = team(withLimit({ limits: { '5h': 80, '7d': 60 } }));
+    expect(t.fake.info.filter((l) => l.startsWith('rein: quota limit'))).toEqual(['rein: quota limit 5h 80%, 7d 60%; margins 10,5,2; resume auto.']);
+    expect(t.run().options.quota).toEqual({ limits: { '5h': 80, '7d': 60 } });
+  });
+
+  it('says it in the language of the team, and when the project has its own status line', () => {
+    const base = realpathSync(tmpDir('rein-quota-pl-'));
+    const cwd = join(base, 'shop');
+    mkdirSync(join(cwd, '.claude'), { recursive: true });
+    writeFileSync(join(cwd, '.claude', 'settings.json'), JSON.stringify({ statusLine: { type: 'command', command: 'echo project' } }));
+    const env = { XDG_CONFIG_HOME: join(base, 'config'), XDG_STATE_HOME: join(base, 'state'), HOME: base };
+    const fake = fakePorts(NOW, env);
+    const { runs, sessions } = realPorts(env);
+    const ports: TeamPorts = { ...fake, runs, sessions };
+    startTeam({ ...withLimit({ limits: { '5h': 80 }, margins: [10, 5, 2] }), lang: 'pt-BR' }, 'team', catalog, { cwd }, ports);
+    expect(quotaNotes(runs.read(RUN))).toEqual([
+      'rein: limite de cota 5h 80%; margens 10,5,2; retomada auto.',
+      'rein: a linha de status do próprio projeto fica desligada enquanto o limite de cota estiver ligado.',
+    ]);
+    expect(fake.info).toContain('rein: limite de cota 5h 80%; margens 10,5,2; retomada auto.');
+  });
+
+  it('says nothing about a quota when there is none', () => {
+    expect(team(teamFromPersonas(['developer'])).fake.info.join('\n')).not.toMatch(/quota/i);
+  });
+
+  it('refuses a team file with a quota that cannot be a limit', () => {
+    for (const quota of [{ limits: { '5h': 100 } }, { limits: {} }, { limits: { '1h': 50 } }, { limits: { '5h': 80 }, margins: [1, 5, 9] }] as TeamDef['quota'][]) {
+      expect(() => validateTeam(withLimit(quota), new Set(catalog.keys()))).toThrow(UsageError);
+    }
+  });
+});
+
+describe('quota options of the command line', () => {
+  it('reads --quota, --quota-margins and --quota-resume of start', () => {
+    const args = parseTeamArgs(['--members', 'developer', '--quota', '5h=80,7d=60', '--quota-margins', '10,5,2', '--quota-margins', '7d=15,8,3', '--quota-resume', 'manual']);
+    expect(args).toMatchObject({ kind: 'start', quota: { limits: { '5h': 80, '7d': 60 }, margins: [10, 5, 2], windowMargins: { '7d': [15, 8, 3] }, resume: 'manual' } });
+    expect(parseTeamArgs(['--members', 'developer', '--quota', '80'])).toMatchObject({ quota: { limits: { '5h': 80, '7d': 80 } } });
+  });
+
+  it('refuses a bad value, and the margins or resume with no limit', () => {
+    expect(() => parseTeamArgs(['--members', 'developer', '--quota', '5h=120'])).toThrow(UsageError);
+    expect(() => parseTeamArgs(['--members', 'developer', '--quota-margins', '10,5,2'])).toThrow(/--quota/);
+    expect(() => parseTeamArgs(['--members', 'developer', '--quota-resume', 'auto'])).toThrow(/--quota/);
+  });
+
+  it('reads rein team quota, to show or to change', () => {
+    expect(parseTeamArgs(['quota'])).toEqual({ kind: 'quota', run: undefined, change: {} });
+    expect(parseTeamArgs(['quota', RUN, '--limit', '5h=70', '--margins', '10,5,2', '--margins', '7d=9,5,1', '--resume', 'manual', '--max-resumes', '1', '--max-wait-hours', '3'])).toEqual({
+      kind: 'quota',
+      run: RUN,
+      change: { limits: { '5h': 70 }, margins: [10, 5, 2], windowMargins: { '7d': [9, 5, 1] }, resume: 'manual', maxResumes: 1, maxWaitHours: 3 },
+    });
+    expect(parseTeamArgs(['quota', '--limit', '7d=', '--off'])).toMatchObject({ change: { limits: { '7d': null }, off: true } });
+    expect(() => parseTeamArgs(['quota', '--limit', 'x'])).toThrow(UsageError);
+    expect(() => parseTeamArgs(['quota', '--resume', 'maybe'])).toThrow(UsageError);
+    expect(() => parseTeamArgs(['quota', '--max-resumes', 'many'])).toThrow(UsageError);
+  });
+});
+
+describe('the one place that writes options.quota', () => {
+  const start = () => team(withLimit({ limits: { '5h': 80, '7d': 60 }, resume: 'manual', maxResumes: 2, maxWaitHours: 6 }));
+
+  it('lowers a limit, raises margins and cuts the resumes, from a terminal', () => {
+    const t = start();
+    setQuota(t.run(), changeOf('--limit 5h=70'), t.ports);
+    setQuota(t.run(), changeOf('--margins 15,8,3 --max-resumes 1 --max-wait-hours 2'), t.ports);
+    expect(t.run().options.quota).toEqual({ limits: { '5h': 70, '7d': 60 }, margins: [15, 8, 3], resume: 'manual', maxResumes: 1, maxWaitHours: 2 });
+  });
+
+  it('turns the limit off from a terminal, and a limit on for a team that had none', () => {
+    const t = start();
+    setQuota(t.run(), { off: true }, t.ports);
+    expect(t.run().options.quota).toBeUndefined();
+    const none = team(teamFromPersonas(['developer']));
+    setQuota(none.run(), changeOf('--limit 5h=80'), none.ports);
+    expect(none.run().options.quota).toEqual({ limits: { '5h': 80 } });
+    expect(none.fake.info.join('\n')).toMatch(/restart/);
+  });
+
+  const loosenings: [string, string][] = [
+    ['--off', 'turning the limit off'],
+    ['--limit 7d=', "taking a window's limit away"],
+    ['--limit 5h=90', 'a higher limit'],
+    ['--margins 3,2,1', 'smaller margins'],
+    ['--resume auto', 'turning automatic resume on'],
+    ['--max-resumes 5', 'more automatic resumes'],
+    ['--max-wait-hours 24', 'a longer wait for a reset'],
+  ];
+
+  it.each(loosenings)('refuses %s inside a Claude Code session and leaves the record as it was', (line, what) => {
+    const t = team(withLimit({ limits: { '5h': 80, '7d': 60 }, resume: 'manual', maxResumes: 2, maxWaitHours: 6 }), { env: { CLAUDECODE: '1' } });
+    const before = JSON.stringify(t.run().options.quota);
+    expect(() => setQuota(t.run(), changeOf(line), t.ports)).toThrow(RefusedError);
+    expect(() => setQuota(t.run(), changeOf(line), t.ports)).toThrow(what);
+    expect(JSON.stringify(t.run().options.quota)).toBe(before);
+  });
+
+  it.each(loosenings)('refuses %s with no terminal to answer in', (line) => {
+    const t = team(withLimit({ limits: { '5h': 80, '7d': 60 }, resume: 'manual', maxResumes: 2, maxWaitHours: 6 }), { terminal: false });
+    expect(() => setQuota(t.run(), changeOf(line), t.ports)).toThrow(RefusedError);
+    expect(t.run().options.quota?.limits).toEqual({ '5h': 80, '7d': 60 });
+  });
+
+  it('lets a session tighten the limit, keep it, or give a first one', () => {
+    const t = team(withLimit({ limits: { '5h': 80, '7d': 60 }, resume: 'manual', maxResumes: 2 }), { env: { CLAUDECODE: '1' } });
+    setQuota(t.run(), changeOf('--limit 5h=70 --max-resumes 1 --margins 12,6,2'), t.ports);
+    expect(t.run().options.quota).toMatchObject({ limits: { '5h': 70, '7d': 60 }, maxResumes: 1, margins: [12, 6, 2] });
+    setQuota(t.run(), changeOf('--limit 5h=70'), t.ports);
+  });
+
+  it('refuses a change to a team that has no limit, unless it gives one', () => {
+    const t = team(teamFromPersonas(['developer']));
+    expect(() => setQuota(t.run(), changeOf('--max-resumes 1'), t.ports)).toThrow(UsageError);
+    expect(() => setQuota(t.run(), changeOf('--off'), t.ports)).not.toThrow();
+  });
+
+  it('refuses a value that cannot be a limit, and does not write it', () => {
+    const t = start();
+    expect(() => setQuota(t.run(), { margins: [1, 5, 9] }, t.ports)).toThrow(UsageError);
+    expect(() => setQuota(t.run(), { limits: { '5h': 5 }, margins: [10, 5, 2] }, t.ports)).toThrow(UsageError);
+    expect(t.run().options.quota?.limits).toEqual({ '5h': 80, '7d': 60 });
+  });
+});
+
+describe('showing the quota', () => {
+  it('shows each window, its share and level, and the steps, and says when there is no reading', () => {
+    const t = team(withLimit({ limits: { '5h': 80, '7d': 60 } }));
+    t.fake.info.length = 0;
+    showQuota(t.run(), t.ports);
+    expect(t.fake.info).toContain('  5h: limit 80%, now no reading yet, within the limit');
+    expect(t.fake.info.join('\n')).toContain('5h steps: warning 70%, checkpoint 75%, stop 78%');
+    expect(t.fake.info.join('\n')).toContain('No session has written a reading yet');
+
+    t.meter('lead', { at: NOW.getTime(), fiveHour: { pct: 71, resetsAt: LATER }, sevenDay: { pct: 20, resetsAt: LATER } });
+    t.fake.info.length = 0;
+    showQuota(t.run(), t.ports);
+    expect(t.fake.info.join('\n')).toContain('5h: limit 80%, now 71%, warning');
+    expect(t.fake.info.join('\n')).toContain('7d: limit 60%, now 20%, within the limit');
+  });
+
+  it('says there is no limit for a team without one', () => {
+    const t = team(teamFromPersonas(['developer']));
+    t.fake.info.length = 0;
+    showQuota(t.run(), t.ports);
+    expect(t.fake.info).toEqual([`Team ${RUN} has no quota limit.`]);
+  });
+
+  it('adds a line to the status of the team', () => {
+    const t = team(withLimit({ limits: { '5h': 80 } }));
+    t.meter('lead', { at: NOW.getTime(), fiveHour: { pct: 76, resetsAt: LATER } });
+    t.fake.info.length = 0;
+    printStatus(t.run(), t.ports);
+    expect(t.fake.info).toContain('  quota: 5h 76/80 (checkpoint)');
+    const none = team(teamFromPersonas(['developer']));
+    none.fake.info.length = 0;
+    printStatus(none.run(), none.ports);
+    expect(none.fake.info.join('\n')).not.toMatch(/quota:/);
+  });
+});
+
+describe('reading the meter files', () => {
+  it('reads only regular files of a few bytes, and says what it ignored', () => {
+    const t = team(withLimit({ limits: { '5h': 80 } }));
+    t.meter('good', { at: NOW.getTime(), fiveHour: { pct: 10, resetsAt: LATER } });
+    const dir = quotaDir(RUN, t.env);
+    writeFileSync(join(dir, 'big.json'), ' '.repeat(5000));
+    writeFileSync(join(dir, 'junk.json'), 'not json');
+    writeFileSync(join(t.base, 'target.json'), JSON.stringify({ at: NOW.getTime(), fiveHour: { pct: 99, resetsAt: LATER } }));
+    symlinkSync(join(t.base, 'target.json'), join(dir, 'link.json'));
+    mkdirSync(join(dir, 'folder.json'));
+    execFileSync('mkfifo', [join(dir, 'pipe.json')]);
+    execFileSync('mkfifo', [join(dir, 'evil‮name.json')]);
+
+    const { readings, problems } = readMeters(dir);
+    expect(readings).toHaveLength(1);
+    expect(Object.fromEntries(problems.map((p) => [p.file, p.why]))).toEqual({
+      'big.json': 'too-big',
+      'junk.json': 'invalid',
+      'link.json': 'link',
+      'folder.json': 'not-a-file',
+      'pipe.json': 'not-a-file',
+      'evil?name.json': 'not-a-file',
+    });
+  });
+
+  it('reads nothing from a quota folder that is a link', () => {
+    const t = team(withLimit({ limits: { '5h': 80 } }));
+    const elsewhere = join(t.base, 'elsewhere');
+    mkdirSync(elsewhere);
+    writeFileSync(join(elsewhere, 'a.json'), JSON.stringify({ at: NOW.getTime() }));
+    const link = join(t.base, 'quota-link');
+    symlinkSync(elsewhere, link);
+    expect(readMeters(link).readings).toEqual([]);
+  });
+
+  it('safeRead refuses a link, a folder and a named pipe without waiting on it', () => {
+    const base = mkdtempSync(join(realpathSync(tmpDir('rein-safe-')), 'x'));
+    writeFileSync(join(base, 'f'), 'hi');
+    symlinkSync(join(base, 'f'), join(base, 'l'));
+    execFileSync('mkfifo', [join(base, 'p')]);
+    expect(safeRead(join(base, 'f'))).toEqual({ text: 'hi' });
+    expect(safeRead(join(base, 'l'))).toEqual({ unreadable: 'link' });
+    expect(safeRead(join(base, 'p'))).toEqual({ unreadable: 'not-a-file' });
+    expect(safeRead(base)).toEqual({ unreadable: 'not-a-file' });
+    expect(safeRead(join(base, 'none'))).toEqual({ unreadable: 'missing' });
+  });
+});

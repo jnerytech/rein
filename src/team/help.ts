@@ -27,6 +27,10 @@ Usage:
                                          (--project: only the project's file)
   rein team set [--run <run>] [--tier <t>] [--worktrees | --no-worktrees]
                                          Change a running team's cost tier or worktrees
+  rein team quota [<run>] [--limit <5h=70,7d=50>] [--margins <10,5,2>]... [--resume auto|manual]
+                  [--max-resumes <n>] [--max-wait-hours <n>] [--off]
+                                         Show the quota limit of a running team, or change it; a session
+                                         cannot loosen it (a higher limit, --off, smaller margins)
   rein team stop [<run>]                 Stop the background members, and remove their merged worktrees
   rein team resume [<run>] [--run <run>] [--print-cmd] [--tier <t>] [--worktrees | --no-worktrees]
                                          Bring back a team: restart missing members, reopen the lead here
@@ -55,6 +59,10 @@ Options for starting a team:
   --project              With --save: save it in the project's .rein/teams, wherever the project is
   --user                 With --save: save it in your config folder, for every project
   --print-cmd            Print the commands it would run instead of starting anything (also: add, resume)
+  --quota <5h=80,7d=60>  Limit the team's use of the account's quota, in percent of each window (80 sets both);
+                         measured and shown only: nothing stops yet. Subscription accounts only
+  --quota-margins <10,5,2>  Warning, checkpoint and stop sit this far under the limit (7d=15,8,3 for one window)
+  --quota-resume auto|manual  What comes after a stop (default: auto)
   --no-worktrees         In a git repository, members share the folder instead of each having a git worktree
                          (a team file can set "worktrees": false)
 

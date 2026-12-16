@@ -8,6 +8,7 @@ import { deriveMemberState, effectiveTuning } from '../shared/member-state.js';
 import { findTeam, listTeams } from './definition.js';
 import { hostMissing, type SessionHost } from './host.js';
 import { attachLine } from './member.js';
+import { quotaStatus } from './quota.js';
 import { resolveRunName } from './run-name.js';
 import { memberHost, realPorts, type RunStore, type TeamPorts } from './ports.js';
 import { sweepRun } from './sweep.js';
@@ -158,6 +159,8 @@ export function printStatus(run: TeamRun, ports: TeamPorts = realPorts()): void 
     const shared = run.options.worktrees.newMembers === false ? ' · new members share the folder' : '';
     ports.out.info(`  worktrees: ${worktrees} (base ${run.options.worktrees.base})${shared}`);
   }
+  const quota = quotaStatus(run, ports);
+  if (quota) ports.out.info(`  ${quota}`);
   const width = Math.max('lead'.length, ...run.members.map((m) => m.name.length));
   const sessionWidth = Math.max(run.lead.session.length, ...run.members.map((m) => m.session.length));
   const tuning = (s: TeamRun['lead']) => tuningCell(effectiveTuning(run, s));

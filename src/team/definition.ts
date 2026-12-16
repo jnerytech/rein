@@ -11,6 +11,7 @@ import { writeJsonAtomic } from '../fs-util.js';
 import { MENU_TEXTS, type MenuTexts } from '../menu-texts.js';
 import { isPermissionMode, isTier, type PermissionMode, type Tier } from '../options.js';
 import { nextSessionName } from '../session-name.js';
+import { normalizeQuota, QuotaError, type QuotaOptions } from '../shared/quota.js';
 
 /** One member of a team; `name` is how teammates and the lead refer to it. */
 export interface MemberDef {
@@ -54,6 +55,8 @@ export interface TeamDef {
   permission?: PermissionMode;
   /** `false`: every member shares the folder, with no git worktrees (ADR 0005, section 8). Default: worktrees in a git repository. */
   worktrees?: boolean;
+  /** A quota limit for the team (ADR 0013): the same object `options.quota` of the run holds. */
+  quota?: QuotaOptions;
 }
 
 export type TeamSource = 'user' | 'project';
@@ -206,6 +209,14 @@ export function validateTeam(
   }
   if (def.tier !== undefined && !isTier(def.tier)) throw new UsageError(texts.badTier(def.tier));
   if (def.worktrees !== undefined && typeof def.worktrees !== 'boolean') throw new UsageError(texts.badWorktrees);
+  if (def.quota !== undefined) {
+    try {
+      normalizeQuota(def.quota);
+    } catch (err) {
+      if (err instanceof QuotaError) throw new UsageError(texts.badQuota(err.message));
+      throw err;
+    }
+  }
   const windows: [string | undefined, string][] = [
     [def.autocompact, texts.windowOfTeam],
     [def.lead?.autocompact, texts.windowOfLead],
