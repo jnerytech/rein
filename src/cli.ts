@@ -184,7 +184,7 @@ async function main(): Promise<void> {
       const guard = creatorGuard({ context: contextNew, persona: personaNew }, catalog, bin, language.texts, options.permission);
       const args = prepare(catalog, withSoloHub(withNotices(options, guard)), guard ? { settings: guard.settings } : {});
       exportEffort(args);
-      if (contextNew) endLike((await runReviewed(bin, args, guard?.env, contextNew, language.texts, [], maintainerOffer(process.cwd(), catalog))).end);
+      if (contextNew) endLike((await runReviewed(bin, args, guard?.env, contextNew, language.texts, [], maintainerOffer(process.cwd(), catalog, options.permission))).end);
       else if (personaNew) endLike(await runPersonaReviewed(bin, args, guard?.env, personaNew, language.texts));
       else launch(bin, args, guard ? { env: guard.env } : {});
       return;

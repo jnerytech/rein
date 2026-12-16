@@ -806,6 +806,16 @@ describe('project instructions from the menu', () => {
     expect(saved.permission).not.toBe('auto');
   });
 
+  it('offers the maintainer only in the default mode, where the guard lists its file', async () => {
+    execFileSync('git', ['init', '-q'], { cwd });
+    answers = ['context', 'developer', 'default', true];
+    const { options: safe } = await runInteractive(catalog, 'claude', cwd);
+    answers = ['context', 'developer', 'auto', true];
+    const { options: auto } = await runInteractive(catalog, 'claude', cwd);
+    expect(safe.passthrough.at(-1)).toContain('Maintainer suggestion');
+    expect(auto.passthrough.at(-1)).not.toContain('Maintainer suggestion');
+  });
+
   it('starts the mode at default again when the persona is chosen again', async () => {
     answers = ['context', 'developer', 'auto', ESC, ESC, 'reviewer', 'default', true];
     await runInteractive(catalog, 'claude', cwd);

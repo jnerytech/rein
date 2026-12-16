@@ -403,7 +403,7 @@ export async function runInteractive(
   /** "New session" picked on the Continue step: it already answered the Session step. */
   let fresh = false;
   /** A guided session of the creator: its first message, and the file or folder it writes. */
-  let guided: { prompt: string; target?: ContextTarget[]; persona?: PersonaTarget } | undefined;
+  let guided: { prompt: (mode: PermissionMode) => string; target?: ContextTarget[]; persona?: PersonaTarget } | undefined;
   const withContext = personaContextLines(cwd, new Set([...personaNames, 'all']));
   let options!: LaunchOptions;
   let confirmed = false;
@@ -611,7 +611,7 @@ export async function runInteractive(
         session,
         resumeId: resumeIdOf(),
         name: persona && session === 'new' ? typedName : undefined,
-        passthrough: guided ? [...creatorModeFlags(guidedPermission), ...CONTEXT_NEW_FLAGS, guided.prompt] : [],
+        passthrough: guided ? [...creatorModeFlags(guidedPermission), ...CONTEXT_NEW_FLAGS, guided.prompt(guidedPermission)] : [],
       };
       // Here, so the command shown below is the one that runs.
       options = withPromptRefresh(chosen, claudeBin);
@@ -675,7 +675,8 @@ export async function runInteractive(
     if (picked === BACK) return 'back';
     const target = contextTarget(cwd, picked, undefined);
     guidedPermission = CONTEXT_NEW_PERMISSION;
-    guided = { prompt: contextNewPrompt([picked], [target], [], undefined, maintainerOffer(cwd, catalog)), target: [target] };
+    // The maintainer is offered in the default mode only, so the prompt is made once the mode is chosen.
+    guided = { prompt: (mode) => contextNewPrompt([picked], [target], [], undefined, maintainerOffer(cwd, catalog, mode)), target: [target] };
     persona = CREATOR;
     lang = language.lang;
     model = NONE;
@@ -719,7 +720,7 @@ export async function runInteractive(
     newPersona = { ...newPersona, ...(name ? { name } : { name: undefined }) };
     const target = personaTarget(cwd, newPersona.place, process.env, name);
     guidedPermission = CONTEXT_NEW_PERMISSION;
-    guided = { prompt: personaNewPrompt(name, target, new Set(catalog.keys()), maintainerOffer(cwd, catalog)), persona: target };
+    guided = { prompt: (mode) => personaNewPrompt(name, target, new Set(catalog.keys()), maintainerOffer(cwd, catalog, mode)), persona: target };
     persona = CREATOR;
     lang = language.lang;
     model = NONE;
