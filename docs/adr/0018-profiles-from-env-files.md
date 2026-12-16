@@ -391,6 +391,11 @@ the same path, "Import from a .env" (item 11).
   promise to erase the key from the disk, from an editor's backup, from a shell history or from git history,
   and says that a key that was ever committed should be replaced. A file that git tracks was refused before,
   so rein never edits one.
+- **Changed after acceptance, 2026-12-16 (step 4):** `rein profile import` without a terminal always
+  refuses, since the question "Copy these profiles?" is the defense against an agent that runs the command;
+  so `--overwrite` without a terminal never writes either. A `settings.json` source is never edited or
+  deleted: rewriting JSON would drop what the file holds besides the profile, so the offer to remove the
+  source is made only for a `.env`.
 - **After the import** the user's file is the profile. A `.env` or `.env.local` in a project that still has the
   profile's name **wins for that project** (item 1: a later file wins, for a whole profile), and asks the
   question of item 3 the first time. With none, the profile of the user's file is used.
