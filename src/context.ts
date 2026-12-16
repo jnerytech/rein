@@ -50,7 +50,7 @@ export function describeProblem(problem: FileProblem, texts?: RepoFileTexts): st
   const { reason, path, real = '' } = problem;
   if (texts) return { link: texts.link(path), leaves: texts.leaves(path, real), 'not-file': texts.notFile, 'too-big': texts.tooBig, nul: texts.nul }[reason];
   return {
-    link: `${path} is a symbolic link, and rein does not read repository files through one`,
+    link: `${path} is a symbolic link, and rein does not read files through one`,
     leaves: `${path} leads outside the repository (to ${real}), and rein does not read there`,
     'not-file': 'not a file',
     'too-big': 'over 64 KB',

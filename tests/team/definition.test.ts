@@ -96,7 +96,7 @@ describe('team definitions', () => {
   });
 
   describe('project teams through symbolic links', () => {
-    const LINK = 'is a symbolic link, and rein does not read repository files through one';
+    const LINK = 'is a symbolic link, and rein does not read files through one';
     const setup = () => {
       const base = realpathSync(tmpDir('rein-team-links-'));
       const root = join(base, 'shop');

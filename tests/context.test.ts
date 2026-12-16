@@ -242,7 +242,7 @@ describe('the repository\'s context through symbolic links', () => {
     expect(context.files).toEqual([]);
     // A link above the files refuses each file of the folder that is there to be read: the file itself, one only.
     expect(context.warnings).toEqual(
-      (via === 'file' ? ['all'] : ['all', 'developer']).map((name) => `skipping context file ${join(root, '.rein', 'personas', 'en', `${name}.md`)}: ${link} is a symbolic link, and rein does not read repository files through one`),
+      (via === 'file' ? ['all'] : ['all', 'developer']).map((name) => `skipping context file ${join(root, '.rein', 'personas', 'en', `${name}.md`)}: ${link} is a symbolic link, and rein does not read files through one`),
     );
     expect(JSON.stringify(context)).not.toContain(SECRET);
   });
@@ -255,7 +255,7 @@ describe('the repository\'s context through symbolic links', () => {
     const args = prepare(loadPersonas(pt, '/nonexistent'), { persona: 'developer', lang: 'pt-BR', permission: 'yolo', session: 'new', passthrough: [] }, { cwd: root, env });
     expect(prompt(args)).not.toContain(SECRET);
     expect(error).toHaveBeenCalledWith(
-      `rein: ignorando o arquivo de contexto ${join(root, '.rein', 'personas', 'en', 'all.md')}: ${link} é um link simbólico, e o rein não lê arquivos do repositório através de um`,
+      `rein: ignorando o arquivo de contexto ${join(root, '.rein', 'personas', 'en', 'all.md')}: ${link} é um link simbólico, e o rein não lê arquivos através de um`,
     );
     vi.restoreAllMocks();
   });

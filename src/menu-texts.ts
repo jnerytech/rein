@@ -622,7 +622,7 @@ const en = {
     templateRefused: (path: string, why: string): string => `using rein's template, not ${path}: ${why}`,
     repoFile: {
       skipping: (path: string, why: string): string => `skipping context file ${path}: ${why}`,
-      link: (path: string): string => `${path} is a symbolic link, and rein does not read repository files through one`,
+      link: (path: string): string => `${path} is a symbolic link, and rein does not read files through one`,
       leaves: (path: string, real: string): string => `${path} leads outside the repository (to ${real}), and rein does not read there`,
       notFile: 'not a file',
       tooBig: 'over 64 KB',
@@ -1314,7 +1314,7 @@ const ptBR: MenuTexts = {
     templateRefused: (path, why) => `usando o template do rein, não ${path}: ${why}`,
     repoFile: {
       skipping: (path, why) => `ignorando o arquivo de contexto ${path}: ${why}`,
-      link: (path) => `${path} é um link simbólico, e o rein não lê arquivos do repositório através de um`,
+      link: (path) => `${path} é um link simbólico, e o rein não lê arquivos através de um`,
       leaves: (path, real) => `${path} leva para fora do repositório (para ${real}), e o rein não lê lá`,
       notFile: 'não é um arquivo',
       tooBig: 'passa de 64 KB',

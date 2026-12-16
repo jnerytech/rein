@@ -321,7 +321,7 @@ describe('persona names', () => {
 });
 
 describe('project personas through symbolic links', () => {
-  const LINK = 'is a symbolic link, and rein does not read repository files through one';
+  const LINK = 'is a symbolic link, and rein does not read files through one';
   /** A repository with an empty `.rein`, and `stolen`: a personas folder elsewhere with one persona. */
   const setup = () => {
     const base = realpathSync(tmpDir('rein-links-'));
