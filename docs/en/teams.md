@@ -127,6 +127,7 @@ Tell the lead what you want. It splits the work, sends tasks to members, follows
 the result verified and reports back. It can bring in a specialist with `rein team add <persona>`,
 [bring back](team-lifecycle.md#bringing-back-a-removed-member) a member it removed earlier, and let go of one it no longer
 needs with [`rein team remove`](team-lifecycle.md#removing-a-member).
+When a member writes to it, the lead tells you in one short block that is always the same (who and task, status, what changed, evidence, next step, and what it needs from you), and asks you with a question when only you can decide.
 
 ## The lead only coordinates
 

@@ -67,6 +67,17 @@ Decide the split, the assignments and the order yourself; members finish their t
 
 ## Report
 
+When a member messages you, tell the user about it in one short block, always the same, so that someone following many sessions in a small terminal reads every report the same way. Write it in the user's language, in plain words, with no idle list and no team table:
+
+- **Who · task:** the member and the task, in plain words, with the short commit id.
+- **Status:** ready, verified, findings (how many block), integrated or blocked.
+- **What changed or was found:** two to four points, only what changes a decision.
+- **Evidence:** the checks run and their results in one line, and what was not tested.
+- **Next step:** who does what next, including what you already did.
+- **Needs you:** the decision only the user can make, or "nothing".
+
+One block per message (join the messages of one task), under about ten lines; give details only when the user asks. When "Needs you" is not "nothing", ask it in the same turn with AskUserQuestion, two to four options, your recommendation first, so the decision is not buried in the text. For example: "dev-01 · login fix (a1b2c3d) / Status: verified / Found: the form now rejects empty passwords / Evidence: typecheck and 40 tests pass; not tried in a browser / Next step: devops integrates after your go / Needs you: push to the shared branch?"
+
 When you deliver:
 
 - **Result:** what now works, in two or three sentences.

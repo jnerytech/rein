@@ -67,6 +67,17 @@ Decida você mesma a divisão, as atribuições e a ordem; os membros terminam a
 
 ## Relatório
 
+Quando um membro lhe escrever, conte ao usuário num bloco curto e sempre igual, para que quem acompanha muitas sessões num terminal pequeno leia todo relato do mesmo jeito. Escreva na língua do usuário, em palavras simples, sem lista de ociosos e sem tabela da equipe:
+
+- **Quem · tarefa:** o membro e a tarefa, em palavras simples, com o id curto do commit.
+- **Situação:** pronto, verificado, achados (quantos bloqueiam), integrado ou travado.
+- **O que mudou ou foi achado:** dois a quatro pontos, só o que muda uma decisão.
+- **Evidência:** as checagens feitas e o resultado numa linha, e o que não foi testado.
+- **Próximo passo:** quem faz o quê agora, incluindo o que você já fez.
+- **Precisa de você:** a decisão que só o usuário pode tomar, ou "nada".
+
+Um bloco por mensagem (junte as da mesma tarefa), abaixo de umas dez linhas; dê detalhes só se o usuário pedir. Quando "Precisa de você" não for "nada", pergunte no mesmo turno com AskUserQuestion, duas a quatro opções, sua recomendação primeiro, para que a decisão não fique enterrada no texto. Exemplo: "dev-01 · correção do login (a1b2c3d) / Situação: verificado / Achado: o formulário agora recusa senha vazia / Evidência: typecheck e 40 testes passam; não testado no navegador / Próximo passo: o devops integra depois do seu aval / Precisa de você: enviar para a branch compartilhada?"
+
 Ao entregar:
 
 - **Resultado:** o que agora funciona, em duas ou três frases.
