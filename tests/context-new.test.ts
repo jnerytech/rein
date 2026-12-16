@@ -30,13 +30,21 @@ function sandbox(mode?: 'external') {
 
 describe('parseContextNew', () => {
   it('takes all or a persona of the catalog, and one layer flag', () => {
-    expect(parseContextNew(['all'], personas)).toEqual({ name: 'all' });
-    expect(parseContextNew(['developer', '--repo'], personas)).toEqual({ name: 'developer', layer: 'repo' });
-    expect(parseContextNew(['developer', '--project'], personas)).toEqual({ name: 'developer', layer: 'project' });
-    expect(parseContextNew(['--global', 'reviewer'], personas)).toEqual({ name: 'reviewer', layer: 'global' });
+    expect(parseContextNew(['all'], personas)).toEqual({ names: ['all'] });
+    expect(parseContextNew(['developer', '--repo'], personas)).toEqual({ names: ['developer'], layer: 'repo' });
+    expect(parseContextNew(['developer', '--project'], personas)).toEqual({ names: ['developer'], layer: 'project' });
+    expect(parseContextNew(['--global', 'reviewer'], personas)).toEqual({ names: ['reviewer'], layer: 'global' });
   });
 
-  it.each([[[]], [['developer', 'reviewer']], [['developer', '--nope']], [['developer', '--repo', '--global']]])(
+  it('takes several names, once each, and none means all', () => {
+    expect(parseContextNew(['developer', 'reviewer', '--repo'], personas)).toEqual({ names: ['developer', 'reviewer'], layer: 'repo' });
+    expect(parseContextNew(['all', 'developer', 'all', 'developer'], personas)).toEqual({ names: ['all', 'developer'] });
+    expect(parseContextNew([], personas)).toEqual({ names: ['all'] });
+    expect(parseContextNew(['--project'], personas)).toEqual({ names: ['all'], layer: 'project' });
+    expect(() => parseContextNew(['developer', 'nobody'], personas)).toThrow(UsageError);
+  });
+
+  it.each([[['developer', '--nope']], [['developer', '--repo', '--global']]])(
     'refuses %j',
     (args) => {
       expect(() => parseContextNew(args, personas)).toThrow(UsageError);
@@ -101,13 +109,13 @@ describe('prepareContextFile', () => {
 describe('the creator session', () => {
   it('opens the persona-creator with the mode, the persona and the path, and no other text', () => {
     const { repo, env } = sandbox();
-    const { options, target } = contextNewLaunch({ name: 'developer' }, personas, 'en', repo, env);
+    const { options, targets } = contextNewLaunch({ names: ['developer'] }, personas, 'en', repo, env);
+    const target = targets[0]!;
     expect(options).toMatchObject({ persona: 'persona-creator', session: 'new' });
     const prompt = options.passthrough.at(-1)!;
     expect(prompt).toContain('Mode: project instructions');
     expect(prompt).toContain('the developer persona');
-    expect(prompt).toContain(`Write only to this file: ${target.path}`);
-    expect(prompt).toContain('It does not exist yet.');
+    expect(prompt).toContain(`- ${target.path} (the developer persona; does not exist yet)`);
     // The project's own settings stay out of the session; the prompt is the last argument.
     expect(options.passthrough).toEqual(['--setting-sources', 'user', prompt]);
     // The claude command carries it as its last argument.
@@ -127,12 +135,34 @@ describe('the creator session', () => {
   });
 
   it('says so when the file exists, and speaks of every persona for all', () => {
-    expect(contextNewPrompt('all', { path: '/p/all.md', layer: 'repo', exists: true, notes: [] })).toMatch(/every persona[\s\S]*It exists: read it first/);
+    expect(contextNewPrompt(['all'], [{ path: '/p/all.md', layer: 'repo', exists: true, notes: [] }])).toMatch(/- \/p\/all\.md \(every persona; exists: read it first/);
+  });
+
+  it('lists one path for each name, in the order given, and asks one interview', () => {
+    const { repo, env } = sandbox();
+    const { options, targets } = contextNewLaunch({ names: ['all', 'developer', 'reviewer'], layer: 'repo' }, personas, 'en', repo, env);
+    expect(targets.map((t) => t.path)).toEqual(['all', 'developer', 'reviewer'].map((name) => join(repo, '.rein', 'context', `${name}.md`)));
+    const lines = options.passthrough.at(-1)!.split('\n');
+    expect(lines.filter((line) => line.startsWith('- '))).toEqual([
+      `- ${targets[0]!.path} (every persona; does not exist yet)`,
+      `- ${targets[1]!.path} (the developer persona; does not exist yet)`,
+      `- ${targets[2]!.path} (the reviewer persona; does not exist yet)`,
+    ]);
+    expect(lines.join('\n')).toContain('one file for each path listed');
+    expect(lines.join('\n')).toContain('Interview the user once');
+    // The session's guard allows exactly those files and no other context file.
+    const texts = textsFor('en');
+    const bin = '/nonexistent/claude';
+    const session = contextNewSession(targets, personas, bin, texts, undefined, repo, env);
+    expect(JSON.parse(session.env[FILES_ENV]!)).toEqual(targets.map((t) => realish(t.path)));
+    const deny = (session.settings as { permissions: { deny: string[] } }).permissions.deny;
+    expect(deny.some((rule) => rule.endsWith('/.rein/context/developer.md)'))).toBe(false);
+    expect(deny.some((rule) => rule.endsWith('/.rein/context/architect.md)'))).toBe(true);
   });
 
   it('needs the persona-creator in the catalog', () => {
     const { repo, env } = sandbox();
-    expect(() => contextNewLaunch({ name: 'developer' }, new Set(['developer']), 'en', repo, env)).toThrow(UsageError);
+    expect(() => contextNewLaunch({ names: ['developer'] }, new Set(['developer']), 'en', repo, env)).toThrow(UsageError);
   });
 });
 
@@ -202,7 +232,8 @@ describe('the guard of the creator session (ADR 0015, section 2)', () => {
 
   it('denies every other context file of every layer and the persona folders, not the one in the list', () => {
     const { repo, env } = sandbox();
-    const { target } = contextNewLaunch({ name: 'developer', layer: 'repo' }, personas, 'en', repo, env);
+    const { targets } = contextNewLaunch({ names: ['developer'], layer: 'repo' }, personas, 'en', repo, env);
+    const target = targets[0]!;
     const denied = deniedEdits(repo, personas, [target.path], env);
     const rule = (path: string) => `Edit(//${path.replace(/^\/+/, '')})`;
     expect(denied).not.toContain(rule(target.path));
@@ -223,8 +254,9 @@ describe('the guard of the creator session (ADR 0015, section 2)', () => {
       chmodSync(bin, 0o755);
     };
     const texts = textsFor('en');
-    const { target } = contextNewLaunch({ name: 'developer', layer: 'repo' }, personas, 'en', repo, env);
-    const session = (e: NodeJS.ProcessEnv) => contextNewSession(target, personas, bin, texts, undefined, repo, e);
+    const { targets } = contextNewLaunch({ names: ['developer'], layer: 'repo' }, personas, 'en', repo, env);
+    const target = targets[0]!;
+    const session = (e: NodeJS.ProcessEnv) => contextNewSession([target], personas, bin, texts, undefined, repo, e);
     const sessionEnv = { ...env, CLAUDE_CONFIG_DIR: claude };
     fake(MEASURED_CLAUDE_VERSION);
     expect(session(sessionEnv).notes).toEqual([]);
@@ -235,10 +267,12 @@ describe('the guard of the creator session (ADR 0015, section 2)', () => {
       texts.contextNew.versionDiffers('2.0.1', MEASURED_CLAUDE_VERSION),
       texts.contextNew.broadAllow(join(claude, 'settings.json'), 'Bash(*)'),
     ]);
-    expect(contextNewSession(target, personas, bin, texts, 'acceptEdits', repo, sessionEnv).notes[0]).toBe(texts.contextNew.acceptEdits);
+    expect(contextNewSession([target], personas, bin, texts, 'acceptEdits', repo, sessionEnv).notes[0]).toBe(texts.contextNew.acceptEdits);
+    expect(contextNewSession([target], personas, bin, texts, 'yolo', repo, sessionEnv).notes).toContain(texts.contextNew.yolo);
+    expect(contextNewSession([target], personas, bin, texts, 'default', repo, sessionEnv).notes).not.toContain(texts.contextNew.yolo);
     writeFileSync(join(claude, 'settings.json'), JSON.stringify({ disableAllHooks: true }));
     expect(session(sessionEnv).notes[0]).toBe(texts.contextNew.hooksOff(join(claude, 'settings.json')));
-    expect(() => contextNewSession(target, personas, bin, texts, 'acceptEdits', repo, sessionEnv)).toThrow(UsageError);
+    expect(() => contextNewSession([target], personas, bin, texts, 'acceptEdits', repo, sessionEnv)).toThrow(UsageError);
     writeFileSync(join(claude, 'settings.json'), JSON.stringify({ permissions: { allow: ['Bash(*)'] } }));
     // The guard lists only the file this session writes.
     expect(session(sessionEnv).env[FILES_ENV]).toBe(JSON.stringify([realish(target.path)]));
@@ -256,10 +290,11 @@ describe('the guard when a folder above the file is a link (dotfiles)', () => {
     writeFileSync(bin, `#!/bin/sh\necho '${MEASURED_CLAUDE_VERSION} (Claude Code)'\n`);
     chmodSync(bin, 0o755);
     for (const layer of ['global', 'project'] as const) {
-      const { target } = contextNewLaunch({ name: 'developer', layer }, personas, 'en', repo, env);
+      const { targets } = contextNewLaunch({ names: ['developer'], layer }, personas, 'en', repo, env);
+      const target = targets[0]!;
       expect(target.path.startsWith(join(base, 'config'))).toBe(true);
       prepareContextFile(repo, target, env);
-      const session = contextNewSession(target, personas, bin, textsFor('en'), undefined, repo, env);
+      const session = contextNewSession([target], personas, bin, textsFor('en'), undefined, repo, env);
       const list = session.env[FILES_ENV];
       expect(JSON.parse(list!)).toEqual([join(real, target.path.slice(join(base, 'config').length + 1))]);
       const edit = (file_path: string) => ({ cwd: repo, tool_input: { file_path } });

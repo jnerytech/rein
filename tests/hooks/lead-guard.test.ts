@@ -131,6 +131,20 @@ describe('guard of a guided context session (ADR 0015, section 2)', () => {
     }
   });
 
+  it('keeps the files that were there before the session, and lets it edit what it made', () => {
+    const dirs = JSON.stringify([join(writable, 'context')]);
+    writeFileSync(file, '');
+    const keep = JSON.stringify([file, join(writable, 'context', 'old.md')]);
+    expect(filesRefusal(edit(file), listed(), undefined, undefined)).toBeUndefined();
+    expect(filesRefusal(edit(file), listed(), undefined, keep)).toMatch(/was there before this session, and rein never overwrites a file/);
+    expect(filesRefusal(edit(join(writable, 'context', 'old.md')), '[]', dirs, keep)).toMatch(/never overwrites/);
+    // A file made after the start is not in the list: written twice, it passes both times.
+    for (let i = 0; i < 2; i++) {
+      writeFileSync(join(writable, 'context', 'new.md'), String(i));
+      expect(filesRefusal(edit(join(writable, 'context', 'new.md')), '[]', dirs, keep)).toBeUndefined();
+    }
+  });
+
   it('says which entries were left out', () => {
     const message = filesRefusal(edit(join(project, 'a.ts')), JSON.stringify(['relative.md', file]));
     expect(message).toContain('Left out');

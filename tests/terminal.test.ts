@@ -39,7 +39,7 @@ describe('fitText', () => {
   const HELP = [
     'Usage:',
     '  rein                        Interactive menu: one persona session, project instructions, a new persona or a team',
-    '  rein context new <all|persona> [--repo|--project|--global] [--mode <mode>|--safe]',
+    '  rein context new [<all|persona>...] [--repo|--project|--global] [--mode <mode>|--safe]',
     '                              Have Claude write this project\'s instructions for a persona: it reads',
     '                              the project and asks.',
     '',
@@ -68,7 +68,7 @@ describe('fitText', () => {
     const lines = fitText(HELP, width);
     expect(Math.max(...lines.map((l) => [...l].length))).toBeLessThanOrEqual(width);
     expect(lines).toContain('Usage:');
-    expect(lines.filter((l) => l.startsWith('  rein context new <all|persona>')).length).toBe(1);
+    expect(lines.filter((l) => l.startsWith('  rein context new [<all|persona>...]')).length).toBe(1);
   });
 
   it('wraps a two-column description in its own column', () => {

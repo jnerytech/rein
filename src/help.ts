@@ -4,7 +4,7 @@ import { userPersonaDir } from './personas.js';
 export function contextHelpText(): string {
   return `  rein context [status [<persona>]]
                               Show this project's context files and their size
-  rein context new <all|persona> [--repo|--project|--global] [--mode <mode>|--safe]
+  rein context new [<all|persona>...] [--repo|--project|--global] [--mode <mode>|--safe]
                               Have Claude write this project's instructions for a persona: it reads
                               the project and asks. Saved in .rein/context (git ignores it), or in
                               your private folder for this project when rein keeps the files outside

@@ -43,6 +43,7 @@ it is left out whole, with the ones after it, each named in an error.
 rein context                    # the key, each layer's files and the lines each persona gets
 rein context status developer   # only what a developer session loads
 rein context new developer      # Claude reads the project, asks, and writes the project's instructions for developers
+rein context new all developer reviewer  # one session, one interview, one file for each name
 rein context edit developer     # the same file by hand: .rein/context/developer.md
 rein context edit all --global  # yours for every project; --project is your private file for this project
 rein context promote developer  # move your developer.md for this project into .rein/context/
@@ -50,7 +51,7 @@ rein context promote developer --replace  # the same, taking the place of the fi
 rein context decline            # no setup by a team's lead here (--undo offers it again)
 ```
 
-`new` starts a session of the [persona-creator](personas.md#your-own-personas) in its project-instructions mode. rein picks the
+`new` takes any number of names (`all` and personas; none means `all`), and one session writes one file for each, with one interview. It starts a session of the [persona-creator](personas.md#your-own-personas) in its project-instructions mode. rein picks the
 file and tells Claude: `.rein/context/<persona>.md` in a project that keeps its files in the repository, your
 private file for this project when it keeps them outside (`--repo`, `--project` and `--global` choose the layer, as in `edit`). Claude
 reads the project (README, `CLAUDE.md`, structure, recent commits, the files that exist), asks what is specific to it for that
@@ -70,7 +71,7 @@ Claude Code is not the version this was measured on (2.1.349). What stays outsid
   what it covers. rein's deny rules win over it, so the deny list above holds. A redirection (`echo x > file`) and what the
   deny list does not cover pass without a question. rein warns you in one line when it finds `Bash(*)` or `Edit(*)` there.
 - A deny rule on a command does not look inside `bash -c '...'`.
-- `--mode acceptEdits` approves some file commands inside the project without asking; rein says so before the session. If your own settings turn hooks off (`disableAllHooks`) or allow only managed hooks, the guard may not run: rein says so, and refuses `acceptEdits`.
+- `--mode acceptEdits` and `--mode yolo` ask less: `acceptEdits` approves some file commands inside the project, `yolo` asks nothing before a write. rein says so before the session. If your own settings turn hooks off (`disableAllHooks`) or allow only managed hooks, the guard may not run: rein says so, and refuses `acceptEdits`.
 - The deny rules name each file by its path. A project folder with `[`, `*` or `?` in its name may make them miss; the hook still holds.
 
 The safety net is the review after the session, which covers the context and persona files, not the rest of the repository.
