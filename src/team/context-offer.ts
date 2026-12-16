@@ -2,6 +2,7 @@
  * The offers of a guided context session around a team's start and resume (ADR 0015, sections 3 and 5): the one for a
  * project with no context, and `resume --context`. The session itself is passed in, so a test runs these without Claude.
  */
+import { realpathSync } from 'node:fs';
 import { RefusedError } from '../args.js';
 import type { ContextSessionResult } from '../context-session.js';
 import type { SessionEnd } from '../launch.js';
@@ -19,6 +20,8 @@ export interface OfferDeps {
   /** The guided session for these names (`all` and personas), reviewed. */
   session: (names: string[]) => Promise<ContextSessionResult>;
   cwd?: string;
+  /** Throws away what the terminal holds unread before a question, so a key typed ahead cannot answer it. */
+  drop?: () => Promise<void>;
 }
 
 /** `all`, then each persona once, leaving out the ones the catalog does not have. */
@@ -51,14 +54,17 @@ export async function offerSetup(personas: readonly string[], deps: OfferDeps, p
   const words = textsFor(deps.lang);
   const t = words.contextOffer;
   if (!ask || !pendingSetup(cwd, new Set(deps.catalog.keys()), env)) return undefined;
-  const yes = (question: string): boolean => ask(question, words.connection.answerHint, words.connection.yesAnswers);
-  if (!yes(t.setup)) {
+  const yes = async (question: string): Promise<boolean> => {
+    await deps.drop?.();
+    return ask(question, words.connection.answerHint, words.connection.yesAnswers);
+  };
+  if (!(await yes(t.setup))) {
     recordDecline(cwd, ports);
     out.info(t.declined);
     return undefined;
   }
   const root = gitQuestionRoot(cwd, env);
-  if (root && yes(t.git)) {
+  if (root && (await yes(t.git))) {
     try {
       for (const line of setGitignore(root, false, { env, texts: words.storage })) out.info(line);
       out.info(t.gitDone);
@@ -88,6 +94,8 @@ export async function offerUpdate(run: TeamRun, deps: OfferDeps, ports: TeamPort
   const words = textsFor(deps.lang);
   const t = words.contextOffer;
   if (!ask) throw new RefusedError(t.needsTerminal);
+  // The session writes the files of this folder, and the members it restarts are this run's.
+  if (realpathSync(run.cwd) !== realpathSync(deps.cwd ?? process.cwd())) throw new RefusedError(t.otherFolder(run.run, run.cwd));
   const { end, kept } = await deps.session(contextNames([run.lead.persona, ...activeMembers(run).map((m) => m.persona)], deps.catalog));
   if (failed(end)) {
     out.warn(t.sessionEnded);
@@ -100,6 +108,7 @@ export async function offerUpdate(run: TeamRun, deps: OfferDeps, ports: TeamPort
   }
   const decision = planResume(run, undefined, ports);
   const up = decision.members.filter((plan) => plan.action === 'keep').map((plan) => plan.member);
+  await deps.drop?.();
   if (up.length && ask(t.restart, words.connection.answerHint, words.connection.yesAnswers)) {
     const report = (name: string, outcome: Parameters<Parameters<typeof restartMembers>[4]>[1]): void => {
       if ('done' in outcome) out.info(outcome.done);

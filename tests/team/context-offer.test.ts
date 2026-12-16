@@ -161,6 +161,20 @@ describe('rein team resume --context', () => {
     expect(never.calls).toEqual([]);
   });
 
+  it('refuses a team of another folder before any session', async () => {
+    const s = team();
+    const never = fakeSession(s);
+    await expect(offerUpdate(s.run(), deps(never.session, sandbox().cwd), s.ports)).rejects.toThrow('belongs to');
+    expect(never.calls).toEqual([]);
+  });
+
+  it('drops what was typed ahead before each question', async () => {
+    const s = team();
+    let drops = 0;
+    await offerUpdate(s.run(), { ...deps(fakeSession(s, { kept: kept('all') }).session, s.cwd), drop: async () => void drops++ }, s.ports);
+    expect(drops).toBe(1);
+  });
+
   it('asks for the lead and the personas of the team, and says when nothing was kept', async () => {
     const s = team();
     const session = fakeSession(s);

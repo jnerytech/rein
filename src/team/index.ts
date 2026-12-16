@@ -37,10 +37,11 @@ import { editTeam } from './edit.js';
 import { timeAgo } from '../session-name.js';
 import { endLike } from '../launch.js';
 import { guidedContextSession } from '../context-session.js';
+import { dropTypedInput } from '../context-review.js';
 import { offerSetup, offerUpdate, type OfferDeps } from './context-offer.js';
 
 /** The offers of a guided context session, with the real session behind them. */
-const offerDeps = (catalog: PersonaCatalog, lang: string): OfferDeps => ({ catalog, lang, session: (names) => guidedContextSession(names, catalog, lang) });
+const offerDeps = (catalog: PersonaCatalog, lang: string): OfferDeps => ({ catalog, lang, session: (names) => guidedContextSession(names, catalog, lang), drop: dropTypedInput });
 
 /** The personas a team of `def` has: the lead's and each member's. */
 const teamPersonas = (def: TeamDef): string[] => ['lead', ...def.members.map((m) => m.persona)];

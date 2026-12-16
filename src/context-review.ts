@@ -504,7 +504,7 @@ export async function reviewPending(cwd: string, personas: ReadonlySet<string>, 
 }
 
 /** Throws away what the terminal holds unread (keys typed during the session), so a stray `y` cannot answer the question. */
-async function dropTypedInput(): Promise<void> {
+export async function dropTypedInput(): Promise<void> {
   const input = process.stdin;
   if (typeof input.setRawMode === 'function') input.setRawMode(true);
   const discard = (): void => {};
