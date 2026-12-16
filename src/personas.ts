@@ -8,7 +8,7 @@ import { DEFAULT_LANG, DEFAULT_TIER, EFFORT_LEVELS, isEffort, TIERS, type Tier }
 import { builtinTemplate } from './templates.js';
 import { truncate } from './terminal.js';
 
-export type PersonaSource = 'built-in' | 'user' | 'project';
+export type PersonaSource = 'built-in' | 'user' | 'private' | 'project';
 
 /** A model and an effort; either may be missing. */
 export interface Tuning {
@@ -160,6 +160,17 @@ export function parsePersonaFile(text: string): ParsedPersona {
   return parsed;
 }
 
+/** The one name that is a complement of every persona (ADR 0017, section 3); no persona can have it. */
+export const ALL_COMPLEMENT = 'all';
+
+/** Complements have no language: they are read from this folder only (ADR 0017, section 4). */
+const COMPLEMENT_LANG = DEFAULT_LANG;
+
+/** Whether a file starts with a frontmatter block: a persona's shape, not a complement's. */
+function hasHeader(text: string): boolean {
+  return /^\uFEFF?---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/.test(text);
+}
+
 function listDirs(dir: string): string[] {
   if (!existsSync(dir)) return [];
   return readdirSync(dir).filter((entry) => statSync(join(dir, entry)).isDirectory());
@@ -176,7 +187,7 @@ function refusal(stem: string, declared: string | undefined): string | undefined
   return undefined;
 }
 
-function addVariants(catalog: PersonaCatalog, refused: string[], rootDir: string, source: PersonaSource): void {
+function addVariants(catalog: PersonaCatalog, refused: string[], rootDir: string, source: PersonaSource, builtinNames?: ReadonlySet<string>): void {
   // The repository chose the project's files, and git commits links: none is read through one.
   const project = source === 'project';
   // Said only when there is a personas folder to refuse: a `.rein` link to a folder without one has nothing to warn about.
@@ -201,7 +212,15 @@ function addVariants(catalog: PersonaCatalog, refused: string[], rootDir: string
         refused.push(`${path}: ${describeProblem(problem)}; not loading it`);
         continue;
       }
-      const { name: declared, description, body, model, effort, tiers, workspace, invalid } = parsePersonaFile(readFileSync(path, 'utf8'));
+      const text = readFileSync(path, 'utf8');
+      // Past the built-in layer, the name says what a file is (ADR 0017): a built-in's name or `all` is a complement.
+      if (builtinNames && (builtinNames.has(name) || name === ALL_COMPLEMENT)) {
+        const why = complementRefusal(name, lang, hasHeader(text));
+        if (why) refused.push(`${path}: ${why}; not loading it`);
+        // A complement is plain text added to a prompt, not a persona: it stays out of the catalog.
+        continue;
+      }
+      const { name: declared, description, body, model, effort, tiers, workspace, invalid } = parsePersonaFile(text);
       const why = refusal(name, declared);
       if (why) {
         // Left out of the catalog, so an earlier layer's file of this name and language stays.
@@ -221,20 +240,36 @@ function addVariants(catalog: PersonaCatalog, refused: string[], rootDir: string
   }
 }
 
+/** Why `<name>.md` in `lang`, a built-in's name or `all`, is not a complement rein reads; undefined when it is one. */
+function complementRefusal(name: string, lang: string, header: boolean): string | undefined {
+  if (header) {
+    return name === ALL_COMPLEMENT
+      ? `"${name}" is the complement of every persona; a file with its name is plain text: remove the header`
+      : `"${name}" is a rein persona; a file with its name is plain text that adds to it: remove the header, or use another name for a new persona`;
+  }
+  if (lang !== COMPLEMENT_LANG) return `complements are read from ${COMPLEMENT_LANG}/, not ${lang}/`;
+  return undefined;
+}
+
 /**
- * Loads personas in increasing priority: built-in, user, project. A later layer replaces a variant
- * of the same name and language. Layout of each layer: `<root>/<lang>/<name>.md`.
+ * Loads personas in increasing priority: built-in, user, the project's private layer, the project's
+ * repository. A later layer adds a persona or a language of one; a file named like a built-in persona
+ * (or `all`) is a complement, not a persona, so it never replaces a built-in (ADR 0017). Layout of
+ * each layer: `<root>/<lang>/<name>.md`.
  */
 export function loadPersonas(
   builtinDir: string = builtinPersonaDir(),
   userDir: string = userPersonaDir(),
   projectDir?: string,
+  privateDir?: string,
 ): PersonaCatalog {
   const catalog: PersonaCatalog = new Map();
   const refused: string[] = [];
   addVariants(catalog, refused, builtinDir, 'built-in');
-  addVariants(catalog, refused, userDir, 'user');
-  if (projectDir) addVariants(catalog, refused, projectDir, 'project');
+  const builtinNames = new Set(catalog.keys());
+  addVariants(catalog, refused, userDir, 'user', builtinNames);
+  if (privateDir) addVariants(catalog, refused, privateDir, 'private', builtinNames);
+  if (projectDir) addVariants(catalog, refused, projectDir, 'project', builtinNames);
   return Object.assign(new Map([...catalog.entries()].sort(([a], [b]) => a.localeCompare(b))), { refused });
 }
 

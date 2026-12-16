@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { basename, dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -59,14 +59,16 @@ vi.mock('@clack/prompts', () => {
 
 const { lastChoicesPath, MenuCancelled, menuLanguage, NONE, runInteractive } = await import('../src/interactive.js');
 const { runTeamMenu } = await import('../src/team/menu.js');
-const { loadPersonas } = await import('../src/personas.js');
+const { builtinPersonaDir, loadPersonas } = await import('../src/personas.js');
 
 // The built-in personas are English only (ADR 0016): the persona language is asked only for a persona that
-// has another, so the user's `architect` has a pt-BR version too.
-const userPersonas = tmpDir('rein-personas-');
-mkdirSync(join(userPersonas, 'pt-BR'), { recursive: true });
-writeFileSync(join(userPersonas, 'pt-BR', 'architect.md'), '---\nname: architect\ndescription: Arquiteto - desenha antes de codar\n---\nVocê é o arquiteto.\n');
-const catalog = loadPersonas(undefined, userPersonas);
+// has another. A user's file named like a built-in is a complement (ADR 0017), so the test's built-in folder
+// is a copy of rein's with a pt-BR `architect`.
+const testBuiltin = tmpDir('rein-personas-');
+cpSync(builtinPersonaDir(), testBuiltin, { recursive: true });
+mkdirSync(join(testBuiltin, 'pt-BR'), { recursive: true });
+writeFileSync(join(testBuiltin, 'pt-BR', 'architect.md'), '---\nname: architect\ndescription: Arquiteto - desenha antes de codar\n---\nVocê é o arquiteto.\n');
+const catalog = loadPersonas(testBuiltin, '/nonexistent');
 let cwd: string;
 const savedEnv = { ...process.env };
 

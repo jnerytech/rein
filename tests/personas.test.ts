@@ -90,17 +90,6 @@ describe('persona tuning', () => {
     expect(personaTuning(catalog.get('z')!, 'en')).toEqual({ warnings: [] });
   });
 
-  it('takes only the winning variant of each language: a user file without a model drops the built-in one', () => {
-    const builtin = tmpDir('rein-builtin-');
-    const user = tmpDir('rein-user-');
-    write(builtin, 'en', 'architect', '---\nmodel: opus\neffort: medium\n---\nbuilt-in');
-    write(builtin, 'pt-BR', 'architect', '---\nmodel: opus\neffort: medium\n---\nembutido');
-    write(user, 'en', 'architect', 'my architect');
-    const architect = loadPersonas(builtin, user).get('architect')!;
-    expect(personaTuning(architect, 'en')).toEqual({ warnings: [] });
-    expect(personaTuning(architect, 'pt-BR')).toEqual({ model: 'opus', effort: 'medium', warnings: [] });
-  });
-
   it('picks the first candidate that sets each field', () => {
     expect(pickTuning({ model: 'sonnet' }, { model: 'opus', effort: 'low' }, { effort: 'high' })).toEqual({
       model: 'sonnet',
@@ -130,19 +119,121 @@ describe('loadPersonas', () => {
     }
   });
 
-  it('lets user files override and add personas', () => {
+  it('adds a user persona, and a language of one, to the built-in ones', () => {
     const builtin = tmpDir('rein-builtin-');
     const user = tmpDir('rein-user-');
     write(builtin, 'en', 'architect', 'built-in architect');
-    write(builtin, 'pt-BR', 'architect', 'arquiteto embutido');
-    write(user, 'en', 'architect', 'my architect');
     write(user, 'en', 'scratch', 'scratch persona');
+    write(user, 'pt-BR', 'scratch', 'persona rascunho');
 
     const catalog = loadPersonas(builtin, user);
     expect([...catalog.keys()]).toEqual(['architect', 'scratch']);
-    const architect = catalog.get('architect')!;
-    expect(architect.variants.get('en')).toMatchObject({ source: 'user', body: 'my architect' });
-    expect(architect.variants.get('pt-BR')).toMatchObject({ source: 'built-in', body: 'arquiteto embutido' });
+    expect(catalog.get('architect')!.variants.get('en')).toMatchObject({ source: 'built-in', body: 'built-in architect' });
+    expect([...catalog.get('scratch')!.variants.keys()].sort()).toEqual(['en', 'pt-BR']);
+    expect(catalog.refused).toEqual([]);
+  });
+});
+
+describe('complements and new personas (ADR 0017)', () => {
+  const builtinWith = (...names: string[]) => {
+    const dir = tmpDir('rein-builtin-');
+    for (const name of names) write(dir, 'en', name, `built-in ${name}`);
+    return dir;
+  };
+
+  it('keeps a plain file named like a built-in out of the catalog, in each layer, and the built-in stays', () => {
+    const builtin = builtinWith('architect', 'lead');
+    const [user, priv, project] = [tmpDir('rein-user-'), tmpDir('rein-private-'), tmpDir('rein-project-')];
+    for (const dir of [user, priv, project]) {
+      writeRaw(dir, 'en', 'architect', 'Also ask about cost.');
+      writeRaw(dir, 'en', 'lead', 'Report in short lines.');
+      writeRaw(dir, 'en', 'all', 'Every persona reads this.');
+    }
+    const catalog = loadPersonas(builtin, user, project, priv);
+    expect([...catalog.keys()]).toEqual(['architect', 'lead']);
+    expect(catalog.get('architect')!.variants.get('en')).toMatchObject({ source: 'built-in', body: 'built-in architect' });
+    expect(catalog.get('lead')!.variants.get('en')).toMatchObject({ source: 'built-in', body: 'built-in lead' });
+    expect(catalog.refused).toEqual([]);
+  });
+
+  it('refuses a file with a header and the name of a built-in, or `all`, in each layer', () => {
+    const builtin = builtinWith('architect');
+    const [user, priv, project] = [tmpDir('rein-user-'), tmpDir('rein-private-'), tmpDir('rein-project-')];
+    for (const dir of [user, priv, project]) {
+      write(dir, 'en', 'architect', 'my own architect');
+      write(dir, 'en', 'all', 'a persona called all');
+    }
+    const catalog = loadPersonas(builtin, user, project, priv);
+    expect([...catalog.keys()]).toEqual(['architect']);
+    expect(catalog.get('architect')!.variants.get('en')).toMatchObject({ source: 'built-in' });
+    const persona = '"architect" is a rein persona; a file with its name is plain text that adds to it: remove the header, or use another name for a new persona';
+    const all = '"all" is the complement of every persona; a file with its name is plain text: remove the header';
+    expect(catalog.refused).toHaveLength(6);
+    for (const dir of [user, priv, project]) {
+      expect(catalog.refused).toContain(`${join(dir, 'en', 'architect.md')}: ${persona}; not loading it`);
+      expect(catalog.refused).toContain(`${join(dir, 'en', 'all.md')}: ${all}; not loading it`);
+    }
+  });
+
+  it('reads complements from en/ only, and says so for another language folder', () => {
+    const builtin = builtinWith('architect');
+    const user = tmpDir('rein-user-');
+    writeRaw(user, 'pt-BR', 'architect', 'Pergunte do custo.');
+    writeRaw(user, 'fr', 'all', 'Pour tous.');
+    const catalog = loadPersonas(builtin, user);
+    expect([...catalog.keys()]).toEqual(['architect']);
+    expect(catalog.refused!.sort()).toEqual([
+      `${join(user, 'fr', 'all.md')}: complements are read from en/, not fr/; not loading it`,
+      `${join(user, 'pt-BR', 'architect.md')}: complements are read from en/, not pt-BR/; not loading it`,
+    ]);
+  });
+
+  it('tells a header from a plain file by the frontmatter block, also after a byte order mark', () => {
+    const builtin = builtinWith('architect', 'lead');
+    const user = tmpDir('rein-user-');
+    writeRaw(user, 'en', 'architect', '\uFEFF---\nname: architect\n---\nbody');
+    writeRaw(user, 'en', 'lead', '---\n\nA rule above, and no closing line.');
+    const catalog = loadPersonas(builtin, user);
+    expect(catalog.refused).toEqual([expect.stringContaining(`${join(user, 'en', 'architect.md')}: "architect" is a rein persona`)]);
+  });
+
+  it('loads a new persona from the private layer, tagged private, between user and repository', () => {
+    const builtin = builtinWith('architect');
+    const [user, priv, project] = [tmpDir('rein-user-'), tmpDir('rein-private-'), tmpDir('rein-project-')];
+    write(user, 'en', 'qa', 'user qa');
+    write(priv, 'en', 'qa', 'private qa');
+    write(priv, 'en', 'maintainer', 'private maintainer');
+    write(project, 'en', 'auditor', 'repository auditor');
+    const catalog = loadPersonas(builtin, user, project, priv);
+    expect([...catalog.keys()]).toEqual(['architect', 'auditor', 'maintainer', 'qa']);
+    expect(catalog.get('qa')!.variants.get('en')).toMatchObject({ source: 'private', body: 'private qa' });
+    expect(catalog.get('maintainer')!.variants.get('en')!.source).toBe('private');
+    expect(catalog.get('auditor')!.variants.get('en')!.source).toBe('project');
+  });
+
+  it('lets a later layer replace a new persona of an earlier one, language by language', () => {
+    const builtin = builtinWith('architect');
+    const [user, project] = [tmpDir('rein-user-'), tmpDir('rein-project-')];
+    write(user, 'en', 'qa', 'user qa');
+    write(user, 'pt-BR', 'qa', 'qa do usuário');
+    write(project, 'en', 'qa', 'project qa');
+    const qa = loadPersonas(builtin, user, project).get('qa')!;
+    expect(qa.variants.get('en')).toMatchObject({ source: 'project', body: 'project qa' });
+    expect(qa.variants.get('pt-BR')).toMatchObject({ source: 'user' });
+  });
+
+  it('refuses a new name with no header, as before', () => {
+    const builtin = builtinWith('architect');
+    const user = tmpDir('rein-user-');
+    writeRaw(user, 'en', 'qa', 'Just text.');
+    const catalog = loadPersonas(builtin, user);
+    expect([...catalog.keys()]).toEqual(['architect']);
+    expect(catalog.refused).toEqual([`${join(user, 'en', 'qa.md')}: no "name:" in its frontmatter (add "name: qa"); not loading it`]);
+  });
+
+  it('does not apply the rule to the built-in layer, which defines the names', () => {
+    const builtin = builtinWith('architect', 'lead');
+    expect(loadPersonas(builtin, '/nonexistent').refused).toEqual([]);
   });
 });
 
@@ -176,7 +267,7 @@ describe('persona names', () => {
     );
   });
 
-  it('refuses the names of the flags rein reads or passes to claude, but not `lead`, which a layer may override', () => {
+  it('refuses the names of the flags rein reads or passes to claude, but not `lead`', () => {
     const dir = root();
     const flags = [
       ...['help', 'interactive', 'lang', 'last', 'list', 'mode', 'persona', 'plain', 'print-cmd', 'pt', 'safe', 'version'],
@@ -190,22 +281,21 @@ describe('persona names', () => {
   });
 
   it('refuses a file with nothing after the frontmatter, and keeps the earlier layer', () => {
-    const [builtin, user] = [root(), root()];
-    write(builtin, 'en', 'architect', 'built-in');
-    write(user, 'en', 'architect', '  \n');
-    const catalog = loadPersonas(builtin, user);
-    expect(catalog.get('architect')!.variants.get('en')).toMatchObject({ source: 'built-in', body: 'built-in' });
-    expect(catalog.refused).toEqual([`${join(user, 'en', 'architect.md')}: no prompt after the frontmatter; not loading it`]);
+    const [user, project] = [root(), root()];
+    write(user, 'en', 'qa', 'user');
+    write(project, 'en', 'qa', '  \n');
+    const catalog = loadPersonas('/nonexistent', user, project);
+    expect(catalog.get('qa')!.variants.get('en')).toMatchObject({ source: 'user', body: 'user' });
+    expect(catalog.refused).toEqual([`${join(project, 'en', 'qa.md')}: no prompt after the frontmatter; not loading it`]);
   });
 
   it('keeps the earlier layer when the later file of that name is refused', () => {
-    const [builtin, user, project] = [root(), root(), root()];
-    write(builtin, 'en', 'architect', 'built-in');
-    write(user, 'en', 'architect', 'user');
-    writeRaw(project, 'en', 'architect', 'project, without a name');
-    const catalog = loadPersonas(builtin, user, project);
-    expect(catalog.get('architect')!.variants.get('en')).toMatchObject({ source: 'user', body: 'user' });
-    expect(catalog.refused).toEqual([expect.stringContaining(join(project, 'en', 'architect.md'))]);
+    const [user, project] = [root(), root()];
+    write(user, 'en', 'qa', 'user');
+    writeRaw(project, 'en', 'qa', 'project, without a name');
+    const catalog = loadPersonas('/nonexistent', user, project);
+    expect(catalog.get('qa')!.variants.get('en')).toMatchObject({ source: 'user', body: 'user' });
+    expect(catalog.refused).toEqual([expect.stringContaining(join(project, 'en', 'qa.md'))]);
   });
 });
 
@@ -331,19 +421,20 @@ describe('project personas', () => {
     expect(findProjectRoot(join(root, 'repo'))).toBe(join(root, 'repo'));
   });
 
-  it('lets project files override user and built-in ones', () => {
+  it('adds the repository\'s own personas to the user\'s and the built-in ones', () => {
     const builtin = tmpDir('rein-builtin-');
     const user = tmpDir('rein-user-');
     const project = tmpDir('rein-project-');
     write(builtin, 'en', 'architect', 'built-in');
-    write(user, 'en', 'architect', 'user');
-    write(project, 'en', 'architect', 'project');
+    write(user, 'en', 'dba', 'user dba');
     write(project, 'en', 'dba', 'project dba');
+    write(project, 'en', 'auditor', 'project auditor');
 
     const catalog = loadPersonas(builtin, user, project);
-    expect(catalog.get('architect')!.variants.get('en')).toMatchObject({ source: 'project', body: 'project' });
-    expect(catalog.get('dba')!.variants.get('en')).toMatchObject({ source: 'project' });
-    expect(loadPersonas(builtin, user).get('architect')!.variants.get('en')!.source).toBe('user');
+    expect(catalog.get('architect')!.variants.get('en')).toMatchObject({ source: 'built-in' });
+    expect(catalog.get('dba')!.variants.get('en')).toMatchObject({ source: 'project', body: 'project dba' });
+    expect(catalog.get('auditor')!.variants.get('en')!.source).toBe('project');
+    expect(loadPersonas(builtin, user).get('dba')!.variants.get('en')!.source).toBe('user');
   });
 });
 

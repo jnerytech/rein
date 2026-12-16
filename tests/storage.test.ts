@@ -359,11 +359,11 @@ describe('a worktree whose .rein is ignored, and so missing', () => {
     expect(loadContext(checkoutRoot(feature), key, 'developer', env).files.map((f) => f.text)).toEqual(['OWN']);
   });
 
-  it('gets the project\'s personas and saved teams, not "unknown persona" and not the built-in', () => {
+  it('gets the project\'s personas and saved teams, not "unknown persona"; a file named like a built-in is no persona', () => {
     const { root, worktree } = project();
     const builtin = tmpDir('rein-storage-builtin-');
     write(join(builtin, 'en', 'reviewer.md'), personaText('reviewer', 'THE BUILT-IN reviewer.'));
-    write(join(root, '.rein', 'personas', 'en', 'reviewer.md'), personaText('reviewer', 'THE PROJECT reviewer.'));
+    write(join(root, '.rein', 'personas', 'en', 'reviewer.md'), 'Also check the changelog.');
     write(join(root, '.rein', 'personas', 'en', 'auditor.md'), personaText('auditor', 'The project-only auditor.'));
     write(join(root, '.rein', 'teams', 'duo.json'), JSON.stringify({ members: ['developer'] }));
     const feature = worktree();
@@ -371,7 +371,7 @@ describe('a worktree whose .rein is ignored, and so missing', () => {
     expect(projectTeamDir(feature)).toBe(join(root, '.rein', 'teams'));
     const catalog = loadPersonas(builtin, join(root, 'no-user-personas'), projectPersonaDir(feature));
     expect([...catalog.keys()].sort()).toEqual(['auditor', 'reviewer']);
-    expect(catalog.get('reviewer')!.variants.get('en')!.body).toContain('THE PROJECT reviewer.');
+    expect(catalog.get('reviewer')!.variants.get('en')).toMatchObject({ source: 'built-in', body: expect.stringContaining('THE BUILT-IN reviewer.') });
   });
 });
 

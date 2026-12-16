@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sh } from '../fakes/repo.js';
@@ -64,18 +64,20 @@ const { MenuCancelled, menuLanguage, NONE } = await import('../../src/interactiv
 const { MENU_TEXTS } = await import('../../src/menu-texts.js');
 const { runTeamMenu } = await import('../../src/team/menu.js');
 const { carryOutChoice } = await import('../../src/team/index.js');
-const { loadPersonas } = await import('../../src/personas.js');
+const { builtinPersonaDir, loadPersonas } = await import('../../src/personas.js');
 const { teamFromPersonas, userTeamDir } = await import('../../src/team/definition.js');
 const { shortPath } = await import('../../src/team/prune.js');
 const { claimNewRun } = await import('../../src/team/run-factory.js');
 const { realPorts } = await import('../../src/team/ports.js');
 
 // The built-in personas are English only (ADR 0016): the persona language is asked only for a persona that
-// has another, so the user's `developer` has a pt-BR version too.
-const userPersonas = tmpDir('rein-personas-');
-mkdirSync(join(userPersonas, 'pt-BR'), { recursive: true });
-writeFileSync(join(userPersonas, 'pt-BR', 'developer.md'), '---\nname: developer\ndescription: Desenvolvedor - muda o código\n---\nVocê é o desenvolvedor.\n');
-const catalog = loadPersonas(undefined, userPersonas);
+// has another. A user's file named like a built-in is a complement (ADR 0017), so the test's built-in folder
+// is a copy of rein's with a pt-BR `developer`.
+const testBuiltin = tmpDir('rein-personas-');
+cpSync(builtinPersonaDir(), testBuiltin, { recursive: true });
+mkdirSync(join(testBuiltin, 'pt-BR'), { recursive: true });
+writeFileSync(join(testBuiltin, 'pt-BR', 'developer.md'), '---\nname: developer\ndescription: Desenvolvedor - muda o código\n---\nVocê é o desenvolvedor.\n');
+const catalog = loadPersonas(testBuiltin, '/nonexistent');
 let cwd: string;
 const savedEnv = { ...process.env };
 

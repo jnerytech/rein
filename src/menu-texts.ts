@@ -15,7 +15,7 @@ const en = {
   keys: { navigate: 'to navigate', space: 'Space:', select: 'select', enter: 'Enter:', confirm: 'confirm', back: 'back' },
   ago: AGO_EN as AgoWords,
   /** A persona's layer, after its name; built-ins have none. */
-  personaSource: { 'built-in': '', user: ' (user)', project: ' (project)' },
+  personaSource: { 'built-in': '', user: ' (user)', private: ' (private)', project: ' (project)' },
   /** What a built-in persona does, in the menu and in `rein --list`: interface text, since the persona files are English (ADR 0016). */
   personaDescriptions: {
     architect: 'Software architect - designs before coding, weighs trade-offs, records decisions as ADRs',
@@ -744,7 +744,7 @@ const ptBR: MenuTexts = {
     hours: (n) => `há ${n} h`,
     days: (n) => `há ${n} d`,
   },
-  personaSource: { 'built-in': '', user: ' (sua)', project: ' (projeto)' },
+  personaSource: { 'built-in': '', user: ' (sua)', private: ' (privada)', project: ' (projeto)' },
   personaDescriptions: {
     architect: 'Arquiteto de software - desenha antes de codar, pesa trade-offs, registra decisões em ADRs',
     debugger: 'Depurador - acha a causa raiz com evidência antes de corrigir e prova a correção com teste de regressão',
