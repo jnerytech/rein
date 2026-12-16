@@ -268,7 +268,6 @@ const en = {
   teamProfile: {
     teamLine: (label: string): string => `  profile ${label}`,
     listed: (label: string): string => `  profile: ${label}`,
-    none: '–',
   },
   quota: {
     limitLine: (limits: string, margins: string, resume: string): string => `rein: quota limit ${limits}; margins ${margins}; resume ${resume}.`,
@@ -1174,7 +1173,6 @@ const ptBR: MenuTexts = {
   teamProfile: {
     teamLine: (label: string): string => `  perfil ${label}`,
     listed: (label: string): string => `  perfil: ${label}`,
-    none: '–',
   },
   quota: {
     limitLine: (limits: string, margins: string, resume: string): string => `rein: limite de cota ${limits}; margens ${margins}; retomada ${resume}.`,

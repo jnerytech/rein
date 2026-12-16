@@ -176,7 +176,7 @@ export function printStatus(run: TeamRun, ports: TeamPorts = realPorts()): void 
   const tuning = (s: TeamRun['lead']) => tuningCell(effectiveTuning(run, s));
   const tuningWidth = Math.max(tuning(run.lead).length, ...run.members.map((m) => tuning(m).length));
   // The profile column exists only while some session has one; a session without shows a dash.
-  const profile = (s: TeamRun['lead']) => profileLabel(run, s.gateway) ?? profileTexts.none;
+  const profile = (s: TeamRun['lead']) => profileLabel(run, s.gateway) ?? '–';
   const anyProfile = [run.lead, ...run.members].some((s) => s.gateway !== undefined);
   const profileWidth = anyProfile ? Math.max(...[run.lead, ...run.members].map((s) => profile(s).length)) : 0;
   const cells = (name: string, s: TeamRun['lead']) =>
