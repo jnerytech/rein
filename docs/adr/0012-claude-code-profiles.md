@@ -1025,7 +1025,8 @@ stay here as the record of what was not chosen.
     - (Changed after acceptance, 2026-12-16, by a request of the user: rein also reads `.env` files at every
       start, with `REIN_` keys, for N profiles in a team and in a solo session. ADR 0018 says how, and what it
       changes here: section 2 (a file the user owns and git does not carry may choose the profile), section 4
-      and decision 13 (a team has N profiles, each member fixed to one).)
+      and decision 13 (a team has N profiles, each member fixed to one). The gateway kind of this ADR is now
+      the profile of ADR 0018; the claude.ai kind and the folders stay here.)
 11. **A team in a folder that has a gateway: where may its key be?** (section 10)
     - a. Only in an `apiKeyHelper`. **Recommended:** a key in a variable can be replaced by the project, or
       let the claude.ai login go to the gateway (T28, T40, T51 to T53). Who has the key in `env` moves it
