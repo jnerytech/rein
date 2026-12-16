@@ -58,7 +58,7 @@ arquivo e avisa o Claude: `.rein/context/<persona>.md` num projeto que guarda os
 privado deste projeto quando os guarda fora (`--repo`, `--project` e `--global` escolhem a camada, como no `edit`). O Claude lê o projeto
 (README, `CLAUDE.md`, estrutura, commits recentes, os arquivos que existem), pergunta o que é específico dele para essa persona,
 mostra um rascunho de até 15 linhas curtas e só escreve depois da sua aprovação. Se o arquivo já existe, mostra antes o que
-muda. `all` vale para todas as personas. A sessão começa em modo `default`, não em yolo, porque lê texto que pode vir de outros e o que escreve vira o prompt das sessões seguintes; `--mode <modo>` muda isso. O texto chega às sessões novas; uma equipe em andamento precisa de `rein team refresh`.
+muda. `all` vale para todas as personas. A sessão começa em modo `default`, não em yolo, porque lê texto que pode vir de outros e o que escreve vira o prompt das sessões seguintes; `--mode <modo>` muda isso, e o modo escolhido vale (veja "O modo é seu" abaixo). O texto chega às sessões novas; uma equipe em andamento precisa de `rein team refresh`.
 O `rein --list` e o menu marcam a persona que tem instruções do projeto (`+project context`). O git ignora o `.rein/` por
 padrão, então o arquivo fica só na sua máquina até você mandar o git rastrear.
 
@@ -73,10 +73,17 @@ sessão se o seu Claude Code não é a versão em que isto foi medido (2.1.349).
   ela cobre. As regras de bloqueio do rein vencem essa, então a lista acima segue de pé. Uma redireção (`echo x > arquivo`) e o
   que a lista não cobre passam sem pergunta. O rein avisa em uma linha quando acha `Bash(*)` ou `Edit(*)` ali.
 - Uma regra de bloqueio de comando não olha dentro de `bash -c '...'`.
-- `--mode acceptEdits` e `--mode yolo` perguntam menos: `acceptEdits` aprova alguns comandos de arquivo dentro do projeto, `yolo` não pergunta nada antes de escrever. O rein avisa antes da sessão. Se as suas configurações desligam os hooks (`disableAllHooks`) ou só permitem hooks gerenciados, a proteção pode não rodar: o rein avisa e recusa `acceptEdits`.
+- Em `acceptEdits`, `auto` e `yolo`, uma redireção (`echo x > arquivo`) ou um comando de arquivo dentro do projeto pode sobrescrever ou criar uma persona do projeto, ou qualquer outro arquivo, sem perguntar. Para um nome de persona novo nem uma regra segura isso. Sobram o aviso do rein antes da sessão e a revisão depois dela, que restaura os arquivos de contexto e de persona e só avisa você dos outros arquivos que mudaram. Em `default`, uma regra `allow` ampla sua deixa passar a mesma escrita.
+- Se as suas configurações desligam os hooks (`disableAllHooks`) ou só permitem hooks gerenciados, a proteção pode não rodar. O rein avisa, e nos modos que não perguntam toda escrita no projeto passa. A sessão começa mesmo assim.
 - As regras de bloqueio citam cada arquivo pelo caminho. Uma pasta de projeto com `[`, `*` ou `?` no nome pode fazê-las falhar; o hook continua valendo.
 
 A rede de segurança é a revisão depois da sessão, que cobre os arquivos de contexto e de persona, não o resto do repositório.
+
+**O modo é seu.** `--mode <modo>`, `--safe` ou a escolha de modo do menu escolhe um entre `default`, `plan`, `acceptEdits`, `auto` e `yolo`, e sem escolha a sessão roda em `default`. O rein não recusa nenhum modo, e não recusa o início por causa de uma regra `allow` ampla ou de `disableAllHooks`. Antes da sessão ele diz em uma ou duas linhas, em palavras simples, o que o seu modo deixa sem proteção. A escolha é de sua responsabilidade.
+
+No `rein context new`, no `rein persona new` e no `rein persona copy`, o rein sempre passa o modo (`--permission-mode <modo>`, ou `--dangerously-skip-permissions` para `yolo`), então um `defaultMode` das suas configurações não o muda sem avisar. As outras sessões não passam flag quando você não escolheu modo, e o seu `defaultMode` vale nelas.
+
+O Remote Control fica desligado nessas sessões, e o rein diz isso em uma linha: um cliente remoto poderia responder aos pedidos de permissão, o que desfaria as perguntas do `default`.
 
 ### A revisão depois da sessão
 
