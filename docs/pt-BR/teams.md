@@ -127,7 +127,7 @@ Diga à líder o que você quer. Ela divide o trabalho, manda tarefas aos membro
 verificar o resultado e responde a você. Ela pode chamar um especialista com `rein team add <persona>`,
 [trazer de volta](team-lifecycle.md#trazer-de-volta-um-membro-removido) um membro que removeu antes e dispensar um de que não
 precisa mais com [`rein team remove`](team-lifecycle.md#remover-um-membro).
-Quando um membro escreve a ela, a líder conta a você num bloco curto e sempre igual (quem e tarefa, situação, o que mudou, evidência, próximo passo e o que ela precisa de você), e pergunta com uma pergunta quando só você pode decidir.
+A líder só fala com você quando precisa de uma decisão ou aprovação, quando você pergunta como vai (uma tabela compacta, uma linha por tarefa ativa), quando um pedido termina (um resumo final) e quando algo trava ou é arriscado. As mensagens de rotina dos membros (verificado, integrado) ela resolve sem repassar. Quando repassa uma, usa um bloco curto e sempre igual (quem e tarefa, situação, o que mudou, evidência, próximo passo e o que ela precisa de você).
 
 ## A líder só coordena
 

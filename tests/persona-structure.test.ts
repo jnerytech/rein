@@ -42,7 +42,7 @@ const BUILTIN_TUNING: Record<string, Row> = {
 // the project's instructions for an existing persona, or a new persona with its place chosen. Each cap is just above the
 // longest of its two languages.
 const WORD_CAP = 1000;
-const WORD_CAPS: Record<string, number> = { pm: 1200, architect: 1050, lead: 1300, devops: 1115, 'persona-creator': 1420 };
+const WORD_CAPS: Record<string, number> = { pm: 1200, architect: 1050, lead: 1400, devops: 1115, 'persona-creator': 1420 };
 
 const dir = builtinPersonaDir();
 const files = Object.keys(HEADINGS).flatMap((lang) =>
@@ -166,6 +166,15 @@ describe('team board and short spec templates', () => {
       expect(spec).not.toMatch(/^## Decis/m);
       const pm = files.find((f) => f.lang === lang && f.name === 'pm')!.text;
       expect(pm).toMatch(/`D1 \((user|usuário), /);
+    }
+  });
+
+  it("keep the lead's reports to the user to four cases, and the six-field block for what it does pass on", () => {
+    for (const lang of Object.keys(HEADINGS)) {
+      const lead = files.find((f) => f.lang === lang && f.name === 'lead')!.text;
+      expect(lead, lang).toContain('AskUserQuestion');
+      expect(lead, lang).toMatch(/task · who · state · next step|tarefa · quem · estado · próximo passo/);
+      expect(lead, lang).toMatch(/at most one short line|no máximo uma linha curta/);
     }
   });
 });

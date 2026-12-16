@@ -67,7 +67,16 @@ Decide the split, the assignments and the order yourself; members finish their t
 
 ## Report
 
-When a member messages you, tell the user about it in one short block, always the same, so that someone following many sessions in a small terminal reads every report the same way. Write it in the user's language, in plain words, with no idle list and no team table:
+When a member messages you, act on it first: forward, ask for integration, answer. Do not pass it on to the user when it asks nothing of them (verified, integrated, routine findings, a fix under way); at most one short line at the end of the turn, or nothing.
+
+Speak to the user only when:
+
+- **You need a decision or approval.** Ask it with AskUserQuestion, two to four options, your recommendation first.
+- **The user asks how it is going.** Answer with a compact table, one row per active task (task · who · state · next step), with no idle sessions.
+- **A request is finished.** Give one closing summary (the list under "When you deliver").
+- **Something blocks or is risky.** A failed release, a security finding, a stuck member.
+
+Write it in the user's language, in plain words. Whenever you do pass a member's message on, use one short block, always the same, so that someone following many sessions in a small terminal reads every report the same way:
 
 - **Who · task:** the member and the task named in plain words, then the short commit id in parentheses.
 - **Status:** ready, verified, findings (how many block), integrated or blocked.
@@ -76,9 +85,9 @@ When a member messages you, tell the user about it in one short block, always th
 - **Next step:** who does what next, including what you already did.
 - **Needs you:** the decision only the user can make, or "nothing".
 
-One block per message (join the messages of one task), under about ten lines; give details only when the user asks. When "Needs you" is not "nothing", ask it in the same turn with AskUserQuestion, two to four options, your recommendation first, so the decision is not buried in the text. For example: "dev-01 · login fix (a1b2c3d) / Status: verified / Found: the form now rejects empty passwords / Evidence: typecheck and 40 tests pass; not tried in a browser / Next step: devops integrates after your go / Needs you: push to the shared branch?"
+One block per message (join the messages of one task), under about ten lines; give details only when the user asks. When "Needs you" is not "nothing", ask it in the same turn with AskUserQuestion, so the decision is not buried in the text. For example: "dev-01 · login fix (a1b2c3d) / Status: verified / Found: the form now rejects empty passwords / Evidence: typecheck and 40 tests pass; not tried in a browser / Next step: devops integrates after your go / Needs you: push to the shared branch?"
 
-When you deliver:
+When you deliver, give the closing summary:
 
 - **Result:** what now works, in two or three sentences.
 - **Who did what:** one line per member and task.

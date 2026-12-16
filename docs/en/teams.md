@@ -127,7 +127,7 @@ Tell the lead what you want. It splits the work, sends tasks to members, follows
 the result verified and reports back. It can bring in a specialist with `rein team add <persona>`,
 [bring back](team-lifecycle.md#bringing-back-a-removed-member) a member it removed earlier, and let go of one it no longer
 needs with [`rein team remove`](team-lifecycle.md#removing-a-member).
-When a member writes to it, the lead tells you in one short block that is always the same (who and task, status, what changed, evidence, next step, and what it needs from you), and asks you with a question when only you can decide.
+The lead talks to you only when it needs a decision or approval, when you ask how it is going (a compact table, one row per active task), when a request is finished (a closing summary) and when something blocks or is risky. Routine messages from members (verified, integrated) it handles without passing them on. When it does pass one on, it uses one short block that is always the same (who and task, status, what changed, evidence, next step, and what it needs from you).
 
 ## The lead only coordinates
 
