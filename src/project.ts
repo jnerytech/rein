@@ -864,6 +864,8 @@ export function saveProfile(cwd: string, name: string | undefined, env: NodeJS.P
   const lookup = lookupProject(cwd, env);
   const own = lookup.moved ? {} : { name: projectName(lookup.root), path: lookup.root, remote: originRemote(lookup.root) };
   writeRecord(env, lookup.key, { ...own, profile: name });
+}
+
 /** The profiles chosen for the team named `team` in the project `cwd` is in (none: an empty choice). Only well-formed names are kept. */
 export function teamProfileChoice(cwd: string, team: string, env: NodeJS.ProcessEnv = process.env): TeamProfileChoice {
   const found = readRecord(recordFile(env, lookupProject(cwd, env).key))?.teamProfiles;
