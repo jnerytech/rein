@@ -29,7 +29,7 @@ What exists today:
   (`src/hooks/lead-guard.ts:42-70`), and `promote --replace` runs from its Bash. An injected instruction
   that skips the question writes to every later session.
 - A user-started guided session already exists: `rein context new <all|persona>` (ADR 0003, step 5) opens
-  the persona-creator in its project-instructions mode, with the file chosen by rein, in `acceptEdits`
+  the persona-creator in its project-instructions mode, with the file chosen by rein, today in `acceptEdits`
   (`CONTEXT_NEW_PERMISSION`, `src/context-new.ts:25`). It handles one file, nothing checks what it wrote,
   and nothing brings it to `rein team resume`.
 - `launch()` ends rein with Claude's exit code (`src/launch.ts:137`), so no step can follow a session.
@@ -110,9 +110,10 @@ What exists today:
   project's settings (`permissions`, `hooks`, `env`, `disableAllHooks`) and keeps rein's own `--settings`.
   The project's `CLAUDE.md` is not a setting and is still read. If the user needs the project's rules in
   this session, or `hooks-check` (`src/team/hooks-check.ts`) finds `disableAllHooks` or
-  `allowManagedHooksOnly`, the guard cannot be trusted and the session asks for one more confirmation
-  (rein says so before it starts). The mode is `default` anyway (next bullet). What follows is what is kept
-  in depth for the user who chooses `--mode acceptEdits`, and for a prompt answered too fast:
+  `allowManagedHooksOnly`, the guard cannot be trusted: rein says so in one line before the session starts,
+  and refuses `--mode acceptEdits` in that case. The mode is `default` anyway (next bullet). What follows
+  is what is kept in depth for the user who chooses `--mode acceptEdits` and for a prompt answered too
+  fast:
   - The session's `--settings` also carry `permissions.deny`: `Bash(sed:*)`, `cp`, `mv`, `rm`, `rmdir`,
     `touch` and `mkdir`, the pattern `LEAD_DENIED_COMMANDS` already uses, which the measurement shows
     holds with `LANG=C`, `timeout`, `env`, `xargs`, `command`, `nice`, `( )` and `$( )` in front; and
@@ -138,11 +139,16 @@ What exists today:
   Write that does not see Bash. So `echo x > package.json` or a CI workflow rewritten by a hostile README
   would ask nothing, and no hash of the context folders sees it. In `default` every write outside the
   guard's list asks, and so does every Bash command that is not read-only, so the user sees it. The Bash
-  deny list and the `Edit(...)` rules above stay as a second layer that no answer to a prompt can undo. The
-  user can still pass `--mode acceptEdits` (`--safe` becomes the default and needs no flag); rein then says
-  in one line that in that mode redirections and `cp`, `sed -i`, `rm` and `touch` inside the project pass
-  without asking and are covered only for the files above. What is left out in any mode: a hostile agent
-  with `bash -c` or an interpreter, which asks, and the user who answers yes.
+  deny list and the `Edit(...)` rules above stay as a second layer that no answer to a prompt can undo.
+  `rein context new` and `rein persona new` use the same constant (`src/persona-new.ts` imports it), so
+  both run in `default`. The user can still pass `--mode acceptEdits` (`--safe` becomes the default and
+  needs no flag); rein then says, before the session starts and whatever the user read in the help, in one
+  line that in that mode redirections and `cp`, `sed -i`, `rm` and `touch` inside the project pass without
+  asking and are covered only for the files above. What is left out in any mode: a hostile agent with
+  `bash -c` or an interpreter, which asks, and the user who answers yes.
+- `mkdir` is in the deny list and stays there: rein creates the folder of a new persona before the session
+  starts, as `preparePersonaDir` (`src/persona-new.ts`) does today, and the Write tool creates a file in a
+  folder that exists. A session never needs `mkdir`.
 - The `Edit(<path>)` rules are one rule per file, because a deny rule wins over an allow rule and a folder
   with an exception cannot be written. The list is built from the persona catalog and the language folders
   (`en` and the user's own languages) and covers `all`, each catalog name and each persona folder file
@@ -444,7 +450,9 @@ still writes. Step 8 can wait.
 ## What stays without a test
 
 - That in `default` mode with rein's `--settings` the commands `echo x > package.json`, `cp`, `sed -i` and
-  `touch` inside the project ask before they run in the creator's session: a lab check before step 3 ships.
+  `touch` inside the project ask before they run in the creator's session: a lab check before step 3
+  ships, run once with a project `.claude/settings.json` that has a broad `allow`, which
+  `--setting-sources user` must ignore.
 - What `acceptEdits` approves of Bash was measured on 2.1.349 (section 2); the rest of that lab is not: a
   real model, the protected paths (`.git`, `.claude`), `//abs` and `~` in rules, `additionalDirectories`,
   links, the `auto` mode and the interactive session beyond `mv`. A new Claude Code version can change
