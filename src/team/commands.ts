@@ -9,6 +9,7 @@ import { findTeam, listTeams } from './definition.js';
 import { hostMissing, type SessionHost } from './host.js';
 import { attachLine } from './member.js';
 import { quotaStatus } from './quota.js';
+import { toolCallsLines } from './tool-calls.js';
 import { silentWatchers } from './quota-watch.js';
 import { resolveRunName } from './run-name.js';
 import { memberHost, realPorts, type RunStore, type TeamPorts } from './ports.js';
@@ -160,6 +161,7 @@ export function printStatus(run: TeamRun, ports: TeamPorts = realPorts()): void 
     const shared = run.options.worktrees.newMembers === false ? ' · new members share the folder' : '';
     ports.out.info(`  worktrees: ${worktrees} (base ${run.options.worktrees.base})${shared}`);
   }
+  ports.out.info(`  ${toolCallsLines(run, ports).join('\n  ')}`);
   const quota = quotaStatus(run, ports);
   if (quota) {
     ports.out.info(`  ${quota}`);

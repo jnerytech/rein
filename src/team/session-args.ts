@@ -22,6 +22,7 @@ import {
 } from './member.js';
 import { realPorts, type TeamPorts } from './ports.js';
 import { meterSettings, mergeSettings } from './quota.js';
+import { toolCallsSettings } from './tool-calls.js';
 import { boardPath, memberCwd, specsPath, type RunMember, type TeamRun } from './registry.js';
 
 /**
@@ -127,7 +128,7 @@ export function memberArgs(
     cwd: memberCwd(run, member),
     env: ports.env,
     // The quota meter, only while the team has a limit: without one the session gets no status line of ours.
-    settings: meterSettings(run, member.name, ports),
+    settings: mergeSettings(meterSettings(run, member.name, ports), toolCallsSettings(run, member.name, ports.env)),
     connection: { team: true, network: run.options.network },
   });
 }
@@ -155,7 +156,7 @@ export function leadArgs(
   const options = { ...leadLaunchOptions(run, id), passthrough: hubPluginArgs() };
   const settings = mergeSettings(
     leadSettings(projectRoots(run.cwd), undefined, undefined, run.options.worktrees ? worktreesDir(run.run, ports.env) : undefined),
-    meterSettings(run, 'lead', ports),
+    mergeSettings(meterSettings(run, 'lead', ports), toolCallsSettings(run, 'lead', ports.env)),
   );
   const personas = new Set(catalog.keys());
   const setup = pendingSetup(run.cwd, personas, ports.env);

@@ -226,6 +226,24 @@ const en = {
       continue: 'going on after the checkpoint or stop level',
     },
   },
+  /** The tool-call limit of a turn (ADR 0014): `rein team calls`, the notices in the lead's pane and the `status` lines. */
+  toolCalls: {
+    limitLine: (warn: number, stop: number): string => `tool calls in one turn: warning at ${warn}, stop at ${stop}`,
+    limitOff: 'tool calls in one turn: no limit',
+    changed: (run: string): string => `rein: the tool-call limit of team ${run} changed. It counts from the next batch of tool calls, in every session.`,
+    refused: (what: string): string =>
+      `rein: ${what} would loosen the tool-call limit. A Claude Code session, or a command with no terminal to answer in, cannot do that: run it yourself in a terminal outside Claude Code.`,
+    loosens: { off: 'turning the limit off', warn: 'a later warning', stop: 'a higher stop' },
+    overLine: (member: string, at: string, paused: boolean): string =>
+      paused
+        ? `${member} is paused: it passed the tool-call stop in 3 turns in a row (last at ${at}). Look at what it is doing, and call it again when you want it to go on.`
+        : `${member} passed the tool-call stop at ${at}; its turn ended. A new turn starts from zero.`,
+    notice: {
+      memberOver: (member: string, stop: number): string => `rein: ${member} passed ${stop} tool calls in one turn: a probable loop. It was told to stop and write to the lead.`,
+      leadOver: (stop: number): string => `rein: the lead passed ${stop} tool calls in one turn: a probable loop. It was told to stop and tell you. Send a message to go on.`,
+      paused: (member: string): string => `rein: ${member} passed the tool-call stop in 3 turns in a row and is paused. Look at what it is doing before you call it again.`,
+    },
+  },
   session: {
     persona: 'Persona',
     none: 'None',
@@ -818,6 +836,23 @@ const ptBR: MenuTexts = {
       'max-resumes': 'mais retomadas automáticas',
       'max-wait': 'uma espera maior por uma renovação',
       continue: 'seguir depois do nível de ponto de salvamento ou de parada',
+    },
+  },
+  toolCalls: {
+    limitLine: (warn: number, stop: number): string => `chamadas de ferramenta em um turno: aviso em ${warn}, parada em ${stop}`,
+    limitOff: 'chamadas de ferramenta em um turno: sem limite',
+    changed: (run: string): string => `rein: o limite de chamadas de ferramenta da equipe ${run} mudou. Vale a partir do próximo lote de chamadas, em todas as sessões.`,
+    refused: (what: string): string =>
+      `rein: ${what} afrouxaria o limite de chamadas de ferramenta. Uma sessão do Claude Code, ou um comando sem terminal para responder, não pode fazer isso: rode você mesmo num terminal fora do Claude Code.`,
+    loosens: { off: 'desligar o limite', warn: 'um aviso mais tarde', stop: 'uma parada mais alta' },
+    overLine: (member: string, at: string, paused: boolean): string =>
+      paused
+        ? `${member} está em pausa: passou da parada de chamadas de ferramenta em 3 turnos seguidos (o último às ${at}). Veja o que ele está fazendo e chame-o de novo quando quiser que siga.`
+        : `${member} passou da parada de chamadas de ferramenta às ${at}; o turno dele terminou. Um turno novo recomeça do zero.`,
+    notice: {
+      memberOver: (member: string, stop: number): string => `rein: ${member} passou de ${stop} chamadas de ferramenta em um turno: provável laço. Ele foi mandado parar e escrever à líder.`,
+      leadOver: (stop: number): string => `rein: a líder passou de ${stop} chamadas de ferramenta em um turno: provável laço. Ela foi mandada parar e falar com você. Mande uma mensagem para seguir.`,
+      paused: (member: string): string => `rein: ${member} passou da parada de chamadas de ferramenta em 3 turnos seguidos e está em pausa. Veja o que ele está fazendo antes de chamá-lo de novo.`,
     },
   },
   session: {

@@ -12,6 +12,7 @@ import { MENU_TEXTS, type MenuTexts } from '../menu-texts.js';
 import { isPermissionMode, isTier, type PermissionMode, type Tier } from '../options.js';
 import { nextSessionName } from '../session-name.js';
 import { normalizeQuota, QuotaError, type QuotaOptions } from '../shared/quota.js';
+import { normalizeToolCalls, ToolCallsError, type ToolCallsOptions } from '../shared/tool-calls.js';
 
 /** One member of a team; `name` is how teammates and the lead refer to it. */
 export interface MemberDef {
@@ -57,6 +58,8 @@ export interface TeamDef {
   worktrees?: boolean;
   /** A quota limit for the team (ADR 0013): the same object `options.quota` of the run holds. */
   quota?: QuotaOptions;
+  /** The tool-call limit of a turn (ADR 0014): the same object `options.toolCalls` of the run holds. */
+  toolCalls?: ToolCallsOptions;
 }
 
 export type TeamSource = 'user' | 'project';
@@ -214,6 +217,14 @@ export function validateTeam(
       normalizeQuota(def.quota);
     } catch (err) {
       if (err instanceof QuotaError) throw new UsageError(texts.badQuota(err.message));
+      throw err;
+    }
+  }
+  if (def.toolCalls !== undefined) {
+    try {
+      normalizeToolCalls(def.toolCalls);
+    } catch (err) {
+      if (err instanceof ToolCallsError) throw new UsageError(err.message);
       throw err;
     }
   }

@@ -82,6 +82,9 @@ export type HubQuota = {
   windows: { window: '5h' | '7d'; limit: number; pct?: number; resetsAt?: number }[]
 }
 
+/** A session that passed the tool-call stop of a turn (ADR 0014), and whether it is paused after three in a row. */
+export type HubCallsOver = { name: string; at: number; paused: boolean }
+
 export type HubSnapshot = {
   run: string
   team: string
@@ -91,6 +94,8 @@ export type HubSnapshot = {
   rateLimits?: HubRateLimit[]
   /** The team's own quota limit, absent when the run has none. */
   quota?: HubQuota
+  /** The sessions that passed the tool-call stop, absent when none did. */
+  callsOver?: HubCallsOver[]
   /** The run's auto-compact in tokens, 'off', or absent (the registry does not say). */
   autocompact?: number | 'off'
   stoppedAt?: string

@@ -57,7 +57,9 @@ describe('the tick', () => {
     expect(none.run().quotaState).toBeUndefined();
     expect(silentWatchers(RUN, none.env, NOW.getTime())).toEqual([]);
     expect(none.fake.execs).toHaveLength(1);
-    expect(none.fake.execs[0]?.hooks?.tick).toBeUndefined();
+    // The tick that exists is the tool-call watcher's, not the quota's.
+    expect(none.fake.execs[0]?.hooks?.tick).toBeTypeOf('function');
+    expect(none.run().quotaState).toBeUndefined();
   });
 
   it('moves the level up with the readings, records it and tells the user once per level', () => {

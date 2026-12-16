@@ -1,0 +1,168 @@
+/**
+ * The tool-call limit of a turn, in a team (ADR 0014): the hook in every session's `--settings`, the limits file the
+ * hook reads, `rein team calls` to see and change the limit (the one function that writes `options.toolCalls`, where
+ * a Claude Code session, or a command with no terminal, is refused when it would loosen the limit), the lines of
+ * `rein team status`, and the lead's process, which copies who went over the stop into the record and says so once in its pane.
+ */
+import { lstatSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { RefusedError, UsageError } from '../args.js';
+import { insideSession } from '../connection.js';
+import { safeRead } from '../fs-util.js';
+import { textsFor } from '../menu-texts.js';
+import {
+  cleanOver,
+  limitsOf,
+  parseToolCalls,
+  ToolCallsError,
+  toolCallsLoosening,
+  type ToolCallsLimits,
+  type ToolCallsOver,
+} from '../shared/tool-calls.js';
+import { COUNTER_PREFIX, LIMITS_FILE, readCounter } from '../hooks/tool-calls-guard.js';
+import { shWord } from './lead-settings.js';
+import type { TeamPorts } from './ports.js';
+import { displayInPane, paneOf } from './quota-watch.js';
+import { runDir, type TeamRun } from './registry.js';
+
+/** `<run>/turns`: the counters of the sessions and the limits, next to the run's record. Not in `quota`, whose `*.json` are meter files. */
+export const turnsDir = (run: string, env: NodeJS.ProcessEnv = process.env): string => join(runDir(run, env), 'turns');
+
+/** The limits the run's record means: the defaults when it says nothing, `undefined` for off. */
+export const toolCallsOf = (run: TeamRun): ToolCallsLimits | undefined => limitsOf(run.options.toolCalls);
+
+/**
+ * Makes the limits file say what `limits` say. Written by `rename`, only when it differs and only into a real folder:
+ * the hook reads it at every batch (and uses the defaults while the file is missing). A failure leaves the old file, which the hook still reads.
+ */
+export function writeLimits(run: string, env: NodeJS.ProcessEnv, limits: ToolCallsLimits | undefined): void {
+  const dir = turnsDir(run, env);
+  const want = JSON.stringify(limits ?? { off: true });
+  try {
+    const read = safeRead(join(dir, LIMITS_FILE));
+    if ('text' in read && read.text === want) return;
+    const folder = lstatSync(dir, { throwIfNoEntry: false });
+    if (folder === undefined) mkdirSync(dir, { recursive: true, mode: 0o700 });
+    else if (!folder.isDirectory()) return;
+    const tmp = join(dir, `.${LIMITS_FILE}.${process.pid}.tmp`);
+    rmSync(tmp, { force: true });
+    writeFileSync(tmp, want, { mode: 0o600, flag: 'wx' });
+    renameSync(tmp, join(dir, LIMITS_FILE));
+  } catch {
+    // The hook goes on with the file it has, or with the defaults.
+  }
+}
+
+/**
+ * The `--settings` piece that makes a session count its tool calls: the hook, with its paths on the command line, and,
+ * for a member, deny rules on the files it must not write (its counter and the limits) and on `rein team calls`.
+ * Every session gets the hook, with or without a limit: the limits file (see `writeLimits`) says `off`, so a limit turned on
+ * later reaches sessions that are already open. Nothing is written here: building a command line writes no file.
+ */
+export function toolCallsSettings(run: TeamRun, member: string, env: NodeJS.ProcessEnv): object {
+  const dir = turnsDir(run.run, env);
+  const script = fileURLToPath(new URL('../hooks/tool-calls-guard.js', import.meta.url));
+  const command = [process.execPath, script, dir, member, run.options.lang].map(shWord).join(' ');
+  return {
+    hooks: { PostToolBatch: [{ hooks: [{ type: 'command', command }] }] },
+    ...(member === 'lead' ? {} : { permissions: { deny: [`Edit(//${dir.replace(/^\/+/, '')}/**)`, 'Bash(rein team calls*)'] } }),
+  };
+}
+
+/**
+ * Writes `options.toolCalls` of a running team, under the run's lock. A change that loosens the limit (a higher number, or off) is refused inside
+ * a Claude Code session and with no terminal to answer in; one that keeps or tightens it works anywhere.
+ */
+export function setToolCalls(run: TeamRun, text: string, ports: TeamPorts): TeamRun {
+  const t = textsFor(run.options.lang).toolCalls;
+  const confined = insideSession(ports.env) || ports.ask === undefined;
+  const { run: latest } = ports.runs.update(run.run, (current) => {
+    const before = toolCallsOf(current);
+    let next;
+    try {
+      next = parseToolCalls(text, before);
+    } catch (err) {
+      if (err instanceof ToolCallsError) throw new UsageError(err.message);
+      throw err;
+    }
+    const kind = toolCallsLoosening(before, limitsOf(next));
+    if (kind !== undefined && confined) throw new RefusedError(t.refused(t.loosens[kind]));
+    current.options.toolCalls = next;
+    writeLimits(run.run, ports.env, limitsOf(next));
+  });
+  ports.out.info(t.changed(run.run));
+  return latest;
+}
+
+/** The sessions whose counter says they passed the stop, from the counters in the run's folder. Files that are not counters are ignored. */
+export function overNow(run: TeamRun, env: NodeJS.ProcessEnv): ToolCallsOver {
+  const dir = turnsDir(run.run, env);
+  const out: ToolCallsOver = {};
+  let names: string[];
+  try {
+    names = readdirSync(dir);
+  } catch {
+    return out;
+  }
+  for (const file of names.sort()) {
+    if (!file.startsWith(COUNTER_PREFIX) || !file.endsWith('.json')) continue;
+    const name = file.slice(COUNTER_PREFIX.length, -'.json'.length);
+    const counter = readCounter(dir, name);
+    if (counter?.over !== undefined || counter?.paused) Object.assign(out, cleanOver({ [name]: { at: counter.over ?? 0, ...(counter.paused ? { paused: true } : {}) } }));
+  }
+  return out;
+}
+
+/** The lines `rein team status` and `rein team calls` show: the limit, and each session that passed the stop. */
+export function toolCallsLines(run: TeamRun, ports: Pick<TeamPorts, 'env'>): string[] {
+  const t = textsFor(run.options.lang).toolCalls;
+  const limits = toolCallsOf(run);
+  const lines = [limits ? t.limitLine(limits.warn, limits.stop) : t.limitOff];
+  for (const [name, entry] of Object.entries(overNow(run, ports.env))) lines.push(t.overLine(name, new Date(entry.at).toLocaleTimeString(run.options.lang), entry.paused === true));
+  return lines;
+}
+
+/**
+ * The lead's tick: copies who passed the stop into the record (for the hub) when that changed, and says once per
+ * pass, in the lead's own pane, which member did, and when a member was paused (the person must look). The first tick only learns
+ * what is already there. A member's process does nothing here.
+ */
+export function toolCallsWatcher(runId: string, who: string, ports: TeamPorts, display: (pane: { socket: string; pane: string }, text: string) => void = displayInPane): (() => void) | undefined {
+  if (who !== 'lead') return undefined;
+  const told = new Set<string>();
+  let first = true;
+  return () => {
+    try {
+      const run = ports.runs.read(runId);
+      const now = overNow(run, ports.env);
+      const t = textsFor(run.options.lang).toolCalls.notice;
+      const pane = paneOf(ports.env);
+      const limits = toolCallsOf(run);
+      // The limits file is the lead's to keep: members read it at every batch.
+      writeLimits(runId, ports.env, limits);
+      for (const [name, entry] of Object.entries(now)) {
+        for (const kind of ['over', 'paused'] as const) {
+          if (kind === 'over' ? entry.at === 0 : entry.paused !== true) continue;
+          const key = `${name}:${kind}:${entry.at}`;
+          if (told.has(key)) continue;
+          told.add(key);
+          if (first || !pane || !limits) continue;
+          // The lead's own overflow is for the person, who is in that pane; a member's is for the lead too.
+          display(pane, kind === 'paused' ? t.paused(name) : name === 'lead' ? t.leadOver(limits.stop) : t.memberOver(name, limits.stop));
+        }
+      }
+      first = false;
+      const recorded = JSON.stringify(cleanOver(run.toolCallsOver));
+      if (recorded !== JSON.stringify(now)) {
+        ports.runs.update(runId, (current) => {
+          if (Object.keys(now).length > 0) current.toolCallsOver = now;
+          else delete current.toolCallsOver;
+        });
+      }
+    } catch {
+      // A tick that fails says nothing: the next one reads again.
+    }
+  };
+}
+

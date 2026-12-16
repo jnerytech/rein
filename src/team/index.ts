@@ -30,6 +30,7 @@ import { prune } from './prune.js';
 import { sweepRun } from './sweep.js';
 import { refreshMembers } from './refresh.js';
 import { setQuota, showQuota } from './quota.js';
+import { setToolCalls, toolCallsLines } from './tool-calls.js';
 import { setTeam } from './set.js';
 import { editTeam } from './edit.js';
 import { timeAgo } from '../session-name.js';
@@ -45,6 +46,7 @@ function withOverrides(def: TeamDef, args: StartArgs): TeamDef {
   if (args.permission) next.permission = args.permission;
   if (args.noWorktrees) next.worktrees = false;
   if (args.quota) next.quota = args.quota;
+  if (args.toolCalls) next.toolCalls = args.toolCalls;
   if (args.dynamic) {
     next.dynamic = { ...next.dynamic };
     if (args.max !== undefined) next.dynamic.max = args.max;
@@ -193,6 +195,13 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
       const run = await pickRun(args.run, 'rein team quota');
       if (Object.keys(args.change).length === 0) showQuota(run, realPorts());
       else setQuota(run, args.change, realPorts());
+      return;
+    }
+    case 'calls': {
+      const run = await pickRun(args.run, 'rein team calls');
+      const ports = realPorts();
+      if (args.limit === undefined) for (const line of toolCallsLines(run, ports)) console.log(line);
+      else setToolCalls(run, args.limit, ports);
       return;
     }
     case 'set': {

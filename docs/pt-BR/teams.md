@@ -10,6 +10,7 @@
 - [Como as sessões conversam e rodam](#como-as-sessões-conversam-e-rodam)
 - [Iniciar uma equipe: opções e verificações](#iniciar-uma-equipe-opções-e-verificações)
 - [O limite de cota](#o-limite-de-cota)
+- [O limite de chamadas de ferramenta em um turno](#o-limite-de-chamadas-de-ferramenta-em-um-turno)
 - [Como o trabalho flui](#como-o-trabalho-flui)
 - [Janela de compactação por sessão](#janela-de-compactação-por-sessão)
 - [Onde as equipes ficam guardadas](#onde-as-equipes-ficam-guardadas)
@@ -389,6 +390,31 @@ rein team quota --limit 5h=70
   a equipe mostra `ainda sem leitura`.
 - **Um arquivo de equipe** pode ter o mesmo num objeto `quota`: `"quota": { "limits": { "5h": 80, "7d": 60 }, "margins": [10, 5, 2] }`.
   A partida mostra os limites em vigor antes de abrir uma sessão.
+
+## O limite de chamadas de ferramenta em um turno
+
+Um modelo pode entrar em laço dentro de um único prompt: a mesma chamada, a mesma falha, por centenas de chamadas, e nenhum turno termina.
+Cada sessão de uma equipe conta as chamadas de ferramenta do turno em que está (turno é o que um prompt começa), e o rein age em dois números:
+
+- **Aviso, em 300 chamadas.** A sessão é avisada uma vez, naquele turno, para conferir se não está em laço.
+- **Parada, em 600 chamadas.** Um **membro** é mandado, com as palavras fixas do rein, parar e escrever à líder (`SendMessage`) o que tentou, o que falhou e por que
+  acha que está preso, e não repetir a mesma abordagem. No resto do turno só mensagens passam; qualquer outra chamada encerra o turno.
+  A líder recebe a mensagem como qualquer outra e decide: outra abordagem, outro membro ou uma pergunta a você.
+  O rein também avisa uma vez no painel da líder, caso o membro não consiga escrever. A **líder** (que não tem ninguém acima) encerra o turno na hora,
+  com as palavras "pare e diga ao usuário o que tentou e por que está presa"; mande uma mensagem para ela seguir.
+- **Um turno novo conta do zero.** Ninguém precisa liberar um membro nem a líder.
+- **Três paradas seguidas** do mesmo membro, sem um turno no meio que ficou abaixo da parada, o põem em pausa: no turno seguinte ele só pode escrever
+  à líder. O painel, o `rein team status` e o hub avisam você, para ver o que ele está fazendo. O turno depois desse é livre.
+- **Ver.** `rein team status` e `rein team calls` mostram os números e quem passou da parada; a linha de cima do hub os nomeia
+  (`tool calls dev-01 over the stop · dev-02 paused`).
+- **Mudar.** `rein team calls [<run>] --max-tool-calls warn=300,stop=600` (um número sozinho muda só ele), `off` para desligar,
+  ou `--max-tool-calls` ao iniciar a equipe; um arquivo de equipe guarda `"toolCalls": { "warn": 300, "stop": 600 }` ou `{ "off": true }`. Uma sessão do Claude Code, ou um comando
+  sem terminal para responder, pode apertar o limite mas não afrouxá-lo (um número maior, `off`): rode esses você mesmo num terminal.
+  O limite vale nas sessões que já estão abertas, a partir do próximo lote de chamadas.
+- **À parte da cota.** Os dois limites são independentes: um nunca libera o outro. Um membro parado pela cota não é
+  liberado por um turno novo, e um membro acima da parada de chamadas não é parado pela cota.
+- **O limite do hook.** Os contadores são arquivos do rein. As configurações de um membro o proíbem de editá-los e de rodar `rein team calls`,
+  mas uma regra de negação não é um muro: ela detém um agente confuso, não um decidido a contorná-la.
 
 ## Como o trabalho flui
 

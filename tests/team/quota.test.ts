@@ -15,6 +15,7 @@ import { meterSettings, quotaNotes, setQuota, showQuota } from '../../src/team/q
 import { quotaDir, readMeters } from '../../src/team/quota-files.js';
 import { leadArgs, memberArgs } from '../../src/team/session-args.js';
 import { realPorts } from '../../src/team/ports.js';
+import { turnsDir } from '../../src/team/tool-calls.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
 
@@ -100,7 +101,7 @@ describe('the meter in the sessions', () => {
     expect(lead.hooks.PreToolUse).toHaveLength(1);
     expect(lead.permissions.deny).toContain('Bash(git push:*)');
     const dir = quotaDir(RUN, t.env).replace(/^\//, '');
-    expect(member.permissions.deny).toEqual([`Edit(//${dir}/state.json)`, `Edit(//${dir}/*.json)`, `Edit(//${dir}/watch/**)`, `Edit(//${dir}/seen/**)`, 'Bash(rein team quota*)']);
+    expect(member.permissions.deny).toEqual([`Edit(//${dir}/state.json)`, `Edit(//${dir}/*.json)`, `Edit(//${dir}/watch/**)`, `Edit(//${dir}/seen/**)`, 'Bash(rein team quota*)', `Edit(//${turnsDir(RUN, t.env).replace(/^\//, '')}/**)`, 'Bash(rein team calls*)']);
     expect(member.permissions.deny.join()).not.toContain('checkpoints');
     expect(JSON.stringify(lead.permissions.deny)).not.toContain('rein team quota');
   });

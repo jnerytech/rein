@@ -5,6 +5,7 @@
  */
 
 import type { QuotaOptions, QuotaState } from './quota.js';
+import type { ToolCallsOptions, ToolCallsOver } from './tool-calls.js';
 
 /**
  * The version rein writes. Raise it only for a change an older reader would misread; a new optional
@@ -157,9 +158,13 @@ export interface TeamRun {
     boardHolder?: { pid: number; start?: string };
     /** The team's quota limit (ADR 0013); absent: no limit, and nothing is measured. A new optional field: no new record version. */
     quota?: QuotaOptions;
+    /** The tool-call limit of a turn (ADR 0014); absent: the defaults. */
+    toolCalls?: ToolCallsOptions;
   };
   /** What the rein found and did about the quota (ADR 0013): kept apart from what the user chose in `options.quota`. */
   quotaState?: QuotaState;
+  /** The sessions that passed the tool-call stop (ADR 0014), with the time: the lead's process copies it from the hook's files for the hub. */
+  toolCallsOver?: ToolCallsOver;
   stoppedAt: string | null;
   /** Last time `rein team resume` brought the team back (absent in runs never resumed). */
   resumedAt?: string;
@@ -194,10 +199,10 @@ function isObject(value: unknown): value is Fields {
 
 /** The fields this version knows, for a record from a newer rein (anything else is dropped). */
 const KNOWN = {
-  run: ['schemaVersion', 'run', 'team', 'cwd', 'startedAt', 'lead', 'members', 'options', 'stoppedAt', 'resumedAt', 'quotaState'],
+  run: ['schemaVersion', 'run', 'team', 'cwd', 'startedAt', 'lead', 'members', 'options', 'stoppedAt', 'resumedAt', 'quotaState', 'toolCallsOver'],
   lead: ['persona', 'session', 'model', 'effort', 'pinned', 'autocompact'],
   member: ['name', 'persona', 'session', 'tmux', 'host', 'model', 'effort', 'pinned', 'addedAt', 'removedAt', 'revivedAt', 'autocompact', 'worktree', 'workedIn'],
-  options: ['lang', 'permission', 'model', 'effort', 'tier', 'dynamic', 'autocompact', 'worktrees', 'workDir', 'board', 'specs', 'boardHolder', 'profile', 'network', 'quota'],
+  options: ['lang', 'permission', 'model', 'effort', 'tier', 'dynamic', 'autocompact', 'worktrees', 'workDir', 'board', 'specs', 'boardHolder', 'profile', 'network', 'quota', 'toolCalls'],
   dynamic: ['max', 'allow', 'model', 'effort', 'autocompact'],
 } as const;
 

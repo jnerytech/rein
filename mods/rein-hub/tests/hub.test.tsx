@@ -2,6 +2,7 @@ import { expect, mock, test, type TestBody } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
 import { addLine, compactGap, costOf, emptyTally, estimateCompactAt, fmtK, modelWindow, parseAutocompact, parseProcStart, stateOf, tallyCost, tallyModels, W } from '../hooks/format'
+import { callsLine, callsOverOf } from '../hooks/calls'
 import { quotaLine, quotaOf } from '../hooks/quota'
 import { fitPane, modelLines, modelTable, orderRows, paneRows, table } from '../hooks/table'
 import { contextDigest } from '../shared/context-digest.js'
@@ -1623,4 +1624,14 @@ test('a stopped team says when its window resets, and a state that is not what r
   const state = { level: 'stopped', windows: { '5h': { level: 'stopped', limit: 80, margins: [10, 5, 2], pct: 79, resetsAt: NOW + 3_900_000 } } }
   expect(joined(quotaLine(quotaOf(withQuota({ limits: { '5h': 80 } }, state)), NOW))).toBe('team 5h 79/80% · stop level · resets in 1h05m')
   expect(quotaOf(withQuota({ limits: { '5h': 80 } }, { level: 'stopped', windows: 'x' }))?.level).toBe('ok')
+})
+
+// ------------------------------------------------------------------ the tool-call stop of a turn (ADR 0014)
+
+test('the pane names the sessions that passed the tool-call stop, and says nothing when none did', () => {
+  expect(callsOverOf(RUN as never)).toEqual([])
+  expect(callsLine([])).toEqual([])
+  const over = callsOverOf({ ...RUN, toolCallsOver: { 'dev-01': { at: 5 }, 'dev-02': { at: 9, paused: true }, 'a;b': { at: 1 }, '-x': { at: 'n' } } } as never)
+  expect(over).toEqual([{ name: 'dev-01', at: 5, paused: false }, { name: 'dev-02', at: 9, paused: true }])
+  expect(callsLine(over).map(s => s.text).join('')).toBe('tool calls dev-01 over the stop · dev-02 paused')
 })
