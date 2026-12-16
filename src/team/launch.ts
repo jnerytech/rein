@@ -9,6 +9,7 @@ import { checkSessionProject } from '../project-connection.js';
 import { checkFolder, folderEnv, folderHooks, teamFolder } from './account.js';
 import { MEMBER_ENV, type MemberEvent } from './member.js';
 import { fsSessionRecords, realPorts, type TeamPorts } from './ports.js';
+import { quotaWatcher } from './quota-watch.js';
 import { memberCwd, readRun, refuseOlder, stateDir, type LockOptions } from './registry.js';
 import { emptyForwarded, memberArgs, RUN_ENV } from './session-args.js';
 
@@ -85,5 +86,6 @@ export function runMemberSession(
   ports.sessions.record(run.run, member.session);
   ports.exec(claudeBin(ports.env), memberArgs(run, member, catalog, undefined, event, ports), {
     env: { ...folderHooks(first.env, folder), ...emptyForwarded(first.env), ...MEMBER_ENV, [RUN_ENV]: run.run },
+    tick: quotaWatcher(run.run, member.name, ports),
   });
 }

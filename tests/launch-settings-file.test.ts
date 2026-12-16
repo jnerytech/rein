@@ -1,7 +1,7 @@
 import { chmodSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { launch, prepare, settingsFilesDir } from '../src/launch.js';
+import { launch, prepare, settingsFilesDir, TICK_MS } from '../src/launch.js';
 import { SETTINGS_FILE_PREFIX } from '../src/connection.js';
 import { parseArgs } from '../src/args.js';
 import { builtinPersonaDir, loadPersonas } from '../src/personas.js';
@@ -95,5 +95,23 @@ describe('the --settings file of a session', () => {
     // The handlers that pass the signal on are gone when rein repeats it, or they would catch it and rein would exit with 0.
     expect(process.listenerCount('SIGHUP')).toBe(hups);
     expect(process.listenerCount('SIGTERM')).toBe(terms);
+  });
+
+  it('runs the tick every 15 s while claude runs, and stops it when claude ends', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      const seen = join(tmpDir('rein-seen-'), 'seen.json');
+      let exited: number | undefined;
+      vi.spyOn(process, 'exit').mockImplementation(((code?: number) => void (exited = code ?? 0)) as never);
+      const tick = vi.fn();
+      launch(fakeClaude(seen, false), argsWith(userFile()), { tick });
+      vi.advanceTimersByTime(TICK_MS * 2);
+      expect(tick).toHaveBeenCalledTimes(2);
+      await waitFor(() => exited !== undefined);
+      vi.advanceTimersByTime(TICK_MS * 2);
+      expect(tick).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

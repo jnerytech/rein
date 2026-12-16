@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { UsageError } from '../args.js';
-import { MENU_TEXTS, type MenuTexts } from '../menu-texts.js';
+import { MENU_TEXTS, textsFor, type MenuTexts } from '../menu-texts.js';
 import { timeAgo } from '../session-name.js';
 import { DEFAULT_TIER } from '../options.js';
 import { tuningCell } from '../personas.js';
@@ -9,6 +9,7 @@ import { findTeam, listTeams } from './definition.js';
 import { hostMissing, type SessionHost } from './host.js';
 import { attachLine } from './member.js';
 import { quotaStatus } from './quota.js';
+import { silentWatchers } from './quota-watch.js';
 import { resolveRunName } from './run-name.js';
 import { memberHost, realPorts, type RunStore, type TeamPorts } from './ports.js';
 import { sweepRun } from './sweep.js';
@@ -160,7 +161,10 @@ export function printStatus(run: TeamRun, ports: TeamPorts = realPorts()): void 
     ports.out.info(`  worktrees: ${worktrees} (base ${run.options.worktrees.base})${shared}`);
   }
   const quota = quotaStatus(run, ports);
-  if (quota) ports.out.info(`  ${quota}`);
+  if (quota) {
+    ports.out.info(`  ${quota}`);
+    for (const { who, seconds } of silentWatchers(run.run, ports.env, ports.now().getTime())) ports.out.info(textsFor(run.options.lang).quota.watcherSilent(who, seconds));
+  }
   const width = Math.max('lead'.length, ...run.members.map((m) => m.name.length));
   const sessionWidth = Math.max(run.lead.session.length, ...run.members.map((m) => m.session.length));
   const tuning = (s: TeamRun['lead']) => tuningCell(effectiveTuning(run, s));

@@ -329,7 +329,7 @@ Team imgx-review-01 in /home/me/imgx
 Uma assinatura tem uma parte de uso para cada janela de tempo: as últimas 5 horas (`5h`) e os últimos 7 dias (`7d`).
 Uma equipe pode gastá-la rápido. `--quota` dá à equipe um limite para cada janela, em porcentagem da parte:
 `5h=80,7d=60` para um por janela, ou `80` para as duas. O rein mede o uso enquanto a equipe trabalha e diz onde
-ela está. Esta primeira versão só mede e mostra: nada para ainda.
+ela está. Esta versão mede, mostra e avisa: nada para ainda.
 
 ```sh
 rein team --members developer,reviewer --quota 5h=80,7d=60
@@ -345,8 +345,14 @@ rein team quota --limit 5h=70
   ou a sua própria linha de status, quando a pasta do Claude Code da equipe tem uma. A linha de status do projeto fica desligada enquanto o limite estiver ligado,
   e o rein avisa na partida. Uma equipe sem limite não tem linha de status nossa, nem arquivo, nem configuração.
 - **O nível da equipe** é o mais alto entre as janelas, pela leitura mais alta dos últimos dez minutos. O nível
-  mostrado agora é calculado de novo a cada vez a partir das leituras; uma versão futura o guarda, para que só desça quando a janela zera ou você muda o limite.
+  mostrado é guardado: ele não desce porque uma leitura atrasou ou faltou, só quando a janela zera ou você muda o limite ou as margens.
   `rein team status` mostra a linha, e `rein team quota` mostra cada janela, seus degraus e os arquivos que ignorou.
+- **Avisos.** Cada processo do rein da equipe (o da líder e o de cada membro) confere as leituras a cada 15 segundos.
+  Quando o nível sobe (aviso, ponto de salvamento, parada), o painel tmux da líder mostra uma mensagem, uma vez por nível (só quando a líder roda dentro do tmux; senão, veja o `status` e o hub).
+  Depois de 10 minutos sem leitura nova, ele avisa uma vez: o limite não está sendo medido. `rein team status` nomeia um
+  processo que parou de conferir, e `rein team resume` diz o nível em que a equipe está quando não está dentro do limite.
+- **No menu.** O menu de nova equipe tem o limite nas opções avançadas (`5h=80,7d=60`; vazio para nenhum).
+  O hub mostra `team 5h 44/80% · 7d 37/60%` na linha de cima e, no nível de parada, quando a janela zera.
 - **Mudar.** `rein team quota [<run>]` aceita `--limit`, `--margins`, `--resume`, `--max-resumes`,
   `--max-wait-hours` e `--off`. Uma sessão do Claude Code, ou um comando sem terminal para responder, pode apertar o limite mas
   não afrouxá-lo (limite maior, janela sem limite, margens menores, mais retomadas, `--off`): rode esses você mesmo, num terminal.

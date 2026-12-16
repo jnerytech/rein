@@ -13,6 +13,10 @@ de 7 dias, a porcentagem usada e o tempo até cada uma renovar. Os limites vêm 
 Code e pertencem à sua conta, então cobrem todas as suas sessões, não só esta equipe. Quando a linha
 não cabe na largura do painel, ela continua abaixo: os limites de uso passam primeiro para uma segunda linha.
 
+Uma equipe com limite de cota (veja [o limite de cota](teams.md#o-limite-de-cota)) tem mais um grupo nessa linha: `team 5h 44/80% · 7d 37/60%`,
+a parte de cada janela usada pela equipe e o seu limite, em amarelo ou vermelho quando a equipe está no nível de aviso, de ponto de salvamento ou de parada. Uma equipe no nível de parada acrescenta
+`stop level · resets in 1h05m`. O hub só mostra o que o rein registrou; ele não decide nada.
+
 Depois vêm as colunas:
 
 | Coluna | O que mostra |

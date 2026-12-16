@@ -1,0 +1,339 @@
+import { execFileSync } from 'node:child_process';
+import { createServer } from 'node:net';
+import { mkdirSync, realpathSync, statSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
+import { printStatus } from '../../src/team/commands.js';
+import { teamFromPersonas, type TeamDef } from '../../src/team/definition.js';
+import { resumeTeam, startTeam } from '../../src/team/launch.js';
+import { realPorts, type TeamPorts } from '../../src/team/ports.js';
+import { quotaDir } from '../../src/team/quota-files.js';
+import { forTmux, paneOf, paneUsable, quotaTick, quotaWatcher, silentWatchers } from '../../src/team/quota-watch.js';
+import { fakePorts, type FakePorts } from '../fakes/ports.js';
+import { tmpDir } from '../fakes/tmp.js';
+
+// ADR 0013, decision 3: the tick that every rein process of the team runs. The host and Claude Code are fakes.
+
+const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
+const RUN = 'shop-team-01';
+const NOW = new Date('2026-12-11T12:00:00Z');
+const RESET = NOW.getTime() + 3_600_000;
+
+function team(def: TeamDef, extraEnv: NodeJS.ProcessEnv = {}, now = NOW) {
+  const base = realpathSync(tmpDir('rein-watch-'));
+  const cwd = join(base, 'shop');
+  mkdirSync(cwd);
+  const env: NodeJS.ProcessEnv = { XDG_CONFIG_HOME: join(base, 'config'), XDG_STATE_HOME: join(base, 'state'), HOME: base, ...extraEnv };
+  const fake: FakePorts = fakePorts(now, env);
+  const { runs, sessions } = realPorts(env);
+  const ports: TeamPorts = { ...fake, runs, sessions };
+  startTeam(def, 'team', catalog, { cwd }, ports);
+  const run = () => ports.runs.read(RUN);
+  const meter = (member: string, reading: object) => {
+    const dir = quotaDir(RUN, env);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, `${member}.json`), JSON.stringify(reading));
+  };
+  const pct = (five: number, at = NOW.getTime()) => meter('lead', { at, fiveHour: { pct: five, resetsAt: RESET } });
+  return { base, cwd, env, fake, ports, run, meter, pct };
+}
+
+const limited = (): TeamDef => ({ ...teamFromPersonas(['developer']), quota: { limits: { '5h': 80, '7d': 60 } } });
+const pane = { socket: '/tmp/sock', pane: '%3' };
+
+beforeEach(() => vi.spyOn(console, 'error').mockImplementation(() => {}));
+afterEach(() => vi.restoreAllMocks());
+
+describe('the tick', () => {
+  it('is installed only while the team has a limit', () => {
+    const t = team(limited());
+    expect(quotaWatcher(RUN, 'lead', t.ports)).toBeTypeOf('function');
+    expect(t.fake.execs[0]?.hooks?.tick).toBeTypeOf('function');
+    const none = team(teamFromPersonas(['developer']));
+    expect(quotaWatcher(RUN, 'lead', none.ports)).toBeUndefined();
+    quotaTick(RUN, 'lead', none.ports);
+    expect(none.run().quotaState).toBeUndefined();
+    expect(silentWatchers(RUN, none.env, NOW.getTime())).toEqual([]);
+    expect(none.fake.execs).toHaveLength(1);
+    expect(none.fake.execs[0]?.hooks?.tick).toBeUndefined();
+  });
+
+  it('moves the level up with the readings, records it and tells the user once per level', () => {
+    const t = team(limited(), { TMUX: `${pane.socket},1,0`, TMUX_PANE: pane.pane });
+    const shown: string[] = [];
+    const display = (_: unknown, text: string) => void shown.push(text);
+    const tick = () => quotaTick(RUN, 'lead', t.ports, display);
+
+    t.pct(60);
+    tick();
+    expect(t.run().quotaState).toMatchObject({ level: 'ok', pane });
+    expect(shown).toEqual([]);
+
+    t.pct(71);
+    tick();
+    tick();
+    expect(t.run().quotaState).toMatchObject({ level: 'warn', notified: 'warn', since: NOW.getTime() });
+    expect(shown).toEqual(['rein quota: 5h at 71% of its 80% limit: warning.']);
+
+    t.pct(76);
+    tick();
+    t.pct(79);
+    tick();
+    tick();
+    expect(shown).toEqual([
+      'rein quota: 5h at 71% of its 80% limit: warning.',
+      'rein quota: 5h at 76% of its 80% limit: checkpoint level.',
+      expect.stringMatching(/^rein quota: 5h at 79% of its 80% limit: stop level, resets /),
+    ]);
+    expect(t.run().quotaState?.level).toBe('stopped');
+  });
+
+  it('does not lower the level when a reading goes missing or old, only when the window resets', () => {
+    const t = team(limited());
+    t.pct(79);
+    quotaTick(RUN, 'lead', t.ports);
+    expect(t.run().quotaState?.level).toBe('stopped');
+    t.pct(5, NOW.getTime() - 60 * 60_000);
+    quotaTick(RUN, 'lead', t.ports);
+    expect(t.run().quotaState?.level).toBe('stopped');
+    const later = { ...t.ports, now: () => new Date(RESET + 1000) };
+    quotaTick(RUN, 'lead', later);
+    expect(t.run().quotaState?.level).toBe('ok');
+    expect(t.run().quotaState?.notified).toBeUndefined();
+  });
+
+  it('does not touch the record when nothing changes, and two processes reach the same state', () => {
+    const t = team(limited());
+    t.pct(71);
+    quotaTick(RUN, 'lead', t.ports);
+    const file = join(t.env.XDG_STATE_HOME!, 'rein', 'teams', `${RUN}.json`);
+    const before = statSync(file);
+    const first = JSON.stringify(t.run().quotaState);
+    const update = vi.spyOn(t.ports.runs, 'update');
+    quotaTick(RUN, 'developer-01', t.ports);
+    t.pct(72);
+    quotaTick(RUN, 'lead', t.ports);
+    expect(update).not.toHaveBeenCalled();
+    const after = statSync(file);
+    expect([after.ino, after.mtimeMs]).toEqual([before.ino, before.mtimeMs]);
+    expect(JSON.stringify(t.run().quotaState)).toBe(first);
+  });
+
+  it('tells once that no reading came for ten minutes, and clears it at the next reading', () => {
+    const t = team(limited(), { TMUX: `${pane.socket},1,0`, TMUX_PANE: pane.pane }, new Date(NOW.getTime() + 11 * 60_000));
+    const started = JSON.stringify(t.run().startedAt);
+    expect(started).toBeTruthy();
+    const shown: string[] = [];
+    const display = (_: unknown, text: string) => void shown.push(text);
+    // The run began in the fake clock of this test, so move the record back by hand.
+    t.ports.runs.update(RUN, (r) => {
+      r.startedAt = new Date(NOW.getTime()).toISOString();
+    });
+    quotaTick(RUN, 'lead', t.ports, display);
+    quotaTick(RUN, 'lead', t.ports, display);
+    expect(shown).toEqual(['rein quota: no reading for 10 minutes, so the limit is not being measured.']);
+    expect(t.run().quotaState?.silent).toBe(true);
+    t.pct(10, NOW.getTime() + 11 * 60_000);
+    quotaTick(RUN, 'lead', t.ports, display);
+    expect(t.run().quotaState?.silent).toBeUndefined();
+  });
+
+  it('a failure is a warning, not an exception', () => {
+    const t = team(limited());
+    vi.spyOn(t.ports.runs, 'update').mockImplementation(() => {
+      throw new Error('disk full');
+    });
+    t.pct(71);
+    expect(() => quotaTick(RUN, 'lead', t.ports)).not.toThrow();
+    expect(t.fake.warnings).toContain('rein: quota watcher: disk full');
+  });
+
+  it('tells a failure once, again only when it changes or after ten minutes, and stops when the record is gone', () => {
+    const t = team(limited());
+    let clock = NOW.getTime();
+    const ports = { ...t.ports, now: () => new Date(clock) };
+    const tick = quotaWatcher(RUN, 'lead', ports)!;
+    let reason = 'disk full';
+    vi.spyOn(t.ports.runs, 'update').mockImplementation(() => {
+      throw new Error(reason);
+    });
+    t.pct(71);
+    t.fake.warnings.length = 0;
+    tick();
+    tick();
+    clock += 5 * 60_000;
+    tick();
+    expect(t.fake.warnings).toEqual(['rein: quota watcher: disk full']);
+    reason = 'newer record';
+    tick();
+    clock += 10 * 60_000;
+    reason = 'newer record';
+    tick();
+    expect(t.fake.warnings).toEqual(['rein: quota watcher: disk full', 'rein: quota watcher: newer record', 'rein: quota watcher: newer record']);
+    rmSync(join(t.env.XDG_STATE_HOME!, 'rein', 'teams', `${RUN}.json`));
+    const read = vi.spyOn(t.ports.runs, 'read');
+    tick();
+    tick();
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(t.fake.warnings).toHaveLength(3);
+  });
+
+  it('ignores a quotaState in the record that is not what rein writes', () => {
+    const t = team(limited());
+    t.ports.runs.update(RUN, (r) => {
+      (r as { quotaState?: unknown }).quotaState = { level: 'stopped', windows: 'x' };
+    });
+    t.pct(10);
+    quotaTick(RUN, 'lead', t.ports);
+    expect(t.run().quotaState?.level).toBe('ok');
+  });
+});
+
+describe('the watchers', () => {
+  it('marks that each process looks, and shows one that has been silent for a minute', () => {
+    const t = team(limited());
+    quotaTick(RUN, 'lead', t.ports);
+    quotaTick(RUN, 'developer-01', t.ports);
+    expect(silentWatchers(RUN, t.env, NOW.getTime())).toEqual([]);
+    expect(silentWatchers(RUN, t.env, NOW.getTime() + 61_000)).toEqual([
+      { who: 'developer-01', seconds: 61 },
+      { who: 'lead', seconds: 61 },
+    ]);
+    t.fake.info.length = 0;
+    const later = { ...t.ports, now: () => new Date(NOW.getTime() + 125_000) };
+    printStatus(t.run(), later);
+    expect(t.fake.info).toContain('  no watcher for 125 s: lead');
+  });
+
+  it('ignores a file that is not a time, a link, a folder and a named pipe', () => {
+    const t = team(limited());
+    quotaTick(RUN, 'lead', t.ports);
+    const dir = join(quotaDir(RUN, t.env), 'watch');
+    writeFileSync(join(dir, 'junk'), 'not a time');
+    writeFileSync(join(t.base, 'target'), '1000000000');
+    symlinkSync(join(t.base, 'target'), join(dir, 'link'));
+    mkdirSync(join(dir, 'folder'));
+    execFileSync('mkfifo', [join(dir, 'pipe')]);
+    expect(silentWatchers(RUN, t.env, NOW.getTime() + 61_000).map((w) => w.who)).toEqual(['lead']);
+  });
+
+  it('does not write where the quota folder is a link either', () => {
+    const t = team(limited());
+    const elsewhere = join(t.base, 'outside');
+    mkdirSync(elsewhere);
+    rmSync(quotaDir(RUN, t.env), { recursive: true, force: true });
+    symlinkSync(elsewhere, quotaDir(RUN, t.env));
+    quotaTick(RUN, 'lead', t.ports);
+    expect(execFileSync('ls', ['-A', elsewhere], { encoding: 'utf8' })).toBe('');
+  });
+
+  it('shows no control character of a broken record in the warning', () => {
+    const t = team(limited());
+    const file = join(t.env.XDG_STATE_HOME!, 'rein', 'teams', `${RUN}.json`);
+    writeFileSync(file, 'xx\u001b]0;PWN\u0007 bad');
+    t.fake.warnings.length = 0;
+    quotaTick(RUN, 'lead', t.ports);
+    expect(t.fake.warnings).toHaveLength(1);
+    expect(t.fake.warnings[0]).not.toMatch(/[\u0000-\u001f]/);
+  });
+
+  it('does not write where the watch folder is a link', () => {
+    const t = team(limited());
+    const elsewhere = join(t.base, 'elsewhere');
+    mkdirSync(elsewhere);
+    mkdirSync(quotaDir(RUN, t.env), { recursive: true });
+    symlinkSync(elsewhere, join(quotaDir(RUN, t.env), 'watch'));
+    quotaTick(RUN, 'lead', t.ports);
+    expect(execFileSync('ls', ['-A', elsewhere], { encoding: 'utf8' })).toBe('');
+  });
+});
+
+describe('the message in the pane', () => {
+  it('reads the socket and pane from tmux variables and checks them', async () => {
+    expect(paneOf({ TMUX: '/tmp/tmux-1000/default,123,0', TMUX_PANE: '%12' })).toEqual({ socket: '/tmp/tmux-1000/default', pane: '%12' });
+    for (const env of [{}, { TMUX: 'rel/sock,1,0', TMUX_PANE: '%1' }, { TMUX: '/s,1,0', TMUX_PANE: '%1;touch x' }, { TMUX: '/s,1,0', TMUX_PANE: 'main:0' }]) {
+      expect(paneOf(env)).toBeUndefined();
+    }
+    const base = realpathSync(tmpDir('rein-sock-'));
+    const socket = join(base, 's');
+    const server = createServer();
+    await new Promise<void>((done) => server.listen(socket, done));
+    try {
+      expect(paneUsable({ socket, pane: '%3' })).toBe(true);
+      expect(paneUsable({ socket, pane: '%3; x' })).toBe(false);
+      writeFileSync(join(base, 'file'), '');
+      expect(paneUsable({ socket: join(base, 'file'), pane: '%3' })).toBe(false);
+      symlinkSync(socket, join(base, 'link'));
+      expect(paneUsable({ socket: join(base, 'link'), pane: '%3' })).toBe(false);
+      expect(paneUsable({ socket: 'relative', pane: '%3' })).toBe(false);
+    } finally {
+      server.close();
+    }
+  });
+
+  it('doubles every # so tmux expands nothing, and only numbers of the meter files reach the text', () => {
+    expect(forTmux('a #(touch x) #{pane_id} ##')).toBe('a ##(touch x) ##{pane_id} ####');
+    const t = team(limited(), { TMUX: `${pane.socket},1,0`, TMUX_PANE: pane.pane });
+    t.meter('lead', { at: NOW.getTime(), session: 'a-b', fiveHour: { pct: 76, resetsAt: RESET }, note: '#(touch /tmp/pwned)' });
+    const shown: string[] = [];
+    quotaTick(RUN, 'lead', t.ports, (_, text) => void shown.push(text));
+    expect(shown).toHaveLength(1);
+    expect(shown[0]).not.toMatch(/#|pwned/);
+  });
+
+  it('shows nothing where the lead has no tmux pane, and no pane of a member is used', () => {
+    const t = team(limited());
+    const shown: string[] = [];
+    t.pct(79);
+    quotaTick(RUN, 'lead', t.ports, (_, text) => void shown.push(text));
+    expect(shown).toEqual([]);
+    const withTmux = team(limited(), { TMUX: `${pane.socket},1,0`, TMUX_PANE: pane.pane });
+    withTmux.pct(79);
+    quotaTick(RUN, 'developer-01', withTmux.ports, (_, text) => void shown.push(text));
+    expect(withTmux.run().quotaState?.pane).toBeUndefined();
+    expect(shown).toEqual([]);
+  });
+
+  it('does not use a pane the record has that fails the checks', () => {
+    const t = team(limited());
+    t.ports.runs.update(RUN, (r) => {
+      r.quotaState = { level: 'ok', windows: {}, pane: { socket: '/nonexistent/sock', pane: '%1' } };
+    });
+    t.pct(79);
+    const display = vi.fn();
+    quotaTick(RUN, 'lead', t.ports, display);
+    // The display function is the one that checks: the real one does not run a command for this socket.
+    expect(() => quotaTick(RUN, 'lead', t.ports)).not.toThrow();
+    expect(paneUsable({ socket: '/nonexistent/sock', pane: '%1' })).toBe(false);
+  });
+});
+
+describe('what the user sees', () => {
+  it('tells the level at a resume, and nothing while the team is within its limit', () => {
+    const t = team(limited());
+    for (const m of t.run().members) t.fake.host.stop(m.host!.id);
+    t.ports.ask = () => true;
+    const resume = () => resumeTeam(t.run(), catalog, { interactive: true, printCmd: false }, t.ports);
+    t.pct(10);
+    quotaTick(RUN, 'lead', t.ports);
+    t.fake.info.length = 0;
+    resume();
+    expect(t.fake.info.join('\n')).not.toMatch(/within the limit|quota/i);
+    t.pct(76);
+    quotaTick(RUN, 'lead', t.ports);
+    for (const m of t.run().members) t.fake.host.stop(m.host!.id);
+    t.fake.info.length = 0;
+    resume();
+    expect(t.fake.info.join('\n')).toMatch(/checkpoint/);
+  });
+
+  it('shows the level the tick kept in rein team status and rein team quota', () => {
+    const t = team(limited());
+    t.pct(76);
+    quotaTick(RUN, 'lead', t.ports);
+    t.fake.info.length = 0;
+    printStatus(t.run(), t.ports);
+    expect(t.fake.info).toContain('  quota: 5h 76/80 · 7d –/60 (checkpoint)');
+  });
+});

@@ -67,12 +67,25 @@ describe('quota meter', () => {
     expect(lines[0]).toEqual({ t: expect.any(Number), window: '5h', pct: 62, resetsAt: resetsAt * 1000, usd: 2.5 });
   });
 
-  it('keeps the windows of the last reading when an input brings none, until they reset', async () => {
-    await run(input());
-    expect(await run('{}')).toBe('quota 5h 62/80 · 7d 31/60');
-    expect(JSON.parse(readFileSync(join(dir, 'developer-01.json'), 'utf8'))).toMatchObject({ fiveHour: { pct: 62 }, sevenDay: { pct: 31 } });
-    writeFileSync(join(dir, 'developer-01.json'), JSON.stringify({ at: 1, fiveHour: { pct: 90, resetsAt: 2 } }));
-    expect(await run('{}')).toBe('quota 5h –/80 · 7d –/60');
+  it('keeps the file of a reading under ten minutes old when an input brings no window, with its own time', async () => {
+    mkdirSync(dir, { recursive: true });
+    const file = join(dir, 'developer-01.json');
+    const old = { at: Date.now() - 5 * 60_000, fiveHour: { pct: 62, resetsAt: resetsAt * 1000 } };
+    writeFileSync(file, JSON.stringify(old));
+    expect(await run('{}')).toBe('quota 5h 62/80 · 7d –/60');
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual(old);
+  });
+
+  it('does not keep the windows of a reading older than ten minutes, or one from 1970: the new reading has none', async () => {
+    mkdirSync(dir, { recursive: true });
+    const file = join(dir, 'developer-01.json');
+    for (const at of [Date.now() - 11 * 60_000, 1000]) {
+      writeFileSync(file, JSON.stringify({ at, fiveHour: { pct: 90, resetsAt: resetsAt * 1000 } }));
+      expect(await run('{}')).toBe('quota 5h –/80 · 7d –/60');
+      const written = JSON.parse(readFileSync(file, 'utf8'));
+      expect(written.fiveHour).toBeUndefined();
+      expect(written.at).toBeGreaterThan(Date.now() - 10_000);
+    }
   });
 
   it('does not follow a link at the temporary name or at the samples file', async () => {

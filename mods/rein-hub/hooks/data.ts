@@ -9,6 +9,7 @@ import { effectiveTuning } from '../shared/member-state.js'
 import { memberCwd, migrateRun, type TeamRun } from '../shared/run-record.js'
 import { parseAutocompact, parseSessionRecord, sessionRecordPath } from '../shared/session-record.js'
 import type { HubRow, HubSnapshot } from '../types'
+import { quotaOf } from './quota'
 import { addLine, compactOf, emptyTally, modelWindow, stateOf, tallyCost, tallyModels, tallyOut } from './format'
 import type { Tally } from './format'
 
@@ -288,6 +289,7 @@ export async function takeSnapshot(
     team: run.team,
     max: run.options.dynamic?.max,
     stoppedAt: run.stoppedAt ?? undefined,
+    quota: quotaOf(run),
     rows,
     models: tallyModels(tallies),
     at: now,

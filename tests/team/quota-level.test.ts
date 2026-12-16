@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  cleanState,
   applyQuotaChange,
   loosening,
   normalizeQuota,
@@ -127,5 +128,21 @@ describe('readings', () => {
   it('reads a meter file and refuses what is not one', () => {
     expect(parseReading(JSON.stringify(reading(10, 20)))).toEqual(reading(10, 20));
     for (const bad of ['', '[]', 'null', '{"at":"x"}', '{"at":-1}', '{']) expect(parseReading(bad)).toBeUndefined();
+  });
+});
+
+describe('cleanState', () => {
+  const window = { level: 'warn', limit: 80, margins: [10, 5, 2], pct: 71, resetsAt: 5 };
+  it('keeps what rein writes and drops the rest of what a member could put there', () => {
+    const input = { level: 'warn', windows: { '5h': { ...window, extra: 'x' } }, since: 1, notified: 'warn', silent: true, pane: { socket: '/s', pane: '%1', more: 1 }, other: '#(x)' };
+    expect(cleanState(input)).toEqual({ level: 'warn', windows: { '5h': window }, since: 1, notified: 'warn', silent: true, pane: { socket: '/s', pane: '%1' } });
+  });
+  it('refuses a state with a level, a window or margins that are not the shape', () => {
+    for (const bad of [undefined, null, [], 'x', { level: 'high', windows: {} }, { level: 'ok' }, { level: 'ok', windows: { '5h': { ...window, level: 'x' } } }, { level: 'ok', windows: { '5h': { ...window, margins: [1, 2] } } }, { level: 'ok', windows: { '5h': { ...window, limit: 'x' } } }]) {
+      expect(cleanState(bad)).toBeUndefined();
+    }
+  });
+  it('drops a share out of range and a notified level that is unknown', () => {
+    expect(cleanState({ level: 'ok', windows: { '5h': { ...window, pct: 140 } }, notified: 'loud' })).toEqual({ level: 'ok', windows: { '5h': { level: 'warn', limit: 80, margins: [10, 5, 2], resetsAt: 5 } } });
   });
 });
