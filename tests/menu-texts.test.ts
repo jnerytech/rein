@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { lastChoicesPath, menuLanguage } from '../src/interactive.js';
 import { MENU_TEXTS } from '../src/menu-texts.js';
+import { builtinPersonaDir, loadPersonas } from '../src/personas.js';
 import { tmpDir } from './fakes/tmp.js';
 
 type Text = string | ((...args: (string | number)[]) => string);
@@ -84,5 +85,25 @@ describe('menuLanguage', () => {
     expect(spoken(undefined, env(undefined, 'fr'))).toMatchObject({ menu: 'en', notice: 'no "fr" version of the menu; using "en".' });
     // A remembered one was not asked for now: English, with no notice.
     expect(spoken(undefined, env('es'))).toEqual({ given: undefined, lang: 'es', menu: 'en' });
+  });
+});
+
+describe('the descriptions of the built-in personas', () => {
+  const table = (lang: 'en' | 'pt-BR'): Record<string, string> => MENU_TEXTS[lang].personaDescriptions;
+  const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
+  const names = [...catalog.keys()].sort();
+
+  it('have one text per built-in persona, in each language', () => {
+    for (const lang of ['en', 'pt-BR'] as const) expect(Object.keys(table(lang)).sort()).toEqual(names);
+  });
+
+  it('say in English what the persona file says, so the two cannot drift apart', () => {
+    for (const name of names) expect(table('en')[name]).toBe(catalog.get(name)!.variants.get('en')!.description);
+  });
+
+  it('are in the language of the interface', () => {
+    for (const name of names) {
+      expect(table('pt-BR')[name], name).not.toBe(table('en')[name]);
+    }
   });
 });

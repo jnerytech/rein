@@ -585,7 +585,26 @@ describe('persona workspace', () => {
     ]);
   });
 
-  describe('in a terminal of a given width', () => {
+  describe('personaList descriptions of the interface (ADR 0016)', () => {
+  const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
+  const developer = (lines: string[]) => lines.find((l) => l.includes('--developer'))!;
+
+  it('takes a built-in persona\'s description from the table it is given, whatever the file says', () => {
+    const line = developer(personaList(catalog, 'en', new Map(), undefined, { developer: 'Table text for the developer' }));
+    expect(line).toContain('Table text for the developer');
+    expect(line).not.toContain('implements features');
+  });
+
+  it('keeps a persona of the user or of the project as its file wrote it', () => {
+    const root = tmpDir('rein-personas-');
+    mkdirSync(join(root, 'en'), { recursive: true });
+    writeFileSync(join(root, 'en', 'mine.md'), personaText('mine', '---\ndescription: Mine, as I wrote it\n---\nBody.'));
+    const mine = loadPersonas(builtinPersonaDir(), root);
+    expect(personaList(mine, 'en', new Map(), undefined, { mine: 'Not this one' }).find((l) => l.includes('--mine'))).toContain('Mine, as I wrote it');
+  });
+});
+
+describe('in a terminal of a given width', () => {
     const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
     const marks = new Map([['developer', '+context 3'], ['devops', '+context 12']]);
 

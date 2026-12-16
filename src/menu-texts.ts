@@ -16,6 +16,21 @@ const en = {
   ago: AGO_EN as AgoWords,
   /** A persona's layer, after its name; built-ins have none. */
   personaSource: { 'built-in': '', user: ' (user)', project: ' (project)' },
+  /** What a built-in persona does, in the menu and in `rein --list`: interface text, since the persona files are English (ADR 0016). */
+  personaDescriptions: {
+    architect: 'Software architect - designs before coding, weighs trade-offs, records decisions as ADRs',
+    debugger: 'Debugger - finds the root cause with evidence before fixing, then proves the fix with a regression test',
+    developer: 'Developer - implements features and fixes end to end, with tests, in the project\'s own style',
+    devops: 'DevOps - builds, CI/CD, containers and infrastructure as code; reproducible, reviewable, reversible changes',
+    lead: 'Lead - runs a rein team: plans, delegates and decides, never edits; knows rein inside out',
+    'persona-creator': 'Persona creator - interviews you and writes a new rein persona with rein\'s proven structure',
+    pm: 'Product manager - turns requests into a clear problem, scope, acceptance criteria and small tasks',
+    researcher: 'Researcher - answers questions with cited evidence from code, docs and the web, using parallel subagents',
+    reviewer: 'Code reviewer - finds real bugs, security issues and regressions, each with evidence and a fix',
+    security: 'Security engineer - finds exploitable vulnerabilities with evidence and fixes the whole class of bug',
+    'tech-writer': 'Technical writer - writes READMEs, guides, API docs and changelogs that are accurate and easy to follow',
+    tester: 'Tester - designs and runs tests that catch real bugs; reports failures with minimal reproductions',
+  },
   /** A language tag that is not a plain one (`pt-BR`, `fr`); `tag` comes already quoted and escaped. */
   invalidLanguage: (tag: string): string => `${tag} is not a language tag rein can use (e.g. en, pt-BR).`,
   /** Appended to a persona that has instructions of this project. */
@@ -650,6 +665,20 @@ const ptBR: MenuTexts = {
     days: (n) => `há ${n} d`,
   },
   personaSource: { 'built-in': '', user: ' (sua)', project: ' (projeto)' },
+  personaDescriptions: {
+    architect: 'Arquiteto de software - desenha antes de codar, pesa trade-offs, registra decisões em ADRs',
+    debugger: 'Depurador - acha a causa raiz com evidência antes de corrigir e prova a correção com teste de regressão',
+    developer: 'Desenvolvedor - implementa funcionalidades e correções de ponta a ponta, com testes, no estilo do projeto',
+    devops: 'DevOps - build, CI/CD, containers e infraestrutura como código; mudanças reproduzíveis, revisáveis e reversíveis',
+    lead: 'Líder - conduz uma equipe do rein: planeja, delega e decide, sem editar; conhece o rein por dentro',
+    'persona-creator': 'Criador de personas - entrevista você e escreve uma persona do rein com a estrutura comprovada do rein',
+    pm: 'Gerente de produto - transforma pedidos em problema, escopo, critérios de aceite e tarefas pequenas',
+    researcher: 'Pesquisador - responde perguntas com evidência citada do código, de docs e da web, com subagentes em paralelo',
+    reviewer: 'Revisor de código - acha bugs reais, falhas de segurança e regressões, cada um com evidência e correção',
+    security: 'Segurança - encontra vulnerabilidades exploráveis com evidência e corrige a classe inteira do bug',
+    'tech-writer': 'Redator técnico - escreve READMEs, guias, docs de API e changelogs precisos e fáceis de seguir',
+    tester: 'Testador - projeta e roda testes que pegam bugs reais; reporta falhas com reprodução mínima',
+  },
   invalidLanguage: (tag) => `${tag} não é um código de idioma que o rein possa usar (ex.: en, pt-BR).`,
   personaContextShort: (lines) => `+contexto ${lines}`,
   personaContext: (lines) => ` +contexto do projeto (${lines} ${lines === 1 ? 'linha' : 'linhas'})`,
