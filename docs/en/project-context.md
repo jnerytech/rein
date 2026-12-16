@@ -58,7 +58,7 @@ file and tells Claude: `.rein/context/<persona>.md` in a project that keeps its 
 private file for this project when it keeps them outside (`--repo`, `--project` and `--global` choose the layer, as in `edit`). Claude
 reads the project (README, `CLAUDE.md`, structure, recent commits, the files that exist), asks what is specific to it for that
 persona, shows a draft of up to 15 short lines and writes it only after you approve. For a file that exists, it shows what
-changes first. `all` is for every persona. The session starts in `default` mode, not yolo, because it reads text that may come from others and what it writes becomes the prompt of later sessions; `--mode <mode>` changes that. The text reaches new sessions; a running team needs `rein team refresh`. `rein --list` and
+changes first. `all` is for every persona. The session starts in `default` mode, not yolo, because it reads text that may come from others and what it writes becomes the prompt of later sessions; `--mode <mode>` changes that, and the mode you pick holds (see "The mode is yours" below). The text reaches new sessions; a running team needs `rein team refresh`. `rein --list` and
 the menu mark a persona that has instructions for the project (`+project context`). Git ignores `.rein/` by default, so the file stays
 on your machine until you have git track it.
 
@@ -73,10 +73,17 @@ Claude Code is not the version this was measured on (2.1.349). What stays outsid
   what it covers. rein's deny rules win over it, so the deny list above holds. A redirection (`echo x > file`) and what the
   deny list does not cover pass without a question. rein warns you in one line when it finds `Bash(*)` or `Edit(*)` there.
 - A deny rule on a command does not look inside `bash -c '...'`.
-- `--mode acceptEdits` and `--mode yolo` ask less: `acceptEdits` approves some file commands inside the project, `yolo` asks nothing before a write. rein says so before the session. If your own settings turn hooks off (`disableAllHooks`) or allow only managed hooks, the guard may not run: rein says so, and refuses `acceptEdits`.
+- In `acceptEdits`, `auto` and `yolo`, a redirection (`echo x > file`) or a file command inside the project can overwrite or create a persona of the project, or any other file, without a question. For a new persona name no rule holds it either. What is left is rein's warning before the session and the review after it, which restores the context and persona files and does not look at the rest of the repository. In `default`, a broad `allow` rule of yours lets the same write pass.
+- If your own settings turn hooks off (`disableAllHooks`) or allow only managed hooks, the guard may not run. rein says so, and in the modes that do not ask every write in the project passes. The session starts anyway.
 - The deny rules name each file by its path. A project folder with `[`, `*` or `?` in its name may make them miss; the hook still holds.
 
 The safety net is the review after the session, which covers the context and persona files, not the rest of the repository.
+
+**The mode is yours.** `--mode <mode>`, `--safe` or the menu's mode choice picks one of `default`, `plan`, `acceptEdits`, `auto` or `yolo`, and without one the session runs in `default`. In the menu the mode step starts on `default`, so Enter keeps the safe one, and what you pick there holds in the guided session too. rein does not refuse a mode, and does not refuse to start because of a broad `allow` rule or `disableAllHooks`. In the first message of the session it says in a line or two, in plain words, what your mode leaves unprotected. You answer for the choice.
+
+In `rein context new`, `rein persona new` and `rein persona copy`, rein always passes the mode (`--permission-mode <mode>`, or `--dangerously-skip-permissions` for `yolo`), so a `defaultMode` in your settings cannot change it without telling you. Other sessions pass no flag when you chose no mode, and your `defaultMode` holds there.
+
+Remote Control is off in these sessions, and rein says so in a line: a remote client could answer the permission prompts, which would undo the questions of `default`.
 
 ### The review after the session
 

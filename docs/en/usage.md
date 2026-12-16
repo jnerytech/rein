@@ -41,7 +41,7 @@ rein project store [...]    Show or move where rein keeps this project's files (
 | `--persona <name>` | Same as `--<name>` |
 | `--lang <tag>`, `--pt` | Your language (default `en`, or `$REIN_LANG`); `--pt` = `--lang pt-BR`. Personas and prompts are English; the language is the one Claude answers in, the menus' and the copies' ([A copy to read](personas.md#a-copy-to-read)). With no persona and no other argument, either flag opens the [menu](#interactive-mode) in that language. A tag rein lacks falls back to one with the same language, ignoring case and region (`pt`, `pt_BR`, `pt-PT` → `pt-BR`), then to `en` with a warning |
 | `--safe` | Keep Claude's normal permission prompts (same as `--mode default`) |
-| `--mode <mode>` | `yolo` \| `default` \| `acceptEdits` \| `plan` |
+| `--mode <mode>` | `yolo` \| `default` \| `acceptEdits` \| `auto` \| `plan` (`auto`: a classifier approves what looks safe and asks for the rest) |
 | `-i`, `--interactive` | Open the menu, even with other arguments |
 | `--list` | List personas, with their model and effort in each [cost tier](#cost-tiers) and where a team member with each one works |
 | `--last` | Resume this folder's latest saved session of the persona (new one if none) |
@@ -142,6 +142,7 @@ and steer it from claude.ai or the Claude app. It shows there under the session'
 - Leaving the flag out does not override Claude Code: with **Enable Remote Control for all sessions** on
   in `/config`, team members connect too.
 - `REIN_REMOTE_CONTROL=off` turns it off.
+- The guided sessions (`rein context new`, `rein persona new`, `rein persona copy`) never have it, and rein says so at the start ([The mode is yours](project-context.md#edit-and-manage-the-files)).
 
 ## Gateway and credential
 

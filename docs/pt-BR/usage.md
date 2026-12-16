@@ -41,7 +41,7 @@ rein project store [...]    Show or move where rein keeps this project's files (
 | `--persona <name>` | O mesmo que `--<name>` |
 | `--lang <tag>`, `--pt` | Seu idioma (padrão `en`, ou `$REIN_LANG`); `--pt` = `--lang pt-BR`. Personas e prompts são em inglês; o idioma é o em que o Claude responde, o dos menus e o das cópias ([Uma cópia para ler](personas.md#uma-cópia-para-ler)). Sem persona e sem outro argumento, qualquer uma das flags abre o [menu](#modo-interativo) nesse idioma. Uma tag que o rein não tem cai para uma com o mesmo idioma, sem diferenciar maiúsculas nem região (`pt`, `pt_BR`, `pt-PT` → `pt-BR`), e depois para `en`, com um aviso |
 | `--safe` | Mantém os pedidos de permissão normais do Claude (o mesmo que `--mode default`) |
-| `--mode <mode>` | `yolo` \| `default` \| `acceptEdits` \| `plan` |
+| `--mode <mode>` | `yolo` \| `default` \| `acceptEdits` \| `auto` \| `plan` (`auto`: um classificador aprova o que parece seguro e pergunta o resto) |
 | `-i`, `--interactive` | Abre o menu, mesmo com outros argumentos |
 | `--list` | Lista as personas, com o modelo e o effort de cada [tier de custo](#tiers-de-custo) e onde trabalha um membro de equipe com cada uma |
 | `--last` | Retoma a última sessão salva da persona nesta pasta (abre uma nova se não houver) |
@@ -142,6 +142,7 @@ e conduzi-la pelo claude.ai ou pelo app do Claude. Ela aparece ali com o nome da
 - Deixar a flag de fora não anula o Claude Code: com **Enable Remote Control for all sessions** ligado
   em `/config`, os membros da equipe também se conectam.
 - `REIN_REMOTE_CONTROL=off` o desliga.
+- As sessões guiadas (`rein context new`, `rein persona new`, `rein persona copy`) nunca o têm, e o rein avisa isso no começo ([O modo é seu](project-context.md#editar-e-gerenciar-os-arquivos)).
 
 ## Gateway e credencial
 

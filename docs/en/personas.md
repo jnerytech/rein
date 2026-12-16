@@ -107,7 +107,7 @@ Without a flag the persona goes in the project's `.rein/personas` when you are i
 with a `.rein/`), else in your own personas (`~/.config/rein/personas`). It is the same every time in one folder. rein picks the folder and tells Claude, so it does not ask where to save. Claude writes
 the English file (`en/<name>.md`), and ends by saying how to try it (`rein --list`, then `rein --<name>`). Git ignores
 `.rein/` by default, so a project persona stays on your machine until you have git track it. The session starts in
-`default` mode, not yolo, because it reads text that may come from others; `--mode <mode>` changes that.
+`default` mode, not yolo, because it reads text that may come from others; `--mode <mode>` changes that, and the mode you pick holds. rein warns about what it leaves unprotected, and Remote Control is off ([The mode is yours](project-context.md#edit-and-manage-the-files)).
 The session has the same guard as `rein context new`: a hook lets it write only the persona files of the folder (the name you gave, or any persona name in the `en` folder), and the project's own settings do not apply to it. It never overwrites a persona file that was there before the session (the project's own maintainer, below, is the one exception, and only after you agree): edit that file by hand. A file the session wrote itself stays editable in it. The menu has the same as **New persona**.
 
 After the session rein shows what it wrote, as it does for the context files: any unusual character is refused, you see how rein reads the `model`, `effort`, `workspace` and tier lines (a changed one is marked, and a change from `worktree` to `main` is called out), a field rein cannot use is an error, and keeping is a "no" unless you answer `y`.
