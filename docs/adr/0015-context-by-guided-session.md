@@ -178,9 +178,12 @@ What exists today:
   is plain facts), the soft hyphen, the byte order mark, the no-break space, bidi controls, the variation
   selectors (they are category Mn, so `\p{C}` alone misses them), the tag characters U+E0000 to U+E007F
   (invisible to a terminal, read by a model), U+2028 and U+2029. A line the session **added or changed**
-  with one is refused: the review names the line and restores the previous text. A character in a line that
-  is the same as before the session only warns ("it was already in the file before the session"), because
-  text pasted from the web often has a no-break space and a session could not otherwise update such a file.
+  with one is refused: the review names the line and restores the previous text. A character in a line
+  that is in the unchanged part of the diff only warns ("it was already in the file before the session"),
+  because text pasted from the web often has a no-break space and a session could not otherwise update
+  such a file. The rule is by diff, not by membership in the set of old lines: a second copy of an old line
+  that the session adds is an added line and is refused. The test duplicates such a line and expects the
+  refusal.
   The test builds one file per character of the class
   (and one with CRLF, one with a tab, which pass) so the prose and the regex cannot drift apart.
 - The **changed lines** (the diff against the copy) are also looked at, but only flagged, because the user
@@ -392,8 +395,10 @@ workflow and the release. It suits a small project, or a user who does not want 
    (`seenRepo` stays for the repository notice); the start of a session, `team start` and `resume` compare
    each file with it and say "the context of `developer` changed outside rein". Tests: a file written by
    hand in each layer is reported at the next start; a kept file is not; a file never recorded is reported
-   once as "not reviewed". The first start after the update finds every existing file unrecorded, so rein says
-   it once, in one grouped line, not one per file. The field lives in `project.json`, which a member in yolo
+   once as "not reviewed". The first start after the update finds every existing file unrecorded, so rein
+   says it once, in one grouped line naming the files and `rein context status` to look at them, and records
+   their current text as the baseline; it does not repeat at every session. A user with hand-written
+   context sees one line, once. The field lives in `project.json`, which a member in yolo
    can also write: it is detection, not proof.
 
 8. **The maintainer suggestion** (section 7), after step 4, because it uses the review. New
@@ -434,9 +439,15 @@ still writes. Step 8 can wait.
   `default` mode.
 - The limits of the design, which no test can remove: a hostile agent with Bash (`bash -c`, an interpreter)
   or a member in yolo can write context; the detection of step 7 warns, it does not prevent.
-- What the keyboard buffer does around the question after a real session, and that the first Ctrl+C is not
-  delivered twice (rein and Claude Code share the terminal's process group): a manual check. A test sends
-  SIGHUP and SIGTERM to rein while the question is open: the copy stays and nothing is marked as seen.
+- What the keyboard buffer does around the question after a real session. A half-typed line (`y` without
+  Enter) is delivered by a terminal in canonical mode only after Enter, so the drain turns on raw mode
+  (`setRawMode(true)`), reads until `EAGAIN` and only then draws the question; and that the first Ctrl+C
+  is not delivered twice (rein and Claude Code share the terminal's process group). Both are manual
+  checks. A test sends SIGHUP and SIGTERM to rein while the question is open: the copy stays and nothing
+  is marked as seen.
+- With `--setting-sources user` the project's `permissions.deny` is not read either. The lab check of step
+  2 also runs a project `.claude/settings.json` with a broad `allow`, to see that it changes nothing in the
+  creator's session.
 - That the creator's suggestion of a maintainer is useful and reads the project's real commands
   (the outline is tested; the choice of what to put in it only shows in a real session).
 - That the persona-creator interviews well for several files at once, and that its draft is good: only real
