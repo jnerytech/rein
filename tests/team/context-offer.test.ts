@@ -74,6 +74,14 @@ describe('the offer to set a project up when a team starts', () => {
     expect(own.terminal.asked).toEqual([]);
   });
 
+  it('asks nothing inside a Claude Code session, even with a terminal', async () => {
+    const s = setup([true]);
+    const never = fakeSession(s);
+    expect(await offerSetup(['lead'], s.deps(never.session), { ...s.ports, env: { ...s.ports.env, CLAUDECODE: '1' } })).toBeUndefined();
+    expect(s.terminal.asked).toEqual([]);
+    expect(never.calls).toEqual([]);
+  });
+
   it('records a no as a decline, says how to undo it, and starts without asking next time', async () => {
     const s = setup([false]);
     const never = fakeSession(s);
@@ -186,6 +194,15 @@ describe('rein team resume --context', () => {
     const s = team();
     const never = fakeSession(s);
     await expect(offerUpdate({ ...s.run(), cwd: join(s.cwd, 'gone') }, deps(never.session, s.cwd), s.ports)).rejects.toThrow('belongs to');
+    expect(never.calls).toEqual([]);
+  });
+
+  it('refuses inside a Claude Code session, even with a terminal', async () => {
+    const s = team();
+    const inside = { ...s.ports, env: { ...s.ports.env, CLAUDECODE: '1' } };
+    const never = fakeSession(s);
+    await expect(offerUpdate(s.run(), deps(never.session, s.cwd), inside)).rejects.toThrow('outside any Claude Code session');
+    expect(s.terminal.asked).toEqual([]);
     expect(never.calls).toEqual([]);
   });
 

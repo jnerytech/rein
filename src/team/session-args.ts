@@ -17,7 +17,6 @@ import {
   projectSetup,
   teamDescription,
   type MemberEvent,
-  type StorageNote,
   type ResumeNote,
 } from './member.js';
 import { realPorts, type TeamPorts } from './ports.js';
@@ -133,16 +132,6 @@ export function memberArgs(
   });
 }
 
-/**
- * What the lead's texts say of the project's files: where the context goes, and whether the setup
- * asks if git should track `.rein/`, which is while this machine has not chosen (ADR 0011, section
- * 1). A `config.json` that says `external` leaves nothing to ask.
- */
-function storageNote(cwd: string, env: NodeJS.ProcessEnv): StorageNote {
-  const { root, mode, filesIn, tracking } = projectStorage(cwd, env);
-  return { mode: filesIn, ask: mode === 'repo' && !tracking && inWorkTree(root) };
-}
-
 /** The lead's `claude` arguments: the only session that loads the rein hub pane. */
 export function leadArgs(
   run: TeamRun,
@@ -161,11 +150,10 @@ export function leadArgs(
   const personas = new Set(catalog.keys());
   const setup = pendingSetup(run.cwd, personas, ports.env);
   const inUse = setup ? undefined : contextInUse(run.cwd, personas, ports.env);
-  const storage = storageNote(run.cwd, ports.env);
   const board = boardPath(run, ports.env);
   const team = [teamDescription(run, catalog, board, note, ports.host)];
-  if (setup) team.push(projectSetup(run.options.lang, setup, storage));
-  if (inUse !== undefined) team.push(projectContext(run.options.lang, inUse, storage));
+  if (setup) team.push(projectSetup());
+  if (inUse !== undefined) team.push(projectContext());
   return prepare(catalog, { ...options, refreshPrompt: id !== undefined && canRefreshPrompt(ports) }, {
     team: team.join('\n\n'),
     board,

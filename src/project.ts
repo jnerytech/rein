@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
+import { insideSession } from './connection.js';
 import { LocalizedError, RefusedError, unknownPersona, UsageError } from './args.js';
 import { type ContextLayer, contextDirs, lineCount, linesLabel, MAX_CONTEXT_LINES, projectKey, projectName, readContextFile, reinPathProblem } from './context.js';
 import { checkoutRoot, contextRoot, findProjectRoot, git, projectReinDir, realRoot, reinConfigDir, repositoryRoot } from './locations.js';
@@ -1335,13 +1336,28 @@ function contextStatus(cwd: string, personas: ReadonlySet<string>, only: string 
   return out;
 }
 
-/** `rein context …`, from the arguments after "context". */
+/**
+ * Refuses a command that writes context, or changes which context is read, inside a Claude Code session and with no
+ * terminal (ADR 0015, section 1): what every later session reads is the user's to approve, in a terminal of their own.
+ * A session keeps `CLAUDECODE` in the `!` shortcut too, so the user runs these from another terminal.
+ */
+export function refuseContextWrite(command: string, env: NodeJS.ProcessEnv, terminal: boolean): void {
+  if (insideSession(env)) {
+    throw new RefusedError(`rein ${command} changes what later sessions read, so it does not run inside a Claude Code session. Run it in a terminal of your own. Nothing changed.`);
+  }
+  if (!terminal) {
+    throw new RefusedError(`rein ${command} needs a terminal, to ask you before anything changes. Run it in one. Nothing changed.`);
+  }
+}
+
+/** `rein context …`, from the arguments after "context". `terminal` is whether stdin and stdout are terminals, false unless the caller says so; the real command passes it. */
 export function runContext(
   argv: string[],
   personas: ReadonlySet<string>,
   cwd: string = process.cwd(),
   env: NodeJS.ProcessEnv = process.env,
   out: (line: string) => void = (line) => printOut(line),
+  terminal = false,
 ): void {
   const [command = 'status', ...args] = argv;
   const known = command === 'edit' ? ['--repo', '--global', '--project'] : command === 'decline' ? ['--undo'] : command === 'promote' ? ['--replace'] : [];
@@ -1354,6 +1370,7 @@ export function runContext(
     return name;
   };
   const named = argument !== undefined && !argument.startsWith('-');
+  if (command === 'edit' || command === 'promote' || command === 'link' || command === 'decline') refuseContextWrite(`context ${command}`, env, terminal);
 
   if (!rest.length && command === 'status') {
     if (argument !== undefined && !personas.has(argument)) throw unknownPersona(argument, personas);

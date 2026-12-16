@@ -2,6 +2,7 @@
  * The offers of a guided context session around a team's start and resume (ADR 0015, sections 3 and 5): the one for a
  * project with no context, and `resume --context`. The session itself is passed in, so a test runs these without Claude.
  */
+import { insideSession } from '../connection.js';
 import { existsSync, realpathSync } from 'node:fs';
 import { RefusedError } from '../args.js';
 import type { ContextSessionResult } from '../context-session.js';
@@ -53,7 +54,7 @@ export async function offerSetup(personas: readonly string[], deps: OfferDeps, p
   const { env, ask, out } = ports;
   const words = textsFor(deps.lang);
   const t = words.contextOffer;
-  if (!ask || !pendingSetup(cwd, new Set(deps.catalog.keys()), env)) return undefined;
+  if (!ask || insideSession(env) || !pendingSetup(cwd, new Set(deps.catalog.keys()), env)) return undefined;
   const yes = async (question: string): Promise<boolean> => {
     await deps.drop?.();
     return ask(question, words.connection.answerHint, words.connection.yesAnswers);
@@ -93,7 +94,7 @@ export async function offerUpdate(run: TeamRun, deps: OfferDeps, ports: TeamPort
   const { ask, out } = ports;
   const words = textsFor(deps.lang);
   const t = words.contextOffer;
-  if (!ask) throw new RefusedError(t.needsTerminal);
+  if (!ask || insideSession(ports.env)) throw new RefusedError(t.needsTerminal);
   // The session writes the files of this folder, and the members it restarts are this run's.
   const here = deps.cwd ?? process.cwd();
   const real = (path: string): string => (existsSync(path) ? realpathSync(path) : path);

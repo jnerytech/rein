@@ -5,7 +5,7 @@ import { parseArgs } from '../src/args.js';
 import { prepare } from '../src/launch.js';
 import { builtinPersonaDir, loadPersonas } from '../src/personas.js';
 import { readBlock } from '../src/blocks.js';
-import { leadWritableDir } from '../src/team/lead-settings.js';
+import { projectPrivateDir } from '../src/project.js';
 import { personaText } from './fakes/persona-file.js';
 import { tmpDir } from './fakes/tmp.js';
 
@@ -161,7 +161,7 @@ describe("the architect's ADR folder", () => {
   };
 
   it("is the project's private folder, the one the team lead may write in, in either language", () => {
-    const adr = join(leadWritableDir(cwd, env), 'adr');
+    const adr = join(projectPrivateDir(cwd, env), 'adr');
     expect(adr.startsWith(join(base, 'config', 'rein', 'projects'))).toBe(true);
     for (const lang of ['en', 'pt-BR']) {
       const text = prompt(lang);

@@ -1,7 +1,7 @@
 /**
  * Claude Code `PreToolUse` hook for a team's lead (ADR 0004): a file edit is allowed only inside
- * the folder in `REIN_LEAD_WRITABLE` (the project's private context) or the one in `REIN_LEAD_MEMORY`
- * (Claude Code's memory of the project). Anything else, a missing path or a missing folder included,
+ * the folder in `REIN_LEAD_MEMORY` (Claude Code's memory of the project). Context is not the lead's to write
+ * (ADR 0015, section 1): it goes through a guided session of the user's. Anything else, a missing path or a missing folder included,
  * exits 2: Claude Code blocks the tool call and shows the model stderr.
  * With `REIN_GUARD_FILES` set it guards a guided context session instead (ADR 0015, section 2): an edit is
  * allowed only in the files of that list, by exact equality of the resolved path.
@@ -11,8 +11,7 @@ import { lstatSync, readFileSync, readlinkSync, realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const WRITABLE_ENV = 'REIN_LEAD_WRITABLE';
-/** A variable of its own, not a list in `WRITABLE_ENV`: no path is ever split on a separator. */
+/** One folder, never a list: no path is ever split on a separator. */
 export const MEMORY_ENV = 'REIN_LEAD_MEMORY';
 
 /** One JSON array of absolute paths, the only files a guided context session may edit; read as a whole, never split on a separator. */
@@ -59,29 +58,17 @@ export function realish(path: string, links = 0): string {
 }
 
 /** Why the edit is refused, or undefined when it is allowed. `input` is the hook's stdin JSON. */
-export function refusal(input: unknown, context: string | undefined, memory?: string): string | undefined {
-  const folders = [
-    { dir: context, what: 'project context' },
-    { dir: memory, what: 'Claude Code memory' },
-  ].filter((folder): folder is { dir: string; what: string } => isAbsolute(folder.dir ?? ''));
-  const where = folders.length
-    ? ` only ${folders.map(({ dir, what }) => `${dir} (${what})`).join(' and ')}`
-    : ' nothing (no writable folder is set)';
+export function refusal(input: unknown, memory?: string): string | undefined {
+  const folder = isAbsolute(memory ?? '') ? memory : undefined;
+  const where = folder ? ` only ${folder} (Claude Code memory)` : ' nothing (no writable folder is set)';
   const message = `rein: the lead does not edit files;${where}. Delegate the change to a member.`;
   const event = (input ?? {}) as { cwd?: unknown; tool_input?: { file_path?: unknown; notebook_path?: unknown } };
   const target = event.tool_input?.file_path ?? event.tool_input?.notebook_path;
-  if (!folders.length || typeof target !== 'string' || target === '') return message;
+  if (!folder || typeof target !== 'string' || target === '') return message;
   const cwd = typeof event.cwd === 'string' ? event.cwd : process.cwd();
   const path = realish(resolve(cwd, target));
-  // `project.json` keeps what the user said yes to about the project's own gateway (ADR 0012, section 2): not the lead's to edit.
-  if (context !== undefined && isAbsolute(context) && path === join(realish(resolve(context)), 'project.json')) {
-    return `rein: ${path} holds the choices you made about this project, so the lead does not edit it.`;
-  }
-  const holds = (dir: string): boolean => {
-    const root = realish(resolve(dir));
-    return path === root || path.startsWith(root.endsWith(sep) ? root : root + sep);
-  };
-  return folders.some(({ dir }) => holds(dir)) ? undefined : message;
+  const root = realish(resolve(folder));
+  return path === root || path.startsWith(root.endsWith(sep) ? root : root + sep) ? undefined : message;
 }
 
 function parsed(list: string): unknown {
@@ -144,7 +131,7 @@ function main(): void {
     } catch {
       input = undefined;
     }
-    why = FILES_ENV in process.env ? filesRefusal(input, process.env[FILES_ENV], process.env[DIRS_ENV], process.env[KEEP_ENV]) : refusal(input, process.env[WRITABLE_ENV], process.env[MEMORY_ENV]);
+    why = FILES_ENV in process.env ? filesRefusal(input, process.env[FILES_ENV], process.env[DIRS_ENV], process.env[KEEP_ENV]) : refusal(input, process.env[MEMORY_ENV]);
   } catch (err) {
     why = `rein: the lead guard could not check this edit (${err instanceof Error ? err.message : String(err)}), so it is blocked. Delegate the change to a member.`;
   }

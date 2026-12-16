@@ -1,0 +1,1 @@
+No project context. This project has no context yet, so the team starts without it. Say once, in plain words, that the user can set it up with `rein context new all` in a terminal of their own, and go on with the request. Never write context files yourself, and never run `rein context` commands.

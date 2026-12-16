@@ -1,7 +1,6 @@
 import { dirname } from 'node:path';
 import { UsageError } from '../args.js';
 import { DEFAULT_LANG, type LaunchOptions } from '../options.js';
-import type { ProjectSetup } from '../project.js';
 import { isRepoSpecsDir, type StorageMode } from '../storage.js';
 import { resolveVariant, type PersonaCatalog } from '../personas.js';
 import { hostForMember, hostMissing, type SessionHost } from './host.js';
@@ -195,28 +194,9 @@ export function teamDescription(run: TeamRun, catalog: PersonaCatalog, board: st
   ].join('\n');
 }
 
-/** What a lead's texts say of where the project's rein files live (ADR 0007, section 6; ADR 0011, section 1). */
-export interface StorageNote {
-  /** Where the context goes: `repo` makes the lead move approved context into `.rein/context/` (`{{CONTEXT_SAVE}}`). */
-  mode: StorageMode;
-  /** This machine has not chosen whether git tracks `.rein/`, so the setup asks the user once. */
-  ask: boolean;
-}
-
-const EXTERNAL: StorageNote = { mode: 'external', ask: false };
-
-/** The `{{CONTEXT_SAVE}}` step: after a space, in repo mode; nothing in external mode. */
-function contextSave(lang: string, context: string, { mode }: StorageNote): string {
-  return mode === 'repo' ? ` ${teamText('team-context-save', { CONTEXT: context })}` : '';
-}
-
-/** The setup phase a lead runs first, in a project with no context yet (ADR 0003, section 3). */
-export function projectSetup(lang: string, { context, global }: ProjectSetup, storage: StorageNote = EXTERNAL): string {
-  return [
-    teamText('project-setup', { CONTEXT: context, CONTEXT_SAVE: contextSave(lang, context, storage) }),
-    ...(storage.ask ? [teamText('project-setup-storage', { CONTEXT: context })] : []),
-    ...(global === undefined ? [] : [teamText('project-setup-global', { GLOBAL: global })]),
-  ].join('\n\n');
+/** What the lead of a project with no context does: say once how the user sets it up (ADR 0015, section 1). */
+export function projectSetup(): string {
+  return teamText('team-context-none');
 }
 
 /**
@@ -250,9 +230,9 @@ export function memberRefreshNotice(run: TeamRun, files: string[]): string {
   });
 }
 
-/** What the lead of a project with context does about it, after the setup (ADR 0003, section 4). */
-export function projectContext(lang: string, context: string, storage: StorageNote = EXTERNAL): string {
-  return teamText('team-context', { CONTEXT: context, CONTEXT_SAVE: contextSave(lang, context, storage) });
+/** What the lead of a project with context does about it: tell the user when a line looks wrong, never write it (ADR 0015, section 1). */
+export function projectContext(): string {
+  return teamText('team-context');
 }
 
 /** First message of a member brought back with its conversation (once: resume does not repeat it). */

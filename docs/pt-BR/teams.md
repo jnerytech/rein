@@ -161,15 +161,13 @@ fora de `.rein/`, não é usado: o rein diz qual e usa o próprio. Os templates 
 Numa equipe, o rein faz valer isso quando abre a líder, com configurações do Claude Code passadas em
 `--settings` (`--print-cmd` as mostra como `<lead guard>`; veja **Veja os comandos antes** abaixo):
 
-- **Edições de arquivo são recusadas** fora de duas pastas deste projeto. Uma é
-  `~/.config/rein/projects/<key>/` (`$XDG_CONFIG_HOME`), o seu [contexto privado](project-context.md#contexto-do-projeto). A
-  outra é a memória persistente do Claude Code, `~/.claude/projects/<repository path>/memory/`
-  (`$CLAUDE_CONFIG_DIR`). Não a de outro projeto, nem o seu contexto de todos os projetos, nem qualquer outra coisa
-  em `~/.claude`. Um hook em Edit, Write e NotebookEdit as impede com `rein: the lead does not
-  edit files; only <folder> (project context) and <folder> (Claude Code memory). Delegate the change to a
+- **Edições de arquivo são recusadas** fora de uma pasta deste projeto: a memória persistente do Claude Code,
+  `~/.claude/projects/<repository path>/memory/` (`$CLAUDE_CONFIG_DIR`). Não a de outro projeto, nem o seu contexto
+  (a líder [nunca o escreve](project-context.md#preparação-do-projeto-numa-equipe)), nem qualquer outra coisa em `~/.claude`. Um hook em Edit, Write e NotebookEdit as impede com `rein: the lead does not
+  edit files; only <folder> (Claude Code memory). Delegate the change to a
   member.`, e uma regra de negação sobre os arquivos do projeto reforça isso, caso as suas configurações desliguem os hooks. A regra
   cobre o repositório inteiro: o checkout em que a líder roda e, quando ele é uma worktree ligada, o
-  checkout principal também. O rein define `REIN_LEAD_WRITABLE` e `REIN_LEAD_MEMORY` com essas pastas para o hook.
+  checkout principal também. O rein define `REIN_LEAD_MEMORY` com essa pasta para o hook.
   Ele não segue a configuração `autoMemoryDirectory` do Claude Code nem `CLAUDE_CODE_PROJECT_DIR_NAME`: com
   qualquer uma delas, a memória fica em outro lugar e a líder não consegue escrevê-la.
 - **Comandos de integração e destrutivos são negados:** `git commit`, `git push`, `git merge`,
@@ -296,7 +294,7 @@ tmux set-option -t =rein-rein-team-01-developer-01: remain-on-exit on
 # make ~/rein/.rein/specs
 # write ~/rein/.rein/runs/rein-team-01/board.md, the task board, from …/templates/en/board.md
 # lead, in this terminal:
-REIN_TEAM_RUN=rein-team-01 REIN_LEAD_WRITABLE=~/.config/rein/projects/rein-3fa9c1e2 REIN_LEAD_MEMORY=~/.claude/projects/-home-me-rein/memory claude --remote-control --dangerously-skip-permissions --append-system-prompt <lead persona + team> --model opus --effort medium --autocompact 256000 --name rein-team-01-lead-01 --plugin-dir …/mods/rein-hub --settings <lead guard>
+REIN_TEAM_RUN=rein-team-01 REIN_LEAD_MEMORY=~/.claude/projects/-home-me-rein/memory claude --remote-control --dangerously-skip-permissions --append-system-prompt <lead persona + team> --model opus --effort medium --autocompact 256000 --name rein-team-01-lead-01 --plugin-dir …/mods/rein-hub --settings <lead guard>
 ```
 
 Fora de um repositório git (ou com `--no-worktrees`), as linhas `git` não aparecem,

@@ -48,8 +48,8 @@ contexto, as personas e as equipes salvas do checkout principal, e o arquiteto s
 ## Compartilhando o `.rein/` pelo git
 
 `rein project store --no-gitignore` remove esse arquivo e registra, nesta
-máquina, que você versiona o `.rein/`; o rein não o escreve de volta. A líder de uma equipe pergunta uma vez, na
-preparação, se o git deve versionar o `.rein/`; o padrão é não.
+máquina, que você versiona o `.rein/`; o rein não o escreve de volta. Quando uma equipe começa num projeto sem contexto,
+o rein pergunta uma vez, antes da sessão guiada, se o git deve versionar o `.rein/`; o padrão é não.
 
 **Um repositório que já versiona o `.rein/`.** Um clone ainda não fez nenhuma escolha, então o rein guarda o seu contexto e os
 ADRs em `~/.config/rein/projects/<key>/`, imprime uma linha dizendo isso e deixa os arquivos do repositório como
@@ -122,10 +122,9 @@ Só uma equipe em execução usa o board do projeto por vez:
 
 ## Contexto no modo `repo`
 
-A líder continua escrevendo só na sua pasta privada do projeto, e a
-proteção dela sobre o repositório não muda. Depois que você aprova um texto, ela roda `rein context promote <all|persona> --replace`,
-e o rein move o arquivo para `.rein/context/`. Quando o git versiona o `.rein/`, revise os arquivos antes de fazer o commit
-deles.
+A líder não escreve contexto, e a proteção dela sobre o repositório não muda. Uma sessão guiada (`rein context new`)
+grava os arquivos onde o `rein project store` manda, e o rein pergunta se você mantém cada um. Quando o git versiona o `.rein/`,
+revise os arquivos antes de fazer o commit deles.
 
 ## Antes do `git clean`
 

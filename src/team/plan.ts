@@ -11,7 +11,7 @@ import { renderBoard, templateWarning } from '../templates.js';
 import type { HostSpec, SessionHost } from './host.js';
 import { checkConnection, describeConnection } from './connection-check.js';
 import { folderHooks, runFolder } from './account.js';
-import { leadEnv, leadWritableDir } from './lead-settings.js';
+import { leadEnv } from './lead-settings.js';
 import { memberHost, type TeamPorts } from './ports.js';
 import { quotaWatcher } from './quota-watch.js';
 import { modelCallsWatcher } from './model-calls.js';
@@ -132,7 +132,6 @@ function newBoard(run: TeamRun): { file: string; template: string; text: string;
  * write in (from `env`, rein's own environment) go in its environment.
  */
 export function leadExec(run: TeamRun, bin: string, args: string[], env: NodeJS.ProcessEnv, label?: string): Step {
-  const writable = leadWritableDir(run.cwd, env);
   const { workDir: work, specs } = run.options;
   const repoSpecs = specs !== undefined && isRepoSpecsDir(specs);
   // The board the project's teams share has a folder of its own; a run's board is in the run's.
@@ -147,8 +146,8 @@ export function leadExec(run: TeamRun, bin: string, args: string[], env: NodeJS.
     network: run.options.network,
     bin,
     args,
-    env: { ...folderHooks(env, runFolder(run, env)), [RUN_ENV]: run.run, ...leadEnv(writable, claudeMemoryDir(run.cwd, env)) },
-    dirs: [writable, runDir(run.run, env), ...(work !== undefined && !isRepoRunDir(work) && work !== runDir(run.run, env) ? [work] : []), ...(specs !== undefined && !repoSpecs ? [specs] : []), ...(shared !== undefined && !repoBoard ? [shared] : [])],
+    env: { ...folderHooks(env, runFolder(run, env)), [RUN_ENV]: run.run, ...leadEnv(claudeMemoryDir(run.cwd, env)) },
+    dirs: [runDir(run.run, env), ...(work !== undefined && !isRepoRunDir(work) && work !== runDir(run.run, env) ? [work] : []), ...(specs !== undefined && !repoSpecs ? [specs] : []), ...(shared !== undefined && !repoBoard ? [shared] : [])],
     workDir: work !== undefined && isRepoRunDir(work) ? work : undefined,
     specsDir: repoSpecs ? specs : undefined,
     specsTracked: repoSpecs && specsTracked(contextRoot(run.cwd), env),

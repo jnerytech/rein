@@ -16,7 +16,8 @@ describe.each(['en'])('roles in %s', (lang) => {
     const lead = read(lang, 'lead');
     expect(lead).toContain(BOARD);
     expect(lead).toContain('rein --lead');
-    expect(lead).toContain('~/.config/rein/projects/');
+    expect(lead).toContain('You may write only in your Claude Code memory');
+    expect(lead).not.toContain('~/.config/rein/projects/');
     // The guard's own message, so the lead recognises a refusal.
     expect(lead).toContain('rein: the lead does not edit files');
     for (const cmd of ['git commit', 'git push', 'npm publish']) {

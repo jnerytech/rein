@@ -8,7 +8,6 @@ import { teamFromPersonas } from '../../src/team/definition.js';
 import type { HostSpec } from '../../src/team/host.js';
 import { addMember, describeAdd } from '../../src/team/add.js';
 import { claudeMemoryDir } from '../../src/claude-store.js';
-import { leadWritableDir } from '../../src/team/lead-settings.js';
 import { describePlan, runPlan, type Plan } from '../../src/team/plan.js';
 import { realPorts, type TeamPorts } from '../../src/team/ports.js';
 import { fsRunStore, type TeamRun } from '../../src/team/registry.js';
@@ -47,13 +46,12 @@ describe('a plan run and described', () => {
     // The lead is run as shown, with the run id in its environment.
     const lead = shown.info[shown.info.indexOf('# lead, in this terminal:') + 1]!;
     expect(lead.startsWith('REIN_TEAM_RUN=imgx-team-01 ')).toBe(true);
-    expect(ran.execs[0]!.hooks?.env).toEqual({ REIN_TEAM_RUN: 'imgx-team-01', REIN_LEAD_WRITABLE: leadWritableDir(CWD, ENV), REIN_LEAD_MEMORY: claudeMemoryDir(CWD, ENV) });
+    expect(ran.execs[0]!.hooks?.env).toEqual({ REIN_TEAM_RUN: 'imgx-team-01', REIN_LEAD_MEMORY: claudeMemoryDir(CWD, ENV) });
     // Shown with its guard: the folder it may write in, and the settings by name.
-    expect(lead).toContain(` REIN_LEAD_WRITABLE=${leadWritableDir(CWD, ENV)} REIN_LEAD_MEMORY=${claudeMemoryDir(CWD, ENV)} `);
+    expect(lead).toContain(` REIN_LEAD_MEMORY=${claudeMemoryDir(CWD, ENV)} `);
     expect(lead).toContain(' --settings <lead guard>');
     // The folders it needs are made first, and shown.
-    expect(shown.info).toContain(`# make ${leadWritableDir(CWD, ENV)}`);
-    expect(ran.mkdirs).toContain(leadWritableDir(CWD, ENV));
+    expect(shown.info.join('\n')).not.toContain('REIN_LEAD_WRITABLE');
   });
 
   it('start: the same plan object, described then run', () => {

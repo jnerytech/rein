@@ -363,6 +363,9 @@ describe('a review the terminal never finished', () => {
     expect(readFileSync(t.path, 'utf8')).toBe('changed\n');
     expect(hasPendingReview(repo, env)).toBe(true);
     await expect(reviewPending(repo, personas, io, texts, env)).rejects.toThrow(texts.pendingRefused);
+    // Inside a Claude Code session it is refused even with a terminal (ADR 0015, section 1), and the copy stays.
+    await expect(reviewPending(repo, personas, fakeIo([true], true).io, texts, { ...env, CLAUDECODE: '1' })).rejects.toThrow('does not run inside a Claude Code session');
+    expect(hasPendingReview(repo, env)).toBe(true);
   });
 
   it('refuses a copy folder that is a link', () => {
