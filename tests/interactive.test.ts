@@ -124,14 +124,12 @@ describe('runInteractive start step', () => {
     expect(JSON.parse(readFileSync(lastChoicesPath(), 'utf8')).start).toBe('team');
   });
 
-  it('words the menu in English when last.json is not a plain object', () => {
+  it('words the menu in English whatever last.json holds: a language is not remembered', () => {
     mkdirSync(dirname(lastChoicesPath()), { recursive: true });
-    for (const text of ['["pt-BR"]', '"pt-BR"', '{ "lang": 5 }', '{ nope']) {
+    for (const text of ['["pt-BR"]', '"pt-BR"', '{ "lang": 5 }', '{ nope', '{ "lang": "pt-BR" }']) {
       writeFileSync(lastChoicesPath(), text);
       expect(menuLanguage().lang).toBe('en');
     }
-    writeFileSync(lastChoicesPath(), '{ "lang": "pt-BR" }');
-    expect(menuLanguage().lang).toBe('pt-BR');
   });
 
   it('keeps the remembered values that are text, and drops the others', async () => {
@@ -268,24 +266,23 @@ describe('the persona menu in pt-BR', () => {
     expect(notes.at(-1)).toContain('<persona architect, pt-BR>');
   });
 
-  it('still lets the language change at the last step, and remembers it', async () => {
+  it('still lets the language change at the last step, for that run only', async () => {
     answers = ['persona', 'architect', 'yolo', NONE, NONE, 'new', '', 'language', 'en', 'launch'];
     const { options, confirmed } = await runInteractive(catalog, 'claude', cwd, { language: pt() });
     expect(messages().slice(-3)).toEqual(['Iniciar?', 'Idioma', 'Iniciar?']);
     expect(confirmed).toBe(true);
     expect(options.lang).toBe('en');
     expect(notes.at(-1)).toContain('<persona architect, en>');
-    expect(JSON.parse(readFileSync(lastChoicesPath(), 'utf8')).lang).toBe('en');
+    expect(JSON.parse(readFileSync(lastChoicesPath(), 'utf8'))).not.toHaveProperty('lang');
   });
 
-  it('opens in the last language chosen, asking the persona language with it preselected', async () => {
+  it('opens in English the next time: the language chosen in a menu is not kept', async () => {
     answers = ['persona', 'architect', 'yolo', NONE, NONE, 'new', '', 'launch'];
     await runInteractive(catalog, 'claude', cwd, { language: pt() });
     asked.length = 0;
-    answers = ['persona', 'architect', 'pt-BR', 'yolo', NONE, NONE, 'new', '', false];
+    answers = ['persona', 'architect', 'yolo', NONE, NONE, 'new', '', false];
     await runInteractive(catalog, 'claude', cwd);
-    expect(messages().slice(0, 3)).toEqual(['Começar', 'Persona', 'Idioma']);
-    expect(step('Idioma').initialValue).toBe('pt-BR');
+    expect(messages().slice(0, 2)).toEqual(['Start', 'Persona']);
   });
 
   it('says it was cancelled in pt-BR', async () => {
@@ -705,13 +702,13 @@ describe('continuing a saved session from the menu', () => {
     expect(unfold(notes.at(-1))).toContain('--resume new');
   });
 
-  it('takes the permissions and language of last time', async () => {
+  it('takes the permissions of last time, not a language (a stale one in last.json is ignored)', async () => {
     twoSessions();
     mkdirSync(dirname(lastChoicesPath()), { recursive: true });
     writeFileSync(lastChoicesPath(), JSON.stringify({ permission: 'plan', lang: 'pt-BR', model: 'haiku' }));
     answers = ['persona', 'architect', 'id:old', true];
     const { options } = await runInteractive(catalog, 'claude', cwd);
-    expect(options).toMatchObject({ session: 'resume', resumeId: 'old', permission: 'plan', lang: 'pt-BR' });
+    expect(options).toMatchObject({ session: 'resume', resumeId: 'old', permission: 'plan', lang: 'en' });
     expect(options.model).toBeUndefined();
   });
 

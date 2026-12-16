@@ -47,7 +47,6 @@ import { RUN_ENV } from './team/session-args.js';
 interface LastChoices {
   start?: StartChoice;
   persona?: string;
-  lang?: string;
   permission?: PermissionMode;
   model?: string;
   effort?: string;
@@ -218,7 +217,7 @@ function readLastChoices(path: string): LastChoices {
     const raw: unknown = JSON.parse(readFileSync(path, 'utf8'));
     if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return {};
     const choices: Record<string, string> = {};
-    for (const key of ['start', 'persona', 'lang', 'permission', 'model', 'effort', 'session']) {
+    for (const key of ['start', 'persona', 'permission', 'model', 'effort', 'session']) {
       const value = (raw as Record<string, unknown>)[key];
       if (typeof value === 'string') choices[key] = value;
     }
@@ -237,12 +236,6 @@ function saveLastChoices(path: string, choices: LastChoices): void {
   }
 }
 
-/** The next menu opens in this language, and offers it to personas and teams. */
-export function rememberLang(lang: string): void {
-  const path = lastChoicesPath();
-  saveLastChoices(path, { ...readLastChoices(path), lang });
-}
-
 /** Keeps a remembered default only if it is still one of the choices. */
 function validDefault<T>(value: T | undefined, allowed: readonly T[]): T | undefined {
   return value !== undefined && allowed.includes(value) ? value : undefined;
@@ -255,7 +248,7 @@ function label(value: string, fallback: string): string {
 export interface MenuLanguage {
   /** `--lang`/`--pt`, else REIN_LANG: personas and teams take it without being asked. */
   given?: string;
-  /** The language personas and teams start with: `given`, else the last one chosen, else English. */
+  /** The language personas and teams start with: `given`, else English. A language chosen in a menu is for that run only. */
   lang: string;
   /** The menu's own words: `lang`'s, else English. */
   texts: MenuTexts;
@@ -265,7 +258,7 @@ export interface MenuLanguage {
 
 export function menuLanguage(flag?: string, env: NodeJS.ProcessEnv = process.env): MenuLanguage {
   const given = flag || env.REIN_LANG || undefined;
-  const lang = given ?? readLastChoices(lastChoicesPath(env)).lang ?? DEFAULT_LANG;
+  const lang = given ?? DEFAULT_LANG;
   const found = matchLang(lang, Object.keys(MENU_TEXTS));
   return {
     given,
@@ -791,7 +784,6 @@ export async function runInteractive(
       start,
       // The guided session's creator is not a choice to offer again.
       persona: chosen ? last.persona : persona,
-      lang,
       permission,
       model,
       effort,

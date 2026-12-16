@@ -55,7 +55,7 @@ describe('menu texts', () => {
 });
 
 describe('menuLanguage', () => {
-  /** An environment whose last.json holds `lang`. */
+  /** An environment whose last.json holds an old `lang`, as one written before the language stopped being remembered. */
   function env(lang?: string, reinLang?: string): NodeJS.ProcessEnv {
     const e = { XDG_CONFIG_HOME: tmpDir('rein-config-'), ...(reinLang ? { REIN_LANG: reinLang } : {}) };
     if (lang) {
@@ -69,10 +69,10 @@ describe('menuLanguage', () => {
     return { ...rest, menu: texts === MENU_TEXTS['pt-BR'] ? 'pt-BR' : 'en' };
   };
 
-  it('takes the flag, else REIN_LANG, else the last one chosen, else English', () => {
+  it('takes the flag, else REIN_LANG, else English: an old last.json language counts for nothing', () => {
     expect(spoken('en', env('pt-BR', 'pt-BR'))).toEqual({ given: 'en', lang: 'en', menu: 'en' });
     expect(spoken(undefined, env('en', 'pt-BR'))).toEqual({ given: 'pt-BR', lang: 'pt-BR', menu: 'pt-BR' });
-    expect(spoken(undefined, env('pt-BR'))).toEqual({ given: undefined, lang: 'pt-BR', menu: 'pt-BR' });
+    expect(spoken(undefined, env('pt-BR'))).toEqual({ given: undefined, lang: 'en', menu: 'en' });
     expect(spoken(undefined, env())).toEqual({ given: undefined, lang: 'en', menu: 'en' });
   });
 
@@ -83,8 +83,7 @@ describe('menuLanguage', () => {
   it('says so when a language that was asked for has no menu, and keeps it for personas', () => {
     expect(spoken('es', env('pt-BR'))).toEqual({ given: 'es', lang: 'es', menu: 'en', notice: 'no "es" version of the menu; using "en".' });
     expect(spoken(undefined, env(undefined, 'fr'))).toMatchObject({ menu: 'en', notice: 'no "fr" version of the menu; using "en".' });
-    // A remembered one was not asked for now: English, with no notice.
-    expect(spoken(undefined, env('es'))).toEqual({ given: undefined, lang: 'es', menu: 'en' });
+    expect(spoken(undefined, env('es'))).toEqual({ given: undefined, lang: 'en', menu: 'en' });
   });
 });
 
