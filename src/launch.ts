@@ -94,48 +94,68 @@ export function withSettingsFile(args: string[], dir: string): { args: string[];
   return { args: args.map((arg, i) => (i === at ? file : arg)), file };
 }
 
-/** Runs claude in the foreground and exits rein with claude's exit code. */
-export function launch(bin: string, args: string[], hooks: LaunchHooks = {}): void {
-  const env = { ...process.env };
-  for (const [key, value] of Object.entries(hooks.env ?? {})) {
-    if (value === undefined) delete env[key];
-    else env[key] = value;
-  }
-  const settings = withSettingsFile(args, settingsFilesDir());
-  const cleanUp = (): void => {
-    if (timer) clearInterval(timer);
-    if (settings.file) rmSync(settings.file, { force: true });
-  };
-  const child = spawn(bin, settings.args, { stdio: 'inherit', env });
-  const timer = hooks.tick ? setInterval(hooks.tick, TICK_MS) : undefined;
-  timer?.unref();
-  // The terminal sends Ctrl+C to claude too; rein just waits for it to finish.
-  const ignore = (): void => {};
-  process.on('SIGINT', ignore);
-  // A closed terminal sends SIGHUP: rein passes it on, and goes on to delete the file when claude ends.
-  const passTerm = (): void => void child.kill('SIGTERM');
-  const passHup = (): void => void child.kill('SIGHUP');
-  process.on('SIGTERM', passTerm);
-  process.on('SIGHUP', passHup);
+/** How a session ended: with an exit code, or killed by a signal. A claude that did not start ends with code 127. */
+export type SessionEnd = { code: number } | { signal: NodeJS.Signals };
 
-  child.on('error', (err: NodeJS.ErrnoException) => {
-    cleanUp();
-    if (err.code === 'ENOENT') {
-      console.error(`rein: "${bin}" not found. Install Claude Code or set REIN_CLAUDE_BIN.`);
-    } else {
-      console.error(`rein: could not start ${bin}: ${err.message}`);
+/**
+ * Runs claude in the foreground and resolves when it has ended, with how it ended. rein does not exit: the caller
+ * may go on (ADR 0015: the review after a guided session). The terminal's Ctrl+C is left to claude, a closed
+ * terminal's hang-up and a termination are passed on to it, and the settings file and the tick are cleaned up first.
+ */
+export function runSession(bin: string, args: string[], hooks: LaunchHooks = {}): Promise<SessionEnd> {
+  return new Promise((resolve) => {
+    const env = { ...process.env };
+    for (const [key, value] of Object.entries(hooks.env ?? {})) {
+      if (value === undefined) delete env[key];
+      else env[key] = value;
     }
-    process.exit(127);
+    const settings = withSettingsFile(args, settingsFilesDir());
+    const cleanUp = (): void => {
+      if (timer) clearInterval(timer);
+      if (settings.file) rmSync(settings.file, { force: true });
+    };
+    const child = spawn(bin, settings.args, { stdio: 'inherit', env });
+    const timer = hooks.tick ? setInterval(hooks.tick, TICK_MS) : undefined;
+    timer?.unref();
+    // The terminal sends Ctrl+C to claude too; rein just waits for it to finish.
+    const ignore = (): void => {};
+    process.on('SIGINT', ignore);
+    // A closed terminal sends SIGHUP: rein passes it on, and goes on to delete the file when claude ends.
+    const passTerm = (): void => void child.kill('SIGTERM');
+    const passHup = (): void => void child.kill('SIGHUP');
+    process.on('SIGTERM', passTerm);
+    process.on('SIGHUP', passHup);
+    const release = (): void => {
+      process.off('SIGINT', ignore);
+      process.off('SIGTERM', passTerm);
+      process.off('SIGHUP', passHup);
+    };
+
+    child.on('error', (err: NodeJS.ErrnoException) => {
+      release();
+      cleanUp();
+      if (err.code === 'ENOENT') {
+        console.error(`rein: "${bin}" not found. Install Claude Code or set REIN_CLAUDE_BIN.`);
+      } else {
+        console.error(`rein: could not start ${bin}: ${err.message}`);
+      }
+      resolve({ code: 127 });
+    });
+    child.on('exit', (code, signal) => {
+      // Without taking them off, the signal rein raises on itself would be passed on to nobody, and rein would not end as claude did.
+      release();
+      cleanUp();
+      hooks.onExit?.();
+      resolve(signal ? { signal } : { code: code ?? 0 });
+    });
   });
-  child.on('exit', (code, signal) => {
-    process.off('SIGINT', ignore);
-    // Without them the signal below ends rein as it ended claude, not with code 0.
-    process.off('SIGTERM', passTerm);
-    process.off('SIGHUP', passHup);
-    cleanUp();
-    hooks.onExit?.();
-    if (signal) process.kill(process.pid, signal);
-    else process.exit(code ?? 0);
+}
+
+/** Runs claude in the foreground and exits rein as claude ended: with its exit code, or by the same signal. */
+export function launch(bin: string, args: string[], hooks: LaunchHooks = {}): void {
+  void runSession(bin, args, hooks).then((end) => {
+    if ('signal' in end) process.kill(process.pid, end.signal);
+    else process.exit(end.code);
   });
 }
 
