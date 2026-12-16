@@ -82,7 +82,12 @@ function measure(text: string) {
 /** A file written again shows a new time, as on disk: here, one that follows its text. */
 function writtenAt(text: string): number {
   const m = measure(text)
-  m.written ??= NOW + [...text].reduce((sum, ch) => sum + ch.charCodeAt(0), 0)
+  if (m.written === undefined) {
+    // A loop over the code units: spreading a 33 MiB text into an array would take seconds and hundreds of MB.
+    let sum = 0
+    for (let i = 0; i < text.length; i++) sum += text.charCodeAt(i)
+    m.written = NOW + sum
+  }
   return m.written
 }
 /** How many directory listings the hub made: one round per collection. */
@@ -375,6 +380,8 @@ async function withFiles<T>(files: Record<string, string>, body: () => Promise<T
       if (text === undefined) Reflect.deleteProperty(FILES, path)
       else FILES[path] = text
     }
+    // Let go of the bytes of the last text (33 MiB in one test): the tests after it run in the same process, and the memory would slow them.
+    measured = undefined
   }
 }
 
