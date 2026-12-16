@@ -7,7 +7,7 @@ import { lstatSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { takeValue, UsageError, unknownPersona } from './args.js';
-import type { ContextLayer } from './context.js';
+import { layerPathProblem, type ContextLayer } from './context.js';
 import { DIRS_ENV, FILES_ENV, KEEP_ENV, realish } from './hooks/lead-guard.js';
 import { DEFAULT_LANG, isPermissionMode, PERMISSION_MODES, type LaunchOptions, type PermissionMode } from './options.js';
 import { claudeVersion } from './claude-cli.js';
@@ -94,9 +94,13 @@ export interface MaintainerOffer {
  * not a project or its persona folder is not a plain path. Reads, writes nothing. A `maintainer` of the user layer or built in does not stop it (the project's
  * would replace it, and the question says so); the project's own is never overwritten, only updated after approval.
  */
-export function maintainerOffer(cwd: string, catalog: PersonaCatalog): MaintainerOffer | undefined {
+export function maintainerOffer(cwd: string, catalog: PersonaCatalog, permission: PermissionMode = CONTEXT_NEW_PERMISSION): MaintainerOffer | undefined {
+  // The persona folder is not denied as a whole for this file, so a redirection in Bash could write another persona there: only `default`, where Bash asks, may offer it.
+  if (permission !== CONTEXT_NEW_PERMISSION) return undefined;
   if (!isProject(cwd)) return undefined;
   const path = join(projectPersonaDir(cwd), DEFAULT_LANG, 'maintainer.md');
+  // The session writes there without asking, and a link in the path (a repository may bring one) would take the file out of the project, past the review.
+  if (layerPathProblem(projectPersonaDir(cwd), DEFAULT_LANG, 'maintainer.md')) return undefined;
   const stat = lstatSync(path, { throwIfNoEntry: false });
   // A link or a folder is not a file the session may take over.
   if (stat && !stat.isFile()) return undefined;
@@ -263,5 +267,5 @@ export function contextNewSession(
 ): { settings: object; env: Record<string, string>; notes: string[] } {
   // `copies` is where the reading copies of a language other than English go (ADR 0016, section 3): `copyPaths` in `src/prompt-copy.ts`.
   prepareCopyDirs(copies, env);
-  return creatorSession({ files: [...targets.map((target) => target.path), ...copies, ...(maintainer ? [maintainer.path] : [])], personaFolders: true }, personas, bin, texts, permission, cwd, env);
+  return creatorSession({ files: [...targets.map((target) => target.path), ...copies, ...(maintainer && permission === CONTEXT_NEW_PERMISSION ? [maintainer.path] : [])], personaFolders: true }, personas, bin, texts, permission, cwd, env);
 }

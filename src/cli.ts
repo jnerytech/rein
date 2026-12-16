@@ -47,7 +47,7 @@ function checkSoloProject(passthrough: string[], texts: MenuTexts, printCmd = fa
 function creatorGuard(target: { context?: ContextTarget[]; persona?: PersonaTarget; copies?: string[] }, catalog: PersonaCatalog, bin: string, texts: MenuTexts, permission: LaunchOptions['permission']) {
   const personas = new Set(catalog.keys());
   const guard = target.context
-    ? contextNewSession(target.context, personas, bin, texts, permission, process.cwd(), process.env, target.copies, maintainerOffer(process.cwd(), catalog))
+    ? contextNewSession(target.context, personas, bin, texts, permission, process.cwd(), process.env, target.copies, maintainerOffer(process.cwd(), catalog, permission))
     : target.persona
       ? personaNewSession(target.persona, personas, bin, texts, permission)
       : undefined;
@@ -63,7 +63,7 @@ async function launchCreator(options: LaunchOptions, catalog: PersonaCatalog, bi
   const guard = creatorGuard(target, catalog, bin, texts, options.permission);
   const args = prepare(catalog, withPromptRefresh(withSoloHub(options), bin), guard ? { settings: guard.settings } : {});
   exportEffort(args);
-  if (target.context) endLike((await runReviewed(bin, args, guard?.env, target.context, texts, target.copies, maintainerOffer(process.cwd(), catalog))).end);
+  if (target.context) endLike((await runReviewed(bin, args, guard?.env, target.context, texts, target.copies, maintainerOffer(process.cwd(), catalog, options.permission))).end);
   else if (target.persona) endLike(await runPersonaReviewed(bin, args, guard?.env, target.persona, texts));
   else launch(bin, args, guard ? { env: guard.env } : {});
 }
@@ -128,7 +128,8 @@ async function main(): Promise<void> {
       if (parsed.argv[0] === 'new') {
         refuseContextWrite('context new', process.env, Boolean(process.stdin.isTTY && process.stdout.isTTY));
         await finishPendingReview(new Set(catalog.keys()), menuLanguage(parsed.lang).texts);
-        const { options, targets, copies } = contextNewLaunch(parseContextNew(parsed.argv.slice(1), new Set(catalog.keys())), new Set(catalog.keys()), parsed.lang ?? (process.env.REIN_LANG || undefined), process.cwd(), process.env, maintainerOffer(process.cwd(), catalog));
+        const request = parseContextNew(parsed.argv.slice(1), new Set(catalog.keys()));
+        const { options, targets, copies } = contextNewLaunch(request, new Set(catalog.keys()), parsed.lang ?? (process.env.REIN_LANG || undefined), process.cwd(), process.env, maintainerOffer(process.cwd(), catalog, request.permission));
         for (const target of targets) for (const line of prepareContextFile(process.cwd(), target)) printErr(line);
         await launchCreator(options, catalog, bin, parsed.lang, { context: targets, copies });
         return;
@@ -144,7 +145,8 @@ async function main(): Promise<void> {
         return;
       }
       if (parsed.argv[0] !== 'new') throw new UsageError('Usage: rein persona new [<name>] [--project|--user] [--mode <mode>|--safe]\n       rein persona copy <persona>... [--lang <lang>] [--mode <mode>|--safe]');
-      const { options, target } = personaNewLaunch(parsePersonaNew(parsed.argv.slice(1)), new Set(catalog.keys()), parsed.lang ?? (process.env.REIN_LANG || undefined), process.cwd(), process.env, maintainerOffer(process.cwd(), catalog));
+      const request = parsePersonaNew(parsed.argv.slice(1));
+      const { options, target } = personaNewLaunch(request, new Set(catalog.keys()), parsed.lang ?? (process.env.REIN_LANG || undefined), process.cwd(), process.env, maintainerOffer(process.cwd(), catalog, request.permission));
       for (const line of preparePersonaDir(target)) printErr(line);
       await launchCreator(options, catalog, bin, parsed.lang, { persona: target });
       return;

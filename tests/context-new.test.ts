@@ -357,6 +357,37 @@ describe('the maintainer suggestion (ADR 0015, section 7)', () => {
     expect(maintainerOffer(repo, catalog)).toBeUndefined();
   });
 
+  it('is made only in default mode, where Bash asks, and the persona folder stays denied as a whole elsewhere', () => {
+    const { repo, env } = sandbox();
+    expect(maintainerOffer(repo, catalog, 'default')).toBeDefined();
+    for (const mode of ['acceptEdits', 'yolo', 'plan'] as const) expect(maintainerOffer(repo, catalog, mode), mode).toBeUndefined();
+    // Even handed an offer, the session lists the file and opens the folder only in default mode.
+    const { targets } = contextNewLaunch({ names: ['all'], layer: 'repo' }, personas, 'en', repo, env);
+    const offer = maintainerOffer(repo, catalog)!;
+    const session = contextNewSession(targets, personas, '/nonexistent/claude', textsFor('en'), 'acceptEdits', repo, env, [], offer);
+    expect(JSON.parse(session.env[FILES_ENV]!)).not.toContain(realish(offer.path));
+    const rules = (session.settings as { permissions: { deny: string[] } }).permissions.deny;
+    expect(rules.some((rule) => rule.includes(`${join(repo, '.rein', 'personas')}/**`))).toBe(true);
+  });
+
+  it('does not apply when a folder of the path is a link, which would take the write out of the project', () => {
+    const { repo, base, env } = sandbox();
+    const outside = join(base, 'outside');
+    mkdirSync(outside);
+    mkdirSync(join(repo, '.rein', 'personas'), { recursive: true });
+    symlinkSync(outside, join(repo, '.rein', 'personas', 'en'));
+    expect(maintainerOffer(repo, catalog)).toBeUndefined();
+    const { options } = contextNewLaunch({ names: ['all'], layer: 'repo' }, personas, 'en', repo, env, maintainerOffer(repo, catalog));
+    expect(options.passthrough.at(-1)).not.toContain('maintainer');
+    // From a folder of the project the root is the same, so the link is found there too.
+    mkdirSync(join(repo, 'src'));
+    expect(maintainerOffer(join(repo, 'src'), catalog)).toBeUndefined();
+    // The same for a link higher up.
+    rmSync(join(repo, '.rein', 'personas'), { recursive: true });
+    symlinkSync(outside, join(repo, '.rein', 'personas'));
+    expect(maintainerOffer(repo, catalog)).toBeUndefined();
+  });
+
   it('puts the path in the first message and the guard list only when the offer applies', () => {
     const { repo, env } = sandbox();
     const { targets } = contextNewLaunch({ names: ['all'], layer: 'repo' }, personas, 'en', repo, env);
