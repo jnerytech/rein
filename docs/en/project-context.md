@@ -79,7 +79,7 @@ Claude Code is not the version this was measured on (2.1.349). What stays outsid
 
 The safety net is the review after the session, which covers the context and persona files, not the rest of the repository.
 
-**The mode is yours.** `--mode <mode>`, `--safe` or the menu's mode choice picks one of `default`, `plan`, `acceptEdits`, `auto` or `yolo`, and without one the session runs in `default`. rein does not refuse a mode, and does not refuse to start because of a broad `allow` rule or `disableAllHooks`. Before the session it says in a line or two, in plain words, what your mode leaves unprotected. You answer for the choice.
+**The mode is yours.** `--mode <mode>`, `--safe` or the menu's mode choice picks one of `default`, `plan`, `acceptEdits`, `auto` or `yolo`, and without one the session runs in `default`. In the menu the mode step starts on `default`, so Enter keeps the safe one, and what you pick there holds in the guided session too. rein does not refuse a mode, and does not refuse to start because of a broad `allow` rule or `disableAllHooks`. In the first message of the session it says in a line or two, in plain words, what your mode leaves unprotected. You answer for the choice.
 
 In `rein context new`, `rein persona new` and `rein persona copy`, rein always passes the mode (`--permission-mode <mode>`, or `--dangerously-skip-permissions` for `yolo`), so a `defaultMode` in your settings cannot change it without telling you. Other sessions pass no flag when you chose no mode, and your `defaultMode` holds there.
 

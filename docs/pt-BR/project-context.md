@@ -79,7 +79,7 @@ sessão se o seu Claude Code não é a versão em que isto foi medido (2.1.349).
 
 A rede de segurança é a revisão depois da sessão, que cobre os arquivos de contexto e de persona, não o resto do repositório.
 
-**O modo é seu.** `--mode <modo>`, `--safe` ou a escolha de modo do menu escolhe um entre `default`, `plan`, `acceptEdits`, `auto` e `yolo`, e sem escolha a sessão roda em `default`. O rein não recusa nenhum modo, e não recusa o início por causa de uma regra `allow` ampla ou de `disableAllHooks`. Antes da sessão ele diz em uma ou duas linhas, em palavras simples, o que o seu modo deixa sem proteção. A escolha é de sua responsabilidade.
+**O modo é seu.** `--mode <modo>`, `--safe` ou a escolha de modo do menu escolhe um entre `default`, `plan`, `acceptEdits`, `auto` e `yolo`, e sem escolha a sessão roda em `default`. No menu o passo de modo começa em `default`, então Enter mantém o seguro, e o que você escolhe ali vale também na sessão guiada. O rein não recusa nenhum modo, e não recusa o início por causa de uma regra `allow` ampla ou de `disableAllHooks`. Na primeira mensagem da sessão ele diz em uma ou duas linhas, em palavras simples, o que o seu modo deixa sem proteção. A escolha é de sua responsabilidade.
 
 No `rein context new`, no `rein persona new` e no `rein persona copy`, o rein sempre passa o modo (`--permission-mode <modo>`, ou `--dangerously-skip-permissions` para `yolo`), então um `defaultMode` das suas configurações não o muda sem avisar. As outras sessões não passam flag quando você não escolheu modo, e o seu `defaultMode` vale nelas.
 
