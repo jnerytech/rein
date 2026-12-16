@@ -372,7 +372,7 @@ export interface InteractiveResult {
   /** The user picked "Team" at the Start step: the caller opens the team menu instead. */
   startTeam?: boolean;
   /** The context file the guided session writes: the caller makes its folder ready before launching. */
-  contextNew?: ContextTarget;
+  contextNew?: ContextTarget[];
   /** The folder a guided new persona goes in; rein makes it ready before the session. */
   personaNew?: PersonaTarget;
 }
@@ -408,7 +408,7 @@ export async function runInteractive(
   /** "New session" picked on the Continue step: it already answered the Session step. */
   let fresh = false;
   /** A guided session of the creator: its first message, and the file or folder it writes. */
-  let guided: { prompt: string; target?: ContextTarget; persona?: PersonaTarget } | undefined;
+  let guided: { prompt: string; target?: ContextTarget[]; persona?: PersonaTarget } | undefined;
   const withContext = personaContextLines(cwd, new Set([...personaNames, 'all']));
   let options!: LaunchOptions;
   let confirmed = false;
@@ -678,7 +678,7 @@ export async function runInteractive(
     );
     if (picked === BACK) return 'back';
     const target = contextTarget(cwd, picked, undefined);
-    guided = { prompt: contextNewPrompt(picked, target), target };
+    guided = { prompt: contextNewPrompt([picked], [target]), target: [target] };
     persona = CREATOR;
     lang = language.lang;
     model = NONE;
@@ -784,7 +784,7 @@ export async function runInteractive(
   }
 
   // The steps set it; the compiler cannot see through them.
-  const chosen = guided as { target?: ContextTarget; persona?: PersonaTarget } | undefined;
+  const chosen = guided as { target?: ContextTarget[]; persona?: PersonaTarget } | undefined;
   outro(confirmed ? t.session.starting : t.session.notLaunched);
   if (confirmed) {
     saveLastChoices(lastPath, {

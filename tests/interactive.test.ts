@@ -786,8 +786,9 @@ describe('project instructions from the menu', () => {
     expect(options.permission).toBe('default');
     expect(options.passthrough.slice(0, 2)).toEqual(['--setting-sources', 'user']);
     expect(options.passthrough[2]).toContain('the developer persona');
-    expect(options.passthrough[2]).toContain(`Write only to this file: ${contextNew!.path}`);
-    expect(contextNew!.layer).toBe('project');
+    expect(options.passthrough[2]).toContain(`- ${contextNew![0]!.path} (the developer persona;`);
+    expect(contextNew).toHaveLength(1);
+    expect(contextNew![0]!.layer).toBe('project');
   });
 
   it('does not make the creator the persona remembered for the next menu', async () => {
@@ -804,7 +805,7 @@ describe('project instructions from the menu', () => {
     const { confirmed, contextNew } = await runInteractive(catalog, 'claude', cwd);
     expect(messages()).toEqual(['Start', 'Whose project instructions?', 'Start', 'Whose project instructions?', 'Launch?', 'Whose project instructions?', 'Launch?']);
     expect(confirmed).toBe(false);
-    expect(contextNew!.path.endsWith('all.md')).toBe(true);
+    expect(contextNew![0]!.path.endsWith('all.md')).toBe(true);
   });
 
   it('marks the personas that have instructions, in the persona list and in this one', async () => {

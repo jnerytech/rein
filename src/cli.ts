@@ -41,7 +41,7 @@ function checkSoloProject(passthrough: string[], texts: MenuTexts, printCmd = fa
 }
 
 /** The guard of a creator session over the context file or the persona it writes (ADR 0015, section 2), and the lines to tell first. */
-function creatorGuard(target: { context?: ContextTarget; persona?: PersonaTarget }, catalog: PersonaCatalog, bin: string, texts: MenuTexts, permission: LaunchOptions['permission']) {
+function creatorGuard(target: { context?: ContextTarget[]; persona?: PersonaTarget }, catalog: PersonaCatalog, bin: string, texts: MenuTexts, permission: LaunchOptions['permission']) {
   const personas = new Set(catalog.keys());
   const guard = target.context
     ? contextNewSession(target.context, personas, bin, texts, permission)
@@ -53,7 +53,7 @@ function creatorGuard(target: { context?: ContextTarget; persona?: PersonaTarget
 }
 
 /** Opens the persona-creator session that `context new` and `persona new` prepared. */
-async function launchCreator(options: LaunchOptions, catalog: PersonaCatalog, bin: string, lang: string | undefined, target: { context?: ContextTarget; persona?: PersonaTarget }): Promise<void> {
+async function launchCreator(options: LaunchOptions, catalog: PersonaCatalog, bin: string, lang: string | undefined, target: { context?: ContextTarget[]; persona?: PersonaTarget }): Promise<void> {
   const texts = menuLanguage(lang).texts;
   checkSoloProject(options.passthrough, texts);
   await openSessionProject(process.cwd(), catalog, options.lang);
@@ -110,9 +110,9 @@ async function main(): Promise<void> {
       return;
     case 'context':
       if (parsed.argv[0] === 'new') {
-        const { options, target } = contextNewLaunch(parseContextNew(parsed.argv.slice(1), new Set(catalog.keys())), new Set(catalog.keys()), parsed.lang ?? (process.env.REIN_LANG || undefined));
-        for (const line of prepareContextFile(process.cwd(), target)) printErr(line);
-        await launchCreator(options, catalog, bin, parsed.lang, { context: target });
+        const { options, targets } = contextNewLaunch(parseContextNew(parsed.argv.slice(1), new Set(catalog.keys())), new Set(catalog.keys()), parsed.lang ?? (process.env.REIN_LANG || undefined));
+        for (const target of targets) for (const line of prepareContextFile(process.cwd(), target)) printErr(line);
+        await launchCreator(options, catalog, bin, parsed.lang, { context: targets });
         return;
       }
       runContext(parsed.argv, new Set(catalog.keys()));
@@ -153,7 +153,7 @@ async function main(): Promise<void> {
       }
       const { options, confirmed, contextNew, personaNew } = result;
       if (!confirmed) return;
-      if (contextNew) for (const line of prepareContextFile(process.cwd(), contextNew)) printErr(line);
+      for (const target of contextNew ?? []) for (const line of prepareContextFile(process.cwd(), target)) printErr(line);
       if (personaNew) for (const line of preparePersonaDir(personaNew)) printErr(line);
       checkSoloProject(options.passthrough, language.texts);
       if (options.persona) await openSessionProject(process.cwd(), catalog, options.lang);

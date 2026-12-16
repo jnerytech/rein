@@ -43,6 +43,7 @@ passaria desse limite fica de fora por inteiro, junto com os seguintes, e cada u
 rein context                    # a chave, os arquivos de cada camada e as linhas que cada persona recebe
 rein context status developer   # só o que uma sessão developer carrega
 rein context new developer      # o Claude lê o projeto, pergunta e escreve as instruções do projeto para developer
+rein context new all developer reviewer  # uma sessão, uma entrevista, um arquivo para cada nome
 rein context edit developer     # o mesmo arquivo, à mão: .rein/context/developer.md
 rein context edit all --global  # o seu, para todo projeto; --project é o seu arquivo privado deste projeto
 rein context promote developer  # move o seu developer.md deste projeto para .rein/context/
@@ -50,7 +51,7 @@ rein context promote developer --replace  # o mesmo, no lugar do arquivo que já
 rein context decline            # sem preparação pela líder de uma equipe aqui (--undo oferece de novo)
 ```
 
-`new` inicia uma sessão da [persona-creator](personas.md#suas-próprias-personas) no modo de instruções do projeto. O rein escolhe o
+`new` aceita quantos nomes quiser (`all` e personas; sem nome vale `all`), e uma sessão escreve um arquivo para cada um, com uma só entrevista. Ele inicia uma sessão da [persona-creator](personas.md#suas-próprias-personas) no modo de instruções do projeto. O rein escolhe o
 arquivo e avisa o Claude: `.rein/context/<persona>.md` num projeto que guarda os arquivos no repositório, o seu arquivo
 privado deste projeto quando os guarda fora (`--repo`, `--project` e `--global` escolhem a camada, como no `edit`). O Claude lê o projeto
 (README, `CLAUDE.md`, estrutura, commits recentes, os arquivos que existem), pergunta o que é específico dele para essa persona,
