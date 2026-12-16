@@ -113,8 +113,7 @@ export function takeProfileFlags(argv: string[]): { argv: string[]; flags: Profi
  */
 export function parseArgs(argv: string[], personaNames: ReadonlySet<string>, env: NodeJS.ProcessEnv = process.env): ParsedArgs {
   const command = leadingLanguage(argv).rest[0];
-  // A team does not use `.env` profiles yet: it refuses the flags, and `project` has no use for them.
-  if (command === 'team' && (takeProfileFlags(argv).argv.length !== argv.length)) throw new LocalizedError('--profile and --no-env are for solo sessions.', (t) => t.profileSession.teamFlag);
+  // `rein team` reads `--profile`, `--no-env` and `--profiles` itself; `project` has no use for them.
   if (command === 'team' || command === 'project') return parseCommand(argv, personaNames, env);
   const { argv: rest, flags } = takeProfileFlags(argv);
   const parsed = parseCommand(rest, personaNames, env);

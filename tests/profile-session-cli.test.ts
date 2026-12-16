@@ -86,19 +86,4 @@ describe.skipIf(!existsSync(cli))('rein with a profile of the .env files', () =>
     expect(unknown.stderr).toContain('Profiles: env');
     expect(unknown.stderr).not.toContain(KEY);
   });
-
-  it('rein team says once that the files are ignored, refuses --profile and writes nothing', () => {
-    const w = world();
-    w.profile();
-    const before = existsSync(join(w.base, 'state')) ? everything(join(w.base, 'state')).length : 0;
-    const listed = w.rein('team', 'list');
-    expect(listed.stderr).toContain('for solo sessions for now');
-    expect(listed.stdout + listed.stderr).not.toContain(KEY);
-    const refused = w.rein('team', '--profile', 'env');
-    expect(refused.status).not.toBe(0);
-    expect(refused.stderr).toContain('for solo sessions for now');
-    const after = existsSync(join(w.base, 'state')) ? everything(join(w.base, 'state')).length : 0;
-    expect(after).toBe(before);
-    expect(statSync(w.cwd).isDirectory()).toBe(true);
-  });
 });

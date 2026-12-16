@@ -753,8 +753,20 @@ const en = {
       `${file} would send this project's code to ${origin}, and rein has to ask whether to go on. There is no terminal to ask in: run rein in a terminal once, and the answer is kept.`,
     declined: 'Stopped, as you answered no. Take the profile out of the project file, or put it in your user file.',
     keyRefused: (reason: string): string => `The key of the profile cannot be read: ${reason}`,
-    teamIgnores: 'profiles of .env files are for solo sessions for now: rein team does not use them.',
-    teamFlag: '--profile and --no-env are for solo sessions for now: rein team does not use .env profiles yet.',
+    teamConfigDir: (name: string): string =>
+      `Profile ${name} has a Claude Code folder of its own (REIN_CONFIG_DIR), and a team has one folder for all its sessions. Use a profile without it for the team, or start a solo session.`,
+    teamGone: (name: string): string => `Profile ${name} is not in the profile files (.env.local, .env, your user file) any more, so the team's sessions cannot start with it.`,
+    teamNoProfile: 'This team started without a profile, so it does not use the one the .env files have now: a .env never moves a team to another account.',
+    teamFileProfile: (file: string): string => `${file} names a profile, and it is ignored: profile names never go in a team file that is committed. Use --profile, or your private choice for the team.`,
+    badProfiles: (entry: string): string => `--profiles takes persona=profile or member=profile, separated by commas; "${entry}" is not.`,
+    unknownProfileTarget: (key: string, known: string[]): string => `--profiles names ${key}, which is no persona or member of this team. Known: ${known.join(', ') || '(none)'}.`,
+    hostChanged: (name: string, was: string, now: string): string =>
+      `Profile ${name} sent this team's sessions to ${was}, and the files now say ${now}. If you go on, the key of the profile goes to ${now}, and that server decides the commands the agents run. Go on?`,
+    hostChangedNoTerminal: (name: string, was: string, now: string): string =>
+      `Profile ${name} sent this team's sessions to ${was}, and the files now say ${now}: the key would go to ${now}, and rein has to ask first. There is no terminal to ask in, so nothing was started. Run the command in a terminal.`,
+    hostChangedDeclined: (name: string, was: string): string => `Stopped, as you answered no: profile ${name} stays with ${was} for this team. Put the old address back in the files, or start a new team.`,
+    memberHostChanged: (name: string, was: string, now: string): string =>
+      `Profile ${name} sent this team's sessions to ${was}, and the files now say ${now}, so the member did not start. Run rein team resume in a terminal: it asks before the key goes to ${now}.`,
   },
   envProfile: {
     notes: {
@@ -1504,8 +1516,20 @@ const ptBR: MenuTexts = {
       `${file} mandaria o código deste projeto para ${origin}, e o rein precisa perguntar se segue. Não há terminal para perguntar: rode o rein num terminal uma vez, e a resposta fica guardada.`,
     declined: 'Parei, como você respondeu não. Tire o perfil do arquivo do projeto, ou ponha-o no seu arquivo de usuário.',
     keyRefused: (reason) => `Não consigo ler a chave do perfil: ${reason}`,
-    teamIgnores: 'perfis de arquivos .env são só para sessão solo por enquanto: o rein team não os usa.',
-    teamFlag: '--profile e --no-env são só para sessão solo por enquanto: o rein team ainda não usa perfis de .env.',
+    teamConfigDir: (name) =>
+      `O perfil ${name} tem uma pasta do Claude Code própria (REIN_CONFIG_DIR), e uma equipe tem uma só pasta para todas as sessões. Use para a equipe um perfil sem ela, ou abra uma sessão solo.`,
+    teamGone: (name) => `O perfil ${name} não está mais nos arquivos de perfil (.env.local, .env, seu arquivo de usuário), então as sessões da equipe não podem começar com ele.`,
+    teamNoProfile: 'Esta equipe começou sem perfil, então não usa o que os arquivos .env têm agora: um .env nunca muda uma equipe para outra conta.',
+    teamFileProfile: (file) => `${file} nomeia um perfil, e ele é ignorado: nome de perfil nunca vai num arquivo de equipe que vai para o git. Use --profile, ou a sua escolha privada para a equipe.`,
+    badProfiles: (entry) => `--profiles recebe persona=perfil ou membro=perfil, separados por vírgula; "${entry}" não é.`,
+    unknownProfileTarget: (key, known) => `--profiles cita ${key}, que não é persona nem membro desta equipe. Conhecidos: ${known.join(', ') || '(nenhum)'}.`,
+    hostChanged: (name, was, now) =>
+      `O perfil ${name} mandava as sessões desta equipe para ${was}, e os arquivos agora dizem ${now}. Se você seguir, a chave do perfil vai para ${now}, e esse servidor decide os comandos que os agentes rodam. Seguir?`,
+    hostChangedNoTerminal: (name, was, now) =>
+      `O perfil ${name} mandava as sessões desta equipe para ${was}, e os arquivos agora dizem ${now}: a chave iria para ${now}, e o rein precisa perguntar antes. Não há terminal para perguntar, então nada foi iniciado. Rode o comando num terminal.`,
+    hostChangedDeclined: (name, was) => `Parei, como você respondeu não: o perfil ${name} fica em ${was} para esta equipe. Ponha o endereço antigo de volta nos arquivos, ou comece uma equipe nova.`,
+    memberHostChanged: (name, was, now) =>
+      `O perfil ${name} mandava as sessões desta equipe para ${was}, e os arquivos agora dizem ${now}, então o membro não começou. Rode rein team resume num terminal: ele pergunta antes de a chave ir para ${now}.`,
   },
   envProfile: {
     notes: {

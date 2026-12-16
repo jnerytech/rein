@@ -16,6 +16,7 @@ import { memberHost, type TeamPorts } from './ports.js';
 import { quotaWatcher } from './quota-watch.js';
 import { modelCallsWatcher } from './model-calls.js';
 import { isProjectBoard, takeBoard } from './project-board.js';
+import { profileEnv, type ProfileSession } from '../profile-session.js';
 import { runDir, type RunMember, type TeamRun } from './registry.js';
 import { RUN_ENV } from './session-args.js';
 import { ensureWorktree, undoWorktree, worktreeSpec, type EnsureMode } from './workspace.js';
@@ -85,6 +86,8 @@ export type Step =
       board?: { file: string; template: string; text: string; warning?: string };
       label?: string;
       note?: string;
+      /** The lead's profile (ADR 0018): the variables that look like a profile's key are taken out of its environment, and in `token` mode its key is put there when it runs. */
+      profile?: ProfileSession;
     };
 
 export interface Plan {
@@ -131,7 +134,7 @@ function newBoard(run: TeamRun): { file: string; template: string; text: string;
  * The step that turns this terminal into the lead: the run id and the folders its guard lets it
  * write in (from `env`, rein's own environment) go in its environment.
  */
-export function leadExec(run: TeamRun, bin: string, args: string[], env: NodeJS.ProcessEnv, label?: string): Step {
+export function leadExec(run: TeamRun, bin: string, args: string[], env: NodeJS.ProcessEnv, label?: string, profile?: ProfileSession): Step {
   const { workDir: work, specs } = run.options;
   const repoSpecs = specs !== undefined && isRepoSpecsDir(specs);
   // The board the project's teams share has a folder of its own; a run's board is in the run's.
@@ -154,6 +157,7 @@ export function leadExec(run: TeamRun, bin: string, args: string[], env: NodeJS.
     boardDir: repoBoard ? shared : undefined,
     board: newBoard(run),
     label,
+    profile,
   };
 }
 
@@ -262,7 +266,8 @@ export function runPlan(plan: Plan, ports: TeamPorts): PlanResult {
         }
         ports.sessions.record(step.run, step.session);
         ports.exec(step.bin, step.args, {
-          env: step.env,
+          // Nothing of the lead's key travels in the step: it is read from the file here, for `claude` alone.
+          env: step.profile ? { ...step.env, ...profileEnv(step.profile, ports.env) } : step.env,
           tick: bothTicks(quotaWatcher(step.run, 'lead', ports), modelCallsWatcher(step.run, 'lead', ports)),
           onExit: () => {
             const t = textsFor(step.lang).launch;
@@ -326,7 +331,7 @@ export function describePlan(plan: Plan, ports: TeamPorts): string[] {
         if (lead) lines.push(`# ${lead}`);
         lines.push(`# ${step.note ?? 'lead, in this terminal:'}`);
         // The names of what the lead does not get, never a value.
-        const removed = Object.entries(step.env).filter(([, value]) => value === undefined).map(([key]) => key);
+        const removed = [...Object.entries(step.env).filter(([, value]) => value === undefined).map(([key]) => key), ...(step.profile ? Object.keys(profileEnv(undefined, ports.env)) : [])];
         if (removed.length) lines.push(`# without ${removed.join(', ')}`);
         const env = Object.entries(step.env).flatMap(([key, value]) => (value === undefined ? [] : [`${key}=${formatCommand(value, [])}`]));
         lines.push([...env, formatCommand(step.bin, step.args, step.label, 'lead guard')].join(' '));

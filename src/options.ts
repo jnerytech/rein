@@ -52,7 +52,7 @@ export interface LaunchOptions {
    * persona and team text of this launch never reach the model.
    */
   refreshPrompt?: boolean;
-  /** The profile of `.env` files a solo or guided session uses (ADR 0018); a team's sessions have none yet. */
+  /** The profile of `.env` files a solo or guided session uses (ADR 0018); a team's sessions have the one their record names. */
   profile?: ProfileSession;
 }
 

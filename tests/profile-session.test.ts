@@ -526,15 +526,8 @@ describe('the flags', () => {
     expect(parseArgs(['--print-cmd'], names, {})).not.toHaveProperty('profile');
   });
 
-  it('rein team refuses them, in the language of the user', () => {
-    for (const argv of [['team', '--profile', 'acme'], ['team', 'start', '--no-env'], ['--pt', 'team', '--profile=x']]) {
-      try {
-        parseArgs(argv, names, {});
-        expect.unreachable();
-      } catch (err) {
-        expect((err as LocalizedError).localized(texts)).toContain('for solo sessions for now');
-        expect((err as LocalizedError).localized(MENU_TEXTS['pt-BR'])).toContain('só para sessão solo por enquanto');
-      }
-    }
+  it('rein team keeps them for its own parser: they are not taken out of the arguments', () => {
+    expect(parseArgs(['team', '--profile', 'acme'], names, {})).toEqual({ action: 'team', argv: ['--profile', 'acme'] });
+    expect(parseArgs(['--pt', 'team', 'start', '--no-env'], names, {})).toMatchObject({ action: 'team', argv: ['start', '--no-env'] });
   });
 });

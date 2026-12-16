@@ -22,6 +22,7 @@ import {
 import { realPorts, type TeamPorts } from './ports.js';
 import { meterSettings, mergeSettings } from './quota.js';
 import { modelCallsSettings } from './model-calls.js';
+import { fileArgs, profileFilesOf, sessionOf, type ProfileFiles } from './profiles.js';
 import { boardPath, memberCwd, specsPath, type RunMember, type TeamRun } from './registry.js';
 
 /**
@@ -62,12 +63,16 @@ export function emptyForwarded(env: NodeJS.ProcessEnv = process.env): Record<str
   return Object.fromEntries(FORWARDED_ENV.filter((key) => !env[key]).map((key) => [key, undefined]));
 }
 
-/** The command a member's tmux session runs: this same rein, in its internal member mode. */
-export function memberCommand(run: string, member: string, revivedFrom?: string): string[] {
+/**
+ * The command a member's tmux session runs: this same rein, in its internal member mode. A member with a profile gets the paths of the profile
+ * files on its command line, from the main checkout (never its own worktree): the record keeps no path (ADR 0018, item 8).
+ */
+export function memberCommand(run: TeamRun, member: RunMember, env: NodeJS.ProcessEnv, revivedFrom?: string): string[] {
   const cli = fileURLToPath(new URL('../cli.js', import.meta.url));
   // A one-off event, passed to this process only, so a later resume does not repeat the notice.
   const revived = revivedFrom === undefined ? [] : ['--revived', revivedFrom];
-  return [process.execPath, cli, 'team', 'member', run, member, ...revived];
+  const files = member.gateway === undefined ? [] : fileArgs(profileFilesOf(run, env));
+  return [process.execPath, cli, 'team', 'member', run.run, member.name, ...files, ...revived];
 }
 
 /**
@@ -100,6 +105,12 @@ export function warnIfStalePrompt(ports: TeamPorts): void {
   if (ports.claudeSupports(SNAPSHOT_FLAG) === false) ports.out.warn('rein: this Claude Code cannot refresh the system prompt on resume; update it');
 }
 
+/** Where a session reads its profile from (a member's process: the paths on its command line) and whether the command is only shown. */
+export interface ProfileUse {
+  files?: ProfileFiles;
+  printCmd?: boolean;
+}
+
 /** A member's `claude` arguments; without `resumeId`, it resumes its saved conversation if any. */
 export function memberArgs(
   run: TeamRun,
@@ -108,9 +119,10 @@ export function memberArgs(
   resumeId?: string,
   event?: MemberEvent,
   ports: TeamPorts = realPorts(),
+  profile: ProfileUse = {},
 ): string[] {
   const id = resumeId ?? sessionResumeId(run, member, ports);
-  const options = memberLaunchOptions(run, member, id, event);
+  const options = { ...memberLaunchOptions(run, member, id, event), profile: sessionOf(run, member, profile.files ?? profileFilesOf(run, ports.env), ports.env, profile.printCmd) };
   // A refreshed member is told which context files its new prompt took.
   const passthrough =
     event && 'refreshed' in event
@@ -139,10 +151,11 @@ export function leadArgs(
   resumeId?: string,
   note?: ResumeNote,
   ports: TeamPorts = realPorts(),
+  profile: ProfileUse = {},
 ): string[] {
   const id = resumeId ?? sessionResumeId(run, run.lead, ports);
   // The guard that keeps a team's lead from editing the project's repository (ADR 0004); a solo `rein --lead` has none.
-  const options = { ...leadLaunchOptions(run, id), passthrough: hubPluginArgs() };
+  const options = { ...leadLaunchOptions(run, id), passthrough: hubPluginArgs(), profile: sessionOf(run, run.lead, profile.files ?? profileFilesOf(run, ports.env), ports.env, profile.printCmd) };
   const settings = mergeSettings(
     leadSettings(projectRoots(run.cwd), undefined, undefined, run.options.worktrees ? worktreesDir(run.run, ports.env) : undefined, { dir: reinConfigDir(ports.env), key: lookupProject(run.cwd, ports.env).key }),
     mergeSettings(meterSettings(run, 'lead', ports), modelCallsSettings(run, 'lead', ports.env)),

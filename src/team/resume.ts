@@ -20,6 +20,7 @@ import { refuseHooksOff } from './hooks-check.js';
 import { quotaOf } from './quota.js';
 import { leadExec, describePlan, runPlan, type Plan, type Step } from './plan.js';
 import { leadArgs, forwardedEnv, memberArgs, memberCommand, sessionResumeId, warnIfStalePrompt } from './session-args.js';
+import { checkTeamProfiles, profileFilesOf, profileNames, sessionOf, withHosts } from './profiles.js';
 import { launchLead, printMembers, requireTrustedMembers } from './start.js';
 import { sweepRun } from './sweep.js';
 
@@ -142,6 +143,7 @@ export function planResumeSteps(
   resumedAt: string,
   resumeIds: Map<string, string | undefined>,
   ports: TeamPorts = realPorts(),
+  printCmd = false,
 ): Plan {
   const steps: Step[] = [
     {
@@ -173,9 +175,9 @@ export function planResumeSteps(
       network: run.options.network,
       hostId,
       // The member process makes the same resume-or-new choice itself (sessionResumeId).
-      spec: { cwd: memberCwd(run, member), argv: memberCommand(run.run, member.name), env: forwardedEnv(ports.env) },
+      spec: { cwd: memberCwd(run, member), argv: memberCommand(run, member, ports.env), env: forwardedEnv(ports.env) },
       note: `${member.name}: ${action} (${state}), ${id ? `resuming session ${id}` : 'as a new session'}`,
-      shows: () => ({ bin, args: memberArgs(run, member, catalog, id, undefined, ports), label: `${member.persona} persona + team preamble` }),
+      shows: () => ({ bin, args: memberArgs(run, member, catalog, id, undefined, ports, { printCmd }), label: `${member.persona} persona + team preamble` }),
     });
   }
   return { steps, endedByStop: run.run };
@@ -221,6 +223,9 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
     newNetwork = account.network;
   }
   run = followMoves(run, ports);
+  // The profiles of the team are read again: an address that changed is asked about, and written with the other changes after the last question (ADR 0018, item 8).
+  const moved = checkTeamProfiles(run, profileNames(run), ports, opts.printCmd === true);
+  run = withHosts(run, moved);
   if (!opts.printCmd) refuseHooksOff(quotaOf(run) !== undefined, run.cwd, run.options.lang, ports.env, run.options.profile?.dir);
   // A run from before the project kept its files in `.rein/`: its board and specs may move there, if the user says yes.
   let adoption = planAdoption(run, ports);
@@ -257,7 +262,7 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
   const resumeIds = new Map(revive.map((p) => [p.member.name, sessionResumeId(run, p.member, ports)]));
   const leadId = decision.lead.action === 'open' ? sessionResumeId(run, run.lead, ports) : undefined;
   const resumedAt = (opts.now ?? ports.now()).toISOString();
-  const plan = planResumeSteps(run, decision, catalog, resumedAt, resumeIds, ports);
+  const plan = planResumeSteps(run, decision, catalog, resumedAt, resumeIds, ports, opts.printCmd === true);
   if (leadId !== undefined || [...resumeIds.values()].some((id) => id !== undefined)) warnIfStalePrompt(ports);
 
   if (opts.printCmd) {
@@ -268,8 +273,8 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
     if (decision.lead.action === 'alive') {
       out.info(`# lead: already open (${decision.lead.state}); not opened again`);
     } else {
-      const args = leadArgs(run, catalog, leadId, undefined, ports);
-      const step = { ...leadExec(run, claudeBin(ports.env), args, ports.env, `${run.lead.persona} persona + team`), note: `lead, in this terminal (cd ${run.cwd}):` };
+      const args = leadArgs(run, catalog, leadId, undefined, ports, { printCmd: true });
+      const step = { ...leadExec(run, claudeBin(ports.env), args, ports.env, `${run.lead.persona} persona + team`, sessionOf(run, run.lead, profileFilesOf(run, ports.env), ports.env, true)), note: `lead, in this terminal (cd ${run.cwd}):` };
       for (const line of describePlan({ steps: [step] }, ports)) out.info(line);
     }
     return;
@@ -280,7 +285,7 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
     requireTrustedMembers(run, revive.map((p) => p.member), ports);
   }
   // The project's files are asked about first, and only then the network and the change are written: a "no" leaves the record as it was (ADR 0012, section 10).
-  const writes = newNetwork !== undefined || retuned !== undefined || change?.worktrees !== undefined || adoption !== undefined;
+  const writes = Object.keys(moved).length > 0 || newNetwork !== undefined || retuned !== undefined || change?.worktrees !== undefined || adoption !== undefined;
   if (writes) {
     for (const step of plan.steps) if (step.kind === 'start-session') checkConnection(ports, step.spec.cwd, step.lang, step.network);
     if (decision.lead.action === 'open') checkConnection(ports, run.cwd, run.options.lang, run.options.network);
@@ -290,6 +295,7 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
     if (adoption) copyAdoption(adoption, run, ports);
     run = ports.runs.update(run.run, (latest) => {
       if (adoption) Object.assign(latest.options, adoption.options);
+      if (Object.keys(moved).length) latest.options.gateways = { ...latest.options.gateways, ...moved };
       if (newNetwork) latest.options.network = newNetwork;
       if (change?.worktrees !== undefined) switchWorktrees(latest, change.worktrees, ports);
       if (change?.tier !== undefined) retune(latest, change.tier, catalog, tuningOf);

@@ -5,7 +5,9 @@ import { timeAgo } from '../session-name.js';
 import { checkTeamAccount, describeTeamAccount } from './account.js';
 import { memberState } from './commands.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
+import { teamProfileChoice } from '../project.js';
 import { activeMembers, hostOf, memberCwd, refuseOlder, stoppedMessage, type RunMember, type TeamRun } from './registry.js';
+import { addMemberProfile, checkTeamProfiles, profileNames, recordHosts } from './profiles.js';
 import { alreadyUp } from './resume.js';
 import { catalogTuning, limitError, newMember, NO_TUNING, type TuningOf } from './run-factory.js';
 import { describePlan, existsError, runPlan, type Plan, type Step } from './plan.js';
@@ -23,6 +25,8 @@ export interface AddOptions {
   name?: string;
   /** `--autocompact`: this member's own window; one brought back keeps its old one without it. */
   autocompact?: string;
+  /** `--profile`: the `.env` profile of a new member (ADR 0018, item 8); one brought back keeps its own. */
+  profile?: string;
 }
 
 /**
@@ -63,6 +67,12 @@ export function resolveAddTarget(
   );
 }
 
+/** What `add` decided about a new member's profile before it took the run's lock: its name (absent: the team's), and where each profile it needs goes. */
+export interface AddProfile {
+  gateway?: string;
+  hosts?: Record<string, { host: string }>;
+}
+
 export interface AddResult {
   member: RunMember;
   /** Brought back after a removal (rather than a new member). */
@@ -91,11 +101,17 @@ export function recordAdd(
   tuningOf: TuningOf = NO_TUNING,
   ports: TeamPorts = realPorts(),
   workspaceOf: WorkspaceOf = ALL_WORKTREES,
+  profile: AddProfile = {},
 ): Omit<AddResult, 'resumes'> {
   const resolved = resolveAddTarget(run, target, opts, personas, (m) => memberState(m, ports), now);
   const repoOf = (cwd: string) => repoRootOf(cwd, ports);
+  if (resolved.kind === 'revive' && opts.profile !== undefined) {
+    throw new UsageError(`${resolved.member.name} keeps its profile: --profile is for a new member.`);
+  }
   if (resolved.kind === 'new') {
-    const added = newMember(run, resolved.persona, opts.name, now, tuningOf, ports.host.kind, ports.env, opts.autocompact, workspaceOf, repoOf);
+    // Where the profile sends its key is recorded with the member that first uses it.
+    if (profile.hosts && Object.keys(profile.hosts).length) run.options.gateways = { ...run.options.gateways, ...profile.hosts };
+    const added = newMember(run, resolved.persona, opts.name, now, tuningOf, ports.host.kind, ports.env, opts.autocompact, workspaceOf, repoOf, profile.gateway);
     run.members.push(added);
     return { member: added, revived: false };
   }
@@ -122,6 +138,21 @@ export function recordAdd(
 }
 
 /**
+ * The profile of the member `add` is about to create, read and checked before the run's lock is taken (a question is never asked while it is held):
+ * a new member's own (`--profile`, or the user's choice for the team), else the team's; one brought back is checked for the profile it has.
+ */
+function addProfile(run: TeamRun, target: string, opts: AddOptions, personas: ReadonlySet<string>, ports: TeamPorts, printCmd = false): AddProfile {
+  const resolved = resolveAddTarget(run, target, opts, personas, (m) => memberState(m, ports), ports.now());
+  if (resolved.kind === 'revive') {
+    recordHosts(run, checkTeamProfiles(run, profileNames(run, [resolved.member]), ports, printCmd), ports, printCmd);
+    return {};
+  }
+  const gateway = addMemberProfile(run, resolved.persona, opts.name, opts.profile, teamProfileChoice(run.cwd, run.team, ports.env));
+  const hosts = checkTeamProfiles(run, gateway === undefined ? [] : [gateway], ports, printCmd);
+  return { gateway, hosts };
+}
+
+/**
  * What starts the member `recordAdd` just recorded: for one brought back, first the end of a
  * leftover session (a removal whose stop failed: nothing legitimate runs there), then its session,
  * told it is back.
@@ -143,7 +174,7 @@ export function planAdd(run: TeamRun, added: Omit<AddResult, 'resumes'>, catalog
     lang: run.options.lang,
     network: run.options.network,
     hostId,
-    spec: { cwd: memberCwd(run, member), argv: memberCommand(run.run, member.name, revived ? (removedAt ?? '') : undefined), env: forwardedEnv(ports.env) },
+    spec: { cwd: memberCwd(run, member), argv: memberCommand(run, member, ports.env, revived ? (removedAt ?? '') : undefined), env: forwardedEnv(ports.env) },
     note: `${member.name} (${member.persona}): ${revived ? 'brought back' : 'new member'}, ${host.kind} session ${hostId}`,
     shows: () => ({
       bin: claudeBin(ports.env),
@@ -168,7 +199,8 @@ export function describeAdd(
 ): string[] {
   const latest = structuredClone(ports.runs.read(run.run));
   const account = describeTeamAccount(ports, { kind: 'other', cwd: run.cwd, lang: run.options.lang, run: latest });
-  const added = recordAdd(latest, target, opts, new Set(catalog.keys()), now ?? ports.now(), catalogTuning(catalog, ports), ports, catalogWorkspace(catalog));
+  const profile = addProfile(latest, target, opts, new Set(catalog.keys()), ports, true);
+  const added = recordAdd(latest, target, opts, new Set(catalog.keys()), now ?? ports.now(), catalogTuning(catalog, ports), ports, catalogWorkspace(catalog), profile);
   return [...(account ? [`# ${account}`] : []), `# record: ${added.revived ? `${added.member.name} active again` : `new member ${added.member.name}`} in team run ${run.run}`, ...describePlan(planAdd(latest, added, catalog, ports), ports)];
 }
 
@@ -191,9 +223,10 @@ export function addMember(
   checkTeamAccount(ports, { kind: 'other', cwd: run.cwd, lang: run.options.lang, run });
   ports.host.check?.();
   const tuningOf = catalogTuning(catalog, ports);
+  const profile = addProfile(ports.runs.read(run.run), target, opts, new Set(catalog.keys()), ports);
   const { result } = ports.runs.update(run.run, (latest) => {
     if (latest.stoppedAt) throw new UsageError(stoppedMessage(latest.run));
-    const added = recordAdd(latest, target, opts, new Set(catalog.keys()), at, tuningOf, ports, catalogWorkspace(catalog));
+    const added = recordAdd(latest, target, opts, new Set(catalog.keys()), at, tuningOf, ports, catalogWorkspace(catalog), profile);
     // Before the record is written: a member that could not start is not recorded.
     requireTrustedMembers(latest, [added.member], ports);
     return added;

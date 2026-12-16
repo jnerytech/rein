@@ -87,6 +87,17 @@ export interface ProjectRecord {
    * again when the profile or its origin changes.
    */
   profiles?: AcceptedProfile[];
+  /**
+   * The profile each team of the project uses (ADR 0018, item 8), by team name: the names live here, never in the committed
+   * `.rein/teams/*.json`. `byMember` is keyed by persona or by member name; a member's name wins.
+   */
+  teamProfiles?: Record<string, TeamProfileChoice>;
+}
+
+/** What the user chose for the profiles of a team: its default, and the profile of the members named by persona or by name. */
+export interface TeamProfileChoice {
+  default?: string;
+  byMember: Record<string, string>;
 }
 
 /** One answer of yes about a profile from a project's file: the profile and its origin, with the file's name; never a key. */
@@ -838,6 +849,15 @@ export function acceptedProfiles(cwd: string, env: NodeJS.ProcessEnv = process.e
     (entry): entry is AcceptedProfile =>
       typeof entry === 'object' && entry !== null && typeof entry.profile === 'string' && typeof entry.origin === 'string' && typeof entry.file === 'string' && (entry.via === 'address' || entry.via === 'choice'),
   );
+}
+
+/** The profiles chosen for the team named `team` in the project `cwd` is in (none: an empty choice). Only well-formed names are kept. */
+export function teamProfileChoice(cwd: string, team: string, env: NodeJS.ProcessEnv = process.env): TeamProfileChoice {
+  const found = readRecord(recordFile(env, lookupProject(cwd, env).key))?.teamProfiles;
+  const entry: unknown = typeof found === 'object' && found !== null && Object.hasOwn(found, team) ? (found as Record<string, unknown>)[team] : undefined;
+  const object = typeof entry === 'object' && entry !== null ? (entry as { default?: unknown; byMember?: unknown }) : {};
+  const byMember = typeof object.byMember === 'object' && object.byMember !== null ? Object.entries(object.byMember).filter((pair): pair is [string, string] => typeof pair[1] === 'string') : [];
+  return { ...(typeof object.default === 'string' ? { default: object.default } : {}), byMember: Object.fromEntries(byMember) };
 }
 
 /** The private `project.json` of the project `cwd` is in: it holds the yes answers, so a session may not edit it. */

@@ -4,6 +4,7 @@ import { isValidName, RESERVED_TEAM_NAMES } from './definition.js';
 import { MENU_TEXTS } from '../menu-texts.js';
 import { parseModelCalls, ModelCallsError, type ModelCallsOptions } from '../shared/model-calls.js';
 import { applyQuotaChange, QuotaError, type QuotaChange, type QuotaOptions } from '../shared/quota.js';
+import { parseProfiles, type ProfileFiles, type ProfileFlags } from './profiles.js';
 import { quotaChange, type QuotaFlags } from './quota-flags.js';
 import { isPermissionMode, isTier, PERMISSION_MODES, type PermissionMode, type Tier } from '../options.js';
 
@@ -37,6 +38,8 @@ export interface StartArgs {
   recruitAutocompact?: string;
   /** `--no-worktrees`: the members share the folder (ADR 0005, section 8). */
   noWorktrees?: boolean;
+  /** `--profile <name>`, `--no-env` and `--profiles persona=a,member=b`: the `.env` profile of the team and of its members (ADR 0018, item 8). */
+  profile?: ProfileFlags;
   /** `--quota`, with `--quota-margins` and `--quota-resume`: the team's quota limit (ADR 0013). */
   quota?: QuotaOptions;
   /** `--max-model-calls`: the model-call limit of a turn (ADR 0014). */
@@ -50,7 +53,7 @@ export type TeamArgs =
   | { kind: 'list' }
   | StartArgs
   /** `target` is a persona, or the exact name of a member to bring back; `fresh` is `--new`. */
-  | { kind: 'add'; target: string; name?: string; run?: string; autocompact?: string; fresh: boolean; printCmd: boolean }
+  | { kind: 'add'; target: string; name?: string; run?: string; autocompact?: string; profile?: string; fresh: boolean; printCmd: boolean }
   | { kind: 'attach'; member: string; run?: string }
   | { kind: 'status'; run?: string }
   | { kind: 'stop'; run?: string }
@@ -76,7 +79,7 @@ export type TeamArgs =
    * Internal. `revived`: brought back by `rein team add`; `removedAt` is when it had been removed.
    * `refreshed`: restarted by `rein team refresh`.
    */
-  | { kind: 'member'; run: string; member: string; revived: boolean; removedAt?: string; refreshed?: boolean };
+  | { kind: 'member'; run: string; member: string; revived: boolean; removedAt?: string; refreshed?: boolean; files?: ProfileFiles };
 
 /**
  * Reads `--run <id>`, `--name <n>`, the boolean `switches` and the `valued` options allowed and at
@@ -146,12 +149,13 @@ export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.e
       readSimple(rest, 0, 'rein team list');
       return { kind: 'list' };
     case 'add': {
-      const usage = 'rein team add <persona|member> [--new] [--name <member>] [--autocompact <window>] [--run <run>] [--print-cmd]';
-      const { positionals, run, name, on, values } = readSimple(rest, 1, usage, ['--new', '--print-cmd'], ['--autocompact']);
+      const usage = 'rein team add <persona|member> [--new] [--name <member>] [--profile <name>] [--autocompact <window>] [--run <run>] [--print-cmd]';
+      const { positionals, run, name, on, values } = readSimple(rest, 1, usage, ['--new', '--print-cmd'], ['--autocompact', '--profile']);
       if (!positionals[0]) throw new UsageError(`Which persona? Usage: ${usage}`);
       const window = values.get('--autocompact');
       const autocompact = window === undefined ? undefined : parseWindow(window, 'for --autocompact');
-      return { kind: 'add', target: positionals[0], name, run, autocompact, fresh: on.has('--new'), printCmd: on.has('--print-cmd') };
+      const profile = values.get('--profile');
+      return { kind: 'add', target: positionals[0], name, run, autocompact, ...(profile !== undefined ? { profile } : {}), fresh: on.has('--new'), printCmd: on.has('--print-cmd') };
     }
     case 'attach': {
       const usage = 'rein team attach <member> [--run <run>]';
@@ -236,13 +240,21 @@ export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.e
       return { kind: 'prune', runs, all: on.has('--all'), yes: on.has('--yes'), dryRun: on.has('--dry-run'), discard: on.has('--discard') };
     }
     case 'member': {
-      const [run, member, flag, value] = rest;
-      const usage = 'Usage: rein team member <run> <member> [--revived [<iso>] | --refreshed] (internal)';
+      const [run, member, ...tail] = rest;
+      const usage = 'Usage: rein team member <run> <member> [--files <root> <user-file>] [--revived [<iso>] | --refreshed] (internal)';
       if (!run || !member) throw new UsageError(usage);
-      if (flag === undefined) return { kind: 'member', run, member, revived: false };
-      if (flag === '--refreshed') return { kind: 'member', run, member, revived: false, refreshed: true };
-      if (flag === '--revived') return { kind: 'member', run, member, revived: true, ...(value ? { removedAt: value } : {}) };
-      if (flag.startsWith('--revived=')) return { kind: 'member', run, member, revived: true, removedAt: flag.slice('--revived='.length) };
+      // The profile files of the member, from the main checkout: its process reads the profile from them at every start.
+      let files: { files: ProfileFiles } | undefined;
+      if (tail[0] === '--files') {
+        const [, root, userFile] = tail.splice(0, 3);
+        if (!root || !userFile) throw new UsageError(usage);
+        files = { files: { root, userFile } };
+      }
+      const [flag, value] = tail;
+      if (flag === undefined) return { kind: 'member', run, member, revived: false, ...files };
+      if (flag === '--refreshed') return { kind: 'member', run, member, revived: false, refreshed: true, ...files };
+      if (flag === '--revived') return { kind: 'member', run, member, revived: true, ...(value ? { removedAt: value } : {}), ...files };
+      if (flag.startsWith('--revived=')) return { kind: 'member', run, member, revived: true, removedAt: flag.slice('--revived='.length), ...files };
       throw new UsageError(usage);
     }
   }
@@ -274,6 +286,9 @@ export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.e
     else if (is('--quota-margins')) quotaFlags.margins.push(value('--quota-margins'));
     else if (is('--quota-resume')) quotaFlags.resume = value('--quota-resume');
     else if (is('--max-model-calls')) modelCallsText = value('--max-model-calls');
+    else if (is('--profile')) start.profile = { ...start.profile, name: value('--profile') };
+    else if (token === '--no-env') start.profile = { ...start.profile, noEnv: true };
+    else if (is('--profiles')) start.profile = { ...start.profile, members: parseProfiles(value('--profiles'), MENU_TEXTS.en) };
     else if (token === '--safe') start.permission = 'default';
     else if (is('--mode')) {
       const mode = value('--mode');

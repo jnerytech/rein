@@ -10,9 +10,7 @@ import { menuLanguage, MenuCancelled, openSessionProject, runInteractive } from 
 import { terminalAsk } from './ask-sync.js';
 import { MENU_TEXTS, textsFor, type MenuTexts } from './menu-texts.js';
 import { checkSessionProject, describeSessionProject } from './project-connection.js';
-import { profileLines, soloEnv, startProfileSession, userProfileFile, type ProfileFlags, type ProfileSession } from './profile-session.js';
-import { readEnvProfiles } from './env-profile.js';
-import { checkoutRoot } from './locations.js';
+import { profileLines, soloEnv, startProfileSession, type ProfileFlags, type ProfileSession } from './profile-session.js';
 import type { LaunchOptions } from './options.js';
 import { builtinPersonaNames, complementNames, loadPersonas, personaList, projectPersonaDir, type PersonaCatalog } from './personas.js';
 import { reviewPending, terminalReviewIo } from './context-review.js';
@@ -59,12 +57,6 @@ function soloProfile(flags: ProfileFlags | undefined, passthrough: string[], tex
     else printErr(`rein: ${line}`);
   }
   return session;
-}
-
-/** `rein team` uses no `.env` profile yet: it says so once when the files have one. */
-function noteTeamProfiles(texts: MenuTexts): void {
-  const read = readEnvProfiles({ root: checkoutRoot(process.cwd()), userFile: userProfileFile() });
-  if (read.profiles.length || read.choice.project || read.choice.user) printErr(`rein: ${texts.profileSession.teamIgnores}`);
 }
 
 /** The guard of a creator session over the context file or the persona it writes (ADR 0015, section 2), and the lines to tell first. */
@@ -143,7 +135,6 @@ async function main(): Promise<void> {
       printList(catalog, parsed.lang, personaContextLines(process.cwd(), complementNames()));
       return;
     case 'team':
-      noteTeamProfiles(menuLanguage(parsed.lang).texts);
       await runTeam(parsed.argv, catalog, parsed.lang);
       return;
     case 'context':
@@ -197,7 +188,6 @@ async function main(): Promise<void> {
       if (language.notice) printErr(`rein: ${language.notice}`);
       let result = await runInteractive(catalog, bin, process.cwd(), { language });
       while (result.startTeam) {
-        noteTeamProfiles(language.texts);
         const team = await runTeamMenu(catalog, process.cwd(), { back: true, language });
         // Esc on the team menu's first screen: the Start step again, under the same header.
         if (team.kind === 'back') {

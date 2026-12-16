@@ -17,8 +17,10 @@ import type { ModelCallsOptions, ModelCallsOver } from './model-calls.js';
  * Version 4 added the Claude Code folder the team runs in (`options.profile`, ADR 0012): an older rein would start a member in the folder of its
  * own terminal, and with the account of that one. A version 3 record is still read, and has no folder; it is told by that field, not by the number,
  * since every write gives a record the current version.
+ * Version 5 added the profile of each session (`gateway` of the lead and of each member, `options.gateway`, `options.gateways`, ADR 0018): an older
+ * rein would start a member in the lead's account, whatever profile it has. A version 4 record is read as it is: no session has a profile.
  */
-export const RUN_SCHEMA_VERSION = 4;
+export const RUN_SCHEMA_VERSION = 5;
 
 /** The Claude Code folder of a team: the one its sessions take their address, credential and sign-in from. */
 export interface RunProfile {
@@ -59,6 +61,8 @@ export interface RunMember {
    * use `options.autocompact`.
    */
   autocompact?: string;
+  /** The `.env` profile it runs with (ADR 0018): fixed when it joins the team, never changed after. Absent: none. */
+  gateway?: string;
   /**
    * Its own git worktree (ADR 0005). Absent for a member in the main checkout, which works in
    * `run.cwd`; read the folder through `memberCwd`.
@@ -112,6 +116,8 @@ export interface TeamRun {
     pinned?: PinnedTuning;
     /** The auto-compact window it starts with, as `RunMember.autocompact`. */
     autocompact?: string;
+    /** The `.env` profile it runs with, as `RunMember.gateway`. */
+    gateway?: string;
   };
   members: RunMember[];
   options: {
@@ -151,6 +157,13 @@ export interface TeamRun {
      * record from before it, which `rein team resume` writes in a terminal.
      */
     network?: Record<string, string>;
+    /** The team's own profile (ADR 0018): the lead's, and the one a member that names none gets. Fixed at the start. Absent: a team with no profile. */
+    gateway?: string;
+    /**
+     * Where each profile the team uses sends the key, by name: the origin (`https://host:443`, no key, no path) the files had when the profile
+     * joined the team. A session that starts later with another origin stops (ADR 0018, items 2 and 8).
+     */
+    gateways?: Record<string, { host: string }>;
     /** The task board file and the short specs folder, absolute and fixed at the start too (ADR 0011). */
     board?: string;
     specs?: string;
@@ -200,9 +213,9 @@ function isObject(value: unknown): value is Fields {
 /** The fields this version knows, for a record from a newer rein (anything else is dropped). */
 const KNOWN = {
   run: ['schemaVersion', 'run', 'team', 'cwd', 'startedAt', 'lead', 'members', 'options', 'stoppedAt', 'resumedAt', 'quotaState', 'modelCallsOver'],
-  lead: ['persona', 'session', 'model', 'effort', 'pinned', 'autocompact'],
-  member: ['name', 'persona', 'session', 'tmux', 'host', 'model', 'effort', 'pinned', 'addedAt', 'removedAt', 'revivedAt', 'autocompact', 'worktree', 'workedIn'],
-  options: ['lang', 'permission', 'model', 'effort', 'tier', 'dynamic', 'autocompact', 'worktrees', 'workDir', 'board', 'specs', 'boardHolder', 'profile', 'network', 'quota', 'modelCalls'],
+  lead: ['persona', 'session', 'model', 'effort', 'pinned', 'autocompact', 'gateway'],
+  member: ['name', 'persona', 'session', 'tmux', 'host', 'model', 'effort', 'pinned', 'addedAt', 'removedAt', 'revivedAt', 'autocompact', 'gateway', 'worktree', 'workedIn'],
+  options: ['lang', 'permission', 'model', 'effort', 'tier', 'dynamic', 'autocompact', 'worktrees', 'workDir', 'board', 'specs', 'boardHolder', 'profile', 'network', 'gateway', 'gateways', 'quota', 'modelCalls'],
   dynamic: ['max', 'allow', 'model', 'effort', 'autocompact'],
 } as const;
 

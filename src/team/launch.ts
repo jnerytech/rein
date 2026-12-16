@@ -9,6 +9,8 @@ import { checkSessionProject } from '../project-connection.js';
 import { checkFolder, folderEnv, folderHooks, teamFolder } from './account.js';
 import { MEMBER_ENV, type MemberEvent } from './member.js';
 import { fsSessionRecords, realPorts, type TeamPorts } from './ports.js';
+import { profileEnv } from '../profile-session.js';
+import { sessionOf, type ProfileFiles } from './profiles.js';
 import { quotaWatcher } from './quota-watch.js';
 import { memberCwd, readRun, refuseOlder, stateDir, type LockOptions } from './registry.js';
 import { emptyForwarded, memberArgs, RUN_ENV } from './session-args.js';
@@ -61,6 +63,7 @@ export function runMemberSession(
   catalog: PersonaCatalog,
   event?: MemberEvent,
   given?: TeamPorts,
+  files?: ProfileFiles,
 ): void {
   const first = given ?? realPorts();
   const run = first.runs.read(runId);
@@ -82,10 +85,14 @@ export function runMemberSession(
   // Nothing of this environment or of tmux's: the proxies and certificates are the folder's and the record's (ADR 0012, section 10).
   if (run.options.network === undefined) throw new LocalizedError(`Team ${runId} has no recorded proxies and certificates.`, (t) => t.connection.needsNetwork(runId));
   checkSessionProject({ cwd: memberCwd(run, member), env: ports.env, team: true, network: run.options.network, texts: textsFor(run.options.lang), ask: ports.ask, say: (line) => ports.out.warn(`rein: ${line}`) });
+  // The member's profile, read from the files now and compared with the address the record has: at every start of this process, restarts included (ADR 0018, item 8).
+  if (member.gateway !== undefined && files === undefined) throw new UsageError(`${memberName} has a profile, and its command line names no profile files: start it again with rein team resume.`);
+  const profile = files === undefined ? undefined : sessionOf(run, member, files, ports.env);
   ports.chdir(memberCwd(run, member));
   ports.sessions.record(run.run, member.session);
-  ports.exec(claudeBin(ports.env), memberArgs(run, member, catalog, undefined, event, ports), {
-    env: { ...folderHooks(first.env, folder), ...emptyForwarded(first.env), ...MEMBER_ENV, [RUN_ENV]: run.run },
+  ports.exec(claudeBin(ports.env), memberArgs(run, member, catalog, undefined, event, ports, { files }), {
+    // The key of a `token` profile goes to `claude` alone, from the file: not into the command line, the record, or any tmux environment.
+    env: { ...folderHooks(first.env, folder), ...emptyForwarded(first.env), ...MEMBER_ENV, [RUN_ENV]: run.run, ...(profile ? profileEnv(profile, first.env) : {}) },
     tick: quotaWatcher(run.run, member.name, ports),
   });
 }

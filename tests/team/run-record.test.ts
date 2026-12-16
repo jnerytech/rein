@@ -51,7 +51,7 @@ describe('run record versions', () => {
   });
 
   it('lists a record before version 2 under the new name, marked older: no migration (ADR 0004)', () => {
-    expect(RUN_SCHEMA_VERSION).toBe(4);
+    expect(RUN_SCHEMA_VERSION).toBe(5);
     for (const file of V0) {
       const { coordinator, ...rest } = raw(file);
       const run = migrateRun(raw(file));

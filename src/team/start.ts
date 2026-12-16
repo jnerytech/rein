@@ -4,7 +4,8 @@ import { claudeBin } from '../launch.js';
 import { textsFor } from '../menu-texts.js';
 import { DEFAULT_LANG } from '../options.js';
 import type { PersonaCatalog } from '../personas.js';
-import { projectTeamNotice, validateTeam, type TeamDef } from './definition.js';
+import { numberMembers, projectTeamNotice, validateTeam, type TeamDef } from './definition.js';
+import { profileFilesOf, sessionOf, startProfiles, type ProfileFlags } from './profiles.js';
 import { checkTeamAccount, describeTeamAccount } from './account.js';
 import { attachLine } from './member.js';
 import { realPorts, type TeamPorts } from './ports.js';
@@ -22,6 +23,8 @@ export interface StartOptions {
   cwd?: string;
   /** The definition's file when it is a project team (`.rein/teams`), which the repository chose. */
   projectFile?: string;
+  /** `--profile`, `--no-env` and `--profiles` (ADR 0018, item 8). */
+  profile?: ProfileFlags;
 }
 
 /**
@@ -65,7 +68,7 @@ export function printMembers(run: TeamRun, ports: TeamPorts = realPorts()): void
  * What `rein team` does for `run` once its id is chosen: claim it, start each member, tell the
  * person, then turn this terminal into the lead.
  */
-export function planStart(run: TeamRun, catalog: PersonaCatalog, ports: TeamPorts = realPorts()): Plan {
+export function planStart(run: TeamRun, catalog: PersonaCatalog, ports: TeamPorts = realPorts(), printCmd = false): Plan {
   const bin = claudeBin(ports.env);
   const worktrees: Step[] = run.members.filter((m) => m.worktree).map((m) => ({ kind: 'create-worktree', run, member: m, mode: 'new' }));
   const sessions: Step[] = run.members.map((m) => ({
@@ -74,10 +77,10 @@ export function planStart(run: TeamRun, catalog: PersonaCatalog, ports: TeamPort
     lang: run.options.lang,
     network: run.options.network,
     hostId: hostOf(m).id,
-    spec: { cwd: memberCwd(run, m), argv: memberCommand(run.run, m.name), env: forwardedEnv(ports.env) },
+    spec: { cwd: memberCwd(run, m), argv: memberCommand(run, m, ports.env), env: forwardedEnv(ports.env) },
     // Some other process took a session with this name since createRun checked.
     ifExists: `team ${run.run} was not started`,
-    shows: () => ({ bin, args: memberArgs(run, m, catalog, undefined, undefined, ports), label: `${m.persona} persona + team preamble` }),
+    shows: () => ({ bin, args: memberArgs(run, m, catalog, undefined, undefined, ports, { printCmd }), label: `${m.persona} persona + team preamble` }),
   }));
   return {
     steps: [
@@ -85,7 +88,7 @@ export function planStart(run: TeamRun, catalog: PersonaCatalog, ports: TeamPort
       ...worktrees,
       ...sessions,
       { kind: 'say', lines: startSummary(run, ports) },
-      leadExec(run, bin, leadArgs(run, catalog, undefined, undefined, ports), ports.env, `${run.lead.persona} persona + team`),
+      leadExec(run, bin, leadArgs(run, catalog, undefined, undefined, ports, { printCmd }), ports.env, `${run.lead.persona} persona + team`, sessionOf(run, run.lead, profileFilesOf(run, ports.env), ports.env, printCmd)),
     ],
   };
 }
@@ -123,20 +126,29 @@ export function startTeam(def: TeamDef, team: string, catalog: PersonaCatalog, o
   const { problems } = textsFor(def.lang ?? DEFAULT_LANG);
   for (const warning of validateTeam(def, new Set(catalog.keys()), problems)) out.warn(`rein: ${warning}`);
   if (opts.projectFile) out.warn(`rein: ${projectTeamNotice(opts.projectFile, def)}`);
+  // A team file is committed: a profile name never goes there, so one that is there is not used.
+  if (opts.projectFile && 'profile' in def) out.warn(`rein: ${textsFor(def.lang ?? DEFAULT_LANG).profileSession.teamFileProfile(opts.projectFile)}`);
   const tuningOf = catalogTuning(catalog, ports);
   const workspaceOf = catalogWorkspace(catalog);
 
   const lang = def.lang ?? DEFAULT_LANG;
+  const texts = textsFor(lang);
   if (opts.printCmd) {
-    const run = createRun(def, team, cwd, { tuningOf, workspaceOf }, ports);
+    const profiles = startProfiles(team, numberMembers(def.members), cwd, opts.profile ?? {}, ports, texts, true);
+    const run = createRun(def, team, cwd, { tuningOf, workspaceOf, profiles }, ports);
     const account = describeTeamAccount(ports, { kind: 'new', cwd, lang });
     if (account) out.info(`# ${account}`);
-    for (const line of describePlan(planStart(run, catalog, ports), ports)) out.info(line);
+    for (const line of profiles.lines) out.info(`# ${line}`);
+    for (const line of describePlan(planStart(run, catalog, ports, true), ports)) out.info(line);
     return;
   }
 
   // Before anything is made: the folder's account, and what the terminal exports that the team will not use (ADR 0012, section 10).
   checkTeamAccount(ports, { kind: 'new', cwd, lang });
+
+  // The profiles are read and checked once, with the first-use question, before any record or session is made (ADR 0018, item 8).
+  const profiles = startProfiles(team, numberMembers(def.members), cwd, opts.profile ?? {}, ports, texts);
+  for (const line of profiles.lines) out.warn(`rein: ${line}`);
 
   // The limit's hooks need hooks on: a setting that turns them off stops the start, before any record is made (ADR 0013).
   refuseHooksOff(def.quota !== undefined, cwd, lang, ports.env);
@@ -147,7 +159,7 @@ export function startTeam(def: TeamDef, team: string, catalog: PersonaCatalog, o
   const taken: string[] = [];
   let warned = false;
   for (;;) {
-    const run = createRun(def, team, cwd, { tuningOf, workspaceOf, taken }, ports);
+    const run = createRun(def, team, cwd, { tuningOf, workspaceOf, taken, profiles }, ports);
     if (run.members.length > 0) requireTrustedMembers(run, run.members, ports);
     if (!warned) {
       warnUncommitted(run, ports);
@@ -169,5 +181,5 @@ export function startTeam(def: TeamDef, team: string, catalog: PersonaCatalog, o
 
 /** Runs the lead in this terminal, with the team's run id in its environment. */
 export function launchLead(run: TeamRun, args: string[], ports: TeamPorts = realPorts()): void {
-  runPlan({ steps: [leadExec(run, claudeBin(ports.env), args, ports.env)] }, ports);
+  runPlan({ steps: [leadExec(run, claudeBin(ports.env), args, ports.env, undefined, sessionOf(run, run.lead, profileFilesOf(run, ports.env), ports.env))] }, ports);
 }

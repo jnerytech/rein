@@ -99,7 +99,7 @@ async function start(args: StartArgs, catalog: PersonaCatalog): Promise<void> {
     const ended = await offerSetup(teamPersonas(def), offerDeps(catalog, def.lang ?? DEFAULT_LANG));
     if (ended) return endLike(ended);
   }
-  startTeam(def, name, catalog, { printCmd: args.printCmd, projectFile });
+  startTeam(def, name, catalog, { printCmd: args.printCmd, projectFile, profile: args.profile });
 }
 
 /** Asks which of several teams a subcommand means, in the menu's language. */
@@ -261,7 +261,7 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
       return;
     case 'add': {
       const run = await pickRun(args.run, `rein team add ${args.target}`);
-      const opts = { fresh: args.fresh, name: args.name, autocompact: args.autocompact };
+      const opts = { fresh: args.fresh, name: args.name, autocompact: args.autocompact, profile: args.profile };
       if (args.printCmd) {
         for (const line of describeAdd(run, args.target, opts, catalog)) printOut(line);
         return;
@@ -286,7 +286,7 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
       return;
     case 'member': {
       const event = args.refreshed ? { refreshed: true as const } : args.revived ? { removedAt: args.removedAt } : undefined;
-      runMemberSession(args.run, args.member, catalog, event);
+      runMemberSession(args.run, args.member, catalog, event, undefined, args.files);
       return;
     }
   }

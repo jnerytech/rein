@@ -13,6 +13,7 @@ import { realPorts, type RunStore, type TeamPorts } from './ports.js';
 import { boardHolder, boardUser } from './project-board.js';
 import { ALL_WORKTREES, hasLeftovers, memberWorktree, worktreeBase, type WorkspaceOf } from './workspace.js';
 import { activeMembers, fsRunStore, runDir, RUN_SCHEMA_VERSION, runIdAfter, sessionNameFor, tmuxNameFor, type MemberHost, type RunMember, type TeamRun } from './registry.js';
+import { NO_PROFILES, type TeamProfiles } from './profiles.js';
 import { normalizeModelCalls } from '../shared/model-calls.js';
 import { normalizeQuota } from '../shared/quota.js';
 import type { PinnedTuning } from '../shared/run-record.js';
@@ -72,6 +73,8 @@ export interface CreateRunOptions {
   tuningOf?: TuningOf;
   /** Which personas work in a worktree of their own (default: all). Without git, or with `def.worktrees` false, none do. */
   workspaceOf?: WorkspaceOf;
+  /** The `.env` profiles the team and its members start with (ADR 0018, item 8); absent: none. */
+  profiles?: TeamProfiles;
 }
 
 function runsFor(dir: string | undefined, ports: TeamPorts): RunStore {
@@ -86,7 +89,7 @@ function runsFor(dir: string | undefined, ports: TeamPorts): RunStore {
  * and their auto-compact window: their own, else the team's, else REIN_AUTOCOMPACT or the default.
  */
 export function createRun(def: TeamDef, team: string, cwd: string, opts: CreateRunOptions = {}, ports: TeamPorts = realPorts()): TeamRun {
-  const { taken = [], tuningOf = NO_TUNING, workspaceOf = ALL_WORKTREES } = opts;
+  const { taken = [], tuningOf = NO_TUNING, workspaceOf = ALL_WORKTREES, profiles = NO_PROFILES } = opts;
   const now = opts.now ?? ports.now();
   const lang = def.lang ?? DEFAULT_LANG;
   const teamTuning = { model: def.model, effort: def.effort };
@@ -125,12 +128,14 @@ export function createRun(def: TeamDef, team: string, cwd: string, opts: CreateR
       ...tuned({ persona: LEAD_PERSONA, ...def.lead }),
       session: sessionNameFor(id, LEAD_NAME),
       autocompact: resolveWindow(ports.env, def.lead?.autocompact, def.autocompact),
+      ...gatewayField(profiles.team),
     },
     members: members.map((m) => ({
       name: m.name,
       persona: m.persona,
       ...tuned(m),
       autocompact: resolveWindow(ports.env, m.autocompact, def.autocompact),
+      ...gatewayField(profiles.of(m.persona, m.name)),
       session: sessionNameFor(id, m.name),
       ...hostFields(ports.host.kind, tmuxNameFor(id, m.name)),
       ...('base' in base && workspaceOf(m.persona, lang) === 'worktree' ? { worktree: memberWorktree(id, m.name, cwd, base.repo, ports.env) } : {}),
@@ -149,6 +154,8 @@ export function createRun(def: TeamDef, team: string, cwd: string, opts: CreateR
       profile: folder,
       // The terminal's proxies and certificates that the folder does not set: every session of the team takes them from here (ADR 0012, section 10).
       network: terminalNetwork(ports.env, folder).network,
+      ...(profiles.team !== undefined ? { gateway: profiles.team } : {}),
+      ...(Object.keys(profiles.hosts).length ? { gateways: profiles.hosts } : {}),
       ...(shared ? { boardHolder: boardHolder() } : {}),
       specs: paths.specs,
       ...(def.dynamic ? { dynamic: { ...def.dynamic, max: def.dynamic.max ?? DEFAULT_DYNAMIC_MAX } } : {}),
@@ -159,6 +166,9 @@ export function createRun(def: TeamDef, team: string, cwd: string, opts: CreateR
     stoppedAt: null,
   };
 }
+
+/** The record's field for a session's profile; nothing for a session with none. */
+const gatewayField = (name: string | undefined): { gateway?: string } => (name === undefined ? {} : { gateway: name });
 
 /**
  * Creates the run and reserves its id in the registry. When another `rein team` took that id
@@ -205,6 +215,7 @@ export function newMember(
   autocompact?: string,
   workspaceOf: WorkspaceOf = ALL_WORKTREES,
   repoOf: (cwd: string) => string = contextRoot,
+  gateway: string | undefined = run.options.gateway,
 ): RunMember {
   const dynamic = run.options.dynamic;
   if (dynamic) {
@@ -228,6 +239,7 @@ export function newMember(
     ...tuningFields(tuning),
     pinned,
     autocompact: resolveWindow(env, autocompact, dynamic?.autocompact, run.options.autocompact),
+    ...gatewayField(gateway),
     ...(run.options.worktrees && run.options.worktrees.newMembers !== false && workspaceOf(persona, run.options.lang) === 'worktree'
       ? { worktree: memberWorktree(run.run, memberName, run.cwd, repoOf(run.cwd), env) }
       : {}),

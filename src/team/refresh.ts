@@ -7,6 +7,7 @@ import { findMember } from './commands.js';
 import { checkConnection } from './connection-check.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import { activeMembers, hostOf, memberCwd, refuseOlder, stoppedMessage, type RunMember, type TeamRun } from './registry.js';
+import { checkTeamProfiles, profileNames, recordHosts } from './profiles.js';
 import { forwardedEnv, memberCommand, sessionResumeId } from './session-args.js';
 import { requireTrustedMembers } from './start.js';
 import { ensureWorktree, WorktreeError } from './workspace.js';
@@ -133,7 +134,7 @@ function startAgain(run: TeamRun, name: string, resumes: boolean, elsewhere: Res
   }
   const host = memberHost(member, ports);
   const { id } = hostOf(member);
-  const spec = { cwd: memberCwd(run, member), argv: [...memberCommand(run.run, name), '--refreshed'], env: forwardedEnv(ports.env) };
+  const spec = { cwd: memberCwd(run, member), argv: [...memberCommand(run, member, ports.env), '--refreshed'], env: forwardedEnv(ports.env) };
   try {
     if (host.start(id, spec) === 'exists') return elsewhere;
   } catch (err) {
@@ -164,6 +165,8 @@ export function restartMembers(
   checkTeamAccount(ports, { kind: 'other', cwd: run.cwd, lang: run.options.lang, run });
   ports.host.check?.();
   requireTrustedMembers(run, members, ports);
+  // The profiles of these members are read again; an address that changed is asked about, and recorded before any member restarts (ADR 0018, item 8).
+  recordHosts(run, checkTeamProfiles(run, profileNames(run, members), ports), ports);
   for (const [i, { name }] of members.entries()) {
     const outcome = refreshMember(runId, name, force, catalog, ports);
     report(name, outcome);

@@ -2,8 +2,8 @@
  * A solo or guided session that uses a profile described in `.env` files (ADR 0018, sections 3 to 6): which profile the session
  * uses, the first-use question for a profile a project's file defines, the `--settings` the profile forces (address, models,
  * `apiKeyHelper` or the token's mode, and the rules that keep an agent from the files with the key), and the environment `claude`
- * starts with. The key is never read here except for `token` mode, in the one `claude` child that needs it. `rein team` does not
- * use any of it yet.
+ * starts with. The key is never read here except for `token` mode, in the one `claude` child that needs it. `rein team` uses it too, through
+ * `namedProfileSession`, once per profile of the team (`src/team/profiles.ts`, ADR 0018, section 8).
  */
 import { existsSync, lstatSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -107,6 +107,10 @@ export interface ProfileRequest {
   printCmd?: boolean;
   /** The project's saved profile (`rein profile use`), item 4 of ADR 0018. */
   saved?: string;
+  /** The user's profile file, when the caller was given its path (a team member's process: it is on its command line); else `userProfileFile(env)`. */
+  userFile?: string;
+  /** A team's session (item 8): the whole team has one Claude Code folder, so a profile with `REIN_CONFIG_DIR` is refused. */
+  team?: boolean;
 }
 
 /** The notes of the reader that tell the user something, in their language. */
@@ -147,7 +151,7 @@ function checkConfigDir(dir: string): void {
  * own at another host, or a project's file defines the profile and the user has not said yes (ADR 0018, items 3 and 4).
  */
 export function startProfileSession(request: ProfileRequest): ProfileSession | undefined {
-  const { cwd, env, flags, texts, ask, say, printCmd } = request;
+  const { cwd, env, flags, texts, say } = request;
   if (flags.noEnv && flags.name) throw new LocalizedError('--profile and --no-env cannot be used together.', (t) => t.profileSession.flagsTogether);
   if (flags.noEnv) return undefined;
   const root = checkoutRoot(cwd);
@@ -160,8 +164,28 @@ export function startProfileSession(request: ProfileRequest): ProfileSession | u
   const chosen = chooseProfile(read, { flag: flags.name, saved: request.saved });
   if ('unknown' in chosen) throw new LocalizedError(`No profile named ${chosen.unknown}.`, (t) => t.profileSession.unknown(chosen.unknown, chosen.known));
   if (chosen.name === undefined) return undefined;
-  // `chooseProfile` returns a name `read.profiles` has.
-  const profile = read.profiles.find((candidate) => candidate.name === chosen.name)!;
+  return sessionOf(request, read, chosen.name, chosen.source);
+}
+
+/**
+ * The session of the profile `name`, read from the files now: for a team's lead and members, whose record names the profile (item 8).
+ * Stops with the reason when no file defines it any more, or it has a problem; asks the first-use question like a solo session.
+ */
+export function namedProfileSession(request: ProfileRequest, name: string): ProfileSession {
+  const { cwd, env, texts, say } = request;
+  const read = readEnvProfiles({ root: checkoutRoot(cwd), userFile: request.userFile ?? userProfileFile(env) });
+  sayNotes(read, texts, say);
+  const chosen = chooseProfile(read, { flag: name });
+  if ('unknown' in chosen) throw new LocalizedError(`No profile named ${chosen.unknown}.`, (t) => t.profileSession.unknown(chosen.unknown, chosen.known));
+  return sessionOf(request, read, name, 'source' in chosen ? chosen.source : 'flag');
+}
+
+/** The checks and the settings of a chosen profile; `name` is one `read` has. */
+function sessionOf(request: ProfileRequest, read: EnvProfiles, name: string, via: ProfileSource): ProfileSession {
+  const { cwd, env, texts } = request;
+  const root = checkoutRoot(cwd);
+  const userFile = request.userFile ?? userProfileFile(env);
+  const profile = read.profiles.find((candidate) => candidate.name === name)!;
   // A broken line of a file the session reads is not dropped: the session that uses the file stops (item 2).
   const broken = read.errors.filter((note) => note.code === 'syntax');
   if (broken.length) {
@@ -173,6 +197,7 @@ export function startProfileSession(request: ProfileRequest): ProfileSession | u
   const origin = profile.origin!;
 
   if (profile.configDir) {
+    if (request.team) throw new LocalizedError(`Profile ${profile.name} has a Claude Code folder of its own.`, (t) => t.profileSession.teamConfigDir(profile.name));
     checkConfigDir(profile.configDir);
     const exported = env.CLAUDE_CONFIG_DIR;
     if (exported && resolve(exported) !== resolve(profile.configDir)) {
@@ -201,7 +226,7 @@ export function startProfileSession(request: ProfileRequest): ProfileSession | u
   const keyFiles = read.profiles.filter((candidate) => candidate.hasKey).map((candidate) => candidate.file);
   const helper = envKeyCommand([profile.file], origin.text, profile.name);
   const forced = profileSettings(profile, helper, profileDenies(root, userFile, keyFiles, record));
-  return { name: profile.name, mode: profile.keyMode, origin, file: profile.file, forced, via: chosen.source, ...(profile.configDir ? { configDir: profile.configDir } : {}), ...(willAsk ? { willAsk } : {}) };
+  return { name: profile.name, mode: profile.keyMode, origin, file: profile.file, forced, via, ...(profile.configDir ? { configDir: profile.configDir } : {}), ...(willAsk ? { willAsk } : {}) };
 }
 
 function problems(name: string, notes: Note[]): LocalizedError {
