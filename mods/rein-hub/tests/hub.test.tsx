@@ -1591,6 +1591,42 @@ test('a member in a worktree shows its branch; one without has an empty cell', a
   })
 })
 
+test('a session with a profile shows its name and host; the default profile is in the header, and no key or scheme is drawn', async ($, on) => {
+  const KEY = 'sk-fake-key-for-the-test-0123456789'
+  const run = {
+    ...RUN,
+    schemaVersion: 5,
+    lead: { ...RUN.lead, gateway: 'empresa-a' },
+    options: { ...RUN.options, gateway: 'empresa-a', gateways: { 'empresa-a': { host: 'https://gateway.example.com:443' }, 'empresa-b': { host: 'http://127.0.0.1:4000' } } },
+    members: RUN.members.map(m => (m.name === 'developer-01' ? { ...m, gateway: 'empresa-b' } : m)),
+  }
+  await withFiles({ [`${STATE}/rein-forge-01.json`]: JSON.stringify(run), [`${PROJECT}/dev-id.jsonl`]: DEV_TRANSCRIPT }, async () => {
+    world(on, TEAM_ENV)
+    await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+    const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 220 }, surface: 'terminal' })
+    const [top, head, lead, dev, sdd] = await texts(ui, [/^team forge/, /^ +member/, /^○ +lead/, /developer-01/, /sdd-01/])
+    expect(top).toContain('· empresa-a (gateway.example.com:443)')
+    expect(head).toMatch(/profile +state/)
+    expect(lead).toContain('empresa-a (gateway.example.com:443)')
+    expect(dev).toContain('empresa-b (127.0.0.1:4000)')
+    // A member with no profile has an empty cell.
+    expect(sdd).not.toContain('empresa')
+    const everything = [top, head, lead, dev, sdd].join('\n')
+    expect(everything).not.toContain(KEY)
+    expect(everything).not.toContain('https://')
+    await ui.unmount()
+  })
+})
+
+test('a team with no profile draws no profile column and no profile in the header', async ($, on) => {
+  world(on, TEAM_ENV)
+  await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+  const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 220 }, surface: 'terminal' })
+  const [head] = await texts(ui, [/^ +member/])
+  expect(head).not.toContain('profile')
+  await ui.unmount()
+})
+
 test('a branch too long for its column loses its start: the end tells the members apart', () => {
   const now = Date.parse('2026-12-10T19:00:00.000Z')
   const row = (name: string): HubRow => ({ name, persona: 'developer', session: name, isLead: false, isSelf: false, state: 'idle', branch: `rein/backend-refactor-team-07/${name}` })

@@ -287,6 +287,20 @@ export function memberCwd(run: TeamRun, who: RunMember | TeamRun['lead']): strin
   return ('worktree' in who && who.worktree?.cwd) || run.cwd;
 }
 
+/**
+ * What a session's profile reads as in a listing (ADR 0018, item 9): the profile name and the host its key goes to,
+ * `empresa-a (gateway.example.com)`; undefined for a session with no profile. Only the name and the host: no scheme,
+ * no path, never the key or what a file holds. The record can be written by a member, so anything but a name's and a host's
+ * characters is left out.
+ */
+export function profileLabel(run: Pick<TeamRun, 'options'>, name: string | undefined): string | undefined {
+  if (name === undefined) return undefined;
+  const clean = (text: string): string => text.replace(/[^A-Za-z0-9._:\[\]-]/g, '');
+  const origin = run.options.gateways?.[name]?.host;
+  const host = typeof origin === 'string' ? clean(origin.replace(/^[A-Za-z][A-Za-z0-9+.-]*:\/\//, '').replace(/[/?#].*$/, '').replace(/^.*@/, '')) : '';
+  return host ? `${clean(name)} (${host})` : clean(name);
+}
+
 /** Members that were not removed with `rein team remove`. */
 export function activeMembers(run: TeamRun): RunMember[] {
   return run.members.filter((m) => !m.removedAt);
