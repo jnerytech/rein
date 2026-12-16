@@ -176,8 +176,8 @@ In a team, rein enforces this when it opens the lead, with Claude Code settings 
 
 The guard turns a habit or an accident into a visible refusal; it is not a sandbox. Commands such as
 `bash -c '…'`, `git -c user.name=x commit` or a shell redirection still get through, and the lead
-persona tells it not to work around the refusal. A `lead.md` of your own in the user or project layer
-is still the lead and gets the same guard.
+persona tells it not to work around the refusal. A `lead.md` in a `personas/en/` folder is a
+[complement](project-context.md#project-context) of the lead, not a replacement: the lead stays rein's own and gets the same guard.
 
 Outside a team, `rein --lead` is a guide to rein: it explains rein and offers `rein team` for real work,
 without changing the project. rein adds no guard there, and the session keeps the permission mode you

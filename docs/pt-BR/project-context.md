@@ -12,19 +12,27 @@
 - [Contexto desatualizado](#contexto-desatualizado)
 - [Refresh dos membros](#refresh-dos-membros)
 
-Para contar à persona sobre o seu projeto sem substituí-la, escreva arquivos de contexto. O rein os anexa ao
-system prompt depois da persona e da regra de escrita dela (e antes do texto de equipe de um membro), do
-mais geral ao mais específico:
+Para contar à persona sobre o seu projeto sem substituí-la, escreva complementos. Um complemento é um arquivo de texto
+puro, sem cabeçalho, numa pasta `personas/en/`. O rein o anexa ao system prompt depois da persona e da regra de escrita
+dela (e antes do texto de equipe de um membro), do mais geral ao mais específico:
 
-| Camada | Pasta | Compartilhada |
-| --- | --- | --- |
-| Você, em todo projeto | `~/.config/rein/context/` | não |
-| Você, neste projeto | `~/.config/rein/projects/<key>/context/` | não, fica fora do repositório |
-| Todos do projeto | `.rein/context/` no repositório | quando o git versiona o `.rein/` |
+| Camada | Pasta | Flag | Compartilhada |
+| --- | --- | --- | --- |
+| Você, em todo projeto | `~/.config/rein/personas/en/` | `--global` | não |
+| Você, neste projeto | `~/.config/rein/projects/<key>/personas/en/` | `--project` | não, fica fora do repositório |
+| Todos do projeto | `.rein/personas/en/` no repositório | `--repo` | quando o git versiona o `.rein/` |
 
-Em cada pasta, `all.md` vale para todas as personas e `<persona>.md` (por exemplo `developer.md`) para
-aquela persona. Arquivos que não existem são ignorados; um arquivo com mais de 64 KB, ou com um byte NUL
-(como o UTF-16 tem), é ignorado e gera um erro. `rein --plain` não carrega nenhum. O `$XDG_CONFIG_HOME` é respeitado.
+O nome do arquivo decide o que ele é. `all.md` vale para todas as personas, e um arquivo com o nome de uma persona do
+rein (`developer.md`, `lead.md`) vale para aquela persona. Um arquivo com qualquer outro nome é uma persona nova, que
+tem cabeçalho (veja [Suas próprias personas](personas.md#suas-próprias-personas)). O rein recusa um complemento com
+cabeçalho e uma persona nova sem ele, e diz o motivo cada vez que os carrega. Ele lê complementos só de `en/`: um
+`pt-BR/developer.md` não é lido, e o rein avisa. Ele não lê um arquivo através de um link em nenhuma camada. Arquivos que
+não existem são ignorados; um arquivo com mais de 64 KB, ou com um byte NUL (como o UTF-16 tem), é ignorado e gera um
+erro. `rein --plain` não carrega nenhum. O `$XDG_CONFIG_HOME` é respeitado.
+
+As versões antigas guardavam o contexto em pastas `context/` (`~/.config/rein/context/`,
+`~/.config/rein/projects/<key>/context/` e `.rein/context/`). O rein não as lê mais: mova cada arquivo à mão para a
+pasta `personas/en/` da camada dele, com o mesmo nome.
 
 A mesma pasta do projeto guarda os ADRs do arquiteto, em `~/.config/rein/projects/<key>/adr/`: fora do
 repositório, compartilhados por todas as equipes do projeto e preservados por `rein team prune`. Quando o projeto
@@ -45,16 +53,16 @@ rein context                    # a chave, os arquivos de cada camada e as linha
 rein context status developer   # só o que uma sessão developer carrega
 rein context new developer      # o Claude lê o projeto, pergunta e escreve as instruções do projeto para developer
 rein context new all developer reviewer  # uma sessão, uma entrevista, um arquivo para cada nome
-rein context edit developer     # o mesmo arquivo, à mão: .rein/context/developer.md
+rein context edit developer     # o mesmo arquivo, à mão: .rein/personas/en/developer.md
 rein context edit all --global  # o seu, para todo projeto; --project é o seu arquivo privado deste projeto
-rein context promote developer  # move o seu developer.md deste projeto para .rein/context/
+rein context promote developer  # move o seu developer.md deste projeto para .rein/personas/en/
 rein context promote developer --replace  # o mesmo, no lugar do arquivo que já está lá
 rein context review             # termina a revisão que um terminal fechado deixou
 rein context decline            # sem preparação pela líder de uma equipe aqui (--undo oferece de novo)
 ```
 
 `new` aceita quantos nomes quiser (`all` e personas; sem nome vale `all`), e uma sessão escreve um arquivo para cada um, com uma só entrevista. Ele inicia uma sessão da [persona-creator](personas.md#suas-próprias-personas) no modo de instruções do projeto. O rein escolhe o
-arquivo e avisa o Claude: `.rein/context/<persona>.md` num projeto que guarda os arquivos no repositório, o seu arquivo
+arquivo e avisa o Claude: `.rein/personas/en/<persona>.md` num projeto que guarda os arquivos no repositório, o seu arquivo
 privado deste projeto quando os guarda fora (`--repo`, `--project` e `--global` escolhem a camada, como no `edit`). O Claude lê o projeto
 (README, `CLAUDE.md`, estrutura, commits recentes, os arquivos que existem), pergunta o que é específico dele para essa persona,
 mostra um rascunho de até 15 linhas curtas e só escreve depois da sua aprovação. Se o arquivo já existe, mostra antes o que
@@ -96,7 +104,7 @@ Quando a sessão termina, o rein confere cada arquivo que ela devia escrever e t
 - Um arquivo mantido é marcado como visto: o texto dele é registrado em `project.json`, e a próxima sessão diz "o contexto de … mudou fora do rein" para um arquivo cujo texto não é o que você manteve. Na primeira vez, o rein toma os arquivos como estão, numa só linha. É detecção, não prova: um membro em yolo também escreve em `project.json`.
 - O rein copia cada alvo para `projects/<chave>/context-prev/` (privado) antes da sessão. Se o terminal fechar antes de a revisão acabar, `rein context review` termina a revisão com essas cópias, e o próximo `rein context new` a roda primeiro. Sem terminal ele recusa e deixa as cópias. A cópia é uma base que a sessão pode ter mudado: compare com o `git` onde der.
 
-Sem flag, `edit` e `new` usam `.rein/context/` num projeto que guarda os arquivos no repositório, e o seu arquivo privado do projeto quando os guarda fora. Se você tem um arquivo privado no antigo lugar padrão, o `edit` diz onde ele está.
+Sem flag, `edit` e `new` usam `.rein/personas/en/` num projeto que guarda os arquivos no repositório, e o seu arquivo privado do projeto quando os guarda fora. Se você tem um arquivo privado no antigo lugar padrão, o `edit` diz onde ele está.
 
 `edit` cria o arquivo se ele não existir e o abre com `$VISUAL`, senão `$EDITOR`, senão `vi`; se você
 deixar um arquivo novo vazio, ele é removido de novo. Um editor que abre a própria janela precisa ser avisado para esperar
@@ -105,7 +113,7 @@ deixar um arquivo novo vazio, ele é removido de novo. Um editor que abre a pró
 sobre um texto que você acabou de aprovar.
 
 Os arquivos do repositório são os do checkout em que você está, então cada worktree lê os da sua própria branch;
-fora do git, o `.rein/context/` fica na mesma pasta das personas do projeto.
+fora do git, a pasta do repositório é o `.rein/personas/en/` da raiz do projeto.
 
 ### Uma cópia para ler
 
@@ -144,10 +152,10 @@ As sessões que já estão rodando mantêm o que tinham ao começar.
 
 ## Contexto vindo do repositório
 
-> Como uma persona do projeto, o `.rein/context` são instruções vindas do repositório. Em repositórios em que você
+> Como uma persona do projeto, o `.rein/personas/en` são instruções vindas do repositório. Em repositórios em que você
 > não confia, confira-o ou use `--safe`.
 
-Na primeira vez que você abre uma sessão ou inicia uma equipe em que o `all.md` ou o arquivo de uma persona em `.rein/context/` tem
+Na primeira vez que você abre uma sessão ou inicia uma equipe em que o `all.md` ou o arquivo de uma persona em `.rein/personas/en/` tem
 conteúdo que o rein ainda não mostrou a você, ele avisa (`the repository adds project context …`) e registra isso no
 `project.json`, então trocar de worktree não repete o aviso. Ele não interrompe a sessão.
 
@@ -155,7 +163,7 @@ conteúdo que o rein ainda não mostrou a você, ele avisa (`the repository adds
 
 A líder de uma equipe nunca escreve contexto (ADR 0015). Contexto é o que toda sessão seguinte lê, então você o aprova
 num terminal seu, numa sessão guiada: `rein context new` (abaixo) ou [a oferta quando uma equipe
-começa](#a-oferta-quando-uma-equipe-começa). Enquanto nem a sua pasta do projeto nem o `.rein/context/` têm um
+começa](#a-oferta-quando-uma-equipe-começa). Enquanto nem a sua pasta do projeto nem o `.rein/personas/en/` têm um
 `all.md` ou um arquivo de persona com conteúdo, a líder diz uma vez, em palavras simples, que `rein context new all` o prepara, e
 segue com o seu pedido. Quando as sessões daqui já carregam algum contexto, a líder avisa quando uma linha parece velha ou errada,
 ou um erro se repete, e como atualizar (`rein context new <persona>`, ou a escolha de atualizar o contexto ao retomar a

@@ -12,19 +12,26 @@
 - [Context out of date](#context-out-of-date)
 - [Refreshing members](#refreshing-members)
 
-To tell a persona about your project without replacing it, write context files. rein appends them to the
-system prompt after the persona and its writing rule (and before a team member's team text), from general
-to specific:
+To tell a persona about your project without replacing it, write complements. A complement is a plain text file,
+with no header, in a `personas/en/` folder. rein appends it to the system prompt after the persona and its writing rule
+(and before a team member's team text), from general to specific:
 
-| Layer | Folder | Shared |
-| --- | --- | --- |
-| You, in every project | `~/.config/rein/context/` | no |
-| You, in this project | `~/.config/rein/projects/<key>/context/` | no, outside the repository |
-| Everyone on the project | `.rein/context/` in the repository | once git tracks `.rein/` |
+| Layer | Folder | Flag | Shared |
+| --- | --- | --- | --- |
+| You, in every project | `~/.config/rein/personas/en/` | `--global` | no |
+| You, in this project | `~/.config/rein/projects/<key>/personas/en/` | `--project` | no, outside the repository |
+| Everyone on the project | `.rein/personas/en/` in the repository | `--repo` | once git tracks `.rein/` |
 
-In each folder, `all.md` is for every persona and `<persona>.md` (for example `developer.md`) for that
-one. Missing files are skipped; a file over 64 KB, or with a NUL byte (as UTF-16 has), is skipped with an
-error. `rein --plain` gets none. `$XDG_CONFIG_HOME` is respected.
+The name of the file decides what it is. `all.md` is for every persona, and a file with the name of a rein persona
+(`developer.md`, `lead.md`) is for that one. A file with any other name is a new persona, which has a header (see
+[Your own personas](personas.md#your-own-personas)). rein refuses a complement with a header and a new persona
+without one, and says why each time it loads them. It reads complements only from `en/`: a `pt-BR/developer.md` is not
+read, and rein tells you. It does not read a file through a link in any layer. Missing files are skipped; a file over
+64 KB, or with a NUL byte (as UTF-16 has), is skipped with an error. `rein --plain` gets none. `$XDG_CONFIG_HOME` is
+respected.
+
+Earlier versions kept context in `context/` folders (`~/.config/rein/context/`, `~/.config/rein/projects/<key>/context/`
+and `.rein/context/`). rein does not read them any more: move each file by hand to the `personas/en/` folder of its layer, with the same name.
 
 The same project folder holds the architect's ADRs, in `~/.config/rein/projects/<key>/adr/`: outside the
 repository, shared by every team of the project, and kept by `rein team prune`. When the project already
@@ -45,16 +52,16 @@ rein context                    # the key, each layer's files and the lines each
 rein context status developer   # only what a developer session loads
 rein context new developer      # Claude reads the project, asks, and writes the project's instructions for developers
 rein context new all developer reviewer  # one session, one interview, one file for each name
-rein context edit developer     # the same file by hand: .rein/context/developer.md
+rein context edit developer     # the same file by hand: .rein/personas/en/developer.md
 rein context edit all --global  # yours for every project; --project is your private file for this project
-rein context promote developer  # move your developer.md for this project into .rein/context/
+rein context promote developer  # move your developer.md for this project into .rein/personas/en/
 rein context promote developer --replace  # the same, taking the place of the file already there
 rein context review             # finish the review a closed terminal left
 rein context decline            # no setup by a team's lead here (--undo offers it again)
 ```
 
 `new` takes any number of names (`all` and personas; none means `all`), and one session writes one file for each, with one interview. It starts a session of the [persona-creator](personas.md#your-own-personas) in its project-instructions mode. rein picks the
-file and tells Claude: `.rein/context/<persona>.md` in a project that keeps its files in the repository, your
+file and tells Claude: `.rein/personas/en/<persona>.md` in a project that keeps its files in the repository, your
 private file for this project when it keeps them outside (`--repo`, `--project` and `--global` choose the layer, as in `edit`). Claude
 reads the project (README, `CLAUDE.md`, structure, recent commits, the files that exist), asks what is specific to it for that
 persona, shows a draft of up to 15 short lines and writes it only after you approve. For a file that exists, it shows what
@@ -96,7 +103,7 @@ When the session ends, rein checks each file it was to write and every other fil
 - A kept file is marked as seen: its text is recorded in `project.json`, and the next session says "the context of … changed outside rein" for a file whose text is not the one you kept. The first time, rein takes the files as they are, in one line. This is detection, not proof: a member in yolo can write `project.json` too.
 - rein copies each target to `projects/<key>/context-prev/` (private) before the session. If the terminal closes before the review ends, `rein context review` finishes it from those copies, and the next `rein context new` runs it first. With no terminal it refuses and leaves them. The copy is a base the session may have changed: compare with `git` where you can.
 
-Without a flag, `edit` and `new` use `.rein/context/` in a project that keeps its files in the repository, and your private file for the project when it keeps them outside. If you have a private file at the old default place, `edit` tells you where it is.
+Without a flag, `edit` and `new` use `.rein/personas/en/` in a project that keeps its files in the repository, and your private file for the project when it keeps them outside. If you have a private file at the old default place, `edit` tells you where it is.
 
 `edit` creates the file if it is missing and opens it with `$VISUAL`, else `$EDITOR`, else `vi`; if you
 leave a new file empty, it is removed again. An editor that opens its own window must be told to wait
@@ -105,7 +112,7 @@ leave a new file empty, it is removed again. An editor that opens its own window
 about text you just approved.
 
 The repository's files are those of the checkout you are in, so each worktree reads its own branch's;
-outside git, `.rein/context/` is in the same folder as project personas.
+outside git, the repository's folder is the `.rein/personas/en/` of the project root.
 
 ### A copy to read
 
@@ -144,10 +151,10 @@ Sessions already running keep what they started with.
 
 ## Context from the repository
 
-> Like a project persona, `.rein/context` is instructions from the repository. In repositories you do not
+> Like a project persona, `.rein/personas/en` is instructions from the repository. In repositories you do not
 > trust, check it or use `--safe`.
 
-The first time you open a session or start a team where `all.md` or a persona's file in `.rein/context/` has
+The first time you open a session or start a team where `all.md` or a persona's file in `.rein/personas/en/` has
 content rein has not shown you, it says so (`the repository adds project context …`) and remembers it in
 `project.json`, so switching between worktrees does not repeat it. It does not stop the session.
 
@@ -155,7 +162,7 @@ content rein has not shown you, it says so (`the repository adds project context
 
 The lead of a team never writes context (ADR 0015). Context is what every later session reads, so you approve it
 in a terminal of your own, in a guided session: `rein context new` (below) or [the offer when a team
-starts](#the-offer-when-a-team-starts). While neither your folder for the project nor `.rein/context/` has an
+starts](#the-offer-when-a-team-starts). While neither your folder for the project nor `.rein/personas/en/` has an
 `all.md` or persona file with content, the lead says once, in plain words, that `rein context new all` sets it up, and
 goes on with your request. Once sessions here take some context, the lead tells you when a line looks old or wrong, or
 a mistake repeats, and how to update it (`rein context new <persona>`, or the choice to update the context when you

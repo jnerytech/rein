@@ -81,11 +81,12 @@ The copy is a model's translation: it may differ from the text rein sends, and i
 
 ## Your own personas
 
-Personas come in three layers; a later one replaces a persona with the same name and language:
+Personas come in four layers; a later one replaces a persona with the same name and language:
 
 1. **Built-in**, shipped with rein.
 2. **User**: `~/.config/rein/personas/<lang>/<name>.md`, yours in every project (`$XDG_CONFIG_HOME` is respected).
-3. **Project**: `.rein/personas/<lang>/<name>.md` at the project root, shared with the team through the
+3. **Private to the project**: `~/.config/rein/projects/<key>/personas/<lang>/<name>.md`, yours in this project, outside the repository.
+4. **Project**: `.rein/personas/<lang>/<name>.md` at the project root, shared with the team through the
    repository once git tracks `.rein/` (see [Where rein keeps project files](project-files.md#where-rein-keeps-project-files)). The project root is the nearest folder with `.rein/`, else the git root, else the
    current folder.
 
@@ -100,11 +101,11 @@ To tell an existing persona about this project instead of writing a new one, use
 ```sh
 rein persona new                 # Claude reads the project, asks, and writes the persona
 rein persona new data-analyst    # with the name chosen
-rein persona new --user          # yours, in every project (--project: this project)
+rein persona new --global        # yours, in every project (--project: yours in this project; --repo: the repository's)
 ```
 
-Without a flag the persona goes in the project's `.rein/personas` when you are in a project (a git repository or a folder
-with a `.rein/`), else in your own personas (`~/.config/rein/personas`). It is the same every time in one folder. rein picks the folder and tells Claude, so it does not ask where to save. Claude writes
+Without a flag the persona goes where the project keeps its files when you are in a project (a git repository or a folder
+with a `.rein/`): `.rein/personas`, or your private folder for the project when it keeps them outside. Else it goes in your own personas (`~/.config/rein/personas`). It is the same every time in one folder. rein picks the folder and tells Claude, so it does not ask where to save. Claude writes
 the English file (`en/<name>.md`), and ends by saying how to try it (`rein --list`, then `rein --<name>`). Git ignores
 `.rein/` by default, so a project persona stays on your machine until you have git track it. The session starts in
 `default` mode, not yolo, because it reads text that may come from others; `--mode <mode>` changes that, and the mode you pick holds. rein warns about what it leaves unprotected, and Remote Control is off ([The mode is yours](project-context.md#edit-and-manage-the-files)).
@@ -168,9 +169,10 @@ line of its own, being `model:`/`effort:`, and a tier without a line uses those.
 
 How a persona's default is found:
 
-- **Each file stands alone.** Your file replaces the built-in one of the same name and language, frontmatter
-  included: a user `en/architect.md` without `model:` runs on Claude Code's default, not on opus. To keep
-  the built-in's values, copy its `model:`, `effort:` and `tier-*:` lines.
+- **A file with a built-in's name is not a persona.** A file named like a rein persona (or `all`) is a plain text
+  [complement](project-context.md#project-context) that adds to it, and rein never lets it replace the built-in or hide its model. To change a
+  built-in's rules or model, write a persona with another name. Every other persona file stands alone: it replaces an earlier
+  one of the same name and language, frontmatter included, so a user `en/my-architect.md` without `model:` runs on Claude Code's default, not on opus.
 - **Languages fall back to English, per field.** A `pt-BR` file without `model:` uses the `model:` of the
   `en` persona of the same name (the one `rein --list` shows); `model: default` in the `pt-BR` file stops
   that.

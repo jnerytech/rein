@@ -21,7 +21,7 @@ arquivos fora do repositório (`external`):
 
 | Arquivo | `repo` (padrão no git) | `external` |
 | --- | --- | --- |
-| O seu contexto para este projeto | `.rein/context/` | `~/.config/rein/projects/<key>/context/` |
+| O seu contexto para este projeto | `.rein/personas/en/` | `~/.config/rein/projects/<key>/personas/en/` |
 | Os ADRs do arquiteto, quando o projeto não guarda os seus | `.rein/adr/` | `~/.config/rein/projects/<key>/adr/` |
 | O board de tarefas de uma equipe | `.rein/runs/<run>/board.md` | `~/.local/state/rein/teams/<run>/board.md` |
 | O [board do projeto](#um-board-por-equipe-ou-por-projeto), quando as equipes dele compartilham um | `.rein/board/board.md` | `~/.config/rein/projects/<key>/board/board.md` |
@@ -140,8 +140,8 @@ item abaixo num repositório git novo e confere que o `git status` fica vazio e 
 
 | O quê | Feito por | Onde | O git vê |
 | --- | --- | --- | --- |
-| Contexto do projeto | `rein context new`, `edit`, `promote` | `.rein/context/` (modo `repo`, ou `--repo`) | Não |
-| Seu contexto privado do projeto | `rein context new --project`, `edit --project` | `~/.config/rein/projects/<chave>/context/` | Não está no repositório |
+| Contexto do projeto | `rein context new`, `edit`, `promote` | `.rein/personas/en/` (modo `repo`, ou `--repo`) | Não |
+| Seu contexto privado do projeto | `rein context new --project`, `edit --project` | `~/.config/rein/projects/<chave>/personas/en/` | Não está no repositório |
 | Personas do projeto | `rein persona new`, `rein --persona-creator` | `.rein/personas/<idioma>/` nos dois modos | Não |
 | Equipes salvas do projeto | `rein team ... --save --project` | `.rein/teams/` | Não |
 | ADRs do arquiteto | a persona architect | `.rein/adr/` (modo `repo`) | Não |

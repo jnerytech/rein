@@ -81,11 +81,12 @@ A cópia é a tradução de um modelo: pode diferir do texto que o rein envia e 
 
 ## Suas próprias personas
 
-As personas vêm em três camadas; uma camada posterior substitui uma persona com o mesmo nome e idioma:
+As personas vêm em quatro camadas; uma camada posterior substitui uma persona com o mesmo nome e idioma:
 
 1. **Embutida**, que vem com o rein.
 2. **Usuário**: `~/.config/rein/personas/<lang>/<name>.md`, sua em todo projeto (`$XDG_CONFIG_HOME` é respeitado).
-3. **Projeto**: `.rein/personas/<lang>/<name>.md` na raiz do projeto, compartilhada com a equipe pelo
+3. **Privada do projeto**: `~/.config/rein/projects/<key>/personas/<lang>/<name>.md`, sua neste projeto, fora do repositório.
+4. **Projeto**: `.rein/personas/<lang>/<name>.md` na raiz do projeto, compartilhada com a equipe pelo
    repositório quando o git rastreia o `.rein/` (veja [Onde o rein guarda os arquivos do projeto](project-files.md#onde-o-rein-guarda-os-arquivos-do-projeto)). A raiz do projeto é a pasta mais próxima com `.rein/`, ou então a raiz do git, ou então a
    pasta atual.
 
@@ -100,11 +101,11 @@ Para contar a uma persona que já existe como é este projeto, em vez de escreve
 ```sh
 rein persona new                 # o Claude lê o projeto, pergunta e escreve a persona
 rein persona new data-analyst    # com o nome já escolhido
-rein persona new --user          # sua, em todos os projetos (--project: este projeto)
+rein persona new --global        # sua, em todos os projetos (--project: sua neste projeto; --repo: a do repositório)
 ```
 
-Sem flag, a persona vai para o `.rein/personas` do projeto quando você está num projeto (repositório git ou pasta
-com `.rein/`), senão para as suas personas (`~/.config/rein/personas`). É o mesmo lugar toda vez, numa mesma pasta. O rein escolhe a pasta e avisa o Claude, então ele não pergunta onde salvar. O Claude escreve
+Sem flag, a persona vai para onde o projeto guarda os arquivos quando você está num projeto (repositório git ou pasta
+com `.rein/`): `.rein/personas`, ou a sua pasta privada do projeto quando ele os guarda fora. Senão vai para as suas personas (`~/.config/rein/personas`). É o mesmo lugar toda vez, numa mesma pasta. O rein escolhe a pasta e avisa o Claude, então ele não pergunta onde salvar. O Claude escreve
 o arquivo em inglês (`en/<nome>.md`) e termina dizendo como testar (`rein --list`, depois `rein --<nome>`). O git ignora o
 `.rein/` por padrão, então uma persona de projeto fica só na sua máquina até você mandar o git rastrear. A sessão
 começa em modo `default`, não em yolo, porque lê texto que pode vir de outros; `--mode <modo>` muda isso, e o modo escolhido vale. O rein avisa o que ele deixa sem proteção, e o Remote Control fica desligado ([O modo é seu](project-context.md#editar-e-gerenciar-os-arquivos)).
@@ -168,9 +169,10 @@ linha própria, pois é o `model:`/`effort:`, e um tier sem linha usa esses.
 
 Como o padrão de uma persona é encontrado:
 
-- **Cada arquivo vale por si.** O seu arquivo substitui o embutido de mesmo nome e idioma, frontmatter
-  incluído: um `en/architect.md` de usuário sem `model:` roda no padrão do Claude Code, não em opus. Para manter
-  os valores do embutido, copie as linhas `model:`, `effort:` e `tier-*:` dele.
+- **Um arquivo com o nome de uma embutida não é uma persona.** Um arquivo com o nome de uma persona do rein (ou `all`) é um
+  [complemento](project-context.md#contexto-do-projeto) em texto puro que soma a ela, e o rein nunca deixa que ele substitua a embutida ou esconda o
+  modelo dela. Para mudar as regras ou o modelo de uma embutida, escreva uma persona com outro nome. Toda outra persona vale por si: ela substitui
+  uma anterior de mesmo nome e idioma, frontmatter incluído, então um `en/my-architect.md` de usuário sem `model:` roda no padrão do Claude Code, não em opus.
 - **Os idiomas caem para o inglês, campo a campo.** Um arquivo `pt-BR` sem `model:` usa o `model:` da
   persona `en` de mesmo nome (a que `rein --list` mostra); `model: default` no arquivo `pt-BR` impede
   isso.

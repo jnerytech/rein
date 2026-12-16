@@ -21,7 +21,7 @@ files outside the repository (`external`):
 
 | File | `repo` (default in git) | `external` |
 | --- | --- | --- |
-| Your context for this project | `.rein/context/` | `~/.config/rein/projects/<key>/context/` |
+| Your context for this project | `.rein/personas/en/` | `~/.config/rein/projects/<key>/personas/en/` |
 | The architect's ADRs, when the project keeps none of its own | `.rein/adr/` | `~/.config/rein/projects/<key>/adr/` |
 | A team's task board | `.rein/runs/<run>/board.md` | `~/.local/state/rein/teams/<run>/board.md` |
 | The [project's board](#one-board-per-team-or-per-project), when its teams share one | `.rein/board/board.md` | `~/.config/rein/projects/<key>/board/board.md` |
@@ -140,8 +140,8 @@ of these in a new git repository and checks that `git status` is empty and that 
 
 | What | Made by | Where | Git sees it |
 | --- | --- | --- | --- |
-| Context of the project | `rein context new`, `edit`, `promote` | `.rein/context/` (`repo` mode, or `--repo`) | No |
-| Your private context for the project | `rein context new --project`, `edit --project` | `~/.config/rein/projects/<key>/context/` | Not in the repository |
+| Context of the project | `rein context new`, `edit`, `promote` | `.rein/personas/en/` (`repo` mode, or `--repo`) | No |
+| Your private context for the project | `rein context new --project`, `edit --project` | `~/.config/rein/projects/<key>/personas/en/` | Not in the repository |
 | Project personas | `rein persona new`, `rein --persona-creator` | `.rein/personas/<lang>/` in both modes | No |
 | Saved teams of the project | `rein team ... --save --project` | `.rein/teams/` | No |
 | ADRs of the architect | the architect persona | `.rein/adr/` (`repo` mode) | No |
