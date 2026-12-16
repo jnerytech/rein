@@ -320,9 +320,16 @@ workflow and the release. It suits a small project, or a user who does not want 
   would replace your own maintainer in this project").
   The maintainer path is in the guard's list before the question, since rein builds the list before the
   session. So the review always treats that path as a target: a file the user did not ask for shows as
-  "new, not requested" and undo is the default. The write that creates the file uses `wx` (it never
-  replaces one), and an update checks the hash of the file it read, as `replaceContext` does, because the
-  guard covers the path and the model does the writing.
+  "new, not requested" and undo is the default. rein does not write the file: the Write tool of the
+  session does, and the session runs in `default` mode, so the user answers a prompt for the write. What
+  keeps an existing maintainer from being overwritten is three things together: the first message says
+  whether the file exists (`create` or `update`) and tells the creator to read it and show the change
+  first; the user's answer to that write prompt; and the review, which compares the hash of the file with
+  the one before the session and restores the text kept in memory on undo. The guard lists the path, so it
+  cannot stop a write to that one path; it holds every other persona file out. (Changed after acceptance,
+  2026-12-16, to describe step 8 as built: the first text said the write used `wx` and checked a hash
+  itself, which a session that writes with its own tool cannot do. The user's decisions of this section
+  are as before.)
 - **Not in the team's context.** The maintainer is for solo work. The team offers of section 3 list `all`,
   the lead and the personas of the active members, so it is not there. `all.md` still reaches it, as it
   reaches every persona. Its description says "for a solo session", so a lead that reads the catalog does
@@ -410,11 +417,12 @@ workflow and the release. It suits a small project, or a user who does not want 
    question in a plain resume; the offer only with a terminal and `pendingSetup`; "no" records the decline;
    the lines of section 5 for each state, with the fake host.
 6. **Close the old paths.** `src/team/lead-settings.ts`, `src/hooks/lead-guard.ts` (no context folder),
-   `src/project.ts` and `src/cli.ts` (`new`, `edit`, `promote`, `link` refuse inside a session and with no
-   terminal), `src/team/member.ts` and `session-args.ts` (the notice instead of the setup), `blocks/*`
-   (the files named in section 1), docs of ADR 0003's pages. Tests: the guard refuses a write in
-   `projects/<key>/context/` and allows the memory folder; each command refuses with `CLAUDECODE` and with
-   no terminal, called through the function; the lead's text names the commands and no longer says "write".
+   `src/project.ts` and `src/cli.ts` (`new`, `edit`, `promote`, `link`, `persona new`, `persona copy`,
+   `context decline` and `review` refuse inside a session and with no terminal), `src/team/member.ts` and
+   `session-args.ts` (the notice instead of the setup), `blocks/*` (the files named in section 1), docs of
+   ADR 0003's pages. Tests: the guard refuses a write in `projects/<key>/context/` and allows the memory
+   folder; each command refuses with `CLAUDECODE` and with no terminal, called through the function; the
+   lead's text names the commands and no longer says "write".
 7. **Detect a change made outside rein** (not optional: section 1 depends on it), together with step 4.
    `keep` and `edit` record the hash of the text in all three layers, in a field of its own
    (`seenRepo` stays for the repository notice); the start of a session, `team start` and `resume` compare
@@ -440,9 +448,10 @@ workflow and the release. It suits a small project, or a user who does not want 
    `maintainer` is not overwritten; a persona file with a hard character is refused and restored; a new
    persona from `rein persona new` goes through the review; the review's field line shows the first
    `workspace:` of two and marks a change; an `invalid` field shows as an error and defaults to undo; the
-   `## Ask the user before` box is printed and a missing heading warns; a create over an existing file is
-   refused (`wx`) and an update over a changed hash is refused; the outline guide has the sections the persona
-   structure test expects (`## Focus`, `## Principles`, `## How you work`, `## Done means`, `## Report`).
+   `## Ask the user before` box is printed and a missing heading warns; a maintainer that exists is offered
+   as `update`, not `create`, and a change to it is a review target with the hash before the session; the
+   outline guide has the sections the persona structure test expects (`## Focus`, `## Principles`, `## How
+   you work`, `## Done means`, `## Report`).
 
 Each step ships alone, except that step 7 ships with step 4. Steps 5 and 6 are last because until then the lead
 still writes. Step 8 can wait.
