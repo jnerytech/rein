@@ -1,8 +1,8 @@
 ---
 id: "0015"
 title: "Project context changes only by a guided session the user starts"
-status: proposed
-implementation: not-started
+status: accepted
+implementation: partial
 date: 2026-12-16
 related: ["0003", "0004", "0007", "0013", "0016"]
 supersedes: []

@@ -1,7 +1,7 @@
 ---
 id: "0016"
 title: "Prompts are always English; the language setting steers the interface and the reply"
-status: proposed
+status: accepted
 implementation: not-started
 date: 2026-12-16
 related: ["0003", "0004", "0009", "0013", "0015"]
