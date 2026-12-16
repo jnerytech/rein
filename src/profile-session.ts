@@ -120,7 +120,7 @@ function sayNotes(read: EnvProfiles, texts: MenuTexts, say: (line: string) => vo
 }
 
 /** The names of the terminal's variables that look like a profile's: they are no source, and are not passed on. */
-function terminalProfileNames(env: NodeJS.ProcessEnv): string[] {
+export function terminalProfileNames(env: NodeJS.ProcessEnv): string[] {
   return Object.keys(env).filter((name) => ['key', 'choice'].includes(parseKeyName(name).kind));
 }
 

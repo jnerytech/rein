@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { hasTmux, newSessionArgs } from '../../src/team/tmux.js';
+import { hasTmux, newSessionArgs, tmuxEnv } from '../../src/team/tmux.js';
 import { LocalizedError, UsageError } from '../../src/args.js';
 import { MENU_TEXTS } from '../../src/menu-texts.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
@@ -228,7 +228,9 @@ describe('add', () => {
     startTeam(teamFromPersonas(['tester', 'reviewer']), 'team', catalog, { cwd: w.cwd, profile: { name: 'a', members: { reviewer: 'b' } } }, w.ports);
     const record = run(w.ports);
     w.ports.runs.update(record.run, (latest) => void (latest.members.find((m) => m.persona === 'reviewer')!.removedAt = NOW.toISOString()));
+    w.questions.length = 0;
     expect(() => addMember(run(w.ports), 'reviewer', { profile: 'a' }, catalog, LATER, w.ports)).toThrow(/keeps its profile/);
+    expect(w.questions).toEqual([]);
     const back = addMember(run(w.ports), 'reviewer', {}, catalog, LATER, w.ports);
     expect(back.revived).toBe(true);
     expect(back.member.gateway).toBe('b');
@@ -374,6 +376,22 @@ describe("the member's process", () => {
     const w = started();
     expect(() => runMemberSession(run(w.ports).run, 'tester-01', catalog, undefined, w.ports)).toThrow(/names no profile files/);
     expect(w.ports.execs).toEqual([]);
+  });
+});
+
+describe('a terminal key of a profile no one asked for', () => {
+  const X = 'REIN_X_GATEWAY_KEY';
+
+  it('is out of the tmux environment, the lead and a member with no profile', () => {
+    expect(tmuxEnv({ PATH: '/bin', [X]: KEY_A })).toEqual({ PATH: '/bin' });
+    const w = world();
+    w.ports.env[X] = KEY_A;
+    startTeam(teamFromPersonas(['tester']), 'team', catalog, { cwd: w.cwd, profile: { noEnv: true } }, w.ports);
+    expect(w.ports.execs.at(-1)!.hooks!.env).toMatchObject({ [X]: undefined });
+    w.ports.execs.length = 0;
+    runMemberSession(run(w.ports).run, 'tester-01', catalog, undefined, w.ports);
+    expect(w.ports.execs.at(-1)!.hooks!.env).toMatchObject({ [X]: undefined });
+    expect(everything(w.ports.host.starts)).not.toContain(KEY_A);
   });
 });
 

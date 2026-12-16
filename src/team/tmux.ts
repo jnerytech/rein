@@ -1,6 +1,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { UsageError } from '../args.js';
 import { insideSession, isAccountVar, NETWORK_ENV } from '../connection.js';
+import { terminalProfileNames } from '../profile-session.js';
 
 /**
  * The environment tmux runs with. A tmux server keeps the environment of the command that opened it, and
@@ -10,7 +11,9 @@ import { insideSession, isAccountVar, NETWORK_ENV } from '../connection.js';
  */
 export function tmuxEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   const inside = insideSession(env);
-  return Object.fromEntries(Object.entries(env).filter(([name]) => name !== 'CLAUDECODE' && !isAccountVar(name) && !(inside && NETWORK_ENV.includes(name))));
+  // A key of a profile (`REIN_<NAME>_GATEWAY_KEY`) that the terminal has is no source, and no tmux server holds it (ADR 0018, item 5).
+  const profileNames = new Set(terminalProfileNames(env));
+  return Object.fromEntries(Object.entries(env).filter(([name]) => name !== 'CLAUDECODE' && !isAccountVar(name) && !profileNames.has(name) && !(inside && NETWORK_ENV.includes(name))));
 }
 
 export function execTmux(args: string[]): string {

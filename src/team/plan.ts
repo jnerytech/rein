@@ -267,7 +267,7 @@ export function runPlan(plan: Plan, ports: TeamPorts): PlanResult {
         ports.sessions.record(step.run, step.session);
         ports.exec(step.bin, step.args, {
           // Nothing of the lead's key travels in the step: it is read from the file here, for `claude` alone.
-          env: step.profile ? { ...step.env, ...profileEnv(step.profile, ports.env) } : step.env,
+          env: { ...step.env, ...profileEnv(step.profile, ports.env) },
           tick: bothTicks(quotaWatcher(step.run, 'lead', ports), modelCallsWatcher(step.run, 'lead', ports)),
           onExit: () => {
             const t = textsFor(step.lang).launch;

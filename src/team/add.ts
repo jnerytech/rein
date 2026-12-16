@@ -109,7 +109,8 @@ export function recordAdd(
     throw new UsageError(`${resolved.member.name} keeps its profile: --profile is for a new member.`);
   }
   if (resolved.kind === 'new') {
-    // Where the profile sends its key is recorded with the member that first uses it.
+    // Where the profile sends its key is recorded with the member that first uses it. (Another process that recorded an address for
+    // the same profile between the check and this lock is overwritten: a rare race, and the next start compares with this one.)
     if (profile.hosts && Object.keys(profile.hosts).length) run.options.gateways = { ...run.options.gateways, ...profile.hosts };
     const added = newMember(run, resolved.persona, opts.name, now, tuningOf, ports.host.kind, ports.env, opts.autocompact, workspaceOf, repoOf, profile.gateway);
     run.members.push(added);
@@ -144,6 +145,7 @@ export function recordAdd(
 function addProfile(run: TeamRun, target: string, opts: AddOptions, personas: ReadonlySet<string>, ports: TeamPorts, printCmd = false): AddProfile {
   const resolved = resolveAddTarget(run, target, opts, personas, (m) => memberState(m, ports), ports.now());
   if (resolved.kind === 'revive') {
+    if (opts.profile !== undefined) throw new UsageError(`${resolved.member.name} keeps its profile: --profile is for a new member.`);
     recordHosts(run, checkTeamProfiles(run, profileNames(run, [resolved.member]), ports, printCmd), ports, printCmd);
     return {};
   }

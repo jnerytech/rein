@@ -92,7 +92,7 @@ export function runMemberSession(
   ports.sessions.record(run.run, member.session);
   ports.exec(claudeBin(ports.env), memberArgs(run, member, catalog, undefined, event, ports, { files }), {
     // The key of a `token` profile goes to `claude` alone, from the file: not into the command line, the record, or any tmux environment.
-    env: { ...folderHooks(first.env, folder), ...emptyForwarded(first.env), ...MEMBER_ENV, [RUN_ENV]: run.run, ...(profile ? profileEnv(profile, first.env) : {}) },
+    env: { ...folderHooks(first.env, folder), ...emptyForwarded(first.env), ...MEMBER_ENV, [RUN_ENV]: run.run, ...profileEnv(profile, first.env) },
     tick: quotaWatcher(run.run, member.name, ports),
   });
 }
