@@ -2,7 +2,7 @@
 // Pure, like format.ts and table.ts, so tests call it directly.
 
 import type { SoloSnapshot } from '../types'
-import { bar, COMPACT_WARN, fmtK, fmtUsd, shortModel, tone } from './format'
+import { bar, COMPACT_WARN, fmtDuration, fmtK, fmtUsd, shortModel, tone } from './format'
 import type { Segment } from './table'
 import { limitParts } from './table'
 
@@ -79,18 +79,49 @@ export function soloLines(s: SoloSnapshot, now: number, columns: number): Segmen
   return lines
 }
 
-/** The band above the prompt: the same, on one line, with how to open the pane. */
-export function soloBand(s: SoloSnapshot, now: number): Segment[] {
+/** How long a reading may age before the band shows how old it is. */
+export const STALE_MS = 60_000
+
+/** A piece of the band: `rank` is how long it stays when the line is short (a higher rank is dropped later). */
+type Piece = { id: 'rein' | 'model' | 'ctx' | 'cost' | 'turns' | 'limits' | 'hint'; rank: number; segs: Segment[] }
+
+const width = (segs: readonly Segment[]): number => segs.reduce((n, seg) => n + [...seg.text].length, 0)
+
+/**
+ * The compact hub, on one line above the prompt:
+ * `rein · opus-5-5 · medium │ ctx 83k/230k 36% · 147k left │ $1.23 est. · 14 turns │ 5h 44% ↻2h10m · 7d 37% ↻3d │ /hub`.
+ * It never wraps: when `columns` is short it drops pieces, lowest rank first
+ * (model, turns, `/hub`, the name, cost, limits; the context stays).
+ * `staleFor` is how old the reading is when it is past STALE_MS, shown as a dim `· 2m`.
+ */
+export function soloBand(s: SoloSnapshot, now: number, columns = Infinity, staleFor?: number): Segment[] {
   const bar: Segment = { text: ' │ ', dim: true }
-  const groups: Segment[][] = [
-    [{ text: 'rein', bold: true, color: 'claude' }],
-    modelParts(s),
-    contextParts(s),
-    [...costParts(s), ...(s.costUsd === undefined ? [] : [sep()]), { text: turnsText(s) }],
-    limitParts(s.rateLimits, now, false),
-  ].filter(g => g.length > 0)
-  const out: Segment[] = []
-  groups.forEach((g, i) => out.push(...(i > 0 ? [bar] : []), ...g))
-  out.push(bar, { text: `/${SOLO.command}`, dim: true })
-  return out
+  const cost = costParts(s)
+  const pieces: Piece[] = [
+    { id: 'rein', rank: 4, segs: [{ text: 'rein', bold: true, color: 'claude' }] },
+    { id: 'model', rank: 1, segs: modelParts(s) },
+    { id: 'ctx', rank: 7, segs: contextParts(s) },
+    { id: 'cost', rank: 5, segs: cost },
+    { id: 'turns', rank: 2, segs: [{ text: turnsText(s) }] },
+    { id: 'limits', rank: 6, segs: limitParts(s.rateLimits, now, true) },
+    { id: 'hint', rank: 3, segs: [{ text: `/${SOLO.command}`, dim: true }] },
+  ]
+  let shown = pieces.filter(p => p.segs.length > 0)
+  const mark: Segment[] = staleFor === undefined ? [] : [sep(), { text: fmtDuration(staleFor), dim: true }]
+  const lay = (): Segment[] => {
+    const out: Segment[] = []
+    shown.forEach((p, i) => {
+      const prev = shown[i - 1]
+      // The name and the model, the cost and the turns, are one group.
+      const isGroup = prev && ((prev.id === 'rein' && p.id === 'model') || (prev.id === 'cost' && p.id === 'turns'))
+      if (prev) out.push(isGroup ? sep() : bar)
+      out.push(...p.segs)
+    })
+    return [...out, ...mark]
+  }
+  while (shown.length > 1 && width(lay()) > columns) {
+    const lowest = shown.reduce((a, b) => (b.rank < a.rank ? b : a))
+    shown = shown.filter(p => p !== lowest)
+  }
+  return lay()
 }

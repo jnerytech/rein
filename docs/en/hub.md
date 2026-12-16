@@ -78,16 +78,21 @@ A session with no team, started with `rein` (the menu, a persona or `rein --last
 hub: one session, no table. Not in print mode (`-p`), where there is nothing to draw on. New and resumed
 sessions get it alike.
 
-The pane shows the model and effort, the context used against where the session auto-compacts (with a
-bar, the percentage and the tokens left; against the model's window when auto-compact is off),
-the estimated cost, the number of prompts sent, and your account's 5-hour and 7-day limits with when
-they renew (yellow from 80%, red from 95%). With an API key or a gateway the account reports no limits, and
-the pane shows none. Above the prompt a one-line summary says the same while the pane is not on screen:
+By default the hub is one line above the prompt, at any width, and it never wraps:
 
 ```text
-rein │ opus-5-5 · medium │ ctx 83k/230k 36% · 147k left │ $1.23 est. · 14 turns │ 5h 44% · 7d 37% │ /hub
+rein · opus-5-5 · medium │ ctx 83k/230k 36% · 147k left │ $1.23 est. · 14 turns │ 5h 44% ↻2h10m · 7d 37% ↻3d │ /hub
 ```
 
-`/hub` shows or hides the pane (`/team` is the lead's). The pane opens by itself only in a wide terminal
-(144 columns or more); `/hub` opens it at any width. The effort is the one rein started the session with;
-changing it with `/effort` is not seen.
+It shows the model and effort, the context used against where the session auto-compacts (the percentage and the
+tokens left; against the model's window when auto-compact is off), the estimated cost, the number of prompts sent,
+and your account's 5-hour and 7-day limits with when each one renews (yellow from 80%, red from 95%). With an API key
+or a gateway the account reports no limits, and the line shows none.
+
+When the line does not fit, it drops pieces from the least to the most important: the model and effort, the turns,
+`/hub`, the name `rein`, the cost, the limits. The context stays. If Claude Code cannot read the figures for a
+minute or more, a dim age (`· 2m`) ends the line.
+
+`/hub` swaps the line for a detailed pane: a box with a line per thing, a bar for the context, and the limits
+with when they renew. `/hub` again goes back to the line (`/team` is the lead's). The effort is the one rein
+started the session with; changing it with `/effort` is not seen.

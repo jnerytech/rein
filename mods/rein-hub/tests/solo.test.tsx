@@ -24,8 +24,27 @@ const SNAP: SoloSnapshot = {
   at: NOW,
 }
 
-test('the band says model, context, cost, turns and limits on one line', () => {
-  expect(joined(soloBand(SNAP, NOW))).toBe('rein │ opus-5-5 · medium │ ctx 83k/230k 36% · 147k left │ $1.23 est. · 14 turns │ 5h 44% · 7d 96% │ /hub')
+test('the band says model, context, cost, turns and limits with their renewals on one line', () => {
+  expect(joined(soloBand(SNAP, NOW))).toBe(
+    'rein · opus-5-5 · medium │ ctx 83k/230k 36% · 147k left │ $1.23 est. · 14 turns │ 5h 44% ↻2h10m · 7d 96% ↻3d │ /hub',
+  )
+})
+
+test('a short line drops pieces, lowest first, and never wraps', () => {
+  const at = (columns: number) => joined(soloBand(SNAP, NOW, columns))
+  const full = at(Infinity)
+  expect(at(full.length)).toBe(full)
+  // The model goes first, then the turns, then `/hub`, the name, the cost and the limits; the context stays.
+  expect(at(full.length - 1)).toBe('rein │ ctx 83k/230k 36% · 147k left │ $1.23 est. · 14 turns │ 5h 44% ↻2h10m · 7d 96% ↻3d │ /hub')
+  expect(at(80)).toBe('rein │ ctx 83k/230k 36% · 147k left │ $1.23 est. │ 5h 44% ↻2h10m · 7d 96% ↻3d')
+  expect(at(60)).toBe('ctx 83k/230k 36% · 147k left │ 5h 44% ↻2h10m · 7d 96% ↻3d')
+  expect(at(20)).toBe('ctx 83k/230k 36% · 147k left')
+  for (const n of [20, 40, 60, 80, 100, 160]) expect([...at(n)].length).toBeLessThanOrEqual(Math.max(n, 28))
+})
+
+test('an old reading shows how old, from a minute on', () => {
+  expect(joined(soloBand(SNAP, NOW, Infinity, 2 * 60_000)).endsWith(' /hub · 2m')).toBe(true)
+  expect(joined(soloBand(SNAP, NOW))).not.toMatch(/ · \d+[ms]$/)
 })
 
 test('the pane has a line per thing, the limits with when they renew, and past 95% a limit is red', () => {
@@ -54,7 +73,7 @@ test('with auto-compact off the context is against the window, and says so', () 
 
 test('an account with no limits, no cost and one turn shows only what it has', () => {
   const s = { ...SNAP, rateLimits: [], costUsd: undefined, turns: 1, effort: undefined }
-  expect(joined(soloBand(s, NOW))).toBe('rein │ opus-5-5 │ ctx 83k/230k 36% · 147k left │ 1 turn │ /hub')
+  expect(joined(soloBand(s, NOW))).toBe('rein · opus-5-5 │ ctx 83k/230k 36% · 147k left │ 1 turn │ /hub')
 })
 
 // ------------------------------------------------------------------ in the engine
@@ -117,15 +136,27 @@ test('a session with no team shows the band, and its pane once /hub opens it', a
   solo(on, { HOME: '/home/u' })
   await start($)
   const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
-  expect((await band.find({ type: 'Text', text: /^rein │/ }))?.text).toBe('rein │ opus-5-5 │ ctx 83k/230k 36% · 147k left │ $1.23 est. · 14 turns │ 5h 44% │ /hub')
+  expect((await band.find({ type: 'Text', text: /^rein ·/ }))?.text).toBe(
+    'rein · opus-5-5 │ ctx 83k/230k 36% · 147k left │ $1.23 est. · 14 turns │ 5h 44% ↻2h00m │ /hub',
+  )
   await band.unmount()
 })
 
-test('/hub opens the pane, the band steps aside, and the next /hub closes it', async ($, on) => {
+test('the pane is not opened by itself: /hub opens it, and the next /hub closes it', async ($, on) => {
+  const pane = solo(on, { HOME: '/home/u' })
+  await start($)
+  expect(pane.isOpen).toBe(false)
+  expect(await hub($)).toEqual(expect.objectContaining({ text: SOLO.opened }))
+  expect(pane.isOpen).toBe(true)
+  expect(await hub($)).toEqual(expect.objectContaining({ text: SOLO.closed }))
+})
+
+test('the band fits the width it is given', async ($, on) => {
   solo(on, { HOME: '/home/u' })
   await start($)
-  expect(await hub($)).toEqual(expect.objectContaining({ text: SOLO.closed }))
-  expect(await hub($)).toEqual(expect.objectContaining({ text: SOLO.opened }))
+  const band = await $.ui.mount({ ...BAND, props: { ...BAND.props, bodyColumns: 60 }, surface: 'terminal' })
+  expect((await band.find({ type: 'Text', text: /^ctx/ }))?.text).toBe('ctx 83k/230k 36% · 147k left │ $1.23 est. │ 5h 44% ↻2h00m')
+  await band.unmount()
 })
 
 test('the pane draws the figures', async ($, on) => {

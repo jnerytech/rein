@@ -144,6 +144,8 @@ declare module 'claude-code' {
       solo: Shaped<SoloSnapshot | null>
       /** Whether the solo pane is on screen: the band steps aside for it. */
       isSoloPaneUp: boolean
+      /** While the solo readings fail: when the last good one was, and when this failure was. */
+      soloLost: { since: number; at: number } | null
     }
   }
 }

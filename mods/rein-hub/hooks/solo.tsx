@@ -7,7 +7,7 @@ import type { EngineInterface, Register, Timer } from 'claude-code'
 
 import type { SoloSnapshot } from '../types'
 import { modelWindow } from './format'
-import { SOLO, soloBand, soloLines } from './solo-view'
+import { SOLO, soloBand, soloLines, STALE_MS } from './solo-view'
 import type { Segment } from './table'
 
 const PANE = 'rein-solo'
@@ -18,6 +18,8 @@ const TICK_MS = 1000
 const solo = atom({ plugin: 'rein-hub', key: 'solo' } as const, null, { shape: 'solo-1' })
 const clock = atom({ plugin: 'rein-hub', key: 'clock' } as const, 0, { shape: 'clock-1' })
 const isPaneUp = atom({ plugin: 'rein-hub', key: 'isSoloPaneUp' } as const, false)
+/** While readings fail: when the last good one was, and the time of this failure (so the band redraws). */
+const lost = atom({ plugin: 'rein-hub', key: 'soloLost' } as const, null as { since: number; at: number } | null)
 
 // REIN_EFFORT is set by rein when it starts the session: the effort the session was asked for.
 
@@ -53,8 +55,12 @@ async function refresh($: EngineInterface): Promise<void> {
     const before = await read($, solo)
     // The reading time alone does not redraw the band.
     if (!before || JSON.stringify({ ...before, at: 0 }) !== JSON.stringify({ ...next, at: 0 })) await update($, solo, () => next)
+    if (await read($, lost)) await update($, lost, () => null)
   } catch (err) {
     $.ui.log(`rein-hub: ${String(err)}`)
+    const now = await $.clock.now()
+    const since = (await read($, lost))?.since ?? (await read($, solo))?.at ?? now
+    await update($, lost, () => ({ since, at: now }))
   }
 }
 
@@ -100,19 +106,24 @@ export async function soloStart($: EngineInterface): Promise<void> {
     await update($, clock, () => now)
   })
   await refresh($)
-  void openPane($)
 }
 
 export async function soloTurnComplete($: EngineInterface): Promise<void> {
   if (!(await isTeam($))) await refresh($)
 }
 
-/** The band of a session with no team; nothing (`undefined`) for a team's, or while the pane is on screen. */
+/**
+ * The compact hub: one line above the prompt, whatever the width, in place of the pane until `/hub`
+ * opens it. Nothing (`undefined`) for a team's, or while the pane is on screen.
+ */
 export async function soloBandRow($: EngineInterface, e: Parameters<EngineInterface['ui']['resolve']>[0], hasSurvey: boolean) {
   const s = await read($, solo)
   if (hasSurvey || !s || (await read($, isPaneUp)) || (await isTeam($))) return undefined
   const { Text } = $.ui.resolve(e)
-  return line(Text, soloBand(s, await $.clock.now()))
+  const now = await $.clock.now()
+  const gone = await read($, lost)
+  const staleFor = gone && now - gone.since >= STALE_MS ? now - gone.since : undefined
+  return line(Text, soloBand(s, now, e.props.bodyColumns, staleFor))
 }
 
 export const registerSolo = (on: Parameters<Register>[0]): void => {

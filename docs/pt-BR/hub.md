@@ -77,16 +77,21 @@ os membros não o carregam. Defina `REIN_HUB=off` para iniciar uma ou outra sem 
 Uma sessão sem equipe, iniciada com `rein` (o menu, uma persona ou `rein --last`), mostra um hub menor:
 uma sessão, sem tabela. Não no modo `-p`, onde não há onde desenhar. Sessões novas e retomadas o recebem igual.
 
-O painel mostra o modelo e o esforço, o contexto usado contra o ponto em que a sessão auto-compacta (com uma
-barra, a porcentagem e os tokens que faltam; contra a janela do modelo quando a auto-compactação está desligada),
-o custo estimado, o número de prompts enviados e os limites de 5 horas e de 7 dias da sua conta, com quando
-cada um renova (amarelo a partir de 80%, vermelho a partir de 95%). Com chave de API ou gateway a conta não informa
-limites, e o painel não mostra nenhum. Acima do prompt, uma linha de resumo diz o mesmo enquanto o painel não está na tela:
+Por padrão o hub é uma linha acima do prompt, em qualquer largura, e nunca quebra:
 
 ```text
-rein │ opus-5-5 · medium │ ctx 83k/230k 36% · 147k left │ $1.23 est. · 14 turns │ 5h 44% · 7d 37% │ /hub
+rein · opus-5-5 · medium │ ctx 83k/230k 36% · 147k left │ $1.23 est. · 14 turns │ 5h 44% ↻2h10m · 7d 37% ↻3d │ /hub
 ```
 
-O `/hub` mostra ou esconde o painel (o `/team` é o da líder). O painel abre sozinho só num terminal largo
-(144 colunas ou mais); o `/hub` o abre em qualquer largura. O esforço é o que o rein usou ao iniciar a sessão;
-mudá-lo com `/effort` não aparece.
+Ela mostra o modelo e o esforço, o contexto usado contra o ponto em que a sessão auto-compacta (a porcentagem e os
+tokens que faltam; contra a janela do modelo quando a auto-compactação está desligada), o custo estimado, o número
+de prompts enviados e os limites de 5 horas e de 7 dias da sua conta, com quando cada um renova (amarelo a partir
+de 80%, vermelho a partir de 95%). Com chave de API ou gateway a conta não informa limites, e a linha não mostra nenhum.
+
+Quando a linha não cabe, ela tira peças da menos para a mais importante: o modelo e o esforço, os turnos, o `/hub`,
+o nome `rein`, o custo, os limites. O contexto fica. Se o Claude Code não consegue ler os números há um minuto
+ou mais, uma idade discreta (`· 2m`) termina a linha.
+
+O `/hub` troca a linha por um painel detalhado: uma caixa com uma linha por item, uma barra para o contexto e os
+limites com quando renovam. O `/hub` de novo volta para a linha (o `/team` é o da líder). O esforço é o que o rein
+usou ao iniciar a sessão; mudá-lo com `/effort` não aparece.
