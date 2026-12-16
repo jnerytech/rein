@@ -2,7 +2,7 @@
 id: "0014"
 title: "A limit on the model calls of one turn: warn, then send a stuck member back to the lead"
 status: accepted
-implementation: complete
+implementation: done
 date: 2026-12-16
 related: ["0013", "0004"]
 supersedes: []
