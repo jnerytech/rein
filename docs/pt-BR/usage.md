@@ -340,6 +340,12 @@ Para mudar isso:
   .rein/: sim (só nesta máquina)`: outros clones rastreariam o `.rein/`. O Enter explica isso e oferece
   escrever o `.rein/.gitignore`, que vale para todo clone. Não aparece fora de um projeto.
 
+Quando a persona tem sessões salvas nesta pasta, o menu pergunta por elas logo depois da persona:
+a última já vem selecionada (`Continuar imgx-architect-02`, com a data do último uso), depois as outras,
+**Sessão nova** e **Mais opções...** (as etapas abaixo). Escolher uma sessão salva pula as etapas de
+configuração e vai ao comando, com as permissões e o idioma da última vez e o modelo e o esforço da
+persona. Sem sessões salvas, nada muda.
+
 A etapa da sessão oferece uma sessão nova, as cinco sessões salvas mais recentes da persona nesta pasta
 (por exemplo `Retomar imgx-architect-02`, com a data do último uso), continuar a última ou o seletor do próprio Claude.
 Em seguida o rein mostra o comando `claude` resultante e pergunta antes de iniciar.
