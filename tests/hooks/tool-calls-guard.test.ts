@@ -144,6 +144,7 @@ describe('tool-call guard', () => {
     const call = (tool_name: string) => ({ tool_name, tool_input: {}, tool_use_id: 'x', tool_response: 'r' });
     expect(readInput(JSON.stringify({ prompt_id: 'abc-1', tool_calls: [call('Bash'), call('SendMessage')] }))).toEqual({ turn: 'abc-1', calls: 2, onlyMessages: false });
     expect(readInput(JSON.stringify({ prompt_id: 'abc-1', tool_calls: [call('SendMessage')] }))).toEqual({ turn: 'abc-1', calls: 1, onlyMessages: true });
+    expect(readInput(JSON.stringify({ prompt_id: 'abc-1', agent_id: 'sub-1', tool_calls: [call('Bash')] }))).toEqual({ calls: 1, onlyMessages: false });
     expect(readInput(JSON.stringify({ prompt_id: '../x', tool_calls: [] }))).toEqual({ calls: 1, onlyMessages: false });
     for (const text of ['', 'nope', 'null', '[]']) expect(readInput(text)).toMatchObject({ calls: 1, onlyMessages: false });
   });

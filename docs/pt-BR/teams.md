@@ -403,7 +403,7 @@ Cada sessão de uma equipe conta as chamadas de ferramenta do turno em que está
   O rein também avisa uma vez no painel da líder, caso o membro não consiga escrever. A **líder** (que não tem ninguém acima) encerra o turno na hora,
   com as palavras "pare e diga ao usuário o que tentou e por que está presa"; mande uma mensagem para ela seguir.
 - **Um turno novo conta do zero.** Ninguém precisa liberar um membro nem a líder.
-- **Três paradas seguidas** do mesmo membro, sem um turno no meio que ficou abaixo da parada, o põem em pausa: no turno seguinte ele só pode escrever
+- **Três paradas seguidas** do mesmo membro, sem um turno no meio que ficou abaixo da parada, o põem em pausa: no turno seguinte o primeiro lote de chamadas que não seja só de mensagens encerra o turno, então ele só pode escrever
   à líder. O painel, o `rein team status` e o hub avisam você, para ver o que ele está fazendo. O turno depois desse é livre.
 - **Ver.** `rein team status` e `rein team calls` mostram os números e quem passou da parada; a linha de cima do hub os nomeia
   (`tool calls dev-01 over the stop · dev-02 paused`).

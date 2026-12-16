@@ -59,4 +59,5 @@ the loop **inside one prompt**. The first design held the member until a person 
   allows only that name).
 - The pane line in a real tmux. The hub line in a real hub.
 - **Known limit, not closed:** after the stop, a batch made only of `SendMessage` goes through with no count, so a member looping on messages is not contained. No cap on messages per turn was set; the lead will put it to the user.
+- Subagents (tested with real Claude Code 2.1.348 and a fake API): `PostToolBatch` does run inside a subagent, with the parent's `prompt_id` and an extra `agent_id` (and `agent_type`). The hook ignores a batch with an `agent_id` (it is not counted and never blocks), so a researcher's parallel subagents cause no false stop and do not reset the member's counter. The calls of subagents are therefore not limited at all; that is a known limit. A pause is served after the first batch (the hook runs after the tools), and a turn with no call at all does not end a run of stops: the counter only moves with calls.
 - Solo sessions (no team, no run) have no limit: the guard needs a run's folder.

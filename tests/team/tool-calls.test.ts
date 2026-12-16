@@ -153,9 +153,12 @@ describe('the lead tick', () => {
     tick();
     t.counter(member(t), { over: 1000, streak: 3, paused: true });
     tick();
+    // The paused turn has no `over` any more: the pause is not told again.
+    t.counter(member(t), { turn: 't4', streak: 3, paused: true, pauseTurn: 't4' });
+    tick();
     expect(out).toHaveLength(2);
     expect(out[1]).toBe(`rein: ${member(t)} passed the tool-call stop in 3 turns in a row and is paused. Look at what it is doing before you call it again.`);
-    expect(t.run().toolCallsOver).toEqual({ [member(t)]: { at: 1000, paused: true } });
+    expect(t.run().toolCallsOver).toEqual({ [member(t)]: { at: 0, paused: true } });
   });
 
   it('says that the lead itself went over, in its own words, and a member process says nothing', () => {

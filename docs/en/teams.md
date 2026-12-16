@@ -401,7 +401,7 @@ Every session of a team counts its tool calls in the turn it is in (a turn is wh
   rein also says so once in the lead's pane, in case the member could not write. The **lead** (which has nobody above it) ends its turn at once,
   with the words "stop and tell the user what you tried and why you are stuck"; send it a message to go on.
 - **A new turn counts from zero.** Nobody has to release a member or the lead.
-- **Three stops in a row** of the same member, with no turn in between that stayed under the stop, pause it: in its next turn it can only write
+- **Three stops in a row** of the same member, with no turn in between that stayed under the stop, pause it: in its next turn the first batch of tool calls that is not only messages ends the turn, so it can only write
   to the lead. The pane, `rein team status` and the hub tell you, so you look at what it is doing. The turn after that is free.
 - **Seeing it.** `rein team status` and `rein team calls` show the numbers and who passed the stop; the hub's top line names them
   (`tool calls dev-01 over the stop · dev-02 paused`).

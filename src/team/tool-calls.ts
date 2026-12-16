@@ -144,7 +144,8 @@ export function toolCallsWatcher(runId: string, who: string, ports: TeamPorts, d
       for (const [name, entry] of Object.entries(now)) {
         for (const kind of ['over', 'paused'] as const) {
           if (kind === 'over' ? entry.at === 0 : entry.paused !== true) continue;
-          const key = `${name}:${kind}:${entry.at}`;
+          // A pause is told once while it lasts, whatever the stop that began it; a stop, once per stop.
+          const key = kind === 'paused' ? `${name}:paused` : `${name}:over:${entry.at}`;
           if (told.has(key)) continue;
           told.add(key);
           if (first || !pane || !limits) continue;
@@ -153,6 +154,7 @@ export function toolCallsWatcher(runId: string, who: string, ports: TeamPorts, d
         }
       }
       first = false;
+      for (const key of told) if (key.endsWith(':paused') && !now[key.slice(0, -':paused'.length)]?.paused) told.delete(key);
       const recorded = JSON.stringify(cleanOver(run.toolCallsOver));
       if (recorded !== JSON.stringify(now)) {
         ports.runs.update(runId, (current) => {
@@ -165,4 +167,3 @@ export function toolCallsWatcher(runId: string, who: string, ports: TeamPorts, d
     }
   };
 }
-

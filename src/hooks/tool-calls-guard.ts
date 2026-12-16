@@ -110,7 +110,9 @@ export function writeCounter(dir: string, member: string, counter: TurnCounter):
 /** What the hook's input says: the turn it belongs to, how many tool calls the batch had (at least one) and whether all were messages to the lead. */
 export function readInput(text: string): { turn?: string; calls: number; onlyMessages: boolean } {
   try {
-    const parsed = JSON.parse(text) as { prompt_id?: unknown; tool_calls?: unknown } | null;
+    const parsed = JSON.parse(text) as { prompt_id?: unknown; tool_calls?: unknown; agent_id?: unknown } | null;
+    // A batch of a subagent is not the member's: it is not counted (and it must not reset the member's counter).
+    if (typeof parsed?.agent_id === 'string') return { calls: 1, onlyMessages: false };
     const turn = typeof parsed?.prompt_id === 'string' && TURN_ID.test(parsed.prompt_id) ? parsed.prompt_id : undefined;
     const list = Array.isArray(parsed?.tool_calls) ? (parsed.tool_calls as unknown[]) : [];
     const onlyMessages = list.length > 0 && list.every((c) => (c as { tool_name?: unknown } | null)?.tool_name === 'SendMessage');
