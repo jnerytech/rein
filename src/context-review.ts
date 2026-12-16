@@ -171,6 +171,12 @@ function clearPending(cwd: string, env: NodeJS.ProcessEnv): void {
 
 // ---- Checking and showing a text ----
 
+/** The lines of a text: `\r\n` is a line feed, and the line feed that ends the last line does not start another. */
+export function splitLines(text: string): string[] {
+  const body = text.replace(/\r\n/g, '\n').replace(/\n$/, '');
+  return body === '' && text === '' ? [] : body.split('\n');
+}
+
 /** A character the file may not carry: control, format, separator, variation selectors. A newline, a tab and a plain space are allowed. */
 const HARD = /[\p{C}\p{Z}\u{FE00}-\u{FE0F}\u{E0100}-\u{E01EF}]/u;
 const allowed = (char: string): boolean => char === '\n' || char === '\t' || char === ' ';
@@ -296,7 +302,7 @@ export interface Findings {
  * that is as it was only warns. A second copy of an old line is an added line. `\r\n` counts as a line feed.
  */
 export function checkText(before: string | undefined, after: string): { findings: Findings; ops: Op[] } {
-  const lines = (text: string): string[] => text.replace(/\r\n/g, '\n').split('\n');
+  const lines = splitLines;
   const old = before === undefined ? [] : lines(before);
   const ops = diffLines(old, lines(after));
   const findings: Findings = { refused: [], warned: [], flags: [] };
@@ -380,7 +386,7 @@ async function decide(item: Item, io: ReviewIo, texts: Texts, cwd: string, env: 
     if (now === undefined) {
       if (item.before === undefined) return false;
       io.out(texts.removed);
-      if (item.before.kind === 'file') for (const line of hunks(diffLines(item.before.text.split('\n'), []))) io.out(line);
+      if (item.before.kind === 'file') for (const line of hunks(diffLines(splitLines(item.before.text), []))) io.out(line);
     } else if (now.kind !== 'file') {
       io.out(texts.unusable(label, unusableWhy(now)));
       undo();
@@ -395,7 +401,7 @@ async function decide(item: Item, io: ReviewIo, texts: Texts, cwd: string, env: 
       const { findings, ops } = checkText(before, now.text);
       if (item.before === undefined) io.out(texts.newFile);
       for (const line of hunks(ops)) io.out(line);
-      const lines = now.text.replace(/\r\n/g, '\n').split('\n').length;
+      const lines = splitLines(now.text).length;
       io.out(texts.total(lines, lines > MAX_CONTEXT_LINES ? MAX_CONTEXT_LINES : undefined));
       for (const w of findings.warned) io.out(texts.warnedLine(w.n, w.chars.join(' ')));
       for (const f of findings.flags) io.out(f.word ? texts.flagWord(f.n, escaped(f.token)) : texts.flagOther(f.n, escaped(f.token)));
@@ -511,7 +517,10 @@ async function dropTypedInput(): Promise<void> {
 /** The review on this terminal: the question is read as a whole line after it is drawn, and only `y` or `yes` keeps. */
 export function terminalReviewIo(): ReviewIo {
   return {
-    interactive: !!process.stdin.isTTY && !!process.stdout.isTTY,
+    // Read when it is asked, after the session: a terminal closed during it is no terminal to ask.
+    get interactive() {
+      return !!process.stdin.isTTY && !!process.stdout.isTTY;
+    },
     out: (line) => printErr(line),
     async confirm(question) {
       await dropTypedInput();
