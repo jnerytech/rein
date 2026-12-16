@@ -94,21 +94,32 @@ What exists today:
   `realish` of the target with that literal path. Without this a link `ctx/all.md -> outside/victim.md`
   passes, because both sides resolve to the same file. Tests: `all.md.bak`, `all.md/..`, a link on the file
   itself, a link in a parent folder and a path with a separator are refused.
-- **The hook does not cover Bash, and in `acceptEdits` Claude Code approves `mkdir`, `touch`, `rm`,
-  `rmdir`, `mv`, `cp` and `sed` inside the working directory without asking** (its permission-modes page).
-  A hostile README could make the session rewrite `.rein/context/devops.md`, which is not in the list, with
-  `sed -i`. A second hole is the hook itself: the project can carry `.claude/settings.json` with
-  `disableAllHooks: true`, and then `acceptEdits` approves every Edit and Write in the folder, including
-  `package.json` and the CI workflows, which the hashes of the context folders do not cover. So the
-  session starts with `--setting-sources user`, which does not read the project's settings (`permissions`,
-  `hooks`, `env`, `disableAllHooks`) and keeps rein's own `--settings`. The project's `CLAUDE.md` is not a
-  setting and is still read. If the user needs the project's rules in this session, or `hooks-check`
-  (`src/team/hooks-check.ts`) finds `disableAllHooks` or `allowManagedHooksOnly`, the session runs in
-  `default` mode, where every edit asks. Three things close the Bash hole and this one, the second and the
-  third being the ones that count:
-  - The session's `--settings` also carry `permissions.deny` for `Bash(sed:*)`, `cp`, `mv`, `rm`, `rmdir`,
-    `touch` and `mkdir`, the pattern `LEAD_DENIED_COMMANDS` already uses. That removes the automatic
-    approval; it does not stop `bash -c` or an interpreter, which still ask.
+- **The hook does not cover Bash, and in `acceptEdits` Claude Code approves some file commands inside
+  the working directory without asking.** Measured by researcher-01 on Claude Code 2.1.349 (fake server,
+  fake key): `cp`, `sed -i` (without a backup suffix), `touch`, `mkdir`, `rmdir`, `rm`, the redirections
+  `>` and `>>` and the Write tool pass; `mv` asks (the documentation says it passes; it does not), `tee`,
+  `bash -c`, `python3 -c`, `perl -i`, `dd`, `ln -s`, `git apply` and `find -delete` ask; anything outside
+  the folder asks. A hostile README could make the session rewrite `.rein/context/devops.md`, which is not
+  in the list, with `sed -i`. A second hole is the hook itself: the project can carry
+  `.claude/settings.json` with `disableAllHooks: true`, and then `acceptEdits` approves every Edit and
+  Write in the folder, including `package.json` and the CI workflows, which the hashes of the context
+  folders do not cover. So the session starts with `--setting-sources user`, which does not read the
+  project's settings (`permissions`, `hooks`, `env`, `disableAllHooks`) and keeps rein's own `--settings`.
+  The project's `CLAUDE.md` is not a setting and is still read. If the user needs the project's rules in
+  this session, or `hooks-check` (`src/team/hooks-check.ts`) finds `disableAllHooks` or
+  `allowManagedHooksOnly`, the session runs in `default` mode, where every edit asks. Three things close
+  the Bash hole and this one, the second and the third being the ones that count:
+  - The session's `--settings` also carry `permissions.deny`: `Bash(sed:*)`, `cp`, `mv`, `rm`, `rmdir`,
+    `touch` and `mkdir`, the pattern `LEAD_DENIED_COMMANDS` already uses, which the measurement shows
+    holds with `LANG=C`, `timeout`, `env`, `xargs`, `command`, `nice`, `( )` and `$( )` in front; and
+    `Edit(<path>)` for every context and persona file that is not in the list (`all` and each name of the
+    persona catalog in each context folder, and the persona folders except the maintainer path), written
+    relative to the project. The measurement shows that `Edit(path/**)` also stops the Write tool and
+    `echo >`, `cp`, `touch`, `mkdir` and `tee` at that path, while `Write(path/**)` did not stop the Write
+    tool and a rule with a leading slash is a system path, not the project's. The `>` redirection is not
+    covered by the `Bash` rules, so the `Edit` rules are what stops it on those files. A file with another
+    name is never read as context and is caught by the hashes below. `bash -c` and the interpreters are not
+    denied; they ask.
   - The session starts with `--setting-sources user`, as above.
   - Before the session rein hashes every file in the context folders of all layers and in the persona
     folders (names included), and after it again, reading each as section 4 says: no link followed, a
@@ -345,7 +356,8 @@ workflow and the release. It suits a small project, or a user who does not want 
    `--settings` in `src/context-new.ts`, with the `permissions.deny` for the file commands of section 2.
    Tests in `tests/hooks/`: an edit outside the list is blocked, one in it passes, a guard that fails
    blocks; `all.md.bak`, `all.md/..`, a link and a path with a separator are refused (exact equality);
-   the settings hold the deny list and `--setting-sources user`; the guard refuses a listed path that is a link
+   the settings hold the Bash deny list, the `Edit` rules for the files outside the list and
+   `--setting-sources user`; the guard refuses a listed path that is a link
    or relative. The lab check of `acceptEdits` runs before step 3 ships.
 3. **`new` with several files.** `src/context-new.ts` (parse a list, the prompt with every path),
    `src/project.ts` (`contextTarget` per name), `personas/{en,pt-BR}/persona-creator.md` (only `en` once
@@ -380,7 +392,9 @@ workflow and the release. It suits a small project, or a user who does not want 
    (`seenRepo` stays for the repository notice); the start of a session, `team start` and `resume` compare
    each file with it and say "the context of `developer` changed outside rein". Tests: a file written by
    hand in each layer is reported at the next start; a kept file is not; a file never recorded is reported
-   once as "not reviewed".
+   once as "not reviewed". The first start after the update finds every existing file unrecorded, so rein says
+   it once, in one grouped line, not one per file. The field lives in `project.json`, which a member in yolo
+   can also write: it is detection, not proof.
 
 8. **The maintainer suggestion** (section 7), after step 4, because it uses the review. New
    `guides/en/maintainer-outline.md` (with `guides/pt-BR/` until ADR 0016 deletes that folder);
@@ -405,12 +419,11 @@ still writes. Step 8 can wait.
 
 ## What stays without a test
 
-- What `acceptEdits` approves of Bash in the Claude Code version in use, and that `permissions.deny` stops
-  it: a lab check on a temporary folder before step 3 ships, including `timeout 5 sed -i`,
-  `LANG=C sed -i`, `nohup cp`, `env sed -i`, `command sed -i`, `xargs sed -i`, `find . -exec sed -i`
-  and `bash -c "sed -i ..."`. What still asks is no problem; what passes without asking goes into the deny
-  list or into the note of what the folder hashes cover. The hashes of the folders are the guard that does
-  not depend on it.
+- What `acceptEdits` approves of Bash was measured on 2.1.349 (section 2); the rest of that lab is not: a
+  real model, the protected paths (`.git`, `.claude`), `//abs` and `~` in rules, `additionalDirectories`,
+  links, the `auto` mode and the interactive session beyond `mv`. A new Claude Code version can change
+  the list, so the check is run again before step 3 ships and whenever the version in use changes. The
+  hashes of the folders are the guard that does not depend on it.
 - That `--setting-sources user` leaves rein's `--settings` hook working, and that a project with
   `disableAllHooks: true` does not switch the guard off in the creator's session: a lab check before step 2
   ships.
