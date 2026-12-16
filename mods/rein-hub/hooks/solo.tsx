@@ -49,9 +49,13 @@ async function reading($: EngineInterface): Promise<SoloSnapshot> {
   }
 }
 
+/** When the last reading worked; `solo.at` only moves when a figure does, so it cannot tell. */
+let lastGood: number | undefined
+
 async function refresh($: EngineInterface): Promise<void> {
   try {
     const next = await reading($)
+    lastGood = next.at
     const before = await read($, solo)
     // The reading time alone does not redraw the band.
     if (!before || JSON.stringify({ ...before, at: 0 }) !== JSON.stringify({ ...next, at: 0 })) await update($, solo, () => next)
@@ -59,7 +63,7 @@ async function refresh($: EngineInterface): Promise<void> {
   } catch (err) {
     $.ui.log(`rein-hub: ${String(err)}`)
     const now = await $.clock.now()
-    const since = (await read($, lost))?.since ?? (await read($, solo))?.at ?? now
+    const since = (await read($, lost))?.since ?? lastGood ?? now
     await update($, lost, () => ({ since, at: now }))
   }
 }

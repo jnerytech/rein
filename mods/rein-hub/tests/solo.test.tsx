@@ -93,14 +93,16 @@ const BAND = {
 
 type Pane = { isOpen: boolean; isPlaced: boolean; isShown: boolean }
 
-function solo(on: On, env: Record<string, string>, pane: Pane = { isOpen: false, isPlaced: true, isShown: true }) {
-  mock.clock(on, { now: NOW })
+function solo(on: On, env: Record<string, string>, pane: Pane = { isOpen: false, isPlaced: true, isShown: true }, failing = { is: false }) {
+  const clock = mock.clock(on, { now: NOW })
   mock.env(on, env)
   mock.store(on)
   on('session.id', () => ({ value: 'solo-id' }))
   on('session.model', () => ({ value: 'claude-opus-5-5' }))
   on('session.turns', () => ({ value: 14 }))
-  on('session.usage', (_, e) => ({
+  on('session.usage', (_, e) => {
+    if (failing.is) throw new Error('no reading')
+    return {
     value: {
       context: {
         tokens: 83_000,
@@ -111,7 +113,8 @@ function solo(on: On, env: Record<string, string>, pane: Pane = { isOpen: false,
       rateLimits: [{ kind: 'five_hour', percentUsed: 44, resetsAt: new Date(NOW + 2 * 3_600_000).toISOString() }],
       startedAt: NOW - 60_000,
     },
-  }))
+    }
+  })
   on('command.register', () => ({ value: { command: 'hub' } }))
   on('ui.open', () => {
     pane.isOpen = true
@@ -122,11 +125,11 @@ function solo(on: On, env: Record<string, string>, pane: Pane = { isOpen: false,
     return { value: undefined }
   })
   on('ui.panes', () => {
-    const { isOpen, ...where } = pane
-    return { value: isOpen ? [{ id: 'rein-solo', title: 'rein', isFocused: false, ...where }] : [] } as never
+    const { isOpen, isPlaced, isShown } = pane
+    return { value: isOpen ? [{ id: 'rein-solo', title: 'rein', isFocused: false, isPlaced, isShown }] : [] } as never
   })
   on('session.start', (_, e) => ({ cwd: e.cwd }))
-  return pane
+  return Object.assign(pane, { clock, failing })
 }
 
 const start = ($: Parameters<TestBody>[0]) => $.session.start({ cwd: '/work/rein', surface: 'terminal', isInteractive: true })
@@ -166,6 +169,28 @@ test('the pane draws the figures', async ($, on) => {
   expect((await ui.find({ type: 'Text', text: /^rein · / }))?.text).toBe('rein · opus-5-5 · high')
   expect((await ui.find({ type: 'Text', text: /^\$1/ }))?.text).toBe('$1.23 est. · 14 turns')
   await ui.unmount()
+})
+
+test('the age mark counts from the last good reading, not from the last change of a figure', async ($, on) => {
+  const { clock, failing } = solo(on, { HOME: '/home/u' })
+  await start($)
+  const band = await $.ui.mount({ ...BAND, props: { ...BAND.props, bodyColumns: 200 }, surface: 'terminal' })
+  const mark = async () => ((await band.find({ type: 'Text', text: /^rein ·/ }))?.text ?? '').match(/ · (\d+m)$/)?.[1]
+  // Five minutes of good readings with the same figures: no mark.
+  await clock.advance(5 * 60_000)
+  expect(await mark()).toBeUndefined()
+  // One failed reading right after a good one: still no mark.
+  failing.is = true
+  await clock.advance(5000)
+  expect(await mark()).toBeUndefined()
+  // A minute of failures: the mark shows.
+  await clock.advance(60_000)
+  expect(await mark()).toBe('1m')
+  // The first good reading takes it away.
+  failing.is = false
+  await clock.advance(5000)
+  expect(await mark()).toBeUndefined()
+  await band.unmount()
 })
 
 test('a team lead keeps the team hub: no solo band, no /hub pane', async ($, on) => {
