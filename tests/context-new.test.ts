@@ -3,11 +3,11 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSy
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { UsageError } from '../src/args.js';
-import { CONTEXT_NEW_FLAGS, CONTEXT_NEW_PERMISSION, contextNewGuard, contextNewLaunch, contextNewPrompt, contextNewSession, deniedEdits, MEASURED_CLAUDE_VERSION, parseContextNew } from '../src/context-new.js';
+import { CONTEXT_NEW_FLAGS, CONTEXT_NEW_PERMISSION, contextNewGuard, contextNewLaunch, contextNewPrompt, contextNewSession, deniedEdits, maintainerOffer, MEASURED_CLAUDE_VERSION, parseContextNew } from '../src/context-new.js';
 import { FILES_ENV, filesRefusal, realish } from '../src/hooks/lead-guard.js';
 import { textsFor } from '../src/menu-texts.js';
 import { prepare } from '../src/launch.js';
-import { loadPersonas, personaList } from '../src/personas.js';
+import { guidePath, loadPersonas, parsePersonaFile, personaList, renderPersona, builtinPersonaDir } from '../src/personas.js';
 import { contextTarget, personaContextLines, prepareContextFile } from '../src/project.js';
 import { tmpDir } from './fakes/tmp.js';
 
@@ -315,5 +315,112 @@ describe('the guard when a folder above the file is a link (dotfiles)', () => {
       expect(rules.some((r) => r.includes(join(base, 'config').replace(/^\/+/, '')) && r.endsWith('all.md)'))).toBe(true);
       expect(rules.some((r) => r.endsWith('/developer.md)') && r.includes(`${real.replace(/^\/+/, '')}/`) && r.includes(target.layer === 'global' ? '/rein/context/' : '/projects/'))).toBe(false);
     }
+  });
+});
+
+describe('the maintainer suggestion (ADR 0015, section 7)', () => {
+  it('offers to create it when the project has none, and reads nothing else', () => {
+    const { repo } = sandbox();
+    const offer = maintainerOffer(repo, catalog);
+    expect(offer).toEqual({ path: join(repo, '.rein', 'personas', 'en', 'maintainer.md'), mode: 'create' });
+    expect(existsSync(join(repo, '.rein'))).toBe(false);
+  });
+
+  it('offers an update, never a replacement, when the project has its own', () => {
+    const { repo, env } = sandbox();
+    const path = join(repo, '.rein', 'personas', 'en', 'maintainer.md');
+    mkdirSync(join(path, '..'), { recursive: true });
+    writeFileSync(path, 'mine\n');
+    expect(maintainerOffer(repo, catalog)).toEqual({ path, mode: 'update' });
+    const prompt = contextNewPrompt(['all'], [contextTarget(repo, 'all', 'repo', env)], [], undefined, maintainerOffer(repo, catalog));
+    expect(prompt).toContain(`${path} (it exists: read it first, show what would change, and write only after approval)`);
+  });
+
+  it('names a maintainer of the user layer, which the project would replace here', () => {
+    const { repo, base, env } = sandbox();
+    const user = join(base, 'userpersonas');
+    mkdirSync(join(user, 'en'), { recursive: true });
+    writeFileSync(join(user, 'en', 'maintainer.md'), '---\nname: maintainer\ndescription: Mine - mine\n---\nBody\n');
+    const offer = maintainerOffer(repo, loadPersonas(undefined, user));
+    expect(offer?.elsewhere).toBe('user');
+    expect(contextNewPrompt(['all'], [contextTarget(repo, 'all', 'repo', env)], [], undefined, offer)).toContain('a user persona named maintainer exists');
+  });
+
+  it('does not apply outside a project, or when the file is a link', () => {
+    const { base, repo } = sandbox();
+    const plain = join(base, 'plain');
+    mkdirSync(plain);
+    expect(maintainerOffer(plain, catalog)).toBeUndefined();
+    const path = join(repo, '.rein', 'personas', 'en', 'maintainer.md');
+    mkdirSync(join(path, '..'), { recursive: true });
+    symlinkSync('/etc/hostname', path);
+    expect(maintainerOffer(repo, catalog)).toBeUndefined();
+  });
+
+  it('is made only in default mode, where Bash asks, and the persona folder stays denied as a whole elsewhere', () => {
+    const { repo, env } = sandbox();
+    expect(maintainerOffer(repo, catalog, 'default')).toBeDefined();
+    for (const mode of ['acceptEdits', 'yolo', 'plan'] as const) expect(maintainerOffer(repo, catalog, mode), mode).toBeUndefined();
+    // Even handed an offer, the session lists the file and opens the folder only in default mode.
+    const { targets } = contextNewLaunch({ names: ['all'], layer: 'repo' }, personas, 'en', repo, env);
+    const offer = maintainerOffer(repo, catalog)!;
+    const session = contextNewSession(targets, personas, '/nonexistent/claude', textsFor('en'), 'acceptEdits', repo, env, [], offer);
+    expect(JSON.parse(session.env[FILES_ENV]!)).not.toContain(realish(offer.path));
+    const rules = (session.settings as { permissions: { deny: string[] } }).permissions.deny;
+    expect(rules.some((rule) => rule.includes(`${join(repo, '.rein', 'personas')}/**`))).toBe(true);
+  });
+
+  it('does not apply when a folder of the path is a link, which would take the write out of the project', () => {
+    const { repo, base, env } = sandbox();
+    const outside = join(base, 'outside');
+    mkdirSync(outside);
+    mkdirSync(join(repo, '.rein', 'personas'), { recursive: true });
+    symlinkSync(outside, join(repo, '.rein', 'personas', 'en'));
+    expect(maintainerOffer(repo, catalog)).toBeUndefined();
+    const { options } = contextNewLaunch({ names: ['all'], layer: 'repo' }, personas, 'en', repo, env, maintainerOffer(repo, catalog));
+    expect(options.passthrough.at(-1)).not.toContain('maintainer');
+    // From a folder of the project the root is the same, so the link is found there too.
+    mkdirSync(join(repo, 'src'));
+    expect(maintainerOffer(join(repo, 'src'), catalog)).toBeUndefined();
+    // The same for a link higher up.
+    rmSync(join(repo, '.rein', 'personas'), { recursive: true });
+    symlinkSync(outside, join(repo, '.rein', 'personas'));
+    expect(maintainerOffer(repo, catalog)).toBeUndefined();
+  });
+
+  it('puts the path in the first message and the guard list only when the offer applies', () => {
+    const { repo, env } = sandbox();
+    const { targets } = contextNewLaunch({ names: ['all'], layer: 'repo' }, personas, 'en', repo, env);
+    const offer = maintainerOffer(repo, catalog)!;
+    const without = contextNewSession(targets, personas, '/nonexistent/claude', textsFor('en'), undefined, repo, env);
+    const withIt = contextNewSession(targets, personas, '/nonexistent/claude', textsFor('en'), undefined, repo, env, [], offer);
+    expect(JSON.parse(without.env[FILES_ENV]!)).not.toContain(realish(offer.path));
+    expect(JSON.parse(withIt.env[FILES_ENV]!)).toContain(realish(offer.path));
+    expect(contextNewPrompt(['all'], targets)).not.toContain('maintainer');
+    expect(contextNewLaunch({ names: ['all'], layer: 'repo' }, personas, 'en', repo, env, offer).options.passthrough.at(-1)).toContain(`The only path you may write for it is ${offer.path}`);
+    // The guard holds every other persona file out, and the user's folder stays denied.
+    const rules = (withIt.settings as { permissions: { deny: string[] } }).permissions.deny;
+    expect(rules.some((rule) => rule.includes(`${join(repo, '.rein', 'personas')}/**`))).toBe(false);
+    expect(rules.some((rule) => rule.includes(`${join(env.XDG_CONFIG_HOME, 'rein', 'personas')}/**`))).toBe(true);
+    expect(filesRefusal({ tool_name: 'Write', tool_input: { file_path: offer.path } }, withIt.env[FILES_ENV])).toBeUndefined();
+    expect(filesRefusal({ tool_name: 'Write', tool_input: { file_path: join(repo, '.rein', 'personas', 'en', 'other.md') } }, withIt.env[FILES_ENV])).toContain('rein');
+  });
+});
+
+describe('the maintainer outline', () => {
+  it('is found through the placeholder, and has the sections the creator names', () => {
+    const body = renderPersona('{{MAINTAINER_GUIDE}}', { userDir: '/u', projectDir: '/p', catalog });
+    expect(body).toBe(guidePath('maintainer-outline'));
+    const guide = readFileSync(body, 'utf8');
+    for (const heading of ['## Focus', '## Principles', '## How you work', '## Ask the user before', '## Done means', '## Report']) expect(guide).toContain(heading);
+    expect(guide).toContain('workspace: worktree');
+    expect(guide).toContain('model: opus');
+    expect(guide).toContain('effort: medium');
+  });
+
+  it('is named by the persona creator, which reads it only on a yes', () => {
+    const creator = parsePersonaFile(readFileSync(join(builtinPersonaDir(), 'en', 'persona-creator.md'), 'utf8')).body;
+    expect(creator).toContain('{{MAINTAINER_GUIDE}}');
+    expect(creator).toContain('Also create a maintainer for this project?');
   });
 });

@@ -260,3 +260,19 @@ describe('the guard of the persona session (ADR 0015, section 2)', () => {
     expect(personaNewSession(target, personas, bin, texts, undefined, repo, env).notes).toEqual([]);
   });
 });
+
+describe('the maintainer suggestion in rein persona new', () => {
+  it('is in the first message only with no name chosen, in a project', async () => {
+    const { repo, env } = sandbox();
+    const { maintainerOffer } = await import('../src/context-new.js');
+    const offer = maintainerOffer(repo, catalog)!;
+    const open = personaTarget(repo, 'project', env);
+    const named = personaTarget(repo, 'project', env, 'qa');
+    expect(personaNewPrompt(undefined, open, personas, offer)).toContain(`The only path you may write for it is ${offer.path}`);
+    expect(personaNewPrompt('qa', named, personas, offer)).not.toContain('maintainer');
+    expect(personaNewPrompt(undefined, personaTarget(repo, 'user', env), personas, offer)).not.toContain('maintainer');
+    expect(personaNewPrompt(undefined, open, personas)).not.toContain('maintainer');
+    // A file that is there is kept as it is by this session's guard, so no update is offered here.
+    expect(personaNewPrompt(undefined, open, personas, { ...offer, mode: 'update' })).not.toContain('maintainer');
+  });
+});

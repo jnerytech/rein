@@ -422,3 +422,102 @@ describe('a change made outside rein (step 7)', () => {
     expect(run(repo, env)).toEqual([]);
   });
 });
+
+describe('a persona file in the review (ADR 0015, sections 4 and 7)', () => {
+  const frontmatter = (extra: string): string => `---\nname: maintainer\ndescription: Maintainer - solo\nmodel: opus\neffort: medium\nworkspace: worktree\n${extra}---\n# Persona: Maintainer\n\n`;
+  const ask = '## Ask the user before\n\n- ask the user before: push\n- ask the user before: publish a release\n\n';
+
+  /** A snapshot of a project whose session was asked to write the maintainer file. */
+  function maintainer(before?: string) {
+    const { repo, env, target } = sandbox();
+    const t = target('all');
+    const path = join(repo, '.rein', 'personas', 'en', 'maintainer.md');
+    mkdirSync(join(path, '..'), { recursive: true });
+    if (before !== undefined) writeFileSync(path, before);
+    const snapshot = takeSnapshot(repo, [t], env, { files: [path], dirs: [] });
+    return { path, snapshot };
+  }
+
+  it('is shown as asked for, with the list of what it asks first printed before the diff', async () => {
+    const { path, snapshot } = maintainer();
+    writeFileSync(path, `${frontmatter('')}Body.\n\n${ask}## Report\n\nDone.\n`);
+    const { io, said } = fakeIo([true]);
+    await reviewSession(snapshot, io, texts);
+    expect(said[0]).toBe(texts.title(path));
+    expect(said.some((line) => line.startsWith('Changed outside the list'))).toBe(false);
+    const box = said.indexOf(texts.askBeforeTitle);
+    const diff = said.findIndex((line) => line.startsWith('+ '));
+    expect(box).toBeGreaterThan(-1);
+    expect(box).toBeLessThan(diff);
+    expect(said.slice(box + 1, box + 3)).toEqual(['  - ask the user before: push', '  - ask the user before: publish a release']);
+    expect(said).toContain(texts.askBeforeNote);
+    expect(readFileSync(path, 'utf8')).toContain('Done.');
+  });
+
+  it('warns when a maintainer has no list, and not for another persona', async () => {
+    const { path, snapshot } = maintainer();
+    writeFileSync(path, `${frontmatter('')}Body.\n`);
+    const { io, said } = fakeIo([false]);
+    await reviewSession(snapshot, io, texts);
+    expect(said).toContain(texts.askBeforeMissing('## Ask the user before'));
+    expect(existsSync(path)).toBe(false);
+  });
+
+  it('shows the fields as rein reads them: the first workspace line wins, and a change is marked', async () => {
+    const { path, snapshot } = maintainer(`${frontmatter('')}Body.\n\n${ask}`);
+    writeFileSync(path, `${frontmatter('').replace('workspace: worktree\n', 'workspace: main\nworkspace: worktree\n')}Body.\n\n${ask}`);
+    const { io, said } = fakeIo([true]);
+    await reviewSession(snapshot, io, texts);
+    const fields = said.find((line) => line.startsWith('rein reads this persona as'));
+    expect(fields).toBe(texts.personaFields('model opus, effort medium, workspace main (changed)'));
+    expect(said).toContain(texts.workspaceToMain);
+  });
+
+  it('shows an invalid field as an error, and undoes by default', async () => {
+    const { path, snapshot } = maintainer(`${frontmatter('')}Body.\n\n${ask}`);
+    const before = readFileSync(path, 'utf8');
+    writeFileSync(path, before.replace('effort: medium', 'effort: turbo'));
+    const { io, said } = fakeIo([]);
+    await reviewSession(snapshot, io, texts);
+    expect(said.some((line) => line.startsWith('Error: invalid effort "turbo"'))).toBe(true);
+    expect(readFileSync(path, 'utf8')).toBe(before);
+  });
+
+  it('refuses a hard character in the file and restores it', async () => {
+    const { path, snapshot } = maintainer();
+    writeFileSync(path, `${frontmatter('')}Body\u200b.\n\n${ask}`);
+    const { io, said, asked } = fakeIo([true]);
+    await reviewSession(snapshot, io, texts);
+    expect(said.some((line) => line.includes('\\u{200b}'))).toBe(true);
+    expect(asked).toEqual([]);
+    expect(existsSync(path)).toBe(false);
+  });
+
+  it('shows a persona file the session was not asked for as outside the list, and does not read the fields of a context file', async () => {
+    const { repo, env, target } = sandbox();
+    const t = target('all');
+    const snapshot = takeSnapshot(repo, [t], env);
+    const other = join(repo, '.rein', 'personas', 'en', 'qa.md');
+    mkdirSync(join(other, '..'), { recursive: true });
+    writeFileSync(other, frontmatter('').replace('maintainer', 'qa') + 'Body.\n');
+    writeFileSync(t.path, 'A fact.\n');
+    const { io, said } = fakeIo([false, false]);
+    await reviewSession(snapshot, io, texts);
+    expect(said).toContain(texts.outside(other));
+    expect(said.filter((line) => line.startsWith('rein reads this persona as'))).toHaveLength(1);
+    expect(existsSync(other)).toBe(false);
+  });
+
+  it('reviews a new persona of rein persona new: any file of the English folder is asked for', async () => {
+    const { repo, env } = sandbox();
+    const dir = join(repo, '.rein', 'personas', 'en');
+    mkdirSync(dir, { recursive: true });
+    const snapshot = takeSnapshot(repo, [], env, { files: [], dirs: [dir] });
+    const path = join(dir, 'qa.md');
+    writeFileSync(path, frontmatter('').replace('maintainer', 'qa') + 'Body.\n');
+    const { io, said } = fakeIo([true]);
+    await reviewSession(snapshot, io, texts);
+    expect(said[0]).toBe(texts.title(path));
+    expect(readFileSync(path, 'utf8')).toContain('Body.');
+  });
+});
