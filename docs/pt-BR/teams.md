@@ -176,8 +176,8 @@ Numa equipe, o rein faz valer isso quando abre a líder, com configurações do 
 
 A guarda transforma um hábito ou um acidente numa recusa visível; ela não é um sandbox. Comandos como
 `bash -c '…'`, `git -c user.name=x commit` ou um redirecionamento do shell ainda passam, e a persona
-da líder manda não contornar a recusa. Um `lead.md` seu na camada do usuário ou do projeto
-continua sendo a líder e recebe a mesma guarda.
+da líder manda não contornar a recusa. Um `lead.md` numa pasta `personas/en/` é um
+[complemento](project-context.md#contexto-do-projeto) da líder, não uma substituição: a líder continua sendo a do rein e recebe a mesma guarda.
 
 Fora de uma equipe, `rein --lead` é um guia do rein: ele explica o rein e oferece `rein team` para o trabalho de verdade,
 sem mudar o projeto. O rein não põe guarda ali, e a sessão mantém o modo de permissão que você

@@ -415,3 +415,10 @@ shipped: **step 5 came before step 4**, because the interview suggests `rein con
   otherwise rein uses `os.homedir()` + `.config`. The same rule holds for `XDG_STATE_HOME` and
   `.local/state` (ADR 0001's state folder). One module computes both (board R2, `locations.ts`),
   so every folder rein reads agrees.
+
+## Note (2026-12-16)
+
+ADR 0017 changes where the context files live. The folders `context/` of this ADR (`~/.config/rein/context/`,
+`projects/<key>/context/` and `.rein/context/`) are not read any more: `all.md` and `<persona>.md` now sit in
+`personas/en/` of the same three layers, as plain text complements, with `--repo`, `--project` and `--global` choosing
+the layer. The rest of this ADR (the order of the layers, the limits, the header in the prompt) stands.

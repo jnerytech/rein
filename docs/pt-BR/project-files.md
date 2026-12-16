@@ -21,7 +21,7 @@ arquivos fora do repositório (`external`):
 
 | Arquivo | `repo` (padrão no git) | `external` |
 | --- | --- | --- |
-| O seu contexto para este projeto | `.rein/context/` | `~/.config/rein/projects/<key>/context/` |
+| O seu contexto para este projeto | `.rein/personas/en/` | `~/.config/rein/projects/<key>/personas/en/` |
 | Os ADRs do arquiteto, quando o projeto não guarda os seus | `.rein/adr/` | `~/.config/rein/projects/<key>/adr/` |
 | O board de tarefas de uma equipe | `.rein/runs/<run>/board.md` | `~/.local/state/rein/teams/<run>/board.md` |
 | O [board do projeto](#um-board-por-equipe-ou-por-projeto), quando as equipes dele compartilham um | `.rein/board/board.md` | `~/.config/rein/projects/<key>/board/board.md` |
@@ -140,9 +140,10 @@ item abaixo num repositório git novo e confere que o `git status` fica vazio e 
 
 | O quê | Feito por | Onde | O git vê |
 | --- | --- | --- | --- |
-| Contexto do projeto | `rein context new`, `edit`, `promote` | `.rein/context/` (modo `repo`, ou `--repo`) | Não |
-| Seu contexto privado do projeto | `rein context new --project`, `edit --project` | `~/.config/rein/projects/<chave>/context/` | Não está no repositório |
-| Personas do projeto | `rein persona new`, `rein --persona-creator` | `.rein/personas/<idioma>/` nos dois modos | Não |
+| Contexto do projeto | `rein context new`, `edit`, `promote` | `.rein/personas/en/` (modo `repo`, ou `--repo`) | Não |
+| Seu contexto privado do projeto | `rein context new --project`, `edit --project` | `~/.config/rein/projects/<chave>/personas/en/` | Não está no repositório |
+| Personas do projeto | `rein persona new --repo` (ou sem flag no modo `repo`), `rein --persona-creator` | `.rein/personas/<idioma>/` | Não |
+| Suas personas privadas do projeto | `rein persona new --project` (ou sem flag no modo `external`) | `~/.config/rein/projects/<chave>/personas/<idioma>/` | Não está no repositório |
 | Equipes salvas do projeto | `rein team ... --save --project` | `.rein/teams/` | Não |
 | ADRs do arquiteto | a persona architect | `.rein/adr/` (modo `repo`) | Não |
 | Specs, board do projeto, boards arquivados | a líder de uma equipe, `rein team prune` | `.rein/specs/`, `.rein/board/`, `.rein/boards/`: cada uma também tem um `.gitignore` próprio | Não |
@@ -150,7 +151,7 @@ item abaixo num repositório git novo e confere que o `git status` fica vazio e 
 | Modelos de board e de spec | você | `.rein/templates/` nos dois modos | Não |
 | A escolha de armazenamento | `rein project store` | `.rein/config.json` | Não, a menos que o seu repositório o versione |
 
-No modo `external`, as personas, os modelos e as equipes do projeto continuam em `.rein/`, então o rein ainda escreve o
-`.rein/.gitignore` quando uma sessão começa num projeto que tem `.rein/`, e quando cria uma persona. Fora do git não há
+No modo `external`, os modelos e as equipes do projeto continuam em `.rein/`, então o rein ainda escreve o
+`.rein/.gitignore` quando uma sessão começa num projeto que tem `.rein/`. Fora do git não há
 o que ignorar. Dois casos aparecem no git de propósito: você escolheu versionar o `.rein/` (`rein project store --no-gitignore`),
 e as specs quando você escolheu que o git as versione.

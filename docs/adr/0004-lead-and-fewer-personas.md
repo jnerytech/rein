@@ -310,3 +310,8 @@ in the table of section 1.
 - rein passes it in `REIN_LEAD_MEMORY`. It is a second variable rather than a list in
   `REIN_LEAD_WRITABLE`, so that a path holding the separator cannot open another folder.
 - The guard resolves links in each of the two roots, as before. The refusal names both.
+
+## Note (2026-12-16)
+
+ADR 0017 changes one thing here: a `lead.md` in a layer is a complement of the lead, in plain text, and no longer
+replaces it. The lead that only coordinates stays rein's own in every layer.
