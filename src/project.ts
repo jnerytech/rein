@@ -7,6 +7,7 @@ import { type ContextLayer, contextDirs, lineCount, linesLabel, MAX_CONTEXT_LINE
 import { checkoutRoot, contextRoot, findProjectRoot, git, projectReinDir, realRoot, reinConfigDir, repositoryRoot } from './locations.js';
 import { writeFileAtomic, writeJsonAtomic } from './fs-util.js';
 import { MENU_TEXTS, type MenuTexts } from './menu-texts.js';
+import { contextCopyMarks, markLabel } from './prompt-copy.js';
 import { printErr, printOut, shortPath, shownPath, terminalWidth } from './terminal.js';
 import {
   assertReinLayerPath,
@@ -1313,7 +1314,8 @@ function contextStatus(cwd: string, personas: ReadonlySet<string>, only: string 
         if (text === undefined) continue;
         const lines = lineCount(text);
         sizes.set(name, (sizes.get(name) ?? 0) + lines);
-        row(count(lines));
+        const marks = contextCopyMarks(cwd, name, env).filter((mark) => mark.layer === layer);
+        row([count(lines), ...marks.map((mark) => markLabel(mark, MENU_TEXTS.en.promptCopy))].join('  '));
       } catch (err) {
         row(`skipped: ${(err as Error).message}`);
       }

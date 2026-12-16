@@ -41,6 +41,9 @@ Usage:
                               Have Claude write a new persona: it reads the project and asks. It goes in
                               the project's .rein/personas in a project (git ignores it), else in your own
                               personas; --project and --user choose. It starts in acceptEdits, not yolo
+  rein persona copy <persona>... [--lang <lang>] [--mode <mode>|--safe]
+                              Have Claude write a copy of built-in personas in your language to read. rein
+                              never sends it to a model; it is a translation and may differ from the English
   rein team [...]             Start or manage a team of personas (rein team --help)
 ${contextHelpText()}
 

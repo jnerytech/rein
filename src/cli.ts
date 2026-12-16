@@ -13,7 +13,9 @@ import { checkSessionProject, describeSessionProject } from './project-connectio
 import type { LaunchOptions } from './options.js';
 import { loadPersonas, personaList, projectPersonaDir, type PersonaCatalog } from './personas.js';
 import { reviewPending, terminalReviewIo } from './context-review.js';
-import { finishPendingReview, runReviewed } from './context-session.js';
+import { finishPendingReview, runPersonaCopy, runReviewed } from './context-session.js';
+import { builtinPersonaNames, parsePersonaCopy } from './persona-copy.js';
+import { markLabel, personaCopyMarks } from './prompt-copy.js';
 import { contextNewLaunch, contextNewSession, parseContextNew } from './context-new.js';
 import type { ContextTarget } from './project.js';
 import { parsePersonaNew, personaNewLaunch, personaNewSession, preparePersonaDir, type PersonaTarget } from './persona-new.js';
@@ -42,10 +44,10 @@ function checkSoloProject(passthrough: string[], texts: MenuTexts, printCmd = fa
 }
 
 /** The guard of a creator session over the context file or the persona it writes (ADR 0015, section 2), and the lines to tell first. */
-function creatorGuard(target: { context?: ContextTarget[]; persona?: PersonaTarget }, catalog: PersonaCatalog, bin: string, texts: MenuTexts, permission: LaunchOptions['permission']) {
+function creatorGuard(target: { context?: ContextTarget[]; persona?: PersonaTarget; copies?: string[] }, catalog: PersonaCatalog, bin: string, texts: MenuTexts, permission: LaunchOptions['permission']) {
   const personas = new Set(catalog.keys());
   const guard = target.context
-    ? contextNewSession(target.context, personas, bin, texts, permission)
+    ? contextNewSession(target.context, personas, bin, texts, permission, process.cwd(), process.env, target.copies)
     : target.persona
       ? personaNewSession(target.persona, personas, bin, texts, permission)
       : undefined;
@@ -54,14 +56,14 @@ function creatorGuard(target: { context?: ContextTarget[]; persona?: PersonaTarg
 }
 
 /** Opens the persona-creator session that `context new` and `persona new` prepared. */
-async function launchCreator(options: LaunchOptions, catalog: PersonaCatalog, bin: string, lang: string | undefined, target: { context?: ContextTarget[]; persona?: PersonaTarget }): Promise<void> {
+async function launchCreator(options: LaunchOptions, catalog: PersonaCatalog, bin: string, lang: string | undefined, target: { context?: ContextTarget[]; persona?: PersonaTarget; copies?: string[] }): Promise<void> {
   const texts = menuLanguage(lang).texts;
   checkSoloProject(options.passthrough, texts);
   await openSessionProject(process.cwd(), catalog, options.lang);
   const guard = creatorGuard(target, catalog, bin, texts, options.permission);
   const args = prepare(catalog, withPromptRefresh(withSoloHub(options), bin), guard ? { settings: guard.settings } : {});
   exportEffort(args);
-  if (target.context) endLike((await runReviewed(bin, args, guard?.env, target.context, texts)).end);
+  if (target.context) endLike((await runReviewed(bin, args, guard?.env, target.context, texts, target.copies)).end);
   else launch(bin, args, guard ? { env: guard.env } : {});
 }
 
@@ -73,6 +75,11 @@ function printList(catalog: PersonaCatalog, lang: string, context: ReadonlyMap<s
   const width = terminalWidth();
   const t = textsFor(lang);
   const marks = new Map([...context].map(([name, lines]) => [name, width === undefined ? t.personaContext(lines).trim() : t.personaContextShort(lines)]));
+  // A copy of a built-in persona that is not current, after its context mark.
+  for (const name of catalog.keys()) {
+    const stale = personaCopyMarks(name).map((mark) => markLabel(mark, t.promptCopy));
+    if (stale.length) marks.set(name, [marks.get(name), ...stale].filter(Boolean).join(' '));
+  }
   for (const line of personaList(catalog, lang, marks, width, t.personaDescriptions)) console.log(line);
 }
 
@@ -119,15 +126,21 @@ async function main(): Promise<void> {
       }
       if (parsed.argv[0] === 'new') {
         await finishPendingReview(new Set(catalog.keys()), menuLanguage(parsed.lang).texts);
-        const { options, targets } = contextNewLaunch(parseContextNew(parsed.argv.slice(1), new Set(catalog.keys())), new Set(catalog.keys()), parsed.lang ?? (process.env.REIN_LANG || undefined));
+        const { options, targets, copies } = contextNewLaunch(parseContextNew(parsed.argv.slice(1), new Set(catalog.keys())), new Set(catalog.keys()), parsed.lang ?? (process.env.REIN_LANG || undefined));
         for (const target of targets) for (const line of prepareContextFile(process.cwd(), target)) printErr(line);
-        await launchCreator(options, catalog, bin, parsed.lang, { context: targets });
+        await launchCreator(options, catalog, bin, parsed.lang, { context: targets, copies });
         return;
       }
       runContext(parsed.argv, new Set(catalog.keys()));
       return;
     case 'persona': {
-      if (parsed.argv[0] !== 'new') throw new UsageError('Usage: rein persona new [<name>] [--project|--user] [--mode <mode>|--safe]');
+      if (parsed.argv[0] === 'copy') {
+        const texts = menuLanguage(parsed.lang).texts;
+        const request = parsePersonaCopy(parsed.argv.slice(1), new Set(builtinPersonaNames()), texts);
+        endLike(await runPersonaCopy(request, catalog, parsed.lang ?? (process.env.REIN_LANG || undefined)));
+        return;
+      }
+      if (parsed.argv[0] !== 'new') throw new UsageError('Usage: rein persona new [<name>] [--project|--user] [--mode <mode>|--safe]\n       rein persona copy <persona>... [--lang <lang>] [--mode <mode>|--safe]');
       const { options, target } = personaNewLaunch(parsePersonaNew(parsed.argv.slice(1)), new Set(catalog.keys()), parsed.lang ?? (process.env.REIN_LANG || undefined));
       for (const line of preparePersonaDir(target)) printErr(line);
       await launchCreator(options, catalog, bin, parsed.lang, { persona: target });

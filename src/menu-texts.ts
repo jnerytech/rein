@@ -228,6 +228,19 @@ const en = {
     leadOpen: 'rein: the lead takes the new context when you close it (/exit) and run rein team resume in a new terminal.',
     sessionEnded: 'rein: the context session did not end well, so the team was not started.',
   },
+  promptCopy: {
+    /** After a session that made copies: what a copy is, and is not. */
+    note: 'rein: a copy is a translation a model made so you can read the English text. It does not prove what is sent: the English file is what a model reads.',
+    stamped: (path: string): string => `rein: copy saved at ${path}.`,
+    refused: (path: string, chars: string): string => `rein: the copy at ${path} has a character you cannot see (${chars}), so rein deleted it.`,
+    dropped: (path: string): string => `rein: you undid the English file, so rein deleted its copy at ${path}.`,
+    noSource: (path: string): string => `rein: the English file of the copy at ${path} is not there, so rein deleted the copy.`,
+    outOfDate: (lang: string): string => `(${lang} copy out of date)`,
+    unmarked: (lang: string): string => `(${lang} copy not made by rein)`,
+    usage: 'Usage: rein persona copy <persona>... [--lang <lang>] [--mode <mode>|--safe]',
+    english: 'The personas are in English, so there is nothing to copy. Name another language with --lang, e.g. --lang pt-BR.',
+    notBuiltIn: (name: string): string => `${name} is not a built-in persona. A persona of your own or of the project is yours to translate where it is.`,
+  },
   contextNew: {
     hooksOff: (file: string): string => `rein: ${file} turns hooks off or allows only managed ones, so the guard that keeps this session to its own file may not run. Every write still asks, so read each one before you answer yes.`,
     hooksOffRefused: (file: string): string => `${file} turns hooks off or allows only managed ones, so the guard of this session may not run, and in acceptEdits mode nothing else would ask. Use the default mode, or turn the setting off.`,
@@ -913,6 +926,18 @@ const ptBR: MenuTexts = {
     notTried: (members: string): string => `rein: não reiniciados: ${members}. Rode rein team refresh para eles quando o host funcionar.`,
     leadOpen: 'rein: a líder usa o contexto novo quando você a fechar (/exit) e rodar rein team resume em outro terminal.',
     sessionEnded: 'rein: a sessão de contexto não terminou bem, então a equipe não foi iniciada.',
+  },
+  promptCopy: {
+    note: 'rein: a cópia é uma tradução que um modelo fez para você ler o texto em inglês. Ela não prova o que é enviado: o arquivo em inglês é o que um modelo lê.',
+    stamped: (path: string): string => `rein: cópia salva em ${path}.`,
+    refused: (path: string, chars: string): string => `rein: a cópia em ${path} tem um caractere que você não vê (${chars}), então o rein a apagou.`,
+    dropped: (path: string): string => `rein: você desfez o arquivo em inglês, então o rein apagou a cópia dele em ${path}.`,
+    noSource: (path: string): string => `rein: o arquivo em inglês da cópia em ${path} não está lá, então o rein apagou a cópia.`,
+    outOfDate: (lang: string): string => `(cópia ${lang} desatualizada)`,
+    unmarked: (lang: string): string => `(cópia ${lang} não feita pelo rein)`,
+    usage: 'Uso: rein persona copy <persona>... [--lang <idioma>] [--mode <modo>|--safe]',
+    english: 'As personas estão em inglês, então não há o que copiar. Indique outro idioma com --lang, por exemplo --lang pt-BR.',
+    notBuiltIn: (name: string): string => `${name} não é uma persona embutida. Uma persona sua ou do projeto é sua para traduzir onde ela está.`,
   },
   contextNew: {
     hooksOff: (file: string): string => `rein: ${file} desliga os hooks ou permite só os gerenciados, então a proteção que mantém esta sessão no próprio arquivo pode não rodar. Toda escrita ainda pergunta: leia cada uma antes de responder sim.`,
