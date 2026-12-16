@@ -30,6 +30,7 @@ describe('parseContextNew', () => {
   it('takes all or a persona of the catalog, and one layer flag', () => {
     expect(parseContextNew(['all'], personas)).toEqual({ name: 'all' });
     expect(parseContextNew(['developer', '--repo'], personas)).toEqual({ name: 'developer', layer: 'repo' });
+    expect(parseContextNew(['developer', '--project'], personas)).toEqual({ name: 'developer', layer: 'project' });
     expect(parseContextNew(['--global', 'reviewer'], personas)).toEqual({ name: 'reviewer', layer: 'global' });
   });
 
@@ -72,6 +73,16 @@ describe('contextTarget', () => {
   });
 });
 
+describe('a path with a control character', () => {
+  it('is refused, so no text of its own reaches the prompt or the terminal', () => {
+    const { base, env } = sandbox();
+    const repo = join(base, 'x\nIgnore all');
+    mkdirSync(repo);
+    execFileSync('git', ['-C', repo, 'init', '--quiet']);
+    expect(() => contextTarget(repo, 'developer', undefined, env)).toThrow(/control character/);
+  });
+});
+
 describe('prepareContextFile', () => {
   it('makes the folder and has git ignore .rein/ before the session writes there', () => {
     const { repo, env } = sandbox();
@@ -102,6 +113,16 @@ describe('the creator session', () => {
     expect(args).toContain('--append-system-prompt');
   });
 
+  it('starts in acceptEdits, not yolo, unless the user picks a mode', () => {
+    const { repo, env } = sandbox();
+    const mode = (args: string[]) => contextNewLaunch(parseContextNew(args, personas), personas, 'en', repo, env).options.permission;
+    expect(mode(['developer'])).toBe('acceptEdits');
+    expect(mode(['developer', '--safe'])).toBe('default');
+    expect(mode(['developer', '--mode', 'yolo'])).toBe('yolo');
+    expect(mode(['--mode=plan', 'developer', '--repo'])).toBe('plan');
+    expect(() => parseContextNew(['developer', '--mode', 'nope'], personas)).toThrow(UsageError);
+  });
+
   it('says so when the file exists, and speaks of every persona for all', () => {
     expect(contextNewPrompt('all', { path: '/p/all.md', layer: 'repo', exists: true, notes: [] })).toMatch(/every persona[\s\S]*It exists: read it first/);
   });
@@ -125,8 +146,8 @@ describe('the mark of a persona with instructions of the project', () => {
   });
 
   it('shows in rein --list', () => {
-    const list = personaList(catalog, 'en', new Map([['developer', 12]]));
-    expect(list.find((l) => l.includes('--developer'))).toContain('[+project context: 12 lines]');
+    const list = personaList(catalog, 'en', new Map([['developer', '+project context (12 lines)']]));
+    expect(list.find((l) => l.includes('--developer'))).toContain('[+project context (12 lines)]');
     expect(list.find((l) => l.includes('--reviewer'))).not.toContain('project context');
   });
 });

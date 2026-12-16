@@ -8,7 +8,7 @@ import { claudeBin, launch, prepare } from './launch.js';
 import { exportEffort, withSoloHub } from './solo-hub.js';
 import { menuLanguage, MenuCancelled, openSessionProject, runInteractive } from './interactive.js';
 import { terminalAsk } from './ask-sync.js';
-import { MENU_TEXTS, type MenuTexts } from './menu-texts.js';
+import { MENU_TEXTS, textsFor, type MenuTexts } from './menu-texts.js';
 import { checkSessionProject, describeSessionProject } from './project-connection.js';
 import type { LaunchOptions } from './options.js';
 import { loadPersonas, personaList, projectPersonaDir, type PersonaCatalog } from './personas.js';
@@ -42,7 +42,8 @@ function printList(catalog: PersonaCatalog, lang: string, context: ReadonlyMap<s
     console.log('No personas found.');
     return;
   }
-  for (const line of personaList(catalog, lang, context)) console.log(line);
+  const marks = new Map([...context].map(([name, lines]) => [name, textsFor(lang).personaContext(lines).trim()]));
+  for (const line of personaList(catalog, lang, marks)) console.log(line);
 }
 
 /** For --last: switch to resuming the newest saved session of the persona, if there is one. */

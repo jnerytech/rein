@@ -1026,8 +1026,18 @@ function discardEmpty(path: string, madeDir: string | undefined, ignore?: string
   }
 }
 
-function editContext(cwd: string, name: string, layer: ContextLayer, env: NodeJS.ProcessEnv, out: (line: string) => void): void {
+/** Where a context file goes without a flag: the repository's `.rein/context/` for a project that keeps its files there, else this project's private folder. */
+function defaultContextLayer(cwd: string, env: NodeJS.ProcessEnv): ContextLayer {
+  return projectStorage(cwd, env).mode === 'repo' ? 'repo' : 'project';
+}
+
+function editContext(cwd: string, name: string, chosen: ContextLayer | undefined, env: NodeJS.ProcessEnv, out: (line: string) => void): void {
   const { paths, notes } = contextFiles(cwd, name, env);
+  const layer = chosen ?? defaultContextLayer(cwd, env);
+  // The default moved to the repository's folder: a private file at the old place is still read, so say where it is.
+  if (chosen === undefined && layer === 'repo' && statSync(paths.project, { throwIfNoEntry: false })?.isFile()) {
+    out(`rein: you also have a private file for this project, ${paths.project}: edit it with --project.`);
+  }
   if (layer === 'project') notes.forEach(out);
   const path = paths[layer];
   if (layer === 'repo') assertReinLayerPath(dirname(path), basename(path));
@@ -1066,9 +1076,11 @@ export interface ContextTarget {
  * `.rein/context/` for a project that keeps its files there, else the private folder of this project. Writes nothing.
  */
 export function contextTarget(cwd: string, name: string, layer: ContextLayer | undefined, env: NodeJS.ProcessEnv = process.env): ContextTarget {
-  const chosen = layer ?? (projectStorage(cwd, env).mode === 'repo' ? 'repo' : 'project');
+  const chosen = layer ?? defaultContextLayer(cwd, env);
   const { paths, notes } = contextFiles(cwd, name, env);
   const path = paths[chosen];
+  // The path goes into a prompt and the terminal: a control character (a newline in a folder name) could carry text of its own.
+  if (/\p{Cc}/u.test(path)) throw new RefusedError(`${JSON.stringify(path)} has a control character; rename the folder`);
   return { path, layer: chosen, exists: statSync(path, { throwIfNoEntry: false })?.isFile() === true, notes: chosen === 'project' ? notes : [] };
 }
 
@@ -1309,7 +1321,7 @@ export function runContext(
   out: (line: string) => void = (line) => console.log(line),
 ): void {
   const [command = 'status', ...args] = argv;
-  const known = command === 'edit' ? ['--repo', '--global'] : command === 'decline' ? ['--undo'] : command === 'promote' ? ['--replace'] : [];
+  const known = command === 'edit' ? ['--repo', '--global', '--project'] : command === 'decline' ? ['--undo'] : command === 'promote' ? ['--replace'] : [];
   const flags = args.filter((arg) => known.includes(arg));
   const [argument, ...rest] = args.filter((arg) => !flags.includes(arg));
   // The name of a context file: `all` or a persona's.
@@ -1326,7 +1338,7 @@ export function runContext(
     return;
   }
   if (!rest.length && command === 'edit' && named && flags.length <= 1) {
-    const layer = flags[0] === '--repo' ? 'repo' : flags[0] === '--global' ? 'global' : 'project';
+    const layer = flags[0] === '--repo' ? 'repo' : flags[0] === '--global' ? 'global' : flags[0] === '--project' ? 'project' : undefined;
     editContext(cwd, fileName(argument), layer, env, out);
     return;
   }
@@ -1344,7 +1356,7 @@ export function runContext(
     return;
   }
   throw new UsageError(
-    'Usage: rein context [status [<persona>]] | new <all|persona> [--repo|--global] | edit <all|persona> [--repo|--global] | promote <all|persona> [--replace] | link <key> | decline [--undo]',
+    'Usage: rein context [status [<persona>]] | new <all|persona> [--repo|--project|--global] | edit <all|persona> [--repo|--project|--global] | promote <all|persona> [--replace] | link <key> | decline [--undo]',
   );
 }
 

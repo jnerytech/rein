@@ -37,7 +37,7 @@ import { RefusedError } from './args.js';
 import { readBoardMode } from './storage.js';
 import { contextTarget, isProject, openProject, personaContextLines, planStorage, setBoardMode, setGitignore, setSpecsMode, setStorage, specsTracked, storageState } from './project.js';
 import type { ContextTarget } from './project.js';
-import { contextNewPrompt, CREATOR } from './context-new.js';
+import { CONTEXT_NEW_PERMISSION, contextNewPrompt, CREATOR } from './context-new.js';
 import { resumableSessions, suggestSessionName, timeAgo } from './session-name.js';
 import { activeRuns } from './team/active-runs.js';
 import { RUN_ENV } from './team/session-args.js';
@@ -605,7 +605,8 @@ export async function runInteractive(
       const chosen: LaunchOptions = {
         persona: persona || undefined,
         lang,
-        permission,
+        // The guided session reads the project: it is not started in the mode the user last chose.
+        permission: guided ? CONTEXT_NEW_PERMISSION : permission,
         model: model || undefined,
         effort: effort || undefined,
         session,

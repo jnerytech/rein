@@ -783,6 +783,7 @@ describe('project instructions from the menu', () => {
     expect(asked[1]!.options!.map((o) => o.value)).toEqual(['all', ...catalog.keys()]);
     expect(confirmed).toBe(true);
     expect(options.persona).toBe('persona-creator');
+    expect(options.permission).toBe('acceptEdits');
     expect(options.passthrough[0]).toContain('the developer persona');
     expect(options.passthrough[0]).toContain(`Write only to this file: ${contextNew!.path}`);
     expect(contextNew!.layer).toBe('project');
