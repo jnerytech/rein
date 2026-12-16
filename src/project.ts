@@ -1506,7 +1506,7 @@ export function announceContextChanges(cwd: string, personas: ReadonlySet<string
   const record = readRecord(recordFile(env, project.key));
   const seen = record?.seenContext;
   // The repository's files also count as seen for every content the notice of new repository context knows.
-  const known = (key: string): boolean => seen?.[key] === now[key] || [record?.seenRepo?.[repoContextFile(key.slice('repo/'.length))] ?? []].flat().includes(now[key]!);
+  const known = (key: string): boolean => seen?.[key] === now[key] || [record?.seenRepo?.[repoContextFile(basename(key, '.md'))] ?? []].flat().includes(now[key]!);
   const changed = seen ? keys.filter((key) => seen[key] !== undefined && !known(key)) : [];
   const fresh = seen ? keys.filter((key) => seen[key] === undefined && !known(key)) : [];
   if (seen && !changed.length && !fresh.length && keys.every(known)) return;
