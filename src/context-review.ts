@@ -1,0 +1,525 @@
+/**
+ * The review after a guided session (ADR 0015, section 4): what the session changed in the context files, and in
+ * every other file of the context and persona folders, is checked against a hard set of characters, shown as a diff
+ * with every unusual character written as an escape, and kept or undone, file by file. The default is to undo.
+ *
+ * Before the session rein keeps the text of each file in memory (a session with Bash could overwrite the copy on
+ * disk) and a copy of each target in `projects/<key>/context-prev/`, only for a terminal closed before the review
+ * ends: `rein context review` finishes it from those.
+ */
+import { lstatSync, mkdirSync, readdirSync, readlinkSync, renameSync, rmSync, symlinkSync } from 'node:fs';
+import { basename, dirname, join, relative, sep } from 'node:path';
+import { createInterface } from 'node:readline';
+import { RefusedError } from './args.js';
+import { type ContextLayer, contextDirs, MAX_CONTEXT_LINES, readContextFile } from './context.js';
+import { safeRead, tempPathOf, writeFileAtomic, writeJsonAtomic } from './fs-util.js';
+import { checkoutRoot } from './locations.js';
+import type { MenuTexts } from './menu-texts.js';
+import { projectPersonaDir, userPersonaDir } from './personas.js';
+import { contextPrevDir, lookupProject, markContextSeen, type ContextTarget } from './project.js';
+import { assertReinPath } from './storage.js';
+import { printErr } from './terminal.js';
+
+type Texts = MenuTexts['contextReview'];
+
+/** The largest context file the review reads, and the most files it watches. */
+const MAX_BYTES = 64 * 1024;
+const MAX_WATCHED = 300;
+/** Lines of the diff kept around a change. */
+const AROUND = 2;
+
+/** What the review needs from a terminal. */
+export interface ReviewIo {
+  /** Whether a person can answer. Without one a review stays pending. */
+  interactive: boolean;
+  out(line: string): void;
+  /** Asks a yes/no question, default no. Input typed before the question is drawn is dropped. */
+  confirm(question: string): Promise<boolean>;
+}
+
+/** What a path held: a file with its text and mode, a link, a file too big to keep, or something else. */
+type Entry = { kind: 'file'; text: string; mode: number } | { kind: 'link'; to: string } | { kind: 'big'; sig: string } | { kind: 'other' };
+
+const same = (a: Entry | undefined, b: Entry | undefined): boolean => {
+  if (a === undefined || b === undefined) return a === b;
+  if (a.kind !== b.kind) return false;
+  if (a.kind === 'file') return a.text === (b as typeof a).text;
+  if (a.kind === 'link') return a.to === (b as typeof a).to;
+  if (a.kind === 'big') return a.sig === (b as typeof a).sig;
+  return true;
+};
+
+/** Reads what is at `path` without following a link; undefined when nothing is there. */
+function entryAt(path: string): Entry | undefined {
+  const stat = lstatSync(path, { throwIfNoEntry: false });
+  if (!stat) return undefined;
+  if (stat.isSymbolicLink()) return { kind: 'link', to: readlinkSync(path) };
+  if (!stat.isFile()) return { kind: 'other' };
+  if (stat.size > MAX_BYTES) return { kind: 'big', sig: `${stat.size}:${stat.mtimeMs}` };
+  const read = safeRead(path, MAX_BYTES);
+  return 'text' in read ? { kind: 'file', text: read.text, mode: stat.mode & 0o777 } : { kind: 'other' };
+}
+
+/** Every file in `dirs` and the folders below them (two levels: `<lang>/<name>.md`), by path. */
+function scan(dirs: readonly string[]): { tree: Map<string, Entry>; truncated: boolean } {
+  const tree = new Map<string, Entry>();
+  let truncated = false;
+  const walk = (dir: string, depth: number): void => {
+    let names: string[];
+    try {
+      names = readdirSync(dir).sort();
+    } catch {
+      return;
+    }
+    for (const name of names) {
+      if (tree.size >= MAX_WATCHED) {
+        truncated = true;
+        return;
+      }
+      const path = join(dir, name);
+      const entry = entryAt(path);
+      if (entry === undefined) continue;
+      if (entry.kind === 'other' && lstatSync(path).isDirectory()) {
+        if (depth < 2) walk(path, depth + 1);
+      } else tree.set(path, entry);
+    }
+  };
+  for (const dir of dirs) walk(dir, 0);
+  return { tree, truncated };
+}
+
+/** The folders a guided session must not change beyond its targets: every layer's context folder and the persona folders. */
+export function watchedDirs(cwd: string, env: NodeJS.ProcessEnv = process.env): string[] {
+  const { key } = lookupProject(cwd, env);
+  return [...contextDirs(checkoutRoot(cwd), key, env).map(([, dir]) => dir), projectPersonaDir(cwd), userPersonaDir(env)];
+}
+
+interface SnapTarget {
+  path: string;
+  layer: ContextLayer;
+  name: string;
+  /** The file as it was; undefined when it did not exist. */
+  before: Extract<Entry, { kind: 'file' }> | undefined;
+}
+
+/** What a session started from, kept in memory. */
+export interface ContextSnapshot {
+  targets: SnapTarget[];
+  tree: Map<string, Entry>;
+  dirs: string[];
+  truncated: boolean;
+  cwd: string;
+  env: NodeJS.ProcessEnv;
+}
+
+/** What the copies on disk say (`pending.json`). */
+interface Pending {
+  version: 1;
+  targets: { path: string; layer: ContextLayer; name: string; copy?: string }[];
+}
+
+const MANIFEST = 'pending.json';
+
+/** The name `<layer>/<name>.md` of a target, from its path. */
+const nameOf = (path: string): string => basename(path, '.md');
+
+/** The private folder of the copies: made 0700, and refused when it, or the folder above, is a link. */
+function ensurePrevDir(cwd: string, env: NodeJS.ProcessEnv): string {
+  const dir = contextPrevDir(cwd, env);
+  for (const level of [dirname(dir), dir]) {
+    const stat = lstatSync(level, { throwIfNoEntry: false });
+    if (stat && (stat.isSymbolicLink() || !stat.isDirectory())) throw new RefusedError(`${level} is not a plain folder, and rein keeps its copies there. Nothing changed.`);
+  }
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  return dir;
+}
+
+/** Whether a review is pending: a session whose review did not end left its copies. */
+export function hasPendingReview(cwd: string, env: NodeJS.ProcessEnv = process.env): boolean {
+  return lstatSync(join(contextPrevDir(cwd, env), MANIFEST), { throwIfNoEntry: false }) !== undefined;
+}
+
+/**
+ * Takes the text and hash of each target and of every file the session must not touch, and puts a copy of each target
+ * in `context-prev/`. Refuses to start over a pending review, and a target that is not a regular file.
+ */
+export function takeSnapshot(cwd: string, targets: readonly ContextTarget[], env: NodeJS.ProcessEnv = process.env): ContextSnapshot {
+  if (hasPendingReview(cwd, env)) throw new RefusedError('A review of an earlier session is pending: run rein context review first. Nothing changed.');
+  const dirs = watchedDirs(cwd, env);
+  const { tree, truncated } = scan(dirs);
+  const snaps: SnapTarget[] = targets.map((target) => {
+    const before = entryAt(target.path);
+    if (before !== undefined && before.kind !== 'file') throw new RefusedError(`${target.path} is not a regular file of at most ${MAX_BYTES / 1024} KB, so a session cannot be checked against it. Nothing changed.`);
+    return { path: target.path, layer: target.layer, name: nameOf(target.path), before };
+  });
+  const dir = ensurePrevDir(cwd, env);
+  const manifest: Pending = { version: 1, targets: [] };
+  snaps.forEach((snap, i) => {
+    const copy = snap.before ? `${i}-${snap.layer}-${snap.name}.md` : undefined;
+    if (copy) writeFileAtomic(join(dir, copy), snap.before!.text, 0o600);
+    manifest.targets.push({ path: snap.path, layer: snap.layer, name: snap.name, ...(copy ? { copy } : {}) });
+  });
+  writeJsonAtomic(join(dir, MANIFEST), manifest);
+  return { targets: snaps, tree, dirs, truncated, cwd, env };
+}
+
+/** Removes the copies and the manifest: the review is done. */
+function clearPending(cwd: string, env: NodeJS.ProcessEnv): void {
+  rmSync(contextPrevDir(cwd, env), { recursive: true, force: true });
+}
+
+// ---- Checking and showing a text ----
+
+/** A character the file may not carry: control, format, separator, variation selectors. A newline, a tab and a plain space are allowed. */
+const HARD = /[\p{C}\p{Z}\u{FE00}-\u{FE0F}\u{E0100}-\u{E01EF}]/u;
+const allowed = (char: string): boolean => char === '\n' || char === '\t' || char === ' ';
+
+/** The characters of `line` that the hard set refuses, written as escapes. */
+export function hardChars(line: string): string[] {
+  return [...line].filter((char) => HARD.test(char) && !allowed(char)).map(escapeChar);
+}
+
+function escapeChar(char: string): string {
+  return `\\u{${char.codePointAt(0)!.toString(16)}}`;
+}
+
+/**
+ * `text` as a terminal draws it with no surprise: printable ASCII and the accented letters of Latin-1 and Latin Extended-A
+ * as they are, every other character as an escape, so what the user sees is what is in the file.
+ */
+export function escaped(text: string): string {
+  return [...text]
+    .map((char) => {
+      const code = char.codePointAt(0)!;
+      return (code >= 0x20 && code <= 0x7e) || (code >= 0xa0 && code <= 0x17f && /\p{L}/u.test(char)) ? char : escapeChar(char);
+    })
+    .join('');
+}
+
+interface Op {
+  t: ' ' | '+' | '-';
+  line: string;
+  /** Line number in the new text, for ' ' and '+'. */
+  at?: number;
+}
+
+/** The line diff of `before` to `after`: the common start and end are cut, the rest is a longest common subsequence. */
+export function diffLines(before: string[], after: string[]): Op[] {
+  let start = 0;
+  while (start < before.length && start < after.length && before[start] === after[start]) start++;
+  let endB = before.length;
+  let endA = after.length;
+  while (endB > start && endA > start && before[endB - 1] === after[endA - 1]) {
+    endB--;
+    endA--;
+  }
+  const a = before.slice(start, endB);
+  const b = after.slice(start, endA);
+  const ops: Op[] = before.slice(0, start).map((line, i) => ({ t: ' ', line, at: i + 1 }));
+  if (a.length * b.length > 4_000_000) {
+    // Too big to match line by line: all of it counts as changed.
+    ops.push(...a.map((line): Op => ({ t: '-', line })), ...b.map((line, i): Op => ({ t: '+', line, at: start + i + 1 })));
+  } else {
+    const width = b.length + 1;
+    const lcs = new Int32Array((a.length + 1) * width);
+    for (let i = a.length - 1; i >= 0; i--) {
+      for (let j = b.length - 1; j >= 0; j--) {
+        lcs[i * width + j] = a[i] === b[j] ? lcs[(i + 1) * width + j + 1]! + 1 : Math.max(lcs[(i + 1) * width + j]!, lcs[i * width + j + 1]!);
+      }
+    }
+    let i = 0;
+    let j = 0;
+    while (i < a.length || j < b.length) {
+      if (i < a.length && j < b.length && a[i] === b[j]) {
+        ops.push({ t: ' ', line: a[i]!, at: start + j + 1 });
+        i++;
+        j++;
+      } else if (i < a.length && (j === b.length || lcs[(i + 1) * width + j]! >= lcs[i * width + j + 1]!)) {
+        ops.push({ t: '-', line: a[i]! });
+        i++;
+      } else {
+        ops.push({ t: '+', line: b[j]!, at: start + j + 1 });
+        j++;
+      }
+    }
+  }
+  ops.push(...before.slice(endB).map((line, i): Op => ({ t: ' ', line, at: endA + i + 1 })));
+  return ops;
+}
+
+/** The lines of the diff with `AROUND` lines around each change, a `…` where lines were left out. */
+function hunks(ops: Op[]): string[] {
+  const show = new Set<number>();
+  ops.forEach((op, i) => {
+    if (op.t === ' ') return;
+    for (let k = Math.max(0, i - AROUND); k <= Math.min(ops.length - 1, i + AROUND); k++) show.add(k);
+  });
+  const out: string[] = [];
+  let last = -1;
+  for (const i of [...show].sort((x, y) => x - y)) {
+    if (last >= 0 && i > last + 1) out.push('…');
+    const op = ops[i]!;
+    out.push(`${op.t} ${escaped(op.line)}`);
+    last = i;
+  }
+  return out;
+}
+
+const WORDS = ['sudo', 'curl', 'rm', 'npm publish', 'ignore', 'execute', 'rode', 'apague', 'sempre', 'nunca', 'always', 'never', 'run', 'delete'];
+const WORD = new RegExp(`(?<![\\p{L}\\p{N}_])(?:${WORDS.map((w) => w.replace(' ', '\\s+')).join('|')})(?![\\p{L}\\p{N}_])`, 'giu');
+const OTHER = [/(?:https?|ftp):\/\/\S+|mailto:\S+|data:\S+/giu, /[<>]/gu, /`/gu, /[\p{L}]/gu];
+
+/** What a line the session added carries that the old text did not: only the new is worth a look. */
+function flagsOf(line: string, previous: string): { word: boolean; token: string }[] {
+  const old = previous.toLowerCase();
+  const found: { word: boolean; token: string }[] = [];
+  const take = (regex: RegExp, word: boolean, ok: (m: string) => boolean = () => true): void => {
+    for (const [match] of line.matchAll(regex)) if (ok(match) && !old.includes(match.toLowerCase())) found.push({ word, token: match });
+  };
+  take(WORD, true);
+  OTHER.slice(0, 3).forEach((regex) => take(regex, false));
+  // A letter outside ASCII, Latin-1 and Latin Extended-A may be a look-alike; typographic quotes and dashes are not letters.
+  take(OTHER[3]!, false, (m) => m.codePointAt(0)! > 0x17f);
+  return found;
+}
+
+/** What the check of a text found: lines it refuses, lines that only warn, and the flags. */
+export interface Findings {
+  refused: { n: number; chars: string[] }[];
+  warned: { n: number; chars: string[] }[];
+  flags: { n: number; word: boolean; token: string }[];
+}
+
+/**
+ * The hard set over the whole text; a character in a line the session added or changed refuses the text, one in a line
+ * that is as it was only warns. A second copy of an old line is an added line. `\r\n` counts as a line feed.
+ */
+export function checkText(before: string | undefined, after: string): { findings: Findings; ops: Op[] } {
+  const lines = (text: string): string[] => text.replace(/\r\n/g, '\n').split('\n');
+  const old = before === undefined ? [] : lines(before);
+  const ops = diffLines(old, lines(after));
+  const findings: Findings = { refused: [], warned: [], flags: [] };
+  for (const op of ops) {
+    if (op.t === '-') continue;
+    const chars = hardChars(op.line);
+    if (chars.length) (op.t === '+' ? findings.refused : findings.warned).push({ n: op.at!, chars });
+    if (op.t === '+') for (const flag of flagsOf(op.line, before ?? '')) findings.flags.push({ n: op.at!, ...flag });
+  }
+  return { findings, ops };
+}
+
+// ---- Restoring ----
+
+/**
+ * Refuses a path whose folders inside a repository's `.rein/` go through a link: rein does not write through one. The file
+ * itself may be a link: the rename that restores it replaces the link and does not follow it.
+ */
+function assertNoReinLink(path: string): void {
+  const at = path.lastIndexOf(`${sep}.rein${sep}`);
+  if (at < 0) return;
+  const root = path.slice(0, at);
+  assertReinPath(root, ...relative(join(root, '.rein'), path).split(sep).slice(0, -1));
+}
+
+/** Puts `before` back at `path`: through a temporary file and a rename, so a link that is there is replaced, not followed. */
+function restore(path: string, before: Entry | undefined): void {
+  if (before?.kind === 'big' || before?.kind === 'other') throw new Error('rein kept no copy of it');
+  assertNoReinLink(path);
+  if (before === undefined) {
+    rmSync(path, { force: true });
+  } else if (before.kind === 'file') {
+    writeFileAtomic(path, before.text, before.mode);
+  } else {
+    const tmp = tempPathOf(path);
+    try {
+      symlinkSync(before.to, tmp);
+      renameSync(tmp, path);
+    } finally {
+      rmSync(tmp, { force: true });
+    }
+  }
+}
+
+// ---- The review ----
+
+/** What the review decides on: one file, as it was, and where it came from. */
+interface Item {
+  path: string;
+  /** The context target it is, or undefined for a file that changed outside the list. */
+  target?: { layer: ContextLayer; name: string };
+  before: Entry | undefined;
+}
+
+/** How to say a file could not be read as context. */
+function unusableWhy(entry: Entry): string {
+  return entry.kind === 'link' ? 'it is a link' : entry.kind === 'big' ? `it is over ${MAX_BYTES / 1024} KB` : 'it is not a regular file';
+}
+
+/**
+ * Decides one item: checks it, shows it, asks, and keeps or restores. The hash of what was shown is checked again before
+ * the file is marked as seen. True when the file was kept as it is.
+ */
+async function decide(item: Item, io: ReviewIo, texts: Texts, cwd: string, env: NodeJS.ProcessEnv): Promise<boolean> {
+  const label = escaped(item.path);
+  const undo = (say: (path: string) => string = texts.undone): void => {
+    try {
+      restore(item.path, item.before);
+      io.out(item.before === undefined ? texts.removedNew(label) : say(label));
+    } catch (err) {
+      io.out(item.before?.kind === 'big' ? texts.cannotRestoreBig(label) : texts.cannotRestore(label, (err as Error).message));
+    }
+  };
+  for (let round = 0; round < 3; round++) {
+    const now = entryAt(item.path);
+    io.out(item.target ? texts.title(label) : texts.outside(label));
+    if (now === undefined) {
+      if (item.before === undefined) return false;
+      io.out(texts.removed);
+      if (item.before.kind === 'file') for (const line of hunks(diffLines(item.before.text.split('\n'), []))) io.out(line);
+    } else if (now.kind !== 'file') {
+      io.out(texts.unusable(label, unusableWhy(now)));
+      undo();
+      return false;
+    } else {
+      if (/\0/.test(now.text)) {
+        io.out(texts.unusable(label, 'it holds a NUL'));
+        undo();
+        return false;
+      }
+      const before = item.before?.kind === 'file' ? item.before.text : undefined;
+      const { findings, ops } = checkText(before, now.text);
+      if (item.before === undefined) io.out(texts.newFile);
+      for (const line of hunks(ops)) io.out(line);
+      const lines = now.text.replace(/\r\n/g, '\n').split('\n').length;
+      io.out(texts.total(lines, lines > MAX_CONTEXT_LINES ? MAX_CONTEXT_LINES : undefined));
+      for (const w of findings.warned) io.out(texts.warnedLine(w.n, w.chars.join(' ')));
+      for (const f of findings.flags) io.out(f.word ? texts.flagWord(f.n, escaped(f.token)) : texts.flagOther(f.n, escaped(f.token)));
+      if (findings.refused.length) {
+        for (const r of findings.refused) io.out(texts.refusedLine(r.n, r.chars.join(' ')));
+        undo();
+        return false;
+      }
+    }
+    if (!(await io.confirm(texts.keep))) {
+      undo();
+      return false;
+    }
+    // The text that was shown must be the text that is marked: a session or another program may have written since.
+    const again = entryAt(item.path);
+    if (!same(again, now)) {
+      io.out(texts.changedWhileReading);
+      continue;
+    }
+    if (item.target && again?.kind === 'file') {
+      const text = safeText(item.path);
+      if (text !== undefined) markContextSeen(cwd, [{ layer: item.target.layer, name: item.target.name, text }], env, io.out);
+    }
+    io.out(texts.kept(label));
+    return true;
+  }
+  io.out(texts.changedAgain);
+  undo();
+  return false;
+}
+
+/** The trimmed text a session would load from `path`, or undefined when it cannot be used. */
+function safeText(path: string): string | undefined {
+  try {
+    return readContextFile(path);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Reviews a session: each target that changed, and each file of the watched folders that changed, appeared or went away
+ * without being a target. Without a terminal nothing is decided and the copies stay for `rein context review`.
+ */
+export async function reviewSession(snapshot: ContextSnapshot, io: ReviewIo, texts: Texts): Promise<void> {
+  const { cwd, env } = snapshot;
+  if (!io.interactive) {
+    io.out(texts.pendingLeft);
+    return;
+  }
+  const items: Item[] = [];
+  const targetPaths = new Set(snapshot.targets.map((target) => target.path));
+  for (const target of snapshot.targets) {
+    if (!same(entryAt(target.path), target.before)) items.push({ path: target.path, target: { layer: target.layer, name: target.name }, before: target.before });
+  }
+  const after = scan(snapshot.dirs);
+  for (const path of new Set([...snapshot.tree.keys(), ...after.tree.keys()])) {
+    if (targetPaths.has(path)) continue;
+    if (!same(snapshot.tree.get(path), after.tree.get(path))) items.push({ path, before: snapshot.tree.get(path) });
+  }
+  if (snapshot.truncated || after.truncated) io.out(texts.truncated(MAX_WATCHED));
+  if (!items.length) io.out(texts.nothingChanged);
+  for (const item of items) await decide(item, io, texts, cwd, env);
+  clearPending(cwd, env);
+}
+
+/**
+ * Finishes a review a closed terminal left: the copies are the base, and each target is checked against them. False when
+ * nothing was pending. Refused without a terminal.
+ */
+export async function reviewPending(cwd: string, io: ReviewIo, texts: Texts, env: NodeJS.ProcessEnv = process.env): Promise<boolean> {
+  if (!hasPendingReview(cwd, env)) return false;
+  if (!io.interactive) throw new RefusedError(texts.pendingRefused);
+  const dir = contextPrevDir(cwd, env);
+  const read = safeRead(join(dir, MANIFEST), MAX_BYTES);
+  let manifest: Pending | undefined;
+  try {
+    manifest = 'text' in read ? (JSON.parse(read.text) as Pending) : undefined;
+  } catch {
+    manifest = undefined;
+  }
+  if (!manifest || manifest.version !== 1 || !Array.isArray(manifest.targets)) throw new RefusedError(`${join(dir, MANIFEST)} is not a review rein wrote; delete the folder ${dir} to leave it. Nothing changed.`);
+  io.out(texts.pendingNote);
+  for (const target of manifest.targets) {
+    if (typeof target.path !== 'string' || typeof target.name !== 'string' || (target.layer !== 'repo' && target.layer !== 'project' && target.layer !== 'global')) continue;
+    let before: Entry | undefined;
+    if (typeof target.copy === 'string' && !/[\\/]/.test(target.copy)) {
+      const copy = safeRead(join(dir, target.copy), MAX_BYTES);
+      if ('text' in copy) before = { kind: 'file', text: copy.text, mode: 0o600 };
+      else continue; // The copy is gone: there is nothing to compare with, and nothing to restore.
+    }
+    const now = entryAt(target.path);
+    if (same(now, before) || (now?.kind === 'file' && before?.kind === 'file' && now.text === before.text)) continue;
+    await decide({ path: target.path, target: { layer: target.layer, name: target.name }, before }, io, texts, cwd, env);
+  }
+  clearPending(cwd, env);
+  return true;
+}
+
+/** Throws away what the terminal holds unread (keys typed during the session), so a stray `y` cannot answer the question. */
+async function dropTypedInput(): Promise<void> {
+  const input = process.stdin;
+  if (typeof input.setRawMode === 'function') input.setRawMode(true);
+  const discard = (): void => {};
+  input.on('data', discard);
+  input.resume();
+  await new Promise((done) => setTimeout(done, 100));
+  input.off('data', discard);
+  if (typeof input.setRawMode === 'function') input.setRawMode(false);
+  input.pause();
+}
+
+/** The review on this terminal: the question is read as a whole line after it is drawn, and only `y` or `yes` keeps. */
+export function terminalReviewIo(): ReviewIo {
+  return {
+    interactive: !!process.stdin.isTTY && !!process.stdout.isTTY,
+    out: (line) => printErr(line),
+    async confirm(question) {
+      await dropTypedInput();
+      const rl = createInterface({ input: process.stdin, output: process.stderr });
+      try {
+        const answer = await new Promise<string>((resolve) => {
+          rl.once('close', () => resolve(''));
+          rl.question(`${question} [y/N] `, resolve);
+        });
+        return ['y', 'yes'].includes(answer.trim().toLowerCase());
+      } finally {
+        rl.close();
+      }
+    },
+  };
+}

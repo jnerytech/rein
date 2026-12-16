@@ -138,6 +138,7 @@ describe('guard of a guided context session (ADR 0015, section 2)', () => {
     expect(filesRefusal(edit(file), listed(), undefined, undefined)).toBeUndefined();
     expect(filesRefusal(edit(file), listed(), undefined, keep)).toMatch(/was there before this session, and rein never overwrites a file/);
     expect(filesRefusal(edit(join(writable, 'context', 'old.md')), '[]', dirs, keep)).toMatch(/never overwrites/);
+    expect(filesRefusal(edit(file), listed(), undefined, 'not json')).toMatch(/cannot be read/);
     // A file made after the start is not in the list: written twice, it passes both times.
     for (let i = 0; i < 2; i++) {
       writeFileSync(join(writable, 'context', 'new.md'), String(i));

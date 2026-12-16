@@ -160,6 +160,14 @@ describe('the creator session', () => {
     expect(deny.some((rule) => rule.endsWith('/.rein/context/architect.md)'))).toBe(true);
   });
 
+  it('adds the paths it is given for the reading copies to the guard list, after the targets', () => {
+    const { repo, env } = sandbox();
+    const { targets } = contextNewLaunch({ names: ['developer'], layer: 'repo' }, personas, 'en', repo, env);
+    const copy = join(env.XDG_CONFIG_HOME, 'rein', 'copies', 'pt-BR', 'developer.md');
+    const session = contextNewSession(targets, personas, '/nonexistent/claude', textsFor('en'), undefined, repo, env, [copy]);
+    expect(JSON.parse(session.env[FILES_ENV]!)).toEqual([targets[0]!.path, copy].map((file) => realish(file)));
+  });
+
   it('needs the persona-creator in the catalog', () => {
     const { repo, env } = sandbox();
     expect(() => contextNewLaunch({ names: ['developer'] }, new Set(['developer']), 'en', repo, env)).toThrow(UsageError);

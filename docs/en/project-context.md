@@ -48,6 +48,7 @@ rein context edit developer     # the same file by hand: .rein/context/developer
 rein context edit all --global  # yours for every project; --project is your private file for this project
 rein context promote developer  # move your developer.md for this project into .rein/context/
 rein context promote developer --replace  # the same, taking the place of the file already there
+rein context review             # finish the review a closed terminal left
 rein context decline            # no setup by a team's lead here (--undo offers it again)
 ```
 
@@ -75,6 +76,17 @@ Claude Code is not the version this was measured on (2.1.349). What stays outsid
 - The deny rules name each file by its path. A project folder with `[`, `*` or `?` in its name may make them miss; the hook still holds.
 
 The safety net is the review after the session, which covers the context and persona files, not the rest of the repository.
+
+### The review after the session
+
+When the session ends, rein checks each file it was to write and every other file in the context folders of the three layers and in the persona folders. A file that changed, appeared or went away outside the list is added to the review, marked "Changed outside the list", and restored if you undo it.
+
+- rein reads each file safely (a regular file, no link, at most 64 KB, no NUL byte) and refuses, without asking, a line the session added or changed that holds a character you cannot see: zero-width and soft-hyphen characters, the no-break space, bidirectional controls, variation selectors, tag characters and line or paragraph separators. A character in a line that was already in the file before the session only warns. The refused text is replaced by the previous one.
+- Lines the session added that carry something new to look at are flagged, not refused: a URL, `<` or `>`, a backtick, a letter outside Latin-1 and Latin Extended-A, or a word that tells an agent to act (`sudo`, `curl`, `rm`, `npm publish`, `ignore`, `execute`, `run`, `delete`, `always`, `never` and a few in Portuguese).
+- rein shows the diff with two lines around each change and the line count after (a warning past 80 lines). Every character that is not printable ASCII or an accented letter is drawn as an escape such as `\u{200b}`, so what you see is what is in the file.
+- **Keep it?** The answer is no unless you type `y`. rein first drops what you typed during the session and reads a whole line, so no flag or variable answers for you. Undo restores the text rein held in memory before the session; a file that did not exist is removed.
+- A kept file is marked as seen: its text is recorded in `project.json`, and the next session says "the context of … changed outside rein" for a file whose text is not the one you kept. The first time, rein takes the files as they are, in one line. This is detection, not proof: a member in yolo can write `project.json` too.
+- rein copies each target to `projects/<key>/context-prev/` (private) before the session. If the terminal closes before the review ends, `rein context review` finishes it from those copies, and the next `rein context new` runs it first. With no terminal it refuses and leaves them. The copy is a base the session may have changed: compare with `git` where you can.
 
 Without a flag, `edit` and `new` use `.rein/context/` in a project that keeps its files in the repository, and your private file for the project when it keeps them outside. If you have a private file at the old default place, `edit` tells you where it is.
 

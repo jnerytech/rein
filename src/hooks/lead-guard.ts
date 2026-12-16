@@ -84,6 +84,14 @@ export function refusal(input: unknown, context: string | undefined, memory?: st
   return folders.some(({ dir }) => holds(dir)) ? undefined : message;
 }
 
+function parsed(list: string): unknown {
+  try {
+    return JSON.parse(list);
+  } catch {
+    return undefined;
+  }
+}
+
 /** The strings of the JSON array `list`; none when it is not one. */
 function stringsOf(list: string | undefined): string[] {
   try {
@@ -118,6 +126,8 @@ export function filesRefusal(input: unknown, list: string | undefined, dirs?: st
   const cwd = typeof event.cwd === 'string' ? event.cwd : process.cwd();
   const path = realish(resolve(cwd, target));
   if (!allowed.includes(path) && !(PERSONA_FILE.test(basename(path)) && allowedDirs.includes(dirname(path)))) return message;
+  // A list that is set but cannot be read protects nothing: refuse rather than let a kept file through.
+  if (keep !== undefined && !Array.isArray(parsed(keep))) return `rein: the list of files kept as they are cannot be read, so this session writes nothing.`;
   if (stringsOf(keep).includes(path)) {
     return `rein: ${path} was there before this session, and rein never overwrites a file. Edit that file by hand, or have the session write another file.`;
   }

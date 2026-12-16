@@ -153,10 +153,13 @@ export function runSession(bin: string, args: string[], hooks: LaunchHooks = {})
 
 /** Runs claude in the foreground and exits rein as claude ended: with its exit code, or by the same signal. */
 export function launch(bin: string, args: string[], hooks: LaunchHooks = {}): void {
-  void runSession(bin, args, hooks).then((end) => {
-    if ('signal' in end) process.kill(process.pid, end.signal);
-    else process.exit(end.code);
-  });
+  void runSession(bin, args, hooks).then(endLike);
+}
+
+/** Ends rein as the session did: with its exit code, or by the same signal. */
+export function endLike(end: SessionEnd): void {
+  if ('signal' in end) process.kill(process.pid, end.signal);
+  else process.exit(end.code);
 }
 
 /** The most bytes one argument can carry on Linux (MAX_ARG_STRLEN, less the final NUL). */

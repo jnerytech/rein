@@ -195,6 +195,8 @@ export function contextNewSession(
   permission: PermissionMode = CONTEXT_NEW_PERMISSION,
   cwd: string = process.cwd(),
   env: NodeJS.ProcessEnv = process.env,
+  copies: readonly string[] = [],
 ): { settings: object; env: Record<string, string>; notes: string[] } {
-  return creatorSession({ files: targets.map((target) => target.path), personaFolders: true }, personas, bin, texts, permission, cwd, env);
+  // `copies` is where the reading copies of a language other than English go (ADR 0016, section 3), once `src/prompt-copy.ts` gives their paths.
+  return creatorSession({ files: [...targets.map((target) => target.path), ...copies], personaFolders: true }, personas, bin, texts, permission, cwd, env);
 }
