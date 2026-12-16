@@ -47,6 +47,8 @@ export const GIT_REPOSITORY_ENV = [
 
 export interface GitResult {
   ok: boolean;
+  /** The exit status; `null` when git did not run to its end (not installed, killed, or past `timeout`). */
+  status?: number | null;
   /** Standard output, as is. */
   out: string;
   /** Standard error, trimmed, for a message. */
@@ -54,14 +56,14 @@ export interface GitResult {
 }
 
 /**
- * Runs `git -C <cwd> <args>` with `input` on its standard input, in `env` less `GIT_REPOSITORY_ENV`:
+ * Runs `git -C <cwd> <args>` with `input` on its standard input (and, with `timeout`, killed after that many milliseconds), in `env` less `GIT_REPOSITORY_ENV`:
  * git works on the repository of `cwd`, whatever rein inherited.
  */
-export function runGit(cwd: string, args: readonly string[], opts: { env?: NodeJS.ProcessEnv; input?: string } = {}): GitResult {
+export function runGit(cwd: string, args: readonly string[], opts: { env?: NodeJS.ProcessEnv; input?: string; timeout?: number } = {}): GitResult {
   const env = { ...(opts.env ?? process.env) };
   for (const name of GIT_REPOSITORY_ENV) delete env[name];
-  const run = spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8', env, input: opts.input, maxBuffer: 1 << 26 });
-  return { ok: run.status === 0, out: run.stdout ?? '', err: (run.stderr || run.error?.message || '').trim() };
+  const run = spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8', env, input: opts.input, maxBuffer: 1 << 26, timeout: opts.timeout });
+  return { ok: run.status === 0, status: run.status, out: run.stdout ?? '', err: (run.stderr || run.error?.message || '').trim() };
 }
 
 /** The output of `git <args>` run in `cwd`, trimmed, or '' when it fails (no git, or not in a repository). */

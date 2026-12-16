@@ -6,6 +6,7 @@ import { AUTOCOMPACT_FORMATS } from './command.js';
 import type { PermissionMode } from './options.js';
 import { matchLang } from './personas.js';
 import { AGO_EN, type AgoWords } from './session-name.js';
+import type { Note, NoteCode } from './env-profile.js';
 
 const en = {
   cancelled: 'Cancelled.',
@@ -727,9 +728,40 @@ const en = {
       `rein will ask, when it starts, whether to go on without this project's own ${what === 'network' ? 'proxy or certificate' : what} (it stops when there is no terminal).`,
     willStop: (message: string): string => `rein will stop here: ${message}`,
   },
+  envProfile: {
+    notes: {
+      tracked: (n) => `${n.file} is in git. A key there goes to everybody who clones. Run \`git rm --cached ${n.detail}\`, put the profile in \`.env.local\` or in your user file. rein does not use it.`,
+      'git-unknown': (n) => `rein cannot tell whether git tracks ${n.file} (${n.detail ?? 'no answer'}), so it does not use it.`,
+      'not-owner': (n) => `${n.file} belongs to another user, so rein does not use it.`,
+      'others-write': (n) => `${n.file} can be written by other users, so rein does not use it. Run \`chmod go-w ${n.file}\`.`,
+      syntax: (n) => `${n.file}, line ${n.line}: not a NAME=value line (${n.detail}).`,
+      'not-ignored': (n) => `git does not ignore ${n.file}. Add the line ${n.detail} to .git/info/exclude (it stays on your machine and touches no tracked file).`,
+      'no-git': (n) => `${n.file} is not in a git repository, so nothing ignores it and nothing says whether somebody handed it over.`,
+      chmod: (n) => `Other users can read ${n.file}, and it holds a key. Run \`${n.detail}\`.`,
+      'unknown-name': (n) => `${n.file}, line ${n.line}: ${n.name} is not a name rein reads. Ignored.`,
+      'bad-profile-name': (n) => `${n.file}, line ${n.line}: ${n.name} does not give a profile name (lowercase letters, digits and hyphens; not env, default, gateway, model, tool, config or profile). Ignored.`,
+      'config-dir-ignored': (n) => `${n.file}, line ${n.line}: ${n.name} counts only in your user file. Ignored.`,
+      shadowed: (n) => `${n.file}, line ${n.line}: ${n.name} is ignored: profile ${n.profile} comes whole from a later file.`,
+      'bad-url': (n) => `${n.file}, line ${n.line}: ${n.name} is not an address rein accepts (https, or http only for localhost, 127.0.0.1 and ::1; no user, password, query or fragment).`,
+      'bad-key': (n) => `${n.file}, line ${n.line}: ${n.name} must be printable ASCII with no space, up to 4096 characters.`,
+      'bad-model': (n) => `${n.file}, line ${n.line}: ${n.name} must have 1 to 128 of letters, digits and . _ : / @ -.`,
+      'bad-default': (n) => `${n.file}, line ${n.line}: ${n.name} must be opus, sonnet, haiku or fable.`,
+      'bad-tool-search': (n) => `${n.file}, line ${n.line}: ${n.name} must be on or off.`,
+      'bad-key-mode': (n) => `${n.file}, line ${n.line}: ${n.name} must be helper or token.`,
+      'bad-config-dir': (n) => `${n.file}, line ${n.line}: ${n.name} must be an absolute path.`,
+      'no-url': (n) => `Profile ${n.profile} has no ${n.name} (the address).`,
+      'no-key': (n) => `Profile ${n.profile} has no ${n.name} in ${n.file}. A profile never takes a key from another file.`,
+      'default-without-model': (n) => `${n.file}, line ${n.line}: ${n.name} names a family that has no model name in profile ${n.profile}.`,
+    } satisfies Record<NoteCode, (n: Note) => string>,
+    skipped: (file: string, why: 'link' | 'not-file' | 'too-big' | 'unreadable'): string =>
+      `not read: ${file} (${{ link: 'a symbolic link', 'not-file': 'not a regular file', 'too-big': 'over 64 KB', unreadable: 'cannot be read' }[why]})`,
+  },
 };
 
 export type MenuTexts = typeof en;
+
+/** How the notes of the `.env` profile reader are worded (ADR 0018). */
+export type EnvProfileTexts = MenuTexts['envProfile'];
 
 /** Where the credential of a team's account comes from (ADR 0012, section 10): the folder's `apiKeyHelper`, its `CLAUDE_CODE_OAUTH_TOKEN`, a claude.ai sign-in, or a cloud provider's switch. */
 export type AccountSource = 'apiKeyHelper' | 'oauth-token' | 'claude.ai' | 'provider';
@@ -1418,6 +1450,34 @@ const ptBR: MenuTexts = {
     willAsk: (what) =>
       `O rein vai perguntar, ao começar, se segue sem ${what === 'gateway' ? 'o gateway próprio' : what === 'credential' ? 'a credencial própria' : 'o proxy ou certificado próprio'} deste projeto (e para quando não há terminal).`,
     willStop: (message) => `O rein vai parar aqui: ${message}`,
+  },
+  envProfile: {
+    notes: {
+      tracked: (n) => `${n.file} está no git. Uma chave ali vai para todo mundo que clonar. Rode \`git rm --cached ${n.detail}\` e ponha o perfil no \`.env.local\` ou no seu arquivo de usuário. O rein não usa este arquivo.`,
+      'git-unknown': (n) => `O rein não consegue dizer se o git rastreia ${n.file} (${n.detail ?? 'sem resposta'}), então não usa este arquivo.`,
+      'not-owner': (n) => `${n.file} é de outro usuário, então o rein não o usa.`,
+      'others-write': (n) => `Outros usuários podem escrever em ${n.file}, então o rein não o usa. Rode \`chmod go-w ${n.file}\`.`,
+      syntax: (n) => `${n.file}, linha ${n.line}: não é uma linha NOME=valor (${n.detail}).`,
+      'not-ignored': (n) => `O git não ignora ${n.file}. Ponha a linha ${n.detail} em .git/info/exclude (fica só na sua máquina e não mexe em arquivo rastreado).`,
+      'no-git': (n) => `${n.file} não está num repositório git, então nada o ignora e nada diz se alguém o entregou a você.`,
+      chmod: (n) => `Outros usuários podem ler ${n.file}, e ele tem uma chave. Rode \`${n.detail}\`.`,
+      'unknown-name': (n) => `${n.file}, linha ${n.line}: ${n.name} não é um nome que o rein lê. Ignorado.`,
+      'bad-profile-name': (n) => `${n.file}, linha ${n.line}: ${n.name} não dá um nome de perfil (letras minúsculas, dígitos e hífens; nada de env, default, gateway, model, tool, config ou profile). Ignorado.`,
+      'config-dir-ignored': (n) => `${n.file}, linha ${n.line}: ${n.name} vale só no seu arquivo de usuário. Ignorado.`,
+      shadowed: (n) => `${n.file}, linha ${n.line}: ${n.name} é ignorado: o perfil ${n.profile} vem inteiro de um arquivo mais tardio.`,
+      'bad-url': (n) => `${n.file}, linha ${n.line}: ${n.name} não é um endereço que o rein aceita (https, ou http só para localhost, 127.0.0.1 e ::1; sem usuário, senha, query ou fragmento).`,
+      'bad-key': (n) => `${n.file}, linha ${n.line}: ${n.name} deve ser ASCII imprimível sem espaço, até 4096 caracteres.`,
+      'bad-model': (n) => `${n.file}, linha ${n.line}: ${n.name} deve ter de 1 a 128 de letras, dígitos e . _ : / @ -.`,
+      'bad-default': (n) => `${n.file}, linha ${n.line}: ${n.name} deve ser opus, sonnet, haiku ou fable.`,
+      'bad-tool-search': (n) => `${n.file}, linha ${n.line}: ${n.name} deve ser on ou off.`,
+      'bad-key-mode': (n) => `${n.file}, linha ${n.line}: ${n.name} deve ser helper ou token.`,
+      'bad-config-dir': (n) => `${n.file}, linha ${n.line}: ${n.name} deve ser um caminho absoluto.`,
+      'no-url': (n) => `O perfil ${n.profile} não tem ${n.name} (o endereço).`,
+      'no-key': (n) => `O perfil ${n.profile} não tem ${n.name} em ${n.file}. Um perfil nunca pega a chave de outro arquivo.`,
+      'default-without-model': (n) => `${n.file}, linha ${n.line}: ${n.name} nomeia uma família sem nome de modelo no perfil ${n.profile}.`,
+    },
+    skipped: (file, why) =>
+      `não lido: ${file} (${{ link: 'um link simbólico', 'not-file': 'não é um arquivo comum', 'too-big': 'passa de 64 KB', unreadable: 'não dá para ler' }[why]})`,
   },
 };
 
