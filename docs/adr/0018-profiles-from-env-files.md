@@ -49,8 +49,18 @@ server that refuses both together (401) makes a session with the helper retry se
 the token it answers. A helper that fails does not stop the request: `claude` sends `Authorization: Bearer`
 with **nothing after it**, and with a claude.ai login in the folder the login's token is not sent. But with
 **no helper at all**, no key and a claude.ai login in the folder, the login's token goes to the gateway
-(ADR 0012, T28). The company's own gateway was not tried; only the user can, by hand. So item 5 has a second
-way for the key to reach `claude`, and a rule that a profile session always has one of the two.
+(ADR 0012, T28). So item 5 has a second way for the key to reach `claude`, and a rule that a profile session
+always has one of the two.
+
+**A measure with the real gateway (step 0, run by the user with a probe script; no key and no address were
+printed).** The example key is valid. With a model name taken from `modelOverrides` (the gateway's own name),
+the gateway answered **200 to all three forms**: `Authorization` alone, `Authorization` with `x-api-key`, and
+`x-api-key` alone. A model taken from the `availableModels` list was refused with **403 of the class
+"model"**, and so was the loose `model` field in the first probe. So for this gateway the helper's two
+headers are fine, and `helper` stays the default. The rule that matters is the other one: **the name sent to
+the gateway is the one the profile gives for the family (`REIN_MODEL_*`, the value side of
+`modelOverrides`), never a name that the gateway has not listed.** A gateway that refuses the two headers
+together may still exist; `token` mode is for it.
 
 **An example file** from a person at the company was read for the **names and shape only**: an `env` with the
 gateway address, a token and `ENABLE_TOOL_SEARCH`; `modelOverrides` for three model ids; `availableModels`
@@ -201,7 +211,8 @@ There are two ways for the key to reach `claude`, chosen by the profile's `REIN_
 | `helper` (the default) | `--settings` has `apiKeyHelper` that reads the key from the files at each call | `Authorization` and `x-api-key` | Not in the environment of any command |
 | `token` | rein puts `ANTHROPIC_AUTH_TOKEN` in the environment of `claude` only | `Authorization` only | In the environment of every command the agent runs (`env`, `/proc`) |
 
-**`helper` is the default.** `token` is for a gateway that refuses the two headers together. It is off unless
+**`helper` is the default,** and the real gateway of the user accepts it (Context). `token` is for a gateway
+that refuses the two headers together. It is off unless
 the profile says so, the menu names the reason when it offers it, and the first message of the session says
 "the key is in the environment; commands the agent runs can read it". Before changing a profile to `token`,
 the user asks the gateway's administrator to accept both headers, which costs less (ADR 0012, T20).
@@ -239,6 +250,23 @@ the user asks the gateway's administrator to accept both headers, which costs le
 - A terminal's `REIN_GATEWAY_*` is not a source: the files are. rein ignores it and says so in one line.
 - **Accepted risk,** as in ADR 0012, section 6: whatever runs as the user can open the file. The real
   protection is a key with a limit that the company can revoke.
+
+### 5c. A model the gateway refuses
+
+A gateway answers 403 to a model it does not list (measured, Context), and `claude` shows that as an API
+error in the middle of a session. rein cannot see inside the session, so it checks **before**:
+
+- `rein profile test <name>` (and the last menu step, "Test the models now?", "no" selected) sends **one tiny
+  request for each family that has a name** (`max_tokens` of 1) to the profile's own address, with the key
+  read in rein's process, never printed. It sends nothing to any other address and only when the user asks.
+- On a 403 of the class "model", rein says: "the gateway refused model `<model>` of profile `<name>`.
+  Check `REIN_MODEL_<FAMILY>` against the gateway's list". The model name is shown, **the key never**. A 401 or
+  another 403 gets its own plain message (key refused, access denied), and a timeout says it timed out.
+- The names come from the profile's `REIN_MODEL_*`, which `rein profile import` fills from the `modelOverrides`
+  and model variables of a file that has them. `availableModels` and `model` are derived from those names
+  (item 2), not typed separately, so they cannot disagree with the gateway's names.
+- The test needs a terminal only for the question; `--yes` is not offered. The request goes to the address
+  that the first-use question of item 3 accepted, and refuses if that was not accepted.
 
 ### 6. What an agent can reach
 
@@ -399,7 +427,7 @@ command line: ..." with the command it replaces, so the person learns it.
 | 6 | "Where to save": your user file (recommended), or `.env.local` of this project | `--in user` or `--in project` |
 | 7 | "Key" in a hidden field; "keep" or "replace" in `edit`. Nothing is shown of it | `rein profile key <name>` (hidden field) |
 | 8 | If git does not ignore the file: "Add `.env.local` to `.git/info/exclude`?" | The line is printed, to copy: `echo .env.local >> .git/info/exclude` |
-| 9 | "Summary": the lines to be written, the key as "set", the file and its mode. "Save?" | none |
+| 9 | "Summary": the lines to be written, the key as "set", the file and its mode. "Save?", then "Test the models now?" (item 5c) | none |
 | Edit | The same steps, starting on the current values; the key step is "keep" | `rein profile edit <name>` |
 | Remove | "Remove `<name>` and its key from `<file>`?" with "no" selected | `rein profile remove <name>` |
 | Solo session, a Profile step before Session | "Which profile for this session?" Starts on the answer of item 4; shows what it uses in the first message | `rein --profile <name>` |
@@ -447,11 +475,10 @@ key. The tests use a **fake key** and a **fake `claude`** that writes its argume
 file, and a fake gateway on `127.0.0.1`. Each test looks for the fake key in the arguments, the environment,
 `--print-cmd`, the run record, the hub's folder and standard error, and must not find it.
 
-0. **A measure, before any code: done with a fake server** (item 5 and Context). With the company's gateway it
-   is still open (security-01 gave the user a script that only reads headers; the first run gave one answer
-   for all three forms, which says nothing about the headers), so both ways of item 5 are built. Left for
-   later: `CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR` as a third way for the key, and a local forwarder on
-   `127.0.0.1` that adds the key; both are new components, not now.
+0. **A measure, before any code: done,** with a fake server and with the real gateway (Context and item 5). The
+   gateway of the user accepts the helper's two headers, so `helper` is the default and `token` stays as the
+   option for another gateway. Left for later: `CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR` as a third way for the
+   key, and a local forwarder on `127.0.0.1` that adds the key; both are new components, not now.
 1. **The reader** (`src/shared/dotenv.ts`, `src/env-profile.ts`): files, syntax, the name list, whole
    profiles, the file checks and the git check of item 3 (fails closed, without the question), the
    validation function that the writer also uses. Pure; tests with temporary folders and a repository made in
@@ -472,7 +499,7 @@ file, and a fake gateway on `127.0.0.1`. Each test looks for the fake key in the
    `resume`, `refresh` and `add`, the hub and `status`, the quota rule. This step turns the team on, and the
    member's own process reads the files and starts `claude` (so `token` mode never touches tmux).
    [developer-01 after 2, with developer-02 on the hub]; security-01 and reviewer-01.
-4. **The commands** `rein profile list|add|edit|key|remove|use|import` and the safe writing of item 7 and
+4. **The commands** `rein profile list|add|edit|key|remove|use|import|test` and the safe writing of item 7 and
    item 7b (checked values, `writeFileAtomic`, the `.git/info/exclude` line). [developer-02]
 5. **The menu:** the screens of item 11, import included, in both languages, each with its command.
    [developer-01 or -02]
@@ -501,6 +528,6 @@ Decided in the text, with the user's agreement to correct them:
 
 ## Open questions
 
-- **A gateway that refuses `Authorization` and `x-api-key` together.** Proposed answer: ask the gateway's
-  administrator to accept both, or set `REIN_KEY_MODE=token` for that profile. Only the user can try the
-  company's gateway; nobody else tests it.
+- **Another gateway that refuses `Authorization` and `x-api-key` together.** The user's gateway accepts both
+  (Context). Proposed answer: for one that does not, ask its administrator to accept both, or set
+  `REIN_KEY_MODE=token` for that profile.
