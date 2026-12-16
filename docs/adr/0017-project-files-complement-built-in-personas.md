@@ -93,6 +93,21 @@ yet, so nothing old needs a migration.
    lines)` in English and `(+ complemento, N linhas)` in Portuguese, for a built-in that has a complement in
    any layer. No second mark is added. `rein context status` lists the files and their layers, as now.
 
+9. **Guided sessions run only in `default` or `plan`.** `rein context new` and `rein persona new` refuse
+   `--mode acceptEdits` and `--mode yolo`, with the reason: one folder holds the complement targets and any new
+   persona, so no folder rule can hold it (a deny wins over an allow), and in those modes a redirection
+   (`echo > .rein/personas/en/x.md`) is held only by the hashes and the review after the session. The review
+   runs only with the terminal open (`pending.json` keeps a copy of the targets only). Every persona file is
+   a prompt of every session, so this closes the class instead of warning of it. Decided by the user on
+   2026-12-16; it replaces the warning of ADR 0015 for `--mode` in these two commands.
+10. **A broad `allow` rule refuses the session.** The protection of `default` is "every write and every Bash
+    asks". A broad rule of the user or of the project (`Bash(echo:*)`, `Bash(*)`, `Write(*)`, as `broadAllow`
+    reads them) reopens the hole, so `rein context new` and `rein persona new` refuse to start. The message
+    names the rule and the file it comes from, and says how to go on: remove or narrow the rule, then run the
+    command again. Decided by the user on 2026-12-16; it replaces the warning of ADR 0015. The per-file `Edit`
+    rules for `all` and each built-in name stay as the layer that holds the overwrite of a complement; a new
+    name has only the guard and the hashes.
+
 ### What changes in the work of ADR 0015
 
 | Piece | Change |
@@ -102,7 +117,7 @@ yet, so nothing old needs a migration.
 | storage switch (`storageDirs`, the move of `context` and `adr`) | moves the complement files only (the built-in names and `all`) between the private folder and `.rein/personas/en/`; new personas stay where they are, as they do today |
 | `pendingSetup`, `isUsed`, `contextNames`, `contextInUse`, `announceContextChanges`, `contextPrevDir`, `seenRepo` | read the `personas/en/` of each layer for the names of the rule; `seenRepo` keeps the text of the repository's complement files; new personas stay unrecorded, as ADR 0015 left them |
 | the list of the guided session (`creatorSession`, `src/context-new.ts`) | the targets are files of one folder; the guard still lists exact files (`realish`, exact equality) |
-| `Edit(<path>)` deny rules | one per file for `all` and every built-in name in each layer's folder that is not in the list; the folder cannot be denied as a whole, since a listed target is in it, so a new name is held by the guard and the hashes only (see the open question) |
+| `Edit(<path>)` deny rules | one per file for `all` and every built-in name in each layer's folder that is not in the list; the folder cannot be denied as a whole, since a listed target is in it, so a new name is held by the guard and the hashes only (items 9 and 10) |
 | hashes before and after, and the review | the folders watched are the three `personas/` ones; a file outside the list that changed is a target "changed outside the list", undo by default; the review tells a complement from a new persona (it prints the fields of a persona, not of a complement) |
 | `maintainerOffer` | unchanged: `maintainer` is a new name; if rein ships a built-in `maintainer`, the project's would be a complement and the offer is not made |
 | `rein persona new <name>` | a built-in name or `all` is refused with "run `rein context new <name>`"; the persona-creator's texts stop saying that a later layer replaces a persona |
@@ -189,10 +204,13 @@ Each step ships alone and leaves `main` green. The old `context/` folders are re
 4. **The guided sessions** (developer-01; security-01 verifies, since this is the guard). The guard's list
    and the `Edit` rules of the table above, the hashes and the review for the new folders, the
    persona-creator's texts (`personas/en/persona-creator.md`: plain text for a complement, a header for a
-   persona; no "later layers replace"), `maintainerOffer`, `--mode` (the answer of the open question) and
-   `broadAllow` (the second one). Tests: the guard refuses a file outside the list, a link, a relative path;
-   the per-file rules exist for `all` and each built-in name; a changed file outside the list is a review
-   target; the lab check of the permission modes of ADR 0015 runs again for the new folder.
+   persona; no "later layers replace"), `maintainerOffer`, the refusal of `--mode acceptEdits|yolo` (item 9)
+   and the refusal of a broad `allow` (item 10: `broadAllow` becomes a refusal that names the rule and its
+   file). Tests: the guard refuses a file outside the list, a link, a relative path; the per-file rules
+   exist for `all` and each built-in name; a changed file outside the list is a review target; `--mode
+   acceptEdits` and `yolo` are refused with the reason; each broad rule (`Bash(*)`, `Bash(echo:*)`,
+   `Write(*)`) from the user's and the project's settings refuses the start and names the rule and its file;
+   a narrow rule does not; the lab check of the permission modes of ADR 0015 runs again for the new folder.
 5. **The lead's guard** (developer-01; security-01 verifies). `src/hooks/lead-guard.ts` and
    `src/team/lead-settings.ts`. The hook already refuses a write outside the memory folder of Claude Code,
    so `projects/<key>/personas/` is refused for Write and Edit. The gap is Bash: `leadSettings` denies
@@ -233,23 +251,6 @@ files.
 
 ## Open questions
 
-- **The modes of the guided session, with persona files in the folder.** The folder of a layer holds the
-  complement targets and any new persona, so no folder deny rule can hold it (a deny wins over an allow). In
-  `acceptEdits` or `yolo` a redirection (`echo > .rein/personas/en/x.md`) is held only by the hashes and the
-  review after the session; and the review runs only with the terminal open (`pending.json` keeps a copy of the
-  targets only, so a new or overwritten file outside the list does not come back if the terminal closes). ADR
-  0015 chose `default` for the session and a warning for `--mode`. Proposed answer: `rein context new` and
-  `rein persona new` accept only `default` (and `plan`) from now on; `--mode acceptEdits` and `yolo` are
-  refused with the reason. Every persona file is a prompt of every session, and this closes the class instead
-  of warning of it. security-01 agrees. The user chose to keep `--mode` in ADR 0015, so the lead asks again
-  before step 4.
-- **A broad `allow` rule of the user in `default` mode.** The protection of `default` is "every write and
-  every Bash asks". A broad rule of the user (`Bash(echo:*)`, `Bash(*)`, `Write(*)`; `--setting-sources
-  user` keeps it) reopens the same hole, and today the session only warns. Proposed answer: with no folder
-  rule left to hold the rest, `broadAllow` on Bash or Write refuses to start the session, as `hooksBlock`
-  already does in `acceptEdits`; at least the warning says the consequence. The per-file `Edit` rules for
-  `all` and each built-in name stay as the layer that holds the overwrite of a complement; a new name has
-  only the guard and the hashes.
 - **Does `rein persona copy` change?** Proposed answer: no. It copies built-in personas to read, to the same
   place, and the copy of a complement of ADR 0016 stays at `projects/<key>/copies/<lang>/context/<name>.md`.
 - **Should the name `rein context` change?** Proposed answer: no. The word still says what the text is for, and
