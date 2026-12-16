@@ -42,10 +42,15 @@ profiles, `--profile` and the menu step are not. **This ADR takes the place of t
 error, the run record, the hub or an agent's context (the user repeated this). Not sending code to the wrong
 account. Then ease of use: nobody types a long command. Speed and scale do not matter.
 
-**A measure that the design leans on.** With the real `claude` 2.1.350 and a fake server (reviewer-01), an
-`apiKeyHelper` makes the request carry **two** headers, `Authorization: Bearer <key>` and `x-api-key: <key>`;
-`ANTHROPIC_AUTH_TOKEN` carries only `Authorization`. The example file uses the token. Whether the company's
-gateway accepts both headers together is not known: step 1 of the plan measures it first.
+**A measure that the design leans on (step 0, done by security-01 and reviewer-01).** With the real `claude`
+2.1.350, a fake server and a fake key: an `apiKeyHelper` makes the request carry **two** headers,
+`Authorization: Bearer <key>` and `x-api-key: <key>`; `ANTHROPIC_AUTH_TOKEN` carries only `Authorization`. A
+server that refuses both together (401) makes a session with the helper retry seven times and time out; with
+the token it answers. A helper that fails does not stop the request: `claude` sends `Authorization: Bearer`
+with **nothing after it**, and with a claude.ai login in the folder the login's token is not sent. But with
+**no helper at all**, no key and a claude.ai login in the folder, the login's token goes to the gateway
+(ADR 0012, T28). The company's own gateway was not tried; only the user can, by hand. So item 5 has a second
+way for the key to reach `claude`, and a rule that a profile session always has one of the two.
 
 **An example file** from a person at the company was read for the **names and shape only**: an `env` with the
 gateway address, a token and `ENABLE_TOOL_SEARCH`; `modelOverrides` for three model ids; `availableModels`
@@ -74,6 +79,9 @@ with three entries; `model`. No value of it is in this ADR.
   problem" (a file written by an agent cannot take a key from your user file to its own address).
 - rein reads no parent folder, no sibling folder and no other `.env.*` name. A member never reads one: the
   team's profiles are worked out once, in the main checkout, when the team starts, adds or resumes (item 8).
+- A file is opened with `O_NOFOLLOW` and `O_NONBLOCK`, and `fstat` is asked on the same descriptor, so a swap
+  between the check and the read is of no use. An error of the reader says the file and the line number,
+  never the text of the line.
 - The syntax is a small part of dotenv: `NAME=value` lines, an optional `export `, whole-line `#` comments,
   values bare or in single or double quotes, no `${...}` expansion, no line continuation. A byte order mark
   and `\r\n` are fine. Only a regular file of at most 64 KB is read.
@@ -96,44 +104,61 @@ matches the longest known suffix (`_GATEWAY_URL`, `_MODEL_OPUS`, ...).
 | Key (profile `env`; with a name: `REIN_<NAME>_...`) | Meaning | Rule |
 |---|---|---|
 | `REIN_GATEWAY_URL` | The gateway's address | `https`, or `http` only for `localhost`, `127.0.0.1` and `::1`. No user, password, query or fragment |
-| `REIN_GATEWAY_KEY` | The key | Printable ASCII, no space. Never copied (item 5) |
-| `REIN_MODEL_OPUS`, `_SONNET`, `_HAIKU`, `_FABLE` | The gateway's name for each family | Empty or missing: the gateway does not offer it |
+| `REIN_GATEWAY_KEY` | The key | Printable ASCII, no space, at most 4096 characters. Never copied (item 5) |
+| `REIN_MODEL_OPUS`, `_SONNET`, `_HAIKU`, `_FABLE` | The gateway's name for each family | `[A-Za-z0-9._:/@-]{1,128}`. Empty or missing: the gateway does not offer it |
 | `REIN_MODEL_DEFAULT` | The family of the default model | `opus`, `sonnet`, `haiku` or `fable`, one that has a name |
 | `REIN_TOOL_SEARCH` | MCP tool search | `on`, `off`; missing means Claude Code's choice |
-| `REIN_CONFIG_DIR` | The Claude Code folder of this profile | Optional, for a solo session only (a team has one folder, item 8). An absolute path, outside any repository, owned by the user. Missing: the usual folder |
+| `REIN_KEY_MODE` | How the key reaches `claude` | `helper` (the default) or `token` (item 5) |
+| `REIN_CONFIG_DIR` | The Claude Code folder of this profile | **Only from the user's file.** Optional, for a solo session only (a team has one folder, item 8). An absolute path, outside any repository, owned by the user. Missing: the usual folder. In a project's file it is ignored, with a line that names the file |
 
 - `REIN_PROFILE=<name>` (unnamed) names the default profile of the files. Without it, the default is `env`
-  when `REIN_GATEWAY_URL` is set, and none otherwise.
+  when `REIN_GATEWAY_URL` is set, and none otherwise. In a project's file it is a **choice of account by a
+  file that may not be the user's**, so item 3 asks about it like about an address.
 - What a profile writes in a session is the table of ADR 0012, section 8, **without a new file on disk**: in
   `--settings`, `env` with `ANTHROPIC_BASE_URL`, the three `ANTHROPIC_DEFAULT_<FAMILY>_MODEL`, and
   `ENABLE_TOOL_SEARCH`; `modelOverrides` from the table in `src/shared/` that each release updates;
-  `availableModels` from the families that have a name; `model`; and `apiKeyHelper` (item 5).
+  `availableModels` from the families that have a name; `model`; and `apiKeyHelper` or, in `token` mode, the key
+  in the environment of `claude` (item 5).
 - **A file with a bad value stops the session that uses that profile,** naming the file and the key, never
   the value. A profile the session does not use can be broken: it is only listed as "has a problem".
 
 ### 3. Why this is dangerous, and what rein checks before it reads a file
 
 A `.env` is a file in the project. A repository can carry one, and a program or an agent can write one. A
-`.env` that sets `REIN_GATEWAY_URL` sends all the code to that address. So, for `.env` and `.env.local`
-(the user's file in `~/.config/rein` is outside the repository and has only the file checks).
-**The checks below run only for a file that sets a key on the list of item 2.** A file with none (most
-projects have a `.env`, tracked or not) is read only to look for those keys: rein says nothing, asks nothing
-and keeps nothing. A link, or a file over 64 KB, is skipped the same way and shown only by `rein profile list`
-as "not read: <why>".
+`.env` that sets `REIN_GATEWAY_URL` sends all the code to that address. So, for `.env` and `.env.local` (the
+user's file in `~/.config/rein` is outside the repository and has only the file checks). **The checks below
+run only for a file that sets a name on the list of item 2** (`REIN_PROFILE`, `REIN_CONFIG_DIR`,
+`REIN_MODEL_*` and `REIN_TOOL_SEARCH` count, not only the address and the key). A file with none (most
+projects have a `.env`, tracked or not) is read only to look for those names: rein says nothing, asks
+nothing and keeps nothing. A link, or a file over 64 KB, is skipped the same way and shown only by `rein
+profile list` as "not read: <why>".
 
-- **Tracked by git: refused.** `git ls-files --error-unmatch` finds it. It came with the repository, or
-  somebody committed it. rein says: "`.env` is in git. A key there goes to everybody who clones. Run
-  `git rm --cached .env`, put the profile in `.env.local` or in your user file". It starts nothing with it.
+- **Tracked by git: refused.** It came with the repository, or somebody committed it. The check **fails
+  closed:** `git ls-files --error-unmatch` exits 1 only when the file is not tracked; any other result (128
+  for a repository of another owner, no `git`, a time limit of a few seconds) counts as "cannot tell" and
+  refuses too, with the reason. The index is not enough: `git cat-file -e HEAD:<file>` is asked too, since a
+  file taken out of the index and not yet committed still goes to whoever clones. `GIT_DIR`, `GIT_WORK_TREE`
+  and `GIT_INDEX_FILE` are removed from the environment of that `git`. rein says: "`.env` is in git. A key
+  there goes to everybody who clones. Run `git rm --cached .env`, put the profile in `.env.local` or in your
+  user file". It starts nothing with it.
 - **Not ignored by git: a warning, and it goes on.** The message gives the safe line: `.git/info/exclude`
   (stays on the user's machine, touches no tracked file). The menu offers to add it (item 11).
 - **File checks.** `lstat` says a regular file, not a link; the user owns it; no other user can write it.
   If others can read it and it holds a key, rein warns and prints `chmod 600 <file>`.
-- **First use of a host in a project: one question,** with "no" selected: "`.env.local` sends this project's
-  code to <host>, not to your claude.ai login. Go on?" The "yes" is kept in the private `project.json`
-  (`src/project.ts`, `AcceptedConnection`), with the host and the key names, never a key. A new host asks
-  again. A new key at the same host does not (a rotated key is normal). Without a terminal and without that
-  "yes", rein stops and says to run the command in one. The user's own file in `~/.config/rein` asks nothing.
-- **Outside git,** the file checks hold, and the message says there is no git to ignore the file.
+- **First use of a profile that a project's file defines or chooses: one question,** with "no" selected:
+  "`.env.local` sends this project's code to <origin>, not to your claude.ai login. That server sees the code
+  and decides the commands the agent runs. Go on?" The origin is shown whole: scheme, host (punycode when
+  it is not ASCII) and port, from `new URL()` and never from a pattern. The "yes" is kept in the private
+  `project.json` (`src/project.ts`, `AcceptedConnection`) **for the profile and its origin,** with the file
+  and the key names, never a key. A new profile, a new origin or a new port asks again; a new key at the same
+  origin does not (a rotated key is normal). It asks also when a project's `REIN_PROFILE` picks a profile of
+  the user's own file, since that can send this project's code to another of the user's accounts. Without a
+  terminal and without that "yes", rein stops and says to run the command in one. A profile that comes only
+  from the user's file in `~/.config/rein`, and is chosen by `--profile`, `rein profile use` or that file,
+  asks nothing.
+- **Outside git** (a folder from an extracted archive is where a file that was handed over is most likely),
+  there is no "tracked" check: the file checks hold, and **the question above is the only defense.** The
+  message says there is no git to ignore the file.
 - A profile whose **key line is in a file that git does not ignore** is also checked at each start: the
   warning repeats until the file is ignored.
 
@@ -169,38 +194,69 @@ From the specific to the general:
 
 ### 5. The key is in one place and never travels
 
-- **rein does not copy the key.** `--settings` carries the address, the models and
-  `apiKeyHelper: node <rein>/dist/hooks/env-key.js <the files> <host> <profile>`, all absolute paths. The
-  helper reads the key from those files **at each call** (Claude Code calls it again after 5 minutes and on
-  a 401), prints it to standard output and nothing else. The key is changed in one place.
-- The helper gives **no key** when the file is gone, is now tracked by git, was replaced by a link, or sets
-  another host than the one the session started with. It says why on standard error, in plain words, with no
-  value. A changed address is refused as in `src/hooks/api-key.ts` for the user's own helper; the other
-  three are new.
-- The key is **not** in the environment of `claude`: rein sets no `ANTHROPIC_AUTH_TOKEN`, and removes every
-  `REIN_*_GATEWAY_KEY` and the other profile names that the terminal exports from the child's environment.
-  A command run by the agent does not get the key through its environment (ADR 0012, T20).
+There are two ways for the key to reach `claude`, chosen by the profile's `REIN_KEY_MODE`:
+
+| Mode | How | Headers (measured) | Where the key is visible |
+|---|---|---|---|
+| `helper` (the default) | `--settings` has `apiKeyHelper` that reads the key from the files at each call | `Authorization` and `x-api-key` | Not in the environment of any command |
+| `token` | rein puts `ANTHROPIC_AUTH_TOKEN` in the environment of `claude` only | `Authorization` only | In the environment of every command the agent runs (`env`, `/proc`) |
+
+**`helper` is the default.** `token` is for a gateway that refuses the two headers together. It is off unless
+the profile says so, the menu names the reason when it offers it, and the first message of the session says
+"the key is in the environment; commands the agent runs can read it". Before changing a profile to `token`,
+the user asks the gateway's administrator to accept both headers, which costs less (ADR 0012, T20).
+
+- **rein does not copy the key.** In `helper` mode `--settings` carries the address, the models and
+  `apiKeyHelper: node <rein>/dist/hooks/env-key.js <the files> <origin> <profile>`, all absolute paths. The
+  helper reads **once** and takes the origin and the key from that one read. It reads again at each call
+  (Claude Code calls it after 5 minutes and on a 401), prints the key to standard output and nothing else. The
+  key is changed in one place. The command is visible in `ps`, and the agent can run the helper too: it holds
+  no key, only the names of files.
+- The helper gives **no key** when the file is gone, is now tracked by git (the check of item 3, with a time
+  limit, because it blocks `claude`), was replaced by a link, or sets another origin than the one the session
+  started with. It says why on standard error, in plain words, with no value. A failing helper is safe: the
+  request leaves with an empty `Authorization: Bearer` and the login's token is not sent (measured). A
+  changed address is refused as in `src/hooks/api-key.ts` for the user's own helper; the other three are new.
+- In `token` mode the key never goes through an argument, a file of rein's or tmux. A solo session starts
+  `claude` with it in the environment of that one child. A member's `rein team member` process reads the
+  files itself and starts its `claude` the same way, so the team's tmux session and server never hold it
+  (a test looks at `tmux show-environment -g`).
+- **A profile session always has one of the two.** In `helper` mode `apiKeyHelper` is the profile's; in
+  `token` mode it is `""` and the token is set. Without either, and with a claude.ai login in the folder, the
+  login's token would go to the gateway (measured). So the profile's value wins over a typed `--settings`:
+  today `joinSettings` (`src/connection.ts`) lets a typed `apiKeyHelper` win, on purpose, for the user's own
+  helper. For a profile session that line changes, and a test reads the effective `--settings` of every
+  profile session (solo, guided, lead and member) and fails when the helper or the token is missing.
+- The key is **not** in the environment of `claude` in `helper` mode: rein sets no `ANTHROPIC_AUTH_TOKEN`, and
+  removes every `REIN_*_GATEWAY_KEY` and the other profile names that the terminal exports from the
+  environment of `claude`, of the helper and of any tmux server that rein starts.
 - Where it is never: the arguments (only the helper's command, which names files), a log, `--print-cmd`
-  (it shows "key: set, read from <file>"), an error, the run record, the hub, `last.json`, a prompt.
-- **The profile's helper wins** over an `apiKeyHelper` in the user's `settings.json` for that session. A
-  `--settings` that the user types cannot change `env.ANTHROPIC_BASE_URL`, the helper or the profile's deny
-  rules: `fixedSettings` and `joinSettings` (`src/connection.ts`) already put the fixed values above it.
+  (it shows "key: set, read from <file>"; `shownSettings` must show that for `env-key.js`, since it hides a
+  helper that lacks `api-key.js` as `<hidden>`), an error, the run record, the hub, `last.json`, a prompt.
+- **The profile's key wins** over an `apiKeyHelper` in the user's `settings.json` for that session. A
+  `--settings` that the user types cannot change `env.ANTHROPIC_BASE_URL`, the helper, the token or the
+  profile's deny rules.
 - A terminal's `REIN_GATEWAY_*` is not a source: the files are. rein ignores it and says so in one line.
 - **Accepted risk,** as in ADR 0012, section 6: whatever runs as the user can open the file. The real
   protection is a key with a limit that the company can revoke.
 
 ### 6. What an agent can reach
 
-- For every file that holds a key, rein adds `deny` rules for `Read` of that exact file in `--settings`
-  (`permissions.deny` is above the repository's settings). An ordinary read of `.env.local` does not put the
-  key into the model's context. A repository that needs to read its own `.env` keeps its keys apart: `REIN_`
-  profiles go in `.env.local` or in the user's file.
-- The lead's guard (`src/hooks/lead-guard.ts`) opens only the memory folder, so it already refuses `Write` and
-  `Edit` of these files. What this adds is `Edit(<file>)` deny rules in `--settings`, which also cover the
-  sessions with no guard (solo, members) and some writes by a Bash redirection. A write could change the
-  account or the key under a running team.
-- **The limit, said plainly:** `cat .env.local` through Bash still works, and a session in a permissive mode
-  can write the file with a redirection. The deny rules stop the accident, not a determined agent.
+- **Read rules.** For every file that holds a key (the user's file always, a project's file when it has a
+  key), rein adds `deny` rules for `Read` of that exact path in `--settings` (`permissions.deny` is above the
+  repository's settings). A guided session and a member get them too. A repository that needs to read its own
+  `.env` keeps its keys apart: `REIN_` profiles go in `.env.local` or in the user's file.
+- **Edit rules.** `Edit(<file>)` deny rules for the three profile files, and for the private `project.json`
+  (it holds the "yes" of item 3) and `~/.config/rein/profiles.env` (`configDenies` today covers only
+  `personas` and `context`). They also cover sessions with no guard (solo, members). The lead's guard
+  (`src/hooks/lead-guard.ts`) opens only the memory folder, so it already refuses `Write` and `Edit` there.
+- **What the rules stopped, measured** (`claude` 2.1.350, in `bypassPermissions` and `acceptEdits`): `Read`,
+  `cat` (absolute, relative, `cat < file`, `cd dir && cat file`, `../`), `grep`, `head`, `tail`, `sed -n p`,
+  `awk 1`, `base64` and `cp` of the file are denied, and so is `echo >` over a file with an `Edit` rule.
+- **What gets through:** `sh -c "cat file"`, a glob (`cat prof*.env`), `xxd`, `node -e` with `readFileSync`, a
+  symbolic link followed by `cat` in the same command, and `sed -i`, `cp` and `mv` over a file with an `Edit`
+  rule. The rules stop the accident, not an agent that has decided.
+- In `token` mode the key is also in the environment (item 5), and the read rules do not help.
 
 ### 7. Where the menu writes
 
@@ -213,8 +269,58 @@ From the specific to the general:
 - The key goes in only from a hidden field (`password` of `@clack/prompts`), in a terminal. There is no flag,
   environment variable or standard input for the key. Without a terminal `add` and `edit` change no key.
 - The key is typed once. `edit` shows "set" and offers "keep" or "replace", never part of the value.
+- **Every value is checked** with the same function the reader uses, before it is written (an address, the
+  model names, the key): a pasted value with a line break would add a line such as `REIN_GATEWAY_URL=`. A test
+  writes and reads back any printable ASCII key (`#`, `"`, `'`, `$`, `\`) and gets the same value.
+- `writeFileAtomic` takes the mode and makes the temporary file with `wx` and mode 600. The folder
+  `~/.config/rein` gets mode 700 only when rein creates it; an existing one is left as it is, since the file
+  with mode 600 is what protects.
 - If git does not ignore the project's `.env.local`, the menu asks: "Add `.env.local` to `.git/info/exclude`?"
-  with "yes" selected. It never edits `.gitignore` without being asked (ADR 0011 keeps those files).
+  with "yes" selected. The path is `git rev-parse --git-path info/exclude` (in a worktree `.git` is a file); a
+  link in `info` or in `exclude` is refused; the line is anchored (`/.env.local`) and not repeated. It never
+  edits `.gitignore` without being asked (ADR 0011 keeps those files).
+
+### 7b. Importing a filled `.env` into the user's file
+
+The user may already have a `.env` or `.env.local` filled with `REIN_` keys. **`rein profile import <file>
+[--name <profile>] [--as <name>] [--overwrite]`** copies its profiles into the user's file
+`~/.config/rein/profiles.env`. After that the source can be deleted and everything keeps working. The menu has
+the same path, "Import from a .env" (item 11).
+
+- **What it copies:** only the names on the list of item 2, for each profile of the file (the unnamed keys are
+  the profile `env`). `--name` takes one profile of the file (`env` for the unnamed keys); `--as` gives it
+  another name on arrival. Without `--name`, every profile of the file is copied. **A profile is copied
+  whole** (item 1): one that is broken is refused and named, with the key and never the value, and the
+  others go on. `REIN_CONFIG_DIR` is not copied from a project's file (item 2). Other lines are not read.
+- **The same checks as a project's file** (item 3): a regular file, not a link, owned by the user, no one else
+  can write it; a file that git tracks is **refused** and rein says how to fix it; one that git does not
+  ignore gets the warning. The key is never printed. The destination has mode 600 (item 7), written by
+  `writeFileAtomic`, only the lines of the imported profiles; the rest of the file stays.
+- **One summary, then one question.** The summary lists each profile, its origin (scheme, host, port) and
+  "key: set", never the key. The user is asked "Copy these profiles into your user file?", "no" selected.
+  The same question is the host question of item 3 for a file that is the user's own choice.
+- **A name that exists in the user's file:** rein asks "Overwrite `<name>`?", "no" selected; without a
+  terminal it refuses unless `--overwrite` is given. The old lines are replaced in one write.
+- **Then rein offers to remove the source, never does it alone.** "Delete `<file>`?" with "no" selected, when
+  the file holds only `REIN_` lines and comments; when it also holds the application's own variables, the offer
+  is "Remove only the imported lines from `<file>`?", which keeps the rest. The delete is a plain delete: rein
+  does not promise to erase the key from the disk, from an editor's backup, from a shell history or from git
+  history, and says that a key that was ever committed should be replaced. A file that git tracks was refused
+  before, so rein never edits one.
+- **After the import** the user's file is the profile. A `.env` or `.env.local` in a project that still has the
+  profile's name **wins for that project** (item 1: a later file wins, for a whole profile), and asks the
+  question of item 3 the first time. With none, the profile of the user's file is used.
+
+Where each thing lives:
+
+| What | Where | Read by | Wins over |
+|---|---|---|---|
+| A profile for every project | `~/.config/rein/profiles.env` (mode 600), by the menu, `rein profile add` or `import` | Every session of this user | Nothing; it is the base |
+| A profile of one project | `.env.local`, then `.env`, in the repository root | Sessions started in that repository | The user's file, for the profile of the same name |
+| Which profile this project uses | The private `project.json` (`rein profile use`) | Sessions of that project | `REIN_PROFILE` of the files |
+| Which profile, by a file | `REIN_PROFILE` in the project's files, then in the user's file | As above | Nothing but the `env` profile |
+| That the user accepted a profile's origin | The private `project.json` | `rein` at each start | It is a record, not a source |
+| One profile, for one command | `--profile <name>` | That command | All of the above |
 
 ### 8. Teams: one profile for the team, and a profile for each member
 
@@ -242,8 +348,10 @@ From the specific to the general:
   member and adds another. This protects the rule that each session's code goes to one account.
 - At `resume`, `refresh` and `add` rein reads the files again and checks each profile **by name and host**:
   - the same host: it goes on (the key may be new);
-  - another host: it stops, and in a terminal asks once, with "no" selected, if it is the same gateway at a new
-    address (ADR 0012, decision 13, option a); it never moves a member alone;
+  - another origin: it stops, and in a terminal asks once, with "no" selected, if it is the same gateway at a
+    new address (ADR 0012, decision 13, option a). The question shows the whole origin and says that **the
+    key goes to the new address** and that the server decides the commands the agent runs. It never moves a
+    member alone;
   - the profile or its key is gone: it stops, and names the file;
   - a team started **without** a profile whose files now have one: the files are ignored for that team, with
     one line. A `.env` never moves a team to another account.
@@ -281,11 +389,13 @@ command line: ..." with the command it replaces, so the person learns it.
 | Where | Screen and short text | Same on the command line |
 |---|---|---|
 | Start menu, new item "Profiles" | The list: `name, host, where it is written`, then "New profile", and for one: "Edit", "Remove", "Use in this project" | `rein profile list` |
+| "Import from a .env" | "Which file?" (the files of this repository that have `REIN_` keys, or a path), then which profiles, the summary of item 7b, "Copy these profiles into your user file?", "Overwrite `<name>`?" for each name that exists, "Delete `<file>`?" | `rein profile import <file> [--name p] [--as n]` |
 | New profile 1 | "Name of the profile" (lowercase, digits, hyphens) | `rein profile add <name>` |
 | 2 | "Gateway address" (`https` only) | `--url https://gateway.example.com` |
 | 3 | "Gateway's name for each model" (one line per family; empty means none) | `--opus <name> --sonnet <name> --haiku <name>` |
 | 4 | "Default model", from those named | `--default sonnet` |
 | 5 | "MCP tool search": Claude Code's choice, on, off | `--tool-search on` |
+| 5b | "How the key reaches Claude Code": by a helper (recommended), or in the environment (when your gateway refuses the helper's two headers; the commands the agent runs can read it) | `--key-mode helper` or `token` |
 | 6 | "Where to save": your user file (recommended), or `.env.local` of this project | `--in user` or `--in project` |
 | 7 | "Key" in a hidden field; "keep" or "replace" in `edit`. Nothing is shown of it | `rein profile key <name>` (hidden field) |
 | 8 | If git does not ignore the file: "Add `.env.local` to `.git/info/exclude`?" | The line is printed, to copy: `echo .env.local >> .git/info/exclude` |
@@ -337,48 +447,60 @@ key. The tests use a **fake key** and a **fake `claude`** that writes its argume
 file, and a fake gateway on `127.0.0.1`. Each test looks for the fake key in the arguments, the environment,
 `--print-cmd`, the run record, the hub's folder and standard error, and must not find it.
 
-0. **A measure, before any code:** security-01 runs the real `claude` against a fake gateway on `127.0.0.1`
-   that refuses a request with both `Authorization` and `x-api-key`, with a fake key, in a temporary folder
-   with no `~/.claude`. If it refuses, item 5 changes first (the fallback is `ANTHROPIC_AUTH_TOKEN` in the
-   child's environment only, with the exposure said plainly, ADR 0012 T20) in a note on this ADR. The
-   company's own gateway is tried only by the user, by hand.
+0. **A measure, before any code: done with a fake server** (item 5 and Context). With the company's gateway it
+   is still open (security-01 gave the user a script that only reads headers; the first run gave one answer
+   for all three forms, which says nothing about the headers), so both ways of item 5 are built. Left for
+   later: `CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR` as a third way for the key, and a local forwarder on
+   `127.0.0.1` that adds the key; both are new components, not now.
 1. **The reader** (`src/shared/dotenv.ts`, `src/env-profile.ts`): files, syntax, the name list, whole
-   profiles, the checks of item 3 (without the question). Pure; tests with temporary folders and a
-   repository made in `/tmp`, among them a tracked `.env` with no `REIN_` key, which changes nothing and
-   prints nothing. [developer-02]; verified by security-01 and reviewer-01.
-2. **The helper and the solo session** (`src/hooks/env-key.ts`, `src/launch.ts`): `--settings` from a
-   profile, `--profile`, `--no-env`, item 4, the first-use question, the `Read` deny rules, the removal of
-   `REIN_*` keys from the child's environment, `--print-cmd`. Guided sessions with it. `rein team` ignores
-   the files with one line ("`.env` profiles are for solo sessions so far"), refuses `--profile` the same
-   way, and writes no new field: a team with a profile in `.env.local` gets the record of today (a test).
-   [developer-01]; security-01 and reviewer-01.
-3. **N profiles in a team:** record version 5, `--profiles`, `add --profile`, the one-folder check, the checks
-   at `resume`, `refresh` and `add`, the `Edit` deny rules, the hub and `status`, the quota rule. This step
-   turns the team on. [developer-01 after 2, with developer-02 on the hub]; security-01 and reviewer-01.
-4. **The commands** `rein profile list|add|edit|key|remove|use` and the safe writing of item 7. [developer-02]
-5. **The menu:** the screens of item 11, in both languages, each with its command. [developer-01 or -02]
+   profiles, the file checks and the git check of item 3 (fails closed, without the question), the
+   validation function that the writer also uses. Pure; tests with temporary folders and a repository made in
+   `/tmp`, among them: a tracked `.env` with no `REIN_` name changes nothing and prints nothing; a tracked
+   `.env` with only `REIN_PROFILE` is refused; a `.env.local` with another host and no key, for a profile of
+   the same name as the user's, is "has a problem" and never takes the user's key; `git` exit 128 and a
+   missing `git` refuse; a key in `.env.local` and `REIN_CONFIG_DIR` there is ignored. [developer-02];
+   verified by security-01 and reviewer-01.
+2. **The helper, the token mode and the solo session** (`src/hooks/env-key.ts`, `src/launch.ts`,
+   `src/connection.ts`): `--settings` from a profile, `--profile`, `--no-env`, `REIN_KEY_MODE`, item 4, the
+   question of item 3, the `Read` and `Edit` rules of item 6, the removal of `REIN_*` keys from the
+   environment of `claude` and of tmux, `--print-cmd`, and the change of `joinSettings` so that a profile
+   session always has the helper or the token. Guided sessions with it. `rein team` ignores the files with
+   one line ("`.env` profiles are for solo sessions so far"), refuses `--profile` the same way, and writes no
+   new field: a team with a profile in `.env.local` gets the record of today (a test). A test reads the
+   effective `--settings` of each profile session. [developer-01]; security-01 and reviewer-01.
+3. **N profiles in a team:** record version 5, `--profiles`, `add --profile`, the one-folder rule, the checks at
+   `resume`, `refresh` and `add`, the hub and `status`, the quota rule. This step turns the team on, and the
+   member's own process reads the files and starts `claude` (so `token` mode never touches tmux).
+   [developer-01 after 2, with developer-02 on the hub]; security-01 and reviewer-01.
+4. **The commands** `rein profile list|add|edit|key|remove|use|import` and the safe writing of item 7 and
+   item 7b (checked values, `writeFileAtomic`, the `.git/info/exclude` line). [developer-02]
+5. **The menu:** the screens of item 11, import included, in both languages, each with its command.
+   [developer-01 or -02]
 6. **Documentation** in both languages, and dated notes on ADR 0012. [tech-writer-01]
 
-Order: 0, 1, 2, then 3 and 4 in parallel, 5, 6.
+Order: 1, 2, then 3 and 4 in parallel, 5, 6.
+
+## Decisions of the user
+
+Answered on 2026-12-16 to the three questions of the first version:
+
+- **Where does a profile live by default?** The user's own file `~/.config/rein/profiles.env`, mode 600. The
+  user's words: the person can pass a filled `.env.local` and it becomes the global configuration, and the
+  files can be deleted afterwards. So there is a way to **import** (item 7b); a `.env` in the repository still
+  works, and wins over the global one for its project.
+- **A `.env` that git tracks, with `REIN_` names: refuse or warn?** Refuse, and say how to fix it (item 3).
+- **The question at the first use of an origin in a project's file: ask or only warn?** Ask, with "no"
+  selected (item 3).
+
+Decided in the text, with the user's agreement to correct them:
+
+- A terminal's `REIN_GATEWAY_*` is **not** a source. Files only, so the key never rides in an environment that
+  the agent's commands can read (except `token` mode, which the profile asks for by name).
+- No `.env.<name>` files chosen with `--env <name>`: N named profiles in one file already cover it.
+- `http` is refused except for `localhost`, `127.0.0.1` and `::1`.
 
 ## Open questions
 
-For the user (at most three):
-
-- **Where does the profile live by default?** Proposed answer: in the user's own file
-  `~/.config/rein/profiles.env`, mode 600, outside every repository (the key never meets git), and
-  `.env.local` of the project when the person chooses it. The request says "in the repository"; the
-  repository's `.env.local` works from the first day, and the menu only suggests the user file.
-- **A `.env` that git tracks, with `REIN_` keys: refuse or warn?** Proposed answer: refuse. A tracked file
-  comes with the repository, and it could send the work to another address.
-- **The question at the first use of a host in a project's file: ask or only warn?** Proposed answer: ask,
-  with "no" selected. It is one question per host and project. ADR 0017 chose to only warn for permission
-  modes, and this one decides where the whole code goes.
-
-For the team, with a proposed answer:
-
-- **A terminal's `REIN_GATEWAY_*` as a source?** Proposed answer: no. rein ignores it with one line. Files
-  only, so the key never rides in an environment that the agent's commands can read.
-- **`.env.<name>` files chosen with `--env <name>`?** Proposed answer: not now. N named profiles in one file
-  already cover it.
-- **`http` to a gateway on another machine?** Proposed answer: refused. Only `localhost` is plain.
+- **A gateway that refuses `Authorization` and `x-api-key` together.** Proposed answer: ask the gateway's
+  administrator to accept both, or set `REIN_KEY_MODE=token` for that profile. Only the user can try the
+  company's gateway; nobody else tests it.
