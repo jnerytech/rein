@@ -1,7 +1,7 @@
 ---
 id: "0018"
 title: "Profiles from .env files: a gateway per session and per team member, set up in the menu"
-status: proposed
+status: accepted
 implementation: not-started
 date: 2026-12-16
 related: ["0008", "0011", "0012", "0013", "0017"]
@@ -357,7 +357,8 @@ the same path, "Import from a .env" (item 11).
   is `{`. The reader has the same file checks and the 64 KB limit, then `JSON.parse`, and takes **only**
   these names: `env.ANTHROPIC_BASE_URL` (the address), `env.ANTHROPIC_AUTH_TOKEN` or `env.ANTHROPIC_API_KEY`
   (the key), the **values** of `modelOverrides` (each checked by the model-name rule of item 2, one for each
-  family that the table in `src/shared/` knows), `env.ANTHROPIC_DEFAULT_<FAMILY>_MODEL`, and
+  family that the table in `src/shared/` knows; a key it does not know is ignored, and rein says its name),
+  `env.ANTHROPIC_DEFAULT_<FAMILY>_MODEL`, and
   `env.ENABLE_TOOL_SEARCH`. `apiKeyHelper`, `hooks`, `permissions`, `availableModels`, `model`, the rest of
   `env` and anything else are **ignored: never run, never copied.** The file has no profile name, so
   `--as <name>` is needed (the menu asks); the key goes into the user's file and is never printed. The
@@ -420,13 +421,15 @@ Where each thing lives:
   `resume` and `refresh` (a profile can gain it later), with one line that names the profile and the key.
   `REIN_CONFIG_DIR` is for a solo session. The step has no path to compare, and `ports.ts` keeps one
   `claude` store.
-- **The run record keeps only names and hosts.** `options.profile` stays as it is: the folder, with its `dir`
-  (ADR 0012). New fields: `options.gateway` (the team's profile name), `lead.gateway` and `members[].gateway`
-  (the name each uses) and `options.gateways: { <name>: { host } }`. They hold no key and no path. `profile`
+- **The run record keeps only names and hosts.** `options.profile` stays as it is: the folder, with its
+  `dir` (ADR 0012). New fields: `options.gateway` (the team's profile name), `lead.gateway` and
+  `members[].gateway` (the name each uses) and `options.gateways: { <name>: { host } }`, where `host` is
+  `URL.host` (with the port) and the scheme is the one of item 2 (`https`, or `http` only for loopback), so
+  `http` and `https` at one host never count as the same origin. They hold no key and no path. `profile`
   stays the folder and `gateway` is the profile of this ADR, so the record has no field with two meanings.
   This is **record version 5** (as ADR 0008 did for version 4): an older rein would ignore `gateway` and
-  start a member in the lead's account. `options.profile.dir`, `members[].session` and `members[].tmux` stay as
-  they are, so a version 4 reader still shows and uses what it did (ADR 0008).
+  start a member in the lead's account. `options.profile.dir`, `members[].session` and `members[].tmux` stay
+  as they are, so a version 4 reader still shows and uses what it did (ADR 0008).
 - **A member never changes profile.** `add` without one gives the team's. To change it the user removes the
   member and adds another. This protects the rule that each session's code goes to one account.
 - At `resume`, `refresh` and `add` rein reads the files again and checks each profile **by name and host**:
@@ -561,14 +564,23 @@ file, and a fake gateway on `127.0.0.1`. Each test looks for the fake key in the
 3. **N profiles in a team:** record version 5, `--profiles`, `add --profile`, the one-folder rule, the checks at
    `resume`, `refresh` and `add`, the hub and `status`, the quota rule. This step turns the team on, and the
    member's own process reads the files and starts `claude` (so `token` mode never touches tmux).
-   [developer-01 after 2, with developer-02 on the hub]; security-01 and reviewer-01.
+   [developer-01 after 2, with developer-02 on the hub]; security-01 and reviewer-01. The paths that go on the
+   member's command line pass through tmux: quote them with the same function as `shWord` and `apiKeyCommand`,
+   and refuse control characters in the repository's path (as ADR 0017 does).
 4. **The commands** `rein profile list|add|edit|key|remove|use|import|test` and the safe writing of item 7 and
-   item 7b (checked values, `writeFileAtomic`, the `.git/info/exclude` line). [developer-02]
+   item 7b (checked values, `writeFileAtomic`, the `.git/info/exclude` line), the `.env` and `settings.json`
+   readers for import, and the test request of item 5c. [developer-02]; security-01 and reviewer-01.
 5. **The menu:** the screens of item 11, import included, in both languages, each with its command.
-   [developer-01 or -02]
-6. **Documentation** in both languages, and dated notes on ADR 0012. [tech-writer-01]
+   [developer-01]; security-01 and reviewer-01.
+6. **Documentation** in both languages (`docs/en`, `docs/pt-BR`), and dated notes on ADR 0012.
+   [tech-writer-01]; reviewer-01.
+7. **A real test.** The lead runs the probes of step 0 against the real gateway, with the key in a file that
+   nobody prints; `rein profile test` is tried on it by the user. security-01 checks the rest, with a fake
+   key. No key or address goes to any log or message.
 
-Order: 1, 2, then 3 and 4 in parallel, 5, 6.
+Order: 1, 2, then 3 and 4 in parallel, 5, 6, 7. Each step is verified by security-01 and reviewer-01 before the
+devops integrates it, and the first step after this ADR is 1. When a step is integrated, `implementation` of
+this ADR changes to `partial`, and to `done` after step 7 (only that field changes).
 
 ## Decisions of the user
 
