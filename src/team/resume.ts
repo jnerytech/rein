@@ -15,6 +15,8 @@ import type { SessionHost } from './host.js';
 import type { ResumeNote } from './member.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import { activeMembers, hostOf, memberCwd, refuseOlder, type RunMember, type TeamRun } from './registry.js';
+import { cleanState } from '../shared/quota.js';
+import { quotaOf } from './quota.js';
 import { leadExec, describePlan, runPlan, type Plan, type Step } from './plan.js';
 import { leadArgs, forwardedEnv, memberArgs, memberCommand, sessionResumeId, warnIfStalePrompt } from './session-args.js';
 import { launchLead, printMembers, requireTrustedMembers } from './start.js';
@@ -320,6 +322,8 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
   ].filter(Boolean);
   out.info(`\n◇  ${t.resumedTeam(run.run, summary.join(' · '))}\n`);
   if (activeMembers(run).length) printMembers(run, ports);
+  const quotaNow = quotaOf(run) && cleanState(run.quotaState)?.level;
+  if (quotaNow && quotaNow !== 'ok') out.info(textsFor(run.options.lang).quota.atLevel(textsFor(run.options.lang).quota.levels[quotaNow]));
   // The ones that stayed up run with the old tier: restarted as `rein team set` does, or told when they are busy.
   const stayedUp = new Set(decision.members.filter((p) => p.action === 'keep').map((p) => p.member.name));
   const restartFailed = retuned ? restartRetuned(run.run, retuned.members.filter((m) => stayedUp.has(m.name)), words, catalog, ports).failed : [];

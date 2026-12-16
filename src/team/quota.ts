@@ -14,6 +14,7 @@ import { reinStateDir } from '../locations.js';
 import { textsFor } from '../menu-texts.js';
 import {
   applyQuotaChange,
+  cleanState,
   DEFAULT_MAX_RESUMES,
   DEFAULT_MAX_WAIT_HOURS,
   DEFAULT_RESUME,
@@ -135,7 +136,7 @@ export function quotaStatus(run: TeamRun, ports: Pick<TeamPorts, 'env' | 'now'>)
   const quota = quotaOf(run);
   if (!quota) return undefined;
   const t = textsFor(run.options.lang).quota;
-  const state = quotaLevel(quota, readMeters(quotaDir(run.run, ports.env)).readings, ports.now().getTime());
+  const state = quotaLevel(quota, readMeters(quotaDir(run.run, ports.env)).readings, ports.now().getTime(), cleanState(run.quotaState));
   const cells = QUOTA_WINDOWS.filter((w) => state.windows[w]).map((w) => {
     const window = state.windows[w]!;
     return `${w} ${window.pct === undefined ? '–' : Math.round(window.pct)}/${window.limit}`;
@@ -153,7 +154,7 @@ export function showQuota(run: TeamRun, ports: TeamPorts): void {
     return;
   }
   const meters = readMeters(quotaDir(run.run, ports.env));
-  const state = quotaLevel(quota, meters.readings, ports.now().getTime());
+  const state = quotaLevel(quota, meters.readings, ports.now().getTime(), cleanState(run.quotaState));
   out.info(t.header(run.run));
   for (const window of QUOTA_WINDOWS) {
     const seen = state.windows[window];
@@ -164,6 +165,8 @@ export function showQuota(run: TeamRun, ports: TeamPorts): void {
     const [warn, checkpoint, stop] = thresholds(seen.limit, seen.margins);
     out.info(t.steps(window, warn, checkpoint, stop));
   }
+  const since = cleanState(run.quotaState)?.since;
+  if (since !== undefined) out.info(t.state(t.levels[state.level], new Date(since).toLocaleString(run.options.lang)));
   out.info(t.options(quota.resume ?? DEFAULT_RESUME, quota.maxResumes ?? DEFAULT_MAX_RESUMES, quota.maxWaitHours ?? DEFAULT_MAX_WAIT_HOURS));
   for (const { file, why } of meters.problems) out.warn(t.ignored(file, t.unreadable[why === 'invalid' ? 'invalid' : why]));
   if (!meters.readings.some((r) => r.fiveHour || r.sevenDay)) out.info(t.noReadings);

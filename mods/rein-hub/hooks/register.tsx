@@ -8,6 +8,7 @@ import { activeCount, CONTEXT_MARK, compactGap, estimateCompactAt, fmtDuration, 
 import { fitPane, limitParts, modelLines, modelTable, orderRows, paneRows, table, topLines } from './table'
 import type { Segment } from './table'
 import { registerSolo, soloBandRow, soloStart, soloTurnComplete } from './solo'
+import { quotaLine } from './quota'
 
 const PANE = 'rein-hub'
 const REFRESH_MS = 5000
@@ -282,6 +283,7 @@ export const register: Register = on => {
           { text: ` ${w.est}`, dim: true },
         ],
         limitParts(s.rateLimits, now, true),
+        quotaLine(s.quota, now),
       ],
       columns,
     )

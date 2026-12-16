@@ -2,6 +2,7 @@ import { expect, mock, test, type TestBody } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
 import { addLine, compactGap, costOf, emptyTally, estimateCompactAt, fmtK, modelWindow, parseAutocompact, parseProcStart, stateOf, tallyCost, tallyModels, W } from '../hooks/format'
+import { quotaLine, quotaOf } from '../hooks/quota'
 import { fitPane, modelLines, modelTable, orderRows, paneRows, table } from '../hooks/table'
 import { contextDigest } from '../shared/context-digest.js'
 import type { HubRow } from '../types'
@@ -1597,4 +1598,29 @@ test('a team with no worktree has no branch column', async ($, on) => {
   const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
   expect((await texts(ui, [/^ +member/]))[0]).not.toContain('branch')
   await ui.unmount()
+})
+
+// ------------------------------------------------------------------ the team's quota limit (ADR 0013)
+
+const joined = (segments: { text: string }[]) => segments.map(x => x.text).join('')
+const withQuota = (quota: object | undefined, quotaState?: object) => ({ ...RUN, options: { ...RUN.options, quota }, quotaState }) as never
+
+test('a run without a limit has no quota line', () => {
+  expect(quotaOf(RUN as never)).toBeUndefined()
+  expect(quotaLine(undefined, NOW)).toEqual([])
+})
+
+test('the quota line gives the share and the limit of each window, "–" while no reading is fresh', () => {
+  const limits = { '5h': 80, '7d': 60 }
+  expect(joined(quotaLine(quotaOf(withQuota({ limits })), NOW))).toBe('team 5h –/80% · 7d –/60%')
+  const state = { level: 'warn', windows: { '5h': { level: 'warn', limit: 80, margins: [10, 5, 2], pct: 44.4, resetsAt: NOW + 3_600_000 }, '7d': { level: 'ok', limit: 60, margins: [10, 5, 2], pct: 37 } } }
+  const quota = quotaOf(withQuota({ limits }, state))
+  expect(quota?.level).toBe('warn')
+  expect(joined(quotaLine(quota, NOW))).toBe('team 5h 44/80% · 7d 37/60%')
+})
+
+test('a stopped team says when its window resets, and a state that is not what rein writes is ignored', () => {
+  const state = { level: 'stopped', windows: { '5h': { level: 'stopped', limit: 80, margins: [10, 5, 2], pct: 79, resetsAt: NOW + 3_900_000 } } }
+  expect(joined(quotaLine(quotaOf(withQuota({ limits: { '5h': 80 } }, state)), NOW))).toBe('team 5h 79/80% · stop level · resets in 1h05m')
+  expect(quotaOf(withQuota({ limits: { '5h': 80 } }, { level: 'stopped', windows: 'x' }))?.level).toBe('ok')
 })

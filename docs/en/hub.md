@@ -13,6 +13,10 @@ what it spent stays in the total), the team's estimated total cost, and your acc
 Code and belong to your account, so they cover all your sessions, not only this team. When the line
 does not fit the pane's width, it goes on below: the usage limits move to a second line first.
 
+A team with a quota limit (see [the quota limit](teams.md#the-quota-limit)) has one more group in that line: `team 5h 44/80% · 7d 37/60%`,
+the team's share of each window and its limit, in yellow or red when the team is at the warning, checkpoint or stop level. A team at the stop level adds
+`stop level · resets in 1h05m`. The hub only shows what rein recorded; it decides nothing.
+
 Then come the columns:
 
 | Column | What it shows |

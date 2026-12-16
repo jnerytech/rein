@@ -41,7 +41,12 @@ export interface LaunchHooks {
   env?: Record<string, string | undefined>;
   /** Runs after claude exits, before rein exits with its code. */
   onExit?: () => void;
+  /** Runs every `TICK_MS` while claude runs, on a timer that does not keep rein alive (the team's quota watcher). */
+  tick?: () => void;
 }
+
+/** How often `LaunchHooks.tick` runs, in milliseconds. */
+export const TICK_MS = 15_000;
 
 /** Where the `--settings` files of sessions are kept, in rein's state folder: `settings/<rein's process id>-<n>.json`. */
 export function settingsFilesDir(env: NodeJS.ProcessEnv = process.env): string {
@@ -97,9 +102,12 @@ export function launch(bin: string, args: string[], hooks: LaunchHooks = {}): vo
   }
   const settings = withSettingsFile(args, settingsFilesDir());
   const cleanUp = (): void => {
+    if (timer) clearInterval(timer);
     if (settings.file) rmSync(settings.file, { force: true });
   };
   const child = spawn(bin, settings.args, { stdio: 'inherit', env });
+  const timer = hooks.tick ? setInterval(hooks.tick, TICK_MS) : undefined;
+  timer?.unref();
   // The terminal sends Ctrl+C to claude too; rein just waits for it to finish.
   const ignore = (): void => {};
   process.on('SIGINT', ignore);

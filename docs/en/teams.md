@@ -328,7 +328,7 @@ Team imgx-review-01 in /home/me/imgx
 A subscription has a share of use for each window of time: the last 5 hours (`5h`) and the last 7 days (`7d`).
 A team can use it up fast. `--quota` gives the team a limit for each window, in percent of the share:
 `5h=80,7d=60` for one per window, or `80` for both. rein measures the use as the team works and tells you where
-it stands. This first version only measures and shows: nothing stops yet.
+it stands. This version measures, shows and warns: nothing stops yet.
 
 ```sh
 rein team --members developer,reviewer --quota 5h=80,7d=60
@@ -344,8 +344,14 @@ rein team quota --limit 5h=70
   or your own status line when your Claude Code folder has one. The status line of the project is turned off while the limit is on,
   and rein says so at the start. A team with no limit has no status line of ours, no file and no setting.
 - **The team's level** is the highest of the windows, from the highest reading of the last ten minutes. A level
-  shown now is worked out again from the readings each time; a later version will keep it, so that it falls only when the window resets or you change the limit.
+  shown is kept: it does not fall because a reading is late or missing, only when the window resets or you change the limit or the margins.
   `rein team status` shows the line, and `rein team quota` shows each window, its steps and any file it ignored.
+- **Warnings.** Every rein process of the team (the lead's and each member's) checks the readings every 15 seconds.
+  When the level goes up (warning, checkpoint, stop), the lead's tmux pane shows one message, once per level (only when the lead runs inside tmux; otherwise see `status` and the hub).
+  After 10 minutes with no fresh reading it says so once: the limit is not being measured. `rein team status` names a
+  process that stopped checking, and `rein team resume` tells the level a team is at when it is not within the limit.
+- **In the menu.** The new-team menu has the limit in the advanced options (`5h=80,7d=60`; empty for none).
+  The hub shows `team 5h 44/80% · 7d 37/60%` in its top line, and, at the stop level, when its window resets.
 - **Changing it.** `rein team quota [<run>]` takes `--limit`, `--margins`, `--resume`, `--max-resumes`,
   `--max-wait-hours` and `--off`. A session of Claude Code, or a command with no terminal to answer in, can tighten the limit but
   cannot loosen it (a higher limit, no limit for a window, smaller margins, more resumes, `--off`): run those yourself in a terminal.

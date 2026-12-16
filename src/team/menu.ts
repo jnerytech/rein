@@ -28,6 +28,7 @@ import {
   type PersonaCatalog,
   type Tuning,
 } from '../personas.js';
+import { normalizeQuota, parseLimits, QUOTA_WINDOWS, type QuotaOptions } from '../shared/quota.js';
 import { parseAutocompact } from '../shared/session-record.js';
 import { isIgnored } from '../storage.js';
 import {
@@ -389,6 +390,10 @@ async function askWorktrees(t: MenuTexts, current: boolean): Promise<boolean | t
   );
 }
 
+/** `5h=80,7d=60`: the limits as the menu and the command line write them. */
+const quotaText = (quota: QuotaOptions): string =>
+  QUOTA_WINDOWS.filter((w) => quota.limits[w] !== undefined).map((w) => `${w}=${quota.limits[w]}`).join(',');
+
 /** What to do with a saved team's changes; `none` while there is nothing to ask. */
 type SaveChoice = 'saveStart' | 'startOnly' | 'saveOnly' | 'discard' | 'none';
 
@@ -482,6 +487,8 @@ interface Draft {
   tier: Tier;
   /** Whether members that write code get a git worktree each (ADR 0005, section 8). */
   worktrees: boolean;
+  /** The quota limit, when the user set one in the advanced options (ADR 0013). */
+  quota?: QuotaOptions;
   /** Model, effort and window by who: 'everyone', 'lead', a member name or 'recruits'. */
   chosen: Record<string, SessionChoice>;
   name?: string;
@@ -494,6 +501,7 @@ function draftDef(d: Draft): TeamDef {
   def.lang = d.lang;
   def.tier = d.tier;
   if (!d.worktrees) def.worktrees = false;
+  if (d.quota) def.quota = d.quota;
   if (d.dynamic) def.dynamic = { max: d.max, ...(d.recruits === 'some' ? { allow: [...d.allow] } : {}) };
   const set = (who: string): SessionChoice =>
     Object.fromEntries(Object.entries(d.chosen[who] ?? {}).filter(([, value]) => value !== NONE));
@@ -776,6 +784,7 @@ async function buildTeam(
         [
           { value: 'done', label: words.done },
           { value: 'worktrees', label: words.worktrees, hint: d.worktrees ? undefined : words.worktreesOff },
+          { value: 'quota', label: words.quotaEntry, hint: d.quota ? quotaText(d.quota) : undefined },
           ...entries.map(({ key, label }) => ({
             value: key,
             label,
@@ -790,6 +799,26 @@ async function buildTeam(
       if (picked === 'worktrees') {
         const on = await askWorktrees(t, d.worktrees);
         if (on !== BACK) d.worktrees = on;
+        continue;
+      }
+      if (picked === 'quota') {
+        const typed = await askStep(
+          text({
+            message: words.quotaFor,
+            placeholder: '5h=80,7d=60',
+            ...(d.quota ? { initialValue: quotaText(d.quota) } : {}),
+            validate: (input) => {
+              try {
+                if (input?.trim()) normalizeQuota({ limits: parseLimits(input.trim()) });
+                return undefined;
+              } catch (err) {
+                return words.badQuotaInput((err as Error).message);
+              }
+            },
+          }),
+          t,
+        );
+        if (typed !== BACK) d.quota = typed.trim() ? normalizeQuota({ ...d.quota, limits: parseLimits(typed.trim()) }) : undefined;
         continue;
       }
       const { key, who, persona } = entries.find((e) => e.key === picked)!;

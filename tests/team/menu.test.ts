@@ -537,6 +537,17 @@ describe('team menu: advanced options', () => {
     expect(built(await runTeamMenu(catalog, cwd)).worktrees).toBeUndefined();
   });
 
+  it('set a quota limit for the team, and leave it off unless asked', async () => {
+    answers = [...upTo, 'open', 'quota', '5h=80,7d=60', 'done', 'dynamic', 'user', 'launch'];
+    expect(built(await runTeamMenu(catalog, cwd)).quota).toEqual({ limits: { '5h': 80, '7d': 60 } });
+    answers = [...upTo, 'open', 'quota', '', 'done', 'dynamic', 'user', 'launch'];
+    expect(built(await runTeamMenu(catalog, cwd)).quota).toBeUndefined();
+    answers = [...upTo, 'open', 'quota', ESC, 'done', 'dynamic', 'user', 'launch'];
+    expect(built(await runTeamMenu(catalog, cwd)).quota).toBeUndefined();
+    answers = [...upTo, 'skip', 'dynamic', 'user', 'launch'];
+    expect(built(await runTeamMenu(catalog, cwd)).quota).toBeUndefined();
+  });
+
   it('are offered again at the review, and going back out leaves the team as it was', async () => {
     answers = [...upTo, 'skip', 'dynamic', 'none', 'advanced', 'everyone', NONE, NONE, '500k', ESC, 'advanced', 'developer-01', NONE, NONE, '1M', 'done', 'launch'];
     const result = await runTeamMenu(catalog, cwd);
@@ -601,7 +612,7 @@ describe('team menu: in pt-BR', () => {
     expect(messages()).not.toContain('Idioma');
     expect(step('Modelo para a líder').options![0]!.label).toBe('padrão (persona: opus)');
     expect(step('Modelo para os recrutas').options![0]!.label).toBe('padrão (o de cada persona)');
-    expect(step('Ajustar qual?').options!.map((o) => o.label)).toEqual(['Pronto', 'Worktrees do git', 'todos', 'lead', 'developer-01', 'recrutas']);
+    expect(step('Ajustar qual?').options!.map((o) => o.label)).toEqual(['Pronto', 'Worktrees do git', 'Limite de cota', 'todos', 'lead', 'developer-01', 'recrutas']);
     const review = notes.find((n) => n.includes('Idioma: Português (Brasil).'))!;
     expect(review).toMatch(/^nome +persona +modelo·effort +compactação$/m);
     expect(review).toContain('Um limite dinâmico de 10');

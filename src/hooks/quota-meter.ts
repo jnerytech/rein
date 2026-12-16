@@ -14,7 +14,7 @@ import { closeSync, constants, lstatSync, mkdirSync, openSync, readdirSync, rena
 import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { safeRead } from '../fs-util.js';
-import { parseLimits, parseReading, QUOTA_WINDOWS, readingFromStatusLine, type QuotaOptions, type QuotaReading, type QuotaWindow } from '../shared/quota.js';
+import { MAX_READING_AGE_MS, parseLimits, parseReading, QUOTA_WINDOWS, readingFromStatusLine, type QuotaOptions, type QuotaReading, type QuotaWindow } from '../shared/quota.js';
 
 /** How long the user's own status line command may take. */
 const CHAIN_MS = 2000;
@@ -189,12 +189,11 @@ export async function meter(argv: string[], input: string): Promise<string> {
   if (!args || !reading) return NO_READING;
   try {
     const before = readReading(args.dir, args.member);
-    // The first render of a session has no `rate_limits`: it keeps the windows of the last reading that still hold.
-    for (const key of ['fiveHour', 'sevenDay'] as const) {
-      const old = before?.[key];
-      if (!reading[key] && old && old.resetsAt > reading.at) reading[key] = old;
-    }
-    if (writeReading(args.dir, args.member, reading) && args.samples) recordSamples(args.samples, args.dir, args.member, before, reading);
+    // The first render of a session has no `rate_limits`. The file of a reading that is under ten minutes old
+    // stays as it is, with its own time: a reading never gets the time of now, so it cannot look fresh for long.
+    const keeps = !reading.fiveHour && !reading.sevenDay && before && (before.fiveHour || before.sevenDay) && reading.at - before.at <= MAX_READING_AGE_MS && before.at <= reading.at;
+    if (keeps && before) reading = before;
+    else if (writeReading(args.dir, args.member, reading) && args.samples) recordSamples(args.samples, args.dir, args.member, before, reading);
   } catch {
     // The line is still printed.
   }

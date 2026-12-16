@@ -74,6 +74,14 @@ export type HubModelUse = {
   hasUnknownPrice?: boolean
 }
 
+/** The team's quota limit (ADR 0013), as rein's watcher recorded it. */
+export type HubQuota = {
+  /** The highest level of the windows. */
+  level: 'ok' | 'warn' | 'checkpoint' | 'stopped'
+  /** One per window with a limit: the share of the window the team used (absent without a fresh reading), and when it resets. */
+  windows: { window: '5h' | '7d'; limit: number; pct?: number; resetsAt?: number }[]
+}
+
 export type HubSnapshot = {
   run: string
   team: string
@@ -81,6 +89,8 @@ export type HubSnapshot = {
   max?: number
   /** The account's rate-limit windows (five_hour, seven_day): the same for every session. */
   rateLimits?: HubRateLimit[]
+  /** The team's own quota limit, absent when the run has none. */
+  quota?: HubQuota
   /** The run's auto-compact in tokens, 'off', or absent (the registry does not say). */
   autocompact?: number | 'off'
   stoppedAt?: string

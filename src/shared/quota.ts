@@ -67,6 +67,14 @@ export interface QuotaState {
   /** The highest level of the windows. */
   level: QuotaLevel;
   windows: Partial<Record<QuotaWindow, WindowState>>;
+  /** When the level got where it is, in milliseconds. */
+  since?: number;
+  /** The highest level the user was told about since the team was last `ok`: each level is told once. */
+  notified?: QuotaLevel;
+  /** True once the user was told that no reading came for ten minutes; cleared by the next reading. */
+  silent?: boolean;
+  /** The lead's tmux socket and pane, for the one message of the notice. Checked before every use. */
+  pane?: { socket: string; pane: string };
 }
 
 /** A refused or malformed quota setting; the message is for the person who typed it. */
@@ -94,7 +102,9 @@ export function levelFor(pct: number, limit: number, margins: Margins): QuotaLev
   return pct >= stop ? 'stopped' : pct >= checkpoint ? 'checkpoint' : pct >= warn ? 'warn' : 'ok';
 }
 
-const rank = (level: QuotaLevel): number => LEVELS.indexOf(level);
+/** 0 for `ok` up to 3 for `stopped`. */
+export const levelRank = (level: QuotaLevel): number => LEVELS.indexOf(level);
+const rank = levelRank;
 const higher = (a: QuotaLevel, b: QuotaLevel): QuotaLevel => (rank(a) >= rank(b) ? a : b);
 
 function parseLimit(text: string, what: string): number {
@@ -342,4 +352,36 @@ export function quotaLevel(options: QuotaOptions, readings: readonly QuotaReadin
     level = higher(level, state.level);
   }
   return { level, windows };
+}
+
+const isLevel = (value: unknown): value is QuotaLevel => typeof value === 'string' && (LEVELS as readonly string[]).includes(value);
+
+/**
+ * A `quotaState` read from a run record, which a member can write: only what has the right shape, else
+ * undefined. The tick and the notices act on the result, never on the raw record.
+ */
+export function cleanState(input: unknown): QuotaState | undefined {
+  if (!isObject(input) || !isLevel(input.level) || !isObject(input.windows)) return undefined;
+  const windows: QuotaState['windows'] = {};
+  for (const window of QUOTA_WINDOWS) {
+    const w = input.windows[window];
+    if (w === undefined) continue;
+    if (!isObject(w) || !isLevel(w.level) || !finite(w.limit) || !Array.isArray(w.margins) || w.margins.length !== 3 || !w.margins.every(finite)) return undefined;
+    windows[window] = {
+      level: w.level,
+      limit: w.limit,
+      margins: w.margins as unknown as Margins,
+      ...(finite(w.pct) && w.pct >= 0 && w.pct <= 100 ? { pct: w.pct } : {}),
+      ...(finite(w.resetsAt) ? { resetsAt: w.resetsAt } : {}),
+    };
+  }
+  const pane = isObject(input.pane) && typeof input.pane.socket === 'string' && typeof input.pane.pane === 'string' ? { socket: input.pane.socket, pane: input.pane.pane } : undefined;
+  return {
+    level: input.level,
+    windows,
+    ...(finite(input.since) ? { since: input.since } : {}),
+    ...(isLevel(input.notified) ? { notified: input.notified } : {}),
+    ...(input.silent === true ? { silent: true } : {}),
+    ...(pane ? { pane } : {}),
+  };
 }
