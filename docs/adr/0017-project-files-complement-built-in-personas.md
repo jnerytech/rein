@@ -88,9 +88,10 @@ yet, so nothing old needs a migration.
    for `<persona>.md` only when the persona is a built-in.
 7. **`lead.md`.** A file `lead.md` in a layer is now a complement of the lead, not its replacement (it was
    one in ADR 0004 and `docs/en/teams.md`). A full persona with a header in that name is refused by item 5.
-8. **`rein --list`** marks a built-in that has a complement in any layer: `developer (+ complement)` in English,
-   `developer (+ complemento)` in Portuguese (`personaList`, `src/personas.ts`; the texts in `menu-texts.ts`).
-   `rein context status` lists the files and their layers, as now.
+8. **`rein --list` and the menu** already show "+project context (N lines)" (`personaContext` and
+   `personaContextShort` in `menu-texts.ts`, from `personaContextLines`). That mark becomes `(+ complement, N
+   lines)` in English and `(+ complemento, N linhas)` in Portuguese, for a built-in that has a complement in
+   any layer. No second mark is added. `rein context status` lists the files and their layers, as now.
 
 ### What changes in the work of ADR 0015
 
@@ -106,7 +107,7 @@ yet, so nothing old needs a migration.
 | `maintainerOffer` | unchanged: `maintainer` is a new name; if rein ships a built-in `maintainer`, the project's would be a complement and the offer is not made |
 | `rein persona new <name>` | a built-in name or `all` is refused with "run `rein context new <name>`"; the persona-creator's texts stop saying that a later layer replaces a persona |
 | lead guard (`src/hooks/lead-guard.ts`) | the hook already refuses `projects/<key>/personas/` for Write and Edit; step 5 adds `Edit` deny rules for the Bash gap; the repository's folder is already denied to the lead |
-| `rein --list`, the menu | the mark of item 8; the source tag `(private)` for a new persona of the private layer |
+| `rein --list`, the menu | the mark of item 8 replaces "+project context"; the source tag `(private)` for a new persona of the private layer |
 
 ## Alternatives considered
 
@@ -136,7 +137,7 @@ yet, so nothing old needs a migration.
 
 ## Implementation plan
 
-Each step ships alone and leaves `main` green. The old `context/` folders are read until step 2 and not after.
+Each step ships alone and leaves `main` green. The old `context/` folders are read until step 3 and not after.
 
 1. **The loader and the rule** (developer-02, who made the loader changes of ADR 0016). `src/personas.ts`:
    `addVariants` reads `personas/<lang>/` of each layer and sorts a file by item 5; a private layer (the
@@ -145,18 +146,46 @@ Each step ships alone and leaves `main` green. The old `context/` folders are re
    not a persona (not in the catalog); the tests of `tests/personas.test.ts` that expect an override of a
    built-in change (`lets user files override and add personas`, `lets project files override user and
    built-in ones`, the `lead` case of "refuses the names of the flags").
-2. **Read the complements** (developer-01, who has the context of ADR 0015). `src/context.ts` (`contextDirs`,
-   `contextPaths` for built-in names only, `isRepoContextFile`, `readContextFile`), `src/launch.ts`
-   (`keepsInRein`), `src/project.ts` (`contextNames`, `isUsed`, `pendingSetup`, `contextInUse`,
-   `announceContextChanges`, `seenRepo`). Tests: a complement of each layer reaches the prompt in order; the
-   old folders are not read; a link (to the file, or in a folder above it) is refused in each of the three
-   layers, and a file that is not regular; `all` and a built-in name only; the digest changes when a complement
-   does. security-01 verifies this step: the three layers and the links. A leak of a credential through a link
-   blocks this step.
-3. **Write and move** (developer-01). `contextTarget`, `contextFiles`, `defaultContextLayer`, `replaceContext`,
-   `promote`, `link`, `edit`, `status`, `contextPrevDir`, the storage switch, the flags of `rein persona new`
-   (`--global|--project|--repo`). Tests: each command in each layer with the new folder; the switch moves the
-   complements and leaves a new persona; `persona new` with a built-in name refuses.
+2. **One name for the folder, no change of behavior** (developer-01, who has the context of ADR 0015).
+   `contextDirs` (`src/context.ts`) is the one source of most of the work, but several places still write
+   the old folder by hand: `replaceContext` and `promote` (`src/project.ts`), the notice of new repository
+   context and its `seenRepo` key, `filesPlace`, the storage switch (`storageDirs`, `planStorage`),
+   `ProjectPaths.context` (used by `keepsInRein` in `src/launch.ts`) and `isRepoContextFile`
+   (`src/context.ts`). Put the folder name in one constant or function used by all of them; its value is
+   still `context`. The tests pass with no change. Without this step the next one would move where `context
+   edit` writes while `promote` still writes the old place, a window in which a file is written where
+   nothing reads.
+3. **Move to `personas/en`, in one commit** (developer-01; security-01 verifies). Change the value of step 2
+   and, in the same commit: the private layer; the reader, the writes, `status`, the storage switch and the
+   flags of `rein persona new` (`--global|--project|--repo`); the set of names (below); the callers of
+   `loadPersonas`. Parts:
+   - **The set of names.** `contextNames`, `contextPaths`, `loadContext`, `deniedEdits`, `parseContextNew`,
+     `personaContextLines`, `team/context-offer.ts`, `team/session-args.ts`, `team/session-record.ts` and
+     `interactive.ts` receive "the built-in names and `all`", not the catalog. Otherwise a new persona
+     (`qa.md`) counts as context in use, enters the hashes, is accepted by `rein context new qa`, and is read
+     twice: as the persona and as its own complement.
+   - **The link check.** `repoFileProblem` and `layerPathProblem` take `layerDir = <root>/.rein/<kind>` and
+     compute `dirname(dirname(layerDir))`. With `.rein/personas/en` they would look at `<root>/.rein/.rein`,
+     find nothing and report no problem, so a link would be read. The complement reader calls the check with
+     `layerDir = .rein/personas` and the parts `en`, `<name>.md`, as the persona loader does
+     (`src/personas.ts`), and `readContextFile` stops deducing the folder from `dirname(path)`. The user and
+     private layers have no such function: add a helper that runs `lstat` on each component from the root of
+     the layer (item 6).
+   - **The private folder.** A `privatePersonaDir` beside `userPersonaDir` and `projectPersonaDir`, used by
+     every caller of `loadPersonas` (`src/cli.ts`, `src/team/quota-resume.ts`, `src/launch.ts` for the
+     placeholders `{{USER_PERSONA_DIR}}` and `{{PROJECT_PERSONA_DIR}}`) and by `inPersonaFolder` and
+     `watchedDirs` in `src/context-review.ts`, so the review does not call a private file "outside the list".
+   - **The registry.** The key `seenRepo` changes its path. It is a format of the project's record; with no
+     users, no migration code is written.
+   - **Texts.** The notice of new repository context (`.rein/context/<file>`, `src/project.ts`) and
+     `personas/en/persona-creator.md` (lines that name `.rein/context/`, and the pt-BR version) name the new
+     folder; step 7 does the docs.
+   Tests: a complement of each layer reaches the prompt in order; the old folders are not read; a link on the
+   file, on `personas`, on `en` (and the root linked, which must pass) is refused in each of the three layers,
+   as `tests/context.test.ts` does for the repository today; a file that is not regular; `all` and a built-in
+   name only, and a new persona is not read as a complement; the digest changes when a complement does; each
+   command in each layer; the switch moves the complements and leaves a new persona; `persona new` with a
+   built-in name refuses. A leak of a credential through a link blocks this step.
 4. **The guided sessions** (developer-01; security-01 verifies, since this is the guard). The guard's list
    and the `Edit` rules of the table above, the hashes and the review for the new folders, the
    persona-creator's texts (`personas/en/persona-creator.md`: plain text for a complement, a header for a
@@ -173,8 +202,8 @@ Each step ships alone and leaves `main` green. The old `context/` folders are re
    it fails) and the old `context/` folders while they exist; a rule `Edit(<folder>/**)` also holds `echo
    >`, `cp` and `tee` there (measured for ADR 0015). Test: the lead cannot write any of the three folders,
    by Write, Edit or a Bash redirection.
-6. **The mark in `rein --list`** (developer-02). `personaList`, `menu-texts.ts` in both languages; tests with a
-   complement in one layer and in two.
+6. **The mark in `rein --list` and the menu** (developer-02; needs step 3). `personaContext` and
+   `personaContextShort` in `menu-texts.ts` in both languages; tests with a complement in one layer and in two.
 7. **Docs, both languages, in the same commits as the steps** (tech-writer-01): `docs/en/personas.md` ("Your
    own personas" and "Each file stands alone"), `docs/en/project-context.md`, `docs/en/project-files.md` (the
    table of where files live), `docs/en/teams.md` (the `lead.md` sentence), the same pages in `docs/pt-BR/`; the
@@ -184,7 +213,7 @@ Each step ships alone and leaves `main` green. The old `context/` folders are re
 
 ## Moving the files, as the user does it
 
-No alias and no code. After step 2 is in `main`, in each project:
+No alias and no code. After step 3 is in `main`, in each project:
 
 ```sh
 mkdir -p .rein/personas/en
