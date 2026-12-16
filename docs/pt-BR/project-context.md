@@ -55,9 +55,25 @@ arquivo e avisa o Claude: `.rein/context/<persona>.md` num projeto que guarda os
 privado deste projeto quando os guarda fora (`--repo`, `--project` e `--global` escolhem a camada, como no `edit`). O Claude lê o projeto
 (README, `CLAUDE.md`, estrutura, commits recentes, os arquivos que existem), pergunta o que é específico dele para essa persona,
 mostra um rascunho de até 15 linhas curtas e só escreve depois da sua aprovação. Se o arquivo já existe, mostra antes o que
-muda. `all` vale para todas as personas. A sessão começa em `acceptEdits`, não em yolo, porque lê texto que pode vir de outros e o que escreve vira o prompt das sessões seguintes; `--mode <modo>` e `--safe` mudam isso. O texto chega às sessões novas; uma equipe em andamento precisa de `rein team refresh`.
+muda. `all` vale para todas as personas. A sessão começa em modo `default`, não em yolo, porque lê texto que pode vir de outros e o que escreve vira o prompt das sessões seguintes; `--mode <modo>` muda isso. O texto chega às sessões novas; uma equipe em andamento precisa de `rein team refresh`.
 O `rein --list` e o menu marcam a persona que tem instruções do projeto (`+project context`). O git ignora o `.rein/` por
 padrão, então o arquivo fica só na sua máquina até você mandar o git rastrear.
+
+Um hook deixa a sessão editar só esse arquivo, e o `--settings` do rein nega `sed`, `cp`, `mv`, `rm`, `rmdir`, `touch` e `mkdir`
+e todo outro arquivo de contexto e de persona. A sessão começa com `--setting-sources user`, então as configurações do
+próprio projeto (permissões, hooks, ambiente) não valem; o `CLAUDE.md` dele continua sendo lido. O rein avisa antes da
+sessão se o seu Claude Code não é a versão em que isto foi medido (2.1.349). O que fica fora da proteção:
+
+- O hook de um plugin que você passa com `--plugin-dir` continua rodando e pode liberar uma escrita. Quem passa essa flag é
+  você; o projeto não liga plugin (o `enabledPlugins` dele não é lido).
+- Uma regra `allow` no seu `~/.claude/settings.json`, como `Bash(*)`, continua valendo, e a sessão deixa de perguntar o que
+  ela cobre. As regras de bloqueio do rein vencem essa, então a lista acima segue de pé. Uma redireção (`echo x > arquivo`) e o
+  que a lista não cobre passam sem pergunta. O rein avisa em uma linha quando acha `Bash(*)` ou `Edit(*)` ali.
+- Uma regra de bloqueio de comando não olha dentro de `bash -c '...'`.
+- `--mode acceptEdits` aprova alguns comandos de arquivo dentro do projeto sem perguntar; o rein avisa antes da sessão. Se as suas configurações desligam os hooks (`disableAllHooks`) ou só permitem hooks gerenciados, a proteção pode não rodar: o rein avisa e recusa `acceptEdits`.
+- As regras de bloqueio citam cada arquivo pelo caminho. Uma pasta de projeto com `[`, `*` ou `?` no nome pode fazê-las falhar; o hook continua valendo.
+
+A rede de segurança é a revisão depois da sessão, que cobre os arquivos de contexto e de persona, não o resto do repositório.
 
 Sem flag, `edit` e `new` usam `.rein/context/` num projeto que guarda os arquivos no repositório, e o seu arquivo privado do projeto quando os guarda fora. Se você tem um arquivo privado no antigo lugar padrão, o `edit` diz onde ele está.
 

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UsageError } from '../../src/args.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
-import { hooksBlock, managedSettingsFile, refuseHooksOff } from '../../src/team/hooks-check.js';
+import { broadAllow, hooksBlock, managedSettingsFile, refuseHooksOff } from '../../src/team/hooks-check.js';
 import { resumeTeam, startTeam } from '../../src/team/launch.js';
 import { realPorts, type TeamPorts } from '../../src/team/ports.js';
 import { fakePorts } from '../fakes/ports.js';
@@ -32,6 +32,25 @@ function world() {
 beforeEach(() => vi.spyOn(console, 'error').mockImplementation(() => {}));
 afterEach(() => vi.restoreAllMocks());
 
+describe('broadAllow', () => {
+  it("finds the broad allow rules in the user's settings, and only those", () => {
+    const w = world();
+    const file = join(w.claude, 'settings.json');
+    expect(broadAllow(w.claude)).toBeUndefined();
+    w.set(file, { permissions: { allow: ['Bash(git status:*)', 'Edit(src/**)'] } });
+    expect(broadAllow(w.claude)).toBeUndefined();
+    w.set(file, { permissions: { allow: ['Read', 'Bash(*)', 'Edit(*)', 'Bash(git status:*)'] } });
+    expect(broadAllow(w.claude)).toEqual({ file, rules: ['Bash(*)', 'Edit(*)'] });
+    w.set(file, { permissions: { allow: ['Write'] } });
+    expect(broadAllow(w.claude)?.rules).toEqual(['Write']);
+    // Not an array, not JSON: not set.
+    w.set(file, { permissions: { allow: 'Bash(*)' } });
+    expect(broadAllow(w.claude)).toBeUndefined();
+    w.set(file, '{ nope');
+    expect(broadAllow(w.claude)).toBeUndefined();
+  });
+});
+
 describe('hooksBlock', () => {
   it('finds disableAllHooks in the Claude folder, the project and the local project settings', () => {
     const w = world();
@@ -41,6 +60,15 @@ describe('hooksBlock', () => {
       expect(hooksBlock(w.claude, w.cwd, undefined)).toEqual({ kind: 'disableAllHooks', file });
       w.set(file, { disableAllHooks: false });
     }
+  });
+
+  it('does not read the project when no folder is given', () => {
+    const w = world();
+    w.set(join(w.cwd, '.claude', 'settings.json'), { disableAllHooks: true });
+    expect(hooksBlock(w.claude, w.cwd, undefined)).toBeDefined();
+    expect(hooksBlock(w.claude, undefined, undefined)).toBeUndefined();
+    w.set(join(w.claude, 'settings.json'), { disableAllHooks: true });
+    expect(hooksBlock(w.claude, undefined, undefined)).toEqual({ kind: 'disableAllHooks', file: join(w.claude, 'settings.json') });
   });
 
   it('reads the managed file for both settings, and does not read what is not a regular JSON file', () => {

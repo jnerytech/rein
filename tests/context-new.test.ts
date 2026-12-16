@@ -1,9 +1,11 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { UsageError } from '../src/args.js';
-import { contextNewLaunch, contextNewPrompt, parseContextNew } from '../src/context-new.js';
+import { CONTEXT_NEW_FLAGS, CONTEXT_NEW_PERMISSION, contextNewGuard, contextNewLaunch, contextNewPrompt, contextNewSession, deniedEdits, MEASURED_CLAUDE_VERSION, parseContextNew } from '../src/context-new.js';
+import { FILES_ENV, filesRefusal, realish } from '../src/hooks/lead-guard.js';
+import { textsFor } from '../src/menu-texts.js';
 import { prepare } from '../src/launch.js';
 import { loadPersonas, personaList } from '../src/personas.js';
 import { contextTarget, personaContextLines, prepareContextFile } from '../src/project.js';
@@ -101,23 +103,24 @@ describe('the creator session', () => {
     const { repo, env } = sandbox();
     const { options, target } = contextNewLaunch({ name: 'developer' }, personas, 'en', repo, env);
     expect(options).toMatchObject({ persona: 'persona-creator', session: 'new' });
-    const prompt = options.passthrough[0]!;
+    const prompt = options.passthrough.at(-1)!;
     expect(prompt).toContain('Mode: project instructions');
     expect(prompt).toContain('the developer persona');
     expect(prompt).toContain(`Write only to this file: ${target.path}`);
     expect(prompt).toContain('It does not exist yet.');
-    expect(options.passthrough).toHaveLength(1);
+    // The project's own settings stay out of the session; the prompt is the last argument.
+    expect(options.passthrough).toEqual(['--setting-sources', 'user', prompt]);
     // The claude command carries it as its last argument.
     const args = prepare(catalog, options);
     expect(args.at(-1)).toBe(prompt);
     expect(args).toContain('--append-system-prompt');
   });
 
-  it('starts in acceptEdits, not yolo, unless the user picks a mode', () => {
+  it('starts in default, not yolo, unless the user picks a mode', () => {
     const { repo, env } = sandbox();
     const mode = (args: string[]) => contextNewLaunch(parseContextNew(args, personas), personas, 'en', repo, env).options.permission;
-    expect(mode(['developer'])).toBe('acceptEdits');
-    expect(mode(['developer', '--safe'])).toBe('default');
+    expect(mode(['developer'])).toBe('default');
+    expect(mode(['developer', '--mode', 'acceptEdits'])).toBe('acceptEdits');
     expect(mode(['developer', '--mode', 'yolo'])).toBe('yolo');
     expect(mode(['--mode=plan', 'developer', '--repo'])).toBe('plan');
     expect(() => parseContextNew(['developer', '--mode', 'nope'], personas)).toThrow(UsageError);
@@ -176,4 +179,98 @@ describe('a link in the way of the file', () => {
       rmSync(rein, { recursive: true });
       symlinkSync(outside, rein);
     }));
+});
+
+describe('the guard of the creator session (ADR 0015, section 2)', () => {
+  const file = '/x/shop/.rein/context/all.md';
+
+  it('runs in default mode, and keeps the project settings out', () => {
+    expect(CONTEXT_NEW_PERMISSION).toBe('default');
+    expect(CONTEXT_NEW_FLAGS).toEqual(['--setting-sources', 'user']);
+  });
+
+  it('holds the hook of the guard, the file list as one JSON array, and the Bash deny list', () => {
+    const { settings, env } = contextNewGuard([file], ['Edit(//x/other.md)'], [], '/usr/bin/node', '/opt/rein/dist/hooks/lead-guard.js');
+    expect(env).toEqual({ [FILES_ENV]: JSON.stringify([file]) });
+    expect(settings).toEqual({
+      hooks: { PreToolUse: [{ matcher: 'Edit|Write|NotebookEdit', hooks: [{ type: 'command', command: '/usr/bin/node /opt/rein/dist/hooks/lead-guard.js || exit 2' }] }] },
+      permissions: {
+        deny: ['Bash(sed:*)', 'Bash(cp:*)', 'Bash(mv:*)', 'Bash(rm:*)', 'Bash(rmdir:*)', 'Bash(touch:*)', 'Bash(mkdir:*)', 'Edit(//x/other.md)'],
+      },
+    });
+  });
+
+  it('denies every other context file of every layer and the persona folders, not the one in the list', () => {
+    const { repo, env } = sandbox();
+    const { target } = contextNewLaunch({ name: 'developer', layer: 'repo' }, personas, 'en', repo, env);
+    const denied = deniedEdits(repo, personas, [target.path], env);
+    const rule = (path: string) => `Edit(//${path.replace(/^\/+/, '')})`;
+    expect(denied).not.toContain(rule(target.path));
+    expect(denied).toContain(rule(join(repo, '.rein', 'context', 'all.md')));
+    expect(denied).toContain(rule(join(repo, '.rein', 'context', 'reviewer.md')));
+    expect(denied.filter((r) => r.endsWith('developer.md)')).length).toBe(2);
+    expect(denied).toContain(rule(join(repo, '.rein', 'personas')) .replace(/\)$/, '/**)'));
+    expect(denied.some((r) => r === rule(join(env.XDG_CONFIG_HOME, 'rein', 'personas')).replace(/\)$/, '/**)'))).toBe(true);
+  });
+
+  it('says when the installed Claude Code is not the one measured, and when the user allows Bash(*)', () => {
+    const { repo, env, base } = sandbox();
+    const claude = join(base, 'claude');
+    mkdirSync(claude);
+    const bin = join(base, 'claude-bin');
+    const fake = (version: string) => {
+      writeFileSync(bin, `#!/bin/sh\necho '${version} (Claude Code)'\n`);
+      chmodSync(bin, 0o755);
+    };
+    const texts = textsFor('en');
+    const { target } = contextNewLaunch({ name: 'developer', layer: 'repo' }, personas, 'en', repo, env);
+    const session = (e: NodeJS.ProcessEnv) => contextNewSession(target, personas, bin, texts, undefined, repo, e);
+    const sessionEnv = { ...env, CLAUDE_CONFIG_DIR: claude };
+    fake(MEASURED_CLAUDE_VERSION);
+    expect(session(sessionEnv).notes).toEqual([]);
+    fake('2.0.1');
+    expect(session(sessionEnv).notes).toEqual([texts.contextNew.versionDiffers('2.0.1', MEASURED_CLAUDE_VERSION)]);
+    writeFileSync(join(claude, 'settings.json'), JSON.stringify({ permissions: { allow: ['Bash(*)'] } }));
+    expect(session(sessionEnv).notes).toEqual([
+      texts.contextNew.versionDiffers('2.0.1', MEASURED_CLAUDE_VERSION),
+      texts.contextNew.broadAllow(join(claude, 'settings.json'), 'Bash(*)'),
+    ]);
+    expect(contextNewSession(target, personas, bin, texts, 'acceptEdits', repo, sessionEnv).notes[0]).toBe(texts.contextNew.acceptEdits);
+    writeFileSync(join(claude, 'settings.json'), JSON.stringify({ disableAllHooks: true }));
+    expect(session(sessionEnv).notes[0]).toBe(texts.contextNew.hooksOff(join(claude, 'settings.json')));
+    expect(() => contextNewSession(target, personas, bin, texts, 'acceptEdits', repo, sessionEnv)).toThrow(UsageError);
+    writeFileSync(join(claude, 'settings.json'), JSON.stringify({ permissions: { allow: ['Bash(*)'] } }));
+    // The guard lists only the file this session writes.
+    expect(session(sessionEnv).env[FILES_ENV]).toBe(JSON.stringify([realish(target.path)]));
+  });
+});
+
+describe('the guard when a folder above the file is a link (dotfiles)', () => {
+  it('lists the resolved path, so the hook allows the file and still refuses its neighbours', () => {
+    const { base, repo } = sandbox();
+    const real = join(base, 'real-config');
+    mkdirSync(real);
+    symlinkSync(real, join(base, 'config'));
+    const env = { XDG_CONFIG_HOME: join(base, 'config') };
+    const bin = join(base, 'claude-bin');
+    writeFileSync(bin, `#!/bin/sh\necho '${MEASURED_CLAUDE_VERSION} (Claude Code)'\n`);
+    chmodSync(bin, 0o755);
+    for (const layer of ['global', 'project'] as const) {
+      const { target } = contextNewLaunch({ name: 'developer', layer }, personas, 'en', repo, env);
+      expect(target.path.startsWith(join(base, 'config'))).toBe(true);
+      prepareContextFile(repo, target, env);
+      const session = contextNewSession(target, personas, bin, textsFor('en'), undefined, repo, env);
+      const list = session.env[FILES_ENV];
+      expect(JSON.parse(list!)).toEqual([join(real, target.path.slice(join(base, 'config').length + 1))]);
+      const edit = (file_path: string) => ({ cwd: repo, tool_input: { file_path } });
+      expect(filesRefusal(edit(target.path), list)).toBeUndefined();
+      expect(filesRefusal(edit(`${target.path}.bak`), list)).toBeDefined();
+      expect(filesRefusal(edit(join(repo, 'package.json')), list)).toBeDefined();
+      // Denied in both forms, except the file itself in both forms.
+      const rules = (session.settings as { permissions: { deny: string[] } }).permissions.deny;
+      expect(rules.some((r) => r.includes(`${real.replace(/^\/+/, '')}/`) && r.endsWith('all.md)'))).toBe(true);
+      expect(rules.some((r) => r.includes(join(base, 'config').replace(/^\/+/, '')) && r.endsWith('all.md)'))).toBe(true);
+      expect(rules.some((r) => r.endsWith('/developer.md)') && r.includes(`${real.replace(/^\/+/, '')}/`) && r.includes(target.layer === 'global' ? '/rein/context/' : '/projects/'))).toBe(false);
+    }
+  });
 });

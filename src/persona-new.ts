@@ -6,7 +6,8 @@
 import { mkdirSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { takeValue, UsageError } from './args.js';
-import { CONTEXT_NEW_PERMISSION, CREATOR } from './context-new.js';
+import { CONTEXT_NEW_FLAGS, CONTEXT_NEW_PERMISSION, creatorSession, CREATOR } from './context-new.js';
+import type { MenuTexts } from './menu-texts.js';
 import { DEFAULT_LANG, isPermissionMode, PERMISSION_MODES, type LaunchOptions, type PermissionMode } from './options.js';
 import { PERSONA_NAME, projectPersonaDir, RESERVED_PERSONA_NAMES, userPersonaDir } from './personas.js';
 import { assertPlainPath, ignoreReinDir, isProject } from './project.js';
@@ -110,9 +111,28 @@ export function personaNewLaunch(
     lang,
     permission: request.permission ?? CONTEXT_NEW_PERMISSION,
     session: 'new',
-    passthrough: [personaNewPrompt(request.name, target, personas)],
+    passthrough: [...CONTEXT_NEW_FLAGS, personaNewPrompt(request.name, target, personas)],
   };
   return { options, target };
+}
+
+/**
+ * The creator's session over a new persona: it writes `<dir>/<lang>/<name>.md` for each language, with the name chosen or,
+ * when the user leaves it to Claude, in a folder of each language with any persona name. The context files of every
+ * layer are denied, and the folders of the personas are not (the new file is in one).
+ */
+export function personaNewSession(
+  target: PersonaTarget,
+  personas: ReadonlySet<string>,
+  bin: string,
+  texts: MenuTexts,
+  permission: PermissionMode = CONTEXT_NEW_PERMISSION,
+  cwd: string = process.cwd(),
+  env: NodeJS.ProcessEnv = process.env,
+): ReturnType<typeof creatorSession> {
+  const folders = PERSONA_LANGS.map((lang) => join(target.dir, lang));
+  const scope = target.name ? { files: folders.map((dir) => join(dir, `${target.name}.md`)), personaFolders: false } : { files: [], dirs: folders, personaFolders: false };
+  return creatorSession(scope, personas, bin, texts, permission, cwd, env);
 }
 
 /** Makes the folder ready, and git ignores `.rein/` until the user chooses; returns the lines to tell. */

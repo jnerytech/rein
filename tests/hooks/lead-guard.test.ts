@@ -1,9 +1,9 @@
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { refusal } from '../../src/hooks/lead-guard.js';
+import { FILES_ENV, filesRefusal, refusal } from '../../src/hooks/lead-guard.js';
 import { tmpDir } from '../fakes/tmp.js';
 
 let home: string;
@@ -81,6 +81,83 @@ describe('lead guard', () => {
     expect(refusal(undefined, writable)).toBeDefined();
     expect(refusal(edit(join(writable, 'a.md')), undefined)).toMatch(/no writable folder is set/);
     expect(refusal(edit(join(writable, 'a.md')), 'relative/dir')).toBeDefined();
+  });
+});
+
+describe('guard of a guided context session (ADR 0015, section 2)', () => {
+  let file: string;
+  const listed = () => JSON.stringify([file]);
+  beforeEach(() => {
+    file = join(writable, 'context', 'all.md');
+    mkdirSync(join(writable, 'context'), { recursive: true });
+  });
+
+  it('allows a listed file, existing or not, written absolute or relative to the session folder', () => {
+    expect(filesRefusal(edit(file), listed())).toBeUndefined();
+    writeFileSync(file, '');
+    expect(filesRefusal(edit(file), listed())).toBeUndefined();
+    expect(filesRefusal(edit(join('..', 'config', 'rein', 'projects', 'context', 'all.md')), listed())).toBeUndefined();
+  });
+
+  it('refuses a name beside it, a path under it, one that goes up from it and the folder', () => {
+    for (const path of [`${file}.bak`, join(file, 'x'), `${file}/..`, join(writable, 'context'), join(writable, 'context', 'all.md.tmp'), join(project, 'a.ts')]) {
+      expect(filesRefusal(edit(path), listed()), path).toMatch(/^rein: this session edits only /);
+    }
+    expect(filesRefusal(edit(undefined), listed())).toBeDefined();
+    expect(filesRefusal(undefined, listed())).toBeDefined();
+  });
+
+  it('refuses a link on the file itself and a link in a parent folder, even though both resolve to the same place', () => {
+    const victim = join(project, 'victim.md');
+    writeFileSync(victim, '');
+    rmSync(join(writable, 'context'), { recursive: true });
+    mkdirSync(join(writable, 'context'));
+    symlinkSync(victim, file);
+    expect(filesRefusal(edit(file), listed())).toBeDefined();
+    expect(filesRefusal(edit(victim), listed())).toBeDefined();
+    rmSync(join(writable, 'context'), { recursive: true });
+    symlinkSync(project, join(writable, 'context'));
+    expect(filesRefusal(edit(file), listed())).toBeDefined();
+    expect(filesRefusal(edit(join(project, 'all.md')), JSON.stringify([join(project, 'all.md')]))).toBeUndefined();
+  });
+
+  it('reads the list as one JSON array: a path with a separator in it is one path, and a bad list allows nothing', () => {
+    const odd = join(writable, 'a:b,c.md');
+    expect(filesRefusal(edit(odd), JSON.stringify([odd]))).toBeUndefined();
+    expect(filesRefusal(edit(join(writable, 'a')), JSON.stringify([odd]))).toBeDefined();
+    expect(filesRefusal(edit(join(writable, 'a')), `${join(writable, 'a')}:${odd}`)).toBeDefined();
+    for (const list of [undefined, '', 'nope', '{}', '"x"', JSON.stringify(['relative.md']), JSON.stringify([7, null])]) {
+      expect(filesRefusal(edit(file), list), String(list)).toBeDefined();
+    }
+  });
+
+  it('says which entries were left out', () => {
+    const message = filesRefusal(edit(join(project, 'a.ts')), JSON.stringify(['relative.md', file]));
+    expect(message).toContain('Left out');
+    expect(message).toContain('"relative.md"');
+    expect(message).not.toContain(`"${file}"`);
+  });
+
+  it('does not count a listed path with a control character or a ..', () => {
+    const bad = `${join(writable, 'x')}\n.md`;
+    expect(filesRefusal(edit(bad), JSON.stringify([bad]))).toBeDefined();
+    const dotted = `${writable}/context/../context/all.md`;
+    expect(filesRefusal(edit(file), JSON.stringify([dotted]))).toBeDefined();
+  });
+
+  it('runs as the hook: the list in its variable allows, and a missing or broken list blocks', () => {
+    const script = fileURLToPath(new URL('../../src/hooks/lead-guard.ts', import.meta.url));
+    const run = (input: string, env: Record<string, string>) =>
+      spawnSync(process.execPath, ['--experimental-strip-types', '--no-warnings', script], { input, env: { ...process.env, ...env }, encoding: 'utf8' });
+    expect(run(JSON.stringify(edit(file)), { [FILES_ENV]: listed() })).toMatchObject({ status: 0, stderr: '' });
+    const blocked = run(JSON.stringify(edit(join(project, 'a.ts'))), { [FILES_ENV]: listed() });
+    expect(blocked.status).toBe(2);
+    expect(blocked.stderr).toContain('rein: this session edits only');
+    expect(run(JSON.stringify(edit(file)), { [FILES_ENV]: '' }).status).toBe(2);
+    expect(run('not json', { [FILES_ENV]: listed() }).status).toBe(2);
+    // A loop on the way: the check fails, so the edit is blocked.
+    symlinkSync(join(writable, 'loop'), join(writable, 'loop'));
+    expect(run(JSON.stringify(edit(join(writable, 'loop'))), { [FILES_ENV]: JSON.stringify([join(writable, 'loop')]) }).status).toBe(2);
   });
 });
 

@@ -93,8 +93,8 @@ Sem flag, a persona vai para o `.rein/personas` do projeto quando você está nu
 com `.rein/`), senão para as suas personas (`~/.config/rein/personas`). É o mesmo lugar toda vez, numa mesma pasta. O rein escolhe a pasta e avisa o Claude, então ele não pergunta onde salvar. O Claude escreve
 os arquivos `en` e `pt-BR` e termina dizendo como testar (`rein --list`, depois `rein --<nome>`). O git ignora o
 `.rein/` por padrão, então uma persona de projeto fica só na sua máquina até você mandar o git rastrear. A sessão
-começa em `acceptEdits`, não em yolo, porque lê texto que pode vir de outros; `--mode <modo>` e `--safe` mudam isso.
-O menu tem o mesmo como **Persona nova**.
+começa em modo `default`, não em yolo, porque lê texto que pode vir de outros; `--mode <modo>` muda isso.
+A sessão tem a mesma proteção do `rein context new`: um hook deixa escrever só os arquivos de persona da pasta (o nome que você deu, ou qualquer nome de persona em cada pasta de idioma), e as configurações do próprio projeto não valem nela. O menu tem o mesmo como **Persona nova**.
 
 Você também pode abrir `rein --persona-creator` e dizer onde a persona vai. Ele olha o projeto atual e as
 personas que você já tem, pergunta o que você precisa pelo diálogo de perguntas do Claude, mostra um rascunho e

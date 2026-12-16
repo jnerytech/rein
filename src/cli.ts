@@ -12,8 +12,9 @@ import { MENU_TEXTS, textsFor, type MenuTexts } from './menu-texts.js';
 import { checkSessionProject, describeSessionProject } from './project-connection.js';
 import type { LaunchOptions } from './options.js';
 import { loadPersonas, personaList, projectPersonaDir, type PersonaCatalog } from './personas.js';
-import { contextNewLaunch, parseContextNew } from './context-new.js';
-import { parsePersonaNew, personaNewLaunch, preparePersonaDir } from './persona-new.js';
+import { contextNewLaunch, contextNewSession, parseContextNew } from './context-new.js';
+import type { ContextTarget } from './project.js';
+import { parsePersonaNew, personaNewLaunch, personaNewSession, preparePersonaDir, type PersonaTarget } from './persona-new.js';
 import { personaContextLines, prepareContextFile, runContext, runProject } from './project.js';
 import { printErr, printOut, terminalWidth } from './terminal.js';
 import { latestOrNewSession, timeAgo } from './session-name.js';
@@ -39,13 +40,27 @@ function checkSoloProject(passthrough: string[], texts: MenuTexts, printCmd = fa
   return undefined;
 }
 
+/** The guard of a creator session over the context file or the persona it writes (ADR 0015, section 2), and the lines to tell first. */
+function creatorGuard(target: { context?: ContextTarget; persona?: PersonaTarget }, catalog: PersonaCatalog, bin: string, texts: MenuTexts, permission: LaunchOptions['permission']) {
+  const personas = new Set(catalog.keys());
+  const guard = target.context
+    ? contextNewSession(target.context, personas, bin, texts, permission)
+    : target.persona
+      ? personaNewSession(target.persona, personas, bin, texts, permission)
+      : undefined;
+  for (const line of guard?.notes ?? []) printErr(line);
+  return guard;
+}
+
 /** Opens the persona-creator session that `context new` and `persona new` prepared. */
-async function launchCreator(options: LaunchOptions, catalog: PersonaCatalog, bin: string, lang?: string): Promise<void> {
-  checkSoloProject(options.passthrough, menuLanguage(lang).texts);
+async function launchCreator(options: LaunchOptions, catalog: PersonaCatalog, bin: string, lang: string | undefined, target: { context?: ContextTarget; persona?: PersonaTarget }): Promise<void> {
+  const texts = menuLanguage(lang).texts;
+  checkSoloProject(options.passthrough, texts);
   await openSessionProject(process.cwd(), catalog, options.lang);
-  const args = prepare(catalog, withPromptRefresh(withSoloHub(options), bin));
+  const guard = creatorGuard(target, catalog, bin, texts, options.permission);
+  const args = prepare(catalog, withPromptRefresh(withSoloHub(options), bin), guard ? { settings: guard.settings } : {});
   exportEffort(args);
-  launch(bin, args);
+  launch(bin, args, guard ? { env: guard.env } : {});
 }
 
 function printList(catalog: PersonaCatalog, lang: string, context: ReadonlyMap<string, number>): void {
@@ -97,7 +112,7 @@ async function main(): Promise<void> {
       if (parsed.argv[0] === 'new') {
         const { options, target } = contextNewLaunch(parseContextNew(parsed.argv.slice(1), new Set(catalog.keys())), new Set(catalog.keys()), parsed.lang ?? (process.env.REIN_LANG || undefined));
         for (const line of prepareContextFile(process.cwd(), target)) printErr(line);
-        await launchCreator(options, catalog, bin, parsed.lang);
+        await launchCreator(options, catalog, bin, parsed.lang, { context: target });
         return;
       }
       runContext(parsed.argv, new Set(catalog.keys()));
@@ -106,7 +121,7 @@ async function main(): Promise<void> {
       if (parsed.argv[0] !== 'new') throw new UsageError('Usage: rein persona new [<name>] [--project|--user] [--mode <mode>|--safe]');
       const { options, target } = personaNewLaunch(parsePersonaNew(parsed.argv.slice(1)), new Set(catalog.keys()), parsed.lang ?? (process.env.REIN_LANG || undefined));
       for (const line of preparePersonaDir(target)) printErr(line);
-      await launchCreator(options, catalog, bin, parsed.lang);
+      await launchCreator(options, catalog, bin, parsed.lang, { persona: target });
       return;
     }
     case 'project':
@@ -142,9 +157,10 @@ async function main(): Promise<void> {
       if (personaNew) for (const line of preparePersonaDir(personaNew)) printErr(line);
       checkSoloProject(options.passthrough, language.texts);
       if (options.persona) await openSessionProject(process.cwd(), catalog, options.lang);
-      const args = prepare(catalog, withSoloHub(options));
+      const guard = creatorGuard({ context: contextNew, persona: personaNew }, catalog, bin, language.texts, options.permission);
+      const args = prepare(catalog, withSoloHub(options), guard ? { settings: guard.settings } : {});
       exportEffort(args);
-      launch(bin, args);
+      launch(bin, args, guard ? { env: guard.env } : {});
       return;
     }
     case 'launch': {

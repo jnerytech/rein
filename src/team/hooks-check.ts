@@ -47,15 +47,33 @@ export type HooksBlock = { kind: 'disableAllHooks' | 'allowManagedHooksOnly'; fi
 /**
  * The first setting that would keep the quota hooks from running: `disableAllHooks: true` in the Claude
  * folder's, the project's or the managed settings, or `allowManagedHooksOnly: true` in the managed file.
- * `claudeDir` is the folder the team's Claude Code uses; `managed` the managed file (none: not checked).
+ * `claudeDir` is the folder the team's Claude Code uses; `managed` the managed file (none: not checked). Without `cwd` the
+ * project's files are not read: a session started with `--setting-sources user` does not read them either.
  */
-export function hooksBlock(claudeDir: string, cwd: string, managed: string | undefined = managedSettingsFile()): HooksBlock | undefined {
-  const files = [join(claudeDir, 'settings.json'), join(cwd, '.claude', 'settings.json'), join(cwd, '.claude', 'settings.local.json'), ...(managed ? [managed] : [])];
+export function hooksBlock(claudeDir: string, cwd: string | undefined, managed: string | undefined = managedSettingsFile()): HooksBlock | undefined {
+  const project = cwd === undefined ? [] : [join(cwd, '.claude', 'settings.json'), join(cwd, '.claude', 'settings.local.json')];
+  const files = [join(claudeDir, 'settings.json'), ...project, ...(managed ? [managed] : [])];
   for (const file of files) {
     if (settingsOf(file)?.disableAllHooks === true) return { kind: 'disableAllHooks', file };
   }
   if (managed && settingsOf(managed)?.allowManagedHooksOnly === true) return { kind: 'allowManagedHooksOnly', file: managed };
   return undefined;
+}
+
+/** Rules in `permissions.allow` that let a tool run anywhere without asking. */
+const BROAD_ALLOW = ['Bash', 'Bash(*)', 'Edit', 'Edit(*)', 'Write', 'Write(*)'];
+
+/**
+ * The broad rules the user's own settings allow (`Bash(*)`, `Edit(*)` and the like) and the file that has them. Under
+ * `--setting-sources user` they still apply, so a `default` session stops asking for what they cover (ADR 0015); the
+ * `--settings` deny rules of rein win over them. Undefined when there is none.
+ */
+export function broadAllow(claudeDir: string): { file: string; rules: string[] } | undefined {
+  const file = join(claudeDir, 'settings.json');
+  const permissions = settingsOf(file)?.permissions;
+  const allow = typeof permissions === 'object' && permissions !== null ? (permissions as { allow?: unknown }).allow : undefined;
+  const rules = Array.isArray(allow) ? BROAD_ALLOW.filter((rule) => allow.includes(rule)) : [];
+  return rules.length ? { file, rules } : undefined;
 }
 
 /**

@@ -55,9 +55,25 @@ file and tells Claude: `.rein/context/<persona>.md` in a project that keeps its 
 private file for this project when it keeps them outside (`--repo`, `--project` and `--global` choose the layer, as in `edit`). Claude
 reads the project (README, `CLAUDE.md`, structure, recent commits, the files that exist), asks what is specific to it for that
 persona, shows a draft of up to 15 short lines and writes it only after you approve. For a file that exists, it shows what
-changes first. `all` is for every persona. The session starts in `acceptEdits`, not yolo, because it reads text that may come from others and what it writes becomes the prompt of later sessions; `--mode <mode>` and `--safe` change that. The text reaches new sessions; a running team needs `rein team refresh`. `rein --list` and
+changes first. `all` is for every persona. The session starts in `default` mode, not yolo, because it reads text that may come from others and what it writes becomes the prompt of later sessions; `--mode <mode>` changes that. The text reaches new sessions; a running team needs `rein team refresh`. `rein --list` and
 the menu mark a persona that has instructions for the project (`+project context`). Git ignores `.rein/` by default, so the file stays
 on your machine until you have git track it.
+
+A hook lets the session edit only that file, and rein's `--settings` deny `sed`, `cp`, `mv`, `rm`, `rmdir`, `touch` and `mkdir`
+and every other context and persona file. The session starts with `--setting-sources user`, so the project's own settings
+(permissions, hooks, environment) do not apply; its `CLAUDE.md` is still read. rein tells you before the session if your
+Claude Code is not the version this was measured on (2.1.349). What stays outside the guard:
+
+- The hook of a plugin you pass with `--plugin-dir` still runs, and it can allow a write. You pass that flag; the project
+  cannot turn a plugin on (its `enabledPlugins` is not read).
+- An `allow` rule in your own `~/.claude/settings.json`, such as `Bash(*)`, still applies, so the session stops asking for
+  what it covers. rein's deny rules win over it, so the deny list above holds. A redirection (`echo x > file`) and what the
+  deny list does not cover pass without a question. rein warns you in one line when it finds `Bash(*)` or `Edit(*)` there.
+- A deny rule on a command does not look inside `bash -c '...'`.
+- `--mode acceptEdits` approves some file commands inside the project without asking; rein says so before the session. If your own settings turn hooks off (`disableAllHooks`) or allow only managed hooks, the guard may not run: rein says so, and refuses `acceptEdits`.
+- The deny rules name each file by its path. A project folder with `[`, `*` or `?` in its name may make them miss; the hook still holds.
+
+The safety net is the review after the session, which covers the context and persona files, not the rest of the repository.
 
 Without a flag, `edit` and `new` use `.rein/context/` in a project that keeps its files in the repository, and your private file for the project when it keeps them outside. If you have a private file at the old default place, `edit` tells you where it is.
 
