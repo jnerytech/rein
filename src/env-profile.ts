@@ -4,6 +4,7 @@ import { readDotenvFile, type DotenvUnreadable } from './dotenv-file.js';
 import { parseDotenv, type DotenvEntry } from './shared/dotenv.js';
 import { runGit } from './locations.js';
 import type { EnvProfileTexts } from './menu-texts.js';
+import { shWord } from './team/lead-settings.js';
 
 // Profiles from `.env` files (ADR 0018, steps 1): which files are read, which names count, what a profile is
 // and what is checked before a project's file is believed. Nothing here starts a session, asks a question or
@@ -217,7 +218,7 @@ function checkProjectFile(opts: EnvProfileOptions, name: string, file: string, h
   const warnings: Note[] = [];
   const refuse = (code: NoteCode, detail?: string) => ({ refuse: { code, file, ...(detail ? { detail } : {}) }, warnings });
   const fileProblem = statProblem(stat);
-  if (fileProblem) return refuse(fileProblem);
+  if (fileProblem) return refuse(fileProblem, fileProblem === 'others-write' ? `chmod go-w ${shWord(file)}` : undefined);
   if (hasGitDir(opts.root)) {
     const ask = (...args: string[]) => runGit(opts.root, args, { env: opts.env, timeout: GIT_TIMEOUT_MS });
     // Exit 1 is the only answer that says "not tracked"; anything else (128, no git, a time limit) is "cannot tell".
@@ -237,7 +238,7 @@ function checkProjectFile(opts: EnvProfileOptions, name: string, file: string, h
   } else {
     warnings.push({ code: 'no-git', file });
   }
-  if (hasKey && stat.mode & 0o044) warnings.push({ code: 'chmod', file, detail: `chmod 600 ${file}` });
+  if (hasKey && stat.mode & 0o044) warnings.push({ code: 'chmod', file, detail: `chmod 600 ${shWord(file)}` });
   return { warnings };
 }
 
@@ -280,7 +281,8 @@ export function readEnvProfiles(opts: EnvProfileOptions): EnvProfiles {
     const parsed = parseDotenv(read.text);
     const located: Located[] = parsed.entries.map((entry) => ({ file, entry, parsed: parseKeyName(entry.name) }));
     const ofList = located.filter((l) => l.parsed.kind !== 'unknown');
-    if (source === 'project' && ofList.length === 0) continue;
+    // A broken line of rein's counts too: a file whose only REIN_ line does not parse must not vanish without a word.
+    if (source === 'project' && ofList.length === 0 && !parsed.errors.some((e) => e.rein)) continue;
     const hasKey = ofList.some((l) => l.parsed.kind === 'key' && l.parsed.suffix === 'GATEWAY_KEY' && l.entry.value !== '');
     if (source === 'project') {
       const checked = checkProjectFile(opts, name, file, hasKey, read);
@@ -292,10 +294,10 @@ export function readEnvProfiles(opts: EnvProfileOptions): EnvProfiles {
     } else {
       const problem = statProblem(read);
       if (problem) {
-        result.refused.push({ code: problem, file });
+        result.refused.push({ code: problem, file, ...(problem === 'others-write' ? { detail: `chmod go-w ${shWord(file)}` } : {}) });
         continue;
       }
-      if (hasKey && read.mode & 0o044) result.warnings.push({ code: 'chmod', file, detail: `chmod 600 ${file}` });
+      if (hasKey && read.mode & 0o044) result.warnings.push({ code: 'chmod', file, detail: `chmod 600 ${shWord(file)}` });
     }
     for (const e of parsed.errors) if (e.rein) result.errors.push({ code: 'syntax', file, line: e.line, detail: e.problem });
     const mine: FileValues = { file, source, suffixes: new Map(), names: new Map() };

@@ -229,7 +229,7 @@ describe('the profiles of the files', () => {
     t.user(`REIN_GATEWAY_URL=${URL_A}\nREIN_GATEWAY_KEY=${KEY}\n`, 0o666);
     const read = t.read();
     expect(read.profiles).toEqual([]);
-    expect(read.refused).toEqual([{ code: 'others-write', file: t.userFile }]);
+    expect(read.refused).toEqual([{ code: 'others-write', file: t.userFile, detail: `chmod go-w ${t.userFile}` }]);
   });
 });
 
@@ -317,13 +317,45 @@ describe('what is checked before a project file is believed', () => {
     const t = setup();
     write(join(t.root, '.git', 'info', 'exclude'), '/.env*\n');
     t.project('.env.local', TRACKED, 0o666);
-    expect(t.read().refused).toEqual([{ code: 'others-write', file: join(t.root, '.env.local') }]);
+    expect(t.read().refused).toEqual([{ code: 'others-write', file: join(t.root, '.env.local'), detail: `chmod go-w ${join(t.root, '.env.local')}` }]);
     t.project('.env.local', TRACKED, 0o644);
     const read = t.read();
     expect(read.refused).toEqual([]);
     expect(read.warnings).toEqual([{ code: 'chmod', file: join(t.root, '.env.local'), detail: `chmod 600 ${join(t.root, '.env.local')}` }]);
     t.project('.env.local', `REIN_MODEL_OPUS=m\n`, 0o644);
     expect(t.read().warnings).toEqual([]);
+  });
+});
+
+describe('a project file whose only rein line is broken', () => {
+  it('is not dropped: it gives a syntax error with the line and none of the text', () => {
+    const t = setup();
+    write(join(t.root, '.git', 'info', 'exclude'), '/.env*\n');
+    t.project('.env.local', `OTHER=1\nREIN_GATEWAY_URL="${KEY}\n`);
+    const read = t.read();
+    expect(read.errors).toEqual([{ code: 'syntax', file: join(t.root, '.env.local'), line: 2, detail: 'unterminated-quote' }]);
+    expect(everyText(read)).not.toContain(KEY);
+    t.project('.env.local', 'REIN_GATEWAY_URL secret\n');
+    expect(t.read().errors.map((e) => [e.code, e.line, e.detail])).toEqual([['syntax', 1, 'no-equals']]);
+  });
+
+  it('is refused when git tracks it, and a file with no rein line still says nothing', () => {
+    const t = setup();
+    t.project('.env', 'REIN_GATEWAY_URL="oops\n');
+    sh(t.root, 'add', '.env');
+    expect(t.read().refused.map((n) => n.code)).toEqual(['tracked']);
+    t.project('.env', 'A="oops\nB\n');
+    sh(t.root, 'rm', '-q', '-f', '--cached', '.env');
+    expect(t.read()).toEqual({ profiles: [], choice: {}, refused: [], skipped: [], errors: [], warnings: [], acceptances: [] });
+  });
+
+  it('quotes a path with a space or a semicolon in the command it tells the user to run', () => {
+    const t = setup();
+    const odd = join(t.root, 'a b;c', 'profiles.env');
+    write(odd, `REIN_GATEWAY_URL=${URL_A}\n`);
+    chmodSync(odd, 0o666);
+    const read = readEnvProfiles({ root: t.root, userFile: odd, env: GIT_ENV });
+    expect(read.refused[0]?.detail).toBe(`chmod go-w '${odd}'`);
   });
 });
 
