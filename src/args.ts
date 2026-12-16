@@ -24,7 +24,7 @@ export type ParsedArgs =
   | { action: 'interactive'; lang?: string }
   /** `lang` is what `--lang`/`--pt` asked for before `team`; the arguments after it may ask again. */
   | { action: 'team'; argv: string[]; lang?: string }
-  | { action: 'context'; argv: string[] }
+  | { action: 'context'; argv: string[]; lang?: string }
   /** `lang` is what `--lang`/`--pt` asked for, taken out of `argv`. */
   | { action: 'project'; argv: string[]; lang?: string }
   | { action: 'launch'; options: LaunchOptions; printCmd: boolean; last: boolean };
@@ -111,7 +111,7 @@ export function parseArgs(
       }
       return { action: 'project', argv: rest, ...(lang !== undefined ? { lang } : {}) };
     }
-    return { action: 'context', argv: after };
+    return { action: 'context', argv: after, ...(leading.lang !== undefined ? { lang: leading.lang } : {}) };
   }
   const menuLang = languageOnly(argv);
   if (menuLang) return { action: 'interactive', lang: menuLang };

@@ -4,9 +4,15 @@ import { userPersonaDir } from './personas.js';
 export function contextHelpText(): string {
   return `  rein context [status [<persona>]]
                               Show this project's context files and their size
-  rein context edit <all|persona> [--repo|--global]
-                              Edit a context file: yours for this project, the repository's,
-                              or yours for every project
+  rein context new <all|persona> [--repo|--project|--global] [--mode <mode>|--safe]
+                              Have Claude write this project's instructions for a persona: it reads
+                              the project and asks. Saved in .rein/context (git ignores it), or in
+                              your private folder for this project when rein keeps the files outside
+                              the repository; --project and --global choose a private layer. It starts in
+                              acceptEdits, not yolo: it reads text that may come from others
+  rein context edit <all|persona> [--repo|--project|--global]
+                              Edit a context file by hand, in the same place (--global: yours for
+                              every project)
   rein context promote <all|persona> [--replace]
                               Move your file for this project into the repository
                               (--replace: take the place of the one there, as the user approved it)
@@ -26,7 +32,7 @@ export function helpText(): string {
   return `rein - launch Claude Code with a persona
 
 Usage:
-  rein                        Interactive menu: one persona session or a team
+  rein                        Interactive menu: one persona session, project instructions or a team
   rein --<persona> [args...]  Start claude with that persona (yolo by default)
   rein --plain [args...]      Start claude with rein's defaults, no persona
   rein team [...]             Start or manage a team of personas (rein team --help)

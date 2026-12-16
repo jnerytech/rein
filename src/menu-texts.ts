@@ -16,6 +16,14 @@ const en = {
   ago: AGO_EN as AgoWords,
   /** A persona's layer, after its name; built-ins have none. */
   personaSource: { 'built-in': '', user: ' (user)', project: ' (project)' },
+  /** Appended to a persona that has instructions of this project. */
+  personaContext: (lines: number): string => ` +project context (${lines} line${lines === 1 ? '' : 's'})`,
+  /** The guided session that writes this project's instructions for a persona. */
+  context: {
+    message: "Whose project instructions?",
+    allHint: 'every persona of this project',
+    has: (lines: number): string => `has ${lines} line${lines === 1 ? '' : 's'} of project instructions`,
+  },
   /** The "default" choice of a model or effort: the persona's value when it declares one. */
   defaultValue: (persona?: string): string => (persona ? `default (persona: ${persona})` : 'default'),
 
@@ -24,6 +32,8 @@ const en = {
     persona: 'Persona',
     personaHint: 'one Claude Code session with a persona',
     team: 'Team',
+    context: 'Project instructions',
+    contextHint: "for a persona, written with Claude's help: it reads the project and asks",
     teamHint: 'a lead plus members in the background',
     settings: 'Project settings',
     settingsHint: (mode: string, ignore: string): string => `where rein keeps this project's files: ${mode}, .rein/ ${ignore}`,
@@ -578,6 +588,12 @@ const ptBR: MenuTexts = {
     days: (n) => `há ${n} d`,
   },
   personaSource: { 'built-in': '', user: ' (sua)', project: ' (projeto)' },
+  personaContext: (lines) => ` +contexto do projeto (${lines} ${lines === 1 ? 'linha' : 'linhas'})`,
+  context: {
+    message: 'Instruções do projeto de qual persona?',
+    allHint: 'todas as personas deste projeto',
+    has: (lines) => `tem ${lines} ${lines === 1 ? 'linha' : 'linhas'} de instruções do projeto`,
+  },
   defaultValue: (persona) => (persona ? `padrão (persona: ${persona})` : 'padrão'),
 
   start: {
@@ -585,6 +601,8 @@ const ptBR: MenuTexts = {
     persona: 'Persona',
     personaHint: 'uma sessão do Claude Code com uma persona',
     team: 'Equipe',
+    context: 'Instruções do projeto',
+    contextHint: 'para uma persona, escritas com ajuda do Claude: ele lê o projeto e pergunta',
     teamHint: 'uma líder e membros em segundo plano',
     settings: 'Configurações do projeto',
     settingsHint: (mode: string, ignore: string): string => `onde o rein guarda os arquivos deste projeto: ${mode}, .rein/ ${ignore}`,

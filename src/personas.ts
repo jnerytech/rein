@@ -336,7 +336,8 @@ export function tuningLabel(tuning: Tuning, separator = ', '): string {
  * a model or effort, and the workspace column only when some declares a `workspace:`; ⚠ marks a value
  * rein ignores (launching the persona says which).
  */
-export function personaList(catalog: PersonaCatalog, lang: string): string[] {
+/** `context` is the mark (already in the language) of each persona that has instructions of this project. */
+export function personaList(catalog: PersonaCatalog, lang: string, context: ReadonlyMap<string, string> = new Map()): string[] {
   const rows = [...catalog.values()].map((persona) => {
     const { variant } = resolveVariant(persona, lang);
     const tunings = TIERS.map((tier) => personaTuning(persona, lang, tier));
@@ -349,7 +350,7 @@ export function personaList(catalog: PersonaCatalog, lang: string): string[] {
       warns: tunings.some((t) => t.warnings.length),
       declares: tunings.some((t) => t.model || t.effort || t.warnings.length),
       declaresWorkspace: declared,
-      description: variant.description,
+      description: [variant.description, context.has(persona.name) ? `[${context.get(persona.name)}]` : ''].filter(Boolean).join(' '),
     };
   });
   const width = (texts: string[]) => Math.max(...texts.map((t) => t.length));

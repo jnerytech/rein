@@ -35,7 +35,9 @@ import {
 import { matchLang, personaTuning, resolveVariant, type PersonaCatalog, type Tuning } from './personas.js';
 import { RefusedError } from './args.js';
 import { readBoardMode } from './storage.js';
-import { isProject, openProject, planStorage, setBoardMode, setGitignore, setSpecsMode, setStorage, specsTracked, storageState } from './project.js';
+import { contextTarget, isProject, openProject, personaContextLines, planStorage, setBoardMode, setGitignore, setSpecsMode, setStorage, specsTracked, storageState } from './project.js';
+import type { ContextTarget } from './project.js';
+import { CONTEXT_NEW_PERMISSION, contextNewPrompt, CREATOR } from './context-new.js';
 import { resumableSessions, suggestSessionName, timeAgo } from './session-name.js';
 import { activeRuns } from './team/active-runs.js';
 import { RUN_ENV } from './team/session-args.js';
@@ -54,9 +56,9 @@ interface LastChoices {
 export const NONE = '';
 
 /** The first step of the menu: one session with a persona, or a team. */
-type StartChoice = 'persona' | 'team';
+type StartChoice = 'persona' | 'context' | 'team';
 
-const START_CHOICES: StartChoice[] = ['persona', 'team'];
+const START_CHOICES: StartChoice[] = ['persona', 'context', 'team'];
 
 export const LANG_LABELS: Record<string, string> = {
   en: 'English',
@@ -368,6 +370,8 @@ export interface InteractiveResult {
   confirmed: boolean;
   /** The user picked "Team" at the Start step: the caller opens the team menu instead. */
   startTeam?: boolean;
+  /** The context file the guided session writes: the caller makes its folder ready before launching. */
+  contextNew?: ContextTarget;
 }
 
 /**
@@ -400,6 +404,9 @@ export async function runInteractive(
   let quick = false;
   /** "New session" picked on the Continue step: it already answered the Session step. */
   let fresh = false;
+  /** The guided "project instructions" session: the creator's first message, and the file it writes. */
+  let guided: { prompt: string; target: ContextTarget } | undefined;
+  const withContext = personaContextLines(cwd, new Set([...personaNames, 'all']));
   let options!: LaunchOptions;
   let confirmed = false;
 
@@ -430,7 +437,7 @@ export async function runInteractive(
         options: [
           ...personaNames.map((name) => {
             const variant = resolveVariant(catalog.get(name)!, language.lang).variant;
-            return { value: name, label: `${name}${t.personaSource[variant.source]}`, hint: variant.description || undefined };
+            return { value: name, label: `${name}${t.personaSource[variant.source]}${withContext.has(name) ? t.personaContext(withContext.get(name)!) : ''}`, hint: variant.description || undefined };
           }),
           { value: NONE, label: t.session.none, hint: t.session.noneHint },
         ],
@@ -598,13 +605,14 @@ export async function runInteractive(
       const chosen: LaunchOptions = {
         persona: persona || undefined,
         lang,
-        permission,
+        // The guided session reads the project: it is not started in the mode the user last chose.
+        permission: guided ? CONTEXT_NEW_PERMISSION : permission,
         model: model || undefined,
         effort: effort || undefined,
         session,
         resumeId: resumeIdOf(),
         name: persona && session === 'new' ? typedName : undefined,
-        passthrough: [],
+        passthrough: guided ? [guided.prompt] : [],
       };
       // Here, so the command shown below is the one that runs.
       options = withPromptRefresh(chosen, claudeBin);
@@ -647,6 +655,36 @@ export async function runInteractive(
     }
   };
 
+  /** Which persona's project instructions the guided session writes: one, or all. */
+  const contextStep: Step = async () => {
+    const picked = await askStep(
+      select<string>({
+        message: t.context.message,
+        options: [
+          { value: 'all', label: 'all', hint: withContext.has('all') ? t.context.has(withContext.get('all')!) : t.context.allHint },
+          ...personaNames.map((name) => ({
+            value: name,
+            label: `${name}${t.personaSource[resolveVariant(catalog.get(name)!, language.lang).variant.source]}`,
+            hint: withContext.has(name) ? t.context.has(withContext.get(name)!) : undefined,
+          })),
+        ],
+        initialValue: guided ? undefined : 'all',
+        maxItems: 10,
+      }),
+      t,
+    );
+    if (picked === BACK) return 'back';
+    const target = contextTarget(cwd, picked, undefined);
+    guided = { prompt: contextNewPrompt(picked, target), target };
+    persona = CREATOR;
+    lang = language.lang;
+    model = NONE;
+    effort = NONE;
+    sessionChoice = 'new';
+    typedName = undefined;
+    return 'next';
+  };
+
   const steps = [personaStep, continueStep, langStep, permissionStep, modelStep, effortStep, sessionStep, nameStep, launchStep];
   let start = validDefault(last.start, START_CHOICES) ?? 'persona';
   // Where the cursor starts on Start: back from the settings, on them.
@@ -660,6 +698,7 @@ export async function runInteractive(
         message: t.start.message,
         options: [
           { value: 'persona', label: t.start.persona, hint: t.start.personaHint },
+          ...(catalog.has(CREATOR) ? [{ value: 'context' as const, label: t.start.context, hint: t.start.contextHint }] : []),
           { value: 'team', label: t.start.team, hint: t.start.teamHint },
           ...(project
             ? [{ value: 'settings' as const, label: t.start.settings, hint: t.start.settingsHint(t.settings.modes[project.mode], t.settings.ignored[project.ignore]) }]
@@ -681,14 +720,22 @@ export async function runInteractive(
       return { options: { lang: DEFAULT_LANG, permission: 'yolo', session: 'new', passthrough: [] }, confirmed: false, startTeam: true };
     }
     wordKeyHints(t, true);
+    guided = undefined;
+    if (start === 'context') {
+      if ((await walk([contextStep, launchStep])) === 'done') break;
+      continue;
+    }
     if ((await walk(steps)) === 'done') break;
   }
 
+  // The steps set it; the compiler cannot see through them.
+  const chosen = guided as { target: ContextTarget } | undefined;
   outro(confirmed ? t.session.starting : t.session.notLaunched);
   if (confirmed) {
     saveLastChoices(lastPath, {
       start,
-      persona,
+      // The guided session's creator is not a choice to offer again.
+      persona: chosen ? last.persona : persona,
       lang,
       permission,
       model,
@@ -697,5 +744,5 @@ export async function runInteractive(
       session: resumeIdOf() ? 'new' : sessionOf(),
     });
   }
-  return { options, confirmed };
+  return { options, confirmed, ...(chosen ? { contextNew: chosen.target } : {}) };
 }

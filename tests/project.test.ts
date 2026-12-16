@@ -358,7 +358,7 @@ describe('rein context link', () => {
       ['decline', '--undo', '--undo'],
     ]) {
       expect(() => runContext(argv, PERSONAS, root, env), argv.join(' ')).toThrow(
-        'Usage: rein context [status [<persona>]] | edit <all|persona> [--repo|--global] | promote <all|persona> [--replace] | link <key> | decline [--undo]',
+        'Usage: rein context [status [<persona>]] | new <all|persona> [--repo|--project|--global] | edit <all|persona> [--repo|--project|--global] | promote <all|persona> [--replace] | link <key> | decline [--undo]',
       );
     }
   });
@@ -445,8 +445,9 @@ function contextSandbox() {
 
 describe('rein context edit', () => {
   it.each([
-    [[], 'project'],
+    [[], 'repo'],
     [['--repo'], 'repo'],
+    [['--project'], 'project'],
     [['--global'], 'global'],
   ] as const)('opens the file of its layer, creating it: %j', (flags, layer) => {
     const { root, out, run, dirs, fake, edited } = contextSandbox();
@@ -469,9 +470,19 @@ describe('rein context edit', () => {
     expect(readFileSync(file, 'utf8')).toBe('Use pnpm.\n');
   });
 
+  it('says where a private file for this project is when the default no longer opens it', () => {
+    const { out, run, dirs, fake } = contextSandbox();
+    write(join(dirs.project, 'developer.md'), 'Old.\n');
+    run(['edit', 'developer'], { EDITOR: fake('ed') });
+    expect(out[0]).toBe(`rein: you also have a private file for this project, ${join(dirs.project, 'developer.md')}: edit it with --project.`);
+    out.length = 0;
+    run(['edit', 'developer', '--project'], { EDITOR: fake('ed') });
+    expect(out.join('\n')).not.toContain('also have');
+  });
+
   it('runs VISUAL with its arguments, else EDITOR, else vi', () => {
     const { run, dirs, fake, edited } = contextSandbox();
-    const file = join(dirs.project, 'all.md');
+    const file = join(dirs.repo, 'all.md');
     const visual = `${fake('visual')} --wait`;
     const editor = fake('ed');
 
@@ -533,7 +544,7 @@ describe('rein context edit', () => {
     run(['edit', 'all', '--repo'], { EDITOR: fake('ed') });
     expect(readdirSync(join(root, '.rein'))).toEqual([]);
 
-    run(['edit', 'all'], { EDITOR: fake('other', 'echo x > "$(dirname "$1")/developer.md"') });
+    run(['edit', 'all', '--project'], { EDITOR: fake('other', 'echo x > "$(dirname "$1")/developer.md"') });
     expect(readdirSync(dirs.project)).toEqual(['developer.md']);
   });
 
@@ -572,7 +583,7 @@ describe('rein context edit', () => {
     run(['edit', 'all', '--global'], { EDITOR: fake('ed', 'echo Rule. >> "$1"') });
     expect(keys()).toEqual([]);
 
-    run(['edit', 'all'], { EDITOR: fake('ed', 'echo Rule. >> "$1"') });
+    run(['edit', 'all', '--project'], { EDITOR: fake('ed', 'echo Rule. >> "$1"') });
     expect(record(old)).toEqual({ name: 'shop', path: root, remote: 'github.com/acme/shop' });
     renameSync(root, join(base, 'moved'));
     expect(lookupProject(join(base, 'moved'), env).moved).toEqual({ key: old, path: root });
@@ -580,7 +591,7 @@ describe('rein context edit', () => {
 
   it('records it when the editor fails after writing', () => {
     const { root, run, fake, record, key } = contextSandbox();
-    expect(() => run(['edit', 'all'], { EDITOR: fake('ed', 'echo Rule. >> "$1"; exit 1') })).toThrow('failed');
+    expect(() => run(['edit', 'all', '--project'], { EDITOR: fake('ed', 'echo Rule. >> "$1"; exit 1') })).toThrow('failed');
     expect(record(key(root)).path).toBe(root);
   });
 
@@ -590,7 +601,7 @@ describe('rein context edit', () => {
     mkdirSync(root);
     const out: string[] = [];
 
-    runContext(['edit', 'all'], PERSONAS, root, { ...env, EDITOR: 'echo Rule. >>', PATH: process.env.PATH }, (line) => out.push(line));
+    runContext(['edit', 'all', '--project'], PERSONAS, root, { ...env, EDITOR: 'echo Rule. >>', PATH: process.env.PATH }, (line) => out.push(line));
     expect(record(key(root))).toEqual({ name: 'notes', path: root });
     expect(out.at(-1)).toContain('is not in git, so a move is not noticed');
     await open(root);
@@ -606,7 +617,7 @@ describe('rein context edit', () => {
     const out: string[] = [];
 
     const moved = join(base, 'moved');
-    runContext(['edit', 'all'], PERSONAS, moved, { ...env, EDITOR: 'echo Rule. >>', PATH: process.env.PATH }, (line) => out.push(line));
+    runContext(['edit', 'all', '--project'], PERSONAS, moved, { ...env, EDITOR: 'echo Rule. >>', PATH: process.env.PATH }, (line) => out.push(line));
     expect(out[0]).toBe(`This looks like the project formerly at ${was}; to keep its context: rein context link ${old}`);
     // Recording it now would end the question of whether it is that project.
     expect(lookupProject(moved, env).moved?.key).toBe(old);

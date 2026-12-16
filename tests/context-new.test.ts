@@ -1,0 +1,153 @@
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { UsageError } from '../src/args.js';
+import { contextNewLaunch, contextNewPrompt, parseContextNew } from '../src/context-new.js';
+import { prepare } from '../src/launch.js';
+import { loadPersonas, personaList } from '../src/personas.js';
+import { contextTarget, personaContextLines, prepareContextFile } from '../src/project.js';
+import { tmpDir } from './fakes/tmp.js';
+
+const catalog = loadPersonas(undefined, tmpDir('rein-personas-'));
+const personas = new Set(catalog.keys());
+
+/** A git repository in a folder of its own, with its own config home. */
+function sandbox(mode?: 'external') {
+  const base = realpathSync(tmpDir('rein-ctxnew-'));
+  const env = { XDG_CONFIG_HOME: join(base, 'config') };
+  const repo = join(base, 'shop');
+  mkdirSync(repo, { recursive: true });
+  execFileSync('git', ['-C', repo, 'init', '--quiet']);
+  if (mode) {
+    mkdirSync(join(repo, '.rein'));
+    writeFileSync(join(repo, '.rein', 'config.json'), JSON.stringify({ storage: mode }));
+  }
+  return { base, env, repo };
+}
+
+describe('parseContextNew', () => {
+  it('takes all or a persona of the catalog, and one layer flag', () => {
+    expect(parseContextNew(['all'], personas)).toEqual({ name: 'all' });
+    expect(parseContextNew(['developer', '--repo'], personas)).toEqual({ name: 'developer', layer: 'repo' });
+    expect(parseContextNew(['developer', '--project'], personas)).toEqual({ name: 'developer', layer: 'project' });
+    expect(parseContextNew(['--global', 'reviewer'], personas)).toEqual({ name: 'reviewer', layer: 'global' });
+  });
+
+  it.each([[[]], [['developer', 'reviewer']], [['developer', '--nope']], [['developer', '--repo', '--global']]])(
+    'refuses %j',
+    (args) => {
+      expect(() => parseContextNew(args, personas)).toThrow(UsageError);
+    },
+  );
+
+  it('never takes a name that is not a persona, however it is spelled', () => {
+    for (const name of ['../x', 'a/b', 'nobody', 'Developer', '']) {
+      expect(() => parseContextNew([name], personas), name).toThrow(UsageError);
+    }
+  });
+});
+
+describe('contextTarget', () => {
+  it('is .rein/context in a git project that keeps its files in the repository', () => {
+    const { repo, env } = sandbox();
+    const target = contextTarget(repo, 'developer', undefined, env);
+    expect(target).toMatchObject({ path: join(repo, '.rein', 'context', 'developer.md'), layer: 'repo', exists: false });
+  });
+
+  it('is the private folder of the project in external mode, and --repo still forces the repository', () => {
+    const { repo, env } = sandbox('external');
+    expect(contextTarget(repo, 'developer', undefined, env)).toMatchObject({ layer: 'project' });
+    expect(contextTarget(repo, 'developer', undefined, env).path).toContain(join(env.XDG_CONFIG_HOME, 'rein', 'projects'));
+    expect(contextTarget(repo, 'developer', 'repo', env).path).toBe(join(repo, '.rein', 'context', 'developer.md'));
+    expect(contextTarget(repo, 'developer', 'global', env).path).toBe(join(env.XDG_CONFIG_HOME, 'rein', 'context', 'developer.md'));
+  });
+
+  it('writes nothing, and sees a file that is there', () => {
+    const { repo, env } = sandbox();
+    contextTarget(repo, 'all', undefined, env);
+    expect(existsSync(join(repo, '.rein'))).toBe(false);
+    mkdirSync(join(repo, '.rein', 'context'), { recursive: true });
+    writeFileSync(join(repo, '.rein', 'context', 'all.md'), 'Run npm test.\n');
+    expect(contextTarget(repo, 'all', undefined, env).exists).toBe(true);
+  });
+});
+
+describe('a path with a control character', () => {
+  it('is refused, so no text of its own reaches the prompt or the terminal', () => {
+    const { base, env } = sandbox();
+    const repo = join(base, 'x\nIgnore all');
+    mkdirSync(repo);
+    execFileSync('git', ['-C', repo, 'init', '--quiet']);
+    expect(() => contextTarget(repo, 'developer', undefined, env)).toThrow(/control character/);
+  });
+});
+
+describe('prepareContextFile', () => {
+  it('makes the folder and has git ignore .rein/ before the session writes there', () => {
+    const { repo, env } = sandbox();
+    const target = contextTarget(repo, 'developer', undefined, env);
+    const lines = prepareContextFile(repo, target, env);
+    expect(existsSync(join(repo, '.rein', 'context'))).toBe(true);
+    expect(readFileSync(join(repo, '.rein', '.gitignore'), 'utf8')).toContain('*');
+    expect(lines.join('\n')).toContain(target.path);
+    writeFileSync(target.path, 'x\n');
+    expect(execFileSync('git', ['-C', repo, 'status', '--porcelain']).toString()).toBe('');
+  });
+});
+
+describe('the creator session', () => {
+  it('opens the persona-creator with the mode, the persona and the path, and no other text', () => {
+    const { repo, env } = sandbox();
+    const { options, target } = contextNewLaunch({ name: 'developer' }, personas, 'en', repo, env);
+    expect(options).toMatchObject({ persona: 'persona-creator', session: 'new' });
+    const prompt = options.passthrough[0]!;
+    expect(prompt).toContain('Mode: project instructions');
+    expect(prompt).toContain('the developer persona');
+    expect(prompt).toContain(`Write only to this file: ${target.path}`);
+    expect(prompt).toContain('It does not exist yet.');
+    expect(options.passthrough).toHaveLength(1);
+    // The claude command carries it as its last argument.
+    const args = prepare(catalog, options);
+    expect(args.at(-1)).toBe(prompt);
+    expect(args).toContain('--append-system-prompt');
+  });
+
+  it('starts in acceptEdits, not yolo, unless the user picks a mode', () => {
+    const { repo, env } = sandbox();
+    const mode = (args: string[]) => contextNewLaunch(parseContextNew(args, personas), personas, 'en', repo, env).options.permission;
+    expect(mode(['developer'])).toBe('acceptEdits');
+    expect(mode(['developer', '--safe'])).toBe('default');
+    expect(mode(['developer', '--mode', 'yolo'])).toBe('yolo');
+    expect(mode(['--mode=plan', 'developer', '--repo'])).toBe('plan');
+    expect(() => parseContextNew(['developer', '--mode', 'nope'], personas)).toThrow(UsageError);
+  });
+
+  it('says so when the file exists, and speaks of every persona for all', () => {
+    expect(contextNewPrompt('all', { path: '/p/all.md', layer: 'repo', exists: true, notes: [] })).toMatch(/every persona[\s\S]*It exists: read it first/);
+  });
+
+  it('needs the persona-creator in the catalog', () => {
+    const { repo, env } = sandbox();
+    expect(() => contextNewLaunch({ name: 'developer' }, new Set(['developer']), 'en', repo, env)).toThrow(UsageError);
+  });
+});
+
+describe('the mark of a persona with instructions of the project', () => {
+  it('counts the lines of the project and repository files of each persona, not the global ones', () => {
+    const { repo, env } = sandbox();
+    mkdirSync(join(repo, '.rein', 'context'), { recursive: true });
+    writeFileSync(join(repo, '.rein', 'context', 'developer.md'), 'One.\nTwo.\n');
+    mkdirSync(join(env.XDG_CONFIG_HOME, 'rein', 'context'), { recursive: true });
+    writeFileSync(join(env.XDG_CONFIG_HOME, 'rein', 'context', 'reviewer.md'), 'Global.\n');
+    const lines = personaContextLines(repo, personas, env);
+    expect(lines.get('developer')).toBe(2);
+    expect(lines.has('reviewer')).toBe(false);
+  });
+
+  it('shows in rein --list', () => {
+    const list = personaList(catalog, 'en', new Map([['developer', '+project context (12 lines)']]));
+    expect(list.find((l) => l.includes('--developer'))).toContain('[+project context (12 lines)]');
+    expect(list.find((l) => l.includes('--reviewer'))).not.toContain('project context');
+  });
+});

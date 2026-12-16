@@ -80,6 +80,9 @@ non-built-in personas with `(user)` or `(project)`, and rein prints the path whe
 requested language or in another variant of it (`pt-PT` → `pt-BR`), rein uses the English one and says
 so.
 
+To tell an existing persona about this project instead of writing a new one, use
+[`rein context new <persona>`](project-context.md#edit-and-manage-the-files).
+
 The easiest way to write one is `rein --persona-creator`: it looks at the current project and the
 personas you already have, asks what you need through Claude's question dialog, shows a draft and
 writes the file in the user or project layer, following the

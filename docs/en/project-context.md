@@ -42,12 +42,24 @@ it is left out whole, with the ones after it, each named in an error.
 ```sh
 rein context                    # the key, each layer's files and the lines each persona gets
 rein context status developer   # only what a developer session loads
-rein context edit developer     # write your developer.md for this project
-rein context edit all --global  # yours for every project; --repo edits the repository's
+rein context new developer      # Claude reads the project, asks, and writes the project's instructions for developers
+rein context edit developer     # the same file by hand: .rein/context/developer.md
+rein context edit all --global  # yours for every project; --project is your private file for this project
 rein context promote developer  # move your developer.md for this project into .rein/context/
 rein context promote developer --replace  # the same, taking the place of the file already there
 rein context decline            # no setup by a team's lead here (--undo offers it again)
 ```
+
+`new` starts a session of the [persona-creator](personas.md#your-own-personas) in its project-instructions mode. rein picks the
+file and tells Claude: `.rein/context/<persona>.md` in a project that keeps its files in the repository, your
+private file for this project when it keeps them outside (`--repo`, `--project` and `--global` choose the layer, as in `edit`). Claude
+reads the project (README, `CLAUDE.md`, structure, recent commits, the files that exist), asks what is specific to it for that
+persona, shows a draft of up to 15 short lines and writes it only after you approve. For a file that exists, it shows what
+changes first. `all` is for every persona. The session starts in `acceptEdits`, not yolo, because it reads text that may come from others and what it writes becomes the prompt of later sessions; `--mode <mode>` and `--safe` change that. The text reaches new sessions; a running team needs `rein team refresh`. `rein --list` and
+the menu mark a persona that has instructions for the project (`+project context`). Git ignores `.rein/` by default, so the file stays
+on your machine until you have git track it.
+
+Without a flag, `edit` and `new` use `.rein/context/` in a project that keeps its files in the repository, and your private file for the project when it keeps them outside. If you have a private file at the old default place, `edit` tells you where it is.
 
 `edit` creates the file if it is missing and opens it with `$VISUAL`, else `$EDITOR`, else `vi`; if you
 leave a new file empty, it is removed again. An editor that opens its own window must be told to wait

@@ -86,7 +86,7 @@ describe('runInteractive start step', () => {
     answers = ['team'];
     await runInteractive(catalog, 'claude', cwd);
     expect(asked[0]!.message).toBe('Start');
-    expect(asked[0]!.options!.map((o) => o.label)).toEqual(['Persona', 'Team']);
+    expect(asked[0]!.options!.map((o) => o.label)).toEqual(['Persona', 'Project instructions', 'Team']);
     expect(asked[0]!.initialValue).toBe('persona');
   });
 
@@ -257,7 +257,7 @@ describe('the persona menu in pt-BR', () => {
     answers = ['persona', 'architect', 'yolo', NONE, NONE, 'new', '', 'cancel'];
     const { options, confirmed } = await runInteractive(catalog, 'claude', cwd, { language: pt() });
     expect(messages()).toEqual(['Começar', 'Persona', 'Permissões', 'Modelo', 'Effort', 'Sessão', 'Nome da sessão', 'Iniciar?']);
-    expect(step('Começar').options!.map((o) => o.label)).toEqual(['Persona', 'Equipe']);
+    expect(step('Começar').options!.map((o) => o.label)).toEqual(['Persona', 'Instruções do projeto', 'Equipe']);
     expect(step('Persona').options!.at(-1)!.label).toBe('Nenhuma');
     expect(step('Permissões').options!.map((o) => o.label)).toEqual(['yolo', 'default', 'acceptEdits', 'plan']);
     expect(step('Modelo').options!.map((o) => o.label)).toEqual(['padrão (persona: opus)', 'opus', 'sonnet', 'haiku']);
@@ -403,14 +403,14 @@ describe('Project settings (ADR 0007, step 3)', () => {
   it('is not offered outside a project', async () => {
     answers = ['team'];
     await runInteractive(catalog, 'claude', cwd);
-    expect(labels()).toEqual(['Persona', 'Team']);
+    expect(labels()).toEqual(['Persona', 'Project instructions', 'Team']);
   });
 
   it('is offered inside one, with the state as its hint', async () => {
     project();
     answers = ['team'];
     await runInteractive(catalog, 'claude', cwd);
-    expect(labels()).toEqual(['Persona', 'Team', 'Project settings']);
+    expect(labels()).toEqual(['Persona', 'Project instructions', 'Team', 'Project settings']);
     expect(asked[0]!.options!.at(-1)).toMatchObject({
       hint: "where rein keeps this project's files: outside the repository, .rein/ tracked",
     });
@@ -770,5 +770,54 @@ describe('continuing a saved session from the menu', () => {
     answers = ['persona', hyphen, 'id:h', false];
     const { options } = await runInteractive(catalog, 'claude', cwd);
     expect(options).toMatchObject({ persona: hyphen, session: 'resume', resumeId: 'h' });
+  });
+});
+
+describe('project instructions from the menu', () => {
+  const messages = () => asked.map((a) => a.message);
+
+  it('asks whose, then the command, and leaves the creator session with the file chosen', async () => {
+    answers = ['context', 'developer', true];
+    const { options, confirmed, contextNew } = await runInteractive(catalog, 'claude', cwd);
+    expect(messages()).toEqual(['Start', 'Whose project instructions?', 'Launch?']);
+    expect(asked[1]!.options!.map((o) => o.value)).toEqual(['all', ...catalog.keys()]);
+    expect(confirmed).toBe(true);
+    expect(options.persona).toBe('persona-creator');
+    expect(options.permission).toBe('acceptEdits');
+    expect(options.passthrough[0]).toContain('the developer persona');
+    expect(options.passthrough[0]).toContain(`Write only to this file: ${contextNew!.path}`);
+    expect(contextNew!.layer).toBe('project');
+  });
+
+  it('does not make the creator the persona remembered for the next menu', async () => {
+    answers = ['persona', 'architect', 'en', 'yolo', NONE, NONE, 'new', '', true];
+    await runInteractive(catalog, 'claude', cwd);
+    answers = ['context', 'all', true];
+    await runInteractive(catalog, 'claude', cwd);
+    const saved = JSON.parse(readFileSync(lastChoicesPath(), 'utf8'));
+    expect(saved).toMatchObject({ start: 'context', persona: 'architect' });
+  });
+
+  it('Esc on the persona list goes back to Start, and on Launch? back to the list', async () => {
+    answers = ['context', ESC, 'context', 'reviewer', ESC, 'all', false];
+    const { confirmed, contextNew } = await runInteractive(catalog, 'claude', cwd);
+    expect(messages()).toEqual(['Start', 'Whose project instructions?', 'Start', 'Whose project instructions?', 'Launch?', 'Whose project instructions?', 'Launch?']);
+    expect(confirmed).toBe(false);
+    expect(contextNew!.path.endsWith('all.md')).toBe(true);
+  });
+
+  it('marks the personas that have instructions, in the persona list and in this one', async () => {
+    const { prepareContextFile: prepare } = await import('../src/project.js');
+    const { contextTarget } = await import('../src/project.js');
+    mkdirSync(join(cwd, '.rein'), { recursive: true });
+    const target = contextTarget(cwd, 'developer', 'project');
+    prepare(cwd, target);
+    writeFileSync(target.path, 'Run npm test.\nUse kebab-case.\n');
+    answers = ['context', ESC, 'persona', 'developer', 'en', 'yolo', NONE, NONE, 'new', '', false];
+    await runInteractive(catalog, 'claude', cwd);
+    const own = asked.find((a) => a.message === 'Whose project instructions?')!;
+    expect(own.options!.find((o) => o.value === 'developer')).toMatchObject({ hint: 'has 2 lines of project instructions' });
+    const persona = asked.find((a) => a.message === 'Persona')!;
+    expect(persona.options!.find((o) => o.value === 'developer')!.label).toBe('developer +project context (2 lines)');
   });
 });
