@@ -12,7 +12,7 @@ cada uma na sua própria git worktree, sob uma líder que planeja e delega.
 
 ```sh
 rein --architect          # claude + persona architect, permissões puladas, sessão chamada <folder>-architect-01
-rein --reviewer --pt      # variante em português do Brasil da persona reviewer
+rein --reviewer --pt      # o reviewer, respondendo a você em português do Brasil
 rein --architect --last   # retoma a última sessão de architect desta pasta
 rein                      # menu interativo: uma sessão de persona ou uma equipe
 rein team --members architect,reviewer   # uma líder aqui, dois membros em segundo plano
@@ -53,7 +53,7 @@ O pacote tem escopo, mas o comando é só `rein`.
 
 ## Personas
 
-Cada persona embutida existe em inglês e em português do Brasil (`--pt`).
+As personas são escritas em inglês, porque orientam um modelo. `--pt` (ou `--lang <tag>`) faz o Claude responder a você nesse idioma e põe os menus do rein nele; uma cópia de uma persona para ler no seu idioma é feita sob pedido (veja [Personas](personas.md)).
 
 | Flag | O que faz |
 | --- | --- |

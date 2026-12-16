@@ -29,6 +29,7 @@ rein --<persona> --last     Resume this folder's latest session of that persona
 rein --plain [args...]      Start claude with rein's defaults, no persona
 rein team [...]             Start or manage a team of personas (see Teams)
 rein persona new [...]      Have Claude write a new persona (see Personas)
+rein persona copy <persona>... Have Claude write a copy of built-in personas in your language to read (see Personas)
 rein context [...]          Show, write with Claude (new) and edit your context files (see Project context)
 rein project store [...]    Show or move where rein keeps this project's files (see Project files)
 ```
@@ -38,7 +39,7 @@ rein project store [...]    Show or move where rein keeps this project's files (
 | Opção | Significado |
 | --- | --- |
 | `--persona <name>` | O mesmo que `--<name>` |
-| `--lang <tag>`, `--pt` | Idioma da persona (padrão `en`, ou `$REIN_LANG`); `--pt` = `--lang pt-BR`. Sem persona e sem outro argumento, qualquer um dos dois abre o [menu](#modo-interativo) nesse idioma. Uma tag que o rein não tem cai para uma com o mesmo idioma, sem diferenciar maiúsculas nem região (`pt`, `pt_BR`, `pt-PT` → `pt-BR`), e depois para `en`, com um aviso |
+| `--lang <tag>`, `--pt` | Seu idioma (padrão `en`, ou `$REIN_LANG`); `--pt` = `--lang pt-BR`. Personas e prompts são em inglês; o idioma é o em que o Claude responde, o dos menus e o das cópias ([Uma cópia para ler](personas.md#uma-cópia-para-ler)). Sem persona e sem outro argumento, qualquer uma das flags abre o [menu](#modo-interativo) nesse idioma. Uma tag que o rein não tem cai para uma com o mesmo idioma, sem diferenciar maiúsculas nem região (`pt`, `pt_BR`, `pt-PT` → `pt-BR`), e depois para `en`, com um aviso |
 | `--safe` | Mantém os pedidos de permissão normais do Claude (o mesmo que `--mode default`) |
 | `--mode <mode>` | `yolo` \| `default` \| `acceptEdits` \| `plan` |
 | `-i`, `--interactive` | Abre o menu, mesmo com outros argumentos |
@@ -373,8 +374,8 @@ modos de permissão e flags são os mesmos em todo idioma. O menu usa o primeiro
 
 1. `--pt` ou `--lang <tag>`: sem persona e sem outro argumento, abre o menu (`rein --pt`,
    `rein -i --pt`, `rein team --pt`). A flag também funciona antes de um subcomando: `rein --pt team`,
-   `rein --pt project store`, `rein --lang es team list`. Antes de `context` ela não faz nada, porque o `context`
-   não tem idioma;
+   `rein --pt project store`, `rein --lang es team list`. Antes de `context new` ela dá o idioma da
+   [cópia para ler](project-context.md#uma-cópia-para-ler) (`rein --pt context new`); os outros comandos `context` não têm idioma;
 2. `REIN_LANG`;
 3. `en`.
 
@@ -382,7 +383,7 @@ O `rein` puro abre em inglês sempre: o rein não lembra o idioma. **Mudar o idi
 para aquela execução. Para ter o menu em português sem a flag, defina `REIN_LANG=pt-BR`; para ter certeza
 do inglês, deixe `REIN_LANG` sem definir.
 
-Um idioma dado por flag ou por `REIN_LANG` é também o das personas e da equipe, inclusive das equipes salvas (como
+Um idioma dado por flag ou por `REIN_LANG` é também o idioma em que o Claude responde e o da equipe, inclusive das equipes salvas (como
 em `rein team <name> --lang`; uma equipe salva ou uma run que indica o seu idioma o mantém): o menu não pergunta de novo e oferece **Mudar o idioma**
 antes de iniciar. Uma equipe salva que não indica idioma começa no do menu, e o resumo dela oferece
 **Mudar o idioma** também. Com uma tag que o menu não tem, ele aparece em inglês, com um aviso, e ainda vale para as

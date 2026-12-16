@@ -101,6 +101,16 @@ sobre um texto que você acabou de aprovar. A líder usa esse comando para salva
 Os arquivos do repositório são os do checkout em que você está, então cada worktree lê os da sua própria branch;
 fora do git, o `.rein/context/` fica na mesma pasta das personas do projeto.
 
+### Uma cópia para ler
+
+O contexto que você escreve é texto em inglês que vai para os prompts das sessões seguintes. Para lê-lo no seu idioma, use uma cópia. Quando você rodou `rein --pt context new` (ou tem `REIN_LANG=pt-BR`), a sessão termina perguntando "Save a copy in Brazilian Portuguese to read? It is never sent to a model." Num sim, ela escreve um arquivo para cada arquivo que você mudou:
+
+- `~/.config/rein/projects/<chave>/copies/<idioma>/context/<nome>.md`, privado e fora da pasta de onde o rein carrega contexto, então nenhum prompt o leva.
+
+A sessão pode escrever só esses caminhos, com a mesma proteção do arquivo de contexto. Depois da [revisão](#a-revisão-depois-da-sessão), o rein faz o resto nesta ordem: confere a cópia inteira atrás de caracteres que você não vê e apaga a que tiver algum, escreve ele mesmo a primeira linha (a que o modelo escreveu é trocada) com o hash do arquivo em inglês como a revisão o deixou, e avisa que a cópia é a tradução de um modelo e não prova nada sobre o que é enviado. Se você desfaz o arquivo em inglês na revisão, a cópia dele também é apagada.
+
+`rein context status` e `rein --list` marcam uma cópia cujo arquivo em inglês mudou: `(cópia pt-BR desatualizada)`. O rein nunca a reescreve sozinho. As personas embutidas têm o mesmo, por [`rein persona copy`](personas.md#uma-cópia-para-ler). O menu interativo ainda não oferece cópia: use `rein context new`.
+
 ## A chave do projeto
 
 Os seus arquivos privados de um projeto são compartilhados por todas as worktrees dele: `<key>` é o nome da pasta da

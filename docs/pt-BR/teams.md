@@ -302,10 +302,10 @@ REIN_TEAM_RUN=rein-team-01 REIN_LEAD_WRITABLE=~/.config/rein/projects/rein-3fa9c
 Fora de um repositório git (ou com `--no-worktrees`), as linhas `git` não aparecem,
 e o `tmux -c` é a sua pasta.
 
-**Idioma.** `--lang` define o idioma das personas e dos textos de equipe do próprio rein: o
-preâmbulo dos membros, o prompt de equipe da líder e a primeira mensagem que cada membro recebe. Os textos de equipe ficam
-em `blocks/<lang>/team-*.md`. Os dois escolhem o idioma do mesmo jeito que uma sessão avulsa (veja
-[`--lang`](usage.md#uso)), então `--lang pt` dá a equipe inteira em português.
+**Idioma.** Os prompts de uma equipe (as personas, o preâmbulo dos membros, o prompt de equipe da líder e a primeira mensagem
+que cada membro recebe) são em inglês, que é o que um modelo lê melhor. `--lang` define o idioma em que os membros respondem e
+o do que o rein imprime. Ele é escolhido do mesmo jeito que numa sessão avulsa (veja
+[`--lang`](usage.md#uso)), então `--lang pt` dá a equipe inteira em português para você.
 
 **Modelo e effort por sessão.** Sem `--model`/`--effort`, cada sessão roda com o que a persona dela tem
 no [tier de custo](usage.md#tiers-de-custo) da equipe. Em `medium`, o padrão,

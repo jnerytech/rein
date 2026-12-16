@@ -10,8 +10,7 @@
 
 ## Built-in personas
 
-Built-in personas, each in English (`en`) and Brazilian Portuguese (`pt-BR`). Click a language to read
-the exact text rein appends to Claude's system prompt.
+Built-in personas. Each is one English text: click `en` to read the exact text rein appends to Claude's system prompt. A prompt steers a model, so rein keeps it in English whatever language you speak ([ADR 0016](../adr/0016-prompts-in-english.md)). To read a persona in your language, see [A copy to read](#a-copy-to-read).
 
 After the persona's text rein adds one rule for every persona, your own included: name things instead of
 using acronyms or task IDs, and explain the ones it uses ([text](../../blocks/en/writing.md)).
@@ -62,7 +61,23 @@ own, without asking: the reviewer `/code-review` (from `low` up to `high`, never
 the security persona `/security-review` (only on committed work on a branch, and when `origin/HEAD` exists) and the
 developer `/simplify` (after its own pass, only when every uncommitted change is its own). These skills add tokens to a review, while searches on haiku cost less than on the session's model.
 
-The `pt-BR` variants also tell Claude to answer in Brazilian Portuguese.
+With `--lang <tag>` or `--pt` (or `REIN_LANG`), rein adds one line telling Claude to answer you in that language. The persona's text stays English.
+
+### A copy to read
+
+A translation of a persona is for you to read, never for a model. Ask for one:
+
+```sh
+rein persona copy developer reviewer --lang pt-BR   # a session of the persona-creator writes the copies
+```
+
+`--lang` defaults to the session's language (`--pt`, `REIN_LANG`); English has nothing to copy, and only built-in personas can be copied. The copy goes to `~/.config/rein/copies/<lang>/personas/<name>.md` (`$XDG_CONFIG_HOME` is respected), next to `personas/` and not in it, so no loader reads it. The session may write only those files, with the same guard as `rein context new`. rein then checks each copy for characters you cannot see, deletes one that has any, and writes its first line itself:
+
+```
+<!-- rein copy of personas/en/developer.md; source sha256 b1663e14f2d6; 2026-12-16; translated by a model; it may differ from what is sent -->
+```
+
+The copy is a model's translation: it may differ from the text rein sends, and it proves nothing about it. The English file is what a model reads. When the English file changes, `rein --list` marks the persona `(pt-BR copy out of date)`; rein never rewrites a copy by itself, so run the command again. The copy of a context file is made the same way, at the end of [`rein context new`](project-context.md#a-copy-to-read). The menu does not offer a copy yet.
 
 ## Your own personas
 
@@ -77,7 +92,7 @@ Personas come in three layers; a later one replaces a persona with the same name
 The file name becomes the flag, and the file declares it as `name:`. `rein --list` and the menu tag
 non-built-in personas with `(user)` or `(project)`, and rein prints the path whenever it uses a project persona. If a persona is missing in the
 requested language or in another variant of it (`pt-PT` → `pt-BR`), rein uses the English one and says
-so.
+so. Built-in personas are English only, so they never say it.
 
 To tell an existing persona about this project instead of writing a new one, use
 [`rein context new <persona>`](project-context.md#edit-and-manage-the-files).
@@ -90,10 +105,10 @@ rein persona new --user          # yours, in every project (--project: this proj
 
 Without a flag the persona goes in the project's `.rein/personas` when you are in a project (a git repository or a folder
 with a `.rein/`), else in your own personas (`~/.config/rein/personas`). It is the same every time in one folder. rein picks the folder and tells Claude, so it does not ask where to save. Claude writes
-the `en` and `pt-BR` files, and ends by saying how to try it (`rein --list`, then `rein --<name>`). Git ignores
+the English file (`en/<name>.md`), and ends by saying how to try it (`rein --list`, then `rein --<name>`). Git ignores
 `.rein/` by default, so a project persona stays on your machine until you have git track it. The session starts in
 `default` mode, not yolo, because it reads text that may come from others; `--mode <mode>` changes that.
-The session has the same guard as `rein context new`: a hook lets it write only the persona files of the folder (the name you gave, or any persona name in each language folder), and the project's own settings do not apply to it. It never overwrites a persona file that was there before the session: edit that file by hand. A file the session wrote itself stays editable in it. The menu has the same as **New persona**.
+The session has the same guard as `rein context new`: a hook lets it write only the persona files of the folder (the name you gave, or any persona name in the `en` folder), and the project's own settings do not apply to it. It never overwrites a persona file that was there before the session: edit that file by hand. A file the session wrote itself stays editable in it. The menu has the same as **New persona**.
 
 You can also start `rein --persona-creator` yourself and say where the persona goes. It looks at the current project and the
 personas you already have, asks what you need through Claude's question dialog, shows a draft and

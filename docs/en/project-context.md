@@ -101,6 +101,16 @@ about text you just approved. The lead uses it to save context you approved (see
 The repository's files are those of the checkout you are in, so each worktree reads its own branch's;
 outside git, `.rein/context/` is in the same folder as project personas.
 
+### A copy to read
+
+The context you write is English text that goes into the prompts of later sessions. To read it in your own language, use a copy. When you ran `rein --pt context new` (or have `REIN_LANG=pt-BR`), the session ends by asking "Save a copy in Brazilian Portuguese to read? It is never sent to a model." On a yes it writes one file for each file you changed:
+
+- `~/.config/rein/projects/<key>/copies/<lang>/context/<name>.md`, private and outside the folder rein loads context from, so no prompt ever carries it.
+
+The session may write only those paths, under the same guard as the context file. After the [review](#the-review-after-the-session), rein does the rest in this order: it checks the whole copy for characters you cannot see and deletes one that has any, writes the first line itself (the model's own first line is replaced) with the hash of the English file as the review left it, and tells you the copy is a model's translation that proves nothing about what is sent. If you undo the English file in the review, its copy is deleted too.
+
+`rein context status` and `rein --list` mark a copy whose English file changed: `(pt-BR copy out of date)`. rein never rewrites it by itself. Built-in personas have the same, through [`rein persona copy`](personas.md#a-copy-to-read). The interactive menu does not offer a copy yet: use `rein context new`.
+
 ## The project key
 
 Your private files for a project are shared by all its worktrees: `<key>` is the folder name of the

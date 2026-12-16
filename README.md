@@ -12,7 +12,7 @@ each in its own git worktree, under a lead that plans and delegates.
 
 ```sh
 rein --architect          # claude + architect persona, permissions skipped, named <folder>-architect-01
-rein --reviewer --pt      # Brazilian Portuguese variant of the reviewer persona
+rein --reviewer --pt      # the reviewer, answering you in Brazilian Portuguese
 rein --architect --last   # resume this folder's latest architect session
 rein                      # interactive menu: one persona session or a team
 rein team --members architect,reviewer   # a lead here, two members in the background
@@ -53,7 +53,7 @@ The package is scoped, but the command is just `rein`.
 
 ## Personas
 
-Each built-in persona exists in English and Brazilian Portuguese (`--pt`).
+The personas are written in English, because they steer a model. `--pt` (or `--lang <tag>`) makes Claude answer you in that language and puts rein's own menus in it; a copy of a persona to read in your language is made on request (see [Personas](docs/en/personas.md)).
 
 | Flag | What it does |
 | --- | --- |

@@ -10,8 +10,7 @@
 
 ## Personas embutidas
 
-Personas embutidas, cada uma em inglês (`en`) e em português do Brasil (`pt-BR`). Clique em um idioma para ler
-o texto exato que o rein anexa ao prompt de sistema do Claude.
+Personas embutidas. Cada uma é um texto em inglês: clique em `en` para ler o texto exato que o rein anexa ao prompt de sistema do Claude. Um prompt orienta um modelo, então o rein o mantém em inglês qualquer que seja o seu idioma ([ADR 0016](../adr/0016-prompts-in-english.md)). Para ler uma persona no seu idioma, veja [Uma cópia para ler](#uma-cópia-para-ler).
 
 Depois do texto da persona, o rein acrescenta uma regra para toda persona, inclusive as suas: dê nome às coisas em vez de
 usar siglas ou IDs de tarefa, e explique as que usar ([texto, em inglês](../../blocks/en/writing.md)).
@@ -62,7 +61,23 @@ conta própria, sem perguntar: o reviewer `/code-review` (de `low` até `high`, 
 a persona security `/security-review` (só em trabalho commitado em uma branch, e quando `origin/HEAD` existe) e o
 developer `/simplify` (depois da própria passada, só quando toda mudança não commitada é dele). Essas skills acrescentam tokens a uma revisão, enquanto buscas em haiku custam menos que no modelo da sessão.
 
-As variantes `pt-BR` também dizem ao Claude para responder em português do Brasil.
+Com `--lang <tag>` ou `--pt` (ou `REIN_LANG`), o rein acrescenta uma linha dizendo ao Claude para responder a você nesse idioma. O texto da persona continua em inglês.
+
+### Uma cópia para ler
+
+Uma tradução de persona é para você ler, nunca para um modelo. Peça uma:
+
+```sh
+rein persona copy developer reviewer --lang pt-BR   # uma sessão do persona-creator escreve as cópias
+```
+
+`--lang` vale, por padrão, o idioma da sessão (`--pt`, `REIN_LANG`); em inglês não há o que copiar, e só personas embutidas podem ser copiadas. A cópia vai para `~/.config/rein/copies/<idioma>/personas/<nome>.md` (`$XDG_CONFIG_HOME` é respeitado), ao lado de `personas/` e não dentro dela, então nenhum carregador a lê. A sessão pode escrever só esses arquivos, com a mesma proteção do `rein context new`. Depois o rein confere cada cópia atrás de caracteres que você não vê, apaga a que tiver algum e escreve ele mesmo a primeira linha:
+
+```
+<!-- rein copy of personas/en/developer.md; source sha256 b1663e14f2d6; 2026-12-16; translated by a model; it may differ from what is sent -->
+```
+
+A cópia é a tradução de um modelo: pode diferir do texto que o rein envia e não prova nada sobre ele. O arquivo em inglês é o que um modelo lê. Quando o arquivo em inglês muda, `rein --list` marca a persona com `(cópia pt-BR desatualizada)`; o rein nunca reescreve uma cópia sozinho, então rode o comando de novo. A cópia de um arquivo de contexto é feita do mesmo jeito, no fim de [`rein context new`](project-context.md#uma-cópia-para-ler). O menu ainda não oferece cópia.
 
 ## Suas próprias personas
 
@@ -77,7 +92,7 @@ As personas vêm em três camadas; uma camada posterior substitui uma persona co
 O nome do arquivo vira a flag, e o arquivo o declara como `name:`. `rein --list` e o menu marcam as
 personas que não são embutidas com `(user)` ou `(project)`, e o rein mostra o caminho sempre que usa uma persona de projeto. Se uma persona não existe no
 idioma pedido nem em outra variante dele (`pt-PT` → `pt-BR`), o rein usa a em inglês e avisa
-isso.
+isso. As personas embutidas são só em inglês, então nunca avisam.
 
 Para contar a uma persona que já existe como é este projeto, em vez de escrever uma nova, use
 [`rein context new <persona>`](project-context.md#editar-e-gerenciar-os-arquivos).
@@ -90,10 +105,10 @@ rein persona new --user          # sua, em todos os projetos (--project: este pr
 
 Sem flag, a persona vai para o `.rein/personas` do projeto quando você está num projeto (repositório git ou pasta
 com `.rein/`), senão para as suas personas (`~/.config/rein/personas`). É o mesmo lugar toda vez, numa mesma pasta. O rein escolhe a pasta e avisa o Claude, então ele não pergunta onde salvar. O Claude escreve
-os arquivos `en` e `pt-BR` e termina dizendo como testar (`rein --list`, depois `rein --<nome>`). O git ignora o
+o arquivo em inglês (`en/<nome>.md`) e termina dizendo como testar (`rein --list`, depois `rein --<nome>`). O git ignora o
 `.rein/` por padrão, então uma persona de projeto fica só na sua máquina até você mandar o git rastrear. A sessão
 começa em modo `default`, não em yolo, porque lê texto que pode vir de outros; `--mode <modo>` muda isso.
-A sessão tem a mesma proteção do `rein context new`: um hook deixa escrever só os arquivos de persona da pasta (o nome que você deu, ou qualquer nome de persona em cada pasta de idioma), e as configurações do próprio projeto não valem nela. Ela nunca sobrescreve um arquivo de persona que já existia antes da sessão: edite esse arquivo à mão. Um arquivo que a própria sessão escreveu continua editável nela. O menu tem o mesmo como **Persona nova**.
+A sessão tem a mesma proteção do `rein context new`: um hook deixa escrever só os arquivos de persona da pasta (o nome que você deu, ou qualquer nome de persona na pasta `en`), e as configurações do próprio projeto não valem nela. Ela nunca sobrescreve um arquivo de persona que já existia antes da sessão: edite esse arquivo à mão. Um arquivo que a própria sessão escreveu continua editável nela. O menu tem o mesmo como **Persona nova**.
 
 Você também pode abrir `rein --persona-creator` e dizer onde a persona vai. Ele olha o projeto atual e as
 personas que você já tem, pergunta o que você precisa pelo diálogo de perguntas do Claude, mostra um rascunho e
