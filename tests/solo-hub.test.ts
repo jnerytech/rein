@@ -1,0 +1,46 @@
+import { describe, expect, it } from 'vitest';
+import type { LaunchOptions } from '../src/options.js';
+import { EFFORT_ENV, exportEffort, withSoloHub } from '../src/solo-hub.js';
+import { buildClaudeArgs } from '../src/command.js';
+import { builtinPersonaDir, loadPersonas } from '../src/personas.js';
+import { leadArgs, createRun, memberArgs } from '../src/team/launch.js';
+import { teamFromPersonas } from '../src/team/definition.js';
+import { hubDir } from '../src/team/hub.js';
+
+const DIR = '/pkg/mods/rein-hub';
+const options = (passthrough: string[] = []): LaunchOptions => ({ persona: 'developer', lang: 'en', permission: 'default', session: 'new', passthrough });
+
+describe('the rein hub in a single session', () => {
+  it('adds --plugin-dir ahead of what is forwarded', () => {
+    expect(withSoloHub(options(['fix the bug']), {}, DIR, () => true).passthrough).toEqual(['--plugin-dir', DIR, 'fix the bug']);
+    const args = buildClaudeArgs(withSoloHub(options(), {}, DIR, () => true), undefined, undefined, {});
+    expect(args.join(' ')).toContain(`--plugin-dir ${DIR}`);
+  });
+
+  it('is the same for a new and a resumed session', () => {
+    const resumed: LaunchOptions = { ...options(), session: 'resume', resumeId: 'abc' };
+    expect(withSoloHub(resumed, {}, DIR, () => true).passthrough).toEqual(['--plugin-dir', DIR]);
+  });
+
+  it('is left out with REIN_HUB=off, in print mode, and when already there', () => {
+    expect(withSoloHub(options(), { REIN_HUB: 'off' }, DIR, () => true).passthrough).toEqual([]);
+    expect(withSoloHub(options(['-p', 'hi']), {}, DIR, () => true).passthrough).toEqual(['-p', 'hi']);
+    expect(withSoloHub(options(['--plugin-dir', DIR]), {}, DIR, () => true).passthrough).toEqual(['--plugin-dir', DIR]);
+  });
+
+  it('is not what a team member gets, and the lead keeps its own', () => {
+    const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
+    const run = createRun(teamFromPersonas(['tester']), 'team', '/repos/imgx');
+    expect(memberArgs(run, run.members[0]!, catalog, undefined)).not.toContain('--plugin-dir');
+    expect(leadArgs(run, catalog, undefined).filter((a) => a === '--plugin-dir')).toHaveLength(1);
+    expect(leadArgs(run, catalog, undefined)).toContain(hubDir());
+  });
+
+  it('hands the effort to the hub through the environment, and clears a stale one', () => {
+    const env: NodeJS.ProcessEnv = {};
+    exportEffort(['--model', 'opus', '--effort', 'high'], env);
+    expect(env[EFFORT_ENV]).toBe('high');
+    exportEffort(['--model', 'opus'], env);
+    expect(env[EFFORT_ENV]).toBeUndefined();
+  });
+});

@@ -64,6 +64,25 @@ nada na equipe. O painel abre sozinho no início só num terminal largo (144 col
 uma regra do Claude Code para painéis que ninguém pediu); o `/team` o abre em qualquer largura. O hub é em inglês,
 seja qual for o idioma da equipe.
 
-O hub é um mod do Claude Code distribuído dentro do pacote do rein (`mods/rein-hub`). O rein o carrega só na líder,
-com `--plugin-dir`, quando inicia ou retoma uma equipe; os membros e as sessões avulsas
-não o carregam. Defina `REIN_HUB=off` para iniciar a líder sem ele; a equipe funciona do mesmo jeito.
+O hub é um mod do Claude Code distribuído dentro do pacote do rein (`mods/rein-hub`). O rein o carrega na líder,
+com `--plugin-dir`, quando inicia ou retoma uma equipe, e numa sessão avulsa (abaixo);
+os membros não o carregam. Defina `REIN_HUB=off` para iniciar uma ou outra sem ele; a equipe e a sessão funcionam do mesmo jeito.
+
+## Uma sessão avulsa
+
+Uma sessão sem equipe, iniciada com `rein` (o menu, uma persona ou `rein --last`), mostra um hub menor:
+uma sessão, sem tabela. Não no modo `-p`, onde não há onde desenhar. Sessões novas e retomadas o recebem igual.
+
+O painel mostra o modelo e o esforço, o contexto usado contra o ponto em que a sessão auto-compacta (com uma
+barra, a porcentagem e os tokens que faltam; contra a janela do modelo quando a auto-compactação está desligada),
+o custo estimado, o número de prompts enviados e os limites de 5 horas e de 7 dias da sua conta, com quando
+cada um renova (amarelo a partir de 80%, vermelho a partir de 95%). Com chave de API ou gateway a conta não informa
+limites, e o painel não mostra nenhum. Acima do prompt, uma linha de resumo diz o mesmo enquanto o painel não está na tela:
+
+```text
+rein │ opus-5-5 · medium │ ctx 83k/230k 36% · 147k left │ $1.23 est. · 14 turns │ 5h 44% · 7d 37% │ /hub
+```
+
+O `/hub` mostra ou esconde o painel (o `/team` é o da líder). O painel abre sozinho só num terminal largo
+(144 colunas ou mais); o `/hub` o abre em qualquer largura. O esforço é o que o rein usou ao iniciar a sessão;
+mudá-lo com `/effort` não aparece.

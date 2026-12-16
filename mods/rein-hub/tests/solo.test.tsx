@@ -1,0 +1,150 @@
+import { expect, mock, test, type TestBody } from 'claude-code/testing'
+import type { On } from 'claude-code'
+
+import { SOLO, soloBand, soloLines } from '../hooks/solo-view'
+import type { Segment } from '../hooks/table'
+import type { SoloSnapshot } from '../types'
+
+const NOW = Date.parse('2026-12-10T19:00:00.000Z')
+const joined = (segs: readonly Segment[]): string => segs.map(s => s.text).join('')
+
+const SNAP: SoloSnapshot = {
+  model: 'claude-opus-5-5',
+  effort: 'medium',
+  contextTokens: 83_000,
+  window: 1_000_000,
+  compactAt: 230_000,
+  compact: 'on',
+  costUsd: 1.234,
+  turns: 14,
+  rateLimits: [
+    { kind: 'five_hour', percentUsed: 44, resetsAt: NOW + 2 * 3_600_000 + 10 * 60_000 },
+    { kind: 'seven_day', percentUsed: 96, resetsAt: NOW + 3 * 86_400_000 },
+  ],
+  at: NOW,
+}
+
+test('the band says model, context, cost, turns and limits on one line', () => {
+  expect(joined(soloBand(SNAP, NOW))).toBe('rein │ opus-5-5 · medium │ ctx 83k/230k 36% · 147k left │ $1.23 est. · 14 turns │ 5h 44% · 7d 96% │ /hub')
+})
+
+test('the pane has a line per thing, the limits with when they renew, and past 95% a limit is red', () => {
+  const lines = soloLines(SNAP, NOW, 60)
+  expect(lines.map(joined)).toEqual([
+    'rein · opus-5-5 · medium',
+    'ctx 83k/230k 36% · 147k left',
+    expect.stringMatching(/^█+░+$/),
+    '$1.23 est. · 14 turns',
+    '5h 44% ↻2h10m · 7d 96% ↻3d',
+  ])
+  expect(lines[4]!.find(s => s.text === '96%')?.color).toBe('error')
+})
+
+test('context turns yellow then red as it nears the compact point, and warns when little is left', () => {
+  const colorOf = (tokens: number) => soloBand({ ...SNAP, contextTokens: tokens }, NOW).find(s => s.text.includes('k/230k'))?.color
+  expect([colorOf(80_000), colorOf(150_000), colorOf(210_000)]).toEqual(['success', 'warning', 'error'])
+  const near = soloBand({ ...SNAP, contextTokens: 215_000 }, NOW).find(s => s.text.endsWith(SOLO.left))
+  expect(near?.color).toBe('warning')
+})
+
+test('with auto-compact off the context is against the window, and says so', () => {
+  const s = { ...SNAP, compact: 'off' as const, compactAt: undefined }
+  expect(joined(soloBand(s, NOW))).toContain('ctx 83k/1M 8% · compact off')
+})
+
+test('an account with no limits, no cost and one turn shows only what it has', () => {
+  const s = { ...SNAP, rateLimits: [], costUsd: undefined, turns: 1, effort: undefined }
+  expect(joined(soloBand(s, NOW))).toBe('rein │ opus-5-5 │ ctx 83k/230k 36% · 147k left │ 1 turn │ /hub')
+})
+
+// ------------------------------------------------------------------ in the engine
+
+const PANE = {
+  plugin: 'rein-hub',
+  component: 'Pane',
+  requestId: 'rein-solo',
+  props: { title: 'rein', isFocused: false, bodyColumns: 70, placement: 'dock', scroll: { offset: 0, bodyRows: 40 }, view: {} },
+} as const
+
+const BAND = {
+  plugin: 'rein-hub',
+  component: 'AbovePrompt',
+  props: { isWorking: false, hasSurvey: false, isCollapsed: false, maxRows: 3, bodyColumns: 120, scroll: { offset: 0, bodyRows: 3 }, view: {} },
+} as const
+
+type Pane = { isOpen: boolean; isPlaced: boolean; isShown: boolean }
+
+function solo(on: On, env: Record<string, string>, pane: Pane = { isOpen: false, isPlaced: true, isShown: true }) {
+  mock.clock(on, { now: NOW })
+  mock.env(on, env)
+  mock.store(on)
+  on('session.id', () => ({ value: 'solo-id' }))
+  on('session.model', () => ({ value: 'claude-opus-5-5' }))
+  on('session.turns', () => ({ value: 14 }))
+  on('session.usage', (_, e) => ({
+    value: {
+      context: {
+        tokens: 83_000,
+        window: 1_000_000,
+        ...(e?.breakdown ? { breakdown: { isAutoCompactEnabled: true, autoCompactThreshold: 230_000 } as never } : {}),
+      },
+      cost: { usd: 1.234 },
+      rateLimits: [{ kind: 'five_hour', percentUsed: 44, resetsAt: new Date(NOW + 2 * 3_600_000).toISOString() }],
+      startedAt: NOW - 60_000,
+    },
+  }))
+  on('command.register', () => ({ value: { command: 'hub' } }))
+  on('ui.open', () => {
+    pane.isOpen = true
+    return { value: { isPlaced: true } }
+  })
+  on('ui.close', () => {
+    pane.isOpen = false
+    return { value: undefined }
+  })
+  on('ui.panes', () => {
+    const { isOpen, ...where } = pane
+    return { value: isOpen ? [{ id: 'rein-solo', title: 'rein', isFocused: false, ...where }] : [] } as never
+  })
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  return pane
+}
+
+const start = ($: Parameters<TestBody>[0]) => $.session.start({ cwd: '/work/rein', surface: 'terminal', isInteractive: true })
+const hub = ($: Parameters<TestBody>[0]) => $.command.run({ command: 'hub', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 120 }, args: '' })
+
+test('a session with no team shows the band, and its pane once /hub opens it', async ($, on) => {
+  solo(on, { HOME: '/home/u' })
+  await start($)
+  const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect((await band.find({ type: 'Text', text: /^rein │/ }))?.text).toBe('rein │ opus-5-5 │ ctx 83k/230k 36% · 147k left │ $1.23 est. · 14 turns │ 5h 44% │ /hub')
+  await band.unmount()
+})
+
+test('/hub opens the pane, the band steps aside, and the next /hub closes it', async ($, on) => {
+  solo(on, { HOME: '/home/u' })
+  await start($)
+  expect(await hub($)).toEqual(expect.objectContaining({ text: SOLO.closed }))
+  expect(await hub($)).toEqual(expect.objectContaining({ text: SOLO.opened }))
+})
+
+test('the pane draws the figures', async ($, on) => {
+  solo(on, { HOME: '/home/u', REIN_EFFORT: 'high' })
+  await start($)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect((await ui.find({ type: 'Text', text: /^rein · / }))?.text).toBe('rein · opus-5-5 · high')
+  expect((await ui.find({ type: 'Text', text: /^\$1/ }))?.text).toBe('$1.23 est. · 14 turns')
+  await ui.unmount()
+})
+
+test('a team lead keeps the team hub: no solo band, no /hub pane', async ($, on) => {
+  solo(on, { HOME: '/home/u', REIN_TEAM_RUN: 'rein-forge-01' })
+  on('ui.render', ($, e) => {
+    const { Text } = $.ui.resolve(e)
+    return <Text>engine</Text>
+  })
+  await start($)
+  const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect((await band.find({ type: 'Text' }))?.text).toBe('engine')
+  await band.unmount()
+})

@@ -63,5 +63,5 @@ A persona file declares its file name as "name:" in its frontmatter; without it,
 Environment: REIN_LANG (default persona and menu language), REIN_CLAUDE_BIN (claude binary),
              REIN_AUTOCOMPACT (auto-compact window, default 256000; off = leave it to claude),
              REIN_REMOTE_CONTROL (off = no Remote Control),
-             REIN_HUB (off = no team pane beside a team lead)`;
+             REIN_HUB (off = no rein hub pane beside a team lead or a single session)`;
 }

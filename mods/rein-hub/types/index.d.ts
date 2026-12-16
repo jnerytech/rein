@@ -93,6 +93,30 @@ export type HubSnapshot = {
   error?: string
 }
 
+/** What the solo pane and band draw: one session's own figures, from the engine. */
+export type SoloSnapshot = {
+  /** As the table names it: "opus-5-5". */
+  model: string
+  /** The effort the session started with, when rein knows it. */
+  effort?: string
+  /** Input tokens of the last response: what the context holds. */
+  contextTokens?: number
+  /** The model's own window. */
+  window: number
+  /** Where Claude Code compacts, when auto-compact is on. */
+  compactAt?: number
+  /** Whether auto-compact is on, off, or not read yet. */
+  compact: 'on' | 'off' | 'unknown'
+  /** Estimated USD of the session so far. */
+  costUsd?: number
+  /** Prompts sent this session. */
+  turns: number
+  /** The account's rate-limit windows; none off a subscription. */
+  rateLimits?: HubRateLimit[]
+  /** Epoch ms of this reading. */
+  at: number
+}
+
 declare module 'claude-code' {
   interface PluginState {
     'rein-hub': {
@@ -101,6 +125,10 @@ declare module 'claude-code' {
       clock: Shaped<number>
       /** Whether the pane is on screen: the band steps aside for it. */
       isPaneUp: boolean
+      /** The solo session's figures (a session with no team). */
+      solo: Shaped<SoloSnapshot | null>
+      /** Whether the solo pane is on screen: the band steps aside for it. */
+      isSoloPaneUp: boolean
     }
   }
 }
