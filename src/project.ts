@@ -1343,21 +1343,21 @@ function contextStatus(cwd: string, personas: ReadonlySet<string>, only: string 
  */
 export function refuseContextWrite(command: string, env: NodeJS.ProcessEnv, terminal: boolean): void {
   if (insideSession(env)) {
-    throw new RefusedError(`rein context ${command} changes what every session of this project reads, so it does not run inside a Claude Code session. Run it in a terminal of your own. Nothing changed.`);
+    throw new RefusedError(`rein ${command} changes what later sessions read, so it does not run inside a Claude Code session. Run it in a terminal of your own. Nothing changed.`);
   }
   if (!terminal) {
-    throw new RefusedError(`rein context ${command} needs a terminal, to ask you before anything changes. Run it in one. Nothing changed.`);
+    throw new RefusedError(`rein ${command} needs a terminal, to ask you before anything changes. Run it in one. Nothing changed.`);
   }
 }
 
-/** `rein context …`, from the arguments after "context". `terminal` is whether stdin and stdout are terminals; the real command passes it. */
+/** `rein context …`, from the arguments after "context". `terminal` is whether stdin and stdout are terminals, false unless the caller says so; the real command passes it. */
 export function runContext(
   argv: string[],
   personas: ReadonlySet<string>,
   cwd: string = process.cwd(),
   env: NodeJS.ProcessEnv = process.env,
   out: (line: string) => void = (line) => printOut(line),
-  terminal = true,
+  terminal = false,
 ): void {
   const [command = 'status', ...args] = argv;
   const known = command === 'edit' ? ['--repo', '--global', '--project'] : command === 'decline' ? ['--undo'] : command === 'promote' ? ['--replace'] : [];
@@ -1370,7 +1370,7 @@ export function runContext(
     return name;
   };
   const named = argument !== undefined && !argument.startsWith('-');
-  if (command === 'edit' || command === 'promote' || command === 'link') refuseContextWrite(command, env, terminal);
+  if (command === 'edit' || command === 'promote' || command === 'link' || command === 'decline') refuseContextWrite(`context ${command}`, env, terminal);
 
   if (!rest.length && command === 'status') {
     if (argument !== undefined && !personas.has(argument)) throw unknownPersona(argument, personas);

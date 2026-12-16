@@ -156,7 +156,7 @@ resume the team). It refreshes the members a change affects, once they are idle.
 --lead` included) and a project rein takes for a moved one (above) get no notice. `rein context decline`, which you can
 run yourself, keeps rein from offering the setup when a team starts; `rein context decline --undo` takes that back.
 
-`new`, `edit`, `promote`, `link` and the review refuse inside a Claude Code session, the `!` shortcut included, and
+`new`, `edit`, `promote`, `link`, `decline` and the review (and `rein persona new`) refuse inside a Claude Code session, the `!` shortcut included, and
 with no terminal: a session of the lead could otherwise change what every later session reads. Run them from another terminal.
 This stops a confused agent, not a hostile one; rein also tells you at the next start when a context file changed outside
 rein.

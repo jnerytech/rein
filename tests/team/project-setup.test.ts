@@ -113,10 +113,10 @@ describe('what the lead is told about the context of the project (ADR 0015, sect
 
   it('is not said again after `rein context decline`, which opening the project keeps, until it is undone', async () => {
     const { lead, root, env } = sandbox();
-    runContext(['decline'], personas, root, env, () => {});
+    runContext(['decline'], personas, root, env, () => {}, true);
     await openProject(root, { personas, env, warn: () => {} });
     expect(lead()).not.toContain(NONE);
-    runContext(['decline', '--undo'], personas, root, env, () => {});
+    runContext(['decline', '--undo'], personas, root, env, () => {}, true);
     expect(lead()).toContain(NONE);
   });
 

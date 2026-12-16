@@ -156,7 +156,7 @@ equipe). Ela faz refresh dos membros que uma mudança afeta, quando estiverem oc
 --lead` incluído) e um projeto que o rein toma por um projeto movido (acima) não recebem o aviso. `rein context decline`, que você
 pode rodar por conta própria, evita que o rein ofereça a preparação quando uma equipe começa; `rein context decline --undo` desfaz isso.
 
-`new`, `edit`, `promote`, `link` e a revisão recusam dentro de uma sessão do Claude Code, o atalho `!` incluído, e sem
+`new`, `edit`, `promote`, `link`, `decline` e a revisão (e `rein persona new`) recusam dentro de uma sessão do Claude Code, o atalho `!` incluído, e sem
 terminal: uma sessão da líder poderia, senão, mudar o que toda sessão seguinte lê. Rode-os de outro terminal.
 Isso para um agente confuso, não um hostil; o rein também avisa no próximo início quando um arquivo de contexto mudou fora
 do rein.

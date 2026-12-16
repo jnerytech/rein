@@ -58,7 +58,6 @@ function creatorGuard(target: { context?: ContextTarget[]; persona?: PersonaTarg
 /** Opens the persona-creator session that `context new` and `persona new` prepared. */
 async function launchCreator(options: LaunchOptions, catalog: PersonaCatalog, bin: string, lang: string | undefined, target: { context?: ContextTarget[]; persona?: PersonaTarget; copies?: string[] }): Promise<void> {
   const texts = menuLanguage(lang).texts;
-  if (target.context) refuseContextWrite('new', process.env, Boolean(process.stdin.isTTY && process.stdout.isTTY));
   checkSoloProject(options.passthrough, texts);
   await openSessionProject(process.cwd(), catalog, options.lang);
   const guard = creatorGuard(target, catalog, bin, texts, options.permission);
@@ -126,7 +125,7 @@ async function main(): Promise<void> {
         return;
       }
       if (parsed.argv[0] === 'new') {
-        refuseContextWrite('new', process.env, Boolean(process.stdin.isTTY && process.stdout.isTTY));
+        refuseContextWrite('context new', process.env, Boolean(process.stdin.isTTY && process.stdout.isTTY));
         await finishPendingReview(new Set(catalog.keys()), menuLanguage(parsed.lang).texts);
         const { options, targets, copies } = contextNewLaunch(parseContextNew(parsed.argv.slice(1), new Set(catalog.keys())), new Set(catalog.keys()), parsed.lang ?? (process.env.REIN_LANG || undefined));
         for (const target of targets) for (const line of prepareContextFile(process.cwd(), target)) printErr(line);
@@ -136,6 +135,7 @@ async function main(): Promise<void> {
       runContext(parsed.argv, new Set(catalog.keys()), process.cwd(), process.env, undefined, Boolean(process.stdin.isTTY && process.stdout.isTTY));
       return;
     case 'persona': {
+      if (parsed.argv[0] === 'copy' || parsed.argv[0] === 'new') refuseContextWrite(`persona ${parsed.argv[0]}`, process.env, Boolean(process.stdin.isTTY && process.stdout.isTTY));
       if (parsed.argv[0] === 'copy') {
         const texts = menuLanguage(parsed.lang).texts;
         const request = parsePersonaCopy(parsed.argv.slice(1), new Set(builtinPersonaNames()), texts);
@@ -171,7 +171,7 @@ async function main(): Promise<void> {
       }
       const { options, confirmed, contextNew, personaNew } = result;
       if (!confirmed) return;
-      if (contextNew) refuseContextWrite('new', process.env, true);
+      if (contextNew) refuseContextWrite('context new', process.env, true);
       if (contextNew) await finishPendingReview(new Set(catalog.keys()), language.texts);
       for (const target of contextNew ?? []) for (const line of prepareContextFile(process.cwd(), target)) printErr(line);
       if (personaNew) for (const line of preparePersonaDir(personaNew)) printErr(line);

@@ -482,7 +482,7 @@ export async function reviewSession(snapshot: ContextSnapshot, io: ReviewIo, tex
  */
 export async function reviewPending(cwd: string, personas: ReadonlySet<string>, io: ReviewIo, texts: Texts, env: NodeJS.ProcessEnv = process.env): Promise<boolean> {
   if (!hasPendingReview(cwd, env)) return false;
-  refuseContextWrite('review', env, true);
+  refuseContextWrite('context review', env, true);
   if (!io.interactive) throw new RefusedError(texts.pendingRefused);
   const dir = contextPrevDir(cwd, env);
   const read = safeRead(join(dir, MANIFEST), MAX_BYTES);

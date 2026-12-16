@@ -74,7 +74,7 @@ describe.each(['repo', 'external', 'asked'] as const)('what rein makes in .rein/
       const target = contextTarget(root, 'developer', 'project', env);
       prepareContextFile(root, target, env);
       put(target.path);
-      runContext(['promote', 'developer'], personas, root, env, () => {});
+      runContext(['promote', 'developer'], personas, root, env, () => {}, true);
       return [join(root, '.rein', 'context', 'developer.md')];
     },
     'the storage choice (rein project store, config.json)': (root, env) => {

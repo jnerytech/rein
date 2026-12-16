@@ -302,7 +302,7 @@ describe('linkProject', () => {
     await open(two);
     const taken = key(one);
     const own = key(two);
-    expect(() => runContext(['link', taken], PERSONAS, two, env)).toThrow(
+    expect(() => runContext(['link', taken], PERSONAS, two, env, undefined, true)).toThrow(
       `${taken} belongs to ${one}, which still exists; run it there, or move that folder first`,
     );
     expect([key(one), key(two)]).toEqual([taken, own]);
@@ -324,19 +324,26 @@ describe('linkProject', () => {
 });
 
 describe('the commands that change the context, inside a session and with no terminal (ADR 0015, section 1)', () => {
-  it.each([['edit', 'all'], ['promote', 'all'], ['link', 'shop-00000000']])('refuses %s with CLAUDECODE, and with no terminal, before it does anything', (command, argument) => {
+  it.each([['edit', 'all'], ['promote', 'all'], ['link', 'shop-00000000'], ['decline', '--undo']])('refuses %s with CLAUDECODE, and with no terminal, before it does anything', (command, argument) => {
     const { env, repo } = sandbox();
     const root = repo('shop', '');
     const out: string[] = [];
     const before = readdirSync(root);
     expect(() => runContext([command!, argument!], PERSONAS, root, { ...env, CLAUDECODE: '1', EDITOR: 'false' }, (line) => out.push(line), true)).toThrow(
-      new RefusedError(`rein context ${command} changes what every session of this project reads, so it does not run inside a Claude Code session. Run it in a terminal of your own. Nothing changed.`),
+      new RefusedError(`rein context ${command} changes what later sessions read, so it does not run inside a Claude Code session. Run it in a terminal of your own. Nothing changed.`),
     );
     expect(() => runContext([command!, argument!], PERSONAS, root, { ...env, EDITOR: 'false' }, (line) => out.push(line), false)).toThrow(
       new RefusedError(`rein context ${command} needs a terminal, to ask you before anything changes. Run it in one. Nothing changed.`),
     );
     expect(out).toEqual([]);
     expect(readdirSync(root)).toEqual(before);
+  });
+
+  it('refuses decline too, and a caller that leaves the terminal out is taken as having none', () => {
+    const { env, repo } = sandbox();
+    const root = repo('shop', '');
+    expect(() => runContext(['decline'], PERSONAS, root, { ...env, CLAUDECODE: '1' }, () => {}, true)).toThrow('does not run inside a Claude Code session');
+    expect(() => runContext(['decline'], PERSONAS, root, env)).toThrow('needs a terminal');
   });
 
   it('leaves status to a session, which only reads', () => {
@@ -358,7 +365,7 @@ describe('rein context link', () => {
     renameSync(was, now);
     const out: string[] = [];
 
-    runContext(['link', old], PERSONAS, now, env, (line) => out.push(line));
+    runContext(['link', old], PERSONAS, now, env, (line) => out.push(line), true);
     expect(out).toEqual([`rein: ${now} now uses the private context of ${old}.`]);
     expect(key(now)).toBe(old);
     expect(record(old)).toEqual({ name: 'moved', path: now });
@@ -367,7 +374,7 @@ describe('rein context link', () => {
   it('refuses a key that does not exist, and any other use', () => {
     const { env, projects, repo } = sandbox();
     const root = repo('shop');
-    expect(() => runContext(['link', 'shop-00000000'], PERSONAS, root, env)).toThrow(`No project "shop-00000000" in ${projects}.`);
+    expect(() => runContext(['link', 'shop-00000000'], PERSONAS, root, env, undefined, true)).toThrow(`No project "shop-00000000" in ${projects}.`);
     for (const argv of [
       ['link'],
       ['link', 'a', 'b'],
@@ -385,7 +392,7 @@ describe('rein context link', () => {
       ['decline', '--nope'],
       ['decline', '--undo', '--undo'],
     ]) {
-      expect(() => runContext(argv, PERSONAS, root, env), argv.join(' ')).toThrow(
+      expect(() => runContext(argv, PERSONAS, root, env, undefined, true), argv.join(' ')).toThrow(
         'Usage: rein context [status [<persona>]] | new [<all|persona>...] [--repo|--project|--global] | review | edit <all|persona> [--repo|--project|--global] | promote <all|persona> [--replace] | link <key> | decline [--undo]',
       );
     }
@@ -395,7 +402,7 @@ describe('rein context link', () => {
 describe('rein context decline', () => {
   const run = (argv: string[], cwd: string, env: NodeJS.ProcessEnv) => {
     const out: string[] = [];
-    runContext(argv, PERSONAS, cwd, env, (line) => out.push(line));
+    runContext(argv, PERSONAS, cwd, env, (line) => out.push(line), true);
     return out;
   };
 
@@ -460,7 +467,7 @@ function contextSandbox() {
   const env = { ...box.env, PATH: `${join(box.base, 'bin')}:${process.env.PATH}` };
   const out: string[] = [];
   const run = (argv: string[], vars: NodeJS.ProcessEnv = {}, cwd = root) =>
-    runContext(argv, PERSONAS, cwd, { ...env, ...vars }, (line) => out.push(line));
+    runContext(argv, PERSONAS, cwd, { ...env, ...vars }, (line) => out.push(line), true);
   const config = join(box.env.XDG_CONFIG_HOME, 'rein');
   const dirs = {
     global: join(config, 'context'),
@@ -631,7 +638,7 @@ describe('rein context edit', () => {
     mkdirSync(root);
     const out: string[] = [];
 
-    runContext(['edit', 'all', '--project'], PERSONAS, root, { ...env, EDITOR: 'echo Rule. >>', PATH: process.env.PATH }, (line) => out.push(line));
+    runContext(['edit', 'all', '--project'], PERSONAS, root, { ...env, EDITOR: 'echo Rule. >>', PATH: process.env.PATH }, (line) => out.push(line), true);
     expect(record(key(root))).toMatchObject({ name: 'notes', path: root });
     expect(out.at(-1)).toContain('is not in git, so a move is not noticed');
     await open(root);
@@ -647,7 +654,7 @@ describe('rein context edit', () => {
     const out: string[] = [];
 
     const moved = join(base, 'moved');
-    runContext(['edit', 'all', '--project'], PERSONAS, moved, { ...env, EDITOR: 'echo Rule. >>', PATH: process.env.PATH }, (line) => out.push(line));
+    runContext(['edit', 'all', '--project'], PERSONAS, moved, { ...env, EDITOR: 'echo Rule. >>', PATH: process.env.PATH }, (line) => out.push(line), true);
     expect(out[0]).toBe(`This looks like the project formerly at ${was}; to keep its context: rein context link ${old}`);
     // Recording it now would end the question of whether it is that project.
     expect(lookupProject(moved, env).moved?.key).toBe(old);
@@ -951,7 +958,7 @@ describe('rein context status', () => {
     const dirs = { global: join(config, 'context'), project: join(config, 'projects', key, 'context'), repo: join(root, '.rein', 'context') };
     const status = (...argv: string[]) => {
       const out: string[] = [];
-      runContext(argv, PERSONAS, root, box.env, (line) => out.push(line));
+      runContext(argv, PERSONAS, root, box.env, (line) => out.push(line), true);
       return out;
     };
     return { ...box, root, key, dirs, status };
@@ -1015,7 +1022,7 @@ describe('rein context status', () => {
     const now = join(base, 'moved');
     renameSync(root, now);
     const out: string[] = [];
-    runContext([], PERSONAS, now, env, (line) => out.push(line));
+    runContext([], PERSONAS, now, env, (line) => out.push(line), true);
     expect(out).toContain(`This looks like the project formerly at ${root}; to keep its context: rein context link ${oldKey}`);
   });
 });
