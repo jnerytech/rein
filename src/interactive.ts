@@ -615,7 +615,7 @@ export async function runInteractive(
         session,
         resumeId: resumeIdOf(),
         name: persona && session === 'new' ? typedName : undefined,
-        passthrough: guided ? [...(guided.target ? CONTEXT_NEW_FLAGS : []), guided.prompt] : [],
+        passthrough: guided ? [...CONTEXT_NEW_FLAGS, guided.prompt] : [],
       };
       // Here, so the command shown below is the one that runs.
       options = withPromptRefresh(chosen, claudeBin);

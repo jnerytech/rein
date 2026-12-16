@@ -49,8 +49,10 @@ describe('launch', () => {
   });
 
   it('ends rein by the same signal that ended claude', async () => {
+    // Only rein's own kill is caught: the test runner may signal other processes while this one waits.
+    const real = process.kill.bind(process);
     const killed = new Promise<[number, string | number | undefined]>((resolve) => {
-      vi.spyOn(process, 'kill').mockImplementation(((pid: number, signal?: string | number) => resolve([pid, signal])) as never);
+      vi.spyOn(process, 'kill').mockImplementation(((pid: number, signal?: string | number) => (pid === process.pid && signal === 'SIGTERM' ? resolve([pid, signal]) : real(pid, signal as never))) as never);
     });
     launch(node, ['-e', "process.kill(process.pid, 'SIGTERM')"]);
     expect(await killed).toEqual([process.pid, 'SIGTERM']);

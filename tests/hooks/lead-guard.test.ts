@@ -131,6 +131,13 @@ describe('guard of a guided context session (ADR 0015, section 2)', () => {
     }
   });
 
+  it('says which entries were left out', () => {
+    const message = filesRefusal(edit(join(project, 'a.ts')), JSON.stringify(['relative.md', file]));
+    expect(message).toContain('Left out');
+    expect(message).toContain('"relative.md"');
+    expect(message).not.toContain(`"${file}"`);
+  });
+
   it('does not count a listed path with a control character or a ..', () => {
     const bad = `${join(writable, 'x')}\n.md`;
     expect(filesRefusal(edit(bad), JSON.stringify([bad]))).toBeDefined();

@@ -1,11 +1,13 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { UsageError } from '../src/args.js';
 import { prepare } from '../src/launch.js';
 import { loadPersonas } from '../src/personas.js';
-import { parsePersonaNew, personaNewLaunch, personaNewPrompt, personaTarget, preparePersonaDir } from '../src/persona-new.js';
+import { DIRS_ENV, FILES_ENV, filesRefusal } from '../src/hooks/lead-guard.js';
+import { textsFor } from '../src/menu-texts.js';
+import { parsePersonaNew, personaNewLaunch, personaNewPrompt, personaNewSession, personaTarget, preparePersonaDir } from '../src/persona-new.js';
 import { tmpDir } from './fakes/tmp.js';
 
 const catalog = loadPersonas(undefined, tmpDir('rein-personas-'));
@@ -70,8 +72,9 @@ describe('the creator session', () => {
     const { repo, env } = sandbox();
     const { options, target } = personaNewLaunch({ name: 'data-analyst', place: 'project' }, personas, 'en', repo, env);
     expect(options).toMatchObject({ persona: 'persona-creator', session: 'new', permission: 'default' });
-    expect(options.passthrough).toHaveLength(1);
-    const prompt = options.passthrough[0]!;
+    // The project's own settings stay out of the session; the prompt is the last argument.
+    const prompt = options.passthrough.at(-1)!;
+    expect(options.passthrough).toEqual(['--setting-sources', 'user', prompt]);
     expect(prompt).toContain('Mode: new persona');
     expect(prompt).toContain(`${target.dir}/<lang>/<name>.md`);
     expect(prompt).toContain('The name is data-analyst.');
@@ -162,4 +165,91 @@ describe('a link in the project folder of personas', () => {
       mkdirSync(join(personas, 'pt-BR'));
       symlinkSync(join(outside, 'x.md'), join(personas, 'pt-BR', 'old.md'));
     }));
+});
+
+describe('the guard of the persona session (ADR 0015, section 2)', () => {
+  const texts = textsFor('en');
+  const world = () => {
+    const { base, repo, env } = sandbox();
+    const bin = join(base, 'claude-bin');
+    writeFileSync(bin, "#!/bin/sh\necho '2.1.349 (Claude Code)'\n");
+    chmodSync(bin, 0o755);
+    const claude = join(base, 'claude');
+    mkdirSync(claude);
+    return { repo, bin, env: { ...env, CLAUDE_CONFIG_DIR: claude }, claude };
+  };
+  const edit = (cwd: string, file_path: string) => ({ cwd, tool_input: { file_path } });
+
+  it('with a name: only that persona in each language, and no context file or other persona', () => {
+    const { repo, bin, env } = world();
+    const { target } = personaNewLaunch({ name: 'data-analyst', place: 'project' }, personas, 'en', repo, env);
+    preparePersonaDir(target, env);
+    const session = personaNewSession(target, personas, bin, texts, undefined, repo, env);
+    const list = session.env[FILES_ENV];
+    expect(JSON.parse(list!)).toEqual([join(target.dir, 'en', 'data-analyst.md'), join(target.dir, 'pt-BR', 'data-analyst.md')]);
+    expect(session.env[DIRS_ENV]).toBeUndefined();
+    expect(filesRefusal(edit(repo, join(target.dir, 'en', 'data-analyst.md')), list)).toBeUndefined();
+    expect(filesRefusal(edit(repo, join(target.dir, 'en', 'developer.md')), list)).toBeDefined();
+    expect(filesRefusal(edit(repo, join(repo, '.rein', 'context', 'all.md')), list)).toBeDefined();
+    const deny = (session.settings as { permissions: { deny: string[] } }).permissions.deny;
+    expect(deny).toContain('Bash(sed:*)');
+    expect(deny.some((rule) => rule.endsWith('/.rein/context/all.md)'))).toBe(true);
+    // The persona folders are not denied: the new file is in one.
+    expect(deny.some((rule) => rule.endsWith('/personas/**)'))).toBe(false);
+  });
+
+  it('without a name: a persona file directly in a language folder, and nothing else', () => {
+    const { repo, bin, env } = world();
+    const { target } = personaNewLaunch({ place: 'project' }, personas, 'en', repo, env);
+    preparePersonaDir(target, env);
+    const session = personaNewSession(target, personas, bin, texts, undefined, repo, env);
+    const [list, dirs] = [session.env[FILES_ENV], session.env[DIRS_ENV]];
+    expect(JSON.parse(list!)).toEqual([]);
+    expect(JSON.parse(dirs!)).toEqual([join(target.dir, 'en'), join(target.dir, 'pt-BR')]);
+    const allowed = (file: string) => filesRefusal(edit(repo, file), list, dirs) === undefined;
+    expect(allowed(join(target.dir, 'en', 'data-analyst.md'))).toBe(true);
+    expect(allowed(join(target.dir, 'pt-BR', 'x1.md'))).toBe(true);
+    for (const file of [
+      join(target.dir, 'fr', 'a.md'),
+      join(target.dir, 'en', 'sub', 'a.md'),
+      join(target.dir, 'en', 'A.md'),
+      join(target.dir, 'en', '.hidden.md'),
+      join(target.dir, 'en', 'a.md.bak'),
+      join(target.dir, 'en', 'a.txt'),
+      join(target.dir, 'a.md'),
+      join(repo, 'package.json'),
+      join(repo, '.rein', 'context', 'all.md'),
+    ]) {
+      expect(allowed(file), file).toBe(false);
+    }
+    expect(filesRefusal(edit(repo, join(target.dir, 'en', 'a.md')), list, JSON.stringify(['relative']))).toBeDefined();
+    expect(filesRefusal(edit(repo, join(target.dir, 'en', 'a.md')), list, 'not json')).toBeDefined();
+  });
+
+  it('resolves a link above the folder, as the context session does', () => {
+    const { repo, bin, env, claude } = world();
+    const real = join(claude, '..', 'real-config');
+    mkdirSync(real);
+    symlinkSync(real, join(claude, '..', 'linked'));
+    const linked = { ...env, XDG_CONFIG_HOME: join(claude, '..', 'linked') };
+    const { target } = personaNewLaunch({ name: 'ops', place: 'user' }, personas, 'en', repo, linked);
+    preparePersonaDir(target, linked);
+    const list = personaNewSession(target, personas, bin, texts, undefined, repo, linked).env[FILES_ENV];
+    expect(JSON.parse(list!)[0]).toBe(join(realpathSync(real), 'rein', 'personas', 'en', 'ops.md'));
+    expect(filesRefusal(edit(repo, join(target.dir, 'en', 'ops.md')), list)).toBeUndefined();
+  });
+
+  it('tells that hooks are off and refuses acceptEdits then, for both creator sessions', () => {
+    const { repo, bin, env, claude } = world();
+    const { target } = personaNewLaunch({ name: 'ops', place: 'project' }, personas, 'en', repo, env);
+    expect(personaNewSession(target, personas, bin, texts, 'acceptEdits', repo, env).notes).toEqual([texts.contextNew.acceptEdits]);
+    writeFileSync(join(claude, 'settings.json'), JSON.stringify({ disableAllHooks: true }));
+    expect(personaNewSession(target, personas, bin, texts, undefined, repo, env).notes).toEqual([texts.contextNew.hooksOff(join(claude, 'settings.json'))]);
+    expect(() => personaNewSession(target, personas, bin, texts, 'acceptEdits', repo, env)).toThrow(UsageError);
+    // The project's own settings are not read by this session, so they do not count.
+    writeFileSync(join(claude, 'settings.json'), '{}');
+    mkdirSync(join(repo, '.claude'), { recursive: true });
+    writeFileSync(join(repo, '.claude', 'settings.json'), JSON.stringify({ disableAllHooks: true }));
+    expect(personaNewSession(target, personas, bin, texts, undefined, repo, env).notes).toEqual([]);
+  });
 });

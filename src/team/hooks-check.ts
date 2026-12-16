@@ -47,10 +47,12 @@ export type HooksBlock = { kind: 'disableAllHooks' | 'allowManagedHooksOnly'; fi
 /**
  * The first setting that would keep the quota hooks from running: `disableAllHooks: true` in the Claude
  * folder's, the project's or the managed settings, or `allowManagedHooksOnly: true` in the managed file.
- * `claudeDir` is the folder the team's Claude Code uses; `managed` the managed file (none: not checked).
+ * `claudeDir` is the folder the team's Claude Code uses; `managed` the managed file (none: not checked). Without `cwd` the
+ * project's files are not read: a session started with `--setting-sources user` does not read them either.
  */
-export function hooksBlock(claudeDir: string, cwd: string, managed: string | undefined = managedSettingsFile()): HooksBlock | undefined {
-  const files = [join(claudeDir, 'settings.json'), join(cwd, '.claude', 'settings.json'), join(cwd, '.claude', 'settings.local.json'), ...(managed ? [managed] : [])];
+export function hooksBlock(claudeDir: string, cwd: string | undefined, managed: string | undefined = managedSettingsFile()): HooksBlock | undefined {
+  const project = cwd === undefined ? [] : [join(cwd, '.claude', 'settings.json'), join(cwd, '.claude', 'settings.local.json')];
+  const files = [join(claudeDir, 'settings.json'), ...project, ...(managed ? [managed] : [])];
   for (const file of files) {
     if (settingsOf(file)?.disableAllHooks === true) return { kind: 'disableAllHooks', file };
   }

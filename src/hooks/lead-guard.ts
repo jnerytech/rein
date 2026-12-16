@@ -18,6 +18,15 @@ export const MEMORY_ENV = 'REIN_LEAD_MEMORY';
 /** One JSON array of absolute paths, the only files a guided context session may edit; read as a whole, never split on a separator. */
 export const FILES_ENV = 'REIN_GUARD_FILES';
 
+/**
+ * One JSON array of absolute folders, for a new persona whose name is not chosen yet: a file directly in one of them,
+ * named like a persona (`name.md`), is allowed. A folder counts only when it is its own resolved path, as a file does.
+ */
+export const DIRS_ENV = 'REIN_GUARD_DIRS';
+
+/** What a persona's file is called: lowercase letters, digits and hyphens (`PERSONA_NAME` in `personas.ts`, which this script cannot import). */
+const PERSONA_FILE = /^[a-z0-9][a-z0-9-]*\.md$/;
+
 /** Links followed before giving up, as the kernel does (ELOOP). */
 const MAX_LINKS = 40;
 
@@ -69,27 +78,41 @@ export function refusal(input: unknown, context: string | undefined, memory?: st
   return folders.some(({ dir }) => holds(dir)) ? undefined : message;
 }
 
-/**
- * Why the edit is refused in a guided context session, or undefined when `target` is one of the listed files.
- * `list` is the JSON in `FILES_ENV`. A listed path counts only when it is absolute, has no control character and is
- * its own resolved path (no component is a link): otherwise a link `ctx/all.md -> outside/victim.md` would pass,
- * since both sides resolve to the same file. A list that is not an array of strings allows nothing.
- */
-export function filesRefusal(input: unknown, list: string | undefined): string | undefined {
-  let listed: unknown;
+/** The strings of the JSON array `list`; none when it is not one. */
+function stringsOf(list: string | undefined): string[] {
   try {
-    listed = JSON.parse(list ?? '');
+    const listed: unknown = JSON.parse(list ?? '');
+    return Array.isArray(listed) ? listed.filter((item): item is string => typeof item === 'string') : [];
   } catch {
-    listed = undefined;
+    return [];
   }
-  const files = Array.isArray(listed) ? listed.filter((file): file is string => typeof file === 'string') : [];
-  const allowed = files.filter((file) => isAbsolute(file) && !/\p{Cc}/u.test(file) && realish(file) === file);
-  const message = `rein: this session edits only ${allowed.length ? allowed.join(' and ') : 'nothing (no file is set)'}. Ask the user for anything else.`;
+}
+
+/**
+ * Why the edit is refused in a guided creator session, or undefined when `target` is one of the listed files (`list`,
+ * the JSON in `FILES_ENV`) or a persona file in one of the listed folders (`dirs`, `DIRS_ENV`). A listed path counts
+ * only when it is absolute, has no control character and is its own resolved path (no component is a link): otherwise
+ * a link `ctx/all.md -> outside/victim.md` would pass, since both sides resolve to the same file. A list that is not an
+ * array of strings allows nothing, and the message says which entries were left out.
+ */
+export function filesRefusal(input: unknown, list: string | undefined, dirs?: string): string | undefined {
+  const plain = (path: string): boolean => isAbsolute(path) && !/\p{Cc}/u.test(path) && realish(path) === path;
+  const files = stringsOf(list);
+  const folders = stringsOf(dirs);
+  const allowed = files.filter(plain);
+  const allowedDirs = folders.filter(plain);
+  const left = [...files, ...folders].filter((path) => !plain(path));
+  const where = [...allowed, ...allowedDirs.map((dir) => `${dir}/<name>.md`)];
+  const message =
+    `rein: this session edits only ${where.length ? where.join(' and ') : 'nothing (no file is set)'}. Ask the user for anything else.` +
+    (left.length ? ` Left out, since a path that is relative or goes through a link cannot be checked: ${left.map((path) => JSON.stringify(path)).join(', ')}.` : '');
   const event = (input ?? {}) as { cwd?: unknown; tool_input?: { file_path?: unknown; notebook_path?: unknown } };
   const target = event.tool_input?.file_path ?? event.tool_input?.notebook_path;
   if (typeof target !== 'string' || target === '') return message;
   const cwd = typeof event.cwd === 'string' ? event.cwd : process.cwd();
-  return allowed.includes(realish(resolve(cwd, target))) ? undefined : message;
+  const path = realish(resolve(cwd, target));
+  if (allowed.includes(path)) return undefined;
+  return PERSONA_FILE.test(basename(path)) && allowedDirs.includes(dirname(path)) ? undefined : message;
 }
 
 /** Blocks on any failure too: for Claude Code, an exit other than 2 lets the tool run. */
@@ -102,7 +125,7 @@ function main(): void {
     } catch {
       input = undefined;
     }
-    why = FILES_ENV in process.env ? filesRefusal(input, process.env[FILES_ENV]) : refusal(input, process.env[WRITABLE_ENV], process.env[MEMORY_ENV]);
+    why = FILES_ENV in process.env ? filesRefusal(input, process.env[FILES_ENV], process.env[DIRS_ENV]) : refusal(input, process.env[WRITABLE_ENV], process.env[MEMORY_ENV]);
   } catch (err) {
     why = `rein: the lead guard could not check this edit (${err instanceof Error ? err.message : String(err)}), so it is blocked. Delegate the change to a member.`;
   }

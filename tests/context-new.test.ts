@@ -190,7 +190,7 @@ describe('the guard of the creator session (ADR 0015, section 2)', () => {
   });
 
   it('holds the hook of the guard, the file list as one JSON array, and the Bash deny list', () => {
-    const { settings, env } = contextNewGuard([file], ['Edit(//x/other.md)'], '/usr/bin/node', '/opt/rein/dist/hooks/lead-guard.js');
+    const { settings, env } = contextNewGuard([file], ['Edit(//x/other.md)'], [], '/usr/bin/node', '/opt/rein/dist/hooks/lead-guard.js');
     expect(env).toEqual({ [FILES_ENV]: JSON.stringify([file]) });
     expect(settings).toEqual({
       hooks: { PreToolUse: [{ matcher: 'Edit|Write|NotebookEdit', hooks: [{ type: 'command', command: '/usr/bin/node /opt/rein/dist/hooks/lead-guard.js || exit 2' }] }] },
@@ -236,6 +236,10 @@ describe('the guard of the creator session (ADR 0015, section 2)', () => {
       texts.contextNew.broadAllow(join(claude, 'settings.json'), 'Bash(*)'),
     ]);
     expect(contextNewSession(target, personas, bin, texts, 'acceptEdits', repo, sessionEnv).notes[0]).toBe(texts.contextNew.acceptEdits);
+    writeFileSync(join(claude, 'settings.json'), JSON.stringify({ disableAllHooks: true }));
+    expect(session(sessionEnv).notes[0]).toBe(texts.contextNew.hooksOff(join(claude, 'settings.json')));
+    expect(() => contextNewSession(target, personas, bin, texts, 'acceptEdits', repo, sessionEnv)).toThrow(UsageError);
+    writeFileSync(join(claude, 'settings.json'), JSON.stringify({ permissions: { allow: ['Bash(*)'] } }));
     // The guard lists only the file this session writes.
     expect(session(sessionEnv).env[FILES_ENV]).toBe(JSON.stringify([realish(target.path)]));
   });

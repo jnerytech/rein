@@ -62,6 +62,15 @@ describe('hooksBlock', () => {
     }
   });
 
+  it('does not read the project when no folder is given', () => {
+    const w = world();
+    w.set(join(w.cwd, '.claude', 'settings.json'), { disableAllHooks: true });
+    expect(hooksBlock(w.claude, w.cwd, undefined)).toBeDefined();
+    expect(hooksBlock(w.claude, undefined, undefined)).toBeUndefined();
+    w.set(join(w.claude, 'settings.json'), { disableAllHooks: true });
+    expect(hooksBlock(w.claude, undefined, undefined)).toEqual({ kind: 'disableAllHooks', file: join(w.claude, 'settings.json') });
+  });
+
   it('reads the managed file for both settings, and does not read what is not a regular JSON file', () => {
     const w = world();
     w.set(w.managed, { disableAllHooks: true });

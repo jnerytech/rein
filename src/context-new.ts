@@ -6,14 +6,14 @@
 import { fileURLToPath } from 'node:url';
 import { takeValue, UsageError, unknownPersona } from './args.js';
 import type { ContextLayer } from './context.js';
-import { FILES_ENV, realish } from './hooks/lead-guard.js';
+import { DIRS_ENV, FILES_ENV, realish } from './hooks/lead-guard.js';
 import { DEFAULT_LANG, isPermissionMode, PERMISSION_MODES, type LaunchOptions, type PermissionMode } from './options.js';
 import { claudeVersion } from './claude-cli.js';
 import { claudeConfigDir } from './claude-store.js';
 import type { MenuTexts } from './menu-texts.js';
 import { projectPersonaDir, userPersonaDir } from './personas.js';
 import { contextFiles, contextTarget, type ContextTarget } from './project.js';
-import { broadAllow } from './team/hooks-check.js';
+import { broadAllow, hooksBlock } from './team/hooks-check.js';
 import { absoluteRulePath, EDIT_TOOLS, shWord } from './team/lead-settings.js';
 
 export const CREATOR = 'persona-creator';
@@ -105,15 +105,15 @@ export function contextNewLaunch(
 
 /**
  * Every context file of every layer, for `all` and each persona of the catalog, and every persona folder:
- * what the session may not edit, except the files in `listed`. `Edit(path)` also stops the Write tool and
+ * what the session may not edit, except the files in `listed` (a session that writes a persona leaves the folders out: its file is in one). `Edit(path)` also stops the Write tool and
  * the redirections at that path (measured on Claude Code 2.1.349); `Write(path)` does not.
  */
-export function deniedEdits(cwd: string, personas: ReadonlySet<string>, listed: readonly string[], env: NodeJS.ProcessEnv = process.env): string[] {
+export function deniedEdits(cwd: string, personas: ReadonlySet<string>, listed: readonly string[], env: NodeJS.ProcessEnv = process.env, personaFolders = true): string[] {
   // A path as written and as resolved: a folder above it may be a link (dotfiles), and which of the two Claude Code compares is not known.
   const forms = (path: string): string[] => [...new Set([path, realish(path)])];
   const files = ['all', ...personas].flatMap((name) => Object.values(contextFiles(cwd, name, env).paths));
   const rules = files.flatMap(forms).filter((file) => !listed.includes(file)).map((file) => `Edit(${absoluteRulePath(file)})`);
-  const folders = [projectPersonaDir(cwd), userPersonaDir(env)].flatMap(forms).map((dir) => `Edit(${absoluteRulePath(dir)}/**)`);
+  const folders = (personaFolders ? [projectPersonaDir(cwd), userPersonaDir(env)] : []).flatMap(forms).map((dir) => `Edit(${absoluteRulePath(dir)}/**)`);
   return [...new Set([...rules, ...folders])];
 }
 
@@ -125,6 +125,7 @@ export function deniedEdits(cwd: string, personas: ReadonlySet<string>, listed: 
 export function contextNewGuard(
   files: readonly string[],
   denied: readonly string[],
+  dirs: readonly string[] = [],
   node: string = process.execPath,
   guard: string = fileURLToPath(new URL('./hooks/lead-guard.js', import.meta.url)),
 ): { settings: object; env: Record<string, string> } {
@@ -135,15 +136,46 @@ export function contextNewGuard(
       hooks: { PreToolUse: [{ matcher: EDIT_TOOLS.join('|'), hooks: [{ type: 'command', command }] }] },
       permissions: { deny: [...DENIED_COMMANDS.map((cmd) => `Bash(${cmd}:*)`), ...denied] },
     },
-    env: { [FILES_ENV]: JSON.stringify(files) },
+    env: { [FILES_ENV]: JSON.stringify(files), ...(dirs.length ? { [DIRS_ENV]: JSON.stringify(dirs) } : {}) },
   };
 }
 
 /**
- * What the creator's session over `target` needs besides its options: the guard (`settings` and `env` for the
- * launch) and the lines to tell the user before it starts (the installed Claude Code differs from the measured
- * one; their own settings allow `Bash(*)` or `Edit(*)`).
+ * What a creator's session needs besides its options: the guard (`settings` and `env` for the launch) and the lines to
+ * tell the user before it starts (the installed Claude Code differs from the measured one; their own settings allow
+ * `Bash(*)` or `Edit(*)`). `files` are the files it may write, `dirs` the folders in which it may write a persona
+ * (name not chosen yet). A setting of the user that turns hooks off, or that allows only managed hooks, means the
+ * guard cannot be trusted: rein says so and refuses `acceptEdits`, where nothing else would ask.
  */
+export function creatorSession(
+  scope: { files: readonly string[]; dirs?: readonly string[]; personaFolders: boolean },
+  personas: ReadonlySet<string>,
+  bin: string,
+  texts: MenuTexts,
+  permission: PermissionMode = CONTEXT_NEW_PERMISSION,
+  cwd: string = process.cwd(),
+  env: NodeJS.ProcessEnv = process.env,
+): { settings: object; env: Record<string, string>; notes: string[] } {
+  // The hook compares resolved paths and an entry must be its own resolved path, so rein resolves them here (a link above the folder, such as ~/.config, is common).
+  const files = scope.files.map((file) => realish(file));
+  const dirs = (scope.dirs ?? []).map((dir) => realish(dir));
+  const guard = contextNewGuard(files, deniedEdits(cwd, personas, [...scope.files, ...files], env, scope.personaFolders), dirs);
+  const notes: string[] = [];
+  const claudeDir = claudeConfigDir(env);
+  const off = hooksBlock(claudeDir, undefined);
+  if (off) {
+    if (permission === 'acceptEdits') throw new UsageError(texts.contextNew.hooksOffRefused(off.file));
+    notes.push(texts.contextNew.hooksOff(off.file));
+  }
+  if (permission === 'acceptEdits') notes.push(texts.contextNew.acceptEdits);
+  const installed = claudeVersion(bin);
+  if (installed !== undefined && installed !== MEASURED_CLAUDE_VERSION) notes.push(texts.contextNew.versionDiffers(installed, MEASURED_CLAUDE_VERSION));
+  const broad = broadAllow(claudeDir);
+  if (broad) notes.push(texts.contextNew.broadAllow(broad.file, broad.rules.join(', ')));
+  return { ...guard, notes };
+}
+
+/** The creator's session over the context file `target`. */
 export function contextNewSession(
   target: ContextTarget,
   personas: ReadonlySet<string>,
@@ -153,13 +185,5 @@ export function contextNewSession(
   cwd: string = process.cwd(),
   env: NodeJS.ProcessEnv = process.env,
 ): { settings: object; env: Record<string, string>; notes: string[] } {
-  // The hook compares resolved paths and a list entry must be its own resolved path, so rein resolves it here (a link above the folder, such as ~/.config, is common).
-  const listed = [target.path, realish(target.path)];
-  const guard = contextNewGuard([realish(target.path)], deniedEdits(cwd, personas, listed, env));
-  const notes: string[] = permission === 'acceptEdits' ? [texts.contextNew.acceptEdits] : [];
-  const installed = claudeVersion(bin);
-  if (installed !== undefined && installed !== MEASURED_CLAUDE_VERSION) notes.push(texts.contextNew.versionDiffers(installed, MEASURED_CLAUDE_VERSION));
-  const broad = broadAllow(claudeConfigDir(env));
-  if (broad) notes.push(texts.contextNew.broadAllow(broad.file, broad.rules.join(', ')));
-  return { ...guard, notes };
+  return creatorSession({ files: [target.path], personaFolders: true }, personas, bin, texts, permission, cwd, env);
 }
