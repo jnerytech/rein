@@ -65,6 +65,16 @@ What exists today:
   `sh -c`, as git does, so a session that sets it would run a script as the user. The lead loses `promote
   --replace` with the rest. The `!` shortcut of the lead's session keeps `CLAUDECODE`, so the user runs
   these from another terminal.
+- **What this closes and what it does not.** It closes the lead's guard and the commands of rein for an
+  agent that is confused, not for one that is hostile: `env -u CLAUDECODE`, `script -qc` or a plain `cp`
+  get around the refusal. The members run without prompts and have no path hook, so a member that follows
+  a hostile README can still write `projects/<key>/context/developer.md` with its Write tool, or
+  `.rein/context/` through Bash, and the next session reads it. That is possible today and does not get
+  worse. What covers it is the detection of step 7: the hash of every context file is recorded when the user
+  keeps it, in all three layers, and compared at the start of each session and of `team start` and
+  `resume`, with a notice in plain words ("the context of `developer` changed outside rein"). It warns at
+  the next start; it does not prevent. A hook that denies those paths to the members would prevent it; it is
+  a separate task (see the open questions).
 
 ### 2. One guided session for several files
 
@@ -79,21 +89,38 @@ What exists today:
   `--settings` with the hook of `lead-guard.ts`, generalized to a list of allowed files. The list is one
   JSON array in one variable, which the hook parses: no path is split on a separator (the rule of
   `lead-guard.ts:13` and ADR 0004 stays). The hook compares each path for exact equality after
-  `realish`, not by folder and prefix. Tests: `all.md.bak`, `all.md/..`, a link and a path with a
-  separator are refused.
+  `realish`, not by folder and prefix. Each listed path must be absolute, pass `assertPlainPath` (no control
+  characters) and equal its own `realish` (no component is a link); on every edit the hook compares the
+  `realish` of the target with that literal path. Without this a link `ctx/all.md -> outside/victim.md`
+  passes, because both sides resolve to the same file. Tests: `all.md.bak`, `all.md/..`, a link on the file
+  itself, a link in a parent folder and a path with a separator are refused.
 - **The hook does not cover Bash, and in `acceptEdits` Claude Code approves `mkdir`, `touch`, `rm`,
   `rmdir`, `mv`, `cp` and `sed` inside the working directory without asking** (its permission-modes page).
   A hostile README could make the session rewrite `.rein/context/devops.md`, which is not in the list, with
-  `sed -i`. Two things close it, the second being the one that counts:
+  `sed -i`. A second hole is the hook itself: the project can carry `.claude/settings.json` with
+  `disableAllHooks: true`, and then `acceptEdits` approves every Edit and Write in the folder, including
+  `package.json` and the CI workflows, which the hashes of the context folders do not cover. So the
+  session starts with `--setting-sources user`, which does not read the project's settings (`permissions`,
+  `hooks`, `env`, `disableAllHooks`) and keeps rein's own `--settings`. The project's `CLAUDE.md` is not a
+  setting and is still read. If the user needs the project's rules in this session, or `hooks-check`
+  (`src/team/hooks-check.ts`) finds `disableAllHooks` or `allowManagedHooksOnly`, the session runs in
+  `default` mode, where every edit asks. Three things close the Bash hole and this one, the second and the
+  third being the ones that count:
   - The session's `--settings` also carry `permissions.deny` for `Bash(sed:*)`, `cp`, `mv`, `rm`, `rmdir`,
     `touch` and `mkdir`, the pattern `LEAD_DENIED_COMMANDS` already uses. That removes the automatic
     approval; it does not stop `bash -c` or an interpreter, which still ask.
+  - The session starts with `--setting-sources user`, as above.
   - Before the session rein hashes every file in the context folders of all layers and in the persona
-    folders (names included), and after it again. A file outside the list that changed, appeared or went
+    folders (names included), and after it again, reading each as section 4 says: no link followed, a
+    regular file only, a size limit and a limit on the number of files, so a FIFO or a huge file in a
+    context folder does not hang rein. A link inside those folders shows as "link" and is a target with
+    undo as the default. The names are shown with control characters escaped, since the name of a new file
+    comes from the model. A file outside the list that changed, appeared or went
     away is added to the review as a target, marked "changed outside the list", with undo as the default,
     restored from the text rein kept in memory. A file in the list is a target as before.
-  What `acceptEdits` approves in the Claude Code version in use is a lab check, in "What stays without a
-  test".
+  What is outside the watched folders (the rest of the repository) is protected only by the guard and the
+  deny list. What `acceptEdits` approves in the Claude Code version in use is a lab check, in "What stays
+  without a test".
 - A session that ends without changing a file leaves it alone.
 - The layer is chosen as `promote` and `edit` choose it today: `--repo`, `--project` or `--global`, else
   `defaultContextLayer` (`src/project.ts`), one layer for the whole session. A file of another layer is a
@@ -139,8 +166,11 @@ What exists today:
   covers the zero-width characters (including U+200D, so an emoji sequence with a joiner is refused: context
   is plain facts), the soft hyphen, the byte order mark, the no-break space, bidi controls, the variation
   selectors (they are category Mn, so `\p{C}` alone misses them), the tag characters U+E0000 to U+E007F
-  (invisible to a terminal, read by a model), U+2028 and U+2029. A file with one is not kept: the review
-  names the line and restores the previous text. The test builds one file per character of the class
+  (invisible to a terminal, read by a model), U+2028 and U+2029. A line the session **added or changed**
+  with one is refused: the review names the line and restores the previous text. A character in a line that
+  is the same as before the session only warns ("it was already in the file before the session"), because
+  text pasted from the web often has a no-break space and a session could not otherwise update such a file.
+  The test builds one file per character of the class
   (and one with CRLF, one with a tab, which pass) so the prose and the regex cannot drift apart.
 - The **changed lines** (the diff against the copy) are also looked at, but only flagged, because the user
   is there and a refusal would also catch honest text: a letter outside ASCII and Latin-1 and Latin
@@ -152,7 +182,9 @@ What exists today:
   do something".
 - rein shows the diff with two lines around each change, the line count after (a warning past 80, as now)
   and every character outside printable ASCII that is not a normal accented letter drawn as an escape
-  (`\u{…}`), so what the user sees is what is in the file. Then "Keep it? [y/N]": the default undoes. There is
+  (`\u{…}`), so what the user sees is what is in the file. Then "Keep it? [y/N]": the default undoes. rein
+  first drops the input already waiting on the terminal (keys typed during the session) and reads a whole
+  line after the question is drawn, so a stray `y` and Enter cannot answer it. There is
   no flag or variable that answers it. This is per file.
 - **Keep** records the hash of the text that was shown as seen (`seenRepo` in `project.json`, as
   `replaceContext` does: the hash is of the text `readContextFile` returns, or the notice of the next
@@ -167,7 +199,7 @@ What exists today:
   review` runs the same check on that copy, and says that a copy left on disk is a base the session might
   have changed, so it compares with `git` where it can. The next `rein context new`, `resume --context` and
   `rein team resume` run the pending review **first**, so a new session never takes an unreviewed change as
-  its base.
+  its base. With no terminal they refuse, they do not skip it.
 
 ### 5. What restarts, and how the user is told
 
@@ -313,7 +345,8 @@ workflow and the release. It suits a small project, or a user who does not want 
    `--settings` in `src/context-new.ts`, with the `permissions.deny` for the file commands of section 2.
    Tests in `tests/hooks/`: an edit outside the list is blocked, one in it passes, a guard that fails
    blocks; `all.md.bak`, `all.md/..`, a link and a path with a separator are refused (exact equality);
-   the settings hold the deny list. The lab check of `acceptEdits` runs before step 3 ships.
+   the settings hold the deny list and `--setting-sources user`; the guard refuses a listed path that is a link
+   or relative. The lab check of `acceptEdits` runs before step 3 ships.
 3. **`new` with several files.** `src/context-new.ts` (parse a list, the prompt with every path),
    `src/project.ts` (`contextTarget` per name), `personas/{en,pt-BR}/persona-creator.md` (only `en` once
    ADR 0016 is in; the creator writes English and offers the reading copy at the end, section 2), `docs`.
@@ -326,9 +359,11 @@ workflow and the release. It suits a small project, or a user who does not want 
    the hard class refused, and CRLF and a tab passing; a flagged line is shown, not refused, and only for
    what the change adds; a file outside the list that changed, appeared or went away enters the review and
    is restored on undo; a pending copy runs its review before a new `new` or `resume --context`; keep on
-   the project layer records no seen hash; saying yes and keeping nothing records the decline; the diff
-   text; keep marks seen, undo does not; the file changed during the review; a file that did not exist
-   before; a link in the path; a copy left by a closed terminal.
+   the project layer records no seen hash; saying yes and keeping nothing records the decline; a character
+   in an unchanged line only warns, one in an added line is refused; stray input is dropped before the
+   question; with no terminal and a pending copy the command refuses; the diff text; keep marks seen, undo
+   does not; the file changed during the review; a file that did not exist before; a link in the path; a
+   copy left by a closed terminal.
 5. **The offers.** `src/team/index.ts`, `src/team/args.ts` (`--context`), `src/team/menu.ts` (the choice),
    `src/cli.ts` (the menu's resume and start), `src/team/start.ts` (the no-context offer, the git question),
    `src/team/refresh.ts` (the question for members that are up), `src/menu-texts.ts`, docs. Tests: no
@@ -340,8 +375,12 @@ workflow and the release. It suits a small project, or a user who does not want 
    (the files named in section 1), docs of ADR 0003's pages. Tests: the guard refuses a write in
    `projects/<key>/context/` and allows the memory folder; each command refuses with `CLAUDECODE` and with
    no terminal, called through the function; the lead's text names the commands and no longer says "write".
-7. **Optional: detect a change made outside rein.** `keep` and `edit` record the hash of the text; a session
-   start compares it with the file and says "the context changed outside rein".
+7. **Detect a change made outside rein** (not optional: section 1 depends on it), together with step 4.
+   `keep` and `edit` record the hash of the text in all three layers, in a field of its own
+   (`seenRepo` stays for the repository notice); the start of a session, `team start` and `resume` compare
+   each file with it and say "the context of `developer` changed outside rein". Tests: a file written by
+   hand in each layer is reported at the next start; a kept file is not; a file never recorded is reported
+   once as "not reviewed".
 
 8. **The maintainer suggestion** (section 7), after step 4, because it uses the review. New
    `guides/en/maintainer-outline.md` (with `guides/pt-BR/` until ADR 0016 deletes that folder);
@@ -361,13 +400,25 @@ workflow and the release. It suits a small project, or a user who does not want 
    refused (`wx`) and an update over a changed hash is refused; the outline guide has the sections the persona
    structure test expects (`## Focus`, `## Principles`, `## How you work`, `## Done means`, `## Report`).
 
-Each step ships alone. Steps 5 and 6 are last because until then the lead still writes. Step 8 can wait.
+Each step ships alone, except that step 7 ships with step 4. Steps 5 and 6 are last because until then the lead
+still writes. Step 8 can wait.
 
 ## What stays without a test
 
 - What `acceptEdits` approves of Bash in the Claude Code version in use, and that `permissions.deny` stops
-  it: a lab check on a temporary folder before step 3 ships; the hashes of the folders are the guard that
-  does not depend on it.
+  it: a lab check on a temporary folder before step 3 ships, including `timeout 5 sed -i`,
+  `LANG=C sed -i`, `nohup cp`, `env sed -i`, `command sed -i`, `xargs sed -i`, `find . -exec sed -i`
+  and `bash -c "sed -i ..."`. What still asks is no problem; what passes without asking goes into the deny
+  list or into the note of what the folder hashes cover. The hashes of the folders are the guard that does
+  not depend on it.
+- That `--setting-sources user` leaves rein's `--settings` hook working, and that a project with
+  `disableAllHooks: true` does not switch the guard off in the creator's session: a lab check before step 2
+  ships.
+- The limits of the design, which no test can remove: a hostile agent with Bash (`bash -c`, an interpreter)
+  or a member in yolo can write context; the detection of step 7 warns, it does not prevent.
+- What the keyboard buffer does around the question after a real session, and that the first Ctrl+C is not
+  delivered twice (rein and Claude Code share the terminal's process group): a manual check. A test sends
+  SIGHUP and SIGTERM to rein while the question is open: the copy stays and nothing is marked as seen.
 - That the creator's suggestion of a maintainer is useful and reads the project's real commands
   (the outline is tested; the choice of what to put in it only shows in a real session).
 - That the persona-creator interviews well for several files at once, and that its draft is good: only real
@@ -404,6 +455,9 @@ The user answered these, through the lead, on 2026-12-16. They stand as decision
   for any project persona, `docs/en/personas.md:105` tells the user to check it). It is not worse here, but a
   maintainer is the persona most worth planting. Proposed answer: another ADR makes the notice of ADR 0003
   list `.rein/personas/*` changed by a pull.
+- **Should the team's members get a hook that denies the context and persona paths?** Proposed answer: yes,
+  as its own task after this ADR: the same code as the guard, with a list of forbidden paths, in the
+  members' `--settings`. Until then step 7 only warns.
 - **Does the review of a persona file need its own "seen" notice?** Proposed answer: no for a file made by
   the CLI session. A persona file that arrives by `git pull` is a separate question for ADR 0003's notice
   of changed repository files, which this ADR does not change.
