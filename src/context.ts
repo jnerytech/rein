@@ -99,9 +99,21 @@ export function repoFileProblem(layerDir: string, ...parts: string[]): FileProbl
   return layerPathProblem(layerDir, ...parts) ?? (stat.isFile() ? undefined : { reason: 'not-file', path });
 }
 
+/**
+ * The path segments of the folder that holds the context files, below the root of a layer (`~/.config/rein`, a
+ * project's private folder, `.rein`). The one place that says where they are (ADR 0017).
+ */
+export const CONTEXT_SEGMENTS: readonly string[] = ['context'];
+
+/** The folder of the context files of the layer whose root is `root`. */
+export function contextFolder(root: string): string {
+  return join(root, ...CONTEXT_SEGMENTS);
+}
+
 /** Whether `path` is a file of the repository's context folder, `.rein/context/<name>.md`. */
 function isRepoContextFile(path: string): boolean {
-  return basename(dirname(path)) === 'context' && basename(dirname(dirname(path))) === '.rein';
+  const folders = dirname(path).split(sep);
+  return folders.slice(-(CONTEXT_SEGMENTS.length + 1)).join(sep) === ['.rein', ...CONTEXT_SEGMENTS].join(sep);
 }
 
 /** The name in a project's key and record: its folder's, or, for a bare repository in a dot folder (`shop/.bare`), the one above. */
@@ -126,9 +138,9 @@ export function projectKey(root: string, attempt = 1): string {
 export function contextDirs(checkout: string, key: string, env: NodeJS.ProcessEnv = process.env): [ContextLayer, string][] {
   const config = reinConfigDir(env);
   return [
-    ['global', join(config, 'context')],
-    ['project', join(config, 'projects', key, 'context')],
-    ['repo', join(projectReinDir(checkout), 'context')],
+    ['global', contextFolder(config)],
+    ['project', contextFolder(join(config, 'projects', key))],
+    ['repo', contextFolder(projectReinDir(checkout))],
   ];
 }
 
