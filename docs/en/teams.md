@@ -328,7 +328,7 @@ Team imgx-review-01 in /home/me/imgx
 A subscription has a share of use for each window of time: the last 5 hours (`5h`) and the last 7 days (`7d`).
 A team can use it up fast. `--quota` gives the team a limit for each window, in percent of the share:
 `5h=80,7d=60` for one per window, or `80` for both. rein measures the use as the team works and tells you where
-it stands. This version measures, shows and warns: nothing stops yet.
+it stands, asks the members to save their work when the team nears the limit, and stops the team before it reaches it.
 
 ```sh
 rein team --members developer,reviewer --quota 5h=80,7d=60
@@ -338,23 +338,37 @@ rein team quota --limit 5h=70
 
 - **Steps.** Under each limit sit three steps: a warning 10 points under it, a checkpoint 5 under and a stop 2 under
   (80 gives 70, 75 and 78). `--quota-margins 10,5,2` changes the distances; `--quota-margins 7d=15,8,3` changes one window.
-  `--quota-resume auto|manual` says what comes after a stop; it is kept for the next version.
+  `--quota-resume auto|manual` says what comes after a stop; it is kept for the next version (for now, you go on with `--continue`, below).
 - **How it measures.** Each session shows a status line that keeps the numbers Claude Code gives it (the share of
   each window and when it resets) in a file of the team's run folder. It shows `quota 5h 62/80 · 7d 31/60`,
   or your own status line when your Claude Code folder has one. The status line of the project is turned off while the limit is on,
   and rein says so at the start. A team with no limit has no status line of ours, no file and no setting.
 - **The team's level** is the highest of the windows, from the highest reading of the last ten minutes. A level
-  shown is kept: it does not fall because a reading is late or missing, only when the window resets or you change the limit or the margins.
+  shown from the checkpoint level up is kept: it does not fall because a reading is late or missing, or when the window resets, only when you
+  go on (`--continue`) or change the limit or the margins. A window that climbs fast counts two minutes ahead.
+  The warning level goes down by the numbers.
   `rein team status` shows the line, and `rein team quota` shows each window, its steps and any file it ignored.
 - **Warnings.** Every rein process of the team (the lead's and each member's) checks the readings every 15 seconds.
   When the level goes up (warning, checkpoint, stop), the lead's tmux pane shows one message, once per level (only when the lead runs inside tmux; otherwise see `status` and the hub).
   After 10 minutes with no fresh reading it says so once: the limit is not being measured. `rein team status` names a
   process that stopped checking, and `rein team resume` tells the level a team is at when it is not within the limit.
+- **The checkpoint.** At the checkpoint level a hook (`PostToolBatch`, in every session's settings) tells each member, once in each stretch of that level, to write what
+  it did, what is left and where it stopped to `<run>/quota/checkpoints/<member>.md`, and to stop. When every member is idle with a
+  checkpoint newer than the level (a member already idle counts), the team is `checkpointed` (work saved): it stays idle until you go on.
+  `rein team quota` shows the first 500 characters of each checkpoint; only you read them, they are not given to a model.
+- **The stop.** At the stop level the same hook ends the turn of every member at its next batch of tool calls. Two minutes later, the lead's
+  process closes the sessions of the members still working. The hook reads a small file, `<run>/quota/state.json`, that every rein process
+  keeps; a file deleted or edited is written again and `rein team quota` says so. Members are denied editing it and running `rein team quota` (permission rules); the rule that holds is that a session cannot loosen the limit, and a changed file is written again.
+  A team with `disableAllHooks` in your settings (yours, the project's or the managed one) does not start or resume with a limit: the hooks are what stop it.
+- **Going on.** `rein team quota --continue` (from another terminal: the `!` shortcut of Claude Code does not work for it) wakes the members:
+  each one's own process types a fixed line into its idle session. From the stop level, every window must be below its checkpoint line,
+  or the command says which one is not (`--limit 7d=70 --continue` raises it and goes on together). From the checkpoint levels the team stays `checkpointed`.
+  A change of the limit or the margins that lowers the level goes on the same way, and so does `--off`. The lead is not woken: you are there.
 - **In the menu.** The new-team menu has the limit in the advanced options (`5h=80,7d=60`; empty for none).
   The hub shows `team 5h 44/80% · 7d 37/60%` in its top line, and, at the stop level, when its window resets.
 - **Changing it.** `rein team quota [<run>]` takes `--limit`, `--margins`, `--resume`, `--max-resumes`,
-  `--max-wait-hours` and `--off`. A session of Claude Code, or a command with no terminal to answer in, can tighten the limit but
-  cannot loosen it (a higher limit, no limit for a window, smaller margins, more resumes, `--off`): run those yourself in a terminal.
+  `--max-wait-hours`, `--off` and `--continue`. A session of Claude Code, or a command with no terminal to answer in, can tighten the limit but
+  cannot loosen it (a higher limit, no limit for a window, smaller margins, more resumes, `--off`, `--continue`): run those yourself in a terminal.
   A limit given to a team that had none takes hold when the sessions restart: `rein team refresh --all`, and `rein team resume` for the lead.
 - **Accounts.** The shares come with a subscription account (claude.ai). An account with an API key gives none, and
   the team shows `no reading yet`.

@@ -50,13 +50,31 @@ describe('quota levels', () => {
     expect(quotaLevel(options, [old, future, passed], NOW).level).toBe('ok');
   });
 
-  it('never lowers a level because a reading is missing, old or lower, only when the window resets or the limit changes', () => {
+  it('holds a level from the checkpoint up: not by an old or low reading, not at a reset, only by a new limit', () => {
     const stopped = quotaLevel(options, [reading(79)], NOW);
     expect(quotaLevel(options, [], NOW + 60_000, stopped).level).toBe('stopped');
     expect(quotaLevel(options, [reading(5, undefined, NOW + 60_000)], NOW + 60_000, stopped).level).toBe('stopped');
-    expect(quotaLevel(options, [], LATER + 1, stopped).level).toBe('ok');
+    expect(quotaLevel(options, [], LATER + 1, stopped).level).toBe('stopped');
     const raised = normalizeQuota({ limits: { '5h': 90 } });
     expect(quotaLevel(raised, [], NOW + 60_000, stopped).level).toBe('ok');
+    const checkpoint = quotaLevel(options, [reading(76)], NOW);
+    expect(quotaLevel(options, [reading(1)], NOW + 60_000, checkpoint).level).toBe('checkpoint');
+  });
+
+  it('lets a warning go down by the numbers', () => {
+    const warn = quotaLevel(options, [reading(71)], NOW);
+    expect(warn.level).toBe('warn');
+    expect(quotaLevel(options, [reading(10)], NOW + 60_000, warn).level).toBe('ok');
+    expect(quotaLevel(options, [], NOW + 60_000, warn).level).toBe('ok');
+  });
+
+  it('counts a climbing window two minutes ahead, and never counts a falling one below its share', () => {
+    // 5 points a minute: 73 now is 83 two minutes on, past the stop line (78).
+    expect(quotaLevel(options, [reading(73)], NOW, undefined, { '5h': 5 / 60_000 }).level).toBe('stopped');
+    expect(quotaLevel(options, [reading(73)], NOW, undefined, { '5h': -5 / 60_000 }).level).toBe('warn');
+    expect(quotaLevel(options, [reading(73)], NOW).level).toBe('warn');
+    // The share shown is the real one.
+    expect(quotaLevel(options, [reading(73)], NOW, undefined, { '5h': 5 / 60_000 }).windows['5h']?.pct).toBe(73);
   });
 });
 

@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:net';
-import { mkdirSync, realpathSync, statSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, realpathSync, statSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
@@ -8,8 +8,8 @@ import { printStatus } from '../../src/team/commands.js';
 import { teamFromPersonas, type TeamDef } from '../../src/team/definition.js';
 import { resumeTeam, startTeam } from '../../src/team/launch.js';
 import { realPorts, type TeamPorts } from '../../src/team/ports.js';
-import { quotaDir } from '../../src/team/quota-files.js';
-import { forTmux, paneOf, paneUsable, quotaTick, quotaWatcher, silentWatchers } from '../../src/team/quota-watch.js';
+import { flagFile, quotaDir } from '../../src/team/quota-files.js';
+import { BRAKE_MS, climbOf, forTmux, paneOf, paneUsable, quotaTick, quotaWatcher, silentWatchers } from '../../src/team/quota-watch.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
 
@@ -83,13 +83,13 @@ describe('the tick', () => {
     tick();
     expect(shown).toEqual([
       'rein quota: 5h at 71% of its 80% limit: warning.',
-      'rein quota: 5h at 76% of its 80% limit: checkpoint level.',
+      'rein quota: 5h at 76% of its 80% limit: checkpoint level, the members are saving their work.',
       expect.stringMatching(/^rein quota: 5h at 79% of its 80% limit: stop level, resets /),
     ]);
     expect(t.run().quotaState?.level).toBe('stopped');
   });
 
-  it('does not lower the level when a reading goes missing or old, only when the window resets', () => {
+  it('holds the stop level when a reading goes missing or old, and at the reset', () => {
     const t = team(limited());
     t.pct(79);
     quotaTick(RUN, 'lead', t.ports);
@@ -99,8 +99,8 @@ describe('the tick', () => {
     expect(t.run().quotaState?.level).toBe('stopped');
     const later = { ...t.ports, now: () => new Date(RESET + 1000) };
     quotaTick(RUN, 'lead', later);
-    expect(t.run().quotaState?.level).toBe('ok');
-    expect(t.run().quotaState?.notified).toBeUndefined();
+    expect(t.run().quotaState?.level).toBe('stopped');
+    expect(t.run().quotaState?.notified).toBe('stopped');
   });
 
   it('does not touch the record when nothing changes, and two processes reach the same state', () => {
@@ -335,5 +335,152 @@ describe('what the user sees', () => {
     t.fake.info.length = 0;
     printStatus(t.run(), t.ports);
     expect(t.fake.info).toContain('  quota: 5h 76/80 · 7d –/60 (checkpoint)');
+  });
+});
+
+describe('checkpoint, flag file, brake and wake', () => {
+  const memberOf = (t: ReturnType<typeof team>) => t.run().members[0]!;
+  const flag = (t: ReturnType<typeof team>) => JSON.parse(readFileSync(flagFile(RUN, t.env), 'utf8')) as { level: string; since: number };
+
+  it('moves to checkpointed once every member is idle with a checkpoint newer than the level, and the flag follows', () => {
+    const t = team(limited());
+    const member = memberOf(t);
+    t.fake.claude.live.set(member.session, 'busy');
+    t.pct(76);
+    quotaTick(RUN, 'lead', t.ports);
+    expect(t.run().quotaState?.level).toBe('checkpoint');
+    expect(flag(t).level).toBe('checkpoint');
+    // Idle without a checkpoint: not yet.
+    t.fake.claude.live.set(member.session, 'idle');
+    quotaTick(RUN, 'lead', t.ports);
+    expect(t.run().quotaState?.level).toBe('checkpoint');
+    const dir = join(quotaDir(RUN, t.env), 'checkpoints');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, `${member.name}.md`), 'saved: step 3 of 5\n');
+    quotaTick(RUN, 'lead', t.ports);
+    expect(t.run().quotaState?.level).toBe('checkpointed');
+    expect(flag(t).level).toBe('checkpointed');
+    // It stays there when the reading drops.
+    t.pct(1);
+    quotaTick(RUN, 'lead', t.ports);
+    expect(t.run().quotaState?.level).toBe('checkpointed');
+  });
+
+  it('counts a member that was idle when the checkpoint level began, and ignores an old or linked checkpoint', () => {
+    const t = team(limited());
+    const member = memberOf(t);
+    const dir = join(quotaDir(RUN, t.env), 'checkpoints');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(t.base, 'target.md'), 'x');
+    symlinkSync(join(t.base, 'target.md'), join(dir, `${member.name}.md`));
+    t.fake.claude.live.set(member.session, 'busy');
+    t.pct(76);
+    quotaTick(RUN, 'lead', t.ports);
+    t.fake.claude.live.set(member.session, 'idle');
+    quotaTick(RUN, 'lead', t.ports);
+    expect(t.run().quotaState?.level).toBe('checkpoint');
+    const idle = team(limited());
+    idle.fake.claude.live.set(memberOf(idle).session, 'idle');
+    idle.pct(76);
+    quotaTick(RUN, 'lead', idle.ports);
+    expect(idle.run().quotaState?.level).toBe('checkpointed');
+  });
+
+  it('writes the flag again when it is deleted, edited or replaced by a folder or a link, and marks it tampered', () => {
+    const t = team(limited());
+    t.pct(79);
+    quotaTick(RUN, 'lead', t.ports);
+    expect(flag(t).level).toBe('stopped');
+    expect(t.run().quotaState?.tampered).toBeUndefined();
+    rmSync(flagFile(RUN, t.env));
+    quotaTick(RUN, 'lead', t.ports);
+    expect(flag(t).level).toBe('stopped');
+    expect(t.run().quotaState?.tampered).toBe(true);
+
+    const e = team(limited());
+    e.pct(79);
+    quotaTick(RUN, 'lead', e.ports);
+    writeFileSync(flagFile(RUN, e.env), '{"level":"ok"}');
+    quotaTick(RUN, 'lead', e.ports);
+    expect(flag(e).level).toBe('stopped');
+    expect(e.run().quotaState?.tampered).toBe(true);
+
+    const f = team(limited());
+    f.pct(79);
+    quotaTick(RUN, 'lead', f.ports);
+    rmSync(flagFile(RUN, f.env));
+    const outside = join(f.base, 'outside');
+    mkdirSync(outside);
+    writeFileSync(join(outside, 'keep.txt'), 'kept');
+    symlinkSync(outside, flagFile(RUN, f.env));
+    quotaTick(RUN, 'lead', f.ports);
+    expect(flag(f).level).toBe('stopped');
+    expect(readFileSync(join(outside, 'keep.txt'), 'utf8')).toBe('kept');
+
+    const d = team(limited());
+    d.pct(79);
+    quotaTick(RUN, 'lead', d.ports);
+    rmSync(flagFile(RUN, d.env));
+    mkdirSync(flagFile(RUN, d.env));
+    writeFileSync(join(flagFile(RUN, d.env), 'a'), 'x');
+    quotaTick(RUN, 'lead', d.ports);
+    expect(flag(d).level).toBe('stopped');
+  });
+
+  it('closes the members still busy two minutes after the stop level, from the lead only', () => {
+    const t = team(limited());
+    const member = memberOf(t);
+    t.fake.claude.live.set(member.session, 'busy');
+    t.pct(79);
+    let clock = NOW.getTime();
+    const ports = { ...t.ports, now: () => new Date(clock) };
+    quotaTick(RUN, 'lead', ports);
+    clock += BRAKE_MS - 1000;
+    t.pct(79, clock);
+    quotaTick(RUN, 'lead', ports);
+    expect(t.fake.host.sessions.has(member.tmux)).toBe(true);
+    clock += 2000;
+    t.pct(79, clock);
+    quotaTick(RUN, member.name, ports);
+    expect(t.fake.host.sessions.has(member.tmux)).toBe(true);
+    quotaTick(RUN, 'lead', ports);
+    expect(t.fake.host.sessions.has(member.tmux)).toBe(false);
+  });
+
+  it('wakes a member once, from its own process, when --continue sets wakeAt', () => {
+    const t = team(limited());
+    const member = memberOf(t);
+    t.fake.claude.live.set(member.session, 'idle');
+    t.pct(10);
+    const memory = { samples: [] };
+    quotaTick(RUN, member.name, t.ports, undefined, undefined, memory);
+    t.ports.runs.update(RUN, (r) => {
+      r.quotaState = { ...r.quotaState!, wakeAt: NOW.getTime() + 1 };
+    });
+    quotaTick(RUN, 'lead', t.ports);
+    expect(t.fake.host.sent).toEqual([]);
+    quotaTick(RUN, member.name, t.ports, undefined, undefined, memory);
+    quotaTick(RUN, member.name, t.ports, undefined, undefined, memory);
+    expect(t.fake.host.sent).toHaveLength(1);
+    expect(t.fake.host.sent[0]).toMatchObject({ id: member.tmux, sent: true });
+    expect(t.fake.host.sent[0]!.text).toMatch(/quota window was reset/);
+  });
+
+  it('counts a climbing window two minutes ahead', () => {
+    expect(climbOf([{ at: 0, pct: { '5h': 50 } }, { at: 60_000, pct: { '5h': 50 } }])).toEqual({ '5h': 0 });
+    const t = team(limited());
+    let clock = NOW.getTime();
+    const ports = { ...t.ports, now: () => new Date(clock) };
+    const memory = { samples: [] };
+    for (const pct of [50, 55, 60]) {
+      t.pct(pct, clock);
+      quotaTick(RUN, 'lead', ports, undefined, undefined, memory);
+      clock += 60_000;
+    }
+    t.pct(65, clock);
+    quotaTick(RUN, 'lead', ports, undefined, undefined, memory);
+    // 65% plus 5 points a minute for two minutes is 75%: the checkpoint line (limit 80, margin 5) is 75.
+    expect(t.run().quotaState?.level).toBe('checkpoint');
+    expect(t.run().quotaState?.windows['5h']?.pct).toBe(65);
   });
 });

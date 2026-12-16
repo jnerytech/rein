@@ -28,9 +28,9 @@ Usage:
   rein team set [--run <run>] [--tier <t>] [--worktrees | --no-worktrees]
                                          Change a running team's cost tier or worktrees
   rein team quota [<run>] [--limit <5h=70,7d=50>] [--margins <10,5,2>]... [--resume auto|manual]
-                  [--max-resumes <n>] [--max-wait-hours <n>] [--off]
+                  [--max-resumes <n>] [--max-wait-hours <n>] [--off] [--continue]
                                          Show the quota limit of a running team, or change it; a session
-                                         cannot loosen it (a higher limit, --off, smaller margins)
+                                         cannot loosen it (a higher limit, --off, smaller margins, --continue)
   rein team stop [<run>]                 Stop the background members, and remove their merged worktrees
   rein team resume [<run>] [--run <run>] [--print-cmd] [--tier <t>] [--worktrees | --no-worktrees]
                                          Bring back a team: restart missing members, reopen the lead here

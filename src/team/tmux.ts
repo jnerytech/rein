@@ -13,7 +13,7 @@ export function tmuxEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv
   return Object.fromEntries(Object.entries(env).filter(([name]) => name !== 'CLAUDECODE' && !isAccountVar(name) && !(inside && NETWORK_ENV.includes(name))));
 }
 
-function tmux(args: string[]): string {
+export function execTmux(args: string[]): string {
   return execFileSync('tmux', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: tmuxEnv() });
 }
 
@@ -31,7 +31,7 @@ export function requireTmux(): void {
  * Target for window and pane commands in the session named exactly `name`. A bare `=name` is read
  * as a window name there and fails ("no such window"); the trailing colon makes it a session.
  */
-function paneTarget(name: string): string {
+export function paneTarget(name: string): string {
   return `=${name}:`;
 }
 
@@ -60,10 +60,10 @@ const stderrOf = (err: unknown): string => String((err as { stderr?: unknown }).
  */
 function createSession(args: string[]): void {
   try {
-    tmux(args);
+    execTmux(args);
   } catch (err) {
     if (!/server exited unexpectedly/.test(stderrOf(err))) throw err;
-    tmux(args);
+    execTmux(args);
   }
 }
 
@@ -80,7 +80,7 @@ export function newDetachedSession(name: string, cwd: string, command: string[],
     throw err;
   }
   try {
-    tmux(remainOnExitArgs(name));
+    execTmux(remainOnExitArgs(name));
   } catch {
     // The command may already have exited; the session is gone and status will say so.
   }
@@ -90,7 +90,7 @@ export function newDetachedSession(name: string, cwd: string, command: string[],
 /** True when the session's pane has exited (kept only because of remain-on-exit). */
 export function isPaneDead(name: string): boolean {
   try {
-    return tmux(['display-message', '-p', '-t', paneTarget(name), '#{pane_dead}']).trim() === '1';
+    return execTmux(['display-message', '-p', '-t', paneTarget(name), '#{pane_dead}']).trim() === '1';
   } catch {
     return true;
   }

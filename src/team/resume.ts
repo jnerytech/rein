@@ -16,6 +16,7 @@ import type { ResumeNote } from './member.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import { activeMembers, hostOf, memberCwd, refuseOlder, type RunMember, type TeamRun } from './registry.js';
 import { cleanState } from '../shared/quota.js';
+import { refuseHooksOff } from './hooks-check.js';
 import { quotaOf } from './quota.js';
 import { leadExec, describePlan, runPlan, type Plan, type Step } from './plan.js';
 import { leadArgs, forwardedEnv, memberArgs, memberCommand, sessionResumeId, warnIfStalePrompt } from './session-args.js';
@@ -220,6 +221,7 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
     newNetwork = account.network;
   }
   run = followMoves(run, ports);
+  if (!opts.printCmd) refuseHooksOff(quotaOf(run) !== undefined, run.cwd, run.options.lang, ports.env, run.options.profile?.dir);
   // A run from before the project kept its files in `.rein/`: its board and specs may move there, if the user says yes.
   let adoption = planAdoption(run, ports);
   const standing = adoption && planResume(run, undefined, ports);

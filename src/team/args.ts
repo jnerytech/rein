@@ -188,7 +188,7 @@ export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.e
       return { kind: 'edit', team: positionals[0], project: on.has('--project'), ...readChange(on, values, usage) };
     }
     case 'quota': {
-      const usage = 'rein team quota [<run>] [--limit <5h=70,7d=50>] [--margins <10,5,2>]... [--resume auto|manual] [--max-resumes <n>] [--max-wait-hours <n>] [--off]';
+      const usage = 'rein team quota [<run>] [--limit <5h=70,7d=50>] [--margins <10,5,2>]... [--resume auto|manual] [--max-resumes <n>] [--max-wait-hours <n>] [--off] [--continue]';
       // --margins may come once per window, which `readSimple` (one value per option) cannot hold.
       const margins: string[] = [];
       const others: string[] = [];
@@ -200,7 +200,7 @@ export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.e
           i += used;
         } else others.push(token);
       }
-      const { positionals, run, on, values } = readSimple(others, 1, usage, ['--off'], ['--limit', '--resume', '--max-resumes', '--max-wait-hours']);
+      const { positionals, run, on, values } = readSimple(others, 1, usage, ['--off', '--continue'], ['--limit', '--resume', '--max-resumes', '--max-wait-hours']);
       const flags: QuotaFlags = {
         margins,
         ...(values.has('--limit') ? { limit: values.get('--limit') } : {}),
@@ -208,6 +208,7 @@ export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.e
         ...(values.has('--max-resumes') ? { maxResumes: values.get('--max-resumes') } : {}),
         ...(values.has('--max-wait-hours') ? { maxWaitHours: values.get('--max-wait-hours') } : {}),
         ...(on.has('--off') ? { off: true } : {}),
+        ...(on.has('--continue') ? { continue: true } : {}),
       };
       return { kind: 'quota', run: positionals[0] ?? run, change: quotaChange(flags, true) };
     }

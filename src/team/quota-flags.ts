@@ -14,6 +14,7 @@ export interface QuotaFlags {
   maxResumes?: string;
   maxWaitHours?: string;
   off?: boolean;
+  continue?: boolean;
 }
 
 function whole(text: string, flag: string): number {
@@ -42,5 +43,6 @@ export function quotaChange(flags: QuotaFlags, allowRemoval: boolean): QuotaChan
   if (flags.maxResumes !== undefined) change.maxResumes = whole(flags.maxResumes, '--max-resumes');
   if (flags.maxWaitHours !== undefined) change.maxWaitHours = whole(flags.maxWaitHours, '--max-wait-hours');
   if (flags.off) change.off = true;
+  if (flags.continue) change.continue = true;
   return change;
 }
