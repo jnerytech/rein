@@ -8,6 +8,7 @@ import { projectTeamNotice, validateTeam, type TeamDef } from './definition.js';
 import { checkTeamAccount, describeTeamAccount } from './account.js';
 import { attachLine } from './member.js';
 import { realPorts, type TeamPorts } from './ports.js';
+import { refuseHooksOff } from './hooks-check.js';
 import { quotaNotes } from './quota.js';
 import { boardNote, BoardTakenError } from './project-board.js';
 import { activeMembers, hostOf, memberCwd, type RunMember, type TeamRun } from './registry.js';
@@ -136,6 +137,9 @@ export function startTeam(def: TeamDef, team: string, catalog: PersonaCatalog, o
 
   // Before anything is made: the folder's account, and what the terminal exports that the team will not use (ADR 0012, section 10).
   checkTeamAccount(ports, { kind: 'new', cwd, lang });
+
+  // The limit's hooks need hooks on: a setting that turns them off stops the start, before any record is made (ADR 0013).
+  refuseHooksOff(def.quota !== undefined, cwd, lang, ports.env);
 
   // A dynamic team may start with the lead alone; `rein team add` checks the host and trust later.
   if (def.members.length > 0) ports.host.check?.();

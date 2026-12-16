@@ -77,7 +77,7 @@ export type HubModelUse = {
 /** The team's quota limit (ADR 0013), as rein's watcher recorded it. */
 export type HubQuota = {
   /** The highest level of the windows. */
-  level: 'ok' | 'warn' | 'checkpoint' | 'stopped'
+  level: 'ok' | 'warn' | 'checkpoint' | 'checkpointed' | 'stopped'
   /** One per window with a limit: the share of the window the team used (absent without a fresh reading), and when it resets. */
   windows: { window: '5h' | '7d'; limit: number; pct?: number; resetsAt?: number }[]
 }

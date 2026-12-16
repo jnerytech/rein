@@ -50,8 +50,20 @@ export interface QuotaReading {
   costUsd?: number;
 }
 
-export type QuotaLevel = 'ok' | 'warn' | 'checkpoint' | 'stopped';
-const LEVELS: readonly QuotaLevel[] = ['ok', 'warn', 'checkpoint', 'stopped'];
+/**
+ * The levels of a window or of the team. `checkpointed` is the team's only: `checkpoint` once every member
+ * saved its work (set by the tick, not by numbers). The hook allows it, as it allows `ok` and `warn`.
+ */
+export type QuotaLevel = 'ok' | 'warn' | 'checkpoint' | 'checkpointed' | 'stopped';
+const LEVELS: readonly QuotaLevel[] = ['ok', 'warn', 'checkpoint', 'checkpointed', 'stopped'];
+
+/** From these levels up a level is held: it does not go down by itself, not at a reset and not by a reading. */
+export const isHeld = (level: QuotaLevel): boolean => level === 'checkpoint' || level === 'checkpointed' || level === 'stopped';
+
+/** How far ahead of the last reading a climbing window is counted (ADR 0013, decision 4). */
+export const CLIMB_AHEAD_MS = 120_000;
+/** The readings the climb is measured over. */
+export const CLIMB_SPAN_MS = 5 * 60_000;
 
 /** What the team knows of one window: its level, and what the level came from. */
 export interface WindowState {
@@ -75,6 +87,12 @@ export interface QuotaState {
   silent?: boolean;
   /** The lead's tmux socket and pane, for the one message of the notice. Checked before every use. */
   pane?: { socket: string; pane: string };
+  /** The members that were idle when the `checkpoint` level began: they have nothing to save. */
+  idleAtStart?: string[];
+  /** When `--continue` last woke the team: each member's own process wakes its member once per value. */
+  wakeAt?: number;
+  /** True when the flag file was found deleted or changed and was written again (decision 5). */
+  tampered?: boolean;
 }
 
 /** A refused or malformed quota setting; the message is for the person who typed it. */
@@ -102,7 +120,7 @@ export function levelFor(pct: number, limit: number, margins: Margins): QuotaLev
   return pct >= stop ? 'stopped' : pct >= checkpoint ? 'checkpoint' : pct >= warn ? 'warn' : 'ok';
 }
 
-/** 0 for `ok` up to 3 for `stopped`. */
+/** 0 for `ok` up to 4 for `stopped`. */
 export const levelRank = (level: QuotaLevel): number => LEVELS.indexOf(level);
 const rank = levelRank;
 const higher = (a: QuotaLevel, b: QuotaLevel): QuotaLevel => (rank(a) >= rank(b) ? a : b);
@@ -223,6 +241,8 @@ export interface QuotaChange {
   maxWaitHours?: number;
   /** Turn the limit off: nothing is measured or watched. */
   off?: boolean;
+  /** Free a team held at the checkpoint or stop level and wake its members (`--continue`). */
+  continue?: boolean;
 }
 
 /** `options` with `change` applied and checked; `undefined` for `off`, or when nothing is left to watch. */
@@ -264,6 +284,17 @@ export function loosening(before: QuotaOptions, after: QuotaOptions | undefined)
   if ((after.maxResumes ?? DEFAULT_MAX_RESUMES) > (before.maxResumes ?? DEFAULT_MAX_RESUMES)) return 'max-resumes';
   if ((after.maxWaitHours ?? DEFAULT_MAX_WAIT_HOURS) > (before.maxWaitHours ?? DEFAULT_MAX_WAIT_HOURS)) return 'max-wait';
   return undefined;
+}
+
+/** The highest share of `window` among the fresh readings of `readings`, or undefined when none is fresh. */
+export function freshPct(readings: readonly QuotaReading[], window: QuotaWindow, now: number): number | undefined {
+  let best: number | undefined;
+  for (const reading of readings) {
+    const seen = reading[READING_KEY[window]];
+    if (!seen || now - reading.at > MAX_READING_AGE_MS || reading.at > now + MAX_READING_AGE_MS || seen.resetsAt <= now) continue;
+    if (best === undefined || seen.pct > best) best = seen.pct;
+  }
+  return best;
 }
 
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
@@ -321,11 +352,18 @@ export function parseReading(text: string): QuotaReading | undefined {
 /**
  * The team's quota: for each window with a limit, the highest share among the readings of the last
  * `MAX_READING_AGE_MS` whose reset is still ahead (the highest is the safe one: a file rewritten to show
- * 0% does not count). `previous` is what was known before: a level only goes down when its window passed
- * its reset or its limit or margins changed. A reading that is old, missing or not valid never lowers it,
+ * 0% does not count). `previous` is what was known before: a held level (`checkpoint` and up) only goes down when its limit or
+ * margins changed, or by `--continue`; a warning goes by the numbers. A reading that is old, missing or not valid never lowers it,
  * so a stopped team does not come back because a member stopped answering.
  */
-export function quotaLevel(options: QuotaOptions, readings: readonly QuotaReading[], now: number, previous?: QuotaState): QuotaState {
+export function quotaLevel(
+  options: QuotaOptions,
+  readings: readonly QuotaReading[],
+  now: number,
+  previous?: QuotaState,
+  /** Percentage points per millisecond each window climbed over the last readings: a climbing window is counted `CLIMB_AHEAD_MS` ahead. */
+  climb: Partial<Record<QuotaWindow, number>> = {},
+): QuotaState {
   const windows: QuotaState['windows'] = {};
   let level: QuotaLevel = 'ok';
   for (const window of QUOTA_WINDOWS) {
@@ -339,9 +377,11 @@ export function quotaLevel(options: QuotaOptions, readings: readonly QuotaReadin
       if (best === undefined || seen.pct > best.pct) best = seen;
     }
     const was = previous?.windows[window];
-    const kept =
-      was !== undefined && was.limit === limit && was.margins.join() === margins.join() && (was.resetsAt === undefined || was.resetsAt > now) ? was : undefined;
-    const fresh = best ? levelFor(best.pct, limit, margins) : 'ok';
+    // A held level stays while the limit and the margins are the ones it was reached under: not at a reset
+    // (only `--continue` or the automatic resume frees it) and not because a reading is old or missing.
+    const kept = was !== undefined && isHeld(was.level) && was.limit === limit && was.margins.join() === margins.join() ? was : undefined;
+    const ahead = Math.max(0, climb[window] ?? 0) * CLIMB_AHEAD_MS;
+    const fresh = best ? levelFor(Math.min(100, best.pct + ahead), limit, margins) : 'ok';
     const state: WindowState = {
       level: kept && rank(kept.level) > rank(fresh) ? kept.level : fresh,
       limit,
@@ -383,5 +423,8 @@ export function cleanState(input: unknown): QuotaState | undefined {
     ...(isLevel(input.notified) ? { notified: input.notified } : {}),
     ...(input.silent === true ? { silent: true } : {}),
     ...(pane ? { pane } : {}),
+    ...(finite(input.wakeAt) ? { wakeAt: input.wakeAt } : {}),
+    ...(Array.isArray(input.idleAtStart) ? { idleAtStart: input.idleAtStart.filter((n): n is string => typeof n === 'string' && /^[a-z0-9][a-z0-9-]{0,62}$/.test(n)).slice(0, 64) } : {}),
+    ...(input.tampered === true ? { tampered: true } : {}),
   };
 }

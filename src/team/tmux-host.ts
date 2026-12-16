@@ -13,6 +13,7 @@ import {
   remainOnExitArgs,
   requireTmux,
 } from './tmux.js';
+import { sendText } from './tmux-send.js';
 
 /** Member sessions in detached tmux sessions; the tmux session name is the id. */
 export class TmuxHost implements SessionHost {
@@ -39,6 +40,11 @@ export class TmuxHost implements SessionHost {
   /** One tmux command: kill-session only while `#{pane_dead}` (see `killIfDeadArgs`). */
   stopIfExited(id: string): boolean {
     return killSessionIfDead(id);
+  }
+
+  /** Types the text after the checks of `sendText` (an empty input box, an editor mode that is not vim). */
+  send(id: string, text: string): boolean {
+    return sendText(id, text) === 'sent';
   }
 
   attach(id: string): number {

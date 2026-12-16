@@ -329,7 +329,7 @@ Team imgx-review-01 in /home/me/imgx
 Uma assinatura tem uma parte de uso para cada janela de tempo: as últimas 5 horas (`5h`) e os últimos 7 dias (`7d`).
 Uma equipe pode gastá-la rápido. `--quota` dá à equipe um limite para cada janela, em porcentagem da parte:
 `5h=80,7d=60` para um por janela, ou `80` para as duas. O rein mede o uso enquanto a equipe trabalha e diz onde
-ela está. Esta versão mede, mostra e avisa: nada para ainda.
+ela está, pede aos membros que salvem o trabalho quando a equipe chega perto do limite, e para a equipe antes de ela chegar nele.
 
 ```sh
 rein team --members developer,reviewer --quota 5h=80,7d=60
@@ -339,23 +339,37 @@ rein team quota --limit 5h=70
 
 - **Degraus.** Abaixo de cada limite ficam três degraus: um aviso 10 pontos abaixo, um ponto de salvamento 5 abaixo e uma parada
   2 abaixo (80 dá 70, 75 e 78). `--quota-margins 10,5,2` muda as distâncias; `--quota-margins 7d=15,8,3` muda uma janela.
-  `--quota-resume auto|manual` diz o que vem depois de uma parada; fica guardado para a próxima versão.
+  `--quota-resume auto|manual` diz o que vem depois de uma parada; fica guardado para a próxima versão (por ora, você segue com `--continue`, abaixo).
 - **Como mede.** Cada sessão mostra uma linha de status que guarda os números que o Claude Code entrega (a parte de
   cada janela e quando ela zera) num arquivo da pasta da run da equipe. Ela mostra `quota 5h 62/80 · 7d 31/60`,
   ou a sua própria linha de status, quando a pasta do Claude Code da equipe tem uma. A linha de status do projeto fica desligada enquanto o limite estiver ligado,
   e o rein avisa na partida. Uma equipe sem limite não tem linha de status nossa, nem arquivo, nem configuração.
 - **O nível da equipe** é o mais alto entre as janelas, pela leitura mais alta dos últimos dez minutos. O nível
-  mostrado é guardado: ele não desce porque uma leitura atrasou ou faltou, só quando a janela zera ou você muda o limite ou as margens.
+  mostrado do ponto de salvamento para cima é guardado: ele não desce porque uma leitura atrasou ou faltou, nem quando a janela zera, só quando você
+  segue (`--continue`) ou muda o limite ou as margens. Uma janela que sobe rápido conta dois minutos adiante.
+  O nível de aviso desce pelos números.
   `rein team status` mostra a linha, e `rein team quota` mostra cada janela, seus degraus e os arquivos que ignorou.
 - **Avisos.** Cada processo do rein da equipe (o da líder e o de cada membro) confere as leituras a cada 15 segundos.
   Quando o nível sobe (aviso, ponto de salvamento, parada), o painel tmux da líder mostra uma mensagem, uma vez por nível (só quando a líder roda dentro do tmux; senão, veja o `status` e o hub).
   Depois de 10 minutos sem leitura nova, ele avisa uma vez: o limite não está sendo medido. `rein team status` nomeia um
   processo que parou de conferir, e `rein team resume` diz o nível em que a equipe está quando não está dentro do limite.
+- **O ponto de salvamento.** No nível de ponto de salvamento um hook (`PostToolBatch`, nas configurações de cada sessão) diz a cada membro, uma vez em cada trecho desse nível, que escreva o que
+  fez, o que falta e onde parou em `<run>/quota/checkpoints/<membro>.md`, e que pare. Quando todo membro está ocioso com um
+  ponto de salvamento mais novo que o nível (quem já estava ocioso conta), a equipe fica `checkpointed` (trabalho salvo): fica parada até você seguir.
+  `rein team quota` mostra os primeiros 500 caracteres de cada ponto de salvamento; só você os lê, nenhum modelo os recebe.
+- **A parada.** No nível de parada o mesmo hook encerra o turno de cada membro no próximo lote de chamadas de ferramenta. Dois minutos depois, o
+  processo da líder fecha as sessões dos membros que ainda trabalham. O hook lê um arquivo pequeno, `<run>/quota/state.json`, que todo processo do rein
+  mantém; um arquivo apagado ou editado é escrito de novo e `rein team quota` avisa. Os membros têm negado editá-lo e rodar `rein team quota` (regras de permissão); o que vale é que uma sessão não afrouxa o limite, e um arquivo alterado é escrito de novo.
+  Uma equipe com `disableAllHooks` nas suas configurações (as suas, as do projeto ou as gerenciadas) não começa nem retoma com limite: os hooks é que a param.
+- **Seguir.** `rein team quota --continue` (de outro terminal: o atalho `!` do Claude Code não serve para ele) acorda os membros:
+  o processo de cada um digita uma linha fixa na sua própria sessão ociosa. Do nível de parada, toda janela precisa estar abaixo da sua linha de ponto de salvamento,
+  ou o comando diz qual não está (`--limit 7d=70 --continue` sobe o limite e segue junto). Dos níveis de ponto de salvamento a equipe continua `checkpointed`.
+  Uma mudança do limite ou das margens que baixa o nível segue do mesmo jeito, e o `--off` também. A líder não é acordada: você está lá.
 - **No menu.** O menu de nova equipe tem o limite nas opções avançadas (`5h=80,7d=60`; vazio para nenhum).
   O hub mostra `team 5h 44/80% · 7d 37/60%` na linha de cima e, no nível de parada, quando a janela zera.
 - **Mudar.** `rein team quota [<run>]` aceita `--limit`, `--margins`, `--resume`, `--max-resumes`,
-  `--max-wait-hours` e `--off`. Uma sessão do Claude Code, ou um comando sem terminal para responder, pode apertar o limite mas
-  não afrouxá-lo (limite maior, janela sem limite, margens menores, mais retomadas, `--off`): rode esses você mesmo, num terminal.
+  `--max-wait-hours`, `--off` e `--continue`. Uma sessão do Claude Code, ou um comando sem terminal para responder, pode apertar o limite mas
+  não afrouxá-lo (limite maior, janela sem limite, margens menores, mais retomadas, `--off`, `--continue`): rode esses você mesmo, num terminal.
   Um limite dado a uma equipe que não tinha vale quando as sessões reiniciam: `rein team refresh --all`, e `rein team resume` para a líder.
 - **Contas.** As partes vêm com uma conta de assinatura (claude.ai). Uma conta com chave de API não dá nenhuma, e
   a equipe mostra `ainda sem leitura`.

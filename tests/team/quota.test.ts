@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -84,6 +84,37 @@ describe('the meter in the sessions', () => {
     expect(member.join(' ')).not.toContain('statusLine');
     expect(t.run().options.quota).toBeUndefined();
     expect(readMeters(quotaDir(RUN, t.env))).toEqual({ readings: [], problems: [] });
+  });
+
+  it('puts the guard hook and its paths in every session, and the deny rules only in a member\'s', () => {
+    const t = team(withLimit({ limits: { '5h': 80 } }));
+    const flag = join(quotaDir(RUN, t.env), 'state.json');
+    const lead = settingsOf(leadArgs(t.run(), catalog, undefined, undefined, t.ports)) as Record<string, any>;
+    const member = settingsOf(memberArgs(t.run(), t.run().members[0]!, catalog, undefined, undefined, t.ports)) as Record<string, any>;
+    for (const [settings, name] of [[lead, 'lead'], [member, 'developer-01']] as const) {
+      const [{ hooks }] = settings.hooks.PostToolBatch;
+      expect(hooks[0].command).toContain(`quota-guard.js ${flag} ${name} `);
+      expect(settings.env).toMatchObject({ REIN_QUOTA_FLAG: flag, REIN_QUOTA_MEMBER: name });
+    }
+    // The lead keeps its own guard next to ours, and its deny rules.
+    expect(lead.hooks.PreToolUse).toHaveLength(1);
+    expect(lead.permissions.deny).toContain('Bash(git push:*)');
+    const dir = quotaDir(RUN, t.env).replace(/^\//, '');
+    expect(member.permissions.deny).toEqual([`Edit(//${dir}/state.json)`, `Edit(//${dir}/*.json)`, `Edit(//${dir}/watch/**)`, `Edit(//${dir}/seen/**)`, 'Bash(rein team quota*)']);
+    expect(member.permissions.deny.join()).not.toContain('checkpoints');
+    expect(JSON.stringify(lead.permissions.deny)).not.toContain('rein team quota');
+  });
+
+  it('quotes paths with a space, a single quote and a command substitution in the hook command', () => {
+    for (const odd of ['with space', "it's", '$(touch pwned)']) {
+      const t = team(withLimit({ limits: { '5h': 80 } }), { env: { XDG_STATE_HOME: undefined } });
+      const env = { ...t.env, XDG_STATE_HOME: join(t.base, odd) };
+      const settings = meterSettings(t.run(), 'developer-01', { env }) as { hooks: { PostToolBatch: [{ hooks: [{ command: string }] }] } };
+      const command = settings.hooks.PostToolBatch[0].hooks[0].command;
+      const out = execFileSync('sh', ['-c', `printf '%s\\n' ${command.slice(command.indexOf('quota-guard.js') + 'quota-guard.js'.length)}`], { cwd: t.base, encoding: 'utf8' }).split('\n');
+      expect(out[0]).toContain(odd);
+      expect(out[1]).toBe('developer-01');
+    }
   });
 
   it('puts no key, address or account value in the command', () => {
@@ -185,6 +216,7 @@ describe('the one place that writes options.quota', () => {
     ['--resume auto', 'turning automatic resume on'],
     ['--max-resumes 5', 'more automatic resumes'],
     ['--max-wait-hours 24', 'a longer wait for a reset'],
+    ['--continue', 'going on after the checkpoint or stop level'],
   ];
 
   it.each(loosenings)('refuses %s inside a Claude Code session and leaves the record as it was', (line, what) => {
@@ -303,5 +335,69 @@ describe('reading the meter files', () => {
     expect(safeRead(join(base, 'p'))).toEqual({ unreadable: 'not-a-file' });
     expect(safeRead(base)).toEqual({ unreadable: 'not-a-file' });
     expect(safeRead(join(base, 'none'))).toEqual({ unreadable: 'missing' });
+  });
+});
+
+describe('--continue', () => {
+  const stopped = (t: ReturnType<typeof team>, pct = 79) => {
+    t.meter('lead', { at: NOW.getTime(), fiveHour: { pct, resetsAt: LATER } });
+    t.ports.runs.update(RUN, (r) => {
+      r.quotaState = { level: 'stopped', windows: { '5h': { level: 'stopped', limit: 80, margins: [10, 5, 2], pct, resetsAt: LATER } }, since: NOW.getTime() - 1000 };
+    });
+  };
+  const flagLevel = (t: ReturnType<typeof team>) => (JSON.parse(readFileSync(join(quotaDir(RUN, t.env), 'state.json'), 'utf8')) as { level: string }).level;
+
+  it('refuses from the stop level while a window is not below its checkpoint line, naming it', () => {
+    const t = team(withLimit({ limits: { '5h': 80 } }));
+    stopped(t, 76);
+    expect(() => setQuota(t.run(), changeOf('--continue'), t.ports)).toThrow(/5h is at 76%, not below its checkpoint line \(75%\)/);
+    expect(t.run().quotaState?.level).toBe('stopped');
+  });
+
+  it('frees the stop level once the window is below the line, clears the held windows, flags and asks for a wake', () => {
+    const t = team(withLimit({ limits: { '5h': 80 } }));
+    stopped(t, 20);
+    setQuota(t.run(), changeOf('--continue'), t.ports);
+    expect(t.run().quotaState).toMatchObject({ level: 'ok', wakeAt: NOW.getTime() });
+    expect(t.run().quotaState?.windows['5h']?.level).toBe('ok');
+    expect(flagLevel(t)).toBe('ok');
+    expect(t.fake.info).toContain('Team shop-team-01: the members were woken.');
+  });
+
+  it('with a higher limit in the same command, counts the new line', () => {
+    const t = team(withLimit({ limits: { '5h': 80 } }));
+    stopped(t, 76);
+    setQuota(t.run(), changeOf('--limit 5h=90 --continue'), t.ports);
+    expect(t.run().options.quota?.limits).toEqual({ '5h': 90 });
+    expect(t.run().quotaState?.level).toBe('ok');
+  });
+
+  it('keeps the team checkpointed from the checkpoint levels, whatever the numbers, and wakes it', () => {
+    const t = team(withLimit({ limits: { '5h': 80 } }));
+    stopped(t, 79);
+    t.ports.runs.update(RUN, (r) => {
+      r.quotaState = { ...r.quotaState!, level: 'checkpointed' };
+    });
+    setQuota(t.run(), changeOf('--continue'), t.ports);
+    expect(t.run().quotaState).toMatchObject({ level: 'checkpointed', wakeAt: NOW.getTime() });
+    expect(flagLevel(t)).toBe('checkpointed');
+  });
+
+  it('--off frees a stopped team: the flag says ok, the state is cleared and the members are woken', () => {
+    const t = team(withLimit({ limits: { '5h': 80 } }));
+    stopped(t, 79);
+    setQuota(t.run(), changeOf('--off'), t.ports);
+    expect(t.run().options.quota).toBeUndefined();
+    expect(t.run().quotaState).toMatchObject({ level: 'ok', wakeAt: NOW.getTime() });
+    expect(flagLevel(t)).toBe('ok');
+  });
+
+  it('has nothing to continue at the ok level, and a session cannot do it', () => {
+    const t = team(withLimit({ limits: { '5h': 80 } }), { env: { CLAUDECODE: '1' } });
+    stopped(t, 20);
+    expect(() => setQuota(t.run(), changeOf('--continue'), t.ports)).toThrow(RefusedError);
+    expect(t.run().quotaState?.level).toBe('stopped');
+    const u = team(withLimit({ limits: { '5h': 80 } }));
+    expect(() => setQuota(u.run(), changeOf('--continue'), u.ports)).toThrow(/nothing to continue/);
   });
 });
