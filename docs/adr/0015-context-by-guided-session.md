@@ -345,9 +345,11 @@ workflow and the release. It suits a small project, or a user who does not want 
   `Edit(<folder>/**)` whole. A draft file that rein installs after the review (a path in the private
   folder, outside `.rein/personas`) would allow the offer in every mode; it is left out for now, since
   the user's `default` is the usual case, and can be a later ADR if users ask for it.
-- **A link is not offered.** The maintainer path is not offered when any part of it, the file or a folder
-  of the persona tree, is a link (`realish` of the path differs from the path), so the guard's exact
-  list cannot be sent through a link outside the project.
+- **A link is not offered.** The maintainer path is not offered when `reinPathProblem(root, 'personas',
+  <lang>, 'maintainer.md')` (`src/context.ts`) reports a problem: a link below `.rein`, or a path that
+  leaves the project. It compares with the real root of the project, so a project that sits under a
+  folder that is a link (a `~/repos` on another disk) is still offered. The guard's exact list cannot
+  then be sent through a link.
 - **Not in the team's context.** The maintainer is for solo work. The team offers of section 3 list `all`,
   the lead and the personas of the active members, so it is not there. `all.md` still reaches it, as it
   reaches every persona. Its description says "for a solo session", so a lead that reads the catalog does
