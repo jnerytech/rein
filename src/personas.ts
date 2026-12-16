@@ -6,6 +6,7 @@ import { builtinBlockDir, readBlock } from './blocks.js';
 import { projectReinDir, reinConfigDir } from './locations.js';
 import { DEFAULT_LANG, DEFAULT_TIER, EFFORT_LEVELS, isEffort, TIERS, type Tier } from './options.js';
 import { builtinTemplate } from './templates.js';
+import { truncate } from './terminal.js';
 
 export type PersonaSource = 'built-in' | 'user' | 'project';
 
@@ -334,10 +335,16 @@ export function tuningLabel(tuning: Tuning, separator = ', '): string {
  * `rein --list` lines: flag, languages and source, model·effort in each cost tier, where the persona
  * works in a team, description. The tier columns and their header show only when some persona declares
  * a model or effort, and the workspace column only when some declares a `workspace:`; ⚠ marks a value
- * rein ignores (launching the persona says which).
+ * rein ignores (launching the persona says which). `context` is the short mark (already in the language) of
+ * each persona that has instructions of this project. With a `width` (a terminal's) no line is longer: the description is cut to the room left, and left out below
+ * 70 columns; the tier columns go before the rest when the line still does not fit.
  */
-/** `context` is the mark (already in the language) of each persona that has instructions of this project. */
-export function personaList(catalog: PersonaCatalog, lang: string, context: ReadonlyMap<string, string> = new Map()): string[] {
+export function personaList(
+  catalog: PersonaCatalog,
+  lang: string,
+  context: ReadonlyMap<string, string> = new Map(),
+  width?: number,
+): string[] {
   const rows = [...catalog.values()].map((persona) => {
     const { variant } = resolveVariant(persona, lang);
     const tunings = TIERS.map((tier) => personaTuning(persona, lang, tier));
@@ -350,27 +357,38 @@ export function personaList(catalog: PersonaCatalog, lang: string, context: Read
       warns: tunings.some((t) => t.warnings.length),
       declares: tunings.some((t) => t.model || t.effort || t.warnings.length),
       declaresWorkspace: declared,
-      description: [variant.description, context.has(persona.name) ? `[${context.get(persona.name)}]` : ''].filter(Boolean).join(' '),
+      mark: context.get(persona.name) ?? '',
+      description: variant.description,
     };
   });
-  const width = (texts: string[]) => Math.max(...texts.map((t) => t.length));
-  const nameWidth = width(rows.map((r) => r.name));
-  const langsWidth = width(rows.map((r) => r.langs));
+  const maxLength = (texts: string[]) => Math.max(...texts.map((t) => t.length));
+  const nameWidth = maxLength(rows.map((r) => r.name));
+  const langsWidth = maxLength(rows.map((r) => r.langs));
+  const markWidth = maxLength(rows.map((r) => r.mark));
   const tuned = rows.some((r) => r.declares);
   const placed = rows.some((r) => r.declaresWorkspace);
   const warned = rows.some((r) => r.warns);
   // The table columns, each as its header and a cell per row.
-  const columns = [
-    ...(tuned ? TIERS.map((tier, i) => ({ head: tier, cells: rows.map((r) => r.cells[i]!) })) : []),
-    ...(placed ? [{ head: 'workspace', cells: rows.map((r) => r.workspace) }] : []),
-  ].map((column) => ({ ...column, width: width([column.head, ...column.cells]) }));
-  const line = (name: string, langs: string, cells: readonly string[], mark: string, description: string): string => {
+  const build = (withTiers: boolean) =>
+    [
+      ...(tuned && withTiers ? TIERS.map((tier, i) => ({ head: tier, cells: rows.map((r) => r.cells[i]!) })) : []),
+      ...(placed ? [{ head: 'workspace', cells: rows.map((r) => r.workspace) }] : []),
+    ].map((column) => ({ ...column, width: maxLength([column.head, ...column.cells]) }));
+  // What comes before the description, and the room it leaves.
+  const prefix = (columns: ReturnType<typeof build>) =>
+    2 + nameWidth + 2 + langsWidth + 2 + columns.reduce((sum, c) => sum + c.width + 2, 0) + (warned ? 3 : 0) + (markWidth ? markWidth + 2 : 0);
+  let columns = build(true);
+  if (width !== undefined && prefix(columns) > width) columns = build(false);
+  const room = width === undefined ? Infinity : width < 70 ? 0 : width - prefix(columns);
+  const line = (name: string, langs: string, cells: readonly string[], warn: string, mark: string, description: string): string => {
     const table = columns.map((column, i) => `${cells[i]!.padEnd(column.width)}  `).join('');
-    return `  ${name.padEnd(nameWidth)}  ${langs.padEnd(langsWidth)}  ${table}${warned ? `${mark.padEnd(1)}  ` : ''}${description}`.trimEnd();
+    const cut = room >= 12 ? truncate(description, room) : '';
+    const text = `  ${name.padEnd(nameWidth)}  ${langs.padEnd(langsWidth)}  ${table}${warned ? `${warn.padEnd(1)}  ` : ''}${markWidth ? `${mark.padEnd(markWidth)}  ` : ''}${cut}`.trimEnd();
+    return width === undefined ? text : truncate(text, width);
   };
   return [
-    ...(columns.length && rows.length ? [line('', '', columns.map((c) => c.head), '', '')] : []),
-    ...rows.map((r, row) => line(r.name, r.langs, columns.map((c) => c.cells[row]!), r.warns ? '⚠' : '', r.description)),
+    ...(columns.length && rows.length ? [line('', '', columns.map((c) => c.head), '', '', '')] : []),
+    ...rows.map((r, row) => line(r.name, r.langs, columns.map((c) => c.cells[row]!), r.warns ? '⚠' : '', r.mark, r.description)),
   ];
 }
 

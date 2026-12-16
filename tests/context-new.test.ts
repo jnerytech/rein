@@ -146,8 +146,8 @@ describe('the mark of a persona with instructions of the project', () => {
   });
 
   it('shows in rein --list', () => {
-    const list = personaList(catalog, 'en', new Map([['developer', '+project context (12 lines)']]));
-    expect(list.find((l) => l.includes('--developer'))).toContain('[+project context (12 lines)]');
+    const list = personaList(catalog, 'en', new Map([['developer', '+ctx 12']]));
+    expect(list.find((l) => l.includes('--developer'))).toContain('+ctx 12');
     expect(list.find((l) => l.includes('--reviewer'))).not.toContain('project context');
   });
 });

@@ -7,6 +7,7 @@ import { type ContextLayer, contextDirs, lineCount, linesLabel, MAX_CONTEXT_LINE
 import { checkoutRoot, contextRoot, findProjectRoot, git, projectReinDir, realRoot, reinConfigDir, repositoryRoot } from './locations.js';
 import { writeFileAtomic, writeJsonAtomic } from './fs-util.js';
 import { MENU_TEXTS, type MenuTexts } from './menu-texts.js';
+import { printErr, printOut, shortPath } from './terminal.js';
 import {
   assertReinLayerPath,
   assertReinPath,
@@ -339,9 +340,9 @@ function problemText(t: StorageTexts, problem: ConfigProblem): string {
   return { json: t.configJson, object: t.configObject, value: t.configValue, board: t.configBoard, specs: t.configSpecs }[problem.kind](problem.file);
 }
 
-/** A path as the user reads it: under the project, from its root; elsewhere, whole. */
+/** A path as the user reads it: under the project, from its root; under home, with ~; elsewhere, whole. */
 export function shown(root: string, path: string): string {
-  return path.startsWith(`${root}${sep}`) ? relative(root, path) : path;
+  return shortPath(path, root);
 }
 
 /** `assertReinPath`, with the refusal in the user's language. */
@@ -403,7 +404,7 @@ export interface ProjectPaths {
 export function projectPaths(
   cwd: string,
   env: NodeJS.ProcessEnv = process.env,
-  warn: (line: string) => void = (line) => console.error(line),
+  warn: (line: string) => void = (line) => printErr(line),
 ): ProjectPaths {
   const { root, key, mode, filesIn, tracking, notes } = projectStorage(cwd, env);
   for (const note of notes) {
@@ -936,7 +937,7 @@ export function storageStatus(cwd: string, env: NodeJS.ProcessEnv = process.env,
   else if (asked.mode === 'tracked' && !tracked) lines.push(state.mode === 'repo' && inWorkTree(state.root) ? t.specsNotChosen : t.specsNeedRepo);
   for (const where of ['project', 'user'] as const) {
     const dir = where === 'project' ? join(state.root, REIN_DIR, 'teams') : join(reinConfigDir(env), 'teams');
-    lines.push(t.teamsLine(t.teamsWhere[where], where === 'project' ? shown(state.root, dir) : dir, savedTeamNames(dir)));
+    lines.push(t.teamsLine(t.teamsWhere[where], shown(state.root, dir), savedTeamNames(dir)));
   }
   for (const mode of ['external', 'repo'] as const) {
     const dirs = storageDirs(state.root, state.key, mode, env);
@@ -1045,7 +1046,7 @@ function editContext(cwd: string, name: string, chosen: ContextLayer | undefined
   const created = createFile(path);
   const root = dirname(dirname(dirname(path)));
   const ignore = layer === 'repo' && ignoreReinDir(root, env) ? join(root, REIN_DIR, '.gitignore') : undefined;
-  out(`rein: editing ${path}`);
+  out(`rein: editing ${shortPath(path, checkoutRoot(cwd))}`);
   try {
     openEditor(path, env);
   } finally {
@@ -1273,7 +1274,7 @@ export function contextInUse(cwd: string, personas: ReadonlySet<string>, env: No
 /** What `rein context status` shows: the key, each layer's files and the lines each persona gets. */
 function contextStatus(cwd: string, personas: ReadonlySet<string>, only: string | undefined, env: NodeJS.ProcessEnv): string[] {
   const { root, key, moved, warnings } = lookupProject(cwd, env);
-  const out = [...warnings, `Project: ${key}`, `Root:    ${root}`];
+  const out = [...warnings, `Project: ${key}`, `Root:    ${shortPath(root)}`];
   if (moved) out.push(movedHint(moved));
   out.push('');
 
@@ -1283,7 +1284,7 @@ function contextStatus(cwd: string, personas: ReadonlySet<string>, only: string 
   /** Lines of each name's files, in every layer together. */
   const sizes = new Map<string, number>();
   for (const [layer, dir] of contextDirs(checkoutRoot(cwd), key, env)) {
-    out.push(`${layer.padEnd(9)}${dir}`);
+    out.push(`${layer.padEnd(9)}${shown(root, dir)}`);
     const rows: string[] = [];
     for (const name of contextNames(dir, wanted)) {
       const row = (text: string) => rows.push(`         ${`${name}.md`.padEnd(14)} ${text}`);
@@ -1318,7 +1319,7 @@ export function runContext(
   personas: ReadonlySet<string>,
   cwd: string = process.cwd(),
   env: NodeJS.ProcessEnv = process.env,
-  out: (line: string) => void = (line) => console.log(line),
+  out: (line: string) => void = (line) => printOut(line),
 ): void {
   const [command = 'status', ...args] = argv;
   const known = command === 'edit' ? ['--repo', '--global', '--project'] : command === 'decline' ? ['--undo'] : command === 'promote' ? ['--replace'] : [];
@@ -1366,7 +1367,7 @@ export function runProject(
   opts: Pick<StorageOptions, 'activeRuns' | 'activeMembers' | 'texts'>,
   cwd: string = process.cwd(),
   env: NodeJS.ProcessEnv = process.env,
-  out: (line: string) => void = (line) => console.log(line),
+  out: (line: string) => void = (line) => printOut(line),
 ): void {
   const t = opts.texts ?? EN;
   const usage = new LocalizedError(t.usage, (texts) => texts.storage.usage);
@@ -1457,7 +1458,7 @@ export interface OpenProjectOptions {
  * git is made to ignore it first (`ignoreReinDir`).
  */
 export async function openProject(cwd: string, opts: OpenProjectOptions): Promise<void> {
-  const { personas, env = process.env, confirm, warn = (line: string) => console.error(line), texts = MENU_TEXTS.en } = opts;
+  const { personas, env = process.env, confirm, warn = (line: string) => printErr(line), texts = MENU_TEXTS.en } = opts;
   const project = lookupProject(cwd, env);
   const { root, key, moved, warnings } = project;
   for (const line of warnings) warn(line);

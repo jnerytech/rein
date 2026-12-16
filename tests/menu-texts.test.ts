@@ -30,6 +30,7 @@ function flatten(node: object, prefix = ''): Map<string, string> {
 /** The same in both languages: loanwords, technical names and symbols. */
 const SAME = new Set([
   'keys.enter',
+  'personaContextShort',
   'personaSource.built-in',
   'start.persona',
   'session.persona',

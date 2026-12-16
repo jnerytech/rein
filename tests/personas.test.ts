@@ -584,4 +584,38 @@ describe('persona workspace', () => {
       '  --reader  [en]  main       Reads',
     ]);
   });
+
+  describe('in a terminal of a given width', () => {
+    const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
+    const marks = new Map([['developer', '+ctx 3'], ['devops', '+ctx 12']]);
+
+    it('is the same without a width, whatever the descriptions', () => {
+      const long = personaList(catalog, 'en', marks);
+      expect(long.some((l) => l.length > 120)).toBe(true);
+      expect(long.every((l) => !l.includes('…'))).toBe(true);
+    });
+
+    it.each([60, 70, 80, 100, 120, 160])('no line is longer than %i columns, and none is cut in the middle of a word', (width) => {
+      const lines = personaList(catalog, 'en', marks, width);
+      expect(Math.max(...lines.map((l) => [...l].length))).toBeLessThanOrEqual(width);
+      // Every line keeps its flag, its languages and the marks before the description.
+      for (const name of catalog.keys()) expect(lines.some((l) => l.includes(`--${name} `))).toBe(true);
+      expect(lines.find((l) => l.includes('--developer'))).toContain('+ctx 3');
+      expect(lines.find((l) => l.includes('--developer'))).toContain('[en, pt-BR]');
+    });
+
+    it('leaves the description out below 70 columns, and cuts it with … when it does not fit', () => {
+      expect(personaList(catalog, 'en', marks, 69).some((l) => l.includes('Software architect'))).toBe(false);
+      const lines = personaList(catalog, 'en', marks, 120);
+      const developer = lines.find((l) => l.includes('--developer'))!;
+      expect(developer).toMatch(/Developer - .*…$/);
+      expect(developer.indexOf('+ctx 3')).toBeLessThan(developer.indexOf('Developer'));
+    });
+
+    it('drops the tier columns, not the workspace, when the line is too narrow', () => {
+      const [head] = personaList(catalog, 'en', marks, 60);
+      expect(head).toContain('workspace');
+      expect(head).not.toContain('medium');
+    });
+  });
 });

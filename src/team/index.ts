@@ -28,6 +28,7 @@ import { attachLine } from './member.js';
 import { realPorts } from './ports.js';
 import { prune } from './prune.js';
 import { sweepRun } from './sweep.js';
+import { printErr, printOut } from '../terminal.js';
 import { refreshMembers } from './refresh.js';
 import { setQuota, showQuota } from './quota.js';
 import { setModelCalls, modelCallsLines } from './model-calls.js';
@@ -79,8 +80,8 @@ async function start(args: StartArgs, catalog: PersonaCatalog): Promise<void> {
     validateTeam(def, new Set(catalog.keys()));
     const where = args.user ? 'user' : args.project ? 'project' : defaultTeamSource();
     const path = saveTeam(args.save, def, where);
-    console.error(`rein: saved team ${args.save} to ${path}`);
-    if (args.project && isIgnored(path)) console.error(MENU_TEXTS.en.storage.onlyHere);
+    printErr(`rein: saved team ${args.save} to ${path}`);
+    if (args.project && isIgnored(path)) printErr(MENU_TEXTS.en.storage.onlyHere);
     name = args.save;
   }
   if (!args.printCmd) await openSessionProject(process.cwd(), catalog, def.lang ?? DEFAULT_LANG);
@@ -132,15 +133,15 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
   const args = parseTeamArgs(argv, process.env, lang);
   switch (args.kind) {
     case 'help':
-      console.log(teamHelpText());
+      printOut(teamHelpText());
       return;
     case 'menu': {
       if (!process.stdin.isTTY || !process.stdout.isTTY) {
-        console.log(teamHelpText());
+        printOut(teamHelpText());
         return;
       }
       const language = menuLanguage(args.lang);
-      if (language.notice) console.error(`rein: ${language.notice}`);
+      if (language.notice) printErr(`rein: ${language.notice}`);
       intro('rein team');
       const result = await runTeamMenu(catalog, process.cwd(), { language });
       if (result.kind === 'resume') {
@@ -165,7 +166,7 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
       } catch (err) {
         if (!(err instanceof AmbiguousRunError)) throw err;
         err.runs.forEach((run, i) => {
-          if (i) console.log('');
+          if (i) printOut('');
           printStatus(run);
         });
       }
@@ -174,7 +175,7 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
     case 'stop': {
       const run = await pickRun(args.run, 'rein team stop');
       const stopped = stopRun(run);
-      console.log(`Stopped ${stopped} member session${stopped === 1 ? '' : 's'} of team ${run.run}.`);
+      printOut(`Stopped ${stopped} member session${stopped === 1 ? '' : 's'} of team ${run.run}.`);
       return;
     }
     case 'resume': {
@@ -189,7 +190,7 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
       return;
     }
     case 'edit':
-      console.log(editTeam(args, catalog, menuLanguage(lang).texts));
+      printOut(editTeam(args, catalog, menuLanguage(lang).texts));
       return;
     case 'quota': {
       const run = await pickRun(args.run, 'rein team quota');
@@ -200,7 +201,7 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
     case 'calls': {
       const run = await pickRun(args.run, 'rein team calls');
       const ports = realPorts();
-      if (args.limit === undefined) for (const line of modelCallsLines(run, ports)) console.log(line);
+      if (args.limit === undefined) for (const line of modelCallsLines(run, ports)) printOut(line);
       else setModelCalls(run, args.limit, ports);
       return;
     }
@@ -212,7 +213,7 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
     case 'remove': {
       const run = await pickRun(args.run, `rein team remove ${args.member}`);
       const member = removeMember(run, args.member);
-      console.log(`Removed ${member.name} from team ${run.run}.`);
+      printOut(`Removed ${member.name} from team ${run.run}.`);
       // Its session is stopped: now its worktree can go, or be kept with the work in it (ADR 0005, S5).
       sweepRun(run.run, realPorts(), { members: [member.name], leaving: true, discard: args.discard });
       return;
@@ -221,7 +222,7 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
       const run = await pickRun(args.run, 'rein team sweep', true);
       const members = args.members.map((name) => findMember(run, name).name);
       const entries = sweepRun(run.run, realPorts(), { members: members.length ? members : undefined });
-      if (!entries.length) console.log(`Team ${run.run} has no worktrees to sweep.`);
+      if (!entries.length) printOut(`Team ${run.run} has no worktrees to sweep.`);
       return;
     }
     case 'attach':
@@ -231,22 +232,22 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
       const run = await pickRun(args.run, `rein team add ${args.target}`);
       const opts = { fresh: args.fresh, name: args.name, autocompact: args.autocompact };
       if (args.printCmd) {
-        for (const line of describeAdd(run, args.target, opts, catalog)) console.log(line);
+        for (const line of describeAdd(run, args.target, opts, catalog)) printOut(line);
         return;
       }
       const { member, revived, removedAt, resumes } = addMember(run, args.target, opts, catalog);
       if (!revived) {
-        console.log(`Added ${member.name} (${member.persona}) to team ${run.run}.`);
-        console.log(`  session: ${member.session}  (message it with SendMessage; it will introduce itself to ${run.lead.session})`);
+        printOut(`Added ${member.name} (${member.persona}) to team ${run.run}.`);
+        printOut(`  session: ${member.session}  (message it with SendMessage; it will introduce itself to ${run.lead.session})`);
       } else {
         const how = resumes
           ? `resuming its conversation${removedAt ? ` (removed ${timeAgo(new Date(removedAt))})` : ''}`
           : 'as a new session (it had never saved a conversation)';
-        console.log(`Brought back ${member.name} (${member.persona}) to team ${run.run}, ${how}.`);
+        printOut(`Brought back ${member.name} (${member.persona}) to team ${run.run}, ${how}.`);
         const next = resumes ? `it will tell ${run.lead.session} it is back` : `it will introduce itself to ${run.lead.session}`;
-        console.log(`  session: ${member.session}  (${next})`);
+        printOut(`  session: ${member.session}  (${next})`);
       }
-      console.log(`  open it: ${attachLine(member, realPorts().host)}`);
+      printOut(`  open it: ${attachLine(member, realPorts().host)}`);
       return;
     }
     case 'prune':

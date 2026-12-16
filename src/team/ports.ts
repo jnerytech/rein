@@ -14,6 +14,7 @@ import { realGit, type Git } from './worktree.js';
 import { fsRunStore, readRun, sleepSync, stateDir, type RunMember, type TeamRun } from './registry.js';
 import { isContextOutOfDate, readSessionRecord, sessionContext, writeSessionRecord } from './session-record.js';
 import { TmuxHost } from './tmux-host.js';
+import { printErr, printOut } from '../terminal.js';
 
 /** The team registry: one record per run (`registry.ts` on disk, a map in tests). */
 export interface RunStore {
@@ -111,7 +112,7 @@ export function realPorts(env: NodeJS.ProcessEnv = process.env): TeamPorts {
       writeNew(file, text);
     },
     // Looked up on each call, so a spy on console sees it.
-    out: { info: (line) => console.log(line), warn: (line) => console.error(line) },
+    out: { info: (line) => printOut(line), warn: (line) => printErr(line) },
     claudeSupports: (flag) => claudeSupports(claudeBin(env), flag),
     signedIn: (dir) => {
       const bin = claudeBin(env);

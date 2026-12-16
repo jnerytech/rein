@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { textsFor } from '../src/menu-texts.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RefusedError } from '../src/args.js';
 import { contextDirs, loadContext, projectKey } from '../src/context.js';
@@ -60,7 +61,7 @@ function project() {
 const error = vi.spyOn(console, 'error').mockImplementation(() => {});
 afterEach(() => error.mockClear());
 
-const KEPT = 'rein: this repository keeps .rein/ in git: rein keeps your context and ADRs outside it until you run rein project store --no-gitignore.';
+const KEPT = textsFor('en').storage.keptOutside;
 
 describe('readStorage', () => {
   it.each([
