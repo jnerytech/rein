@@ -460,16 +460,16 @@ workflow and the release. It suits a small project, or a user who does not want 
    that much and no more); `src/context-new.ts` and `src/persona-new.ts` (the maintainer path in the first
    message and the guard's list when the project layer has no `maintainer`, or the existing file for an
    update, and only in `default` mode, with no link in the path); `src/context-review.ts` (takes a persona
-   file as a target, with no seen record) and `src/persona-new.ts` (review after the session); `src/menu-texts.ts` (the review texts in both
-   languages); docs of both languages (`personas.md`). Tests: the placeholder resolves to a file that
-   exists; the guard's list holds the maintainer path only when the offer applies; an existing project
-   `maintainer` is not overwritten; a persona file with a hard character is refused and restored; a new
-   persona from `rein persona new` goes through the review; the review's field line shows the first
-   `workspace:` of two and marks a change; an `invalid` field shows as an error and defaults to undo; the
-   `## Ask the user before` box is printed and a missing heading warns; a maintainer that exists is offered
-   as `update`, not `create`, and a change to it is a review target with the hash before the session; the
-   outline guide has the sections the persona structure test expects (`## Focus`, `## Principles`, `## How
-   you work`, `## Done means`, `## Report`).
+   file as a target, with no seen record) and `src/persona-new.ts` (review after the session);
+   `src/menu-texts.ts` (the review texts in both languages); docs of both languages (`personas.md`). Tests:
+   the placeholder resolves to a file that exists; the guard's list holds the maintainer path only when the
+   offer applies; an existing project `maintainer` is not overwritten; a persona file with a hard character
+   is refused and restored; a new persona from `rein persona new` goes through the review; the review's
+   field line shows the first `workspace:` of two and marks a change; an `invalid` field shows as an error
+   and defaults to undo; the `## Ask the user before` box is printed and a missing heading warns; a
+   maintainer that exists is offered as `update`, not `create`, and a change to it is a review target with
+   the hash before the session; the outline guide has the sections the persona structure test expects (`##
+   Focus`, `## Principles`, `## How you work`, `## Done means`, `## Report`).
 
 Each step ships alone, except that step 7 ships with step 4. Steps 5 and 6 are last because until then the lead
 still writes. Step 8 can wait.
