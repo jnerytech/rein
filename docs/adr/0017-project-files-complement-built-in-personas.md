@@ -101,12 +101,22 @@ yet, so nothing old needs a migration.
    a prompt of every session, so this closes the class instead of warning of it. Decided by the user on
    2026-12-16; it replaces the warning of ADR 0015 for `--mode` in these two commands.
 10. **A broad `allow` rule refuses the session.** The protection of `default` is "every write and every Bash
-    asks". A broad rule of the user or of the project (`Bash(echo:*)`, `Bash(*)`, `Write(*)`, as `broadAllow`
-    reads them) reopens the hole, so `rein context new` and `rein persona new` refuse to start. The message
-    names the rule and the file it comes from, and says how to go on: remove or narrow the rule, then run the
-    command again. Decided by the user on 2026-12-16; it replaces the warning of ADR 0015. The per-file `Edit`
-    rules for `all` and each built-in name stay as the layer that holds the overwrite of a complement; a new
-    name has only the guard and the hashes.
+    asks". An `allow` rule that lets a write pass without asking reopens the hole, so `rein context new` and
+    `rein persona new` refuse to start. A rule is broad when it is an `allow` of `Bash`, `Edit`, `Write` or
+    `NotebookEdit` whose pattern (a) is empty or `*` (the six texts `BROAD_ALLOW` holds today in
+    `src/team/hooks-check.ts`, and `NotebookEdit`), (b) begins with a command that writes or runs code
+    (`echo`, `printf`, `tee`, `cat`, `cp`, `mv`, `sed`, `dd`, `install`, `sh`, `bash`, `node`, `python`,
+    `perl`), as in `Bash(echo:*)`, or (c) covers a path inside one of the three persona folders. The list of
+    commands in (b) is open, and this is a known limit; the code keeps it in one place. The message names the
+    rule and the file it comes from, and says how to go on: remove or narrow the rule, then run the command
+    again. Only the user's settings count (`<claudeDir>/settings.json`): the session runs with
+    `--setting-sources user` (`CONTEXT_NEW_FLAGS`, `src/context-new.ts`), so a rule in the `.claude/` of the
+    project does not apply to it, and refusing for it would refuse with no effect. Step 4 measures this with
+    the real `claude` and a fake server (a rule `Bash(echo:*)` in the user's settings and another in the
+    project's); if the project's rule does apply, the check reads it too. Decided by the user on 2026-12-16
+    as "refuse, not only warn"; the criterion above is the architect's detail of that decision. The per-file
+    `Edit` rules for `all` and each built-in name stay as the layer that holds the overwrite of a complement;
+    a new name has only the guard and the hashes.
 
 ### What changes in the work of ADR 0015
 
@@ -208,9 +218,10 @@ Each step ships alone and leaves `main` green. The old `context/` folders are re
    and the refusal of a broad `allow` (item 10: `broadAllow` becomes a refusal that names the rule and its
    file). Tests: the guard refuses a file outside the list, a link, a relative path; the per-file rules
    exist for `all` and each built-in name; a changed file outside the list is a review target; `--mode
-   acceptEdits` and `yolo` are refused with the reason; each broad rule (`Bash(*)`, `Bash(echo:*)`,
-   `Write(*)`) from the user's and the project's settings refuses the start and names the rule and its file;
-   a narrow rule does not; the lab check of the permission modes of ADR 0015 runs again for the new folder.
+   acceptEdits` and `yolo` are refused with the reason; each broad rule of the user's settings (`Bash(*)`,
+   `Write(*)`, `Bash(echo:*)`, `Write(.rein/**)`) refuses the start and names the rule and its file; a
+   narrow rule (`Bash(git status)`) does not; the rule of the project's `.claude/` is measured, as item 10
+   says; the lab check of the permission modes of ADR 0015 runs again for the new folder.
 5. **The lead's guard** (developer-01; security-01 verifies). `src/hooks/lead-guard.ts` and
    `src/team/lead-settings.ts`. The hook already refuses a write outside the memory folder of Claude Code,
    so `projects/<key>/personas/` is refused for Write and Edit. The gap is Bash: `leadSettings` denies
