@@ -18,6 +18,8 @@
 
 Primeiro os comandos, depois as opções que eles compartilham.
 
+Num terminal, o rein ajusta o que imprime à largura da janela: quebra o texto longo nos espaços, encurta caminhos longos (relativos ao projeto, ou com `~`) e corta as descrições de `rein --list` com `…`. Num pipe ou arquivo, a saída vem inteira e sem mudança.
+
 ## Comandos
 
 ```

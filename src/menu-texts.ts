@@ -18,6 +18,8 @@ const en = {
   personaSource: { 'built-in': '', user: ' (user)', project: ' (project)' },
   /** Appended to a persona that has instructions of this project. */
   personaContext: (lines: number): string => ` +project context (${lines} line${lines === 1 ? '' : 's'})`,
+  /** The mark in `rein --list`: short, so a narrow terminal still shows it. */
+  personaContextShort: (lines: number): string => `+context ${lines}`,
   /** The guided session that writes this project's instructions for a persona. */
   context: {
     message: "Whose project instructions?",
@@ -646,6 +648,7 @@ const ptBR: MenuTexts = {
     days: (n) => `há ${n} d`,
   },
   personaSource: { 'built-in': '', user: ' (sua)', project: ' (projeto)' },
+  personaContextShort: (lines) => `+contexto ${lines}`,
   personaContext: (lines) => ` +contexto do projeto (${lines} ${lines === 1 ? 'linha' : 'linhas'})`,
   context: {
     message: 'Instruções do projeto de qual persona?',

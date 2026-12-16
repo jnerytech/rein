@@ -18,6 +18,8 @@
 
 The commands, then the options they share.
 
+In a terminal, rein fits what it prints to the width of the window: it wraps long text at spaces, shortens long paths (relative to the project, or with `~`) and cuts the descriptions in `rein --list` with `…`. Piped to a file or another command, the output is whole and unchanged.
+
 ## Commands
 
 ```

@@ -28,6 +28,7 @@ import {
   type PersonaCatalog,
 } from './personas.js';
 import { ignoreReinDir, projectPaths } from './project.js';
+import { printErr, shownPath } from './terminal.js';
 import { suggestSessionName } from './session-name.js';
 import { REIN_DIR } from './storage.js';
 import { findTemplate, templateWarning } from './templates.js';
@@ -155,19 +156,19 @@ function withProjectContext(
 ): { prompt: string; files: string[] } {
   const cwd = extras.cwd ?? process.cwd();
   const { files, warnings } = loadContext(checkoutRoot(cwd), key, persona, extras.env, textsFor(textLang).problems.repoFile);
-  for (const warning of warnings) console.error(`rein: ${warning}`);
+  for (const warning of warnings) printErr(`rein: ${warning}`);
   const compose = (taken: ContextFile[]) =>
     [prompt, contextBlock(taken, textLang), extras.appendix].filter(Boolean).join('\n\n');
   let fit = files.length;
   while (fit > 0 && Buffer.byteLength(compose(files.slice(0, fit))) > MAX_ARG_BYTES) fit--;
   const taken = files.slice(0, fit);
-  for (const file of taken) console.error(`rein: context ${file.path} (${file.layer}, ${linesLabel(file.lines)})`);
+  for (const file of taken) printErr(`rein: context ${shownPath(file.path, checkoutRoot(cwd), process.stderr)} (${file.layer}, ${linesLabel(file.lines)})`);
   for (const file of files.slice(fit)) {
-    console.error(`rein: skipping context file ${file.path}: the system prompt would pass the ${MAX_ARG_BYTES} bytes one argument can carry`);
+    printErr(`rein: skipping context file ${file.path}: the system prompt would pass the ${MAX_ARG_BYTES} bytes one argument can carry`);
   }
   const lines = taken.reduce((sum, file) => sum + file.lines, 0);
   if (lines > MAX_CONTEXT_LINES) {
-    console.error(
+    printErr(
       `rein: the project context of this session is ${linesLabel(lines)}, over ${MAX_CONTEXT_LINES}; ` +
         `nothing is cut, but consider trimming it (rein context status ${persona})`,
     );
@@ -231,7 +232,7 @@ export function prepare(catalog: PersonaCatalog, options: LaunchOptions, extras:
   let files: string[] = [];
   if (extras.personaTuning !== false) {
     const tuned = withPersonaTuning(catalog, options);
-    for (const warning of tuned.warnings) console.error(`rein: ${warning}`);
+    for (const warning of tuned.warnings) printErr(`rein: ${warning}`);
     options = tuned.options;
   }
   if (options.persona) {
@@ -239,11 +240,11 @@ export function prepare(catalog: PersonaCatalog, options: LaunchOptions, extras:
     if (!persona) throw unknownPersona(options.persona, new Set(catalog.keys()));
     const { variant, fellBack } = resolveVariant(persona, options.lang);
     if (fellBack) {
-      console.error(`rein: no "${options.lang}" version of ${persona.name}; using "${variant.lang}".`);
+      printErr(`rein: no "${options.lang}" version of ${persona.name}; using "${variant.lang}".`);
     }
     if (variant.source === 'project') {
       // Project personas come from the repository; say so, since they shape a session that may run in yolo mode.
-      console.error(`rein: using project persona ${variant.path}`);
+      printErr(`rein: using project persona ${variant.path}`);
     }
     // A project not yet recorded gets its record when its session opens (openSessionProject), not here.
     const paths = projectPaths(extras.cwd ?? process.cwd(), extras.env);
@@ -255,7 +256,7 @@ export function prepare(catalog: PersonaCatalog, options: LaunchOptions, extras:
     // Only a persona that names the spec template hears that the project's own is not used.
     const spec = variant.body.includes('{{SPEC_TEMPLATE}}') ? findTemplate(paths.root, 'spec', options.lang) : undefined;
     const refused = spec && templateWarning(spec, options.lang);
-    if (refused) console.error(`rein: ${refused}`);
+    if (refused) printErr(`rein: ${refused}`);
     const rendered = renderPersona(variant.body, {
       userDir: userPersonaDir(),
       projectDir: projectPersonaDir(),

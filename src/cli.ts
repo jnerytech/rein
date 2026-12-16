@@ -15,6 +15,7 @@ import { loadPersonas, personaList, projectPersonaDir, type PersonaCatalog } fro
 import { contextNewLaunch, parseContextNew } from './context-new.js';
 import { parsePersonaNew, personaNewLaunch, preparePersonaDir } from './persona-new.js';
 import { personaContextLines, prepareContextFile, runContext, runProject } from './project.js';
+import { printErr, printOut, terminalWidth } from './terminal.js';
 import { latestOrNewSession, timeAgo } from './session-name.js';
 import { activeMemberCount, activeRuns } from './team/active-runs.js';
 import { runTeam } from './team/index.js';
@@ -32,7 +33,7 @@ function version(): string {
 
 /** The project's files before a solo session: stops, or asks once. With `printCmd`, asks nothing and returns the comment to show. */
 function checkSoloProject(passthrough: string[], texts: MenuTexts, printCmd = false): string | undefined {
-  const session = { cwd: process.cwd(), env: process.env, passthrough, texts, ask: terminalAsk(), say: (line: string) => console.error(`rein: ${line}`) };
+  const session = { cwd: process.cwd(), env: process.env, passthrough, texts, ask: terminalAsk(), say: (line: string) => printErr(`rein: ${line}`) };
   if (printCmd) return describeSessionProject(session);
   checkSessionProject(session);
   return undefined;
@@ -49,23 +50,25 @@ async function launchCreator(options: LaunchOptions, catalog: PersonaCatalog, bi
 
 function printList(catalog: PersonaCatalog, lang: string, context: ReadonlyMap<string, number>): void {
   if (catalog.size === 0) {
-    console.log('No personas found.');
+    printOut('No personas found.');
     return;
   }
-  const marks = new Map([...context].map(([name, lines]) => [name, textsFor(lang).personaContext(lines).trim()]));
-  for (const line of personaList(catalog, lang, marks)) console.log(line);
+  const width = terminalWidth();
+  const t = textsFor(lang);
+  const marks = new Map([...context].map(([name, lines]) => [name, width === undefined ? t.personaContext(lines).trim() : t.personaContextShort(lines)]));
+  for (const line of personaList(catalog, lang, marks, width)) console.log(line);
 }
 
 /** For --last: switch to resuming the newest saved session of the persona, if there is one. */
 function resumeLast(options: LaunchOptions): void {
   const { latest, nextName } = latestOrNewSession(process.cwd(), options.persona!);
   if (!latest) {
-    console.error(`rein: no saved ${options.persona} session in this folder; starting a new one.`);
+    printErr(`rein: no saved ${options.persona} session in this folder; starting a new one.`);
     // Named here, from the same scan, so the launch does not read the folder again to pick the name.
     if (!options.name && shouldNameSession(options)) options.name = nextName;
     return;
   }
-  console.error(`rein: resuming ${latest.name} (${timeAgo(latest.updatedAt)}).`);
+  printErr(`rein: resuming ${latest.name} (${timeAgo(latest.updatedAt)}).`);
   options.session = 'resume';
   options.resumeId = latest.id;
 }
@@ -74,12 +77,12 @@ async function main(): Promise<void> {
   const bin = claudeBin();
   const catalog = loadPersonas(undefined, undefined, projectPersonaDir());
   // Before the arguments are read: to the parser a refused persona is an unknown one, and this says why.
-  for (const warning of catalog.refused ?? []) console.error(`rein: ${warning}`);
+  for (const warning of catalog.refused ?? []) printErr(`rein: ${warning}`);
   const parsed = parseArgs(process.argv.slice(2), new Set(catalog.keys()));
 
   switch (parsed.action) {
     case 'help':
-      console.log(helpText());
+      printOut(helpText());
       return;
     case 'version':
       console.log(version());
@@ -93,7 +96,7 @@ async function main(): Promise<void> {
     case 'context':
       if (parsed.argv[0] === 'new') {
         const { options, target } = contextNewLaunch(parseContextNew(parsed.argv.slice(1), new Set(catalog.keys())), new Set(catalog.keys()), parsed.lang ?? (process.env.REIN_LANG || undefined));
-        for (const line of prepareContextFile(process.cwd(), target)) console.error(line);
+        for (const line of prepareContextFile(process.cwd(), target)) printErr(line);
         await launchCreator(options, catalog, bin, parsed.lang);
         return;
       }
@@ -102,7 +105,7 @@ async function main(): Promise<void> {
     case 'persona': {
       if (parsed.argv[0] !== 'new') throw new UsageError('Usage: rein persona new [<name>] [--project|--user] [--mode <mode>|--safe]');
       const { options, target } = personaNewLaunch(parsePersonaNew(parsed.argv.slice(1)), new Set(catalog.keys()), parsed.lang ?? (process.env.REIN_LANG || undefined));
-      for (const line of preparePersonaDir(target)) console.error(line);
+      for (const line of preparePersonaDir(target)) printErr(line);
       await launchCreator(options, catalog, bin, parsed.lang);
       return;
     }
@@ -111,11 +114,11 @@ async function main(): Promise<void> {
       return;
     case 'interactive': {
       if (!process.stdin.isTTY || !process.stdout.isTTY) {
-        console.log(helpText());
+        printOut(helpText());
         return;
       }
       const language = menuLanguage(parsed.lang);
-      if (language.notice) console.error(`rein: ${language.notice}`);
+      if (language.notice) printErr(`rein: ${language.notice}`);
       let result = await runInteractive(catalog, bin, process.cwd(), { language });
       while (result.startTeam) {
         const team = await runTeamMenu(catalog, process.cwd(), { back: true, language });
@@ -135,8 +138,8 @@ async function main(): Promise<void> {
       }
       const { options, confirmed, contextNew, personaNew } = result;
       if (!confirmed) return;
-      if (contextNew) for (const line of prepareContextFile(process.cwd(), contextNew)) console.error(line);
-      if (personaNew) for (const line of preparePersonaDir(personaNew)) console.error(line);
+      if (contextNew) for (const line of prepareContextFile(process.cwd(), contextNew)) printErr(line);
+      if (personaNew) for (const line of preparePersonaDir(personaNew)) printErr(line);
       checkSoloProject(options.passthrough, language.texts);
       if (options.persona) await openSessionProject(process.cwd(), catalog, options.lang);
       const args = prepare(catalog, withSoloHub(options));
@@ -169,9 +172,10 @@ main().catch((err: unknown) => {
     const texts = err instanceof LocalizedError ? menuLanguage(languageFlag(process.argv.slice(2))).texts : MENU_TEXTS.en;
     const message = err instanceof LocalizedError ? err.localized(texts) : err.message;
     const help = err instanceof RefusedError ? '' : `\n${texts.problems.usageHint}`;
-    console.error(`rein: ${message}${help}`);
+    printErr(`rein: ${message}${help}`);
     process.exit(2);
   }
-  console.error(err instanceof Error ? `rein: ${err.message}` : err);
+  if (err instanceof Error) printErr(`rein: ${err.message}`);
+  else console.error(err);
   process.exit(1);
 });
