@@ -6,7 +6,7 @@
 import { fileURLToPath } from 'node:url';
 import { takeValue, UsageError, unknownPersona } from './args.js';
 import type { ContextLayer } from './context.js';
-import { FILES_ENV } from './hooks/lead-guard.js';
+import { FILES_ENV, realish } from './hooks/lead-guard.js';
 import { DEFAULT_LANG, isPermissionMode, PERMISSION_MODES, type LaunchOptions, type PermissionMode } from './options.js';
 import { claudeVersion } from './claude-cli.js';
 import { claudeConfigDir } from './claude-store.js';
@@ -109,10 +109,12 @@ export function contextNewLaunch(
  * the redirections at that path (measured on Claude Code 2.1.349); `Write(path)` does not.
  */
 export function deniedEdits(cwd: string, personas: ReadonlySet<string>, listed: readonly string[], env: NodeJS.ProcessEnv = process.env): string[] {
+  // A path as written and as resolved: a folder above it may be a link (dotfiles), and which of the two Claude Code compares is not known.
+  const forms = (path: string): string[] => [...new Set([path, realish(path)])];
   const files = ['all', ...personas].flatMap((name) => Object.values(contextFiles(cwd, name, env).paths));
-  const rules = files.filter((file) => !listed.includes(file)).map((file) => `Edit(${absoluteRulePath(file)})`);
-  const folders = [projectPersonaDir(cwd), userPersonaDir(env)].map((dir) => `Edit(${absoluteRulePath(dir)}/**)`);
-  return [...rules, ...folders];
+  const rules = files.flatMap(forms).filter((file) => !listed.includes(file)).map((file) => `Edit(${absoluteRulePath(file)})`);
+  const folders = [projectPersonaDir(cwd), userPersonaDir(env)].flatMap(forms).map((dir) => `Edit(${absoluteRulePath(dir)}/**)`);
+  return [...new Set([...rules, ...folders])];
 }
 
 /**
@@ -151,7 +153,9 @@ export function contextNewSession(
   cwd: string = process.cwd(),
   env: NodeJS.ProcessEnv = process.env,
 ): { settings: object; env: Record<string, string>; notes: string[] } {
-  const guard = contextNewGuard([target.path], deniedEdits(cwd, personas, [target.path], env));
+  // The hook compares resolved paths and a list entry must be its own resolved path, so rein resolves it here (a link above the folder, such as ~/.config, is common).
+  const listed = [target.path, realish(target.path)];
+  const guard = contextNewGuard([realish(target.path)], deniedEdits(cwd, personas, listed, env));
   const notes: string[] = permission === 'acceptEdits' ? [texts.contextNew.acceptEdits] : [];
   const installed = claudeVersion(bin);
   if (installed !== undefined && installed !== MEASURED_CLAUDE_VERSION) notes.push(texts.contextNew.versionDiffers(installed, MEASURED_CLAUDE_VERSION));

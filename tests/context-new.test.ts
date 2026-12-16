@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { UsageError } from '../src/args.js';
 import { CONTEXT_NEW_FLAGS, CONTEXT_NEW_PERMISSION, contextNewGuard, contextNewLaunch, contextNewPrompt, contextNewSession, deniedEdits, MEASURED_CLAUDE_VERSION, parseContextNew } from '../src/context-new.js';
-import { FILES_ENV } from '../src/hooks/lead-guard.js';
+import { FILES_ENV, filesRefusal, realish } from '../src/hooks/lead-guard.js';
 import { textsFor } from '../src/menu-texts.js';
 import { prepare } from '../src/launch.js';
 import { loadPersonas, personaList } from '../src/personas.js';
@@ -237,6 +237,36 @@ describe('the guard of the creator session (ADR 0015, section 2)', () => {
     ]);
     expect(contextNewSession(target, personas, bin, texts, 'acceptEdits', repo, sessionEnv).notes[0]).toBe(texts.contextNew.acceptEdits);
     // The guard lists only the file this session writes.
-    expect(session(sessionEnv).env[FILES_ENV]).toBe(JSON.stringify([target.path]));
+    expect(session(sessionEnv).env[FILES_ENV]).toBe(JSON.stringify([realish(target.path)]));
+  });
+});
+
+describe('the guard when a folder above the file is a link (dotfiles)', () => {
+  it('lists the resolved path, so the hook allows the file and still refuses its neighbours', () => {
+    const { base, repo } = sandbox();
+    const real = join(base, 'real-config');
+    mkdirSync(real);
+    symlinkSync(real, join(base, 'config'));
+    const env = { XDG_CONFIG_HOME: join(base, 'config') };
+    const bin = join(base, 'claude-bin');
+    writeFileSync(bin, `#!/bin/sh\necho '${MEASURED_CLAUDE_VERSION} (Claude Code)'\n`);
+    chmodSync(bin, 0o755);
+    for (const layer of ['global', 'project'] as const) {
+      const { target } = contextNewLaunch({ name: 'developer', layer }, personas, 'en', repo, env);
+      expect(target.path.startsWith(join(base, 'config'))).toBe(true);
+      prepareContextFile(repo, target, env);
+      const session = contextNewSession(target, personas, bin, textsFor('en'), undefined, repo, env);
+      const list = session.env[FILES_ENV];
+      expect(JSON.parse(list!)).toEqual([join(real, target.path.slice(join(base, 'config').length + 1))]);
+      const edit = (file_path: string) => ({ cwd: repo, tool_input: { file_path } });
+      expect(filesRefusal(edit(target.path), list)).toBeUndefined();
+      expect(filesRefusal(edit(`${target.path}.bak`), list)).toBeDefined();
+      expect(filesRefusal(edit(join(repo, 'package.json')), list)).toBeDefined();
+      // Denied in both forms, except the file itself in both forms.
+      const rules = (session.settings as { permissions: { deny: string[] } }).permissions.deny;
+      expect(rules.some((r) => r.includes(`${real.replace(/^\/+/, '')}/`) && r.endsWith('all.md)'))).toBe(true);
+      expect(rules.some((r) => r.includes(join(base, 'config').replace(/^\/+/, '')) && r.endsWith('all.md)'))).toBe(true);
+      expect(rules.some((r) => r.endsWith('/developer.md)') && r.includes(`${real.replace(/^\/+/, '')}/`) && r.includes(target.layer === 'global' ? '/rein/context/' : '/projects/'))).toBe(false);
+    }
   });
 });

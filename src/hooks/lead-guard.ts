@@ -26,7 +26,7 @@ const MAX_LINKS = 40;
  * it exists), with the parts that do not exist yet appended. A link along the way is followed even
  * when its target does not exist yet (a dangling link): writing through it writes at its target.
  */
-function realish(path: string, links = 0): string {
+export function realish(path: string, links = 0): string {
   const missing: string[] = [];
   let at = path;
   for (;;) {

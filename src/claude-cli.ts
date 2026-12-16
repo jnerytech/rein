@@ -21,7 +21,7 @@ export function claudeSupports(bin: string, flag: string): boolean | undefined {
 
 /** The version `claude --version` at `bin` prints (`2.1.349 (Claude Code)` gives `2.1.349`); undefined when it does not run or prints none. */
 export function claudeVersion(bin: string): string | undefined {
-  const result = spawnSync(bin, ['--version'], { encoding: 'utf8', timeout: 10_000 });
+  const result = spawnSync(bin, ['--version'], { encoding: 'utf8', timeout: 3_000 });
   if (result.error || result.status !== 0) return undefined;
   return /^\s*(\d+\.\d+\.\d+)/.exec(`${result.stdout}`)?.[1];
 }

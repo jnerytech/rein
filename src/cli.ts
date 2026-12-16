@@ -47,7 +47,7 @@ async function launchCreator(options: LaunchOptions, catalog: PersonaCatalog, bi
   await openSessionProject(process.cwd(), catalog, options.lang);
   // A context session edits only its file: the guard travels in its `--settings` and environment (ADR 0015, section 2).
   const guard = contextNew ? contextNewSession(contextNew, new Set(catalog.keys()), bin, texts, options.permission) : undefined;
-  for (const line of guard?.notes ?? []) console.error(line);
+  for (const line of guard?.notes ?? []) printErr(line);
   const args = prepare(catalog, withPromptRefresh(withSoloHub(options), bin), guard ? { settings: guard.settings } : {});
   exportEffort(args);
   launch(bin, args, guard ? { env: guard.env } : {});
@@ -148,7 +148,7 @@ async function main(): Promise<void> {
       checkSoloProject(options.passthrough, language.texts);
       if (options.persona) await openSessionProject(process.cwd(), catalog, options.lang);
       const guard = contextNew ? contextNewSession(contextNew, new Set(catalog.keys()), bin, language.texts, options.permission) : undefined;
-      for (const line of guard?.notes ?? []) console.error(line);
+      for (const line of guard?.notes ?? []) printErr(line);
       const args = prepare(catalog, withSoloHub(options), guard ? { settings: guard.settings } : {});
       exportEffort(args);
       launch(bin, args, guard ? { env: guard.env } : {});
