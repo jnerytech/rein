@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { unknownPersona } from './args.js';
 import { readBlock } from './blocks.js';
@@ -249,7 +249,9 @@ export function prepare(catalog: PersonaCatalog, options: LaunchOptions, extras:
     const paths = projectPaths(extras.cwd ?? process.cwd(), extras.env);
     // A prompt that names .rein/ is built only once git leaves it out, under --print-cmd too: the
     // printed command opens the same session (ADR 0011, section 1).
-    if (paths.context === join(paths.root, REIN_DIR, 'context')) ignoreReinDir(paths.root, extras.env);
+    // So is a session that can write the project's personas or templates there, whatever the storage mode: they live in .rein/ in both.
+    const keepsInRein = paths.context === join(paths.root, REIN_DIR, 'context') || variant.body.includes('{{PROJECT_PERSONA_DIR}}') || existsSync(join(paths.root, REIN_DIR));
+    if (keepsInRein) ignoreReinDir(paths.root, extras.env);
     // Only a persona that names the spec template hears that the project's own is not used.
     const spec = variant.body.includes('{{SPEC_TEMPLATE}}') ? findTemplate(paths.root, 'spec', options.lang) : undefined;
     const refused = spec && templateWarning(spec, options.lang);

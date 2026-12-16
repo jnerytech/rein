@@ -13,6 +13,7 @@
 - [Um board por equipe, ou por projeto](#um-board-por-equipe-ou-por-projeto)
 - [Contexto no modo `repo`](#contexto-no-modo-repo)
 - [Antes do `git clean`](#antes-do-git-clean)
+- [O que o rein cria em `.rein/` e se o git vê](#o-que-o-rein-cria-em-rein-e-se-o-git-vê)
 
 Num projeto git, o rein guarda o que armazena do projeto em `.rein/`, dentro do repositório (`repo`), e o git
 ignora essa pasta até você escolher o contrário. Fora do git, ou quando o projeto pede, o rein guarda os
@@ -131,3 +132,26 @@ deles.
 Não rode `git clean -x` no checkout principal enquanto você usa o `.rein/`: ele apaga o contexto, os
 ADRs, os boards e as specs ignorados que estão ali. `rein team prune` apaga a pasta de uma run em `.rein/runs/` junto com a run; as specs e os
 boards arquivados ficam.
+
+## O que o rein cria em `.rein/` e se o git vê
+
+O git não vê nada disso por padrão. O rein escreve o `.rein/.gitignore` (que ignora tudo na pasta) antes de fazer o
+primeiro arquivo ali, então uma pasta que aparece depois, como `personas/`, também fica coberta. Um teste faz cada
+item abaixo num repositório git novo e confere que o `git status` fica vazio e que o git aponta um `.gitignore` do `.rein/` como a regra.
+
+| O quê | Feito por | Onde | O git vê |
+| --- | --- | --- | --- |
+| Contexto do projeto | `rein context new`, `edit`, `promote` | `.rein/context/` (modo `repo`, ou `--repo`) | Não |
+| Seu contexto privado do projeto | `rein context new --project`, `edit --project` | `~/.config/rein/projects/<chave>/context/` | Não está no repositório |
+| Personas do projeto | `rein persona new`, `rein --persona-creator` | `.rein/personas/<idioma>/` nos dois modos | Não |
+| Equipes salvas do projeto | `rein team ... --save --project` | `.rein/teams/` | Não |
+| ADRs do arquiteto | a persona architect | `.rein/adr/` (modo `repo`) | Não |
+| Specs, board do projeto, boards arquivados | a líder de uma equipe, `rein team prune` | `.rein/specs/`, `.rein/board/`, `.rein/boards/`: cada uma também tem um `.gitignore` próprio | Não |
+| O board de uma run | `rein team` | `.rein/runs/<run>/` (modo `repo`), com `.gitignore` próprio | Não |
+| Modelos de board e de spec | você | `.rein/templates/` nos dois modos | Não |
+| A escolha de armazenamento | `rein project store` | `.rein/config.json` | Não, a menos que o seu repositório o versione |
+
+No modo `external`, as personas, os modelos e as equipes do projeto continuam em `.rein/`, então o rein ainda escreve o
+`.rein/.gitignore` quando uma sessão começa num projeto que tem `.rein/`, e quando cria uma persona. Fora do git não há
+o que ignorar. Dois casos aparecem no git de propósito: você escolheu versionar o `.rein/` (`rein project store --no-gitignore`),
+e as specs quando você escolheu que o git as versione.
