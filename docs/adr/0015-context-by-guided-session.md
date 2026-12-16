@@ -4,7 +4,7 @@ title: "Project context changes only by a guided session the user starts"
 status: proposed
 implementation: not-started
 date: 2026-12-16
-related: ["0003", "0004", "0007", "0013"]
+related: ["0003", "0004", "0007", "0013", "0016"]
 supersedes: []
 superseded-by: null
 refs: []
@@ -79,6 +79,12 @@ What exists today:
   environment variable with the paths). Bash is not covered: its own prompts stay, and what the project
   holds is data, as the creator's text already says.
 - A session that ends without changing a file leaves it alone.
+- By ADR 0016 the creator writes every context file in English, whatever language the user speaks, and the
+  interview is held in the user's language. At the end it asks "Save a copy in <language> to read? It is
+  never sent to a model." and, on yes, writes the copy to the path rein gave for it
+  (`projects/<key>/copies/<lang>/context/<name>.md`). rein adds those paths to the guard's list when the
+  language is not English, skips them in the review of section 4 (nothing loads them), and writes their
+  first line (the hash of the English file) when the session ends.
 
 ### 3. The session runs inside the command that offers it
 
@@ -150,6 +156,55 @@ answers the question, the refusal inside a session in the function that writes, 
 The `wx` flaw of `replaceContext` and `promote` (`copyFileSync` to `<target>.<pid>.tmp` follows a link a
 repository can commit) ships first, as its own commit, before any step below.
 
+### 7. The creator can suggest a project maintainer
+
+A maintainer is one solo session that takes a change from code to a green CI: tests, security, docs, the
+workflow and the release. It suits a small project, or a user who does not want to set up a team. rein's own
+`.rein/personas/en/maintainer.md` is the model.
+
+- **Where the offer comes from.** At the end of the guided session of section 2, after the context files are
+  written and before rein reviews them, and in `rein persona new` with no name, as the first suggestion. The
+  creator asks once with `AskUserQuestion`: "Also create a maintainer for this project? One session that
+  does the whole change, for solo work." Nothing else changes if the answer is no, and no decline is
+  recorded: it is a suggestion, not a setup step.
+- **What the creator fills in, from the project.** It reads the project first, as it does for context, and
+  puts in only what it saw: the real check commands (the scripts in the manifest, the Makefile, the steps of
+  the CI workflow), the release steps if the project has a release workflow or a release section in its
+  docs, the folders and languages, the commit style from `git log`. A command it did not find is left out,
+  not guessed. A guide the creator reads only when the answer is yes, `guides/en/maintainer-outline.md`
+  (found through a `{{MAINTAINER_GUIDE}}` placeholder, as `{{EARS_GUIDE}}` is), carries the outline: focus,
+  principles (a change is a complete slice, small and reversible steps, fix the cause), how it works
+  (orient, design apart, abuse before coding, small steps, verify with the project's commands, review the
+  diff, deliver), done means, report. This keeps the persona-creator's own text, and its word cap, small.
+- **What needs the user first.** The creator asks which actions the maintainer takes alone. The list it
+  offers starts safe: push, publish or release, deploy, delete a branch or data, run a migration, change
+  the CI's permissions. Each unchecked action is written as "ask the user before: ...". Nothing is
+  pre-checked.
+- **Workspace and model.** `workspace: main` is the recommended answer to the question the creator already
+  asks, since a solo session works in the user's checkout; `worktree` stays one choice away. `model: opus`
+  and `effort: medium` are offered as the default, as for rein's own.
+- **Where it is written.** `.rein/personas/en/maintainer.md` in the project (by ADR 0016, English only; the
+  creator offers the reading copy as it does for context). `rein persona new` already chooses the place
+  from the flag or the folder; here the project is the default. Git ignores `.rein/` unless the user
+  chose to track it, so the file stays on this machine, as every project persona does.
+- **It is a persona, so it is reviewed.** A persona file is the whole system prompt of a session, a stronger
+  place for an injected line than a context file. The review of section 4 therefore takes the maintainer
+  file as one more target: the hard set on the whole file, the flags on the changed lines, the diff, the
+  keep or undo. There is no "seen" record for it, since a persona is not a context file; the user keeps it
+  after reading it. The same review runs after `rein persona new` for any persona, which today has none.
+- **When one exists.** The creator checks the catalog first. A `maintainer` in the project layer is not
+  overwritten: the creator offers to update it, shows what would change and writes only after approval, and
+  the diff of the review shows it again. One in the user layer or built-in is named in the question ("this
+  would replace your own maintainer in this project").
+- **Not in the team's context.** The maintainer is for solo work. The team offers of section 3 list `all`,
+  the lead and the personas of the active members, so it is not there. `all.md` still reaches it, as it
+  reaches every persona. Its description says "for a solo session", so a lead that reads the catalog does
+  not pick it for a team by habit; a user who puts it in a team gets `workspace: main` as written.
+- **Not a built-in persona.** The useful part of a maintainer is the project's commands and its list of what
+  to ask first, and a built-in one would hold neither. A generic one would also be the `developer` with the
+  `devops` rules and a release step, with a default that can publish. ADR 0004 cut the built-ins to twelve
+  for the cost of keeping them. A suggestion per project keeps the content true.
+
 ## Alternatives considered
 
 - **A queue of proposals, applied by `rein context apply`** (the earlier version of this ADR). It needed a
@@ -162,6 +217,9 @@ repository can commit) ships first, as its own commit, before any step below.
   eight files, and the same questions repeated. A single session with a list costs a longer prompt. Chosen.
 - **Approve through Claude Code's permission prompt inside the lead's session.** It would show a command, not
   the diff, and it is not known to work in the lead's yolo mode. Dropped.
+- **A built-in `maintainer` persona.** Its content depends on the project (commands, release, what to ask
+  first), and a generic one would hold a release step with a default that can publish. A suggestion per
+  project is chosen (section 7).
 - **Ask "update the context?" at every resume.** A new question for a team the user did not want to touch.
   Dropped for the flag and the menu choice.
 
@@ -196,8 +254,10 @@ repository can commit) ships first, as its own commit, before any step below.
    `--settings` in `src/context-new.ts`. Tests in `tests/hooks/`: an edit outside the list is blocked, one
    in it passes, a guard that fails blocks.
 3. **`new` with several files.** `src/context-new.ts` (parse a list, the prompt with every path),
-   `src/project.ts` (`contextTarget` per name), `personas/{en,pt-BR}/persona-creator.md`, `docs`. Tests:
-   `tests/context-new.test.ts` (a list, an unknown persona, `all` once), `tests/persona-structure.test.ts`.
+   `src/project.ts` (`contextTarget` per name), `personas/{en,pt-BR}/persona-creator.md` (only `en` once
+   ADR 0016 is in; the creator writes English and offers the reading copy at the end, section 2), `docs`.
+   Tests: `tests/context-new.test.ts` (a list, an unknown persona, `all` once, the copy path in the guard's
+   list only for a language other than English), `tests/persona-structure.test.ts`.
 4. **The review.** New `src/context-review.ts` (the copies in `context-prev/`, the hard set, the flags, the
    diff and its escapes, keep and undo, the hash check, the seen record), `src/project.ts` (`rein context
    review`), `src/cli.ts` (`new` goes through `runSession`, then the review), `src/menu-texts.ts` (English
@@ -218,10 +278,27 @@ repository can commit) ships first, as its own commit, before any step below.
 7. **Optional: detect a change made outside rein.** `keep` and `edit` record the hash of the text; a session
    start compares it with the file and says "the context changed outside rein".
 
-Each step ships alone. Steps 5 and 6 are last because until then the lead still writes.
+8. **The maintainer suggestion** (section 7), after step 4, because it uses the review. New
+   `guides/en/maintainer-outline.md` (with `guides/pt-BR/` until ADR 0016 deletes that folder);
+   `src/personas.ts` (the `{{MAINTAINER_GUIDE}}` placeholder next to `{{EARS_GUIDE}}`, line 446);
+   `personas/{en,pt-BR}/persona-creator.md` (about 60 words: when to suggest, read the guide on yes, ask
+   what needs the user first, never overwrite; the word cap in `tests/persona-structure.test.ts` rises by
+   that much and no more); `src/context-new.ts` and `src/persona-new.ts` (the maintainer path in the first
+   message and the guard's list when the project layer has no `maintainer`, or the existing file for an
+   update); `src/context-review.ts` (takes a persona file as a target, with no seen record) and
+   `src/persona-new.ts` (review after the session); `src/menu-texts.ts` (the review texts in both
+   languages); docs of both languages (`personas.md`). Tests: the placeholder resolves to a file that
+   exists; the guard's list holds the maintainer path only when the offer applies; an existing project
+   `maintainer` is not overwritten; a persona file with a hard character is refused and restored; a new
+   persona from `rein persona new` goes through the review; the outline guide has the sections the persona
+   structure test expects (`## Focus`, `## Principles`, `## How you work`, `## Done means`, `## Report`).
+
+Each step ships alone. Steps 5 and 6 are last because until then the lead still writes. Step 8 can wait.
 
 ## What stays without a test
 
+- That the creator's suggestion of a maintainer is useful and reads the project's real commands
+  (the outline is tested; the choice of what to put in it only shows in a real session).
 - That the persona-creator interviews well for several files at once, and that its draft is good: only real
   sessions show it.
 - A real terminal: the diff and the question with wide characters or a narrow window; Ctrl+C during the
@@ -232,12 +309,26 @@ Each step ships alone. Steps 5 and 6 are last because until then the lead still 
 - That a shell opened by `rein team attach` or by the team's tmux window does not inherit `CLAUDECODE`, or
   the user would be refused in their own terminal: a lab check before step 6.
 
+## Decided with this ADR
+
+The user answered these, through the lead, on 2026-12-16. They stand as decisions when the ADR is accepted.
+
+1. One session for all the files of a team, all marked, and the user unmarks what they do not want.
+2. "No" to the first offer records the decline, so a team starts quickly next time; `rein context new` or
+   `decline --undo` brings the offer back.
+3. The offer asks the git question itself, once, before the session, with the choices of `rein project
+   store`.
+4. Text with typographic quotes or dashes is not flagged. Only letters outside Latin-1 and Latin Extended-A
+   are.
+
 ## Open questions
 
-- **One session for the files, or one each?** Proposed answer: one session, all the team's files marked.
-- **What does "no" to the first offer do?** Proposed answer: it records the decline, so a team starts
-  quickly next time; `rein context new` or `decline --undo` brings it back.
-- **Does the first-time offer ask the git question itself?** Proposed answer: yes, once, before the session,
-  with the existing `rein project store` choices.
-- **Should text with typographic quotes or dashes be flagged?** Proposed answer: no. Only the letters outside
-  Latin-1 and Latin Extended-A are flagged.
+- **Does a team's lead recruit the maintainer?** Proposed answer: not by design (the description says "for a
+  solo session" and the team offers do not list it), and no code stops it. A later ADR can add a rule if a
+  lead does it in practice.
+- **Should `rein persona new` with a name also suggest the maintainer?** Proposed answer: no. A user who
+  names a persona knows what they want; the suggestion is only for the context session and for `persona new`
+  with no name.
+- **Does the review of a persona file need its own "seen" notice?** Proposed answer: no for a file made by
+  the CLI session. A persona file that arrives by `git pull` is a separate question for ADR 0003's notice
+  of changed repository files, which this ADR does not change.
