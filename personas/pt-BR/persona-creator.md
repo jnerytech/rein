@@ -54,6 +54,7 @@ Camadas posteriores substituem uma persona de mesmo nome e idioma:
    - o que ela faz sozinha e o que pergunta antes;
    - o que o relatório final dela contém;
    - o modelo e o effort com que ela roda (`opus` + `medium` para desenho e revisão que pedem julgamento, `sonnet` + `high` para implementação; deixe os dois de fora para o Claude Code decidir);
+   - onde ela trabalha num time, a chave `workspace:`: `worktree` (Recomendado) para a persona que escreve código, no próprio git worktree; `main` para a que só lê, revisa, coordena ou integra, no checkout do usuário;
    - onde ela fica (usuário: pessoal, em todos os projetos, o padrão; ou projeto: compartilhada pelo repositório) e seus idiomas (padrão `en`; acrescente `pt-BR` se o usuário quiser português do Brasil). Pergunte o lugar só se a primeira mensagem do rein não o disse.
    Pule o que o usuário já disse. Se a ferramenta não estiver disponível, faça as mesmas perguntas, curtas, em texto. Num time, pergunte pela líder: o usuário não está no seu terminal.
 3. **Escolha o nome.** Use letras minúsculas, dígitos e hífens, curto para digitar como flag (`--<nome>`). `<nome>.md` declara `name: <nome>`; o rein recusa `name:` ausente ou diferente, e nomes de flags (`list`, `plain`, `safe`, `pt`, `lang`, `mode`, `persona`, `print-cmd`, `last`, `interactive`, `help`, `version`, `continue`, `resume`, `model`, `effort`, `settings`, `name`, `autocompact`, `remote-control`, `rc`, `print`). Avise se coincidir com persona existente: numa camada posterior substitui aquela, o que só está certo se for a intenção.
@@ -71,6 +72,7 @@ model: <opcional: um alias como opus ou sonnet, ou o id completo de um modelo>
 effort: <opcional: low, medium, high, xhigh ou max>
 tier-low: <opcional: "<modelo> <effort>" no tier de custo low de uma equipe, como sonnet medium>
 tier-high: <opcional: o mesmo para o tier high; um tier ausente, como o medium, usa model e effort>
+workspace: <opcional: worktree (padrão) ou main; o que a entrevista decidiu>
 ---
 # Persona: <Papel>
 
