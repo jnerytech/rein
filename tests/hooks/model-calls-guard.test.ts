@@ -7,11 +7,11 @@ import { tmpDir } from '../fakes/tmp.js';
 // ADR 0014: the hook that counts the model calls of a turn. It prints only its own text and fails open.
 
 let dir: string;
-const args = (member = 'developer-01', lang = 'en') => ({ dir, member, lang });
+const args = (member = 'developer-01') => ({ dir, member });
 const batch = (turn: string, calls = 1, onlyMessages = false): BatchInput => ({ turn, calls, onlyMessages });
 const limits = (warn: number, stop: number) => writeFileSync(join(dir, LIMITS_FILE), JSON.stringify({ warn, stop }));
-const block = (kind: Parameters<typeof modelCallsText>[0], calls: number, stop = 6) => ({ decision: 'block', reason: modelCallsText(kind, 'en', calls, stop) });
-const tell = (kind: Parameters<typeof modelCallsText>[0], calls: number, limit: number) => ({ hookSpecificOutput: { hookEventName: 'PostToolBatch', additionalContext: modelCallsText(kind, 'en', calls, limit) } });
+const block = (kind: Parameters<typeof modelCallsText>[0], calls: number, stop = 6) => ({ decision: 'block', reason: modelCallsText(kind, calls, stop) });
+const tell = (kind: Parameters<typeof modelCallsText>[0], calls: number, limit: number) => ({ hookSpecificOutput: { hookEventName: 'PostToolBatch', additionalContext: modelCallsText(kind, calls, limit) } });
 
 beforeEach(() => {
   dir = join(realpathSync(tmpDir('rein-calls-')), 'turns');
@@ -37,7 +37,7 @@ describe('model-call guard', () => {
 
   it('at the stop a member is told to write the lead; later in that turn only messages go through', () => {
     expect(guard(args(), batch('t1', 6), 5)).toEqual(tell('member', 6, 6));
-    expect(modelCallsText('member', 'en', 6, 6)).toMatch(/Write to the lead \(SendMessage\)/);
+    expect(modelCallsText('member', 6, 6)).toMatch(/Write to the lead \(SendMessage\)/);
     expect(readCounter(dir, 'developer-01')).toMatchObject({ over: 5, streak: 1 });
     expect(guard(args(), batch('t1', 1, true), 6)).toBeUndefined();
     expect(guard(args(), batch('t1', 1, false), 7)).toEqual(block('blocked', 8));
@@ -55,7 +55,7 @@ describe('model-call guard', () => {
   it('the lead is stopped at once, every batch of that turn, and a new message starts again', () => {
     expect(guard(args('lead'), batch('t1', 6), 5)).toEqual(block('lead', 6));
     expect(guard(args('lead'), batch('t1', 1, true), 6)).toEqual(block('lead', 7));
-    expect(modelCallsText('lead', 'en', 6, 6)).toMatch(/tell the user/);
+    expect(modelCallsText('lead', 6, 6)).toMatch(/tell the user/);
     expect(guard(args('lead'), batch('t2', 1), 7)).toBeUndefined();
   });
 
@@ -114,11 +114,11 @@ describe('model-call guard', () => {
   });
 
   it('refuses a relative folder and a bad member name, and fails open when the folder is a file', () => {
-    expect(guard({ dir: 'turns', member: 'a', lang: 'en' }, batch('t', 999), 1)).toBeUndefined();
+    expect(guard({ dir: 'turns', member: 'a' }, batch('t', 999), 1)).toBeUndefined();
     for (const member of ['', '../x', 'A', 'a b', 'a'.repeat(70)]) expect(guard(args(member), batch('t', 999), 1)).toBeUndefined();
     const file = join(dir, 'afile');
     writeFileSync(file, 'x');
-    expect(guard({ dir: file, member: 'a', lang: 'en' }, batch('t', 999), 1)).toEqual(tell('member', 999, 200));
+    expect(guard({ dir: file, member: 'a' }, batch('t', 999), 1)).toEqual(tell('member', 999, 200));
   });
 
   it('a batch with no turn id is not counted and never blocks; the stop does not outlive its turn', () => {
@@ -160,9 +160,8 @@ describe('model-call guard', () => {
     for (const text of ['', 'nope', 'null', '[]']) expect(readInput(text)).toMatchObject({ calls: 1, onlyMessages: false });
   });
 
-  it('speaks Portuguese when asked', () => {
-    expect(modelCallsText('member', 'pt-BR', 1, 1)).toMatch(/Escreva à líder \(SendMessage\)/);
-    expect(modelCallsText('lead', 'pt-BR', 1, 1)).toMatch(/diga ao usuário/);
+  it('speaks English whatever the language of the team (ADR 0016)', () => {
+    for (const kind of ['warn', 'member', 'lead', 'paused', 'blocked'] as const) expect(modelCallsText(kind, 7, 6)).not.toMatch(/[ãçõéíóú]/);
   });
 });
 

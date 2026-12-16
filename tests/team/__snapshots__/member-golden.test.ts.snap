@@ -1297,7 +1297,7 @@ Você é "developer", membro da equipe rein "golden-01", rodando na sua própria
 Board de tarefas: /state/rein/teams/golden-01/board.md (mantido pelo pm).
 Specs curtas: /state/rein/teams/golden-01/specs/ (escritas pelo pm; todas as equipes do projeto usam esta pasta).
 Colegas (nome da sessão, papel):
-- golden-01-reviewer — reviewer (reviewer): Revisor de código
+- golden-01-reviewer — reviewer (reviewer): Code reviewer
 - golden-01-debugger — debugger (debugger): Debugger
 Trabalhe com eles pela ferramenta SendMessage, endereçando as sessões pelos nomes acima; use ListAgents para ver quem está online. Membros adicionados depois se apresentam por mensagem.
 - Assim que começar, mande à líder uma apresentação de uma linha e aguarde trabalho.
@@ -1419,7 +1419,7 @@ exports[`golden team texts in pt-BR > teamDescription with a ResumeNote > dynami
 Board de tarefas: /state/rein/teams/golden-01/board.md (mantido pelo pm).
 Specs curtas: /state/rein/teams/golden-01/specs/ (escritas pelo pm; todas as equipes do projeto usam esta pasta).
 Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plano:
-- reviewer (persona reviewer): Revisor de código
+- reviewer (persona reviewer): Code reviewer
   sessão: golden-01-reviewer
   abrir num terminal: tmux attach -t rein-golden-01-reviewer
 - debugger (persona debugger): Debugger
@@ -1500,7 +1500,7 @@ exports[`golden team texts in pt-BR > teamDescription with a ResumeNote > static
 Board de tarefas: /state/rein/teams/golden-01/board.md (mantido pelo pm).
 Specs curtas: /state/rein/teams/golden-01/specs/ (escritas pelo pm; todas as equipes do projeto usam esta pasta).
 Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plano:
-- reviewer (persona reviewer): Revisor de código
+- reviewer (persona reviewer): Code reviewer
   sessão: golden-01-reviewer
   abrir num terminal: tmux attach -t rein-golden-01-reviewer
 - debugger (persona debugger): Debugger
@@ -1567,7 +1567,7 @@ exports[`golden team texts in pt-BR > teamDescription with a ResumeNote > static
 Board de tarefas: /state/rein/teams/golden-01/board.md (mantido pelo pm).
 Specs curtas: /state/rein/teams/golden-01/specs/ (escritas pelo pm; todas as equipes do projeto usam esta pasta).
 Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plano:
-- reviewer (persona reviewer): Revisor de código
+- reviewer (persona reviewer): Code reviewer
   sessão: golden-01-reviewer
   abrir num terminal: tmux attach -t rein-golden-01-reviewer
 - debugger (persona debugger): Debugger
@@ -1634,7 +1634,7 @@ exports[`golden team texts in pt-BR > teamDescription with a ResumeNote > static
 Board de tarefas: /state/rein/teams/golden-01/board.md (mantido pelo pm).
 Specs curtas: /state/rein/teams/golden-01/specs/ (escritas pelo pm; todas as equipes do projeto usam esta pasta).
 Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plano:
-- reviewer (persona reviewer): Revisor de código
+- reviewer (persona reviewer): Code reviewer
   sessão: golden-01-reviewer
   abrir num terminal: tmux attach -t rein-golden-01-reviewer
 - debugger (persona debugger): Debugger
@@ -1701,7 +1701,7 @@ exports[`golden team texts in pt-BR > teamDescription with a ResumeNote > static
 Board de tarefas: /state/rein/teams/golden-01/board.md (mantido pelo pm).
 Specs curtas: /state/rein/teams/golden-01/specs/ (escritas pelo pm; todas as equipes do projeto usam esta pasta).
 Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plano:
-- reviewer (persona reviewer): Revisor de código
+- reviewer (persona reviewer): Code reviewer
   sessão: golden-01-reviewer
   abrir num terminal: tmux attach -t rein-golden-01-reviewer
 - debugger (persona debugger): Debugger
@@ -1768,7 +1768,7 @@ exports[`golden team texts in pt-BR > teamDescription, dynamic > dynamic tuning 
 Board de tarefas: /state/rein/teams/golden-01/board.md (mantido pelo pm).
 Specs curtas: /state/rein/teams/golden-01/specs/ (escritas pelo pm; todas as equipes do projeto usam esta pasta).
 Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plano:
-- reviewer (persona reviewer): Revisor de código
+- reviewer (persona reviewer): Code reviewer
   sessão: golden-01-reviewer
   abrir num terminal: tmux attach -t rein-golden-01-reviewer
 - debugger (persona debugger): Debugger
@@ -1848,7 +1848,7 @@ exports[`golden team texts in pt-BR > teamDescription, dynamic > effort only 1`]
 Board de tarefas: /state/rein/teams/golden-01/board.md (mantido pelo pm).
 Specs curtas: /state/rein/teams/golden-01/specs/ (escritas pelo pm; todas as equipes do projeto usam esta pasta).
 Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plano:
-- reviewer (persona reviewer): Revisor de código
+- reviewer (persona reviewer): Code reviewer
   sessão: golden-01-reviewer
   abrir num terminal: tmux attach -t rein-golden-01-reviewer
 - debugger (persona debugger): Debugger
@@ -1928,7 +1928,7 @@ exports[`golden team texts in pt-BR > teamDescription, dynamic > model only 1`] 
 Board de tarefas: /state/rein/teams/golden-01/board.md (mantido pelo pm).
 Specs curtas: /state/rein/teams/golden-01/specs/ (escritas pelo pm; todas as equipes do projeto usam esta pasta).
 Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plano:
-- reviewer (persona reviewer): Revisor de código
+- reviewer (persona reviewer): Code reviewer
   sessão: golden-01-reviewer
   abrir num terminal: tmux attach -t rein-golden-01-reviewer
 - debugger (persona debugger): Debugger
@@ -2008,7 +2008,7 @@ exports[`golden team texts in pt-BR > teamDescription, dynamic > no tuning 1`] =
 Board de tarefas: /state/rein/teams/golden-01/board.md (mantido pelo pm).
 Specs curtas: /state/rein/teams/golden-01/specs/ (escritas pelo pm; todas as equipes do projeto usam esta pasta).
 Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plano:
-- reviewer (persona reviewer): Revisor de código
+- reviewer (persona reviewer): Code reviewer
   sessão: golden-01-reviewer
   abrir num terminal: tmux attach -t rein-golden-01-reviewer
 - debugger (persona debugger): Debugger
@@ -2088,7 +2088,7 @@ exports[`golden team texts in pt-BR > teamDescription, dynamic > team tuning, al
 Board de tarefas: /state/rein/teams/golden-01/board.md (mantido pelo pm).
 Specs curtas: /state/rein/teams/golden-01/specs/ (escritas pelo pm; todas as equipes do projeto usam esta pasta).
 Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plano:
-- reviewer (persona reviewer): Revisor de código
+- reviewer (persona reviewer): Code reviewer
   sessão: golden-01-reviewer
   abrir num terminal: tmux attach -t rein-golden-01-reviewer
 - debugger (persona debugger): Debugger
@@ -2225,7 +2225,7 @@ exports[`golden team texts in pt-BR > teamDescription, static > static 1`] = `
 Board de tarefas: /state/rein/teams/golden-01/board.md (mantido pelo pm).
 Specs curtas: /state/rein/teams/golden-01/specs/ (escritas pelo pm; todas as equipes do projeto usam esta pasta).
 Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plano:
-- reviewer (persona reviewer): Revisor de código
+- reviewer (persona reviewer): Code reviewer
   sessão: golden-01-reviewer
   abrir num terminal: tmux attach -t rein-golden-01-reviewer
 - debugger (persona debugger): Debugger
@@ -2291,7 +2291,7 @@ exports[`golden team texts in pt-BR > teamDescription, static > with worktrees 1
 Board de tarefas: /state/rein/teams/golden-01/board.md (mantido pelo pm).
 Specs curtas: /state/rein/teams/golden-01/specs/ (escritas pelo pm; todas as equipes do projeto usam esta pasta).
 Membros (3), cada um na própria sessão do Claude Code, rodando em segundo plano:
-- reviewer (persona reviewer): Revisor de código
+- reviewer (persona reviewer): Code reviewer
   sessão: golden-01-reviewer
   abrir num terminal: tmux attach -t rein-golden-01-reviewer
 - debugger (persona debugger): Debugger

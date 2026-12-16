@@ -10,8 +10,8 @@
  *   fails closed would stop a team over a damaged file, which the watchers repair on their next tick.
  *
  * Standalone, run from `dist/hooks/quota-guard.js` with the flag file, the member's name, the member's checkpoint
- * file and the language as arguments. They come from the command line rein built, which a project's settings
- * cannot change; the same four values are in the hook's `env` for a person to read, and are the fallback
+ * file as arguments. They come from the command line rein built, which a project's settings
+ * cannot change; the same three values are in the hook's `env` for a person to read, and are the fallback
  * only when an argument is missing. It prints only its own text and never anything it read.
  */
 import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readSync, writeFileSync } from 'node:fs';
@@ -24,27 +24,21 @@ const MEMBER = /^[a-z0-9][a-z0-9-]{0,62}$/;
 const LEVELS = ['ok', 'resuming', 'warn', 'checkpoint', 'checkpointed', 'stopped'] as const;
 type Level = (typeof LEVELS)[number];
 
-export const GUARD_ENV = { flag: 'REIN_QUOTA_FLAG', member: 'REIN_QUOTA_MEMBER', checkpoint: 'REIN_QUOTA_CHECKPOINT', lang: 'REIN_QUOTA_LANG' } as const;
+export const GUARD_ENV = { flag: 'REIN_QUOTA_FLAG', member: 'REIN_QUOTA_MEMBER', checkpoint: 'REIN_QUOTA_CHECKPOINT' } as const;
 
 export interface GuardArgs {
   flag: string;
   member: string;
   /** Where this member writes its checkpoint; the text names it. */
   checkpoint: string;
-  lang: string;
 }
 
-/** What the hook tells the model, per level and language. The checkpoint path is rein's own, from the member's name. */
-export function guardText(level: 'checkpoint' | 'stopped', lang: string, checkpoint: string): string {
-  const pt = lang === 'pt-BR';
+/** What the hook tells the model, per level: English always (ADR 0016). The checkpoint path is rein's own, from the member's name. */
+export function guardText(level: 'checkpoint' | 'stopped', checkpoint: string): string {
   if (level === 'checkpoint') {
-    return pt
-      ? `Cota de uso perto do limite da equipe. Escreva agora um ponto de salvamento em ${checkpoint} (o que foi feito, o que falta, onde parou) e então pare e fique ocioso. Não comece trabalho novo.`
-      : `The team's usage quota is near its limit. Now write a checkpoint to ${checkpoint} (what is done, what is left, where you stopped), then stop and stay idle. Do not start new work.`;
+    return `The team's usage quota is near its limit. Now write a checkpoint to ${checkpoint} (what is done, what is left, where you stopped), then stop and stay idle. Do not start new work.`;
   }
-  return pt
-    ? 'O limite de cota da equipe foi atingido. Este turno terminou. Não há mais trabalho até a cota ser liberada.'
-    : 'The team\'s quota limit was reached. This turn ended. There is no more work until the quota is released.';
+  return 'The team\'s quota limit was reached. This turn ended. There is no more work until the quota is released.';
 }
 
 /** The level the flag says, or undefined when the file is missing, not a regular file, too big or not a flag. */
@@ -99,20 +93,19 @@ export function guard(args: GuardArgs): object | undefined {
   if (!isAbsolute(args.flag) || !MEMBER.test(args.member)) return undefined;
   const state = readFlagState(args.flag);
   const level = state?.level;
-  if (level === 'stopped') return { decision: 'block', reason: guardText('stopped', args.lang, args.checkpoint) };
+  if (level === 'stopped') return { decision: 'block', reason: guardText('stopped', args.checkpoint) };
   if (state && level === 'checkpoint' && firstTime(args.flag, args.member, level, state.since)) {
-    return { hookSpecificOutput: { hookEventName: 'PostToolBatch', additionalContext: guardText('checkpoint', args.lang, args.checkpoint) } };
+    return { hookSpecificOutput: { hookEventName: 'PostToolBatch', additionalContext: guardText('checkpoint', args.checkpoint) } };
   }
   return undefined;
 }
 
-/** `argv` after the script: flag file, member, checkpoint file, language; the environment fills what is missing. */
+/** `argv` after the script: flag file, member, checkpoint file; the environment fills what is missing. */
 export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env): GuardArgs {
   return {
     flag: argv[0] ?? env[GUARD_ENV.flag] ?? '',
     member: argv[1] ?? env[GUARD_ENV.member] ?? '',
     checkpoint: argv[2] ?? env[GUARD_ENV.checkpoint] ?? '',
-    lang: argv[3] ?? env[GUARD_ENV.lang] ?? 'en',
   };
 }
 

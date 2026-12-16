@@ -239,6 +239,14 @@ export function loadPersonas(
   return Object.assign(new Map([...catalog.entries()].sort(([a], [b]) => a.localeCompare(b))), { refused });
 }
 
+/**
+ * What a persona does, for a menu or a list: a built-in's from the table of the interface language (ADR 0016),
+ * a user's or a project's own from its file.
+ */
+export function interfaceDescription(name: string, variant: PersonaVariant, descriptions: Readonly<Record<string, string>>): string {
+  return variant.source === 'built-in' ? (descriptions[name] ?? variant.description) : variant.description;
+}
+
 export interface ResolvedPersona {
   variant: PersonaVariant;
   /** True when the requested language was missing and another one was used. */
@@ -344,9 +352,11 @@ export function personaList(
   lang: string,
   context: ReadonlyMap<string, string> = new Map(),
   width?: number,
+  descriptions: Readonly<Record<string, string>> = {},
 ): string[] {
   const rows = [...catalog.values()].map((persona) => {
     const { variant } = resolveVariant(persona, lang);
+    const description = interfaceDescription(persona.name, variant, descriptions);
     const tunings = TIERS.map((tier) => personaTuning(persona, lang, tier));
     const { workspace, declared } = personaWorkspace(persona, lang);
     return {
@@ -358,7 +368,7 @@ export function personaList(
       declares: tunings.some((t) => t.model || t.effort || t.warnings.length),
       declaresWorkspace: declared,
       mark: width === undefined ? '' : (context.get(persona.name) ?? ''),
-      description: width === undefined ? [variant.description, context.has(persona.name) ? `[${context.get(persona.name)}]` : ''].filter(Boolean).join(' ') : variant.description,
+      description: width === undefined ? [description, context.has(persona.name) ? `[${context.get(persona.name)}]` : ''].filter(Boolean).join(' ') : description,
     };
   });
   const maxLength = (texts: string[]) => Math.max(...texts.map((t) => t.length));

@@ -32,7 +32,7 @@ import {
   type PermissionMode,
   type SessionMode,
 } from './options.js';
-import { matchLang, personaTuning, resolveVariant, type PersonaCatalog, type Tuning } from './personas.js';
+import { interfaceDescription, matchLang, personaTuning, resolveVariant, type PersonaCatalog, type Tuning } from './personas.js';
 import { RefusedError } from './args.js';
 import { readBoardMode } from './storage.js';
 import { contextTarget, isProject, openProject, personaContextLines, planStorage, setBoardMode, setGitignore, setSpecsMode, setStorage, specsTracked, storageState } from './project.js';
@@ -440,7 +440,7 @@ export async function runInteractive(
         options: [
           ...personaNames.map((name) => {
             const variant = resolveVariant(catalog.get(name)!, language.lang).variant;
-            return { value: name, label: `${name}${t.personaSource[variant.source]}${withContext.has(name) ? t.personaContext(withContext.get(name)!) : ''}`, hint: variant.description || undefined };
+            return { value: name, label: `${name}${t.personaSource[variant.source]}${withContext.has(name) ? t.personaContext(withContext.get(name)!) : ''}`, hint: interfaceDescription(name, variant, t.personaDescriptions) || undefined };
           }),
           { value: NONE, label: t.session.none, hint: t.session.noneHint },
         ],

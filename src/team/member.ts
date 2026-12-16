@@ -12,7 +12,10 @@ import { teamText } from './texts.js';
 
 function describe(catalog: PersonaCatalog, persona: string, lang: string): string {
   const entry = catalog.get(persona);
-  return entry ? resolveVariant(entry, lang).variant.description : '';
+  if (!entry) return '';
+  const { variant } = resolveVariant(entry, lang);
+  // The lead reads it as prompt text: a built-in is English (ADR 0016), a user's own persona as it wrote it.
+  return variant.source === 'built-in' ? resolveVariant(entry, DEFAULT_LANG).variant.description : variant.description;
 }
 
 function teammateLines(run: TeamRun, catalog: PersonaCatalog, except?: string): string[] {

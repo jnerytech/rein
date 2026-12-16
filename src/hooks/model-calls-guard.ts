@@ -12,7 +12,7 @@
  *
  * The turn is the `prompt_id` that Claude Code puts in the hook's input, so no other hook is needed. The count lives in
  * `<run>/turns/member-<member>.json`: a turn id and numbers, never text. Standalone, run from `dist/hooks/model-calls-guard.js`
- * with the folder, the member's name and the language on the command line, which a project's settings cannot change. It
+ * with the folder and the member's name on the command line, which a project's settings cannot change. It
  * fails open (a damaged file never stops a team) and prints only its own text.
  */
 import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -33,33 +33,23 @@ export interface ModelCallsArgs {
   /** `<run>/turns`. */
   dir: string;
   member: string;
-  lang: string;
 }
 
 export type ModelCallsKind = 'warn' | 'member' | 'lead' | 'blocked' | 'paused';
 
-/** What the hook tells the model; the numbers are the limits, which rein wrote. */
-export function modelCallsText(kind: ModelCallsKind, lang: string, calls: number, limit: number): string {
-  const pt = lang === 'pt-BR';
+/** What the hook tells the model: English always (ADR 0016); the numbers are the limits, which rein wrote. */
+export function modelCallsText(kind: ModelCallsKind, calls: number, limit: number): string {
   switch (kind) {
     case 'warn':
-      return pt
-        ? `Você já fez ${calls} chamadas ao modelo (rodadas do agente) neste turno (o aviso é em ${limit}). Confira se não está num laço: se está repetindo o mesmo passo, pare e diga o que aconteceu.`
-        : `You have made ${calls} model calls (rounds of the agent) in this turn (the warning is at ${limit}). Check that you are not in a loop: if you are repeating the same step, stop and say what happened.`;
+      return `You have made ${calls} model calls (rounds of the agent) in this turn (the warning is at ${limit}). Check that you are not in a loop: if you are repeating the same step, stop and say what happened.`;
     case 'member':
-      return pt
-        ? 'Você passou do limite de chamadas neste turno. Pare. Escreva à líder (SendMessage) o que tentou, o que falhou e por que acha que está preso. Não repita a mesma abordagem.'
-        : 'You went past the call limit in this turn. Stop. Write to the lead (SendMessage) what you tried, what failed and why you think you are stuck. Do not repeat the same approach.';
+      return 'You went past the call limit in this turn. Stop. Write to the lead (SendMessage) what you tried, what failed and why you think you are stuck. Do not repeat the same approach.';
     case 'lead':
-      return pt
-        ? 'Você passou do limite de chamadas neste turno. Pare e diga ao usuário o que tentou e por que está presa.'
-        : 'You went past the call limit in this turn. Stop and tell the user what you tried and why you are stuck.';
+      return 'You went past the call limit in this turn. Stop and tell the user what you tried and why you are stuck.';
     case 'paused':
-      return pt
-        ? 'Este membro passou do limite de chamadas em turnos seguidos e está em pausa. Neste turno só é possível escrever à líder (SendMessage), dizendo o que tentou e por que está preso.'
-        : 'This member went past the call limit in turns in a row and is paused. In this turn you can only write to the lead (SendMessage), saying what you tried and why you are stuck.';
+      return 'This member went past the call limit in turns in a row and is paused. In this turn you can only write to the lead (SendMessage), saying what you tried and why you are stuck.';
     default:
-      return pt ? 'Este turno terminou: o limite de chamadas ao modelo foi passado. Só mensagens à líder (SendMessage) seguem.' : 'This turn ended: the model-call limit was passed. Only messages to the lead (SendMessage) go through.';
+      return 'This turn ended: the model-call limit was passed. Only messages to the lead (SendMessage) go through.';
   }
 }
 
@@ -162,8 +152,8 @@ export function guard(args: ModelCallsArgs, input: BatchInput, now: number): obj
     ...(pauseTurn !== undefined ? { pauseTurn } : {}),
   };
   let out: object | undefined;
-  const blocked = (kind: ModelCallsKind): object => ({ decision: 'block', reason: modelCallsText(kind, args.lang, counter.calls, limits.stop) });
-  const tell = (kind: ModelCallsKind, limit: number): object => ({ hookSpecificOutput: { hookEventName: 'PostToolBatch', additionalContext: modelCallsText(kind, args.lang, counter.calls, limit) } });
+  const blocked = (kind: ModelCallsKind): object => ({ decision: 'block', reason: modelCallsText(kind, counter.calls, limits.stop) });
+  const tell = (kind: ModelCallsKind, limit: number): object => ({ hookSpecificOutput: { hookEventName: 'PostToolBatch', additionalContext: modelCallsText(kind, counter.calls, limit) } });
   if (counter.over !== undefined) {
     // Over the stop in this turn: the lead ends at once; a member may still write to the lead.
     if (lead || !input.onlyMessages) out = blocked(lead ? 'lead' : 'blocked');
@@ -201,9 +191,9 @@ function readStdin(): string {
   return Buffer.concat(chunks).toString('utf8');
 }
 
-/** `argv` after the script: the turns folder, the member and the language. */
+/** `argv` after the script: the turns folder and the member. */
 export function parseArgs(argv: string[]): ModelCallsArgs {
-  return { dir: argv[0] ?? '', member: argv[1] ?? '', lang: argv[2] ?? 'en' };
+  return { dir: argv[0] ?? '', member: argv[1] ?? '' };
 }
 
 function main(): void {

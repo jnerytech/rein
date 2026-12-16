@@ -63,7 +63,7 @@ export function writeLimits(run: string, env: NodeJS.ProcessEnv, limits: ModelCa
 export function modelCallsSettings(run: TeamRun, member: string, env: NodeJS.ProcessEnv): object {
   const dir = turnsDir(run.run, env);
   const script = fileURLToPath(new URL('../hooks/model-calls-guard.js', import.meta.url));
-  const command = [process.execPath, script, dir, member, run.options.lang].map(shWord).join(' ');
+  const command = [process.execPath, script, dir, member].map(shWord).join(' ');
   return {
     hooks: { PostToolBatch: [{ hooks: [{ type: 'command', command }] }] },
     ...(member === 'lead' ? {} : { permissions: { deny: [`Edit(//${dir.replace(/^\/+/, '')}/**)`, 'Bash(rein team calls*)'] } }),
