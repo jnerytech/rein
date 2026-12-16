@@ -4,7 +4,7 @@ import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync,
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { insideSession } from './connection.js';
 import { LocalizedError, RefusedError, unknownPersona, UsageError } from './args.js';
-import { type ContextLayer, contextDirs, lineCount, linesLabel, MAX_CONTEXT_LINES, projectKey, projectName, readContextFile, reinPathProblem } from './context.js';
+import { type ContextLayer, CONTEXT_SEGMENTS, contextDirs, contextFolder, lineCount, linesLabel, MAX_CONTEXT_LINES, projectKey, projectName, readContextFile, reinPathProblem } from './context.js';
 import { checkoutRoot, contextRoot, findProjectRoot, git, projectReinDir, realRoot, reinConfigDir, repositoryRoot } from './locations.js';
 import { writeFileAtomic, writeJsonAtomic } from './fs-util.js';
 import { MENU_TEXTS, type MenuTexts } from './menu-texts.js';
@@ -307,7 +307,7 @@ function reinState(root: string, tracking: boolean): IgnoreState {
  */
 function filesPlace(root: string, mode: StorageMode, tracking: boolean): StorageMode {
   if (mode !== 'repo') return 'external';
-  if (['context', 'adr'].some((part) => reinPathProblem(root, part))) return 'external';
+  if ([CONTEXT_SEGMENTS, ['adr']].some((parts) => reinPathProblem(root, ...parts))) return 'external';
   if (tracking || !inWorkTree(root)) return 'repo';
   return reinState(root, false) === 'ignored' ? 'repo' : 'external';
 }
@@ -422,7 +422,7 @@ export function projectPaths(
   const keyDir = projectKeyDir(key, env);
   const boardMode = readBoardMode(root).mode;
   if (mode === 'external') {
-    const [context, adr, specs, boards] = [join(keyDir, 'context'), join(keyDir, 'adr'), join(keyDir, 'specs'), join(keyDir, 'boards')];
+    const [context, adr, specs, boards] = [contextFolder(keyDir), join(keyDir, 'adr'), join(keyDir, 'specs'), join(keyDir, 'boards')];
     return { root, key, mode, context, adr, specs, boards, boardMode, projectBoard: join(keyDir, 'board', 'board.md') };
   }
   // Specs and boards ignore themselves, so they go into `.rein/` whatever git does with the rest of it,
@@ -436,10 +436,10 @@ export function projectPaths(
   const own = join('docs', 'adr');
   const hasOwn = existsSync(join(checkoutRoot(cwd), own));
   if (filesIn === 'external') {
-    return { root, key, mode, context: join(keyDir, 'context'), adr: hasOwn ? own : join(keyDir, 'adr'), specs, ...shared, runs };
+    return { root, key, mode, context: contextFolder(keyDir), adr: hasOwn ? own : join(keyDir, 'adr'), specs, ...shared, runs };
   }
   const adr = hasOwn ? own : reinState(root, tracking) === 'tracked' ? join(REIN_DIR, 'adr') : join(root, REIN_DIR, 'adr');
-  return { root, key, mode, context: join(root, REIN_DIR, 'context'), adr, specs, ...shared, runs };
+  return { root, key, mode, context: contextFolder(join(root, REIN_DIR)), adr, specs, ...shared, runs };
 }
 
 /** Whether a folder is somewhere rein keeps project files: in a git repository, or under a folder with `.rein/`. */
@@ -473,7 +473,7 @@ export function storageState(cwd: string, env: NodeJS.ProcessEnv = process.env, 
 /** Where the project files of a mode are: the context and ADRs the setup and the architect write. */
 function storageDirs(root: string, key: string, mode: StorageMode, env: NodeJS.ProcessEnv): Record<'context' | 'adr', string> {
   const base = mode === 'repo' ? join(root, REIN_DIR) : projectKeyDir(key, env);
-  return { context: join(base, 'context'), adr: join(base, 'adr') };
+  return { context: contextFolder(base), adr: join(base, 'adr') };
 }
 
 /** Every file below `dir`, as paths relative to it. A symbolic link is refused: rein does not move one. */
@@ -575,7 +575,7 @@ export function planStorage(root: string, mode: StorageMode, opts: StorageOption
   refuseRunning(root, opts.activeRuns, env, t);
   const { key, mode: from, filesIn, tracking } = projectStorage(root, env, t);
   inRein(t, root);
-  for (const part of ['context', 'adr', 'config.json']) inRein(t, root, part);
+  for (const parts of [CONTEXT_SEGMENTS, ['adr'], ['config.json']]) inRein(t, root, ...parts);
   for (const folder of SELF_IGNORED_FOLDERS) inRein(t, root, folder, '.gitignore');
   const config = readStorage(root);
   if (config.problem) throw new RefusedError(`${t.configInvalid(problemText(t, config.problem))} ${t.nothingChanged}`);
@@ -1189,11 +1189,16 @@ function sayMoved(moved: string, to: string, out: (line: string) => void): void 
   }
 }
 
+/** The file of a persona's context in the repository, as the record of seen files names it: `.rein/context/<name>.md`. */
+function repoContextFile(name: string): string {
+  return [REIN_DIR, ...CONTEXT_SEGMENTS, `${name}.md`].join('/');
+}
+
 function replaceContext(cwd: string, name: string, from: string, env: NodeJS.ProcessEnv, out: (line: string) => void): void {
   const project = lookupProject(cwd, env);
-  const file = `${REIN_DIR}/context/${name}.md`;
+  const file = repoContextFile(name);
   const to = join(project.root, file);
-  assertReinPath(project.root, 'context', `${name}.md`);
+  assertReinPath(project.root, ...CONTEXT_SEGMENTS, `${name}.md`);
   ignoreReinDir(project.root, env);
   mkdirSync(dirname(to), { recursive: true });
   // Through a temporary file and a rename, so a reader sees the old text or the new, never half.
@@ -1468,7 +1473,7 @@ export function markContextSeen(cwd: string, files: readonly { layer: ContextLay
     const hash = textHash(text);
     seenContext[`${layer}/${name}.md`] = hash;
     if (layer === 'repo') {
-      const file = `${REIN_DIR}/context/${name}.md`;
+      const file = repoContextFile(name);
       const known = [seenRepo?.[file] ?? []].flat();
       if (!known.includes(hash)) seenRepo = { ...seenRepo, [file]: [...known, hash] };
     }
@@ -1501,7 +1506,7 @@ export function announceContextChanges(cwd: string, personas: ReadonlySet<string
   const record = readRecord(recordFile(env, project.key));
   const seen = record?.seenContext;
   // The repository's files also count as seen for every content the notice of new repository context knows.
-  const known = (key: string): boolean => seen?.[key] === now[key] || [record?.seenRepo?.[`${REIN_DIR}/context/${key.slice('repo/'.length)}`] ?? []].flat().includes(now[key]!);
+  const known = (key: string): boolean => seen?.[key] === now[key] || [record?.seenRepo?.[repoContextFile(key.slice('repo/'.length))] ?? []].flat().includes(now[key]!);
   const changed = seen ? keys.filter((key) => seen[key] !== undefined && !known(key)) : [];
   const fresh = seen ? keys.filter((key) => seen[key] === undefined && !known(key)) : [];
   if (seen && !changed.length && !fresh.length && keys.every(known)) return;
@@ -1527,7 +1532,7 @@ function announceRepoContext(
   warn: (line: string) => void,
 ): Record<string, string[]> {
   const news: Record<string, string[]> = {};
-  const dir = join(projectReinDir(checkout), 'context');
+  const dir = contextFolder(projectReinDir(checkout));
   for (const name of contextNames(dir, (n) => personas.has(n))) {
     let text: string | undefined;
     try {
@@ -1536,7 +1541,7 @@ function announceRepoContext(
       continue; // The session that would load it says why it does not.
     }
     if (text === undefined) continue;
-    const file = `.rein/context/${name}.md`;
+    const file = repoContextFile(name);
     const hash = createHash('sha256').update(text).digest('hex');
     // A single hash is how rein 0.21 and 0.22 recorded it.
     const known = [seen?.[file] ?? []].flat();

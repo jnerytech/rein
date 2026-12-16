@@ -14,7 +14,7 @@ import {
   takeSettingsFlag,
   userSettingsFile,
 } from './connection.js';
-import { contextBlock, linesLabel, loadContext, MAX_CONTEXT_LINES, type ContextFile } from './context.js';
+import { contextBlock, contextFolder, linesLabel, loadContext, MAX_CONTEXT_LINES, type ContextFile } from './context.js';
 import { checkoutRoot, reinStateDir } from './locations.js';
 import { textsFor } from './menu-texts.js';
 import { DEFAULT_LANG, type LaunchOptions, type Tier } from './options.js';
@@ -276,7 +276,7 @@ export function prepare(catalog: PersonaCatalog, options: LaunchOptions, extras:
     // A prompt that names .rein/ is built only once git leaves it out, under --print-cmd too: the
     // printed command opens the same session (ADR 0011, section 1).
     // So is a session that can write the project's personas or templates there, whatever the storage mode: they live in .rein/ in both.
-    const keepsInRein = paths.context === join(paths.root, REIN_DIR, 'context') || variant.body.includes('{{PROJECT_PERSONA_DIR}}') || existsSync(join(paths.root, REIN_DIR));
+    const keepsInRein = paths.context === contextFolder(join(paths.root, REIN_DIR)) || variant.body.includes('{{PROJECT_PERSONA_DIR}}') || existsSync(join(paths.root, REIN_DIR));
     if (keepsInRein) ignoreReinDir(paths.root, extras.env);
     // Only a persona that names the spec template hears that the project's own is not used.
     const spec = variant.body.includes('{{SPEC_TEMPLATE}}') ? findTemplate(paths.root, 'spec', options.lang) : undefined;
