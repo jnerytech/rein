@@ -259,6 +259,13 @@ Each step ships alone and leaves `main` green. The old `context/` folders are re
    two defenses of item 9: the copy of every file of the three folders before the session, in `pending.json`
    or beside it, and the lines of `git status --porcelain` before and after. The mode work (`auto`, the mode
    always passed, the warnings of each mode, Remote Control off) is step 2b and is not repeated here.
+   The copy and the restore follow the rules of ADR 0015 for links: the copy keeps only regular files up to
+   64 KB and, for the rest (a link, a folder, a larger file), the name and the type, and the review says
+   "changed, not restored: <file>" (a new persona file has no size limit in the loader, so a larger one is
+   told, not skipped in silence); removing a created file removes a link as a link and never its target; the
+   restore writes through a temporary file and `rename` (`writeFileAtomic`), never over a link; the copies
+   live in the folder `context-prev/` (mode 0700), not in a `pending.json` that others can read; `git
+   status` is skipped outside a git repository.
    Tests: the guard refuses a file outside the list, a link, a relative path; the per-file rules exist for
    `all` and each built-in name; a changed file outside the list is a review target; a broad rule of the
    user's settings (`Bash(*)`, `Write(*)`, `Bash(echo:*)`, `Write(.rein/**)`) is named in the warning, a
