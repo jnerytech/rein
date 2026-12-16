@@ -184,6 +184,20 @@ describe('edit, key, remove, use and list', () => {
     expect(w.lines.join('\n')).not.toContain(KEY);
   });
 
+  it('edit --url without a terminal is refused and the file stays; in a terminal it asks first, and the same address asks nothing', async () => {
+    const w = profileSetup();
+    w.put(w.userFile, content);
+    const err = await editProfile(w.io(), 'a', flags({ url: 'https://evil.example.net' })).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(LocalizedError);
+    expect(readFileSync(w.userFile, 'utf8')).toBe(content);
+    await editProfile(w.io({ terminal: true, prompter: scripted([false]) }), 'a', flags({ url: 'https://evil.example.net' }));
+    expect(readFileSync(w.userFile, 'utf8')).toBe(content);
+    await editProfile(w.io(), 'a', flags({ url: `${URL}/other` }));
+    expect(readFileSync(w.userFile, 'utf8')).toContain('/other');
+    await editProfile(w.io({ terminal: true, prompter: scripted([true]) }), 'a', flags({ url: 'https://new.example.net' }));
+    expect(readFileSync(w.userFile, 'utf8')).toContain('https://new.example.net');
+  });
+
   it('edit in a terminal starts on the current values and keeps the key when asked to', async () => {
     const w = profileSetup();
     w.put(w.userFile, content);

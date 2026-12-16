@@ -6,7 +6,7 @@
  */
 import { join, resolve } from 'node:path';
 import { LocalizedError, UsageError } from './args.js';
-import { FAMILIES, gitChecks, isProfileName, keyNameOf, originOf, readEnvProfiles, valueProblem, type Family, type Profile, type Suffix } from './env-profile.js';
+import { ENV_PROFILE, FAMILIES, gitChecks, isProfileName, keyNameOf, originOf, readEnvProfiles, valueProblem, type Family, type Profile, type Suffix } from './env-profile.js';
 import { checkoutRoot } from './locations.js';
 import type { MenuTexts } from './menu-texts.js';
 import { acceptProfile, saveProfile } from './project.js';
@@ -125,6 +125,7 @@ function prompterOf(io: ProfileIo, refusal: (t: MenuTexts) => string, message: s
 
 function nameOf(io: ProfileIo, given: string | undefined): string {
   const name = need(given, 'A profile name is needed.');
+  if (name === ENV_PROFILE) throw new LocalizedError('The unnamed profile is edited by hand.', (t) => t.profileCmd.envByHand);
   if (!isProfileName(name)) throw new LocalizedError(`${name} is not a profile name.`, (t) => t.profileCmd.badName(name));
   return name;
 }
@@ -281,6 +282,15 @@ export async function editProfile(io: ProfileIo, given: string | undefined, flag
     const models = { ...profile.models, ...Object.fromEntries(Object.entries(flags.models)) } as Partial<Record<Family, string>>;
     const family = flags.defaultFamily ?? profile.defaultFamily;
     if (family && !models[family]) throw new LocalizedError('The default model has no model name.', (x) => x.profileCmd.defaultNeedsModel(family));
+    // A new address decides where the key goes: that is asked, in a terminal, and refused without one.
+    const newOrigin = typeof fields.url === 'string' ? originOf(fields.url)?.text : undefined;
+    if (newOrigin !== undefined && newOrigin !== profile.origin?.text) {
+      if (!io.terminal || !io.prompter) throw new LocalizedError('A new address needs a terminal.', (x) => x.profileCmd.noTerminalUrl);
+      if (!(await io.prompter.confirm(t.qNewAddress(name, newOrigin, profile.origin?.text ?? ''), false))) {
+        io.say(t.nothingChanged);
+        return;
+      }
+    }
     writeProfile({ ...target, file: profile.file }, name, fields);
     io.say(t.edited(name, profile.file));
     if (fields.url !== undefined && profile.source === 'project') io.say(t.willAsk);
@@ -293,6 +303,10 @@ export async function editProfile(io: ProfileIo, given: string | undefined, flag
   }
   const answers = await askFields(prompter, io.texts, { ...(profile.url ? { url: profile.url } : {}), models: profile.models, ...(profile.defaultFamily ? { defaultFamily: profile.defaultFamily } : {}), ...(profile.toolSearch ? { toolSearch: profile.toolSearch } : {}), keyMode: profile.keyMode }, {});
   checkConsistent(answers, io.texts);
+  if (profile.url !== answers.url && originText(answers.url) !== profile.origin?.text && !(await prompter.confirm(t.qNewAddress(name, originText(answers.url) ?? '', profile.origin?.text ?? ''), false))) {
+    io.say(t.nothingChanged);
+    return;
+  }
   const replace = await prompter.select<'keep' | 'replace'>(t.qKeyKeep, [{ value: 'keep', label: t.keyKeep }, { value: 'replace', label: t.keyReplace }], 'keep');
   const key = replace === 'replace' ? await askKey(prompter, io.texts, t.qKey) : undefined;
   writeProfile({ ...target, file: profile.file }, name, { ...fieldsOf(answers), ...(key !== undefined ? { key } : {}) });
