@@ -97,23 +97,23 @@ What exists today:
   this a link `ctx/all.md -> outside/victim.md` passes, because both sides resolve to the same file.
   Tests: `all.md.bak`, `all.md/..`, a link on the file itself, a link in a parent folder and a path with a
   separator are refused.
-- **The hook does not cover Bash, and in `acceptEdits` Claude Code approves some file commands inside
-  the working directory without asking.** Measured by researcher-01 on Claude Code 2.1.349 (fake server,
-  fake key): `cp`, `sed -i` (without a backup suffix), `touch`, `mkdir`, `rmdir`, `rm`, the redirections
-  `>` and `>>` and the Write tool pass; `mv` asks (the documentation says it passes; it does not), `tee`,
-  `bash -c`, `python3 -c`, `perl -i`, `dd`, `ln -s`, `git apply` and `find -delete` ask; anything outside
-  the folder asks. A hostile README could make the session rewrite `.rein/context/devops.md`, which is not
-  in the list, with `sed -i`. A second hole is the hook itself: the project can carry
-  `.claude/settings.json` with `disableAllHooks: true`, and then `acceptEdits` approves every Edit and
-  Write in the folder, including `package.json` and the CI workflows, which the hashes of the context
-  folders do not cover. So the session starts with `--setting-sources user`, which does not read the
-  project's settings (`permissions`, `hooks`, `env`, `disableAllHooks`) and keeps rein's own `--settings`.
-  The project's `CLAUDE.md` is not a setting and is still read. If the user needs the project's rules in
-  this session, or `hooks-check` (`src/team/hooks-check.ts`) finds `disableAllHooks` or
-  `allowManagedHooksOnly`, the guard cannot be trusted: rein says so in one line before the session starts,
-  and refuses `--mode acceptEdits` in that case. The mode is `default` anyway (next bullet). What follows
-  is what is kept in depth for the user who chooses `--mode acceptEdits` and for a prompt answered too
-  fast:
+- **The hook does not cover Bash, and in `acceptEdits` Claude Code approves some file commands inside the
+  working directory without asking.** Measured by researcher-01 on Claude Code 2.1.349 (fake server, fake
+  key): `cp`, `sed -i` (without a backup suffix), `touch`, `mkdir`, `rmdir`, `rm`, the redirections `>` and
+  `>>` and the Write tool pass; `mv` asks (the documentation says it passes; it does not), `tee`, `bash -c`,
+  `python3 -c`, `perl -i`, `dd`, `ln -s`, `git apply` and `find -delete` ask; anything outside the folder
+  asks. A hostile README could make the session rewrite `.rein/context/devops.md`, which is not in the list,
+  with `sed -i`. A second hole is the hook itself: the project can carry `.claude/settings.json` with
+  `disableAllHooks: true`, and then `acceptEdits` approves every Edit and Write in the folder, including
+  `package.json` and the CI workflows, which the hashes of the context folders do not cover. So the session
+  starts with `--setting-sources user`, which does not read the project's settings (`permissions`, `hooks`,
+  `env`, `disableAllHooks`) and keeps rein's own `--settings`. The project's `CLAUDE.md` is not a setting
+  and is still read. If the user needs the project's rules in this session, or `hooks-check`
+  (`src/team/hooks-check.ts`) finds `disableAllHooks` or `allowManagedHooksOnly`, the guard cannot be
+  trusted: rein says so in one line before the session starts, and refuses `--mode acceptEdits` in that
+  case. The mode is `default` anyway (next bullet). (Changed after acceptance, 2026-12-16: the refusal is
+  now a warning; see the note at the end of the next bullet.) What follows is what is kept in depth for the
+  user who chooses `--mode acceptEdits` and for a prompt answered too fast:
   - The session's `--settings` also carry `permissions.deny`: `Bash(sed:*)`, `cp`, `mv`, `rm`, `rmdir`,
     `touch` and `mkdir`, the pattern `LEAD_DENIED_COMMANDS` already uses, which the measurement shows
     holds with `LANG=C`, `timeout`, `env`, `xargs`, `command`, `nice`, `( )` and `$( )` in front; and
@@ -146,6 +146,16 @@ What exists today:
   line that in that mode redirections and `cp`, `sed -i`, `rm` and `touch` inside the project pass without
   asking and are covered only for the files above. What is left out in any mode: a hostile agent with
   `bash -c` or an interpreter, which asks, and the user who answers yes.
+  (Changed after acceptance, 2026-12-16, by a decision of the user after a real test: the session asks which
+  mode the user wants, and the mode the user picks holds, any of `default`, `plan`, `acceptEdits`, `auto` or
+  `yolo`; the operator is responsible. rein only warns, in plain language, of what the mode leaves
+  unprotected, and goes on: this replaces the refusal of `--mode acceptEdits` when `hooks-check` finds
+  `disableAllHooks` or `allowManagedHooksOnly`, which is now a warning too. What stays: the mode is always
+  passed explicitly (`--permission-mode <chosen>`, so a `defaultMode` in the user's settings does not change
+  it in silence), the guard hook, the deny rules, `--setting-sources user`, the hashes, the review with
+  undo as the default, and Remote Control off in the guided sessions. In `acceptEdits`, `auto` and `yolo` a
+  redirection can still overwrite a project file with no question; the review after the session and the
+  warning are what is left. ADR 0017, item 9, has the full rule.)
 - `mkdir` is in the deny list and stays there: rein creates the folder of a new persona before the session
   starts, as `preparePersonaDir` (`src/persona-new.ts`) does today, and the Write tool creates a file in a
   folder that exists. A session never needs `mkdir`.
