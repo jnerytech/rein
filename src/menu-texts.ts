@@ -33,10 +33,10 @@ const en = {
   },
   /** A language tag that is not a plain one (`pt-BR`, `fr`); `tag` comes already quoted and escaped. */
   invalidLanguage: (tag: string): string => `${tag} is not a language tag rein can use (e.g. en, pt-BR).`,
-  /** Appended to a persona that has instructions of this project. */
-  personaContext: (lines: number): string => ` +project context (${lines} line${lines === 1 ? '' : 's'})`,
+  /** Appended to a built-in persona that has a complement in a layer (ADR 0017, section 8). */
+  personaContext: (lines: number): string => ` (+ complement, ${lines} line${lines === 1 ? '' : 's'})`,
   /** The mark in `rein --list`: short, so a narrow terminal still shows it. */
-  personaContextShort: (lines: number): string => `+context ${lines}`,
+  personaContextShort: (lines: number): string => `+complement ${lines}`,
   /** The guided session that writes this project's instructions for a persona. */
   context: {
     message: "Whose project instructions?",
@@ -766,8 +766,8 @@ const ptBR: MenuTexts = {
     tester: 'Testador - projeta e roda testes que pegam bugs reais; reporta falhas com reprodução mínima',
   },
   invalidLanguage: (tag) => `${tag} não é um código de idioma que o rein possa usar (ex.: en, pt-BR).`,
-  personaContextShort: (lines) => `+contexto ${lines}`,
-  personaContext: (lines) => ` +contexto do projeto (${lines} ${lines === 1 ? 'linha' : 'linhas'})`,
+  personaContextShort: (lines) => `+complemento ${lines}`,
+  personaContext: (lines) => ` (+ complemento, ${lines} ${lines === 1 ? 'linha' : 'linhas'})`,
   context: {
     message: 'Instruções do projeto de qual persona?',
     allHint: 'todas as personas deste projeto',

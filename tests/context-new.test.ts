@@ -176,22 +176,66 @@ describe('the creator session', () => {
   });
 });
 
-describe('the mark of a persona with instructions of the project', () => {
-  it('counts the lines of the project and repository files of each persona, not the global ones', () => {
+describe('the mark of a persona with a complement', () => {
+  /** A complement file in the `personas/en` folder of the layer whose root is `root`. */
+  const complement = (root: string, name: string, text: string) => {
+    mkdirSync(join(root, 'personas', 'en'), { recursive: true });
+    writeFileSync(join(root, 'personas', 'en', `${name}.md`), text);
+  };
+
+  it('sums the lines of the user, private and repository complements of a persona', () => {
     const { repo, env } = sandbox();
-    mkdirSync(join(repo, '.rein', 'personas', 'en'), { recursive: true });
-    writeFileSync(join(repo, '.rein', 'personas', 'en', 'developer.md'), 'One.\nTwo.\n');
-    mkdirSync(join(env.XDG_CONFIG_HOME, 'rein', 'personas', 'en'), { recursive: true });
-    writeFileSync(join(env.XDG_CONFIG_HOME, 'rein', 'personas', 'en', 'reviewer.md'), 'Global.\n');
+    complement(join(repo, '.rein'), 'developer', 'One.\nTwo.\n');
+    complement(join(env.XDG_CONFIG_HOME, 'rein'), 'developer', 'User.\n');
+    complement(join(env.XDG_CONFIG_HOME, 'rein'), 'reviewer', 'Global.\n');
     const lines = personaContextLines(repo, personas, env);
-    expect(lines.get('developer')).toBe(2);
-    expect(lines.has('reviewer')).toBe(false);
+    expect(lines.get('developer')).toBe(3);
+    expect(lines.get('reviewer')).toBe(1);
+    expect(lines.has('devops')).toBe(false);
+  });
+
+  it('counts the private layer of the project too', () => {
+    const { repo, env } = sandbox();
+    prepareContextFile(repo, contextTarget(repo, 'developer', 'project', env), env);
+    const target = contextTarget(repo, 'developer', 'project', env);
+    writeFileSync(target.path, 'Private one.\nPrivate two.\n');
+    complement(join(repo, '.rein'), 'developer', 'Repository.\n');
+    expect(personaContextLines(repo, personas, env).get('developer')).toBe(3);
+  });
+
+  it('counts only the names it is given, so a new persona is not marked', () => {
+    const { repo, env } = sandbox();
+    complement(join(repo, '.rein'), 'qa', 'Not a complement.\n');
+    expect(personaContextLines(repo, new Set(['developer']), env).size).toBe(0);
+  });
+
+  it('does not count a file with a header, a link or an empty file', () => {
+    const { base, repo, env } = sandbox();
+    const user = join(env.XDG_CONFIG_HOME, 'rein');
+    complement(join(repo, '.rein'), 'developer', '---\nname: developer\n---\nA persona.\n');
+    complement(user, 'reviewer', '  \n');
+    writeFileSync(join(base, 'secret.md'), 'Secret.\n');
+    complement(user, 'devops', '');
+    rmSync(join(user, 'personas', 'en', 'devops.md'));
+    symlinkSync(join(base, 'secret.md'), join(user, 'personas', 'en', 'devops.md'));
+    expect(personaContextLines(repo, personas, env).size).toBe(0);
   });
 
   it('shows in rein --list', () => {
-    const list = personaList(catalog, 'en', new Map([['developer', '+context 12']]));
-    expect(list.find((l) => l.includes('--developer'))).toContain('+context 12');
-    expect(list.find((l) => l.includes('--reviewer'))).not.toContain('project context');
+    const list = personaList(catalog, 'en', new Map([['developer', '+complement 12']]));
+    expect(list.find((l) => l.includes('--developer'))).toContain('+complement 12');
+    expect(list.find((l) => l.includes('--reviewer'))).not.toContain('complement');
+  });
+
+  it('writes the mark in both languages, long and short', () => {
+    const en = textsFor('en');
+    const pt = textsFor('pt-BR');
+    expect(en.personaContext(1)).toBe(' (+ complement, 1 line)');
+    expect(en.personaContext(2)).toBe(' (+ complement, 2 lines)');
+    expect(en.personaContextShort(2)).toBe('+complement 2');
+    expect(pt.personaContext(1)).toBe(' (+ complemento, 1 linha)');
+    expect(pt.personaContext(3)).toBe(' (+ complemento, 3 linhas)');
+    expect(pt.personaContextShort(3)).toBe('+complemento 3');
   });
 });
 

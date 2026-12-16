@@ -1163,13 +1163,12 @@ export function prepareContextFile(cwd: string, target: ContextTarget, env: Node
   return out;
 }
 
-/** The lines of each persona's own context file for this project (its private and the repository's), for the persona lists. */
+/** The lines of each persona's own complement, summed over the user's, the project's private and the repository's layers as a session reads them, for the persona lists. */
 export function personaContextLines(cwd: string, personas: ReadonlySet<string>, env: NodeJS.ProcessEnv = process.env): Map<string, number> {
   const lines = new Map<string, number>();
   try {
     const { key } = lookupProject(cwd, env);
-    for (const [layer, dir] of contextDirs(checkoutRoot(cwd), key, env)) {
-      if (layer === 'global') continue;
+    for (const [, dir] of contextDirs(checkoutRoot(cwd), key, env)) {
       for (const name of personas) {
         try {
           const text = readContextFile(join(dir, `${name}.md`));
