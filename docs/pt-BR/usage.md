@@ -29,7 +29,7 @@ rein --<persona> --last     Resume this folder's latest session of that persona
 rein --plain [args...]      Start claude with rein's defaults, no persona
 rein team [...]             Start or manage a team of personas (see Teams)
 rein persona new [...]      Have Claude write a new persona (see Personas)
-rein persona copy <persona>... Have Claude write a copy of built-in personas in your language to read (see Personas)
+rein persona copy <persona>... Have Claude write a copy of built-in personas to read (see Personas)
 rein context [...]          Show, write with Claude (new) and edit your context files (see Project context)
 rein project store [...]    Show or move where rein keeps this project's files (see Project files)
 ```
