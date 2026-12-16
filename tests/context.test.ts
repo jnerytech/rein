@@ -273,21 +273,18 @@ describe('contextBlock', () => {
 
   it('names the files, with the home as ~, then gives their texts', () => {
     vi.stubEnv('HOME', '/home/u');
-    expect(contextBlock([...files], 'en')).toBe(
+    expect(contextBlock([...files])).toBe(
       '## Project context\n(loaded by rein from: ~/.config/rein/context/all.md, /repos/shop/.rein/context/developer.md)\n\none\n\ntwo',
     );
   });
 
-  it('has its header in the language of the shared blocks, else English', () => {
+  it('has its header in English whatever the session language is', () => {
     vi.stubEnv('HOME', '/home/u');
-    expect(contextBlock([files[0]], 'pt-BR')).toBe(
-      '## Contexto do projeto\n(carregado pelo rein de: ~/.config/rein/context/all.md)\n\none',
-    );
-    expect(contextBlock([files[0]], 'es')).toContain('## Project context');
+    expect(contextBlock([files[0]])).toContain('## Project context');
   });
 
   it('is empty without files', () => {
-    expect(contextBlock([], 'en')).toBe('');
+    expect(contextBlock([])).toBe('');
   });
 });
 

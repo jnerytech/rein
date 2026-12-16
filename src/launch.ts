@@ -17,7 +17,7 @@ import {
 import { contextBlock, linesLabel, loadContext, MAX_CONTEXT_LINES, type ContextFile } from './context.js';
 import { checkoutRoot, reinStateDir } from './locations.js';
 import { textsFor } from './menu-texts.js';
-import type { LaunchOptions, Tier } from './options.js';
+import { DEFAULT_LANG, type LaunchOptions, type Tier } from './options.js';
 import {
   personaTuning,
   pickTuning,
@@ -173,16 +173,16 @@ const MAX_ARG_BYTES = 128 * 1024 - 1;
 function withProjectContext(
   prompt: string,
   persona: string,
-  textLang: string,
+  lang: string,
   key: string,
   extras: PrepareExtras,
   tail = '',
 ): { prompt: string; files: string[] } {
   const cwd = extras.cwd ?? process.cwd();
-  const { files, warnings } = loadContext(checkoutRoot(cwd), key, persona, extras.env, textsFor(textLang).problems.repoFile);
+  const { files, warnings } = loadContext(checkoutRoot(cwd), key, persona, extras.env, textsFor(lang).problems.repoFile);
   for (const warning of warnings) printErr(`rein: ${warning}`);
   const compose = (taken: ContextFile[]) =>
-    [prompt, contextBlock(taken, textLang), extras.appendix, tail].filter(Boolean).join('\n\n');
+    [prompt, contextBlock(taken), extras.appendix, tail].filter(Boolean).join('\n\n');
   let fit = files.length;
   while (fit > 0 && Buffer.byteLength(compose(files.slice(0, fit))) > MAX_ARG_BYTES) fit--;
   const taken = files.slice(0, fit);
@@ -248,7 +248,7 @@ export function withPersonaTuning(catalog: PersonaCatalog, options: LaunchOption
 
 /**
  * Resolves the persona text, its project context and the session name, then builds the claude argv.
- * Every persona's text is followed by the writing rules (`blocks/<lang>/writing.md`), which no
+ * Every persona's text is followed by the writing rules (`blocks/en/writing.md`), which no
  * persona file has to ask for, so a user's or a project's persona gets them too.
  */
 export function prepare(catalog: PersonaCatalog, options: LaunchOptions, extras: PrepareExtras = {}): string[] {
@@ -263,7 +263,8 @@ export function prepare(catalog: PersonaCatalog, options: LaunchOptions, extras:
     const persona = catalog.get(options.persona);
     if (!persona) throw unknownPersona(options.persona, new Set(catalog.keys()));
     const { variant, fellBack } = resolveVariant(persona, options.lang);
-    if (fellBack) {
+    // A built-in persona is English only: the language of the session steers the reply, not the text (ADR 0016).
+    if (fellBack && variant.source !== 'built-in') {
       printErr(`rein: no "${options.lang}" version of ${persona.name}; using "${variant.lang}".`);
     }
     if (variant.source === 'project') {
@@ -293,10 +294,9 @@ export function prepare(catalog: PersonaCatalog, options: LaunchOptions, extras:
       adrDir: paths.adr,
       tier: extras.tier,
       lang: options.lang,
-      textLang: variant.lang,
     });
-    const text = [rendered, readBlock('writing', variant.lang)].filter(Boolean).join('\n\n');
-    ({ prompt, files } = withProjectContext(text, persona.name, variant.lang, paths.key, extras, replyLanguage(options.lang)));
+    const text = [rendered, readBlock('writing', DEFAULT_LANG)].filter(Boolean).join('\n\n');
+    ({ prompt, files } = withProjectContext(text, persona.name, options.lang, paths.key, extras, replyLanguage(options.lang)));
   } else {
     // `rein --plain` has no text of rein's to add to; a session with an appendix (a team's, a creator's) ends with the reply language.
     prompt = extras.appendix ? [extras.appendix, replyLanguage(options.lang)].filter(Boolean).join('\n\n') : undefined;

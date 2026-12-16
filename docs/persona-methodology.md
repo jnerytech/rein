@@ -138,7 +138,7 @@ variant that leaves it out uses the English one. `rein --list` shows the column 
 
 **`{{CLAUDE_CODE}}`** puts rein's shared guidance on subagents in the persona: when to delegate and when
 to work inline, searches on haiku, briefing a subagent fully, and the fallback when an optional tool is
-missing. rein keeps it in `blocks/<lang>/claude-code.md` and falls back to English. Place the marker on
+missing. rein keeps it in `blocks/en/claude-code.md`. Place the marker on
 its own line before "Done means". Add it to any persona that searches the code; leave it out of personas
 that read little, like persona-creator, where it would only cost tokens. User and project personas can
 use it too.
@@ -147,7 +147,7 @@ The block stays general. A persona adds only the one to three lines of method it
 own "How you work".
 
 **Reference text a persona needs only sometimes goes in a guide**, not in the prompt: templates, pattern
-tables, folder layouts. rein keeps it in `guides/<lang>/<name>.md`, and the persona names it with a
+tables, folder layouts. rein keeps it in `guides/en/<name>.md`, and the persona names it with a
 placeholder that renders its path (in the persona's language, falling back to English), so the persona
 reads it only when the task calls for it. Today there is one: `{{EARS_GUIDE}}`, which the pm reads in spec
 mode. A persona with several ways of working keeps each one as a short section of 5 to 8 bullets ("When

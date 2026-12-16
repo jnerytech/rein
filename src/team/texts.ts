@@ -1,8 +1,7 @@
-import { readdirSync } from 'node:fs';
-import { matchLang } from '../personas.js';
 import { builtinBlockDir, readBlock } from '../blocks.js';
+import { DEFAULT_LANG } from '../options.js';
 
-/** Every text of a team's sessions, one `blocks/<lang>/<name>.md` per language. */
+/** Every text of a team's sessions, one `blocks/en/<name>.md`: what is sent to a model is English (ADR 0016). */
 export const TEAM_TEXT_NAMES = [
   'project-setup',
   'project-setup-global',
@@ -50,40 +49,13 @@ export const TEAM_TEXT_NAMES = [
 
 export type TeamTextName = (typeof TEAM_TEXT_NAMES)[number];
 
-/** `blockLang` per directory and language: the block directory does not change while rein runs. */
-const blockLangs = new Map<string, string>();
-
 /**
- * The block language for `lang`, as personas pick theirs (matchLang): its own directory, else one
- * with the same primary subtag; else `lang` itself, which readBlock turns into English.
- */
-function blockLang(lang: string, dir: string): string {
-  const key = `${dir}\0${lang}`;
-  let found = blockLangs.get(key);
-  if (found === undefined) {
-    found = matchLang(lang, blockDirs(dir)) ?? lang;
-    blockLangs.set(key, found);
-  }
-  return found;
-}
-
-function blockDirs(dir: string): string[] {
-  try {
-    return readdirSync(dir, { withFileTypes: true })
-      .filter((e) => e.isDirectory())
-      .map((e) => e.name);
-  } catch {
-    return []; // No block directory: readBlock reports the block as missing.
-  }
-}
-
-/**
- * A team block in `lang` (else in a language with the same primary subtag, else in English), with its `{{NAME}}` variables replaced in one pass, so a
+ * A team block, in English, with its `{{NAME}}` variables replaced in one pass, so a
  * value that itself contains `{{…}}` stays as is. A variable with no value stays literal; the tests
  * check that no rendered text keeps one.
  */
-export function teamText(name: TeamTextName, lang: string, vars: Record<string, string> = {}, dir: string = builtinBlockDir()): string {
-  const block = readBlock(name, blockLang(lang, dir), dir);
-  if (!block) throw new Error(`Missing team text "${name}" (blocks/<lang>/${name}.md).`);
+export function teamText(name: TeamTextName, vars: Record<string, string> = {}, dir: string = builtinBlockDir()): string {
+  const block = readBlock(name, DEFAULT_LANG, dir);
+  if (!block) throw new Error(`Missing team text "${name}" (blocks/en/${name}.md).`);
   return block.replace(/\{\{([A-Z_]+)\}\}/g, (placeholder, key: string) => vars[key] ?? placeholder);
 }

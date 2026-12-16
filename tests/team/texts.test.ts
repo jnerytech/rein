@@ -63,36 +63,20 @@ function everyText(lang: string, personas: PersonaCatalog = catalog): string[] {
 }
 
 describe('team text blocks', () => {
-  it('exist for every team text in every language of blocks/', () => {
-    expect(blockLangs).toEqual(expect.arrayContaining(['en', 'pt-BR']));
-    for (const lang of blockLangs) {
-      const files = readdirSync(join(builtinBlockDir(), lang)).filter((f) => /^(team-|project-setup)/.test(f));
-      expect(files.sort(), lang).toEqual(TEAM_TEXT_NAMES.map((n) => `${n}.md`).sort());
-    }
+  it('exist for every team text, in English only (ADR 0016)', () => {
+    expect(blockLangs).toEqual(['en']);
+    const files = readdirSync(join(builtinBlockDir(), 'en')).filter((f) => /^(team-|project-setup)/.test(f));
+    expect(files.sort()).toEqual(TEAM_TEXT_NAMES.map((n) => `${n}.md`).sort());
   });
 
-  it.each(blockLangs)('render with no {{ left over in %s', (lang) => {
-    for (const text of everyText(lang)) expect(text).not.toContain('{{');
+  it('render with no {{ left over', () => {
+    for (const text of everyText('en')) expect(text).not.toContain('{{');
   });
 
-  it('fall back to English for a language without blocks', () => {
+  it('are the same whatever language the session answers in', () => {
+    expect(everyText('pt-BR')).toEqual(everyText('en'));
     expect(everyText('es')).toEqual(everyText('en'));
   });
-
-  it('use the blocks of the same primary language, case ignored', () => {
-    // With the personas too: their descriptions pick the language the same way (matchLang).
-    const texts = (lang: string) => everyText(lang);
-    expect(texts('pt')).toEqual(texts('pt-BR'));
-    expect(texts('pt-br')).toEqual(texts('pt-BR'));
-    expect(texts('PT-PT')).toEqual(texts('pt-BR'));
-    expect(texts('pt_BR')).toEqual(texts('pt-BR'));
-    expect(texts('pt')).not.toEqual(texts('en'));
-  });
-});
-
-it.each(TEAM_TEXT_NAMES)('pt-BR %s is translated, not a copy of the English text', (name) => {
-  const read = (lang: string) => readFileSync(join(builtinBlockDir(), lang, `${name}.md`), 'utf8');
-  expect(read('pt-BR')).not.toBe(read('en'));
 });
 
 describe('teamText', () => {
@@ -107,23 +91,10 @@ describe('teamText', () => {
 
   it('replaces variables once, leaving unknown ones and inserted braces as they are', () => {
     const dir = blockDir({ 'en/team-kickoff.md': 'Hi {{LEAD}}, {{OTHER}}.\n' });
-    expect(teamText('team-kickoff', 'en', { LEAD: '{{OTHER}} $&' }, dir)).toBe('Hi {{OTHER}} $&, {{OTHER}}.');
-  });
-
-  it('reads the language asked for, else English', () => {
-    const dir = blockDir({ 'en/team-kickoff.md': 'en', 'pt-BR/team-kickoff.md': 'pt' });
-    expect(teamText('team-kickoff', 'pt-BR', {}, dir)).toBe('pt');
-    expect(teamText('team-kickoff', 'es', {}, dir)).toBe('en');
-    expect(teamText('team-kickoff', 'pt', {}, dir)).toBe('pt');
-  });
-
-  it('takes the first same-language directory in name order', () => {
-    const dir = blockDir({ 'en/team-kickoff.md': 'en', 'pt-PT/team-kickoff.md': 'pt-PT', 'pt-BR/team-kickoff.md': 'pt-BR' });
-    expect(teamText('team-kickoff', 'pt', {}, dir)).toBe('pt-BR');
-    expect(teamText('team-kickoff', 'pt-PT', {}, dir)).toBe('pt-PT');
+    expect(teamText('team-kickoff', { LEAD: '{{OTHER}} $&' }, dir)).toBe('Hi {{OTHER}} $&, {{OTHER}}.');
   });
 
   it('fails when the block is missing in English too', () => {
-    expect(() => teamText('team-kickoff', 'en', {}, blockDir({}))).toThrow(/team-kickoff/);
+    expect(() => teamText('team-kickoff', {}, blockDir({}))).toThrow(/team-kickoff/);
   });
 });

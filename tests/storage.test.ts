@@ -552,28 +552,28 @@ describe('a team, by the storage mode', () => {
       }
     });
 
-    it('names the spec template to the pm: the project\'s own, else rein\'s in the team\'s language', () => {
+    it('names the spec template to the pm: the project\'s own, else rein\'s in the team\'s language (the templates stay bilingual)', () => {
       const { root, env } = project();
       const ports = fakePorts(undefined, env);
       const run = claimNewRun({ ...teamFromPersonas(['pm']), lang: 'pt-BR' }, 'team', root, {}, ports);
       const pm = () => prompt(memberArgs(run, run.members[0]!, builtin, undefined, undefined, ports));
-      expect(pm()).toContain(`a partir do modelo em \`${join(builtinTemplateDir(), 'pt-BR', 'spec.md')}\``);
+      expect(pm()).toContain(`from the template in \`${join(builtinTemplateDir(), 'pt-BR', 'spec.md')}\``);
       write(join(root, '.rein', 'templates', 'spec.md'), 'ours');
-      expect(pm()).toContain(`a partir do modelo em \`${join(root, '.rein', 'templates', 'spec.md')}\``);
+      expect(pm()).toContain(`from the template in \`${join(root, '.rein', 'templates', 'spec.md')}\``);
     });
 
-    it('is the same board in the team text and in the persona, in pt-BR too', () => {
+    it('is the same board in the team text and in the persona, in a pt-BR team too', () => {
       const { root, env } = project();
       const ports = fakePorts(undefined, env);
       const run = claimNewRun({ ...teamFromPersonas(['pm']), lang: 'pt-BR' }, 'team', root, {}, ports);
       const board = boardPath(run, ports.env);
-      expect(prompt(leadArgs(run, builtin, undefined, undefined, ports))).toContain(`o pm mantém o board em \`${board}\`; leia-o`);
-      expect(prompt(memberArgs(run, run.members[0]!, builtin, undefined, undefined, ports))).toContain(`você mantém o board em \`${board}\`, porque`);
+      expect(prompt(leadArgs(run, builtin, undefined, undefined, ports))).toContain(`the pm keeps the board in \`${board}\`; read it`);
+      expect(prompt(memberArgs(run, run.members[0]!, builtin, undefined, undefined, ports))).toContain(`you keep the board in \`${board}\`, because`);
     });
 
     it.each([
       ['en', "the pm keeps the board in the team's `board.md` file; read it", "in the project's `specs/` folder, named `SP-NN-<slug>.md`"],
-      ['pt-BR', 'o pm mantém o board em `board.md`, na pasta da equipe; leia-o', 'em `specs/`, pasta do projeto, com o nome `SP-NN-<slug>.md`'],
+      ['pt-BR', "the pm keeps the board in the team's `board.md` file; read it", "in the project's `specs/` folder, named `SP-NN-<slug>.md`"],
     ])('reads naturally with no team, and names no path (%s)', (lang, lead, specs) => {
       const { root, env } = project();
       const leadText = solo('lead', lang, root, env);

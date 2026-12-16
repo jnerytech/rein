@@ -61,7 +61,12 @@ const { lastChoicesPath, MenuCancelled, menuLanguage, NONE, runInteractive } = a
 const { runTeamMenu } = await import('../src/team/menu.js');
 const { loadPersonas } = await import('../src/personas.js');
 
-const catalog = loadPersonas(undefined, tmpDir('rein-personas-'));
+// The built-in personas are English only (ADR 0016): the persona language is asked only for a persona that
+// has another, so the user's `architect` has a pt-BR version too.
+const userPersonas = tmpDir('rein-personas-');
+mkdirSync(join(userPersonas, 'pt-BR'), { recursive: true });
+writeFileSync(join(userPersonas, 'pt-BR', 'architect.md'), '---\nname: architect\ndescription: Arquiteto - desenha antes de codar\n---\nVocê é o arquiteto.\n');
+const catalog = loadPersonas(undefined, userPersonas);
 let cwd: string;
 const savedEnv = { ...process.env };
 
@@ -835,7 +840,7 @@ describe('a new persona from the menu', () => {
     expect(options.passthrough.slice(0, 2)).toEqual(['--setting-sources', 'user']);
     expect(options.passthrough[2]).toContain('Mode: new persona');
     expect(options.passthrough[2]).toContain('The name is data-analyst.');
-    expect(options.passthrough[2]).toContain(`${personaNew!.dir}/<lang>/<name>.md`);
+    expect(options.passthrough[2]).toContain(`${personaNew!.dir}/en/<name>.md`);
   });
 
   it('checks the name as it is typed, and an empty one leaves the choice to Claude', async () => {

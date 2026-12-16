@@ -14,23 +14,22 @@ Built-in personas, each in English (`en`) and Brazilian Portuguese (`pt-BR`). Cl
 the exact text rein appends to Claude's system prompt.
 
 After the persona's text rein adds one rule for every persona, your own included: name things instead of
-using acronyms or task IDs, and explain the ones it uses ([en](../../blocks/en/writing.md) ·
-[pt-BR](../../blocks/pt-BR/writing.md)).
+using acronyms or task IDs, and explain the ones it uses ([text](../../blocks/en/writing.md)).
 
 | Flag | Role | Model · effort | Prompt |
 | --- | --- | --- | --- |
-| `--architect` | Designs before coding: requirements, one recommended design with trade-offs, ADRs | opus · medium | [en](../../personas/en/architect.md) · [pt-BR](../../personas/pt-BR/architect.md) |
-| `--reviewer` | Code review focused on real bugs, security and regressions, each with `file:line` evidence | opus · medium | [en](../../personas/en/reviewer.md) · [pt-BR](../../personas/pt-BR/reviewer.md) |
-| `--debugger` | Root cause first: reproduce, ranked hypotheses, evidence, regression test | opus · medium | [en](../../personas/en/debugger.md) · [pt-BR](../../personas/pt-BR/debugger.md) |
-| `--pm` | Turns a request into problem, scope, acceptance criteria and small tasks; keeps a team's task board and one short spec per item; writes full EARS specs when you ask for them | opus · medium | [en](../../personas/en/pm.md) · [pt-BR](../../personas/pt-BR/pm.md) |
-| `--researcher` | Answers a question with cited evidence from code, docs and the web, splitting it across parallel subagents; never changes code | opus · medium | [en](../../personas/en/researcher.md) · [pt-BR](../../personas/pt-BR/researcher.md) |
-| `--developer` | Implements features and fixes end to end, with tests, following the project's conventions; has modes for server-side changes, UI and refactoring | sonnet · high | [en](../../personas/en/developer.md) · [pt-BR](../../personas/pt-BR/developer.md) |
-| `--tester` | Writes and runs tests that catch real bugs; reports failures with reproductions | sonnet · high | [en](../../personas/en/tester.md) · [pt-BR](../../personas/pt-BR/tester.md) |
-| `--devops` | Builds, CI/CD, containers and infrastructure as code; a team's integrator (commit, push, release); no deploys without approval | sonnet · high | [en](../../personas/en/devops.md) · [pt-BR](../../personas/pt-BR/devops.md) |
-| `--tech-writer` | READMEs, guides, API docs and changelogs, checked by running every example | sonnet · high | [en](../../personas/en/tech-writer.md) · [pt-BR](../../personas/pt-BR/tech-writer.md) |
-| `--security` | Finds exploitable vulnerabilities with evidence and fixes them with tests | opus · medium | [en](../../personas/en/security.md) · [pt-BR](../../personas/pt-BR/security.md) |
-| `--persona-creator` | Reads the project, interviews you with Claude's question dialog and writes a new persona file | opus · medium | [en](../../personas/en/persona-creator.md) · [pt-BR](../../personas/pt-BR/persona-creator.md) |
-| `--lead` | Leads a rein team: plans, delegates, follows up and decides, never edits the project; alone, a guide to rein | opus · medium | [en](../../personas/en/lead.md) · [pt-BR](../../personas/pt-BR/lead.md) |
+| `--architect` | Designs before coding: requirements, one recommended design with trade-offs, ADRs | opus · medium | [en](../../personas/en/architect.md) |
+| `--reviewer` | Code review focused on real bugs, security and regressions, each with `file:line` evidence | opus · medium | [en](../../personas/en/reviewer.md) |
+| `--debugger` | Root cause first: reproduce, ranked hypotheses, evidence, regression test | opus · medium | [en](../../personas/en/debugger.md) |
+| `--pm` | Turns a request into problem, scope, acceptance criteria and small tasks; keeps a team's task board and one short spec per item; writes full EARS specs when you ask for them | opus · medium | [en](../../personas/en/pm.md) |
+| `--researcher` | Answers a question with cited evidence from code, docs and the web, splitting it across parallel subagents; never changes code | opus · medium | [en](../../personas/en/researcher.md) |
+| `--developer` | Implements features and fixes end to end, with tests, following the project's conventions; has modes for server-side changes, UI and refactoring | sonnet · high | [en](../../personas/en/developer.md) |
+| `--tester` | Writes and runs tests that catch real bugs; reports failures with reproductions | sonnet · high | [en](../../personas/en/tester.md) |
+| `--devops` | Builds, CI/CD, containers and infrastructure as code; a team's integrator (commit, push, release); no deploys without approval | sonnet · high | [en](../../personas/en/devops.md) |
+| `--tech-writer` | READMEs, guides, API docs and changelogs, checked by running every example | sonnet · high | [en](../../personas/en/tech-writer.md) |
+| `--security` | Finds exploitable vulnerabilities with evidence and fixes them with tests | opus · medium | [en](../../personas/en/security.md) |
+| `--persona-creator` | Reads the project, interviews you with Claude's question dialog and writes a new persona file | opus · medium | [en](../../personas/en/persona-creator.md) |
+| `--lead` | Leads a rein team: plans, delegates, follows up and decides, never edits the project; alone, a guide to rein | opus · medium | [en](../../personas/en/lead.md) |
 
 Thinking personas (architect, reviewer, debugger, pm, researcher) plan, investigate and judge; executor
 personas (developer, tester, devops, tech-writer, security) change code and report what they changed and
@@ -173,9 +172,8 @@ declares it:
 Persona text can use placeholders that rein fills in at launch: `{{USER_PERSONA_DIR}}`,
 `{{PROJECT_PERSONA_DIR}}`, `{{PERSONAS}}` (the existing personas with their languages, layers,
 default model and effort, and descriptions), `{{CLAUDE_CODE}}` (rein's guidance on when to delegate to
-subagents and when to work inline, from [`blocks/<lang>/claude-code.md`](../../blocks/en/claude-code.md) in the
-persona's language, else English), `{{EARS_GUIDE}}` (the path of the EARS spec guide,
-[`guides/<lang>/ears-specs.md`](../../guides/en/ears-specs.md), in the persona's language), `{{ADR_DIR}}` (the
+subagents and when to work inline, from [`blocks/en/claude-code.md`](../../blocks/en/claude-code.md)), `{{EARS_GUIDE}}` (the path of the EARS spec guide,
+[`guides/en/ears-specs.md`](../../guides/en/ears-specs.md)), `{{ADR_DIR}}` (the
 project's own folder for ADRs, see [Where rein keeps project files](project-files.md#where-rein-keeps-project-files)), `{{BOARD}}` and `{{SPECS_DIR}}` (the team's
 board file and the project's specs folder, as the run records them; outside a
 team a plain description), `{{SPEC_TEMPLATE}}` (the path of the short spec template, see

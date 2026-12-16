@@ -57,7 +57,7 @@ describe('the cost tier of a team', () => {
       start({ ...teamFromPersonas(['developer', 'tech-writer']), dynamic: {}, tier });
       expect(lead()).toBe(expected.lead);
       // The lead is told what a recruit would run with.
-      expect(leadPrompt()).toContain(`- reviewer: en, pt-BR (${expected.reviewer.replace(' ', ', ')})`);
+      expect(leadPrompt()).toContain(`- reviewer: en (${expected.reviewer.replace(' ', ', ')})`);
       expect(member('developer-01')).toBe(expected.developer);
       expect(member('tech-writer-01')).toBe(expected.writer);
       add('reviewer');

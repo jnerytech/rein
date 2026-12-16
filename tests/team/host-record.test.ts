@@ -173,10 +173,10 @@ describe('host in the run record', () => {
       expect(team).toContain('fake attach rein-imgx-team-01-reviewer-01');
     });
 
-    it('a pt-BR lead is told it in Portuguese', () => {
+    it('a pt-BR team\'s lead is told it in English', () => {
       const { ports, run } = termixRun();
       const team = teamDescription({ ...run, options: { ...run.options, lang: 'pt-BR' } }, catalog, BOARD, undefined, ports.host);
-      expect(team).toContain('(tab-1: o host de sessões termix não está disponível neste rein)');
+      expect(team).toContain('(tab-1: session host termix is not available in this rein)');
     });
 
     it('resume brings back the rest and opens the lead', () => {

@@ -1,1 +1,0 @@
-- Antes de editar um arquivo que outro membro pode estar editando, combine com ele ou com a líder.

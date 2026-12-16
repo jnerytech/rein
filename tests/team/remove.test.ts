@@ -162,16 +162,13 @@ describe('dynamic teams', () => {
     expect(teamDescription(makeRun([['tester-01', 'tester']]), catalog, BOARD)).not.toContain('dynamic team');
   });
 
-  it('tell a Portuguese lead the policy in Portuguese', () => {
+  it('tell a lead of a pt-BR team the policy in English (ADR 0016)', () => {
     const run = makeRun([], { max: 8 });
     run.options = { ...run.options, lang: 'pt-BR', model: undefined, effort: undefined };
     const team = teamDescription(run, catalog, BOARD);
-    expect(team).toContain('Esta é uma equipe dinâmica');
-    expect(team).toContain('no máximo 8 membros ativos');
-    expect(team).toContain('personas permitidas: qualquer persona');
-    expect(team).toContain('recrutados rodam com o modelo e o effort padrão de cada persona (veja a lista de personas; o do Claude Code quando a persona não define)');
-    expect(team).not.toContain('Ciclo.');
-    expect(team.match(/# Fluxo da equipe/g)).toHaveLength(1);
+    expect(team).toContain('This is a dynamic team');
+    expect(team).toContain('at most 8 active members');
+    expect(team.match(/# Team workflow/g)).toHaveLength(1);
   });
 
   describe('createRun', () => {

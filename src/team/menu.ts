@@ -19,6 +19,7 @@ import { claudeBin } from '../launch.js';
 import type { MenuTexts } from '../menu-texts.js';
 import { DEFAULT_LANG, DEFAULT_TIER, TIERS, type Tier } from '../options.js';
 import {
+  interfaceDescription,
   matchLang,
   personaTuning,
   pickTuning,
@@ -544,8 +545,9 @@ async function buildTeam(
     names
       .filter((p) => p !== LEAD_PERSONA)
       .map((p) => {
-        const { source, description } = variant(p, language.lang);
-        return { value: p, label: `${p}${t.personaSource[source]}`, hint: description || undefined };
+        const found = variant(p, language.lang);
+        const description = interfaceDescription(p, found, t.personaDescriptions);
+        return { value: p, label: `${p}${t.personaSource[found.source]}`, hint: description || undefined };
       });
   /**
    * Picks personas. With `required`, asks again until one is picked: clack's own refusal is

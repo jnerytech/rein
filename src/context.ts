@@ -4,6 +4,7 @@ import { basename, dirname, join, resolve, sep } from 'node:path';
 import type { RepoFileTexts } from './menu-texts.js';
 import { git, home, projectReinDir, realRoot, reinConfigDir } from './locations.js';
 import { readBlock } from './blocks.js';
+import { DEFAULT_LANG } from './options.js';
 import { contextText, MAX_CONTEXT_FILE_BYTES } from './shared/context-digest.js';
 
 /** Whose context a file is: the user's for every project, the user's for this one, or the repository's. */
@@ -208,12 +209,12 @@ function tildePath(path: string): string {
 }
 
 /**
- * What a session's system prompt gets from `files`: a header in `lang` that names them, so the model
- * can cite them, then their texts. '' without files.
+ * What a session's system prompt gets from `files`: a header, in English (ADR 0016), that names them, so the
+ * model can cite them, then their texts. '' without files.
  */
-export function contextBlock(files: ContextFile[], lang: string): string {
+export function contextBlock(files: ContextFile[]): string {
   if (!files.length) return '';
   const sources = files.map((file) => tildePath(file.path)).join(', ');
-  const header = readBlock('project-context', lang).replace('{{FILES}}', () => sources);
+  const header = readBlock('project-context', DEFAULT_LANG).replace('{{FILES}}', () => sources);
   return [header, ...files.map((file) => file.text)].join('\n\n');
 }

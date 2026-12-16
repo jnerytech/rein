@@ -33,10 +33,10 @@ function teammateLines(run: TeamRun, catalog: PersonaCatalog, except?: string): 
  */
 export function handoffRule(run: TeamRun, shared = false): string {
   const { lang, worktrees } = run.options;
-  if (!worktrees) return teamText('team-handoff-fingerprint', lang);
-  const branch = teamText('team-handoff-worktree', lang, { BASE: worktrees.base });
+  if (!worktrees) return teamText('team-handoff-fingerprint');
+  const branch = teamText('team-handoff-worktree', { BASE: worktrees.base });
   if (!shared) return branch;
-  return teamText('team-handoff-mixed', lang, { WORKTREE: branch, CWD: run.cwd, SHARED: teamText('team-handoff-fingerprint', lang) });
+  return teamText('team-handoff-mixed', { WORKTREE: branch, CWD: run.cwd, SHARED: teamText('team-handoff-fingerprint') });
 }
 
 /** Whether a persona's members write code: the ones that get a worktree. */
@@ -53,26 +53,26 @@ function sharesFolder(run: TeamRun, catalog: PersonaCatalog): boolean {
 
 /** The team's workflow, who hands work to whom and how (ADR 0006): the end of every member's preamble and of the lead's description. */
 export function teamWorkflow(run: TeamRun, shared = false): string {
-  return teamText('team-workflow', run.options.lang, { HANDOFF: handoffRule(run, shared) });
+  return teamText('team-workflow', { HANDOFF: handoffRule(run, shared) });
 }
 
 /** Where the member works, in its preamble (ADR 0005, section 7): its own worktree, the main checkout beside members' worktrees, or the shared folder. */
 function workspaceLine(run: TeamRun, member: RunMember, catalog: PersonaCatalog): string {
   const { lang, worktrees } = run.options;
-  if (!worktrees) return teamText('team-preamble-shared', lang);
+  if (!worktrees) return teamText('team-preamble-shared');
   if (!member.worktree) {
-    const main = teamText('team-preamble-main', lang, { RUN: run.run, BASE: worktrees.base });
+    const main = teamText('team-preamble-main', { RUN: run.run, BASE: worktrees.base });
     // One that writes code here (ADR 0010) also coordinates with whoever else does.
-    return writesCode(catalog, member.persona, lang) ? `${main}\n${teamText('team-preamble-shared', lang)}` : main;
+    return writesCode(catalog, member.persona, lang) ? `${main}\n${teamText('team-preamble-shared')}` : main;
   }
-  return teamText('team-preamble-worktree', lang, { WORKTREE: member.worktree.cwd, BRANCH: member.worktree.branch, BASE: worktrees.base });
+  return teamText('team-preamble-worktree', { WORKTREE: member.worktree.cwd, BRANCH: member.worktree.branch, BASE: worktrees.base });
 }
 
 /** Appended to a member's persona: who it is, who its teammates are and how the team works. */
 export function memberPreamble(run: TeamRun, member: RunMember, catalog: PersonaCatalog, board: string, specsTracked = false): string {
   const lang = run.options.lang;
   const others = teammateLines(run, catalog, member.name);
-  const preamble = teamText('team-preamble', lang, {
+  const preamble = teamText('team-preamble', {
     NAME: member.name,
     RUN: run.run,
     SESSION: member.session,
@@ -81,13 +81,13 @@ export function memberPreamble(run: TeamRun, member: RunMember, catalog: Persona
     SPECS: specsPath(run, board),
     WORKSPACE: workspaceLine(run, member, catalog),
     TEAMMATES: others.length
-      ? teamText('team-preamble-teammates', lang, { LIST: others.join('\n') })
-      : teamText('team-preamble-alone', lang),
+      ? teamText('team-preamble-teammates', { LIST: others.join('\n') })
+      : teamText('team-preamble-alone'),
   });
   // The pm writes the specs, so it commits them where git tracks them (ADR 0011, section 3).
   const specs = specsPath(run, board);
   const commits = specsTracked && member.persona === 'pm' && isRepoSpecsDir(specs);
-  const tracked = commits ? `\n\n${teamText('team-specs-tracked', lang, { ROOT: dirname(dirname(specs)) })}` : '';
+  const tracked = commits ? `\n\n${teamText('team-specs-tracked', { ROOT: dirname(dirname(specs)) })}` : '';
   return `${preamble}${tracked}\n\n${teamWorkflow(run, sharesFolder(run, catalog))}`;
 }
 
@@ -106,9 +106,9 @@ function shortUtc(date: Date): string {
 }
 
 function resumeLine(note: ResumeNote, lang: string): string {
-  const parts = [teamText('team-resume', lang, { AT: shortUtc(note.at) })];
-  if (note.restarted.length) parts.push(teamText('team-resume-restarted', lang, { MEMBERS: note.restarted.join(', ') }));
-  if (note.fresh.length) parts.push(teamText('team-resume-fresh', lang, { MEMBERS: note.fresh.join(', ') }));
+  const parts = [teamText('team-resume', { AT: shortUtc(note.at) })];
+  if (note.restarted.length) parts.push(teamText('team-resume-restarted', { MEMBERS: note.restarted.join(', ') }));
+  if (note.fresh.length) parts.push(teamText('team-resume-fresh', { MEMBERS: note.fresh.join(', ') }));
   return parts.join(' ');
 }
 
@@ -118,19 +118,19 @@ function resumeLine(note: ResumeNote, lang: string): string {
  */
 function recruitTuning(model: string | undefined, effort: string | undefined, lang: string): string {
   const vars = { MODEL: model ?? '', EFFORT: effort ?? '' };
-  if (model && effort) return teamText('team-recruit-tuning-both', lang, vars);
-  if (model) return teamText('team-recruit-tuning-model', lang, vars);
-  if (effort) return teamText('team-recruit-tuning-effort', lang, vars);
-  return teamText('team-recruit-tuning-none', lang, vars);
+  if (model && effort) return teamText('team-recruit-tuning-both', vars);
+  if (model) return teamText('team-recruit-tuning-model', vars);
+  if (effort) return teamText('team-recruit-tuning-effort', vars);
+  return teamText('team-recruit-tuning-none', vars);
 }
 
 /** How the lead of a dynamic team recruits and removes members, with the run's limits. */
 function dynamicPolicy(run: TeamRun): string {
   const dynamic = run.options.dynamic!;
   const lang = run.options.lang;
-  return teamText('team-dynamic-policy', lang, {
+  return teamText('team-dynamic-policy', {
     MAX: String(dynamic.max),
-    ALLOWED: dynamic.allow ? dynamic.allow.join(', ') : teamText('team-dynamic-any-persona', lang),
+    ALLOWED: dynamic.allow ? dynamic.allow.join(', ') : teamText('team-dynamic-any-persona'),
     TUNING: recruitTuning(dynamic.model ?? run.options.model, dynamic.effort ?? run.options.effort, lang),
   });
 }
@@ -141,7 +141,7 @@ export function attachLine(member: RunMember, host?: SessionHost, lang: string =
   try {
     return hostForMember(member, host).attachHint(id);
   } catch (err) {
-    if (err instanceof UsageError) return `(${id}: ${hostMissing(kind, lang)})`;
+    if (err instanceof UsageError) return `(${id}: ${hostMissing(kind)})`;
     throw err;
   }
 }
@@ -150,10 +150,10 @@ export function attachLine(member: RunMember, host?: SessionHost, lang: string =
 function worktreesLine(run: TeamRun, shared: boolean): string {
   const { lang, worktrees } = run.options;
   const vars = { RUN: run.run, BASE: worktrees?.base ?? '', CWD: run.cwd };
-  if (!worktrees) return teamText('team-description-shared', lang, vars);
-  if (!shared) return teamText('team-description-worktrees', lang, vars);
-  const next = teamText(worktrees.newMembers === false ? 'team-new-members-shared' : 'team-new-members-worktree', lang);
-  return teamText('team-description-worktrees-mixed', lang, { ...vars, NEW_MEMBERS: next });
+  if (!worktrees) return teamText('team-description-shared', vars);
+  if (!shared) return teamText('team-description-worktrees', vars);
+  const next = teamText(worktrees.newMembers === false ? 'team-new-members-shared' : 'team-new-members-worktree');
+  return teamText('team-description-worktrees-mixed', { ...vars, NEW_MEMBERS: next });
 }
 
 /**
@@ -166,20 +166,20 @@ export function teamDescription(run: TeamRun, catalog: PersonaCatalog, board: st
   const shared = sharesFolder(run, catalog);
   const members = active.map((m) => {
     const description = describe(catalog, m.persona, lang);
-    const line = teamText('team-description-member', lang, {
+    const line = teamText('team-description-member', {
       NAME: m.name,
       PERSONA: m.persona,
       DESCRIPTION: description ? `: ${description}` : '',
       SESSION: m.session,
       ATTACH: attachLine(m, host, lang),
     });
-    return m.worktree ? `${line}\n  ${teamText('team-description-member-worktree', lang, { BRANCH: m.worktree.branch })}` : line;
+    return m.worktree ? `${line}\n  ${teamText('team-description-member-worktree', { BRANCH: m.worktree.branch })}` : line;
   });
   const header = active.length
-    ? teamText('team-description-members', lang, { COUNT: String(active.length) })
-    : teamText('team-description-empty', lang);
+    ? teamText('team-description-members', { COUNT: String(active.length) })
+    : teamText('team-description-empty');
   return [
-    teamText('team-description', lang, {
+    teamText('team-description', {
       RUN: run.run,
       CWD: run.cwd,
       LEAD: run.lead.session,
@@ -207,15 +207,15 @@ const EXTERNAL: StorageNote = { mode: 'external', ask: false };
 
 /** The `{{CONTEXT_SAVE}}` step: after a space, in repo mode; nothing in external mode. */
 function contextSave(lang: string, context: string, { mode }: StorageNote): string {
-  return mode === 'repo' ? ` ${teamText('team-context-save', lang, { CONTEXT: context })}` : '';
+  return mode === 'repo' ? ` ${teamText('team-context-save', { CONTEXT: context })}` : '';
 }
 
 /** The setup phase a lead runs first, in a project with no context yet (ADR 0003, section 3). */
 export function projectSetup(lang: string, { context, global }: ProjectSetup, storage: StorageNote = EXTERNAL): string {
   return [
-    teamText('project-setup', lang, { CONTEXT: context, CONTEXT_SAVE: contextSave(lang, context, storage) }),
-    ...(storage.ask ? [teamText('project-setup-storage', lang, { CONTEXT: context })] : []),
-    ...(global === undefined ? [] : [teamText('project-setup-global', lang, { GLOBAL: global })]),
+    teamText('project-setup', { CONTEXT: context, CONTEXT_SAVE: contextSave(lang, context, storage) }),
+    ...(storage.ask ? [teamText('project-setup-storage', { CONTEXT: context })] : []),
+    ...(global === undefined ? [] : [teamText('project-setup-global', { GLOBAL: global })]),
   ].join('\n\n');
 }
 
@@ -225,7 +225,7 @@ export function projectSetup(lang: string, { context, global }: ProjectSetup, st
  */
 export function memberKickoff(run: TeamRun, member: RunMember): string {
   const late = member.addedAt > run.startedAt;
-  return teamText(late ? 'team-kickoff-late' : 'team-kickoff', run.options.lang, { LEAD: run.lead.session });
+  return teamText(late ? 'team-kickoff-late' : 'team-kickoff', { LEAD: run.lead.session });
 }
 
 /** A member brought back with `rein team add`; `removedAt` is when it had been removed. */
@@ -245,14 +245,14 @@ export type MemberEvent = Revival | Refresh;
 /** First message of a member restarted by `rein team refresh`. */
 export function memberRefreshNotice(run: TeamRun, files: string[]): string {
   const lang = run.options.lang;
-  return teamText('team-refresh', lang, {
-    FILES: files.length ? ` ${teamText('team-refresh-files', lang, { FILES: files.join(', ') })}` : '',
+  return teamText('team-refresh', {
+    FILES: files.length ? ` ${teamText('team-refresh-files', { FILES: files.join(', ') })}` : '',
   });
 }
 
 /** What the lead of a project with context does about it, after the setup (ADR 0003, section 4). */
 export function projectContext(lang: string, context: string, storage: StorageNote = EXTERNAL): string {
-  return teamText('team-context', lang, { CONTEXT: context, CONTEXT_SAVE: contextSave(lang, context, storage) });
+  return teamText('team-context', { CONTEXT: context, CONTEXT_SAVE: contextSave(lang, context, storage) });
 }
 
 /** First message of a member brought back with its conversation (once: resume does not repeat it). */
@@ -260,10 +260,10 @@ export function memberRevivalNotice(run: TeamRun, member: RunMember, removedAt?:
   const lang = run.options.lang;
   const when = removedAt ? new Date(removedAt) : undefined;
   const valid = when && !Number.isNaN(when.getTime()) ? shortUtc(when) : undefined;
-  return teamText('team-revival', lang, {
+  return teamText('team-revival', {
     RUN: run.run,
     LEAD: run.lead.session,
-    REMOVED: valid ? ` ${teamText('team-revival-removed', lang, { REMOVED_AT: valid })}` : '',
+    REMOVED: valid ? ` ${teamText('team-revival-removed', { REMOVED_AT: valid })}` : '',
   });
 }
 

@@ -87,13 +87,13 @@ describe('rein team refresh', () => {
     );
   });
 
-  it('tells the member in the language of the team', () => {
+  it('tells the member in English, whatever the language of the team is (ADR 0016)', () => {
     const { fake, ports, refresh } = team(['developer'], 'pt-BR');
     refresh(['developer']);
     runMemberSession(RUN, 'developer-01', catalog, { refreshed: true }, ports);
     expect(fake.execs[0]!.args.at(-1)).toBe(
-      'O rein reiniciou a sua sessão com as configurações atuais da equipe e o contexto atual do projeto. ' +
-        'Sua conversa anterior está acima. Não retome sozinho o trabalho anterior: aguarde trabalho.',
+      'rein restarted your session with the team\'s current settings and project context. ' +
+        'Your earlier conversation is above. Do not continue earlier work on your own: wait for work.',
     );
   });
 

@@ -1,1 +1,0 @@
-- Você trabalha no checkout principal. O trabalho dos membros está nas branches `rein/{{RUN}}/<membro>`. Leia-o com `git diff {{BASE}}...<hash>`; não edite esses arquivos no checkout principal.

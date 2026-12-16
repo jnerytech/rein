@@ -1,1 +1,0 @@
-Os membros listados com worktree trabalham cada um na própria branch `rein/{{RUN}}/<membro>`, baseada em `{{BASE}}`; os outros dividem {{CWD}}. {{NEW_MEMBERS}} Depois que o devops integra a branch de um membro, o devops roda `rein team sweep <membro>`, que reposiciona essa branch em `{{BASE}}`.
