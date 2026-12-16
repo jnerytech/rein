@@ -491,7 +491,7 @@ describe('the environment claude starts with', () => {
     w.user(profile());
     const socket = `rein-profile-${process.pid}`;
     const out = join(w.base, 'tmux-env.txt');
-    const tmux = (...args: string[]) => spawnSync('tmux', ['-L', socket, '-f', '/dev/null', ...args], { encoding: 'utf8', env: { ...process.env, TMUX_TMPDIR: w.base } });
+    const tmux = (...args: string[]) => spawnSync('tmux', ['-L', socket, '-f', '/dev/null', ...args], { encoding: 'utf8', env: { ...process.env, TMUX: undefined, TMUX_TMPDIR: w.base } });
     const child = `const {spawnSync}=require('child_process');const o={...process.env,TMUX_TMPDIR:${JSON.stringify(w.base)}};delete o.TMUX;` +
       `spawnSync('tmux',['-L',${JSON.stringify(socket)},'-f','/dev/null','new-session','-d','-s','x','sleep 30'],{env:o});` +
       `require('fs').writeFileSync(${JSON.stringify(out)},spawnSync('tmux',['-L',${JSON.stringify(socket)},'show-environment','-g'],{env:o,encoding:'utf8'}).stdout)`;
