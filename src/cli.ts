@@ -12,7 +12,8 @@ import { MENU_TEXTS, type MenuTexts } from './menu-texts.js';
 import { checkSessionProject, describeSessionProject } from './project-connection.js';
 import type { LaunchOptions } from './options.js';
 import { loadPersonas, personaList, projectPersonaDir, type PersonaCatalog } from './personas.js';
-import { runContext, runProject } from './project.js';
+import { contextNewLaunch, parseContextNew } from './context-new.js';
+import { personaContextLines, prepareContextFile, runContext, runProject } from './project.js';
 import { latestOrNewSession, timeAgo } from './session-name.js';
 import { activeMemberCount, activeRuns } from './team/active-runs.js';
 import { runTeam } from './team/index.js';
@@ -36,12 +37,12 @@ function checkSoloProject(passthrough: string[], texts: MenuTexts, printCmd = fa
   return undefined;
 }
 
-function printList(catalog: PersonaCatalog, lang: string): void {
+function printList(catalog: PersonaCatalog, lang: string, context: ReadonlyMap<string, number>): void {
   if (catalog.size === 0) {
     console.log('No personas found.');
     return;
   }
-  for (const line of personaList(catalog, lang)) console.log(line);
+  for (const line of personaList(catalog, lang, context)) console.log(line);
 }
 
 /** For --last: switch to resuming the newest saved session of the persona, if there is one. */
@@ -73,12 +74,22 @@ async function main(): Promise<void> {
       console.log(version());
       return;
     case 'list':
-      printList(catalog, parsed.lang);
+      printList(catalog, parsed.lang, personaContextLines(process.cwd(), new Set(catalog.keys())));
       return;
     case 'team':
       await runTeam(parsed.argv, catalog, parsed.lang);
       return;
     case 'context':
+      if (parsed.argv[0] === 'new') {
+        const { options, target } = contextNewLaunch(parseContextNew(parsed.argv.slice(1), new Set(catalog.keys())), new Set(catalog.keys()), parsed.lang ?? (process.env.REIN_LANG || undefined));
+        for (const line of prepareContextFile(process.cwd(), target)) console.error(line);
+        checkSoloProject(options.passthrough, menuLanguage(parsed.lang).texts);
+        await openSessionProject(process.cwd(), catalog, options.lang);
+        const args = prepare(catalog, withPromptRefresh(withSoloHub(options), bin));
+        exportEffort(args);
+        launch(bin, args);
+        return;
+      }
       runContext(parsed.argv, new Set(catalog.keys()));
       return;
     case 'project':
@@ -108,8 +119,9 @@ async function main(): Promise<void> {
         }
         return;
       }
-      const { options, confirmed } = result;
+      const { options, confirmed, contextNew } = result;
       if (!confirmed) return;
+      if (contextNew) for (const line of prepareContextFile(process.cwd(), contextNew)) console.error(line);
       checkSoloProject(options.passthrough, language.texts);
       if (options.persona) await openSessionProject(process.cwd(), catalog, options.lang);
       const args = prepare(catalog, withSoloHub(options));

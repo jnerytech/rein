@@ -358,7 +358,7 @@ describe('rein context link', () => {
       ['decline', '--undo', '--undo'],
     ]) {
       expect(() => runContext(argv, PERSONAS, root, env), argv.join(' ')).toThrow(
-        'Usage: rein context [status [<persona>]] | edit <all|persona> [--repo|--global] | promote <all|persona> [--replace] | link <key> | decline [--undo]',
+        'Usage: rein context [status [<persona>]] | new <all|persona> [--repo|--global] | edit <all|persona> [--repo|--global] | promote <all|persona> [--replace] | link <key> | decline [--undo]',
       );
     }
   });

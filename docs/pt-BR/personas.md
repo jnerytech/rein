@@ -80,6 +80,9 @@ personas que não são embutidas com `(user)` ou `(project)`, e o rein mostra o 
 idioma pedido nem em outra variante dele (`pt-PT` → `pt-BR`), o rein usa a em inglês e avisa
 isso.
 
+Para contar a uma persona que já existe como é este projeto, em vez de escrever uma nova, use
+[`rein context new <persona>`](project-context.md#editar-e-gerenciar-os-arquivos).
+
 O jeito mais fácil de escrever uma é `rein --persona-creator`: ele olha o projeto atual e as
 personas que você já tem, pergunta o que você precisa pelo diálogo de perguntas do Claude, mostra um rascunho e
 escreve o arquivo na camada de usuário ou de projeto, seguindo o

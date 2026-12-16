@@ -1051,6 +1051,65 @@ function editContext(cwd: string, name: string, layer: ContextLayer, env: NodeJS
   }
 }
 
+/** The file `rein context new` has Claude write. */
+export interface ContextTarget {
+  path: string;
+  layer: ContextLayer;
+  /** Whether the file is there already: Claude reads it and proposes changes. */
+  exists: boolean;
+  /** What to tell the user before the session opens. */
+  notes: string[];
+}
+
+/**
+ * Where the `name` context file goes for `layer`, the same place `rein context edit` resolves; without a layer, the repository's
+ * `.rein/context/` for a project that keeps its files there, else the private folder of this project. Writes nothing.
+ */
+export function contextTarget(cwd: string, name: string, layer: ContextLayer | undefined, env: NodeJS.ProcessEnv = process.env): ContextTarget {
+  const chosen = layer ?? (projectStorage(cwd, env).mode === 'repo' ? 'repo' : 'project');
+  const { paths, notes } = contextFiles(cwd, name, env);
+  const path = paths[chosen];
+  return { path, layer: chosen, exists: statSync(path, { throwIfNoEntry: false })?.isFile() === true, notes: chosen === 'project' ? notes : [] };
+}
+
+/** Makes the target's folder ready, and git ignores `.rein/` until the user chooses; returns the lines to tell. */
+export function prepareContextFile(cwd: string, target: ContextTarget, env: NodeJS.ProcessEnv = process.env): string[] {
+  const { path, layer } = target;
+  const out = [...target.notes];
+  if (layer === 'repo') assertReinLayerPath(dirname(path), basename(path));
+  mkdirSync(dirname(path), { recursive: true });
+  if (layer === 'repo') ignoreReinDir(dirname(dirname(dirname(path))), env);
+  if (layer === 'project') {
+    const project = lookupProject(cwd, env);
+    if (!project.moved) recordProject(project, env, (line) => out.push(line));
+  }
+  out.push(`rein: ${path} (${layer} layer${target.exists ? ', exists' : ''})`);
+  if (layer === 'repo' && isIgnored(path)) out.push('rein: git ignores .rein/, so this stays on this machine until you have git track it.');
+  return out;
+}
+
+/** The lines of each persona's own context file for this project (its private and the repository's), for the persona lists. */
+export function personaContextLines(cwd: string, personas: ReadonlySet<string>, env: NodeJS.ProcessEnv = process.env): Map<string, number> {
+  const lines = new Map<string, number>();
+  try {
+    const { key } = lookupProject(cwd, env);
+    for (const [layer, dir] of contextDirs(checkoutRoot(cwd), key, env)) {
+      if (layer === 'global') continue;
+      for (const name of personas) {
+        try {
+          const text = readContextFile(join(dir, `${name}.md`));
+          if (text !== undefined) lines.set(name, (lines.get(name) ?? 0) + lineCount(text));
+        } catch {
+          // A file that cannot be used is not instructions; `rein context status` says why.
+        }
+      }
+    }
+  } catch {
+    // A list must not fail for a project it cannot read.
+  }
+  return lines;
+}
+
 /**
  * Moves the user's private file of this project into the repository, which must not have one. With
  * `replace` it goes to the main checkout's `.rein/context/` and takes the place of the file there, and
@@ -1285,7 +1344,7 @@ export function runContext(
     return;
   }
   throw new UsageError(
-    'Usage: rein context [status [<persona>]] | edit <all|persona> [--repo|--global] | promote <all|persona> [--replace] | link <key> | decline [--undo]',
+    'Usage: rein context [status [<persona>]] | new <all|persona> [--repo|--global] | edit <all|persona> [--repo|--global] | promote <all|persona> [--replace] | link <key> | decline [--undo]',
   );
 }
 
