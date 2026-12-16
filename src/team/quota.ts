@@ -81,13 +81,13 @@ export function meterSettings(run: TeamRun, member: string, ports: Pick<TeamPort
 function guardSettings(run: TeamRun, member: string, env: NodeJS.ProcessEnv): object {
   const script = fileURLToPath(new URL('../hooks/quota-guard.js', import.meta.url));
   const dir = quotaDir(run.run, env);
-  const values = { flag: flagFile(run.run, env), member, checkpoint: join(checkpointsDir(run.run, env), `${member}.md`), lang: run.options.lang };
+  const values = { flag: flagFile(run.run, env), member, checkpoint: join(checkpointsDir(run.run, env), `${member}.md`) };
   // The hook fails open, as the flag it reads does: no `|| exit 2` (which would stop a team for a missing file).
-  const command = [process.execPath, script, values.flag, values.member, values.checkpoint, values.lang].map(shWord).join(' ');
+  const command = [process.execPath, script, values.flag, values.member, values.checkpoint].map(shWord).join(' ');
   const deny = (path: string): string => `Edit(//${path.replace(/^\/+/, '')})`;
   return {
     hooks: { PostToolBatch: [{ hooks: [{ type: 'command', command }] }] },
-    env: { [GUARD_ENV.flag]: values.flag, [GUARD_ENV.member]: values.member, [GUARD_ENV.checkpoint]: values.checkpoint, [GUARD_ENV.lang]: values.lang },
+    env: { [GUARD_ENV.flag]: values.flag, [GUARD_ENV.member]: values.member, [GUARD_ENV.checkpoint]: values.checkpoint },
     ...(member === 'lead'
       ? {}
       : { promptSuggestionEnabled: false, permissions: { deny: [deny(values.flag), deny(`${dir}/*.json`), deny(`${dir}/watch/**`), deny(`${dir}/seen/**`), 'Bash(rein team quota*)'] } }),

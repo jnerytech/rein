@@ -10,7 +10,7 @@ import { tmpDir } from '../fakes/tmp.js';
 
 let dir: string;
 let flag: string;
-const args = (member = 'developer-01') => ({ flag, member, checkpoint: join(dir, 'checkpoints', `${member}.md`), lang: 'en' });
+const args = (member = 'developer-01') => ({ flag, member, checkpoint: join(dir, 'checkpoints', `${member}.md`) });
 const write = (level: string) => writeFileSync(flag, JSON.stringify({ level, since: 1 }));
 
 beforeEach(() => {
@@ -35,8 +35,8 @@ describe('quota guard', () => {
 
   it('ends the turn at the stop level, every time, with its own text', () => {
     write('stopped');
-    for (let i = 0; i < 2; i++) expect(guard(args())).toEqual({ decision: 'block', reason: guardText('stopped', 'en', '') });
-    expect((guard({ ...args(), lang: 'pt-BR' }) as { reason: string }).reason).toMatch(/limite de cota/);
+    for (let i = 0; i < 2; i++) expect(guard(args())).toEqual({ decision: 'block', reason: guardText('stopped', '') });
+    expect(guardText('checkpoint', 'c.md')).not.toMatch(/[ãçõéíóú]/);
   });
 
   it('asks for a checkpoint once per member and level, naming the member\'s own file', () => {
@@ -95,18 +95,18 @@ describe('quota guard', () => {
     write('stopped');
     const other = join(dir, 'other.json');
     writeFileSync(other, '{"level":"ok"}');
-    expect(guard(parseArgs([flag, 'developer-01', 'c.md', 'en'], { REIN_QUOTA_FLAG: other }))).toBeDefined();
-    expect(parseArgs([], { REIN_QUOTA_FLAG: other, REIN_QUOTA_MEMBER: 'a' })).toMatchObject({ flag: other, member: 'a', lang: 'en' });
+    expect(guard(parseArgs([flag, 'developer-01', 'c.md'], { REIN_QUOTA_FLAG: other }))).toBeDefined();
+    expect(parseArgs([], { REIN_QUOTA_FLAG: other, REIN_QUOTA_MEMBER: 'a' })).toMatchObject({ flag: other, member: 'a' });
   });
 
   it('as a process prints one JSON line of its own text and nothing of the batch it was given', () => {
     write('stopped');
     const script = fileURLToPath(new URL('../../src/hooks/quota-guard.ts', import.meta.url));
-    const run = (input: string) => spawnSync(process.execPath, ['--experimental-strip-types', script, flag, 'developer-01', 'c.md', 'en'], { input, encoding: 'utf8' });
+    const run = (input: string) => spawnSync(process.execPath, ['--experimental-strip-types', script, flag, 'developer-01', 'c.md'], { input, encoding: 'utf8' });
     const out = run(JSON.stringify({ tool_calls: [{ tool_response: 'SECRET-TOKEN-123' }] }));
     expect(out.status).toBe(0);
     expect(out.stdout).not.toContain('SECRET');
-    expect(JSON.parse(out.stdout)).toEqual({ decision: 'block', reason: guardText('stopped', 'en', '') });
+    expect(JSON.parse(out.stdout)).toEqual({ decision: 'block', reason: guardText('stopped', '') });
     write('ok');
     expect(run('garbage').stdout).toBe('');
   });
