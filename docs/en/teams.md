@@ -10,7 +10,7 @@
 - [How the sessions talk and run](#how-the-sessions-talk-and-run)
 - [Starting a team: options and checks](#starting-a-team-options-and-checks)
 - [The quota limit](#the-quota-limit)
-- [The tool-call limit of a turn](#the-tool-call-limit-of-a-turn)
+- [The model-call limit of a turn](#the-model-call-limit-of-a-turn)
 - [How work flows](#how-work-flows)
 - [Compaction window per session](#compaction-window-per-session)
 - [Where teams are stored](#where-teams-are-stored)
@@ -357,7 +357,7 @@ rein team quota --limit 5h=70
   it did, what is left and where it stopped to `<run>/quota/checkpoints/<member>.md`, and to stop. When every member is idle with a
   checkpoint newer than the level (a member already idle counts), the team is `checkpointed` (work saved): it stays idle until you go on.
   `rein team quota` shows the first 500 characters of each checkpoint; only you read them, they are not given to a model.
-- **The stop.** At the stop level the same hook ends the turn of every member at its next batch of tool calls. Two minutes later, the lead's
+- **The stop.** At the stop level the same hook ends the turn of every member at its next batch of model calls. Two minutes later, the lead's
   process closes the sessions of the members still working. The hook reads a small file, `<run>/quota/state.json`, that every rein process
   keeps; a file deleted or edited is written again and `rein team quota` says so. Members are denied editing it and running `rein team quota` (permission rules); the rule that holds is that a session cannot loosen the limit, and a changed file is written again.
   A team with `disableAllHooks` in your settings (yours, the project's or the managed one) does not start or resume with a limit: the hooks are what stop it.
@@ -389,28 +389,29 @@ rein team quota --limit 5h=70
 - **A team file** can hold the same as a `quota` object: `"quota": { "limits": { "5h": 80, "7d": 60 }, "margins": [10, 5, 2] }`.
   The start prints the limits in force before a session opens.
 
-## The tool-call limit of a turn
+## The model-call limit of a turn
 
 A model can loop inside one prompt: the same call, the same failure, for hundreds of calls, and no turn ever ends.
-Every session of a team counts its tool calls in the turn it is in (a turn is what one prompt starts), and rein acts at two numbers:
+Every session of a team counts its model calls (the rounds of the agent) in the turn it is in (a turn is what one prompt starts), and rein acts at two numbers.
+A batch of tools run in parallel is one call, and a subagent's calls are not counted:
 
-- **Warning, at 300 calls.** The session is told once, in that turn, to check that it is not in a loop.
-- **Stop, at 600 calls.** A **member** is told, in rein's fixed words, to stop and write the lead (`SendMessage`) what it tried, what failed and why
+- **Warning, at 100 calls.** The session is told once, in that turn, to check that it is not in a loop.
+- **Stop, at 200 calls.** A **member** is told, in rein's fixed words, to stop and write the lead (`SendMessage`) what it tried, what failed and why
   it thinks it is stuck, and not to repeat the same approach. For the rest of that turn only messages go through; any other tool call ends the turn.
   The lead receives the message like any other and decides: another approach, another member, or a question to you.
   rein also says so once in the lead's pane, in case the member could not write. The **lead** (which has nobody above it) ends its turn at once,
   with the words "stop and tell the user what you tried and why you are stuck"; send it a message to go on.
 - **A new turn counts from zero.** Nobody has to release a member or the lead.
-- **Three stops in a row** of the same member, with no turn in between that stayed under the stop, pause it: in its next turn the first batch of tool calls that is not only messages ends the turn, so it can only write
+- **Three stops in a row** of the same member, with no turn in between that stayed under the stop, pause it: in its next turn the first batch of model calls that is not only messages ends the turn, so it can only write
   to the lead. The pane, `rein team status` and the hub tell you, so you look at what it is doing. The turn after that is free.
 - **Seeing it.** `rein team status` and `rein team calls` show the numbers and who passed the stop; the hub's top line names them
-  (`tool calls dev-01 over the stop · dev-02 paused`).
-- **Changing it.** `rein team calls [<run>] --max-tool-calls warn=300,stop=600` (either number alone changes only that one), `off` to turn it off,
-  or `--max-tool-calls` when you start a team; a team file holds `"toolCalls": { "warn": 300, "stop": 600 }` or `{ "off": true }`. A session of Claude Code, or a command
+  (`model calls dev-01 over the stop · dev-02 paused`).
+- **Changing it.** `rein team calls [<run>] --max-model-calls warn=100,stop=200` (either number alone changes only that one), `off` to turn it off,
+  or `--max-model-calls` when you start a team; a team file holds `"modelCalls": { "warn": 100, "stop": 200 }` or `{ "off": true }`. A session of Claude Code, or a command
   with no terminal to answer in, can tighten the limit but cannot loosen it (a higher number, `off`): run those yourself in a terminal.
   The limit holds in sessions that are already open, from their next batch of calls.
 - **Apart from the quota.** The two limits are independent: one never releases the other. A member held by the quota stop is not
-  released by a new turn, and a member over the tool-call stop is not stopped by the quota.
+  released by a new turn, and a member over the model-call stop is not stopped by the quota.
 - **The limit of the hook.** The counters are files of rein's. A member's settings deny it editing them and running `rein team calls`,
   but a deny rule is not a wall: it stops a confused agent, not one set on getting around it.
 

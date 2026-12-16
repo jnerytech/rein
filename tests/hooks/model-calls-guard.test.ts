@@ -1,17 +1,17 @@
 import { mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { guard, LIMITS_FILE, readCounter, readInput, toolCallsText, writeCounter, type BatchInput } from '../../src/hooks/tool-calls-guard.js';
+import { guard, LIMITS_FILE, readCounter, readInput, modelCallsText, writeCounter, type BatchInput } from '../../src/hooks/model-calls-guard.js';
 import { tmpDir } from '../fakes/tmp.js';
 
-// ADR 0014: the hook that counts the tool calls of a turn. It prints only its own text and fails open.
+// ADR 0014: the hook that counts the model calls of a turn. It prints only its own text and fails open.
 
 let dir: string;
 const args = (member = 'developer-01', lang = 'en') => ({ dir, member, lang });
 const batch = (turn: string, calls = 1, onlyMessages = false): BatchInput => ({ turn, calls, onlyMessages });
 const limits = (warn: number, stop: number) => writeFileSync(join(dir, LIMITS_FILE), JSON.stringify({ warn, stop }));
-const block = (kind: Parameters<typeof toolCallsText>[0], calls: number, stop = 6) => ({ decision: 'block', reason: toolCallsText(kind, 'en', calls, stop) });
-const tell = (kind: Parameters<typeof toolCallsText>[0], calls: number, limit: number) => ({ hookSpecificOutput: { hookEventName: 'PostToolBatch', additionalContext: toolCallsText(kind, 'en', calls, limit) } });
+const block = (kind: Parameters<typeof modelCallsText>[0], calls: number, stop = 6) => ({ decision: 'block', reason: modelCallsText(kind, 'en', calls, stop) });
+const tell = (kind: Parameters<typeof modelCallsText>[0], calls: number, limit: number) => ({ hookSpecificOutput: { hookEventName: 'PostToolBatch', additionalContext: modelCallsText(kind, 'en', calls, limit) } });
 
 beforeEach(() => {
   dir = join(realpathSync(tmpDir('rein-calls-')), 'turns');
@@ -19,7 +19,7 @@ beforeEach(() => {
   limits(3, 6);
 });
 
-describe('tool-call guard', () => {
+describe('model-call guard', () => {
   it('counts the calls of one turn and warns once', () => {
     expect(guard(args(), batch('t1', 2), 1)).toBeUndefined();
     expect(guard(args(), batch('t1', 1), 1)).toEqual(tell('warn', 3, 3));
@@ -37,7 +37,7 @@ describe('tool-call guard', () => {
 
   it('at the stop a member is told to write the lead; later in that turn only messages go through', () => {
     expect(guard(args(), batch('t1', 6), 5)).toEqual(tell('member', 6, 6));
-    expect(toolCallsText('member', 'en', 6, 6)).toMatch(/Write to the lead \(SendMessage\)/);
+    expect(modelCallsText('member', 'en', 6, 6)).toMatch(/Write to the lead \(SendMessage\)/);
     expect(readCounter(dir, 'developer-01')).toMatchObject({ over: 5, streak: 1 });
     expect(guard(args(), batch('t1', 1, true), 6)).toBeUndefined();
     expect(guard(args(), batch('t1', 1, false), 7)).toEqual(block('blocked', 8));
@@ -55,7 +55,7 @@ describe('tool-call guard', () => {
   it('the lead is stopped at once, every batch of that turn, and a new message starts again', () => {
     expect(guard(args('lead'), batch('t1', 6), 5)).toEqual(block('lead', 6));
     expect(guard(args('lead'), batch('t1', 1, true), 6)).toEqual(block('lead', 7));
-    expect(toolCallsText('lead', 'en', 6, 6)).toMatch(/tell the user/);
+    expect(modelCallsText('lead', 'en', 6, 6)).toMatch(/tell the user/);
     expect(guard(args('lead'), batch('t2', 1), 7)).toBeUndefined();
   });
 
@@ -83,15 +83,15 @@ describe('tool-call guard', () => {
 
   it('counts the defaults without a limits file, nothing when it says off, and the defaults when it is damaged', () => {
     rmFile(LIMITS_FILE);
-    expect(guard(args(), batch('t1', 299), 1)).toBeUndefined();
-    expect(guard(args(), batch('t1', 1), 1)).toEqual(tell('warn', 300, 300));
+    expect(guard(args(), batch('t1', 99), 1)).toBeUndefined();
+    expect(guard(args(), batch('t1', 1), 1)).toEqual(tell('warn', 100, 100));
     writeFileSync(join(dir, LIMITS_FILE), '{"off":true}');
     expect(guard(args(), batch('t1', 1000), 1)).toBeUndefined();
     for (const text of ['', 'nope', '[]', '{"warn":9,"stop":2}', '{"warn":-1}']) {
       writeFileSync(join(dir, LIMITS_FILE), text);
       writeCounter(dir, 'developer-01', { turn: 'x', calls: 0 });
-      expect(guard(args(), batch('x', 599), 1)).not.toEqual(block('blocked', 599, 600));
-      expect(guard(args(), batch('x', 1), 1)).toEqual(tell('member', 600, 600));
+      expect(guard(args(), batch('x', 199), 1)).not.toEqual(block('blocked', 199, 200));
+      expect(guard(args(), batch('x', 1), 1)).toEqual(tell('member', 200, 200));
     }
   });
 
@@ -118,7 +118,7 @@ describe('tool-call guard', () => {
     for (const member of ['', '../x', 'A', 'a b', 'a'.repeat(70)]) expect(guard(args(member), batch('t', 999), 1)).toBeUndefined();
     const file = join(dir, 'afile');
     writeFileSync(file, 'x');
-    expect(guard({ dir: file, member: 'a', lang: 'en' }, batch('t', 999), 1)).toEqual(tell('member', 999, 600));
+    expect(guard({ dir: file, member: 'a', lang: 'en' }, batch('t', 999), 1)).toEqual(tell('member', 999, 200));
   });
 
   it('a batch with no turn id is not counted and never blocks; the stop does not outlive its turn', () => {
@@ -140,9 +140,20 @@ describe('tool-call guard', () => {
     expect(guard(args('limits'), batch('p1', 5), 2)).toEqual(tell('member', 6, 6));
   });
 
-  it('reads the input: the turn, the number of calls and whether all are messages', () => {
+  it('three batches in a row count three, whatever the number of tools in each', () => {
+    const call = { tool_name: 'Bash', tool_input: {}, tool_use_id: 'x', tool_response: 'r' };
+    const text = JSON.stringify({ prompt_id: 'abc-1', tool_calls: [call, call, call, call, call] });
+    for (let i = 1; i <= 3; i++) {
+      guard(args(), readInput(text) as BatchInput, i);
+      expect(readCounter(dir, 'developer-01')).toMatchObject({ turn: 'abc-1', calls: i });
+    }
+  });
+
+  it('reads the input: the turn, one call to the model per batch and whether all tools are messages', () => {
     const call = (tool_name: string) => ({ tool_name, tool_input: {}, tool_use_id: 'x', tool_response: 'r' });
-    expect(readInput(JSON.stringify({ prompt_id: 'abc-1', tool_calls: [call('Bash'), call('SendMessage')] }))).toEqual({ turn: 'abc-1', calls: 2, onlyMessages: false });
+    expect(readInput(JSON.stringify({ prompt_id: 'abc-1', tool_calls: [call('Bash'), call('SendMessage')] }))).toEqual({ turn: 'abc-1', calls: 1, onlyMessages: false });
+    // A parallel batch of five tools is one call to the model.
+    expect(readInput(JSON.stringify({ prompt_id: 'abc-1', tool_calls: [1, 2, 3, 4, 5].map(() => call('Bash')) }))).toEqual({ turn: 'abc-1', calls: 1, onlyMessages: false });
     expect(readInput(JSON.stringify({ prompt_id: 'abc-1', tool_calls: [call('SendMessage')] }))).toEqual({ turn: 'abc-1', calls: 1, onlyMessages: true });
     expect(readInput(JSON.stringify({ prompt_id: 'abc-1', agent_id: 'sub-1', tool_calls: [call('Bash')] }))).toEqual({ calls: 1, onlyMessages: false });
     expect(readInput(JSON.stringify({ prompt_id: '../x', tool_calls: [] }))).toEqual({ calls: 1, onlyMessages: false });
@@ -150,8 +161,8 @@ describe('tool-call guard', () => {
   });
 
   it('speaks Portuguese when asked', () => {
-    expect(toolCallsText('member', 'pt-BR', 1, 1)).toMatch(/Escreva à líder \(SendMessage\)/);
-    expect(toolCallsText('lead', 'pt-BR', 1, 1)).toMatch(/diga ao usuário/);
+    expect(modelCallsText('member', 'pt-BR', 1, 1)).toMatch(/Escreva à líder \(SendMessage\)/);
+    expect(modelCallsText('lead', 'pt-BR', 1, 1)).toMatch(/diga ao usuário/);
   });
 });
 

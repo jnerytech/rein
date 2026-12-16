@@ -2,7 +2,7 @@ import { languageOnly, LocalizedError, takeValue, UsageError } from '../args.js'
 import { parseWindow } from '../command.js';
 import { isValidName, RESERVED_TEAM_NAMES } from './definition.js';
 import { MENU_TEXTS } from '../menu-texts.js';
-import { parseToolCalls, ToolCallsError, type ToolCallsOptions } from '../shared/tool-calls.js';
+import { parseModelCalls, ModelCallsError, type ModelCallsOptions } from '../shared/model-calls.js';
 import { applyQuotaChange, QuotaError, type QuotaChange, type QuotaOptions } from '../shared/quota.js';
 import { quotaChange, type QuotaFlags } from './quota-flags.js';
 import { isPermissionMode, isTier, PERMISSION_MODES, type PermissionMode, type Tier } from '../options.js';
@@ -39,8 +39,8 @@ export interface StartArgs {
   noWorktrees?: boolean;
   /** `--quota`, with `--quota-margins` and `--quota-resume`: the team's quota limit (ADR 0013). */
   quota?: QuotaOptions;
-  /** `--max-tool-calls`: the tool-call limit of a turn (ADR 0014). */
-  toolCalls?: ToolCallsOptions;
+  /** `--max-model-calls`: the model-call limit of a turn (ADR 0014). */
+  modelCalls?: ModelCallsOptions;
 }
 
 export type TeamArgs =
@@ -66,7 +66,7 @@ export type TeamArgs =
   | { kind: 'set'; run?: string; tier?: Tier; worktrees?: boolean }
   /** Show the quota limit of a running team, or change it (ADR 0013). `change` is empty to show. */
   | { kind: 'quota'; run?: string; change: QuotaChange }
-  /** Show the tool-call limit of a turn, or change it (ADR 0014). `limit` is the text of `--max-tool-calls`, absent to show. */
+  /** Show the model-call limit of a turn, or change it (ADR 0014). `limit` is the text of `--max-model-calls`, absent to show. */
   | { kind: 'calls'; run?: string; limit?: string }
   /** `members` is empty with `all`. */
   | { kind: 'refresh'; members: string[]; all: boolean; force: boolean; run?: string }
@@ -218,9 +218,9 @@ export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.e
       return { kind: 'quota', run: positionals[0] ?? run, change: quotaChange(flags, true) };
     }
     case 'calls': {
-      const usage = 'rein team calls [<run>] [--max-tool-calls warn=300,stop=600 | off]';
-      const { positionals, run, values } = readSimple(rest, 1, usage, [], ['--max-tool-calls']);
-      return { kind: 'calls', run: positionals[0] ?? run, ...(values.has('--max-tool-calls') ? { limit: values.get('--max-tool-calls') } : {}) };
+      const usage = 'rein team calls [<run>] [--max-model-calls warn=100,stop=200 | off]';
+      const { positionals, run, values } = readSimple(rest, 1, usage, [], ['--max-model-calls']);
+      return { kind: 'calls', run: positionals[0] ?? run, ...(values.has('--max-model-calls') ? { limit: values.get('--max-model-calls') } : {}) };
     }
     case 'set': {
       const usage = 'rein team set [--run <run>] [--tier <t>] [--worktrees | --no-worktrees]';
@@ -247,7 +247,7 @@ export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.e
   }
 
   const quotaFlags: QuotaFlags = { margins: [] };
-  let toolCallsText: string | undefined;
+  let modelCallsText: string | undefined;
   const start: StartArgs = { kind: 'start', project: false, user: false, printCmd: false, dynamic: false, lang: lang ?? (env.REIN_LANG || undefined) };
   for (let i = 0; i < argv.length; i++) {
     const token = argv[i]!;
@@ -272,7 +272,7 @@ export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.e
     else if (is('--quota')) quotaFlags.limit = value('--quota');
     else if (is('--quota-margins')) quotaFlags.margins.push(value('--quota-margins'));
     else if (is('--quota-resume')) quotaFlags.resume = value('--quota-resume');
-    else if (is('--max-tool-calls')) toolCallsText = value('--max-tool-calls');
+    else if (is('--max-model-calls')) modelCallsText = value('--max-model-calls');
     else if (token === '--safe') start.permission = 'default';
     else if (is('--mode')) {
       const mode = value('--mode');
@@ -308,11 +308,11 @@ export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.e
   } else if (quotaFlags.margins.length || quotaFlags.resume !== undefined) {
     throw new UsageError('--quota-margins and --quota-resume only apply together with --quota.');
   }
-  if (toolCallsText !== undefined) {
+  if (modelCallsText !== undefined) {
     try {
-      start.toolCalls = parseToolCalls(toolCallsText, undefined);
+      start.modelCalls = parseModelCalls(modelCallsText, undefined);
     } catch (err) {
-      if (err instanceof ToolCallsError) throw new UsageError(err.message);
+      if (err instanceof ModelCallsError) throw new UsageError(err.message);
       throw err;
     }
   }

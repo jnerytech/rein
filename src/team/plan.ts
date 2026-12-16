@@ -14,7 +14,7 @@ import { folderHooks, runFolder } from './account.js';
 import { leadEnv, leadWritableDir } from './lead-settings.js';
 import { memberHost, type TeamPorts } from './ports.js';
 import { quotaWatcher } from './quota-watch.js';
-import { toolCallsWatcher } from './tool-calls.js';
+import { modelCallsWatcher } from './model-calls.js';
 import { isProjectBoard, takeBoard } from './project-board.js';
 import { runDir, type RunMember, type TeamRun } from './registry.js';
 import { RUN_ENV } from './session-args.js';
@@ -264,7 +264,7 @@ export function runPlan(plan: Plan, ports: TeamPorts): PlanResult {
         ports.sessions.record(step.run, step.session);
         ports.exec(step.bin, step.args, {
           env: step.env,
-          tick: bothTicks(quotaWatcher(step.run, 'lead', ports), toolCallsWatcher(step.run, 'lead', ports)),
+          tick: bothTicks(quotaWatcher(step.run, 'lead', ports), modelCallsWatcher(step.run, 'lead', ports)),
           onExit: () => {
             const t = textsFor(step.lang).launch;
             ports.out.info(`\nrein: ${t.stillRunning(step.run)}`);

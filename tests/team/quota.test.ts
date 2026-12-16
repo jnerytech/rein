@@ -15,7 +15,7 @@ import { meterSettings, quotaNotes, setQuota, showQuota } from '../../src/team/q
 import { quotaDir, readMeters } from '../../src/team/quota-files.js';
 import { leadArgs, memberArgs } from '../../src/team/session-args.js';
 import { realPorts } from '../../src/team/ports.js';
-import { turnsDir } from '../../src/team/tool-calls.js';
+import { turnsDir } from '../../src/team/model-calls.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
 

@@ -31,8 +31,8 @@ Usage:
                   [--max-resumes <n>] [--max-wait-hours <n>] [--off] [--continue]
                                          Show the quota limit of a running team, or change it; a session
                                          cannot loosen it (a higher limit, --off, smaller margins, --continue)
-  rein team calls [<run>] [--max-tool-calls <warn=300,stop=600|off>]
-                                         Show the tool-call limit of a turn, or change it; a session
+  rein team calls [<run>] [--max-model-calls <warn=100,stop=200|off>]
+                                         Show the model-call limit of a turn, or change it; a session
                                          cannot loosen it (a higher number, off)
   rein team stop [<run>]                 Stop the background members, and remove their merged worktrees
   rein team resume [<run>] [--run <run>] [--print-cmd] [--tier <t>] [--worktrees | --no-worktrees]
@@ -66,8 +66,8 @@ Options for starting a team:
                          measured and shown only: nothing stops yet. Subscription accounts only
   --quota-margins <10,5,2>  Warning, checkpoint and stop sit this far under the limit (7d=15,8,3 for one window)
   --quota-resume auto|manual  What comes after a stop (default: auto)
-  --max-tool-calls <warn=300,stop=600|off>  Tool calls one session may make in one turn before it is warned, and stopped
-                         (default 300 and 600): a member writes the lead, the lead tells you
+  --max-model-calls <warn=100,stop=200|off>  Model calls one session may make in one turn before it is warned, and stopped
+                         (default 100 and 200): a member writes the lead, the lead tells you
   --no-worktrees         In a git repository, members share the folder instead of each having a git worktree
                          (a team file can set "worktrees": false)
 

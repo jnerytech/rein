@@ -1,88 +1,88 @@
 /**
- * The tool-call limit of a turn (ADR 0014): how many tool calls one member may make inside ONE prompt before
+ * The model-call limit of a turn (ADR 0014): how many model calls one member may make inside ONE prompt before
  * rein warns it and, later, ends its turn. It catches the endless loop that the hourly `turns` count of the hub
  * cannot, because a loop is a single turn. Pure: no Node or DOM imports, so the hook, the commands and the hub
  * (through its generated copy) read the same rules.
  */
 
-/** Where a member is warned and where its turn is ended, in tool calls of one turn. */
-export const DEFAULT_TOOL_CALLS = { warn: 300, stop: 600 } as const;
+/** Where a member is warned and where its turn is ended, in model calls of one turn. */
+export const DEFAULT_MODEL_CALLS = { warn: 100, stop: 200 } as const;
 /** No number above this is a limit: it would never be reached. */
 const MAX_CALLS = 100_000;
 
-/** What the user chose (`options.toolCalls` of the run record). Absent: the defaults. `off`: no limit. */
-export interface ToolCallsOptions {
+/** What the user chose (`options.modelCalls` of the run record). Absent: the defaults. `off`: no limit. */
+export interface ModelCallsOptions {
   warn?: number;
   stop?: number;
   off?: true;
 }
 
 /** The two numbers that count, or `undefined` when the limit is off. */
-export interface ToolCallsLimits {
+export interface ModelCallsLimits {
   warn: number;
   stop: number;
 }
 
-export class ToolCallsError extends Error {}
+export class ModelCallsError extends Error {}
 
 const whole = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 1 && value <= MAX_CALLS;
 
 /** The limits that `options` mean: the defaults when absent or not usable (a damaged record limits, it does not free), `undefined` for off. */
-export function limitsOf(options: unknown): ToolCallsLimits | undefined {
-  if (options === undefined || options === null || typeof options !== 'object') return { ...DEFAULT_TOOL_CALLS };
+export function limitsOf(options: unknown): ModelCallsLimits | undefined {
+  if (options === undefined || options === null || typeof options !== 'object') return { ...DEFAULT_MODEL_CALLS };
   const raw = options as Record<string, unknown>;
   if (raw.off === true) return undefined;
-  const warn = whole(raw.warn) ? raw.warn : DEFAULT_TOOL_CALLS.warn;
-  const stop = whole(raw.stop) ? raw.stop : DEFAULT_TOOL_CALLS.stop;
-  return warn < stop ? { warn, stop } : { ...DEFAULT_TOOL_CALLS };
+  const warn = whole(raw.warn) ? raw.warn : DEFAULT_MODEL_CALLS.warn;
+  const stop = whole(raw.stop) ? raw.stop : DEFAULT_MODEL_CALLS.stop;
+  return warn < stop ? { warn, stop } : { ...DEFAULT_MODEL_CALLS };
 }
 
 /**
- * Reads `off` or `warn=300,stop=600` (either key alone changes only that one) over `base`, the limits of now.
+ * Reads `off` or `warn=100,stop=200` (either key alone changes only that one) over `base`, the limits of now.
  * Wrong text is an error that says what is wrong; so is a warning that is not below the stop.
  */
-export function parseToolCalls(text: string, base: ToolCallsLimits | undefined): ToolCallsOptions {
+export function parseModelCalls(text: string, base: ModelCallsLimits | undefined): ModelCallsOptions {
   const body = text.trim();
   if (body === 'off') return { off: true };
-  const now: ToolCallsLimits = base ?? { ...DEFAULT_TOOL_CALLS };
+  const now: ModelCallsLimits = base ?? { ...DEFAULT_MODEL_CALLS };
   let { warn, stop } = now;
   const seen = new Set<string>();
   for (const part of body.split(',')) {
     const [key, number, ...extra] = part.split('=').map((s) => s.trim());
     if ((key !== 'warn' && key !== 'stop') || number === undefined || extra.length > 0 || seen.has(key)) {
-      throw new ToolCallsError(`The tool-call limit is "warn=300,stop=600" (one or both) or "off", not "${text}".`);
+      throw new ModelCallsError(`The model-call limit is "warn=100,stop=200" (one or both) or "off", not "${text}".`);
     }
     seen.add(key);
-    if (!/^\d{1,6}$/.test(number) || !whole(Number(number))) throw new ToolCallsError(`${key} is a whole number of calls from 1 to ${MAX_CALLS}, not "${number}".`);
+    if (!/^\d{1,6}$/.test(number) || !whole(Number(number))) throw new ModelCallsError(`${key} is a whole number of calls from 1 to ${MAX_CALLS}, not "${number}".`);
     if (key === 'warn') warn = Number(number);
     else stop = Number(number);
   }
-  if (warn >= stop) throw new ToolCallsError(`The warning (${warn}) must be below the stop (${stop}).`);
+  if (warn >= stop) throw new ModelCallsError(`The warning (${warn}) must be below the stop (${stop}).`);
   return { warn, stop };
 }
 
-/** A saved team's `toolCalls` as options, or an error: `{ off: true }`, or `warn` and `stop` (either or both) with the warning below the stop. */
-export function normalizeToolCalls(raw: unknown): ToolCallsOptions {
-  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) throw new ToolCallsError('"toolCalls" is an object such as {"warn": 300, "stop": 600} or {"off": true}.');
+/** A saved team's `modelCalls` as options, or an error: `{ off: true }`, or `warn` and `stop` (either or both) with the warning below the stop. */
+export function normalizeModelCalls(raw: unknown): ModelCallsOptions {
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) throw new ModelCallsError('"modelCalls" is an object such as {"warn": 100, "stop": 200} or {"off": true}.');
   const r = raw as Record<string, unknown>;
   const unknown = Object.keys(r).filter((k) => k !== 'warn' && k !== 'stop' && k !== 'off');
-  if (unknown.length > 0) throw new ToolCallsError(`"toolCalls" has no field "${unknown[0]}": it holds warn, stop or off.`);
+  if (unknown.length > 0) throw new ModelCallsError(`"modelCalls" has no field "${unknown[0]}": it holds warn, stop or off.`);
   if (r.off !== undefined) {
-    if (r.off !== true || r.warn !== undefined || r.stop !== undefined) throw new ToolCallsError('"toolCalls" is {"off": true} alone, or warn and stop.');
+    if (r.off !== true || r.warn !== undefined || r.stop !== undefined) throw new ModelCallsError('"modelCalls" is {"off": true} alone, or warn and stop.');
     return { off: true };
   }
-  for (const key of ['warn', 'stop'] as const) if (r[key] !== undefined && !whole(r[key])) throw new ToolCallsError(`"toolCalls.${key}" is a whole number of calls from 1 to ${MAX_CALLS}.`);
-  const warn = (r.warn as number | undefined) ?? DEFAULT_TOOL_CALLS.warn;
-  const stop = (r.stop as number | undefined) ?? DEFAULT_TOOL_CALLS.stop;
-  if (warn >= stop) throw new ToolCallsError(`The warning (${warn}) must be below the stop (${stop}).`);
+  for (const key of ['warn', 'stop'] as const) if (r[key] !== undefined && !whole(r[key])) throw new ModelCallsError(`"modelCalls.${key}" is a whole number of calls from 1 to ${MAX_CALLS}.`);
+  const warn = (r.warn as number | undefined) ?? DEFAULT_MODEL_CALLS.warn;
+  const stop = (r.stop as number | undefined) ?? DEFAULT_MODEL_CALLS.stop;
+  if (warn >= stop) throw new ModelCallsError(`The warning (${warn}) must be below the stop (${stop}).`);
   return { ...(r.warn !== undefined ? { warn } : {}), ...(r.stop !== undefined ? { stop } : {}) };
 }
 
 /** What a change would loosen, so that a Claude Code session or a command with no terminal can be refused. */
-export type ToolCallsLoosening = 'off' | 'warn' | 'stop';
+export type ModelCallsLoosening = 'off' | 'warn' | 'stop';
 
 /** Whether `after` lets a turn go further than `before`: it is off, or one of its numbers is higher. */
-export function toolCallsLoosening(before: ToolCallsLimits | undefined, after: ToolCallsLimits | undefined): ToolCallsLoosening | undefined {
+export function modelCallsLoosening(before: ModelCallsLimits | undefined, after: ModelCallsLimits | undefined): ModelCallsLoosening | undefined {
   if (before === undefined) return undefined;
   if (after === undefined) return 'off';
   if (after.stop > before.stop) return 'stop';
@@ -138,11 +138,11 @@ export function cleanCounter(raw: unknown): TurnCounter | undefined {
 }
 
 /** What the lead's process copies into the run record for the hub and `status`: who went over the stop, when, and who is paused. */
-export type ToolCallsOver = Record<string, { at: number; paused?: true }>;
+export type ModelCallsOver = Record<string, { at: number; paused?: true }>;
 
-/** `raw` as a `ToolCallsOver`: only valid member names, finite times. */
-export function cleanOver(raw: unknown): ToolCallsOver {
-  const out: ToolCallsOver = {};
+/** `raw` as a `ModelCallsOver`: only valid member names, finite times. */
+export function cleanOver(raw: unknown): ModelCallsOver {
+  const out: ModelCallsOver = {};
   if (raw === null || typeof raw !== 'object') return out;
   for (const [name, entry] of Object.entries(raw as Record<string, unknown>)) {
     if (!isMemberName(name) || entry === null || typeof entry !== 'object') continue;

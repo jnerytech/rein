@@ -13,7 +13,7 @@ import { realPorts, type RunStore, type TeamPorts } from './ports.js';
 import { boardHolder, boardUser } from './project-board.js';
 import { ALL_WORKTREES, hasLeftovers, memberWorktree, worktreeBase, type WorkspaceOf } from './workspace.js';
 import { activeMembers, fsRunStore, runDir, RUN_SCHEMA_VERSION, runIdAfter, sessionNameFor, tmuxNameFor, type MemberHost, type RunMember, type TeamRun } from './registry.js';
-import { normalizeToolCalls } from '../shared/tool-calls.js';
+import { normalizeModelCalls } from '../shared/model-calls.js';
 import { normalizeQuota } from '../shared/quota.js';
 import type { PinnedTuning } from '../shared/run-record.js';
 
@@ -154,7 +154,7 @@ export function createRun(def: TeamDef, team: string, cwd: string, opts: CreateR
       ...(def.dynamic ? { dynamic: { ...def.dynamic, max: def.dynamic.max ?? DEFAULT_DYNAMIC_MAX } } : {}),
       ...(def.autocompact !== undefined ? { autocompact: parseWindow(def.autocompact, 'for the team') } : {}),
       ...(def.quota !== undefined ? { quota: normalizeQuota(def.quota) } : {}),
-      ...(def.toolCalls !== undefined ? { toolCalls: normalizeToolCalls(def.toolCalls) } : {}),
+      ...(def.modelCalls !== undefined ? { modelCalls: normalizeModelCalls(def.modelCalls) } : {}),
     },
     stoppedAt: null,
   };

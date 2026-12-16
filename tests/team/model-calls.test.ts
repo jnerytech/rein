@@ -4,12 +4,12 @@ import { describe, expect, it } from 'vitest';
 import { parseTeamArgs } from '../../src/team/args.js';
 import { printStatus } from '../../src/team/commands.js';
 import { teamFromPersonas, validateTeam } from '../../src/team/definition.js';
-import { writeCounter } from '../../src/hooks/tool-calls-guard.js';
+import { writeCounter } from '../../src/hooks/model-calls-guard.js';
 import { startTeam } from '../../src/team/launch.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { realPorts, type TeamPorts } from '../../src/team/ports.js';
 import { memberArgs } from '../../src/team/session-args.js';
-import { overNow, setToolCalls, toolCallsLines, toolCallsOf, toolCallsSettings, toolCallsWatcher, turnsDir } from '../../src/team/tool-calls.js';
+import { overNow, setModelCalls, modelCallsLines, modelCallsOf, modelCallsSettings, modelCallsWatcher, turnsDir } from '../../src/team/model-calls.js';
 import { fakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
 
@@ -20,7 +20,7 @@ const RUN = 'shop-team-01';
 const NOW = new Date('2026-12-11T12:00:00Z');
 const PANE = '%3';
 
-function team(extraEnv: NodeJS.ProcessEnv = {}, toolCalls?: object) {
+function team(extraEnv: NodeJS.ProcessEnv = {}, modelCalls?: object) {
   const base = realpathSync(tmpDir('rein-calls-team-'));
   const cwd = join(base, 'shop');
   mkdirSync(cwd);
@@ -28,74 +28,74 @@ function team(extraEnv: NodeJS.ProcessEnv = {}, toolCalls?: object) {
   const fake = fakePorts(NOW, env);
   const { runs, sessions } = realPorts(env);
   const ports: TeamPorts = { ...fake, runs, sessions, ask: () => true };
-  startTeam({ ...teamFromPersonas(['developer']), ...(toolCalls ? { toolCalls } : {}) } as never, 'team', catalog, { cwd }, ports);
+  startTeam({ ...teamFromPersonas(['developer']), ...(modelCalls ? { modelCalls } : {}) } as never, 'team', catalog, { cwd }, ports);
   const run = () => ports.runs.read(RUN);
   const counter = (member: string, c: object) => writeCounter(turnsDir(RUN, env), member, { turn: 't1', calls: 1, ...c });
   return { base, env, fake, ports, run, counter };
 }
 const member = (t: ReturnType<typeof team>) => t.run().members[0]!.name;
 
-describe('the tool-call limit in a team', () => {
+describe('the model-call limit in a team', () => {
   it('puts the hook in every session, and deny rules only in a member', () => {
     const t = team();
-    const settings = toolCallsSettings(t.run(), 'developer-01', t.env) as { hooks: { PostToolBatch: { hooks: { command: string }[] }[] }; permissions: { deny: string[] } };
-    expect(settings.hooks.PostToolBatch[0]!.hooks[0]!.command).toContain(`tool-calls-guard.js ${turnsDir(RUN, t.env)} developer-01 en`);
+    const settings = modelCallsSettings(t.run(), 'developer-01', t.env) as { hooks: { PostToolBatch: { hooks: { command: string }[] }[] }; permissions: { deny: string[] } };
+    expect(settings.hooks.PostToolBatch[0]!.hooks[0]!.command).toContain(`model-calls-guard.js ${turnsDir(RUN, t.env)} developer-01 en`);
     expect(settings.permissions.deny).toEqual([`Edit(/${turnsDir(RUN, t.env)}/**)`, 'Bash(rein team calls*)']);
-    expect(toolCallsSettings(t.run(), 'lead', t.env)).not.toHaveProperty('permissions');
+    expect(modelCallsSettings(t.run(), 'lead', t.env)).not.toHaveProperty('permissions');
     // It is in the command line of a member, next to nothing of the quota (the team has no quota limit).
     const argv = memberArgs(t.run(), t.run().members[0]!, catalog, undefined, undefined, t.ports).join(' ');
-    expect(argv).toContain('tool-calls-guard.js');
+    expect(argv).toContain('model-calls-guard.js');
   });
 
   it('writes nothing when it only builds a command line', () => {
     const t = team();
-    toolCallsSettings(t.run(), 'lead', t.env);
+    modelCallsSettings(t.run(), 'lead', t.env);
     expect(() => readFileSync(join(turnsDir(RUN, t.env), 'limits.json'))).toThrow();
   });
 
   it('counts from the defaults, and from the limit the team was started with', () => {
-    expect(toolCallsOf(team().run())).toEqual({ warn: 300, stop: 600 });
-    expect(toolCallsOf(team({}, { warn: 5, stop: 9 }).run())).toEqual({ warn: 5, stop: 9 });
-    expect(toolCallsOf(team({}, { off: true }).run())).toBeUndefined();
+    expect(modelCallsOf(team().run())).toEqual({ warn: 100, stop: 200 });
+    expect(modelCallsOf(team({}, { warn: 5, stop: 9 }).run())).toEqual({ warn: 5, stop: 9 });
+    expect(modelCallsOf(team({}, { off: true }).run())).toBeUndefined();
   });
 
   it('tightens from anywhere and loosens only from a terminal', () => {
     const t = team();
     const limits = () => JSON.parse(readFileSync(join(turnsDir(RUN, t.env), 'limits.json'), 'utf8'));
-    setToolCalls(t.run(), 'warn=100,stop=200', t.ports);
+    setModelCalls(t.run(), 'warn=100,stop=200', t.ports);
     expect(limits()).toEqual({ warn: 100, stop: 200 });
     const inSession = { ...t.ports, env: { ...t.env, CLAUDECODE: '1' } };
     const noTerminal = { ...t.ports, ask: undefined };
-    setToolCalls(t.run(), 'warn=50,stop=100', t.ports);
+    setModelCalls(t.run(), 'warn=50,stop=100', t.ports);
     for (const ports of [inSession, noTerminal]) {
-      for (const text of ['off', 'stop=101', 'warn=51']) expect(() => setToolCalls(t.run(), text, ports), text).toThrow(/would loosen the tool-call limit/);
-      setToolCalls(t.run(), 'warn=50,stop=100', ports);
-      setToolCalls(t.run(), 'warn=50,stop=100', ports);
+      for (const text of ['off', 'stop=101', 'warn=51']) expect(() => setModelCalls(t.run(), text, ports), text).toThrow(/would loosen the model-call limit/);
+      setModelCalls(t.run(), 'warn=50,stop=100', ports);
+      setModelCalls(t.run(), 'warn=50,stop=100', ports);
     }
     expect(limits()).toEqual({ warn: 50, stop: 100 });
-    setToolCalls(t.run(), 'off', t.ports);
+    setModelCalls(t.run(), 'off', t.ports);
     expect(limits()).toEqual({ off: true });
-    expect(toolCallsOf(t.run())).toBeUndefined();
+    expect(modelCallsOf(t.run())).toBeUndefined();
     // From off, a session cannot turn it back to a looser number than nothing: any number is tighter.
-    setToolCalls(t.run(), 'warn=300,stop=600', inSession);
+    setModelCalls(t.run(), 'warn=300,stop=600', inSession);
     expect(limits()).toEqual({ warn: 300, stop: 600 });
-    expect(() => setToolCalls(t.run(), 'warn=9,stop=3', t.ports)).toThrow(/below the stop/);
+    expect(() => setModelCalls(t.run(), 'warn=9,stop=3', t.ports)).toThrow(/below the stop/);
   });
 
   it('shows the limit and who passed the stop, in status and in calls', () => {
     const t = team();
-    expect(toolCallsLines(t.run(), t.ports)).toEqual(['tool calls in one turn: warning at 300, stop at 600']);
+    expect(modelCallsLines(t.run(), t.ports)).toEqual(['model calls in one turn: warning at 100, stop at 200']);
     t.counter(member(t), { over: NOW.getTime() });
-    const lines = toolCallsLines(t.run(), t.ports);
+    const lines = modelCallsLines(t.run(), t.ports);
     expect(lines).toHaveLength(2);
-    expect(lines[1]).toMatch(new RegExp(`^${member(t)} passed the tool-call stop at .*; its turn ended`));
+    expect(lines[1]).toMatch(new RegExp(`^${member(t)} passed the model-call stop at .*; its turn ended`));
     t.counter(member(t), { over: NOW.getTime(), paused: true, streak: 3 });
-    expect(toolCallsLines(t.run(), t.ports)[1]).toMatch(/is paused: it passed the tool-call stop in 3 turns in a row/);
+    expect(modelCallsLines(t.run(), t.ports)[1]).toMatch(/is paused: it passed the model-call stop in 3 turns in a row/);
     printStatus(t.run(), t.ports);
-    expect(t.fake.info.join('\n')).toContain('tool calls in one turn: warning at 300, stop at 600');
+    expect(t.fake.info.join('\n')).toContain('model calls in one turn: warning at 100, stop at 200');
     expect(t.fake.info.join('\n')).toContain('is paused');
-    setToolCalls(t.run(), 'off', t.ports);
-    expect(toolCallsLines(t.run(), t.ports)[0]).toBe('tool calls in one turn: no limit');
+    setModelCalls(t.run(), 'off', t.ports);
+    expect(modelCallsLines(t.run(), t.ports)[0]).toBe('model calls in one turn: no limit');
   });
 
   it('ignores hostile files when it looks who is over', () => {
@@ -119,14 +119,14 @@ describe('the lead tick', () => {
   it('says once, in the lead pane, that a member went over, and copies it into the record for the hub', () => {
     const t = team(tmux);
     const { out, display } = shown();
-    const tick = toolCallsWatcher(RUN, 'lead', t.ports, display)!;
+    const tick = modelCallsWatcher(RUN, 'lead', t.ports, display)!;
     tick();
     expect(out).toEqual([]);
     t.counter(member(t), { over: 1000, streak: 1 });
     tick();
     tick();
-    expect(out).toEqual([`rein: ${member(t)} passed 600 tool calls in one turn: a probable loop. It was told to stop and write to the lead.`]);
-    expect(t.run().toolCallsOver).toEqual({ [member(t)]: { at: 1000 } });
+    expect(out).toEqual([`rein: ${member(t)} passed 200 model calls in one turn: a probable loop. It was told to stop and write to the lead.`]);
+    expect(t.run().modelCallsOver).toEqual({ [member(t)]: { at: 1000 } });
     // A second pass of the stop, in a later turn, is said again.
     t.counter(member(t), { turn: 't2', over: 2000, streak: 2 });
     tick();
@@ -134,22 +134,22 @@ describe('the lead tick', () => {
     // A turn that works again leaves the record.
     t.counter(member(t), { turn: 't3' });
     tick();
-    expect(t.run().toolCallsOver).toBeUndefined();
+    expect(t.run().modelCallsOver).toBeUndefined();
   });
 
   it('says what was there already at start: nothing', () => {
     const t = team(tmux);
     t.counter(member(t), { over: 1000 });
     const { out, display } = shown();
-    toolCallsWatcher(RUN, 'lead', t.ports, display)!();
+    modelCallsWatcher(RUN, 'lead', t.ports, display)!();
     expect(out).toEqual([]);
-    expect(t.run().toolCallsOver).toEqual({ [member(t)]: { at: 1000 } });
+    expect(t.run().modelCallsOver).toEqual({ [member(t)]: { at: 1000 } });
   });
 
   it('tells the person when a member is paused after three stops in a row', () => {
     const t = team(tmux);
     const { out, display } = shown();
-    const tick = toolCallsWatcher(RUN, 'lead', t.ports, display)!;
+    const tick = modelCallsWatcher(RUN, 'lead', t.ports, display)!;
     tick();
     t.counter(member(t), { over: 1000, streak: 3, paused: true });
     tick();
@@ -157,25 +157,25 @@ describe('the lead tick', () => {
     t.counter(member(t), { turn: 't4', streak: 3, paused: true, pauseTurn: 't4' });
     tick();
     expect(out).toHaveLength(2);
-    expect(out[1]).toBe(`rein: ${member(t)} passed the tool-call stop in 3 turns in a row and is paused. Look at what it is doing before you call it again.`);
-    expect(t.run().toolCallsOver).toEqual({ [member(t)]: { at: 0, paused: true } });
+    expect(out[1]).toBe(`rein: ${member(t)} passed the model-call stop in 3 turns in a row and is paused. Look at what it is doing before you call it again.`);
+    expect(t.run().modelCallsOver).toEqual({ [member(t)]: { at: 0, paused: true } });
   });
 
   it('says that the lead itself went over, in its own words, and a member process says nothing', () => {
     const t = team(tmux);
     const { out, display } = shown();
-    const tick = toolCallsWatcher(RUN, 'lead', t.ports, display)!;
+    const tick = modelCallsWatcher(RUN, 'lead', t.ports, display)!;
     tick();
     t.counter('lead', { over: 1000 });
     tick();
-    expect(out).toEqual(['rein: the lead passed 600 tool calls in one turn: a probable loop. It was told to stop and tell you. Send a message to go on.']);
-    expect(toolCallsWatcher(RUN, member(t), t.ports, display)).toBeUndefined();
+    expect(out).toEqual(['rein: the lead passed 200 model calls in one turn: a probable loop. It was told to stop and tell you. Send a message to go on.']);
+    expect(modelCallsWatcher(RUN, member(t), t.ports, display)).toBeUndefined();
   });
 
   it('keeps the limits file as the record says, and says nothing without a pane', () => {
     const t = team({}, { warn: 5, stop: 9 });
     const { out, display } = shown();
-    const tick = toolCallsWatcher(RUN, 'lead', t.ports, display)!;
+    const tick = modelCallsWatcher(RUN, 'lead', t.ports, display)!;
     tick();
     t.counter(member(t), { over: 1000 });
     tick();
@@ -190,17 +190,17 @@ describe('the lead tick', () => {
 });
 
 describe('the options', () => {
-  it('reads --max-tool-calls at start and the calls command', () => {
-    expect(parseTeamArgs(['--members', 'developer', '--max-tool-calls', 'warn=10,stop=20'], {})).toMatchObject({ kind: 'start', toolCalls: { warn: 10, stop: 20 } });
-    expect(parseTeamArgs(['--members', 'developer', '--max-tool-calls=off'], {})).toMatchObject({ toolCalls: { off: true } });
-    expect(() => parseTeamArgs(['--members', 'developer', '--max-tool-calls', 'warn=10,stop=5'], {})).toThrow(/below the stop/);
+  it('reads --max-model-calls at start and the calls command', () => {
+    expect(parseTeamArgs(['--members', 'developer', '--max-model-calls', 'warn=10,stop=20'], {})).toMatchObject({ kind: 'start', modelCalls: { warn: 10, stop: 20 } });
+    expect(parseTeamArgs(['--members', 'developer', '--max-model-calls=off'], {})).toMatchObject({ modelCalls: { off: true } });
+    expect(() => parseTeamArgs(['--members', 'developer', '--max-model-calls', 'warn=10,stop=5'], {})).toThrow(/below the stop/);
     expect(parseTeamArgs(['calls'], {})).toEqual({ kind: 'calls', run: undefined });
-    expect(parseTeamArgs(['calls', RUN, '--max-tool-calls', 'stop=800'], {})).toEqual({ kind: 'calls', run: RUN, limit: 'stop=800' });
+    expect(parseTeamArgs(['calls', RUN, '--max-model-calls', 'stop=800'], {})).toEqual({ kind: 'calls', run: RUN, limit: 'stop=800' });
   });
 
   it('refuses nonsense in a saved team', () => {
-    expect(() => validateTeam({ ...teamFromPersonas(['developer']), toolCalls: { warn: 9, stop: 2 } }, new Set(catalog.keys()))).toThrow(/below the stop/);
-    expect(() => validateTeam({ ...teamFromPersonas(['developer']), toolCalls: { off: true } }, new Set(catalog.keys()))).not.toThrow();
+    expect(() => validateTeam({ ...teamFromPersonas(['developer']), modelCalls: { warn: 9, stop: 2 } }, new Set(catalog.keys()))).toThrow(/below the stop/);
+    expect(() => validateTeam({ ...teamFromPersonas(['developer']), modelCalls: { off: true } }, new Set(catalog.keys()))).not.toThrow();
   });
 });
 

@@ -1,6 +1,6 @@
 /**
- * The tool-call limit of a turn, in a team (ADR 0014): the hook in every session's `--settings`, the limits file the
- * hook reads, `rein team calls` to see and change the limit (the one function that writes `options.toolCalls`, where
+ * The model-call limit of a turn, in a team (ADR 0014): the hook in every session's `--settings`, the limits file the
+ * hook reads, `rein team calls` to see and change the limit (the one function that writes `options.modelCalls`, where
  * a Claude Code session, or a command with no terminal, is refused when it would loosen the limit), the lines of
  * `rein team status`, and the lead's process, which copies who went over the stop into the record and says so once in its pane.
  */
@@ -14,13 +14,13 @@ import { textsFor } from '../menu-texts.js';
 import {
   cleanOver,
   limitsOf,
-  parseToolCalls,
-  ToolCallsError,
-  toolCallsLoosening,
-  type ToolCallsLimits,
-  type ToolCallsOver,
-} from '../shared/tool-calls.js';
-import { COUNTER_PREFIX, LIMITS_FILE, readCounter } from '../hooks/tool-calls-guard.js';
+  parseModelCalls,
+  ModelCallsError,
+  modelCallsLoosening,
+  type ModelCallsLimits,
+  type ModelCallsOver,
+} from '../shared/model-calls.js';
+import { COUNTER_PREFIX, LIMITS_FILE, readCounter } from '../hooks/model-calls-guard.js';
 import { shWord } from './lead-settings.js';
 import type { TeamPorts } from './ports.js';
 import { displayInPane, paneOf } from './quota-watch.js';
@@ -30,13 +30,13 @@ import { runDir, type TeamRun } from './registry.js';
 export const turnsDir = (run: string, env: NodeJS.ProcessEnv = process.env): string => join(runDir(run, env), 'turns');
 
 /** The limits the run's record means: the defaults when it says nothing, `undefined` for off. */
-export const toolCallsOf = (run: TeamRun): ToolCallsLimits | undefined => limitsOf(run.options.toolCalls);
+export const modelCallsOf = (run: TeamRun): ModelCallsLimits | undefined => limitsOf(run.options.modelCalls);
 
 /**
  * Makes the limits file say what `limits` say. Written by `rename`, only when it differs and only into a real folder:
  * the hook reads it at every batch (and uses the defaults while the file is missing). A failure leaves the old file, which the hook still reads.
  */
-export function writeLimits(run: string, env: NodeJS.ProcessEnv, limits: ToolCallsLimits | undefined): void {
+export function writeLimits(run: string, env: NodeJS.ProcessEnv, limits: ModelCallsLimits | undefined): void {
   const dir = turnsDir(run, env);
   const want = JSON.stringify(limits ?? { off: true });
   try {
@@ -55,14 +55,14 @@ export function writeLimits(run: string, env: NodeJS.ProcessEnv, limits: ToolCal
 }
 
 /**
- * The `--settings` piece that makes a session count its tool calls: the hook, with its paths on the command line, and,
+ * The `--settings` piece that makes a session count its model calls: the hook, with its paths on the command line, and,
  * for a member, deny rules on the files it must not write (its counter and the limits) and on `rein team calls`.
  * Every session gets the hook, with or without a limit: the limits file (see `writeLimits`) says `off`, so a limit turned on
  * later reaches sessions that are already open. Nothing is written here: building a command line writes no file.
  */
-export function toolCallsSettings(run: TeamRun, member: string, env: NodeJS.ProcessEnv): object {
+export function modelCallsSettings(run: TeamRun, member: string, env: NodeJS.ProcessEnv): object {
   const dir = turnsDir(run.run, env);
-  const script = fileURLToPath(new URL('../hooks/tool-calls-guard.js', import.meta.url));
+  const script = fileURLToPath(new URL('../hooks/model-calls-guard.js', import.meta.url));
   const command = [process.execPath, script, dir, member, run.options.lang].map(shWord).join(' ');
   return {
     hooks: { PostToolBatch: [{ hooks: [{ type: 'command', command }] }] },
@@ -71,24 +71,24 @@ export function toolCallsSettings(run: TeamRun, member: string, env: NodeJS.Proc
 }
 
 /**
- * Writes `options.toolCalls` of a running team, under the run's lock. A change that loosens the limit (a higher number, or off) is refused inside
+ * Writes `options.modelCalls` of a running team, under the run's lock. A change that loosens the limit (a higher number, or off) is refused inside
  * a Claude Code session and with no terminal to answer in; one that keeps or tightens it works anywhere.
  */
-export function setToolCalls(run: TeamRun, text: string, ports: TeamPorts): TeamRun {
-  const t = textsFor(run.options.lang).toolCalls;
+export function setModelCalls(run: TeamRun, text: string, ports: TeamPorts): TeamRun {
+  const t = textsFor(run.options.lang).modelCalls;
   const confined = insideSession(ports.env) || ports.ask === undefined;
   const { run: latest } = ports.runs.update(run.run, (current) => {
-    const before = toolCallsOf(current);
+    const before = modelCallsOf(current);
     let next;
     try {
-      next = parseToolCalls(text, before);
+      next = parseModelCalls(text, before);
     } catch (err) {
-      if (err instanceof ToolCallsError) throw new UsageError(err.message);
+      if (err instanceof ModelCallsError) throw new UsageError(err.message);
       throw err;
     }
-    const kind = toolCallsLoosening(before, limitsOf(next));
+    const kind = modelCallsLoosening(before, limitsOf(next));
     if (kind !== undefined && confined) throw new RefusedError(t.refused(t.loosens[kind]));
-    current.options.toolCalls = next;
+    current.options.modelCalls = next;
     writeLimits(run.run, ports.env, limitsOf(next));
   });
   ports.out.info(t.changed(run.run));
@@ -96,9 +96,9 @@ export function setToolCalls(run: TeamRun, text: string, ports: TeamPorts): Team
 }
 
 /** The sessions whose counter says they passed the stop, from the counters in the run's folder. Files that are not counters are ignored. */
-export function overNow(run: TeamRun, env: NodeJS.ProcessEnv): ToolCallsOver {
+export function overNow(run: TeamRun, env: NodeJS.ProcessEnv): ModelCallsOver {
   const dir = turnsDir(run.run, env);
-  const out: ToolCallsOver = {};
+  const out: ModelCallsOver = {};
   let names: string[];
   try {
     names = readdirSync(dir);
@@ -115,9 +115,9 @@ export function overNow(run: TeamRun, env: NodeJS.ProcessEnv): ToolCallsOver {
 }
 
 /** The lines `rein team status` and `rein team calls` show: the limit, and each session that passed the stop. */
-export function toolCallsLines(run: TeamRun, ports: Pick<TeamPorts, 'env'>): string[] {
-  const t = textsFor(run.options.lang).toolCalls;
-  const limits = toolCallsOf(run);
+export function modelCallsLines(run: TeamRun, ports: Pick<TeamPorts, 'env'>): string[] {
+  const t = textsFor(run.options.lang).modelCalls;
+  const limits = modelCallsOf(run);
   const lines = [limits ? t.limitLine(limits.warn, limits.stop) : t.limitOff];
   for (const [name, entry] of Object.entries(overNow(run, ports.env))) lines.push(t.overLine(name, new Date(entry.at).toLocaleTimeString(run.options.lang), entry.paused === true));
   return lines;
@@ -128,7 +128,7 @@ export function toolCallsLines(run: TeamRun, ports: Pick<TeamPorts, 'env'>): str
  * pass, in the lead's own pane, which member did, and when a member was paused (the person must look). The first tick only learns
  * what is already there. A member's process does nothing here.
  */
-export function toolCallsWatcher(runId: string, who: string, ports: TeamPorts, display: (pane: { socket: string; pane: string }, text: string) => void = displayInPane): (() => void) | undefined {
+export function modelCallsWatcher(runId: string, who: string, ports: TeamPorts, display: (pane: { socket: string; pane: string }, text: string) => void = displayInPane): (() => void) | undefined {
   if (who !== 'lead') return undefined;
   const told = new Set<string>();
   let first = true;
@@ -136,9 +136,9 @@ export function toolCallsWatcher(runId: string, who: string, ports: TeamPorts, d
     try {
       const run = ports.runs.read(runId);
       const now = overNow(run, ports.env);
-      const t = textsFor(run.options.lang).toolCalls.notice;
+      const t = textsFor(run.options.lang).modelCalls.notice;
       const pane = paneOf(ports.env);
-      const limits = toolCallsOf(run);
+      const limits = modelCallsOf(run);
       // The limits file is the lead's to keep: members read it at every batch.
       writeLimits(runId, ports.env, limits);
       for (const [name, entry] of Object.entries(now)) {
@@ -155,11 +155,11 @@ export function toolCallsWatcher(runId: string, who: string, ports: TeamPorts, d
       }
       first = false;
       for (const key of told) if (key.endsWith(':paused') && !now[key.slice(0, -':paused'.length)]?.paused) told.delete(key);
-      const recorded = JSON.stringify(cleanOver(run.toolCallsOver));
+      const recorded = JSON.stringify(cleanOver(run.modelCallsOver));
       if (recorded !== JSON.stringify(now)) {
         ports.runs.update(runId, (current) => {
-          if (Object.keys(now).length > 0) current.toolCallsOver = now;
-          else delete current.toolCallsOver;
+          if (Object.keys(now).length > 0) current.modelCallsOver = now;
+          else delete current.modelCallsOver;
         });
       }
     } catch {

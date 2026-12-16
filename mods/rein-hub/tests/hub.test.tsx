@@ -1626,12 +1626,12 @@ test('a stopped team says when its window resets, and a state that is not what r
   expect(quotaOf(withQuota({ limits: { '5h': 80 } }, { level: 'stopped', windows: 'x' }))?.level).toBe('ok')
 })
 
-// ------------------------------------------------------------------ the tool-call stop of a turn (ADR 0014)
+// ------------------------------------------------------------------ the model-call stop of a turn (ADR 0014)
 
-test('the pane names the sessions that passed the tool-call stop, and says nothing when none did', () => {
+test('the pane names the sessions that passed the model-call stop, and says nothing when none did', () => {
   expect(callsOverOf(RUN as never)).toEqual([])
   expect(callsLine([])).toEqual([])
-  const over = callsOverOf({ ...RUN, toolCallsOver: { 'dev-01': { at: 5 }, 'dev-02': { at: 9, paused: true }, 'a;b': { at: 1 }, '-x': { at: 'n' } } } as never)
+  const over = callsOverOf({ ...RUN, modelCallsOver: { 'dev-01': { at: 5 }, 'dev-02': { at: 9, paused: true }, 'a;b': { at: 1 }, '-x': { at: 'n' } } } as never)
   expect(over).toEqual([{ name: 'dev-01', at: 5, paused: false }, { name: 'dev-02', at: 9, paused: true }])
-  expect(callsLine(over).map(s => s.text).join('')).toBe('tool calls dev-01 over the stop · dev-02 paused')
+  expect(callsLine(over).map(s => s.text).join('')).toBe('model calls dev-01 over the stop · dev-02 paused')
 })
