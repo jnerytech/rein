@@ -160,7 +160,7 @@ começar qualquer coisa: "Este projeto ainda não tem contexto. Preparar agora?"
   personas da equipe. Você revisa como descrito acima, e a equipe começa depois dela. Uma sessão que termina com erro ou
   por sinal não inicia a equipe.
 - **Não** registra a recusa e diz como desfazê-la (`rein context decline --undo`), então a próxima equipe começa sem
-  perguntar.
+  perguntar. Um `rein context new` posterior que termina bem e mantém algo também desfaz o não.
 - Uma sessão em que você não mantém nada conta como um não, e o rein avisa.
 
 O rein não pergunta com `--print-cmd` nem sem terminal.

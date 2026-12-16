@@ -160,7 +160,7 @@ anything starts: "This project has no context yet. Set it up now?" The default i
   team. You review it as above, and the team starts after it. A session that ends with an error or a signal does not start
   the team.
 - **No** records the decline and says how to undo it (`rein context decline --undo`), so the next team starts without
-  asking.
+  asking. A later `rein context new` that ends well and keeps something takes the no back too.
 - A session in which you keep nothing counts as a no, and rein says so.
 
 rein asks nothing with `--print-cmd` or without a terminal.

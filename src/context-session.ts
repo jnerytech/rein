@@ -12,7 +12,8 @@ import { menuLanguage } from './interactive.js';
 import type { MenuTexts } from './menu-texts.js';
 import { DEFAULT_LANG } from './options.js';
 import type { PersonaCatalog } from './personas.js';
-import { prepareContextFile, type ContextTarget } from './project.js';
+import { RefusedError } from './args.js';
+import { declineSetup, prepareContextFile, type ContextTarget } from './project.js';
 import { exportEffort, withSoloHub } from './solo-hub.js';
 import { printErr } from './terminal.js';
 
@@ -36,7 +37,18 @@ export async function runReviewed(bin: string, args: string[], env: Record<strin
   } catch (err) {
     printErr(`rein: ${(err as Error).message}`);
   }
+  clearDeclineAfter(end, kept, process.cwd(), process.env);
   return { end, kept };
+}
+
+/** A session that ended well and kept something takes the "no" back: the user now wants a context here (ADR 0015, decision 2). */
+export function clearDeclineAfter(end: SessionEnd, kept: ContextSessionResult['kept'], cwd: string, env: NodeJS.ProcessEnv): void {
+  if (!('code' in end) || end.code !== 0 || kept.length === 0) return;
+  try {
+    declineSetup(cwd, true, env, () => {});
+  } catch (err) {
+    if (!(err instanceof RefusedError)) throw err;
+  }
 }
 
 /** The review a closed terminal left, before a new session builds on the files it changed. */

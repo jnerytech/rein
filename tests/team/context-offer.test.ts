@@ -6,6 +6,7 @@ import { RefusedError } from '../../src/args.js';
 import type { ContextSessionResult } from '../../src/context-session.js';
 import { textsFor } from '../../src/menu-texts.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
+import { clearDeclineAfter } from '../../src/context-session.js';
 import { contextTarget, pendingSetup, projectStorage } from '../../src/project.js';
 import { offerSetup, offerUpdate, type OfferDeps } from '../../src/team/context-offer.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
@@ -84,6 +85,19 @@ describe('the offer to set a project up when a team starts', () => {
     const again = answers([true]);
     await offerSetup(['lead'], s.deps(never.session), { ...s.ports, ask: again.ask });
     expect(again.asked).toEqual([]);
+  });
+
+  it('takes a decline back once a session ended well and kept something, and not otherwise', async () => {
+    const s = setup([false]);
+    await offerSetup(['lead'], s.deps(fakeSession(s).session), s.ports);
+    expect(pendingSetup(s.cwd, personas, s.env)).toBeUndefined();
+    const some = [{ layer: 'repo' as const, name: 'all' }];
+    clearDeclineAfter({ code: 1 }, some, s.cwd, s.env);
+    clearDeclineAfter({ signal: 'SIGINT' }, some, s.cwd, s.env);
+    clearDeclineAfter({ code: 0 }, [], s.cwd, s.env);
+    expect(pendingSetup(s.cwd, personas, s.env)).toBeUndefined();
+    clearDeclineAfter({ code: 0 }, some, s.cwd, s.env);
+    expect(pendingSetup(s.cwd, personas, s.env)).toBeDefined();
   });
 
   it('on a yes asks about git, then runs one session for all and the team personas, and keeps the offer closed once something is kept', async () => {
