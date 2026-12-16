@@ -728,6 +728,32 @@ const en = {
       `rein will ask, when it starts, whether to go on without this project's own ${what === 'network' ? 'proxy or certificate' : what} (it stops when there is no terminal).`,
     willStop: (message: string): string => `rein will stop here: ${message}`,
   },
+  profileSession: {
+    notice: (host: string, file: string, name: string): string => `profile ${name}: gateway ${host} from ${file}; your claude.ai login is not used.`,
+    tokenNotice: 'the key is in the environment of this session; commands, hooks and MCP servers can read it.',
+    keySet: (file: string, token: boolean): string => `key: set, read from ${file}${token ? ' (put in the environment of claude as ANTHROPIC_AUTH_TOKEN)' : ''}`,
+    willAsk: (file: string, origin: string): string => `rein will ask, when it starts, whether ${file} may send this project's code to ${origin} (it stops where there is no terminal).`,
+    terminalIgnored: (names: string[]): string => `${names.join(', ')} in this terminal is not a source of a profile and is ignored: profiles come from the files (.env.local, .env and your user file).`,
+    flagsTogether: '--profile and --no-env cannot be used together.',
+    unknown: (name: string, known: string[]): string => `No profile named ${name} in the profile files. Profiles: ${known.join(', ') || '(none)'}.`,
+    problems: (name: string, lines: string[]): string => `Profile ${name} cannot be used:\n${lines.map((line) => `  ${line}`).join('\n')}`,
+    syntax: (lines: string[]): string => `A profile file has a broken line, so the session stops:\n${lines.map((line) => `  ${line}`).join('\n')}`,
+    ownGateway: (name: string, yours: string, theirs: string): string =>
+      `Your own settings send sessions to ${yours}, and profile ${name} goes to ${theirs}. rein does not choose between two gateways: take one out, or start with --no-env.`,
+    configDirDiffers: (exported: string, profile: string): string => `CLAUDE_CONFIG_DIR is ${exported} here, and the profile's REIN_CONFIG_DIR is ${profile}. Unset one of them.`,
+    configDirBad: (dir: string, why: 'not-owner' | 'in-repository' | 'not-folder'): string =>
+      `REIN_CONFIG_DIR ${dir} is not used: ${{ 'not-owner': 'it belongs to another user', 'in-repository': 'it is inside a git repository', 'not-folder': 'it is not a folder' }[why]}.`,
+    question: (name: string, file: string, origin: string, via: 'address' | 'choice'): string =>
+      via === 'address'
+        ? `${file} sends this project's code to ${origin} (profile ${name}), not to your claude.ai login. That server sees the code and decides the commands the agent runs. Go on?`
+        : `${file} chooses profile ${name} of your user file, which sends this project's code to ${origin}, not to your claude.ai login. That server sees the code and decides the commands the agent runs. Go on?`,
+    noTerminal: (file: string, origin: string): string =>
+      `${file} would send this project's code to ${origin}, and rein has to ask whether to go on. There is no terminal to ask in: run rein in a terminal once, and the answer is kept.`,
+    declined: 'Stopped, as you answered no. Take the profile out of the project file, or put it in your user file.',
+    keyRefused: (reason: string): string => `The key of the profile cannot be read: ${reason}`,
+    teamIgnores: 'profiles of .env files are for solo sessions for now: rein team does not use them.',
+    teamFlag: '--profile and --no-env are for solo sessions for now: rein team does not use .env profiles yet.',
+  },
   envProfile: {
     notes: {
       tracked: (n) => `${n.file} is in git. A key there goes to everybody who clones. Run \`git rm --cached ${n.detail}\`, put the profile in \`.env.local\` or in your user file. rein does not use it.`,
@@ -1450,6 +1476,32 @@ const ptBR: MenuTexts = {
     willAsk: (what) =>
       `O rein vai perguntar, ao começar, se segue sem ${what === 'gateway' ? 'o gateway próprio' : what === 'credential' ? 'a credencial própria' : 'o proxy ou certificado próprio'} deste projeto (e para quando não há terminal).`,
     willStop: (message) => `O rein vai parar aqui: ${message}`,
+  },
+  profileSession: {
+    notice: (host, file, name) => `perfil ${name}: gateway ${host} de ${file}; seu login do claude.ai não é usado.`,
+    tokenNotice: 'a chave está no ambiente desta sessão; comandos, hooks e servidores MCP podem lê-la.',
+    keySet: (file, token) => `chave: definida, lida de ${file}${token ? ' (posta no ambiente do claude como ANTHROPIC_AUTH_TOKEN)' : ''}`,
+    willAsk: (file, origin) => `O rein vai perguntar, ao começar, se ${file} pode mandar o código deste projeto para ${origin} (e para quando não há terminal).`,
+    terminalIgnored: (names) => `${names.join(', ')} neste terminal não é fonte de perfil e é ignorado: os perfis vêm dos arquivos (.env.local, .env e o seu arquivo de usuário).`,
+    flagsTogether: '--profile e --no-env não podem ser usados juntos.',
+    unknown: (name, known) => `Nenhum perfil chamado ${name} nos arquivos de perfil. Perfis: ${known.join(', ') || '(nenhum)'}.`,
+    problems: (name, lines) => `O perfil ${name} não pode ser usado:\n${lines.map((line) => `  ${line}`).join('\n')}`,
+    syntax: (lines) => `Um arquivo de perfil tem uma linha quebrada, então a sessão para:\n${lines.map((line) => `  ${line}`).join('\n')}`,
+    ownGateway: (name, yours, theirs) =>
+      `As suas configurações mandam as sessões para ${yours}, e o perfil ${name} vai para ${theirs}. O rein não escolhe entre dois gateways: tire um deles, ou comece com --no-env.`,
+    configDirDiffers: (exported, profile) => `CLAUDE_CONFIG_DIR é ${exported} aqui, e o REIN_CONFIG_DIR do perfil é ${profile}. Tire uma das duas.`,
+    configDirBad: (dir, why) =>
+      `O REIN_CONFIG_DIR ${dir} não é usado: ${{ 'not-owner': 'pertence a outro usuário', 'in-repository': 'está dentro de um repositório git', 'not-folder': 'não é uma pasta' }[why]}.`,
+    question: (name, file, origin, via) =>
+      via === 'address'
+        ? `${file} manda o código deste projeto para ${origin} (perfil ${name}), e não para o seu login do claude.ai. Esse servidor vê o código e decide os comandos que o agente roda. Seguir?`
+        : `${file} escolhe o perfil ${name} do seu arquivo de usuário, que manda o código deste projeto para ${origin}, e não para o seu login do claude.ai. Esse servidor vê o código e decide os comandos que o agente roda. Seguir?`,
+    noTerminal: (file, origin) =>
+      `${file} mandaria o código deste projeto para ${origin}, e o rein precisa perguntar se segue. Não há terminal para perguntar: rode o rein num terminal uma vez, e a resposta fica guardada.`,
+    declined: 'Parei, como você respondeu não. Tire o perfil do arquivo do projeto, ou ponha-o no seu arquivo de usuário.',
+    keyRefused: (reason) => `Não consigo ler a chave do perfil: ${reason}`,
+    teamIgnores: 'perfis de arquivos .env são só para sessão solo por enquanto: o rein team não os usa.',
+    teamFlag: '--profile e --no-env são só para sessão solo por enquanto: o rein team ainda não usa perfis de .env.',
   },
   envProfile: {
     notes: {

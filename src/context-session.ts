@@ -19,6 +19,7 @@ import type { PersonaTarget } from './persona-new.js';
 import { personaCopyItems, personaCopyLaunch, personaCopySession, personaEnglishPath, type PersonaCopyRequest } from './persona-copy.js';
 import { declineSetup, prepareContextFile, type ContextTarget } from './project.js';
 import { copyItems, englishAt, finishCopies, watchCopies } from './prompt-copy.js';
+import { soloEnv, type ProfileSession } from './profile-session.js';
 import { exportEffort, withSoloHub } from './solo-hub.js';
 import { printErr } from './terminal.js';
 
@@ -32,7 +33,7 @@ export interface ContextSessionResult {
  * The creator session over `targets` with the review after it (ADR 0015, section 4). The review's own errors are told, not
  * thrown: the session already ran.
  */
-export async function runReviewed(bin: string, args: string[], env: Record<string, string> | undefined, targets: ContextTarget[], texts: MenuTexts, copies: readonly string[] = [], maintainer?: MaintainerOffer): Promise<ContextSessionResult> {
+export async function runReviewed(bin: string, args: string[], env: Record<string, string | undefined> | undefined, targets: ContextTarget[], texts: MenuTexts, copies: readonly string[] = [], maintainer?: MaintainerOffer): Promise<ContextSessionResult> {
   const io = terminalReviewIo();
   const snapshot = takeSnapshot(process.cwd(), targets, process.env, { files: maintainer ? [maintainer.path] : [], dirs: [] });
   // A copy is checked and marked after the review, from the English file as the review left it (ADR 0016, section 3).
@@ -61,7 +62,7 @@ export async function runReviewed(bin: string, args: string[], env: Record<strin
  * and kept or undone like the context files (ADR 0015, section 7). `target.name` chosen: only that file is expected;
  * otherwise any file in the English folder of the place.
  */
-export async function runPersonaReviewed(bin: string, args: string[], env: Record<string, string> | undefined, target: PersonaTarget, texts: MenuTexts): Promise<SessionEnd> {
+export async function runPersonaReviewed(bin: string, args: string[], env: Record<string, string | undefined> | undefined, target: PersonaTarget, texts: MenuTexts): Promise<SessionEnd> {
   const io = terminalReviewIo();
   const english = join(target.dir, DEFAULT_LANG);
   const snapshot = takeSnapshot(process.cwd(), [], process.env, target.name ? { files: [join(english, `${target.name}.md`)], dirs: [] } : { files: [], dirs: [english] });
@@ -89,19 +90,19 @@ export function clearDeclineAfter(end: SessionEnd, kept: ContextSessionResult['k
  * The persona-creator's session that writes the reading copy of built-in personas (`rein persona copy`): the guard lists
  * only the copy paths, and each copy is checked and marked at the end. The English files are rein's own and are not reviewed.
  */
-export async function runPersonaCopy(request: PersonaCopyRequest, catalog: PersonaCatalog, lang: string | undefined, check: (passthrough: string[]) => void = () => {}): Promise<SessionEnd> {
+export async function runPersonaCopy(request: PersonaCopyRequest, catalog: PersonaCatalog, lang: string | undefined, check: (passthrough: string[]) => ProfileSession | undefined = () => undefined): Promise<SessionEnd> {
   const { texts } = menuLanguage(lang);
   const personas = new Set(catalog.keys());
   const bin = claudeBin();
   const { options, paths } = personaCopyLaunch(request, texts, lang ?? DEFAULT_LANG, personas);
   // The project's own gateway or credential stops the start or is asked about, as for every session (ADR 0012, section 6).
-  check(options.passthrough);
+  const profile = check(options.passthrough);
   const guard = personaCopySession(paths, complementNames(), bin, texts, options.permission);
   for (const line of guard.notes) printErr(line);
-  const args = prepare(catalog, withPromptRefresh(withSoloHub(withNotices(options, guard)), bin), { settings: guard.settings });
+  const args = prepare(catalog, withPromptRefresh(withSoloHub(withNotices({ ...options, profile }, guard)), bin), { settings: guard.settings });
   exportEffort(args);
   const before = watchCopies(request.names.map((name, i) => [personaEnglishPath(name), paths[i]!] as const));
-  const end = await runSession(bin, args, { env: guard.env });
+  const end = await runSession(bin, args, { env: soloEnv(profile, guard.env) });
   const items = personaCopyItems(request.names, paths).filter((item, i) => englishAt(item.path) !== undefined && englishAt(item.path) !== before.before[i]!.copy);
   try {
     finishCopies(items, texts.promptCopy, printErr);

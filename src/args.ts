@@ -1,4 +1,5 @@
 import type { MenuTexts } from './menu-texts.js';
+import type { ProfileFlags } from './profile-session.js';
 import { DEFAULT_LANG, isPermissionMode, PERMISSION_MODES, type LaunchOptions } from './options.js';
 
 export class UsageError extends Error {}
@@ -21,14 +22,14 @@ export type ParsedArgs =
   | { action: 'version' }
   | { action: 'list'; lang: string }
   /** `lang` is what `--lang`/`--pt` asked for; REIN_LANG is the menu's to read. */
-  | { action: 'interactive'; lang?: string }
+  | { action: 'interactive'; lang?: string; profile?: ProfileFlags }
   /** `lang` is what `--lang`/`--pt` asked for before `team`; the arguments after it may ask again. */
   | { action: 'team'; argv: string[]; lang?: string }
-  | { action: 'context'; argv: string[]; lang?: string }
-  | { action: 'persona'; argv: string[]; lang?: string }
+  | { action: 'context'; argv: string[]; lang?: string; profile?: ProfileFlags }
+  | { action: 'persona'; argv: string[]; lang?: string; profile?: ProfileFlags }
   /** `lang` is what `--lang`/`--pt` asked for, taken out of `argv`. */
   | { action: 'project'; argv: string[]; lang?: string }
-  | { action: 'launch'; options: LaunchOptions; printCmd: boolean; last: boolean };
+  | { action: 'launch'; options: LaunchOptions; printCmd: boolean; last: boolean; profile?: ProfileFlags };
 
 /** Reads `--flag value` or `--flag=value`; returns the value and how many extra tokens were used. */
 export function takeValue(argv: string[], index: number, flag: string): { value: string; used: number } {
@@ -83,10 +84,46 @@ function leadingLanguage(argv: string[]): { lang?: string; rest: string[] } {
 }
 
 /**
+ * The `--profile <name>` and `--no-env` of a solo command (ADR 0018, item 4), taken out of `argv` before any `--`. They are the
+ * same for `rein`, `rein <persona>`, `rein context new`, `rein persona new` and `rein persona copy`, so they are read before the
+ * command is.
+ */
+export function takeProfileFlags(argv: string[]): { argv: string[]; flags: ProfileFlags } {
+  const kept: string[] = [];
+  const flags: ProfileFlags = {};
+  for (let i = 0; i < argv.length; i++) {
+    const token = argv[i]!;
+    if (token === '--') {
+      kept.push(...argv.slice(i));
+      break;
+    }
+    if (token === '--no-env') flags.noEnv = true;
+    else if (token === '--profile' || token.startsWith('--profile=')) {
+      const { value, used } = takeValue(argv, i, '--profile');
+      flags.name = value;
+      i += used;
+    } else kept.push(token);
+  }
+  return { argv: kept, flags };
+}
+
+/**
  * Turns rein's argv into an action. rein's own flags and `--<persona>` are consumed;
  * everything else is forwarded to `claude` in the original order.
  */
-export function parseArgs(
+export function parseArgs(argv: string[], personaNames: ReadonlySet<string>, env: NodeJS.ProcessEnv = process.env): ParsedArgs {
+  const command = leadingLanguage(argv).rest[0];
+  // A team does not use `.env` profiles yet: it refuses the flags, and `project` has no use for them.
+  if (command === 'team' && (takeProfileFlags(argv).argv.length !== argv.length)) throw new LocalizedError('--profile and --no-env are for solo sessions.', (t) => t.profileSession.teamFlag);
+  if (command === 'team' || command === 'project') return parseCommand(argv, personaNames, env);
+  const { argv: rest, flags } = takeProfileFlags(argv);
+  const parsed = parseCommand(rest, personaNames, env);
+  const asked = flags.name !== undefined || flags.noEnv === true;
+  if (!asked || !['interactive', 'context', 'persona', 'launch'].includes(parsed.action)) return parsed;
+  return { ...parsed, profile: flags } as ParsedArgs;
+}
+
+function parseCommand(
   argv: string[],
   personaNames: ReadonlySet<string>,
   env: NodeJS.ProcessEnv = process.env,

@@ -1,3 +1,5 @@
+import type { ProfileSession } from './profile-session.js';
+
 /** How Claude Code should ask for permissions. `yolo` skips every check. */
 export const PERMISSION_MODES = ['yolo', 'default', 'acceptEdits', 'auto', 'plan'] as const;
 export type PermissionMode = (typeof PERMISSION_MODES)[number];
@@ -50,6 +52,8 @@ export interface LaunchOptions {
    * persona and team text of this launch never reach the model.
    */
   refreshPrompt?: boolean;
+  /** The profile of `.env` files a solo or guided session uses (ADR 0018); a team's sessions have none yet. */
+  profile?: ProfileSession;
 }
 
 export function isPermissionMode(value: string): value is PermissionMode {

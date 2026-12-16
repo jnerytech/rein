@@ -61,6 +61,9 @@ Options:
                      and where a team member with it works
   --last             With a persona: resume this folder's latest saved session of it
                      (starts a new one if there is none)
+  --profile <name>   Use a gateway profile from the REIN_* files (.env, .env.local, user profiles.env)
+                     in a solo session; not for rein team
+  --no-env           Ignore those files in this session
   --print-cmd        Print the claude command instead of running it
   -h, --help         Show this help
   --version          Show rein's version

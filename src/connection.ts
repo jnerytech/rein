@@ -290,14 +290,26 @@ export function resolveConnection(env: NodeJS.ProcessEnv, user: Json, flag: Json
   return { address, origin, credentials, network, secrets };
 }
 
+/** A word for `sh`, quoted only when it needs to be: the helpers' commands pass through tmux and `sh`. */
+function shellWord(text: string): string {
+  return /^[\w@%+=:,./-]+$/.test(text) ? text : `'${text.replace(/'/g, `'\\''`)}'`;
+}
+
 /**
  * The command that runs the user's `apiKeyHelper` from their `settings.json`, without copying the helper (it may hold the key in its text).
  * `address` is the one that file had when the session started: the session's address is fixed, so a key from a file that now has another is
  * not given (ADR 0012, section 10).
  */
 export function apiKeyCommand(file: string, address: string, node: string = process.execPath, script: string = fileURLToPath(new URL('./hooks/api-key.js', import.meta.url))): string {
-  const word = (text: string): string => (/^[\w@%+=:,./-]+$/.test(text) ? text : `'${text.replace(/'/g, `'\\''`)}'`);
-  return [node, script, file, address].map(word).join(' ');
+  return [node, script, file, address].map(shellWord).join(' ');
+}
+
+/**
+ * The command that runs the key helper of a profile from `.env` files (ADR 0018, section 5): the files, the origin the session
+ * started with and the profile, all of them names and none a key.
+ */
+export function envKeyCommand(files: readonly string[], origin: string, profile: string, node: string = process.execPath, script: string = fileURLToPath(new URL('./hooks/env-key.js', import.meta.url))): string {
+  return [node, script, ...files, origin, profile].map(shellWord).join(' ');
 }
 
 /**
@@ -305,9 +317,10 @@ export function apiKeyCommand(file: string, address: string, node: string = proc
  * credential variable the user does not have, the user's proxies and certificates (or none), and the user's `apiKeyHelper` (if they have one)
  * through a script, or `""`. No credential is in it, and no proxy with a password: those variables are left alone. Writes nothing.
  */
-export function fixedSettings(connection: Connection, user: Json, flag: Json | undefined, file: string): Json {
+export function fixedSettings(connection: Connection, user: Json, flag: Json | undefined, file: string, keepToken = false): Json {
   const env: Record<string, string> = { [ADDRESS_VAR]: connection.address };
-  for (const name of CREDENTIAL_ENV) if (!connection.credentials.includes(name)) env[name] = '';
+  // `keepToken`: a profile in `token` mode puts `ANTHROPIC_AUTH_TOKEN` in the environment of `claude`, and a pin to `""` here would win over it (ADR 0018, section 5).
+  for (const name of CREDENTIAL_ENV) if (!connection.credentials.includes(name) && !(keepToken && name === 'ANTHROPIC_AUTH_TOKEN')) env[name] = '';
   for (const name of NETWORK_ENV) if (!connection.secrets.includes(name)) env[name] = connection.network[name] ?? networkNone(name);
   const settings: Json = { env };
   // The user's own helper stays whatever the address is: without it a claude.ai account would take the place of their key.
@@ -318,11 +331,17 @@ export function fixedSettings(connection: Connection, user: Json, flag: Json | u
 
 /**
  * One `--settings` for a session: the user's own (`flag`), then `extra` (the lead's guard), then the
- * fixed values, which add to their `env` and win only where the user typed none of their own.
+ * fixed values, which add to their `env` and win only where the user typed none of their own. `forced` is a
+ * profile's (ADR 0018): it wins over all of them, and its deny rules are added to theirs.
  */
-export function joinSettings(fixed: Json, flag?: Json, extra?: Json): Json {
-  const env = { ...(isObject(flag?.env) ? flag.env : {}), ...(isObject(extra?.env) ? extra.env : {}), ...(fixed.env as Json) };
-  return { ...flag, ...extra, ...fixed, env, ...(typeof flag?.apiKeyHelper === 'string' ? { apiKeyHelper: flag.apiKeyHelper } : {}) };
+export function joinSettings(fixed: Json, flag?: Json, extra?: Json, forced?: Json): Json {
+  const env = { ...(isObject(flag?.env) ? flag.env : {}), ...(isObject(extra?.env) ? extra.env : {}), ...(fixed.env as Json), ...(isObject(forced?.env) ? forced.env : {}) };
+  const joined: Json = { ...flag, ...extra, ...fixed, env, ...(typeof flag?.apiKeyHelper === 'string' && !forced ? { apiKeyHelper: flag.apiKeyHelper } : {}) };
+  if (!forced) return joined;
+  // A profile's values win over everything typed or added (ADR 0018, section 5): its `apiKeyHelper` too, and its deny rules join the others.
+  const denies = (settings?: Json): unknown[] => (isObject(settings?.permissions) && Array.isArray(settings.permissions.deny) ? settings.permissions.deny : []);
+  const permissions = { ...(isObject(joined.permissions) ? joined.permissions : {}), ...(isObject(forced.permissions) ? forced.permissions : {}), deny: [...new Set([...denies(flag), ...denies(extra), ...denies(forced)])] };
+  return { ...joined, ...forced, env, permissions };
 }
 
 /** The value of `--settings` when the user gave a file: it is written to a file of mode 600 when the session starts, not passed as text. */
@@ -343,7 +362,7 @@ export function shownSettings(value: string): string {
     const data: unknown = JSON.parse(value);
     if (!isObject(data)) return value;
     const env = isObject(data.env) ? Object.fromEntries(Object.entries(data.env).map(([name, text]) => [name, SECRET_NAME.test(name) && text !== '' ? '<hidden>' : PROXY_ENV.includes(name) ? hideProxyUser(text) : text])) : data.env;
-    const helper = typeof data.apiKeyHelper === 'string' && data.apiKeyHelper !== '' && !data.apiKeyHelper.includes('api-key.js') ? '<hidden>' : data.apiKeyHelper;
+    const helper = typeof data.apiKeyHelper === 'string' && data.apiKeyHelper !== '' && !/(api|env)-key\.js/.test(data.apiKeyHelper) ? '<hidden>' : data.apiKeyHelper;
     return JSON.stringify({ ...data, ...(env === undefined ? {} : { env }), ...(helper === undefined ? {} : { apiKeyHelper: helper }) });
   } catch {
     return '<hidden>';

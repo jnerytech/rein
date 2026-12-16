@@ -10,6 +10,9 @@ import { menuLanguage, MenuCancelled, openSessionProject, runInteractive } from 
 import { terminalAsk } from './ask-sync.js';
 import { MENU_TEXTS, textsFor, type MenuTexts } from './menu-texts.js';
 import { checkSessionProject, describeSessionProject } from './project-connection.js';
+import { profileLines, soloEnv, startProfileSession, userProfileFile, type ProfileFlags, type ProfileSession } from './profile-session.js';
+import { readEnvProfiles } from './env-profile.js';
+import { checkoutRoot } from './locations.js';
 import type { LaunchOptions } from './options.js';
 import { builtinPersonaNames, complementNames, loadPersonas, personaList, projectPersonaDir, type PersonaCatalog } from './personas.js';
 import { reviewPending, terminalReviewIo } from './context-review.js';
@@ -43,6 +46,27 @@ function checkSoloProject(passthrough: string[], texts: MenuTexts, printCmd = fa
   return undefined;
 }
 
+/**
+ * The profile of `.env` files a solo or guided session uses (ADR 0018): stops, or asks once, and says where the session goes.
+ * With `printCmd` it asks nothing and prints the same lines as comments. It sets the profile's Claude Code folder, if it has one.
+ */
+function soloProfile(flags: ProfileFlags | undefined, passthrough: string[], texts: MenuTexts, printCmd = false): ProfileSession | undefined {
+  const session = startProfileSession({ cwd: process.cwd(), env: process.env, flags: flags ?? {}, passthrough, texts, ask: terminalAsk(), say: (line) => printErr(`rein: ${line}`), printCmd });
+  if (!session) return undefined;
+  if (session.configDir) process.env.CLAUDE_CONFIG_DIR = session.configDir;
+  for (const line of profileLines(session, texts)) {
+    if (printCmd) console.log(`# ${line}`);
+    else printErr(`rein: ${line}`);
+  }
+  return session;
+}
+
+/** `rein team` uses no `.env` profile yet: it says so once when the files have one. */
+function noteTeamProfiles(texts: MenuTexts): void {
+  const read = readEnvProfiles({ root: checkoutRoot(process.cwd()), userFile: userProfileFile() });
+  if (read.profiles.length || read.choice.project || read.choice.user) printErr(`rein: ${texts.profileSession.teamIgnores}`);
+}
+
 /** The guard of a creator session over the context file or the persona it writes (ADR 0015, section 2), and the lines to tell first. */
 function creatorGuard(target: { context?: ContextTarget[]; persona?: PersonaTarget; copies?: string[] }, catalog: PersonaCatalog, bin: string, texts: MenuTexts, permission: LaunchOptions['permission']) {
   const personas = complementNames();
@@ -56,16 +80,19 @@ function creatorGuard(target: { context?: ContextTarget[]; persona?: PersonaTarg
 }
 
 /** Opens the persona-creator session that `context new` and `persona new` prepared. */
-async function launchCreator(options: LaunchOptions, catalog: PersonaCatalog, bin: string, lang: string | undefined, target: { context?: ContextTarget[]; persona?: PersonaTarget; copies?: string[] }): Promise<void> {
+async function launchCreator(options: LaunchOptions, catalog: PersonaCatalog, bin: string, lang: string | undefined, target: { context?: ContextTarget[]; persona?: PersonaTarget; copies?: string[] }, flags?: ProfileFlags): Promise<void> {
   const texts = menuLanguage(lang).texts;
+  const profile = soloProfile(flags, options.passthrough, texts);
+  options = { ...options, profile };
   checkSoloProject(options.passthrough, texts);
   await openSessionProject(process.cwd(), catalog, options.lang);
   const guard = creatorGuard(target, catalog, bin, texts, options.permission);
   const args = prepare(catalog, withPromptRefresh(withSoloHub(withNotices(options, guard)), bin), guard ? { settings: guard.settings } : {});
   exportEffort(args);
-  if (target.context) endLike((await runReviewed(bin, args, guard?.env, target.context, texts, target.copies, maintainerOffer(process.cwd(), catalog, options.permission))).end);
-  else if (target.persona) endLike(await runPersonaReviewed(bin, args, guard?.env, target.persona, texts));
-  else launch(bin, args, guard ? { env: guard.env } : {});
+  const env = soloEnv(profile, guard?.env);
+  if (target.context) endLike((await runReviewed(bin, args, env, target.context, texts, target.copies, maintainerOffer(process.cwd(), catalog, options.permission))).end);
+  else if (target.persona) endLike(await runPersonaReviewed(bin, args, env, target.persona, texts));
+  else launch(bin, args, { env });
 }
 
 function printList(catalog: PersonaCatalog, lang: string, context: ReadonlyMap<string, number>): void {
@@ -116,6 +143,7 @@ async function main(): Promise<void> {
       printList(catalog, parsed.lang, personaContextLines(process.cwd(), complementNames()));
       return;
     case 'team':
+      noteTeamProfiles(menuLanguage(parsed.lang).texts);
       await runTeam(parsed.argv, catalog, parsed.lang);
       return;
     case 'context':
@@ -131,7 +159,7 @@ async function main(): Promise<void> {
         const request = parseContextNew(parsed.argv.slice(1), complementNames());
         const { options, targets, copies } = contextNewLaunch(request, new Set(catalog.keys()), parsed.lang ?? (process.env.REIN_LANG || undefined), process.cwd(), process.env, maintainerOffer(process.cwd(), catalog, request.permission));
         for (const target of targets) for (const line of prepareContextFile(process.cwd(), target)) printErr(line);
-        await launchCreator(options, catalog, bin, parsed.lang, { context: targets, copies });
+        await launchCreator(options, catalog, bin, parsed.lang, { context: targets, copies }, parsed.profile);
         return;
       }
       runContext(parsed.argv, complementNames(), process.cwd(), process.env, undefined, Boolean(process.stdin.isTTY && process.stdout.isTTY));
@@ -141,14 +169,20 @@ async function main(): Promise<void> {
       if (parsed.argv[0] === 'copy') {
         const texts = menuLanguage(parsed.lang).texts;
         const request = parsePersonaCopy(parsed.argv.slice(1), new Set(builtinPersonaNames()), texts);
-        endLike(await runPersonaCopy(request, catalog, parsed.lang ?? (process.env.REIN_LANG || undefined), (passthrough) => void checkSoloProject(passthrough, texts)));
+        endLike(
+          await runPersonaCopy(request, catalog, parsed.lang ?? (process.env.REIN_LANG || undefined), (passthrough) => {
+            const profile = soloProfile(parsed.profile, passthrough, texts);
+            checkSoloProject(passthrough, texts);
+            return profile;
+          }),
+        );
         return;
       }
       if (parsed.argv[0] !== 'new') throw new UsageError('Usage: rein persona new [<name>] [--global|--project|--repo] [--mode <mode>|--safe]\n       rein persona copy <persona>... [--lang <lang>] [--mode <mode>|--safe]');
       const request = parsePersonaNew(parsed.argv.slice(1));
       const { options, target } = personaNewLaunch(request, new Set(catalog.keys()), parsed.lang ?? (process.env.REIN_LANG || undefined), process.cwd(), process.env, maintainerOffer(process.cwd(), catalog, request.permission));
       for (const line of preparePersonaDir(target)) printErr(line);
-      await launchCreator(options, catalog, bin, parsed.lang, { persona: target });
+      await launchCreator(options, catalog, bin, parsed.lang, { persona: target }, parsed.profile);
       return;
     }
     case 'project':
@@ -163,6 +197,7 @@ async function main(): Promise<void> {
       if (language.notice) printErr(`rein: ${language.notice}`);
       let result = await runInteractive(catalog, bin, process.cwd(), { language });
       while (result.startTeam) {
+        noteTeamProfiles(language.texts);
         const team = await runTeamMenu(catalog, process.cwd(), { back: true, language });
         // Esc on the team menu's first screen: the Start step again, under the same header.
         if (team.kind === 'back') {
@@ -172,27 +207,32 @@ async function main(): Promise<void> {
         await carryOutChoice(team, catalog, language.lang);
         return;
       }
-      const { options, confirmed, contextNew, personaNew } = result;
+      const { confirmed, contextNew, personaNew } = result;
       if (!confirmed) return;
       if (contextNew) refuseContextWrite('context new', process.env, true);
       if (personaNew) refuseContextWrite('persona new', process.env, true);
       if (contextNew) await finishPendingReview(complementNames(), language.texts);
       for (const target of contextNew ?? []) for (const line of prepareContextFile(process.cwd(), target)) printErr(line);
       if (personaNew) for (const line of preparePersonaDir(personaNew)) printErr(line);
+      const profile = soloProfile(parsed.profile, result.options.passthrough, language.texts);
+      const options = { ...result.options, profile };
       checkSoloProject(options.passthrough, language.texts);
       if (options.persona) await openSessionProject(process.cwd(), catalog, options.lang);
       const guard = creatorGuard({ context: contextNew, persona: personaNew }, catalog, bin, language.texts, options.permission);
       const args = prepare(catalog, withSoloHub(withNotices(options, guard)), guard ? { settings: guard.settings } : {});
       exportEffort(args);
-      if (contextNew) endLike((await runReviewed(bin, args, guard?.env, contextNew, language.texts, [], maintainerOffer(process.cwd(), catalog, options.permission))).end);
-      else if (personaNew) endLike(await runPersonaReviewed(bin, args, guard?.env, personaNew, language.texts));
-      else launch(bin, args, guard ? { env: guard.env } : {});
+      const env = soloEnv(profile, guard?.env);
+      if (contextNew) endLike((await runReviewed(bin, args, env, contextNew, language.texts, [], maintainerOffer(process.cwd(), catalog, options.permission))).end);
+      else if (personaNew) endLike(await runPersonaReviewed(bin, args, env, personaNew, language.texts));
+      else launch(bin, args, { env });
       return;
     }
     case 'launch': {
       if (parsed.last) resumeLast(parsed.options);
       const texts = menuLanguage(languageFlag(process.argv.slice(2))).texts;
       // A project's own gateway or credential stops the start, or is asked about once (ADR 0012, section 6); --print-cmd only says so.
+      const profile = soloProfile(parsed.profile, parsed.options.passthrough, texts, parsed.printCmd);
+      parsed.options.profile = profile;
       const note = checkSoloProject(parsed.options.passthrough, texts, parsed.printCmd);
       if (note) console.log(`# ${note}`);
       // Only a session with a persona has project context; --print-cmd records nothing about the project.
@@ -201,7 +241,7 @@ async function main(): Promise<void> {
       if (parsed.printCmd) console.log(formatCommand(bin, args));
       else {
         exportEffort(args);
-        launch(bin, args);
+        launch(bin, args, { env: soloEnv(profile) });
       }
       return;
     }

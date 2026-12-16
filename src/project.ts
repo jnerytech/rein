@@ -82,6 +82,21 @@ export interface ProjectRecord {
    * again when the folder, the host, the source of the credential or the names change.
    */
   account?: AcceptedAccount[];
+  /**
+   * What the user said yes to about a profile that a project's `.env` file defines or chooses (ADR 0018, section 3): asked
+   * again when the profile or its origin changes.
+   */
+  profiles?: AcceptedProfile[];
+}
+
+/** One answer of yes about a profile from a project's file: the profile and its origin, with the file's name; never a key. */
+export interface AcceptedProfile {
+  profile: string;
+  /** `scheme://host:port`, whole. */
+  origin: string;
+  /** The file's name in the project (`.env.local`) or `REIN_PROFILE`'s file for a choice. */
+  file: string;
+  via: 'address' | 'choice';
 }
 
 /** One answer of yes about an exported account: names, never a value or anything made from one. */
@@ -815,6 +830,21 @@ export function acceptedAccounts(cwd: string, env: NodeJS.ProcessEnv = process.e
   );
 }
 
+/** The yes answers about profiles kept for the project `cwd` is in. */
+export function acceptedProfiles(cwd: string, env: NodeJS.ProcessEnv = process.env): AcceptedProfile[] {
+  const found = readRecord(recordFile(env, lookupProject(cwd, env).key))?.profiles;
+  if (!Array.isArray(found)) return [];
+  return found.filter(
+    (entry): entry is AcceptedProfile =>
+      typeof entry === 'object' && entry !== null && typeof entry.profile === 'string' && typeof entry.origin === 'string' && typeof entry.file === 'string' && (entry.via === 'address' || entry.via === 'choice'),
+  );
+}
+
+/** The private `project.json` of the project `cwd` is in: it holds the yes answers, so a session may not edit it. */
+export function projectRecordPath(cwd: string, env: NodeJS.ProcessEnv = process.env): string {
+  return recordFile(env, lookupProject(cwd, env).key);
+}
+
 /** How many answers a project keeps: a team's members can each have a branch of their own. */
 const MAX_ACCEPTED = 20;
 
@@ -833,6 +863,14 @@ export function acceptAccount(cwd: string, entry: AcceptedAccount, env: NodeJS.P
   const kept = acceptedAccounts(cwd, env).filter((old) => old.configDir !== entry.configDir || old.host !== entry.host || old.source !== entry.source);
   const own = lookup.moved ? {} : { name: projectName(lookup.root), path: lookup.root, remote: originRemote(lookup.root) };
   writeRecord(env, lookup.key, { ...own, account: [...kept, entry].slice(-MAX_ACCEPTED) });
+}
+
+/** Keeps a yes about a profile (the newest last); one for the same profile and origin is replaced, so a new key at the same origin asks nothing. */
+export function acceptProfile(cwd: string, entry: AcceptedProfile, env: NodeJS.ProcessEnv = process.env): void {
+  const lookup = lookupProject(cwd, env);
+  const kept = acceptedProfiles(cwd, env).filter((old) => old.profile !== entry.profile || old.origin !== entry.origin);
+  const own = lookup.moved ? {} : { name: projectName(lookup.root), path: lookup.root, remote: originRemote(lookup.root) };
+  writeRecord(env, lookup.key, { ...own, profiles: [...kept, entry].slice(-MAX_ACCEPTED) });
 }
 
 /** Records under the project's key whether this machine chose to have git track `.rein/`, or the specs. */

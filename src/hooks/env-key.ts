@@ -1,0 +1,197 @@
+/**
+ * The `apiKeyHelper` of a profile that comes from `.env` files (ADR 0018, section 5): prints the profile's key and nothing
+ * else. The command that runs it names the files, the origin the session started with and the profile, never the key.
+ * It reads the files again at each call (Claude Code calls the helper after five minutes and on a 401), takes the origin
+ * and the key from that one read, and gives no key when a file is gone, became a link, is now tracked by git (a key there
+ * goes to everybody who clones), is not the user's own, sets another origin than the one the session started with, or has
+ * a broken line. It says why on standard error, in plain words, never a value. A helper that fails is safe: the request
+ * leaves with an empty `Authorization: Bearer` and no login's token is sent (ADR 0018, Context).
+ * Runs standalone from `dist/hooks/env-key.js`, so it imports only node: its reading of the files repeats
+ * `src/shared/dotenv.ts`, `src/dotenv-file.ts` and the checks of `src/env-profile.ts`, and a test keeps them equal.
+ */
+import { spawnSync } from 'node:child_process';
+import { closeSync, constants, existsSync, fstatSync, openSync, readSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const MAX_BYTES = 64 * 1024;
+/** A time limit for each `git`: this blocks `claude` while it runs. */
+const GIT_TIMEOUT_MS = 3000;
+/** The names of the project's files: only these are checked against git (the user's own file is outside the repository). */
+const PROJECT_FILES = ['.env', '.env.local'];
+const GIT_REPOSITORY_ENV = ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE'];
+
+export type ProfileKey = { key: string } | { refused: string };
+
+interface Entry {
+  name: string;
+  value: string;
+}
+
+/** The `NAME=value` lines of `text`, as `parseDotenv` reads them; `broken` is the number of a line of rein's (`REIN_`) that does not parse. */
+function entriesOf(text: string): { entries: Entry[]; broken?: number } {
+  const entries: Entry[] = [];
+  let broken: number | undefined;
+  text
+    .replace(/^\uFEFF/, '')
+    .split(/\r?\n/)
+    .forEach((raw, index) => {
+      const trimmed = raw.trim();
+      if (!trimmed || trimmed.startsWith('#')) return;
+      const body = trimmed.replace(/^export\s+/, '');
+      const fail = (): void => {
+        if (body.startsWith('REIN_') && broken === undefined) broken = index + 1;
+      };
+      const eq = body.indexOf('=');
+      if (eq < 0) return fail();
+      const name = body.slice(0, eq).trim();
+      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) return fail();
+      let value = body.slice(eq + 1).trim();
+      const quote = value[0];
+      if (quote === '"' || quote === "'") {
+        if (value.length < 2 || !value.endsWith(quote)) return fail();
+        value = value.slice(1, -1);
+      }
+      if (value.includes('\0')) return fail();
+      entries.push({ name, value });
+    });
+  return { entries, broken };
+}
+
+/** The origin (`scheme://host:port`) of a gateway address as `originOf` of `src/env-profile.ts` has it; undefined for one that rein does not accept. */
+function originText(value: string): string | undefined {
+  if (value.length > 2048 || /[\u0000-\u0020\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\\]/.test(value)) return undefined;
+  if (value.includes('?') || value.includes('#')) return undefined;
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return undefined;
+  }
+  if (url.username || url.password || !url.hostname) return undefined;
+  const scheme = url.protocol === 'https:' ? 'https' : url.protocol === 'http:' ? 'http' : undefined;
+  if (!scheme || (scheme === 'http' && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))) return undefined;
+  return `${scheme}://${url.hostname}:${url.port ? Number(url.port) : scheme === 'https' ? 443 : 80}`;
+}
+
+/** The key names of `profile` (`REIN_COMPANY_A_GATEWAY_URL`; the profile `env` has none in the middle). */
+function names(profile: string): { url: string; key: string } {
+  const middle = profile === 'env' ? '' : `${profile.toUpperCase().replace(/-/g, '_')}_`;
+  return { url: `REIN_${middle}GATEWAY_URL`, key: `REIN_${middle}GATEWAY_KEY` };
+}
+
+type Opened = { text: string; uid: number; mode: number } | { refused: string };
+
+/** `file` opened as `readDotenvFile` does: no link followed, no pipe waited on, `fstat` on the descriptor that is read. */
+function open(file: string): Opened {
+  let fd: number;
+  try {
+    fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT') return { refused: `${file} is gone, so no key is given.` };
+    if (code === 'ELOOP') return { refused: `${file} is now a symbolic link, so no key is given.` };
+    return { refused: `${file} cannot be read, so no key is given.` };
+  }
+  try {
+    const stat = fstatSync(fd);
+    if (!stat.isFile()) return { refused: `${file} is not a regular file, so no key is given.` };
+    if (stat.size > MAX_BYTES) return { refused: `${file} is over 64 KB, so no key is given.` };
+    const buffer = Buffer.alloc(stat.size);
+    let read = 0;
+    while (read < buffer.length) {
+      const n = readSync(fd, buffer, read, buffer.length - read, read);
+      if (n === 0) break;
+      read += n;
+    }
+    return { text: buffer.subarray(0, read).toString('utf8'), uid: stat.uid, mode: stat.mode };
+  } catch {
+    return { refused: `${file} cannot be read, so no key is given.` };
+  } finally {
+    closeSync(fd);
+  }
+}
+
+function hasGitDir(dir: string): boolean {
+  for (let at = dir; ; at = dirname(at)) {
+    if (existsSync(join(at, '.git'))) return true;
+    if (dirname(at) === at) return false;
+  }
+}
+
+/** Why git says `file` goes to whoever clones, or that git cannot tell; undefined when it is not tracked. Fails closed, as `checkProjectFile` does. */
+function gitProblem(file: string, env: NodeJS.ProcessEnv): string | undefined {
+  const dir = dirname(file);
+  if (!hasGitDir(dir)) return undefined;
+  const clean = { ...env };
+  for (const name of GIT_REPOSITORY_ENV) delete clean[name];
+  const ask = (...args: string[]) => {
+    const run = spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8', env: clean, timeout: GIT_TIMEOUT_MS });
+    return { status: run.status, out: run.stdout ?? '' };
+  };
+  const tracked = `${file} is now tracked by git, so no key is given.`;
+  const unknown = `git cannot say whether ${file} is tracked, so no key is given.`;
+  const name = basename(file);
+  const listed = ask('ls-files', '--error-unmatch', '--', name);
+  if (listed.status === 0) return tracked;
+  if (listed.status !== 1) return unknown;
+  const head = ask('rev-parse', '--verify', '--quiet', 'HEAD');
+  if (head.status === 0) {
+    const inHead = ask('ls-tree', '--name-only', 'HEAD', '--', name);
+    if (inHead.status !== 0) return unknown;
+    if (inHead.out.trim()) return tracked;
+  } else if (head.status !== 1) {
+    return unknown;
+  }
+  return undefined;
+}
+
+/**
+ * The key of `profile`, or why there is none. `files` are the profile files the session started with, in reading order
+ * (the user's file, `.env`, `.env.local`); the profile comes whole from the last one that sets its address, as at the
+ * start, and its origin must be `origin`. One read gives both.
+ */
+export function readProfileKey(files: string[], origin: string, profile: string, env: NodeJS.ProcessEnv = process.env): ProfileKey {
+  const { url: urlName, key: keyName } = names(profile);
+  let winner: { url: string; key?: string } | undefined;
+  for (const file of files) {
+    const opened = open(file);
+    if ('refused' in opened) return opened;
+    if (typeof process.getuid === 'function' && opened.uid !== process.getuid()) return { refused: `${file} belongs to another user now, so no key is given.` };
+    if (opened.mode & 0o022) return { refused: `${file} can be written by other users now, so no key is given.` };
+    if (PROJECT_FILES.includes(basename(file))) {
+      const problem = gitProblem(file, env);
+      if (problem) return { refused: problem };
+    }
+    const { entries, broken } = entriesOf(opened.text);
+    if (broken !== undefined) return { refused: `Line ${broken} of ${file} is not a NAME=value line, so no key is given.` };
+    // A name set twice: the last counts.
+    const last = (name: string): string | undefined => entries.filter((e) => e.name === name).pop()?.value;
+    const url = last(urlName);
+    if (url) winner = { url, key: last(keyName) };
+  }
+  if (!winner) return { refused: `Profile ${profile} no longer sets an address in its files, so no key is given.` };
+  if (originText(winner.url) !== origin) return { refused: `The address of profile ${profile} changed since this session started, so no key is given. Open the session again.` };
+  if (!winner.key) return { refused: `Profile ${profile} has no key in the file that sets its address, so no key is given.` };
+  // The check of `valueProblem` for a key: a value that is no key is never printed.
+  if (!/^[\x21-\x7e]{1,4096}$/.test(winner.key)) return { refused: `The key of profile ${profile} is not printable ASCII with no space, up to 4096 characters, so no key is given.` };
+  return { key: winner.key };
+}
+
+function main(): void {
+  const args = process.argv.slice(2);
+  const [origin, profile] = args.slice(-2);
+  const files = args.slice(0, -2);
+  if (!origin || !profile || files.length === 0) {
+    process.stderr.write('rein: the key helper needs the files, the origin and the profile.\n');
+    process.exit(1);
+  }
+  const found = readProfileKey(files, origin, profile);
+  if ('refused' in found) {
+    process.stderr.write(`rein: ${found.refused}\n`);
+    process.exit(1);
+  }
+  process.stdout.write(`${found.key}\n`);
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

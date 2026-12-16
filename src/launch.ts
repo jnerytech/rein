@@ -5,6 +5,7 @@ import { unknownPersona } from './args.js';
 import { readBlock, replyLanguage } from './blocks.js';
 import { buildClaudeArgs, forwardsFlag, shouldNameSession } from './command.js';
 import {
+  ADDRESS_VAR,
   type ConnectionContext,
   fixedSettings,
   joinSettings,
@@ -313,8 +314,13 @@ export function prepare(catalog: PersonaCatalog, options: LaunchOptions, extras:
   // sign-in alone (ADR 0012, section 10). They are fixed in `--settings` all the same, or the project's files would win over the folder's.
   const team = extras.connection?.team === true;
   const flag = team ? undefined : taken.object;
-  const connection = resolveConnection(env, user, flag, extras.connection);
-  const settings = joinSettings(fixedSettings(connection, user, flag, userSettingsFile(env)), flag, extras.settings as Record<string, unknown> | undefined);
+  const resolved = resolveConnection(env, user, flag, extras.connection);
+  // A profile session has none of the user's own credentials (they are pinned to `""`), and the profile's address and key win (ADR 0018, section 5).
+  const profile = team ? undefined : options.profile;
+  const connection = profile ? { ...resolved, address: String((profile.forced.env as Record<string, string>)[ADDRESS_VAR]), credentials: [] } : resolved;
+  const settings = joinSettings(fixedSettings(connection, user, flag, userSettingsFile(env), profile?.mode === 'token'), flag, extras.settings as Record<string, unknown> | undefined, profile?.forced);
+  // `token` mode: the token goes in the environment of `claude` only, so a typed `env.ANTHROPIC_AUTH_TOKEN` must not take its place.
+  if (profile?.mode === 'token') delete (settings.env as Record<string, unknown>).ANTHROPIC_AUTH_TOKEN;
   const value = JSON.stringify(settings);
   return buildClaudeArgs({ ...options, passthrough: taken.passthrough }, prompt, name, undefined, taken.file && !team ? SETTINGS_FILE_PREFIX + value : value);
 }
