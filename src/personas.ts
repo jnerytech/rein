@@ -357,8 +357,8 @@ export function personaList(
       warns: tunings.some((t) => t.warnings.length),
       declares: tunings.some((t) => t.model || t.effort || t.warnings.length),
       declaresWorkspace: declared,
-      mark: context.get(persona.name) ?? '',
-      description: variant.description,
+      mark: width === undefined ? '' : (context.get(persona.name) ?? ''),
+      description: width === undefined ? [variant.description, context.has(persona.name) ? `[${context.get(persona.name)}]` : ''].filter(Boolean).join(' ') : variant.description,
     };
   });
   const maxLength = (texts: string[]) => Math.max(...texts.map((t) => t.length));
@@ -378,7 +378,8 @@ export function personaList(
   const prefix = (columns: ReturnType<typeof build>) =>
     2 + nameWidth + 2 + langsWidth + 2 + columns.reduce((sum, c) => sum + c.width + 2, 0) + (warned ? 3 : 0) + (markWidth ? markWidth + 2 : 0);
   let columns = build(true);
-  if (width !== undefined && prefix(columns) > width) columns = build(false);
+  // The cost columns go when they leave the description too little room.
+  if (width !== undefined && width - prefix(columns) < 40) columns = build(false);
   const room = width === undefined ? Infinity : width < 70 ? 0 : width - prefix(columns);
   const line = (name: string, langs: string, cells: readonly string[], warn: string, mark: string, description: string): string => {
     const table = columns.map((column, i) => `${cells[i]!.padEnd(column.width)}  `).join('');

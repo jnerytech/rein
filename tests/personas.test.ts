@@ -587,7 +587,7 @@ describe('persona workspace', () => {
 
   describe('in a terminal of a given width', () => {
     const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
-    const marks = new Map([['developer', '+ctx 3'], ['devops', '+ctx 12']]);
+    const marks = new Map([['developer', '+context 3'], ['devops', '+context 12']]);
 
     it('is the same without a width, whatever the descriptions', () => {
       const long = personaList(catalog, 'en', marks);
@@ -600,7 +600,7 @@ describe('persona workspace', () => {
       expect(Math.max(...lines.map((l) => [...l].length))).toBeLessThanOrEqual(width);
       // Every line keeps its flag, its languages and the marks before the description.
       for (const name of catalog.keys()) expect(lines.some((l) => l.includes(`--${name} `))).toBe(true);
-      expect(lines.find((l) => l.includes('--developer'))).toContain('+ctx 3');
+      expect(lines.find((l) => l.includes('--developer'))).toContain('+context 3');
       expect(lines.find((l) => l.includes('--developer'))).toContain('[en, pt-BR]');
     });
 
@@ -609,7 +609,7 @@ describe('persona workspace', () => {
       const lines = personaList(catalog, 'en', marks, 120);
       const developer = lines.find((l) => l.includes('--developer'))!;
       expect(developer).toMatch(/Developer - .*…$/);
-      expect(developer.indexOf('+ctx 3')).toBeLessThan(developer.indexOf('Developer'));
+      expect(developer.indexOf('+context 3')).toBeLessThan(developer.indexOf('Developer'));
     });
 
     it('drops the tier columns, not the workspace, when the line is too narrow', () => {

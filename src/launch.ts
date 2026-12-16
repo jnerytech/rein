@@ -28,7 +28,7 @@ import {
   type PersonaCatalog,
 } from './personas.js';
 import { ignoreReinDir, projectPaths } from './project.js';
-import { printErr, shortPath } from './terminal.js';
+import { printErr, shownPath } from './terminal.js';
 import { suggestSessionName } from './session-name.js';
 import { REIN_DIR } from './storage.js';
 import { findTemplate, templateWarning } from './templates.js';
@@ -162,7 +162,7 @@ function withProjectContext(
   let fit = files.length;
   while (fit > 0 && Buffer.byteLength(compose(files.slice(0, fit))) > MAX_ARG_BYTES) fit--;
   const taken = files.slice(0, fit);
-  for (const file of taken) printErr(`rein: context ${shortPath(file.path, checkoutRoot(cwd))} (${file.layer}, ${linesLabel(file.lines)})`);
+  for (const file of taken) printErr(`rein: context ${shownPath(file.path, checkoutRoot(cwd), process.stderr)} (${file.layer}, ${linesLabel(file.lines)})`);
   for (const file of files.slice(fit)) {
     printErr(`rein: skipping context file ${file.path}: the system prompt would pass the ${MAX_ARG_BYTES} bytes one argument can carry`);
   }

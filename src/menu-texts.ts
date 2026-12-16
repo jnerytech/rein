@@ -19,7 +19,7 @@ const en = {
   /** Appended to a persona that has instructions of this project. */
   personaContext: (lines: number): string => ` +project context (${lines} line${lines === 1 ? '' : 's'})`,
   /** The mark in `rein --list`: short, so a narrow terminal still shows it. */
-  personaContextShort: (lines: number): string => `+ctx ${lines}`,
+  personaContextShort: (lines: number): string => `+context ${lines}`,
   /** The guided session that writes this project's instructions for a persona. */
   context: {
     message: "Whose project instructions?",
@@ -132,19 +132,19 @@ const en = {
     kept: (where: string): string => `rein: this project's files are kept ${where}.`,
     reviewBeforeCommit: 'rein: they are in a tracked .rein/: review them before you commit.',
     commitRemoval: 'rein: deleted from the repository: commit the removal.',
-    refresh: (run: string): string => `rein: the members of ${run} still read the files in the old place.\n  Run: rein team refresh --all`,
+    refresh: (run: string): string => `rein: the members of ${run} still read the files in the old place: run rein team refresh --all.`,
     wroteIgnore: (path: string): string => `rein: wrote ${path}: git ignores .rein/ now.`,
     ignoreExists: (path: string): string => `rein: ${path} is there already; left as it is.`,
     deletedIgnore: (path: string): string => `rein: deleted ${path}: git tracks .rein/ now.`,
     tracksNow: 'rein: git tracks .rein/ on this machine now.',
     deletedStillIgnored: (path: string, rule: string): string =>
       `rein: deleted ${path}, but git still ignores .rein/ by another rule${rule ? ` (${rule})` : ''}; rein does not edit it.`,
-    stillOutside: 'rein: some context and ADRs are still outside the repository.\n  Move them: rein project store repo',
+    stillOutside: 'rein: some context and ADRs are still outside the repository: rein project store repo moves them into .rein/.',
     staysWhileRunning: (folders: string, mode: string): string =>
       `rein: left in place while this team runs: ${folders}. Run rein project store ${mode} again after it stops.`,
     /** `rein team prune`, for each board it keeps. */
     archivedBoard: (run: string, path: string): string => `Archived the board of ${run} in ${path}.`,
-    onlyHere: 'rein: git ignores .rein/, so only this machine has the file.\n  To track .rein/: rein project store --no-gitignore',
+    onlyHere: 'rein: git ignores .rein/, so only this machine has the file: rein project store --no-gitignore tracks .rein/.',
     ignoredByOther: (rule: string): string =>
       `rein: git ignores .rein/ by a rule that is not rein's${rule ? ` (${rule})` : ''}; rein does not edit it, so there is nothing to turn on or off here.`,
     ignoredOnlyHere: (rule: string): string =>
@@ -153,7 +153,7 @@ const en = {
     untrack: 'rein: run `git rm -r --cached .rein` and commit, to stop tracking them. rein does not run it for you.',
     teamsPersonasLeave: 'rein: .rein/teams and .rein/personas leave git too, since git ignores the whole .rein/.',
     ignoringConfig: (problem: string): string => `rein: ignoring ${problem}; rein keeps this project's files outside the repository.`,
-    keptOutside: 'rein: this repository keeps .rein/ in git, so rein keeps your context and ADRs outside it.\n  To change it: rein project store --no-gitignore',
+    keptOutside: 'rein: this repository keeps .rein/ in git: rein keeps your context and ADRs outside it until you run rein project store --no-gitignore.',
     notKeptOut: (folder: string): string => `rein: ${folder}/.gitignore does not ignore everything there, so rein keeps those files outside the repository.`,
     git: { tracked: '.rein/ is tracked by git.', ignored: '.rein/ is ignored by git.', 'ignored-tracked': '.rein/ is ignored by git, but some of its files are still tracked.' },
     inDir: (count: number, dir: string): string => `${count} in ${dir}`,
@@ -648,7 +648,7 @@ const ptBR: MenuTexts = {
     days: (n) => `há ${n} d`,
   },
   personaSource: { 'built-in': '', user: ' (sua)', project: ' (projeto)' },
-  personaContextShort: (lines) => `+ctx ${lines}`,
+  personaContextShort: (lines) => `+contexto ${lines}`,
   personaContext: (lines) => ` +contexto do projeto (${lines} ${lines === 1 ? 'linha' : 'linhas'})`,
   context: {
     message: 'Instruções do projeto de qual persona?',
@@ -748,15 +748,15 @@ const ptBR: MenuTexts = {
     kept: (where: string): string => `rein: os arquivos deste projeto ficam ${where}.`,
     reviewBeforeCommit: 'rein: eles estão em um .rein/ rastreado: revise antes de fazer commit.',
     commitRemoval: 'rein: apagados do repositório: faça commit da remoção.',
-    refresh: (run: string): string => `rein: os membros de ${run} ainda leem os arquivos do lugar antigo.\n  Rode: rein team refresh --all`,
+    refresh: (run: string): string => `rein: os membros de ${run} ainda leem os arquivos do lugar antigo: rode rein team refresh --all.`,
     wroteIgnore: (path: string): string => `rein: escrevi ${path}: o git ignora o .rein/ agora.`,
     ignoreExists: (path: string): string => `rein: ${path} já existe; deixei como está.`,
     deletedIgnore: (path: string): string => `rein: apaguei ${path}: o git rastreia o .rein/ agora.`,
     tracksNow: 'rein: o git rastreia o .rein/ nesta máquina agora.',
-    stillOutside: 'rein: parte do contexto e dos ADRs ainda está fora do repositório.\n  Para movê-los: rein project store repo',
+    stillOutside: 'rein: parte do contexto e dos ADRs ainda está fora do repositório: rein project store repo os move para o .rein/.',
     staysWhileRunning: (folders, mode) => `rein: ficam onde estão enquanto esta equipe roda: ${folders}. Rode rein project store ${mode} de novo depois que ela parar.`,
     archivedBoard: (run, path) => `Board de ${run} arquivado em ${path}.`,
-    onlyHere: 'rein: o git ignora o .rein/, então só esta máquina tem o arquivo.\n  Para versionar: rein project store --no-gitignore',
+    onlyHere: 'rein: o git ignora o .rein/, então só esta máquina tem o arquivo: rein project store --no-gitignore passa a versionar o .rein/.',
     deletedStillIgnored: (path: string, rule: string): string =>
       `rein: apaguei ${path}, mas o git ainda ignora o .rein/ por outra regra${rule ? ` (${rule})` : ''}; o rein não mexe nela.`,
     ignoredByOther: (rule: string): string =>
@@ -767,7 +767,7 @@ const ptBR: MenuTexts = {
     untrack: 'rein: rode `git rm -r --cached .rein` e faça commit para parar de rastreá-los. O rein não roda isso por você.',
     teamsPersonasLeave: 'rein: .rein/teams e .rein/personas também saem do git, pois o git ignora todo o .rein/.',
     ignoringConfig: (problem: string): string => `rein: ignorando ${problem}; o rein guarda os arquivos deste projeto fora do repositório.`,
-    keptOutside: 'rein: este repositório versiona o .rein/, então o rein guarda o seu contexto e os ADRs fora dele.\n  Para mudar: rein project store --no-gitignore',
+    keptOutside: 'rein: este repositório versiona o .rein/: o rein guarda o seu contexto e os ADRs fora dele até você rodar rein project store --no-gitignore.',
     notKeptOut: (folder) => `rein: o ${folder}/.gitignore não ignora tudo ali, então o rein guarda esses arquivos fora do repositório.`,
     git: { tracked: 'O .rein/ é rastreado pelo git.', ignored: 'O .rein/ é ignorado pelo git.', 'ignored-tracked': 'O .rein/ é ignorado pelo git, mas alguns arquivos dele ainda são rastreados.' },
     inDir: (count: number, dir: string): string => `${count} em ${dir}`,

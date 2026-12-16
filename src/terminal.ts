@@ -58,15 +58,6 @@ export function wrapWords(text: string, width: number, indent = '', first = ''):
   return lines;
 }
 
-/** A line still wider than `width` has one long word (a path): that word loses its start, as `…/rein/context/x.md`. */
-function shrink(line: string, width: number): string {
-  if ([...line].length <= width) return line;
-  const longest = line.split(' ').reduce((a, b) => ([...b].length > [...a].length ? b : a), '');
-  const room = width - ([...line].length - [...longest].length) - 1;
-  if (room < 8) return truncate(line, width);
-  return line.replace(longest, `…${[...longest].slice(-room).join('')}`);
-}
-
 const indentOf = (line: string): number => /^ */.exec(line)![0].length;
 
 /** One entry of a text, as it fits `width`: a line and the lines indented under it. */
@@ -106,7 +97,7 @@ export function fitText(text: string, width: number | undefined): string[] {
   for (let i = 0; i < lines.length; ) {
     let end = i + 1;
     while (end < lines.length && lines[end]!.trim() && indentOf(lines[end]!) > indentOf(lines[i]!) + 2) end++;
-    out.push(...fitBlock(lines.slice(i, end), width).map((line) => shrink(line, width)));
+    out.push(...fitBlock(lines.slice(i, end), width));
     i = end;
   }
   return out;
@@ -134,6 +125,12 @@ export function shortPath(path: string, base: string = process.cwd(), home: stri
   if (!isAbsolute(path)) return path;
   const inside = (root: string) => path === root || path.startsWith(root.endsWith(sep) ? root : root + sep);
   if (inside(base)) return relative(base, path) || '.';
-  if (home && inside(home)) return `~${path.slice(home.length)}`;
+  const where = home.length > 1 ? home.replace(/[\\/]+$/, '') : home;
+  if (where && where !== sep && inside(where)) return path === where ? '~' : `~${sep}${relative(where, path)}`;
   return path;
+}
+
+/** `shortPath` when `stream` is a terminal, the path as it is when not: a pipe or a script gets paths it can use from anywhere. */
+export function shownPath(path: string, base: string = process.cwd(), stream: TextStream = process.stdout): string {
+  return terminalWidth(stream) === undefined ? path : shortPath(path, base);
 }

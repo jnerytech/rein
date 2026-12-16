@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { fitText, printErr, printOut, shortPath, terminalWidth, truncate, wrapWords } from '../src/terminal.js';
+import { fitText, printErr, printOut, shortPath, shownPath, terminalWidth, truncate, wrapWords } from '../src/terminal.js';
 
 const stream = (columns?: number, isTTY = true) => ({ isTTY, columns, write: () => true });
 
@@ -78,11 +78,6 @@ describe('fitText', () => {
     ]);
   });
 
-  it('shortens a path too long for the room from its start', () => {
-    const [line] = fitText('repo     /tmp/a-very/long/folder/of/a/project/.rein/context', 40);
-    expect([...line!].length).toBeLessThanOrEqual(40);
-    expect(line).toMatch(/^repo +….*\.rein\/context$/);
-  });
 });
 
 describe('shortPath', () => {
@@ -92,6 +87,19 @@ describe('shortPath', () => {
     expect(shortPath('/etc/x', '/w/p', '/home/u')).toBe('/etc/x');
     expect(shortPath('/w/project/x', '/w/p', '/home/u')).toBe('/w/project/x');
     expect(shortPath('rel/x', '/w/p', '/home/u')).toBe('rel/x');
+  });
+  it('keeps the slash after ~, and never shortens by a home that is / or is not a folder above the path', () => {
+    expect(shortPath('/home/me/.config/x', '/proj', '/home/me/')).toBe('~/.config/x');
+    expect(shortPath('/home/me', '/proj', '/home/me/')).toBe('~');
+    expect(shortPath('/etc/passwd', '/proj', '/')).toBe('/etc/passwd');
+    expect(shortPath('/home/meow/x', '/proj', '/home/me')).toBe('/home/meow/x');
+  });
+});
+
+describe('shownPath', () => {
+  it('is the path as it is when the stream is not a terminal, and short when it is', () => {
+    expect(shownPath('/w/p/.rein/x.md', '/w/p', stream(60, false))).toBe('/w/p/.rein/x.md');
+    expect(shownPath('/w/p/.rein/x.md', '/w/p', stream(60))).toBe('.rein/x.md');
   });
 });
 

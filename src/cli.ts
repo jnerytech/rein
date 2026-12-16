@@ -53,8 +53,10 @@ function printList(catalog: PersonaCatalog, lang: string, context: ReadonlyMap<s
     printOut('No personas found.');
     return;
   }
-  const marks = new Map([...context].map(([name, lines]) => [name, textsFor(lang).personaContextShort(lines)]));
-  for (const line of personaList(catalog, lang, marks, terminalWidth())) console.log(line);
+  const width = terminalWidth();
+  const t = textsFor(lang);
+  const marks = new Map([...context].map(([name, lines]) => [name, width === undefined ? t.personaContext(lines).trim() : t.personaContextShort(lines)]));
+  for (const line of personaList(catalog, lang, marks, width)) console.log(line);
 }
 
 /** For --last: switch to resuming the newest saved session of the persona, if there is one. */

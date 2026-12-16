@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { contextBlock, loadContext, projectKey } from '../src/context.js';
 import { checkoutRoot, contextRoot } from '../src/locations.js';
@@ -333,7 +333,7 @@ describe('project context in a session', () => {
     solo(root, env, 'developer');
     const layers = ['global', 'global', 'project', 'project', 'repo', 'repo'];
     expect(error.mock.calls).toEqual(
-      paths('developer').map((path, i) => [`rein: context ${layers[i] === 'repo' ? relative(root, path) : path} (${layers[i]}, ${i === 0 ? '2 lines' : '1 line'})`]),
+      paths('developer').map((path, i) => [`rein: context ${path} (${layers[i]}, ${i === 0 ? '2 lines' : '1 line'})`]),
     );
   });
 

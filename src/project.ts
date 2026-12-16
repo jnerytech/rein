@@ -7,7 +7,7 @@ import { type ContextLayer, contextDirs, lineCount, linesLabel, MAX_CONTEXT_LINE
 import { checkoutRoot, contextRoot, findProjectRoot, git, projectReinDir, realRoot, reinConfigDir, repositoryRoot } from './locations.js';
 import { writeFileAtomic, writeJsonAtomic } from './fs-util.js';
 import { MENU_TEXTS, type MenuTexts } from './menu-texts.js';
-import { printErr, printOut, shortPath } from './terminal.js';
+import { printErr, printOut, shortPath, shownPath, terminalWidth } from './terminal.js';
 import {
   assertReinLayerPath,
   assertReinPath,
@@ -342,7 +342,8 @@ function problemText(t: StorageTexts, problem: ConfigProblem): string {
 
 /** A path as the user reads it: under the project, from its root; under home, with ~; elsewhere, whole. */
 export function shown(root: string, path: string): string {
-  return shortPath(path, root);
+  if (terminalWidth(process.stdout) !== undefined) return shortPath(path, root);
+  return path.startsWith(`${root}${sep}`) ? relative(root, path) : path;
 }
 
 /** `assertReinPath`, with the refusal in the user's language. */
@@ -937,7 +938,7 @@ export function storageStatus(cwd: string, env: NodeJS.ProcessEnv = process.env,
   else if (asked.mode === 'tracked' && !tracked) lines.push(state.mode === 'repo' && inWorkTree(state.root) ? t.specsNotChosen : t.specsNeedRepo);
   for (const where of ['project', 'user'] as const) {
     const dir = where === 'project' ? join(state.root, REIN_DIR, 'teams') : join(reinConfigDir(env), 'teams');
-    lines.push(t.teamsLine(t.teamsWhere[where], shown(state.root, dir), savedTeamNames(dir)));
+    lines.push(t.teamsLine(t.teamsWhere[where], where === 'project' || terminalWidth(process.stdout) !== undefined ? shown(state.root, dir) : dir, savedTeamNames(dir)));
   }
   for (const mode of ['external', 'repo'] as const) {
     const dirs = storageDirs(state.root, state.key, mode, env);
@@ -1046,7 +1047,7 @@ function editContext(cwd: string, name: string, chosen: ContextLayer | undefined
   const created = createFile(path);
   const root = dirname(dirname(dirname(path)));
   const ignore = layer === 'repo' && ignoreReinDir(root, env) ? join(root, REIN_DIR, '.gitignore') : undefined;
-  out(`rein: editing ${shortPath(path, checkoutRoot(cwd))}`);
+  out(`rein: editing ${shownPath(path, checkoutRoot(cwd), process.stderr)}`);
   try {
     openEditor(path, env);
   } finally {
@@ -1274,7 +1275,7 @@ export function contextInUse(cwd: string, personas: ReadonlySet<string>, env: No
 /** What `rein context status` shows: the key, each layer's files and the lines each persona gets. */
 function contextStatus(cwd: string, personas: ReadonlySet<string>, only: string | undefined, env: NodeJS.ProcessEnv): string[] {
   const { root, key, moved, warnings } = lookupProject(cwd, env);
-  const out = [...warnings, `Project: ${key}`, `Root:    ${shortPath(root)}`];
+  const out = [...warnings, `Project: ${key}`, `Root:    ${shownPath(root)}`];
   if (moved) out.push(movedHint(moved));
   out.push('');
 
@@ -1284,7 +1285,7 @@ function contextStatus(cwd: string, personas: ReadonlySet<string>, only: string 
   /** Lines of each name's files, in every layer together. */
   const sizes = new Map<string, number>();
   for (const [layer, dir] of contextDirs(checkoutRoot(cwd), key, env)) {
-    out.push(`${layer.padEnd(9)}${shown(root, dir)}`);
+    out.push(`${layer.padEnd(9)}${shownPath(dir, root)}`);
     const rows: string[] = [];
     for (const name of contextNames(dir, wanted)) {
       const row = (text: string) => rows.push(`         ${`${name}.md`.padEnd(14)} ${text}`);
