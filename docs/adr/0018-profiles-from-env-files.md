@@ -208,21 +208,24 @@ There are two ways for the key to reach `claude`, chosen by the profile's `REIN_
 
 | Mode | How | Headers (measured) | Where the key is visible |
 |---|---|---|---|
-| `helper` (the default) | `--settings` has `apiKeyHelper` that reads the key from the files at each call | `Authorization` and `x-api-key` | Not in the environment of any command |
-| `token` | rein puts `ANTHROPIC_AUTH_TOKEN` in the environment of `claude` only | `Authorization` only | In the environment of every command the agent runs (`env`, `/proc`) |
+| `helper` (the default) | `--settings` has `apiKeyHelper` that reads the key from the files at each call | `Authorization` and `x-api-key` | Not in the environment of any command. An agent that runs the helper gets the key |
+| `token` | rein puts `ANTHROPIC_AUTH_TOKEN` in the environment of `claude` only | `Authorization` only | In the environment of every command, hook, MCP server and subagent that `claude` starts (`env`, `/proc/<pid>/environ`) |
 
 **`helper` is the default,** and the real gateway of the user accepts it (Context). `token` is for a gateway
 that refuses the two headers together. It is off unless
 the profile says so, the menu names the reason when it offers it, and the first message of the session says
-"the key is in the environment; commands the agent runs can read it". Before changing a profile to `token`,
-the user asks the gateway's administrator to accept both headers, which costs less (ADR 0012, T20).
+"the key is in the environment; commands, hooks and MCP servers can read it". `token` also has two limits
+that `helper` does not: the key is read **once, at the start**, so a rotated key needs a restart, and the
+checks "now tracked by git" and "origin changed" at each call do not exist. Before changing a profile to
+`token`, the user asks the gateway's administrator to accept both headers, which costs less (ADR 0012, T20).
 
 - **rein does not copy the key.** In `helper` mode `--settings` carries the address, the models and
   `apiKeyHelper: node <rein>/dist/hooks/env-key.js <the files> <origin> <profile>`, all absolute paths. The
   helper reads **once** and takes the origin and the key from that one read. It reads again at each call
   (Claude Code calls it after 5 minutes and on a 401), prints the key to standard output and nothing else. The
-  key is changed in one place. The command is visible in `ps`, and the agent can run the helper too: it holds
-  no key, only the names of files.
+  key is changed in one place. The command is visible in `ps`, and it holds
+  no key, only the names of files. **But running the helper prints the key:** an agent with Bash gets the key
+  by running it, as it would with `cat` (item 6).
 - The helper gives **no key** when the file is gone, is now tracked by git (the check of item 3, with a time
   limit, because it blocks `claude`), was replaced by a link, or sets another origin than the one the session
   started with. It says why on standard error, in plain words, with no value. A failing helper is safe: the
@@ -327,14 +330,25 @@ the same path, "Import from a .env" (item 11).
 - **One summary, then one question.** The summary lists each profile, its origin (scheme, host, port) and
   "key: set", never the key. The user is asked "Copy these profiles into your user file?", "no" selected.
   The same question is the host question of item 3 for a file that is the user's own choice.
-- **A name that exists in the user's file:** rein asks "Overwrite `<name>`?", "no" selected; without a
-  terminal it refuses unless `--overwrite` is given. The old lines are replaced in one write.
-- **Then rein offers to remove the source, never does it alone.** "Delete `<file>`?" with "no" selected, when
-  the file holds only `REIN_` lines and comments; when it also holds the application's own variables, the offer
-  is "Remove only the imported lines from `<file>`?", which keeps the rest. The delete is a plain delete: rein
-  does not promise to erase the key from the disk, from an editor's backup, from a shell history or from git
-  history, and says that a key that was ever committed should be replaced. A file that git tracks was refused
-  before, so rein never edits one.
+- **A name that exists in the user's file:** this is the weak point, since a file that came from outside can
+  carry a profile named like yours (`empresa-a`) with another address, and after the import **nothing asks
+  again, in any project.** So rein asks "Overwrite `<name>`?", "no" selected, and the question shows the
+  **old and the new origin whole** (scheme, host in punycode, port) and says: "the key and the code of all
+  your projects go to the new address". `--overwrite` without a terminal works **only when the origin does
+  not change;** a different origin needs a terminal. The old lines are replaced in one write. A test imports
+  a profile with the same name and another origin, with no terminal and with `--overwrite`, and expects a
+  refusal.
+- **A file outside a repository** (a `.env` downloaded, in `~/Downloads`) has no "tracked" check, as in item 3:
+  the summary with the origin and the question are the only defense.
+- **Then rein offers to remove the source, never does it alone.** "Delete `<file>`?" with "no" selected,
+  when the file holds only `REIN_` lines and comments; when it also holds the application's own variables,
+  the offer is "Remove only the imported lines from `<file>`?", which keeps the rest. That rewrite uses
+  `writeFileAtomic` with the **same mode** as the original, and writes nothing if the file changed since
+  rein read it (it compares the text it read). A delete happens only if the path is still the same regular
+  file that was read (`lstat` again; a link is never followed). The delete is a plain delete: rein does not
+  promise to erase the key from the disk, from an editor's backup, from a shell history or from git history,
+  and says that a key that was ever committed should be replaced. A file that git tracks was refused before,
+  so rein never edits one.
 - **After the import** the user's file is the profile. A `.env` or `.env.local` in a project that still has the
   profile's name **wins for that project** (item 1: a later file wins, for a whole profile), and asks the
   question of item 3 the first time. With none, the profile of the user's file is used.
@@ -494,7 +508,10 @@ file, and a fake gateway on `127.0.0.1`. Each test looks for the fake key in the
    session always has the helper or the token. Guided sessions with it. `rein team` ignores the files with
    one line ("`.env` profiles are for solo sessions so far"), refuses `--profile` the same way, and writes no
    new field: a team with a profile in `.env.local` gets the record of today (a test). A test reads the
-   effective `--settings` of each profile session. [developer-01]; security-01 and reviewer-01.
+   effective `--settings` of each profile session: in `token` mode it has **no pin of
+   `env.ANTHROPIC_AUTH_TOKEN`** (`fixedSettings` pins it to `""` today, and `claude` then says "Not logged
+   in", measured), keeps `apiKeyHelper: ""` and the other pins, and the child's environment has the token; in
+   `helper` mode it is the opposite. [developer-01]; security-01 and reviewer-01.
 3. **N profiles in a team:** record version 5, `--profiles`, `add --profile`, the one-folder rule, the checks at
    `resume`, `refresh` and `add`, the hub and `status`, the quota rule. This step turns the team on, and the
    member's own process reads the files and starts `claude` (so `token` mode never touches tmux).
