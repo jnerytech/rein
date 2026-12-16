@@ -38,7 +38,7 @@ import { readBoardMode } from './storage.js';
 import { contextTarget, isProject, openProject, personaContextLines, planStorage, setBoardMode, setGitignore, setSpecsMode, setStorage, specsTracked, storageState } from './project.js';
 import type { ContextTarget } from './project.js';
 import { personaNameProblem, personaNewPrompt, personaTarget, type PersonaPlace, type PersonaTarget } from './persona-new.js';
-import { CONTEXT_NEW_PERMISSION, contextNewPrompt, CREATOR } from './context-new.js';
+import { CONTEXT_NEW_FLAGS, CONTEXT_NEW_PERMISSION, contextNewPrompt, CREATOR } from './context-new.js';
 import { resumableSessions, suggestSessionName, timeAgo } from './session-name.js';
 import { activeRuns } from './team/active-runs.js';
 import { RUN_ENV } from './team/session-args.js';
@@ -615,7 +615,7 @@ export async function runInteractive(
         session,
         resumeId: resumeIdOf(),
         name: persona && session === 'new' ? typedName : undefined,
-        passthrough: guided ? [guided.prompt] : [],
+        passthrough: guided ? [...(guided.target ? CONTEXT_NEW_FLAGS : []), guided.prompt] : [],
       };
       // Here, so the command shown below is the one that runs.
       options = withPromptRefresh(chosen, claudeBin);

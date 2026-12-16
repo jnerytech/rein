@@ -3,6 +3,8 @@
  * the folder in `REIN_LEAD_WRITABLE` (the project's private context) or the one in `REIN_LEAD_MEMORY`
  * (Claude Code's memory of the project). Anything else, a missing path or a missing folder included,
  * exits 2: Claude Code blocks the tool call and shows the model stderr.
+ * With `REIN_GUARD_FILES` set it guards a guided context session instead (ADR 0015, section 2): an edit is
+ * allowed only in the files of that list, by exact equality of the resolved path.
  * Runs standalone from `dist/hooks/lead-guard.js`, so it imports only node.
  */
 import { lstatSync, readFileSync, readlinkSync, realpathSync } from 'node:fs';
@@ -12,6 +14,9 @@ import { fileURLToPath } from 'node:url';
 export const WRITABLE_ENV = 'REIN_LEAD_WRITABLE';
 /** A variable of its own, not a list in `WRITABLE_ENV`: no path is ever split on a separator. */
 export const MEMORY_ENV = 'REIN_LEAD_MEMORY';
+
+/** One JSON array of absolute paths, the only files a guided context session may edit; read as a whole, never split on a separator. */
+export const FILES_ENV = 'REIN_GUARD_FILES';
 
 /** Links followed before giving up, as the kernel does (ELOOP). */
 const MAX_LINKS = 40;
@@ -64,6 +69,29 @@ export function refusal(input: unknown, context: string | undefined, memory?: st
   return folders.some(({ dir }) => holds(dir)) ? undefined : message;
 }
 
+/**
+ * Why the edit is refused in a guided context session, or undefined when `target` is one of the listed files.
+ * `list` is the JSON in `FILES_ENV`. A listed path counts only when it is absolute, has no control character and is
+ * its own resolved path (no component is a link): otherwise a link `ctx/all.md -> outside/victim.md` would pass,
+ * since both sides resolve to the same file. A list that is not an array of strings allows nothing.
+ */
+export function filesRefusal(input: unknown, list: string | undefined): string | undefined {
+  let listed: unknown;
+  try {
+    listed = JSON.parse(list ?? '');
+  } catch {
+    listed = undefined;
+  }
+  const files = Array.isArray(listed) ? listed.filter((file): file is string => typeof file === 'string') : [];
+  const allowed = files.filter((file) => isAbsolute(file) && !/\p{Cc}/u.test(file) && realish(file) === file);
+  const message = `rein: this session edits only ${allowed.length ? allowed.join(' and ') : 'nothing (no file is set)'}. Ask the user for anything else.`;
+  const event = (input ?? {}) as { cwd?: unknown; tool_input?: { file_path?: unknown; notebook_path?: unknown } };
+  const target = event.tool_input?.file_path ?? event.tool_input?.notebook_path;
+  if (typeof target !== 'string' || target === '') return message;
+  const cwd = typeof event.cwd === 'string' ? event.cwd : process.cwd();
+  return allowed.includes(realish(resolve(cwd, target))) ? undefined : message;
+}
+
 /** Blocks on any failure too: for Claude Code, an exit other than 2 lets the tool run. */
 function main(): void {
   let why: string | undefined;
@@ -74,7 +102,7 @@ function main(): void {
     } catch {
       input = undefined;
     }
-    why = refusal(input, process.env[WRITABLE_ENV], process.env[MEMORY_ENV]);
+    why = FILES_ENV in process.env ? filesRefusal(input, process.env[FILES_ENV]) : refusal(input, process.env[WRITABLE_ENV], process.env[MEMORY_ENV]);
   } catch (err) {
     why = `rein: the lead guard could not check this edit (${err instanceof Error ? err.message : String(err)}), so it is blocked. Delegate the change to a member.`;
   }

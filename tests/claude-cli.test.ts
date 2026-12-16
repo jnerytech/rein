@@ -2,7 +2,7 @@ import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseArgs } from '../src/args.js';
-import { claudeSignedIn, claudeSupports, withPromptRefresh } from '../src/claude-cli.js';
+import { claudeSignedIn, claudeVersion, claudeSupports, withPromptRefresh } from '../src/claude-cli.js';
 import { buildClaudeArgs } from '../src/command.js';
 import type { LaunchOptions } from '../src/options.js';
 import { tmpDir } from './fakes/tmp.js';
@@ -99,5 +99,21 @@ describe('claudeSignedIn', () => {
     expect(claudeSignedIn(join(dir, 'no-such-claude'), dir, {})).toBeUndefined();
     expect(claudeSignedIn(authClaude('', 1), dir, {})).toBeUndefined();
     expect(claudeSignedIn(authClaude('not json'), dir, {})).toBeUndefined();
+  });
+});
+
+describe('claudeVersion', () => {
+  it('reads the version claude prints, and is undefined when it does not run or prints none', () => {
+    const fake = (text: string, code = 0) => {
+      const dir = tmpDir('rein-claude-version-');
+      const bin = join(dir, 'claude');
+      writeFileSync(bin, `#!/bin/sh\necho '${text}'\nexit ${code}\n`);
+      chmodSync(bin, 0o755);
+      return bin;
+    };
+    expect(claudeVersion(fake('2.1.349 (Claude Code)'))).toBe('2.1.349');
+    expect(claudeVersion(fake('no version here'))).toBeUndefined();
+    expect(claudeVersion(fake('2.1.349', 1))).toBeUndefined();
+    expect(claudeVersion('/nonexistent/claude-bin')).toBeUndefined();
   });
 });

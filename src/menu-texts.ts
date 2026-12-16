@@ -162,6 +162,11 @@ const en = {
     teamsLine: (where: string, dir: string, names: string[]): string => `Saved teams ${where} (${dir}): ${names.join(', ') || 'none'}.`,
     teamsWhere: { project: 'in the project', user: 'of yours' },
   },
+  contextNew: {
+    acceptEdits: 'rein: in acceptEdits mode, redirections and cp, sed -i, rm and touch inside the project pass without asking, and only the files of the context and the personas are covered by the review after the session.',
+    versionDiffers: (installed: string, measured: string): string => `rein: the guard of this session was measured on Claude Code ${measured}; yours is ${installed}. Look at each question it asks before you answer yes.`,
+    broadAllow: (file: string, rules: string): string => `rein: ${file} allows ${rules} without asking, so this session will not ask for what those rules cover. rein's own deny rules still hold; the review after the session shows what changed.`,
+  },
   quota: {
     limitLine: (limits: string, margins: string, resume: string): string => `rein: quota limit ${limits}; margins ${margins}; resume ${resume}.`,
     projectStatusLine: "rein: the project's own status line is off while the quota limit is on.",
@@ -774,6 +779,11 @@ const ptBR: MenuTexts = {
     statusLine: (mode: string, list: string): string => `  ${mode}: contexto e ADRs: ${list}`,
     teamsLine: (where: string, dir: string, names: string[]): string => `Equipes salvas ${where} (${dir}): ${names.join(', ') || 'nenhuma'}.`,
     teamsWhere: { project: 'no projeto', user: 'suas' },
+  },
+  contextNew: {
+    acceptEdits: 'rein: no modo acceptEdits, redireções e cp, sed -i, rm e touch dentro do projeto passam sem perguntar, e só os arquivos de contexto e de persona são cobertos pela revisão depois da sessão.',
+    versionDiffers: (installed: string, measured: string): string => `rein: a proteção desta sessão foi medida no Claude Code ${measured}; o seu é ${installed}. Leia cada pergunta que ele fizer antes de responder sim.`,
+    broadAllow: (file: string, rules: string): string => `rein: ${file} permite ${rules} sem perguntar, então esta sessão não vai perguntar o que essas regras cobrem. As regras de bloqueio do próprio rein continuam valendo; a revisão depois da sessão mostra o que mudou.`,
   },
   quota: {
     limitLine: (limits: string, margins: string, resume: string): string => `rein: limite de cota ${limits}; margens ${margins}; retomada ${resume}.`,

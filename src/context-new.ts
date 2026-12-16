@@ -3,10 +3,18 @@
  * project's instructions for one persona (or all), with the file already chosen. The persona comes
  * from the catalog and the path from rein, never from text Claude or the project supplied.
  */
+import { fileURLToPath } from 'node:url';
 import { takeValue, UsageError, unknownPersona } from './args.js';
 import type { ContextLayer } from './context.js';
+import { FILES_ENV } from './hooks/lead-guard.js';
 import { DEFAULT_LANG, isPermissionMode, PERMISSION_MODES, type LaunchOptions, type PermissionMode } from './options.js';
-import { contextTarget, type ContextTarget } from './project.js';
+import { claudeVersion } from './claude-cli.js';
+import { claudeConfigDir } from './claude-store.js';
+import type { MenuTexts } from './menu-texts.js';
+import { projectPersonaDir, userPersonaDir } from './personas.js';
+import { contextFiles, contextTarget, type ContextTarget } from './project.js';
+import { broadAllow } from './team/hooks-check.js';
+import { absoluteRulePath, EDIT_TOOLS, shWord } from './team/lead-settings.js';
 
 export const CREATOR = 'persona-creator';
 
@@ -20,9 +28,23 @@ export interface ContextNewRequest {
 
 /**
  * The session reads the project, which may come from someone else, and what it writes becomes the
- * system prompt of later sessions: it starts in acceptEdits, not in rein's usual yolo.
+ * system prompt of later sessions: it starts in `default`, where every write outside the guard's
+ * list asks, not in rein's usual yolo. In `acceptEdits` a redirection or `cp` inside the project
+ * passes without asking and no hook sees it (ADR 0015, section 2).
  */
-export const CONTEXT_NEW_PERMISSION: PermissionMode = 'acceptEdits';
+export const CONTEXT_NEW_PERMISSION: PermissionMode = 'default';
+
+/** The Claude Code version the guard of this session was measured on; the session says so when the installed one differs. */
+export const MEASURED_CLAUDE_VERSION = '2.1.349';
+
+/**
+ * The flags that keep the project's own settings out of the session: its `permissions`, `hooks`, `env` and
+ * `disableAllHooks`. rein's `--settings` stays; the project's `CLAUDE.md` is not a setting and is still read.
+ */
+export const CONTEXT_NEW_FLAGS = ['--setting-sources', 'user'];
+
+/** File commands the session may not run; a deny rule wins over any allow rule, whatever answer a prompt got. */
+const DENIED_COMMANDS = ['sed', 'cp', 'mv', 'rm', 'rmdir', 'touch', 'mkdir'];
 
 /** The arguments after `new`. */
 export function parseContextNew(args: string[], personas: ReadonlySet<string>): ContextNewRequest {
@@ -76,7 +98,64 @@ export function contextNewLaunch(
     lang,
     permission: request.permission ?? CONTEXT_NEW_PERMISSION,
     session: 'new',
-    passthrough: [contextNewPrompt(request.name, target)],
+    passthrough: [...CONTEXT_NEW_FLAGS, contextNewPrompt(request.name, target)],
   };
   return { options, target };
+}
+
+/**
+ * Every context file of every layer, for `all` and each persona of the catalog, and every persona folder:
+ * what the session may not edit, except the files in `listed`. `Edit(path)` also stops the Write tool and
+ * the redirections at that path (measured on Claude Code 2.1.349); `Write(path)` does not.
+ */
+export function deniedEdits(cwd: string, personas: ReadonlySet<string>, listed: readonly string[], env: NodeJS.ProcessEnv = process.env): string[] {
+  const files = ['all', ...personas].flatMap((name) => Object.values(contextFiles(cwd, name, env).paths));
+  const rules = files.filter((file) => !listed.includes(file)).map((file) => `Edit(${absoluteRulePath(file)})`);
+  const folders = [projectPersonaDir(cwd), userPersonaDir(env)].map((dir) => `Edit(${absoluteRulePath(dir)}/**)`);
+  return [...rules, ...folders];
+}
+
+/**
+ * The guard of the creator's session over `files` (ADR 0015, section 2): the `--settings` object (the hook that
+ * allows an edit only in those files, and the deny rules) and the environment the hook reads. The list travels
+ * as one JSON array, never as text split on a separator.
+ */
+export function contextNewGuard(
+  files: readonly string[],
+  denied: readonly string[],
+  node: string = process.execPath,
+  guard: string = fileURLToPath(new URL('./hooks/lead-guard.js', import.meta.url)),
+): { settings: object; env: Record<string, string> } {
+  // Only exit 2 blocks a tool, so a guard that cannot run must end in it.
+  const command = `${shWord(node)} ${shWord(guard)} || exit 2`;
+  return {
+    settings: {
+      hooks: { PreToolUse: [{ matcher: EDIT_TOOLS.join('|'), hooks: [{ type: 'command', command }] }] },
+      permissions: { deny: [...DENIED_COMMANDS.map((cmd) => `Bash(${cmd}:*)`), ...denied] },
+    },
+    env: { [FILES_ENV]: JSON.stringify(files) },
+  };
+}
+
+/**
+ * What the creator's session over `target` needs besides its options: the guard (`settings` and `env` for the
+ * launch) and the lines to tell the user before it starts (the installed Claude Code differs from the measured
+ * one; their own settings allow `Bash(*)` or `Edit(*)`).
+ */
+export function contextNewSession(
+  target: ContextTarget,
+  personas: ReadonlySet<string>,
+  bin: string,
+  texts: MenuTexts,
+  permission: PermissionMode = CONTEXT_NEW_PERMISSION,
+  cwd: string = process.cwd(),
+  env: NodeJS.ProcessEnv = process.env,
+): { settings: object; env: Record<string, string>; notes: string[] } {
+  const guard = contextNewGuard([target.path], deniedEdits(cwd, personas, [target.path], env));
+  const notes: string[] = permission === 'acceptEdits' ? [texts.contextNew.acceptEdits] : [];
+  const installed = claudeVersion(bin);
+  if (installed !== undefined && installed !== MEASURED_CLAUDE_VERSION) notes.push(texts.contextNew.versionDiffers(installed, MEASURED_CLAUDE_VERSION));
+  const broad = broadAllow(claudeConfigDir(env));
+  if (broad) notes.push(texts.contextNew.broadAllow(broad.file, broad.rules.join(', ')));
+  return { ...guard, notes };
 }

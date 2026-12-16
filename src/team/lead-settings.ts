@@ -20,7 +20,7 @@ export const LEAD_DENIED_COMMANDS = [
   'gh release',
 ];
 
-const EDIT_TOOLS = ['Edit', 'Write', 'NotebookEdit'];
+export const EDIT_TOOLS = ['Edit', 'Write', 'NotebookEdit'];
 
 /**
  * The private context of the project `cwd` is in, `projects/<key>`: one of the two folders a team's
@@ -46,6 +46,11 @@ export function leadEnv(context: string, memory: string): Record<string, string>
   return { [WRITABLE_ENV]: context, [MEMORY_ENV]: memory };
 }
 
+/** `path` as a permission rule writes an absolute one: `//` first, no trailing slash. */
+export function absoluteRulePath(path: string): string {
+  return `//${path.replace(/^\/+/, '').replace(/\/+$/, '')}`;
+}
+
 /** A word for `sh`, quoted only when it needs to be. */
 export function shWord(word: string): string {
   return /^[\w@%+=:,./-]+$/.test(word) ? word : `'${word.replace(/'/g, `'\\''`)}'`;
@@ -66,8 +71,7 @@ export function leadSettings(
 ): object {
   // Only exit 2 blocks a tool, so a guard that cannot run (gone after an update, say) must end in it.
   const command = `${shWord(node)} ${shWord(guard)} || exit 2`;
-  // `//` marks an absolute path in a permission rule.
-  const deny = (dir: string): string => `Edit(//${dir.replace(/^\/+/, '').replace(/\/+$/, '')}/**)`;
+  const deny = (dir: string): string => `Edit(${absoluteRulePath(dir)}/**)`;
   return {
     hooks: {
       PreToolUse: [{ matcher: EDIT_TOOLS.join('|'), hooks: [{ type: 'command', command }] }],

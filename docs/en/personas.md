@@ -93,7 +93,7 @@ Without a flag the persona goes in the project's `.rein/personas` when you are i
 with a `.rein/`), else in your own personas (`~/.config/rein/personas`). It is the same every time in one folder. rein picks the folder and tells Claude, so it does not ask where to save. Claude writes
 the `en` and `pt-BR` files, and ends by saying how to try it (`rein --list`, then `rein --<name>`). Git ignores
 `.rein/` by default, so a project persona stays on your machine until you have git track it. The session starts in
-`acceptEdits`, not yolo, because it reads text that may come from others; `--mode <mode>` and `--safe` change that.
+`default` mode, not yolo, because it reads text that may come from others; `--mode <mode>` changes that.
 The menu has the same as **New persona**.
 
 You can also start `rein --persona-creator` yourself and say where the persona goes. It looks at the current project and the

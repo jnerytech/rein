@@ -19,6 +19,13 @@ export function claudeSupports(bin: string, flag: string): boolean | undefined {
   return new RegExp(`(^|\\s)${flag.replace(/[-]/g, '\\-')}(\\s|=|$)`, 'm').test(help);
 }
 
+/** The version `claude --version` at `bin` prints (`2.1.349 (Claude Code)` gives `2.1.349`); undefined when it does not run or prints none. */
+export function claudeVersion(bin: string): string | undefined {
+  const result = spawnSync(bin, ['--version'], { encoding: 'utf8', timeout: 10_000 });
+  if (result.error || result.status !== 0) return undefined;
+  return /^\s*(\d+\.\d+\.\d+)/.exec(`${result.stdout}`)?.[1];
+}
+
 /**
  * Whether the Claude Code folder `dir` has a claude.ai sign-in, by `claude auth status` run in that folder (not the project's)
  * with `env`, which has no account variable: a key in the terminal cannot answer for the folder (ADR 0012, section 10). Only

@@ -66,10 +66,10 @@ describe('personaTarget', () => {
 });
 
 describe('the creator session', () => {
-  it('opens the persona-creator in acceptEdits with the mode, the folder and the name, nothing else', () => {
+  it('opens the persona-creator in default mode with the mode, the folder and the name, nothing else', () => {
     const { repo, env } = sandbox();
     const { options, target } = personaNewLaunch({ name: 'data-analyst', place: 'project' }, personas, 'en', repo, env);
-    expect(options).toMatchObject({ persona: 'persona-creator', session: 'new', permission: 'acceptEdits' });
+    expect(options).toMatchObject({ persona: 'persona-creator', session: 'new', permission: 'default' });
     expect(options.passthrough).toHaveLength(1);
     const prompt = options.passthrough[0]!;
     expect(prompt).toContain('Mode: new persona');

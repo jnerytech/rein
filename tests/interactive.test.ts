@@ -783,9 +783,10 @@ describe('project instructions from the menu', () => {
     expect(asked[1]!.options!.map((o) => o.value)).toEqual(['all', ...catalog.keys()]);
     expect(confirmed).toBe(true);
     expect(options.persona).toBe('persona-creator');
-    expect(options.permission).toBe('acceptEdits');
-    expect(options.passthrough[0]).toContain('the developer persona');
-    expect(options.passthrough[0]).toContain(`Write only to this file: ${contextNew!.path}`);
+    expect(options.permission).toBe('default');
+    expect(options.passthrough.slice(0, 2)).toEqual(['--setting-sources', 'user']);
+    expect(options.passthrough[2]).toContain('the developer persona');
+    expect(options.passthrough[2]).toContain(`Write only to this file: ${contextNew!.path}`);
     expect(contextNew!.layer).toBe('project');
   });
 
@@ -831,7 +832,7 @@ describe('a new persona from the menu', () => {
     expect(messages()).toEqual(['Start', 'Where does the new persona live?', 'Name of the persona (empty: choose it with Claude)', 'Launch?']);
     expect(confirmed).toBe(true);
     expect(options.persona).toBe('persona-creator');
-    expect(options.permission).toBe('acceptEdits');
+    expect(options.permission).toBe('default');
     expect(personaNew!.place).toBe('user');
     expect(options.passthrough[0]).toContain('Mode: new persona');
     expect(options.passthrough[0]).toContain('The name is data-analyst.');

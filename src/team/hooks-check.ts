@@ -58,6 +58,22 @@ export function hooksBlock(claudeDir: string, cwd: string, managed: string | und
   return undefined;
 }
 
+/** Rules in `permissions.allow` that let a tool run anywhere without asking. */
+const BROAD_ALLOW = ['Bash', 'Bash(*)', 'Edit', 'Edit(*)', 'Write', 'Write(*)'];
+
+/**
+ * The broad rules the user's own settings allow (`Bash(*)`, `Edit(*)` and the like) and the file that has them. Under
+ * `--setting-sources user` they still apply, so a `default` session stops asking for what they cover (ADR 0015); the
+ * `--settings` deny rules of rein win over them. Undefined when there is none.
+ */
+export function broadAllow(claudeDir: string): { file: string; rules: string[] } | undefined {
+  const file = join(claudeDir, 'settings.json');
+  const permissions = settingsOf(file)?.permissions;
+  const allow = typeof permissions === 'object' && permissions !== null ? (permissions as { allow?: unknown }).allow : undefined;
+  const rules = Array.isArray(allow) ? BROAD_ALLOW.filter((rule) => allow.includes(rule)) : [];
+  return rules.length ? { file, rules } : undefined;
+}
+
 /**
  * Stops the start or the resume of a team with a quota limit when a setting turns its hooks off. A team
  * without a limit is not looked at. `claudeDir` is the team's Claude folder (its profile's, else the user's).
