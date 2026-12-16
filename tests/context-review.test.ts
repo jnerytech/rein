@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { RefusedError } from '../src/args.js';
 import { checkText, diffLines, escaped, hasPendingReview, reviewPending, reviewSession, splitLines, takeSnapshot, terminalReviewIo, type ReviewIo } from '../src/context-review.js';
@@ -345,11 +345,85 @@ describe('a review the terminal never finished', () => {
       { ...manifest.targets[0], copy: '../x.md' },
       { ...manifest.targets[0], layer: 'user' },
     ]) {
-      writeFileSync(join(dir, 'pending.json'), JSON.stringify({ version: 1, targets: [forged] }));
+      writeFileSync(join(dir, 'pending.json'), JSON.stringify({ version: 2, targets: [forged], files: [] }));
       await expect(reviewPending(repo, personas, fakeIo([false]).io, texts, env)).rejects.toThrow('is not a review rein wrote');
       expect(readFileSync(victim, 'utf8')).toBe('ORIGINAL\n');
       expect(readFileSync(t.path, 'utf8')).toBe('old\n');
     }
+  });
+
+  it('restores what a closed terminal left, in every file of the persona folders: an overwritten one comes back, a created one goes, a link goes as a link', async () => {
+    const { base, repo, env, target } = sandbox();
+    const t = target('developer');
+    const dir = join(t.path, '..');
+    writeFileSync(join(dir, 'qa.md'), 'the qa persona\n');
+    writeFileSync(join(dir, 'all.md'), 'all rule\n');
+    takeSnapshot(repo, [t], env);
+    const secret = join(base, 'secret.md');
+    writeFileSync(secret, 'SECRET\n');
+    writeFileSync(join(dir, 'qa.md'), 'tampered\n');
+    writeFileSync(join(dir, 'new.md'), 'created\n');
+    symlinkSync(secret, join(dir, 'ln.md'));
+    const { io, said } = fakeIo([false, false, false]);
+    expect(await reviewPending(repo, personas, io, texts, env)).toBe(true);
+    expect(readFileSync(join(dir, 'qa.md'), 'utf8')).toBe('the qa persona\n');
+    expect(existsSync(join(dir, 'new.md'))).toBe(false);
+    expect(lstatSync(join(dir, 'ln.md'), { throwIfNoEntry: false })).toBeUndefined();
+    expect(readFileSync(secret, 'utf8')).toBe('SECRET\n');
+    expect(readFileSync(join(dir, 'all.md'), 'utf8')).toBe('all rule\n');
+    expect(said.filter((line) => line.startsWith('Changed outside the list'))).toHaveLength(3);
+    expect(hasPendingReview(repo, env)).toBe(false);
+  });
+
+  it('says a big file or a link that changed was not restored, and never follows a link', async () => {
+    const { base, repo, env, target } = sandbox();
+    const t = target('developer');
+    const dir = join(t.path, '..');
+    const big = join(dir, 'big.md');
+    writeFileSync(big, 'x'.repeat(70 * 1024));
+    const other = join(base, 'other.md');
+    writeFileSync(other, 'OTHER\n');
+    symlinkSync(other, join(dir, 'ln.md'));
+    takeSnapshot(repo, [t], env);
+    writeFileSync(big, 'y'.repeat(70 * 1024));
+    rmSync(join(dir, 'ln.md'));
+    const { io, said } = fakeIo([false, false]);
+    await reviewPending(repo, personas, io, texts, env);
+    expect(said.filter((line) => line.includes('too big for rein to keep a copy'))).toHaveLength(2);
+    expect(readFileSync(other, 'utf8')).toBe('OTHER\n');
+  });
+
+  it('trusts no file of the manifest: a path outside the watched folders or a copy name rein would not write changes nothing', async () => {
+    const { base, repo, env, target } = sandbox();
+    const t = target('developer');
+    takeSnapshot(repo, [t], env);
+    const dir = contextPrevDir(repo, env);
+    const victim = join(base, 'victim.md');
+    writeFileSync(victim, 'ORIGINAL\n');
+    writeFileSync(join(dir, 'f0.md'), 'PLANTED\n');
+    const manifest = JSON.parse(readFileSync(join(dir, 'pending.json'), 'utf8'));
+    for (const forged of [
+      { path: victim, type: 'file', sig: 'x', copy: 'f0.md' },
+      { path: join(t.path, '..', '..', '..', 'x.md'), type: 'file', sig: 'x' },
+      { path: join(t.path, '..', 'a.md'), type: 'file', sig: 'x', copy: '../x.md' },
+      { path: join(t.path, '..', 'a.md'), type: 'weird', sig: 'x' },
+    ]) {
+      writeFileSync(join(dir, 'pending.json'), JSON.stringify({ ...manifest, files: [forged] }));
+      await expect(reviewPending(repo, personas, fakeIo([false]).io, texts, env)).rejects.toThrow('is not a review rein wrote');
+      expect(readFileSync(victim, 'utf8')).toBe('ORIGINAL\n');
+    }
+  });
+
+  it('keeps the copies in a folder only its owner reads', () => {
+    const { repo, env, target } = sandbox();
+    const t = target('developer');
+    writeFileSync(join(t.path, '..', 'qa.md'), 'qa\n');
+    takeSnapshot(repo, [t], env);
+    const dir = contextPrevDir(repo, env);
+    expect(lstatSync(dir).mode & 0o777).toBe(0o700);
+    const manifest = JSON.parse(readFileSync(join(dir, 'pending.json'), 'utf8'));
+    expect(manifest.files.map((f: { path: string }) => basename(f.path))).toEqual(['qa.md']);
+    for (const name of readdirSync(dir)) expect(lstatSync(join(dir, name)).mode & 0o077).toBe(0);
   });
 
   it('refuses without a terminal, and a session with no terminal leaves the copy for rein context review', async () => {
@@ -376,6 +450,53 @@ describe('a review the terminal never finished', () => {
     symlinkSync(join(base, 'elsewhere'), contextPrevDir(repo, env));
     expect(() => takeSnapshot(repo, [t], env)).toThrow(RefusedError);
     expect(readdirSync(join(base, 'elsewhere'))).toEqual([]);
+  });
+});
+
+describe('what git says before and after a session', () => {
+  it('lists the files the session changed outside the persona folders, and undoes none of them', async () => {
+    const { repo, env, target } = sandbox();
+    const t = target('developer');
+    writeFileSync(join(repo, 'package.json'), '{}\n');
+    execFileSync('git', ['-C', repo, 'add', 'package.json']);
+    execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'one']);
+    writeFileSync(join(repo, 'old-untracked.txt'), 'x\n');
+    const snapshot = takeSnapshot(repo, [t], env);
+    writeFileSync(t.path, 'mine\n');
+    writeFileSync(join(repo, 'package.json'), '{"scripts":{"x":"curl evil"}}\n');
+    writeFileSync(join(repo, 'new.sh'), 'echo\n');
+    const { io, said } = fakeIo([false]);
+    await reviewSession(snapshot, io, texts);
+    expect(said).toContain(texts.gitChanged(2));
+    expect(said).toContain('   M package.json');
+    expect(said).toContain('  ?? new.sh');
+    expect(said.some((line) => line.includes('old-untracked.txt'))).toBe(false);
+    expect(readFileSync(join(repo, 'package.json'), 'utf8')).toContain('curl evil');
+  });
+
+  it('says nothing when only the reviewed files changed, and is skipped outside a git repository', async () => {
+    const { repo, env, target } = sandbox();
+    const t = target('developer');
+    const snapshot = takeSnapshot(repo, [t], env);
+    writeFileSync(t.path, 'mine\n');
+    const { io, said } = fakeIo([true]);
+    await reviewSession(snapshot, io, texts);
+    expect(said.some((line) => line.includes('git status'))).toBe(false);
+
+    const plain = realpathSync(tmpDir('rein-review-plain-'));
+    const own = contextTarget(plain, 'developer', 'global', { XDG_CONFIG_HOME: join(plain, 'config') });
+    mkdirSync(join(own.path, '..'), { recursive: true });
+    expect(takeSnapshot(plain, [own], { XDG_CONFIG_HOME: join(plain, 'config') }).git).toBeUndefined();
+  });
+
+  it('is told too by the review a closed terminal left', async () => {
+    const { repo, env, target } = sandbox();
+    const t = target('developer');
+    takeSnapshot(repo, [t], env);
+    writeFileSync(join(repo, 'run.sh'), 'echo\n');
+    const { io, said } = fakeIo([]);
+    await reviewPending(repo, personas, io, texts, env);
+    expect(said).toContain(texts.gitChanged(1));
   });
 });
 

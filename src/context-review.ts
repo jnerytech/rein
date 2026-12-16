@@ -4,16 +4,18 @@
  * with every unusual character written as an escape, and kept or undone, file by file. The default is to undo.
  *
  * Before the session rein keeps the text of each file in memory (a session with Bash could overwrite the copy on
- * disk) and a copy of each target in `projects/<key>/context-prev/`, only for a terminal closed before the review
- * ends: `rein context review` finishes it from those.
+ * disk) and a copy of every file of the watched folders in `projects/<key>/context-prev/`, only for a terminal closed
+ * before the review ends: `rein context review` finishes it from those. The lines of `git status` before and after
+ * show what a session changed beyond these folders (ADR 0017, step 4).
  */
+import { createHash } from 'node:crypto';
 import { lstatSync, mkdirSync, readdirSync, readlinkSync, renameSync, rmSync, symlinkSync } from 'node:fs';
-import { basename, dirname, join, relative, sep } from 'node:path';
+import { basename, dirname, join, normalize, relative, sep } from 'node:path';
 import { createInterface } from 'node:readline';
 import { RefusedError } from './args.js';
 import { type ContextLayer, contextDirs, MAX_CONTEXT_LINES, readContextFile } from './context.js';
-import { safeRead, tempPathOf, writeFileAtomic, writeJsonAtomic } from './fs-util.js';
-import { checkoutRoot } from './locations.js';
+import { safeRead, tempPathOf, writeFileAtomic } from './fs-util.js';
+import { checkoutRoot, runGit } from './locations.js';
 import type { MenuTexts } from './menu-texts.js';
 import { ALL_COMPLEMENT, complementNames, parsePersonaFile, projectPersonaDir, userPersonaDir } from './personas.js';
 import { contextText } from './shared/context-digest.js';
@@ -122,17 +124,39 @@ export interface ContextSnapshot {
   truncated: boolean;
   cwd: string;
   env: NodeJS.ProcessEnv;
+  /** The lines of `git status --porcelain` before the session; undefined outside a git repository. */
+  git: string[] | undefined;
   /** Files, and folders of files, the session was asked to write besides its targets (a persona): shown as expected, not as outside the list. */
   expected: { files: string[]; dirs: string[] };
 }
 
 /** What the copies on disk say (`pending.json`). */
 interface Pending {
-  version: 1;
+  version: 2;
   targets: { path: string; layer: ContextLayer; name: string; copy?: string }[];
+  /** Every other file of the watched folders: its type and signature, and a copy when it was a regular file of at most 64 KB. */
+  files: { path: string; type: Entry['kind']; sig: string; copy?: string; mode?: number }[];
+  git?: string[];
 }
 
 const MANIFEST = 'pending.json';
+/** The manifest names up to 300 files, so it may pass the size of a context file. */
+const MANIFEST_MAX = 512 * 1024;
+const ENTRY_KINDS: readonly string[] = ['file', 'link', 'big', 'other'];
+
+/** What tells two states of a path apart, without keeping the text. */
+function signature(entry: Entry): string {
+  if (entry.kind === 'file') return `file:${createHash('sha256').update(entry.text).digest('hex')}`;
+  if (entry.kind === 'link') return `link:${entry.to}`;
+  if (entry.kind === 'big') return `big:${entry.sig}`;
+  return 'other';
+}
+
+/** The lines of `git status --porcelain` in the checkout of `cwd`; undefined outside a git repository. */
+function gitStatus(cwd: string): string[] | undefined {
+  const run = runGit(checkoutRoot(cwd), ['status', '--porcelain']);
+  return run.ok ? run.out.split('\n').filter(Boolean) : undefined;
+}
 
 /** The name `<layer>/<name>.md` of a target, from its path. */
 const nameOf = (path: string): string => basename(path, '.md');
@@ -167,14 +191,24 @@ export function takeSnapshot(cwd: string, targets: readonly ContextTarget[], env
     return { path: target.path, layer: target.layer, name: nameOf(target.path), before };
   });
   const dir = ensurePrevDir(cwd, env);
-  const manifest: Pending = { version: 1, targets: [] };
+  const manifest: Pending = { version: 2, targets: [], files: [] };
   snaps.forEach((snap, i) => {
     const copy = snap.before ? `${i}-${snap.layer}-${snap.name}.md` : undefined;
     if (copy) writeFileAtomic(join(dir, copy), snap.before!.text, 0o600);
     manifest.targets.push({ path: snap.path, layer: snap.layer, name: snap.name, ...(copy ? { copy } : {}) });
   });
-  writeJsonAtomic(join(dir, MANIFEST), manifest);
-  return { targets: snaps, tree, dirs, truncated, cwd, env, expected };
+  const targetPaths = new Set(snaps.map((snap) => snap.path));
+  let n = 0;
+  for (const [path, entry] of tree) {
+    if (targetPaths.has(path)) continue;
+    const copy = entry.kind === 'file' ? `f${n++}.md` : undefined;
+    if (copy && entry.kind === 'file') writeFileAtomic(join(dir, copy), entry.text, 0o600);
+    manifest.files.push({ path, type: entry.kind, sig: signature(entry), ...(copy && entry.kind === 'file' ? { copy, mode: entry.mode } : {}) });
+  }
+  const git = gitStatus(cwd);
+  if (git) manifest.git = git;
+  writeFileAtomic(join(dir, MANIFEST), `${JSON.stringify(manifest, null, 2)}\n`, 0o600);
+  return { targets: snaps, tree, dirs, truncated, cwd, env, git, expected };
 }
 
 /** Removes the copies and the manifest: the review is done. */
@@ -527,6 +561,29 @@ async function decide(item: Item, io: ReviewIo, texts: Texts, cwd: string, env: 
 }
 
 /**
+ * Says which lines of `git status` are new since `before`, outside the watched folders (those are reviewed one by one).
+ * rein does not undo these: the user sees what else the session touched.
+ */
+function showGitChanges(before: readonly string[] | undefined, dirs: readonly string[], cwd: string, io: ReviewIo, texts: Texts): void {
+  if (!before) return;
+  const now = gitStatus(cwd);
+  if (!now) return;
+  const root = checkoutRoot(cwd);
+  const seen = new Set(before);
+  const added = now.filter((line) => {
+    if (seen.has(line)) return false;
+    const path = join(root, line.slice(3).replace(/^.* -> /, '').replace(/^"|"$/g, ''));
+    return !dirs.some((dir) => path === dir || path.startsWith(`${dir}${sep}`) || dir.startsWith(`${path.replace(/\/$/, '')}${sep}`));
+  });
+  if (!added.length) return;
+  io.out(texts.gitChanged(added.length));
+  for (const line of added.slice(0, MAX_GIT_LINES)) io.out(`  ${escaped(line)}`);
+  if (added.length > MAX_GIT_LINES) io.out(texts.gitMore(added.length - MAX_GIT_LINES));
+}
+
+const MAX_GIT_LINES = 20;
+
+/**
  * Reviews a session: each target that changed, and each file of the watched folders that changed, appeared or went away
  * without being a target. Returns the targets the user kept. Without a terminal nothing is decided and the copies stay for `rein context review`.
  */
@@ -552,6 +609,7 @@ export async function reviewSession(snapshot: ContextSnapshot, io: ReviewIo, tex
   if (!items.length) io.out(texts.nothingChanged);
   const kept: { layer: ContextLayer; name: string }[] = [];
   for (const item of items) if ((await decide(item, io, texts, cwd, env)) && item.target) kept.push(item.target);
+  showGitChanges(snapshot.git, snapshot.dirs, cwd, io, texts);
   clearPending(cwd, env);
   return kept;
 }
@@ -565,14 +623,14 @@ export async function reviewPending(cwd: string, personas: ReadonlySet<string>, 
   refuseContextWrite('context review', env, true);
   if (!io.interactive) throw new RefusedError(texts.pendingRefused);
   const dir = contextPrevDir(cwd, env);
-  const read = safeRead(join(dir, MANIFEST), MAX_BYTES);
+  const read = safeRead(join(dir, MANIFEST), MANIFEST_MAX);
   let manifest: Pending | undefined;
   try {
     manifest = 'text' in read ? (JSON.parse(read.text) as Pending) : undefined;
   } catch {
     manifest = undefined;
   }
-  if (!manifest || manifest.version !== 1 || !Array.isArray(manifest.targets)) throw new RefusedError(`${join(dir, MANIFEST)} is not a review rein wrote; delete the folder ${dir} to leave it. Nothing changed.`);
+  if (!manifest || manifest.version !== 2 || !Array.isArray(manifest.targets)) throw new RefusedError(`${join(dir, MANIFEST)} is not a review rein wrote; delete the folder ${dir} to leave it. Nothing changed.`);
   // Nothing in the manifest is trusted: the path is the one rein would have written for that layer and name, and the copy has the name rein gives one.
   const valid = (target: Pending['targets'][number]): boolean =>
     !!target &&
@@ -582,6 +640,16 @@ export async function reviewPending(cwd: string, personas: ReadonlySet<string>, 
     typeof target.path === 'string' &&
     target.path === contextFiles(cwd, target.name, env).paths[target.layer] &&
     (target.copy === undefined || (typeof target.copy === 'string' && /^\d+-(repo|project|global)-[a-z0-9-]+\.md$/.test(target.copy)));
+  const dirs = watchedDirs(cwd, env);
+  const validFile = (file: Pending['files'][number]): boolean =>
+    !!file &&
+    typeof file.path === 'string' &&
+    file.path === normalize(file.path) &&
+    dirs.some((d) => file.path.startsWith(`${d}${sep}`)) &&
+    ENTRY_KINDS.includes(file.type) &&
+    typeof file.sig === 'string' &&
+    (file.copy === undefined || (file.type === 'file' && typeof file.copy === 'string' && /^f\d+\.md$/.test(file.copy)));
+  if (!Array.isArray(manifest.files) || !manifest.files.every(validFile) || (manifest.git !== undefined && !(Array.isArray(manifest.git) && manifest.git.every((line) => typeof line === 'string')))) throw new RefusedError(`${join(dir, MANIFEST)} is not a review rein wrote; delete the folder ${dir} to leave it. Nothing changed.`);
   if (!manifest.targets.every(valid)) throw new RefusedError(`${join(dir, MANIFEST)} is not a review rein wrote; delete the folder ${dir} to leave it. Nothing changed.`);
   io.out(texts.pendingNote);
   for (const target of manifest.targets) {
@@ -595,6 +663,26 @@ export async function reviewPending(cwd: string, personas: ReadonlySet<string>, 
     if (same(now, before) || (now?.kind === 'file' && before?.kind === 'file' && now.text === before.text)) continue;
     await decide({ path: target.path, target: { layer: target.layer, name: target.name }, before }, io, texts, cwd, env);
   }
+  const targetPaths = new Set(manifest.targets.map((target) => target.path));
+  const was = new Map(manifest.files.map((file) => [file.path, file]));
+  const now = scan(dirs);
+  for (const path of [...new Set([...was.keys(), ...now.tree.keys()])].sort()) {
+    if (targetPaths.has(path)) continue;
+    const file = was.get(path);
+    const entry = now.tree.get(path);
+    if (file && entry && signature(entry) === file.sig) continue;
+    if (!file && !entry) continue;
+    // A file rein kept no copy of (a link, a folder, a big file) is told as changed, and never restored.
+    let before: Entry | undefined;
+    if (file?.copy !== undefined) {
+      const copy = safeRead(join(dir, file.copy), MAX_BYTES);
+      if (!('text' in copy)) continue;
+      before = { kind: 'file', text: copy.text, mode: typeof file.mode === 'number' ? file.mode & 0o777 : 0o600 };
+    } else if (file) before = { kind: 'big', sig: file.sig };
+    await decide({ path, before, ...(isPersonaFile(path, cwd, env) ? { persona: true } : {}) }, io, texts, cwd, env);
+  }
+  if (now.truncated) io.out(texts.truncated(MAX_WATCHED));
+  showGitChanges(manifest.git, dirs, cwd, io, texts);
   clearPending(cwd, env);
   return true;
 }
