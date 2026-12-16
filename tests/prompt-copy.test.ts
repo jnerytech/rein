@@ -4,11 +4,11 @@ import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { UsageError } from '../src/args.js';
 import { contextNewGuard, contextNewLaunch, contextNewPrompt, contextNewSession } from '../src/context-new.js';
-import { builtinPersonaDir, loadPersonas } from '../src/personas.js';
+import { builtinPersonaDir, builtinPersonaNames, loadPersonas } from '../src/personas.js';
 import { prepare } from '../src/launch.js';
 import { contextFiles, runContext } from '../src/project.js';
 import { textsFor } from '../src/menu-texts.js';
-import { builtinPersonaNames, parsePersonaCopy, personaCopyItems, personaCopyLaunch, personaCopySession } from '../src/persona-copy.js';
+import { parsePersonaCopy, personaCopyItems, personaCopyLaunch, personaCopySession } from '../src/persona-copy.js';
 import {
   assertCopyPath,
   contextCopyMarks,

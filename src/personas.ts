@@ -74,6 +74,14 @@ export function builtinPersonaDir(): string {
   return fileURLToPath(new URL('../personas/', import.meta.url));
 }
 
+/** The built-in personas that have an English file: the names a complement can have, and the ones a copy can be made of. */
+export function builtinPersonaNames(dir: string = builtinPersonaDir()): string[] {
+  return readdirSync(join(dir, 'en'))
+    .filter((file) => file.endsWith('.md'))
+    .map((file) => file.slice(0, -3))
+    .sort();
+}
+
 /** Longer reference text a persona reads on demand, by path: `<dir>/<lang>/<name>.md`. */
 export function builtinGuideDir(): string {
   // Works from both src/ (tests) and dist/ (installed), which sit next to guides/.
@@ -270,7 +278,9 @@ export function loadPersonas(
   addVariants(catalog, refused, userDir, 'user', builtinNames);
   if (privateDir) addVariants(catalog, refused, privateDir, 'private', builtinNames);
   if (projectDir) addVariants(catalog, refused, projectDir, 'project', builtinNames);
-  return Object.assign(new Map([...catalog.entries()].sort(([a], [b]) => a.localeCompare(b))), { refused });
+  // A file or folder name is chosen by whoever wrote the layer, a repository included: no control character reaches the terminal.
+  const printable = refused.map((line) => line.replace(/[\u0000-\u001f\u007f-\u009f]/g, (char) => `\\x${char.charCodeAt(0).toString(16).padStart(2, '0')}`));
+  return Object.assign(new Map([...catalog.entries()].sort(([a], [b]) => a.localeCompare(b))), { refused: printable });
 }
 
 /**

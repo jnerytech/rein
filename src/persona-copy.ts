@@ -4,7 +4,6 @@
  * list of its own: only the copy paths. The personas come from rein's own folder and the paths from rein, never from
  * text Claude or the project supplied.
  */
-import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { takeValue, UsageError } from './args.js';
 import { CONTEXT_NEW_FLAGS, CONTEXT_NEW_PERMISSION, creatorSession, CREATOR } from './context-new.js';
@@ -24,14 +23,6 @@ export interface PersonaCopyRequest {
 /** The English file of a built-in persona, the one a copy is made of. */
 export function personaEnglishPath(name: string, dir: string = builtinPersonaDir()): string {
   return join(dir, 'en', `${name}.md`);
-}
-
-/** The built-in personas that have an English file: the ones a copy can be made of. */
-export function builtinPersonaNames(dir: string = builtinPersonaDir()): string[] {
-  return readdirSync(join(dir, 'en'))
-    .filter((file) => file.endsWith('.md'))
-    .map((file) => file.slice(0, -3))
-    .sort();
 }
 
 /** The arguments after `copy`. `builtins` are the names a copy can be made of. */

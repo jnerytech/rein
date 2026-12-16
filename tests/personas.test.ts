@@ -1,7 +1,7 @@
 import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { builtinPersonaDir, loadPersonas, matchLang, parsePersonaFile, personaList, personaTuning, personaWorkspace, pickTuning, projectPersonaDir, renderPersona, resolveVariant } from '../src/personas.js';
+import { builtinPersonaDir, builtinPersonaNames, loadPersonas, matchLang, parsePersonaFile, personaList, personaTuning, personaWorkspace, pickTuning, projectPersonaDir, renderPersona, resolveVariant } from '../src/personas.js';
 import { findProjectRoot } from '../src/locations.js';
 import { readBlock } from '../src/blocks.js';
 import { personaText } from './fakes/persona-file.js';
@@ -134,6 +134,15 @@ describe('loadPersonas', () => {
   });
 });
 
+describe('builtinPersonaNames', () => {
+  it('lists the built-in personas that have an English file, sorted', () => {
+    const names = builtinPersonaNames();
+    expect(names).toEqual([...names].sort());
+    expect(names).toEqual(expect.arrayContaining(['developer', 'lead']));
+    expect(names).not.toContain('all');
+  });
+});
+
 describe('complements and new personas (ADR 0017)', () => {
   const builtinWith = (...names: string[]) => {
     const dir = tmpDir('rein-builtin-');
@@ -229,6 +238,18 @@ describe('complements and new personas (ADR 0017)', () => {
     const catalog = loadPersonas(builtin, user);
     expect([...catalog.keys()]).toEqual(['architect']);
     expect(catalog.refused).toEqual([`${join(user, 'en', 'qa.md')}: no "name:" in its frontmatter (add "name: qa"); not loading it`]);
+  });
+
+  it('writes a control character of a file or folder name as an escape in the refusals', () => {
+    const builtin = builtinWith('architect');
+    const user = tmpDir('rein-user-');
+    writeRaw(user, 'en', 'ev\u001b[2Jil', 'Just text.');
+    writeRaw(user, 'f\u001b[31mr', 'all', 'Pour tous.');
+    const refused = loadPersonas(builtin, user).refused!;
+    expect(refused).toHaveLength(2);
+    expect(refused.join('\n')).not.toMatch(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/);
+    expect(refused.join('\n')).toContain('ev\\x1b[2Jil.md');
+    expect(refused.join('\n')).toContain('not f\\x1b[31mr/');
   });
 
   it('does not apply the rule to the built-in layer, which defines the names', () => {
