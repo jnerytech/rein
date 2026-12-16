@@ -295,11 +295,34 @@ describe('a review the terminal never finished', () => {
     writeFileSync(t.path, 'changed\n');
     expect(() => takeSnapshot(repo, [t], env)).toThrow(RefusedError);
     const { io, said } = fakeIo([false]);
-    expect(await reviewPending(repo, io, texts, env)).toBe(true);
+    expect(await reviewPending(repo, personas, io, texts, env)).toBe(true);
     expect(said[0]).toBe(texts.pendingNote);
     expect(readFileSync(t.path, 'utf8')).toBe('old\n');
     expect(hasPendingReview(repo, env)).toBe(false);
-    expect(await reviewPending(repo, io, texts, env)).toBe(false);
+    expect(await reviewPending(repo, personas, io, texts, env)).toBe(false);
+  });
+
+  it('trusts nothing in the manifest: a path or a copy name rein would not have written changes nothing', async () => {
+    const { base, repo, env, target } = sandbox();
+    const t = target('developer');
+    writeFileSync(t.path, 'old\n');
+    takeSnapshot(repo, [t], env);
+    const dir = contextPrevDir(repo, env);
+    const victim = join(base, 'victim.md');
+    writeFileSync(victim, 'ORIGINAL\n');
+    writeFileSync(join(dir, '0-global-evil.md'), 'PLANTED\n');
+    const manifest = JSON.parse(readFileSync(join(dir, 'pending.json'), 'utf8'));
+    for (const forged of [
+      { path: victim, layer: 'global', name: 'all', copy: '0-global-evil.md' },
+      { ...manifest.targets[0], name: 'nobody' },
+      { ...manifest.targets[0], copy: '../x.md' },
+      { ...manifest.targets[0], layer: 'user' },
+    ]) {
+      writeFileSync(join(dir, 'pending.json'), JSON.stringify({ version: 1, targets: [forged] }));
+      await expect(reviewPending(repo, personas, fakeIo([false]).io, texts, env)).rejects.toThrow('is not a review rein wrote');
+      expect(readFileSync(victim, 'utf8')).toBe('ORIGINAL\n');
+      expect(readFileSync(t.path, 'utf8')).toBe('old\n');
+    }
   });
 
   it('refuses without a terminal, and a session with no terminal leaves the copy for rein context review', async () => {
@@ -312,7 +335,7 @@ describe('a review the terminal never finished', () => {
     expect(said).toEqual([texts.pendingLeft]);
     expect(readFileSync(t.path, 'utf8')).toBe('changed\n');
     expect(hasPendingReview(repo, env)).toBe(true);
-    await expect(reviewPending(repo, io, texts, env)).rejects.toThrow(texts.pendingRefused);
+    await expect(reviewPending(repo, personas, io, texts, env)).rejects.toThrow(texts.pendingRefused);
   });
 
   it('refuses a copy folder that is a link', () => {

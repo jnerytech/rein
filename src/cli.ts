@@ -79,8 +79,8 @@ async function runReviewed(bin: string, args: string[], env: Record<string, stri
 }
 
 /** The review a closed terminal left, before a new session builds on the files it changed. */
-async function finishPendingReview(texts: MenuTexts): Promise<void> {
-  await reviewPending(process.cwd(), terminalReviewIo(), texts.contextReview);
+async function finishPendingReview(personas: ReadonlySet<string>, texts: MenuTexts): Promise<void> {
+  await reviewPending(process.cwd(), personas, terminalReviewIo(), texts.contextReview);
 }
 
 function printList(catalog: PersonaCatalog, lang: string, context: ReadonlyMap<string, number>): void {
@@ -132,11 +132,11 @@ async function main(): Promise<void> {
       if (parsed.argv[0] === 'review') {
         const texts = menuLanguage(parsed.lang).texts;
         if (parsed.argv.length > 1) throw new UsageError('Usage: rein context review');
-        if (!(await reviewPending(process.cwd(), terminalReviewIo(), texts.contextReview))) printOut(texts.contextReview.nothingPending);
+        if (!(await reviewPending(process.cwd(), new Set(catalog.keys()), terminalReviewIo(), texts.contextReview))) printOut(texts.contextReview.nothingPending);
         return;
       }
       if (parsed.argv[0] === 'new') {
-        await finishPendingReview(menuLanguage(parsed.lang).texts);
+        await finishPendingReview(new Set(catalog.keys()), menuLanguage(parsed.lang).texts);
         const { options, targets } = contextNewLaunch(parseContextNew(parsed.argv.slice(1), new Set(catalog.keys())), new Set(catalog.keys()), parsed.lang ?? (process.env.REIN_LANG || undefined));
         for (const target of targets) for (const line of prepareContextFile(process.cwd(), target)) printErr(line);
         await launchCreator(options, catalog, bin, parsed.lang, { context: targets });
@@ -180,7 +180,7 @@ async function main(): Promise<void> {
       }
       const { options, confirmed, contextNew, personaNew } = result;
       if (!confirmed) return;
-      if (contextNew) await finishPendingReview(language.texts);
+      if (contextNew) await finishPendingReview(new Set(catalog.keys()), language.texts);
       for (const target of contextNew ?? []) for (const line of prepareContextFile(process.cwd(), target)) printErr(line);
       if (personaNew) for (const line of preparePersonaDir(personaNew)) printErr(line);
       checkSoloProject(options.passthrough, language.texts);

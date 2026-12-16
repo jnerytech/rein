@@ -16,7 +16,8 @@ import { safeRead, tempPathOf, writeFileAtomic, writeJsonAtomic } from './fs-uti
 import { checkoutRoot } from './locations.js';
 import type { MenuTexts } from './menu-texts.js';
 import { projectPersonaDir, userPersonaDir } from './personas.js';
-import { contextPrevDir, lookupProject, markContextSeen, type ContextTarget } from './project.js';
+import { contextText } from './shared/context-digest.js';
+import { contextFiles, contextPrevDir, lookupProject, markContextSeen, type ContextTarget } from './project.js';
 import { assertReinPath } from './storage.js';
 import { printErr } from './terminal.js';
 
@@ -316,7 +317,11 @@ export function checkText(before: string | undefined, after: string): { findings
  */
 function assertNoReinLink(path: string): void {
   const at = path.lastIndexOf(`${sep}.rein${sep}`);
-  if (at < 0) return;
+  if (at < 0) {
+    // A user layer: the folder the file is in may not have been swapped for a link by the session.
+    if (lstatSync(dirname(path), { throwIfNoEntry: false })?.isSymbolicLink()) throw new RefusedError(`${dirname(path)} is a symbolic link, and rein does not write through one. Nothing changed.`);
+    return;
+  }
   const root = path.slice(0, at);
   assertReinPath(root, ...relative(join(root, '.rein'), path).split(sep).slice(0, -1));
 }
@@ -411,7 +416,7 @@ async function decide(item: Item, io: ReviewIo, texts: Texts, cwd: string, env: 
       continue;
     }
     if (item.target && again?.kind === 'file') {
-      const text = safeText(item.path);
+      const text = contextText(again.text);
       if (text !== undefined) markContextSeen(cwd, [{ layer: item.target.layer, name: item.target.name, text }], env, io.out);
     }
     io.out(texts.kept(label));
@@ -420,15 +425,6 @@ async function decide(item: Item, io: ReviewIo, texts: Texts, cwd: string, env: 
   io.out(texts.changedAgain);
   undo();
   return false;
-}
-
-/** The trimmed text a session would load from `path`, or undefined when it cannot be used. */
-function safeText(path: string): string | undefined {
-  try {
-    return readContextFile(path);
-  } catch {
-    return undefined;
-  }
 }
 
 /**
@@ -461,7 +457,7 @@ export async function reviewSession(snapshot: ContextSnapshot, io: ReviewIo, tex
  * Finishes a review a closed terminal left: the copies are the base, and each target is checked against them. False when
  * nothing was pending. Refused without a terminal.
  */
-export async function reviewPending(cwd: string, io: ReviewIo, texts: Texts, env: NodeJS.ProcessEnv = process.env): Promise<boolean> {
+export async function reviewPending(cwd: string, personas: ReadonlySet<string>, io: ReviewIo, texts: Texts, env: NodeJS.ProcessEnv = process.env): Promise<boolean> {
   if (!hasPendingReview(cwd, env)) return false;
   if (!io.interactive) throw new RefusedError(texts.pendingRefused);
   const dir = contextPrevDir(cwd, env);
@@ -473,11 +469,20 @@ export async function reviewPending(cwd: string, io: ReviewIo, texts: Texts, env
     manifest = undefined;
   }
   if (!manifest || manifest.version !== 1 || !Array.isArray(manifest.targets)) throw new RefusedError(`${join(dir, MANIFEST)} is not a review rein wrote; delete the folder ${dir} to leave it. Nothing changed.`);
+  // Nothing in the manifest is trusted: the path is the one rein would have written for that layer and name, and the copy has the name rein gives one.
+  const valid = (target: Pending['targets'][number]): boolean =>
+    !!target &&
+    (target.layer === 'repo' || target.layer === 'project' || target.layer === 'global') &&
+    typeof target.name === 'string' &&
+    (target.name === 'all' || personas.has(target.name)) &&
+    typeof target.path === 'string' &&
+    target.path === contextFiles(cwd, target.name, env).paths[target.layer] &&
+    (target.copy === undefined || (typeof target.copy === 'string' && /^\d+-(repo|project|global)-[a-z0-9-]+\.md$/.test(target.copy)));
+  if (!manifest.targets.every(valid)) throw new RefusedError(`${join(dir, MANIFEST)} is not a review rein wrote; delete the folder ${dir} to leave it. Nothing changed.`);
   io.out(texts.pendingNote);
   for (const target of manifest.targets) {
-    if (typeof target.path !== 'string' || typeof target.name !== 'string' || (target.layer !== 'repo' && target.layer !== 'project' && target.layer !== 'global')) continue;
     let before: Entry | undefined;
-    if (typeof target.copy === 'string' && !/[\\/]/.test(target.copy)) {
+    if (typeof target.copy === 'string') {
       const copy = safeRead(join(dir, target.copy), MAX_BYTES);
       if ('text' in copy) before = { kind: 'file', text: copy.text, mode: 0o600 };
       else continue; // The copy is gone: there is nothing to compare with, and nothing to restore.
