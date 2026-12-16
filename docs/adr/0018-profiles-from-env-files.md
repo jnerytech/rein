@@ -323,7 +323,8 @@ error in the middle of a session. rein cannot see inside the session, so it chec
   (it keeps the other lines and the comments), and reads the mode back from the open file. Under `/mnt/c`
   the mode is never 600: it refuses and says why.
 - The key goes in only from a hidden field (`password` of `@clack/prompts`), in a terminal. There is no flag,
-  environment variable or standard input for the key. Without a terminal `add` and `edit` change no key.
+  environment variable or standard input for the key. Without a terminal `add` writes nothing,
+  and `edit` changes what its flags name, never the key.
 - The key is typed once. `edit` shows "set" and offers "keep" or "replace", never part of the value.
 - **Every value is checked** with the same function the reader uses, before it is written (an address, the
   model names, the key): a pasted value with a line break would add a line such as `REIN_GATEWAY_URL=`. A test
@@ -480,7 +481,7 @@ command line: ..." with the command it replaces, so the person learns it.
 |---|---|---|
 | Start menu, new item "Profiles" | The list: `name, host, where it is written`, then "New profile", and for one: "Edit", "Remove", "Use in this project" | `rein profile list` |
 | "Import from a .env" | "Which file?" (the files of this repository that have `REIN_` keys, or a path), then which profiles, the summary of item 7b, "Copy these profiles into your user file?", "Overwrite `<name>`?" for each name that exists, "Delete `<file>`?" | `rein profile import <file> [--name p] [--as n]` |
-| New profile 1 | "Name of the profile" (lowercase, digits, hyphens) | `rein profile add <name>` |
+| New profile 1 | "Name of the profile" (lowercase, digits, hyphens) | `rein profile add [<name>]`: with the name only, or with nothing, it asks the rest in a terminal |
 | 2 | "Gateway address" (`https` only) | `--url https://gateway.example.com` |
 | 3 | "Gateway's name for each model" (one line per family; empty means none) | `--opus <name> --sonnet <name> --haiku <name>` |
 | 4 | "Default model", from those named | `--default sonnet` |
@@ -499,15 +500,20 @@ command line: ..." with the command it replaces, so the person learns it.
 | `rein team status` | A column "Profile" with the name and host | `rein team status` |
 
 **Changed after acceptance, 2026-12-16 (the user asked for a setup by questions, with the key typed in the
-terminal):** `rein profile add` with no argument in a terminal runs these same questions, in the same order as
-the menu: the name, the gateway's address, the model names, how the key reaches Claude Code (`helper` or
-`token`), where to save (the user file is the default), then the key in a hidden field (input that does not
-echo; never an argument, an environment variable or standard input, and nothing from outside the field).
-A flag answers its question and skips it. At the end rein shows the equivalent command line, without the key,
-and asks "Test the models now?" (item 5c, "no" selected; the command is `rein profile test <name>`). **Without
-a terminal** (a pipe, CI) `add` writes nothing and says how to get a profile there: `rein profile import
-<file>` or writing the user file by hand. `edit` without a terminal may change what its flags name, never the
-key.
+terminal):** `rein profile add` with no argument in a terminal runs **all the questions of the table above,
+in its order** (the name, the gateway's address, the model names, the default model, tool search, how the
+key reaches Claude Code, where to save with the user file as the default, the key in a hidden field, the
+`.git/info/exclude` offer and the summary with "Save?"). The key is typed in a hidden field (input that does
+not echo; never an argument, an environment variable or standard input, and nothing from outside the field).
+A flag answers its question and skips it. At the end rein shows the equivalent command line, without the
+key, and asks "Test the models now?" (item 5c, "no" selected; the command is `rein profile test <name>`).
+**Without a terminal** (a pipe, CI) `add` writes nothing and says how to get a profile there: `rein profile
+import <file>` or writing the user file by hand. `edit` without a terminal may change what its flags name,
+never the key. "A terminal" means that standard input and standard output are both terminals, checked before
+the hidden field opens. The equivalent command line is built only from names and values that are not the key
+(a test looks for the fake key in that output). When the profile was saved in a project's file, `add`
+records the acceptance of item 3 (profile and origin) for what the person has just typed, so the test that
+follows does not ask again; a test covers that it records nothing else.
 
 The screens show a profile with a problem in red text and the reason. A profile with `http` outside the
 machine, or a key in a file git tracks, cannot be saved from the menu.
