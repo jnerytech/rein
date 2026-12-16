@@ -153,7 +153,10 @@ What exists today:
   with an exception cannot be written. The list is built from the persona catalog and the language folders
   (`en` and the user's own languages) and covers `all`, each catalog name and each persona folder file
   except the maintainer path. A name the catalog does not have yet is left to the hook and the hashes.
-  Tests: the maintainer path is still editable, a sibling name of the catalog is not.
+  Where the maintainer is offered (`default` mode only, section 7) the project's persona folder takes no
+  folder rule and the rest of its files are held by the guard and the hashes, with every write asking.
+  Tests: in `acceptEdits` and `yolo` the folder keeps its whole rule and there is no offer; in `default`
+  with the offer, a sibling file of the maintainer is refused by the guard.
 - A session that ends without changing a file leaves it alone.
 - The layer is chosen as `promote` and `edit` choose it today: `--repo`, `--project` or `--global`, else
   `defaultContextLayer` (`src/project.ts`), one layer for the whole session. A file of another layer is a
@@ -330,6 +333,21 @@ workflow and the release. It suits a small project, or a user who does not want 
   2026-12-16, to describe step 8 as built: the first text said the write used `wx` and checked a hash
   itself, which a session that writes with its own tool cannot do. The user's decisions of this section
   are as before.)
+- **The offer exists only in `default` mode.** A deny rule wins over an allow rule, so a persona folder
+  that holds the maintainer path cannot keep its `Edit(<folder>/**)` rule: the path would be denied too.
+  Measured by security-01 on Claude Code 2.1.349 with the rules of step 8 as first built (no folder rule
+  for that folder), in `acceptEdits`: `echo x > .rein/personas/en/evil.md` created a file and
+  `echo x > .rein/personas/en/developer.md` overwrote a project persona, with the hook silent because it
+  sees only Edit and Write; a pattern that leaves out one name (`[!m]*`) was not reliable. So the
+  suggestion is made only when the session runs in `default`, where every write and every Bash command
+  asks and the user sees the command. In `acceptEdits` or `yolo` (`--mode`) there is no maintainer
+  suggestion, the maintainer path is not in the guard's list and the persona folders of the project keep
+  `Edit(<folder>/**)` whole. A draft file that rein installs after the review (a path in the private
+  folder, outside `.rein/personas`) would allow the offer in every mode; it is left out for now, since
+  the user's `default` is the usual case, and can be a later ADR if users ask for it.
+- **A link is not offered.** The maintainer path is not offered when any part of it, the file or a folder
+  of the persona tree, is a link (`realish` of the path differs from the path), so the guard's exact
+  list cannot be sent through a link outside the project.
 - **Not in the team's context.** The maintainer is for solo work. The team offers of section 3 list `all`,
   the lead and the personas of the active members, so it is not there. `all.md` still reaches it, as it
   reaches every persona. Its description says "for a solo session", so a lead that reads the catalog does
@@ -441,8 +459,8 @@ workflow and the release. It suits a small project, or a user who does not want 
    what needs the user first, never overwrite; the word cap in `tests/persona-structure.test.ts` rises by
    that much and no more); `src/context-new.ts` and `src/persona-new.ts` (the maintainer path in the first
    message and the guard's list when the project layer has no `maintainer`, or the existing file for an
-   update); `src/context-review.ts` (takes a persona file as a target, with no seen record) and
-   `src/persona-new.ts` (review after the session); `src/menu-texts.ts` (the review texts in both
+   update, and only in `default` mode, with no link in the path); `src/context-review.ts` (takes a persona
+   file as a target, with no seen record) and `src/persona-new.ts` (review after the session); `src/menu-texts.ts` (the review texts in both
    languages); docs of both languages (`personas.md`). Tests: the placeholder resolves to a file that
    exists; the guard's list holds the maintainer path only when the offer applies; an existing project
    `maintainer` is not overwritten; a persona file with a hard character is refused and restored; a new
