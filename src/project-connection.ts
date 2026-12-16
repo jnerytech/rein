@@ -57,7 +57,7 @@ interface ProjectFile {
 }
 
 /** The project's settings files a session in `cwd` reads: both of its folder, and the `settings.local.json` of the main checkout. */
-function projectFiles(cwd: string): { path: string; local: boolean }[] {
+export function projectFiles(cwd: string): { path: string; local: boolean }[] {
   const folders = [...new Set([cwd, checkoutRoot(cwd)])];
   const files = folders.flatMap((folder) => [
     { path: join(folder, '.claude', 'settings.json'), local: false },

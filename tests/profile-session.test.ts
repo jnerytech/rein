@@ -266,6 +266,34 @@ describe('which profile a session uses', () => {
     expect(w.said.join('\n')).not.toContain(KEY);
   });
 
+  it('token mode stops when a settings file Claude Code reads has a token, the project own included; helper mode goes on', () => {
+    const w = world();
+    const claudeDir = join(w.base, 'claude');
+    mkdirSync(claudeDir);
+    const env = { ...w.env, CLAUDE_CONFIG_DIR: claudeDir };
+    const token = JSON.stringify({ env: { ANTHROPIC_AUTH_TOKEN: 'sk-FAKE-other-token' } });
+    const places = [join(claudeDir, 'settings.json'), join(w.root, '.claude', 'settings.json'), join(w.root, '.claude', 'settings.local.json')];
+    for (const place of places) {
+      mkdirSync(join(place, '..'), { recursive: true });
+      writeFileSync(place, token);
+      w.user(profile(URL_A, KEY, 'REIN_KEY_MODE=token\n'));
+      try {
+        w.start({}, { env });
+        expect.unreachable();
+      } catch (err) {
+        const message = (err as LocalizedError).localized(texts);
+        expect(message).toContain(place);
+        expect(message).toContain('ANTHROPIC_AUTH_TOKEN');
+        expect(message).not.toContain('sk-FAKE');
+      }
+      w.user(profile(URL_A, KEY));
+      expect(w.start({}, { env })).toMatchObject({ mode: 'helper' });
+      writeFileSync(place, '{"env":{"ANTHROPIC_AUTH_TOKEN":""}}');
+      w.user(profile(URL_A, KEY, 'REIN_KEY_MODE=token\n'));
+      expect(w.start({}, { env })).toMatchObject({ mode: 'token' });
+    }
+  });
+
   it('stops when the folder has a gateway of its own at another host, and goes on at the same one', () => {
     const w = world();
     w.user(profile());

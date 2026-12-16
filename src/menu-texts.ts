@@ -740,6 +740,8 @@ const en = {
     syntax: (lines: string[]): string => `A profile file has a broken line, so the session stops:\n${lines.map((line) => `  ${line}`).join('\n')}`,
     ownGateway: (name: string, yours: string, theirs: string): string =>
       `Your own settings send sessions to ${yours}, and profile ${name} goes to ${theirs}. rein does not choose between two gateways: take one out, or start with --no-env.`,
+    ownToken: (name: string, file: string): string =>
+      `${file} sets ANTHROPIC_AUTH_TOKEN, and it would replace the key of profile ${name} (REIN_KEY_MODE=token), or go to its gateway. Take it out of that file, or use REIN_KEY_MODE=helper.`,
     configDirDiffers: (exported: string, profile: string): string => `CLAUDE_CONFIG_DIR is ${exported} here, and the profile's REIN_CONFIG_DIR is ${profile}. Unset one of them.`,
     configDirBad: (dir: string, why: 'not-owner' | 'in-repository' | 'not-folder'): string =>
       `REIN_CONFIG_DIR ${dir} is not used: ${{ 'not-owner': 'it belongs to another user', 'in-repository': 'it is inside a git repository', 'not-folder': 'it is not a folder' }[why]}.`,
@@ -1489,6 +1491,8 @@ const ptBR: MenuTexts = {
     syntax: (lines) => `Um arquivo de perfil tem uma linha quebrada, então a sessão para:\n${lines.map((line) => `  ${line}`).join('\n')}`,
     ownGateway: (name, yours, theirs) =>
       `As suas configurações mandam as sessões para ${yours}, e o perfil ${name} vai para ${theirs}. O rein não escolhe entre dois gateways: tire um deles, ou comece com --no-env.`,
+    ownToken: (name, file) =>
+      `${file} define ANTHROPIC_AUTH_TOKEN, que trocaria a chave do perfil ${name} (REIN_KEY_MODE=token) ou iria ao gateway dele. Tire-o desse arquivo, ou use REIN_KEY_MODE=helper.`,
     configDirDiffers: (exported, profile) => `CLAUDE_CONFIG_DIR é ${exported} aqui, e o REIN_CONFIG_DIR do perfil é ${profile}. Tire uma das duas.`,
     configDirBad: (dir, why) =>
       `O REIN_CONFIG_DIR ${dir} não é usado: ${{ 'not-owner': 'pertence a outro usuário', 'in-repository': 'está dentro de um repositório git', 'not-folder': 'não é uma pasta' }[why]}.`,

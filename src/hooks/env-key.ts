@@ -19,7 +19,21 @@ const MAX_BYTES = 64 * 1024;
 const GIT_TIMEOUT_MS = 3000;
 /** The names of the project's files: only these are checked against git (the user's own file is outside the repository). */
 const PROJECT_FILES = ['.env', '.env.local'];
-const GIT_REPOSITORY_ENV = ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE'];
+// The same list as GIT_REPOSITORY_ENV in locations.ts (this file imports only `node:`).
+const GIT_REPOSITORY_ENV = [
+  'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+  'GIT_COMMON_DIR',
+  'GIT_DIR',
+  'GIT_GRAFT_FILE',
+  'GIT_IMPLICIT_WORK_TREE',
+  'GIT_INDEX_FILE',
+  'GIT_NO_REPLACE_OBJECTS',
+  'GIT_OBJECT_DIRECTORY',
+  'GIT_PREFIX',
+  'GIT_REPLACE_REF_BASE',
+  'GIT_SHALLOW_FILE',
+  'GIT_WORK_TREE',
+];
 
 export type ProfileKey = { key: string } | { refused: string };
 

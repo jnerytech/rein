@@ -362,7 +362,7 @@ export function shownSettings(value: string): string {
     const data: unknown = JSON.parse(value);
     if (!isObject(data)) return value;
     const env = isObject(data.env) ? Object.fromEntries(Object.entries(data.env).map(([name, text]) => [name, SECRET_NAME.test(name) && text !== '' ? '<hidden>' : PROXY_ENV.includes(name) ? hideProxyUser(text) : text])) : data.env;
-    const helper = typeof data.apiKeyHelper === 'string' && data.apiKeyHelper !== '' && !/(api|env)-key\.js/.test(data.apiKeyHelper) ? '<hidden>' : data.apiKeyHelper;
+    const helper = typeof data.apiKeyHelper === 'string' && data.apiKeyHelper !== '' && !/^\S+ \S*\/hooks\/(api|env)-key\.js(\s|$)/.test(data.apiKeyHelper) ? '<hidden>' : data.apiKeyHelper;
     return JSON.stringify({ ...data, ...(env === undefined ? {} : { env }), ...(helper === undefined ? {} : { apiKeyHelper: helper }) });
   } catch {
     return '<hidden>';

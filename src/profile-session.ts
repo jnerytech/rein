@@ -8,7 +8,8 @@
 import { existsSync, lstatSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { LocalizedError } from './args.js';
-import { envKeyCommand, hostOf, readUserSettings, resolveConnection, takeSettingsFlag, ADDRESS_VAR } from './connection.js';
+import { envKeyCommand, hostOf, readSettingsFile, readUserSettings, resolveConnection, takeSettingsFlag, userSettingsFile, ADDRESS_VAR } from './connection.js';
+import { projectFiles } from './project-connection.js';
 import { chooseProfile, describeNote, FAMILIES, parseKeyName, readEnvProfiles, type EnvProfiles, type Family, type Note, type Origin, type Profile, type ProfileSource } from './env-profile.js';
 import { readProfileKey } from './hooks/env-key.js';
 import { checkoutRoot, reinConfigDir } from './locations.js';
@@ -184,6 +185,16 @@ export function startProfileSession(request: ProfileRequest): ProfileSession | u
   const own = connection.address ? hostOf(connection.address) : '';
   const theirs = hostOf(profile.url ?? '');
   if (own && own !== theirs) throw new LocalizedError('The folder has a gateway of its own.', (t) => t.profileSession.ownGateway(profile.name, own, theirs));
+
+  // In token mode the pin of the token is gone, so a token in a settings file Claude Code reads (the user's, or the project's) would beat the profile's.
+  if (profile.keyMode === 'token') {
+    const holder = [{ path: userSettingsFile(home) }, ...projectFiles(cwd)].find(({ path }) => {
+      const env = readSettingsFile(path)?.env;
+      const token = typeof env === 'object' && env !== null ? (env as Record<string, unknown>).ANTHROPIC_AUTH_TOKEN : undefined;
+      return typeof token === 'string' && token !== '';
+    });
+    if (holder) throw new LocalizedError('A settings file has an ANTHROPIC_AUTH_TOKEN of its own.', (t) => t.profileSession.ownToken(profile.name, holder.path));
+  }
 
   const willAsk = askFirstUse(request, read, profile, origin);
   const record = projectRecordPath(cwd, env);
