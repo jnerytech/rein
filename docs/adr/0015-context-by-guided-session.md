@@ -30,8 +30,8 @@ What exists today:
   that skips the question writes to every later session.
 - A user-started guided session already exists: `rein context new <all|persona>` (ADR 0003, step 5) opens
   the persona-creator in its project-instructions mode, with the file chosen by rein, in `acceptEdits`
-  (`src/context-new.ts`). It handles one file, nothing checks what it wrote, and nothing brings it to
-  `rein team resume`.
+  (`CONTEXT_NEW_PERMISSION`, `src/context-new.ts:25`). It handles one file, nothing checks what it wrote,
+  and nothing brings it to `rein team resume`.
 - `launch()` ends rein with Claude's exit code (`src/launch.ts:137`), so no step can follow a session.
 - A member cannot propose anything. It can only tell the lead.
 
@@ -84,16 +84,19 @@ What exists today:
   persona-creator text (project-instructions mode, both languages) says "one file per path listed".
 - For a team, the offer lists `all`, the lead's persona and each persona of the team's members (at a
   start, the ones it is about to start; at a resume, the saved ones), all marked, and the user unmarks
-  what they do not want to touch. The default is `acceptEdits`, as now.
-- A guard keeps the session's edits in those files. `acceptEdits` approves any edit, so the session gets
-  `--settings` with the hook of `lead-guard.ts`, generalized to a list of allowed files. The list is one
-  JSON array in one variable, which the hook parses: no path is split on a separator (the rule of
-  `lead-guard.ts:13` and ADR 0004 stays). The hook compares each path for exact equality after
-  `realish`, not by folder and prefix. Each listed path must be absolute, pass `assertPlainPath` (no control
-  characters) and equal its own `realish` (no component is a link); on every edit the hook compares the
-  `realish` of the target with that literal path. Without this a link `ctx/all.md -> outside/victim.md`
-  passes, because both sides resolve to the same file. Tests: `all.md.bak`, `all.md/..`, a link on the file
-  itself, a link in a parent folder and a path with a separator are refused.
+  what they do not want to touch. The permission mode is `default`, not `acceptEdits` as now (see the next
+  bullets for why): the creator already shows its draft and writes only after the user approves, so the
+  prompt that `acceptEdits` saves is one per file, and what it costs is a class of writes nobody sees.
+- A guard keeps the session's edits in those files. A guard is still wanted in `default` mode, where an
+  allowed edit asks but is not refused, so the session gets `--settings` with the hook of `lead-guard.ts`,
+  generalized to a list of allowed files. The list is one JSON array in one variable, which the hook
+  parses: no path is split on a separator (the rule of `lead-guard.ts:13` and ADR 0004 stays). The hook
+  compares each path for exact equality after `realish`, not by folder and prefix. Each listed path must
+  be absolute, pass `assertPlainPath` (no control characters) and equal its own `realish` (no component is
+  a link); on every edit the hook compares the `realish` of the target with that literal path. Without
+  this a link `ctx/all.md -> outside/victim.md` passes, because both sides resolve to the same file.
+  Tests: `all.md.bak`, `all.md/..`, a link on the file itself, a link in a parent folder and a path with a
+  separator are refused.
 - **The hook does not cover Bash, and in `acceptEdits` Claude Code approves some file commands inside
   the working directory without asking.** Measured by researcher-01 on Claude Code 2.1.349 (fake server,
   fake key): `cp`, `sed -i` (without a backup suffix), `touch`, `mkdir`, `rmdir`, `rm`, the redirections
@@ -107,8 +110,9 @@ What exists today:
   project's settings (`permissions`, `hooks`, `env`, `disableAllHooks`) and keeps rein's own `--settings`.
   The project's `CLAUDE.md` is not a setting and is still read. If the user needs the project's rules in
   this session, or `hooks-check` (`src/team/hooks-check.ts`) finds `disableAllHooks` or
-  `allowManagedHooksOnly`, the session runs in `default` mode, where every edit asks. Three things close
-  the Bash hole and this one, the second and the third being the ones that count:
+  `allowManagedHooksOnly`, the guard cannot be trusted and the session asks for one more confirmation
+  (rein says so before it starts). The mode is `default` anyway (next bullet). What follows is what is kept
+  in depth for the user who chooses `--mode acceptEdits`, and for a prompt answered too fast:
   - The session's `--settings` also carry `permissions.deny`: `Bash(sed:*)`, `cp`, `mv`, `rm`, `rmdir`,
     `touch` and `mkdir`, the pattern `LEAD_DENIED_COMMANDS` already uses, which the measurement shows
     holds with `LANG=C`, `timeout`, `env`, `xargs`, `command`, `nice`, `( )` and `$( )` in front; and
@@ -129,9 +133,21 @@ What exists today:
     comes from the model. A file outside the list that changed, appeared or went
     away is added to the review as a target, marked "changed outside the list", with undo as the default,
     restored from the text rein kept in memory. A file in the list is a target as before.
-  What is outside the watched folders (the rest of the repository) is protected only by the guard and the
-  deny list. What `acceptEdits` approves in the Claude Code version in use is a lab check, in "What stays
-  without a test".
+- **The decision: the creator's session runs in `default` mode.** The measurement shows that in
+  `acceptEdits` the redirections `>` and `>>` pass without asking, and the guard is a hook on Edit and
+  Write that does not see Bash. So `echo x > package.json` or a CI workflow rewritten by a hostile README
+  would ask nothing, and no hash of the context folders sees it. In `default` every write outside the
+  guard's list asks, and so does every Bash command that is not read-only, so the user sees it. The Bash
+  deny list and the `Edit(...)` rules above stay as a second layer that no answer to a prompt can undo. The
+  user can still pass `--mode acceptEdits` (`--safe` becomes the default and needs no flag); rein then says
+  in one line that in that mode redirections and `cp`, `sed -i`, `rm` and `touch` inside the project pass
+  without asking and are covered only for the files above. What is left out in any mode: a hostile agent
+  with `bash -c` or an interpreter, which asks, and the user who answers yes.
+- The `Edit(<path>)` rules are one rule per file, because a deny rule wins over an allow rule and a folder
+  with an exception cannot be written. The list is built from the persona catalog and the language folders
+  (`en` and the user's own languages) and covers `all`, each catalog name and each persona folder file
+  except the maintainer path. A name the catalog does not have yet is left to the hook and the hashes.
+  Tests: the maintainer path is still editable, a sibling name of the catalog is not.
 - A session that ends without changing a file leaves it alone.
 - The layer is chosen as `promote` and `edit` choose it today: `--repo`, `--project` or `--global`, else
   `defaultContextLayer` (`src/project.ts`), one layer for the whole session. A file of another layer is a
@@ -361,7 +377,10 @@ workflow and the release. It suits a small project, or a user who does not want 
    blocks; `all.md.bak`, `all.md/..`, a link and a path with a separator are refused (exact equality);
    the settings hold the Bash deny list, the `Edit` rules for the files outside the list and
    `--setting-sources user`; the guard refuses a listed path that is a link
-   or relative. The lab check of `acceptEdits` runs before step 3 ships.
+   or relative; `CONTEXT_NEW_PERMISSION` is `default` and `echo x > package.json` is not run without
+   asking in that session (the lab check below). The lab check of the permission modes runs before step 3
+   ships. rein records the Claude Code version it was measured with (2.1.349) and says in one line, without
+   blocking, when the installed one differs.
 3. **`new` with several files.** `src/context-new.ts` (parse a list, the prompt with every path),
    `src/project.ts` (`contextTarget` per name), `personas/{en,pt-BR}/persona-creator.md` (only `en` once
    ADR 0016 is in; the creator writes English and offers the reading copy at the end, section 2), `docs`.
@@ -424,6 +443,8 @@ still writes. Step 8 can wait.
 
 ## What stays without a test
 
+- That in `default` mode with rein's `--settings` the commands `echo x > package.json`, `cp`, `sed -i` and
+  `touch` inside the project ask before they run in the creator's session: a lab check before step 3 ships.
 - What `acceptEdits` approves of Bash was measured on 2.1.349 (section 2); the rest of that lab is not: a
   real model, the protected paths (`.git`, `.claude`), `//abs` and `~` in rules, `additionalDirectories`,
   links, the `auto` mode and the interactive session beyond `mv`. A new Claude Code version can change
