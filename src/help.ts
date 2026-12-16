@@ -9,7 +9,9 @@ export function contextHelpText(): string {
                               the project and asks. Saved in .rein/context (git ignores it), or in
                               your private folder for this project when rein keeps the files outside
                               the repository; --project and --global choose a private layer. It starts in
-                              acceptEdits, not yolo: it reads text that may come from others
+                              the default mode (every write asks), and when it ends rein shows
+                              what changed and asks whether to keep it
+  rein context review         Finish the review a closed terminal left
   rein context edit <all|persona> [--repo|--project|--global]
                               Edit a context file by hand, in the same place (--global: yours for
                               every project)

@@ -4,7 +4,7 @@ import { languageFlag, LocalizedError, parseArgs, RefusedError, UsageError } fro
 import { withPromptRefresh } from './claude-cli.js';
 import { formatCommand, shouldNameSession } from './command.js';
 import { helpText } from './help.js';
-import { claudeBin, launch, prepare } from './launch.js';
+import { claudeBin, endLike, launch, prepare, runSession } from './launch.js';
 import { exportEffort, withSoloHub } from './solo-hub.js';
 import { menuLanguage, MenuCancelled, openSessionProject, runInteractive } from './interactive.js';
 import { terminalAsk } from './ask-sync.js';
@@ -12,6 +12,7 @@ import { MENU_TEXTS, textsFor, type MenuTexts } from './menu-texts.js';
 import { checkSessionProject, describeSessionProject } from './project-connection.js';
 import type { LaunchOptions } from './options.js';
 import { loadPersonas, personaList, projectPersonaDir, type PersonaCatalog } from './personas.js';
+import { reviewPending, reviewSession, takeSnapshot, terminalReviewIo } from './context-review.js';
 import { contextNewLaunch, contextNewSession, parseContextNew } from './context-new.js';
 import type { ContextTarget } from './project.js';
 import { parsePersonaNew, personaNewLaunch, personaNewSession, preparePersonaDir, type PersonaTarget } from './persona-new.js';
@@ -60,7 +61,26 @@ async function launchCreator(options: LaunchOptions, catalog: PersonaCatalog, bi
   const guard = creatorGuard(target, catalog, bin, texts, options.permission);
   const args = prepare(catalog, withPromptRefresh(withSoloHub(options), bin), guard ? { settings: guard.settings } : {});
   exportEffort(args);
-  launch(bin, args, guard ? { env: guard.env } : {});
+  if (target.context) await runReviewed(bin, args, guard?.env, target.context, texts);
+  else launch(bin, args, guard ? { env: guard.env } : {});
+}
+
+/** A creator session over context files: after it, rein reviews what changed, and then ends as the session did (ADR 0015, section 4). */
+async function runReviewed(bin: string, args: string[], env: Record<string, string> | undefined, targets: ContextTarget[], texts: MenuTexts): Promise<void> {
+  const io = terminalReviewIo();
+  const snapshot = takeSnapshot(process.cwd(), targets);
+  const end = await runSession(bin, args, env ? { env } : {});
+  try {
+    await reviewSession(snapshot, io, texts.contextReview);
+  } catch (err) {
+    printErr(`rein: ${(err as Error).message}`);
+  }
+  endLike(end);
+}
+
+/** The review a closed terminal left, before a new session builds on the files it changed. */
+async function finishPendingReview(personas: ReadonlySet<string>, texts: MenuTexts): Promise<void> {
+  await reviewPending(process.cwd(), personas, terminalReviewIo(), texts.contextReview);
 }
 
 function printList(catalog: PersonaCatalog, lang: string, context: ReadonlyMap<string, number>): void {
@@ -109,7 +129,14 @@ async function main(): Promise<void> {
       await runTeam(parsed.argv, catalog, parsed.lang);
       return;
     case 'context':
+      if (parsed.argv[0] === 'review') {
+        const texts = menuLanguage(parsed.lang).texts;
+        if (parsed.argv.length > 1) throw new UsageError('Usage: rein context review');
+        if (!(await reviewPending(process.cwd(), new Set(catalog.keys()), terminalReviewIo(), texts.contextReview))) printOut(texts.contextReview.nothingPending);
+        return;
+      }
       if (parsed.argv[0] === 'new') {
+        await finishPendingReview(new Set(catalog.keys()), menuLanguage(parsed.lang).texts);
         const { options, targets } = contextNewLaunch(parseContextNew(parsed.argv.slice(1), new Set(catalog.keys())), new Set(catalog.keys()), parsed.lang ?? (process.env.REIN_LANG || undefined));
         for (const target of targets) for (const line of prepareContextFile(process.cwd(), target)) printErr(line);
         await launchCreator(options, catalog, bin, parsed.lang, { context: targets });
@@ -153,6 +180,7 @@ async function main(): Promise<void> {
       }
       const { options, confirmed, contextNew, personaNew } = result;
       if (!confirmed) return;
+      if (contextNew) await finishPendingReview(new Set(catalog.keys()), language.texts);
       for (const target of contextNew ?? []) for (const line of prepareContextFile(process.cwd(), target)) printErr(line);
       if (personaNew) for (const line of preparePersonaDir(personaNew)) printErr(line);
       checkSoloProject(options.passthrough, language.texts);
@@ -160,7 +188,8 @@ async function main(): Promise<void> {
       const guard = creatorGuard({ context: contextNew, persona: personaNew }, catalog, bin, language.texts, options.permission);
       const args = prepare(catalog, withSoloHub(options), guard ? { settings: guard.settings } : {});
       exportEffort(args);
-      launch(bin, args, guard ? { env: guard.env } : {});
+      if (contextNew) await runReviewed(bin, args, guard?.env, contextNew, language.texts);
+      else launch(bin, args, guard ? { env: guard.env } : {});
       return;
     }
     case 'launch': {

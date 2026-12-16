@@ -361,7 +361,7 @@ describe('rein context link', () => {
       ['decline', '--undo', '--undo'],
     ]) {
       expect(() => runContext(argv, PERSONAS, root, env), argv.join(' ')).toThrow(
-        'Usage: rein context [status [<persona>]] | new <all|persona> [--repo|--project|--global] | edit <all|persona> [--repo|--project|--global] | promote <all|persona> [--replace] | link <key> | decline [--undo]',
+        'Usage: rein context [status [<persona>]] | new [<all|persona>...] [--repo|--project|--global] | review | edit <all|persona> [--repo|--project|--global] | promote <all|persona> [--replace] | link <key> | decline [--undo]',
       );
     }
   });
@@ -584,10 +584,12 @@ describe('rein context edit', () => {
 
     run(['edit', 'all', '--repo'], { EDITOR: fake('ed', 'echo Rule. >> "$1"') });
     run(['edit', 'all', '--global'], { EDITOR: fake('ed', 'echo Rule. >> "$1"') });
-    expect(keys()).toEqual([]);
+    // What was edited by hand is recorded as seen, in every layer (the project too, so a change outside rein is noticed).
+    expect(record(old).seenContext).toEqual({ 'repo/all.md': expect.any(String), 'global/all.md': expect.any(String) });
 
     run(['edit', 'all', '--project'], { EDITOR: fake('ed', 'echo Rule. >> "$1"') });
-    expect(record(old)).toEqual({ name: 'shop', path: root, remote: 'github.com/acme/shop' });
+    expect(record(old)).toMatchObject({ name: 'shop', path: root, remote: 'github.com/acme/shop' });
+    expect(Object.keys(record(old).seenContext!).sort()).toEqual(['global/all.md', 'project/all.md', 'repo/all.md']);
     renameSync(root, join(base, 'moved'));
     expect(lookupProject(join(base, 'moved'), env).moved).toEqual({ key: old, path: root });
   });
@@ -605,7 +607,7 @@ describe('rein context edit', () => {
     const out: string[] = [];
 
     runContext(['edit', 'all', '--project'], PERSONAS, root, { ...env, EDITOR: 'echo Rule. >>', PATH: process.env.PATH }, (line) => out.push(line));
-    expect(record(key(root))).toEqual({ name: 'notes', path: root });
+    expect(record(key(root))).toMatchObject({ name: 'notes', path: root });
     expect(out.at(-1)).toContain('is not in git, so a move is not noticed');
     await open(root);
     expect(said).toEqual([]);

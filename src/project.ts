@@ -57,6 +57,11 @@ export interface ProjectRecord {
   remote?: string;
   /** The sha256 of every content of each repository context file the user was told about, by its path in the checkout. */
   seenRepo?: Record<string, string[]>;
+  /**
+   * The sha256 of the text of each context file of every layer as rein last saw it (kept in a review, edited by `rein context edit`),
+   * by `<layer>/<name>.md`. The next session compares to notice a change made outside rein: it is detection, not proof.
+   */
+  seenContext?: Record<string, string>;
   /** `declined`: the user did not want the lead to set the project up (ADR 0003, section 3). */
   setup?: string;
   /**
@@ -1033,6 +1038,18 @@ function defaultContextLayer(cwd: string, env: NodeJS.ProcessEnv): ContextLayer 
   return projectStorage(cwd, env).mode === 'repo' ? 'repo' : 'project';
 }
 
+/** Records the text of a file the user has just edited by hand as seen; false when there is none to record. */
+function markEdited(cwd: string, layer: ContextLayer, name: string, path: string, env: NodeJS.ProcessEnv, warn: (line: string) => void): boolean {
+  try {
+    const text = readContextFile(path);
+    if (text === undefined) return false;
+    markContextSeen(cwd, [{ layer, name, text }], env, warn);
+    return true;
+  } catch {
+    return false; // A file that cannot be used is not recorded; the next session says why.
+  }
+}
+
 function editContext(cwd: string, name: string, chosen: ContextLayer | undefined, env: NodeJS.ProcessEnv, out: (line: string) => void): void {
   const { paths, notes } = contextFiles(cwd, name, env);
   const layer = chosen ?? defaultContextLayer(cwd, env);
@@ -1060,6 +1077,8 @@ function editContext(cwd: string, name: string, chosen: ContextLayer | undefined
       const project = lookupProject(cwd, env);
       if (!project.moved) recordProject(project, env, out);
     }
+    // This text came from the user's own hand: it is not a change made outside rein.
+    markEdited(cwd, layer, name, path, env, out);
   }
 }
 
@@ -1155,6 +1174,7 @@ function promoteContext(cwd: string, name: string, replace: boolean, env: NodeJS
     throw new RefusedError(`${to} already exists: merge ${from} into it by hand. Nothing changed.`);
   }
   unlinkSync(from);
+  markEdited(cwd, 'repo', name, to, env, out);
   sayMoved(`rein: moved ${from} to ${to}.`, to, out);
 }
 
@@ -1178,14 +1198,7 @@ function replaceContext(cwd: string, name: string, from: string, env: NodeJS.Pro
   // The file keeps the mode of the one it comes from (a private 0600 text stays private), as the copy before it did.
   writeFileAtomic(to, readFileSync(from), statSync(from).mode & 0o777);
   const text = readContextFile(to);
-  if (text !== undefined && !project.moved) {
-    const hash = createHash('sha256').update(text).digest('hex');
-    const record = readRecord(recordFile(env, project.key));
-    const known = [record?.seenRepo?.[file] ?? []].flat();
-    if (!known.includes(hash)) {
-      trySave(() => writeRecord(env, project.key, { name: projectName(project.root), path: project.root, remote: originRemote(project.root), seenRepo: { ...record?.seenRepo, [file]: [...known, hash] } }), out);
-    }
-  }
+  if (text !== undefined) markContextSeen(cwd, [{ layer: 'repo', name, text }], env, out);
   unlinkSync(from);
   sayMoved(`rein: moved ${from} to ${to}, replacing the file there.`, to, out);
 }
@@ -1358,7 +1371,7 @@ export function runContext(
     return;
   }
   throw new UsageError(
-    'Usage: rein context [status [<persona>]] | new <all|persona> [--repo|--project|--global] | edit <all|persona> [--repo|--project|--global] | promote <all|persona> [--replace] | link <key> | decline [--undo]',
+    'Usage: rein context [status [<persona>]] | new [<all|persona>...] [--repo|--project|--global] | review | edit <all|persona> [--repo|--project|--global] | promote <all|persona> [--replace] | link <key> | decline [--undo]',
   );
 }
 
@@ -1406,6 +1419,75 @@ export function runProject(
   }
   if (specs !== undefined) for (const line of setSpecsMode(root, specs, { ...opts, env })) out(line);
   if (board !== undefined) for (const line of setBoardMode(root, board, { ...opts, env })) out(line);
+}
+
+/** The folder of the copies a guided session keeps until its review is done (ADR 0015, section 4). */
+export function contextPrevDir(cwd: string, env: NodeJS.ProcessEnv = process.env): string {
+  return join(projectPrivateDir(cwd, env), 'context-prev');
+}
+
+const textHash = (text: string): string => createHash('sha256').update(text).digest('hex');
+
+/**
+ * Records the text of these context files as seen: the hash for the detection of a change made outside rein, and, for
+ * the repository layer, the hash the notice of new repository context knows (`seenRepo`). A project that seems to have
+ * moved records nothing.
+ */
+export function markContextSeen(cwd: string, files: readonly { layer: ContextLayer; name: string; text: string }[], env: NodeJS.ProcessEnv, warn: (line: string) => void): void {
+  const project = lookupProject(cwd, env);
+  if (project.moved || !files.length) return;
+  const record = readRecord(recordFile(env, project.key));
+  const seenContext = { ...record?.seenContext };
+  let seenRepo = record?.seenRepo;
+  for (const { layer, name, text } of files) {
+    const hash = textHash(text);
+    seenContext[`${layer}/${name}.md`] = hash;
+    if (layer === 'repo') {
+      const file = `${REIN_DIR}/context/${name}.md`;
+      const known = [seenRepo?.[file] ?? []].flat();
+      if (!known.includes(hash)) seenRepo = { ...seenRepo, [file]: [...known, hash] };
+    }
+  }
+  trySave(() => writeRecord(env, project.key, { name: projectName(project.root), path: project.root, remote: originRemote(project.root), seenContext, ...(seenRepo ? { seenRepo } : {}) }), warn);
+}
+
+/**
+ * Tells of a context file of any layer that is not as rein last saw it, whoever wrote it (ADR 0015, step 7). The first
+ * time there is nothing recorded: the files are taken as they are, in one line, so a user with hand-written context hears of
+ * it once. After that a file that differs is "changed outside rein", one never seen is "not reviewed", each said once.
+ * `told` holds the files the notice of new repository context has just announced: they are recorded and not said twice.
+ */
+export function announceContextChanges(cwd: string, personas: ReadonlySet<string>, env: NodeJS.ProcessEnv, texts: MenuTexts['contextReview']['announce'], warn: (line: string) => void, told: ReadonlySet<string> = new Set()): void {
+  const project = lookupProject(cwd, env);
+  if (project.moved) return;
+  const now: Record<string, string> = {};
+  for (const [layer, dir] of contextDirs(checkoutRoot(cwd), project.key, env)) {
+    for (const name of contextNames(dir, (n) => personas.has(n))) {
+      try {
+        const text = readContextFile(join(dir, `${name}.md`));
+        if (text !== undefined) now[`${layer}/${name}.md`] = textHash(text);
+      } catch {
+        // A file that cannot be used is not instructions; `rein context status` says why.
+      }
+    }
+  }
+  const keys = Object.keys(now);
+  if (!keys.length) return;
+  const record = readRecord(recordFile(env, project.key));
+  const seen = record?.seenContext;
+  // The repository's files also count as seen for every content the notice of new repository context knows.
+  const known = (key: string): boolean => seen?.[key] === now[key] || [record?.seenRepo?.[`${REIN_DIR}/context/${key.slice('repo/'.length)}`] ?? []].flat().includes(now[key]!);
+  const changed = seen ? keys.filter((key) => seen[key] !== undefined && !known(key)) : [];
+  const fresh = seen ? keys.filter((key) => seen[key] === undefined && !known(key)) : [];
+  if (seen && !changed.length && !fresh.length && keys.every(known)) return;
+  const say = (list: string[], line: (files: string) => string): void => {
+    const files = list.filter((key) => !told.has(key));
+    if (files.length) warn(line(files.join(', ')));
+  };
+  if (!seen) say(keys.filter((key) => !known(key)), texts.baseline);
+  say(changed, texts.changed);
+  say(fresh, texts.notReviewed);
+  trySave(() => writeRecord(env, project.key, { name: projectName(project.root), path: project.root, remote: originRemote(project.root), seenContext: { ...seen, ...now } }), warn);
 }
 
 /**
@@ -1476,6 +1558,12 @@ export async function openProject(cwd: string, opts: OpenProjectOptions): Promis
     const seen = record === undefined ? undefined : readRecord(recordFile(env, record))?.seenRepo;
     const news = announceRepoContext(checkoutRoot(cwd), personas, seen, warn);
     if (record && Object.keys(news).length) trySave(() => writeRecord(env, record, { seenRepo: { ...seen, ...news } }), warn);
+    // After the notice of new repository files: a file of any layer that changed outside rein.
+    try {
+      announceContextChanges(cwd, personas, env, texts.contextReview.announce, warn, new Set(Object.keys(news).map((file) => `repo/${basename(file)}`)));
+    } catch (err) {
+      warn(`rein: ${(err as Error).message}`);
+    }
   };
   if (moved) {
     if (!confirm) {

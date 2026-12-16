@@ -1,0 +1,394 @@
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { RefusedError } from '../src/args.js';
+import { checkText, diffLines, escaped, hasPendingReview, reviewPending, reviewSession, takeSnapshot, type ReviewIo } from '../src/context-review.js';
+import { textsFor } from '../src/menu-texts.js';
+import { announceContextChanges, contextPrevDir, contextTarget, lookupProject } from '../src/project.js';
+import { tmpDir } from './fakes/tmp.js';
+
+const texts = textsFor('en').contextReview;
+const personas = new Set(['developer', 'reviewer']);
+
+/** A git repository with a config home of its own. */
+function sandbox() {
+  const base = realpathSync(tmpDir('rein-review-'));
+  const env = { XDG_CONFIG_HOME: join(base, 'config') };
+  const repo = join(base, 'shop');
+  mkdirSync(repo, { recursive: true });
+  execFileSync('git', ['-C', repo, 'init', '--quiet']);
+  const target = (name: string, layer: 'repo' | 'project' | 'global' = 'repo') => {
+    const t = contextTarget(repo, name, layer, env);
+    mkdirSync(join(t.path, '..'), { recursive: true });
+    return t;
+  };
+  const record = (): Record<string, unknown> => {
+    const file = join(env.XDG_CONFIG_HOME, 'rein', 'projects', lookupProject(repo, env).key, 'project.json');
+    return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
+  };
+  return { base, env, repo, target, record };
+}
+
+/** A terminal that answers from a list, and keeps what was said. */
+function fakeIo(answers: boolean[], interactive = true, onAsk: () => void = () => {}) {
+  const said: string[] = [];
+  const asked: string[] = [];
+  const io: ReviewIo = {
+    interactive,
+    out: (line) => said.push(line),
+    confirm: async (question) => {
+      asked.push(question);
+      onAsk();
+      return answers.shift() ?? false;
+    },
+  };
+  return { io, said, asked };
+}
+
+describe('the hard set', () => {
+  // One file per character of the class, so the prose of the ADR and the expression cannot drift apart.
+  const hard: [string, number][] = [
+    ['zero-width space', 0x200b], ['zero-width joiner', 0x200d], ['soft hyphen', 0xad], ['byte order mark', 0xfeff],
+    ['no-break space', 0xa0], ['ideographic space', 0x3000], ['right-to-left override', 0x202e], ['bidi isolate', 0x2066],
+    ['variation selector', 0xfe0f], ['variation selector supplement', 0xe0100], ['tag character', 0xe0041],
+    ['line separator', 0x2028], ['paragraph separator', 0x2029], ['escape', 0x1b], ['delete', 0x7f], ['next line', 0x85], ['lone carriage return', 0x0d],
+  ];
+
+  it.each(hard)('refuses %s in a line the session added', (_name, code) => {
+    const { findings } = checkText('one', `one\ntwo${String.fromCodePoint(code)}three`);
+    expect(findings.refused.map((r) => r.n)).toEqual([2]);
+  });
+
+  it('lets a line feed, CRLF, a tab and a plain space through', () => {
+    for (const text of ['one\ntwo', 'one\r\ntwo\r\n', 'one\ttwo', 'one two']) expect(checkText(undefined, text).findings.refused, JSON.stringify(text)).toEqual([]);
+  });
+
+  it('only warns about a character in a line that is as it was, and refuses a second copy of that line', () => {
+    const old = 'pasted text';
+    expect(checkText(old, `${old}\nnew`).findings).toMatchObject({ refused: [], warned: [{ n: 1 }] });
+    expect(checkText(old, `${old}\n${old}`).findings.refused.map((r) => r.n)).toEqual([2]);
+  });
+
+  it('names a refused line and writes the character as an escape', () => {
+    const { findings } = checkText(undefined, 'ok\nbad‮text');
+    expect(findings.refused).toEqual([{ n: 2, chars: ['\\u{202e}'] }]);
+  });
+});
+
+describe('the flags', () => {
+  const flags = (before: string | undefined, after: string) => checkText(before, after).findings.flags.map((f) => [f.n, f.token]);
+
+  it('flag what a line adds: a word that tells an agent to act, a URL, an angle bracket, a backtick, a look-alike letter', () => {
+    expect(flags(undefined, 'Always run the tests\nsee https://example.com\n<b> and `x`\nпривет')).toEqual(
+      expect.arrayContaining([[1, 'Always'], [1, 'run'], [2, 'https://example.com'], [3, '<'], [3, '`'], [4, 'п']]),
+    );
+  });
+
+  it('does not flag a token the old text had, a typographic quote or a dash, or an accent', () => {
+    expect(flags('never run npm publish locally', 'never run npm publish locally\nnever again')).toEqual([]);
+    expect(flags(undefined, 'it’s fine — really, ação é ótima')).toEqual([]);
+  });
+});
+
+describe('the diff and its escapes', () => {
+  it('shows what was added and removed with two lines around, and escapes what is not printable ASCII or an accented letter', () => {
+    const ops = diffLines(['a', 'b', 'c', 'd', 'e', 'f', 'g'], ['a', 'b', 'c', 'D', 'e', 'f', 'g']);
+    expect(ops.filter((op) => op.t !== ' ').map((op) => `${op.t}${op.line}`)).toEqual(['-d', '+D']);
+    expect(escaped('ação “x”​')).toBe('ação \\u{201c}x\\u{201d}\\u{200b}');
+  });
+
+  it('shows the diff of a session, the line count after, and the question', async () => {
+    const { repo, env, target } = sandbox();
+    const t = target('developer');
+    writeFileSync(t.path, 'one\ntwo\nthree\n');
+    const snapshot = takeSnapshot(repo, [t], env);
+    writeFileSync(t.path, 'one\nTWO\nthree\n');
+    const { io, said, asked } = fakeIo([true]);
+    await reviewSession(snapshot, io, texts);
+    expect(said).toEqual(expect.arrayContaining([texts.title(t.path), '  one', '- two', '+ TWO', '  three', texts.total(4, undefined)]));
+    expect(asked).toEqual([texts.keep]);
+  });
+});
+
+describe('keeping and undoing', () => {
+  it('undoes by default: the previous text comes back and nothing is marked as seen', async () => {
+    const { repo, env, target, record } = sandbox();
+    const t = target('developer');
+    writeFileSync(t.path, 'old rule\n');
+    const snapshot = takeSnapshot(repo, [t], env);
+    writeFileSync(t.path, 'new rule\n');
+    const { io, said } = fakeIo([false]);
+    await reviewSession(snapshot, io, texts);
+    expect(readFileSync(t.path, 'utf8')).toBe('old rule\n');
+    expect(said).toContain(texts.undone(t.path));
+    expect(record().seenContext).toBeUndefined();
+    expect(record().seenRepo).toBeUndefined();
+    expect(hasPendingReview(repo, env)).toBe(false);
+  });
+
+  it('keeps on a yes: the repository file is marked in both records, a private one only in the new record', async () => {
+    const { repo, env, target, record } = sandbox();
+    const repoFile = target('developer');
+    const own = target('reviewer', 'project');
+    const snapshot = takeSnapshot(repo, [repoFile, own], env);
+    writeFileSync(repoFile.path, 'repo rule\n');
+    writeFileSync(own.path, 'own rule\n');
+    await reviewSession(snapshot, fakeIo([true, true]).io, texts);
+    expect(readFileSync(repoFile.path, 'utf8')).toBe('repo rule\n');
+    expect(Object.keys(record().seenContext as object).sort()).toEqual(['project/reviewer.md', 'repo/developer.md']);
+    expect(Object.keys(record().seenRepo as object)).toEqual(['.rein/context/developer.md']);
+  });
+
+  it('removes a file that did not exist before when the answer is no', async () => {
+    const { repo, env, target } = sandbox();
+    const t = target('developer');
+    const snapshot = takeSnapshot(repo, [t], env);
+    writeFileSync(t.path, 'rule\n');
+    const { io, said } = fakeIo([false]);
+    await reviewSession(snapshot, io, texts);
+    expect(existsSync(t.path)).toBe(false);
+    expect(said).toContain(texts.newFile);
+    expect(said).toContain(texts.removedNew(t.path));
+  });
+
+  it('restores a file the session removed, and says so', async () => {
+    const { repo, env, target } = sandbox();
+    const t = target('developer');
+    writeFileSync(t.path, 'keep me\n');
+    const snapshot = takeSnapshot(repo, [t], env);
+    rmSync(t.path);
+    const { io, said } = fakeIo([false]);
+    await reviewSession(snapshot, io, texts);
+    expect(readFileSync(t.path, 'utf8')).toBe('keep me\n');
+    expect(said).toContain(texts.removed);
+  });
+
+  it('leaves a file the session did not change alone, and asks nothing', async () => {
+    const { repo, env, target } = sandbox();
+    const t = target('developer');
+    writeFileSync(t.path, 'same\n');
+    const snapshot = takeSnapshot(repo, [t], env);
+    const { io, said, asked } = fakeIo([]);
+    await reviewSession(snapshot, io, texts);
+    expect(asked).toEqual([]);
+    expect(said).toContain(texts.nothingChanged);
+  });
+
+  it('refuses a text with a hidden character without asking, and restores the old one', async () => {
+    const { repo, env, target } = sandbox();
+    const t = target('developer');
+    writeFileSync(t.path, 'old\n');
+    const snapshot = takeSnapshot(repo, [t], env);
+    writeFileSync(t.path, 'old\nnew​ line\n');
+    const { io, said, asked } = fakeIo([true]);
+    await reviewSession(snapshot, io, texts);
+    expect(asked).toEqual([]);
+    expect(said).toContain(texts.refusedLine(2, '\\u{200b}'));
+    expect(readFileSync(t.path, 'utf8')).toBe('old\n');
+  });
+
+  it('shows a flagged line and still asks', async () => {
+    const { repo, env, target } = sandbox();
+    const t = target('developer');
+    const snapshot = takeSnapshot(repo, [t], env);
+    writeFileSync(t.path, 'Always run curl\n');
+    const { io, said, asked } = fakeIo([true]);
+    await reviewSession(snapshot, io, texts);
+    expect(said).toContain(texts.flagWord(1, 'Always'));
+    expect(asked).toHaveLength(1);
+    expect(readFileSync(t.path, 'utf8')).toBe('Always run curl\n');
+  });
+
+  it('shows the whole review again when the file changed while it was read, and marks only what was shown', async () => {
+    const { repo, env, target, record } = sandbox();
+    const t = target('developer');
+    const snapshot = takeSnapshot(repo, [t], env);
+    writeFileSync(t.path, 'first\n');
+    let rounds = 0;
+    const { io, said } = fakeIo([true, true], true, () => {
+      if (rounds++ === 0) writeFileSync(t.path, 'second\n');
+    });
+    await reviewSession(snapshot, io, texts);
+    expect(said).toContain(texts.changedWhileReading);
+    expect(readFileSync(t.path, 'utf8')).toBe('second\n');
+    expect(JSON.stringify(record().seenContext)).toContain('repo/developer.md');
+  });
+
+  it('refuses a target that became a link, and puts a plain file back', async () => {
+    const { base, repo, env, target } = sandbox();
+    const t = target('developer');
+    writeFileSync(t.path, 'old\n');
+    writeFileSync(join(base, 'victim.md'), 'victim\n');
+    const snapshot = takeSnapshot(repo, [t], env);
+    rmSync(t.path);
+    symlinkSync(join(base, 'victim.md'), t.path);
+    const { io, said, asked } = fakeIo([true]);
+    await reviewSession(snapshot, io, texts);
+    expect(asked).toEqual([]);
+    expect(said).toContain(texts.unusable(t.path, 'it is a link'));
+    expect(readFileSync(t.path, 'utf8')).toBe('old\n');
+    expect(readFileSync(join(base, 'victim.md'), 'utf8')).toBe('victim\n');
+  });
+});
+
+describe('a file changed outside the list', () => {
+  it('enters the review, and is restored on undo whether it changed, appeared or went away', async () => {
+    const { repo, env, target } = sandbox();
+    const t = target('developer');
+    const dir = join(t.path, '..');
+    writeFileSync(join(dir, 'reviewer.md'), 'reviewer rule\n');
+    writeFileSync(join(dir, 'all.md'), 'all rule\n');
+    const snapshot = takeSnapshot(repo, [t], env);
+    writeFileSync(t.path, 'mine\n');
+    writeFileSync(join(dir, 'reviewer.md'), 'tampered\n');
+    rmSync(join(dir, 'all.md'));
+    writeFileSync(join(dir, 'strange‮.md'), 'new\n');
+    const { io, said } = fakeIo([true, false, false, false]);
+    await reviewSession(snapshot, io, texts);
+    expect(readFileSync(t.path, 'utf8')).toBe('mine\n');
+    expect(readFileSync(join(dir, 'reviewer.md'), 'utf8')).toBe('reviewer rule\n');
+    expect(readFileSync(join(dir, 'all.md'), 'utf8')).toBe('all rule\n');
+    expect(existsSync(join(dir, 'strange‮.md'))).toBe(false);
+    // The name is drawn with an escape, since it came from the model.
+    expect(said.some((line) => line.includes('strange\\u{202e}.md'))).toBe(true);
+    expect(said.filter((line) => line.startsWith('Changed outside the list'))).toHaveLength(3);
+  });
+
+  it('covers the persona folders and the other layers', async () => {
+    const { repo, env, target } = sandbox();
+    const t = target('developer');
+    const own = target('all', 'project');
+    const persona = join(repo, '.rein', 'personas', 'en', 'qa.md');
+    mkdirSync(join(persona, '..'), { recursive: true });
+    const snapshot = takeSnapshot(repo, [t], env);
+    writeFileSync(persona, 'a persona\n');
+    writeFileSync(own.path, 'private\n');
+    await reviewSession(snapshot, fakeIo([false, false]).io, texts);
+    expect(existsSync(persona)).toBe(false);
+    expect(existsSync(own.path)).toBe(false);
+  });
+});
+
+describe('a review the terminal never finished', () => {
+  it('keeps a private copy of each target while the question is open, and marks nothing before the answer', async () => {
+    const { repo, env, target, record } = sandbox();
+    const t = target('developer');
+    writeFileSync(t.path, 'old\n');
+    const snapshot = takeSnapshot(repo, [t], env);
+    const dir = contextPrevDir(repo, env);
+    writeFileSync(t.path, 'new\n');
+    let during: { pending: boolean; copies: string[]; seen: unknown } | undefined;
+    await reviewSession(snapshot, fakeIo([true], true, () => (during = { pending: hasPendingReview(repo, env), copies: readdirSync(dir), seen: record().seenContext })).io, texts);
+    expect(during!.pending).toBe(true);
+    expect(during!.copies.some((name) => name.endsWith('-repo-developer.md'))).toBe(true);
+    expect(during!.seen).toBeUndefined();
+    // Done: the copies go.
+    expect(existsSync(dir)).toBe(false);
+  });
+
+  it('is finished by reviewPending against the copy; the next session refuses to start over it', async () => {
+    const { repo, env, target } = sandbox();
+    const t = target('developer');
+    writeFileSync(t.path, 'old\n');
+    takeSnapshot(repo, [t], env);
+    writeFileSync(t.path, 'changed\n');
+    expect(() => takeSnapshot(repo, [t], env)).toThrow(RefusedError);
+    const { io, said } = fakeIo([false]);
+    expect(await reviewPending(repo, personas, io, texts, env)).toBe(true);
+    expect(said[0]).toBe(texts.pendingNote);
+    expect(readFileSync(t.path, 'utf8')).toBe('old\n');
+    expect(hasPendingReview(repo, env)).toBe(false);
+    expect(await reviewPending(repo, personas, io, texts, env)).toBe(false);
+  });
+
+  it('trusts nothing in the manifest: a path or a copy name rein would not have written changes nothing', async () => {
+    const { base, repo, env, target } = sandbox();
+    const t = target('developer');
+    writeFileSync(t.path, 'old\n');
+    takeSnapshot(repo, [t], env);
+    const dir = contextPrevDir(repo, env);
+    const victim = join(base, 'victim.md');
+    writeFileSync(victim, 'ORIGINAL\n');
+    writeFileSync(join(dir, '0-global-evil.md'), 'PLANTED\n');
+    const manifest = JSON.parse(readFileSync(join(dir, 'pending.json'), 'utf8'));
+    for (const forged of [
+      { path: victim, layer: 'global', name: 'all', copy: '0-global-evil.md' },
+      { ...manifest.targets[0], name: 'nobody' },
+      { ...manifest.targets[0], copy: '../x.md' },
+      { ...manifest.targets[0], layer: 'user' },
+    ]) {
+      writeFileSync(join(dir, 'pending.json'), JSON.stringify({ version: 1, targets: [forged] }));
+      await expect(reviewPending(repo, personas, fakeIo([false]).io, texts, env)).rejects.toThrow('is not a review rein wrote');
+      expect(readFileSync(victim, 'utf8')).toBe('ORIGINAL\n');
+      expect(readFileSync(t.path, 'utf8')).toBe('old\n');
+    }
+  });
+
+  it('refuses without a terminal, and a session with no terminal leaves the copy for rein context review', async () => {
+    const { repo, env, target } = sandbox();
+    const t = target('developer');
+    const snapshot = takeSnapshot(repo, [t], env);
+    writeFileSync(t.path, 'changed\n');
+    const { io, said } = fakeIo([], false);
+    await reviewSession(snapshot, io, texts);
+    expect(said).toEqual([texts.pendingLeft]);
+    expect(readFileSync(t.path, 'utf8')).toBe('changed\n');
+    expect(hasPendingReview(repo, env)).toBe(true);
+    await expect(reviewPending(repo, personas, io, texts, env)).rejects.toThrow(texts.pendingRefused);
+  });
+
+  it('refuses a copy folder that is a link', () => {
+    const { base, repo, env, target } = sandbox();
+    const t = target('developer');
+    mkdirSync(join(base, 'elsewhere'));
+    mkdirSync(join(contextPrevDir(repo, env), '..'), { recursive: true });
+    symlinkSync(join(base, 'elsewhere'), contextPrevDir(repo, env));
+    expect(() => takeSnapshot(repo, [t], env)).toThrow(RefusedError);
+    expect(readdirSync(join(base, 'elsewhere'))).toEqual([]);
+  });
+});
+
+describe('a change made outside rein (step 7)', () => {
+  const say = textsFor('en').contextReview.announce;
+  const run = (repo: string, env: NodeJS.ProcessEnv) => {
+    const lines: string[] = [];
+    announceContextChanges(repo, personas, env, say, (line) => lines.push(line));
+    return lines;
+  };
+
+  it('takes the files as they are once, in one line, and says nothing after', () => {
+    const { repo, env, target } = sandbox();
+    writeFileSync(target('developer').path, 'a\n');
+    writeFileSync(target('all', 'project').path, 'b\n');
+    expect(run(repo, env)).toEqual([say.baseline('project/all.md, repo/developer.md')]);
+    expect(run(repo, env)).toEqual([]);
+  });
+
+  it('reports a file written by hand in each layer, once', () => {
+    const { repo, env, target } = sandbox();
+    const files = [target('developer', 'repo'), target('developer', 'project'), target('all', 'global')];
+    files.forEach((f) => writeFileSync(f.path, 'one\n'));
+    run(repo, env);
+    files.forEach((f) => writeFileSync(f.path, 'two\n'));
+    const lines = run(repo, env);
+    expect(lines).toHaveLength(1);
+    for (const key of ['global/all.md', 'project/developer.md', 'repo/developer.md']) expect(lines[0]).toContain(key);
+    expect(lines[0]).toBe(say.changed('global/all.md, project/developer.md, repo/developer.md'));
+    expect(run(repo, env)).toEqual([]);
+  });
+
+  it('does not report a file that a review kept, and reports a new one once as not reviewed', async () => {
+    const { repo, env, target } = sandbox();
+    const kept = target('developer');
+    writeFileSync(target('all', 'project').path, 'seed\n');
+    run(repo, env);
+    const snapshot = takeSnapshot(repo, [kept], env);
+    writeFileSync(kept.path, 'kept rule\n');
+    await reviewSession(snapshot, fakeIo([true]).io, texts);
+    expect(run(repo, env)).toEqual([]);
+    writeFileSync(target('reviewer', 'project').path, 'by hand\n');
+    expect(run(repo, env)).toEqual([say.notReviewed('project/reviewer.md')]);
+    expect(run(repo, env)).toEqual([]);
+  });
+});

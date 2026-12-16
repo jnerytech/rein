@@ -48,6 +48,7 @@ rein context edit developer     # o mesmo arquivo, à mão: .rein/context/develo
 rein context edit all --global  # o seu, para todo projeto; --project é o seu arquivo privado deste projeto
 rein context promote developer  # move o seu developer.md deste projeto para .rein/context/
 rein context promote developer --replace  # o mesmo, no lugar do arquivo que já está lá
+rein context review             # termina a revisão que um terminal fechado deixou
 rein context decline            # sem preparação pela líder de uma equipe aqui (--undo oferece de novo)
 ```
 
@@ -75,6 +76,17 @@ sessão se o seu Claude Code não é a versão em que isto foi medido (2.1.349).
 - As regras de bloqueio citam cada arquivo pelo caminho. Uma pasta de projeto com `[`, `*` ou `?` no nome pode fazê-las falhar; o hook continua valendo.
 
 A rede de segurança é a revisão depois da sessão, que cobre os arquivos de contexto e de persona, não o resto do repositório.
+
+### A revisão depois da sessão
+
+Quando a sessão termina, o rein confere cada arquivo que ela devia escrever e todo outro arquivo das pastas de contexto das três camadas e das pastas de persona. Um arquivo que mudou, apareceu ou sumiu fora da lista entra na revisão, marcado como "Mudou fora da lista", e volta ao que era se você desfizer.
+
+- O rein lê cada arquivo com cuidado (arquivo comum, sem link, até 64 KB, sem byte NUL) e recusa, sem perguntar, uma linha que a sessão acrescentou ou mudou e que tem um caractere que você não vê: caracteres de largura zero e hífen suave, espaço sem quebra, controles bidirecionais, seletores de variação, caracteres de tag e separadores de linha ou parágrafo. Um caractere numa linha que já estava no arquivo antes da sessão só avisa. O texto recusado é trocado pelo anterior.
+- Linhas que a sessão acrescentou com algo novo para olhar são sinalizadas, não recusadas: uma URL, `<` ou `>`, um acento grave, uma letra fora do Latin-1 e do Latin Estendido-A, ou uma palavra que manda um agente agir (`sudo`, `curl`, `rm`, `npm publish`, `ignore`, `execute`, `run`, `delete`, `always`, `never` e algumas em português).
+- O rein mostra o diff com duas linhas ao redor de cada mudança e a contagem de linhas depois (aviso acima de 80). Todo caractere que não é ASCII imprimível nem letra acentuada aparece como escape, como `\u{200b}`, para você ver o que está no arquivo.
+- **Manter?** A resposta é não, a menos que você digite `y`. Antes, o rein descarta o que você digitou durante a sessão e lê uma linha inteira, e nenhuma opção ou variável responde por você. Desfazer restaura o texto que o rein guardou na memória antes da sessão; um arquivo que não existia é removido.
+- Um arquivo mantido é marcado como visto: o texto dele é registrado em `project.json`, e a próxima sessão diz "o contexto de … mudou fora do rein" para um arquivo cujo texto não é o que você manteve. Na primeira vez, o rein toma os arquivos como estão, numa só linha. É detecção, não prova: um membro em yolo também escreve em `project.json`.
+- O rein copia cada alvo para `projects/<chave>/context-prev/` (privado) antes da sessão. Se o terminal fechar antes de a revisão acabar, `rein context review` termina a revisão com essas cópias, e o próximo `rein context new` a roda primeiro. Sem terminal ele recusa e deixa as cópias. A cópia é uma base que a sessão pode ter mudado: compare com o `git` onde der.
 
 Sem flag, `edit` e `new` usam `.rein/context/` num projeto que guarda os arquivos no repositório, e o seu arquivo privado do projeto quando os guarda fora. Se você tem um arquivo privado no antigo lugar padrão, o `edit` diz onde ele está.
 
