@@ -72,31 +72,54 @@ What exists today:
   `all`). rein picks every path (`contextTarget`); the first message lists them, and the creator interviews
   once, drafts at most 15 lines per file, shows the draft and writes only after the user approves. The
   persona-creator text (project-instructions mode, both languages) says "one file per path listed".
-- For a team, the offer lists `all`, the lead's persona and each persona of the active members, all marked,
-  and the user unmarks what they do not want to touch. The default is `acceptEdits`, as now.
+- For a team, the offer lists `all`, the lead's persona and each persona of the team's members (at a
+  start, the ones it is about to start; at a resume, the saved ones), all marked, and the user unmarks
+  what they do not want to touch. The default is `acceptEdits`, as now.
 - A guard keeps the session's edits in those files. `acceptEdits` approves any edit, so the session gets
-  `--settings` with the hook of `lead-guard.ts`, generalized to a list of allowed files (the same code, an
-  environment variable with the paths). Bash is not covered: its own prompts stay, and what the project
-  holds is data, as the creator's text already says.
+  `--settings` with the hook of `lead-guard.ts`, generalized to a list of allowed files. The list is one
+  JSON array in one variable, which the hook parses: no path is split on a separator (the rule of
+  `lead-guard.ts:13` and ADR 0004 stays). The hook compares each path for exact equality after
+  `realish`, not by folder and prefix. Tests: `all.md.bak`, `all.md/..`, a link and a path with a
+  separator are refused.
+- **The hook does not cover Bash, and in `acceptEdits` Claude Code approves `mkdir`, `touch`, `rm`,
+  `rmdir`, `mv`, `cp` and `sed` inside the working directory without asking** (its permission-modes page).
+  A hostile README could make the session rewrite `.rein/context/devops.md`, which is not in the list, with
+  `sed -i`. Two things close it, the second being the one that counts:
+  - The session's `--settings` also carry `permissions.deny` for `Bash(sed:*)`, `cp`, `mv`, `rm`, `rmdir`,
+    `touch` and `mkdir`, the pattern `LEAD_DENIED_COMMANDS` already uses. That removes the automatic
+    approval; it does not stop `bash -c` or an interpreter, which still ask.
+  - Before the session rein hashes every file in the context folders of all layers and in the persona
+    folders (names included), and after it again. A file outside the list that changed, appeared or went
+    away is added to the review as a target, marked "changed outside the list", with undo as the default,
+    restored from the text rein kept in memory. A file in the list is a target as before.
+  What `acceptEdits` approves in the Claude Code version in use is a lab check, in "What stays without a
+  test".
 - A session that ends without changing a file leaves it alone.
+- The layer is chosen as `promote` and `edit` choose it today: `--repo`, `--project` or `--global`, else
+  `defaultContextLayer` (`src/project.ts`), one layer for the whole session. A file of another layer is a
+  second session.
 - By ADR 0016 the creator writes every context file in English, whatever language the user speaks, and the
   interview is held in the user's language. At the end it asks "Save a copy in <language> to read? It is
   never sent to a model." and, on yes, writes the copy to the path rein gave for it
   (`projects/<key>/copies/<lang>/context/<name>.md`). rein adds those paths to the guard's list when the
-  language is not English, skips them in the review of section 4 (nothing loads them), and writes their
-  first line (the hash of the English file) when the session ends.
+  language is not English. They are not diffed (nothing loads them) but the hard set of section 4 runs on
+  each, and a copy that fails is deleted. rein writes the first line, with the hash, after the review has
+  kept the English file (ADR 0016, section 3). The review always shows the English text, never the copy.
 
 ### 3. The session runs inside the command that offers it
 
-- `launch()` is split: `runSession(bin, args, hooks)` returns a promise with the exit status, and `launch`
-  is `runSession` followed by `process.exit`, as now. The signal handling stays the same. The commands below
+- `launch()` is split: `runSession(bin, args, hooks)` returns a promise of `{ code, signal }`, and `launch`
+  is `runSession` followed by `process.exit`, as now. After a signal the review still runs (files may have
+  changed) but the team is not started. The signal handling stays the same. The commands below
   use `runSession`, so rein goes on after the session: it reviews (section 4) and then starts or resumes the
   team in the same terminal.
 - **Starting a team in a project with no context.** `pendingSetup` is true and the user has not declined:
   before anything starts, the CLI asks "This project has no context yet. Set it up now? [y/N]" (the
   `ask-sync.ts` question, default no). Yes runs the guided session for `all` and the team's personas, then
   the review, then the team starts. No records the decline (`rein context decline`) and says in one line how
-  to undo it. The question about git tracking `.rein/` (`project-setup-storage.md`, asked by the lead now) is
+  to undo it. A session in which the user keeps nothing (every file undone, or none changed) counts as
+  a decline too and says so, so the question does not come back at every start. The question about git
+  tracking `.rein/` (`project-setup-storage.md`, asked by the lead now) is
   asked here, once, before the session. Not asked with `--print-cmd` or with no terminal.
 - **Resuming a team.** `rein team resume --context`, and a new choice in the team menu's resume step
   (`Resume` / `Resume and update the context first`, `src/team/menu.ts:204-234`) run the session and the
@@ -104,33 +127,47 @@ What exists today:
 
 ### 4. After the session, rein checks and the user keeps or undoes
 
-- Before the session rein copies each target to `projects/<key>/context-prev/` (private, mode 0700, not in
-  the repository, `lstat` on each level, copy created with `openSync(tmp, 'wx', 0o600)` and a random
-  suffix). It also keeps the text and hash in memory.
+- Before the session rein keeps the text and hash of each target **in memory**; the diff and the undo use
+  that, because a session with Bash could overwrite a file on disk. It also copies each target to
+  `projects/<key>/context-prev/` (private, mode 0700, not in the repository, `lstat` on each level, copy
+  created with `openSync(tmp, 'wx', 0o600)` and a random suffix), only for the case of a terminal closed
+  before the review (below).
 - When the session ends, for each target rein reads the file safely (a regular file, no link in its path as
   `assertReinLayerPath` checks, at most 64 KB, no NUL) and checks the **whole file** against a hard set. Any
-  character of `\p{C}` except the line feed, or of `\p{Z}` except the plain space, is refused: the zero-width
-  characters, bidi controls, variation selectors, the tag characters U+E0000 to U+E007F (invisible to a
-  terminal, read by a model), U+2028 and U+2029. A file with one is not kept: the review names the line and
-  restores the previous text.
+  character of the class `[\p{C}\p{Z}\u{FE00}-\u{FE0F}\u{E0100}-\u{E01EF}]` is refused, except the line feed,
+  the tab and the plain space. `\r\n` is read as a line feed first, so a file with CRLF passes. The class
+  covers the zero-width characters (including U+200D, so an emoji sequence with a joiner is refused: context
+  is plain facts), the soft hyphen, the byte order mark, the no-break space, bidi controls, the variation
+  selectors (they are category Mn, so `\p{C}` alone misses them), the tag characters U+E0000 to U+E007F
+  (invisible to a terminal, read by a model), U+2028 and U+2029. A file with one is not kept: the review
+  names the line and restores the previous text. The test builds one file per character of the class
+  (and one with CRLF, one with a tab, which pass) so the prose and the regex cannot drift apart.
 - The **changed lines** (the diff against the copy) are also looked at, but only flagged, because the user
   is there and a refusal would also catch honest text: a letter outside ASCII and Latin-1 and Latin
   Extended-A (a possible look-alike), a URL or `mailto:` or `data:`, `<` or `>`, a backtick, and the words
-  `sudo`, `curl`, `rm`, `npm publish`, `ignore`, `execute`, `rode`, `apague`, `sempre`, `nunca`, `always`,
-  `never`, `run`, `delete`, in any case. A flagged line says "this line tells an agent to do something".
+  `sudo`, `curl`, `rm` (as a whole word), `npm publish`, `ignore`, `execute`, `rode`, `apague`, `sempre`,
+  `nunca`, `always`, `never`, `run`, `delete`, in any case. Only what the change **adds** is flagged: a
+  token that the previous file did not already contain. Rein's own context says "never run `npm publish`
+  locally", so a flag on every instruction would be noise. A flagged line says "this line tells an agent to
+  do something".
 - rein shows the diff with two lines around each change, the line count after (a warning past 80, as now)
   and every character outside printable ASCII that is not a normal accented letter drawn as an escape
   (`\u{…}`), so what the user sees is what is in the file. Then "Keep it? [y/N]": the default undoes. There is
   no flag or variable that answers it. This is per file.
 - **Keep** records the hash of the text that was shown as seen (`seenRepo` in `project.json`, as
-  `replaceContext` does), and removes the copy. Before it records, rein reads the file again: if the hash
-  is not the one the diff was made from, it says "the file changed while you were reading it" and shows the
-  review again. **Undo** restores the copy (through `wx` and a rename; a file that did not exist is
-  removed) and says so. An unkept change is never marked as seen, so the notice of ADR 0003, section 6
-  fires for it at the next start.
+  `replaceContext` does: the hash is of the text `readContextFile` returns, or the notice of the next
+  start fires), and removes the copy. `seenRepo` exists only for the repository layer
+  (`announceRepoContext`), so a file of the project or global layer is kept with no record, and no notice,
+  as today. Before it records, rein reads the file again: if the hash is not the one the diff was made
+  from, it says "the file changed while you were reading it" and shows the review again. **Undo** restores
+  the text kept in memory (through `wx` and a rename; a file that did not exist is removed) and says so.
+  An unkept change is never marked as seen, so the notice of ADR 0003, section 6 fires for it at the next
+  start.
 - A review the terminal never finished (it was closed during the session) leaves the copy. `rein context
-  review` runs the same check on whatever copy is there. The next `rein context` and `rein team resume` say
-  that one is waiting.
+  review` runs the same check on that copy, and says that a copy left on disk is a base the session might
+  have changed, so it compares with `git` where it can. The next `rein context new`, `resume --context` and
+  `rein team resume` run the pending review **first**, so a new session never takes an unreviewed change as
+  its base.
 
 ### 5. What restarts, and how the user is told
 
@@ -153,8 +190,8 @@ design) is gone, and so is its code. Kept, because it still fits a user who read
 classes and look-alike rule (now two tiers, section 4), the hash of the target checked before the write, the
 temporary file opened with `wx` and a random suffix, the atomic rename, the default of no, no flag that
 answers the question, the refusal inside a session in the function that writes, and the escape display.
-The `wx` flaw of `replaceContext` and `promote` (`copyFileSync` to `<target>.<pid>.tmp` follows a link a
-repository can commit) ships first, as its own commit, before any step below.
+The `wx` flaw of `replaceContext` (`copyFileSync` to `<target>.<pid>.tmp` followed a link a repository can
+commit; `promoteContext` already used `COPYFILE_EXCL`) was fixed first, as its own commit (`e6824e7`).
 
 ### 7. The creator can suggest a project maintainer
 
@@ -180,9 +217,12 @@ workflow and the release. It suits a small project, or a user who does not want 
   offers starts safe: push, publish or release, deploy, delete a branch or data, run a migration, change
   the CI's permissions. Each unchecked action is written as "ask the user before: ...". Nothing is
   pre-checked.
-- **Workspace and model.** `workspace: main` is the recommended answer to the question the creator already
-  asks, since a solo session works in the user's checkout; `worktree` stays one choice away. `model: opus`
-  and `effort: medium` are offered as the default, as for rein's own.
+- **Workspace and model.** The creator asks the workspace question it already asks, with `worktree` as the
+  recommended answer. A solo session ignores the key (`personaWorkspace` is read only for a team, in
+  `src/team/workspace.ts:24`), so it only matters if someone puts the persona in a team, and there `main`
+  would put a code writer in the main checkout next to the lead and the devops, against the rule that
+  only readers, reviewers and integrators work there. `main` is the user's choice, as it is for rein's own
+  maintainer. `model: opus` and `effort: medium` are offered as the default.
 - **Where it is written.** `.rein/personas/en/maintainer.md` in the project (by ADR 0016, English only; the
   creator offers the reading copy as it does for context). `rein persona new` already chooses the place
   from the flag or the folder; here the project is the default. Git ignores `.rein/` unless the user
@@ -192,14 +232,34 @@ workflow and the release. It suits a small project, or a user who does not want 
   file as one more target: the hard set on the whole file, the flags on the changed lines, the diff, the
   keep or undo. There is no "seen" record for it, since a persona is not a context file; the user keeps it
   after reading it. The same review runs after `rein persona new` for any persona, which today has none.
+  For a persona the review adds three things:
+  - **The fields as rein reads them.** The frontmatter is read with `parsePersonaFile`
+    (`src/personas.ts:112`), whose `field()` takes the first `workspace:` line and ignores a second one in
+    silence. The review prints one line made by rein, `model`, `effort`, `workspace` and the tiers as the
+    parser read them, with a mark on each that changed, and shows `workspace` with emphasis when it goes
+    from `worktree` to `main`. It does not refuse a changed value: editing a persona is normal.
+  - **A bad field is an error.** When `invalid[]` is not empty (`invalid effort "turbo"`, `invalid
+    workspace ...`) the review shows it as an error, and the default is to undo, so the user does not keep a
+    persona whose field fell back to the default without their seeing it.
+  - **The list of what needs the user first, in a box.** The creator writes it under a fixed heading,
+    `## Ask the user before`. The review prints that section, and only it, before the full diff:
+    "the maintainer does these without asking: everything not listed here". A file without that heading gets
+    a warning. A new file has every line changed, so the marks are noise there; the box is where an injected
+    line that removes an item would show.
 - **When one exists.** The creator checks the catalog first. A `maintainer` in the project layer is not
   overwritten: the creator offers to update it, shows what would change and writes only after approval, and
   the diff of the review shows it again. One in the user layer or built-in is named in the question ("this
   would replace your own maintainer in this project").
+  The maintainer path is in the guard's list before the question, since rein builds the list before the
+  session. So the review always treats that path as a target: a file the user did not ask for shows as
+  "new, not requested" and undo is the default. The write that creates the file uses `wx` (it never
+  replaces one), and an update checks the hash of the file it read, as `replaceContext` does, because the
+  guard covers the path and the model does the writing.
 - **Not in the team's context.** The maintainer is for solo work. The team offers of section 3 list `all`,
   the lead and the personas of the active members, so it is not there. `all.md` still reaches it, as it
   reaches every persona. Its description says "for a solo session", so a lead that reads the catalog does
-  not pick it for a team by habit; a user who puts it in a team gets `workspace: main` as written.
+  not pick it for a team by habit; a user who puts it in a team gets the workspace the file says
+  (`worktree` unless they chose `main`).
 - **Not a built-in persona.** The useful part of a maintainer is the project's commands and its list of what
   to ask first, and a built-in one would hold neither. A generic one would also be the `developer` with the
   `devops` rules and a release step, with a default that can publish. ADR 0004 cut the built-ins to twelve
@@ -245,25 +305,30 @@ workflow and the release. It suits a small project, or a user who does not want 
 
 ## Implementation plan
 
-0. **The temporary-file flaw, alone.** `replaceContext` and `promote` open the temporary file with `wx` and a
-   random suffix (`src/project.ts:1131-1195`). Test: a link at the old temporary name is not followed.
+0. **Done:** the temporary-file flaw of `replaceContext`, in `e6824e7`. Nothing to do here.
 1. **`runSession`.** Split `launch` (`src/launch.ts`); the signal handling and the exit status are kept.
    Tests in `tests/launch.test.ts`: the promise resolves with the code, `launch` still exits with it, a
    signal ends it as before.
 2. **Guard for the creator's edits.** Generalize `src/hooks/lead-guard.ts` to a list of paths; build the
-   `--settings` in `src/context-new.ts`. Tests in `tests/hooks/`: an edit outside the list is blocked, one
-   in it passes, a guard that fails blocks.
+   `--settings` in `src/context-new.ts`, with the `permissions.deny` for the file commands of section 2.
+   Tests in `tests/hooks/`: an edit outside the list is blocked, one in it passes, a guard that fails
+   blocks; `all.md.bak`, `all.md/..`, a link and a path with a separator are refused (exact equality);
+   the settings hold the deny list. The lab check of `acceptEdits` runs before step 3 ships.
 3. **`new` with several files.** `src/context-new.ts` (parse a list, the prompt with every path),
    `src/project.ts` (`contextTarget` per name), `personas/{en,pt-BR}/persona-creator.md` (only `en` once
    ADR 0016 is in; the creator writes English and offers the reading copy at the end, section 2), `docs`.
    Tests: `tests/context-new.test.ts` (a list, an unknown persona, `all` once, the copy path in the guard's
    list only for a language other than English), `tests/persona-structure.test.ts`.
-4. **The review.** New `src/context-review.ts` (the copies in `context-prev/`, the hard set, the flags, the
-   diff and its escapes, keep and undo, the hash check, the seen record), `src/project.ts` (`rein context
-   review`), `src/cli.ts` (`new` goes through `runSession`, then the review), `src/menu-texts.ts` (English
-   and Portuguese), docs. Tests, new `tests/context-review.test.ts`: each hard character refused; a flagged
-   line is shown, not refused; the diff text; keep marks seen, undo does not; the file changed during the
-   review; a file that did not exist before; a link in the path; a copy left by a closed terminal.
+4. **The review.** New `src/context-review.ts` (the copies in `context-prev/`, the hard set, the flags,
+   the diff and its escapes, keep and undo, the hash check, the seen record), `src/project.ts` (`rein
+   context review`), `src/cli.ts` (`new` goes through `runSession`, then the review), `src/menu-texts.ts`
+   (English and Portuguese), docs. Tests, new `tests/context-review.test.ts`: one file per character of
+   the hard class refused, and CRLF and a tab passing; a flagged line is shown, not refused, and only for
+   what the change adds; a file outside the list that changed, appeared or went away enters the review and
+   is restored on undo; a pending copy runs its review before a new `new` or `resume --context`; keep on
+   the project layer records no seen hash; saying yes and keeping nothing records the decline; the diff
+   text; keep marks seen, undo does not; the file changed during the review; a file that did not exist
+   before; a link in the path; a copy left by a closed terminal.
 5. **The offers.** `src/team/index.ts`, `src/team/args.ts` (`--context`), `src/team/menu.ts` (the choice),
    `src/cli.ts` (the menu's resume and start), `src/team/start.ts` (the no-context offer, the git question),
    `src/team/refresh.ts` (the question for members that are up), `src/menu-texts.ts`, docs. Tests: no
@@ -290,13 +355,19 @@ workflow and the release. It suits a small project, or a user who does not want 
    languages); docs of both languages (`personas.md`). Tests: the placeholder resolves to a file that
    exists; the guard's list holds the maintainer path only when the offer applies; an existing project
    `maintainer` is not overwritten; a persona file with a hard character is refused and restored; a new
-   persona from `rein persona new` goes through the review; the outline guide has the sections the persona
+   persona from `rein persona new` goes through the review; the review's field line shows the first
+   `workspace:` of two and marks a change; an `invalid` field shows as an error and defaults to undo; the
+   `## Ask the user before` box is printed and a missing heading warns; a create over an existing file is
+   refused (`wx`) and an update over a changed hash is refused; the outline guide has the sections the persona
    structure test expects (`## Focus`, `## Principles`, `## How you work`, `## Done means`, `## Report`).
 
 Each step ships alone. Steps 5 and 6 are last because until then the lead still writes. Step 8 can wait.
 
 ## What stays without a test
 
+- What `acceptEdits` approves of Bash in the Claude Code version in use, and that `permissions.deny` stops
+  it: a lab check on a temporary folder before step 3 ships; the hashes of the folders are the guard that
+  does not depend on it.
 - That the creator's suggestion of a maintainer is useful and reads the project's real commands
   (the outline is tested; the choice of what to put in it only shows in a real session).
 - That the persona-creator interviews well for several files at once, and that its draft is good: only real
@@ -329,6 +400,10 @@ The user answered these, through the lead, on 2026-12-16. They stand as decision
 - **Should `rein persona new` with a name also suggest the maintainer?** Proposed answer: no. A user who
   names a persona knows what they want; the suggestion is only for the context session and for `persona new`
   with no name.
+- **A `maintainer` that arrives by `git pull`** when the user tracks `.rein/` is not reviewed (the same holds
+  for any project persona, `docs/en/personas.md:105` tells the user to check it). It is not worse here, but a
+  maintainer is the persona most worth planting. Proposed answer: another ADR makes the notice of ADR 0003
+  list `.rein/personas/*` changed by a pull.
 - **Does the review of a persona file need its own "seen" notice?** Proposed answer: no for a file made by
   the CLI session. A persona file that arrives by `git pull` is a separate question for ADR 0003's notice
   of changed repository files, which this ADR does not change.
