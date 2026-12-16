@@ -41,7 +41,7 @@ const BUILTIN_TUNING: Record<string, Row> = {
 // the project's instructions for an existing persona, or a new persona with its place chosen. Each cap is just above the
 // longest of its two languages.
 const WORD_CAP = 1000;
-const WORD_CAPS: Record<string, number> = { pm: 1200, architect: 1050, lead: 1040, devops: 1115, 'persona-creator': 1370 };
+const WORD_CAPS: Record<string, number> = { pm: 1200, architect: 1050, lead: 1040, devops: 1115, 'persona-creator': 1400 };
 
 const dir = builtinPersonaDir();
 const files = Object.keys(HEADINGS).flatMap((lang) =>

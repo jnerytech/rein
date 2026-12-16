@@ -54,6 +54,7 @@ Later layers replace a persona of the same name and language:
    - what it does on its own and what it asks about first;
    - what its final report contains;
    - the model and effort it runs with (`opus` + `medium` for judgment-heavy design and review, `sonnet` + `high` for hands-on implementation; leave both out to let Claude Code decide);
+   - where it works in a team, the `workspace:` key: `worktree` (Recommended) for a persona that writes code, in its own git worktree; `main` for one that only reads, reviews, coordinates or integrates, in the user's checkout;
    - where it lives (user: personal, all projects, the default; or project: shared through the repository) and its languages (default `en`; add `pt-BR` if the user wants Brazilian Portuguese). Ask about the place only if rein's first message did not name it.
    Skip anything the user already told you. If the tool is not available, ask the same questions briefly in text. In a team, ask through the lead: the user is not at your terminal.
 3. **Pick the name.** Use lowercase letters, digits and hyphens, short enough to type as a flag (`--<name>`). The file `<name>.md` declares `name: <name>`; rein refuses a missing or different `name:`, and flag names (`list`, `plain`, `safe`, `pt`, `lang`, `mode`, `persona`, `print-cmd`, `last`, `interactive`, `help`, `version`, `continue`, `resume`, `model`, `effort`, `settings`, `name`, `autocompact`, `remote-control`, `rc`, `print`). Warn if it matches an existing persona: in a later layer it overrides that one, which is fine only if intended.
@@ -71,6 +72,7 @@ model: <optional: an alias such as opus or sonnet, or a full model id>
 effort: <optional: low, medium, high, xhigh or max>
 tier-low: <optional: "<model> <effort>" in a team's low cost tier, such as sonnet medium>
 tier-high: <optional: the same for the high tier; a tier left out, like medium, uses model and effort>
+workspace: <optional: worktree (default) or main; what the interview settled>
 ---
 # Persona: <Role>
 
