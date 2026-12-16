@@ -40,10 +40,10 @@ yet, so nothing old needs a migration.
 
 ## Decision
 
-1. **The rule.** In a persona folder, `<name>.md` is a complement when `<name>` is the name of a built-in persona
-   (`developer`, `lead`, and the rest of `personas/en/`) or is `all`; any other name is a new persona. A
-   complement is plain text, appended to the built-in's prompt; it never replaces or hides anything. The rule
-   is the same in the user layer, the project's private layer and the repository layer.
+1. **The rule.** In a persona folder, `<name>.md` is a complement when `<name>` is the name of a built-in
+   persona (`developer`, `lead`, and the rest of `personas/en/`) or is `all`; any other name is a new
+   persona. A complement is plain text, appended to the built-in's prompt; it never replaces or hides
+   anything. The rule is the same in the user layer, the project's private layer and the repository layer.
 2. **Where the files are.** One folder of personas in each of three layers, in the order they are read, from
    general to specific:
 
@@ -61,11 +61,11 @@ yet, so nothing old needs a migration.
    rest, so one listing shows everything. `all` is a reserved name: it cannot be a new persona
    (`RESERVED_PERSONA_NAMES` or a rule beside it). The alternative, `personas/all.md` outside the language
    folder, would be the one file with a different place.
-4. **Complements are read from `en/` only.** They have no language: a complement applies to every session, in
-   whatever language, and ADR 0016 sends the model English. A complement in another folder (`pt-BR/developer.md`)
-   is not read, and rein says "complements are read from en/". A new persona in a language folder keeps working
-   as ADR 0016 left it (variants chosen by the session's language). A translation to read is the copy of ADR 0016,
-   not a persona file; the paths of the copies do not change.
+4. **Complements are read from `en/` only.** They have no language: a complement applies to every session,
+   in whatever language, and ADR 0016 sends the model English. A complement in another folder
+   (`pt-BR/developer.md`) is not read, and rein says "complements are read from en/". A new persona in a
+   language folder keeps working as ADR 0016 left it (variants chosen by the session's language). A
+   translation to read is the copy of ADR 0016, not a persona file; the paths of the copies do not change.
 5. **The check, by name and by shape.** The name decides what a file is; the shape must agree, so a file never
    changes meaning in silence:
    - a built-in name with a header (a file that starts with a frontmatter block, `---`): refused, "it is a rein
@@ -79,8 +79,8 @@ yet, so nothing old needs a migration.
    link in the repository layer (`repoFileProblem`), a warning past 80 lines, empty files skipped. The order is
    user, private, repository; in each, `all.md` then `<persona>.md`; the same header names the files in the
    prompt (`contextBlock`). `contextPaths` asks for `<persona>.md` only when the persona is a built-in.
-7. **`lead.md`.** A file `lead.md` in a layer is now a complement of the lead, not its replacement (it was one in
-   ADR 0004 and `docs/en/teams.md`). A full persona with a header in that name is refused by item 5.
+7. **`lead.md`.** A file `lead.md` in a layer is now a complement of the lead, not its replacement (it was
+   one in ADR 0004 and `docs/en/teams.md`). A full persona with a header in that name is refused by item 5.
 8. **`rein --list`** marks a built-in that has a complement in any layer: `developer (+ complement)` in English,
    `developer (+ complemento)` in Portuguese (`personaList`, `src/personas.ts`; the texts in `menu-texts.ts`).
    `rein context status` lists the files and their layers, as now.
@@ -189,11 +189,11 @@ files.
 - **The modes of the guided session, with persona files in the folder.** The folder of a layer holds the
   complement targets and any new persona, so no folder deny rule can hold it (a deny wins over an allow). In
   `acceptEdits` or `yolo` a redirection (`echo > .rein/personas/en/x.md`) is held only by the hashes and the
-  review after the session. ADR 0015 chose `default` for the session and a warning for `--mode`. Proposed answer:
-  `rein context new` and `rein persona new` accept only `default` (and `plan`) from now on; `--mode acceptEdits`
-  and `yolo` are refused with the reason. Every persona file is a prompt of every session, and this closes the
-  class instead of warning of it. The user chose to keep `--mode` in ADR 0015, so the lead asks again; security-01
-  gives the view before step 4.
+  review after the session. ADR 0015 chose `default` for the session and a warning for `--mode`. Proposed
+  answer: `rein context new` and `rein persona new` accept only `default` (and `plan`) from now on; `--mode
+  acceptEdits` and `yolo` are refused with the reason. Every persona file is a prompt of every session, and
+  this closes the class instead of warning of it. The user chose to keep `--mode` in ADR 0015, so the lead
+  asks again; security-01 gives the view before step 4.
 - **Does `rein persona copy` change?** Proposed answer: no. It copies built-in personas to read, to the same
   place, and the copy of a complement of ADR 0016 stays at `projects/<key>/copies/<lang>/context/<name>.md`.
 - **Should the name `rein context` change?** Proposed answer: no. The word still says what the text is for, and
