@@ -391,6 +391,8 @@ export async function runInteractive(
   // The answers so far: a step asked again starts on them.
   let persona = validDefault(last.persona, [...personaNames, NONE]);
   let lang = language.lang;
+  /** The mode of a guided session: its own choice, with the safe one first, whatever the mode last chosen for common sessions. */
+  let guidedPermission: PermissionMode = CONTEXT_NEW_PERMISSION;
   let permission: PermissionMode = last.permission && isPermissionMode(last.permission) ? last.permission : 'yolo';
   let model = validDefault(last.model ?? NONE, MODEL_CHOICES) ?? NONE;
   let effort = validDefault(last.effort ?? NONE, EFFORT_CHOICES) ?? NONE;
@@ -512,12 +514,13 @@ export async function runInteractive(
       select<PermissionMode>({
         message: t.session.permissions,
         options: PERMISSION_CHOICES.map((value) => ({ value, label: value, hint: t.session.permissionHints[value] })),
-        initialValue: permission,
+        initialValue: guided ? guidedPermission : permission,
       }),
       t,
     );
     if (picked === BACK) return 'back';
-    permission = picked;
+    if (guided) guidedPermission = picked;
+    else permission = picked;
     return 'next';
   };
 
@@ -601,14 +604,14 @@ export async function runInteractive(
       const chosen: LaunchOptions = {
         persona: persona || undefined,
         lang,
-        // The guided session reads the project: it runs in the default mode, named in its arguments, and the mode last chosen does not apply.
-        permission: guided ? CONTEXT_NEW_PERMISSION : permission,
+        // The guided session has its own mode choice, and its mode is named in its arguments.
+        permission: guided ? guidedPermission : permission,
         model: model || undefined,
         effort: effort || undefined,
         session,
         resumeId: resumeIdOf(),
         name: persona && session === 'new' ? typedName : undefined,
-        passthrough: guided ? [...creatorModeFlags(CONTEXT_NEW_PERMISSION), ...CONTEXT_NEW_FLAGS, guided.prompt] : [],
+        passthrough: guided ? [...creatorModeFlags(guidedPermission), ...CONTEXT_NEW_FLAGS, guided.prompt] : [],
       };
       // Here, so the command shown below is the one that runs.
       options = withPromptRefresh(chosen, claudeBin);
@@ -671,6 +674,7 @@ export async function runInteractive(
     );
     if (picked === BACK) return 'back';
     const target = contextTarget(cwd, picked, undefined);
+    guidedPermission = CONTEXT_NEW_PERMISSION;
     guided = { prompt: contextNewPrompt([picked], [target], [], undefined, maintainerOffer(cwd, catalog)), target: [target] };
     persona = CREATOR;
     lang = language.lang;
@@ -714,6 +718,7 @@ export async function runInteractive(
     const name = typed.trim() || undefined;
     newPersona = { ...newPersona, ...(name ? { name } : { name: undefined }) };
     const target = personaTarget(cwd, newPersona.place, process.env, name);
+    guidedPermission = CONTEXT_NEW_PERMISSION;
     guided = { prompt: personaNewPrompt(name, target, new Set(catalog.keys()), maintainerOffer(cwd, catalog)), persona: target };
     persona = CREATOR;
     lang = language.lang;
@@ -766,11 +771,11 @@ export async function runInteractive(
     wordKeyHints(t, true);
     guided = undefined;
     if (start === 'context') {
-      if ((await walk([contextStep, launchStep])) === 'done') break;
+      if ((await walk([contextStep, permissionStep, launchStep])) === 'done') break;
       continue;
     }
     if (start === 'newPersona') {
-      if ((await walk([personaPlaceStep, personaNameStep, launchStep])) === 'done') break;
+      if ((await walk([personaPlaceStep, personaNameStep, permissionStep, launchStep])) === 'done') break;
       continue;
     }
     if ((await walk(steps)) === 'done') break;

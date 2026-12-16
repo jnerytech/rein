@@ -781,9 +781,11 @@ describe('project instructions from the menu', () => {
   const messages = () => asked.map((a) => a.message);
 
   it('asks whose, then the command, and leaves the creator session with the file chosen', async () => {
-    answers = ['context', 'developer', true];
+    answers = ['context', 'developer', 'default', true];
     const { options, confirmed, contextNew } = await runInteractive(catalog, 'claude', cwd);
-    expect(messages()).toEqual(['Start', 'Whose project instructions?', 'Launch?']);
+    expect(messages()).toEqual(['Start', 'Whose project instructions?', 'Permissions', 'Launch?']);
+    // The safe mode is where the choice starts, so Enter keeps it.
+    expect((asked[2] as unknown as { initialValue: string }).initialValue).toBe('default');
     expect(asked[1]!.options!.map((o) => o.value)).toEqual(['all', ...catalog.keys()]);
     expect(confirmed).toBe(true);
     expect(options.persona).toBe('persona-creator');
@@ -795,21 +797,37 @@ describe('project instructions from the menu', () => {
     expect(contextNew![0]!.layer).toBe('project');
   });
 
+  it('runs the guided session in the mode chosen, auto included, and not in the one last chosen for common sessions', async () => {
+    answers = ['context', 'developer', 'auto', true];
+    const { options } = await runInteractive(catalog, 'claude', cwd);
+    expect(options.permission).toBe('auto');
+    expect(options.passthrough.slice(0, 2)).toEqual(['--permission-mode', 'auto']);
+    const saved = JSON.parse(readFileSync(lastChoicesPath(), 'utf8'));
+    expect(saved.permission).not.toBe('auto');
+  });
+
+  it('starts the mode at default again when the persona is chosen again', async () => {
+    answers = ['context', 'developer', 'auto', ESC, ESC, 'reviewer', 'default', true];
+    await runInteractive(catalog, 'claude', cwd);
+    const modes = asked.filter((a) => a.message === 'Permissions') as unknown as { initialValue: string }[];
+    expect(modes.map((m) => m.initialValue)).toEqual(['default', 'auto', 'default']);
+  });
+
   it('does not make the creator the persona remembered for the next menu', async () => {
     answers = ['persona', 'architect', 'en', 'yolo', NONE, NONE, 'new', '', true];
     await runInteractive(catalog, 'claude', cwd);
-    answers = ['context', 'all', true];
+    answers = ['context', 'all', 'default', true];
     await runInteractive(catalog, 'claude', cwd);
     const saved = JSON.parse(readFileSync(lastChoicesPath(), 'utf8'));
     expect(saved).toMatchObject({ start: 'context', persona: 'architect' });
   });
 
-  it('Esc on the persona list goes back to Start, and on Launch? back to the list', async () => {
-    answers = ['context', ESC, 'context', 'reviewer', ESC, 'all', false];
+  it('Esc on the persona list goes back to Start, and on Launch? back to the mode', async () => {
+    answers = ['context', ESC, 'context', 'reviewer', 'default', ESC, 'default', false];
     const { confirmed, contextNew } = await runInteractive(catalog, 'claude', cwd);
-    expect(messages()).toEqual(['Start', 'Whose project instructions?', 'Start', 'Whose project instructions?', 'Launch?', 'Whose project instructions?', 'Launch?']);
+    expect(messages()).toEqual(['Start', 'Whose project instructions?', 'Start', 'Whose project instructions?', 'Permissions', 'Launch?', 'Permissions', 'Launch?']);
     expect(confirmed).toBe(false);
-    expect(contextNew![0]!.path.endsWith('all.md')).toBe(true);
+    expect(contextNew![0]!.path.endsWith('reviewer.md')).toBe(true);
   });
 
   it('marks the personas that have instructions, in the persona list and in this one', async () => {
@@ -832,9 +850,9 @@ describe('a new persona from the menu', () => {
   const messages = () => asked.map((a) => a.message);
 
   it('asks where, then the name, and leaves the creator session with the folder chosen', async () => {
-    answers = ['newPersona', 'user', 'data-analyst', true];
+    answers = ['newPersona', 'user', 'data-analyst', 'default', true];
     const { options, confirmed, personaNew } = await runInteractive(catalog, 'claude', cwd);
-    expect(messages()).toEqual(['Start', 'Where does the new persona live?', 'Name of the persona (empty: choose it with Claude)', 'Launch?']);
+    expect(messages()).toEqual(['Start', 'Where does the new persona live?', 'Name of the persona (empty: choose it with Claude)', 'Permissions', 'Launch?']);
     expect(confirmed).toBe(true);
     expect(options.persona).toBe('persona-creator');
     expect(options.permission).toBe('default');
@@ -846,7 +864,7 @@ describe('a new persona from the menu', () => {
   });
 
   it('checks the name as it is typed, and an empty one leaves the choice to Claude', async () => {
-    answers = ['newPersona', 'project', '', true];
+    answers = ['newPersona', 'project', '', 'default', true];
     const { options } = await runInteractive(catalog, 'claude', cwd);
     const name = asked.find((a) => a.message.startsWith('Name of the persona')) as unknown as { validate: (v: string) => string | undefined };
     expect(name.validate('Bad Name')).toContain('is not a persona name');
