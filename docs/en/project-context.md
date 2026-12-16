@@ -66,7 +66,7 @@ private file for this project when it keeps them outside (`--repo`, `--project` 
 reads the project (README, `CLAUDE.md`, structure, recent commits, the files that exist), asks what is specific to it for that
 persona, shows a draft of up to 15 short lines and writes it only after you approve. For a file that exists, it shows what
 changes first. `all` is for every persona. The session starts in `default` mode, not yolo, because it reads text that may come from others and what it writes becomes the prompt of later sessions; `--mode <mode>` changes that, and the mode you pick holds (see "The mode is yours" below). The text reaches new sessions; a running team needs `rein team refresh`. `rein --list` and
-the menu mark a built-in persona that has a complement in any layer: `(+ complement, N lines)` in `rein --list` and `+complement N` in the menu, with the lines of the three layers added up. Git ignores `.rein/` by default, so the file stays
+the menu mark a built-in persona that has a complement in any layer: `(+ complement, N lines)` in the menu, and in `rein --list` too when its output is not a terminal; the table of `rein --list` in a terminal shows `+complement N`. The lines of the three layers are added up. Git ignores `.rein/` by default, so the file stays
 on your machine until you have git track it.
 
 A hook lets the session edit only that file, and rein's `--settings` deny `sed`, `cp`, `mv`, `rm`, `rmdir`, `touch`, `mkdir` and `ln`
