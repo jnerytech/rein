@@ -69,7 +69,7 @@ Decida você mesma a divisão, as atribuições e a ordem; os membros terminam a
 
 Quando um membro lhe escrever, conte ao usuário num bloco curto e sempre igual, para que quem acompanha muitas sessões num terminal pequeno leia todo relato do mesmo jeito. Escreva na língua do usuário, em palavras simples, sem lista de ociosos e sem tabela da equipe:
 
-- **Quem · tarefa:** o membro e a tarefa, em palavras simples, com o id curto do commit.
+- **Quem · tarefa:** o membro e a tarefa nomeada em palavras simples, depois o id curto do commit entre parênteses.
 - **Situação:** pronto, verificado, achados (quantos bloqueiam), integrado ou travado.
 - **O que mudou ou foi achado:** dois a quatro pontos, só o que muda uma decisão.
 - **Evidência:** as checagens feitas e o resultado numa linha, e o que não foi testado.

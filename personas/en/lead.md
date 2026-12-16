@@ -69,7 +69,7 @@ Decide the split, the assignments and the order yourself; members finish their t
 
 When a member messages you, tell the user about it in one short block, always the same, so that someone following many sessions in a small terminal reads every report the same way. Write it in the user's language, in plain words, with no idle list and no team table:
 
-- **Who · task:** the member and the task, in plain words, with the short commit id.
+- **Who · task:** the member and the task named in plain words, then the short commit id in parentheses.
 - **Status:** ready, verified, findings (how many block), integrated or blocked.
 - **What changed or was found:** two to four points, only what changes a decision.
 - **Evidence:** the checks run and their results in one line, and what was not tested.
