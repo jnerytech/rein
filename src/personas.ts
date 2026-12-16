@@ -444,7 +444,7 @@ const NO_BOARD: [board: string, specs: string] = ["the team's `board.md` file", 
 /**
  * Fills the placeholders a persona can use: `{{USER_PERSONA_DIR}}`, `{{PROJECT_PERSONA_DIR}}`,
  * `{{PERSONAS}}` (one line per existing persona with its languages, source, model and effort, and description), `{{TEAM}}`,
- * `{{REIN_MANUAL}}`, `{{CLAUDE_CODE}}` (the shared guidance on using Claude Code's subagents), `{{EARS_GUIDE}}` (the path of the spec-writing guide) and
+ * `{{REIN_MANUAL}}`, `{{CLAUDE_CODE}}` (the shared guidance on using Claude Code's subagents), `{{EARS_GUIDE}}` (the path of the spec-writing guide), `{{MAINTAINER_GUIDE}}` (the path of the maintainer outline) and
  * `{{ADR_DIR}}` (where the architect writes ADRs: `docs/adr`, `.rein/adr`, or a private folder in external mode), `{{BOARD}}` and `{{SPECS_DIR}}` (where the
  * team's board and short specs are, as the run recorded them; plain words outside a team, as they are not in one). Blocks go in first, as is, so a placeholder quoted by the text the
  * other placeholders insert is left alone.
@@ -461,6 +461,7 @@ export function renderPersona(body: string, context: PersonaContext): string {
   return body
     .replaceAll('{{CLAUDE_CODE}}', () => readBlock('claude-code', DEFAULT_LANG, context.blockDir))
     .replaceAll('{{EARS_GUIDE}}', () => guidePath('ears-specs', context.guideDir))
+    .replaceAll('{{MAINTAINER_GUIDE}}', () => guidePath('maintainer-outline', context.guideDir))
     .replaceAll('{{ADR_DIR}}', () => context.adrDir ?? NO_ADR_DIR)
     .replaceAll('{{BOARD}}', () => (context.board === undefined ? NO_BOARD[0] : `\`${context.board}\``))
     .replaceAll('{{SPECS_DIR}}', () => (context.specs === undefined ? NO_BOARD[1] : `\`${context.specs}/\``))

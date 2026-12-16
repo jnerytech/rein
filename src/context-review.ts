@@ -15,7 +15,7 @@ import { type ContextLayer, contextDirs, MAX_CONTEXT_LINES, readContextFile } fr
 import { safeRead, tempPathOf, writeFileAtomic, writeJsonAtomic } from './fs-util.js';
 import { checkoutRoot } from './locations.js';
 import type { MenuTexts } from './menu-texts.js';
-import { projectPersonaDir, userPersonaDir } from './personas.js';
+import { parsePersonaFile, projectPersonaDir, userPersonaDir } from './personas.js';
 import { contextText } from './shared/context-digest.js';
 import { contextFiles, contextPrevDir, lookupProject, markContextSeen, refuseContextWrite, type ContextTarget } from './project.js';
 import { assertReinPath } from './storage.js';
@@ -89,6 +89,11 @@ function scan(dirs: readonly string[]): { tree: Map<string, Entry>; truncated: b
   return { tree, truncated };
 }
 
+/** Whether `path` is in a persona folder, the project's or the user's. */
+function inPersonaFolder(path: string, cwd: string, env: NodeJS.ProcessEnv): boolean {
+  return [projectPersonaDir(cwd), userPersonaDir(env)].some((dir) => path.startsWith(`${dir}${sep}`));
+}
+
 /** The folders a guided session must not change beyond its targets: every layer's context folder and the persona folders. */
 export function watchedDirs(cwd: string, env: NodeJS.ProcessEnv = process.env): string[] {
   const { key } = lookupProject(cwd, env);
@@ -111,6 +116,8 @@ export interface ContextSnapshot {
   truncated: boolean;
   cwd: string;
   env: NodeJS.ProcessEnv;
+  /** Files, and folders of files, the session was asked to write besides its targets (a persona): shown as expected, not as outside the list. */
+  expected: { files: string[]; dirs: string[] };
 }
 
 /** What the copies on disk say (`pending.json`). */
@@ -144,7 +151,7 @@ export function hasPendingReview(cwd: string, env: NodeJS.ProcessEnv = process.e
  * Takes the text and hash of each target and of every file the session must not touch, and puts a copy of each target
  * in `context-prev/`. Refuses to start over a pending review, and a target that is not a regular file.
  */
-export function takeSnapshot(cwd: string, targets: readonly ContextTarget[], env: NodeJS.ProcessEnv = process.env): ContextSnapshot {
+export function takeSnapshot(cwd: string, targets: readonly ContextTarget[], env: NodeJS.ProcessEnv = process.env, expected: ContextSnapshot['expected'] = { files: [], dirs: [] }): ContextSnapshot {
   if (hasPendingReview(cwd, env)) throw new RefusedError('A review of an earlier session is pending: run rein context review first. Nothing changed.');
   const dirs = watchedDirs(cwd, env);
   const { tree, truncated } = scan(dirs);
@@ -161,7 +168,7 @@ export function takeSnapshot(cwd: string, targets: readonly ContextTarget[], env
     manifest.targets.push({ path: snap.path, layer: snap.layer, name: snap.name, ...(copy ? { copy } : {}) });
   });
   writeJsonAtomic(join(dir, MANIFEST), manifest);
-  return { targets: snaps, tree, dirs, truncated, cwd, env };
+  return { targets: snaps, tree, dirs, truncated, cwd, env, expected };
 }
 
 /** Removes the copies and the manifest: the review is done. */
@@ -366,6 +373,65 @@ function restore(path: string, before: Entry | undefined): void {
   }
 }
 
+
+// ---- A persona file ----
+
+/** The heading of the list of what a maintainer asks the user first (ADR 0015, section 7). */
+export const ASK_BEFORE_HEADING = '## Ask the user before';
+
+/** The lines under `## Ask the user before`, up to the next heading, with no empty line; undefined when the file has no such heading. */
+export function askBeforeSection(text: string): string[] | undefined {
+  const lines = splitLines(text);
+  const at = lines.findIndex((line) => line.trim() === ASK_BEFORE_HEADING);
+  if (at < 0) return undefined;
+  const end = lines.findIndex((line, i) => i > at && /^#{1,6}\s/.test(line));
+  return lines.slice(at + 1, end < 0 ? undefined : end).filter((line) => line.trim() !== '');
+}
+
+/** The fields of a persona as rein reads them: what the model, effort, workspace and tier lines come to. */
+interface Fields {
+  values: [name: string, value: string][];
+  invalid: string[];
+}
+
+function fieldsOf(text: string): Fields {
+  const parsed = parsePersonaFile(text);
+  const tuning = (model: string | undefined, effort: string | undefined): string => `${model ?? 'default'} ${effort ?? 'default'}`;
+  const values: Fields['values'] = [
+    ['model', parsed.model ?? 'default'],
+    ['effort', parsed.effort ?? 'default'],
+    ['workspace', parsed.workspace ?? 'worktree (the default)'],
+  ];
+  for (const [tier, t] of Object.entries(parsed.tiers ?? {})) values.push([`tier-${tier}`, tuning(t.model, t.effort)]);
+  return { values, invalid: parsed.invalid };
+}
+
+/** What the review adds for a persona file: the box of what is asked first, then (after the diff) how rein reads it. */
+function showAskBefore(text: string, name: string, io: ReviewIo, texts: Texts): void {
+  const section = askBeforeSection(text);
+  if (section === undefined) {
+    if (name === 'maintainer') io.out(texts.askBeforeMissing(ASK_BEFORE_HEADING));
+    return;
+  }
+  io.out(texts.askBeforeTitle);
+  for (const line of section) io.out(`  ${escaped(line)}`);
+  io.out(texts.askBeforeNote);
+}
+
+function showFields(text: string, before: string | undefined, io: ReviewIo, texts: Texts): void {
+  const now = fieldsOf(text);
+  const old = before === undefined ? undefined : fieldsOf(before);
+  const was = (name: string): string | undefined => old?.values.find(([key]) => key === name)?.[1];
+  const marked = now.values.map(([name, value]) => {
+    const changed = old !== undefined && was(name) !== value;
+    return `${name} ${escaped(value)}${changed ? texts.changedMark : ''}`;
+  });
+  io.out(texts.personaFields(marked.join(', ')));
+  const workspace = (fields: Fields | undefined): string | undefined => fields?.values.find(([key]) => key === 'workspace')?.[1];
+  if (old !== undefined && workspace(old)?.startsWith('worktree') && workspace(now) === 'main') io.out(texts.workspaceToMain);
+  for (const problem of now.invalid) io.out(texts.personaInvalid(escaped(problem)));
+}
+
 // ---- The review ----
 
 /** What the review decides on: one file, as it was, and where it came from. */
@@ -374,6 +440,10 @@ interface Item {
   /** The context target it is, or undefined for a file that changed outside the list. */
   target?: { layer: ContextLayer; name: string };
   before: Entry | undefined;
+  /** A persona file the session was asked to write: shown with a title, not as outside the list. */
+  expected?: boolean;
+  /** The file is a persona (it is in a persona folder): the review also shows how rein reads it. */
+  persona?: boolean;
 }
 
 /** How to say a file could not be read as context. */
@@ -397,7 +467,7 @@ async function decide(item: Item, io: ReviewIo, texts: Texts, cwd: string, env: 
   };
   for (let round = 0; round < 3; round++) {
     const now = entryAt(item.path);
-    io.out(item.target ? texts.title(label) : texts.outside(label));
+    io.out(item.target || item.expected ? texts.title(label) : texts.outside(label));
     if (now === undefined) {
       if (item.before === undefined) return false;
       io.out(texts.removed);
@@ -415,9 +485,11 @@ async function decide(item: Item, io: ReviewIo, texts: Texts, cwd: string, env: 
       const before = item.before?.kind === 'file' ? item.before.text : undefined;
       const { findings, ops } = checkText(before, now.text);
       if (item.before === undefined) io.out(texts.newFile);
+      if (item.persona) showAskBefore(now.text, basename(item.path, '.md'), io, texts);
       for (const line of hunks(ops)) io.out(line);
       const lines = splitLines(now.text).length;
       io.out(texts.total(lines, lines > MAX_CONTEXT_LINES ? MAX_CONTEXT_LINES : undefined));
+      if (item.persona) showFields(now.text, before, io, texts);
       for (const w of findings.warned) io.out(texts.warnedLine(w.n, w.chars.join(' ')));
       for (const f of findings.flags) io.out(f.word ? texts.flagWord(f.n, escaped(f.token)) : texts.flagOther(f.n, escaped(f.token)));
       if (findings.refused.length) {
@@ -466,7 +538,9 @@ export async function reviewSession(snapshot: ContextSnapshot, io: ReviewIo, tex
   const after = scan(snapshot.dirs);
   for (const path of new Set([...snapshot.tree.keys(), ...after.tree.keys()])) {
     if (targetPaths.has(path)) continue;
-    if (!same(snapshot.tree.get(path), after.tree.get(path))) items.push({ path, before: snapshot.tree.get(path) });
+    if (same(snapshot.tree.get(path), after.tree.get(path))) continue;
+    const expected = snapshot.expected.files.includes(path) || snapshot.expected.dirs.includes(dirname(path));
+    items.push({ path, before: snapshot.tree.get(path), ...(expected ? { expected } : {}), ...(inPersonaFolder(path, cwd, env) ? { persona: true } : {}) });
   }
   if (snapshot.truncated || after.truncated) io.out(texts.truncated(MAX_WATCHED));
   if (!items.length) io.out(texts.nothingChanged);

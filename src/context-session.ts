@@ -5,7 +5,7 @@
  */
 import { basename } from 'node:path';
 import { withPromptRefresh } from './claude-cli.js';
-import { contextNewLaunch, contextNewSession } from './context-new.js';
+import { contextNewLaunch, contextNewSession, maintainerOffer, type MaintainerOffer } from './context-new.js';
 import type { ContextLayer } from './context.js';
 import { reviewPending, reviewSession, takeSnapshot, terminalReviewIo } from './context-review.js';
 import { claudeBin, prepare, runSession, type SessionEnd } from './launch.js';
@@ -14,6 +14,8 @@ import type { MenuTexts } from './menu-texts.js';
 import { DEFAULT_LANG } from './options.js';
 import type { PersonaCatalog } from './personas.js';
 import { RefusedError } from './args.js';
+import { join } from 'node:path';
+import type { PersonaTarget } from './persona-new.js';
 import { personaCopyItems, personaCopyLaunch, personaCopySession, personaEnglishPath, type PersonaCopyRequest } from './persona-copy.js';
 import { declineSetup, prepareContextFile, type ContextTarget } from './project.js';
 import { copyItems, englishAt, finishCopies, watchCopies } from './prompt-copy.js';
@@ -30,9 +32,9 @@ export interface ContextSessionResult {
  * The creator session over `targets` with the review after it (ADR 0015, section 4). The review's own errors are told, not
  * thrown: the session already ran.
  */
-export async function runReviewed(bin: string, args: string[], env: Record<string, string> | undefined, targets: ContextTarget[], texts: MenuTexts, copies: readonly string[] = []): Promise<ContextSessionResult> {
+export async function runReviewed(bin: string, args: string[], env: Record<string, string> | undefined, targets: ContextTarget[], texts: MenuTexts, copies: readonly string[] = [], maintainer?: MaintainerOffer): Promise<ContextSessionResult> {
   const io = terminalReviewIo();
-  const snapshot = takeSnapshot(process.cwd(), targets);
+  const snapshot = takeSnapshot(process.cwd(), targets, process.env, { files: maintainer ? [maintainer.path] : [], dirs: [] });
   // A copy is checked and marked after the review, from the English file as the review left it (ADR 0016, section 3).
   const entries = copies.map((copy, i) => ({ english: targets[i]!.path, copy, label: `${targets[i]!.layer}/${basename(targets[i]!.path)}` }));
   const watch = watchCopies(entries.map((entry) => [entry.english, entry.copy] as const));
@@ -52,6 +54,24 @@ export async function runReviewed(bin: string, args: string[], env: Record<strin
   }
   clearDeclineAfter(end, kept, process.cwd(), process.env);
   return { end, kept };
+}
+
+/**
+ * The creator session over a new persona with the review after it: what it wrote in the persona folders is checked
+ * and kept or undone like the context files (ADR 0015, section 7). `target.name` chosen: only that file is expected;
+ * otherwise any file in the English folder of the place.
+ */
+export async function runPersonaReviewed(bin: string, args: string[], env: Record<string, string> | undefined, target: PersonaTarget, texts: MenuTexts): Promise<SessionEnd> {
+  const io = terminalReviewIo();
+  const english = join(target.dir, DEFAULT_LANG);
+  const snapshot = takeSnapshot(process.cwd(), [], process.env, target.name ? { files: [join(english, `${target.name}.md`)], dirs: [] } : { files: [], dirs: [english] });
+  const end = await runSession(bin, args, env ? { env } : {});
+  try {
+    await reviewSession(snapshot, io, texts.contextReview);
+  } catch (err) {
+    printErr(`rein: ${(err as Error).message}`);
+  }
+  return end;
 }
 
 /** A session that ended well and kept something takes the "no" back: the user now wants a context here (ADR 0015, decision 2). */
@@ -102,11 +122,12 @@ export async function guidedContextSession(names: string[], catalog: PersonaCata
   const personas = new Set(catalog.keys());
   await finishPendingReview(personas, texts);
   const bin = claudeBin();
-  const { options, targets, copies } = contextNewLaunch({ names }, personas, lang ?? DEFAULT_LANG);
+  const maintainer = maintainerOffer(process.cwd(), catalog);
+  const { options, targets, copies } = contextNewLaunch({ names }, personas, lang ?? DEFAULT_LANG, process.cwd(), process.env, maintainer);
   for (const target of targets) for (const line of prepareContextFile(process.cwd(), target)) printErr(line);
-  const guard = contextNewSession(targets, personas, bin, texts, options.permission, process.cwd(), process.env, copies);
+  const guard = contextNewSession(targets, personas, bin, texts, options.permission, process.cwd(), process.env, copies, maintainer);
   for (const line of guard.notes) printErr(line);
   const args = prepare(catalog, withPromptRefresh(withSoloHub(options), bin), { settings: guard.settings });
   exportEffort(args);
-  return runReviewed(bin, args, guard.env, targets, texts, copies);
+  return runReviewed(bin, args, guard.env, targets, texts, copies, maintainer);
 }

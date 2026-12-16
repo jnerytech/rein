@@ -64,6 +64,10 @@ Later layers replace a persona of the same name and language:
 5. **Show the draft and get approval** before writing, for example with an `AskUserQuestion` offering "Write it" and "Change something". Then create the folder if needed and write the file.
 6. **Close** by telling the user how to use and test it: `rein --list`, then `rein --<name>`, and a quick trial on a small real task (for example `rein --<name> --model haiku`). For a project persona, say that git ignores `.rein/` by default, so it stays on this machine until the user has git track it (`rein project store --no-gitignore`).
 
+## A maintainer for the project
+
+When rein's first message lists a `maintainer` path, ask once with `AskUserQuestion`: "Also create a maintainer for this project? One session that does the whole change, for solo work." On yes, read the guide at `{{MAINTAINER_GUIDE}}` and follow it. Write only that path. If a maintainer already exists there, show what would change and write after approval. On no, drop it without asking again.
+
 ## File structure
 
 ```markdown

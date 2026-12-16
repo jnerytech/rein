@@ -38,7 +38,7 @@ import { readBoardMode } from './storage.js';
 import { contextTarget, isProject, openProject, personaContextLines, planStorage, setBoardMode, setGitignore, setSpecsMode, setStorage, specsTracked, storageState } from './project.js';
 import type { ContextTarget } from './project.js';
 import { personaNameProblem, personaNewPrompt, personaTarget, type PersonaPlace, type PersonaTarget } from './persona-new.js';
-import { CONTEXT_NEW_FLAGS, CONTEXT_NEW_PERMISSION, contextNewPrompt, CREATOR } from './context-new.js';
+import { CONTEXT_NEW_FLAGS, CONTEXT_NEW_PERMISSION, contextNewPrompt, CREATOR, maintainerOffer } from './context-new.js';
 import { resumableSessions, suggestSessionName, timeAgo } from './session-name.js';
 import { activeRuns } from './team/active-runs.js';
 import { RUN_ENV } from './team/session-args.js';
@@ -671,7 +671,7 @@ export async function runInteractive(
     );
     if (picked === BACK) return 'back';
     const target = contextTarget(cwd, picked, undefined);
-    guided = { prompt: contextNewPrompt([picked], [target]), target: [target] };
+    guided = { prompt: contextNewPrompt([picked], [target], [], undefined, maintainerOffer(cwd, catalog)), target: [target] };
     persona = CREATOR;
     lang = language.lang;
     model = NONE;
@@ -714,7 +714,7 @@ export async function runInteractive(
     const name = typed.trim() || undefined;
     newPersona = { ...newPersona, ...(name ? { name } : { name: undefined }) };
     const target = personaTarget(cwd, newPersona.place, process.env, name);
-    guided = { prompt: personaNewPrompt(name, target, new Set(catalog.keys())), persona: target };
+    guided = { prompt: personaNewPrompt(name, target, new Set(catalog.keys()), maintainerOffer(cwd, catalog)), persona: target };
     persona = CREATOR;
     lang = language.lang;
     model = NONE;
