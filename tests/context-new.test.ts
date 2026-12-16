@@ -3,7 +3,9 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSy
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { UsageError } from '../src/args.js';
-import { CONTEXT_NEW_FLAGS, CONTEXT_NEW_PERMISSION, contextNewGuard, contextNewLaunch, contextNewPrompt, contextNewSession, deniedEdits, maintainerOffer, MEASURED_CLAUDE_VERSION, parseContextNew } from '../src/context-new.js';
+import { buildClaudeArgs } from '../src/command.js';
+import type { LaunchOptions } from '../src/options.js';
+import { creatorModeFlags, withNotices, CONTEXT_NEW_FLAGS, CONTEXT_NEW_PERMISSION, contextNewGuard, contextNewLaunch, contextNewPrompt, contextNewSession, deniedEdits, maintainerOffer, MEASURED_CLAUDE_VERSION, parseContextNew } from '../src/context-new.js';
 import { FILES_ENV, filesRefusal, realish } from '../src/hooks/lead-guard.js';
 import { textsFor } from '../src/menu-texts.js';
 import { prepare } from '../src/launch.js';
@@ -117,7 +119,7 @@ describe('the creator session', () => {
     expect(prompt).toContain('the developer persona');
     expect(prompt).toContain(`- ${target.path} (the developer persona; does not exist yet)`);
     // The project's own settings stay out of the session; the prompt is the last argument.
-    expect(options.passthrough).toEqual(['--setting-sources', 'user', prompt]);
+    expect(options.passthrough).toEqual(['--permission-mode', 'default', '--setting-sources', 'user', prompt]);
     // The claude command carries it as its last argument.
     const args = prepare(catalog, options);
     expect(args.at(-1)).toBe(prompt);
@@ -227,6 +229,47 @@ describe('the guard of the creator session (ADR 0015, section 2)', () => {
     expect(CONTEXT_NEW_FLAGS).toEqual(['--setting-sources', 'user']);
   });
 
+  it('always names its permission mode, so the default mode of the user settings never decides', () => {
+    expect(creatorModeFlags('default')).toEqual(['--permission-mode', 'default']);
+    expect(creatorModeFlags('plan')).toEqual(['--permission-mode', 'plan']);
+    expect(creatorModeFlags('auto')).toEqual(['--permission-mode', 'auto']);
+    expect(creatorModeFlags('acceptEdits')).toEqual(['--permission-mode', 'acceptEdits']);
+    expect(creatorModeFlags('yolo')).toEqual(['--dangerously-skip-permissions']);
+  });
+
+  it('puts the notices in the first message and turns Remote Control off', () => {
+    const base: LaunchOptions = { lang: 'en', permission: 'default', session: 'new', passthrough: ['--permission-mode', 'default', 'first'] };
+    const out = withNotices(base, { notes: ['rein: a\u0007b'] });
+    expect(out.remoteControl).toBe(false);
+    expect(out.passthrough.slice(0, 2)).toEqual(['--permission-mode', 'default']);
+    expect(out.passthrough.at(-1)).toContain('first\nNotices from rein for the user');
+    expect(out.passthrough.at(-1)).toContain('- rein: a b');
+    expect(withNotices(base, { notes: [] }).passthrough).toEqual(base.passthrough);
+  });
+
+  it('leaves a session that is not a creator\'s as it is, with Remote Control', () => {
+    const common: LaunchOptions = { lang: 'en', permission: 'default', session: 'new', persona: 'developer', passthrough: [] };
+    expect(withNotices(common, undefined)).toBe(common);
+    expect(buildClaudeArgs(withNotices(common, undefined), undefined, undefined, { REIN_REMOTE_CONTROL: 'on' })).toContain('--remote-control');
+  });
+
+  it('leaves a common session without a mode flag, so the default mode of the user settings is not overwritten', () => {
+    const common: LaunchOptions = { lang: 'en', permission: 'default', session: 'new', passthrough: [] };
+    expect(buildClaudeArgs(common, undefined, undefined, {})).not.toContain('--permission-mode');
+    const auto = buildClaudeArgs({ ...common, permission: 'auto' }, undefined, undefined, {});
+    expect(auto[auto.indexOf('--permission-mode') + 1]).toBe('auto');
+  });
+
+  it('keeps the chosen mode in the final arguments whatever the user settings say', () => {
+    for (const mode of ['default', 'plan', 'auto', 'acceptEdits'] as const) {
+      // The user's `defaultMode` lives in settings that claude reads; the argument names the mode, so it never decides.
+      const options: LaunchOptions = { lang: 'en', permission: mode, session: 'new', passthrough: [...creatorModeFlags(mode), ...CONTEXT_NEW_FLAGS, 'first'] };
+      const args = buildClaudeArgs(withNotices(options, { notes: [] }), undefined, undefined, { REIN_REMOTE_CONTROL: 'on' });
+      expect(args.filter((arg, i) => args[i - 1] === '--permission-mode'), mode).toEqual([mode]);
+      expect(args).not.toContain('--remote-control');
+    }
+  });
+
   it('holds the hook of the guard, the file list as one JSON array, and the Bash deny list', () => {
     const { settings, env } = contextNewGuard([file], ['Edit(//x/other.md)'], [], '/usr/bin/node', '/opt/rein/dist/hooks/lead-guard.js');
     expect(env).toEqual({ [FILES_ENV]: JSON.stringify([file]) });
@@ -267,20 +310,23 @@ describe('the guard of the creator session (ADR 0015, section 2)', () => {
     const session = (e: NodeJS.ProcessEnv) => contextNewSession([target], personas, bin, texts, undefined, repo, e);
     const sessionEnv = { ...env, CLAUDE_CONFIG_DIR: claude };
     fake(MEASURED_CLAUDE_VERSION);
-    expect(session(sessionEnv).notes).toEqual([]);
+    expect(session(sessionEnv).notes).toEqual([texts.contextNew.remoteControl]);
     fake('2.0.1');
-    expect(session(sessionEnv).notes).toEqual([texts.contextNew.versionDiffers('2.0.1', MEASURED_CLAUDE_VERSION)]);
+    expect(session(sessionEnv).notes).toEqual([texts.contextNew.remoteControl, texts.contextNew.versionDiffers('2.0.1', MEASURED_CLAUDE_VERSION)]);
     writeFileSync(join(claude, 'settings.json'), JSON.stringify({ permissions: { allow: ['Bash(*)'] } }));
     expect(session(sessionEnv).notes).toEqual([
+      texts.contextNew.remoteControl,
       texts.contextNew.versionDiffers('2.0.1', MEASURED_CLAUDE_VERSION),
       texts.contextNew.broadAllow(join(claude, 'settings.json'), 'Bash(*)'),
     ]);
     expect(contextNewSession([target], personas, bin, texts, 'acceptEdits', repo, sessionEnv).notes[0]).toBe(texts.contextNew.acceptEdits);
+    expect(contextNewSession([target], personas, bin, texts, 'auto', repo, sessionEnv).notes[0]).toBe(texts.contextNew.auto);
     expect(contextNewSession([target], personas, bin, texts, 'yolo', repo, sessionEnv).notes).toContain(texts.contextNew.yolo);
     expect(contextNewSession([target], personas, bin, texts, 'default', repo, sessionEnv).notes).not.toContain(texts.contextNew.yolo);
     writeFileSync(join(claude, 'settings.json'), JSON.stringify({ disableAllHooks: true }));
     expect(session(sessionEnv).notes[0]).toBe(texts.contextNew.hooksOff(join(claude, 'settings.json')));
-    expect(() => contextNewSession([target], personas, bin, texts, 'acceptEdits', repo, sessionEnv)).toThrow(UsageError);
+    // The mode the user chose stands: a notice, not a refusal.
+    expect(contextNewSession([target], personas, bin, texts, 'acceptEdits', repo, sessionEnv).notes).toContain(texts.contextNew.hooksOff(join(claude, 'settings.json')));
     writeFileSync(join(claude, 'settings.json'), JSON.stringify({ permissions: { allow: ['Bash(*)'] } }));
     // The guard lists only the file this session writes.
     expect(session(sessionEnv).env[FILES_ENV]).toBe(JSON.stringify([realish(target.path)]));

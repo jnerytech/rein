@@ -5,7 +5,7 @@
  */
 import { basename } from 'node:path';
 import { withPromptRefresh } from './claude-cli.js';
-import { contextNewLaunch, contextNewSession, maintainerOffer, type MaintainerOffer } from './context-new.js';
+import { contextNewLaunch, contextNewSession, maintainerOffer, withNotices, type MaintainerOffer } from './context-new.js';
 import type { ContextLayer } from './context.js';
 import { reviewPending, reviewSession, takeSnapshot, terminalReviewIo } from './context-review.js';
 import { claudeBin, prepare, runSession, type SessionEnd } from './launch.js';
@@ -98,7 +98,7 @@ export async function runPersonaCopy(request: PersonaCopyRequest, catalog: Perso
   check(options.passthrough);
   const guard = personaCopySession(paths, personas, bin, texts, options.permission);
   for (const line of guard.notes) printErr(line);
-  const args = prepare(catalog, withPromptRefresh(withSoloHub(options), bin), { settings: guard.settings });
+  const args = prepare(catalog, withPromptRefresh(withSoloHub(withNotices(options, guard)), bin), { settings: guard.settings });
   exportEffort(args);
   const before = watchCopies(request.names.map((name, i) => [personaEnglishPath(name), paths[i]!] as const));
   const end = await runSession(bin, args, { env: guard.env });
@@ -127,7 +127,7 @@ export async function guidedContextSession(names: string[], catalog: PersonaCata
   for (const target of targets) for (const line of prepareContextFile(process.cwd(), target)) printErr(line);
   const guard = contextNewSession(targets, personas, bin, texts, options.permission, process.cwd(), process.env, copies, maintainer);
   for (const line of guard.notes) printErr(line);
-  const args = prepare(catalog, withPromptRefresh(withSoloHub(options), bin), { settings: guard.settings });
+  const args = prepare(catalog, withPromptRefresh(withSoloHub(withNotices(options, guard)), bin), { settings: guard.settings });
   exportEffort(args);
   return runReviewed(bin, args, guard.env, targets, texts, copies, maintainer);
 }

@@ -38,7 +38,7 @@ import { readBoardMode } from './storage.js';
 import { contextTarget, isProject, openProject, personaContextLines, planStorage, setBoardMode, setGitignore, setSpecsMode, setStorage, specsTracked, storageState } from './project.js';
 import type { ContextTarget } from './project.js';
 import { personaNameProblem, personaNewPrompt, personaTarget, type PersonaPlace, type PersonaTarget } from './persona-new.js';
-import { CONTEXT_NEW_FLAGS, CONTEXT_NEW_PERMISSION, contextNewPrompt, CREATOR, maintainerOffer } from './context-new.js';
+import { CONTEXT_NEW_FLAGS, CONTEXT_NEW_PERMISSION, contextNewPrompt, creatorModeFlags, CREATOR, maintainerOffer } from './context-new.js';
 import { resumableSessions, suggestSessionName, timeAgo } from './session-name.js';
 import { activeRuns } from './team/active-runs.js';
 import { RUN_ENV } from './team/session-args.js';
@@ -65,7 +65,7 @@ export const LANG_LABELS: Record<string, string> = {
   'pt-BR': 'Português (Brasil)',
 };
 
-const PERMISSION_CHOICES: PermissionMode[] = ['yolo', 'default', 'acceptEdits', 'plan'];
+const PERMISSION_CHOICES: PermissionMode[] = ['yolo', 'default', 'acceptEdits', 'auto', 'plan'];
 
 /** Thrown when the user leaves the menu: Ctrl+C, or Esc where there is no step to go back to. */
 export class MenuCancelled extends Error {
@@ -601,14 +601,14 @@ export async function runInteractive(
       const chosen: LaunchOptions = {
         persona: persona || undefined,
         lang,
-        // The guided session reads the project: it is not started in the mode the user last chose.
+        // The guided session reads the project: it runs in the default mode, named in its arguments, and the mode last chosen does not apply.
         permission: guided ? CONTEXT_NEW_PERMISSION : permission,
         model: model || undefined,
         effort: effort || undefined,
         session,
         resumeId: resumeIdOf(),
         name: persona && session === 'new' ? typedName : undefined,
-        passthrough: guided ? [...CONTEXT_NEW_FLAGS, guided.prompt] : [],
+        passthrough: guided ? [...creatorModeFlags(CONTEXT_NEW_PERMISSION), ...CONTEXT_NEW_FLAGS, guided.prompt] : [],
       };
       // Here, so the command shown below is the one that runs.
       options = withPromptRefresh(chosen, claudeBin);

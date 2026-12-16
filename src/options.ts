@@ -1,5 +1,5 @@
 /** How Claude Code should ask for permissions. `yolo` skips every check. */
-export const PERMISSION_MODES = ['yolo', 'default', 'acceptEdits', 'plan'] as const;
+export const PERMISSION_MODES = ['yolo', 'default', 'acceptEdits', 'auto', 'plan'] as const;
 export type PermissionMode = (typeof PERMISSION_MODES)[number];
 
 /** Start a fresh session, continue the latest one, or pick one to resume. */

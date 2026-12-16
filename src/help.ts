@@ -54,7 +54,7 @@ Options:
                      With no persona and no other argument, either one opens the menu in
                      that language (the menu speaks en and pt-BR)
   --safe             Keep Claude's normal permission prompts (same as --mode default)
-  --mode <mode>      yolo | default | acceptEdits | plan
+  --mode <mode>      yolo | default | acceptEdits | auto | plan
   -i, --interactive  Open the menu even with other arguments
   --list             List available personas, with their model and effort in each team cost tier
                      and where a team member with it works

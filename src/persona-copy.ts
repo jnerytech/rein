@@ -6,7 +6,7 @@
  */
 import { join } from 'node:path';
 import { takeValue, UsageError } from './args.js';
-import { CONTEXT_NEW_FLAGS, CONTEXT_NEW_PERMISSION, creatorSession, CREATOR } from './context-new.js';
+import { CONTEXT_NEW_FLAGS, CONTEXT_NEW_PERMISSION, creatorModeFlags, creatorSession, CREATOR } from './context-new.js';
 import { invalidLanguage, languageName, normalizeLang } from './lang.js';
 import type { MenuTexts } from './menu-texts.js';
 import { DEFAULT_LANG, isPermissionMode, PERMISSION_MODES, type LaunchOptions, type PermissionMode } from './options.js';
@@ -83,7 +83,7 @@ export function personaCopyLaunch(
     lang: tag,
     permission: request.permission ?? CONTEXT_NEW_PERMISSION,
     session: 'new',
-    passthrough: [...CONTEXT_NEW_FLAGS, personaCopyPrompt(request.names, paths, languageName(tag)!)],
+    passthrough: [...creatorModeFlags(request.permission ?? CONTEXT_NEW_PERMISSION), ...CONTEXT_NEW_FLAGS, personaCopyPrompt(request.names, paths, languageName(tag)!)],
   };
   return { options, paths, tag };
 }

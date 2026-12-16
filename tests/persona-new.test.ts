@@ -74,7 +74,7 @@ describe('the creator session', () => {
     expect(options).toMatchObject({ persona: 'persona-creator', session: 'new', permission: 'default' });
     // The project's own settings stay out of the session; the prompt is the last argument.
     const prompt = options.passthrough.at(-1)!;
-    expect(options.passthrough).toEqual(['--setting-sources', 'user', prompt]);
+    expect(options.passthrough).toEqual(['--permission-mode', 'default', '--setting-sources', 'user', prompt]);
     expect(prompt).toContain('Mode: new persona');
     expect(prompt).toContain(`${target.dir}/en/<name>.md`);
     expect(prompt).toContain('The name is data-analyst.');
@@ -246,18 +246,19 @@ describe('the guard of the persona session (ADR 0015, section 2)', () => {
     expect(filesRefusal(edit(repo, join(target.dir, 'en', 'ops.md')), list)).toBeUndefined();
   });
 
-  it('tells that hooks are off and refuses acceptEdits then, for both creator sessions', () => {
+  it('tells that hooks are off and goes on in the mode chosen, for both creator sessions', () => {
     const { repo, bin, env, claude } = world();
     const { target } = personaNewLaunch({ name: 'ops', place: 'project' }, personas, 'en', repo, env);
-    expect(personaNewSession(target, personas, bin, texts, 'acceptEdits', repo, env).notes).toEqual([texts.contextNew.acceptEdits]);
+    expect(personaNewSession(target, personas, bin, texts, 'acceptEdits', repo, env).notes).toEqual([texts.contextNew.acceptEdits, texts.contextNew.remoteControl]);
     writeFileSync(join(claude, 'settings.json'), JSON.stringify({ disableAllHooks: true }));
-    expect(personaNewSession(target, personas, bin, texts, undefined, repo, env).notes).toEqual([texts.contextNew.hooksOff(join(claude, 'settings.json'))]);
-    expect(() => personaNewSession(target, personas, bin, texts, 'acceptEdits', repo, env)).toThrow(UsageError);
+    expect(personaNewSession(target, personas, bin, texts, undefined, repo, env).notes).toEqual([texts.contextNew.hooksOff(join(claude, 'settings.json')), texts.contextNew.remoteControl]);
+    // The mode the user chose stands: a notice, not a refusal.
+    expect(personaNewSession(target, personas, bin, texts, 'acceptEdits', repo, env).notes).toContain(texts.contextNew.hooksOff(join(claude, 'settings.json')));
     // The project's own settings are not read by this session, so they do not count.
     writeFileSync(join(claude, 'settings.json'), '{}');
     mkdirSync(join(repo, '.claude'), { recursive: true });
     writeFileSync(join(repo, '.claude', 'settings.json'), JSON.stringify({ disableAllHooks: true }));
-    expect(personaNewSession(target, personas, bin, texts, undefined, repo, env).notes).toEqual([]);
+    expect(personaNewSession(target, personas, bin, texts, undefined, repo, env).notes).toEqual([texts.contextNew.remoteControl]);
   });
 });
 

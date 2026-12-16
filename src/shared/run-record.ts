@@ -27,7 +27,7 @@ export interface RunProfile {
 }
 
 /** Same values as `PERMISSION_MODES` in src/options.ts (registry.ts checks they stay equal). */
-export type RunPermission = 'yolo' | 'default' | 'acceptEdits' | 'plan';
+export type RunPermission = 'yolo' | 'default' | 'acceptEdits' | 'auto' | 'plan';
 
 /** Same values as `TIERS` in src/options.ts (registry.ts checks they stay equal). */
 export type RunTier = 'low' | 'medium' | 'high';

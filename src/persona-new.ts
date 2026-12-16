@@ -6,7 +6,7 @@
 import { mkdirSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { takeValue, UsageError } from './args.js';
-import { CONTEXT_NEW_FLAGS, CONTEXT_NEW_PERMISSION, creatorSession, CREATOR, maintainerLines, type MaintainerOffer } from './context-new.js';
+import { CONTEXT_NEW_FLAGS, CONTEXT_NEW_PERMISSION, creatorModeFlags, creatorSession, CREATOR, maintainerLines, type MaintainerOffer } from './context-new.js';
 import type { MenuTexts } from './menu-texts.js';
 import { DEFAULT_LANG, isPermissionMode, PERMISSION_MODES, type LaunchOptions, type PermissionMode } from './options.js';
 import { PERSONA_NAME, projectPersonaDir, RESERVED_PERSONA_NAMES, userPersonaDir } from './personas.js';
@@ -114,7 +114,7 @@ export function personaNewLaunch(
     lang,
     permission: request.permission ?? CONTEXT_NEW_PERMISSION,
     session: 'new',
-    passthrough: [...CONTEXT_NEW_FLAGS, personaNewPrompt(request.name, target, personas, maintainer)],
+    passthrough: [...creatorModeFlags(request.permission ?? CONTEXT_NEW_PERMISSION), ...CONTEXT_NEW_FLAGS, personaNewPrompt(request.name, target, personas, maintainer)],
   };
   return { options, target };
 }

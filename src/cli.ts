@@ -16,7 +16,7 @@ import { reviewPending, terminalReviewIo } from './context-review.js';
 import { finishPendingReview, runPersonaCopy, runPersonaReviewed, runReviewed } from './context-session.js';
 import { parsePersonaCopy } from './persona-copy.js';
 import { markLabel, personaCopyMarks } from './prompt-copy.js';
-import { contextNewLaunch, contextNewSession, maintainerOffer, parseContextNew } from './context-new.js';
+import { contextNewLaunch, contextNewSession, maintainerOffer, parseContextNew, withNotices } from './context-new.js';
 import type { ContextTarget } from './project.js';
 import { parsePersonaNew, personaNewLaunch, personaNewSession, preparePersonaDir, type PersonaTarget } from './persona-new.js';
 import { personaContextLines, prepareContextFile, refuseContextWrite, runContext, runProject } from './project.js';
@@ -61,7 +61,7 @@ async function launchCreator(options: LaunchOptions, catalog: PersonaCatalog, bi
   checkSoloProject(options.passthrough, texts);
   await openSessionProject(process.cwd(), catalog, options.lang);
   const guard = creatorGuard(target, catalog, bin, texts, options.permission);
-  const args = prepare(catalog, withPromptRefresh(withSoloHub(options), bin), guard ? { settings: guard.settings } : {});
+  const args = prepare(catalog, withPromptRefresh(withSoloHub(withNotices(options, guard)), bin), guard ? { settings: guard.settings } : {});
   exportEffort(args);
   if (target.context) endLike((await runReviewed(bin, args, guard?.env, target.context, texts, target.copies, maintainerOffer(process.cwd(), catalog, options.permission))).end);
   else if (target.persona) endLike(await runPersonaReviewed(bin, args, guard?.env, target.persona, texts));
@@ -182,7 +182,7 @@ async function main(): Promise<void> {
       checkSoloProject(options.passthrough, language.texts);
       if (options.persona) await openSessionProject(process.cwd(), catalog, options.lang);
       const guard = creatorGuard({ context: contextNew, persona: personaNew }, catalog, bin, language.texts, options.permission);
-      const args = prepare(catalog, withSoloHub(options), guard ? { settings: guard.settings } : {});
+      const args = prepare(catalog, withSoloHub(withNotices(options, guard)), guard ? { settings: guard.settings } : {});
       exportEffort(args);
       if (contextNew) endLike((await runReviewed(bin, args, guard?.env, contextNew, language.texts, [], maintainerOffer(process.cwd(), catalog))).end);
       else if (personaNew) endLike(await runPersonaReviewed(bin, args, guard?.env, personaNew, language.texts));

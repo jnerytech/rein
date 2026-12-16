@@ -47,6 +47,34 @@ export const MEASURED_CLAUDE_VERSION = '2.1.349';
  */
 export const CONTEXT_NEW_FLAGS = ['--setting-sources', 'user'];
 
+/**
+ * The permission flag of a creator session, always explicit. Without one, `claude` takes the user's own `permissions.defaultMode`
+ * (`--setting-sources user` keeps it), and a user whose default is `auto`, `acceptEdits` or `bypassPermissions` would get
+ * a session where a redirection in Bash passes without asking, and no hook sees it. rein passes its own flag for every mode,
+ * `default` (accepted by Claude Code 2.1.350, though its help does not list it) and `plan` too, and a forwarded one in the arguments
+ * stops rein from adding another (`buildClaudeArgs`).
+ */
+export function creatorModeFlags(permission: PermissionMode): string[] {
+  return permission === 'yolo' ? ['--dangerously-skip-permissions'] : ['--permission-mode', permission];
+}
+
+/**
+ * A creator session without Remote Control (as a team member), and with the notices rein would otherwise print before the
+ * screen of Claude Code, which clears them: the first message has the session say each to the user in its first reply. The
+ * notices are rein's own words, with the path of a settings file at most; a control character in it is replaced.
+ */
+export function withNotices(session: LaunchOptions, guard: { notes: readonly string[] } | undefined): LaunchOptions {
+  // No guard: not a creator session (the menu opens common ones too), and Remote Control stays as it is.
+  if (!guard) return session;
+  const notes = guard.notes;
+  const options: LaunchOptions = { ...session, remoteControl: false };
+  const prompt = options.passthrough.at(-1);
+  if (notes.length === 0 || prompt === undefined) return options;
+  const lines = notes.map((note) => `- ${note.replace(/\p{Cc}/gu, ' ')}`);
+  const notice = ['Notices from rein for the user: in your first reply, before anything else, say each of these lines to the user once, as written:', ...lines].join('\n');
+  return { ...options, passthrough: [...options.passthrough.slice(0, -1), `${prompt}\n${notice}`] };
+}
+
 /** File commands the session may not run; a deny rule wins over any allow rule, whatever answer a prompt got. */
 const DENIED_COMMANDS = ['sed', 'cp', 'mv', 'rm', 'rmdir', 'touch', 'mkdir', 'ln'];
 
@@ -172,7 +200,7 @@ export function contextNewLaunch(
     lang,
     permission: request.permission ?? CONTEXT_NEW_PERMISSION,
     session: 'new',
-    passthrough: [...CONTEXT_NEW_FLAGS, contextNewPrompt(request.names, targets, copies, lang, maintainer)],
+    passthrough: [...creatorModeFlags(request.permission ?? CONTEXT_NEW_PERMISSION), ...CONTEXT_NEW_FLAGS, contextNewPrompt(request.names, targets, copies, lang, maintainer)],
   };
   return { options, targets, copies };
 }
@@ -240,12 +268,12 @@ export function creatorSession(
   const notes: string[] = [];
   const claudeDir = claudeConfigDir(env);
   const off = hooksBlock(claudeDir, undefined);
-  if (off) {
-    if (permission === 'acceptEdits') throw new UsageError(texts.contextNew.hooksOffRefused(off.file));
-    notes.push(texts.contextNew.hooksOff(off.file));
-  }
+  // The mode the user chose stands; rein says what it leaves unprotected and goes on (the review after the session still runs).
+  if (off) notes.push(texts.contextNew.hooksOff(off.file));
   if (permission === 'acceptEdits') notes.push(texts.contextNew.acceptEdits);
+  if (permission === 'auto') notes.push(texts.contextNew.auto);
   if (permission === 'yolo') notes.push(texts.contextNew.yolo);
+  notes.push(texts.contextNew.remoteControl);
   const installed = claudeVersion(bin);
   if (installed !== undefined && installed !== MEASURED_CLAUDE_VERSION) notes.push(texts.contextNew.versionDiffers(installed, MEASURED_CLAUDE_VERSION));
   const broad = broadAllow(claudeDir);

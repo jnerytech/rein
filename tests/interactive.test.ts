@@ -264,7 +264,7 @@ describe('the persona menu in pt-BR', () => {
     expect(messages()).toEqual(['Começar', 'Persona', 'Permissões', 'Modelo', 'Effort', 'Sessão', 'Nome da sessão', 'Iniciar?']);
     expect(step('Começar').options!.map((o) => o.label)).toEqual(['Persona', 'Instruções do projeto', 'Persona nova', 'Equipe']);
     expect(step('Persona').options!.at(-1)!.label).toBe('Nenhuma');
-    expect(step('Permissões').options!.map((o) => o.label)).toEqual(['yolo', 'default', 'acceptEdits', 'plan']);
+    expect(step('Permissões').options!.map((o) => o.label)).toEqual(['yolo', 'default', 'acceptEdits', 'auto', 'plan']);
     expect(step('Modelo').options!.map((o) => o.label)).toEqual(['padrão (persona: opus)', 'opus', 'sonnet', 'haiku']);
     expect(step('Sessão').options![0]!.label).toBe('Sessão nova');
     expect(step('Iniciar?').options!.map((o) => o.label)).toEqual(['Iniciar', 'Mudar o idioma', 'Cancelar']);
@@ -788,9 +788,9 @@ describe('project instructions from the menu', () => {
     expect(confirmed).toBe(true);
     expect(options.persona).toBe('persona-creator');
     expect(options.permission).toBe('default');
-    expect(options.passthrough.slice(0, 2)).toEqual(['--setting-sources', 'user']);
-    expect(options.passthrough[2]).toContain('the developer persona');
-    expect(options.passthrough[2]).toContain(`- ${contextNew![0]!.path} (the developer persona;`);
+    expect(options.passthrough.slice(0, 4)).toEqual(['--permission-mode', 'default', '--setting-sources', 'user']);
+    expect(options.passthrough[4]).toContain('the developer persona');
+    expect(options.passthrough[4]).toContain(`- ${contextNew![0]!.path} (the developer persona;`);
     expect(contextNew).toHaveLength(1);
     expect(contextNew![0]!.layer).toBe('project');
   });
@@ -839,10 +839,10 @@ describe('a new persona from the menu', () => {
     expect(options.persona).toBe('persona-creator');
     expect(options.permission).toBe('default');
     expect(personaNew!.place).toBe('user');
-    expect(options.passthrough.slice(0, 2)).toEqual(['--setting-sources', 'user']);
-    expect(options.passthrough[2]).toContain('Mode: new persona');
-    expect(options.passthrough[2]).toContain('The name is data-analyst.');
-    expect(options.passthrough[2]).toContain(`${personaNew!.dir}/en/<name>.md`);
+    expect(options.passthrough.slice(0, 4)).toEqual(['--permission-mode', 'default', '--setting-sources', 'user']);
+    expect(options.passthrough[4]).toContain('Mode: new persona');
+    expect(options.passthrough[4]).toContain('The name is data-analyst.');
+    expect(options.passthrough[4]).toContain(`${personaNew!.dir}/en/<name>.md`);
   });
 
   it('checks the name as it is typed, and an empty one leaves the choice to Claude', async () => {
@@ -853,6 +853,6 @@ describe('a new persona from the menu', () => {
     expect(name.validate('model')).toContain('command-line flag');
     expect(name.validate('data-analyst')).toBeUndefined();
     expect(name.validate('')).toBeUndefined();
-    expect(options.passthrough[2]).toContain('Choose the name with the user.');
+    expect(options.passthrough[4]).toContain('Choose the name with the user.');
   });
 });
