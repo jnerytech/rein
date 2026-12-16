@@ -63,6 +63,7 @@ vi.mock('../../src/team/names.js', () => ({ suggestNamesWithClaude: () => claude
 const { MenuCancelled, menuLanguage, NONE } = await import('../../src/interactive.js');
 const { MENU_TEXTS } = await import('../../src/menu-texts.js');
 const { runTeamMenu } = await import('../../src/team/menu.js');
+const { carryOutChoice } = await import('../../src/team/index.js');
 const { loadPersonas } = await import('../../src/personas.js');
 const { teamFromPersonas, userTeamDir } = await import('../../src/team/definition.js');
 const { shortPath } = await import('../../src/team/prune.js');
@@ -154,6 +155,11 @@ describe('team menu: the first screen', () => {
     const run = claimNewRun(teamFromPersonas(['developer']), 'team', cwd, {}, realPorts());
     answers = ['resume', run.run, 'context'];
     expect(await runTeamMenu(catalog, cwd)).toMatchObject({ kind: 'resume', run: { run: run.run }, context: true });
+  });
+
+  it('carries the context choice out before the resume, for both menus: with no terminal it refuses and resumes nothing', async () => {
+    const run = claimNewRun(teamFromPersonas(['developer']), 'team', cwd, {}, realPorts());
+    await expect(carryOutChoice({ kind: 'resume', run, context: true }, catalog, 'en')).rejects.toThrow('needs a terminal');
   });
 
   it("resumes as it is, or with another tier that goes to the result and is written nowhere, and Esc goes back to the list", async () => {

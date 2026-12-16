@@ -21,8 +21,7 @@ import { personaContextLines, prepareContextFile, runContext, runProject } from 
 import { printErr, printOut, terminalWidth } from './terminal.js';
 import { latestOrNewSession, timeAgo } from './session-name.js';
 import { activeMemberCount, activeRuns } from './team/active-runs.js';
-import { runTeam } from './team/index.js';
-import { resumeTeam, startTeam } from './team/launch.js';
+import { carryOutChoice, runTeam } from './team/index.js';
 import { runTeamMenu } from './team/menu.js';
 
 
@@ -152,13 +151,7 @@ async function main(): Promise<void> {
           result = await runInteractive(catalog, bin, process.cwd(), { header: false, language });
           continue;
         }
-        if (team.kind === 'resume') {
-          await openSessionProject(team.run.cwd, catalog, team.run.options.lang);
-          resumeTeam(team.run, catalog);
-        } else if (team.confirmed) {
-          await openSessionProject(process.cwd(), catalog, team.def.lang ?? language.lang);
-          startTeam(team.def, team.name, catalog, { projectFile: team.projectFile });
-        }
+        await carryOutChoice(team, catalog, language.lang);
         return;
       }
       const { options, confirmed, contextNew, personaNew } = result;

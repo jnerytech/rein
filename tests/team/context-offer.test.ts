@@ -168,6 +168,13 @@ describe('rein team resume --context', () => {
     expect(never.calls).toEqual([]);
   });
 
+  it('refuses in words, not with a system error, when the folder of the run is gone', async () => {
+    const s = team();
+    const never = fakeSession(s);
+    await expect(offerUpdate({ ...s.run(), cwd: join(s.cwd, 'gone') }, deps(never.session, s.cwd), s.ports)).rejects.toThrow('belongs to');
+    expect(never.calls).toEqual([]);
+  });
+
   it('drops what was typed ahead before each question', async () => {
     const s = team();
     let drops = 0;

@@ -23,7 +23,7 @@ import { defaultTeamSource, findTeam, saveTeam, teamFromPersonas, validateTeam, 
 import { teamHelpText } from './help.js';
 import { describeAdd } from './add.js';
 import { addMember, resumeTeam, RUN_ENV, runMemberSession, startTeam } from './launch.js';
-import { runTeamMenu } from './menu.js';
+import { runTeamMenu, type MenuResult } from './menu.js';
 import { attachLine } from './member.js';
 import { realPorts } from './ports.js';
 import { prune } from './prune.js';
@@ -142,6 +142,26 @@ async function pickResumable(id: string | undefined): Promise<TeamRun> {
   }
 }
 
+/**
+ * What the team menu chose, done: the offers of a guided context session first (ADR 0015, sections 3 and 5), then the
+ * resume or the start. The menu of `rein team` and the one of `rein` both end here, so they cannot differ.
+ */
+export async function carryOutChoice(result: MenuResult, catalog: PersonaCatalog, lang: string): Promise<void> {
+  if (result.kind === 'resume') {
+    await openSessionProject(result.run.cwd, catalog, result.run.options.lang);
+    if (result.context) {
+      const ended = await offerUpdate(result.run, offerDeps(catalog, result.run.options.lang));
+      if (ended) return endLike(ended);
+    }
+    resumeTeam(result.run, catalog, result.tier ? { change: { tier: result.tier } } : {});
+  } else if (result.kind === 'start' && result.confirmed) {
+    await openSessionProject(process.cwd(), catalog, result.def.lang ?? lang);
+    const ended = await offerSetup(teamPersonas(result.def), offerDeps(catalog, result.def.lang ?? lang));
+    if (ended) return endLike(ended);
+    startTeam(result.def, result.name, catalog, { projectFile: result.projectFile });
+  }
+}
+
 /** Entry point for `rein team ...`. */
 export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: string): Promise<void> {
   const args = parseTeamArgs(argv, process.env, lang);
@@ -157,20 +177,7 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
       const language = menuLanguage(args.lang);
       if (language.notice) printErr(`rein: ${language.notice}`);
       intro('rein team');
-      const result = await runTeamMenu(catalog, process.cwd(), { language });
-      if (result.kind === 'resume') {
-        await openSessionProject(result.run.cwd, catalog, result.run.options.lang);
-        if (result.context) {
-          const ended = await offerUpdate(result.run, offerDeps(catalog, result.run.options.lang));
-          if (ended) return endLike(ended);
-        }
-        resumeTeam(result.run, catalog, result.tier ? { change: { tier: result.tier } } : {});
-      } else if (result.kind === 'start' && result.confirmed) {
-        await openSessionProject(process.cwd(), catalog, result.def.lang ?? language.lang);
-        const ended = await offerSetup(teamPersonas(result.def), offerDeps(catalog, result.def.lang ?? language.lang));
-        if (ended) return endLike(ended);
-        startTeam(result.def, result.name, catalog, { projectFile: result.projectFile });
-      }
+      await carryOutChoice(await runTeamMenu(catalog, process.cwd(), { language }), catalog, language.lang);
       return;
     }
     case 'start':
