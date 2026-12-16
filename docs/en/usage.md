@@ -351,7 +351,7 @@ To change it:
 When the persona has saved sessions in this folder, the menu asks about them right after the persona:
 the latest is selected (`Continue imgx-architect-02`, with when it was last used), then the others,
 **New session** and **More options...** (the steps below). Picking a saved session skips the settings
-steps and goes to the command, with the permissions and language of last time and the persona's model
+steps and goes to the command, with the permissions of last time, the menu's language and the persona's model
 and effort. With no saved sessions, nothing changes.
 
 The session step offers a new session, the persona's five most recent saved sessions in this folder
@@ -376,11 +376,14 @@ permission modes and flags are the same in every language. The menu takes the fi
    `rein --pt project store`, `rein --lang es team list`. Before `context` it does nothing, because `context`
    has no language;
 2. `REIN_LANG`;
-3. the language last chosen in a menu;
-4. `en`.
+3. `en`.
+
+Plain `rein` opens in English every time: rein does not remember a language. **Change language** in a
+menu applies to that run only. To have the menu in Portuguese without the flag, set `REIN_LANG=pt-BR`;
+to be sure of English, leave `REIN_LANG` unset.
 
 A language given by flag or `REIN_LANG` is also the personas' and the team's, saved teams included (as
-with `rein team <name> --lang`): the menu does not ask for it again, and offers **Change language**
+with `rein team <name> --lang`; a saved team or a run that names its language keeps it): the menu does not ask for it again, and offers **Change language**
 before launching. A saved team that names no language starts in the menu's, and its summary offers
 **Change language** too. A tag the menu lacks shows it in English with a warning, and still applies to the
 personas that have it.
@@ -391,7 +394,7 @@ invalid `REIN_AUTOCOMPACT` pick their language as the menu does. `--help`, the o
 and the reports of `rein team` subcommands stay in English.
 
 Your last choices, including Persona or Team at the Start step, are saved in `~/.config/rein/last.json`
-(`$XDG_CONFIG_HOME` is respected) and offered as defaults next time. A `last.json` that is not a plain
+(`$XDG_CONFIG_HOME` is respected) and offered as defaults next time (the language is not one of them). A `last.json` that is not a plain
 JSON object is ignored, as if it were missing.
 
 ## Session names

@@ -9,7 +9,6 @@ import {
   menuLanguage,
   MODEL_CHOICES,
   NONE,
-  rememberLang,
   waitStep,
   walk,
   wordKeyHints,
@@ -266,7 +265,6 @@ export async function runTeamMenu(
       // As `rein team <name>` does, a language given on the way in wins over the team file's. A file
       // that names none takes the menu's.
       if (language.given || !def.lang) def.lang = matchLang(language.lang, langs) ?? language.lang;
-      let changed = false;
       // The language as the screen first showed it: one only filled in for a file without it is not a change.
       const shownLang = def.lang;
       type SavedChoice = 'launch' | 'language' | 'tier' | 'worktrees' | 'cancel';
@@ -300,10 +298,7 @@ export async function runTeamMenu(
         if (decision === 'language') {
           const current: string = matchLang(def.lang!, langs) ?? DEFAULT_LANG;
           const picked = await choose(t, words.language, langOptions(langs), current);
-          if (picked !== BACK) {
-            def.lang = picked;
-            changed = true;
-          }
+          if (picked !== BACK) def.lang = picked;
         } else if (decision === 'tier') {
           const tier = await askTier(t, def, catalog, def.tier ?? DEFAULT_TIER);
           if (tier !== BACK) def.tier = tier;
@@ -324,7 +319,6 @@ export async function runTeamMenu(
       if (after === 'saveStart' || after === 'saveOnly') note(savedNote(t, saveTeam(team.name, { ...team.def, ...edits() }, team.source, cwd), team.source === 'project'), words.savedTitle);
       const confirmed = decision === 'launch' && after !== 'saveOnly';
       outro(confirmed ? words.starting : words.notLaunched);
-      if (confirmed && (language.given || changed)) rememberLang(def.lang!);
       return { kind: 'start', def, name, confirmed, ...(team.source === 'project' ? { projectFile: team.path } : {}) };
     }
 
@@ -952,7 +946,6 @@ async function buildTeam(
   if (d.save !== 'none') note(savedNote(t, saveTeam(name, def, d.save, cwd), d.save === 'project' && d.save !== defaultTeamSource(cwd)), words.savedTitle);
   const confirmed = decision === 'launch';
   outro(confirmed ? words.starting : words.notLaunched);
-  if (confirmed && langsOf().length > 1) rememberLang(d.lang);
   return { kind: 'start', def, name, confirmed };
 }
 

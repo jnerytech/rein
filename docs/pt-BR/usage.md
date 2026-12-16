@@ -351,7 +351,7 @@ Para mudar isso:
 Quando a persona tem sessões salvas nesta pasta, o menu pergunta por elas logo depois da persona:
 a última já vem selecionada (`Continuar imgx-architect-02`, com a data do último uso), depois as outras,
 **Sessão nova** e **Mais opções...** (as etapas abaixo). Escolher uma sessão salva pula as etapas de
-configuração e vai ao comando, com as permissões e o idioma da última vez e o modelo e o esforço da
+configuração e vai ao comando, com as permissões da última vez, o idioma do menu e o modelo e o esforço da
 persona. Sem sessões salvas, nada muda.
 
 A etapa da sessão oferece uma sessão nova, as cinco sessões salvas mais recentes da persona nesta pasta
@@ -376,11 +376,14 @@ modos de permissão e flags são os mesmos em todo idioma. O menu usa o primeiro
    `rein --pt project store`, `rein --lang es team list`. Antes de `context` ela não faz nada, porque o `context`
    não tem idioma;
 2. `REIN_LANG`;
-3. o último idioma escolhido em um menu;
-4. `en`.
+3. `en`.
+
+O `rein` puro abre em inglês sempre: o rein não lembra o idioma. **Mudar o idioma** em um menu vale só
+para aquela execução. Para ter o menu em português sem a flag, defina `REIN_LANG=pt-BR`; para ter certeza
+do inglês, deixe `REIN_LANG` sem definir.
 
 Um idioma dado por flag ou por `REIN_LANG` é também o das personas e da equipe, inclusive das equipes salvas (como
-em `rein team <name> --lang`): o menu não pergunta de novo e oferece **Mudar o idioma**
+em `rein team <name> --lang`; uma equipe salva ou uma run que indica o seu idioma o mantém): o menu não pergunta de novo e oferece **Mudar o idioma**
 antes de iniciar. Uma equipe salva que não indica idioma começa no do menu, e o resumo dela oferece
 **Mudar o idioma** também. Com uma tag que o menu não tem, ele aparece em inglês, com um aviso, e ainda vale para as
 personas que a têm.
@@ -391,7 +394,7 @@ a pergunta sobre um projeto que mudou de lugar está no da sessão. A pergunta *
 e os relatórios dos subcomandos de `rein team` ficam em inglês.
 
 As suas últimas escolhas, inclusive Persona ou Equipe na etapa Começar, são guardadas em `~/.config/rein/last.json`
-(`$XDG_CONFIG_HOME` é respeitado) e oferecidas como padrão na próxima vez. Um `last.json` que não seja um objeto
+(`$XDG_CONFIG_HOME` é respeitado) e oferecidas como padrão na próxima vez (o idioma não é uma delas). Um `last.json` que não seja um objeto
 JSON simples é ignorado, como se não existisse.
 
 ## Nomes de sessão

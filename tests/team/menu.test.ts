@@ -638,7 +638,7 @@ describe('team menu: in pt-BR', () => {
     english.delete('dynamic'); // also the team name rein suggests, and a name is not translated
     english.delete('off'); // also the auto-compact value, which is a flag value and stays as it is
     expect(shown().filter((text) => text !== undefined && english.has(text))).toEqual([]);
-    expect(JSON.parse(readFileSync(join(process.env.XDG_CONFIG_HOME!, 'rein', 'last.json'), 'utf8')).lang).toBe('pt-BR');
+    expect(existsSync(join(process.env.XDG_CONFIG_HOME!, 'rein', 'last.json'))).toBe(false);
   });
 
   it('lets the review change the language it was given', async () => {
@@ -675,32 +675,33 @@ describe('team menu: in pt-BR', () => {
     writeFileSync(lastPath(), JSON.stringify({ lang }));
   }
 
-  it("starts a saved team that names no language in the menu's remembered one", async () => {
+  it("starts a saved team that names no language in the menu's, which is English unless given", async () => {
     remember('pt-BR');
     saveTeamFile(userTeams(), 'mine', developerTeam);
     answers = ['saved', 'mine', 'launch'];
-    expect(await runTeamMenu(catalog, cwd)).toMatchObject({ confirmed: true, def: { lang: 'pt-BR' } });
+    expect(await runTeamMenu(catalog, cwd)).toMatchObject({ confirmed: true, def: { lang: 'en' } });
+    expect(notes.at(-1)).toContain('Language: English.');
+
+    asked.length = 0;
+    answers = ['saved', 'mine', 'launch'];
+    expect(await runTeamMenu(catalog, cwd, { language: language() })).toMatchObject({ confirmed: true, def: { lang: 'pt-BR' } });
     expect(notes.at(-1)).toContain('Idioma: Português (Brasil).');
     expect(labels(step('Iniciar?'))).toEqual(['Iniciar', 'Mudar o idioma', 'Mudar o tier de custo', 'Worktrees do git', 'Cancelar']);
   });
 
-  it("keeps a saved team's own language, and remembers one only when it was changed", async () => {
+  it("keeps a saved team's own language, and remembers none", async () => {
     remember('pt-BR');
     saveTeamFile(userTeams(), 'mine', { ...developerTeam, lang: 'en' });
     answers = ['saved', 'mine', 'launch'];
     expect(await runTeamMenu(catalog, cwd)).toMatchObject({ def: { lang: 'en' } });
-    expect(notes.at(-1)).toContain('Idioma: English.');
+    expect(notes.at(-1)).toContain('Language: English.');
+    // The old value stays as it was, and a change is for this run only.
     expect(JSON.parse(readFileSync(lastPath(), 'utf8')).lang).toBe('pt-BR');
 
     asked.length = 0;
     answers = ['saved', 'mine', 'language', 'pt-BR', 'launch', 'startOnly'];
     expect(await runTeamMenu(catalog, cwd)).toMatchObject({ confirmed: true, def: { lang: 'pt-BR' } });
-    expect(step('Idioma').initialValue).toBe('en');
-
-    remember('en');
-    asked.length = 0;
-    answers = ['saved', 'mine', 'language', 'pt-BR', 'launch', 'startOnly'];
-    await runTeamMenu(catalog, cwd);
+    expect(step('Language').initialValue).toBe('en');
     expect(JSON.parse(readFileSync(lastPath(), 'utf8')).lang).toBe('pt-BR');
   });
 
