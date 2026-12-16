@@ -11,6 +11,8 @@ import { terminalAsk } from './ask-sync.js';
 import { MENU_TEXTS, textsFor, type MenuTexts } from './menu-texts.js';
 import { checkSessionProject, describeSessionProject } from './project-connection.js';
 import { profileLines, soloEnv, startProfileSession, type ProfileFlags, type ProfileSession } from './profile-session.js';
+import { runProfile } from './profile-command.js';
+import { clackPrompter } from './profile-prompts.js';
 import type { LaunchOptions } from './options.js';
 import { builtinPersonaNames, complementNames, loadPersonas, personaList, projectPersonaDir, type PersonaCatalog } from './personas.js';
 import { reviewPending, terminalReviewIo } from './context-review.js';
@@ -20,7 +22,7 @@ import { markLabel, personaCopyMarks } from './prompt-copy.js';
 import { contextNewLaunch, contextNewSession, maintainerOffer, parseContextNew, withNotices } from './context-new.js';
 import type { ContextTarget } from './project.js';
 import { parsePersonaNew, personaNewLaunch, personaNewSession, preparePersonaDir, type PersonaTarget } from './persona-new.js';
-import { personaContextLines, prepareContextFile, privatePersonasOf, refuseContextWrite, runContext, runProject } from './project.js';
+import { personaContextLines, prepareContextFile, privatePersonasOf, refuseContextWrite, runContext, runProject, savedProfile } from './project.js';
 import { printErr, printOut, terminalWidth } from './terminal.js';
 import { latestOrNewSession, timeAgo } from './session-name.js';
 import { activeMemberCount, activeRuns } from './team/active-runs.js';
@@ -49,7 +51,7 @@ function checkSoloProject(passthrough: string[], texts: MenuTexts, printCmd = fa
  * With `printCmd` it asks nothing and prints the same lines as comments. It sets the profile's Claude Code folder, if it has one.
  */
 function soloProfile(flags: ProfileFlags | undefined, passthrough: string[], texts: MenuTexts, printCmd = false): ProfileSession | undefined {
-  const session = startProfileSession({ cwd: process.cwd(), env: process.env, flags: flags ?? {}, passthrough, texts, ask: terminalAsk(), say: (line) => printErr(`rein: ${line}`), printCmd });
+  const session = startProfileSession({ cwd: process.cwd(), env: process.env, flags: flags ?? {}, passthrough, texts, ask: terminalAsk(), say: (line) => printErr(`rein: ${line}`), printCmd, saved: savedProfile(process.cwd()) });
   if (!session) return undefined;
   if (session.configDir) process.env.CLAUDE_CONFIG_DIR = session.configDir;
   for (const line of profileLines(session, texts)) {
@@ -134,6 +136,12 @@ async function main(): Promise<void> {
     case 'list':
       printList(catalog, parsed.lang, personaContextLines(process.cwd(), complementNames()));
       return;
+    case 'profile': {
+      const texts = menuLanguage(parsed.lang).texts;
+      const terminal = Boolean(process.stdin.isTTY && process.stdout.isTTY);
+      await runProfile(parsed.argv, { cwd: process.cwd(), env: process.env, texts, say: printOut, terminal, ...(terminal ? { prompter: clackPrompter(texts) } : {}) });
+      return;
+    }
     case 'team':
       await runTeam(parsed.argv, catalog, parsed.lang);
       return;

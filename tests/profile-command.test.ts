@@ -1,0 +1,243 @@
+import { existsSync, readdirSync, readFileSync, statSync, symlinkSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { LocalizedError } from '../src/args.js';
+import { readEnvProfiles } from '../src/env-profile.js';
+import { readProfileKey } from '../src/hooks/env-key.js';
+import { MENU_TEXTS } from '../src/menu-texts.js';
+import { addProfile, editProfile, equivalentCommand, listProfiles, parseProfileArgs, removeProfile, replaceKey, runProfile, useProfile } from '../src/profile-command.js';
+import { addToExclude, editProfileText, ProfileWriteRefused, writeProfile } from '../src/profile-write.js';
+import { acceptedProfiles, projectRecordPath, savedProfile } from '../src/project.js';
+import { parseDotenv } from '../src/shared/dotenv.js';
+import { sh } from './fakes/repo.js';
+import { profileSetup, scripted } from './fakes/profile-io.js';
+
+afterEach(() => vi.unstubAllEnvs());
+
+const KEY = 'sk-FAKE-add-key-0123456789';
+const URL = 'https://gw.example.com/v1';
+const flags = (extra: Record<string, unknown> = {}) => ({ models: {}, overwrite: false, ...extra }) as ReturnType<typeof parseProfileArgs>['flags'];
+
+describe('parseProfileArgs', () => {
+  it('reads the flags of add and edit, with the value after a space or an equals sign', () => {
+    const parsed = parseProfileArgs(['add', 'acme', '--url', URL, '--opus=gw-opus', '--default', 'opus', '--tool-search', 'on', '--key-mode', 'token', '--in', 'project']);
+    expect(parsed.positional).toEqual(['acme']);
+    expect(parsed.flags).toMatchObject({ url: URL, models: { opus: 'gw-opus' }, defaultFamily: 'opus', toolSearch: 'on', keyMode: 'token', where: 'project' });
+  });
+  it('has no flag, argument or variable for the key', () => {
+    expect(() => parseProfileArgs(['add', 'acme', '--key', KEY])).toThrow(/Unknown option/);
+    expect(() => parseProfileArgs(['add', 'acme', '--gateway-key', KEY])).toThrow(/Unknown option/);
+  });
+  it('refuses a subcommand it does not know and a value out of its set', () => {
+    expect(() => parseProfileArgs(['nope'])).toThrow(/Usage/);
+    expect(() => parseProfileArgs(['edit', 'a', '--key-mode', 'x'])).toThrow(/helper, token/);
+  });
+});
+
+describe('editProfileText', () => {
+  it('changes only the lines of the profile and keeps every other line and comment', () => {
+    const text = '# mine\nFOO=1\nREIN_A_GATEWAY_URL=\'https://a.example.com\'\n\n# other\nREIN_B_GATEWAY_URL=\'https://b.example.com\'\n';
+    const next = editProfileText(text, 'a', new Map([['GATEWAY_URL', 'https://c.example.com'], ['MODEL_OPUS', 'x']]));
+    expect(next).toBe('# mine\nFOO=1\nREIN_A_GATEWAY_URL=\'https://c.example.com\'\nREIN_A_MODEL_OPUS=\'x\'\n\n# other\nREIN_B_GATEWAY_URL=\'https://b.example.com\'\n');
+    expect(editProfileText(next, 'a', 'remove')).toBe('# mine\nFOO=1\n\n# other\nREIN_B_GATEWAY_URL=\'https://b.example.com\'\n');
+  });
+  it('reads a key with # " \' $ and a backslash back exactly', () => {
+    const key = 'sk-FAKE#a"b\'c$d\\e`f';
+    const text = editProfileText('', 'a', new Map([['GATEWAY_KEY', key]]));
+    expect(parseDotenv(text).entries[0]!.value).toBe(key);
+  });
+});
+
+describe('rein profile add', () => {
+  const asked = (fn: (t: typeof MENU_TEXTS.en.profileCmd) => string) => fn(MENU_TEXTS.en.profileCmd);
+
+  it('asks every question in order, saves in the user file with mode 600 in a folder with mode 700, and prints the command without the key', async () => {
+    const w = profileSetup();
+    const prompter = scripted(['gw-opus', 'gw-sonnet', '', '', 'opus', 'on', 'helper', 'user', KEY, true, false]);
+    await addProfile(w.io({ terminal: true, prompter }), 'acme', flags({ url: URL }));
+    const t = MENU_TEXTS.en.profileCmd;
+    expect(prompter.asked).toEqual([t.qModel('opus'), t.qModel('sonnet'), t.qModel('haiku'), t.qModel('fable'), t.qDefault, t.qToolSearch, t.qKeyMode, t.qWhere, t.qKey, t.qSave, t.qTest]);
+    expect(statSync(w.userFile).mode & 0o777).toBe(0o600);
+    expect(statSync(join(w.userFile, '..')).mode & 0o777).toBe(0o700);
+    const read = readEnvProfiles({ root: w.root, userFile: w.userFile });
+    expect(read.profiles).toMatchObject([{ name: 'acme', hasKey: true, models: { opus: 'gw-opus', sonnet: 'gw-sonnet' }, defaultFamily: 'opus', toolSearch: 'on', keyMode: 'helper' }]);
+    const output = w.lines.join('\n');
+    expect(output).toContain('rein profile add acme --url');
+    expect(output).toContain('key: set');
+    expect(output).not.toContain(KEY);
+    expect(asked((x) => x.qSave)).toBe('Save?');
+  });
+
+  it('asks the name and the address too when no flag gives them, and writes a key with # " \' $ \\ that the helper reads back', async () => {
+    const w = profileSetup();
+    const key = 'sk-FAKE#a"b\'c$d\\e';
+    const prompter = scripted(['acme', URL, '', '', '', '', 'none', 'helper', 'user', key, true, false]);
+    await addProfile(w.io({ terminal: true, prompter }), undefined, flags());
+    expect(prompter.asked[0]).toBe(MENU_TEXTS.en.profileCmd.qName);
+    const origin = readEnvProfiles({ root: w.root, userFile: w.userFile }).profiles[0]!.origin!.text;
+    expect(readProfileKey([w.userFile], origin, 'acme', w.env)).toEqual({ key });
+  });
+
+  it('writes nothing without a terminal and says how to go on', async () => {
+    const w = profileSetup();
+    const err = await addProfile(w.io(), 'acme', flags({ url: URL })).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(LocalizedError);
+    expect((err as LocalizedError).localized(MENU_TEXTS.en)).toContain('rein profile import');
+    expect(existsSync(w.userFile)).toBe(false);
+  });
+
+  it('refuses a key or an address the reader would refuse, before writing', async () => {
+    const w = profileSetup();
+    await expect(addProfile(w.io({ terminal: true, prompter: scripted([]) }), 'acme', flags({ url: 'http://example.com' }))).rejects.toThrow();
+    const prompter = scripted(['', '', '', '', 'helper', 'user', 'a key with spaces']);
+    await expect(addProfile(w.io({ terminal: true, prompter }), 'acme', flags({ url: URL, toolSearch: 'on' }))).rejects.toThrow(/key was refused/);
+    expect(existsSync(w.userFile)).toBe(false);
+  });
+
+  it('records nothing and writes nothing when the answer to Save? is no', async () => {
+    const w = profileSetup();
+    const prompter = scripted(['', '', '', '', 'none', 'helper', 'project', KEY, true, false]);
+    await addProfile(w.io({ terminal: true, prompter }), 'acme', flags({ url: URL }));
+    expect(existsSync(join(w.root, '.env.local'))).toBe(false);
+    expect(acceptedProfiles(w.root, w.env)).toEqual([]);
+    expect(existsSync(w.userFile)).toBe(false);
+  });
+
+  it('saved in a project file: records the profile and its origin, only after yes, and offers the exclude line once', async () => {
+    const w = profileSetup();
+    w.put(join(w.root, '.env.local'), '# mine\nFOO=1\n');
+    const prompter = scripted(['', '', '', '', 'none', 'helper', 'project', KEY, true, true, false]);
+    await addProfile(w.io({ terminal: true, prompter }), 'acme', flags({ url: URL }));
+    expect(acceptedProfiles(w.root, w.env)).toEqual([{ profile: 'acme', origin: 'https://gw.example.com:443', file: '.env.local', via: 'address' }]);
+    expect(readFileSync(join(w.root, '.env.local'), 'utf8').startsWith('# mine\nFOO=1\n')).toBe(true);
+    expect(readFileSync(join(w.root, '.git', 'info', 'exclude'), 'utf8').split('\n').filter((line) => line === '/.env.local')).toHaveLength(1);
+    expect(addToExclude(w.root, '.env.local')).toBe('present');
+    expect(readFileSync(projectRecordPath(w.root, w.env), 'utf8')).not.toContain(KEY);
+  });
+
+  it('refuses a profile that already exists', async () => {
+    const w = profileSetup();
+    w.put(w.userFile, `REIN_ACME_GATEWAY_URL='${URL}'\nREIN_ACME_GATEWAY_KEY='${KEY}'\n`);
+    await expect(addProfile(w.io({ terminal: true, prompter: scripted([]) }), 'acme', flags({ url: URL }))).rejects.toThrow(/exists/);
+  });
+});
+
+describe('where the key goes', () => {
+  it('is in the profile file and in no other file the commands write (records, state, exclude), nor in anything they say', async () => {
+    const w = profileSetup();
+    const prompter = scripted(['', '', '', '', 'none', 'helper', 'project', KEY, true, true, false]);
+    await addProfile(w.io({ terminal: true, prompter }), 'acme', flags({ url: URL }));
+    useProfile(w.io(), 'acme');
+    await listProfiles(w.io());
+    const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]));
+    const holders = walk(w.base).filter((file) => !file.includes(`${join('repo', '.git', 'objects')}`) && readFileSync(file).includes(KEY));
+    expect(holders).toEqual([join(w.root, '.env.local')]);
+    expect(w.lines.join('\n')).not.toContain(KEY);
+  });
+});
+
+describe('equivalentCommand', () => {
+  it('names every answer and never a key', () => {
+    const command = equivalentCommand('acme', { url: URL, models: { opus: 'gw-opus' }, defaultFamily: 'opus', toolSearch: 'on', keyMode: 'token' }, 'user');
+    expect(command).toBe(`rein profile add acme --url ${URL} --opus gw-opus --default opus --tool-search on --key-mode token --in user`);
+  });
+});
+
+describe('writing the file', () => {
+  it('refuses a file that git tracks, a link and a file others can write', () => {
+    const w = profileSetup();
+    const file = join(w.root, '.env.local');
+    w.put(file, "FOO=1\n");
+    sh(w.root, 'add', '-f', '.env.local');
+    expect(() => writeProfile({ file, where: 'project', root: w.root }, 'a', { url: URL })).toThrow(ProfileWriteRefused);
+    const link = join(w.base, 'link.env');
+    symlinkSync(file, link);
+    expect(() => writeProfile({ file: link, where: 'user', root: w.root }, 'a', { url: URL })).toThrow(ProfileWriteRefused);
+    w.put(w.userFile, 'FOO=1\n', 0o666);
+    expect(() => writeProfile({ file: w.userFile, where: 'user', root: w.root }, 'a', { url: URL })).toThrow(ProfileWriteRefused);
+  });
+  it('refuses a value the reader would refuse, naming the key and not the value', async () => {
+    const w = profileSetup();
+    const text = `REIN_A_GATEWAY_URL='${URL}'\nREIN_A_GATEWAY_KEY='${KEY}'\n`;
+    w.put(w.userFile, text);
+    const err = await editProfile(w.io(), 'a', flags({ url: 'ftp://secret-host.example' })).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(LocalizedError);
+    const message = (err as LocalizedError).localized(MENU_TEXTS.en);
+    expect(message).toContain('REIN_A_GATEWAY_URL');
+    expect(message).not.toContain('secret-host');
+    expect(readFileSync(w.userFile, 'utf8')).toBe(text);
+  });
+});
+
+describe('edit, key, remove, use and list', () => {
+  const content = `# top\nREIN_A_GATEWAY_URL='${URL}'\nREIN_A_GATEWAY_KEY='${KEY}'\nREIN_A_MODEL_OPUS='old'\nREIN_B_GATEWAY_URL='https://b.example.com'\nREIN_B_GATEWAY_KEY='sk-FAKE-b'\n`;
+
+  it('edit with flags and no terminal changes only the lines the flags name and never the key', async () => {
+    const w = profileSetup();
+    w.put(w.userFile, content);
+    await editProfile(w.io(), 'a', flags({ models: { opus: 'new' }, toolSearch: 'off' }));
+    const text = readFileSync(w.userFile, 'utf8');
+    expect(text).toContain("REIN_A_MODEL_OPUS='new'");
+    expect(text).toContain("REIN_A_TOOL_SEARCH='off'");
+    expect(text).toContain(`REIN_A_GATEWAY_KEY='${KEY}'`);
+    expect(text.startsWith('# top\n')).toBe(true);
+    expect(w.lines.join('\n')).not.toContain(KEY);
+  });
+
+  it('edit in a terminal starts on the current values and keeps the key when asked to', async () => {
+    const w = profileSetup();
+    w.put(w.userFile, content);
+    const prompter = scripted([URL, 'old', '', '', '', 'opus', 'none', 'helper', 'keep']);
+    await editProfile(w.io({ terminal: true, prompter }), 'a', flags());
+    const profile = readEnvProfiles({ root: w.root, userFile: w.userFile }).profiles.find((p) => p.name === 'a')!;
+    expect(profile).toMatchObject({ hasKey: true, defaultFamily: 'opus' });
+    expect(readFileSync(w.userFile, 'utf8')).toContain(`'${KEY}'`);
+  });
+
+  it('key replaces only the key line, in a terminal', async () => {
+    const w = profileSetup();
+    w.put(w.userFile, content);
+    await expect(replaceKey(w.io(), 'a')).rejects.toBeInstanceOf(LocalizedError);
+    await replaceKey(w.io({ terminal: true, prompter: scripted(['sk-FAKE-new']) }), 'a');
+    const text = readFileSync(w.userFile, 'utf8');
+    expect(text).toContain("REIN_A_GATEWAY_KEY='sk-FAKE-new'");
+    expect(text).not.toContain(KEY);
+    expect(w.lines.join('\n')).not.toContain('sk-FAKE-new');
+  });
+
+  it('remove asks with no selected, and takes out only that profile', async () => {
+    const w = profileSetup();
+    w.put(w.userFile, content);
+    await removeProfile(w.io({ terminal: true, prompter: scripted([false]) }), 'a');
+    expect(readFileSync(w.userFile, 'utf8')).toBe(content);
+    await expect(removeProfile(w.io(), 'a')).rejects.toBeInstanceOf(LocalizedError);
+    await removeProfile(w.io({ terminal: true, prompter: scripted([true]) }), 'a');
+    expect(readFileSync(w.userFile, 'utf8')).toBe("# top\nREIN_B_GATEWAY_URL='https://b.example.com'\nREIN_B_GATEWAY_KEY='sk-FAKE-b'\n");
+  });
+
+  it('use saves the profile name for the project, and only an existing one', () => {
+    const w = profileSetup();
+    w.put(w.userFile, content);
+    expect(() => useProfile(w.io(), 'zzz')).toThrow(/No profile/);
+    useProfile(w.io(), 'b');
+    expect(savedProfile(w.root, w.env)).toBe('b');
+    expect(readFileSync(projectRecordPath(w.root, w.env), 'utf8')).not.toContain('sk-FAKE');
+  });
+
+  it('list shows name, address and place, a problem with its reason, and no key', () => {
+    const w = profileSetup();
+    w.put(w.userFile, `${content}REIN_C_GATEWAY_URL='http://example.com'\nREIN_C_GATEWAY_KEY='sk-FAKE-c'\n`);
+    listProfiles(w.io());
+    const out = w.lines.join('\n');
+    expect(out).toContain('a  https://gw.example.com:443');
+    expect(out).toContain('has a problem:');
+    expect(out).not.toMatch(/sk-FAKE/);
+  });
+
+  it('runProfile prints the usage in the chosen language', async () => {
+    const w = profileSetup();
+    await runProfile([], w.io({ texts: MENU_TEXTS['pt-BR'] }));
+    expect(w.lines.join('\n')).toContain('rein profile list');
+    expect(w.lines.join('\n')).toContain('perfis');
+  });
+});

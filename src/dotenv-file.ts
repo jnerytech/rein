@@ -11,6 +11,9 @@ export interface DotenvFile {
   /** From `fstat` on the descriptor that was read, so a swap after the check is of no use. */
   uid: number;
   mode: number;
+  /** Which file it was, to know later that the path still leads to it. */
+  dev: number;
+  ino: number;
 }
 
 /**
@@ -39,7 +42,7 @@ export function readDotenvFile(path: string): DotenvFile | { unreadable: DotenvU
       if (n === 0) break;
       read += n;
     }
-    return { text: buffer.subarray(0, read).toString('utf8'), uid: stat.uid, mode: stat.mode };
+    return { text: buffer.subarray(0, read).toString('utf8'), uid: stat.uid, mode: stat.mode, dev: stat.dev, ino: stat.ino };
   } catch {
     return { unreadable: 'unreadable' };
   } finally {

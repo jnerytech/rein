@@ -20,8 +20,8 @@ export const ENV_PROFILE = 'env';
 const RESERVED = new Set(['env', 'default', 'gateway', 'model', 'tool', 'config', 'profile']);
 
 /** The key names after `REIN_` (and an optional `<NAME>_`), longest first, so the longest known one matches. */
-const SUFFIXES = ['GATEWAY_URL', 'GATEWAY_KEY', 'MODEL_OPUS', 'MODEL_SONNET', 'MODEL_HAIKU', 'MODEL_FABLE', 'MODEL_DEFAULT', 'TOOL_SEARCH', 'KEY_MODE', 'CONFIG_DIR'] as const;
-type Suffix = (typeof SUFFIXES)[number];
+export const SUFFIXES = ['GATEWAY_URL', 'GATEWAY_KEY', 'MODEL_OPUS', 'MODEL_SONNET', 'MODEL_HAIKU', 'MODEL_FABLE', 'MODEL_DEFAULT', 'TOOL_SEARCH', 'KEY_MODE', 'CONFIG_DIR'] as const;
+export type Suffix = (typeof SUFFIXES)[number];
 const BY_LENGTH = [...SUFFIXES].sort((a, b) => b.length - a.length);
 
 /** What a key name of a file means. */
@@ -195,6 +195,8 @@ export interface EnvProfileOptions {
   userFile: string;
   /** The environment of the `git` that is asked, for tests; `process.env` otherwise. */
   env?: NodeJS.ProcessEnv;
+  /** Read only `userFile`: for a file that `rein profile import` is given, which is no project's. */
+  onlyUserFile?: boolean;
 }
 
 /** A time limit for each `git` of the checks: the check blocks `claude` when the helper runs it. */
@@ -213,37 +215,44 @@ function hasGitDir(root: string): boolean {
   }
 }
 
-/** Item 3 of ADR 0018 for a project's file that sets a name of the list: `refuse` is why it is not believed. Fails closed. */
-function checkProjectFile(opts: EnvProfileOptions, name: string, file: string, hasKey: boolean, stat: { uid: number; mode: number }): { refuse?: Note; warnings: Note[] } {
+/**
+ * The git checks of item 3 of ADR 0018 for `name`, a file of `opts.root`: `refuse` is why git's answer means the file must not
+ * be used (it is tracked, or git cannot tell); a file that git does not ignore, or outside git, gives a warning. Fails closed.
+ */
+export function gitChecks(opts: Pick<EnvProfileOptions, 'root' | 'env'>, name: string, file: string): { refuse?: Note; warnings: Note[] } {
   const warnings: Note[] = [];
   const refuse = (code: NoteCode, detail?: string) => ({ refuse: { code, file, ...(detail ? { detail } : {}) }, warnings });
-  const fileProblem = statProblem(stat);
-  if (fileProblem) return refuse(fileProblem, fileProblem === 'others-write' ? `chmod go-w ${shWord(file)}` : undefined);
-  if (hasGitDir(opts.root)) {
-    const ask = (...args: string[]) => runGit(opts.root, args, { env: opts.env, timeout: GIT_TIMEOUT_MS });
-    // Exit 1 is the only answer that says "not tracked"; anything else (128, no git, a time limit) is "cannot tell".
-    const tracked = ask('ls-files', '--error-unmatch', '--', name);
-    if (tracked.status === 0) return refuse('tracked', name);
-    if (tracked.status !== 1) return refuse('git-unknown', tracked.status === null ? 'git did not answer' : `git exited with ${tracked.status}`);
-    // A file taken out of the index and not yet committed still goes to whoever clones.
-    const head = ask('rev-parse', '--verify', '--quiet', 'HEAD');
-    if (head.status === 0) {
-      const inHead = ask('ls-tree', '--name-only', 'HEAD', '--', name);
-      if (inHead.status !== 0) return refuse('git-unknown', inHead.status === null ? 'git did not answer' : `git exited with ${inHead.status}`);
-      if (inHead.out.trim()) return refuse('tracked', name);
-    } else if (head.status !== 1) {
-      return refuse('git-unknown', head.status === null ? 'git did not answer' : `git exited with ${head.status}`);
-    }
-    if (ask('check-ignore', '--quiet', '--', name).status !== 0) warnings.push({ code: 'not-ignored', file, detail: `/${name}` });
-  } else {
-    warnings.push({ code: 'no-git', file });
+  if (!hasGitDir(opts.root)) return { warnings: [{ code: 'no-git', file }] };
+  const ask = (...args: string[]) => runGit(opts.root, args, { env: opts.env, timeout: GIT_TIMEOUT_MS });
+  // Exit 1 is the only answer that says "not tracked"; anything else (128, no git, a time limit) is "cannot tell".
+  const tracked = ask('ls-files', '--error-unmatch', '--', name);
+  if (tracked.status === 0) return refuse('tracked', name);
+  if (tracked.status !== 1) return refuse('git-unknown', tracked.status === null ? 'git did not answer' : `git exited with ${tracked.status}`);
+  // A file taken out of the index and not yet committed still goes to whoever clones.
+  const head = ask('rev-parse', '--verify', '--quiet', 'HEAD');
+  if (head.status === 0) {
+    const inHead = ask('ls-tree', '--name-only', 'HEAD', '--', name);
+    if (inHead.status !== 0) return refuse('git-unknown', inHead.status === null ? 'git did not answer' : `git exited with ${inHead.status}`);
+    if (inHead.out.trim()) return refuse('tracked', name);
+  } else if (head.status !== 1) {
+    return refuse('git-unknown', head.status === null ? 'git did not answer' : `git exited with ${head.status}`);
   }
-  if (hasKey && stat.mode & 0o044) warnings.push({ code: 'chmod', file, detail: `chmod 600 ${shWord(file)}` });
+  if (ask('check-ignore', '--quiet', '--', name).status !== 0) warnings.push({ code: 'not-ignored', file, detail: `/${name}` });
   return { warnings };
 }
 
+/** Item 3 of ADR 0018 for a project's file that sets a name of the list: `refuse` is why it is not believed. */
+function checkProjectFile(opts: EnvProfileOptions, name: string, file: string, hasKey: boolean, stat: { uid: number; mode: number }): { refuse?: Note; warnings: Note[] } {
+  const fileProblem = statProblem(stat);
+  if (fileProblem) return { refuse: { code: fileProblem, file, ...(fileProblem === 'others-write' ? { detail: `chmod go-w ${shWord(file)}` } : {}) }, warnings: [] };
+  const git = gitChecks(opts, name, file);
+  if (git.refuse) return git;
+  if (hasKey && stat.mode & 0o044) git.warnings.push({ code: 'chmod', file, detail: `chmod 600 ${shWord(file)}` });
+  return git;
+}
+
 /** What is wrong with who owns the file or who can write it. */
-function statProblem(stat: { uid: number; mode: number }): 'not-owner' | 'others-write' | undefined {
+export function statProblem(stat: { uid: number; mode: number }): 'not-owner' | 'others-write' | undefined {
   if (typeof process.getuid === 'function' && stat.uid !== process.getuid()) return 'not-owner';
   if (stat.mode & 0o022) return 'others-write';
   return undefined;
@@ -263,11 +272,12 @@ interface FileValues {
  */
 export function readEnvProfiles(opts: EnvProfileOptions): EnvProfiles {
   const result: EnvProfiles = { profiles: [], choice: {}, refused: [], skipped: [], errors: [], warnings: [], acceptances: [] };
-  const sources: Array<{ file: string; name: string; source: 'user' | 'project' }> = [
+  const all: Array<{ file: string; name: string; source: 'user' | 'project' }> = [
     { file: opts.userFile, name: 'profiles.env', source: 'user' },
     { file: join(opts.root, '.env'), name: '.env', source: 'project' },
     { file: join(opts.root, '.env.local'), name: '.env.local', source: 'project' },
   ];
+  const sources = all.filter(({ source }) => source === 'user' || !opts.onlyUserFile);
   // Per profile, the values of each file in reading order.
   const byProfile = new Map<string, FileValues[]>();
   const choices: Array<{ source: 'user' | 'project'; name: string; file: string; line: number }> = [];

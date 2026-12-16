@@ -1,0 +1,198 @@
+/**
+ * `rein profile import <file>` (ADR 0018, section 7b): copies the profiles of a `.env` file or of a Claude Code `settings.json`
+ * into the user file. It takes only the few fields a profile has, from a file it reads with the same checks as the reader
+ * (never a link, a regular file, up to 64 KB, not tracked by git); what else the file holds is never read as an instruction
+ * and never run. Nothing here sends anything: the key goes from one file of the user to another.
+ */
+import { lstatSync, unlinkSync } from 'node:fs';
+import { basename, dirname, relative } from 'node:path';
+import { readDotenvFile, type DotenvFile } from './dotenv-file.js';
+import { FAMILIES, ENV_PROFILE, gitChecks, isProfileName, originOf, parseKeyName, statProblem, valueProblem, type Family, type Note, type Suffix } from './env-profile.js';
+import { writeFileAtomic } from './fs-util.js';
+import { runGit } from './locations.js';
+import { MODEL_IDS } from './shared/model-ids.js';
+import { parseDotenv } from './shared/dotenv.js';
+import { editProfileText, type ProfileFields } from './profile-write.js';
+
+/** What a profile of the source has, by key suffix. Values are never printed. */
+export type ProfileValues = Map<Suffix, string>;
+
+export interface SourceProfile {
+  /** The name the source gives it (`env` for unnamed keys, which need `--as`). */
+  name: string;
+  values: ProfileValues;
+}
+
+/** Why a source cannot be read at all. */
+export type SourceRefusal = 'missing' | 'link' | 'not-file' | 'too-big' | 'unreadable' | 'not-owner' | 'others-write' | 'not-json' | 'tracked' | 'git-unknown';
+
+export interface Source {
+  kind: 'env' | 'json';
+  profiles: SourceProfile[];
+  /** Names of keys that were ignored, each said by name (never a value). */
+  ignored: string[];
+  /** The file as it was read, for the offer to delete it. */
+  file: DotenvFile & { text: string };
+  /** Whether the source is in a git repository (else the question is the only defense). */
+  inRepository: boolean;
+  /** Whether it holds lines that are not profile lines (variables of an application, other settings). */
+  hasOther: boolean;
+}
+
+const MODEL_ID_FAMILY = new Map<string, Family>(Object.entries(MODEL_IDS).map(([family, id]) => [id, family as Family]));
+
+/** `on` or `off` for what `ENABLE_TOOL_SEARCH` says; anything else is not taken. */
+function toolSearchOf(value: unknown): 'on' | 'off' | undefined {
+  const text = String(value).toLowerCase();
+  if (['true', 'on', '1', 'auto'].includes(text)) return 'on';
+  if (['false', 'off', '0'].includes(text)) return 'off';
+  return undefined;
+}
+
+function fromJson(text: string): { profiles: SourceProfile[]; ignored: string[]; hasOther: boolean } | undefined {
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return undefined;
+  const root = data as Record<string, unknown>;
+  const env = root.env && typeof root.env === 'object' && !Array.isArray(root.env) ? (root.env as Record<string, unknown>) : {};
+  const values: ProfileValues = new Map();
+  const ignored: string[] = [];
+  const text1 = (value: unknown): string | undefined => (typeof value === 'string' && value !== '' ? value : undefined);
+  const url = text1(env.ANTHROPIC_BASE_URL);
+  if (url) values.set('GATEWAY_URL', url);
+  const key = text1(env.ANTHROPIC_AUTH_TOKEN) ?? text1(env.ANTHROPIC_API_KEY);
+  if (key) values.set('GATEWAY_KEY', key);
+  for (const family of FAMILIES) {
+    const name = text1(env[`ANTHROPIC_DEFAULT_${family.toUpperCase()}_MODEL`]);
+    if (name) values.set(`MODEL_${family.toUpperCase()}` as Suffix, name);
+  }
+  const overrides = root.modelOverrides;
+  if (overrides && typeof overrides === 'object' && !Array.isArray(overrides)) {
+    for (const [id, name] of Object.entries(overrides as Record<string, unknown>)) {
+      const family = MODEL_ID_FAMILY.get(id);
+      const given = text1(name);
+      if (!family || !given) ignored.push(`modelOverrides.${id}`);
+      else values.set(`MODEL_${family.toUpperCase()}` as Suffix, given);
+    }
+  }
+  const search = env.ENABLE_TOOL_SEARCH === undefined ? undefined : toolSearchOf(env.ENABLE_TOOL_SEARCH);
+  if (search) values.set('TOOL_SEARCH', search);
+  // Everything else a settings file holds (apiKeyHelper, hooks, permissions, availableModels, model, ...) is left alone.
+  const taken = new Set(['ANTHROPIC_BASE_URL', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_API_KEY', 'ENABLE_TOOL_SEARCH', ...FAMILIES.map((f) => `ANTHROPIC_DEFAULT_${f.toUpperCase()}_MODEL`)]);
+  const hasOther = Object.keys(root).some((name) => name !== 'env' && name !== 'modelOverrides') || Object.keys(env).some((name) => !taken.has(name));
+  return { profiles: values.size ? [{ name: ENV_PROFILE, values }] : [], ignored, hasOther };
+}
+
+function fromEnv(text: string): { profiles: SourceProfile[]; ignored: string[]; hasOther: boolean } {
+  const parsed = parseDotenv(text);
+  const found = new Map<string, ProfileValues>();
+  const ignored: string[] = [];
+  let hasOther = false;
+  for (const entry of parsed.entries) {
+    const key = parseKeyName(entry.name);
+    if (key.kind === 'key' && key.suffix !== 'CONFIG_DIR') {
+      const values = found.get(key.profile) ?? new Map<Suffix, string>();
+      values.set(key.suffix, entry.value);
+      found.set(key.profile, values);
+    } else if (key.kind === 'unknown' && !entry.name.startsWith('REIN_')) hasOther = true;
+    else ignored.push(entry.name);
+  }
+  return { profiles: [...found].map(([name, values]) => ({ name, values })), ignored, hasOther };
+}
+
+/** The git repository a file is in: its top folder, or undefined outside git. */
+function repositoryOf(file: string, env?: NodeJS.ProcessEnv): string | undefined {
+  const run = runGit(dirname(file), ['rev-parse', '--show-toplevel'], { env, timeout: 5000 });
+  return run.ok && run.out.trim() ? run.out.trim() : undefined;
+}
+
+/** Reads a source with the reader's checks. Returns why it is refused, or the profiles it holds. */
+export function readSource(file: string, env?: NodeJS.ProcessEnv): Source | { refused: SourceRefusal; note?: Note } {
+  const read = readDotenvFile(file);
+  if ('unreadable' in read) return { refused: read.unreadable };
+  const problem = statProblem(read);
+  if (problem) return { refused: problem };
+  const root = repositoryOf(file, env);
+  if (root) {
+    const checked = gitChecks({ root, env }, relative(root, file), file);
+    if (checked.refuse) return { refused: checked.refuse.code === 'tracked' ? 'tracked' : 'git-unknown', note: checked.refuse };
+  }
+  const json = file.endsWith('.json') || read.text.trimStart().startsWith('{');
+  const taken = json ? fromJson(read.text) : fromEnv(read.text);
+  if (!taken) return { refused: 'not-json' };
+  return { kind: json ? 'json' : 'env', ...taken, file: read, inRepository: root !== undefined };
+}
+
+/** The key names of a profile that stop it from being copied: names only, never values. */
+export function brokenKeys(profile: SourceProfile, as: string): string[] {
+  const broken: string[] = [];
+  const name = (suffix: Suffix): string => (as === ENV_PROFILE ? `REIN_${suffix}` : `REIN_${as.toUpperCase().replace(/-/g, '_')}_${suffix}`);
+  for (const [suffix, value] of profile.values) if (valueProblem(suffix, value)) broken.push(name(suffix));
+  if (!profile.values.has('GATEWAY_URL')) broken.push(name('GATEWAY_URL'));
+  if (!profile.values.has('GATEWAY_KEY')) broken.push(name('GATEWAY_KEY'));
+  const fam = profile.values.get('MODEL_DEFAULT');
+  if (fam && !profile.values.has(`MODEL_${fam.toUpperCase()}` as Suffix)) broken.push(name('MODEL_DEFAULT'));
+  return broken;
+}
+
+/** The profile of `values` as the fields the writer sets: every line of the old profile of that name goes away. */
+export function wholeProfile(values: ProfileValues): ProfileFields {
+  const get = (suffix: Suffix): string | null => values.get(suffix) ?? null;
+  const models: Partial<Record<Family, string | null>> = {};
+  for (const family of FAMILIES) models[family] = get(`MODEL_${family.toUpperCase()}` as Suffix);
+  const search = get('TOOL_SEARCH');
+  const mode = get('KEY_MODE');
+  return {
+    url: get('GATEWAY_URL'),
+    key: get('GATEWAY_KEY'),
+    models,
+    defaultFamily: get('MODEL_DEFAULT') as Family | null,
+    toolSearch: search as 'on' | 'off' | null,
+    keyMode: mode as 'helper' | 'token' | null,
+    configDir: null,
+  };
+}
+
+/** Whether `origin` of the old profile and of the new one are the same address, whole. */
+export function sameOrigin(oldUrl: string | undefined, newUrl: string | undefined): boolean {
+  const a = oldUrl ? originOf(oldUrl) : undefined;
+  const b = newUrl ? originOf(newUrl) : undefined;
+  return a !== undefined && b !== undefined && a.text === b.text;
+}
+
+export type CleanupResult = 'deleted' | 'trimmed' | 'changed' | 'gone';
+
+/**
+ * Takes the source away after the user said yes: the whole file, or only the imported lines when it holds other variables
+ * (the rewrite keeps the mode). Nothing is done when the file is not the one that was read: a changed text, another file at the
+ * path, or a link. A plain delete: it does not promise to erase the bytes from the disk or from git's history.
+ */
+export function cleanSource(file: string, source: Source, imported: string[]): CleanupResult {
+  let stat;
+  try {
+    stat = lstatSync(file);
+  } catch {
+    return 'gone';
+  }
+  const again = readDotenvFile(file);
+  if (!stat.isFile() || 'unreadable' in again || again.text !== source.file.text || again.dev !== source.file.dev || again.ino !== source.file.ino) return 'changed';
+  if (source.hasOther && source.kind === 'env') {
+    let text = source.file.text;
+    for (const name of imported) text = editProfileText(text, name, 'remove');
+    writeFileAtomic(file, text, source.file.mode & 0o777);
+    return 'trimmed';
+  }
+  unlinkSync(file);
+  return 'deleted';
+}
+
+/** The name a file is shown by in messages. */
+export function shownName(file: string): string {
+  return basename(file);
+}
+
+export { isProfileName };

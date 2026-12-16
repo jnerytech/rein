@@ -87,6 +87,8 @@ export interface ProjectRecord {
    * again when the profile or its origin changes.
    */
   profiles?: AcceptedProfile[];
+  /** The profile this project's sessions use (`rein profile use`), item 4 of ADR 0018. A name, never a key. */
+  profile?: string;
   /**
    * The profile each team of the project uses (ADR 0018, item 8), by team name: the names live here, never in the committed
    * `.rein/teams/*.json`. `byMember` is keyed by persona or by member name; a member's name wins.
@@ -851,6 +853,17 @@ export function acceptedProfiles(cwd: string, env: NodeJS.ProcessEnv = process.e
   );
 }
 
+/** The profile saved for the project `cwd` is in (`rein profile use`), if any. */
+export function savedProfile(cwd: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const name = readRecord(recordFile(env, lookupProject(cwd, env).key))?.profile;
+  return typeof name === 'string' && name !== '' ? name : undefined;
+}
+
+/** Saves the profile this project's sessions use; `undefined` takes it back. */
+export function saveProfile(cwd: string, name: string | undefined, env: NodeJS.ProcessEnv = process.env): void {
+  const lookup = lookupProject(cwd, env);
+  const own = lookup.moved ? {} : { name: projectName(lookup.root), path: lookup.root, remote: originRemote(lookup.root) };
+  writeRecord(env, lookup.key, { ...own, profile: name });
 /** The profiles chosen for the team named `team` in the project `cwd` is in (none: an empty choice). Only well-formed names are kept. */
 export function teamProfileChoice(cwd: string, team: string, env: NodeJS.ProcessEnv = process.env): TeamProfileChoice {
   const found = readRecord(recordFile(env, lookupProject(cwd, env).key))?.teamProfiles;

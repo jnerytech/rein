@@ -1,0 +1,220 @@
+import { chmodSync, existsSync, readFileSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { LocalizedError } from '../src/args.js';
+import { readEnvProfiles } from '../src/env-profile.js';
+import { MENU_TEXTS } from '../src/menu-texts.js';
+import { importProfiles, type ProfileFlags } from '../src/profile-command.js';
+import { cleanSource, readSource } from '../src/profile-import.js';
+import { sh } from './fakes/repo.js';
+import { profileSetup, scripted } from './fakes/profile-io.js';
+
+afterEach(() => vi.unstubAllEnvs());
+
+const KEY = 'sk-FAKE-import-key-0123456789';
+const URL_A = 'https://a.example.com/v1';
+const URL_B = 'https://b.example.org';
+const flags = (extra: Partial<ProfileFlags> = {}): ProfileFlags => ({ models: {}, overwrite: false, ...extra });
+const t = MENU_TEXTS.en.profileCmd;
+const profileLines = `REIN_ACME_GATEWAY_URL='${URL_A}'\nREIN_ACME_GATEWAY_KEY='${KEY}'\nREIN_ACME_MODEL_OPUS='gw-opus'\n`;
+
+const message = async (promise: Promise<unknown>): Promise<string> => {
+  const err = await promise.then(() => undefined, (e: unknown) => e);
+  expect(err).toBeInstanceOf(LocalizedError);
+  return (err as LocalizedError).localized(MENU_TEXTS.en);
+};
+
+describe('rein profile import of a .env', () => {
+  it('copies a named profile into the user file, then takes only its lines out of the source when the answer is yes', async () => {
+    const w = profileSetup();
+    const source = join(w.base, 'elsewhere', 'app.env');
+    w.put(source, `# app\nDB_PASSWORD=hunter2\n${profileLines}REIN_PROFILE=acme\nREIN_ACME_CONFIG_DIR=/tmp/x\n`, 0o640);
+    const prompter = scripted([true, true]);
+    await importProfiles(w.io({ terminal: true, prompter }), source, flags());
+    expect(prompter.asked).toEqual([t.qImport(['https://a.example.com:443']), t.qDeleteSource(source, true)]);
+    const copied = readFileSync(w.userFile, 'utf8');
+    expect(copied).toContain(`REIN_ACME_GATEWAY_KEY='${KEY}'`);
+    expect(copied).not.toContain('REIN_PROFILE');
+    expect(copied).not.toContain('CONFIG_DIR');
+    expect(statSync(w.userFile).mode & 0o777).toBe(0o600);
+    const left = readFileSync(source, 'utf8');
+    expect(left).toContain('DB_PASSWORD=hunter2');
+    expect(left).not.toContain('REIN_ACME_');
+    expect(statSync(source).mode & 0o777).toBe(0o640);
+    expect(w.lines.join('\n')).not.toContain(KEY);
+    expect(w.lines.join('\n')).toContain(t.outsideRepository);
+  });
+
+  it('copies nothing when the answer is no, and writes nothing without a terminal', async () => {
+    const w = profileSetup();
+    const source = join(w.base, 'app.env');
+    w.put(source, profileLines);
+    await importProfiles(w.io({ terminal: true, prompter: scripted([false]) }), source, flags());
+    expect(existsSync(w.userFile)).toBe(false);
+    expect(await message(importProfiles(w.io(), source, flags()))).toContain('Nothing was copied');
+    expect(existsSync(w.userFile)).toBe(false);
+  });
+
+  it('refuses unnamed keys without --as, and env as the new name', async () => {
+    const w = profileSetup();
+    const source = join(w.base, 'plain.env');
+    w.put(source, `REIN_GATEWAY_URL='${URL_A}'\nREIN_GATEWAY_KEY='${KEY}'\n`);
+    const io = w.io({ terminal: true, prompter: scripted([]) });
+    expect(await message(importProfiles(io, source, flags()))).toContain('--as');
+    expect(await message(importProfiles(io, source, flags({ as: 'env' })))).toContain('--as');
+    expect(existsSync(w.userFile)).toBe(false);
+    await importProfiles(w.io({ terminal: true, prompter: scripted([true, false]) }), source, flags({ as: 'corp' }));
+    expect(readEnvProfiles({ root: w.root, userFile: w.userFile }).profiles.map((p) => p.name)).toEqual(['corp']);
+  });
+
+  it('refuses a broken profile naming the key, never the value, and goes on with the others', async () => {
+    const w = profileSetup();
+    const source = join(w.base, 'two.env');
+    w.put(source, `${profileLines}REIN_BAD_GATEWAY_URL='http://insecure.example.com'\nREIN_BAD_GATEWAY_KEY='sk-FAKE-bad'\n`);
+    await importProfiles(w.io({ terminal: true, prompter: scripted([true, false]) }), source, flags());
+    const out = w.lines.join('\n');
+    expect(out).toContain('REIN_BAD_GATEWAY_URL');
+    expect(out).not.toContain('insecure.example.com');
+    expect(out).not.toContain('sk-FAKE-bad');
+    expect(readEnvProfiles({ root: w.root, userFile: w.userFile }).profiles.map((p) => p.name)).toEqual(['acme']);
+  });
+
+  it('refuses a file that git tracks', async () => {
+    const w = profileSetup();
+    const source = join(w.root, '.env');
+    w.put(source, profileLines);
+    sh(w.root, 'add', '-f', '.env');
+    expect(await message(importProfiles(w.io({ terminal: true, prompter: scripted([]) }), source, flags()))).toContain('is in git');
+    expect(existsSync(w.userFile)).toBe(false);
+  });
+
+  it('refuses a link and a file other users can write', async () => {
+    const w = profileSetup();
+    const real = join(w.base, 'real.env');
+    w.put(real, profileLines);
+    symlinkSync(real, join(w.base, 'link.env'));
+    expect(await message(importProfiles(w.io({ terminal: true, prompter: scripted([]) }), join(w.base, 'link.env'), flags()))).toContain('symbolic link');
+    chmodSync(real, 0o666);
+    expect(await message(importProfiles(w.io({ terminal: true, prompter: scripted([]) }), real, flags()))).toContain('can write');
+  });
+});
+
+describe('rein profile import of a settings.json', () => {
+  const settings = {
+    env: { ANTHROPIC_BASE_URL: URL_A, ANTHROPIC_AUTH_TOKEN: KEY, ENABLE_TOOL_SEARCH: 'true', OTHER: 'x' },
+    modelOverrides: { 'claude-opus-5-5': 'gw-opus', 'claude-unknown-9': 'gw-x' },
+    apiKeyHelper: 'echo CANARY-HELPER-NEVER-RUN',
+    hooks: { PreToolUse: [{ command: 'CANARY-HOOK' }] },
+    permissions: { allow: ['Bash(CANARY-PERMISSION)'] },
+    availableModels: ['gw-other'],
+    model: 'gw-model',
+  };
+
+  it('takes only the address, the key, the model names and tool search, says what it ignored by name, and never offers to delete the file', async () => {
+    const w = profileSetup();
+    const source = join(w.base, 'settings.json');
+    w.put(source, JSON.stringify(settings));
+    const prompter = scripted([true]);
+    await importProfiles(w.io({ terminal: true, prompter }), source, flags({ as: 'gateway-a' }));
+    const copied = readFileSync(w.userFile, 'utf8');
+    expect(copied).not.toContain('CANARY');
+    expect(copied).not.toContain('gw-other');
+    expect(copied).not.toContain('gw-model');
+    expect(copied).toContain("REIN_GATEWAY_A_MODEL_OPUS='gw-opus'");
+    expect(copied).toContain("REIN_GATEWAY_A_TOOL_SEARCH='on'");
+    expect(w.lines.join('\n')).toContain('modelOverrides.claude-unknown-9');
+    expect(w.lines.join('\n')).not.toContain(KEY);
+    expect(prompter.asked).toHaveLength(1);
+    expect(existsSync(source)).toBe(true);
+    expect(readEnvProfiles({ root: w.root, userFile: w.userFile }).profiles[0]).toMatchObject({ name: 'gateway-a', hasKey: true, models: { opus: 'gw-opus' } });
+  });
+
+  it('needs --as, and refuses text that is not JSON', async () => {
+    const w = profileSetup();
+    const source = join(w.base, 'settings.json');
+    w.put(source, JSON.stringify(settings));
+    expect(await message(importProfiles(w.io({ terminal: true, prompter: scripted([]) }), source, flags()))).toContain('--as');
+    w.put(source, '{ not json');
+    expect(await message(importProfiles(w.io({ terminal: true, prompter: scripted([]) }), source, flags({ as: 'a' })))).toContain('not valid JSON');
+  });
+});
+
+describe('an existing profile of the same name', () => {
+  const old = `REIN_ACME_GATEWAY_URL='${URL_B}'\nREIN_ACME_GATEWAY_KEY='sk-FAKE-old'\nREIN_ACME_MODEL_FABLE='old-fable'\n# keep\n`;
+
+  it('asks "Overwrite?" with the old and the new address whole, and keeps the old one on no', async () => {
+    const w = profileSetup();
+    w.put(w.userFile, old);
+    const source = join(w.base, 'app.env');
+    w.put(source, profileLines);
+    const prompter = scripted([true, false]);
+    await importProfiles(w.io({ terminal: true, prompter }), source, flags());
+    expect(prompter.asked[1]).toBe(t.qOverwrite('acme', 'https://b.example.org:443', 'https://a.example.com:443', true));
+    expect(prompter.asked[1]).toContain('The key and the code of all your projects go to the new address');
+    expect(readFileSync(w.userFile, 'utf8')).toBe(old);
+  });
+
+  it('replaces the old lines of the profile whole in one write on yes, and keeps other lines', async () => {
+    const w = profileSetup();
+    w.put(w.userFile, old);
+    const source = join(w.base, 'app.env');
+    w.put(source, profileLines);
+    await importProfiles(w.io({ terminal: true, prompter: scripted([true, true, false]) }), source, flags());
+    const text = readFileSync(w.userFile, 'utf8');
+    expect(text).toContain(`'${URL_A}'`);
+    expect(text).not.toContain('old-fable');
+    expect(text).not.toContain('sk-FAKE-old');
+    expect(text).toContain('# keep');
+  });
+
+  it('with --overwrite and the same address asks no overwrite question; with no terminal and another address it is refused', async () => {
+    const w = profileSetup();
+    w.put(w.userFile, profileLines.replace('gw-opus', 'older'));
+    const source = join(w.base, 'app.env');
+    w.put(source, profileLines);
+    const prompter = scripted([true, false]);
+    await importProfiles(w.io({ terminal: true, prompter }), source, flags({ overwrite: true }));
+    expect(prompter.asked.some((q) => q.startsWith('Overwrite'))).toBe(false);
+    expect(readFileSync(w.userFile, 'utf8')).toContain('gw-opus');
+
+    const w2 = profileSetup();
+    w2.put(w2.userFile, old);
+    const source2 = join(w2.base, 'app.env');
+    w2.put(source2, profileLines);
+    await message(importProfiles(w2.io(), source2, flags({ overwrite: true })));
+    expect(readFileSync(w2.userFile, 'utf8')).toBe(old);
+  });
+});
+
+describe('taking the source away', () => {
+  const read = (file: string) => {
+    const source = readSource(file);
+    if ('refused' in source) throw new Error(source.refused);
+    return source;
+  };
+
+  it('deletes a file that was only the profile', () => {
+    const w = profileSetup();
+    const file = join(w.base, 'only.env');
+    w.put(file, profileLines);
+    expect(cleanSource(file, read(file), ['acme'])).toBe('deleted');
+    expect(existsSync(file)).toBe(false);
+  });
+
+  it('leaves the file alone when its text changed since it was read, or another file or a link is at the path', () => {
+    const w = profileSetup();
+    const file = join(w.base, 'only.env');
+    w.put(file, profileLines);
+    const source = read(file);
+    writeFileSync(file, `${profileLines}NEW=1\n`);
+    expect(cleanSource(file, source, ['acme'])).toBe('changed');
+    expect(existsSync(file)).toBe(true);
+    const again = read(file);
+    unlinkSync(file);
+    const other = join(w.base, 'other.env');
+    w.put(other, `${profileLines}NEW=1\n`);
+    symlinkSync(other, file);
+    expect(cleanSource(file, again, ['acme'])).toBe('changed');
+    expect(existsSync(other)).toBe(true);
+  });
+});

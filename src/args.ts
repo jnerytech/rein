@@ -27,6 +27,8 @@ export type ParsedArgs =
   | { action: 'team'; argv: string[]; lang?: string }
   | { action: 'context'; argv: string[]; lang?: string; profile?: ProfileFlags }
   | { action: 'persona'; argv: string[]; lang?: string; profile?: ProfileFlags }
+  /** `rein profile ...`: the commands that keep the profiles of `.env` files (ADR 0018). `lang` is taken out of `argv`. */
+  | { action: 'profile'; argv: string[]; lang?: string }
   /** `lang` is what `--lang`/`--pt` asked for, taken out of `argv`. */
   | { action: 'project'; argv: string[]; lang?: string }
   | { action: 'launch'; options: LaunchOptions; printCmd: boolean; last: boolean; profile?: ProfileFlags };
@@ -114,7 +116,7 @@ export function takeProfileFlags(argv: string[]): { argv: string[]; flags: Profi
 export function parseArgs(argv: string[], personaNames: ReadonlySet<string>, env: NodeJS.ProcessEnv = process.env): ParsedArgs {
   const command = leadingLanguage(argv).rest[0];
   // `rein team` reads `--profile`, `--no-env` and `--profiles` itself; `project` has no use for them.
-  if (command === 'team' || command === 'project') return parseCommand(argv, personaNames, env);
+  if (command === 'team' || command === 'project' || command === 'profile') return parseCommand(argv, personaNames, env);
   const { argv: rest, flags } = takeProfileFlags(argv);
   const parsed = parseCommand(rest, personaNames, env);
   const asked = flags.name !== undefined || flags.noEnv === true;
@@ -135,6 +137,21 @@ function parseCommand(
   if (command === 'persona') {
     if (argv.includes('-h') || argv.includes('--help')) return { action: 'help' };
     return { action: 'persona', argv: after, ...(leading.lang !== undefined ? { lang: leading.lang } : {}) };
+  }
+  if (command === 'profile') {
+    // `-h` is the command's own: it prints the usage of `rein profile`.
+    const rest: string[] = [];
+    let lang = leading.lang;
+    for (let i = 0; i < after.length; i++) {
+      const token = after[i]!;
+      if (token === '--pt') lang = 'pt-BR';
+      else if (token === '--lang' || token.startsWith('--lang=')) {
+        const taken = takeValue(after, i, '--lang');
+        lang = taken.value;
+        i += taken.used;
+      } else rest.push(token);
+    }
+    return { action: 'profile', argv: rest, ...(lang !== undefined ? { lang } : {}) };
   }
   if (command === 'context' || command === 'project') {
     if (argv.includes('-h') || argv.includes('--help')) return { action: 'help' };
