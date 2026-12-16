@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { LocalizedError, RefusedError, unknownPersona, UsageError } from './args.js';
 import { type ContextLayer, contextDirs, lineCount, linesLabel, MAX_CONTEXT_LINES, projectKey, projectName, readContextFile, reinPathProblem } from './context.js';
@@ -1173,7 +1173,8 @@ function replaceContext(cwd: string, name: string, from: string, env: NodeJS.Pro
   ignoreReinDir(project.root, env);
   mkdirSync(dirname(to), { recursive: true });
   // Through a temporary file and a rename, so a reader sees the old text or the new, never half.
-  writeFileAtomic(to, readFileSync(from));
+  // The file keeps the mode of the one it comes from (a private 0600 text stays private), as the copy before it did.
+  writeFileAtomic(to, readFileSync(from), statSync(from).mode & 0o777);
   const text = readContextFile(to);
   if (text !== undefined && !project.moved) {
     const hash = createHash('sha256').update(text).digest('hex');

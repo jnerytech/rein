@@ -10,13 +10,14 @@ export function tempPathOf(path: string): string {
 /**
  * Writes `data` through a temporary file and a rename, so readers never see half a file. The temporary file is
  * created exclusively (`wx`: never through a link) under a random name, and goes away when anything fails. The
- * rename replaces what is at `path`, even a link, and does not follow it.
+ * rename replaces what is at `path`, even a link, and does not follow it. `mode` is the file's permissions (the umask
+ * still applies); absent, the default.
  */
-export function writeFileAtomic(path: string, data: string | Buffer): void {
+export function writeFileAtomic(path: string, data: string | Buffer, mode?: number): void {
   mkdirSync(dirname(path), { recursive: true });
   const tmp = tempPathOf(path);
   try {
-    writeFileSync(tmp, data, { flag: 'wx' });
+    writeFileSync(tmp, data, { flag: 'wx', ...(mode !== undefined ? { mode } : {}) });
     renameSync(tmp, path);
   } finally {
     rmSync(tmp, { force: true });

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync, lstatSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync, lstatSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -33,6 +33,12 @@ describe('atomic writes', () => {
     writeFileAtomic(file, 'new\n');
     expect(readFileSync(target, 'utf8')).toBe('untouched');
     expect(readFileSync(file, 'utf8')).toBe('new\n');
+  });
+
+  it('gives the file the mode asked for, under the umask', () => {
+    const file = join(dir, 'private.md');
+    writeFileAtomic(file, 'x', 0o600);
+    expect(statSync(file).mode & 0o777).toBe(0o600);
   });
 
   it('uses a name that is not the same twice', () => {

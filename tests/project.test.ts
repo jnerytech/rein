@@ -11,6 +11,7 @@ import {
   realpathSync,
   renameSync,
   rmSync,
+  statSync,
   symlinkSync,
   utimesSync,
   writeFileSync,
@@ -700,6 +701,17 @@ describe('rein context promote', () => {
     // A session that opens now has nothing new to be told about.
     await open(root);
     expect(said).toEqual([]);
+  });
+
+  it('--replace keeps the mode of the file it moves', () => {
+    const { run, dirs } = contextSandbox();
+    const from = join(dirs.project, 'all.md');
+    const to = join(dirs.repo, 'all.md');
+    write(from, 'Approved.\n');
+    write(to, 'Old.\n');
+    chmodSync(from, 0o600);
+    run(['promote', 'all', '--replace']);
+    expect(statSync(to).mode & 0o777).toBe(0o600);
   });
 
   it('--replace does not write through a link put where the temporary file used to be', () => {
