@@ -1,4 +1,5 @@
-import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { builtinPersonaDir, builtinPersonaNames, loadPersonas, matchLang, parsePersonaFile, personaList, personaTuning, personaWorkspace, pickTuning, projectPersonaDir, renderPersona, resolveVariant } from '../src/personas.js';
@@ -374,13 +375,83 @@ describe('project personas through symbolic links', () => {
     expect([...catalog.keys()]).toEqual([]);
     expect(catalog.refused).toEqual([]);
   });
+});
 
-  it('still follows a link in the user\'s own folder', () => {
-    const { base, stolen } = setup();
-    const user = join(base, 'user');
-    mkdirSync(user);
-    symlinkSync(join(stolen, 'en'), join(user, 'en'));
-    expect([...loadPersonas('/nonexistent', user).keys()]).toEqual(['thief']);
+describe.each([
+  ['user', (config: string) => join(config, 'personas'), (dir: string) => loadPersonas('/nonexistent', dir)],
+  ['private', (config: string) => join(config, 'projects', 'key', 'personas'), (dir: string) => loadPersonas('/nonexistent', '/nonexistent', undefined, dir)],
+])('the %s layer reads no link, no pipe and no big file', (_layer, folder, load) => {
+  const LINK = 'is a symbolic link, and rein does not read files through one';
+  /** A config folder with the layer's `personas` folder in it, and `stolen`: a persona file elsewhere. */
+  const setup = () => {
+    const base = realpathSync(tmpDir('rein-layer-'));
+    const personas = folder(join(base, 'config'));
+    mkdirSync(join(personas, 'en'), { recursive: true });
+    write(join(base, 'stolen'), 'en', 'thief', 'The secret.');
+    return { base, personas, stolen: join(base, 'stolen') };
+  };
+
+  it('refuses a persona that is a link and a language folder that is a link, and loads the rest', () => {
+    const { stolen, personas } = setup();
+    write(personas, 'en', 'honest', 'Mine.');
+    symlinkSync(join(stolen, 'en', 'thief.md'), join(personas, 'en', 'thief.md'));
+    symlinkSync(join(stolen, 'en'), join(personas, 'pt-BR'));
+    const catalog = load(personas);
+    expect([...catalog.keys()]).toEqual(['honest']);
+    expect(catalog.refused!.sort()).toEqual([
+      `${join(personas, 'en', 'thief.md')}: ${join(personas, 'en', 'thief.md')} ${LINK}; not loading it`,
+      `${join(personas, 'pt-BR')}: ${join(personas, 'pt-BR')} ${LINK}; not loading its personas`,
+    ]);
+  });
+
+  it('refuses a language folder that is a link and one that leads nowhere', () => {
+    const { stolen, personas } = setup();
+    rmSync(join(personas, 'en'), { recursive: true });
+    symlinkSync(join(stolen, 'en'), join(personas, 'en'));
+    symlinkSync(join(personas, 'nowhere'), join(personas, 'fr'));
+    const catalog = load(personas);
+    expect([...catalog.keys()]).toEqual([]);
+    expect(catalog.refused!.sort()).toEqual([
+      `${join(personas, 'en')}: ${join(personas, 'en')} ${LINK}; not loading its personas`,
+      `${join(personas, 'fr')}: ${join(personas, 'fr')} ${LINK}; not loading its personas`,
+    ]);
+  });
+
+  it('refuses a personas folder that is a link', () => {
+    const { stolen, personas } = setup();
+    rmSync(personas, { recursive: true });
+    symlinkSync(stolen, personas);
+    const catalog = load(personas);
+    expect([...catalog.keys()]).toEqual([]);
+    expect(catalog.refused).toEqual([`${personas}: ${personas} ${LINK}; not loading its personas`]);
+  });
+
+  it('does not open a pipe, and refuses it', () => {
+    const { personas } = setup();
+    write(personas, 'en', 'honest', 'Mine.');
+    execFileSync('mkfifo', [join(personas, 'en', 'pipe.md')]);
+    const catalog = load(personas);
+    expect([...catalog.keys()]).toEqual(['honest']);
+    expect(catalog.refused).toEqual([`${join(personas, 'en', 'pipe.md')}: not a file; not loading it`]);
+  });
+
+  it('refuses a file over 64 KB', () => {
+    const { personas } = setup();
+    write(personas, 'en', 'big', `${'x'.repeat(64 * 1024)}`);
+    write(personas, 'en', 'small', 'Fits.');
+    const catalog = load(personas);
+    expect([...catalog.keys()]).toEqual(['small']);
+    expect(catalog.refused).toEqual([`${join(personas, 'en', 'big.md')}: over 64 KB; not loading it`]);
+  });
+
+  it('reads through a link above the layer, which is the user\'s own choice', () => {
+    const { base, personas } = setup();
+    write(personas, 'en', 'honest', 'Mine.');
+    const linked = join(base, 'dotfiles-view');
+    symlinkSync(join(base, 'config'), linked);
+    const catalog = load(personas.replace(join(base, 'config'), linked));
+    expect([...catalog.keys()]).toEqual(['honest']);
+    expect(catalog.refused).toEqual([]);
   });
 });
 

@@ -1,10 +1,11 @@
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describeProblem, layerPathProblem, repoFileProblem } from './context.js';
+import { configPathProblem, describeProblem, type FileProblem, layerPathProblem, repoFileProblem } from './context.js';
 import { builtinBlockDir, readBlock } from './blocks.js';
 import { projectReinDir, reinConfigDir } from './locations.js';
 import { DEFAULT_LANG, DEFAULT_TIER, EFFORT_LEVELS, isEffort, TIERS, type Tier } from './options.js';
+import { MAX_CONTEXT_FILE_BYTES } from './shared/context-digest.js';
 import { builtinTemplate } from './templates.js';
 import { truncate } from './terminal.js';
 
@@ -189,9 +190,30 @@ export function hasHeader(text: string): boolean {
   return /^\uFEFF?---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/.test(text);
 }
 
+/** The folders of `dir`, and the links, which a layer that does not follow them refuses by name. */
 function listDirs(dir: string): string[] {
   if (!existsSync(dir)) return [];
-  return readdirSync(dir).filter((entry) => statSync(join(dir, entry)).isDirectory());
+  return readdirSync(dir).filter((entry) => {
+    const stat = lstatSync(join(dir, entry));
+    return stat.isDirectory() || stat.isSymbolicLink();
+  });
+}
+
+/**
+ * Why rein does not read what `parts` name below the layer folder `rootDir` (`<root>/personas`): a symbolic link on
+ * the way, in any layer past the built-in one, since a repository commits links and any session of the user can write
+ * the user's; a file that is not a regular one (a pipe would never end), or one over the limit of a context file.
+ * What is not there is fine, and a link above the layer's root is the user's own choice.
+ */
+function layerProblem(rootDir: string, source: PersonaSource, ...parts: string[]): FileProblem | undefined {
+  if (source === 'built-in') return undefined;
+  const path = join(rootDir, ...parts);
+  const problem = source === 'project' ? layerPathProblem(rootDir, ...parts) : configPathProblem(dirname(rootDir), basename(rootDir), ...parts);
+  if (problem) return problem;
+  const stat = lstatSync(path, { throwIfNoEntry: false });
+  if (!stat || stat.isDirectory()) return undefined;
+  if (!stat.isFile()) return { reason: 'not-file', path };
+  return stat.size > MAX_CONTEXT_FILE_BYTES ? { reason: 'too-big', path } : undefined;
 }
 
 /** Why `<stem>.md`, declaring `name:` as `declared`, is not a persona; undefined when it is one. */
@@ -206,26 +228,26 @@ function refusal(stem: string, declared: string | undefined): string | undefined
 }
 
 function addVariants(catalog: PersonaCatalog, refused: string[], rootDir: string, source: PersonaSource, builtinNames?: ReadonlySet<string>): void {
-  // The repository chose the project's files, and git commits links: none is read through one.
-  const project = source === 'project';
-  // Said only when there is a personas folder to refuse: a `.rein` link to a folder without one has nothing to warn about.
-  const rootProblem = project && existsSync(rootDir) ? layerPathProblem(rootDir) : undefined;
+  // Said only when there is a personas folder to refuse: a link to a folder without one has nothing to warn about.
+  const rootProblem = existsSync(rootDir) ? layerProblem(rootDir, source) : undefined;
   if (rootProblem) {
     refused.push(`${rootDir}: ${describeProblem(rootProblem)}; not loading its personas`);
     return;
   }
   for (const lang of listDirs(rootDir)) {
     const langDir = join(rootDir, lang);
-    const langProblem = project ? layerPathProblem(rootDir, lang) : undefined;
+    const langProblem = layerProblem(rootDir, source, lang);
     if (langProblem) {
       refused.push(`${langDir}: ${describeProblem(langProblem)}; not loading its personas`);
       continue;
     }
+    // A link that leads nowhere has nothing to read (a built-in layer follows none, and has none).
+    if (!statSync(langDir, { throwIfNoEntry: false })?.isDirectory()) continue;
     for (const file of readdirSync(langDir)) {
       if (!file.endsWith('.md')) continue;
       const name = file.slice(0, -3);
       const path = join(langDir, file);
-      const problem = project ? repoFileProblem(rootDir, lang, file) : undefined;
+      const problem = layerProblem(rootDir, source, lang, file);
       if (problem) {
         refused.push(`${path}: ${describeProblem(problem)}; not loading it`);
         continue;
