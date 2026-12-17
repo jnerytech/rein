@@ -342,6 +342,13 @@ describe('the end of the turn', () => {
     expect(events.find((e) => e.type === 'message_delta')).toMatchObject({ usage: { input_tokens: 5, output_tokens: 6 } });
   });
 
+  it('does not take finish_reason "" in the middle for the end: what follows still comes', async () => {
+    const empty = JSON.stringify({ id: 'c1', choices: [{ index: 0, delta: { content: 'a' }, finish_reason: '' }] });
+    const events = await ok([empty, chunk({ content: 'b' }), chunk({}, 'stop'), '[DONE]']);
+    const text = events.flatMap((e) => (e.type === 'content_block_delta' && e.delta.type === 'text_delta' ? [e.delta.text] : [])).join('');
+    expect(text).toBe('ab');
+  });
+
   it('ends normally with a finish_reason and no [DONE]', async () => {
     expect(stopReason(await ok([chunk({ content: 'a' }, 'stop')]))).toBe('end_turn');
   });

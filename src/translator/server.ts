@@ -102,7 +102,8 @@ function idleTimer(ms: number, fire: () => void) {
   return { touch, stop };
 }
 
-const FINISHED = /"finish_reason"\s*:\s*"/;
+// A value that is not empty: some gateways send `"finish_reason":""` in the pieces of the middle.
+const FINISHED = /"finish_reason"\s*:\s*"[^"]/;
 
 /**
  * The payloads of `source`, which end `ms` after the one that holds a `finish_reason` (the usage chunk and `[DONE]` come right

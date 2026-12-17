@@ -207,7 +207,8 @@ export async function* toAnthropicEvents(chunks: AsyncIterable<string>, options:
           produced = true;
         }
       }
-      if (typeof choice.finish_reason === 'string') finish = choice.finish_reason;
+      // Some gateways send `""` in the pieces of the middle: that is not a finish.
+      if (typeof choice.finish_reason === 'string' && choice.finish_reason !== '') finish = choice.finish_reason;
     }
   } catch (err) {
     // A failure after the turn finished costs only the usage, which is then estimated.

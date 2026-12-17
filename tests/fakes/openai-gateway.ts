@@ -170,6 +170,15 @@ export async function startFakeGateway(): Promise<FakeGateway> {
         const timer = setInterval(() => res.write(': still here\n\n'), 20);
         return void res.on('close', () => clearInterval(timer));
       }
+      if (mode('EMPTYFINISH')) {
+        res.writeHead(200, { 'content-type': 'text/event-stream' });
+        res.write(frame(JSON.stringify({ choices: [{ index: 0, delta: { content: 'part1' }, finish_reason: '' }] })));
+        const timer = setTimeout(() => {
+          res.write(frame(chunk({ content: 'part2' })) + frame(chunk({}, 'stop')) + frame('[DONE]'));
+          res.end();
+        }, 400);
+        return void res.on('close', () => clearTimeout(timer));
+      }
       if (mode('BADJSON')) return stream(res, [chunk({ role: 'assistant', content: 'Hi' }), '{not json sk-FAKE-gateway-key-leak', chunk({}, 'stop'), '[DONE]']);
       if (mode('TOOLCUT')) return stream(res, [call('{"command":"rm -rf build/'), chunk({}, 'stop'), '[DONE]']);
       if (mode('TOOL')) return stream(res, [chunk({ role: 'assistant', content: '' }), call('{"comm'), chunk({ tool_calls: [{ index: 0, function: { arguments: 'and":"ls"}' } }] }), chunk({}, 'tool_calls'), USAGE, '[DONE]']);

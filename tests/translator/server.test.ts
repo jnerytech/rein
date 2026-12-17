@@ -372,6 +372,14 @@ describe('the limits and the times', () => {
     await until(() => gateway.open() === 0);
   });
 
+  it('does not take finish_reason "" in the middle of an answer for its end', async () => {
+    const t = await start({ timers: { finishMs: 100 } });
+    const list = await events(await post(t, bodyOf('EMPTYFINISH')));
+    const text = list.filter((e) => e.type === 'content_block_delta').map((e) => (e.delta as { text: string }).text).join('');
+    expect(text).toBe('part1part2');
+    expect(list.at(-1)).toMatchObject({ type: 'message_stop' });
+  });
+
   it.each(['ENDLESSLINE', 'ENDLESSARGS', 'ENDLESSANSWER'])('ends in a limit, not in memory, for %s', async (marker) => {
     const t = await start({ limits: { lineBytes: 64 * 1024, callBytes: 256 * 1024, answerBytes: 512 * 1024 } });
     const list = await events(await post(t, bodyOf(marker)));
