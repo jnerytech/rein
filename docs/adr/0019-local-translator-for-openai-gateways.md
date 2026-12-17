@@ -355,14 +355,16 @@ line, a `data:` line and an empty line.
   seconds (a date in the HTTP form is converted to seconds from now; a wrong or missing one is left out;
   the protocol document asks for a whole number, and above 60 seconds `claude` gives up), because Claude
   Code retries a 429 by it. The translator sets no `x-should-retry`: Claude Code decides by the status.
-  The **message is rein's, not the gateway's** ("the gateway answered 403"): a gateway sometimes repeats
-  the request in its error, and the rule of ADR 0018, item 5c, is that its body is never shown. The one
-  exception is a class, not a copy: when the gateway says the context is too long (a structured
-  `error.code` such as `context_length_exceeded`, or one fixed phrase of the vLLM and NIM family in the
-  message, read for the decision and never copied), the translator answers `400 invalid_request_error`
-  with the message `Prompt is too long`, the words Claude Code reads to compact the conversation
-  (`errors.md`). Without this, a `400` would stop the session, since many models have a smaller window
-  than rein assumes (open question). The list of codes and phrases is one table in `src/translator/`.
+  The **message is rein's, not the gateway's** ("the gateway answered 403"; for a `404`: "the address or
+  the name of the model is wrong", since the gateway of step 0 answers `404` for an unknown model): a
+  gateway sometimes repeats the request in its error, and the rule of ADR 0018, item 5c, is that its body
+  is never shown. The one exception is a class, not a copy: when the gateway says the context is too long
+  (a structured `error.code` such as `context_length_exceeded`, or one fixed phrase of the vLLM and NIM
+  family in the message, read for the decision and never copied), the translator answers
+  `400 invalid_request_error` with the message `Prompt is too long`, the words Claude Code reads to compact the
+  conversation (`errors.md`). Without this, a `400` would stop the session, since many models have a
+  smaller window than rein assumes (open question). The list of codes and phrases is one table in
+  `src/translator/`.
   An error **in the middle** of a stream follows the rules above.
 - **Cancel.** When `claude` closes the connection, the upstream request is aborted (`AbortController`),
   so the gateway stops generating. Closing the translator closes every open upstream request.
@@ -416,9 +418,13 @@ The pure files do not import `node:http` or `fetch`, so most tests need no netwo
   family that has a name (as in ADR 0018, item 5c), then, on the default model, **one streamed request and
   one streamed request with a one-tool definition**, and checks that a `tool_use` came back. The classes
   of 5c stay (key refused, model refused, access denied, redirect, timed out) and two are new:
-  "the address does not look like an OpenAI gateway" (`404` or `405` at `/chat/completions`) and
-  "the gateway answered something that is not a chat-completions answer". The tool check says plainly when
-  the model did not call the tool ("this model does not seem to call tools: Claude Code will not do
+  "the address does not look like an OpenAI gateway" (`405` at `/chat/completions`) and
+  "the gateway answered something that is not a chat-completions answer". A `404` says "the address or the
+  name of the model `<name>` is wrong", with the name of the model that was tested: the gateway of step 0
+  answers `404` for an unknown model, and the translator can ask only `/chat/completions`, so it cannot
+  tell the two apart, and the user must not be sent to the address when a letter of a model is wrong.
+  The `404` class of section 6 (an error before the stream) uses the same words. The tool check says
+  plainly when the model did not call the tool ("this model does not seem to call tools: Claude Code will not do
   much"). Bodies are never printed.
 
 ### 9. The quota, the hub and the cost
@@ -555,8 +561,8 @@ Tests use fake keys and a fake OpenAI server; the real gateway is the lead's alo
 4. **The profile** (`env-profile.ts`, `profile-command.ts`, `profile-menu.ts`, `menu-texts.ts`; a
    developer). `REIN_GATEWAY_API`, `REIN_THINKING`, their validation, `add`/`edit`/`list`, the menu
    screens in both languages, `--api` and `--thinking`, `rein profile test` for `openai`, and `import` of a
-   `.env` with the two names. *Verify:* both
-   verifiers.
+   `.env` with the two names; a test for each class of `rein profile test`, with a `404` that names the
+   model. *Verify:* both verifiers.
 5. **The session** (a developer; two parts, each shippable alone). The server of step 3 is started and
    closed by the session code, and this is more than "make `--settings` wait": `runMemberSession` is
    synchronous and builds `memberArgs(...)`, which carries `--settings`, as an argument of `ports.exec(...)`
@@ -637,4 +643,5 @@ Of the lead, within the plan, for the user:
 - Which code or phrase does the gateway use for "context too long"? Proposed answer: step 0 sends one
   request that is too long on purpose if the lead agrees, or the first real occurrence adds it to the table
   of section 6; until then the session meets a plain `400`. (Step 0 saw that error bodies are not always
-  JSON, so the table reads a body only if it parses.)
+  JSON, so the table reads a body only if it parses: a `400` whose body is not JSON never becomes
+  "Prompt is too long", and step 3 has that case.)
