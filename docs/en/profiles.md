@@ -154,7 +154,7 @@ The commands that write the key (`add`, `key`, `import`) take it only in a hidde
 
 ## Use the menu
 
-You can do all of this without remembering a command. Every screen of the menu shows the line "Same on the command line: ...", so you learn the command as you go. Esc goes back one step, and nothing is written before the last step.
+You can do all of this without remembering a command. Every screen of the menu shows the line "Same on the command line: ...", so you learn the command as you go. Esc goes back one step, and nothing is written before you confirm the last question about saving or copying.
 
 - **Profiles.** Pick "Profiles" in the menu of `rein`. The list shows each profile's name, address and file, and the reason when one has a problem. "New profile" asks the same questions as `rein profile add`, with the key in a hidden field, and "Import from a .env" asks which file and which profiles, shows each address and asks before it copies. Pick a profile to edit it, use it in this project, test its models now, or remove it.
 - **A solo session.** Before the session, a step "Which profile for this session?" starts on the profile the order above gives. "No profile: my own account" uses your own account. The step is skipped when you have no profile, or when you gave `--profile`.
