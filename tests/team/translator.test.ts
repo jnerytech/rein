@@ -217,6 +217,17 @@ describe('a team with an openai profile', () => {
     expect(onExit).not.toHaveBeenCalled();
   });
 
+  it('says why the translator did not start in the language of the team, and never with the key', async () => {
+    const w = world();
+    startTeam({ ...teamFromPersonas(['tester']), lang: 'pt-BR' }, 'team', catalog, { cwd: w.cwd, profile: { name: 'a' } }, w.ports);
+    w.ports.execs.length = 0;
+    await runMemberSession(run(w).run, 'tester-01', catalog, undefined, w.ports, w.files);
+    writeFileSync(w.userFile, readFileSync(w.userFile, 'utf8').replace(/^REIN_A_GATEWAY_KEY=.*\n/m, ''));
+    const error = (await w.ports.execs.at(-1)!.hooks!.before!().catch((err: unknown) => err)) as Error;
+    expect(error.message).toMatch(/chave/);
+    expect(error.message).not.toContain(KEY);
+  });
+
   it('a termination while it starts closes what it started and ends as that signal, without running claude', async () => {
     let closed = 0;
     const hooks: LaunchHooks = {
