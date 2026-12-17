@@ -664,20 +664,13 @@ The limits of this measurement: short calls only (no long answer and no call wit
 not show how much of the growth the garbage collector gives back. The measurement of a long answer with the
 real `claude` is item (3) of step 5's list, and it is the lead's, in step 7.
 
-To repeat it: run `npm run build`, write a team to a temporary state folder with one `anthropic` member
-and six `openai` members (fake keys, a fake gateway on 127.0.0.1 that streams a few chunks), start each
-as `node dist/cli.js team member <run> <name>` with `REIN_CLAUDE_BIN` pointing to a script that sleeps,
-read `VmRSS` of every process, make 40 short streamed calls to each translator (the fake `claude` reads
-the address from its `--settings` and the local key from `ANTHROPIC_AUTH_TOKEN`), and read it again.
-Four things that make it fail if missed: (1) the command of a member ends with
-`--files <checkout root> <the user's profile file>`, or it says the member names no profile files; (2) every
-process runs with the same `HOME`, `XDG_STATE_HOME` and `XDG_CONFIG_HOME` the team was recorded with (the
-record keeps the `~/.claude` folder), and the team is written on disk in `<XDG_STATE_HOME>/rein/teams`, not
-in memory; (3) the fake `claude` is also called with no `--settings`, to learn its flags (`--help`), and must
-print a line with `--system-prompt-snapshot` and exit 0; it sleeps only when `--settings` is there; (4) the
-value of `--settings` can be the path of a file (rein writes the JSON to a file of mode 600), so the fake
-reads the file when the value does not start with `{`. The script was a manual test outside `npm test` and
-was not committed.
+To repeat it: `npm run build && MEASURE_TEAM_MEMORY=1 npx vitest run
+tests/manual/team-translator-memory.test.ts --silent=false` (the name of the variable has no `REIN_`
+prefix, because the test setup removes those). The test is skipped without the variable, so `npm test`
+does not run it. It writes a team of seven members to a temporary state folder (six with an `openai`
+profile and one with an `anthropic` one), starts each as the real `node dist/cli.js team member` with a
+`claude` that is a script, and prints `VmRSS` at rest and after 40 short streamed calls through each
+translator. It uses fake keys and a fake gateway on 127.0.0.1.
 
 ## Decisions
 
