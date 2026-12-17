@@ -693,7 +693,8 @@ written here.
 | A bug found on the way (handed to developer-02) | `rein team` with no `--profile` ignored the profile saved with `rein profile use` and started on the claude.ai account |
 
 Not tested: `REIN_THINKING=on`; a pause or reasoning longer than 6 minutes; a long task with many tools; a
-picture; the menu in a real terminal; the `helper` and `token` modes at a real gateway.
+picture; the menu in a real terminal. (The `helper` and `token` modes of ADR 0018 do not apply to an
+`openai` profile, which always uses the translator, so they are not part of this list.)
 
 What it changes:
 
