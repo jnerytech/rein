@@ -114,19 +114,19 @@ export function startProfiles(
  * moves a running team to another address without a question: `checkTeamProfiles` asks it first), and never asks anything itself: the
  * first-use question was asked at the start. `printCmd` keeps what it would ask.
  */
-export function recordedSession(run: TeamRun, name: string, files: ProfileFiles, env: NodeJS.ProcessEnv, printCmd = false): ProfileSession {
+export function recordedSession(run: TeamRun, name: string, files: ProfileFiles, env: NodeJS.ProcessEnv, printCmd = false, forContext = false): ProfileSession {
   const session = namedProfileSession({ cwd: files.root, userFile: files.userFile, env, flags: {}, passthrough: [], texts: textsFor(run.options.lang), say: () => {}, printCmd, team: true }, name);
   const was = run.options.gateways?.[name]?.host;
   if (was !== session.origin.text) {
     const now = session.origin.text;
-    throw new LocalizedError(`Profile ${name} was at ${was ?? 'no recorded address'} and is at ${now} now.`, (t) => t.profileSession.memberHostChanged(name, was ?? '(none)', now));
+    throw new LocalizedError(`Profile ${name} was at ${was ?? 'no recorded address'} and is at ${now} now.`, (t) => (forContext ? t.profileSession.contextHostChanged : t.profileSession.memberHostChanged)(name, was ?? '(none)', now));
   }
   return session;
 }
 
 /** The session of the lead or a member, or `undefined` when it runs with no profile. */
-export function sessionOf(run: TeamRun, who: { gateway?: string }, files: ProfileFiles, env: NodeJS.ProcessEnv, printCmd = false): ProfileSession | undefined {
-  return who.gateway === undefined ? undefined : recordedSession(run, who.gateway, files, env, printCmd);
+export function sessionOf(run: TeamRun, who: { gateway?: string }, files: ProfileFiles, env: NodeJS.ProcessEnv, printCmd = false, forContext = false): ProfileSession | undefined {
+  return who.gateway === undefined ? undefined : recordedSession(run, who.gateway, files, env, printCmd, forContext);
 }
 
 /**
@@ -192,7 +192,7 @@ export function guidedProfile(from: { run: TeamRun } | { team: string; cwd: stri
   const say = (line: string) => ports.out.warn(`rein: ${line}`);
   const session =
     'run' in from
-      ? sessionOf(from.run, from.run.lead, profileFilesOf(from.run, ports.env), ports.env)
+      ? sessionOf(from.run, from.run.lead, profileFilesOf(from.run, ports.env), ports.env, false, true)
       : startProfileSession({ cwd: from.cwd, env: ports.env, flags: { name: from.flags.name, noEnv: from.flags.noEnv }, passthrough: [], texts, ask: ports.ask, say, saved: teamProfileChoice(from.cwd, from.team, ports.env).default, team: true });
   if (session) for (const line of profileLines(session, texts)) say(line);
   return session;

@@ -49,6 +49,8 @@ describe('the guided context session', () => {
     const { args, env } = w.got();
     const settings = JSON.parse(args[args.indexOf('--settings') + 1]!) as { env: Record<string, string> };
     expect(settings.env.ANTHROPIC_BASE_URL).toBe('http://127.0.0.1:9/v1');
+    // The personal key of the terminal is fixed empty in --settings, which wins over the environment.
+    expect(settings.env.ANTHROPIC_API_KEY).toBe('');
     expect(env.ANTHROPIC_AUTH_TOKEN).toBe(KEY);
     expect(JSON.stringify(args)).not.toContain(KEY);
   });
