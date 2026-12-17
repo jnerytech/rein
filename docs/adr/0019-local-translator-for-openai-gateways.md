@@ -161,8 +161,9 @@ profile (a `settings.json` has no such field): the user sets it with `edit` or i
 - **One translator for each session, not one for the team.** Each member's process starts its own, on its
   own port, with its own local key. No record, no file, no tmux setting and no shared state is needed, so
   a team can have `openai` and `anthropic` profiles side by side (ADR 0018, item 8), and `resume`,
-  `add` and `refresh` need nothing new. The cost is a small server per session (measured in step 5b: about
-  1 MB at rest, about 3 MB after 40 short calls; see "What step 5 showed").
+  `add` and `refresh` need nothing new. The cost is a small server per session (measured: about 1 MB
+  at rest with a fake gateway on `http`, about 16 to 19 MB with the real one; see "What step 5 showed" and
+  "What step 7 showed").
 - **The real key is read once, in rein's process,** with the same checks as the `token` mode of ADR 0018,
   item 5 (a regular file, no link, not tracked by git, one read that gives the origin and the key). It is
   kept in the memory of the translator only. A rotated key needs a restart, as in `token` mode.
@@ -531,8 +532,9 @@ team of seven members on an `openai` profile has seven small local servers, one 
 
 Each step ships alone, with the gate (`npm run typecheck`, `npm test`, `npm run build`, `npm run test:hub`).
 Where it stands (2026-12-17): steps 1 to 6 are in `main` (5b: a translator for each process of a team;
-6: the docs, which say the translator is not yet tested against a real gateway). Step 7 (the real gateway,
-the lead's) is not started, and the hub's cost for an `openai` profile (a dash) is briefed but not in `main`.
+6: the docs, which still say the translator is not yet tested against a real gateway). Step 7 (the real
+gateway) ran on the same day for short tasks (section "What step 7 showed"); what it did not cover is listed
+there. The hub's cost for an `openai` profile (a dash) is briefed but not in `main`.
 Tests use fake keys and a fake OpenAI server; the real gateway is the lead's alone.
 
 0. **Structure of the real gateway (lead, no code; done on 2026-12-16, result in the section "What step 0
@@ -632,7 +634,8 @@ Tests use fake keys and a fake OpenAI server; the real gateway is the lead's alo
    the text `[an image was omitted]`, so the model does not see pictures. *Verify:* reviewer-01, and security-01
    for what it says about the key.
 7. **The real gateway (lead).** `rein profile test`, then a real `claude -p` task with a tool through the
-   translator. *Verify:* the lead states the result without printing a key.
+   translator. *Verify:* the lead states the result without printing a key. Done on 2026-12-17 for short
+   tasks, with the limits in "What step 7 showed".
 
 ## What step 0 showed
 
@@ -661,9 +664,10 @@ team recorded on disk; the memory is `VmRSS` of `/proc/<pid>/status`.
 | After 40 short streamed calls for each member | `openai` 98.2 to 100.4 MB (mean about 99.4); `anthropic` 96.0 MB (it makes no call) | About 3 MB more for each member |
 | A team of seven | About 700 MB of rein, of which about 20 MB is the translator | The cost of the design (one translator for each session, section 2) is small next to rein itself |
 
-The limits of this measurement: short calls only (no long answer and no call with many tools), and it does
-not show how much of the growth the garbage collector gives back. The measurement of a long answer with the
-real `claude` is item (3) of step 5's list, and it is the lead's, in step 7.
+Step 7 measured more with the real gateway ("What step 7 showed"). The limits of this measurement: short
+calls only (no long answer and no call with many tools), and it does not show how much of the growth the
+garbage collector gives back. The measurement of a long answer with the real `claude` is item (3) of
+step 5's list, and it is the lead's, in step 7.
 
 To repeat it: `npm run build && MEASURE_TEAM_MEMORY=1 npx vitest run
 tests/manual/team-translator-memory.test.ts --silent=false` (the name of the variable has no `REIN_`
@@ -672,6 +676,39 @@ does not run it. It writes a team of seven members to a temporary state folder (
 profile and one with an `anthropic` one), starts each as the real `node dist/cli.js team member` with a
 `claude` that is a script, and prints `VmRSS` at rest and after 40 short streamed calls through each
 translator. It uses fake keys and a fake gateway on 127.0.0.1.
+
+## What step 7 showed
+
+The lead ran it on 2026-12-17 with rein from `main` at `797a65f`, Claude Code 2.1.351 and a second gateway
+of the OpenAI kind (NVIDIA NIM, the model `nvidia/nemotron-3-ultra-550b-a55b`), with a test profile in a
+temporary folder. The key was never printed and its temporary files were wiped. No address and no key is
+written here.
+
+| What | Result |
+|---|---|
+| `rein profile test` with the `openai` profile | 3 of 3 "answered": a plain request, a streamed one and a tool call |
+| A solo session, `rein --plain -p`, through the translator, with tools | Create a file and read it back: 23 s, worked. A task of several steps (create two files, run them with `node`, fix them if they fail): 26 s, the test passed |
+| A team with `--profile` (the lead and one developer) | Each `claude` started with the local `ANTHROPIC_BASE_URL`, a `NO_PROXY` with `127.0.0.1` and `CLAUDE_STREAM_IDLE_TIMEOUT_MS` in its `--settings` (checked by names and shape, never by values). The member sent a message to the lead and, when asked, made a file and answered: 51 s. The banner shows "API Usage Billing". Run in `tmux` with its own socket |
+| Memory of the real processes | The `rein` process of each session with a translator holds about 94 to 97 MB (`VmRSS`), against about 78 MB for the `rein` processes of a team with no translator: about 16 to 19 MB more for each process, about 120 MB for seven |
+| A bug found on the way (handed to developer-02) | `rein team` with no `--profile` ignored the profile saved with `rein profile use` and started on the claude.ai account |
+
+Not tested: `REIN_THINKING=on`; a pause or reasoning longer than 6 minutes; a long task with many tools; a
+picture; the menu in a real terminal; the `helper` and `token` modes at a real gateway.
+
+What it changes:
+
+- **The status of the translator.** It is now tested against a real gateway, for one model and short tasks.
+  The docs say "tested against a fake gateway, not yet against a real one" (`docs/*/profiles.md`) and move
+  to "tested against a real gateway (NVIDIA NIM, one model) on short tasks"; the items above that were not
+  tested stay named as the limit.
+- **The memory is not 1 MB.** The measurement of step 5b (about 1 MB at rest) and this one (about 16 to
+  19 MB) do not agree, and the first compared two processes of the same kind, so its difference is the
+  translator itself. Two causes are open, and neither is checked: the first test used a fake gateway on plain
+  `http`, so the TLS code and the certificate store that a real `https` gateway needs were never loaded; and
+  the "no translator" processes of this run may be another kind of process than a member's. Until it is
+  settled the figure to use is the larger one: **up to about 20 MB for each process**, about 120 MB for a team
+  of seven. It is still small against what a model session costs, and it changes nothing of the design.
+  Section 2 says so.
 
 ## Decisions
 
