@@ -6,9 +6,9 @@
  * the terminal or to a file; every failure becomes a fixed class (`errors.ts`), never a copy of an exception or of a body.
  */
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { Agent as HttpAgent, createServer, request as httpRequest, type IncomingMessage, type ServerResponse } from 'node:http';
-import { Agent as HttpsAgent, request as httpsRequest } from 'node:https';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { ownAgent, postText } from '../gateway-call.js';
 import { errorBody, failureOf, LOCAL, retryAfterOf, saysTooLong, type Failure } from './errors.js';
 import { toOpenAI } from './request.js';
 import { readSse, writeEvent } from './sse.js';
@@ -145,7 +145,7 @@ async function* untilFinished(source: AsyncIterable<string>, ms: number, stop: (
 export async function startTranslator(options: StartOptions): Promise<Translator> {
   if ((options.env ?? process.env).NODE_TLS_REJECT_UNAUTHORIZED === '0') throw new TranslatorRefused('tls');
   const target = chatUrl(options.upstream);
-  const agent = target.protocol === 'https:' ? new HttpsAgent() : new HttpAgent();
+  const agent = ownAgent(target);
   const limits = { ...LIMITS, ...options.limits };
   const timers = { ...TIMERS, ...options.timers };
   const localKey = randomBytes(32).toString('base64url');
@@ -200,25 +200,13 @@ export async function startTranslator(options: StartOptions): Promise<Translator
     return Buffer.concat(parts).subarray(0, max).toString('utf8');
   };
 
-  /**
-   * The call to the gateway. It does not use `fetch` or the global agent: with `NODE_USE_ENV_PROXY=1` both go to the proxy of the
-   * environment, and this request carries the key (ADR 0019, section 3). An agent of its own goes straight to the address, and a
-   * redirect comes back as the plain answer it is.
-   */
+  /** The call to the gateway: `postText` goes straight to the address (no proxy variable can take it), with the key only here. */
   const callGateway = (text: string, signal: AbortSignal): Promise<IncomingMessage> =>
-    new Promise((resolve, reject) => {
-      const call = (target.protocol === 'https:' ? httpsRequest : httpRequest)(
-        target,
-        {
-          method: 'POST',
-          agent,
-          signal,
-          headers: { authorization: `Bearer ${options.key}`, 'content-type': 'application/json', accept: 'text/event-stream', 'accept-encoding': 'identity', 'content-length': Buffer.byteLength(text) },
-        },
-        resolve,
-      );
-      call.once('error', reject);
-      call.end(text);
+    postText(target, {
+      agent,
+      signal,
+      body: text,
+      headers: { authorization: `Bearer ${options.key}`, 'content-type': 'application/json', accept: 'text/event-stream', 'accept-encoding': 'identity' },
     });
 
   const messages = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {

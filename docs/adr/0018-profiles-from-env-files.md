@@ -294,6 +294,10 @@ error in the middle of a session. rein cannot see inside the session, so it chec
     class), access denied (another 403), redirect refused, timed out. The wait is short (30 seconds).
   - Node's `fetch` does not use `HTTPS_PROXY`. A gateway reachable only through a proxy gives "timed out" in
     the test and works in the session; the message says so.
+    (Changed after acceptance, 2026-12-17: `fetch` does use the proxy of the environment when
+    `NODE_USE_ENV_PROXY=1`, and the call carries the key. The test now calls the gateway with `node:https` and
+    an `Agent` of its own, which never uses a proxy (ADR 0019, section 3); the sentence above is true of the
+    call. A test in a child process with that variable set shows it.)
 - The test needs a terminal only for the question; `--yes` is not offered.
 
 ### 6. What an agent can reach

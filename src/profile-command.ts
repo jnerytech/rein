@@ -13,6 +13,7 @@ import { acceptProfile, saveProfile } from './project.js';
 import { brokenKeys, cleanSource, readSource, sameOrigin, wholeProfile, type SourceProfile } from './profile-import.js';
 import type { Prompter } from './profile-prompts.js';
 import { userProfileFile } from './profile-session.js';
+import { type Send } from './gateway-call.js';
 import { runProfileTest } from './profile-test.js';
 import { addToExclude, fieldProblems, ProfileWriteRefused, writeProfile, type ProfileFields, type ProfileTarget } from './profile-write.js';
 import { shWord } from './team/lead-settings.js';
@@ -25,7 +26,7 @@ export interface ProfileIo {
   /** Standard input and output are both a terminal. Without it nothing is asked. */
   terminal: boolean;
   prompter?: Prompter;
-  fetch?: (url: string, init: RequestInit) => Promise<Response>;
+  send?: Send;
   timeoutMs?: number;
 }
 
@@ -267,7 +268,7 @@ function originText(url: string): string | undefined {
 /** `rein profile test`: exported for the menu, and what answers "Test the models now?" after `add` (an `openai` profile goes through the translator, ADR 0019, section 8). */
 export async function testProfile(io: ProfileIo, name: string): Promise<boolean> {
   const { root, userFile } = placeOf(io);
-  return runProfileTest({ cwd: io.cwd, root, env: io.env, name, userFile, texts: io.texts, say: io.say, ...(io.fetch ? { fetch: io.fetch } : {}), ...(io.timeoutMs ? { timeoutMs: io.timeoutMs } : {}) });
+  return runProfileTest({ cwd: io.cwd, root, env: io.env, name, userFile, texts: io.texts, say: io.say, ...(io.send ? { send: io.send } : {}), ...(io.timeoutMs ? { timeoutMs: io.timeoutMs } : {}) });
 }
 
 function flagFields(flags: ProfileFlags): ProfileFields {

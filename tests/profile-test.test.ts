@@ -1,6 +1,8 @@
+import { spawn } from 'node:child_process';
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { createServer as createNetServer, type AddressInfo } from 'node:net';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LocalizedError } from '../src/args.js';
 import { MENU_TEXTS } from '../src/menu-texts.js';
@@ -102,7 +104,7 @@ describe('rein profile test', () => {
     expect(output(w)).not.toContain(CANARY);
   });
 
-  it('times out and says that Node\'s fetch does not use the proxy', async () => {
+  it('times out and says that the test does not use the proxy', async () => {
     const w = profileSetup();
     const gw = await gateway(() => undefined);
     w.put(w.userFile, profileText(gw.origin));
@@ -128,5 +130,52 @@ describe('rein profile test', () => {
     const w = profileSetup();
     w.put(w.userFile, profileText('http://gateway.example.com'));
     await expect(testProfile(w.io(), 'acme')).rejects.toBeInstanceOf(LocalizedError);
+  });
+});
+
+describe('no proxy', () => {
+  // The variables are read when a process starts: a child process has them set. The gateway is tried at two loopback addresses, so
+  // that the proxy rule of loopback addresses cannot hide a call that goes to the proxy.
+  it.each(['127.0.0.1', '127.0.0.2'])('goes to the gateway at %s and not to the proxy of the environment, even with NODE_USE_ENV_PROXY=1', async (host) => {
+    let connections = 0;
+    const proxy = createNetServer((socket) => {
+      connections += 1;
+      socket.destroy();
+    });
+    servers.push(proxy as never);
+    await new Promise<void>((resolve) => proxy.listen(0, '127.0.0.1', resolve));
+    const proxyUrl = `http://127.0.0.1:${(proxy.address() as AddressInfo).port}`;
+    const seen: IncomingHttpHeaders[] = [];
+    const fake = createServer((req, res) => {
+      seen.push(req.headers);
+      req.resume();
+      res.end('{}');
+    });
+    servers.push(fake);
+    await new Promise<void>((resolve) => fake.listen(0, host, resolve));
+    const url = `http://${host}:${(fake.address() as AddressInfo).port}`;
+    const child = spawn(process.execPath, [fileURLToPath(new URL('./fakes/profile-test-child.mjs', import.meta.url))], {
+      env: { PATH: process.env.PATH, NODE_USE_ENV_PROXY: '1', HTTP_PROXY: proxyUrl, HTTPS_PROXY: proxyUrl, http_proxy: proxyUrl, https_proxy: proxyUrl, TEST_GATEWAY: url },
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    try {
+      let out = '';
+      const afterControl = await new Promise<number>((resolve, reject) => {
+        child.stdout.on('data', (piece: Buffer) => {
+          out += piece.toString('utf8');
+          if (out.includes('control\n')) resolve(connections);
+        });
+        child.once('exit', () => reject(new Error('the child ended')));
+      });
+      // The control: the child's own `fetch` did go to the proxy, so the variables were in force.
+      expect(afterControl).toBeGreaterThan(0);
+      await new Promise<void>((resolve) => child.once('exit', () => resolve()));
+      expect(JSON.parse(out.split('\n')[1]!)).toEqual({ status: 200, text: '{}' });
+      expect(connections).toBe(afterControl);
+      expect(seen).toHaveLength(1);
+      expect(seen[0]!.authorization).toBe('Bearer sk-FAKE-child-key');
+    } finally {
+      child.kill();
+    }
   });
 });

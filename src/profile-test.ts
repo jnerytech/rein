@@ -3,14 +3,15 @@
  * address, to learn before a session whether the gateway refuses a model name. This is the one place where rein itself sends the
  * key, so it has its own rules: only the profile's origin (`https`, or `http` to this machine), redirects are never followed, only
  * the headers the profile's key mode uses, the key from the same read and checks as the helper, and the body and headers of the
- * answer are never printed or logged: the message comes from a class only.
+ * answer are never printed or logged: the message comes from a class only. The call is `node:https` with an agent of its own
+ * (`gateway-call.ts`), never `fetch`: a proxy of the environment would see the key (ADR 0019, section 3).
  *
  * An `openai` profile (ADR 0019, section 8) is tested through the local translator, started in memory for the test and closed at
  * the end, so the translation and the gateway are checked together.
  */
-import { Agent, request as httpRequest } from 'node:http';
 import { LocalizedError } from './args.js';
 import { FAMILIES, readEnvProfiles, type Family, type Profile } from './env-profile.js';
+import { ownAgent, postText, sendToGateway, type Send } from './gateway-call.js';
 import { readProfileKey } from './hooks/env-key.js';
 import type { MenuTexts } from './menu-texts.js';
 import { acceptedProfiles } from './project.js';
@@ -50,24 +51,11 @@ export interface ModelResult {
 /** The wait for one answer. */
 export const TEST_TIMEOUT_MS = 30_000;
 
-/** A body read only to tell a refused model from another refusal: at most this much, and never kept or shown. */
-const CLASSIFY_BYTES = 4096;
-
-type Fetch = (url: string, init: RequestInit) => Promise<Response>;
-
-async function classify(response: Response): Promise<Outcome> {
-  if (response.status >= 200 && response.status < 300) return 'ok';
-  if (response.status >= 300 && response.status < 400) return 'redirect';
-  if (response.status === 401) return 'key-refused';
-  if (response.status === 403) {
-    let text = '';
-    try {
-      text = (await response.text()).slice(0, CLASSIFY_BYTES).toLowerCase();
-    } catch {
-      // No body to read: it is not the class "model".
-    }
-    return text.includes('model') ? 'model-refused' : 'access-denied';
-  }
+function classify(answer: { status: number; text: string }): Outcome {
+  if (answer.status >= 200 && answer.status < 300) return 'ok';
+  if (answer.status >= 300 && answer.status < 400) return 'redirect';
+  if (answer.status === 401) return 'key-refused';
+  if (answer.status === 403) return answer.text.toLowerCase().includes('model') ? 'model-refused' : 'access-denied';
   return 'unexpected';
 }
 
@@ -82,8 +70,8 @@ function endpoint(url: string): string {
  * Asks the gateway of `profile` for one token of each family that has a name. `key` is the key read in this process; it goes to
  * `profile.url` and nowhere else, in the headers of the profile's mode. A redirect is an error, never a hop.
  */
-export async function testModels(profile: Profile, key: string, options: { fetch?: Fetch; timeoutMs?: number } = {}): Promise<ModelResult[]> {
-  const send = options.fetch ?? ((url, init) => fetch(url, init));
+export async function testModels(profile: Profile, key: string, options: { send?: Send; timeoutMs?: number } = {}): Promise<ModelResult[]> {
+  const send = options.send ?? sendToGateway;
   const headers: Record<string, string> = { 'content-type': 'application/json', 'anthropic-version': '2023-06-01', authorization: `Bearer ${key}` };
   if (profile.keyMode === 'helper') headers['x-api-key'] = key;
   const results: ModelResult[] = [];
@@ -93,15 +81,12 @@ export async function testModels(profile: Profile, key: string, options: { fetch
     const result: ModelResult = { family, model, outcome: 'unreachable' };
     try {
       const response = await send(endpoint(profile.url!), {
-        method: 'POST',
         headers,
         body: JSON.stringify({ model, max_tokens: 1, messages: [{ role: 'user', content: 'hi' }] }),
-        redirect: 'manual',
         signal: AbortSignal.timeout(options.timeoutMs ?? TEST_TIMEOUT_MS),
       });
-      result.outcome = await classify(response);
+      result.outcome = classify(response);
       if (result.outcome === 'unexpected') result.status = response.status;
-      await response.body?.cancel().catch(() => undefined);
     } catch (err) {
       result.outcome = err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError') ? 'timeout' : 'unreachable';
     }
@@ -118,28 +103,24 @@ interface LocalAnswer {
 
 const LOCAL_READ_BYTES = 1024 * 1024;
 
-/** One POST to the translator, with an agent of its own: a proxy variable of the environment must not take a call to this machine. */
-function postLocal(url: string, localKey: string, body: unknown, timeoutMs: number): Promise<LocalAnswer> {
-  return new Promise((resolve, reject) => {
-    const text = JSON.stringify(body);
-    const call = httpRequest(
-      `${url}/v1/messages`,
-      { method: 'POST', agent: new Agent(), signal: AbortSignal.timeout(timeoutMs), headers: { authorization: `Bearer ${localKey}`, 'content-type': 'application/json', 'content-length': Buffer.byteLength(text) } },
-      (res) => {
-        const parts: Buffer[] = [];
-        let size = 0;
-        res.on('data', (piece: Buffer) => {
-          parts.push(piece);
-          size += piece.length;
-          if (size > LOCAL_READ_BYTES) res.destroy();
-        });
-        res.once('error', reject);
-        res.once('close', () => resolve({ status: res.statusCode ?? 0, text: Buffer.concat(parts).toString('utf8') }));
-      },
-    );
-    call.once('error', reject);
-    call.end(text);
-  });
+/** One POST to the translator, through `postText` with an agent of its own: a proxy variable of the environment must not take a call to this machine. */
+async function postLocal(url: string, localKey: string, body: unknown, timeoutMs: number): Promise<LocalAnswer> {
+  const target = new URL(`${url}/v1/messages`);
+  const agent = ownAgent(target);
+  try {
+    const response = await postText(target, { agent, signal: AbortSignal.timeout(timeoutMs), body: JSON.stringify(body), headers: { authorization: `Bearer ${localKey}`, 'content-type': 'application/json' } });
+    const parts: Buffer[] = [];
+    let size = 0;
+    for await (const piece of response) {
+      parts.push(piece as Buffer);
+      size += (piece as Buffer).length;
+      if (size > LOCAL_READ_BYTES) break;
+    }
+    response.destroy();
+    return { status: response.statusCode ?? 0, text: Buffer.concat(parts).toString('utf8') };
+  } finally {
+    agent.destroy();
+  }
 }
 
 /** The class of a failure of the translator, from the type and the message it says (fixed texts of rein's, never the gateway's). */
@@ -249,7 +230,7 @@ export interface TestRequest {
   userFile: string;
   texts: MenuTexts;
   say: (line: string) => void;
-  fetch?: Fetch;
+  send?: Send;
   timeoutMs?: number;
 }
 
@@ -280,7 +261,7 @@ export async function runProfileTest(request: TestRequest): Promise<boolean> {
   const results =
     profile.api === 'openai'
       ? await testOpenaiModels(profile, found.key, { timeoutMs: request.timeoutMs, env })
-      : await testModels(profile, found.key, { fetch: request.fetch, timeoutMs: request.timeoutMs });
+      : await testModels(profile, found.key, { send: request.send, timeoutMs: request.timeoutMs });
   for (const result of results) say(t.outcome(name, result.family === 'stream' || result.family === 'tool' ? t.steps[result.family] : result.family, result.model, result.outcome, result.status ?? 0));
   if (results.some((result) => result.outcome === 'timeout')) say(t.proxyNote);
   return results.every((result) => result.outcome === 'ok');

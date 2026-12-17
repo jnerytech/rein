@@ -109,7 +109,7 @@ export interface MenuIo {
   env: NodeJS.ProcessEnv;
   texts: MenuTexts;
   screen: Screen;
-  fetch?: ProfileIo['fetch'];
+  send?: ProfileIo['send'];
   timeoutMs?: number;
 }
 
@@ -120,7 +120,7 @@ const ioOf = (menu: MenuIo, prompter?: Prompter): ProfileIo => ({
   say: (line) => menu.screen.say(line),
   terminal: true,
   ...(prompter ? { prompter } : {}),
-  ...(menu.fetch ? { fetch: menu.fetch } : {}),
+  ...(menu.send ? { send: menu.send } : {}),
   ...(menu.timeoutMs ? { timeoutMs: menu.timeoutMs } : {}),
 });
 

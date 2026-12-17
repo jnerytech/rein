@@ -348,12 +348,12 @@ describe('Esc and the key, the writes and the test (ADR 0018, item 11)', () => {
 
   it('answers no to "Test the models now?" on Esc, and writes and accepts nothing again', async () => {
     const w = profileSetup();
-    const fetch = vi.fn();
+    const send = vi.fn();
     const screen = fakeScreen([NEW, ...upToKey, KEY, true, BACK, BACK]);
-    await profilesMenu({ ...menuOf(w, screen), fetch: fetch as never });
+    await profilesMenu({ ...menuOf(w, screen), send: send as never });
     const bytes = readFileSync(w.userFile, 'utf8');
     expect(bytes).toContain(KEY);
-    expect(fetch).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
     expect(screen.asked.filter((m) => m === t.profileCmd.qSave)).toHaveLength(1);
     expect(screen.asked.filter((m) => m === t.profileCmd.qKey)).toHaveLength(1);
     expect(screen.asked.at(-2)).toBe(t.profileCmd.qTest);
