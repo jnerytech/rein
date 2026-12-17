@@ -10,7 +10,7 @@ import { teamFromPersonas } from '../../src/team/definition.js';
 import { addMember, refreshMembers, resumeTeam, runMemberSession, startTeam } from '../../src/team/launch.js';
 import { memberArgs } from '../../src/team/session-args.js';
 import { parseTeamArgs } from '../../src/team/args.js';
-import { parseProfiles, profileFilesOf, startMemberProfile } from '../../src/team/profiles.js';
+import { guidedProfile, parseProfiles, profileFilesOf, startMemberProfile } from '../../src/team/profiles.js';
 import { migrateRun, RUN_SCHEMA_VERSION } from '../../src/shared/run-record.js';
 import { sh } from '../fakes/repo.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
@@ -444,5 +444,39 @@ describe('the arguments', () => {
     expect(startMemberProfile('tester', 'tester-01', { members: { tester: 'f-persona' } }, saved, 'team')).toBe('f-persona');
     expect(startMemberProfile('tester', 'tester-01', {}, saved, 'team')).toBe('s-member');
     expect(startMemberProfile('reviewer', 'reviewer-01', {}, saved, 'team')).toBe('team');
+  });
+});
+
+describe('the profile of the guided context session before a team starts or comes back', () => {
+  const texts = MENU_TEXTS.en;
+
+  it('a start picks the lead\'s profile: --profile, else none when the files have none', () => {
+    const w = world();
+    w.two();
+    const session = guidedProfile({ team: 'team', cwd: w.cwd, flags: { name: 'b' } }, w.ports, texts);
+    expect(session?.name).toBe('b');
+    expect(session?.origin.text).toBe('https://b.example.org:443');
+    expect(w.ports.warnings.join('\n')).toContain('b');
+    expect(w.ports.warnings.join('\n')).not.toContain(KEY_B);
+    expect(guidedProfile({ team: 'team', cwd: w.cwd, flags: { noEnv: true } }, w.ports, texts)).toBeUndefined();
+  });
+
+  it('a resume reads the lead\'s recorded profile, and a lead with none gets none', () => {
+    const w = world();
+    w.two();
+    startTeam(teamFromPersonas(['tester']), 'team', catalog, { cwd: w.cwd, profile: { name: 'a' } }, w.ports);
+    expect(guidedProfile({ run: run(w.ports) }, w.ports, texts)?.name).toBe('a');
+    const plain = world();
+    plain.two();
+    startTeam(teamFromPersonas(['tester']), 'team', catalog, { cwd: plain.cwd, profile: { noEnv: true } }, plain.ports);
+    expect(guidedProfile({ run: run(plain.ports) }, plain.ports, texts)).toBeUndefined();
+  });
+
+  it('a resume stops, without sending the key, when the profile moved to another address', () => {
+    const w = world();
+    w.two();
+    startTeam(teamFromPersonas(['tester']), 'team', catalog, { cwd: w.cwd, profile: { name: 'a' } }, w.ports);
+    w.user(`REIN_A_GATEWAY_URL=${URL_C}\nREIN_A_GATEWAY_KEY=${KEY_A}\n`);
+    expect(() => guidedProfile({ run: run(w.ports) }, w.ports, texts)).toThrow(LocalizedError);
   });
 });

@@ -117,18 +117,23 @@ export async function finishPendingReview(personas: ReadonlySet<string>, texts: 
   await reviewPending(process.cwd(), personas, terminalReviewIo(), texts.contextReview);
 }
 
-/** One session for the files of `names` (`all` and personas), in the project's default layer, as `rein context new` runs it. The caller has opened the project. */
-export async function guidedContextSession(names: string[], catalog: PersonaCatalog, lang: string | undefined): Promise<ContextSessionResult> {
+/**
+ * One session for the files of `names` (`all` and personas), in the project's default layer, as `rein context new` runs it. The caller has opened the project.
+ * `profileOf` gives the `.env` profile the session runs with (ADR 0018), asked once the session really starts; without one the session is as it was.
+ */
+export async function guidedContextSession(names: string[], catalog: PersonaCatalog, lang: string | undefined, profileOf: () => ProfileSession | undefined = () => undefined): Promise<ContextSessionResult> {
   const { texts } = menuLanguage(lang);
   const personas = complementNames();
   await finishPendingReview(personas, texts);
   const bin = claudeBin();
+  // The project's gateway or credential stops the start or is asked about here, before anything is written (ADR 0018).
+  const profile = profileOf();
   const maintainer = maintainerOffer(process.cwd(), catalog);
   const { options, targets, copies } = contextNewLaunch({ names }, new Set(catalog.keys()), lang ?? DEFAULT_LANG, process.cwd(), process.env, maintainer);
   for (const target of targets) for (const line of prepareContextFile(process.cwd(), target)) printErr(line);
   const guard = contextNewSession(targets, personas, bin, texts, options.permission, process.cwd(), process.env, copies, maintainer);
   for (const line of guard.notes) printErr(line);
-  const args = prepare(catalog, withPromptRefresh(withSoloHub(withNotices(options, guard)), bin), { settings: guard.settings });
+  const args = prepare(catalog, withPromptRefresh(withSoloHub(withNotices({ ...options, profile }, guard)), bin), { settings: guard.settings });
   exportEffort(args);
-  return runReviewed(bin, args, guard.env, targets, texts, copies, maintainer);
+  return runReviewed(bin, args, soloEnv(profile, guard.env), targets, texts, copies, maintainer);
 }

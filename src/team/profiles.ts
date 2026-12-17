@@ -182,3 +182,18 @@ export function recordHosts(run: TeamRun, moved: Record<string, { host: string }
     latest.options.gateways = { ...latest.options.gateways, ...moved };
   }).run;
 }
+
+/**
+ * The profile of the guided context session that comes before a team starts or comes back, so it opens in the team's gateway and never in the
+ * user's own account (ADR 0018). A start picks it like the team's lead does: `--profile`, the user's saved choice for the team, the files. A
+ * resume reads the lead's recorded profile and stops when its address moved: the question about that comes with the resume itself.
+ */
+export function guidedProfile(from: { run: TeamRun } | { team: string; cwd: string; flags: ProfileFlags }, ports: TeamPorts, texts: MenuTexts): ProfileSession | undefined {
+  const say = (line: string) => ports.out.warn(`rein: ${line}`);
+  const session =
+    'run' in from
+      ? sessionOf(from.run, from.run.lead, profileFilesOf(from.run, ports.env), ports.env)
+      : startProfileSession({ cwd: from.cwd, env: ports.env, flags: { name: from.flags.name, noEnv: from.flags.noEnv }, passthrough: [], texts, ask: ports.ask, say, saved: teamProfileChoice(from.cwd, from.team, ports.env).default, team: true });
+  if (session) for (const line of profileLines(session, texts)) say(line);
+  return session;
+}
