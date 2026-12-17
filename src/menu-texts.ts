@@ -428,6 +428,8 @@ const en = {
   },
   resume: {
     leadDown: 'lead not running',
+    profileOne: (name: string): string => `profile ${name}`,
+    profileMany: (names: string, more: number): string => `profiles ${names}${more > 0 ? ` +${more}` : ''}`,
     membersDown: (down: number, total: number): string => `${down}/${total} member${total === 1 ? '' : 's'} down`,
   },
   team: {
@@ -1362,6 +1364,8 @@ const ptBR: MenuTexts = {
   },
   resume: {
     leadDown: 'líder parada',
+    profileOne: (name) => `perfil ${name}`,
+    profileMany: (names, more) => `perfis ${names}${more > 0 ? ` +${more}` : ''}`,
     membersDown: (down, total) => `${down}/${total} ${total === 1 ? 'membro parado' : 'membros parados'}`,
   },
   team: {

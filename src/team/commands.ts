@@ -23,6 +23,7 @@ import {
   refuseOlder,
   resolveResumableRun,
   resolveRun,
+  runFolderName,
   runsHere,
   RunBusyError,
   type LockOptions,
@@ -88,6 +89,37 @@ export function isResumable(run: TeamRun, ports: TeamPorts = realPorts(), states
 /** This folder's teams that `rein team resume` could bring back without naming them, newest first. */
 export function resumableHere(cwd: string = process.cwd()): TeamRun[] {
   return runsHere(cwd).filter((r) => !r.stoppedAt && isResumable(r));
+}
+
+/** A run id without its folder: `docgen-01` for `agent-runtime-code-doc-generator-docgen-01`. The id itself stays what commands take. */
+export function shortRunName(run: TeamRun): string {
+  const prefix = `${runFolderName(run.cwd)}-`;
+  return run.run.startsWith(prefix) && run.run.length > prefix.length ? run.run.slice(prefix.length) : run.run;
+}
+
+/**
+ * The profiles a run's sessions use, as names only ("profile a", "profiles a, b +1"); nothing when none has one. The `+N` counts profile
+ * names that are not shown, not members. Names are cleaned as the hub's label is.
+ */
+export function runProfiles(run: TeamRun, texts: MenuTexts = MENU_TEXTS.en): string {
+  const names = [...new Set([run.lead, ...activeMembers(run)].flatMap((s) => (s.gateway === undefined ? [] : [s.gateway.replace(/[^A-Za-z0-9._:\[\]-]/g, '')])))].filter(Boolean);
+  if (names.length === 0) return '';
+  if (names.length === 1) return texts.resume.profileOne(names[0]!);
+  return texts.resume.profileMany(names.slice(0, 2).join(', '), names.length - 2);
+}
+
+/**
+ * How the runs of one list are named: the short name and its profiles. Two runs of folders that have the same short name (a project and
+ * a subfolder of it, each with its `docgen-01`) keep their whole id, so the list never shows two equal lines.
+ */
+export function runLabels(runs: readonly TeamRun[], texts: MenuTexts = MENU_TEXTS.en): string[] {
+  const counts = new Map<string, number>();
+  for (const run of runs) counts.set(shortRunName(run), (counts.get(shortRunName(run)) ?? 0) + 1);
+  return runs.map((run) => {
+    const name = (counts.get(shortRunName(run)) ?? 0) > 1 ? run.run : shortRunName(run);
+    const profiles = runProfiles(run, texts);
+    return profiles ? `${name} · ${profiles}` : name;
+  });
 }
 
 /** "lead not running · 2/3 members down · 3 h ago", for the menu and the run picker. */
