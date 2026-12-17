@@ -22,6 +22,7 @@ import {
 import { realPorts, type TeamPorts } from './ports.js';
 import { meterSettings, mergeSettings } from './quota.js';
 import { modelCallsSettings } from './model-calls.js';
+import type { ProfileSession } from '../profile-session.js';
 import { fileArgs, profileFilesOf, sessionOf, type ProfileFiles } from './profiles.js';
 import { boardPath, memberCwd, specsPath, type RunMember, type TeamRun } from './registry.js';
 
@@ -109,6 +110,8 @@ export function warnIfStalePrompt(ports: TeamPorts): void {
 export interface ProfileUse {
   files?: ProfileFiles;
   printCmd?: boolean;
+  /** The session of an `openai` profile with its translator already started (`withTranslator`): `claude` gets its address. Without it the session is read again, with no translator. */
+  session?: ProfileSession;
 }
 
 /** A member's `claude` arguments; without `resumeId`, it resumes its saved conversation if any. */
@@ -122,7 +125,7 @@ export function memberArgs(
   profile: ProfileUse = {},
 ): string[] {
   const id = resumeId ?? sessionResumeId(run, member, ports);
-  const options = { ...memberLaunchOptions(run, member, id, event), profile: sessionOf(run, member, profile.files ?? profileFilesOf(run, ports.env), ports.env, profile.printCmd) };
+  const options = { ...memberLaunchOptions(run, member, id, event), profile: profile.session ?? sessionOf(run, member, profile.files ?? profileFilesOf(run, ports.env), ports.env, profile.printCmd) };
   // A refreshed member is told which context files its new prompt took.
   const passthrough =
     event && 'refreshed' in event
@@ -155,7 +158,7 @@ export function leadArgs(
 ): string[] {
   const id = resumeId ?? sessionResumeId(run, run.lead, ports);
   // The guard that keeps a team's lead from editing the project's repository (ADR 0004); a solo `rein --lead` has none.
-  const options = { ...leadLaunchOptions(run, id), passthrough: hubPluginArgs(), profile: sessionOf(run, run.lead, profile.files ?? profileFilesOf(run, ports.env), ports.env, profile.printCmd) };
+  const options = { ...leadLaunchOptions(run, id), passthrough: hubPluginArgs(), profile: profile.session ?? sessionOf(run, run.lead, profile.files ?? profileFilesOf(run, ports.env), ports.env, profile.printCmd) };
   const settings = mergeSettings(
     leadSettings(projectRoots(run.cwd), undefined, undefined, run.options.worktrees ? worktreesDir(run.run, ports.env) : undefined, { dir: reinConfigDir(ports.env), key: lookupProject(run.cwd, ports.env).key }),
     mergeSettings(meterSettings(run, 'lead', ports), modelCallsSettings(run, 'lead', ports.env)),

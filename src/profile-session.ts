@@ -197,8 +197,6 @@ export function namedProfileSession(request: ProfileRequest, name: string): Prof
   const chosen = chooseProfile(read, { flag: name });
   if ('unknown' in chosen) throw new LocalizedError(`No profile named ${chosen.unknown}.`, (t) => t.profileSession.unknown(chosen.unknown, chosen.known));
   const named = sessionOf(request, read, name, 'source' in chosen ? chosen.source : 'flag');
-  // A team's lead and members are started by `rein team`, which does not start a translator yet (ADR 0019, step 5b).
-  if (named.mode === 'translator') throw new LocalizedError(`Profile ${name} needs the translator, which a team does not use yet.`, (t) => t.profileSession.teamNeedsTranslator(name));
   return named;
 }
 

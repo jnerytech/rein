@@ -4,11 +4,12 @@ import { claudeBin } from '../launch.js';
 import { textsFor } from '../menu-texts.js';
 import { DEFAULT_LANG } from '../options.js';
 import type { PersonaCatalog } from '../personas.js';
+import type { ProfileSession } from '../profile-session.js';
 import { numberMembers, projectTeamNotice, validateTeam, type TeamDef } from './definition.js';
 import { profileFilesOf, sessionOf, startProfiles, type ProfileFlags } from './profiles.js';
 import { checkTeamAccount, describeTeamAccount } from './account.js';
 import { accountLabel } from '../shared/run-record.js';
-import { attachLine } from './member.js';
+import { attachLine, type ResumeNote } from './member.js';
 import { realPorts, type TeamPorts } from './ports.js';
 import { refuseHooksOff } from './hooks-check.js';
 import { quotaNotes } from './quota.js';
@@ -89,7 +90,7 @@ export function planStart(run: TeamRun, catalog: PersonaCatalog, ports: TeamPort
       ...worktrees,
       ...sessions,
       { kind: 'say', lines: startSummary(run, ports) },
-      leadExec(run, bin, leadArgs(run, catalog, undefined, undefined, ports, { printCmd }), ports.env, `${run.lead.persona} persona + team`, sessionOf(run, run.lead, profileFilesOf(run, ports.env), ports.env, printCmd)),
+      leadStep(run, catalog, bin, undefined, undefined, ports, printCmd, `${run.lead.persona} persona + team`),
     ],
   };
 }
@@ -180,7 +181,19 @@ export function startTeam(def: TeamDef, team: string, catalog: PersonaCatalog, o
   }
 }
 
+/**
+ * The step that runs the lead. With an `openai` profile the arguments are not built here: the translator starts just before `claude`,
+ * inside this process, and `leadArgs` runs once with its session (ADR 0019, section 2). `--print-cmd` builds them as always, with no translator.
+ */
+export function leadStep(run: TeamRun, catalog: PersonaCatalog, bin: string, resumeId: string | undefined, note: ResumeNote | undefined, ports: TeamPorts, printCmd = false, label?: string): Step {
+  const files = profileFilesOf(run, ports.env);
+  const session = sessionOf(run, run.lead, files, ports.env, printCmd);
+  const build = (live?: ProfileSession): string[] => leadArgs(run, catalog, resumeId, note, ports, { printCmd, files, session: live });
+  if (session?.translator && !printCmd) return leadExec(run, bin, [], ports.env, label, session, build);
+  return leadExec(run, bin, build(), ports.env, label, session);
+}
+
 /** Runs the lead in this terminal, with the team's run id in its environment. */
-export function launchLead(run: TeamRun, args: string[], ports: TeamPorts = realPorts()): void {
-  runPlan({ steps: [leadExec(run, claudeBin(ports.env), args, ports.env, undefined, sessionOf(run, run.lead, profileFilesOf(run, ports.env), ports.env))] }, ports);
+export function launchLead(run: TeamRun, catalog: PersonaCatalog, resumeId: string | undefined, note: ResumeNote | undefined, ports: TeamPorts = realPorts()): void {
+  runPlan({ steps: [leadStep(run, catalog, claudeBin(ports.env), resumeId, note, ports)] }, ports);
 }

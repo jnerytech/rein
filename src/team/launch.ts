@@ -9,7 +9,8 @@ import { checkSessionProject } from '../project-connection.js';
 import { checkFolder, folderEnv, folderHooks, teamFolder } from './account.js';
 import { MEMBER_ENV, type MemberEvent } from './member.js';
 import { fsSessionRecords, realPorts, type TeamPorts } from './ports.js';
-import { profileEnv } from '../profile-session.js';
+import { profileEnv, type ProfileSession } from '../profile-session.js';
+import { translatorBefore } from './profiles.js';
 import { sessionOf, type ProfileFiles } from './profiles.js';
 import { quotaWatcher } from './quota-watch.js';
 import { memberCwd, readRun, refuseOlder, stateDir, type LockOptions } from './registry.js';
@@ -90,9 +91,13 @@ export function runMemberSession(
   const profile = files === undefined ? undefined : sessionOf(run, member, files, ports.env);
   ports.chdir(memberCwd(run, member));
   ports.sessions.record(run.run, member.session);
-  ports.exec(claudeBin(ports.env), memberArgs(run, member, catalog, undefined, event, ports, { files }), {
+  // A profile with a translator: it is started, and the arguments built, just before `claude` (`before`), by this process alone (ADR 0019, section 2).
+  const translated = profile?.translator !== undefined;
+  const build = (live?: ProfileSession): string[] => memberArgs(run, member, catalog, undefined, event, ports, { files, session: live });
+  ports.exec(claudeBin(ports.env), translated ? [] : build(), {
     // The key of a `token` profile goes to `claude` alone, from the file: not into the command line, the record, or any tmux environment.
-    env: { ...folderHooks(first.env, folder), ...emptyForwarded(first.env), ...MEMBER_ENV, [RUN_ENV]: run.run, ...profileEnv(profile, first.env) },
+    env: { ...folderHooks(first.env, folder), ...emptyForwarded(first.env), ...MEMBER_ENV, [RUN_ENV]: run.run, ...(translated ? {} : profileEnv(profile, first.env)) },
     tick: quotaWatcher(run.run, member.name, ports),
+    ...translatorBefore(profile, build, ports.env, run.options.lang, first.env),
   });
 }
