@@ -6,8 +6,10 @@
 
 /** A limit of rein's own was passed (not a failure of the gateway): the stream ends by the rules of section 6. */
 export class TranslatorLimit extends Error {
-  constructor(readonly limit: 'line' | 'call' | 'answer') {
+  readonly limit: 'line' | 'call' | 'answer';
+  constructor(limit: 'line' | 'call' | 'answer') {
     super(`over the ${limit} limit`);
+    this.limit = limit;
   }
 }
 

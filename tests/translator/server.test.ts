@@ -1,4 +1,6 @@
-import { connect } from 'node:net';
+import { spawn } from 'node:child_process';
+import { connect, createServer } from 'node:net';
+import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { startTranslator, TranslatorRefused, type StartOptions, type Translator } from '../../src/translator/index.js';
 import { startFakeGateway, type FakeGateway } from '../fakes/openai-gateway.js';
@@ -411,6 +413,45 @@ describe('cancel and close', () => {
     await until(() => gateway.open() === 0);
     await expect(post(t, bodyOf())).rejects.toThrow();
     await t.close();
+  });
+});
+
+describe('no proxy', () => {
+  it('goes to the gateway and not to the proxy of the environment, even with NODE_USE_ENV_PROXY=1 (a child process, since the variable is read at start)', async () => {
+    let connections = 0;
+    const proxy = createServer((socket) => {
+      connections += 1;
+      socket.destroy();
+    });
+    await new Promise<void>((resolve) => proxy.listen(0, '127.0.0.1', resolve));
+    const proxyUrl = `http://127.0.0.1:${(proxy.address() as { port: number }).port}`;
+    const child = spawn(process.execPath, [fileURLToPath(new URL('../fakes/translator-child.mjs', import.meta.url))], {
+      env: { PATH: process.env.PATH, NODE_USE_ENV_PROXY: '1', HTTP_PROXY: proxyUrl, HTTPS_PROXY: proxyUrl, http_proxy: proxyUrl, https_proxy: proxyUrl, TRANSLATOR_UPSTREAM: gateway.url },
+      stdio: ['pipe', 'pipe', 'ignore'],
+    });
+    try {
+      const line = await new Promise<string>((resolve, reject) => {
+        let out = '';
+        child.stdout.on('data', (piece: Buffer) => {
+          out += piece.toString('utf8');
+          if (out.includes('\n')) resolve(out);
+        });
+        child.once('exit', () => reject(new Error('the child ended')));
+      });
+      const { url, localKey } = JSON.parse(line) as { url: string; localKey: string };
+      // The control: the child's own `fetch` did go to the proxy, so the variables were in force.
+      expect(connections).toBeGreaterThan(0);
+      const before = connections;
+      const res = await fetch(`${url}/v1/messages`, { method: 'POST', body: bodyOf(), headers: { authorization: `Bearer ${localKey}` } });
+      expect(res.status).toBe(200);
+      expect((await events(res)).at(-1)).toMatchObject({ type: 'message_stop' });
+      expect(gateway.requests.length).toBe(1);
+      expect(connections).toBe(before);
+    } finally {
+      child.stdin.end();
+      child.kill();
+      await new Promise<void>((resolve) => proxy.close(() => resolve()));
+    }
   });
 });
 

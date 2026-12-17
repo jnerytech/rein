@@ -6,7 +6,8 @@
  * the terminal or to a file; every failure becomes a fixed class (`errors.ts`), never a copy of an exception or of a body.
  */
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { Agent as HttpAgent, createServer, request as httpRequest, type IncomingMessage, type ServerResponse } from 'node:http';
+import { Agent as HttpsAgent, request as httpsRequest } from 'node:https';
 import type { AddressInfo } from 'node:net';
 import { errorBody, failureOf, LOCAL, retryAfterOf, saysTooLong, type Failure } from './errors.js';
 import { toOpenAI } from './request.js';
@@ -65,13 +66,15 @@ export interface Translator {
 
 /** The translator would be unsafe or useless to start; `reason` is a fixed word, never part of the address or the key. */
 export class TranslatorRefused extends Error {
-  constructor(readonly reason: 'address' | 'tls') {
+  readonly reason: 'address' | 'tls';
+  constructor(reason: 'address' | 'tls') {
     super(reason === 'tls' ? 'the certificate check is switched off (NODE_TLS_REJECT_UNAUTHORIZED=0)' : 'the gateway address is not one the translator accepts');
+    this.reason = reason;
   }
 }
 
 /** `<address>/chat/completions` for an address that is https, or http on this machine; refuses anything that could point elsewhere. */
-function chatUrl(upstream: string): string {
+function chatUrl(upstream: string): URL {
   let url: URL;
   try {
     url = new URL(upstream);
@@ -82,7 +85,7 @@ function chatUrl(upstream: string): string {
   const scheme = url.protocol === 'https:' || (url.protocol === 'http:' && loopback);
   // `new URL` resolves dot segments, so the spelling that was given is the one that is looked at.
   if (!scheme || url.username || url.password || url.search || url.hash || /\\|%2e|%2f|%5c|\/\.\.?(\/|$)/i.test(upstream)) throw new TranslatorRefused('address');
-  return `${url.origin}${url.pathname.replace(/\/+$/, '')}/chat/completions`;
+  return new URL(`${url.origin}${url.pathname.replace(/\/+$/, '')}/chat/completions`);
 }
 
 const sha256 = (text: string): Buffer => createHash('sha256').update(text).digest();
@@ -142,6 +145,7 @@ async function* untilFinished(source: AsyncIterable<string>, ms: number, stop: (
 export async function startTranslator(options: StartOptions): Promise<Translator> {
   if ((options.env ?? process.env).NODE_TLS_REJECT_UNAUTHORIZED === '0') throw new TranslatorRefused('tls');
   const target = chatUrl(options.upstream);
+  const agent = target.protocol === 'https:' ? new HttpsAgent() : new HttpAgent();
   const limits = { ...LIMITS, ...options.limits };
   const timers = { ...TIMERS, ...options.timers };
   const localKey = randomBytes(32).toString('base64url');
@@ -180,25 +184,42 @@ export async function startTranslator(options: StartOptions): Promise<Translator
   };
 
   /** At most `max` bytes of a gateway's error body, read for the decision and never passed on. */
-  const prefixOf = async (body: ReadableStream<Uint8Array> | null, max: number): Promise<string> => {
-    if (!body) return '';
-    const reader = body.getReader();
-    const parts: Uint8Array[] = [];
+  const prefixOf = async (body: IncomingMessage, max: number): Promise<string> => {
+    const parts: Buffer[] = [];
     let size = 0;
     try {
-      while (size < max) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        parts.push(value);
-        size += value.length;
+      for await (const piece of body) {
+        parts.push(piece as Buffer);
+        size += (piece as Buffer).length;
+        if (size >= max) break;
       }
     } catch {
       // A failed read is a body that cannot decide anything.
-    } finally {
-      await reader.cancel().catch(() => undefined);
     }
+    body.destroy();
     return Buffer.concat(parts).subarray(0, max).toString('utf8');
   };
+
+  /**
+   * The call to the gateway. It does not use `fetch` or the global agent: with `NODE_USE_ENV_PROXY=1` both go to the proxy of the
+   * environment, and this request carries the key (ADR 0019, section 3). An agent of its own goes straight to the address, and a
+   * redirect comes back as the plain answer it is.
+   */
+  const callGateway = (text: string, signal: AbortSignal): Promise<IncomingMessage> =>
+    new Promise((resolve, reject) => {
+      const call = (target.protocol === 'https:' ? httpsRequest : httpRequest)(
+        target,
+        {
+          method: 'POST',
+          agent,
+          signal,
+          headers: { authorization: `Bearer ${options.key}`, 'content-type': 'application/json', accept: 'text/event-stream', 'content-length': Buffer.byteLength(text) },
+        },
+        resolve,
+      );
+      call.once('error', reject);
+      call.end(text);
+    });
 
   const messages = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const raw = await readBody(req);
@@ -233,36 +254,32 @@ export async function startTranslator(options: StartOptions): Promise<Translator
     };
     res.on('close', gone);
     try {
-      let response: Response;
+      let response: IncomingMessage;
       try {
-        response = await fetch(target, {
-          method: 'POST',
-          headers: { authorization: `Bearer ${options.key}`, 'content-type': 'application/json', accept: 'text/event-stream' },
-          body: text,
-          redirect: 'manual',
-          signal: controller.signal,
-        });
+        response = await callGateway(text, controller.signal);
       } catch {
         return send(res, slow ? LOCAL.slow : LOCAL.unreachable);
       } finally {
         clearTimeout(headersTimer);
       }
       idle.touch();
-      const type = response.headers.get('content-type') ?? '';
-      if (response.type === 'opaqueredirect' || response.status < 200 || response.status >= 300) {
-        let failure = response.type === 'opaqueredirect' ? { ...LOCAL.redirect } : failureOf(response.status, retryAfterOf(response.headers.get('retry-after'), Date.now()));
-        if (response.status === 400 && saysTooLong(await prefixOf(response.body, 64 * 1024))) failure = { ...LOCAL.tooLong };
-        else await response.body?.cancel().catch(() => undefined);
+      const status = response.statusCode ?? 0;
+      const type = String(response.headers['content-type'] ?? '');
+      if (status < 200 || status >= 300) {
+        const after = response.headers['retry-after'];
+        let failure = failureOf(status, retryAfterOf(typeof after === 'string' ? after : undefined, Date.now()));
+        if (status === 400 && saysTooLong(await prefixOf(response, 64 * 1024))) failure = { ...LOCAL.tooLong };
+        else response.destroy();
         return send(res, failure);
       }
-      // A gateway that answers a chat request with a plain JSON body, or with nothing, did not stream.
-      if (!response.body || /\bjson\b/i.test(type)) {
-        await response.body?.cancel().catch(() => undefined);
+      // A gateway that answers a chat request with a plain JSON body did not stream.
+      if (/\bjson\b/i.test(type)) {
+        response.destroy();
         return send(res, LOCAL.notChat);
       }
 
       const source = (async function* () {
-        for await (const piece of response.body as unknown as AsyncIterable<Uint8Array>) {
+        for await (const piece of response) {
           idle.touch();
           yield piece;
         }
@@ -339,6 +356,7 @@ export async function startTranslator(options: StartOptions): Promise<Translator
   const close = (): Promise<void> => {
     closing ??= new Promise<void>((resolve) => {
       for (const controller of active) controller.abort();
+      agent.destroy();
       server.close(() => resolve());
       server.closeAllConnections();
     });
