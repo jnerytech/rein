@@ -104,7 +104,7 @@ Um perfil com gateway substitui o seu login do claude.ai naquela sessão. Se o s
 
 ## Use um gateway que fala a API da OpenAI
 
-O Claude Code fala com um gateway na API da Anthropic (`/v1/messages`). Alguns gateways, como NVIDIA NIM e vLLM, falam só a API da OpenAI (`/chat/completions`), e o Claude Code não os usa direto. Defina `REIN_<NOME>_GATEWAY_API=openai` no perfil e o rein traduz entre as duas, na sua própria máquina. Gateways que já falam a API da Anthropic ficam como estão (`anthropic`, o padrão). O tradutor foi testado contra um gateway real (NVIDIA NIM, um modelo) em tarefas curtas. Ainda não testado: `REIN_<NOME>_THINKING=on`; uma pausa ou um raciocínio de mais de 6 minutos; uma tarefa longa com muitas ferramentas; imagens; e os modos `helper` e `token` num gateway real.
+O Claude Code fala com um gateway na API da Anthropic (`/v1/messages`). Alguns gateways, como NVIDIA NIM e vLLM, falam só a API da OpenAI (`/chat/completions`), e o Claude Code não os usa direto. Defina `REIN_<NOME>_GATEWAY_API=openai` no perfil e o rein traduz entre as duas, na sua própria máquina. Gateways que já falam a API da Anthropic ficam como estão (`anthropic`, o padrão). O tradutor foi testado contra um gateway real (NVIDIA NIM, um modelo) em tarefas curtas. Ainda não testado: `REIN_<NOME>_THINKING=on`; uma pausa ou um raciocínio de mais de 6 minutos; uma tarefa longa com muitas ferramentas; imagens.
 
 Um perfil `nim` no seu arquivo de usuário:
 
