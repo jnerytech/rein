@@ -551,7 +551,8 @@ Tests use fake keys and a fake OpenAI server; the real gateway is the lead's alo
    `stream: false` request (the fake still streams); `retry-after` as a date; the "context too long" error
    of the gateway becomes `400` with `Prompt is too long`, decided from a prefix of the error body (64 KB
    at most) and a fixed table, only for a `400` of the invalid-request kind, with a test whose body
-   repeats the phrase inside the user's own text (no false match); `retry-after` limited to 0..60 seconds,
+   repeats the phrase inside the user's own text (no false match), and one whose `400` body is not JSON
+   (never "Prompt is too long"); `retry-after` limited to 0..60 seconds,
    with an invalid date and a date in the past; `NO_PROXY` empty, set, and already holding `127.0.0.1` (no
    duplicate), in both spellings; the time limits with timers the test makes short. Routing
    cases: `POST http://other/v1/messages`, `//v1/messages`, `/v1/messages/../x`, `%2e`, a duplicate
