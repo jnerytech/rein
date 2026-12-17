@@ -169,41 +169,34 @@ export function envFilesWithKeys(root: string): string[] {
 
 type Action = 'edit' | 'use' | 'test' | 'remove';
 
-/** What can be done with one profile. */
+/** What can be done with one profile: one action, then the list is shown again (with the profile marked when this project uses it). */
 async function profileScreen(menu: MenuIo, name: string): Promise<void> {
   const t = menu.texts.profileMenu;
-  for (;;) {
-    const profile = readProfiles(menu).profiles.find((p) => p.name === name);
-    if (!profile) return;
-    const picked = await menu.screen.select<Action>(
-      t.what(name),
-      [
-        { value: 'edit', label: t.edit },
-        { value: 'use', label: t.use },
-        { value: 'test', label: t.test },
-        { value: 'remove', label: t.remove },
-      ],
-      'edit',
-    );
-    if (picked === BACK) return;
-    if (picked === 'edit') {
-      same(menu, 'rein', 'profile', 'edit', name);
-      await attempt(menu, () => runFlow(menu.screen, (prompter) => editProfile(ioOf(menu, prompter), name, noFlags())));
-    } else if (picked === 'use') {
-      same(menu, 'rein', 'profile', 'use', name);
-      await attempt(menu, () => useProfile(ioOf(menu), name));
-    } else if (picked === 'test') {
-      same(menu, 'rein', 'profile', 'test', name);
-      await attempt(menu, () => testProfile(ioOf(menu), name));
-    } else {
-      same(menu, 'rein', 'profile', 'remove', name);
-      let gone = false;
-      await attempt(menu, async () => {
-        await runFlow(menu.screen, (prompter) => removeProfile(ioOf(menu, prompter), name));
-        gone = !readProfiles(menu).profiles.some((p) => p.name === name);
-      });
-      if (gone) return;
-    }
+  const profile = readProfiles(menu).profiles.find((p) => p.name === name);
+  if (!profile) return;
+  const picked = await menu.screen.select<Action>(
+    t.what(name),
+    [
+      { value: 'edit', label: t.edit },
+      { value: 'use', label: t.use },
+      { value: 'test', label: t.test },
+      { value: 'remove', label: t.remove },
+    ],
+    'edit',
+  );
+  if (picked === BACK) return;
+  if (picked === 'edit') {
+    same(menu, 'rein', 'profile', 'edit', name);
+    await attempt(menu, () => runFlow(menu.screen, (prompter) => editProfile(ioOf(menu, prompter), name, noFlags())));
+  } else if (picked === 'use') {
+    same(menu, 'rein', 'profile', 'use', name);
+    await attempt(menu, () => useProfile(ioOf(menu), name));
+  } else if (picked === 'test') {
+    same(menu, 'rein', 'profile', 'test', name);
+    await attempt(menu, () => testProfile(ioOf(menu), name));
+  } else {
+    same(menu, 'rein', 'profile', 'remove', name);
+    await attempt(menu, () => runFlow(menu.screen, (prompter) => removeProfile(ioOf(menu, prompter), name)));
   }
 }
 
@@ -297,6 +290,7 @@ export async function profilesMenu(menu: MenuIo): Promise<void> {
   let at: string | undefined;
   for (;;) {
     const read = readProfiles(menu);
+    const inUse = savedProfile(menu.cwd, menu.env);
     const picked = await menu.screen.select<string>(
       t.title,
       [
@@ -304,7 +298,7 @@ export async function profilesMenu(menu: MenuIo): Promise<void> {
           const problem = problemOf(menu.texts, profile);
           return {
             value: profile.name,
-            label: `${profile.name} · ${profile.origin?.text ?? ''} · ${whereOf(menu.texts, profile)}`,
+            label: `${profile.name} · ${profile.origin?.text ?? ''} · ${whereOf(menu.texts, profile)}${profile.name === inUse ? ` · ${t.inUse}` : ''}`,
             ...(problem ? { hint: `${menu.texts.profileCmd.hasProblem} ${problem}` } : {}),
           };
         }),
