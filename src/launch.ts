@@ -49,6 +49,13 @@ export interface LaunchHooks {
   tick?: () => void;
   /** Runs when claude has ended or did not start, and is waited for before `runSession` resolves: it stops the translator of an `openai` profile. */
   close?: () => Promise<void>;
+  /**
+   * Runs first, inside `runSession`, for a session that needs something started before `claude` (the translator of a team's
+   * `openai` profile, ADR 0019, section 2): gives the arguments to run, more environment, and what stops what it started.
+   * When it throws, `claude` does not run, nothing of `onExit` runs, and the error reaches the caller. A SIGTERM or SIGHUP
+   * while it runs ends the session as that signal, after `close`.
+   */
+  before?: () => Promise<{ args: string[]; env?: Record<string, string | undefined>; close?: () => Promise<void> }>;
 }
 
 /** How often `LaunchHooks.tick` runs, in milliseconds. */
@@ -107,7 +114,30 @@ export type SessionEnd = { code: number } | { signal: NodeJS.Signals };
  * may go on (ADR 0015: the review after a guided session). The terminal's Ctrl+C is left to claude, a closed
  * terminal's hang-up and a termination are passed on to it, and the settings file and the tick are cleaned up first.
  */
-export function runSession(bin: string, args: string[], hooks: LaunchHooks = {}): Promise<SessionEnd> {
+export async function runSession(bin: string, args: string[], hooks: LaunchHooks = {}): Promise<SessionEnd> {
+  if (!hooks.before) return runClaude(bin, args, hooks);
+  // `claude` does not exist yet to pass a signal to: a termination or hang-up now ends the session once what `before` started is stopped.
+  let signal: NodeJS.Signals | undefined;
+  const onTerm = (): void => void (signal ??= 'SIGTERM');
+  const onHup = (): void => void (signal ??= 'SIGHUP');
+  process.on('SIGTERM', onTerm);
+  process.on('SIGHUP', onHup);
+  let ready;
+  try {
+    ready = await hooks.before();
+  } finally {
+    process.off('SIGTERM', onTerm);
+    process.off('SIGHUP', onHup);
+  }
+  if (signal) {
+    await (ready.close?.() ?? Promise.resolve()).catch(() => {});
+    return { signal };
+  }
+  const { before: _before, ...rest } = hooks;
+  return runClaude(bin, ready.args, { ...rest, env: { ...hooks.env, ...ready.env }, close: ready.close ?? hooks.close });
+}
+
+function runClaude(bin: string, args: string[], hooks: LaunchHooks): Promise<SessionEnd> {
   return new Promise((resolve) => {
     const env = { ...process.env };
     for (const [key, value] of Object.entries(hooks.env ?? {})) {
@@ -162,7 +192,10 @@ export function runSession(bin: string, args: string[], hooks: LaunchHooks = {})
 
 /** Runs claude in the foreground and exits rein as claude ended: with its exit code, or by the same signal. */
 export function launch(bin: string, args: string[], hooks: LaunchHooks = {}): void {
-  void runSession(bin, args, hooks).then(endLike);
+  void runSession(bin, args, hooks).then(endLike, (err: unknown) => {
+    printErr(`rein: ${err instanceof Error ? err.message : String(err)}`);
+    process.exit(1);
+  });
 }
 
 /** Ends rein as the session did: with its exit code, or by the same signal. */

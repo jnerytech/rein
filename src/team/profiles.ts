@@ -8,7 +8,8 @@ import { LocalizedError, UsageError } from '../args.js';
 import { chooseProfile, readEnvProfiles } from '../env-profile.js';
 import { checkoutRoot } from '../locations.js';
 import { textsFor, type MenuTexts } from '../menu-texts.js';
-import { namedProfileSession, profileLines, startProfileSession, userProfileFile, type ProfileSession } from '../profile-session.js';
+import type { LaunchHooks } from '../launch.js';
+import { namedProfileSession, profileEnv, profileLines, startProfileSession, userProfileFile, withTranslator, type ProfileSession } from '../profile-session.js';
 import { assertPlainPath, savedProfile, teamProfileChoice, type TeamProfileChoice } from '../project.js';
 import type { TeamPorts } from './ports.js';
 import type { RunMember, TeamRun } from './registry.js';
@@ -99,8 +100,6 @@ export function startProfiles(
   const say = (line: string) => ports.out.warn(`rein: ${line}`);
   const request = { cwd, env: ports.env, flags: {}, passthrough: [], texts, ask: ports.ask, say, printCmd, team: true };
   const lead = startProfileSession({ ...request, flags: { name: flags.name, noEnv: flags.noEnv }, saved: saved.default });
-  // The team's sessions do not go through a translator yet (ADR 0019, step 5b).
-  if (lead?.mode === 'translator') throw new LocalizedError(`Profile ${lead.name} needs the translator, which a team does not use yet.`, (t) => t.profileSession.teamNeedsTranslator(lead.name));
   const sessions = new Map<string, ProfileSession>(lead ? [[lead.name, lead]] : []);
   const of = (persona: string, member: string): string | undefined => startMemberProfile(persona, member, flags, saved, lead?.name);
   for (const { persona, name } of members) {
@@ -196,8 +195,6 @@ export function guidedProfile(from: { run: TeamRun } | { team: string; cwd: stri
     'run' in from
       ? sessionOf(from.run, from.run.lead, profileFilesOf(from.run, ports.env), ports.env, false, true)
       : startProfileSession({ cwd: from.cwd, env: ports.env, flags: { name: from.flags.name, noEnv: from.flags.noEnv }, passthrough: [], texts, ask: ports.ask, say, saved: teamProfileChoice(from.cwd, from.team, ports.env).default, team: true });
-  // The team that follows cannot use it yet (ADR 0019, step 5b): stop before the guided session, not after it.
-  if (session?.mode === 'translator') throw new LocalizedError(`Profile ${session.name} needs the translator, which a team does not use yet.`, (t) => t.profileSession.teamNeedsTranslator(session.name));
   if (session) for (const line of profileLines(session, texts)) say(line);
   return session;
 }
@@ -209,4 +206,37 @@ export function guidedProfile(from: { run: TeamRun } | { team: string; cwd: stri
  */
 export function ideasProfile(cwd: string, env: NodeJS.ProcessEnv, flags: ProfileFlags, texts: MenuTexts): ProfileSession | undefined {
   return startProfileSession({ cwd, env, flags: { name: flags.name, noEnv: flags.noEnv }, passthrough: [], texts, say: () => {}, saved: savedProfile(cwd, env), team: true });
+}
+
+/**
+ * What `exec` needs to run `claude` of an `openai` profile (ADR 0019, section 2): the translator of this process is started inside
+ * `runSession`, just before `claude`, and the arguments are built once, from the session it gives. `rebuild` is the one function that
+ * makes them (`memberArgs`, `leadArgs`), so nothing is built or written twice. A failure to start it is said in the team's language and stops
+ * the session: never on another account. Any other session has no `before`, and its arguments and key go as they did.
+ */
+export function translatorBefore(
+  session: ProfileSession | undefined,
+  rebuild: (live: ProfileSession) => string[],
+  env: NodeJS.ProcessEnv,
+  lang: string,
+  first: NodeJS.ProcessEnv = env,
+): Pick<LaunchHooks, 'before'> {
+  if (!session?.translator) return {};
+  return {
+    before: async () => {
+      let live: ProfileSession;
+      try {
+        live = (await withTranslator(session, env))!;
+      } catch (err) {
+        throw err instanceof LocalizedError ? new Error(err.localized(textsFor(lang))) : err;
+      }
+      try {
+        // The key of the session at the translator is the local one: the gateway's key stays in the translator.
+        return { args: rebuild(live), env: profileEnv(live, first), close: live.close };
+      } catch (err) {
+        await live.close?.().catch(() => {});
+        throw err;
+      }
+    },
+  };
 }

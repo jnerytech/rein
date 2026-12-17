@@ -354,5 +354,5 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
   out.info(`\n└  ${leadId ? t.resumingLead : t.startingLead}\n`);
   ports.chdir(run.cwd);
   const note: ResumeNote = { at: new Date(resumedAt), restarted: resumed, fresh };
-  launchLead(run, leadArgs(run, catalog, leadId, note, ports), ports);
+  launchLead(run, catalog, leadId, note, ports);
 }

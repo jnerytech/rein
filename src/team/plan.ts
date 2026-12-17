@@ -18,6 +18,7 @@ import { modelCallsWatcher } from './model-calls.js';
 import { isProjectBoard, takeBoard } from './project-board.js';
 import { profileEnv, type ProfileSession } from '../profile-session.js';
 import { runDir, type RunMember, type TeamRun } from './registry.js';
+import { translatorBefore } from './profiles.js';
 import { RUN_ENV } from './session-args.js';
 import { ensureWorktree, undoWorktree, worktreeSpec, type EnsureMode } from './workspace.js';
 
@@ -70,6 +71,8 @@ export type Step =
       network?: Record<string, string>;
       bin: string;
       args: string[];
+      /** With a translator (an `openai` profile): the one function that makes the arguments from the live session; `args` is empty and the translator starts just before `claude` (ADR 0019, section 2). */
+      rebuild?: (live: ProfileSession) => string[];
       /** What the lead's environment gets; an undefined value takes that variable out (the account variables, ADR 0012, section 10). */
       env: Record<string, string | undefined>;
       /** Folders made first: the one its guard lets it write in, the run's, where its session records are, and its work folder when that is somewhere else. */
@@ -134,7 +137,7 @@ function newBoard(run: TeamRun): { file: string; template: string; text: string;
  * The step that turns this terminal into the lead: the run id and the folders its guard lets it
  * write in (from `env`, rein's own environment) go in its environment.
  */
-export function leadExec(run: TeamRun, bin: string, args: string[], env: NodeJS.ProcessEnv, label?: string, profile?: ProfileSession): Step {
+export function leadExec(run: TeamRun, bin: string, args: string[], env: NodeJS.ProcessEnv, label?: string, profile?: ProfileSession, rebuild?: (live: ProfileSession) => string[]): Step {
   const { workDir: work, specs } = run.options;
   const repoSpecs = specs !== undefined && isRepoSpecsDir(specs);
   // The board the project's teams share has a folder of its own; a run's board is in the run's.
@@ -149,6 +152,7 @@ export function leadExec(run: TeamRun, bin: string, args: string[], env: NodeJS.
     network: run.options.network,
     bin,
     args,
+    rebuild,
     env: { ...folderHooks(env, runFolder(run, env)), [RUN_ENV]: run.run, ...leadEnv(claudeMemoryDir(run.cwd, env)) },
     dirs: [runDir(run.run, env), ...(work !== undefined && !isRepoRunDir(work) && work !== runDir(run.run, env) ? [work] : []), ...(specs !== undefined && !repoSpecs ? [specs] : []), ...(shared !== undefined && !repoBoard ? [shared] : [])],
     workDir: work !== undefined && isRepoRunDir(work) ? work : undefined,
@@ -265,9 +269,11 @@ export function runPlan(plan: Plan, ports: TeamPorts): PlanResult {
           ports.writeNew(step.board.file, step.board.text);
         }
         ports.sessions.record(step.run, step.session);
+        const translated = step.rebuild !== undefined && step.profile?.translator !== undefined;
         ports.exec(step.bin, step.args, {
           // Nothing of the lead's key travels in the step: it is read from the file here, for `claude` alone.
-          env: { ...step.env, ...profileEnv(step.profile, ports.env) },
+          env: { ...step.env, ...(translated ? {} : profileEnv(step.profile, ports.env)) },
+          ...(translated ? translatorBefore(step.profile, step.rebuild!, ports.env, step.lang) : {}),
           tick: bothTicks(quotaWatcher(step.run, 'lead', ports), modelCallsWatcher(step.run, 'lead', ports)),
           onExit: () => {
             const t = textsFor(step.lang).launch;
