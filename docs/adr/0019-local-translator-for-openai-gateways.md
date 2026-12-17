@@ -1,7 +1,7 @@
 ---
 id: "0019"
 title: "A translator in rein for gateways that speak only the OpenAI format"
-status: proposed
+status: accepted
 implementation: not-started
 date: 2026-12-16
 related: ["0012", "0013", "0015", "0018"]
@@ -263,16 +263,16 @@ Code adds later is dropped, not forwarded: the gateway never sees a field rein d
 | `model` | The same name if the profile has it; any other name (Claude Code may still ask for a Claude name) is replaced by the profile's default model |
 | `system` (text or a list of blocks) | One `system` message with the blocks joined; `cache_control` is dropped. A `system` entry with no text (the protocol document says `output_config.effort` can travel in one) is dropped, and its neighbours are joined |
 | a `system` message in the middle of `messages` (the protocol document says Claude Code sends some for a model it does not know) | A `user` message. The engine of the measurement did this and the real gateway took it; many chat templates refuse a `system` that is not first |
-| two `user` messages in a row | Joined into one, as some templates need the roles to alternate (to confirm in step 0) |
+| two `user` messages in a row | Joined into one, as some templates need the roles to alternate (the gateway of step 0 takes two in a row; other models may not) |
 | `messages[].content` text | `content` text |
 | assistant `tool_use` | `tool_calls[{ id, type: "function", function: { name, arguments: <JSON text> } }]` |
 | user `tool_result` | A `tool` message with `tool_call_id` and the text (a list of text blocks is joined; an image inside it follows the `image` row), placed **right after** the assistant message, before the user's own text of that turn; `is_error: true` puts `Error: ` before the text (the engine loses it) |
 | assistant `thinking`, `redacted_thinking` | Dropped (never sent back to the gateway) |
-| user `image`, also inside a `tool_result` (a `Read` of a picture gives one) | **Not carried.** The whole request is refused with `invalid_request_error` ("the translator carries no images"): nothing is sent to the gateway, and `claude` shows the error (decision of the lead, open question below; it also leaves out a source by URL, which would make the gateway fetch inside the company's network). The image stays in the conversation, so every later request fails the same way until `/clear` or `/compact` |
+| user `image` (a `source` of any kind), also inside a `tool_result` (a `Read` of a picture gives one) | The text `[an image was omitted]` in its place, and the model is not told more. Nothing is refused and nothing is fetched (a source by URL would make the gateway fetch inside the company's network). The request goes on, so a session never gets stuck by a picture in its history (decision of the lead, 2026-12-16) |
 | `tools[]` | `tools[{ type: "function", function: { name, description, parameters: input_schema } }]`; only these three fields (`strict`, `cache_control`, `defer_loading` are dropped); a tool with a `type` other than a custom tool is dropped |
 | `tool_choice` | `auto` → `auto`; `any` → `required`; `{tool, name}` → the named function; `none` → `none`; `disable_parallel_tool_use` → `parallel_tool_calls: false` |
 | `max_tokens`, `temperature`, `top_p`, `stop_sequences` | `max_tokens`, `temperature`, `top_p`, `stop` |
-| `stream` | `stream: true` with `stream_options: { include_usage: true }`, unless step 0 shows the gateway refuses it (see "usage" in section 6) |
+| `stream` | Always `stream: true` upstream, with `stream_options: { include_usage: true }` (the gateway of step 0 takes it only with `stream: true`, and refuses it with `400` otherwise; a request with `stream: false` is also sent as a stream, section 6) |
 | `thinking`, `metadata`, `context_management`, `output_config`, `service_tier`, `top_k`, `mcp_servers`, `safeguards`, any other | Dropped. The document says Claude Code retries by itself, with fewer fields, when a gateway refuses one; dropping them avoids the retry |
 | `REIN_THINKING=on` | Adds `chat_template_kwargs: { enable_thinking: true }` (the form that vLLM and NIM gateways take; the lead's measurement used it) |
 
@@ -305,7 +305,7 @@ line, a `data:` line and an empty line.
   `{role:"assistant", content:""}`: it opens no `text` block. Only `choices[0]` is read (a gateway that
   sends `n > 1` is not asked to: the request never sets `n`).
 - `delta.reasoning_content` and `delta.reasoning` (vLLM renamed the first to the second; the engine reads
-  four spellings, step 0 tells which one this gateway uses) → a `thinking` block with `thinking_delta`.
+  four spellings; the gateway of step 0 sends `reasoning_content`) → a `thinking` block with `thinking_delta`.
   `delta.content` → a `text` block with `text_delta`. A new kind of delta closes the open block and opens
   the next, with rising indexes. Thinking and text stream as they come.
 - **Tool calls are sent whole, at the end of the turn.** `delta.tool_calls[]` pieces are collected by
@@ -437,16 +437,17 @@ team of seven members on an `openai` profile has seven small local servers, one 
 
 ### 11. What stays out
 
-- Images (refused with a clear error), `count_tokens` (404; Claude Code estimates), `GET /v1/models`, prompt
-  caching (`cache_control` is dropped), the model's own thinking signature (thinking blocks are never sent
-  back), the gateway's quota windows, the live streaming of a tool call's arguments (section 6), any
-  `HTTPS_PROXY`, a second upstream or any routing by scenario (that is what the router is for; rein has
-  profiles instead), and the gateway's own error text.
+- Images (replaced by a marker, never sent), `count_tokens` (404; Claude Code estimates),
+  `GET /v1/models`, prompt caching (`cache_control` is dropped), the model's own thinking signature
+  (thinking blocks are never sent back), the gateway's quota windows, the live streaming of a tool call's
+  arguments (section 6), any `HTTPS_PROXY`, a second upstream or any routing by scenario (that is what the
+  router is for; rein has profiles instead), and the gateway's own error text.
 - **The model's quality.** A model that calls tools badly makes Claude Code work badly, and nothing in a
   translator fixes it. `rein profile test` says what it saw; it does not promise more.
 - The context size: Claude Code decides when to compact from the window it believes the model has
   (`--autocompact`, `src/command.ts`). A model with a smaller window than rein's default needs
-  `REIN_AUTOCOMPACT` set by the user. A profile key for it is a later step if it matters (question below).
+  `REIN_AUTOCOMPACT` set by the user. The gateway of step 0 does not say the window of its model, so rein
+  treats it as unknown; a profile key for it is a later step if it matters (question below).
 
 ### 12. Keeping it right as Claude Code changes
 
@@ -505,7 +506,8 @@ team of seven members on an `openai` profile has seven small local servers, one 
 Each step ships alone, with the gate (`npm run typecheck`, `npm test`, `npm run build`, `npm run test:hub`).
 Tests use fake keys and a fake OpenAI server; the real gateway is the lead's alone.
 
-0. **Structure of the real gateway (lead, no code).** One request each: plain streaming, a tool call
+0. **Structure of the real gateway (lead, no code; done on 2026-12-16, result in the section "What step 0
+   showed").** One request each: plain streaming, a tool call
    streaming, a reasoning one. Keep only field names, counts and order (never text, key or address), as
    fixtures. Also, yes or no for each: does the gateway take `stream_options.include_usage` (and does the
    usage chunk come with empty `choices`), `parallel_tool_calls`, `chat_template_kwargs`, a `system`
@@ -516,7 +518,7 @@ Tests use fake keys and a fake OpenAI server; the real gateway is the lead's alo
 1. **Request translation** (`src/translator/types.ts`, `request.ts`, fixtures of Claude Code's requests; a
    developer). Pure, no network. It takes its own small options type (`{ model, models, thinking }`), not the
    `Profile`, whose new fields come only in step 4. *Verify:* tests of every row of section 5, an empty
-   `system` entry among them; reviewer-01.
+   `system` entry and the image marker (in a user message and in a `tool_result`) among them; reviewer-01.
 2. **Answer translation** (`stream.ts`, `sse.ts`; a developer). Chunks in, events out, with the contract
    cases: tool arguments in five or more pieces that cut a UTF-8 character and an escape, two parallel
    calls interleaved by `index`, no `id`, no `index`, a call whole in one chunk, empty arguments, text
@@ -538,14 +540,14 @@ Tests use fake keys and a fake OpenAI server; the real gateway is the lead's alo
    an `Origin`, a body of 1 MB or more (works) and of 65 MB (`413`, also when it comes in chunks with no
    length); an unreachable upstream answers `api_error` at once; a fake that accepts and stays mute ends
    in the time limit; a fake that sends an endless line, endless arguments or an endless answer ends in a
-   limit, not in memory; a request with an image is refused before any connection to the gateway is made;
-   `?beta=true`, `HEAD /api/hello`, `count_tokens` and an unknown path; a `stream: false` request (the
-   fake still streams); `retry-after` as a date; the "context too long" error of the gateway becomes
-   `400` with `Prompt is too long`, decided from a prefix of the error body (64 KB at most) and a fixed
-   table, only for a `400` of the invalid-request kind, with a test whose body repeats the phrase inside
-   the user's own text (no false match); `retry-after` limited to 0..60 seconds, with an invalid date and a
-   date in the past; `NO_PROXY` empty, set, and already holding `127.0.0.1` (no duplicate), in both
-   spellings; the time limits with timers the test makes short. Routing
+   limit, not in memory; a request with an image (also inside a `tool_result`) reaches the fake with the
+   marker and no image; `?beta=true`, `HEAD /api/hello`, `count_tokens` and an unknown path; a
+   `stream: false` request (the fake still streams); `retry-after` as a date; the "context too long" error
+   of the gateway becomes `400` with `Prompt is too long`, decided from a prefix of the error body (64 KB
+   at most) and a fixed table, only for a `400` of the invalid-request kind, with a test whose body
+   repeats the phrase inside the user's own text (no false match); `retry-after` limited to 0..60 seconds,
+   with an invalid date and a date in the past; `NO_PROXY` empty, set, and already holding `127.0.0.1` (no
+   duplicate), in both spellings; the time limits with timers the test makes short. Routing
    cases: `POST http://other/v1/messages`, `//v1/messages`, `/v1/messages/../x`, `%2e`, a duplicate
    `Host`, a `Host` with a trailing dot, `localhost:<port>` (`421`), `OPTIONS` (`404`, no CORS header); a
    test reads `server.address().address` and it is `127.0.0.1`; a key of another length gets `401` with no
@@ -588,10 +590,26 @@ Tests use fake keys and a fake OpenAI server; the real gateway is the lead's alo
    `claude` reads `input_tokens` from `message_delta`; (6) the memory of a team of seven.
    *Verify:* both verifiers.
 6. **Docs** (tech-writer, both languages): the profile guide gets the `openai` kind, the limits of section
-   11 and the plain statement that the model decides the quality. *Verify:* reviewer-01, and security-01
+   11, the plain statement that the model decides the quality, and the line that a picture is replaced by
+   the text `[an image was omitted]`, so the model does not see pictures. *Verify:* reviewer-01, and security-01
    for what it says about the key.
 7. **The real gateway (lead).** `rein profile test`, then a real `claude -p` task with a tool through the
    translator. *Verify:* the lead states the result without printing a key.
+
+## What step 0 showed
+
+The lead sent one structure probe at the real gateway (NVIDIA NIM kind, a `nemotron` model) on 2026-12-16:
+field names, counts and statuses only, no text, no key and no address. What it found, and what it changes:
+
+| Found | Follows |
+|---|---|
+| Streaming text: 200, `text/event-stream`, `[DONE]` at the end, no `event:` lines and no comments; the delta fields are `role`, `reasoning_content`, `content`, in that order; `finish_reason: stop` | The reasoning field is `reasoning_content` (`reasoning` is still read). The first chunk has `role` and may have an empty `content`: it opens no block (section 6) |
+| With `include_usage`, a last chunk comes with empty `choices` and `prompt_tokens`, `completion_tokens`, `total_tokens` and two detail objects | The usage map of section 6 is right. The probe did not ask for usage in its two tool-call streams, so whether a tool turn has it is not known: the estimate stays for any stream with no usage chunk |
+| Tool call streamed: `id`, `name` and `type` come in the first piece only, `index` is in every piece, the arguments in many small pieces (24 in one case); two parallel calls came each whole in one piece; `finish_reason: tool_calls` | The collection by `index` of section 6 is what this gateway needs. The call "whole in one chunk" is real, not a corner case, so it is a fixture |
+| `stream_options.include_usage` with no `stream`: `400`. A field the gateway does not know (`foo_bar`): `400` | rein sends `include_usage` only with `stream: true`, and never forwards a field it did not choose (the allow-list of section 5 is needed, not only prudent) |
+| Accepted with `200`: `parallel_tool_calls: false`, `chat_template_kwargs.enable_thinking` true and false, a `system` message in the middle, two `user` messages in a row, `max_tokens` of 32768 and of 131072, a `tool` message after `tool_calls` (also with an empty `id`), `content` as a list of text parts, `strict: true` on a tool | The rows of section 5 hold. The conversions of a middle `system` and of two `user` messages are not needed by this gateway; they stay because they are cheap and other models' templates may refuse them (a two-way door) |
+| `GET /models`: 200, the model is listed, with `id`, `object`, `created`, `owned_by` and no size field | The context window is unknown (open question) |
+| Errors: a wrong model gives `404` with a body that is **not JSON**; a bad request gives `400` with `message`, `type`, `code`; a wrong key gives `401` with `status`, `title`, `detail` (another shape); `x-request-id` is present; **no error has `retry-after`** | The class comes from the status, never from the shape of the body (section 6). A `429` from this gateway may have no `retry-after`: Claude Code then retries by its own backoff |
 
 ## Decisions
 
@@ -605,24 +623,18 @@ Of the lead, within the plan, for the user:
 
 - Only the NVIDIA NIM kind of gateway (a `nemotron` model) matters now, besides the company's gateway that
   stays in the Anthropic format and needs no translator. Test shapes are those of step 0.
-- Images are out of scope: a request with an image gets a clear error and sends nothing.
+- Images: an image (also inside a `tool_result`) is replaced by the text `[an image was omitted]` and the
+  request goes on (the lead, 2026-12-16, after the open question; it replaces the first choice, a refusal).
 - The hub shows `–` for the cost of an `openai` profile.
 - The user sees only the class of an error ("the gateway refused the key"), never the gateway's text.
 
 ## Open questions
 
-- What context window do these models have? Proposed answer: step 0 asks the gateway (`/models`, if it
-  says). If the window is under 200 thousand tokens, an optional step adds a profile key for rein's
-  compaction (`--autocompact`, `src/command.ts`); if not, nothing.
-- Does the gateway take `stream_options`? Proposed answer: step 0 tells; if not, rein estimates `usage`
-  (section 6) and a profile key may switch the option off.
-- A request with an image fails every time after the image enters the conversation (the user pastes one, or
-  `claude` reads one), until `/clear` or `/compact`. Proposed answer: keep the refusal for now and say so in
-  the docs ("after an image, use `/clear` or `/compact`"); the other way is to replace the image with the
-  text `[an image was omitted]` and go on, which needs the user's word. rein's recommendation: the
-  placeholder, because a session that is stuck for good is worse than a model that cannot see a picture.
-  The same rule would cover an image inside a `tool_result` (a `Read` of a picture): with the refusal, that
-  one also sticks the session, and the user cannot undo it without `/clear`.
+- What context window does the model have? Step 0 found that `/models` does not say. Proposed answer:
+  unknown for now; the class "context too long" (section 6) lets Claude Code compact when the gateway
+  refuses, and the user can set `REIN_AUTOCOMPACT`. An optional profile key for the window is a later
+  step if sessions are seen to overflow.
 - Which code or phrase does the gateway use for "context too long"? Proposed answer: step 0 sends one
   request that is too long on purpose if the lead agrees, or the first real occurrence adds it to the table
-  of section 6; until then the session meets a plain `400`.
+  of section 6; until then the session meets a plain `400`. (Step 0 saw that error bodies are not always
+  JSON, so the table reads a body only if it parses.)
