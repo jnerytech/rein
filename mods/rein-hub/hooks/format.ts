@@ -133,6 +133,8 @@ export type Tally = {
   /** What each response used, by response id: a response spans several lines with the same usage. */
   uses: Record<string, Use>
   hasUnknownPrice: boolean
+  /** The session is on a gateway whose cost is not measured (ADR 0019, section 9): its money is left out of every sum. */
+  costUnknown?: boolean
   contextTokens?: number
   model?: string
   lastTool?: string
@@ -175,6 +177,7 @@ export function tallyCost(t: Tally): number {
  */
 export function tallyModels(tallies: readonly Tally[]): HubModelUse[] {
   const byModel = new Map<string, HubModelUse>()
+  const measured = new Set<string>()
   for (const t of tallies) {
     for (const id in t.uses) {
       const u = t.uses[id]!
@@ -184,11 +187,17 @@ export function tallyModels(tallies: readonly Tally[]): HubModelUse[] {
       sum.output += u.output
       sum.cacheWrite += u.cacheWrite
       sum.cacheRead += u.cacheRead
-      sum.usd += u.usd
-      if (!u.isKnown) sum.hasUnknownPrice = true
+      if (t.costUnknown) sum.costUnknown = true
+      else {
+        sum.usd += u.usd
+        measured.add(key)
+        if (!u.isKnown) sum.hasUnknownPrice = true
+      }
       byModel.set(key, sum)
     }
   }
+  // A model some session measured has its money; it is a dash only when none did.
+  for (const m of byModel.values()) if (measured.has(m.model)) delete m.costUnknown
   return [...byModel.values()].sort((a, b) => b.usd - a.usd || a.model.localeCompare(b.model))
 }
 
@@ -452,4 +461,14 @@ export function liveCount(rows: readonly HubRow[]): number {
 
 export function totalCost(rows: readonly HubRow[]): number {
   return rows.reduce((sum, r) => sum + (r.costUsd ?? 0), 0)
+}
+
+/**
+ * The team's total as the pane shows it: the dollars of the sessions that were measured, a dash when only sessions on a gateway with no
+ * measured cost have one, and a `+` after the sum when some were left out (ADR 0019, section 9).
+ */
+export function totalCostText(rows: readonly HubRow[]): string {
+  const left = rows.some(r => r.costUnknown)
+  if (!left) return fmtUsd(totalCost(rows))
+  return rows.some(r => r.costUsd !== undefined) ? `${fmtUsd(totalCost(rows))}+` : '—'
 }

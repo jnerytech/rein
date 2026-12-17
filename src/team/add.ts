@@ -6,7 +6,7 @@ import { checkTeamAccount, describeTeamAccount } from './account.js';
 import { memberState } from './commands.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import { teamProfileChoice } from '../project.js';
-import { activeMembers, hostOf, memberCwd, refuseOlder, stoppedMessage, type RunMember, type TeamRun } from './registry.js';
+import { activeMembers, hostOf, memberCwd, refuseOlder, stoppedMessage, type RunGateway, type RunMember, type TeamRun } from './registry.js';
 import { addMemberProfile, checkTeamProfiles, profileNames, recordHosts } from './profiles.js';
 import { alreadyUp } from './resume.js';
 import { catalogTuning, limitError, newMember, NO_TUNING, type TuningOf } from './run-factory.js';
@@ -79,7 +79,7 @@ export function addsNewMember(run: TeamRun, target: string, opts: AddOptions, ca
 /** What `add` decided about a new member's profile before it took the run's lock: its name (absent: the team's), and where each profile it needs goes. */
 export interface AddProfile {
   gateway?: string;
-  hosts?: Record<string, { host: string }>;
+  hosts?: Record<string, RunGateway>;
 }
 
 export interface AddResult {

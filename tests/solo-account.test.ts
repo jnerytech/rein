@@ -52,6 +52,14 @@ describe('the account of a session with no profile, in a few words', () => {
   });
 });
 
+describe('REIN_COST (ADR 0019, section 9)', () => {
+  it('is `unknown` for a session through the translator and absent, whatever the terminal has, for any other', () => {
+    expect(soloEnv({ mode: 'translator', localKey: 'local-fake', forced: { env: {} } } as never).REIN_COST).toBe('unknown');
+    expect(soloEnv({ mode: 'helper', forced: { env: {} } } as never).REIN_COST).toBeUndefined();
+    expect('REIN_COST' in soloEnv(undefined)).toBe(true);
+  });
+});
+
 describe('the account in the run record', () => {
   const run = (account: unknown, gateways?: object): Pick<TeamRun, 'options'> => ({ options: { account, gateways } as TeamRun['options'] });
 

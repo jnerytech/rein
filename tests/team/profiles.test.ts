@@ -10,7 +10,7 @@ import { teamFromPersonas } from '../../src/team/definition.js';
 import { addMember, refreshMembers, resumeTeam, runMemberSession, startTeam } from '../../src/team/launch.js';
 import { memberArgs } from '../../src/team/session-args.js';
 import { parseTeamArgs } from '../../src/team/args.js';
-import { guidedProfile, parseProfiles, profileFilesOf, startMemberProfile } from '../../src/team/profiles.js';
+import { checkTeamProfiles, guidedProfile, parseProfiles, profileFilesOf, startMemberProfile } from '../../src/team/profiles.js';
 import { migrateRun, RUN_SCHEMA_VERSION } from '../../src/shared/run-record.js';
 import { saveProfile, saveTeamProfileChoice } from '../../src/project.js';
 import { sh } from '../fakes/repo.js';
@@ -250,6 +250,30 @@ describe('add', () => {
     expect(w.questions[0]).toContain('the key of the profile goes to https://c.example.net:443');
     expect(run(w.ports).members).toHaveLength(1);
     expect(run(w.ports).options.gateways!.a!.host).toBe('https://a.example.com:443');
+  });
+});
+
+describe('the API of a profile in the record (ADR 0019, section 9)', () => {
+  const openaiA = `REIN_A_GATEWAY_URL=${URL_A}\nREIN_A_GATEWAY_KEY=${KEY_A}\nREIN_A_GATEWAY_API=openai\nREIN_A_MODEL_SONNET=nemo\n`;
+  const plainB = `REIN_B_GATEWAY_URL=${URL_B}\nREIN_B_GATEWAY_KEY=${KEY_B}\n`;
+
+  it('an openai profile records api openai next to its host, an anthropic one records the host alone, and no key', () => {
+    const w = world();
+    w.user(openaiA + plainB);
+    startTeam(teamFromPersonas(['tester', 'reviewer']), 'team', catalog, { cwd: w.cwd, profile: { name: 'a', members: { reviewer: 'b' } } }, w.ports);
+    const record = run(w.ports);
+    expect(record.options.gateways).toEqual({ a: { host: 'https://a.example.com:443', api: 'openai' }, b: { host: 'https://b.example.org:443' } });
+    expect(everything(record)).not.toContain(KEY_A);
+  });
+
+  it('a refresh at the same address records only a changed API, and asks nothing', () => {
+    const w = world();
+    w.user(openaiA + plainB);
+    startTeam(teamFromPersonas(['tester']), 'team', catalog, { cwd: w.cwd, profile: { name: 'a' } }, w.ports);
+    expect(checkTeamProfiles(run(w.ports), ['a'], w.ports)).toEqual({});
+    w.user(`REIN_A_GATEWAY_URL=${URL_A}\nREIN_A_GATEWAY_KEY=${KEY_A}\n${plainB}`);
+    expect(checkTeamProfiles(run(w.ports), ['a'], w.ports)).toEqual({ a: { host: 'https://a.example.com:443' } });
+    expect(w.questions).toEqual([]);
   });
 });
 

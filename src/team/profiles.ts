@@ -12,7 +12,7 @@ import type { LaunchHooks } from '../launch.js';
 import { namedProfileSession, profileEnv, profileLines, startProfileSession, userProfileFile, withTranslator, type ProfileSession } from '../profile-session.js';
 import { assertPlainPath, savedProfile, teamProfileChoice, type TeamProfileChoice } from '../project.js';
 import type { TeamPorts } from './ports.js';
-import type { RunMember, TeamRun } from './registry.js';
+import type { RunGateway, RunMember, TeamRun } from './registry.js';
 
 /** What the user typed at the start about profiles: `--profile`, `--no-env`, and `--profiles persona=a,member=b` as a map. */
 export interface ProfileFlags {
@@ -65,12 +65,17 @@ export function parseProfiles(text: string, texts: MenuTexts): Record<string, st
   return map;
 }
 
+/** What the record keeps of a session's profile: its host, and `openai` for a gateway that speaks that API (the hub shows no cost for it). */
+function gatewayOf(session: ProfileSession): RunGateway {
+  return { host: session.origin.text, ...(session.mode === 'translator' ? { api: 'openai' as const } : {}) };
+}
+
 /** What `startProfiles` decided: the team's profile, each member's, and where each profile used goes. */
 export interface TeamProfiles {
   team?: string;
   of(persona: string, member: string): string | undefined;
   /** By profile name: the origin it sends the key to now. */
-  hosts: Record<string, { host: string }>;
+  hosts: Record<string, RunGateway>;
   /** What to tell the user about the sessions (comments for `--print-cmd`). */
   lines: string[];
 }
@@ -107,7 +112,7 @@ export function startProfiles(
     const wanted = of(persona, name);
     if (wanted !== undefined && !sessions.has(wanted)) sessions.set(wanted, namedProfileSession(request, wanted));
   }
-  const hosts = Object.fromEntries([...sessions].map(([name, session]) => [name, { host: session.origin.text }]));
+  const hosts = Object.fromEntries([...sessions].map(([name, session]) => [name, gatewayOf(session)]));
   return { team: lead?.name, of, hosts, lines: [...sessions.values()].flatMap((session) => profileLines(session, texts)) };
 }
 
@@ -137,7 +142,7 @@ export function sessionOf(run: TeamRun, who: { gateway?: string }, files: Profil
  * new one. A "yes" is returned as the new addresses to record; nothing is written here. A team that started without a profile is told, once,
  * that the files' profile is not used.
  */
-export function checkTeamProfiles(run: TeamRun, names: readonly string[], ports: TeamPorts, printCmd = false): Record<string, { host: string }> {
+export function checkTeamProfiles(run: TeamRun, names: readonly string[], ports: TeamPorts, printCmd = false): Record<string, RunGateway> {
   const texts = textsFor(run.options.lang);
   const files = profileFilesOf(run, ports.env);
   if (names.length === 0) {
@@ -149,15 +154,20 @@ export function checkTeamProfiles(run: TeamRun, names: readonly string[], ports:
     return {};
   }
   const request = { cwd: files.root, userFile: files.userFile, env: ports.env, flags: {}, passthrough: [], texts, ask: ports.ask, say: (line: string) => ports.out.warn(`rein: ${line}`), printCmd, team: true };
-  const moved: Record<string, { host: string }> = {};
+  const moved: Record<string, RunGateway> = {};
   for (const name of names) {
     const session = namedProfileSession(request, name);
     const was = run.options.gateways?.[name]?.host;
     const now = session.origin.text;
-    if (was === now) continue;
+    const entry = gatewayOf(session);
+    if (was === now) {
+      // The same address: only a changed API is recorded, with no question.
+      if (run.options.gateways?.[name]?.api !== entry.api) moved[name] = entry;
+      continue;
+    }
     // A profile no session of the team uses yet (a member added with its own): there is no address to compare, only to record.
     if (was === undefined && !profileNames(run).includes(name)) {
-      moved[name] = { host: now };
+      moved[name] = entry;
       continue;
     }
     const before = was ?? '(none)';
@@ -166,19 +176,19 @@ export function checkTeamProfiles(run: TeamRun, names: readonly string[], ports:
     else if (!ports.ask(texts.profileSession.hostChanged(name, before, now), texts.connection.answerHint, texts.connection.yesAnswers)) {
       throw new LocalizedError(`Profile ${name} stays at ${before}.`, (t) => t.profileSession.hostChangedDeclined(name, before));
     }
-    moved[name] = { host: now };
+    moved[name] = entry;
   }
   return moved;
 }
 
 /** `run` with the addresses of `moved` in its options, for the plan and the commands that come next. */
-export function withHosts(run: TeamRun, moved: Record<string, { host: string }>): TeamRun {
+export function withHosts(run: TeamRun, moved: Record<string, RunGateway>): TeamRun {
   if (Object.keys(moved).length === 0) return run;
   return { ...run, options: { ...run.options, gateways: { ...run.options.gateways, ...moved } } };
 }
 
 /** Writes the addresses of `moved` in the record, under its lock. */
-export function recordHosts(run: TeamRun, moved: Record<string, { host: string }>, ports: TeamPorts, dryRun = false): TeamRun {
+export function recordHosts(run: TeamRun, moved: Record<string, RunGateway>, ports: TeamPorts, dryRun = false): TeamRun {
   if (dryRun || Object.keys(moved).length === 0) return run;
   return ports.runs.update(run.run, (latest) => {
     latest.options.gateways = { ...latest.options.gateways, ...moved };

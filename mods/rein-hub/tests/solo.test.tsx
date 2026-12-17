@@ -215,3 +215,20 @@ test('a team lead keeps the team hub: no solo band, no /hub pane', async ($, on)
   expect((await band.find({ type: 'Text' }))?.text).toBe('engine')
   await band.unmount()
 })
+
+async function costLine($: Parameters<TestBody>[0], on: On, env: Record<string, string>): Promise<string | undefined> {
+  solo(on, { HOME: '/home/u', ...env })
+  await start($)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  const text = (await ui.find({ type: 'Text', text: /turns$/ }))?.text
+  await ui.unmount()
+  return text
+}
+
+test('REIN_COST=unknown shows a dash in the place of the cost', async ($, on) => {
+  expect(await costLine($, on, { REIN_COST: 'unknown' })).toBe('— · 14 turns')
+})
+
+test('any other REIN_COST, or none, shows the cost as before', async ($, on) => {
+  expect(await costLine($, on, { REIN_COST: 'other' })).toBe('$1.23 est. · 14 turns')
+})

@@ -42,6 +42,8 @@ export type HubRow = {
   costUsd?: number
   /** True when some response used a model with no known price. */
   hasUnknownPrice?: boolean
+  /** True for a session on a profile of an OpenAI gateway (ADR 0019, section 9): its cost is not measured, so `costUsd` is left out. */
+  costUnknown?: true
   /** Last tool the main chain called, and when (epoch ms). */
   lastTool?: string
   lastToolAt?: number
@@ -74,6 +76,8 @@ export type HubModelUse = {
   usd: number
   /** True when the model has no known price: the cost is at a fallback's rates. */
   hasUnknownPrice?: boolean
+  /** True when every response of this model came from a session whose cost is not measured: `usd` holds only what was measured, here nothing. */
+  costUnknown?: true
 }
 
 /** The team's quota limit (ADR 0013), as rein's watcher recorded it. */
@@ -120,6 +124,8 @@ export type SoloSnapshot = {
   effort?: string
   /** The account it runs in: `anima (host:443)`, `claude.ai`, `gateway host`; when rein knows it. */
   account?: string
+  /** True when rein says the cost of this session is not measured (a gateway of the OpenAI API): the pane shows a dash, not `costUsd`. */
+  costUnknown?: true
   /** Input tokens of the last response: what the context holds. */
   contextTokens?: number
   /** The model's own window. */

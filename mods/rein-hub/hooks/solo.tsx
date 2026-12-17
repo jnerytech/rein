@@ -32,6 +32,11 @@ function accountOf(text: string | undefined): string | undefined {
   return text?.replace(/[^A-Za-z0-9._: ()\[\]-]/g, '').trim() || undefined
 }
 
+/** REIN_COST is set by rein to `unknown` for a session on a gateway whose cost is not measured; any other value is no value. */
+function costUnknownOf(text: string | undefined): true | undefined {
+  return text === 'unknown' ? true : undefined
+}
+
 /** This session's figures, read from the engine. */
 async function reading($: EngineInterface): Promise<SoloSnapshot> {
   const usage = await $.session.usage({ breakdown: 'summary' })
@@ -46,6 +51,7 @@ async function reading($: EngineInterface): Promise<SoloSnapshot> {
     window: usage.context.window || modelWindow(model),
     compactAt: isOn ? b?.autoCompactThreshold : undefined,
     compact: isOn === undefined ? 'unknown' : isOn ? 'on' : 'off',
+    ...(costUnknownOf(await $.env.get('REIN_COST')) ? { costUnknown: true as const } : {}),
     costUsd: usage.cost?.usd,
     turns: await $.session.turns(),
     rateLimits: usage.rateLimits

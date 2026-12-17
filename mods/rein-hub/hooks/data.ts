@@ -6,7 +6,7 @@ import type { EngineInterface } from 'claude-code'
 import { encodeProjectDir, parseProcStart } from '../shared/claude-paths.js'
 import { contextDigest, contextText, MAX_CONTEXT_FILE_BYTES, type SessionContext } from '../shared/context-digest.js'
 import { effectiveTuning } from '../shared/member-state.js'
-import { memberCwd, migrateRun, sessionAccount, type TeamRun } from '../shared/run-record.js'
+import { memberCwd, migrateRun, sessionAccount, sessionCostKnown, type TeamRun } from '../shared/run-record.js'
 import { parseAutocompact, parseSessionRecord, sessionRecordPath } from '../shared/session-record.js'
 import type { HubRow, HubSnapshot } from '../types'
 import { callsOverOf } from './calls'
@@ -268,7 +268,11 @@ export async function takeSnapshot(
     const subagents = tally ? await subagentTallies($, hub, projectDir, sessionId!) : []
     tallies.push(...subagents)
     const costed = [...(tally ? [tally] : []), ...earlier, ...subagents]
-    if (costed.length) {
+    // A profile of an OpenAI gateway: the price table does not know its models, so no dollar of it is shown or summed (ADR 0019, section 9).
+    const unmeasured = !sessionCostKnown(run, w.gateway)
+    for (const t of costed) t.costUnknown = unmeasured
+    if (unmeasured) row.costUnknown = true
+    else if (costed.length) {
       row.costUsd = costed.reduce((sum, t) => sum + tallyCost(t), 0)
       if (costed.some(t => t.hasUnknownPrice)) row.hasUnknownPrice = true
     }

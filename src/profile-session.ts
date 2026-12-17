@@ -317,6 +317,9 @@ export function profileEnv(session: ProfileSession | undefined, base: NodeJS.Pro
 /** Read by the hub for the account the session runs in: its profile, or the login or key it has none. */
 export const ACCOUNT_ENV = 'REIN_ACCOUNT';
 
+/** Read by the hub: `unknown` for a session whose cost is not measured, a profile of an OpenAI gateway (ADR 0019, section 9). Never set for any other. */
+export const COST_ENV = 'REIN_COST';
+
 /**
  * The account of a solo or guided session in a few words, for the hub: the profile and its host, or, with no profile, what the
  * address and credentials of the settings and the terminal make it (`claude.ai`, `gateway host`, `Anthropic API key`...). Never a key
@@ -343,7 +346,7 @@ export function soloAccount(session: ProfileSession | undefined, passthrough: re
  * and the account for the hub; a caller that does not say what it passes on leaves it out, so one of the terminal never reaches the hub.
  */
 export function soloEnv(session: ProfileSession | undefined, guardEnv?: Record<string, string | undefined>, passthrough?: readonly string[]): Record<string, string | undefined> {
-  return { ...guardEnv, ...profileEnv(session), [ACCOUNT_ENV]: passthrough ? soloAccount(session, passthrough) : undefined };
+  return { ...guardEnv, ...profileEnv(session), [ACCOUNT_ENV]: passthrough ? soloAccount(session, passthrough) : undefined, [COST_ENV]: session?.mode === 'translator' ? 'unknown' : undefined };
 }
 
 /**

@@ -1,7 +1,7 @@
 import { expect, mock, test, type TestBody } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
-import { addLine, compactGap, costOf, emptyTally, estimateCompactAt, fmtK, modelWindow, parseAutocompact, parseProcStart, stateOf, tallyCost, tallyModels, W } from '../hooks/format'
+import { addLine, compactGap, costOf, emptyTally, estimateCompactAt, fmtK, modelWindow, parseAutocompact, parseProcStart, stateOf, tallyCost, tallyModels, totalCostText, W } from '../hooks/format'
 import { callsLine, callsOverOf } from '../hooks/calls'
 import { quotaLine, quotaOf } from '../hooks/quota'
 import { fitPane, modelLines, modelTable, orderRows, paneRows, table } from '../hooks/table'
@@ -1691,4 +1691,80 @@ test('the pane names the sessions that passed the model-call stop, and says noth
   const over = callsOverOf({ ...RUN, modelCallsOver: { 'dev-01': { at: 5 }, 'dev-02': { at: 9, paused: true }, 'a;b': { at: 1 }, '-x': { at: 'n' } } } as never)
   expect(over).toEqual([{ name: 'dev-01', at: 5, paused: false }, { name: 'dev-02', at: 9, paused: true }])
   expect(callsLine(over).map(s => s.text).join('')).toBe('model calls dev-01 over the stop · dev-02 paused')
+})
+
+// ADR 0019, section 9: a session on a profile the record marks `openai` has no cost in the hub: a dash, and no dollar in any sum.
+const openaiRun = (who: { lead?: boolean; dev?: boolean }, api: unknown = 'openai') => ({
+  ...RUN,
+  schemaVersion: 6,
+  lead: who.lead ? { ...RUN.lead, gateway: 'nim' } : RUN.lead,
+  options: { ...RUN.options, gateways: { nim: { host: 'https://gw.example.com:443', api } } },
+  members: RUN.members.map(m => (who.dev && m.name === 'developer-01' ? { ...m, gateway: 'nim' } : m)),
+})
+
+test('a member on an openai profile shows a dash for cost, and the total leaves it out with a +', async ($, on) => {
+  await withFiles({ [`${STATE}/rein-forge-01.json`]: JSON.stringify(openaiRun({ dev: true })), [`${PROJECT}/dev-id.jsonl`]: DEV_TRANSCRIPT }, async () => {
+    world(on, TEAM_ENV)
+    await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+    const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
+    const [top, dev] = await texts(ui, [/^team forge/, /developer-01/])
+    expect(top).toContain('total $1.50+ est.')
+    expect(dev).not.toContain('$')
+    expect(dev).toMatch(/opus-5-5 +— +1/)
+    await ui.unmount()
+  })
+})
+
+test('when every costed session is on an openai profile the total is a dash', async ($, on) => {
+  await withFiles({ [`${STATE}/rein-forge-01.json`]: JSON.stringify(openaiRun({ lead: true, dev: true })), [`${PROJECT}/dev-id.jsonl`]: DEV_TRANSCRIPT }, async () => {
+    world(on, TEAM_ENV)
+    await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+    const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
+    expect(await texts(ui, [/^team forge/])).toEqual([expect.stringContaining('total — est.')])
+    await ui.unmount()
+  })
+})
+
+// The record can be written by a member: only the exact value `openai` counts.
+for (const api of ['anthropic', 1, {}, 'OpenAI', 'openai\u001b[31m']) {
+  test(`an api of ${JSON.stringify(api)} in the record changes nothing: the cost shows as before`, async ($, on) => {
+    await withFiles({ [`${STATE}/rein-forge-01.json`]: JSON.stringify(openaiRun({ dev: true }, api)), [`${PROJECT}/dev-id.jsonl`]: DEV_TRANSCRIPT }, async () => {
+      world(on, TEAM_ENV)
+      await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+      const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
+      expect(await texts(ui, [/^team forge/])).toEqual([expect.stringContaining(`total $${(DEV_COST + 1.5).toFixed(2)} est.`)])
+      await ui.unmount()
+    })
+  })
+}
+
+test('the total text: dollars, a dash when only unmeasured sessions have a cost, a + when some were left out', () => {
+  const row = (costUsd?: number, costUnknown?: true) => ({ costUsd, costUnknown }) as HubRow
+  expect(totalCostText([row(1), row(2)])).toBe('$3.00')
+  expect(totalCostText([row(1), row(undefined, true)])).toBe('$1.00+')
+  expect(totalCostText([row(undefined, true), row(undefined, true)])).toBe('—')
+  expect(totalCostText([row(undefined, true), row()])).toBe('—')
+})
+
+test('the totals per model leave the money of an unmeasured session out, and show a dash where no session measured the model', () => {
+  const measured = emptyTally()
+  const unmeasured = emptyTally()
+  addLine(measured, assistant('a', 'claude-opus-5-5', use(1000, 1000), [], '2026-12-10T18:00:00.000Z'))
+  addLine(unmeasured, assistant('b', 'claude-opus-5-5', use(1000, 1000), [], '2026-12-10T18:00:00.000Z'), false)
+  addLine(unmeasured, assistant('c', 'nvidia/nemo', use(500, 500), [], '2026-12-10T18:00:00.000Z'), false)
+  unmeasured.costUnknown = true
+  const models = tallyModels([measured, unmeasured])
+  const opus = models.find(m => m.model === 'opus-5-5')!
+  const nemo = models.find(m => m.model.includes('nemo'))!
+  // The tokens of both count, the dollars of the measured one only.
+  expect(opus.input).toBe(2000)
+  expect(Math.abs(opus.usd - costOf('claude-opus-5-5', use(1000, 1000)).usd)).toBeLessThan(1e-9)
+  expect(opus.costUnknown).toBeUndefined()
+  expect(nemo).toMatchObject({ input: 500, usd: 0, costUnknown: true })
+  const text = (t: ReturnType<typeof modelTable>) => [t!.header, ...t!.lines].map(l => l.map(s => s.text).join(''))
+  const lines = text(modelTable(models, 100, W))
+  expect(lines.find(l => l.includes('nemo'))).toMatch(/ —$/)
+  expect(lines.find(l => l.startsWith('opus-5-5'))).toMatch(/\$/)
+  expect(lines.at(-1)).toMatch(/\+$/)
+  expect(text(modelTable([nemo], 100, W))[1]).toMatch(/ —$/)
 })

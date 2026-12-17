@@ -91,6 +91,15 @@ export interface MemberWorktree {
   branch: string;
 }
 
+/**
+ * What the record keeps of a profile the team uses: where its key goes, and `api: 'openai'` when the gateway speaks the OpenAI API (ADR 0019,
+ * section 9), which tells the hub its cost is not measured. Only that fixed value is written; a profile of the Anthropic API writes no `api`.
+ */
+export interface RunGateway {
+  host: string;
+  api?: 'openai';
+}
+
 /** A member's session host and its id there (see docs/adr/0002-session-host.md). */
 export interface MemberHost {
   kind: string;
@@ -163,7 +172,7 @@ export interface TeamRun {
      * Where each profile the team uses sends the key, by name: the origin (`https://host:443`, no key, no path) the files had when the profile
      * joined the team. A session that starts later with another origin stops (ADR 0018, items 2 and 8).
      */
-    gateways?: Record<string, { host: string }>;
+    gateways?: Record<string, RunGateway>;
     /** What a team with no profile runs in, in a few words (`claude.ai`, `gateway host:443`, see `accountLabel`): for the hub. Absent in an older record. */
     account?: string;
     /** The task board file and the short specs folder, absolute and fixed at the start too (ADR 0011). */
@@ -328,6 +337,14 @@ export function sessionAccount(run: Pick<TeamRun, 'options'>, name: string | und
   const text = run.options.account;
   const clean = typeof text === 'string' ? text.replace(/[^A-Za-z0-9._: \[\]-]/g, '').trim() : '';
   return clean || undefined;
+}
+
+/**
+ * Whether the hub can tell what a session costs: false for a profile the record marks `openai`, whose model the price table does not know. The
+ * record can be written by a member, so only the exact value `openai` counts.
+ */
+export function sessionCostKnown(run: Pick<TeamRun, 'options'>, name: string | undefined): boolean {
+  return name === undefined || run.options.gateways?.[name]?.api !== 'openai';
 }
 
 /** Members that were not removed with `rein team remove`. */
