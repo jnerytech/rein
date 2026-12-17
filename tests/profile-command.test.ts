@@ -318,6 +318,14 @@ describe('the API of a profile (ADR 0019, step 4a)', () => {
     expect(profileOf(w)).toMatchObject({ api: 'anthropic', problems: [] });
   });
 
+  it('edit --api openai also takes out a KEY_MODE line that says helper', async () => {
+    const w = profileSetup();
+    w.put(w.userFile, `REIN_NIM_GATEWAY_URL='${URL}'\nREIN_NIM_GATEWAY_KEY='${KEY}'\nREIN_NIM_KEY_MODE='helper'\n`);
+    await editProfile(w.io(), 'nim', flags({ api: 'openai' }));
+    expect(file(w)).not.toContain('KEY_MODE');
+    expect(profileOf(w)).toMatchObject({ api: 'openai', problems: [] });
+  });
+
   it('edit in a terminal starts on the profile\'s API and thinking', async () => {
     const w = profileSetup();
     w.put(w.userFile, openai);

@@ -265,6 +265,7 @@ function originText(url: string): string | undefined {
 }
 
 /** `rein profile test`: exported for the menu. */
+// ADR 0019 step 4b: for an OpenAI profile this must test `/chat/completions` through the translator (it sends `/v1/messages` today); it also serves the "Test the models now?" question after add.
 export async function testProfile(io: ProfileIo, name: string): Promise<boolean> {
   const { root, userFile } = placeOf(io);
   return runProfileTest({ cwd: io.cwd, root, env: io.env, name, userFile, texts: io.texts, say: io.say, ...(io.fetch ? { fetch: io.fetch } : {}), ...(io.timeoutMs ? { timeoutMs: io.timeoutMs } : {}) });
@@ -301,7 +302,7 @@ export async function editProfile(io: ProfileIo, given: string | undefined, flag
     const api = flags.api ?? profile.api;
     if (api === 'openai') {
       if (flags.keyMode) throw new LocalizedError('The key mode is for the Anthropic API.', (x) => x.profileCmd.keyModeNeedsAnthropic);
-      if (flags.api && profile.keyMode === 'token') fields.keyMode = 'helper';
+      if (flags.api) fields.keyMode = 'helper';
     } else {
       if (flags.thinking) throw new LocalizedError('Thinking is for the OpenAI API.', (x) => x.profileCmd.thinkingNeedsOpenai);
       if (flags.api && profile.thinking) fields.thinking = null;
