@@ -218,7 +218,7 @@ You can do all of this without remembering a command. Every screen that writes o
 | --- | --- |
 | `rein profile list` | Profiles, their address, where they are and their API. A profile with a problem shows the reason |
 | `rein profile add [name]` | New profile. The flags answer their question: `--url`, `--opus`, `--sonnet`, `--haiku`, `--fable`, `--default <family>`, `--tool-search on\|off`, `--key-mode helper\|token`, `--api anthropic\|openai`, `--thinking on\|off`, `--in user\|project`. Needs a terminal |
-| `rein profile edit <name>` | Changes what the flags name. With none, in a terminal, it asks |
+| `rein profile edit <name>` | Changes what the flags name, the same flags as `add` (also `--api` and `--thinking`). With none, in a terminal, it asks |
 | `rein profile key <name>` | Replaces the key, in a hidden field |
 | `rein profile remove <name>` | Removes the profile's lines, after asking. The rest of the file stays |
 | `rein profile use <name>` | This project's sessions use the profile |

@@ -218,7 +218,7 @@ Você pode fazer tudo isso sem decorar um comando. Toda tela que escreve ou inic
 | --- | --- |
 | `rein profile list` | Perfis, o endereço, onde estão e a API. Um perfil com problema mostra o motivo |
 | `rein profile add [nome]` | Perfil novo. As opções respondem à pergunta delas: `--url`, `--opus`, `--sonnet`, `--haiku`, `--fable`, `--default <família>`, `--tool-search on\|off`, `--key-mode helper\|token`, `--api anthropic\|openai`, `--thinking on\|off`, `--in user\|project`. Precisa de terminal |
-| `rein profile edit <nome>` | Muda o que as opções nomeiam. Sem nenhuma, num terminal, pergunta |
+| `rein profile edit <nome>` | Muda o que as opções nomeiam, as mesmas do `add` (também `--api` e `--thinking`). Sem nenhuma, num terminal, pergunta |
 | `rein profile key <nome>` | Troca a chave, num campo oculto |
 | `rein profile remove <nome>` | Remove as linhas do perfil, depois de perguntar. O resto do arquivo fica |
 | `rein profile use <nome>` | As sessões deste projeto usam o perfil |
