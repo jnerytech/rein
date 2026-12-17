@@ -3,7 +3,7 @@
  * A pure function with an allow-list: it reads only the fields below, so a field that Claude Code adds later is dropped and the
  * gateway never sees one that rein did not choose. It fetches nothing and opens no connection.
  */
-import { IMAGE_OMITTED, type OpenAIMessage, type OpenAIRequest, type OpenAITool, type OpenAIToolCall, type OpenAIToolChoice, type TranslatorOptions } from './types.js';
+import { IMAGE_OMITTED, NO_OUTPUT, type OpenAIMessage, type OpenAIRequest, type OpenAITool, type OpenAIToolCall, type OpenAIToolChoice, type TranslatorOptions } from './types.js';
 
 type Json = Record<string, unknown>;
 
@@ -31,7 +31,7 @@ function textOf(content: unknown): string {
 
 /** A tool result as a `tool` message: the text of its content, with `Error: ` before it when `is_error` is true. */
 function toolMessage(block: Json): OpenAIMessage {
-  const text = textOf(block.content);
+  const text = textOf(block.content) || NO_OUTPUT;
   return { role: 'tool', tool_call_id: typeof block.tool_use_id === 'string' ? block.tool_use_id : '', content: block.is_error === true ? `Error: ${text}` : text };
 }
 

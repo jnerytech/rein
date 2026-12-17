@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { toOpenAI } from '../../src/translator/request.js';
-import { IMAGE_OMITTED, type OpenAIRequest, type TranslatorOptions } from '../../src/translator/types.js';
+import { IMAGE_OMITTED, NO_OUTPUT, type OpenAIRequest, type TranslatorOptions } from '../../src/translator/types.js';
 
 // ADR 0019, section 5: one test for each row of the table, and the real requests of Claude Code as the contract (section 12).
 
@@ -91,6 +91,15 @@ describe('messages', () => {
       { role: 'tool', tool_call_id: 't1', content: 'a\n\nb' },
       { role: 'tool', tool_call_id: 't2', content: 'Error: boom' },
     ]);
+  });
+
+  it('a tool_result with no text says [no output]: an empty list, a block that is not text, an empty string, and with is_error', () => {
+    const result = (content: unknown, is_error?: boolean) => translate(turn({ role: 'user', content: [{ type: 'tool_result', tool_use_id: 't', content, ...(is_error ? { is_error } : {}) }] })).messages;
+    for (const content of [[], [{ type: 'tool_reference', tool_name: 'x' }], '', undefined]) {
+      expect(result(content)).toEqual([{ role: 'tool', tool_call_id: 't', content: NO_OUTPUT }]);
+    }
+    expect(result([], true)).toEqual([{ role: 'tool', tool_call_id: 't', content: `Error: ${NO_OUTPUT}` }]);
+    expect(result([{ type: 'image', source: { type: 'base64', data: 'A' } }])).toEqual([{ role: 'tool', tool_call_id: 't', content: IMAGE_OMITTED }]);
   });
 
   it('thinking and redacted_thinking are never sent back, and a message left empty goes', () => {

@@ -16,6 +16,9 @@ export interface TranslatorOptions {
 /** The text that takes the place of an image (ADR 0019, section 5): the model is not told more. */
 export const IMAGE_OMITTED = '[an image was omitted]';
 
+/** The text of a `tool_result` that has none: many commands print nothing, and a gateway may refuse an empty `content`. */
+export const NO_OUTPUT = '[no output]';
+
 /** One message of the OpenAI chat format, as rein sends it. */
 export type OpenAIMessage =
   | { role: 'system' | 'user'; content: string }
