@@ -84,7 +84,9 @@ it.skipIf(!process.env.MEASURE_TEAM_MEMORY)('measures the translator over https'
 process.on('SIGUSR2', () => {
   const raw = process.memoryUsage();
   global.gc();
-  writeFileSync(process.env.PROBE_OUT, JSON.stringify({ raw, collected: process.memoryUsage() }));
+  // Written aside and renamed, so the test never reads half a file.
+  writeFileSync(process.env.PROBE_OUT + '.tmp', JSON.stringify({ raw, collected: process.memoryUsage() }));
+  require('node:fs').renameSync(process.env.PROBE_OUT + '.tmp', process.env.PROBE_OUT);
 });
 `);
   // A claude that reads one word a line from its input: `short` makes 40 short calls, `long` makes 3 long ones, each through the address
@@ -126,55 +128,59 @@ for await (const line of createInterface({ input: process.stdin })) {
     child.stdout!.on('data', (d) => out.push(String(d))); child.stderr!.on('data', (d) => out.push(String(d)));
     kids.push({ name: `${m.name}(${m.gateway})`, child, out, probe: probeOut });
   }
-  const waitFor = async (word: string) => {
-    for (let i = 0; i < 600; i++) {
-      if (kids.every((k) => k.out.join('').includes(word))) return;
-      await sleep(100);
-    }
-    throw new Error(`no ${word}: ${kids.map((k) => k.out.join('').slice(0, 300)).join(' | ')}`);
-  };
-  const mb = (n: number) => (n / 1024 / 1024).toFixed(1);
-  const table: Record<string, Record<string, { rss: number; heap: number; collectedRss: number; heapC: number; external: number }>> = {};
-  const measure = async (step: string) => {
-    table[step] = {};
-    for (const k of kids) {
-      const before = rss(k.child.pid!) * 1024;
-      k.child.kill('SIGUSR2');
-      for (let i = 0; i < 50 && !existsSync(k.probe); i++) await sleep(100);
-      const seen = JSON.parse(readFileSync(k.probe, 'utf8')) as { raw: NodeJS.MemoryUsage; collected: NodeJS.MemoryUsage };
-      // The file is rewritten at each step: the next step must wait for a new one.
-      rmSync(k.probe);
-      table[step]![k.name] = { rss: before, heap: seen.raw.heapUsed, collectedRss: seen.collected.rss, heapC: seen.collected.heapUsed, external: seen.collected.external + seen.collected.arrayBuffers };
-    }
-  };
-  const phase = async (word: string) => {
-    for (const k of kids) { k.out.length = 0; k.child.stdin!.write(`${word}\n`); }
-    await waitFor(`DONE ${word}`);
-    await sleep(500);
-  };
-  await waitFor('READY');
-  await sleep(1500);
-  // The probe file is read only after a signal: remove an old one, so a stale file is never read as new.
-  await measure('rest');
-  await phase('short'); await measure('after 40 short calls');
-  await phase('long'); await measure('after 3 long calls');
-  // Does the figure grow with more calls, or stop where the first ones took it?
-  await phase('long'); await measure('after 3 more long calls');
-  await phase('short'); await measure('after 40 more short');
-  await sleep(3000); await measure('3 s later');
+  try {
+    const waitFor = async (word: string) => {
+      for (let i = 0; i < 600; i++) {
+        if (kids.every((k) => k.out.join('').includes(word))) return;
+        await sleep(100);
+      }
+      throw new Error(`no ${word}: ${kids.map((k) => k.out.join('').slice(0, 300)).join(' | ')}`);
+    };
+    const mb = (n: number) => (n / 1024 / 1024).toFixed(1);
+    const table: Record<string, Record<string, { rss: number; heap: number; collectedRss: number; heapC: number; external: number }>> = {};
+    const measure = async (step: string) => {
+      table[step] = {};
+      for (const k of kids) {
+        const before = rss(k.child.pid!) * 1024;
+        k.child.kill('SIGUSR2');
+        for (let i = 0; i < 50 && !existsSync(k.probe); i++) await sleep(100);
+        const seen = JSON.parse(readFileSync(k.probe, 'utf8')) as { raw: NodeJS.MemoryUsage; collected: NodeJS.MemoryUsage };
+        // The file is rewritten at each step: the next step must wait for a new one.
+        rmSync(k.probe);
+        table[step]![k.name] = { rss: before, heap: seen.raw.heapUsed, collectedRss: seen.collected.rss, heapC: seen.collected.heapUsed, external: seen.collected.external + seen.collected.arrayBuffers };
+      }
+    };
+    const phase = async (word: string) => {
+      for (const k of kids) { k.out.length = 0; k.child.stdin!.write(`${word}\n`); }
+      await waitFor(`DONE ${word}`);
+      await sleep(500);
+    };
+    await waitFor('READY');
+    await sleep(1500);
+    // The probe file is read only after a signal: remove an old one, so a stale file is never read as new.
+    await measure('rest');
+    await phase('short'); await measure('after 40 short calls');
+    await phase('long'); await measure('after 3 long calls');
+    // Does the figure grow with more calls, or stop where the first ones took it?
+    await phase('long'); await measure('after 3 more long calls');
+    await phase('short'); await measure('after 40 more short');
+    await sleep(3000); await measure('3 s later');
 
-  const names = kids.map((k) => k.name);
-  console.log(`\nMemory in MB (same build, same machine, order: ${names.join(', ')}); rss is VmRSS before a collection, heap is heapUsed before it, rss/heap-C after it, ext = external + arrayBuffers after it`);
-  for (const [step, row] of Object.entries(table)) {
-    console.log(step.padEnd(22), names.map((n) => `${n}: rss ${mb(row[n]!.rss)} heap ${mb(row[n]!.heap)} | rss-C ${mb(row[n]!.collectedRss)} heap-C ${mb(row[n]!.heapC)} ext ${mb(row[n]!.external)}`).join('   '));
+    const names = kids.map((k) => k.name);
+    console.log(`\nMemory in MB (same build, same machine, order: ${names.join(', ')}); rss is VmRSS before a collection, heap is heapUsed before it, rss/heap-C after it, ext = external + arrayBuffers after it`);
+    for (const [step, row] of Object.entries(table)) {
+      console.log(step.padEnd(22), names.map((n) => `${n}: rss ${mb(row[n]!.rss)} heap ${mb(row[n]!.heap)} | rss-C ${mb(row[n]!.collectedRss)} heap-C ${mb(row[n]!.heapC)} ext ${mb(row[n]!.external)}`).join('   '));
+    }
+  // The first member is the one with the translator (`tester` has profile a), the second the one without (`devops` has profile b).
+  const [withT, without] = names;
+    console.log('\nDifference (with translator minus without), MB');
+    for (const [step, row] of Object.entries(table)) {
+      const a = row[withT!]!; const b = row[without!]!;
+      console.log(step.padEnd(22), `rss ${mb(a.rss - b.rss)}  heap ${mb(a.heap - b.heap)}  rss-C ${mb(a.collectedRss - b.collectedRss)}  heap-C ${mb(a.heapC - b.heapC)}`);
+    }
+  } finally {
+    for (const k of kids) k.child.kill('SIGTERM');
+    await sleep(500);
+    await new Promise<void>((resolve) => gateway.close(() => resolve()));
   }
-  const [withT, without] = names.map((n) => n);
-  console.log('\nDifference (with translator minus without), MB');
-  for (const [step, row] of Object.entries(table)) {
-    const a = row[withT!]!; const b = row[without!]!;
-    console.log(step.padEnd(22), `rss ${mb(a.rss - b.rss)}  heap ${mb(a.heap - b.heap)}  rss-C ${mb(a.collectedRss - b.collectedRss)}  heap-C ${mb(a.heapC - b.heapC)}`);
-  }
-  for (const k of kids) { k.child.stdin!.write('quit\n'); k.child.kill('SIGTERM'); }
-  await sleep(500);
-  await new Promise<void>((resolve) => gateway.close(() => resolve()));
 }, 180000);
