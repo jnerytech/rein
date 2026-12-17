@@ -875,6 +875,17 @@ export function teamProfileChoice(cwd: string, team: string, env: NodeJS.Process
   return { ...(typeof object.default === 'string' ? { default: object.default } : {}), byMember: Object.fromEntries(byMember) };
 }
 
+/** Keeps the profiles chosen for the team `team` in this project's private record; an empty choice takes the entry away. Never the team's own file. */
+export function saveTeamProfileChoice(cwd: string, team: string, choice: TeamProfileChoice, env: NodeJS.ProcessEnv = process.env): void {
+  const lookup = lookupProject(cwd, env);
+  const own = lookup.moved ? {} : { name: projectName(lookup.root), path: lookup.root, remote: originRemote(lookup.root) };
+  const old = readRecord(recordFile(env, lookup.key))?.teamProfiles;
+  const kept: Record<string, TeamProfileChoice> = typeof old === 'object' && old !== null ? { ...old } : {};
+  if (choice.default === undefined && Object.keys(choice.byMember).length === 0) delete kept[team];
+  else kept[team] = choice;
+  writeRecord(env, lookup.key, { ...own, teamProfiles: kept });
+}
+
 /** The private `project.json` of the project `cwd` is in: it holds the yes answers, so a session may not edit it. */
 export function projectRecordPath(cwd: string, env: NodeJS.ProcessEnv = process.env): string {
   return recordFile(env, lookupProject(cwd, env).key);

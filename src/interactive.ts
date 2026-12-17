@@ -42,6 +42,8 @@ import { CONTEXT_NEW_FLAGS, CONTEXT_NEW_PERMISSION, contextNewPrompt, creatorMod
 import { resumableSessions, suggestSessionName, timeAgo } from './session-name.js';
 import { activeRuns } from './team/active-runs.js';
 import { RUN_ENV } from './team/session-args.js';
+import { clackScreen, NO_PROFILE, profilesMenu, sessionProfiles, profileLabel } from './profile-menu.js';
+import type { ProfileFlags } from './profile-session.js';
 
 /** Choices remembered between runs and offered as defaults. */
 interface LastChoices {
@@ -364,6 +366,8 @@ export interface InteractiveResult {
   confirmed: boolean;
   /** The user picked "Team" at the Start step: the caller opens the team menu instead. */
   startTeam?: boolean;
+  /** The profile the Profile step chose, when it is not the one the files give (ADR 0018, item 11). */
+  profile?: ProfileFlags;
   /** The context file the guided session writes: the caller makes its folder ready before launching. */
   contextNew?: ContextTarget[];
   /** The folder a guided new persona goes in; rein makes it ready before the session. */
@@ -378,7 +382,7 @@ export async function runInteractive(
   catalog: PersonaCatalog,
   claudeBin: string,
   cwd: string = process.cwd(),
-  { header = true, language = menuLanguage() }: { header?: boolean; language?: MenuLanguage } = {},
+  { header = true, language = menuLanguage(), profile: givenProfile }: { header?: boolean; language?: MenuLanguage; profile?: ProfileFlags } = {},
 ): Promise<InteractiveResult> {
   const lastPath = lastChoicesPath();
   const last = readLastChoices(lastPath);
@@ -731,16 +735,44 @@ export async function runInteractive(
     return 'next';
   };
 
-  const steps = [personaStep, continueStep, langStep, permissionStep, modelStep, effortStep, sessionStep, nameStep, launchStep];
+  /** The Profile step: which profile the session uses, starting on the one the files give (ADR 0018, item 4). */
+  let profileChoice: string | undefined;
+  const profileStep: Step = async () => {
+    // A profile named on the way in (--profile) is not asked again, and a saved session keeps what the files give.
+    if (quick || givenProfile) return 'skip';
+    const { usable, first } = sessionProfiles(cwd, process.env);
+    if (usable.length === 0) return 'skip';
+    note(t.profileMenu.same('rein --profile <name>'), t.profileMenu.session);
+    const picked = await askStep(
+      select<string>({
+        message: t.profileMenu.session,
+        options: [...usable.map((profile) => ({ value: profile.name, ...profileLabel(t, profile) })), { value: NO_PROFILE, label: t.profileMenu.sessionNone }],
+        initialValue: profileChoice ?? first ?? NO_PROFILE,
+      }),
+      t,
+    );
+    if (picked === BACK) return 'back';
+    profileChoice = picked;
+    return 'next';
+  };
+  /** What the choice means to the launch: nothing when it is the files' own, `--no-env` for none, else the name. */
+  const profileFlags = (): ProfileFlags | undefined => {
+    if (profileChoice === undefined || quick) return undefined;
+    const { first } = sessionProfiles(cwd, process.env);
+    if (profileChoice === first) return undefined;
+    return profileChoice === NO_PROFILE ? { noEnv: true } : { name: profileChoice };
+  };
+
+  const steps = [personaStep, continueStep, langStep, permissionStep, modelStep, effortStep, profileStep, sessionStep, nameStep, launchStep];
   let start = validDefault(last.start, START_CHOICES) ?? 'persona';
   // Where the cursor starts on Start: back from the settings, on them.
-  let at: StartChoice | 'settings' = start;
+  let at: StartChoice | 'settings' | 'profiles' = start;
   for (;;) {
     // Nothing to go back to here: Esc leaves the menu.
     wordKeyHints(t);
     const project = isProject(cwd) ? storageState(cwd) : undefined;
-    const picked: StartChoice | 'settings' = await ask(
-      select<StartChoice | 'settings'>({
+    const picked: StartChoice | 'settings' | 'profiles' = await ask(
+      select<StartChoice | 'settings' | 'profiles'>({
         message: t.start.message,
         options: [
           { value: 'persona', label: t.start.persona, hint: t.start.personaHint },
@@ -751,6 +783,7 @@ export async function runInteractive(
               ]
             : []),
           { value: 'team', label: t.start.team, hint: t.start.teamHint },
+          { value: 'profiles' as const, label: t.start.profiles, hint: t.start.profilesHint },
           ...(project
             ? [{ value: 'settings' as const, label: t.start.settings, hint: t.start.settingsHint(t.settings.modes[project.mode], t.settings.ignored[project.ignore]) }]
             : []),
@@ -759,6 +792,11 @@ export async function runInteractive(
       }),
       t,
     );
+    if (picked === 'profiles') {
+      at = picked;
+      await profilesMenu({ cwd, env: process.env, texts: t, screen: clackScreen(t) });
+      continue;
+    }
     if (picked === 'settings') {
       // Not remembered as the next default: Start comes back as it was.
       at = picked;
@@ -772,6 +810,8 @@ export async function runInteractive(
     }
     wordKeyHints(t, true);
     guided = undefined;
+    // A guided session takes the profile the files give: the Profile step is of the solo walk.
+    if (start !== 'persona') profileChoice = undefined;
     if (start === 'context') {
       if ((await walk([contextStep, permissionStep, launchStep])) === 'done') break;
       continue;
@@ -798,5 +838,6 @@ export async function runInteractive(
       session: resumeIdOf() ? 'new' : sessionOf(),
     });
   }
-  return { options, confirmed, ...(chosen?.target ? { contextNew: chosen.target } : {}), ...(chosen?.persona ? { personaNew: chosen.persona } : {}) };
+  const profile = profileFlags();
+  return { options, confirmed, ...(profile ? { profile } : {}), ...(chosen?.target ? { contextNew: chosen.target } : {}), ...(chosen?.persona ? { personaNew: chosen.persona } : {}) };
 }

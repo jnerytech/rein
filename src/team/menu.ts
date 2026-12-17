@@ -54,6 +54,9 @@ import { changedTeam } from './edit.js';
 import { describeTeamAccount } from './account.js';
 import { suggestNamesWithClaude } from './names.js';
 import { realPorts } from './ports.js';
+import { clackScreen, sessionProfiles, teamPickChoice, teamPickFlags, teamPickOf, teamPickState, teamProfileSteps, type TeamPick } from '../profile-menu.js';
+import { saveTeamProfileChoice } from '../project.js';
+import type { ProfileFlags } from './profiles.js';
 import { shortPath } from './prune.js';
 import { activeMembers, runFolderName, sessionNameFor, type TeamRun } from './registry.js';
 
@@ -66,6 +69,8 @@ export type MenuResult =
       confirmed: boolean;
       /** The saved team's file, when it is a project team. */
       projectFile?: string;
+      /** The profiles the menu chose (`--profile`, `--no-env`, `--profiles`), when it chose any (ADR 0018, item 11). */
+      profile?: ProfileFlags;
     }
   /** Bring back a team of this folder: nothing new is created, so there is no confirmation. */
   /** `tier`: the one picked on the way, when it is not the run's. */
@@ -269,7 +274,10 @@ export async function runTeamMenu(
       if (language.given || !def.lang) def.lang = matchLang(language.lang, langs) ?? language.lang;
       // The language as the screen first showed it: one only filled in for a file without it is not a change.
       const shownLang = def.lang;
-      type SavedChoice = 'launch' | 'language' | 'tier' | 'worktrees' | 'cancel';
+      type SavedChoice = 'launch' | 'language' | 'tier' | 'worktrees' | 'profiles' | 'cancel';
+      const savedPick = teamPickOf(cwd, name, process.env);
+      const savedProfileSteps = teamProfileSteps({ cwd, env: process.env, texts: t, screen: clackScreen(t) }, savedPick, () => def.members, () => name);
+      const hasProfiles = sessionProfiles(cwd, process.env).usable.length > 0;
       let decision: SavedChoice | typeof BACK;
       let after: SaveChoice = 'none';
       /** What this screen changed, to be written back to the team's file. */
@@ -284,7 +292,8 @@ export async function runTeamMenu(
         const warnings = validateTeam(def, new Set(catalog.keys()), t.problems);
         const shown = summary(t, def, `${runFolderName(cwd)}-${name}-NN`, warnings, catalog);
         const spoken = langs.length > 1 ? `\n${t.summary.language(LANG_LABELS[def.lang!] ?? def.lang!)}` : '';
-        note(fold(`${shown}${spoken}`), t.summary.title);
+        const profiles = hasProfiles ? `\n${teamPickState(t, savedPick, sessionProfiles(cwd, process.env).first)}` : '';
+        note(fold(`${shown}${spoken}${profiles}`), t.summary.title);
         decision = await choose<SavedChoice>(
           t,
           words.launch,
@@ -293,6 +302,7 @@ export async function runTeamMenu(
             ...(langs.length > 1 ? [{ value: 'language' as const, label: words.changeLanguage }] : []),
             { value: 'tier', label: words.changeTier },
             { value: 'worktrees', label: words.worktrees, hint: def.worktrees === false ? words.worktreesOff : undefined },
+            ...(hasProfiles ? [{ value: 'profiles' as const, label: t.profileMenu.changeProfiles }] : []),
             { value: 'cancel', label: words.cancel, hint: words.cancelHint },
           ],
           'launch',
@@ -308,6 +318,10 @@ export async function runTeamMenu(
           const on = await askWorktrees(t, def.worktrees !== false);
           if (on === true) delete def.worktrees;
           if (on === false) def.worktrees = false;
+        } else if (decision === 'profiles') {
+          // Going back out of the steps leaves the pick as it was.
+          const before = structuredClone(savedPick);
+          if ((await walk(savedProfileSteps)) === 'back') Object.assign(savedPick, before);
         } else {
           if (decision === BACK || !edits()) break;
           const answer = await askSave(t, shortPath(team.path), decision === 'launch');
@@ -321,7 +335,10 @@ export async function runTeamMenu(
       if (after === 'saveStart' || after === 'saveOnly') note(savedNote(t, saveTeam(team.name, { ...team.def, ...edits() }, team.source, cwd), team.source === 'project'), words.savedTitle);
       const confirmed = decision === 'launch' && after !== 'saveOnly';
       outro(confirmed ? words.starting : words.notLaunched);
-      return { kind: 'start', def, name, confirmed, ...(team.source === 'project' ? { projectFile: team.path } : {}) };
+      const profile = teamPickFlags(savedPick);
+      // The choices are written at the last step, in the private record of the project, never in the team's file.
+      if (confirmed && profile) saveTeamProfileChoice(cwd, name, teamPickChoice(savedPick), process.env);
+      return { kind: 'start', def, name, confirmed, ...(profile ? { profile } : {}), ...(team.source === 'project' ? { projectFile: team.path } : {}) };
     }
 
     const built = await buildTeam(catalog, cwd, saved, language);
@@ -523,7 +540,7 @@ function draftDef(d: Draft): TeamDef {
   return def;
 }
 
-type Review = 'launch' | 'cancel' | 'kind' | 'members' | 'recruiting' | 'language' | 'tier' | 'advanced' | 'name';
+type Review = 'launch' | 'cancel' | 'kind' | 'members' | 'recruiting' | 'language' | 'tier' | 'advanced' | 'profiles' | 'name';
 
 /**
  * Builds a new team step by step, then shows it for review: launch, change one part (only that
@@ -887,6 +904,10 @@ async function buildTeam(
     return 'next';
   };
 
+  const pick: TeamPick = { byMember: {} };
+  const profileSteps = teamProfileSteps({ cwd, env: process.env, texts: t, screen: clackScreen(t) }, pick, () => numberMembers(draftDef(d).members), () => d.name ?? 'team');
+  const hasProfiles = sessionProfiles(cwd, process.env).usable.length > 0;
+
   /** What the review offers to change, each with the steps it asks again. */
   const changes = (): { value: Review; label: string; steps: Step[] }[] => [
     // The dynamic steps skip themselves when the team becomes fixed.
@@ -904,6 +925,7 @@ async function buildTeam(
       label: words.changeAdvanced,
       steps: [async () => ((await advancedList()) === 'done' ? 'next' : 'back')],
     },
+    ...(hasProfiles ? [{ value: 'profiles' as const, label: t.profileMenu.changeProfiles, steps: profileSteps }] : []),
     { value: 'name', label: words.changeName, steps: [nameStep, saveStep] },
   ];
 
@@ -918,7 +940,8 @@ async function buildTeam(
         d.save === 'none' ? words.notSaved : d.save === 'project' ? words.willSaveProject(d.name!) : words.willSaveUser(d.name!, sourceDir('user'));
       const warnings = validateTeam(def, new Set(catalog.keys()), t.problems);
       const shown = summary(t, def, `${runFolderName(cwd)}-${d.name}-NN`, warnings, catalog);
-      note(fold(`${shown}\n${t.summary.language(LANG_LABELS[d.lang] ?? d.lang)}\n${saving}`), t.summary.title);
+      const profiles = hasProfiles ? `\n${teamPickState(t, pick, sessionProfiles(cwd, process.env).first)}` : '';
+      note(fold(`${shown}\n${t.summary.language(LANG_LABELS[d.lang] ?? d.lang)}${profiles}\n${saving}`), t.summary.title);
       const options = changes();
       const picked = await choose<Review>(
         t,
@@ -941,7 +964,7 @@ async function buildTeam(
     }
   };
 
-  const steps = [kindStep, membersStep, maxStep, recruitsStep, allowStep, langStep, tierStep, advancedStep, nameStep, saveStep, reviewStep];
+  const steps = [kindStep, membersStep, maxStep, recruitsStep, allowStep, langStep, tierStep, advancedStep, ...profileSteps, nameStep, saveStep, reviewStep];
   if ((await walk(steps)) === 'back') return BACK;
 
   const def = draftDef(d);
@@ -949,7 +972,9 @@ async function buildTeam(
   if (d.save !== 'none') note(savedNote(t, saveTeam(name, def, d.save, cwd), d.save === 'project' && d.save !== defaultTeamSource(cwd)), words.savedTitle);
   const confirmed = decision === 'launch';
   outro(confirmed ? words.starting : words.notLaunched);
-  return { kind: 'start', def, name, confirmed };
+  const profile = teamPickFlags(pick);
+  if (confirmed && profile) saveTeamProfileChoice(cwd, name, teamPickChoice(pick), process.env);
+  return { kind: 'start', def, name, confirmed, ...(profile ? { profile } : {}) };
 }
 
 /** Team name: Claude's suggestions, then rein's own, or one the user types. `current` comes first when set. */

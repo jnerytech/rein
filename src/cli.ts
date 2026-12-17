@@ -194,12 +194,12 @@ async function main(): Promise<void> {
       }
       const language = menuLanguage(parsed.lang);
       if (language.notice) printErr(`rein: ${language.notice}`);
-      let result = await runInteractive(catalog, bin, process.cwd(), { language });
+      let result = await runInteractive(catalog, bin, process.cwd(), { language, profile: parsed.profile });
       while (result.startTeam) {
         const team = await runTeamMenu(catalog, process.cwd(), { back: true, language });
         // Esc on the team menu's first screen: the Start step again, under the same header.
         if (team.kind === 'back') {
-          result = await runInteractive(catalog, bin, process.cwd(), { header: false, language });
+          result = await runInteractive(catalog, bin, process.cwd(), { header: false, language, profile: parsed.profile });
           continue;
         }
         await carryOutChoice(team, catalog, language.lang);
@@ -212,7 +212,7 @@ async function main(): Promise<void> {
       if (contextNew) await finishPendingReview(complementNames(), language.texts);
       for (const target of contextNew ?? []) for (const line of prepareContextFile(process.cwd(), target)) printErr(line);
       if (personaNew) for (const line of preparePersonaDir(personaNew)) printErr(line);
-      const profile = soloProfile(parsed.profile, result.options.passthrough, language.texts);
+      const profile = soloProfile(parsed.profile ?? result.profile, result.options.passthrough, language.texts);
       const options = { ...result.options, profile };
       checkSoloProject(options.passthrough, language.texts);
       if (options.persona) await openSessionProject(process.cwd(), catalog, options.lang);

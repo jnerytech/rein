@@ -21,7 +21,9 @@ import {
 import { AmbiguousRunError, type TeamRun } from './registry.js';
 import { defaultTeamSource, findTeam, saveTeam, teamFromPersonas, validateTeam, type TeamDef } from './definition.js';
 import { teamHelpText } from './help.js';
-import { describeAdd } from './add.js';
+import { addsNewMember, describeAdd } from './add.js';
+import { askNewMemberProfile, clackScreen } from '../profile-menu.js';
+import { BACK } from '../interactive.js';
 import { addMember, resumeTeam, RUN_ENV, runMemberSession, startTeam } from './launch.js';
 import { runTeamMenu, type MenuResult } from './menu.js';
 import { attachLine } from './member.js';
@@ -158,7 +160,7 @@ export async function carryOutChoice(result: MenuResult, catalog: PersonaCatalog
     await openSessionProject(process.cwd(), catalog, result.def.lang ?? lang);
     const ended = await offerSetup(teamPersonas(result.def), offerDeps(catalog, result.def.lang ?? lang));
     if (ended) return endLike(ended);
-    startTeam(result.def, result.name, catalog, { projectFile: result.projectFile });
+    startTeam(result.def, result.name, catalog, { projectFile: result.projectFile, profile: result.profile });
   }
 }
 
@@ -262,6 +264,13 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
     case 'add': {
       const run = await pickRun(args.run, `rein team add ${args.target}`);
       const opts = { fresh: args.fresh, name: args.name, autocompact: args.autocompact, profile: args.profile };
+      // In a terminal, a new member of a team with a profile is asked which profile it uses, starting on the team's (ADR 0018, item 11).
+      if (!args.printCmd && opts.profile === undefined && process.stdin.isTTY && process.stdout.isTTY && addsNewMember(run, args.target, opts, catalog, realPorts())) {
+        const texts = menuLanguage().texts;
+        const picked = await askNewMemberProfile({ cwd: process.cwd(), env: process.env, texts, screen: clackScreen(texts) }, run.options.gateway, args.target);
+        if (picked === BACK) return;
+        if (picked !== undefined) opts.profile = picked;
+      }
       if (args.printCmd) {
         for (const line of describeAdd(run, args.target, opts, catalog)) printOut(line);
         return;

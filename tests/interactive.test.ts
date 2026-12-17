@@ -93,7 +93,7 @@ describe('runInteractive start step', () => {
     answers = ['team'];
     await runInteractive(catalog, 'claude', cwd);
     expect(asked[0]!.message).toBe('Start');
-    expect(asked[0]!.options!.map((o) => o.label)).toEqual(['Persona', 'Project instructions', 'New persona', 'Team']);
+    expect(asked[0]!.options!.map((o) => o.label)).toEqual(['Persona', 'Project instructions', 'New persona', 'Team', 'Profiles']);
     expect(asked[0]!.initialValue).toBe('persona');
   });
 
@@ -262,7 +262,7 @@ describe('the persona menu in pt-BR', () => {
     answers = ['persona', 'architect', 'yolo', NONE, NONE, 'new', '', 'cancel'];
     const { options, confirmed } = await runInteractive(catalog, 'claude', cwd, { language: pt() });
     expect(messages()).toEqual(['Começar', 'Persona', 'Permissões', 'Modelo', 'Effort', 'Sessão', 'Nome da sessão', 'Iniciar?']);
-    expect(step('Começar').options!.map((o) => o.label)).toEqual(['Persona', 'Instruções do projeto', 'Persona nova', 'Equipe']);
+    expect(step('Começar').options!.map((o) => o.label)).toEqual(['Persona', 'Instruções do projeto', 'Persona nova', 'Equipe', 'Perfis']);
     expect(step('Persona').options!.at(-1)!.label).toBe('Nenhuma');
     expect(step('Permissões').options!.map((o) => o.label)).toEqual(['yolo', 'default', 'acceptEdits', 'auto', 'plan']);
     expect(step('Modelo').options!.map((o) => o.label)).toEqual(['padrão (persona: opus)', 'opus', 'sonnet', 'haiku']);
@@ -407,14 +407,14 @@ describe('Project settings (ADR 0007, step 3)', () => {
   it('is not offered outside a project', async () => {
     answers = ['team'];
     await runInteractive(catalog, 'claude', cwd);
-    expect(labels()).toEqual(['Persona', 'Project instructions', 'New persona', 'Team']);
+    expect(labels()).toEqual(['Persona', 'Project instructions', 'New persona', 'Team', 'Profiles']);
   });
 
   it('is offered inside one, with the state as its hint', async () => {
     project();
     answers = ['team'];
     await runInteractive(catalog, 'claude', cwd);
-    expect(labels()).toEqual(['Persona', 'Project instructions', 'New persona', 'Team', 'Project settings']);
+    expect(labels()).toEqual(['Persona', 'Project instructions', 'New persona', 'Team', 'Profiles', 'Project settings']);
     expect(asked[0]!.options!.at(-1)).toMatchObject({
       hint: "where rein keeps this project's files: outside the repository, .rein/ tracked",
     });

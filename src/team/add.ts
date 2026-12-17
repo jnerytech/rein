@@ -67,6 +67,15 @@ export function resolveAddTarget(
   );
 }
 
+/** Whether `rein team add <target>` makes a new member (it is asked for a profile), and not one brought back, which keeps its own. A target that cannot be resolved is left to `addMember` to refuse. */
+export function addsNewMember(run: TeamRun, target: string, opts: AddOptions, catalog: PersonaCatalog, ports: TeamPorts): boolean {
+  try {
+    return resolveAddTarget(run, target, opts, new Set(catalog.keys()), (m) => memberState(m, ports), ports.now()).kind === 'new';
+  } catch {
+    return false;
+  }
+}
+
 /** What `add` decided about a new member's profile before it took the run's lock: its name (absent: the team's), and where each profile it needs goes. */
 export interface AddProfile {
   gateway?: string;
