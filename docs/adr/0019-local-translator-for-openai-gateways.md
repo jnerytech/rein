@@ -162,8 +162,8 @@ profile (a `settings.json` has no such field): the user sets it with `edit` or i
   own port, with its own local key. No record, no file, no tmux setting and no shared state is needed, so
   a team can have `openai` and `anthropic` profiles side by side (ADR 0018, item 8), and `resume`,
   `add` and `refresh` need nothing new. The cost is a small server per session (measured: about 1 MB
-  at rest with a fake gateway on `http`, about 16 to 19 MB with the real one; see "What step 5 showed" and
-  "What step 7 showed").
+  at rest with a fake gateway on `http`; with a real `https` one it is not measured yet, up to about 20 MB
+  is the figure to use; see "What step 5 showed" and "What step 7 showed").
 - **The real key is read once, in rein's process,** with the same checks as the `token` mode of ADR 0018,
   item 5 (a regular file, no link, not tracked by git, one read that gives the origin and the key). It is
   kept in the memory of the translator only. A rotated key needs a restart, as in `token` mode.
@@ -689,7 +689,7 @@ written here.
 | `rein profile test` with the `openai` profile | 3 of 3 "answered": a plain request, a streamed one and a tool call |
 | A solo session, `rein --plain -p`, through the translator, with tools | Create a file and read it back: 23 s, worked. A task of several steps (create two files, run them with `node`, fix them if they fail): 26 s, the test passed |
 | A team with `--profile` (the lead and one developer) | Each `claude` started with the local `ANTHROPIC_BASE_URL`, a `NO_PROXY` with `127.0.0.1` and `CLAUDE_STREAM_IDLE_TIMEOUT_MS` in its `--settings` (checked by names and shape, never by values). The member sent a message to the lead and, when asked, made a file and answered: 51 s. The banner shows "API Usage Billing". Run in `tmux` with its own socket |
-| Memory of the real processes | The `rein` process of each session with a translator holds about 94 to 97 MB (`VmRSS`), against about 78 MB for the `rein` processes of a team with no translator: about 16 to 19 MB more for each process, about 120 MB for seven |
+| Memory of the real processes | The `rein team` launcher of the lead holds about 97 MB and a member's process about 94 MB (`ps -o rss`, `dist/` of `main` at `797a65f`, with a translator and real traffic). The 8 processes of the team's own members hold about 78 MB, but they run the published rein 0.46.0, which has no translator. The two builds and the two kinds of process are mixed, so this does **not** show what the translator costs |
 | A bug found on the way (handed to developer-02) | `rein team` with no `--profile` ignored the profile saved with `rein profile use` and started on the claude.ai account |
 
 Not tested: `REIN_THINKING=on`; a pause or reasoning longer than 6 minutes; a long task with many tools; a
@@ -701,14 +701,15 @@ What it changes:
   The docs say "tested against a fake gateway, not yet against a real one" (`docs/*/profiles.md`) and move
   to "tested against a real gateway (NVIDIA NIM, one model) on short tasks"; the items above that were not
   tested stay named as the limit.
-- **The memory is not 1 MB.** The measurement of step 5b (about 1 MB at rest) and this one (about 16 to
-  19 MB) do not agree, and the first compared two processes of the same kind, so its difference is the
-  translator itself. Two causes are open, and neither is checked: the first test used a fake gateway on plain
-  `http`, so the TLS code and the certificate store that a real `https` gateway needs were never loaded; and
-  the "no translator" processes of this run may be another kind of process than a member's. Until it is
-  settled the figure to use is the larger one: **up to about 20 MB for each process**, about 120 MB for a team
-  of seven. It is still small against what a model session costs, and it changes nothing of the design.
-  Section 2 says so.
+- **The memory is still to confirm.** Step 5b measured about 1 MB for a translator (a fake gateway on plain
+  `http`). Step 7 saw 94 to 97 MB for processes with a translator against 78 MB for processes of another
+  build (0.46.0) and another kind, so it proves nothing about the translator. The data of 5b leans the same
+  way: a member with no translator already held 96.0 MB there, as much as these 94 to 97 MB. What is
+  still open: a real `https` gateway loads the TLS code and the certificate store, which the fake gateway
+  of 5b never did, and that may cost some MB. Until the same build is measured with and without a
+  translator (open questions), the figure to
+  use is **up to about 20 MB for each process, to confirm**, about 140 MB for a team of seven at most. It is
+  small next to a model session, and it changes nothing of the design. Section 2 says so.
 
 ## Decisions
 
@@ -738,3 +739,8 @@ Of the lead, within the plan, for the user:
   of section 6; until then the session meets a plain `400`. (Step 0 saw that error bodies are not always
   JSON, so the table reads a body only if it parses: a `400` whose body is not JSON never becomes
   "Prompt is too long", and step 3 has that case.)
+- What does a translator cost in memory with a real `https` gateway? Step 5b saw about 1 MB (plain `http`),
+  step 7 could not tell (see "What step 7 showed"). Proposed answer: the developer repeats the manual test
+  (`tests/manual/team-translator-memory.test.ts`) on the same build, with a fake gateway on `https` (a
+  self-signed certificate and `NODE_EXTRA_CA_CERTS`) for the `openai` members and the same for an
+  `anthropic` one, reading `VmRSS` of the process that runs `claude` at rest and after about 40 calls.
