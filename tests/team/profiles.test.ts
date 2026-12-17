@@ -12,6 +12,7 @@ import { memberArgs } from '../../src/team/session-args.js';
 import { parseTeamArgs } from '../../src/team/args.js';
 import { guidedProfile, parseProfiles, profileFilesOf, startMemberProfile } from '../../src/team/profiles.js';
 import { migrateRun, RUN_SCHEMA_VERSION } from '../../src/shared/run-record.js';
+import { saveProfile, saveTeamProfileChoice } from '../../src/project.js';
 import { sh } from '../fakes/repo.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
@@ -444,6 +445,58 @@ describe('the arguments', () => {
     expect(startMemberProfile('tester', 'tester-01', { members: { tester: 'f-persona' } }, saved, 'team')).toBe('f-persona');
     expect(startMemberProfile('tester', 'tester-01', {}, saved, 'team')).toBe('s-member');
     expect(startMemberProfile('reviewer', 'reviewer-01', {}, saved, 'team')).toBe('team');
+  });
+});
+
+describe('the profile `rein profile use` saved for the project', () => {
+  const start = (w: ReturnType<typeof world>, profile?: { name?: string; noEnv?: boolean }) =>
+    startTeam(teamFromPersonas(['tester']), 'team', catalog, { cwd: w.cwd, ...(profile ? { profile } : {}) }, w.ports);
+  const baseOf = (w: ReturnType<typeof world>) => settingsOf(w.ports.execs.at(-1)!.args).env.ANTHROPIC_BASE_URL;
+
+  it('is the profile of the lead and the members of a team started without --profile', () => {
+    const w = world();
+    w.two();
+    saveProfile(w.cwd, 'b', w.ports.env);
+    start(w);
+    const record = run(w.ports);
+    expect(record.options.gateway).toBe('b');
+    expect(record.lead.gateway).toBe('b');
+    expect(record.members.map((m) => m.gateway)).toEqual(['b']);
+    // Not the user's own account: the lead's claude is told the gateway.
+    expect(baseOf(w)).toBe(URL_B);
+  });
+
+  it('comes after --profile and the choice saved for the team, and before the files', () => {
+    const w = world();
+    w.two();
+    saveProfile(w.cwd, 'b', w.ports.env);
+    saveTeamProfileChoice(w.cwd, 'team', { default: 'a', byMember: {} }, w.ports.env);
+    start(w);
+    expect(run(w.ports).options.gateway).toBe('a');
+    const flagged = world();
+    flagged.two();
+    saveProfile(flagged.cwd, 'b', flagged.ports.env);
+    start(flagged, { name: 'a' });
+    expect(run(flagged.ports).options.gateway).toBe('a');
+  });
+
+  it('is skipped by --no-env, and a project with none saved starts a team with no profile as before', () => {
+    const w = world();
+    w.two();
+    saveProfile(w.cwd, 'b', w.ports.env);
+    start(w, { noEnv: true });
+    expect(run(w.ports).options.gateway).toBeUndefined();
+    expect(run(w.ports).lead.gateway).toBeUndefined();
+    const none = world();
+    start(none);
+    expect(run(none.ports).options.gateway).toBeUndefined();
+  });
+
+  it('is the profile of the guided session before a team starts', () => {
+    const w = world();
+    w.two();
+    saveProfile(w.cwd, 'b', w.ports.env);
+    expect(guidedProfile({ team: 'team', cwd: w.cwd, flags: {} }, w.ports, MENU_TEXTS.en)?.name).toBe('b');
   });
 });
 

@@ -79,7 +79,8 @@ export interface TeamProfiles {
 export const NO_PROFILES: TeamProfiles = { of: () => undefined, hosts: {}, lines: [] };
 
 /**
- * The profiles a team starts with (item 8): the team's from the order of item 4 (`--profile`, the user's saved choice for the team, the files),
+ * The profiles a team starts with (item 8): the team's from the order of item 4 (`--profile`, the user's saved choice for the team, then the one of
+ * `rein profile use` for the project, then the files),
  * and each member's from `--profiles` and the saved choice, else the team's. Every profile is read, checked and, for a project's file, asked about
  * once, before any session starts. `members` are the starting members as `createRun` names them.
  */
@@ -99,7 +100,7 @@ export function startProfiles(
   }
   const say = (line: string) => ports.out.warn(`rein: ${line}`);
   const request = { cwd, env: ports.env, flags: {}, passthrough: [], texts, ask: ports.ask, say, printCmd, team: true };
-  const lead = startProfileSession({ ...request, flags: { name: flags.name, noEnv: flags.noEnv }, saved: saved.default });
+  const lead = startProfileSession({ ...request, flags: { name: flags.name, noEnv: flags.noEnv }, saved: saved.default ?? savedProfile(cwd, ports.env) });
   const sessions = new Map<string, ProfileSession>(lead ? [[lead.name, lead]] : []);
   const of = (persona: string, member: string): string | undefined => startMemberProfile(persona, member, flags, saved, lead?.name);
   for (const { persona, name } of members) {
@@ -194,7 +195,7 @@ export function guidedProfile(from: { run: TeamRun } | { team: string; cwd: stri
   const session =
     'run' in from
       ? sessionOf(from.run, from.run.lead, profileFilesOf(from.run, ports.env), ports.env, false, true)
-      : startProfileSession({ cwd: from.cwd, env: ports.env, flags: { name: from.flags.name, noEnv: from.flags.noEnv }, passthrough: [], texts, ask: ports.ask, say, saved: teamProfileChoice(from.cwd, from.team, ports.env).default, team: true });
+      : startProfileSession({ cwd: from.cwd, env: ports.env, flags: { name: from.flags.name, noEnv: from.flags.noEnv }, passthrough: [], texts, ask: ports.ask, say, saved: teamProfileChoice(from.cwd, from.team, ports.env).default ?? savedProfile(from.cwd, ports.env), team: true });
   if (session) for (const line of profileLines(session, texts)) say(line);
   return session;
 }
