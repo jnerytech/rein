@@ -57,8 +57,9 @@ export function accountParts(s: SoloSnapshot): Segment[] {
   return s.account ? [{ text: s.account, dim: true }] : []
 }
 
-/** "$1.23 est." */
+/** "$1.23 est."; a dash for a session on a gateway whose cost is not measured (ADR 0019, section 9). */
 export function costParts(s: SoloSnapshot): Segment[] {
+  if (s.costUnknown) return [{ text: '—' }]
   return s.costUsd === undefined ? [] : [{ text: `${fmtUsd(s.costUsd)} ${SOLO.est}` }]
 }
 
@@ -78,7 +79,7 @@ export function soloLines(s: SoloSnapshot, now: number, columns: number): Segmen
     const { filled, empty } = bar(s.contextTokens / limitOf(s), cells)
     lines.push([{ text: filled, color: tone(s.contextTokens / limitOf(s)) }, { text: empty, dim: true }])
   }
-  lines.push([...costParts(s), ...(s.costUsd === undefined ? [] : [sep()]), { text: turnsText(s) }])
+  lines.push([...costParts(s), ...(costParts(s).length > 0 ? [sep()] : []), { text: turnsText(s) }])
   const limits = limitParts(s.rateLimits, now, true)
   if (limits.length > 0) lines.push(limits)
   return lines

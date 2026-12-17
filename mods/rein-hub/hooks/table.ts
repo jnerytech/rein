@@ -497,16 +497,22 @@ export function modelTable(models: readonly HubModelUse[], width: number, w: Wor
     sum.cacheRead += m.cacheRead
     sum.usd += m.usd
     if (m.hasUnknownPrice) sum.hasUnknownPrice = true
+    if (m.costUnknown) sum.costUnknown = true
+  }
+  // The sum is a dash only when no line has a measured cost; with some, it is what was measured and a `+`.
+  const costOfLine = (m: HubModelUse, isSum: boolean): string => {
+    if (!m.costUnknown) return fmtUsd(m.usd) + (m.hasUnknownPrice ? '*' : '')
+    return isSum && models.some(x => !x.costUnknown) ? `${fmtUsd(m.usd)}+` : '—'
   }
   const shown = models.length > 1 ? [...models, sum] : [...models]
   const heads = [w.hModel, w.hIn, w.hOut, w.hCacheWrite, w.hCacheRead, w.hCost]
-  const cells = shown.map(m => [
+  const cells = shown.map((m, k) => [
     m.model,
     fmtTokens(m.input),
     fmtTokens(m.output),
     fmtTokens(m.cacheWrite),
     fmtTokens(m.cacheRead),
-    fmtUsd(m.usd) + (m.hasUnknownPrice ? '*' : ''),
+    costOfLine(m, models.length > 1 && k === shown.length - 1),
   ])
   const widths = heads.map((h, i) => Math.max([...h].length, ...cells.map(c => [...c[i]!].length)))
   const rest = widths.slice(1).reduce((n, x) => n + x + GAP.length, 0)

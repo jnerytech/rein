@@ -4,7 +4,7 @@ import type { EngineInterface, Register, Timer } from 'claude-code'
 import type { HubRow, HubSnapshot } from '../types'
 import { newHub, resolvePaths, takeSnapshot } from './data'
 import type { Hub } from './data'
-import { activeCount, CONTEXT_MARK, compactGap, estimateCompactAt, fmtDuration, fmtUsd, liveCount, modelWindow, removedCount, totalCost, W } from './format'
+import { activeCount, CONTEXT_MARK, compactGap, estimateCompactAt, fmtDuration, liveCount, modelWindow, removedCount, totalCostText, W } from './format'
 import { fitPane, limitParts, modelLines, modelTable, orderRows, paneRows, table, topLines } from './table'
 import type { Segment } from './table'
 import { registerSolo, soloBandRow, soloStart, soloTurnComplete } from './solo'
@@ -115,7 +115,8 @@ function applySelf(next: HubSnapshot, ctx: Ctx, usage: Usage): void {
   const self = next.rows.find(r => r.isSelf)
   if (!self) return
   if (usage.context.tokens !== undefined) self.contextTokens = usage.context.tokens
-  if (usage.cost) self.costUsd = usage.cost.usd
+  // The engine's cost is at the price table's rates too, so a session whose cost is not measured keeps its dash.
+  if (usage.cost && !self.costUnknown) self.costUsd = usage.cost.usd
   // The model's window, as every other row; ctx is measured against the threshold below when it is on.
   if (usage.context.window) self.contextLimit = usage.context.window
   // The registry's figure is still on a row just collected; a row this function already wrote holds the engine's.
@@ -281,7 +282,7 @@ export const register: Register = on => {
           { text: `${activeCount(s.rows)}${max} ${w.active}` },
           ...(removed > 0 ? [{ text: ` · ${removed} ${w.removed}`, dim: true }] : []),
           { text: ` · ${liveCount(s.rows)} ${w.up} · `, dim: true },
-          { text: `${w.total} ${fmtUsd(totalCost(s.rows))}`, bold: true },
+          { text: `${w.total} ${totalCostText(s.rows)}`, bold: true },
           { text: ` ${w.est}`, dim: true },
         ],
         limitParts(s.rateLimits, now, true),
@@ -346,7 +347,7 @@ export const register: Register = on => {
         <Text dimColor>{` · ${busy} ${w.busy}`}</Text>
         {exited > 0 && <Text color="error">{` · ${exited} ${w.exited}`}</Text>}
         <Text dimColor> │ </Text>
-        <Text>{`${fmtUsd(totalCost(s.rows))} ${w.est}`}</Text>
+        <Text>{`${totalCostText(s.rows)} ${w.est}`}</Text>
         {band.length > 0 && <Text dimColor> │ </Text>}
         {band.map(seg => (
           <Text color={seg.color} dimColor={seg.dim}>
