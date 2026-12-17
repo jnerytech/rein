@@ -206,7 +206,8 @@ function sessionOf(request: ProfileRequest, read: EnvProfiles, name: string, via
   }
   const home = profile.configDir ? { ...env, CLAUDE_CONFIG_DIR: profile.configDir } : env;
   // A folder with a gateway of its own at another host: rein does not choose between two.
-  const connection = resolveConnection(home, readUserSettings(home), takeSettingsFlag(request.passthrough, cwd).object);
+  // A team's session has the folder's settings.json alone: what the environment holds is what rein or the lead's `--settings` put there.
+  const connection = resolveConnection(home, readUserSettings(home), takeSettingsFlag(request.passthrough, cwd).object, { team: request.team });
   const own = connection.address ? hostOf(connection.address) : '';
   const theirs = hostOf(profile.url ?? '');
   if (own && own !== theirs) throw new LocalizedError('The folder has a gateway of its own.', (t) => t.profileSession.ownGateway(profile.name, own, theirs));
