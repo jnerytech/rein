@@ -130,7 +130,7 @@ The address is the base of the gateway, the one that has `/chat/completions` und
 
 **No proxy for the gateway.** The way from your machine to the gateway never goes through a network proxy (`HTTPS_PROXY`, `HTTP_PROXY`, not even with `NODE_USE_ENV_PROXY=1`), so the real key never goes to a proxy. A gateway that is reachable only through a proxy does not work in this mode: the test says "timed out". rein adds `127.0.0.1` to the `NO_PROXY` of the session, so `claude` reaches the translator even when you have a proxy.
 
-**In a team.** Each process, the lead's and each member's, starts its own translator, on its own port and with its own local key. Nothing of the translator (no port, no key) goes in the team's record, `resume`, `add` and `refresh` need no new step, and a team can mix `openai` and `anthropic` profiles. Each process with a translator uses a few megabytes more: about 1 MB was measured against a fake gateway, and the figure to expect is up to about 20 MB for each process, still to confirm, so up to about 140 MB for seven.
+**In a team.** Each process, the lead's and each member's, starts its own translator, on its own port and with its own local key. Of the translator, the team's record keeps only that the profile is `openai` (so the hub can show a dash for its cost), besides the gateway's address as for any profile, and no port and no key; `resume`, `add` and `refresh` need no new step, and a team can mix `openai` and `anthropic` profiles. Each process with a translator typically uses 1 to 4 MB more; after very large answers the use rises to about 20 to 26 MB and settles, with no leak, so seven processes take about 180 MB at most.
 
 **What does not work.**
 
@@ -138,7 +138,7 @@ The address is the base of the gateway, the one that has `/chat/completions` und
 - There is no `count_tokens` (Claude Code estimates) and no prompt cache.
 - The model's quality decides. A model that calls tools badly makes Claude Code work badly, and `rein profile test` only says what it saw.
 - rein does not know the model's context window. If it is smaller than rein's default, set [`REIN_AUTOCOMPACT`](usage.md#context-window-compaction-at-256k).
-- The hub's cost estimate uses Anthropic's prices, which do not fit these models.
+- The hub does not know what these models cost: it shows `—` for the cost of a session on an `openai` profile and leaves it out of the totals, see [the hub](hub.md).
 
 ## Check that the gateway accepts the models
 
