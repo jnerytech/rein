@@ -130,7 +130,7 @@ O endereço é a base do gateway, a que tem `/chat/completions` embaixo (muitas 
 
 **Sem proxy para o gateway.** O caminho da sua máquina até o gateway nunca passa por um proxy de rede (`HTTPS_PROXY`, `HTTP_PROXY`, nem com `NODE_USE_ENV_PROXY=1`), então a chave de verdade nunca vai a um proxy. Um gateway que só se alcança por proxy não funciona nesse modo: o teste diz "esgotou o tempo". O rein põe `127.0.0.1` no `NO_PROXY` da sessão, e assim o `claude` alcança o tradutor mesmo com um proxy seu.
 
-**Numa equipe.** Cada processo, o do líder e o de cada membro, sobe o seu próprio tradutor, na sua porta e com a sua chave local. O registro da equipe guarda só que o perfil é `openai`, para o hub mostrar um traço no custo dele, e nenhuma porta nem chave do tradutor; `resume`, `add` e `refresh` não pedem passo novo, e uma equipe pode misturar perfis `openai` e `anthropic`. Cada processo com tradutor costuma usar de 1 a 4 MB a mais; depois de respostas muito grandes o uso sobe para cerca de 20 a 26 MB e se estabiliza, sem vazamento, então sete processos ocupam cerca de 180 MB no máximo.
+**Numa equipe.** Cada processo, o do líder e o de cada membro, sobe o seu próprio tradutor, na sua porta e com a sua chave local. Do tradutor, o registro da equipe guarda só que o perfil é `openai` (para o hub mostrar um traço no custo dele), além do endereço do gateway, como para qualquer perfil, e nenhuma porta nem chave; `resume`, `add` e `refresh` não pedem passo novo, e uma equipe pode misturar perfis `openai` e `anthropic`. Cada processo com tradutor costuma usar de 1 a 4 MB a mais; depois de respostas muito grandes o uso sobe para cerca de 20 a 26 MB e se estabiliza, sem vazamento, então sete processos ocupam cerca de 180 MB no máximo.
 
 **O que não funciona.**
 
