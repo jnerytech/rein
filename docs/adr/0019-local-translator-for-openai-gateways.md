@@ -7,7 +7,7 @@ date: 2026-12-16
 related: ["0012", "0013", "0015", "0018"]
 supersedes: []
 superseded-by: null
-refs: ["src/launch.ts", "src/profile-session.ts", "src/profile-test.ts", "src/env-profile.ts", "src/connection.ts", "src/team/profiles.ts", "src/team/launch.ts", "https://code.claude.com/docs/en/llm-gateway-protocol.md"]
+refs: ["src/launch.ts", "src/profile-session.ts", "src/profile-test.ts", "src/env-profile.ts", "src/connection.ts", "src/team/profiles.ts", "src/team/launch.ts", "https://code.claude.com/docs/en/llm-gateway-protocol.md", "https://code.claude.com/docs/en/errors.md", "https://code.claude.com/docs/en/network-config.md"]
 ---
 # ADR 0019: A translator in rein for gateways that speak only the OpenAI format
 
@@ -142,16 +142,22 @@ again (it is per origin): the key goes to the same origin, to another path. That
 
 This is one more value of the profile, not a new kind: `rein profile add`, `edit`, `list`, `use`, `remove`
 and the menu stay the same, with one more question (section 8). `rein profile import` makes no `openai`
-profile (a `settings.json` has no such field): the user sets it with `edit` or in the `.env`.
+profile (a `settings.json` has no such field): the user sets it with `edit` or in the `.env`. When
+`import` copies a `.env`, it copies the names of the list of ADR 0018, item 2, so `REIN_GATEWAY_API` and
+`REIN_THINKING` come with it, with the same validation as in `add` (the two values above;
+`REIN_KEY_MODE` with `openai` is refused).
 
 ### 2. Where the translator lives and who runs it
 
 - **In the process of the session.** `src/translator/` is a module of rein; `startTranslator(...)` returns
   `{ url, localKey, close }`. A solo session, a guided session (ADR 0015) and every team process (the
   lead's and each member's `rein team member`) already keep rein alive while `claude` runs
-  (`runSession` in `src/launch.ts` resolves when `claude` ends; `hooks.onExit` runs then). They start the
-  translator before `claude` and close it in `onExit` and on the signals `runSession` already handles.
-  If rein dies (even by `SIGKILL`) the server dies with it: nothing stays behind.
+  (`runSession` in `src/launch.ts` resolves when `claude` ends). They start the translator before `claude`
+  and close it in a `finally` around the `await` of `runSession` (or `launch`), and on the signals
+  `runSession` already handles. `onExit` is not enough: the branch of `src/launch.ts` that handles a failure
+  to start `claude` resolves `127` without running it (lines 130-137), and the guided session goes on after
+  `claude` (`src/context-session.ts`), so a server left open would hold the process. The server is also
+  `unref()`ed. If rein dies (even by `SIGKILL`) the server dies with it: nothing stays behind.
 - **One translator for each session, not one for the team.** Each member's process starts its own, on its
   own port, with its own local key. No record, no file, no tmux setting and no shared state is needed, so
   a team can have `openai` and `anthropic` profiles side by side (ADR 0018, item 8), and `resume`,
@@ -167,7 +173,8 @@ profile (a `settings.json` has no such field): the user sets it with `edit` or i
   "profile session always has a helper or a token" rule of item 5, met with a key that is worth nothing
   outside this session.
   Because the port is known only after `listen`, the code that builds `--settings` runs after the
-  translator is up (today it can run before `claude` starts; the developer makes it wait).
+  translator is up: step 5 says what that changes in the code. `--print-cmd` starts no server: it shows
+  `http://127.0.0.1:<the port chosen at start>`.
 
 ### 3. The key and what an agent can reach
 
@@ -198,9 +205,13 @@ profile (a `settings.json` has no such field): the user sets it with `edit` or i
   one tool call at most 4 MB, and a whole answer at most 16 MB; past any of them the answer is an error
   (section 6). The gateway is half-trusted: a broken one, or a proxy in the way, must not be able to fill
   rein's memory.
-- **Time limits.** At most 2 minutes from the request to the gateway's answer headers, and at most 10
-  minutes without any byte from the gateway once the stream runs; past either, an `api_error` event. The
-  `ping` of section 6 keeps *Claude Code's* watchdog quiet, so without this limit a gateway that accepts the
+- **Time limits.** At most 5 minutes from the request to the gateway's answer headers (Claude Code itself
+  waits 300 seconds for a first byte from a gateway, and a model with a large context can be slow), and at
+  most 5 minutes without any byte from the gateway once the answer runs; past either, an `api_error`. These
+  are rein's own timers (`AbortSignal`), and they equal the defaults of Node's `fetch` (`headersTimeout` and
+  `bodyTimeout` of 300 seconds), so a longer value would not hold with `fetch`; if step 3 shows that a
+  gateway needs more, the upstream call moves to `node:https`, where the timers are ours. The `ping` of
+  section 6 keeps *Claude Code's* watchdog quiet, so without this limit a gateway that accepts the
   connection and says nothing would hold the session for ever.
 - **The address is joined with care.** The address of an `openai` profile is normalized (no trailing `/`)
   and refused if its path holds `..`, `%2e`, `%2f` or a backslash; `/chat/completions` is added after that.
@@ -211,8 +222,11 @@ profile (a `settings.json` has no such field): the user sets it with `edit` or i
 - **Redirects are not followed** (`redirect: 'manual'`, any 3xx is an error), as in ADR 0018, item 5c.
   `fetch` does not use `HTTPS_PROXY` (ADR 0018, 5c): a gateway reachable only through a proxy does not
   work in this mode (section 11). The other direction is handled: rein adds `127.0.0.1` to `NO_PROXY` and
-  `no_proxy` in the environment of `claude` for an `openai` profile, so a proxy variable of the terminal
-  never sends the session's code and local key to the company's proxy.
+  `no_proxy` for an `openai` profile, so a proxy variable never sends the session's code and local key to
+  the company's proxy. It goes in the `env` of the `--settings` the profile builds (`profileSettings`), not
+  in the process environment: a `NO_PROXY` written in a `settings.json` of the Claude Code folder wins over
+  the environment, and `fixedSettings` (`src/connection.ts:318`) pins only the proxy names today. The value
+  adds to the one the user already has.
 - **Nothing is logged.** No request body, no answer body, no header, no key, no model text. The translator
   writes nothing to the terminal during a session; a failure reaches `claude` as an Anthropic error
   (section 6) and the user's terminal gets one line that names the class ("the gateway refused the key",
@@ -247,14 +261,14 @@ Code adds later is dropped, not forwarded: the gateway never sees a field rein d
 | Anthropic | OpenAI |
 |---|---|
 | `model` | The same name if the profile has it; any other name (Claude Code may still ask for a Claude name) is replaced by the profile's default model |
-| `system` (text or a list of blocks) | One `system` message with the blocks joined; `cache_control` is dropped |
+| `system` (text or a list of blocks) | One `system` message with the blocks joined; `cache_control` is dropped. A `system` entry with no text (the protocol document says `output_config.effort` can travel in one) is dropped, and its neighbours are joined |
 | a `system` message in the middle of `messages` (the protocol document says Claude Code sends some for a model it does not know) | A `user` message. The engine of the measurement did this and the real gateway took it; many chat templates refuse a `system` that is not first |
 | two `user` messages in a row | Joined into one, as some templates need the roles to alternate (to confirm in step 0) |
 | `messages[].content` text | `content` text |
 | assistant `tool_use` | `tool_calls[{ id, type: "function", function: { name, arguments: <JSON text> } }]` |
-| user `tool_result` | A `tool` message with `tool_call_id` and the text (a list of blocks is joined), placed **right after** the assistant message, before the user's own text of that turn; `is_error: true` puts `Error: ` before the text (the engine loses it) |
+| user `tool_result` | A `tool` message with `tool_call_id` and the text (a list of text blocks is joined; an image inside it follows the `image` row), placed **right after** the assistant message, before the user's own text of that turn; `is_error: true` puts `Error: ` before the text (the engine loses it) |
 | assistant `thinking`, `redacted_thinking` | Dropped (never sent back to the gateway) |
-| user `image` | **Not carried.** The whole request is refused with `invalid_request_error` ("the translator carries no images"): nothing is sent to the gateway, and `claude` shows the error (decision of the lead, open question below; it also leaves out a source by URL, which would make the gateway fetch inside the company's network). The image stays in the conversation, so every later request fails the same way until `/clear` or `/compact` |
+| user `image`, also inside a `tool_result` (a `Read` of a picture gives one) | **Not carried.** The whole request is refused with `invalid_request_error` ("the translator carries no images"): nothing is sent to the gateway, and `claude` shows the error (decision of the lead, open question below; it also leaves out a source by URL, which would make the gateway fetch inside the company's network). The image stays in the conversation, so every later request fails the same way until `/clear` or `/compact` |
 | `tools[]` | `tools[{ type: "function", function: { name, description, parameters: input_schema } }]`; only these three fields (`strict`, `cache_control`, `defer_loading` are dropped); a tool with a `type` other than a custom tool is dropped |
 | `tool_choice` | `auto` → `auto`; `any` → `required`; `{tool, name}` → the named function; `none` → `none`; `disable_parallel_tool_use` → `parallel_tool_calls: false` |
 | `max_tokens`, `temperature`, `top_p`, `stop_sequences` | `max_tokens`, `temperature`, `top_p`, `stop` |
@@ -272,10 +286,24 @@ line, a `data:` line and an empty line.
 
 - **When the answer starts.** rein waits for the gateway's answer headers. If the status is not a success,
   the translator answers `claude` with the matching HTTP error (below), because Claude Code retries by
-  status. On success it sends `message_start` at once (a made-up `msg_` id, the profile's model name) and
-  then `ping` events every 15 seconds while the gateway is silent: Claude Code's watchdog counts any byte
-  and waits at least 5 minutes, so a long reasoning does not trip it. (Claude Code warns after about 20
-  seconds with no byte at all; that can happen before the gateway's headers, and it is only a warning.)
+  status. On success it sends `message_start` at once (a made-up `msg_` id, the profile's model name; the
+  answer has `content-type: text/event-stream`) and then a `ping` event **every 10 seconds at most** while
+  the gateway sends nothing that becomes an event. A ping alone is not enough for a long pause. The
+  network document says Claude Code has an event-level watchdog (300 seconds by default) that bytes and
+  pings reset only for a limited time: about five minutes when bytes come at least every 10 seconds, so
+  a call that takes longer to write (a large file at 30 tokens a second is more than 5 minutes) would
+  end with the abort and a new request that fails the same way. Two measures: (1) the `--settings` of
+  an `openai` profile puts `CLAUDE_STREAM_IDLE_TIMEOUT_MS=900000` (15 minutes) in its `env`, which raises
+  both watchdogs (the document allows up to 30 minutes), and the translator's own limit of section 3
+  protects against a gateway that is really dead; (2) if step 5 shows that the event-level watchdog
+  still fires, the translator opens the `tool_use` block as soon as the name of a call is known and sends
+  an empty `input_json_delta` every 10 seconds as the pulse, and sends the real arguments, and the
+  `content_block_stop`, only after they parsed. That changes "one open block at a time"
+  for that case only, so it is decided on the measurement, not in advance. (Claude Code warns after about
+  20 seconds with no byte at all; that can happen before the gateway's headers, and it is only a warning.)
+- **A delta with empty text opens nothing.** The first chunk of many gateways is
+  `{role:"assistant", content:""}`: it opens no `text` block. Only `choices[0]` is read (a gateway that
+  sends `n > 1` is not asked to: the request never sets `n`).
 - `delta.reasoning_content` and `delta.reasoning` (vLLM renamed the first to the second; the engine reads
   four spellings, step 0 tells which one this gateway uses) → a `thinking` block with `thinking_delta`.
   `delta.content` → a `text` block with `text_delta`. A new kind of delta closes the open block and opens
@@ -289,8 +317,11 @@ line, a `data:` line and an empty line.
   `ping` meanwhile, because the model's output takes the same time to arrive. A call with no `id` gets a
   made-up `toolu_` one; no arguments at all becomes `{}`. **The translator parses each call's arguments**
   (`JSON.parse`, and the result must be an object). If any call is not complete JSON, or the turn ended with
-  `finish_reason: length` while a call was open, **no `tool_use` is sent**: the translator sends the
-  `error` event of the next item instead, whose message says the model's tool call was cut. A tolerant
+  `finish_reason: length` while a call was open, **no `tool_use` is sent**. For arguments that are not
+  JSON the translator sends the `error` event of the rules below (the model may write them right the next
+  time, so a new request is fine). For `length` it ends the turn with `stop_reason: max_tokens` and the
+  text or thinking it already sent: that failure is deterministic, and an `error` would make Claude Code
+  repeat it. A tolerant
   parser on the Claude Code side might otherwise complete `{"command":"rm -rf build/` into a command that
   runs with a truncated path. (Whether Claude Code does that is not measured; step 5 shows it with the
   real `claude`, and the rule holds either way.)
@@ -302,22 +333,55 @@ line, a `data:` line and an empty line.
   `res.end()`, **without** `message_stop`. The engine of the measurement ends such a stream cleanly, and
   Claude Code then takes a half answer for a whole one; the document says an error after a finished block
   makes `claude` keep it and warn "the response above may be incomplete", and run no half-written tool. A
-  chunk that is not JSON in the middle of a stream is also an error.
+  chunk that is not JSON in the middle of a stream is also an error. (The `errors.md` of Claude Code says
+  it keeps what it finished before a cut; step 5 confirms with the real `claude` that no half call runs.)
+- **What an error in the middle does with the open block, by class.** Claude Code keeps only a block that
+  was closed, and when nothing was closed it asks again, up to ten times, so each class has one rule:
+  (a) a failure of the gateway (the connection dropped, silence past the limit, a `5xx` or an `error` in
+  its stream, a chunk that is not JSON, arguments that are not JSON): the open block is **not** closed and
+  the event is an `error` of type `api_error`, so `claude` discards the partial block and asks again,
+  which is right for a failure that may pass; (b) a failure of rein's own limits (a line, a call, or the
+  whole answer over its limit; section 3): the open `text` or `thinking` block **is** closed with
+  `content_block_stop` and then the `error` is sent with type `invalid_request_error`, so `claude` keeps
+  what it has and shows the incomplete notice, instead of paying ten times for the same overrun. A
+  `tool_use` block is never closed before its arguments parsed. Step 5 measures what the real `claude`
+  does with each (kept text, retried, or ended), and this item changes if it does something else.
 - **Errors before the stream** become an Anthropic error body
   (`{"type":"error","error":{"type","message"}}`) with the matching status: 400 `invalid_request_error`,
   401 `authentication_error`, 403 `permission_error`, 404 `not_found_error`, 429 `rate_limit_error`, 5xx
   `api_error`, 529 `overloaded_error`. `retry-after` from the gateway is passed as a whole number of
-  seconds (a wrong or missing one is left out), because Claude Code retries a 429 by it. The **message is
-  rein's, not the gateway's** ("the gateway answered 403"): a gateway sometimes repeats the request in its
-  error, and the rule of ADR 0018, item 5c, is that its body is never shown. An error **in the middle** of a
-  stream is an `error` event and the end of the stream.
+  seconds (a date in the HTTP form is converted to seconds from now; a wrong or missing one is left out;
+  the protocol document asks for a whole number, and above 60 seconds `claude` gives up), because Claude
+  Code retries a 429 by it. The translator sets no `x-should-retry`: Claude Code decides by the status.
+  The **message is rein's, not the gateway's** ("the gateway answered 403"): a gateway sometimes repeats
+  the request in its error, and the rule of ADR 0018, item 5c, is that its body is never shown. The one
+  exception is a class, not a copy: when the gateway says the context is too long (a structured
+  `error.code` such as `context_length_exceeded`, or one fixed phrase of the vLLM and NIM family in the
+  message, read for the decision and never copied), the translator answers `400 invalid_request_error`
+  with the message `Prompt is too long`, the words Claude Code reads to compact the conversation
+  (`errors.md`). Without this, a `400` would stop the session, since many models have a smaller window
+  than rein assumes (open question). The list of codes and phrases is one table in `src/translator/`.
+  An error **in the middle** of a stream follows the rules above.
 - **Cancel.** When `claude` closes the connection, the upstream request is aborted (`AbortController`),
   so the gateway stops generating. Closing the translator closes every open upstream request.
 - **`usage`.** From the gateway: with `include_usage` it comes in a last chunk whose `choices` is empty.
   When it does not come (or the gateway refuses `stream_options`), the translator **estimates it**: the
   input from the length of the request, the output from what it sent, a quarter of the characters each.
   Claude Code uses `usage` to know when to compact, so zeros would let a long session grow until the
-  gateway refuses it.
+  gateway refuses it. The map is `prompt_tokens` → `input_tokens` and `completion_tokens` →
+  `output_tokens`. Because `message_start` goes first, its `input_tokens` is the estimate; the real
+  count can come only in `message_delta`. Whether Claude Code reads `input_tokens` from the
+  `message_delta` the documents do not say, so step 2 captures it with the real `claude`.
+- **A request with `stream: false`.** Claude Code asks again without streaming when a stream ends before
+  any complete block (`errors.md`: "Retrying without streaming"; also when the streaming endpoint says
+  `404`), and `rein profile test` sends such requests too. The translator then still asks the gateway for
+  a **stream** and collects the same events into one Anthropic message body: `content` with `text`,
+  `thinking` and `tool_use` blocks (`input` is the **parsed object**; arguments that do not parse give an
+  `api_error` as in the stream, with status `502`), `stop_reason`, and `usage` (the real one, or the
+  estimate). One parser serves both paths, bytes keep flowing from the gateway so the timers of section 3
+  do not fire on a long answer, and nothing needs the form of `choices[0].message`, which gateways
+  differ on. Nothing is sent to `claude` until the answer is whole (a non-streaming attempt of Claude
+  Code waits 300 seconds, so an answer that takes longer ends in its timeout).
 
 ### 7. Where it is in the code
 
@@ -327,7 +391,7 @@ src/translator/
   request.ts      toOpenAI(...)                      pure, section 5
   stream.ts       toAnthropicEvents(chunks)          pure, async generator, section 6
   sse.ts          read and write server-sent events  pure
-  server.ts       http server, local key, Host/Origin, routes, abort, errors, ping, limits
+  server.ts       http server, local key, Host/Origin, routes, abort, errors, ping, limits, no-stream body
   index.ts        startTranslator({ upstream, key, models, thinking }) => { url, localKey, close }
 ```
 
@@ -443,17 +507,24 @@ Tests use fake keys and a fake OpenAI server; the real gateway is the lead's alo
    streaming, a reasoning one. Keep only field names, counts and order (never text, key or address), as
    fixtures. Also, yes or no for each: does the gateway take `stream_options.include_usage` (and does the
    usage chunk come with empty `choices`), `parallel_tool_calls`, `chat_template_kwargs`, a `system`
-   message in the middle, two `user` messages in a row, an image; which name has the reasoning field
-   (`reasoning_content` or `reasoning`); and the model-name form. *Verify:* the lead states what was kept.
+   message in the middle, two `user` messages in a row, an image, a `null` `content` in an assistant message
+   that has `tool_calls`, the `max_tokens` Claude Code sends (tens of thousands) and the code or phrase of
+   the "context too long" error; which name has the reasoning field (`reasoning_content` or `reasoning`);
+   and the model-name form. *Verify:* the lead states what was kept.
 1. **Request translation** (`src/translator/types.ts`, `request.ts`, fixtures of Claude Code's requests; a
-   developer). Pure, no network. *Verify:* tests of every row of section 5; reviewer-01.
+   developer). Pure, no network. It takes its own small options type (`{ model, models, thinking }`), not the
+   `Profile`, whose new fields come only in step 4. *Verify:* tests of every row of section 5, an empty
+   `system` entry among them; reviewer-01.
 2. **Answer translation** (`stream.ts`, `sse.ts`; a developer). Chunks in, events out, with the contract
    cases: tool arguments in five or more pieces that cut a UTF-8 character and an escape, two parallel
    calls interleaved by `index`, no `id`, no `index`, a call whole in one chunk, empty arguments, text
    and a tool in one turn, reasoning in both spellings and reasoning with no text, reasoning then a tool,
    a gateway that says `stop` after a tool call, `length`, `content_filter`, usage in a last chunk with
    empty `choices` and no usage at all, a stream cut short, a stream that closes with only `[DONE]`,
-   malformed JSON in the middle, an error in the middle, a long silence (`ping` with no upstream byte).
+   malformed JSON in the middle, an error in the middle (with a `text` block open, and with none), a long
+   silence (`ping` every 10 seconds with no upstream byte), a first chunk with `content: ""`, `finish_reason:
+   length` in the middle of a call (ends `max_tokens`, no `tool_use`), the same chunks collected into a
+   non-streaming body (blocks, parsed `input`, `stop_reason`, `usage`), and the usage map.
    *Verify:* reviewer-01; a test that reads the events with the rules of the protocol document (one open
    block, rising indexes, `message_start` first, `message_delta` then `message_stop` last, and a stream
    that ends early has **no** `message_stop`).
@@ -466,25 +537,47 @@ Tests use fake keys and a fake OpenAI server; the real gateway is the lead's alo
    length); an unreachable upstream answers `api_error` at once; a fake that accepts and stays mute ends
    in the time limit; a fake that sends an endless line, endless arguments or an endless answer ends in a
    limit, not in memory; a request with an image is refused before any connection to the gateway is made;
-   `?beta=true`, `HEAD /api/hello`, `count_tokens` and an unknown path. Routing
+   `?beta=true`, `HEAD /api/hello`, `count_tokens` and an unknown path; a `stream: false` request (the
+   fake still streams); `retry-after` as a date; the "context too long" error of the gateway becomes
+   `400` with `Prompt is too long`; the time limits with timers the test makes short. Routing
    cases: `POST http://other/v1/messages`, `//v1/messages`, `/v1/messages/../x`, `%2e`, a duplicate
    `Host`, a `Host` with a trailing dot, `localhost:<port>` (`421`), `OPTIONS` (`404`, no CORS header); a
    test reads `server.address().address` and it is `127.0.0.1`; a key of another length gets `401` with no
    exception. *Verify:* security-01 and reviewer-01.
 4. **The profile** (`env-profile.ts`, `profile-command.ts`, `profile-menu.ts`, `menu-texts.ts`; a
    developer). `REIN_GATEWAY_API`, `REIN_THINKING`, their validation, `add`/`edit`/`list`, the menu
-   screens in both languages, `--api` and `--thinking`, `rein profile test` for `openai`. *Verify:* both
+   screens in both languages, `--api` and `--thinking`, `rein profile test` for `openai`, and `import` of a
+   `.env` with the two names. *Verify:* both
    verifiers.
-5. **The session** (`profile-session.ts`, `launch.ts`, `team/profiles.ts`, `team/launch.ts`; a developer).
-   Start the translator for an `openai` profile, build the settings after the port is known, put the local
-   key in `claude`'s environment, close on exit and on signals, in solo, guided, lead and member. The
-   test of section 3 with a fake `claude` and a fake server, and one with a real `claude` against the fake
-   server only when `claude` is installed: a task with a tool ends `success`; and with a fake that cuts
-   the stream in the middle of a tool call, `claude` says the response may be incomplete and runs no
-   tool, and with arguments cut in a way a tolerant parser would complete (nothing may run). Measure
-   what `claude` shows when the error event is followed by a clean end and by a dropped connection.
-   Tests of `NO_PROXY` (`127.0.0.1` is added to both spellings for an `openai` profile) and of the refusal
-   when `NODE_TLS_REJECT_UNAUTHORIZED=0`. Measure the memory of a team of seven. *Verify:* both verifiers.
+5. **The session** (a developer; two parts, each shippable alone). The server of step 3 is started and
+   closed by the session code, and this is more than "make `--settings` wait": `runMemberSession` is
+   synchronous and builds `memberArgs(...)`, which carries `--settings`, as an argument of `ports.exec(...)`
+   (`src/team/launch.ts:93-97`), and `exec` is `launch`, which leaves the process (`src/ports.ts:107`,
+   `src/launch.ts:148-152`). So the `exec` port becomes asynchronous, or takes a "before start" hook that
+   returns the settings. The other callers move with it: `src/cli.ts:89`, `225`, `242`, `src/team/start.ts:91`
+   (`leadExec`), `src/team/resume.ts:357` (`launchLead`), and the fake ports of the tests.
+   Today's code also assumes `mode: 'helper' | 'token'` (`src/profile-session.ts:39`). An `openai` profile
+   gets its own value (`translator`): `profileEnv` (lines 272-281) puts the **local** key in
+   `ANTHROPIC_AUTH_TOKEN`, never the gateway's; the refusal "a `settings.json` holds
+   `ANTHROPIC_AUTH_TOKEN`" (around line 213) runs for it too, because a token from a file wins over the local
+   one and gives `401`; `profileSettings` adds `NO_PROXY`, `no_proxy` and `CLAUDE_STREAM_IDLE_TIMEOUT_MS`
+   to the forced `env`, and the test of section 3 covers the leak.
+   - **5a. Solo and guided** (`profile-session.ts`, `launch.ts`, `cli.ts`, `context-session.ts`): start,
+     build the settings, close in a `finally` and on the signals, also when `claude` does not start.
+   - **5b. Teams** (`team/profiles.ts`, `team/launch.ts`, `start.ts`, `resume.ts`): the same for the lead
+     and each member.
+   Tests: section 3 with a fake `claude` and a fake server; one with a real `claude` against the fake
+   server only when `claude` is installed (a task with a tool ends `success`); a fake that cuts the stream
+   in the middle of a tool call, and arguments cut in a way a tolerant parser would complete (nothing may
+   run); `NO_PROXY` and `no_proxy` hold `127.0.0.1` even with a `NO_PROXY` in a settings file; the refusal
+   when `NODE_TLS_REJECT_UNAUTHORIZED=0`; a spawn failure closes the server. **Measure, with the real
+   `claude` and a fake server, and write the result in the ADR:** (1) what `claude` shows for an `error`
+   event followed by a clean end and by a dropped connection; (2) with a text block open and closed, and
+   per error type, whether it keeps the text, retries or ends; (3) a fake that takes 6 minutes to write
+   one tool call, with a `ping` every 10 seconds, with and without `CLAUDE_STREAM_IDLE_TIMEOUT_MS`
+   (a manual run, not part of `npm test`); (4) the non-streaming fallback after a cut stream; (5) whether
+   `claude` reads `input_tokens` from `message_delta`; (6) the memory of a team of seven.
+   *Verify:* both verifiers.
 6. **Docs** (tech-writer, both languages): the profile guide gets the `openai` kind, the limits of section
    11 and the plain statement that the model decides the quality. *Verify:* reviewer-01, and security-01
    for what it says about the key.
@@ -495,7 +588,8 @@ Tests use fake keys and a fake OpenAI server; the real gateway is the lead's alo
 
 Of the user (passed on by the lead, 2026-12-16):
 
-- The translator is rein's own, in six steps. `REIN_THINKING` is off by default and on by profile.
+- The translator is rein's own, in six steps of work (1 to 6; steps 0 and 7 are the lead's checks).
+  `REIN_THINKING` is off by default and on by profile.
 - There is no `HTTPS_PROXY` between the machines and the gateway: no proxy step.
 
 Of the lead, within the plan, for the user:
@@ -518,3 +612,8 @@ Of the lead, within the plan, for the user:
   the docs ("after an image, use `/clear` or `/compact`"); the other way is to replace the image with the
   text `[an image was omitted]` and go on, which needs the user's word. rein's recommendation: the
   placeholder, because a session that is stuck for good is worse than a model that cannot see a picture.
+  The same rule would cover an image inside a `tool_result` (a `Read` of a picture): with the refusal, that
+  one also sticks the session, and the user cannot undo it without `/clear`.
+- Which code or phrase does the gateway use for "context too long"? Proposed answer: step 0 sends one
+  request that is too long on purpose if the lead agrees, or the first real occurrence adds it to the table
+  of section 6; until then the session meets a plain `400`.
