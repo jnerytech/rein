@@ -478,5 +478,12 @@ describe('the profile of the guided context session before a team starts or come
     startTeam(teamFromPersonas(['tester']), 'team', catalog, { cwd: w.cwd, profile: { name: 'a' } }, w.ports);
     w.user(`REIN_A_GATEWAY_URL=${URL_C}\nREIN_A_GATEWAY_KEY=${KEY_A}\n`);
     expect(() => guidedProfile({ run: run(w.ports) }, w.ports, texts)).toThrow(LocalizedError);
+    try {
+      guidedProfile({ run: run(w.ports) }, w.ports, texts);
+    } catch (err) {
+      // Words for the person who asked for --context, not for a member that did not start.
+      expect((err as LocalizedError).localized(texts)).toContain('the context session did not open');
+      expect(JSON.stringify((err as LocalizedError).localized(MENU_TEXTS['pt-BR']))).toContain('sessão de contexto');
+    }
   });
 });

@@ -777,6 +777,8 @@ const en = {
     hostChangedDeclined: (name: string, was: string): string => `Stopped, as you answered no: profile ${name} stays with ${was} for this team. Put the old address back in the files, or start a new team.`,
     memberHostChanged: (name: string, was: string, now: string): string =>
       `Profile ${name} sent this team's sessions to ${was}, and the files now say ${now}, so the member did not start. Run rein team resume in a terminal: it asks before the key goes to ${now}.`,
+    contextHostChanged: (name: string, was: string, now: string): string =>
+      `Profile ${name} sent this team's sessions to ${was}, and the files now say ${now}, so the context session did not open. Run rein team resume in a terminal first: it asks before the key goes to ${now}. Then run the command with --context again.`,
   },
   profileCmd: {
     badName: (name: string): string => `${name} is not a profile name: lowercase letters, digits and hyphens, and not env, default, gateway, model, tool, config or profile.`,
@@ -1715,6 +1717,8 @@ const ptBR: MenuTexts = {
     hostChangedDeclined: (name, was) => `Parei, como você respondeu não: o perfil ${name} fica em ${was} para esta equipe. Ponha o endereço antigo de volta nos arquivos, ou comece uma equipe nova.`,
     memberHostChanged: (name, was, now) =>
       `O perfil ${name} mandava as sessões desta equipe para ${was}, e os arquivos agora dizem ${now}, então o membro não começou. Rode rein team resume num terminal: ele pergunta antes de a chave ir para ${now}.`,
+    contextHostChanged: (name, was, now) =>
+      `O perfil ${name} mandava as sessões desta equipe para ${was}, e os arquivos agora dizem ${now}, então a sessão de contexto não abriu. Rode antes rein team resume num terminal: ele pergunta antes de a chave ir para ${now}. Depois rode o comando de novo com --context.`,
   },
   profileCmd: {
     badName: (name) => `${name} não é um nome de perfil: letras minúsculas, dígitos e hífens, e não env, default, gateway, model, tool, config nem profile.`,
