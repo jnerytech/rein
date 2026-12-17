@@ -669,7 +669,15 @@ and six `openai` members (fake keys, a fake gateway on 127.0.0.1 that streams a 
 as `node dist/cli.js team member <run> <name>` with `REIN_CLAUDE_BIN` pointing to a script that sleeps,
 read `VmRSS` of every process, make 40 short streamed calls to each translator (the fake `claude` reads
 the address from its `--settings` and the local key from `ANTHROPIC_AUTH_TOKEN`), and read it again.
-The script was a manual test outside `npm test` and was not committed.
+Four things that make it fail if missed: (1) the command of a member ends with
+`--files <checkout root> <the user's profile file>`, or it says the member names no profile files; (2) every
+process runs with the same `HOME`, `XDG_STATE_HOME` and `XDG_CONFIG_HOME` the team was recorded with (the
+record keeps the `~/.claude` folder), and the team is written on disk in `<XDG_STATE_HOME>/rein/teams`, not
+in memory; (3) the fake `claude` is also called with no `--settings`, to learn its flags (`--help`), and must
+print a line with `--system-prompt-snapshot` and exit 0; it sleeps only when `--settings` is there; (4) the
+value of `--settings` can be the path of a file (rein writes the JSON to a file of mode 600), so the fake
+reads the file when the value does not start with `{`. The script was a manual test outside `npm test` and
+was not committed.
 
 ## Decisions
 
