@@ -29,11 +29,6 @@ function textOf(content: unknown): string {
   return parts.join(JOIN);
 }
 
-/** The `system` field: a text or a list of blocks, joined; a block with no text is dropped and its neighbours join. */
-function systemText(system: unknown): string {
-  return textOf(system);
-}
-
 /** A tool result as a `tool` message: the text of its content, with `Error: ` before it when `is_error` is true. */
 function toolMessage(block: Json): OpenAIMessage {
   const text = textOf(block.content);
@@ -60,7 +55,7 @@ function pushUser(out: OpenAIMessage[], text: string): void {
 function convertMessage(out: OpenAIMessage[], message: Json): void {
   const content = message.content;
   if (message.role === 'assistant') {
-    const blocks = Array.isArray(content) ? content : [];
+    const blocks = Array.isArray(content) ? content : typeof content === 'string' ? [{ type: 'text', text: content }] : [];
     const text = textOf(blocks.filter((block) => isRecord(block) && block.type === 'text'));
     const calls = toolCalls(blocks);
     // An assistant message that only thought has nothing to send.
@@ -108,7 +103,7 @@ function toolChoiceOf(choice: unknown): OpenAIToolChoice | undefined {
 export function toOpenAI(request: unknown, options: TranslatorOptions): OpenAIRequest {
   const source: Json = isRecord(request) ? request : {};
   const messages: OpenAIMessage[] = [];
-  const system = systemText(source.system);
+  const system = textOf(source.system);
   if (system !== '') messages.push({ role: 'system', content: system });
   if (Array.isArray(source.messages)) for (const message of source.messages) if (isRecord(message)) convertMessage(messages, message);
 

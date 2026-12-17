@@ -50,6 +50,14 @@ describe('messages', () => {
     expect(out.messages).toEqual([{ role: 'user', content: 'a\n\nb' }]);
   });
 
+  it('an assistant message whose content is a string keeps its text', () => {
+    expect(translate(turn({ role: 'user', content: 'a' }, { role: 'assistant', content: 'b' }, { role: 'user', content: 'c' })).messages).toEqual([
+      { role: 'user', content: 'a' },
+      { role: 'assistant', content: 'b' },
+      { role: 'user', content: 'c' },
+    ]);
+  });
+
   it('an assistant tool_use is a tool call with its arguments as JSON text, and the text beside it stays', () => {
     const out = translate(turn({ role: 'assistant', content: [{ type: 'text', text: 'running' }, { type: 'tool_use', id: 'toolu_1', name: 'Bash', input: { command: 'echo "é"' } }, { type: 'tool_use', id: 'toolu_2', name: 'Read', input: {} }] }));
     expect(out.messages).toEqual([
