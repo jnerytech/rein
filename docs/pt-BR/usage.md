@@ -44,6 +44,7 @@ rein project store [...]    Show or move where rein keeps this project's files (
 | `--mode <mode>` | `yolo` \| `default` \| `acceptEdits` \| `auto` \| `plan` (`auto`: um classificador aprova o que parece seguro e pergunta o resto) |
 | `-i`, `--interactive` | Abre o menu, mesmo com outros argumentos |
 | `--list` | Lista as personas, com o modelo e o effort de cada [tier de custo](#tiers-de-custo) e onde trabalha um membro de equipe com cada uma |
+| `--profile <nome>`, `--no-env` | Use um [perfil de gateway](profiles.md) dos arquivos `REIN_*` nesta sessão, ou ignore esses arquivos (uma equipe também aceita `--profile`) |
 | `--last` | Retoma a última sessão salva da persona nesta pasta (abre uma nova se não houver) |
 | `--print-cmd` | Mostra o comando `claude` em vez de rodá-lo; pode escrever o [`.rein/.gitignore`](project-files.md#onde-o-rein-guarda-os-arquivos-do-projeto) |
 | `-h`, `--help` | Mostra a ajuda (`rein team --help` para equipes) |
@@ -145,6 +146,8 @@ e conduzi-la pelo claude.ai ou pelo app do Claude. Ela aparece ali com o nome da
 - As sessões guiadas (`rein context new`, `rein persona new`, `rein persona copy`) nunca o têm, e o rein avisa isso no começo ([O modo é seu](project-context.md#editar-e-gerenciar-os-arquivos)).
 
 ## Gateway e credencial
+
+Um gateway da empresa guardado em arquivos `REIN_*`, com a chave, os nomes dos modelos e um perfil por sessão, está em [Perfis de gateway](profiles.md). Esta seção é sobre o endereço e a chave que você define na sua pasta do Claude Code ou no seu terminal.
 
 Toda sessão que o rein abre vai para onde **você** escolheu, seja o que for que os arquivos do projeto digam. Uma
 sessão solo e uma equipe escolhem em lugares diferentes: a sessão solo, pelas suas opções, pela sua pasta do Claude

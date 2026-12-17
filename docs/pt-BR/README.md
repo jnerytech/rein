@@ -78,6 +78,7 @@ Modelos, efforts, suas próprias personas e o método por trás delas estão em 
 | --- | --- |
 | [Uso](usage.md) | Opções, modelo e effort, tiers de custo, Remote Control, compactação, o menu, nomes de sessão, variáveis de ambiente |
 | [Personas](personas.md) | A lista completa, suas próprias personas, por que `--append-system-prompt` |
+| [Perfis de gateway](profiles.md) | Um gateway de modelos da empresa em arquivos `REIN_*`, um perfil por sessão ou por membro da equipe |
 | [Contexto do projeto](project-context.md) | Arquivos de contexto que contam a toda persona sobre o seu projeto |
 | [Arquivos do projeto](project-files.md) | Onde o rein guarda os seus arquivos, o `.rein/` no git, specs e o board de tarefas |
 | [Equipes](teams.md) | Iniciar uma equipe, a líder, como o trabalho flui, opções e arquivos de equipe |

@@ -218,7 +218,7 @@ ou `--mode <mode>` para mudar isso em todas elas, e rode equipes só em reposit�
 
 **Opções** para iniciar uma equipe: `--members a,b,c`, `--name <team>`, `--lang <tag>`/`--pt`,
 `--tier <t>` ([tier de custo](usage.md#tiers-de-custo)), `--model <m>`, `--effort <e>`,
-`--autocompact <w>` ([janela](#janela-de-compactação-por-sessão)), `--safe`/`--mode <m>`, `--no-worktrees`
+`--autocompact <w>` ([janela](#janela-de-compactação-por-sessão)), `--profile <nome>`/`--profiles <persona|membro>=<nome>,...`/`--no-env` ([perfis de gateway](profiles.md#perfis-numa-equipe)), `--safe`/`--mode <m>`, `--no-worktrees`
 ([Onde os membros trabalham](worktrees.md#onde-os-membros-trabalham-git-worktrees)), `--save <name>` (num projeto git salva no `.rein/teams` do repositório, com os
 outros arquivos do projeto; nos demais casos, ou quando o projeto guarda os arquivos fora do repositório, em `~/.config/rein/teams`.
 `--project` e `--user` escolhem o lugar, e só funcionam com `--save`), e `--print-cmd` para ver os comandos sem iniciar nada.

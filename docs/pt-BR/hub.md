@@ -24,6 +24,7 @@ Depois vêm as colunas:
 | `member` | `lead` ou o nome do membro. Um `!` depois dele significa que o [contexto dele está desatualizado](project-context.md#contexto-do-projeto): os arquivos de contexto mudaram desde que ele iniciou. A última linha do painel avisa. |
 | `persona` | A persona do membro. |
 | `branch` | A branch git do membro, quando ele trabalha na própria worktree. A coluna só aparece quando algum membro tem uma; uma branch longa perde o começo, não o fim. |
+| `profile` | O [perfil de gateway](profiles.md#perfis-numa-equipe) com que a sessão roda, como `nome (host)`. A coluna só aparece quando alguma sessão tem um. |
 | `state` | `busy`, `idle`, `starting`, `exited` ou `stopped`; para busy e idle, há quanto tempo. |
 | `ctx` | Contexto usado, como uma barra e uma porcentagem do ponto em que a sessão auto-compacta quando a coluna compact mostra um valor (limitado à janela do modelo), senão da janela do modelo; para em 100%. |
 | `tokens` | Contexto usado e a janela de contexto do modelo, em tokens (por exemplo `270.8k/1.0M`). |

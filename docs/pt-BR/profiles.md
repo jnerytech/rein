@@ -1,0 +1,169 @@
+# Perfis de gateway
+
+[← rein](README.md) · [English](../en/profiles.md)
+
+**Nesta página**
+
+- [Crie um perfil](#crie-um-perfil)
+- [Onde um perfil fica](#onde-um-perfil-fica)
+- [Os nomes que um perfil pode definir](#os-nomes-que-um-perfil-pode-definir)
+- [Qual perfil uma sessão usa](#qual-perfil-uma-sessão-usa)
+- [Confira se o gateway aceita os modelos](#confira-se-o-gateway-aceita-os-modelos)
+- [Perfis numa equipe](#perfis-numa-equipe)
+- [O que o rein faz para proteger a chave](#o-que-o-rein-faz-para-proteger-a-chave)
+- [Comandos](#comandos)
+
+Um **perfil** é o endereço de um gateway de modelos (um servidor que a sua empresa mantém na frente dos modelos), a chave dele e os nomes que o gateway dá a cada modelo. Você o escreve num arquivo de texto com nomes `REIN_`. Uma sessão iniciada com o perfil manda o trabalho para esse gateway, e não para o seu login do claude.ai.
+
+Use perfis quando você trabalha com um gateway da empresa, ou com mais de um. Para um só gateway definido na sua pasta do Claude Code, veja [Gateway e credencial](usage.md#gateway-e-credencial).
+
+## Crie um perfil
+
+Você pode digitar o perfil num terminal, escrever o arquivo você mesmo ou copiar um arquivo que recebeu.
+
+**Com perguntas.** Num terminal, rode:
+
+```sh
+rein profile add
+```
+
+O rein pergunta o nome, o endereço do gateway, os nomes dos modelos, o modelo padrão, como a chave chega ao Claude Code e onde salvar. A chave vem por último, num campo que não mostra nada enquanto você digita. No fim ele imprime o comando equivalente, sem a chave, e oferece testar os modelos.
+
+**À mão.** Acrescente as linhas a `~/.config/rein/profiles.env`, que só você pode ler (`chmod 600`). A chave fica no arquivo e em nenhum outro lugar:
+
+```sh
+REIN_EMPRESA_A_GATEWAY_URL=https://gateway.example.com
+REIN_EMPRESA_A_GATEWAY_KEY=sk-FALSA-nao-use
+REIN_EMPRESA_A_MODEL_SONNET=sonnet-of-the-gateway
+REIN_EMPRESA_A_MODEL_DEFAULT=sonnet
+```
+
+**De um arquivo que você recebeu.** `rein profile import` copia os perfis de um `.env`, ou de um `settings.json` do Claude Code, para o seu arquivo de usuário. Ele mostra o endereço de cada perfil e pergunta antes de copiar. Para um `.env`, depois oferece apagar a origem:
+
+```sh
+rein profile import ./gateway.env --as empresa-a
+```
+
+Depois use o perfil:
+
+```sh
+rein --developer --profile empresa-a
+```
+
+A primeira mensagem da sessão nomeia o perfil e o host do gateway, e diz que o seu login do claude.ai não é usado.
+
+## Onde um perfil fica
+
+O rein lê três arquivos. Para um nome de perfil, o último arquivo que define o `REIN_..._GATEWAY_URL` dele dá o perfil inteiro, a chave também. Uma linha de mesmo nome num arquivo anterior é ignorada, e o rein avisa. Um perfil nunca pega a chave de outro arquivo.
+
+| Arquivo | Para quem | Lido quando |
+| --- | --- | --- |
+| `~/.config/rein/profiles.env` | Você, em todo projeto | Sempre. É o lugar padrão de `rein profile add` e `import`, com modo 600 |
+| `.env` na raiz do repositório | Este projeto | Você roda o `rein` nesse repositório |
+| `.env.local` na raiz do repositório | Você, neste projeto | Igual, e vale mais que o `.env` |
+
+O rein não lê outra pasta nem outro nome `.env.*`. A raiz é a pasta de cima da árvore de trabalho do git, ou a pasta atual fora do git. Nomes que não estão na tabela seguinte nunca são lidos de um arquivo, então o `.env` da sua aplicação fica em paz.
+
+Ponha o perfil no seu arquivo de usuário quando puder. Uma chave que é de um só projeto vai no `.env.local` dele, que o git deve ignorar.
+
+## Os nomes que um perfil pode definir
+
+O perfil chamado `empresa-a` usa nomes que começam com `REIN_EMPRESA_A_`. Linhas sem nome no meio (`REIN_GATEWAY_URL`) formam o perfil `env`. Um nome tem letras minúsculas, dígitos e hífens, e na chave vai em maiúsculas com sublinhados. `env`, `default`, `gateway`, `model`, `tool`, `config` e `profile` já estão em uso.
+
+| Nome | Significado |
+| --- | --- |
+| `REIN_GATEWAY_URL` | O endereço do gateway. `https`, ou `http` só para `localhost`, `127.0.0.1` e `::1`. Sem usuário, senha, query nem fragmento |
+| `REIN_GATEWAY_KEY` | A chave. Caracteres imprimíveis, sem espaço |
+| `REIN_MODEL_OPUS`, `_SONNET`, `_HAIKU`, `_FABLE` | O nome que o gateway dá a cada família de modelo. Vazio ou ausente: o gateway não a oferece |
+| `REIN_MODEL_DEFAULT` | A família do modelo padrão: `opus`, `sonnet`, `haiku` ou `fable`, uma que tenha nome |
+| `REIN_TOOL_SEARCH` | `on` ou `off`. Ausente: a escolha do Claude Code |
+| `REIN_KEY_MODE` | `helper` (o padrão) ou `token`: como a chave chega ao Claude Code, veja [abaixo](#o-que-o-rein-faz-para-proteger-a-chave) |
+| `REIN_CONFIG_DIR` | A pasta do Claude Code do perfil, para uma sessão solo. Lido só do seu arquivo de usuário |
+| `REIN_PROFILE` | O perfil que os arquivos escolhem por padrão. Sem ele, `env` quando os arquivos têm `REIN_GATEWAY_URL` |
+
+O `REIN_GATEWAY_URL` ou o `REIN_GATEWAY_KEY` do próprio terminal não é uma fonte: o rein o ignora e avisa. Um valor ruim faz parar a sessão que usa aquele perfil, e a mensagem nomeia o arquivo e a linha, nunca o valor. Um perfil que nenhuma sessão usa pode estar quebrado: o `rein profile list` só mostra o problema dele.
+
+## Qual perfil uma sessão usa
+
+O rein pega o primeiro destes que responde. Vale para uma sessão solo, para os guiados `rein context new`, `rein persona new` e `rein persona copy`, e para a líder e os membros de uma equipe.
+
+1. `--profile <nome>` no comando.
+2. O perfil do projeto, salvo com `rein profile use <nome>`.
+3. `REIN_PROFILE` no `.env.local`, depois no `.env`.
+4. `REIN_PROFILE` no seu arquivo de usuário.
+5. O perfil `env`, quando um arquivo tem `REIN_GATEWAY_URL` sem nome.
+6. Nenhum: a sessão roda como antes, na sua própria conta.
+
+Um nome que nenhum arquivo define faz parar a sessão, e a mensagem lista os nomes que existem. `--no-env` pula os três arquivos num comando; ele não pode ser usado junto com `--profile`.
+
+Um perfil com gateway substitui o seu login do claude.ai naquela sessão. Se o seu próprio `settings.json` já manda as sessões para outro gateway, o rein para e nomeia os dois. Ele não escolhe entre dois gateways: tire um, ou comece com `--no-env`.
+
+## Confira se o gateway aceita os modelos
+
+Um gateway responde com erro a um modelo que ele não lista, e o Claude Code mostra isso no meio da sessão. Confira antes:
+
+```sh
+rein profile test empresa-a
+```
+
+O rein manda um pedido mínimo para cada nome de modelo do perfil, ao endereço do próprio perfil, com a chave lida dentro do rein. Ele não manda nada a outro endereço e nunca segue um redirecionamento. Diz em palavras simples se a chave foi recusada, o modelo foi recusado, o acesso foi negado, o gateway redirecionou ou a espera acabou. Nunca imprime o corpo da resposta. Um gateway alcançável só por um proxy responde "esgotou o tempo" no teste e ainda pode funcionar na sessão, porque o teste não usa o `HTTPS_PROXY`.
+
+Se o gateway recusa um modelo, compare o `REIN_MODEL_<FAMÍLIA>` com a lista do próprio gateway.
+
+## Perfis numa equipe
+
+A equipe tem um perfil padrão e cada membro pode ter o seu. O rein calcula os perfis uma vez, quando a equipe começa, no seu checkout principal. Os membros nunca leem um `.env` do worktree deles.
+
+```sh
+rein team --members developer,reviewer --profile empresa-a --profiles reviewer=empresa-b
+rein team add developer --profile empresa-b
+```
+
+- **O perfil da equipe** vem da ordem acima (`--profile`, o salvo, os arquivos).
+- **O perfil de um membro** é o primeiro de: `rein team add <persona> --profile <nome>`; `--profiles <persona|membro>=<nome>,...` no começo (o nome de um membro vale mais que o de uma persona); o perfil da equipe.
+- **Um membro nunca muda de perfil.** Para mudar, remova o membro e adicione outro. Assim o código de cada sessão vai para uma conta só.
+- **A pasta do Claude Code é uma só para a equipe.** Os membros falam entre si por nome, e isso só funciona dentro de uma pasta, então um perfil com `REIN_CONFIG_DIR` é recusado numa equipe.
+- **O arquivo da equipe não guarda nome de perfil.** O `.rein/teams/*.json` vai para o git, e um clone poderia escolher qual das suas contas um papel usa. O rein ignora um perfil ali e avisa. Suas escolhas ficam no `project.json` privado do projeto.
+- **Uma equipe retomada mantém as contas.** Em `resume`, `refresh` e `add`, o rein lê os arquivos de novo e compara o nome e o endereço de cada perfil. Se o endereço mudou, ele para, e num terminal pergunta uma vez se é o mesmo gateway num endereço novo, mostrando o endereço inteiro e dizendo que a chave vai para lá. Se o perfil ou a chave sumiu, ele para e nomeia o arquivo. Uma equipe que começou sem perfil nunca pega o que os arquivos têm agora.
+- **Veja quem usa o quê.** `rein team status` e `rein team list` mostram o perfil da equipe com o host, e o [hub](hub.md) mostra uma coluna com o perfil de cada sessão.
+
+Uma execução de equipe com perfis tem a versão 5 do registro. Um rein mais antigo não consegue retomá-la.
+
+## O que o rein faz para proteger a chave
+
+A chave fica no arquivo que você escolheu e em nenhum outro lugar. Isto é o que o rein faz, e o que ele não consegue fazer.
+
+**Antes de ler um arquivo**
+
+- Um `.env` ou `.env.local` que o git versiona é recusado quando define um nome de perfil, porque a chave iria para todos que clonarem. O rein manda você rodar `git rm --cached .env` e pôr o perfil no `.env.local` ou no seu arquivo de usuário. Se ele não consegue saber (sem `git`, um repositório de outro dono), recusa também.
+- Um arquivo que o git não ignora recebe um aviso com a linha segura, o `.git/info/exclude`, que fica só na sua máquina. Um arquivo que outros podem ler recebe um aviso com `chmod 600`.
+- Um arquivo tem de ser comum, não um link, ser seu e ter no máximo 64 KB.
+- Na primeira vez que o arquivo de um projeto define ou escolhe um perfil, o rein pergunta, com "não" marcado: "`.env.local` manda o código deste projeto para <endereço>, e não para o seu login do claude.ai. Esse servidor vê o código e decide os comandos que o agente roda. Continuar?" Um perfil novo, um endereço novo ou uma porta nova perguntam de novo. Sem terminal e sem esse "sim", o rein para. Um perfil do seu arquivo de usuário escolhido por você não pergunta nada.
+
+**Como a chave chega ao Claude Code.** `REIN_KEY_MODE` tem dois valores.
+
+- **`helper` (o padrão).** O rein dá ao Claude Code um comando pequeno que lê a chave dos arquivos a cada chamada. A chave não está em nenhum argumento nem em variável de ambiente. O comando deixa de dar a chave se o arquivo sumiu, passou a ser versionado pelo git, virou um link, ou aponta para outro endereço que não o da sessão ao começar.
+- **`token`.** O rein põe a chave no ambiente do Claude Code. Use só se o seu gateway recusa os dois cabeçalhos que o `helper` manda. A chave então aparece para todo comando, hook e servidor de ferramentas que o Claude Code inicia, é lida uma vez no começo, e as conferências acima não se repetem. Antes, peça ao administrador do gateway que aceite os dois cabeçalhos.
+
+**Onde a chave nunca vai:** um argumento, um log, o `--print-cmd` (ele mostra "key: set, read from <arquivo>"), uma mensagem de erro, o registro da execução, o hub, um prompt, ou a sessão tmux de uma equipe.
+
+**O que o agente ainda alcança.** O rein acrescenta regras que impedem o Claude de ler os arquivos que guardam uma chave, e de editar os arquivos de perfil e o registro privado do projeto. Elas barram o acidente: `cat`, `grep`, `Read`. Não barram um agente que decidiu: `sh -c "cat arquivo"`, um glob, `node -e` e mais alguns caminhos passam. No modo `helper`, um agente que roda o comando pega a chave, como pegaria com `cat`. No modo `token` a chave também está no ambiente. Use uma chave com limite, que a empresa possa revogar.
+
+Os comandos que escrevem a chave (`add`, `key`, `import`) a recebem só num campo oculto, num terminal. Não há opção, variável nem entrada padrão para ela. Sem terminal, `add`, `key` e `import` não escrevem nada, e o `edit` muda só o que as opções dele nomeiam.
+
+## Comandos
+
+| Comando | O que faz |
+| --- | --- |
+| `rein profile list` | Perfis, o endereço e onde estão. Um perfil com problema mostra o motivo |
+| `rein profile add [nome]` | Perfil novo. As opções respondem à pergunta delas: `--url`, `--opus`, `--sonnet`, `--haiku`, `--fable`, `--default <família>`, `--tool-search on\|off`, `--key-mode helper\|token`, `--in user\|project`. Precisa de terminal |
+| `rein profile edit <nome>` | Muda o que as opções nomeiam. Sem nenhuma, num terminal, pergunta |
+| `rein profile key <nome>` | Troca a chave, num campo oculto |
+| `rein profile remove <nome>` | Remove as linhas do perfil, depois de perguntar. O resto do arquivo fica |
+| `rein profile use <nome>` | As sessões deste projeto usam o perfil |
+| `rein profile import <arquivo>` | Copia perfis para o seu arquivo de usuário. `--name` escolhe um, `--as` o renomeia, `--overwrite` troca um que já existe. Precisa de terminal |
+| `rein profile test <nome>` | Um pedido mínimo por nome de modelo, para saber se o gateway o aceita |
+
+`add`, `edit` e `import` escrevem só as linhas do perfil que mudam, num arquivo com modo 600, e mantêm as suas outras linhas e comentários. Se o git não ignora o `.env.local` do projeto, o `add` oferece pô-lo no `.git/info/exclude`.
+
+O `import` só pega as linhas sem nome de um arquivo, e um `settings.json`, com `--as <nome>`. Ele nunca copia o `REIN_PROFILE`: use `rein profile use`. De um `settings.json` ele lê o endereço, a chave e os nomes dos modelos, e mais nada, então um helper ou um hook desse arquivo nunca roda. Se já existe um perfil com esse nome, o rein mostra o endereço antigo e o novo e pergunta antes de trocar. O `--overwrite` não pula essa pergunta.

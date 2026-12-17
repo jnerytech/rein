@@ -44,6 +44,7 @@ rein project store [...]    Show or move where rein keeps this project's files (
 | `--mode <mode>` | `yolo` \| `default` \| `acceptEdits` \| `auto` \| `plan` (`auto`: a classifier approves what looks safe and asks for the rest) |
 | `-i`, `--interactive` | Open the menu, even with other arguments |
 | `--list` | List personas, with their model and effort in each [cost tier](#cost-tiers) and where a team member with each one works |
+| `--profile <name>`, `--no-env` | Use a [gateway profile](profiles.md) from the `REIN_*` files in this session, or ignore those files (a team takes `--profile` too) |
 | `--last` | Resume this folder's latest saved session of the persona (new one if none) |
 | `--print-cmd` | Print the `claude` command instead of running it; it may write [`.rein/.gitignore`](project-files.md#where-rein-keeps-project-files) |
 | `-h`, `--help` | Show the help (`rein team --help` for teams) |
@@ -145,6 +146,8 @@ and steer it from claude.ai or the Claude app. It shows there under the session'
 - The guided sessions (`rein context new`, `rein persona new`, `rein persona copy`) never have it, and rein says so at the start ([The mode is yours](project-context.md#edit-and-manage-the-files)).
 
 ## Gateway and credential
+
+A company gateway kept in `REIN_*` files, with its key, its model names and one profile for each session, is in [Gateway profiles](profiles.md). This section is for the address and the key you set in your Claude Code folder or your terminal.
 
 Every session rein opens goes where **you** chose, whatever the project's own files say. A solo session and a
 team choose in different places: a solo session from your options, your Claude Code folder and your terminal; a

@@ -78,6 +78,7 @@ Models, efforts, your own personas and the method behind them are in [Personas](
 | --- | --- |
 | [Usage](docs/en/usage.md) | Options, model and effort, cost tiers, Remote Control, compaction, the menu, session names, environment variables |
 | [Personas](docs/en/personas.md) | The full list, your own personas, why `--append-system-prompt` |
+| [Gateway profiles](docs/en/profiles.md) | A company model gateway in `REIN_*` files, one profile for each session or team member |
 | [Project context](docs/en/project-context.md) | Context files that tell every persona about your project |
 | [Project files](docs/en/project-files.md) | Where rein keeps its files, `.rein/` in git, specs and the task board |
 | [Teams](docs/en/teams.md) | Start a team, the lead, how work flows, team options and files |

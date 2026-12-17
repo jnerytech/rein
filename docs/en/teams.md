@@ -218,7 +218,7 @@ or `--mode <mode>` to change it for all of them, and run teams only in repositor
 
 **Options** for starting a team: `--members a,b,c`, `--name <team>`, `--lang <tag>`/`--pt`,
 `--tier <t>` ([cost tier](usage.md#cost-tiers)), `--model <m>`, `--effort <e>`,
-`--autocompact <w>` ([window](#compaction-window-per-session)), `--safe`/`--mode <m>`, `--no-worktrees`
+`--autocompact <w>` ([window](#compaction-window-per-session)), `--profile <name>`/`--profiles <persona|member>=<name>,...`/`--no-env` ([gateway profiles](profiles.md#profiles-in-a-team)), `--safe`/`--mode <m>`, `--no-worktrees`
 ([Where members work](worktrees.md#where-members-work-git-worktrees)), `--save <name>` (in a git project it saves in the repository's `.rein/teams`, with the
 rest of the project's files; elsewhere, or when the project keeps its files outside the repository, in `~/.config/rein/teams`.
 `--project` and `--user` choose the place, and work only with `--save`), and `--print-cmd` to see the commands without starting anything.
