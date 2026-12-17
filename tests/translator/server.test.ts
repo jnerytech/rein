@@ -355,6 +355,14 @@ describe('the limits and the times', () => {
     await until(() => gateway.open() === 0);
   });
 
+  it('ends the answer normally some time after the finish_reason when the gateway sends bytes and never closes, and aborts that call', async () => {
+    const t = await start({ timers: { finishMs: 100 } });
+    const list = await events(await post(t, bodyOf('NOEND')));
+    expect(list.map((e) => e.type)).toContain('message_stop');
+    expect(list.at(-2)).toMatchObject({ type: 'message_delta', delta: { stop_reason: 'end_turn' } });
+    await until(() => gateway.open() === 0);
+  });
+
   it.each(['ENDLESSLINE', 'ENDLESSARGS', 'ENDLESSANSWER'])('ends in a limit, not in memory, for %s', async (marker) => {
     const t = await start({ limits: { lineBytes: 64 * 1024, callBytes: 256 * 1024, answerBytes: 512 * 1024 } });
     const list = await events(await post(t, bodyOf(marker)));

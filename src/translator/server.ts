@@ -36,10 +36,12 @@ export interface TranslatorTimers {
   idleMs: number;
   /** The most between two writes to `claude` while nothing becomes an event. */
   pingMs: number;
+  /** How long the gateway has, after it says the turn is finished, to send the usage and `[DONE]` and close. */
+  finishMs: number;
 }
 
 const LIMITS: TranslatorLimits = { requestBytes: 64 * MB, lineBytes: MB, callBytes: 4 * MB, answerBytes: 16 * MB };
-const TIMERS: TranslatorTimers = { headersMs: 300_000, idleMs: 300_000, pingMs: 10_000 };
+const TIMERS: TranslatorTimers = { headersMs: 300_000, idleMs: 300_000, pingMs: 10_000, finishMs: 5_000 };
 
 export interface StartOptions extends TranslatorOptions {
   /** The base address of the gateway, the one that has `/chat/completions` under it. */
@@ -98,6 +100,41 @@ function idleTimer(ms: number, fire: () => void) {
     handle = undefined;
   };
   return { touch, stop };
+}
+
+const FINISHED = /"finish_reason"\s*:\s*"/;
+
+/**
+ * The payloads of `source`, which end `ms` after the one that holds a `finish_reason` (the usage chunk and `[DONE]` come right
+ * after it): then `stop` is called to abort the gateway's call. Without a `finish_reason` nothing changes: the idle timer decides.
+ */
+async function* untilFinished(source: AsyncIterable<string>, ms: number, stop: () => void): AsyncGenerator<string> {
+  const iterator = source[Symbol.asyncIterator]();
+  let late: Promise<'late'> | undefined;
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    for (;;) {
+      const next = iterator.next();
+      const step = late ? await Promise.race([next, late]) : await next;
+      if (step === 'late') {
+        next.catch(() => undefined);
+        stop();
+        return;
+      }
+      if (step.done) return;
+      yield step.value;
+      if (!late && FINISHED.test(step.value)) {
+        late = new Promise<'late'>((resolve) => {
+          timer = setTimeout(() => resolve('late'), ms);
+          timer.unref();
+        });
+      }
+    }
+  } finally {
+    if (timer) clearTimeout(timer);
+    // Not awaited: when the call was aborted a read is still pending, and `return` waits behind it.
+    void iterator.return?.().catch(() => undefined);
+  }
 }
 
 /** Starts the server on a port the system picks. Rejects with `TranslatorRefused` for an address or an environment it will not use. */
@@ -232,7 +269,9 @@ export async function startTranslator(options: StartOptions): Promise<Translator
           yield piece;
         }
       })();
-      const events = toAnthropicEvents(readSse(source, { maxLineBytes: limits.lineBytes }), {
+      // A gateway that says the turn is finished and then keeps sending, or never closes, must not hold `claude` for ever.
+      const payloads = untilFinished(readSse(source, { maxLineBytes: limits.lineBytes }), timers.finishMs, () => controller.abort());
+      const events = toAnthropicEvents(payloads, {
         model: options.model,
         requestChars: text.length,
         maxCallBytes: limits.callBytes,
