@@ -57,7 +57,7 @@ matter (one person, a few sessions).
 | Attribute | Target |
 |---|---|
 | Security | The gateway's key goes to no place that rein creates: not the environment of `claude`, an argument, the record or a log. It stays in the profile's file, which the deny rules protect against an accident only. Only `127.0.0.1`. |
-| Supply chain | No new runtime dependency (Node's `http` and `fetch` only). |
+| Supply chain | No new runtime dependency (Node's `http` and `https` only). |
 | Correctness | A real `claude` completes a task with a tool call, streaming on, through the translator. |
 | Usability | One more question in `rein profile add` and the menu. Nothing to install or start. |
 | Reliability | The translator lives and dies with the session. No program left running. |
@@ -82,7 +82,7 @@ check from rein, a program left running and a port to choose. Not an answer to "
 **Option A, rein's own translator, in the process of the session.** `src/translator/` has a small HTTP
 server (Node's `http`), started by rein before `claude`, listening on `127.0.0.1` on a port the operating
 system picks, with a random key that is valid only for this session. It translates each request to
-`/chat/completions` with `fetch` and each answer back, with streaming. Closed when `claude` ends.
+`/chat/completions` with `node:https` and each answer back, with streaming. Closed when `claude` ends.
 
 **Option B, the third-party engine, installed by rein when needed.** `rein translator install` runs
 `npm ci --ignore-scripts` in a folder of rein's, from a lockfile shipped with rein (versions and hashes
@@ -208,20 +208,31 @@ profile (a `settings.json` has no such field): the user sets it with `edit` or i
 - **Time limits.** At most 5 minutes from the request to the gateway's answer headers (Claude Code itself
   waits 300 seconds for a first byte from a gateway, and a model with a large context can be slow), and at
   most 5 minutes without any byte from the gateway once the answer runs; past either, an `api_error`. These
-  are rein's own timers (`AbortSignal`), and they equal the defaults of Node's `fetch` (`headersTimeout` and
-  `bodyTimeout` of 300 seconds), so a longer value would not hold with `fetch`; if step 3 shows that a
-  gateway needs more, the upstream call moves to `node:https`, where the timers are ours. The `ping` of
+  are rein's own timers on a `node:https` request (changed 2026-12-17: not `fetch`, whose `headersTimeout` and
+  `bodyTimeout` are 300 seconds that rein cannot change without a new dependency, and which follows a proxy
+  variable, see "Redirects" below). The `ping` of
   section 6 keeps *Claude Code's* watchdog quiet, so without this limit a gateway that accepts the
   connection and says nothing would hold the session for ever.
 - **The address is joined with care.** The address of an `openai` profile is normalized (no trailing `/`)
   and refused if its path holds `..`, `%2e`, `%2f` or a backslash; `/chat/completions` is added after that.
   (`originOf` already refuses `?` and `#`.)
-- **The certificate check stays on.** `fetch` runs in rein's process. If `NODE_TLS_REJECT_UNAUTHORIZED=0` is
-  in the terminal's environment, `startTranslator` and `rein profile test` refuse to run for an `openai`
-  profile and say why in one line, since the request they would send carries the key.
-- **Redirects are not followed** (`redirect: 'manual'`, any 3xx is an error), as in ADR 0018, item 5c.
-  `fetch` does not use `HTTPS_PROXY` (ADR 0018, 5c): a gateway reachable only through a proxy does not
-  work in this mode (section 11). The other direction is handled: rein adds `127.0.0.1` to `NO_PROXY` and
+- **The certificate check stays on.** The upstream call runs in rein's process. If
+  `NODE_TLS_REJECT_UNAUTHORIZED=0` is in the terminal's environment, `startTranslator` and
+  `rein profile test` refuse to run for an `openai` profile and say why in one line, since the request
+  they would send carries the key.
+- **Redirects are not followed** (`node:https` gives a 3xx as it is; any 3xx is an error), as in ADR 0018,
+  item 5c.
+- **No proxy, by the call and not by a promise** (changed 2026-12-17). With `NODE_USE_ENV_PROXY=1` in rein's
+  environment, Node sends `fetch` and the requests of its global agent through `HTTP_PROXY`, `HTTPS_PROXY`
+  or their lowercase names (measured with Node 26.15: `fetch` went to the proxy with `http_proxy`, the global
+  `node:http` agent with `HTTP_PROXY`, and a request made with an own `new http.Agent()` went straight to
+  the target in both cases). So the upstream call of the translator is a `node:https` (or `node:http`, for
+  a gateway on this machine) `request` with **its own `Agent`**, never `fetch` and never the global agent,
+  and with no `proxyEnv`: it cannot reach a proxy whatever the environment says. The variable is read when
+  Node starts, so the test (step 3) runs the translator in a child process started with
+  `NODE_USE_ENV_PROXY=1` and both spellings of the proxy variables pointing to a fake proxy, and fails if
+  the proxy gets one connection. A gateway reachable only through a proxy does not work in this mode
+  (section 11). The other direction is handled: rein adds `127.0.0.1` to `NO_PROXY` and
   `no_proxy` for an `openai` profile, so a proxy variable never sends the session's code and local key to
   the company's proxy. It goes in the `env` of the `--settings` the profile builds (`profileSettings`), not
   in the process environment: a `NO_PROXY` written in a `settings.json` of the Claude Code folder wins over
@@ -231,7 +242,7 @@ profile (a `settings.json` has no such field): the user sets it with `edit` or i
   writes nothing to the terminal during a session; a failure reaches `claude` as an Anthropic error
   (section 6) and the user's terminal gets one line that names the class ("the gateway refused the key",
   "the gateway did not answer"), as in `rein profile test`.
-- **Every failure is mapped to a fixed class,** never copied from `error.message`: a `fetch` error, a
+- **Every failure is mapped to a fixed class,** never copied from `error.message`: a request error, a
   network error, and the error of `JSON.parse` (which quotes part of the text it read) all become one of
   the classes of section 6. The key is never assigned to `process.env` of rein, since the `claude` child
   inherits it. A test sends a chunk that is not JSON with a fake key inside it and fails if the key shows
@@ -547,15 +558,17 @@ Tests use fake keys and a fake OpenAI server; the real gateway is the lead's alo
    an `Origin`, a body of 1 MB or more (works) and of 65 MB (`413`, also when it comes in chunks with no
    length); an unreachable upstream answers `api_error` at once; a fake that accepts and stays mute ends
    in the time limit; a fake that sends an endless line, endless arguments or an endless answer ends in a
-   limit, not in memory; a request with an image (also inside a `tool_result`) reaches the fake with the
-   marker and no image; `?beta=true`, `HEAD /api/hello`, `count_tokens` and an unknown path; a
-   `stream: false` request (the fake still streams); `retry-after` as a date; the "context too long" error
-   of the gateway becomes `400` with `Prompt is too long`, decided from a prefix of the error body (64 KB
-   at most) and a fixed table, only for a `400` of the invalid-request kind, with a test whose body
-   repeats the phrase inside the user's own text (no false match), and one whose `400` body is not JSON
-   (never "Prompt is too long"); `retry-after` limited to 0..60 seconds,
-   with an invalid date and a date in the past; `NO_PROXY` empty, set, and already holding `127.0.0.1` (no
-   duplicate), in both spellings; the time limits with timers the test makes short. Routing
+   limit, not in memory; with `NODE_USE_ENV_PROXY=1` and proxy variables set in a child process, the
+   request reaches the fake gateway and the fake proxy gets none; a request with an image (also inside
+   a `tool_result`) reaches the fake with the marker and no image; `?beta=true`, `HEAD /api/hello`,
+   `count_tokens` and an unknown path; a `stream: false` request (the fake still streams); `retry-after`
+   as a date; the "context too long" error of the gateway becomes `400` with `Prompt is too long`, decided
+   from a prefix of the error body (64 KB at most) and a fixed table, only for a `400` of the
+   invalid-request kind, with a test whose body repeats the phrase inside the user's own text (no false
+   match), and one whose `400` body is not JSON (never "Prompt is too long"); `retry-after` limited to
+   0..60 seconds, with an invalid date and a date in the past; `NO_PROXY` empty, set, and already holding
+   `127.0.0.1` (no duplicate), in both spellings; the time limits with timers the test makes short.
+   Routing
    cases: `POST http://other/v1/messages`, `//v1/messages`, `/v1/messages/../x`, `%2e`, a duplicate
    `Host`, a `Host` with a trailing dot, `localhost:<port>` (`421`), `OPTIONS` (`404`, no CORS header); a
    test reads `server.address().address` and it is `127.0.0.1`; a key of another length gets `401` with no
