@@ -889,6 +889,7 @@ const en = {
       } as Record<string, string>)[result] ?? `${family}: result ${result}`,
     steps: { stream: 'streaming', tool: 'tool call' },
     proxyNote: "This test does not use HTTPS_PROXY: a gateway that is reachable only through a proxy times out here and still works in a session.",
+    proxyNoteOpenai: "rein never sends the requests of an OpenAI gateway through a proxy (HTTPS_PROXY is not used, not even with NODE_USE_ENV_PROXY=1): a gateway reachable only through a proxy does not work with this profile.",
     sourceRefused: (why: string, file: string): string =>
       `${file} is not used: ${({ missing: 'it is not there', link: 'it is a symbolic link', 'not-file': 'it is not a regular file', 'too-big': 'it is over 64 KB', unreadable: 'it cannot be read', 'not-owner': 'it belongs to another user', 'others-write': 'other users can write to it', 'not-json': 'it is not valid JSON', tracked: 'git tracks it', 'git-unknown': 'git cannot tell whether it tracks it' } as Record<string, string>)[why] ?? why}.`,
     notInFile: (name: string): string => `The file has no profile named ${name}.`,
@@ -1844,6 +1845,7 @@ const ptBR: MenuTexts = {
       } as Record<string, string>)[result] ?? `${family}: resultado ${result}`,
     steps: { stream: 'resposta em fluxo', tool: 'chamada de ferramenta' },
     proxyNote: 'Este teste não usa HTTPS_PROXY: um gateway que só se alcança por proxy esgota o tempo aqui e funciona numa sessão.',
+    proxyNoteOpenai: 'O rein nunca manda as requisições de um gateway OpenAI por proxy (HTTPS_PROXY não é usado, nem com NODE_USE_ENV_PROXY=1): um gateway que só se alcança por proxy não funciona com este perfil.',
     sourceRefused: (why, file) =>
       `${file} não é usado: ${({ missing: 'não existe', link: 'é um link simbólico', 'not-file': 'não é um arquivo comum', 'too-big': 'passa de 64 KB', unreadable: 'não pode ser lido', 'not-owner': 'pertence a outro usuário', 'others-write': 'outros usuários podem escrever nele', 'not-json': 'não é um JSON válido', tracked: 'o git o rastreia', 'git-unknown': 'o git não sabe dizer se o rastreia' } as Record<string, string>)[why] ?? why}.`,
     notInFile: (name) => `O arquivo não tem um perfil chamado ${name}.`,

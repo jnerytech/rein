@@ -263,6 +263,6 @@ export async function runProfileTest(request: TestRequest): Promise<boolean> {
       ? await testOpenaiModels(profile, found.key, { timeoutMs: request.timeoutMs, env })
       : await testModels(profile, found.key, { send: request.send, timeoutMs: request.timeoutMs });
   for (const result of results) say(t.outcome(name, result.family === 'stream' || result.family === 'tool' ? t.steps[result.family] : result.family, result.model, result.outcome, result.status ?? 0));
-  if (results.some((result) => result.outcome === 'timeout')) say(t.proxyNote);
+  if (results.some((result) => result.outcome === 'timeout')) say(profile.api === 'openai' ? t.proxyNoteOpenai : t.proxyNote);
   return results.every((result) => result.outcome === 'ok');
 }
