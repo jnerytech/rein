@@ -1606,7 +1606,7 @@ test('a session with a profile shows its name and host; the default profile is i
     const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 220 }, surface: 'terminal' })
     const [top, head, lead, dev, sdd] = await texts(ui, [/^team forge/, /^ +member/, /^○ +lead/, /developer-01/, /sdd-01/])
     expect(top).toContain('· empresa-a (gateway.example.com:443)')
-    expect(head).toMatch(/profile +state/)
+    expect(head).toMatch(/account +state/)
     expect(lead).toContain('empresa-a (gateway.example.com:443)')
     expect(dev).toContain('empresa-b (127.0.0.1:4000)')
     // A member with no profile has an empty cell.
@@ -1618,12 +1618,26 @@ test('a session with a profile shows its name and host; the default profile is i
   })
 })
 
+test('a team with no profile shows the account the record has: the header and each session', async ($, on) => {
+  const run = { ...RUN, schemaVersion: 5, options: { ...RUN.options, account: 'claude.ai' } }
+  await withFiles({ [`${STATE}/rein-forge-01.json`]: JSON.stringify(run), [`${PROJECT}/dev-id.jsonl`]: DEV_TRANSCRIPT }, async () => {
+    world(on, TEAM_ENV)
+    await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+    const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 220 }, surface: 'terminal' })
+    const [top, head, dev] = await texts(ui, [/^team forge/, /^ +member/, /developer-01/])
+    expect(top).toContain('· claude.ai')
+    expect(head).toMatch(/account +state/)
+    expect(dev).toContain('claude.ai')
+    await ui.unmount()
+  })
+})
+
 test('a team with no profile draws no profile column and no profile in the header', async ($, on) => {
   world(on, TEAM_ENV)
   await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
   const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 220 }, surface: 'terminal' })
   const [head] = await texts(ui, [/^ +member/])
-  expect(head).not.toContain('profile')
+  expect(head).not.toContain('account')
   await ui.unmount()
 })
 

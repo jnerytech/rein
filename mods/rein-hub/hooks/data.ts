@@ -6,7 +6,7 @@ import type { EngineInterface } from 'claude-code'
 import { encodeProjectDir, parseProcStart } from '../shared/claude-paths.js'
 import { contextDigest, contextText, MAX_CONTEXT_FILE_BYTES, type SessionContext } from '../shared/context-digest.js'
 import { effectiveTuning } from '../shared/member-state.js'
-import { memberCwd, migrateRun, profileLabel, type TeamRun } from '../shared/run-record.js'
+import { memberCwd, migrateRun, sessionAccount, type TeamRun } from '../shared/run-record.js'
 import { parseAutocompact, parseSessionRecord, sessionRecordPath } from '../shared/session-record.js'
 import type { HubRow, HubSnapshot } from '../types'
 import { callsOverOf } from './calls'
@@ -251,7 +251,7 @@ export async function takeSnapshot(
       model: tally?.model ?? w.model,
       effort: w.effort,
       ...(w.branch ? { branch: w.branch } : {}),
-      ...(profileLabel(run, w.gateway) ? { profile: profileLabel(run, w.gateway) } : {}),
+      ...(sessionAccount(run, w.gateway) ? { profile: sessionAccount(run, w.gateway) } : {}),
     }
     // The session's own file first (rein 0.15+), else the run record's fields.
     const record = await sessionRecord($, hub, run.run, w.session)
@@ -292,7 +292,7 @@ export async function takeSnapshot(
     run: run.run,
     autocompact: parseAutocompact(run.options.autocompact),
     team: run.team,
-    ...(profileLabel(run, run.options.gateway) ? { profile: profileLabel(run, run.options.gateway) } : {}),
+    ...(sessionAccount(run, run.options.gateway) ? { profile: sessionAccount(run, run.options.gateway) } : {}),
     max: run.options.dynamic?.max,
     stoppedAt: run.stoppedAt ?? undefined,
     quota: quotaOf(run),

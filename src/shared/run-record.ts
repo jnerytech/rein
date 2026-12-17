@@ -164,6 +164,8 @@ export interface TeamRun {
      * joined the team. A session that starts later with another origin stops (ADR 0018, items 2 and 8).
      */
     gateways?: Record<string, { host: string }>;
+    /** What a team with no profile runs in, in a few words (`claude.ai`, `gateway host:443`, see `accountLabel`): for the hub. Absent in an older record. */
+    account?: string;
     /** The task board file and the short specs folder, absolute and fixed at the start too (ADR 0011). */
     board?: string;
     specs?: string;
@@ -215,7 +217,7 @@ const KNOWN = {
   run: ['schemaVersion', 'run', 'team', 'cwd', 'startedAt', 'lead', 'members', 'options', 'stoppedAt', 'resumedAt', 'quotaState', 'modelCallsOver'],
   lead: ['persona', 'session', 'model', 'effort', 'pinned', 'autocompact', 'gateway'],
   member: ['name', 'persona', 'session', 'tmux', 'host', 'model', 'effort', 'pinned', 'addedAt', 'removedAt', 'revivedAt', 'autocompact', 'gateway', 'worktree', 'workedIn'],
-  options: ['lang', 'permission', 'model', 'effort', 'tier', 'dynamic', 'autocompact', 'worktrees', 'workDir', 'board', 'specs', 'boardHolder', 'profile', 'network', 'gateway', 'gateways', 'quota', 'modelCalls'],
+  options: ['lang', 'permission', 'model', 'effort', 'tier', 'dynamic', 'autocompact', 'worktrees', 'workDir', 'board', 'specs', 'boardHolder', 'profile', 'network', 'gateway', 'gateways', 'account', 'quota', 'modelCalls'],
   dynamic: ['max', 'allow', 'model', 'effort', 'autocompact'],
 } as const;
 
@@ -294,11 +296,38 @@ export function memberCwd(run: TeamRun, who: RunMember | TeamRun['lead']): strin
  * characters is left out.
  */
 export function profileLabel(run: Pick<TeamRun, 'options'>, name: string | undefined): string | undefined {
-  if (name === undefined) return undefined;
+  return name === undefined ? undefined : nameAndHost(name, run.options.gateways?.[name]?.host);
+}
+
+/** `name (host)` from a profile's name and the origin its key goes to; the name alone without an origin. */
+export function nameAndHost(name: string, origin: unknown): string {
   const clean = (text: string): string => text.replace(/[^A-Za-z0-9._:\[\]-]/g, '');
-  const origin = run.options.gateways?.[name]?.host;
   const host = typeof origin === 'string' ? clean(origin.replace(/^[A-Za-z][A-Za-z0-9+.-]*:\/\//, '').replace(/[/?#].*$/, '').replace(/^.*@/, '')) : '';
   return host ? `${clean(name)} (${host})` : clean(name);
+}
+
+/** Where a session's credential comes from, as `checkFolder` and the solo session tell it. */
+export type AccountKind = 'claude.ai' | 'provider' | 'apiKeyHelper' | 'oauth-token';
+
+/**
+ * The account of a session with no profile, in a few words for a listing: `claude.ai`, `cloud provider`, `Anthropic API key`,
+ * `Anthropic token`, or `gateway <host>` when an address comes from the settings. Host only: never a user, a path or a key.
+ */
+export function accountLabel(account: { host: string; source: AccountKind }): string {
+  const host = account.host.replace(/[^A-Za-z0-9._:\[\]-]/g, '');
+  if (host) return `gateway ${host}`;
+  return account.source === 'claude.ai' ? 'claude.ai' : account.source === 'provider' ? 'cloud provider' : account.source === 'oauth-token' ? 'Anthropic token' : 'Anthropic API key';
+}
+
+/**
+ * What a session's account reads as in the hub: its profile (`profileLabel`), or, for a session with none, the account the team
+ * recorded at its start. The record can be written by a member, so only the characters of a label are kept.
+ */
+export function sessionAccount(run: Pick<TeamRun, 'options'>, name: string | undefined): string | undefined {
+  if (name !== undefined) return profileLabel(run, name);
+  const text = run.options.account;
+  const clean = typeof text === 'string' ? text.replace(/[^A-Za-z0-9._: \[\]-]/g, '').trim() : '';
+  return clean || undefined;
 }
 
 /** Members that were not removed with `rein team remove`. */

@@ -52,6 +52,11 @@ export function modelParts(s: SoloSnapshot): Segment[] {
   return [{ text: shortModel(s.model), bold: true }, ...(s.effort ? [sep(), { text: s.effort }] : [])]
 }
 
+/** The account the session runs in, as rein told it: a profile and its host, `claude.ai`, a gateway; nothing when rein did not say. */
+export function accountParts(s: SoloSnapshot): Segment[] {
+  return s.account ? [{ text: s.account, dim: true }] : []
+}
+
 /** "$1.23 est." */
 export function costParts(s: SoloSnapshot): Segment[] {
   return s.costUsd === undefined ? [] : [{ text: `${fmtUsd(s.costUsd)} ${SOLO.est}` }]
@@ -64,7 +69,7 @@ export function turnsText(s: SoloSnapshot): string {
 /** The pane: one session, a line per thing, the limits with when they renew. */
 export function soloLines(s: SoloSnapshot, now: number, columns: number): Segment[][] {
   const lines: Segment[][] = [
-    [{ text: 'rein', bold: true, color: 'claude' }, { text: ' · ', dim: true }, ...modelParts(s)],
+    [{ text: 'rein', bold: true, color: 'claude' }, { text: ' · ', dim: true }, ...modelParts(s), ...(s.account ? [sep(), ...accountParts(s)] : [])],
   ]
   const ctx = contextParts(s)
   lines.push(ctx)
@@ -83,7 +88,7 @@ export function soloLines(s: SoloSnapshot, now: number, columns: number): Segmen
 export const STALE_MS = 60_000
 
 /** A piece of the band: `rank` is how long it stays when the line is short (a higher rank is dropped later). */
-type Piece = { id: 'rein' | 'model' | 'ctx' | 'cost' | 'turns' | 'limits' | 'hint'; rank: number; segs: Segment[] }
+type Piece = { id: 'rein' | 'model' | 'account' | 'ctx' | 'cost' | 'turns' | 'limits' | 'hint'; rank: number; segs: Segment[] }
 
 const width = (segs: readonly Segment[]): number => segs.reduce((n, seg) => n + [...seg.text].length, 0)
 
@@ -100,6 +105,7 @@ export function soloBand(s: SoloSnapshot, now: number, columns = Infinity, stale
   const pieces: Piece[] = [
     { id: 'rein', rank: 4, segs: [{ text: 'rein', bold: true, color: 'claude' }] },
     { id: 'model', rank: 1, segs: modelParts(s) },
+    { id: 'account', rank: 1.5, segs: accountParts(s) },
     { id: 'ctx', rank: 7, segs: contextParts(s) },
     { id: 'cost', rank: 5, segs: cost },
     { id: 'turns', rank: 2, segs: [{ text: turnsText(s) }] },
@@ -113,7 +119,7 @@ export function soloBand(s: SoloSnapshot, now: number, columns = Infinity, stale
     shown.forEach((p, i) => {
       const prev = shown[i - 1]
       // The name and the model, the cost and the turns, are one group.
-      const isGroup = prev && ((prev.id === 'rein' && p.id === 'model') || (prev.id === 'cost' && p.id === 'turns'))
+      const isGroup = prev && ((prev.id === 'rein' && p.id === 'model') || (prev.id === 'model' && p.id === 'account') || (prev.id === 'cost' && p.id === 'turns'))
       if (prev) out.push(isGroup ? sep() : bar)
       out.push(...p.segs)
     })

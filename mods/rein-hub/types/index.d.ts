@@ -7,7 +7,7 @@ export type HubRow = {
   persona: string
   session: string
   isLead: boolean
-  /** The session's profile, `empresa-a (gateway.example.com)` (ADR 0018): name and host only. Absent: no profile. */
+  /** The session's account: its profile, `empresa-a (gateway.example.com)` (ADR 0018), or the team's login when it has none (`claude.ai`). Name and host only. */
   profile?: string
   /** True for the row of the session this mod runs in. */
   isSelf: boolean
@@ -118,6 +118,8 @@ export type SoloSnapshot = {
   model: string
   /** The effort the session started with, when rein knows it. */
   effort?: string
+  /** The account it runs in: `anima (host:443)`, `claude.ai`, `gateway host`; when rein knows it. */
+  account?: string
   /** Input tokens of the last response: what the context holds. */
   contextTokens?: number
   /** The model's own window. */

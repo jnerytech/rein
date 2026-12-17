@@ -171,6 +171,17 @@ test('the pane draws the figures', async ($, on) => {
   await ui.unmount()
 })
 
+test('the pane and the band say the account rein gave, and only its characters', async ($, on) => {
+  solo(on, { HOME: '/home/u', REIN_EFFORT: 'high', REIN_ACCOUNT: 'anima (gateway.example.com:443)\u001b[31m' })
+  await start($)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect((await ui.find({ type: 'Text', text: /^rein · / }))?.text).toBe('rein · opus-5-5 · high · anima (gateway.example.com:443)[31m')
+  await ui.unmount()
+  const band = await $.ui.mount({ ...BAND, props: { ...BAND.props, bodyColumns: 200 }, surface: 'terminal' })
+  expect((await band.find({ type: 'Text', text: /^rein ·/ }))?.text).toContain('anima (gateway.example.com:443)')
+  await band.unmount()
+})
+
 test('the age mark counts from the last good reading, not from the last change of a figure', async ($, on) => {
   const { clock, failing } = solo(on, { HOME: '/home/u' })
   await start($)

@@ -75,6 +75,8 @@ export interface CreateRunOptions {
   workspaceOf?: WorkspaceOf;
   /** The `.env` profiles the team and its members start with (ADR 0018, item 8); absent: none. */
   profiles?: TeamProfiles;
+  /** What the sessions with no profile run in, as `accountLabel` tells it: written to the record for the hub. */
+  account?: string;
 }
 
 function runsFor(dir: string | undefined, ports: TeamPorts): RunStore {
@@ -156,6 +158,7 @@ export function createRun(def: TeamDef, team: string, cwd: string, opts: CreateR
       network: terminalNetwork(ports.env, folder).network,
       ...(profiles.team !== undefined ? { gateway: profiles.team } : {}),
       ...(Object.keys(profiles.hosts).length ? { gateways: profiles.hosts } : {}),
+      ...(opts.account ? { account: opts.account } : {}),
       ...(shared ? { boardHolder: boardHolder() } : {}),
       specs: paths.specs,
       ...(def.dynamic ? { dynamic: { ...def.dynamic, max: def.dynamic.max ?? DEFAULT_DYNAMIC_MAX } } : {}),

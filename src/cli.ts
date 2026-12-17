@@ -83,7 +83,7 @@ async function launchCreator(options: LaunchOptions, catalog: PersonaCatalog, bi
   const guard = creatorGuard(target, catalog, bin, texts, options.permission);
   const args = prepare(catalog, withPromptRefresh(withSoloHub(withNotices(options, guard)), bin), guard ? { settings: guard.settings } : {});
   exportEffort(args);
-  const env = soloEnv(profile, guard?.env);
+  const env = soloEnv(profile, guard?.env, options.passthrough);
   if (target.context) endLike((await runReviewed(bin, args, env, target.context, texts, target.copies, maintainerOffer(process.cwd(), catalog, options.permission))).end);
   else if (target.persona) endLike(await runPersonaReviewed(bin, args, env, target.persona, texts));
   else launch(bin, args, { env });
@@ -219,7 +219,7 @@ async function main(): Promise<void> {
       const guard = creatorGuard({ context: contextNew, persona: personaNew }, catalog, bin, language.texts, options.permission);
       const args = prepare(catalog, withSoloHub(withNotices(options, guard)), guard ? { settings: guard.settings } : {});
       exportEffort(args);
-      const env = soloEnv(profile, guard?.env);
+      const env = soloEnv(profile, guard?.env, options.passthrough);
       if (contextNew) endLike((await runReviewed(bin, args, env, contextNew, language.texts, [], maintainerOffer(process.cwd(), catalog, options.permission))).end);
       else if (personaNew) endLike(await runPersonaReviewed(bin, args, env, personaNew, language.texts));
       else launch(bin, args, { env });
@@ -239,7 +239,7 @@ async function main(): Promise<void> {
       if (parsed.printCmd) console.log(formatCommand(bin, args));
       else {
         exportEffort(args);
-        launch(bin, args, { env: soloEnv(profile) });
+        launch(bin, args, { env: soloEnv(profile, undefined, parsed.options.passthrough) });
       }
       return;
     }

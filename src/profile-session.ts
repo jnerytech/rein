@@ -8,7 +8,8 @@
 import { existsSync, lstatSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { LocalizedError } from './args.js';
-import { envKeyCommand, hostOf, readSettingsFile, readUserSettings, resolveConnection, takeSettingsFlag, userSettingsFile, ADDRESS_VAR } from './connection.js';
+import { envKeyCommand, hostOf, PROVIDER_SWITCHES, readSettingsFile, readUserSettings, resolveConnection, settingsEnv, switchedOn, takeSettingsFlag, userSettingsFile, ADDRESS_VAR } from './connection.js';
+import { accountLabel, nameAndHost, type AccountKind } from './shared/run-record.js';
 import { projectFiles } from './project-connection.js';
 import { chooseProfile, describeNote, FAMILIES, parseKeyName, readEnvProfiles, type EnvProfiles, type Family, type Note, type Origin, type Profile, type ProfileSource } from './env-profile.js';
 import { readProfileKey } from './hooks/env-key.js';
@@ -279,7 +280,34 @@ export function profileEnv(session: ProfileSession | undefined, base: NodeJS.Pro
   return env;
 }
 
-/** `profileEnv` over the guard's own environment: what a solo or guided session starts `claude` with, over the one rein has. */
-export function soloEnv(session: ProfileSession | undefined, guardEnv?: Record<string, string | undefined>): Record<string, string | undefined> {
-  return { ...guardEnv, ...profileEnv(session) };
+/** Read by the hub for the account the session runs in: its profile, or the login or key it has none. */
+export const ACCOUNT_ENV = 'REIN_ACCOUNT';
+
+/**
+ * The account of a solo or guided session in a few words, for the hub: the profile and its host, or, with no profile, what the
+ * address and credentials of the settings and the terminal make it (`claude.ai`, `gateway host`, `Anthropic API key`...). Never a key
+ * or a path. Undefined when the settings cannot be read: `claude` says why when it starts.
+ */
+export function soloAccount(session: ProfileSession | undefined, passthrough: readonly string[], env: NodeJS.ProcessEnv = process.env): string | undefined {
+  if (session) return nameAndHost(session.name, session.origin.text);
+  try {
+    const user = readUserSettings(env);
+    const connection = resolveConnection(env, user, takeSettingsFlag([...passthrough]).object);
+    const switches = { ...env, ...settingsEnv(user) };
+    const provider = PROVIDER_SWITCHES.some((name) => switchedOn({ env: switches }, name));
+    const helper = typeof user.apiKeyHelper === 'string' && user.apiKeyHelper !== '';
+    const keys = connection.credentials.some((name) => name === 'ANTHROPIC_API_KEY' || name === 'ANTHROPIC_AUTH_TOKEN');
+    const source: AccountKind = provider ? 'provider' : helper || keys ? 'apiKeyHelper' : connection.credentials.includes('CLAUDE_CODE_OAUTH_TOKEN') ? 'oauth-token' : 'claude.ai';
+    return accountLabel({ host: connection.address ? hostOf(connection.address) : '', source });
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * `profileEnv` over the guard's own environment: what a solo or guided session starts `claude` with, over the one rein has,
+ * and the account for the hub when `passthrough` is given.
+ */
+export function soloEnv(session: ProfileSession | undefined, guardEnv?: Record<string, string | undefined>, passthrough?: readonly string[]): Record<string, string | undefined> {
+  return { ...guardEnv, ...profileEnv(session), ...(passthrough ? { [ACCOUNT_ENV]: soloAccount(session, passthrough) } : {}) };
 }

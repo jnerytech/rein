@@ -251,7 +251,9 @@ describe('a new team', () => {
     const run = f.ports.runs.list()[0]!;
     expect(run.options.profile).toEqual({ dir: f.folder });
     const text = JSON.stringify(run);
-    for (const secret of [KEY, GATEWAY, 'gateway.example.com']) expect(text).not.toContain(secret);
+    for (const secret of [KEY, GATEWAY]) expect(text).not.toContain(secret);
+    // The hub shows the account in a few words: the host, no scheme, no path.
+    expect(run.options.account).toBe('gateway gateway.example.com');
     expect(f.ports.runs.list()).toHaveLength(1);
   });
 

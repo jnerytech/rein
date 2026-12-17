@@ -126,7 +126,7 @@ rein team add developer --profile empresa-b
 - **A pasta do Claude Code é uma só para a equipe.** Os membros falam entre si por nome, e isso só funciona dentro de uma pasta, então um perfil com `REIN_CONFIG_DIR` é recusado numa equipe.
 - **O arquivo da equipe não guarda nome de perfil.** O `.rein/teams/*.json` vai para o git, e um clone poderia escolher qual das suas contas um papel usa. O rein ignora um perfil ali e avisa. Suas escolhas ficam no `project.json` privado do projeto.
 - **Uma equipe retomada mantém as contas.** Em `resume`, `refresh` e `add`, o rein lê os arquivos de novo e compara o nome e o endereço de cada perfil. Se o endereço mudou, ele para, e num terminal pergunta uma vez se é o mesmo gateway num endereço novo, mostrando o endereço inteiro e dizendo que a chave vai para lá. Se o perfil ou a chave sumiu, ele para e nomeia o arquivo. Uma equipe que começou sem perfil nunca pega o que os arquivos têm agora.
-- **Veja quem usa o quê.** `rein team status` e `rein team list` mostram o perfil da equipe com o host, e o [hub](hub.md) mostra uma coluna com o perfil de cada sessão.
+- **Veja quem usa o quê.** `rein team status` e `rein team list` mostram o perfil da equipe com o host, e o [hub](hub.md) mostra uma coluna de conta com o perfil de cada sessão; a sessão sem perfil mostra o login dela (`claude.ai`, `gateway <host>`, `Anthropic API key`), e a sessão solo mostra ao lado do modelo.
 
 Uma execução de equipe com perfis tem a versão 5 do registro. Um rein mais antigo não consegue retomá-la.
 
