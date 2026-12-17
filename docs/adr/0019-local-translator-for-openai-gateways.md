@@ -210,9 +210,15 @@ profile (a `settings.json` has no such field): the user sets it with `edit` or i
   most 5 minutes without any byte from the gateway once the answer runs; past either, an `api_error`. These
   are rein's own timers on a `node:https` request (changed 2026-12-17: not `fetch`, whose `headersTimeout` and
   `bodyTimeout` are 300 seconds that rein cannot change without a new dependency, and which follows a proxy
-  variable, see "Redirects" below). The `ping` of
+  variable, see "No proxy" below). The `ping` of
   section 6 keeps *Claude Code's* watchdog quiet, so without this limit a gateway that accepts the
   connection and says nothing would hold the session for ever.
+- **The call asks for an answer that is not compressed** (step 3, 2026-12-17). `node:https` does not
+  unpack a body as `fetch` did, so the request sends `accept-encoding: identity`, and a `200` that has a
+  `content-encoding` other than `identity` ends as the class "not a chat-completions answer" (`502`).
+- **A gateway that goes on after the turn is cut after a short time** (step 3, 2026-12-17). Once a
+  `finish_reason` with a value arrives, the gateway has 5 seconds (`finishMs`) to send the usage and `[DONE]`
+  and close; past that the call to the gateway is aborted and the answer ends as it stands.
 - **The address is joined with care.** The address of an `openai` profile is normalized (no trailing `/`)
   and refused if its path holds `..`, `%2e`, `%2f` or a backslash; `/chat/completions` is added after that.
   (`originOf` already refuses `?` and `#`.)
@@ -228,16 +234,17 @@ profile (a `settings.json` has no such field): the user sets it with `edit` or i
   `node:http` agent with `HTTP_PROXY`, and a request made with an own `new http.Agent()` went straight to
   the target in both cases). So the upstream call of the translator is a `node:https` (or `node:http`, for
   a gateway on this machine) `request` with **its own `Agent`**, never `fetch` and never the global agent,
-  and with no `proxyEnv`: it cannot reach a proxy whatever the environment says. The variable is read when
-  Node starts, so the test (step 3) runs the translator in a child process started with
-  `NODE_USE_ENV_PROXY=1` and both spellings of the proxy variables pointing to a fake proxy, and fails if
-  the proxy gets one connection. A gateway reachable only through a proxy does not work in this mode
-  (section 11). The other direction is handled: rein adds `127.0.0.1` to `NO_PROXY` and
-  `no_proxy` for an `openai` profile, so a proxy variable never sends the session's code and local key to
-  the company's proxy. It goes in the `env` of the `--settings` the profile builds (`profileSettings`), not
-  in the process environment: a `NO_PROXY` written in a `settings.json` of the Claude Code folder wins over
-  the environment, and `fixedSettings` (`src/connection.ts:318`) pins only the proxy names today. The value
-  adds to the one the user already has.
+  and without the `proxyEnv` option of `Agent` (the one that would turn a proxy on for that agent): it
+  cannot reach a proxy whatever the environment says. The variable is read when Node starts, so the test
+  (step 3) runs the translator in a child process started with `NODE_USE_ENV_PROXY=1` and both spellings
+  of the proxy variables pointing to a fake proxy, and fails if the proxy gets one connection. A gateway
+  reachable only through a proxy does not work in this mode (section 11). The other direction is handled:
+  rein adds `127.0.0.1` to `NO_PROXY` and `no_proxy` for an `openai` profile, so a proxy variable never
+  sends the session's code and local key to the company's proxy. It goes in the `env` of the `--settings`
+  the profile builds (`profileSettings`), not in the process environment: a `NO_PROXY` written in a
+  `settings.json` of the Claude Code folder wins over the environment, and `fixedSettings`
+  (`src/connection.ts:318`) pins only the proxy names today. The value adds to the one the user already
+  has.
 - **Nothing is logged.** No request body, no answer body, no header, no key, no model text. The translator
   writes nothing to the terminal during a session; a failure reaches `claude` as an Anthropic error
   (section 6) and the user's terminal gets one line that names the class ("the gateway refused the key",
@@ -339,7 +346,8 @@ line, a `data:` line and an empty line.
 - `finish_reason`: `stop` → `end_turn`; `length` → `max_tokens`; `tool_calls` → `tool_use`;
   `content_filter` → `refusal`; anything else → `end_turn`. If any tool call was made, the stop is `tool_use`
   even when the gateway says `stop`; and the stop reason follows the blocks really sent, so `tool_calls`
-  with no call to send (step 2, 2026-12-16) is `end_turn`.
+  with no call to send (step 2, 2026-12-16) is `end_turn`. A `finish_reason` that is `""` or `null` in the
+  middle of an answer is not the end: only a non-empty value ends the turn (step 3, 2026-12-17).
 - **A stream that stops early is an error, never a normal end.** Upstream closes with no `finish_reason` and
   no `[DONE]`, or goes past a limit of section 3: the translator sends an `error` event (`api_error`), then
   `res.end()`, **without** `message_stop`. The engine of the measurement ends such a stream cleanly, and
@@ -413,7 +421,7 @@ src/translator/
 
 `profile-session.ts` calls `startTranslator` for an `openai` profile and puts the result in the settings
 and the environment (section 2). No new entry point and no hidden subcommand: there is no second process.
-The pure files do not import `node:http` or `fetch`, so most tests need no network.
+The pure files do not import `node:http`, `node:https` or `fetch`, so most tests need no network.
 
 ### 8. The menu and the commands
 
