@@ -763,7 +763,6 @@ const en = {
       })[reason] ?? 'the translator did not start.',
     translatorNoModel: (name: string): string => `Profile ${name} speaks the OpenAI API and names no model, so there is no model to send. Add REIN_MODEL_<FAMILY>=<name> to its file.`,
     teamNeedsTranslator: (name: string): string => `Profile ${name} speaks the OpenAI API, and a team's sessions do not go through rein's translator yet. Use it in a solo session, or pick a profile whose gateway speaks the Anthropic API for the team.`,
-    needsTranslator: (name: string): string => `Profile ${name} speaks the OpenAI API, and rein's translator for it is not wired in yet, so no session can use it. Use a profile whose gateway speaks the Anthropic API.`,
     question: (name: string, file: string, origin: string, via: 'address' | 'choice', api: 'anthropic' | 'openai'): string =>
       via === 'address'
         ? `${file} sends this project's code to ${origin}${api === 'openai' ? ", through rein's translator" : ''} (profile ${name}), not to your claude.ai login. That server sees the code and decides the commands the agent runs. Go on?`
@@ -1720,7 +1719,6 @@ const ptBR: MenuTexts = {
       })[reason] ?? 'o tradutor não iniciou.',
     translatorNoModel: (name) => `O perfil ${name} fala a API da OpenAI e não nomeia nenhum modelo, então não há modelo para enviar. Acrescente REIN_MODEL_<FAMILIA>=<nome> ao arquivo dele.`,
     teamNeedsTranslator: (name) => `O perfil ${name} fala a API da OpenAI, e as sessões de uma equipe ainda não passam pelo tradutor do rein. Use-o numa sessão solo, ou escolha para a equipe um perfil cujo gateway fale a API da Anthropic.`,
-    needsTranslator: (name) => `O perfil ${name} fala a API da OpenAI, e o tradutor do rein para ela ainda não está ligado, então nenhuma sessão pode usá-lo. Use um perfil cujo gateway fale a API da Anthropic.`,
     question: (name, file, origin, via, api) =>
       via === 'address'
         ? `${file} manda o código deste projeto para ${origin}${api === 'openai' ? ', pelo tradutor do rein' : ''} (perfil ${name}), e não para o seu login do claude.ai. Esse servidor vê o código e decide os comandos que o agente roda. Seguir?`

@@ -5,6 +5,7 @@ import { LocalizedError } from '../src/args.js';
 import { readEnvProfiles } from '../src/env-profile.js';
 import { readProfileKey } from '../src/hooks/env-key.js';
 import { MENU_TEXTS } from '../src/menu-texts.js';
+import { startProfileSession } from '../src/profile-session.js';
 import { addProfile, editProfile, equivalentCommand, listProfiles, parseProfileArgs, removeProfile, replaceKey, runProfile, useProfile } from '../src/profile-command.js';
 import { addToExclude, editProfileText, ProfileWriteRefused, writeProfile } from '../src/profile-write.js';
 import { acceptedProfiles, projectRecordPath, savedProfile } from '../src/project.js';
@@ -338,20 +339,18 @@ describe('the API of a profile (ADR 0019, step 4a)', () => {
     expect(profileOf(w)).toMatchObject({ api: 'openai', thinking: 'on' });
   });
 
-  it('list shows the API, and use refuses an openai profile for now, saving nothing', () => {
+  it('list shows the API, and use saves an openai profile like any other, and the next session goes through the translator', () => {
     const w = profileSetup();
-    w.put(w.userFile, `${openai}REIN_PLAIN_GATEWAY_URL='${URL}'\nREIN_PLAIN_GATEWAY_KEY='${KEY}'\n`);
+    w.put(w.userFile, `${openai}REIN_NIM_MODEL_SONNET='nemo'\nREIN_PLAIN_GATEWAY_URL='${URL}'\nREIN_PLAIN_GATEWAY_KEY='${KEY}'\n`);
     listProfiles(w.io());
     expect(w.lines.find((line) => line.startsWith('nim'))).toMatch(/openai$/);
     expect(w.lines.find((line) => line.startsWith('plain'))).toMatch(/anthropic$/);
-    expect(() => useProfile(w.io(), 'nim')).toThrow(LocalizedError);
-    try {
-      useProfile(w.io(), 'nim');
-    } catch (err) {
-      expect((err as LocalizedError).localized(MENU_TEXTS.en)).toContain('not wired in yet');
-      expect((err as LocalizedError).localized(MENU_TEXTS['pt-BR'])).toContain('ainda não está ligado');
-    }
-    expect(savedProfile(w.root, w.env)).toBeUndefined();
+    useProfile(w.io(), 'nim');
+    expect(savedProfile(w.root, w.env)).toBe('nim');
+    const asked: string[] = [];
+    const session = startProfileSession({ cwd: w.root, env: w.env, flags: {}, passthrough: [], texts: MENU_TEXTS.en, ask: (q) => (asked.push(q), true), say: () => {}, saved: savedProfile(w.root, w.env) });
+    expect(session).toMatchObject({ name: 'nim', mode: 'translator' });
+    expect(JSON.stringify(session)).not.toContain(KEY);
     useProfile(w.io(), 'plain');
     expect(savedProfile(w.root, w.env)).toBe('plain');
   });

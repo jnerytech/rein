@@ -370,9 +370,7 @@ export async function removeProfile(io: ProfileIo, given: string | undefined): P
 /** `rein profile use <name>`: the profile this project's sessions use. */
 export function useProfile(io: ProfileIo, given: string | undefined): void {
   const name = nameOf(io, given);
-  const profile = knownProfile(io, name);
-  // The translator an `openai` profile needs is not started yet (ADR 0019, step 5 takes this line out).
-  if (profile.api === 'openai') throw new LocalizedError(`Profile ${name} needs the translator, which is not wired yet.`, (t) => t.profileSession.needsTranslator(name));
+  knownProfile(io, name);
   saveProfile(io.cwd, name, io.env);
   io.say(io.texts.profileCmd.using(name));
 }
