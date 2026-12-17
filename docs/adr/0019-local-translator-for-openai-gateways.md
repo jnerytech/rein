@@ -254,7 +254,7 @@ Code adds later is dropped, not forwarded: the gateway never sees a field rein d
 | assistant `tool_use` | `tool_calls[{ id, type: "function", function: { name, arguments: <JSON text> } }]` |
 | user `tool_result` | A `tool` message with `tool_call_id` and the text (a list of blocks is joined), placed **right after** the assistant message, before the user's own text of that turn; `is_error: true` puts `Error: ` before the text (the engine loses it) |
 | assistant `thinking`, `redacted_thinking` | Dropped (never sent back to the gateway) |
-| user `image` | **Not carried.** The whole request is refused with `invalid_request_error` ("the translator carries no images"): nothing is sent to the gateway, and `claude` shows the error (decision of the user; it also leaves out a source by URL, which would make the gateway fetch inside the company's network) |
+| user `image` | **Not carried.** The whole request is refused with `invalid_request_error` ("the translator carries no images"): nothing is sent to the gateway, and `claude` shows the error (decision of the lead, open question below; it also leaves out a source by URL, which would make the gateway fetch inside the company's network). The image stays in the conversation, so every later request fails the same way until `/clear` or `/compact` |
 | `tools[]` | `tools[{ type: "function", function: { name, description, parameters: input_schema } }]`; only these three fields (`strict`, `cache_control`, `defer_loading` are dropped); a tool with a `type` other than a custom tool is dropped |
 | `tool_choice` | `auto` → `auto`; `any` → `required`; `{tool, name}` → the named function; `none` → `none`; `disable_parallel_tool_use` → `parallel_tool_calls: false` |
 | `max_tokens`, `temperature`, `top_p`, `stop_sequences` | `max_tokens`, `temperature`, `top_p`, `stop` |
@@ -465,7 +465,8 @@ Tests use fake keys and a fake OpenAI server; the real gateway is the lead's alo
    an `Origin`, a body of 1 MB or more (works) and of 65 MB (`413`, also when it comes in chunks with no
    length); an unreachable upstream answers `api_error` at once; a fake that accepts and stays mute ends
    in the time limit; a fake that sends an endless line, endless arguments or an endless answer ends in a
-   limit, not in memory; `?beta=true`, `HEAD /api/hello`, `count_tokens` and an unknown path. Routing
+   limit, not in memory; a request with an image is refused before any connection to the gateway is made;
+   `?beta=true`, `HEAD /api/hello`, `count_tokens` and an unknown path. Routing
    cases: `POST http://other/v1/messages`, `//v1/messages`, `/v1/messages/../x`, `%2e`, a duplicate
    `Host`, a `Host` with a trailing dot, `localhost:<port>` (`421`), `OPTIONS` (`404`, no CORS header); a
    test reads `server.address().address` and it is `127.0.0.1`; a key of another length gets `401` with no
@@ -490,12 +491,15 @@ Tests use fake keys and a fake OpenAI server; the real gateway is the lead's alo
 7. **The real gateway (lead).** `rein profile test`, then a real `claude -p` task with a tool through the
    translator. *Verify:* the lead states the result without printing a key.
 
-## Decisions of the user
+## Decisions
 
-(Passed on by the lead, 2026-12-16.)
+Of the user (passed on by the lead, 2026-12-16):
 
 - The translator is rein's own, in six steps. `REIN_THINKING` is off by default and on by profile.
 - There is no `HTTPS_PROXY` between the machines and the gateway: no proxy step.
+
+Of the lead, within the plan, for the user:
+
 - Only the NVIDIA NIM kind of gateway (a `nemotron` model) matters now, besides the company's gateway that
   stays in the Anthropic format and needs no translator. Test shapes are those of step 0.
 - Images are out of scope: a request with an image gets a clear error and sends nothing.
@@ -509,3 +513,8 @@ Tests use fake keys and a fake OpenAI server; the real gateway is the lead's alo
   compaction (`--autocompact`, `src/command.ts`); if not, nothing.
 - Does the gateway take `stream_options`? Proposed answer: step 0 tells; if not, rein estimates `usage`
   (section 6) and a profile key may switch the option off.
+- A request with an image fails every time after the image enters the conversation (the user pastes one, or
+  `claude` reads one), until `/clear` or `/compact`. Proposed answer: keep the refusal for now and say so in
+  the docs ("after an image, use `/clear` or `/compact`"); the other way is to replace the image with the
+  text `[an image was omitted]` and go on, which needs the user's word. rein's recommendation: the
+  placeholder, because a session that is stuck for good is worse than a model that cannot see a picture.
