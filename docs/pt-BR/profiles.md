@@ -104,7 +104,7 @@ Um perfil com gateway substitui o seu login do claude.ai naquela sessão. Se o s
 
 ## Use um gateway que fala a API da OpenAI
 
-O Claude Code fala com um gateway na API da Anthropic (`/v1/messages`). Alguns gateways, como NVIDIA NIM e vLLM, falam só a API da OpenAI (`/chat/completions`), e o Claude Code não os usa direto. Defina `REIN_<NOME>_GATEWAY_API=openai` no perfil e o rein traduz entre as duas, na sua própria máquina. Gateways que já falam a API da Anthropic ficam como estão (`anthropic`, o padrão). Até agora só o formato de um gateway NVIDIA NIM foi estudado, e o tradutor é testado contra um gateway falso, ainda não contra um de verdade.
+O Claude Code fala com um gateway na API da Anthropic (`/v1/messages`). Alguns gateways, como NVIDIA NIM e vLLM, falam só a API da OpenAI (`/chat/completions`), e o Claude Code não os usa direto. Defina `REIN_<NOME>_GATEWAY_API=openai` no perfil e o rein traduz entre as duas, na sua própria máquina. Gateways que já falam a API da Anthropic ficam como estão (`anthropic`, o padrão). O tradutor foi testado contra um gateway real (NVIDIA NIM, um modelo) em tarefas curtas. Ainda não testado: `REIN_<NOME>_THINKING=on`; uma pausa ou um raciocínio de mais de 6 minutos; uma tarefa longa com muitas ferramentas; imagens; e os modos `helper` e `token` num gateway real.
 
 Um perfil `nim` no seu arquivo de usuário:
 
@@ -130,7 +130,7 @@ O endereço é a base do gateway, a que tem `/chat/completions` embaixo (muitas 
 
 **Sem proxy para o gateway.** O caminho da sua máquina até o gateway nunca passa por um proxy de rede (`HTTPS_PROXY`, `HTTP_PROXY`, nem com `NODE_USE_ENV_PROXY=1`), então a chave de verdade nunca vai a um proxy. Um gateway que só se alcança por proxy não funciona nesse modo: o teste diz "esgotou o tempo". O rein põe `127.0.0.1` no `NO_PROXY` da sessão, e assim o `claude` alcança o tradutor mesmo com um proxy seu.
 
-**Numa equipe.** Cada processo, o do líder e o de cada membro, sobe o seu próprio tradutor, na sua porta e com a sua chave local. Nada do tradutor (nem porta nem chave) vai para o registro da equipe, `resume`, `add` e `refresh` não pedem passo novo, e uma equipe pode misturar perfis `openai` e `anthropic`. Cada tradutor media cerca de 1 MB em repouso e cerca de 3 MB depois de 40 chamadas curtas, então sete membros somam cerca de 20 MB.
+**Numa equipe.** Cada processo, o do líder e o de cada membro, sobe o seu próprio tradutor, na sua porta e com a sua chave local. Nada do tradutor (nem porta nem chave) vai para o registro da equipe, `resume`, `add` e `refresh` não pedem passo novo, e uma equipe pode misturar perfis `openai` e `anthropic`. Cada processo com tradutor usa alguns megabytes a mais: mediu-se cerca de 1 MB com um gateway falso, e o número a esperar é até cerca de 20 MB por processo, ainda a confirmar, então até cerca de 140 MB para sete.
 
 **O que não funciona.**
 
