@@ -317,6 +317,18 @@ describe('the errors of the gateway before the stream', () => {
   });
 });
 
+describe('compression', () => {
+  it('asks for an answer that is not compressed, and answers a fixed class when a compressed one comes anyway', async () => {
+    const t = await start();
+    const ok = await post(t, bodyOf());
+    await ok.text();
+    expect(gateway.requests.at(-1)?.headers['accept-encoding']).toBe('identity');
+    const res = await post(t, bodyOf('GZIP'));
+    expect(res.status).toBe(502);
+    expect((await errorOf(res)).message).toContain('not a chat-completions answer');
+  });
+});
+
 describe('the limits and the times', () => {
   it('works with a body of 1 MB and answers 413 to a body over the limit, also in pieces with no length', async () => {
     const t = await start({ limits: { requestBytes: 2 * 1024 * 1024 } });

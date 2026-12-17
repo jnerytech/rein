@@ -5,6 +5,7 @@
  */
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { gzipSync } from 'node:zlib';
 
 export interface Seen {
   method: string;
@@ -139,6 +140,10 @@ export async function startFakeGateway(): Promise<FakeGateway> {
       if (mode('R302')) {
         res.writeHead(302, { location: 'http://127.0.0.1:1/elsewhere' });
         return void res.end();
+      }
+      if (mode('GZIP')) {
+        res.writeHead(200, { 'content-type': 'text/event-stream', 'content-encoding': 'gzip' });
+        return void res.end(gzipSync(frame(chunk({ role: 'assistant', content: 'Hi' }, 'stop')) + frame('[DONE]')));
       }
       if (mode('JSONBODY')) {
         res.writeHead(200, { 'content-type': 'application/json' });

@@ -213,7 +213,7 @@ export async function startTranslator(options: StartOptions): Promise<Translator
           method: 'POST',
           agent,
           signal,
-          headers: { authorization: `Bearer ${options.key}`, 'content-type': 'application/json', accept: 'text/event-stream', 'content-length': Buffer.byteLength(text) },
+          headers: { authorization: `Bearer ${options.key}`, 'content-type': 'application/json', accept: 'text/event-stream', 'accept-encoding': 'identity', 'content-length': Buffer.byteLength(text) },
         },
         resolve,
       );
@@ -272,8 +272,10 @@ export async function startTranslator(options: StartOptions): Promise<Translator
         else response.destroy();
         return send(res, failure);
       }
+      // `fetch` unpacked a compressed answer; this call does not, so one that arrives anyway is not something it can read.
+      const coding = String(response.headers['content-encoding'] ?? 'identity').trim().toLowerCase();
       // A gateway that answers a chat request with a plain JSON body did not stream.
-      if (/\bjson\b/i.test(type)) {
+      if (/\bjson\b/i.test(type) || (coding !== 'identity' && coding !== '')) {
         response.destroy();
         return send(res, LOCAL.notChat);
       }
