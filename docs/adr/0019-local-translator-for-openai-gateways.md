@@ -162,7 +162,7 @@ profile (a `settings.json` has no such field): the user sets it with `edit` or i
   own port, with its own local key. No record, no file, no tmux setting and no shared state is needed, so
   a team can have `openai` and `anthropic` profiles side by side (ADR 0018, item 8), and `resume`,
   `add` and `refresh` need nothing new. The cost is a small server per session (measured: 1 to 4 MB
-  for typical short calls and about 20 MB at most after very large answers; see "What step 7 showed").
+  for typical short calls, 20 to 26 MB after very large answers; see "What step 7 showed").
 - **The real key is read once, in rein's process,** with the same checks as the `token` mode of ADR 0018,
   item 5 (a regular file, no link, not tracked by git, one read that gives the origin and the key). It is
   kept in the memory of the translator only. A rotated key needs a restart, as in `token` mode.
@@ -732,8 +732,9 @@ What it changes:
   +1.7); after three more long ones and 40 more short ones +20.9 and +21.0 MB, so it stops growing (heap
   +1.6). The heap goes back and the resident memory does not, but it levels off: it is the peak of the
   allocator and of native buffers after a large answer, not a leak. So the typical cost is **1 to 4 MB for
-  each process**, and **about 20 MB is the ceiling seen** (about 140 MB for a team of seven at most), which
-  agrees with the 16 to 19 MB seen in step 7. The limits: synthetic answers of 8 MB (real ones are usually
+  each process**, and **20 to 26 MB is the plateau seen** after very large answers (about 180 MB for a
+  team of seven at most), which is near the 16 to 19 MB seen in step 7 (a third run, by reviewer-01, saw
+  +26.1 MB). The limits: synthetic answers of 8 MB (real ones are usually
   smaller), a fake `claude` and gateway, one machine. TLS was not the cause of a difference. The script is
   `tests/manual/team-translator-memory-tls.test.ts`. It is small next to a model session and changes
   nothing of the design. Section 2 says so.
