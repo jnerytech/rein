@@ -31,6 +31,7 @@ export interface ProfileIo {
 
 type KeyMode = 'helper' | 'token';
 type ToolSearch = 'on' | 'off';
+type Api = 'anthropic' | 'openai';
 
 /** The flags of `add` and `edit`: the answers they give are not asked. */
 export interface ProfileFlags {
@@ -39,6 +40,8 @@ export interface ProfileFlags {
   defaultFamily?: Family;
   toolSearch?: ToolSearch;
   keyMode?: KeyMode;
+  api?: Api;
+  thinking?: ToolSearch;
   where?: 'user' | 'project';
   name?: string;
   as?: string;
@@ -90,6 +93,8 @@ export function parseProfileArgs(argv: string[]): ProfileArgs {
     else if (flag === '--default') flags.defaultFamily = oneOf(flag, given, FAMILIES);
     else if (flag === '--tool-search') flags.toolSearch = oneOf(flag, given, ['on', 'off'] as const);
     else if (flag === '--key-mode') flags.keyMode = oneOf(flag, given, ['helper', 'token'] as const);
+    else if (flag === '--api') flags.api = oneOf(flag, given, ['anthropic', 'openai'] as const);
+    else if (flag === '--thinking') flags.thinking = oneOf(flag, given, ['on', 'off'] as const);
     else if (flag === '--in') flags.where = oneOf(flag, given, ['user', 'project'] as const);
     else if (flag === '--name') flags.name = given;
     else if (flag === '--as') flags.as = given;
@@ -143,7 +148,11 @@ export interface Answers {
   models: Partial<Record<Family, string>>;
   defaultFamily?: Family;
   toolSearch?: ToolSearch;
+  /** `helper` with `openai`: the key never goes to `claude` in that mode, and no line is written. */
   keyMode: KeyMode;
+  api: Api;
+  /** Only with `openai`. */
+  thinking?: ToolSearch;
 }
 
 /** A message about a value the user gave that the reader would refuse; the value itself is never in it. */
@@ -154,12 +163,17 @@ function validate(t: MenuTexts, suffix: Suffix, value: string): string | undefin
 
 /**
  * The questions of the profile's table (ADR 0018, item 11) in order, but not the name, the place or the key: the address, the
- * model name of each family, the default model, tool search and the key mode. A question that `given` already answers is not
+ * which API the gateway speaks (and, for `openai`, whether the model reasons), the
+ * model name of each family, the default model, tool search and the key mode (not for `openai`). A question that `given` already answers is not
  * asked. `initial` is where an edit starts. Exported for the menu.
  */
 export async function askFields(prompter: Prompter, texts: MenuTexts, initial: Partial<Answers>, given: Partial<Answers>): Promise<Answers> {
   const t = texts.profileCmd;
   const url = given.url ?? (await prompter.text(t.qUrl, { ...(initial.url ? { initial: initial.url } : {}), validate: (value) => validate(texts, 'GATEWAY_URL', value) }));
+  const api = given.api ?? (await prompter.select<Api>(t.qApi, [{ value: 'anthropic', label: t.apiAnthropic }, { value: 'openai', label: t.apiOpenai }], initial.api ?? 'anthropic'));
+  if (api === 'openai' && given.keyMode !== undefined) throw new LocalizedError('The key mode is for the Anthropic API.', () => t.keyModeNeedsAnthropic);
+  if (api !== 'openai' && given.thinking !== undefined) throw new LocalizedError('Thinking is for the OpenAI API.', () => t.thinkingNeedsOpenai);
+  const thinking = api === 'openai' ? (given.thinking ?? (await prompter.select<ToolSearch>(t.qThinking, [{ value: 'off', label: t.thinkingOff }, { value: 'on', label: t.thinkingOn }], initial.thinking ?? 'off'))) : undefined;
   const models: Partial<Record<Family, string>> = { ...given.models };
   for (const family of FAMILIES) {
     if (given.models?.[family] !== undefined) continue;
@@ -178,15 +192,15 @@ export async function askFields(prompter: Prompter, texts: MenuTexts, initial: P
     const picked = await prompter.select<string>(t.qToolSearch, [{ value: 'none', label: t.none }, { value: 'on', label: 'on' }, { value: 'off', label: 'off' }], initial.toolSearch ?? 'none');
     if (picked !== 'none') toolSearch = picked as ToolSearch;
   }
-  const keyMode = given.keyMode ?? (await prompter.select<KeyMode>(t.qKeyMode, [{ value: 'helper', label: t.keyModeHelper }, { value: 'token', label: t.keyModeToken }], initial.keyMode ?? 'helper'));
-  return { url, models, ...(defaultFamily ? { defaultFamily } : {}), ...(toolSearch ? { toolSearch } : {}), keyMode };
+  const keyMode: KeyMode = api === 'openai' ? 'helper' : (given.keyMode ?? (await prompter.select<KeyMode>(t.qKeyMode, [{ value: 'helper', label: t.keyModeHelper }, { value: 'token', label: t.keyModeToken }], initial.keyMode ?? 'helper')));
+  return { url, models, ...(defaultFamily ? { defaultFamily } : {}), ...(toolSearch ? { toolSearch } : {}), keyMode, api, ...(thinking ? { thinking } : {}) };
 }
 
 /** The fields of a write from answers: what is not answered is taken out of the file. */
 function fieldsOf(answers: Answers): ProfileFields {
   const models: Partial<Record<Family, string | null>> = {};
   for (const family of FAMILIES) models[family] = answers.models[family] ?? null;
-  return { url: answers.url, models, defaultFamily: answers.defaultFamily ?? null, toolSearch: answers.toolSearch ?? null, keyMode: answers.keyMode };
+  return { url: answers.url, models, defaultFamily: answers.defaultFamily ?? null, toolSearch: answers.toolSearch ?? null, keyMode: answers.keyMode, api: answers.api, thinking: answers.thinking ?? null };
 }
 
 /** The key of the hidden field: printable ASCII, as the reader wants. */
@@ -197,10 +211,12 @@ async function askKey(prompter: Prompter, texts: MenuTexts, question: string): P
 /** The command that does what `add` just did, without the key: it is never part of a command. */
 export function equivalentCommand(name: string, answers: Answers, where: 'user' | 'project'): string {
   const words = ['rein', 'profile', 'add', name, '--url', answers.url];
+  if (answers.api === 'openai') words.push('--api', 'openai', '--thinking', answers.thinking ?? 'off');
   for (const family of FAMILIES) if (answers.models[family]) words.push(`--${family}`, answers.models[family]!);
   if (answers.defaultFamily) words.push('--default', answers.defaultFamily);
   if (answers.toolSearch) words.push('--tool-search', answers.toolSearch);
-  words.push('--key-mode', answers.keyMode, '--in', where);
+  if (answers.api !== 'openai') words.push('--key-mode', answers.keyMode);
+  words.push('--in', where);
   return words.map((word, index) => (index < 4 ? word : shWord(word))).join(' ');
 }
 
@@ -218,7 +234,7 @@ export async function addProfile(io: ProfileIo, given: string | undefined, flags
   const read = readProfiles(io);
   const name = given !== undefined ? nameOf(io, given) : await prompter.text(t.qName, { validate: (value) => (isProfileName(value) ? undefined : t.badName(value)) });
   if (read.profiles.some((profile) => profile.name === name)) throw new LocalizedError(`Profile ${name} exists.`, (x) => x.profileCmd.exists(name));
-  const answers = await askFields(prompter, io.texts, {}, { ...(flags.url ? { url: flags.url } : {}), models: flags.models, ...(flags.defaultFamily ? { defaultFamily: flags.defaultFamily } : {}), ...(flags.toolSearch ? { toolSearch: flags.toolSearch } : {}), ...(flags.keyMode ? { keyMode: flags.keyMode } : {}) });
+  const answers = await askFields(prompter, io.texts, {}, { ...(flags.url ? { url: flags.url } : {}), models: flags.models, ...(flags.defaultFamily ? { defaultFamily: flags.defaultFamily } : {}), ...(flags.toolSearch ? { toolSearch: flags.toolSearch } : {}), ...(flags.keyMode ? { keyMode: flags.keyMode } : {}), ...(flags.api ? { api: flags.api } : {}), ...(flags.thinking ? { thinking: flags.thinking } : {}) });
   checkConsistent(answers, io.texts);
   const where = flags.where ?? (await prompter.select<'user' | 'project'>(t.qWhere, [{ value: 'user', label: t.whereUser }, { value: 'project', label: t.whereProject }], 'user'));
   const key = await askKey(prompter, io.texts, t.qKey);
@@ -229,7 +245,7 @@ export async function addProfile(io: ProfileIo, given: string | undefined, flags
     if (checked.refuse) throw new ProfileWriteRefused({ why: 'git', note: checked.refuse });
     if (checked.warnings.some((note) => note.code === 'not-ignored')) exclude = await prompter.confirm(t.qExclude, true);
   }
-  for (const line of t.summary(name, answers.url, FAMILIES.filter((family) => answers.models[family]).map((family) => `${family}=${answers.models[family]}`), answers.defaultFamily ?? '', answers.toolSearch ?? '', answers.keyMode, target.file, '600')) io.say(line);
+  for (const line of t.summary(name, answers.url, FAMILIES.filter((family) => answers.models[family]).map((family) => `${family}=${answers.models[family]}`), answers.defaultFamily ?? '', answers.toolSearch ?? '', answers.api === 'openai' ? '' : answers.keyMode, target.file, '600', answers.api, answers.thinking ?? '')) io.say(line);
   if (!(await prompter.confirm(t.qSave, true))) {
     io.say(t.notSaved);
     return;
@@ -249,6 +265,7 @@ function originText(url: string): string | undefined {
 }
 
 /** `rein profile test`: exported for the menu. */
+// ADR 0019 step 4b: for an OpenAI profile this must test `/chat/completions` through the translator (it sends `/v1/messages` today); it also serves the "Test the models now?" question after add.
 export async function testProfile(io: ProfileIo, name: string): Promise<boolean> {
   const { root, userFile } = placeOf(io);
   return runProfileTest({ cwd: io.cwd, root, env: io.env, name, userFile, texts: io.texts, say: io.say, ...(io.fetch ? { fetch: io.fetch } : {}), ...(io.timeoutMs ? { timeoutMs: io.timeoutMs } : {}) });
@@ -261,6 +278,8 @@ function flagFields(flags: ProfileFlags): ProfileFields {
   if (flags.defaultFamily) fields.defaultFamily = flags.defaultFamily;
   if (flags.toolSearch) fields.toolSearch = flags.toolSearch;
   if (flags.keyMode) fields.keyMode = flags.keyMode;
+  if (flags.api) fields.api = flags.api;
+  if (flags.thinking) fields.thinking = flags.thinking;
   return fields;
 }
 
@@ -279,6 +298,15 @@ export async function editProfile(io: ProfileIo, given: string | undefined, flag
   const fields = flagFields(flags);
   if (Object.keys(fields).length) {
     refuseBadValues(name, fields, io.texts);
+    // The two names of one API only: the line of the other is taken out when the API changes, and a flag that does not fit is refused.
+    const api = flags.api ?? profile.api;
+    if (api === 'openai') {
+      if (flags.keyMode) throw new LocalizedError('The key mode is for the Anthropic API.', (x) => x.profileCmd.keyModeNeedsAnthropic);
+      if (flags.api) fields.keyMode = 'helper';
+    } else {
+      if (flags.thinking) throw new LocalizedError('Thinking is for the OpenAI API.', (x) => x.profileCmd.thinkingNeedsOpenai);
+      if (flags.api && profile.thinking) fields.thinking = null;
+    }
     const models = { ...profile.models, ...Object.fromEntries(Object.entries(flags.models)) } as Partial<Record<Family, string>>;
     const family = flags.defaultFamily ?? profile.defaultFamily;
     if (family && !models[family]) throw new LocalizedError('The default model has no model name.', (x) => x.profileCmd.defaultNeedsModel(family));
@@ -301,7 +329,7 @@ export async function editProfile(io: ProfileIo, given: string | undefined, flag
     io.say(t.nothingToChange);
     return;
   }
-  const answers = await askFields(prompter, io.texts, { ...(profile.url ? { url: profile.url } : {}), models: profile.models, ...(profile.defaultFamily ? { defaultFamily: profile.defaultFamily } : {}), ...(profile.toolSearch ? { toolSearch: profile.toolSearch } : {}), keyMode: profile.keyMode }, {});
+  const answers = await askFields(prompter, io.texts, { ...(profile.url ? { url: profile.url } : {}), models: profile.models, ...(profile.defaultFamily ? { defaultFamily: profile.defaultFamily } : {}), ...(profile.toolSearch ? { toolSearch: profile.toolSearch } : {}), keyMode: profile.keyMode, api: profile.api, ...(profile.thinking ? { thinking: profile.thinking } : {}) }, {});
   checkConsistent(answers, io.texts);
   if (profile.url !== answers.url && originText(answers.url) !== profile.origin?.text && !(await prompter.confirm(t.qNewAddress(name, originText(answers.url) ?? '', profile.origin?.text ?? ''), false))) {
     io.say(t.nothingChanged);
@@ -342,7 +370,9 @@ export async function removeProfile(io: ProfileIo, given: string | undefined): P
 /** `rein profile use <name>`: the profile this project's sessions use. */
 export function useProfile(io: ProfileIo, given: string | undefined): void {
   const name = nameOf(io, given);
-  knownProfile(io, name);
+  const profile = knownProfile(io, name);
+  // The translator an `openai` profile needs is not started yet (ADR 0019, step 5 takes this line out).
+  if (profile.api === 'openai') throw new LocalizedError(`Profile ${name} needs the translator, which is not wired yet.`, (t) => t.profileSession.needsTranslator(name));
   saveProfile(io.cwd, name, io.env);
   io.say(io.texts.profileCmd.using(name));
 }
@@ -354,7 +384,7 @@ export function listProfiles(io: ProfileIo): void {
   if (!read.profiles.length) io.say(t.listNone);
   for (const profile of read.profiles) {
     const where = profile.source === 'user' ? t.whereUser : profile.file.split('/').pop() ?? profile.file;
-    io.say(t.listRow(profile.name, profile.origin?.text ?? '', where));
+    io.say(t.listRow(profile.name, profile.origin?.text ?? '', where, profile.api));
     for (const note of profile.problems) io.say(`  ${t.hasProblem} ${io.texts.envProfile.notes[note.code](note)}`);
   }
   for (const skipped of read.skipped) io.say(io.texts.envProfile.skipped(skipped.file, skipped.why));

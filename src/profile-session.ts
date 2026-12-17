@@ -193,6 +193,8 @@ function sessionOf(request: ProfileRequest, read: EnvProfiles, name: string, via
     throw new LocalizedError('A profile file has a broken line.', (t) => t.profileSession.syntax(lines));
   }
   if (profile.problems.length) throw problems(profile.name, profile.problems);
+  // The translator an `openai` profile needs is not started yet (ADR 0019, step 5 takes this line out): stop before any question.
+  if (profile.api === 'openai') throw new LocalizedError(`Profile ${profile.name} needs the translator, which is not wired yet.`, (t) => t.profileSession.needsTranslator(profile.name));
   // A profile with no address is a problem above, and an address always has an origin.
   const origin = profile.origin!;
 
@@ -247,7 +249,7 @@ function askFirstUse(request: ProfileRequest, read: EnvProfiles, profile: Profil
   const file = basename(needed.file);
   if (printCmd) return { file, origin: origin.text };
   if (!ask) throw new LocalizedError('There is no terminal to ask in.', (t) => t.profileSession.noTerminal(file, origin.text));
-  if (!ask(texts.profileSession.question(profile.name, file, origin.text, needed.via), texts.connection.answerHint, texts.connection.yesAnswers)) {
+  if (!ask(texts.profileSession.question(profile.name, file, origin.text, needed.via, profile.api), texts.connection.answerHint, texts.connection.yesAnswers)) {
     throw new LocalizedError('Stopped: the project sets the profile.', (t) => t.profileSession.declined);
   }
   acceptProfile(cwd, { profile: profile.name, origin: origin.text, file, via: needed.via }, env);

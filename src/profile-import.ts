@@ -134,6 +134,10 @@ export function brokenKeys(profile: SourceProfile, as: string): string[] {
   for (const [suffix, value] of profile.values) if (valueProblem(suffix, value)) broken.push(name(suffix));
   if (!profile.values.has('GATEWAY_URL')) broken.push(name('GATEWAY_URL'));
   if (!profile.values.has('GATEWAY_KEY')) broken.push(name('GATEWAY_KEY'));
+  // The two names that do not go together (ADR 0019, section 1): they are not copied, as a file with them would not be used.
+  const openai = profile.values.get('GATEWAY_API') === 'openai';
+  if (openai && profile.values.get('KEY_MODE')) broken.push(name('KEY_MODE'));
+  if (!openai && profile.values.get('THINKING')) broken.push(name('THINKING'));
   const fam = profile.values.get('MODEL_DEFAULT');
   if (fam && !profile.values.has(`MODEL_${fam.toUpperCase()}` as Suffix)) broken.push(name('MODEL_DEFAULT'));
   return broken;
@@ -146,6 +150,8 @@ export function wholeProfile(values: ProfileValues): ProfileFields {
   for (const family of FAMILIES) models[family] = get(`MODEL_${family.toUpperCase()}` as Suffix);
   const search = get('TOOL_SEARCH');
   const mode = get('KEY_MODE');
+  const api = get('GATEWAY_API');
+  const thinking = get('THINKING');
   return {
     url: get('GATEWAY_URL'),
     key: get('GATEWAY_KEY'),
@@ -153,6 +159,8 @@ export function wholeProfile(values: ProfileValues): ProfileFields {
     defaultFamily: get('MODEL_DEFAULT') as Family | null,
     toolSearch: search as 'on' | 'off' | null,
     keyMode: mode as 'helper' | 'token' | null,
+    api: api as 'anthropic' | 'openai' | null,
+    thinking: thinking as 'on' | 'off' | null,
     configDir: null,
   };
 }

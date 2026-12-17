@@ -20,6 +20,9 @@ export interface ProfileFields {
   defaultFamily?: Family | null;
   toolSearch?: 'on' | 'off' | null;
   keyMode?: 'helper' | 'token' | null;
+  /** `anthropic` is what a missing line means. */
+  api?: 'anthropic' | 'openai' | null;
+  thinking?: 'on' | 'off' | null;
   /** Only ever written, never read back: it is not part of anything rein returns. */
   key?: string | null;
   /** Only to take the line out, as an overwritten profile has none of the old one's. */
@@ -48,6 +51,8 @@ function changesOf(fields: ProfileFields): Map<Suffix, string | null> {
   set('TOOL_SEARCH', fields.toolSearch);
   // `helper` is what a missing line means.
   set('KEY_MODE', fields.keyMode === 'helper' ? null : fields.keyMode);
+  set('GATEWAY_API', fields.api === 'anthropic' ? null : fields.api);
+  set('THINKING', fields.thinking);
   set('GATEWAY_KEY', fields.key);
   set('CONFIG_DIR', fields.configDir);
   return changes;

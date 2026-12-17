@@ -754,10 +754,11 @@ const en = {
     configDirDiffers: (exported: string, profile: string): string => `CLAUDE_CONFIG_DIR is ${exported} here, and the profile's REIN_CONFIG_DIR is ${profile}. Unset one of them.`,
     configDirBad: (dir: string, why: 'not-owner' | 'in-repository' | 'not-folder'): string =>
       `REIN_CONFIG_DIR ${dir} is not used: ${{ 'not-owner': 'it belongs to another user', 'in-repository': 'it is inside a git repository', 'not-folder': 'it is not a folder' }[why]}.`,
-    question: (name: string, file: string, origin: string, via: 'address' | 'choice'): string =>
+    needsTranslator: (name: string): string => `Profile ${name} speaks the OpenAI API, and rein's translator for it is not wired in yet, so no session can use it. Use a profile whose gateway speaks the Anthropic API.`,
+    question: (name: string, file: string, origin: string, via: 'address' | 'choice', api: 'anthropic' | 'openai'): string =>
       via === 'address'
-        ? `${file} sends this project's code to ${origin} (profile ${name}), not to your claude.ai login. That server sees the code and decides the commands the agent runs. Go on?`
-        : `${file} chooses profile ${name} of your user file, which sends this project's code to ${origin}, not to your claude.ai login. That server sees the code and decides the commands the agent runs. Go on?`,
+        ? `${file} sends this project's code to ${origin}${api === 'openai' ? ", through rein's translator" : ''} (profile ${name}), not to your claude.ai login. That server sees the code and decides the commands the agent runs. Go on?`
+        : `${file} chooses profile ${name} of your user file, which sends this project's code to ${origin}${api === 'openai' ? ", through rein's translator" : ''}, not to your claude.ai login. That server sees the code and decides the commands the agent runs. Go on?`,
     noTerminal: (file: string, origin: string): string =>
       `${file} would send this project's code to ${origin}, and rein has to ask whether to go on. There is no terminal to ask in: run rein in a terminal once, and the answer is kept.`,
     declined: 'Stopped, as you answered no. Take the profile out of the project file, or put it in your user file.',
@@ -786,6 +787,8 @@ const en = {
       'bad-default': 'must be opus, sonnet, haiku or fable',
       'bad-tool-search': 'must be on or off',
       'bad-key-mode': 'must be helper or token',
+      'bad-api': 'must be anthropic or openai',
+      'bad-thinking': 'must be on or off',
       'bad-config-dir': 'must be an absolute path',
     },
     badValue: (key: string, why: string): string => `${key} is not accepted: ${why}.`,
@@ -794,6 +797,14 @@ const en = {
     qUrl: 'Address of the gateway (https://...)',
     qModel: (family: string): string => `Model name of the ${family} family on the gateway (empty: none)`,
     qDefault: 'Which family is the default model?',
+    qApi: 'Which API does the gateway speak?',
+    apiAnthropic: 'Anthropic (/v1/messages): claude talks to the gateway directly',
+    apiOpenai: "OpenAI (/chat/completions), through rein's translator: the kind a NVIDIA NIM or vLLM gateway is",
+    qThinking: 'Ask the model to reason (REIN_THINKING)?',
+    thinkingOff: 'off (the model answers at once)',
+    thinkingOn: 'on (the model reasons first, and the answer is slower)',
+    keyModeNeedsAnthropic: 'The key mode is for a gateway that speaks the Anthropic API: with the OpenAI API the key never goes to claude.',
+    thinkingNeedsOpenai: 'Thinking is for a gateway that speaks the OpenAI API: use --api openai.',
     qToolSearch: 'Tool search (ENABLE_TOOL_SEARCH)?',
     qKeyMode: 'How does the key reach claude?',
     keyModeHelper: 'helper (a script reads the file when claude asks; the key is not in the environment)',
@@ -808,13 +819,14 @@ const en = {
     keyEmpty: 'The key cannot be empty.',
     qExclude: 'git does not ignore .env.local. Add /.env.local to .git/info/exclude (only on this machine)?',
     excludeRefused: 'rein did not touch .git/info/exclude: it or its folder is a symbolic link.',
-    summary: (name: string, url: string, models: string[], family: string, search: string, mode: string, file: string, fileMode: string): string[] => [
+    summary: (name: string, url: string, models: string[], family: string, search: string, mode: string, file: string, fileMode: string, api: string, thinking: string): string[] => [
       `profile: ${name}`,
       `address: ${url}`,
+      `API: ${api}${thinking ? ` (thinking ${thinking})` : ''}`,
       `models: ${models.join(', ') || '(none)'}`,
       `default model: ${family || '(none)'}`,
       `tool search: ${search || '(not set)'}`,
-      `key mode: ${mode}`,
+      ...(mode ? [`key mode: ${mode}`] : []),
       'key: set',
       `file: ${file} (mode ${fileMode})`,
     ],
@@ -842,7 +854,7 @@ const en = {
     removed: (name: string, file: string): string => `Profile ${name} removed from ${file}.`,
     using: (name: string): string => `This project's sessions use profile ${name}.`,
     listNone: 'No profiles. Add one with rein profile add or rein profile import.',
-    listRow: (name: string, origin: string, where: string): string => `${name}  ${origin}  [${where}]`,
+    listRow: (name: string, origin: string, where: string, api: string): string => `${name}  ${origin}  [${where}]  ${api}`,
     hasProblem: 'has a problem:',
     writeRefused: (why: string, file: string): string =>
       `rein did not write ${file}: ${({ 'windows-drive': 'it is on a drive of Windows, which keeps no file modes, so the key would be readable by others', 'not-regular': 'it is a link or not a regular file', 'not-owner': 'it belongs to another user', 'others-write': 'other users can write to it', mode: 'its mode is not 600 after the write' } as Record<string, string>)[why] ?? why}.`,
@@ -884,6 +896,7 @@ const en = {
     usage: [
       'rein profile list                        profiles, their address and where they are',
       'rein profile add [name] [--url ...] [--opus|--sonnet|--haiku|--fable m] [--default family] [--tool-search on|off] [--key-mode helper|token] [--in user|project]',
+      '                      [--api anthropic|openai] [--thinking on|off]   (openai: through rein\'s translator; --thinking and no --key-mode)',
       '                                         asks what the flags do not say, the key in a hidden field (needs a terminal)',
       'rein profile edit <name> [same flags]    changes what the flags name; with none, in a terminal, asks',
       'rein profile key <name>                  replaces the key (hidden field)',
@@ -947,6 +960,10 @@ const en = {
       'bad-default': (n) => `${n.file}, line ${n.line}: ${n.name} must be opus, sonnet, haiku or fable.`,
       'bad-tool-search': (n) => `${n.file}, line ${n.line}: ${n.name} must be on or off.`,
       'bad-key-mode': (n) => `${n.file}, line ${n.line}: ${n.name} must be helper or token.`,
+      'bad-api': (n) => `${n.file}, line ${n.line}: ${n.name} must be anthropic or openai.`,
+      'bad-thinking': (n) => `${n.file}, line ${n.line}: ${n.name} must be on or off.`,
+      'thinking-needs-openai': (n) => `${n.file}, line ${n.line}: ${n.name} counts only when the profile has REIN_GATEWAY_API=openai.`,
+      'key-mode-with-openai': (n) => `${n.file}, line ${n.line}: ${n.name} is not used with REIN_GATEWAY_API=openai: the key never goes to claude in that mode. Take the line out.`,
       'bad-config-dir': (n) => `${n.file}, line ${n.line}: ${n.name} must be an absolute path.`,
       'no-url': (n) => `Profile ${n.profile} has no ${n.name} (the address).`,
       'no-key': (n) => `Profile ${n.profile} has no ${n.name} in ${n.file}. A profile never takes a key from another file.`,
@@ -1675,10 +1692,11 @@ const ptBR: MenuTexts = {
     configDirDiffers: (exported, profile) => `CLAUDE_CONFIG_DIR é ${exported} aqui, e o REIN_CONFIG_DIR do perfil é ${profile}. Tire uma das duas.`,
     configDirBad: (dir, why) =>
       `O REIN_CONFIG_DIR ${dir} não é usado: ${{ 'not-owner': 'pertence a outro usuário', 'in-repository': 'está dentro de um repositório git', 'not-folder': 'não é uma pasta' }[why]}.`,
-    question: (name, file, origin, via) =>
+    needsTranslator: (name) => `O perfil ${name} fala a API da OpenAI, e o tradutor do rein para ela ainda não está ligado, então nenhuma sessão pode usá-lo. Use um perfil cujo gateway fale a API da Anthropic.`,
+    question: (name, file, origin, via, api) =>
       via === 'address'
-        ? `${file} manda o código deste projeto para ${origin} (perfil ${name}), e não para o seu login do claude.ai. Esse servidor vê o código e decide os comandos que o agente roda. Seguir?`
-        : `${file} escolhe o perfil ${name} do seu arquivo de usuário, que manda o código deste projeto para ${origin}, e não para o seu login do claude.ai. Esse servidor vê o código e decide os comandos que o agente roda. Seguir?`,
+        ? `${file} manda o código deste projeto para ${origin}${api === 'openai' ? ', pelo tradutor do rein' : ''} (perfil ${name}), e não para o seu login do claude.ai. Esse servidor vê o código e decide os comandos que o agente roda. Seguir?`
+        : `${file} escolhe o perfil ${name} do seu arquivo de usuário, que manda o código deste projeto para ${origin}${api === 'openai' ? ', pelo tradutor do rein' : ''}, e não para o seu login do claude.ai. Esse servidor vê o código e decide os comandos que o agente roda. Seguir?`,
     noTerminal: (file, origin) =>
       `${file} mandaria o código deste projeto para ${origin}, e o rein precisa perguntar se segue. Não há terminal para perguntar: rode o rein num terminal uma vez, e a resposta fica guardada.`,
     declined: 'Parei, como você respondeu não. Tire o perfil do arquivo do projeto, ou ponha-o no seu arquivo de usuário.',
@@ -1707,6 +1725,8 @@ const ptBR: MenuTexts = {
       'bad-default': 'tem de ser opus, sonnet, haiku ou fable',
       'bad-tool-search': 'tem de ser on ou off',
       'bad-key-mode': 'tem de ser helper ou token',
+      'bad-api': 'tem de ser anthropic ou openai',
+      'bad-thinking': 'tem de ser on ou off',
       'bad-config-dir': 'tem de ser um caminho absoluto',
     },
     badValue: (key, why) => `${key} não é aceito: ${why}.`,
@@ -1715,6 +1735,14 @@ const ptBR: MenuTexts = {
     qUrl: 'Endereço do gateway (https://...)',
     qModel: (family) => `Nome do modelo da família ${family} no gateway (vazio: nenhum)`,
     qDefault: 'Qual família é o modelo padrão?',
+    qApi: 'Qual API o gateway fala?',
+    apiAnthropic: 'Anthropic (/v1/messages): o claude fala direto com o gateway',
+    apiOpenai: 'OpenAI (/chat/completions), pelo tradutor do rein: o tipo de um gateway NVIDIA NIM ou vLLM',
+    qThinking: 'Pedir ao modelo que raciocine (REIN_THINKING)?',
+    thinkingOff: 'off (o modelo responde de uma vez)',
+    thinkingOn: 'on (o modelo raciocina primeiro, e a resposta demora mais)',
+    keyModeNeedsAnthropic: 'O modo da chave é para um gateway que fala a API da Anthropic: com a API da OpenAI a chave nunca vai ao claude.',
+    thinkingNeedsOpenai: 'O raciocínio é para um gateway que fala a API da OpenAI: use --api openai.',
     qToolSearch: 'Busca de ferramentas (ENABLE_TOOL_SEARCH)?',
     qKeyMode: 'Como a chave chega ao claude?',
     keyModeHelper: 'helper (um script lê o arquivo quando o claude pede; a chave não fica no ambiente)',
@@ -1729,13 +1757,14 @@ const ptBR: MenuTexts = {
     keyEmpty: 'A chave não pode ficar vazia.',
     qExclude: 'O git não ignora o .env.local. Pôr /.env.local em .git/info/exclude (só nesta máquina)?',
     excludeRefused: 'O rein não mexeu em .git/info/exclude: ele ou a pasta dele é um link simbólico.',
-    summary: (name, url, models, family, search, mode, file, fileMode) => [
+    summary: (name, url, models, family, search, mode, file, fileMode, api, thinking) => [
       `perfil: ${name}`,
       `endereço: ${url}`,
+      `API: ${api}${thinking ? ` (raciocínio ${thinking})` : ''}`,
       `modelos: ${models.join(', ') || '(nenhum)'}`,
       `modelo padrão: ${family || '(nenhum)'}`,
       `busca de ferramentas: ${search || '(não definida)'}`,
-      `modo da chave: ${mode}`,
+      ...(mode ? [`modo da chave: ${mode}`] : []),
       'chave: definida',
       `arquivo: ${file} (modo ${fileMode})`,
     ],
@@ -1763,7 +1792,7 @@ const ptBR: MenuTexts = {
     removed: (name, file) => `Perfil ${name} removido de ${file}.`,
     using: (name) => `As sessões deste projeto usam o perfil ${name}.`,
     listNone: 'Nenhum perfil. Crie um com rein profile add ou rein profile import.',
-    listRow: (name, origin, where) => `${name}  ${origin}  — ${where}`,
+    listRow: (name, origin, where, api) => `${name}  ${origin}  — ${where}  ${api}`,
     hasProblem: 'tem um problema:',
     writeRefused: (why, file) =>
       `O rein não escreveu ${file}: ${({ 'windows-drive': 'ele está num disco do Windows, que não guarda modos de arquivo, então a chave ficaria legível por outros', 'not-regular': 'é um link ou não é um arquivo comum', 'not-owner': 'pertence a outro usuário', 'others-write': 'outros usuários podem escrever nele', mode: 'o modo dele não é 600 depois da escrita' } as Record<string, string>)[why] ?? why}.`,
@@ -1805,6 +1834,7 @@ const ptBR: MenuTexts = {
     usage: [
       'rein profile list                        perfis, o endereço e onde estão',
       'rein profile add [nome] [--url ...] [--opus|--sonnet|--haiku|--fable m] [--default família] [--tool-search on|off] [--key-mode helper|token] [--in user|project]',
+      '                      [--api anthropic|openai] [--thinking on|off]   (openai: pelo tradutor do rein; --thinking e sem --key-mode)',
       '                                         pergunta o que as opções não dizem, a chave num campo oculto (precisa de um terminal)',
       'rein profile edit <nome> [mesmas opções] muda o que as opções nomeiam; sem nenhuma, num terminal, pergunta',
       'rein profile key <nome>                  troca a chave (campo oculto)',
@@ -1866,6 +1896,10 @@ const ptBR: MenuTexts = {
       'bad-default': (n) => `${n.file}, linha ${n.line}: ${n.name} deve ser opus, sonnet, haiku ou fable.`,
       'bad-tool-search': (n) => `${n.file}, linha ${n.line}: ${n.name} deve ser on ou off.`,
       'bad-key-mode': (n) => `${n.file}, linha ${n.line}: ${n.name} deve ser helper ou token.`,
+      'bad-api': (n) => `${n.file}, linha ${n.line}: ${n.name} deve ser anthropic ou openai.`,
+      'bad-thinking': (n) => `${n.file}, linha ${n.line}: ${n.name} deve ser on ou off.`,
+      'thinking-needs-openai': (n) => `${n.file}, linha ${n.line}: ${n.name} só vale quando o perfil tem REIN_GATEWAY_API=openai.`,
+      'key-mode-with-openai': (n) => `${n.file}, linha ${n.line}: ${n.name} não é usado com REIN_GATEWAY_API=openai: nesse modo a chave nunca vai ao claude. Tire a linha.`,
       'bad-config-dir': (n) => `${n.file}, linha ${n.line}: ${n.name} deve ser um caminho absoluto.`,
       'no-url': (n) => `O perfil ${n.profile} não tem ${n.name} (o endereço).`,
       'no-key': (n) => `O perfil ${n.profile} não tem ${n.name} em ${n.file}. Um perfil nunca pega a chave de outro arquivo.`,

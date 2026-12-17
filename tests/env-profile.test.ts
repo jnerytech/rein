@@ -119,6 +119,7 @@ describe('the profiles of the files', () => {
         defaultFamily: 'sonnet',
         toolSearch: 'off',
         keyMode: 'token',
+        api: 'anthropic',
         configDir: '/home/u/.claude-acme',
         problems: [],
       },
@@ -418,5 +419,53 @@ describe('the fake key', () => {
     expect(read.refused.length + read.errors.length + read.warnings.length).toBeGreaterThan(4);
     expect(everyText(read)).not.toContain(KEY);
     expect(everyText(read)).not.toContain('with space');
+  });
+});
+
+describe('the API a profile speaks (ADR 0019, section 1)', () => {
+  const base = `REIN_GATEWAY_URL=${URL_A}\nREIN_GATEWAY_KEY=${KEY}\n`;
+  const only = (text: string) => {
+    const t = setup();
+    t.user(text);
+    return t.read().profiles[0]!;
+  };
+
+  it('is anthropic when no line says so, and openai with REIN_GATEWAY_API; thinking is off unless the file says on', () => {
+    expect(only(base)).toMatchObject({ api: 'anthropic', problems: [] });
+    expect(only(base).thinking).toBeUndefined();
+    expect(only(`${base}REIN_GATEWAY_API=openai\n`)).toMatchObject({ api: 'openai', thinking: 'off', problems: [] });
+    expect(only(`${base}REIN_GATEWAY_API=openai\nREIN_THINKING=on\n`)).toMatchObject({ api: 'openai', thinking: 'on', problems: [] });
+  });
+
+  it('reads the two names of a named profile too', () => {
+    expect(parseKeyName('REIN_NIM_GATEWAY_API')).toEqual({ kind: 'key', profile: 'nim', suffix: 'GATEWAY_API' });
+    expect(parseKeyName('REIN_NIM_THINKING')).toEqual({ kind: 'key', profile: 'nim', suffix: 'THINKING' });
+    expect(only(`REIN_NIM_GATEWAY_URL=${URL_A}\nREIN_NIM_GATEWAY_KEY=${KEY}\nREIN_NIM_GATEWAY_API=openai\n`)).toMatchObject({ name: 'nim', api: 'openai' });
+  });
+
+  it('gives a problem for a value that is not in the set, naming the key and never the value', () => {
+    const t = setup();
+    t.user(`${base}REIN_GATEWAY_API=gemini\n`);
+    const read = t.read();
+    expect(read.profiles[0]!.problems).toMatchObject([{ code: 'bad-api', name: 'REIN_GATEWAY_API' }]);
+    expect(everyText(read)).not.toContain('gemini');
+    expect(only(`${base}REIN_GATEWAY_API=openai\nREIN_THINKING=maybe\n`).problems).toMatchObject([{ code: 'bad-thinking', name: 'REIN_THINKING' }]);
+    expect(valueProblem('GATEWAY_API', 'openai')).toBeUndefined();
+    expect(valueProblem('THINKING', 'x')).toBe('bad-thinking');
+  });
+
+  it('refuses REIN_THINKING without openai, and REIN_KEY_MODE with openai, each with a note in both languages', () => {
+    expect(only(`${base}REIN_THINKING=on\n`).problems).toMatchObject([{ code: 'thinking-needs-openai', name: 'REIN_THINKING' }]);
+    const t = setup();
+    t.user(`${base}REIN_GATEWAY_API=openai\nREIN_KEY_MODE=token\n`);
+    const read = t.read();
+    expect(read.profiles[0]!.problems).toMatchObject([{ code: 'key-mode-with-openai', name: 'REIN_KEY_MODE' }]);
+    expect(describeNote(read.profiles[0]!.problems[0]!, MENU_TEXTS.en.envProfile)).toContain('never goes to claude');
+    expect(describeNote(read.profiles[0]!.problems[0]!, MENU_TEXTS['pt-BR'].envProfile)).toContain('nunca vai ao claude');
+  });
+
+  it('keeps the address and the model names of an openai profile as written (slashes included)', () => {
+    const profile = only(`${base}REIN_GATEWAY_API=openai\nREIN_MODEL_OPUS=nvidia/llama-3.3-nemotron\nREIN_GATEWAY_URL=http://localhost:8000/v1\n`);
+    expect(profile).toMatchObject({ api: 'openai', url: 'http://localhost:8000/v1', models: { opus: 'nvidia/llama-3.3-nemotron' }, problems: [] });
   });
 });

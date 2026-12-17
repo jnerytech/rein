@@ -150,7 +150,7 @@ describe('Use in this project', () => {
 });
 
 describe('New profile', () => {
-  const answers = ['acme', URL, 'gw-opus', '', '', '', 'opus', 'on', 'helper', 'user', KEY, true, false];
+  const answers = ['acme', URL, 'anthropic', 'gw-opus', '', '', '', 'opus', 'on', 'helper', 'user', KEY, true, false];
 
   it('writes the same file as the command for the same answers, and shows the command without the key', async () => {
     const menu = profileSetup();
@@ -305,7 +305,7 @@ function filesUnder(dir: string): Array<[string, string]> {
 describe('Esc and the key, the writes and the test (ADR 0018, item 11)', () => {
   const NEW = '\u0000new';
   const KEY2 = 'sk-FAKE-second-key-9876543210';
-  const upToKey = ['acme', URL, '', '', '', '', 'none', 'helper', 'user'];
+  const upToKey = ['acme', URL, 'anthropic', '', '', '', '', 'none', 'helper', 'user'];
 
   it('forgets a key when Esc goes back before it, asks for it again, and leaves it nowhere but the user file', async () => {
     const w = profileSetup();
