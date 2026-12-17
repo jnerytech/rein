@@ -90,6 +90,15 @@ describe('rein profile test, profile of an OpenAI gateway', () => {
     const { w, out } = await setup('gw-MUTE');
     expect(await testProfile(w.io({ timeoutMs: 300 }), 'acme')).toBe(false);
     expect(out()).toContain('timed out');
+    // The translator never uses a proxy either: the note must not say that a session would still work.
+    expect(out()).toContain('does not work with this profile');
+    expect(out()).not.toContain('still works in a session');
+  });
+
+  it('says the same in Portuguese', async () => {
+    const { w, out } = await setup('gw-MUTE');
+    await testProfile(w.io({ texts: MENU_TEXTS['pt-BR'], timeoutMs: 300 }), 'acme');
+    expect(out()).toContain('não funciona com este perfil');
   });
 
   it('says it could not reach a gateway that is not there', async () => {
