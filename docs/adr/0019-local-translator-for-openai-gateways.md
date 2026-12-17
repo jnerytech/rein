@@ -736,7 +736,7 @@ Of the lead, within the plan, for the user:
   stays in the Anthropic format and needs no translator. Test shapes are those of step 0.
 - Images: an image (also inside a `tool_result`) is replaced by the text `[an image was omitted]` and the
   request goes on (the lead, 2026-12-16, after the open question; it replaces the first choice, a refusal).
-- The hub shows `–` for the cost of an `openai` profile.
+- The hub shows `—` for the cost of an `openai` profile.
 - The user sees only the class of an error ("the gateway refused the key"), never the gateway's text.
 
 ## Open questions
