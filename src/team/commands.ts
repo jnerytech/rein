@@ -97,7 +97,10 @@ export function shortRunName(run: TeamRun): string {
   return run.run.startsWith(prefix) && run.run.length > prefix.length ? run.run.slice(prefix.length) : run.run;
 }
 
-/** The profiles a run's sessions use, as names only ("profile a", "profiles a, b +1"); nothing when none has one. Names are cleaned as the hub's label is. */
+/**
+ * The profiles a run's sessions use, as names only ("profile a", "profiles a, b +1"); nothing when none has one. The `+N` counts profile
+ * names that are not shown, not members. Names are cleaned as the hub's label is.
+ */
 export function runProfiles(run: TeamRun, texts: MenuTexts = MENU_TEXTS.en): string {
   const names = [...new Set([run.lead, ...activeMembers(run)].flatMap((s) => (s.gateway === undefined ? [] : [s.gateway.replace(/[^A-Za-z0-9._:\[\]-]/g, '')])))].filter(Boolean);
   if (names.length === 0) return '';
@@ -105,10 +108,18 @@ export function runProfiles(run: TeamRun, texts: MenuTexts = MENU_TEXTS.en): str
   return texts.resume.profileMany(names.slice(0, 2).join(', '), names.length - 2);
 }
 
-/** How a run is named in a list the menu or a command shows: the short name, then its profiles. */
-export function runLabel(run: TeamRun, texts: MenuTexts = MENU_TEXTS.en): string {
-  const profiles = runProfiles(run, texts);
-  return profiles ? `${shortRunName(run)} · ${profiles}` : shortRunName(run);
+/**
+ * How the runs of one list are named: the short name and its profiles. Two runs of folders that have the same short name (a project and
+ * a subfolder of it, each with its `docgen-01`) keep their whole id, so the list never shows two equal lines.
+ */
+export function runLabels(runs: readonly TeamRun[], texts: MenuTexts = MENU_TEXTS.en): string[] {
+  const counts = new Map<string, number>();
+  for (const run of runs) counts.set(shortRunName(run), (counts.get(shortRunName(run)) ?? 0) + 1);
+  return runs.map((run) => {
+    const name = (counts.get(shortRunName(run)) ?? 0) > 1 ? run.run : shortRunName(run);
+    const profiles = runProfiles(run, texts);
+    return profiles ? `${name} · ${profiles}` : name;
+  });
 }
 
 /** "lead not running · 2/3 members down · 3 h ago", for the menu and the run picker. */

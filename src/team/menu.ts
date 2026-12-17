@@ -49,7 +49,7 @@ import {
   type TeamDef,
   type TeamSource,
 } from './definition.js';
-import { resumableHere, resumeHint, runLabel } from './commands.js';
+import { resumableHere, resumeHint, runLabels } from './commands.js';
 import { changedTeam } from './edit.js';
 import { describeTeamAccount } from './account.js';
 import { suggestNamesWithClaude } from './names.js';
@@ -196,7 +196,10 @@ export async function runTeamMenu(
       const id = await choose(
         t,
         words.resume,
-        resumable.map((r) => ({ value: r.run, label: runLabel(r, t), hint: resumeHint(r, new Date(), realPorts(), t) })),
+        (() => {
+          const names = runLabels(resumable, t);
+          return resumable.map((r, i) => ({ value: r.run, label: names[i]!, hint: resumeHint(r, new Date(), realPorts(), t) }));
+        })(),
         resumable[0]!.run,
       );
       if (id === BACK) {
