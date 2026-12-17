@@ -2,7 +2,7 @@
 id: "0019"
 title: "A translator in rein for gateways that speak only the OpenAI format"
 status: accepted
-implementation: not-started
+implementation: partial
 date: 2026-12-16
 related: ["0012", "0013", "0015", "0018"]
 supersedes: []
@@ -161,8 +161,8 @@ profile (a `settings.json` has no such field): the user sets it with `edit` or i
 - **One translator for each session, not one for the team.** Each member's process starts its own, on its
   own port, with its own local key. No record, no file, no tmux setting and no shared state is needed, so
   a team can have `openai` and `anthropic` profiles side by side (ADR 0018, item 8), and `resume`,
-  `add` and `refresh` need nothing new. The cost is a small server per session (about the memory of the
-  HTTP server, my estimate: to measure in step 5).
+  `add` and `refresh` need nothing new. The cost is a small server per session (measured in step 5b: about
+  1 MB at rest, about 3 MB after 40 short calls; see "What step 5 showed").
 - **The real key is read once, in rein's process,** with the same checks as the `token` mode of ADR 0018,
   item 5 (a regular file, no link, not tracked by git, one read that gives the origin and the key). It is
   kept in the memory of the translator only. A rotated key needs a restart, as in `token` mode.
@@ -530,6 +530,8 @@ team of seven members on an `openai` profile has seven small local servers, one 
 ## Implementation plan
 
 Each step ships alone, with the gate (`npm run typecheck`, `npm test`, `npm run build`, `npm run test:hub`).
+Where it stands (2026-12-17): steps 1 to 4 and 5a are in `main`; 5b is written and in verification; step 6
+(docs) and step 7 (the real gateway) are not started.
 Tests use fake keys and a fake OpenAI server; the real gateway is the lead's alone.
 
 0. **Structure of the real gateway (lead, no code; done on 2026-12-16, result in the section "What step 0
@@ -645,6 +647,23 @@ field names, counts and statuses only, no text, no key and no address. What it f
 | Accepted with `200`: `parallel_tool_calls: false`, `chat_template_kwargs.enable_thinking` true and false, a `system` message in the middle, two `user` messages in a row, `max_tokens` of 32768 and of 131072, a `tool` message after `tool_calls` (also with an empty `id`), `content` as a list of text parts, `strict: true` on a tool | The rows of section 5 hold. The conversions of a middle `system` and of two `user` messages are not needed by this gateway; they stay because they are cheap and other models' templates may refuse them (a two-way door) |
 | `GET /models`: 200, the model is listed, with `id`, `object`, `created`, `owned_by` and no size field | The context window is unknown (open question) |
 | Errors: a wrong model gives `404` with a body that is **not JSON**; a bad request gives `400` with `message`, `type`, `code`; a wrong key gives `401` with `status`, `title`, `detail` (another shape); `x-request-id` is present; **no error has `retry-after`** | The class comes from the status, never from the shape of the body (section 6). A `429` from this gateway may have no `retry-after`: Claude Code then retries by its own backoff |
+
+## What step 5 showed
+
+Measured by developer-02 on 2026-12-17, with no real `claude` and no real gateway: seven real
+`node dist/cli.js team member` processes, a fake `claude` that only sleeps, a fake gateway on 127.0.0.1 and a
+team recorded on disk; the memory is `VmRSS` of `/proc/<pid>/status`.
+
+| What | Result | Meaning |
+|---|---|---|
+| At rest: six members with an `openai` profile, one with an `anthropic` profile | `openai` 95.8 to 97.7 MB (mean about 96.9); `anthropic` 96.0 MB | The translator adds about 1 MB or less to a process that is already about 96 MB because it loads rein |
+| After 40 short streamed calls for each member | `openai` 98.2 to 100.4 MB (mean about 99.4); `anthropic` 96.0 MB (it makes no call) | About 3 MB more for each member |
+| A team of seven | About 700 MB of rein, of which about 20 MB is the translator | The cost of the design (one translator for each session, section 2) is small next to rein itself |
+
+The limits of this measurement: short calls only (no long answer and no call with many tools), and it does
+not show how much of the growth the garbage collector gives back. The measurement of a long answer with the
+real `claude` is item (3) of step 5's list, and it is the lead's, in step 7. The script is a manual test
+outside `npm test` (developer-02's scratch file `measure-team-rss.test.ts.txt`, not committed).
 
 ## Decisions
 
