@@ -662,8 +662,14 @@ team recorded on disk; the memory is `VmRSS` of `/proc/<pid>/status`.
 
 The limits of this measurement: short calls only (no long answer and no call with many tools), and it does
 not show how much of the growth the garbage collector gives back. The measurement of a long answer with the
-real `claude` is item (3) of step 5's list, and it is the lead's, in step 7. The script is a manual test
-outside `npm test` (developer-02's scratch file `measure-team-rss.test.ts.txt`, not committed).
+real `claude` is item (3) of step 5's list, and it is the lead's, in step 7.
+
+To repeat it: run `npm run build`, write a team to a temporary state folder with one `anthropic` member
+and six `openai` members (fake keys, a fake gateway on 127.0.0.1 that streams a few chunks), start each
+as `node dist/cli.js team member <run> <name>` with `REIN_CLAUDE_BIN` pointing to a script that sleeps,
+read `VmRSS` of every process, make 40 short streamed calls to each translator (the fake `claude` reads
+the address from its `--settings` and the local key from `ANTHROPIC_AUTH_TOKEN`), and read it again.
+The script was a manual test outside `npm test` and was not committed.
 
 ## Decisions
 
