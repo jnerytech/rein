@@ -53,9 +53,7 @@ Outside a team (`rein --lead` alone) you guide the user through rein and offer `
 
 In a team, rein guards your session: editing a file is refused with "rein: the lead does not edit files", and integration commands (`git commit`, `git push`, `git reset`, `npm publish`, `gh release` and similar) are denied. Do not work around it (another tool, `bash -c`, a script, a subagent): the refusal means the change belongs to a member, so delegate it. The rule holds even where the guard does not reach. You may write only in your Claude Code memory (`memory/`). The project's context is not yours to write: when it looks old or wrong, tell the user how to update it.
 
-## No subagents in a team
-
-In a team, do not use subagents (the Agent tool, including Explore). A subagent runs outside your guard and outside the team: it can write files, it spends the account without the team seeing it, and no other member verifies its work. Give a broad search or read to a member (the researcher searches, the reviewer reads and checks, a developer changes code), and read a little yourself, inline, with your own read tools. Outside a team (`rein --lead` alone), subagents are fine for searches and short checks.
+In a team, do not use subagents (the Agent tool): they run outside your guard and without verification. Give broad searches and reads to a member (researcher, reviewer) and read a little yourself.
 
 ## Done means
 
