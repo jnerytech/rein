@@ -306,8 +306,8 @@ export function soloAccount(session: ProfileSession | undefined, passthrough: re
 
 /**
  * `profileEnv` over the guard's own environment: what a solo or guided session starts `claude` with, over the one rein has,
- * and the account for the hub when `passthrough` is given.
+ * and the account for the hub; a caller that does not say what it passes on leaves it out, so one of the terminal never reaches the hub.
  */
 export function soloEnv(session: ProfileSession | undefined, guardEnv?: Record<string, string | undefined>, passthrough?: readonly string[]): Record<string, string | undefined> {
-  return { ...guardEnv, ...profileEnv(session), ...(passthrough ? { [ACCOUNT_ENV]: soloAccount(session, passthrough) } : {}) };
+  return { ...guardEnv, ...profileEnv(session), [ACCOUNT_ENV]: passthrough ? soloAccount(session, passthrough) : undefined };
 }

@@ -41,6 +41,7 @@ describe('the account of a session with no profile, in a few words', () => {
   it('goes to claude in REIN_ACCOUNT, and only when the caller says what it passes on', () => {
     const env = home();
     expect(soloEnv(undefined, { A: '1' }).REIN_ACCOUNT).toBeUndefined();
+    expect('REIN_ACCOUNT' in soloEnv(undefined, { A: '1' })).toBe(true);
     expect(soloEnv(undefined, { A: '1' }, []).A).toBe('1');
     process.env.CLAUDE_CONFIG_DIR = env.CLAUDE_CONFIG_DIR;
     try {
