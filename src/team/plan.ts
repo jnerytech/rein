@@ -269,17 +269,19 @@ export function runPlan(plan: Plan, ports: TeamPorts): PlanResult {
           ports.writeNew(step.board.file, step.board.text);
         }
         ports.sessions.record(step.run, step.session);
+        // The lead's terminal says the team goes on whether `claude` ended or the translator it needed did not start.
+        const teamStillRunning = (): void => {
+          const t = textsFor(step.lang).launch;
+          ports.out.info(`\nrein: ${t.stillRunning(step.run)}`);
+          ports.out.info(`      ${t.seeAndStop(step.run)}`);
+        };
         const translated = step.rebuild !== undefined && step.profile?.translator !== undefined;
         ports.exec(step.bin, step.args, {
           // Nothing of the lead's key travels in the step: it is read from the file here, for `claude` alone.
           env: { ...step.env, ...(translated ? {} : profileEnv(step.profile, ports.env)) },
-          ...(translated ? translatorBefore(step.profile, step.rebuild!, ports.env, step.lang) : {}),
+          ...(translated ? translatorBefore(step.profile, step.rebuild!, ports.env, step.lang, ports.env, teamStillRunning) : {}),
           tick: bothTicks(quotaWatcher(step.run, 'lead', ports), modelCallsWatcher(step.run, 'lead', ports)),
-          onExit: () => {
-            const t = textsFor(step.lang).launch;
-            ports.out.info(`\nrein: ${t.stillRunning(step.run)}`);
-            ports.out.info(`      ${t.seeAndStop(step.run)}`);
-          },
+          onExit: teamStillRunning,
         });
         break;
       }
