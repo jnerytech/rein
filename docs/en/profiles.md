@@ -33,7 +33,7 @@ rein asks for a name, the gateway's address, the model names, the default model,
 
 ```sh
 REIN_EMPRESA_A_GATEWAY_URL=https://gateway.example.com
-REIN_EMPRESA_A_GATEWAY_KEY=sk-FALSA-nao-use
+REIN_EMPRESA_A_GATEWAY_KEY=sk-FAKE-do-not-use
 REIN_EMPRESA_A_MODEL_SONNET=sonnet-of-the-gateway
 REIN_EMPRESA_A_MODEL_DEFAULT=sonnet
 ```
@@ -161,9 +161,9 @@ The commands that write the key (`add`, `key`, `import`) take it only in a hidde
 | `rein profile key <name>` | Replaces the key, in a hidden field |
 | `rein profile remove <name>` | Removes the profile's lines, after asking. The rest of the file stays |
 | `rein profile use <name>` | This project's sessions use the profile |
-| `rein profile import <file>` | Copies profiles into your user file. `--name` picks one, `--as` renames it, `--overwrite` replaces one that exists. Needs a terminal |
+| `rein profile import <file>` | Copies profiles into your user file. `--name` picks one, `--as` renames it, `--overwrite` replaces one that exists, at the same address. Needs a terminal |
 | `rein profile test <name>` | One tiny request for each model name, to learn whether the gateway accepts it |
 
 `add`, `edit` and `import` write only the lines of the profile they change, to a file with mode 600, and keep your other lines and comments. If git does not ignore the project's `.env.local`, `add` offers to add it to `.git/info/exclude`.
 
-`import` takes the unnamed lines of a file and a `settings.json` only with `--as <name>`. It never copies `REIN_PROFILE`: use `rein profile use`. From a `settings.json` it reads the address, the key and the model names, and nothing else, so a helper or a hook in that file never runs. If a profile with that name exists, rein shows the old and the new address and asks before it overwrites. `--overwrite` does not skip that question.
+`import` takes the unnamed lines of a file and a `settings.json` only with `--as <name>`. It never copies `REIN_PROFILE`: use `rein profile use`. From a `settings.json` it reads the address, the key and the model names, and nothing else, so a helper or a hook in that file never runs. If a profile with that name exists, rein shows the old and the new address and asks before it overwrites. `--overwrite` skips the question only when the address is the same; a new address always asks, because the key and the code of every project go there.

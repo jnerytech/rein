@@ -33,7 +33,7 @@ O rein pergunta o nome, o endereço do gateway, os nomes dos modelos, o modelo p
 
 ```sh
 REIN_EMPRESA_A_GATEWAY_URL=https://gateway.example.com
-REIN_EMPRESA_A_GATEWAY_KEY=sk-FALSA-nao-use
+REIN_EMPRESA_A_GATEWAY_KEY=sk-FAKE-do-not-use
 REIN_EMPRESA_A_MODEL_SONNET=sonnet-of-the-gateway
 REIN_EMPRESA_A_MODEL_DEFAULT=sonnet
 ```
@@ -161,9 +161,9 @@ Os comandos que escrevem a chave (`add`, `key`, `import`) a recebem só num camp
 | `rein profile key <nome>` | Troca a chave, num campo oculto |
 | `rein profile remove <nome>` | Remove as linhas do perfil, depois de perguntar. O resto do arquivo fica |
 | `rein profile use <nome>` | As sessões deste projeto usam o perfil |
-| `rein profile import <arquivo>` | Copia perfis para o seu arquivo de usuário. `--name` escolhe um, `--as` o renomeia, `--overwrite` troca um que já existe. Precisa de terminal |
+| `rein profile import <arquivo>` | Copia perfis para o seu arquivo de usuário. `--name` escolhe um, `--as` o renomeia, `--overwrite` troca um que já existe, no mesmo endereço. Precisa de terminal |
 | `rein profile test <nome>` | Um pedido mínimo por nome de modelo, para saber se o gateway o aceita |
 
 `add`, `edit` e `import` escrevem só as linhas do perfil que mudam, num arquivo com modo 600, e mantêm as suas outras linhas e comentários. Se o git não ignora o `.env.local` do projeto, o `add` oferece pô-lo no `.git/info/exclude`.
 
-O `import` só pega as linhas sem nome de um arquivo, e um `settings.json`, com `--as <nome>`. Ele nunca copia o `REIN_PROFILE`: use `rein profile use`. De um `settings.json` ele lê o endereço, a chave e os nomes dos modelos, e mais nada, então um helper ou um hook desse arquivo nunca roda. Se já existe um perfil com esse nome, o rein mostra o endereço antigo e o novo e pergunta antes de trocar. O `--overwrite` não pula essa pergunta.
+O `import` só pega as linhas sem nome de um arquivo, e um `settings.json`, com `--as <nome>`. Ele nunca copia o `REIN_PROFILE`: use `rein profile use`. De um `settings.json` ele lê o endereço, a chave e os nomes dos modelos, e mais nada, então um helper ou um hook desse arquivo nunca roda. Se já existe um perfil com esse nome, o rein mostra o endereço antigo e o novo e pergunta antes de trocar. O `--overwrite` pula a pergunta só quando o endereço é o mesmo; um endereço novo sempre pergunta, porque a chave e o código de todos os projetos vão para lá.
