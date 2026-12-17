@@ -69,7 +69,7 @@ export async function runFlow(screen: Screen, flow: (prompter: Prompter) => Prom
   const before = new Map<number, { message: string; answer: unknown }>();
   for (;;) {
     let at = 0;
-    const ask = async <T>(message: string, fallback: unknown, put: (initial: unknown) => Promise<T | typeof BACK>): Promise<T> => {
+    const ask = async <T>(message: string, fallback: unknown, put: (initial: unknown) => Promise<T | typeof BACK>, secret = false): Promise<T> => {
       const index = at++;
       if (index < answers.length) return answers[index] as T;
       const old = before.get(index);
@@ -81,14 +81,15 @@ export async function runFlow(screen: Screen, flow: (prompter: Prompter) => Prom
         throw new Rewind();
       }
       answers.push(answer);
-      before.set(index, { message, answer });
+      // A key is never kept to start a question again: it lives in `answers` only, which Esc cuts back.
+      if (!secret) before.set(index, { message, answer });
       return answer;
     };
     const prompter: Prompter = {
       text: (message, options = {}) => ask<string>(message, options.initial, (initial) => screen.text(message, { ...options, ...(initial !== undefined ? { initial: String(initial) } : {}) })),
       select: (message, options, initial) => ask(message, initial, (start) => screen.select(message, options, start as never)) as never,
       confirm: (message, initial) => ask<boolean>(message, initial, (start) => screen.confirm(message, start as boolean)),
-      password: (message, options) => ask<string>(message, undefined, () => screen.password(message, options)),
+      password: (message, options) => ask<string>(message, undefined, () => screen.password(message, options), true),
     };
     try {
       await flow(prompter);

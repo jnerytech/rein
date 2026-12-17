@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BACK } from '../src/interactive.js';
@@ -32,11 +32,12 @@ const noFlags = (extra: Partial<ProfileFlags> = {}): ProfileFlags => ({ models: 
 type Answer = string | boolean | string[] | typeof BACK;
 
 /** A screen that answers from a list and keeps what it was asked, with the value each question started on. */
-function fakeScreen(answers: Answer[]): Screen & { asked: string[]; starts: Array<unknown>; said: string[]; left: () => number } {
+function fakeScreen(answers: Answer[], onAsk: (message: string) => void = () => {}): Screen & { asked: string[]; starts: Array<unknown>; said: string[]; left: () => number } {
   const asked: string[] = [];
   const starts: unknown[] = [];
   const said: string[] = [];
   const next = (message: string, start?: unknown): never => {
+    onAsk(message);
     asked.push(message);
     starts.push(start);
     if (!answers.length) throw new Error(`no answer left for: ${message}`);
@@ -256,5 +257,73 @@ describe('the profile steps of a team', () => {
 describe('texts', () => {
   it('has the same words in both languages', () => {
     expect(Object.keys(MENU_TEXTS['pt-BR'].profileMenu)).toEqual(Object.keys(t.profileMenu));
+  });
+});
+
+/** Every file under `dir`, with its text. */
+function filesUnder(dir: string): Array<[string, string]> {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry): Array<[string, string]> => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) return filesUnder(path);
+    return statSync(path).isFile() ? [[path, readFileSync(path, 'utf8')]] : [];
+  });
+}
+
+describe('Esc and the key, the writes and the test (ADR 0018, item 11)', () => {
+  const NEW = '\u0000new';
+  const KEY2 = 'sk-FAKE-second-key-9876543210';
+  const upToKey = ['acme', URL, '', '', '', '', 'none', 'helper', 'user'];
+
+  it('forgets a key when Esc goes back before it, asks for it again, and leaves it nowhere but the user file', async () => {
+    const w = profileSetup();
+    // The key, then Esc at Save? (back to the key field), a second key, Save yes, no test.
+    const screen = fakeScreen([NEW, ...upToKey, KEY, BACK, KEY2, true, false, BACK]);
+    await profilesMenu(menuOf(w, screen));
+    expect(screen.asked.filter((m) => m === t.profileCmd.qKey)).toHaveLength(2);
+    // A password question never starts on an earlier answer.
+    const keyAt = screen.asked.indexOf(t.profileCmd.qKey);
+    expect(screen.starts[keyAt]).toBeUndefined();
+    expect(screen.starts[screen.asked.lastIndexOf(t.profileCmd.qKey)]).toBeUndefined();
+    const written = readFileSync(w.userFile, 'utf8');
+    expect(written).toContain(KEY2);
+    expect(written).not.toContain(KEY);
+    // The key is in no other file of the setup (project record, state, exclude) and in nothing said.
+    const others = filesUnder(w.base).filter(([path]) => path !== w.userFile);
+    for (const [path, text] of others) expect(text, path).not.toContain(KEY2);
+    for (const [path, text] of others) expect(text, path).not.toContain(KEY);
+    expect([...screen.said, ...w.lines].join('\n')).not.toMatch(/sk-FAKE/);
+  });
+
+  it('writes nothing, in the profile file, the project record or the exclude file, until Save? is answered yes', async () => {
+    const w = profileSetup();
+    const seen: boolean[] = [];
+    const nothing = (): boolean => !existsSync(w.userFile) && !existsSync(join(w.root, '.env.local')) && !(existsSync(join(w.root, '.git', 'info', 'exclude')) && readFileSync(join(w.root, '.git', 'info', 'exclude'), 'utf8').includes('.env.local')) && !filesUnder(join(w.base, 'state')).length;
+    const screen = fakeScreen(
+      [NEW, 'acme', BACK, 'acme', URL, '', '', '', '', 'none', 'helper', 'project', KEY, BACK, KEY, BACK, BACK, 'user', KEY, false, BACK],
+      (message) => {
+        if (message !== t.profileMenu.title) seen.push(nothing());
+      },
+    );
+    // `state` may not exist yet: filesUnder would throw, so make it.
+    mkdirSync(join(w.base, 'state'), { recursive: true });
+    await profilesMenu(menuOf(w, screen));
+    expect(seen.length).toBeGreaterThan(10);
+    expect(seen.every(Boolean)).toBe(true);
+    expect(existsSync(w.userFile)).toBe(false);
+    expect(existsSync(join(w.root, '.env.local'))).toBe(false);
+  });
+
+  it('answers no to "Test the models now?" on Esc, and writes and accepts nothing again', async () => {
+    const w = profileSetup();
+    const fetch = vi.fn();
+    const screen = fakeScreen([NEW, ...upToKey, KEY, true, BACK, BACK]);
+    await profilesMenu({ ...menuOf(w, screen), fetch: fetch as never });
+    const bytes = readFileSync(w.userFile, 'utf8');
+    expect(bytes).toContain(KEY);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(screen.asked.filter((m) => m === t.profileCmd.qSave)).toHaveLength(1);
+    expect(screen.asked.filter((m) => m === t.profileCmd.qKey)).toHaveLength(1);
+    expect(screen.asked.at(-2)).toBe(t.profileCmd.qTest);
+    expect(readFileSync(w.userFile, 'utf8')).toBe(bytes);
   });
 });
