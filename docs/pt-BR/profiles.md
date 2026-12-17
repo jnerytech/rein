@@ -8,6 +8,7 @@
 - [Onde um perfil fica](#onde-um-perfil-fica)
 - [Os nomes que um perfil pode definir](#os-nomes-que-um-perfil-pode-definir)
 - [Qual perfil uma sessão usa](#qual-perfil-uma-sessão-usa)
+- [Use um gateway que fala a API da OpenAI](#use-um-gateway-que-fala-a-api-da-openai)
 - [Confira se o gateway aceita os modelos](#confira-se-o-gateway-aceita-os-modelos)
 - [Perfis numa equipe](#perfis-numa-equipe)
 - [O que o rein faz para proteger a chave](#o-que-o-rein-faz-para-proteger-a-chave)
@@ -78,7 +79,9 @@ O perfil chamado `empresa-a` usa nomes que começam com `REIN_EMPRESA_A_`. Linha
 | `REIN_MODEL_OPUS`, `_SONNET`, `_HAIKU`, `_FABLE` | O nome que o gateway dá a cada família de modelo. Vazio ou ausente: o gateway não a oferece |
 | `REIN_MODEL_DEFAULT` | A família do modelo padrão: `opus`, `sonnet`, `haiku` ou `fable`, uma que tenha nome |
 | `REIN_TOOL_SEARCH` | `on` ou `off`. Ausente: a escolha do Claude Code |
-| `REIN_KEY_MODE` | `helper` (o padrão) ou `token`: como a chave chega ao Claude Code, veja [abaixo](#o-que-o-rein-faz-para-proteger-a-chave) |
+| `REIN_KEY_MODE` | `helper` (o padrão) ou `token`: como a chave chega ao Claude Code, veja [abaixo](#o-que-o-rein-faz-para-proteger-a-chave). Não vale com `openai`: o rein o recusa |
+| `REIN_GATEWAY_API` | `anthropic` (o padrão) ou `openai`: a API que o gateway fala, veja [abaixo](#use-um-gateway-que-fala-a-api-da-openai) |
+| `REIN_THINKING` | `on` ou `off` (o padrão), só com `openai`: pede ao modelo que raciocine antes. As respostas podem ficar mais lentas |
 | `REIN_CONFIG_DIR` | A pasta do Claude Code do perfil, para uma sessão solo. Lido só do seu arquivo de usuário |
 | `REIN_PROFILE` | O perfil que os arquivos escolhem por padrão. Sem ele, `env` quando os arquivos têm `REIN_GATEWAY_URL` |
 
@@ -99,6 +102,44 @@ Um nome que nenhum arquivo define faz parar a sessão, e a mensagem lista os nom
 
 Um perfil com gateway substitui o seu login do claude.ai naquela sessão. Se o seu próprio `settings.json` já manda as sessões para outro gateway, o rein para e nomeia os dois. Ele não escolhe entre dois gateways: tire um, ou comece com `--no-env`.
 
+## Use um gateway que fala a API da OpenAI
+
+O Claude Code fala com um gateway na API da Anthropic (`/v1/messages`). Alguns gateways, como NVIDIA NIM e vLLM, falam só a API da OpenAI (`/chat/completions`), e o Claude Code não os usa direto. Defina `REIN_<NOME>_GATEWAY_API=openai` no perfil e o rein traduz entre as duas, na sua própria máquina. Gateways que já falam a API da Anthropic ficam como estão (`anthropic`, o padrão). Até agora só o tipo NVIDIA NIM foi testado.
+
+Um perfil `nim` no seu arquivo de usuário:
+
+```sh
+REIN_NIM_GATEWAY_URL=https://gateway.example.com/v1
+REIN_NIM_GATEWAY_KEY=sk-FAKE-do-not-use
+REIN_NIM_GATEWAY_API=openai
+REIN_NIM_MODEL_SONNET=vendor/model-x
+```
+
+Depois confira e use:
+
+```sh
+rein profile test nim
+rein --profile nim
+```
+
+O endereço é a base do gateway, a que tem `/chat/completions` embaixo (muitas vezes termina em `/v1`). Os nomes de modelo são os do próprio gateway, enviados como estão. `rein profile add` e `edit` perguntam "Qual API o gateway fala?" e, para `openai`, "Pedir ao modelo que raciocine?"; as opções são `--api openai` e `--thinking on|off`.
+
+**O que é o tradutor.** Um servidor pequeno dentro do processo `rein` da sessão. Ele escuta só em `127.0.0.1`, numa porta que o sistema escolhe, e termina quando o `rein` termina. O `claude` fala com ele, e ele fala com o gateway. Não deixa serviço, porta fixa nem arquivo para trás.
+
+**O que acontece com a chave.** A chave de verdade é lida uma vez do arquivo e fica na memória do `rein`. O `claude` e os comandos que o agente roda nunca a recebem: eles recebem uma chave local, sorteada para aquela sessão, que não vale nada fora dela. As regras da [chave](#o-que-o-rein-faz-para-proteger-a-chave) sobre o arquivo (um arquivo comum, sem link, não rastreado pelo git) valem como antes, e um agente que decide ler o arquivo do perfil ainda consegue lê-lo. O tradutor envia só ao endereço do perfil, com a chave e sem nada dos cabeçalhos do pedido, e nunca segue um redirecionamento. O rein se recusa a iniciar o tradutor se `NODE_TLS_REJECT_UNAUTHORIZED=0` estiver definido: a checagem do certificado fica ligada.
+
+**Sem proxy para o gateway.** O caminho da sua máquina até o gateway nunca passa por um proxy de rede (`HTTPS_PROXY`, `HTTP_PROXY`, nem com `NODE_USE_ENV_PROXY=1`), então a chave de verdade nunca vai a um proxy. Um gateway que só se alcança por proxy não funciona nesse modo: o teste diz "esgotou o tempo". O rein põe `127.0.0.1` no `NO_PROXY` da sessão, e assim o `claude` alcança o tradutor mesmo com um proxy seu.
+
+**Numa equipe.** Cada processo, o do líder e o de cada membro, sobe o seu próprio tradutor, na sua porta e com a sua chave local. Nada vai para o registro da equipe, `resume`, `add` e `refresh` não pedem passo novo, e uma equipe pode misturar perfis `openai` e `anthropic`. Cada tradutor media cerca de 1 MB em repouso e cerca de 3 MB depois de 40 chamadas curtas, então sete membros somam cerca de 20 MB.
+
+**O que não funciona.**
+
+- Imagens não passam: o modelo recebe o texto `[an image was omitted]`, então uma imagem lida com `Read` não é vista.
+- Não há `count_tokens` (o Claude Code estima) nem cache de prompt.
+- A qualidade do modelo decide. Um modelo que chama ferramentas mal faz o Claude Code trabalhar mal, e o `rein profile test` só diz o que viu.
+- O rein não conhece a janela de contexto do modelo. Se ela for menor que o padrão do rein, defina [`REIN_AUTOCOMPACT`](usage.md#janela-de-contexto-compactação-em-256k).
+- A estimativa de custo do hub usa os preços da Anthropic, que não servem a esses modelos.
+
 ## Confira se o gateway aceita os modelos
 
 Um gateway responde com erro a um modelo que ele não lista, e o Claude Code mostra isso no meio da sessão. Confira antes:
@@ -107,7 +148,16 @@ Um gateway responde com erro a um modelo que ele não lista, e o Claude Code mos
 rein profile test empresa-a
 ```
 
-O rein manda um pedido mínimo para cada nome de modelo do perfil, ao endereço do próprio perfil, com a chave lida dentro do rein. Ele não manda nada a outro endereço e nunca segue um redirecionamento. Diz em palavras simples se a chave foi recusada, o modelo foi recusado, o acesso foi negado, o gateway redirecionou ou a espera acabou. Nunca imprime o corpo da resposta. Um gateway alcançável só por um proxy responde "esgotou o tempo" no teste e ainda pode funcionar na sessão, porque o teste não usa as variáveis de proxy, a menos que o Node seja instruído a usá-las.
+O rein manda um pedido mínimo para cada nome de modelo do perfil, ao endereço do próprio perfil, com a chave lida dentro do rein. Ele não manda nada a outro endereço e nunca segue um redirecionamento. Diz em palavras simples se a chave foi recusada, o modelo foi recusado, o acesso foi negado, o gateway redirecionou ou a espera acabou. Nunca imprime o corpo da resposta.
+
+O teste nunca usa um proxy de rede, então um gateway alcançável só por um proxy responde "esgotou o tempo". Com um perfil `anthropic`, o `claude` ainda o alcança numa sessão pelo seu proxy. Com um perfil `openai` não alcança, veja [acima](#use-um-gateway-que-fala-a-api-da-openai).
+
+Para um perfil `openai`, o teste passa pelo tradutor, então confere a tradução e o gateway juntos. Depois do pedido mínimo para cada nome de modelo, ele manda um pedido em fluxo e um pedido em fluxo com uma ferramenta, os dois no modelo padrão, e diz se o modelo chamou a ferramenta. Além das respostas acima, ele pode dizer:
+
+- "o endereço não parece ser de um gateway OpenAI";
+- "o gateway respondeu algo que não é uma resposta de chat-completions";
+- "o endereço ou o nome do modelo `<nome>` está errado", para um `404`: o gateway responde igual nos dois casos, então confira também o nome do modelo;
+- "este modelo parece não chamar ferramentas: o Claude Code vai fazer pouco".
 
 Se o gateway recusa um modelo, compare o `REIN_MODEL_<FAMÍLIA>` com a lista do próprio gateway.
 
@@ -126,6 +176,7 @@ rein team add developer --profile empresa-b
 - **A pasta do Claude Code é uma só para a equipe.** Os membros falam entre si por nome, e isso só funciona dentro de uma pasta, então um perfil com `REIN_CONFIG_DIR` é recusado numa equipe.
 - **O arquivo da equipe não guarda nome de perfil.** O `.rein/teams/*.json` vai para o git, e um clone poderia escolher qual das suas contas um papel usa. O rein ignora um perfil ali e avisa. Suas escolhas ficam no `project.json` privado do projeto.
 - **Uma equipe retomada mantém as contas.** Em `resume`, `refresh` e `add`, o rein lê os arquivos de novo e compara o nome e o endereço de cada perfil. Se o endereço mudou, ele para, e num terminal pergunta uma vez se é o mesmo gateway num endereço novo, mostrando o endereço inteiro e dizendo que a chave vai para lá. Se o perfil ou a chave sumiu, ele para e nomeia o arquivo. Uma equipe que começou sem perfil nunca pega o que os arquivos têm agora.
+- **Um perfil `openai` funciona numa equipe.** Cada processo sobe o seu próprio tradutor, veja [acima](#use-um-gateway-que-fala-a-api-da-openai).
 - **As ideias de nome seguem o perfil.** O menu pede nomes de equipe ao Claude (haiku). Com um perfil, o pedido vai para o gateway e a chave dele, nunca para a sua conta, e só quando o perfil nomeia um modelo. Se o gateway recusar, ou a pergunta de primeiro uso do perfil ainda estiver por vir, o rein oferece as ideias dele.
 - **Veja quem usa o quê.** `rein team status` e `rein team list` mostram o perfil da equipe com o host, e o [hub](hub.md) mostra uma coluna de conta com o perfil de cada sessão; a sessão sem perfil mostra o login dela (`claude.ai`, `gateway <host>`, `Anthropic API key`), e a sessão solo mostra ao lado do modelo.
 
@@ -165,15 +216,15 @@ Você pode fazer tudo isso sem decorar um comando. Toda tela que escreve ou inic
 
 | Comando | O que faz |
 | --- | --- |
-| `rein profile list` | Perfis, o endereço e onde estão. Um perfil com problema mostra o motivo |
-| `rein profile add [nome]` | Perfil novo. As opções respondem à pergunta delas: `--url`, `--opus`, `--sonnet`, `--haiku`, `--fable`, `--default <família>`, `--tool-search on\|off`, `--key-mode helper\|token`, `--in user\|project`. Precisa de terminal |
+| `rein profile list` | Perfis, o endereço, onde estão e a API. Um perfil com problema mostra o motivo |
+| `rein profile add [nome]` | Perfil novo. As opções respondem à pergunta delas: `--url`, `--opus`, `--sonnet`, `--haiku`, `--fable`, `--default <família>`, `--tool-search on\|off`, `--key-mode helper\|token`, `--api anthropic\|openai`, `--thinking on\|off`, `--in user\|project`. Precisa de terminal |
 | `rein profile edit <nome>` | Muda o que as opções nomeiam. Sem nenhuma, num terminal, pergunta |
 | `rein profile key <nome>` | Troca a chave, num campo oculto |
 | `rein profile remove <nome>` | Remove as linhas do perfil, depois de perguntar. O resto do arquivo fica |
 | `rein profile use <nome>` | As sessões deste projeto usam o perfil |
 | `rein profile import <arquivo>` | Copia perfis para o seu arquivo de usuário. `--name` escolhe um, `--as` o renomeia, `--overwrite` troca um que já existe, no mesmo endereço. Precisa de terminal |
-| `rein profile test <nome>` | Um pedido mínimo por nome de modelo, para saber se o gateway o aceita |
+| `rein profile test <nome>` | Um pedido mínimo por nome de modelo, para saber se o gateway o aceita. Com `openai`, também um pedido em fluxo e um com ferramenta, pelo tradutor |
 
 `add`, `edit` e `import` escrevem só as linhas do perfil que mudam, num arquivo com modo 600, e mantêm as suas outras linhas e comentários. Se o git não ignora o `.env.local` do projeto, o `add` oferece pô-lo no `.git/info/exclude`.
 
-O `import` só pega as linhas sem nome de um arquivo, e um `settings.json`, com `--as <nome>`. Ele nunca copia o `REIN_PROFILE`: use `rein profile use`. De um `settings.json` ele lê o endereço, a chave e os nomes dos modelos, e mais nada, então um helper ou um hook desse arquivo nunca roda. Se já existe um perfil com esse nome, o rein mostra o endereço antigo e o novo e pergunta antes de trocar. O `--overwrite` pula a pergunta só quando o endereço é o mesmo; um endereço novo sempre pergunta, porque a chave e o código de todos os projetos vão para lá.
+O `import` copia `REIN_<NOME>_GATEWAY_API` e `REIN_<NOME>_THINKING` com o resto de um `.env`, com as mesmas checagens do `add`; um `settings.json` não tem esses campos, então defina-os com `edit`. O `import` só pega as linhas sem nome de um arquivo, e um `settings.json`, com `--as <nome>`. Ele nunca copia o `REIN_PROFILE`: use `rein profile use`. De um `settings.json` ele lê o endereço, a chave e os nomes dos modelos, e mais nada, então um helper ou um hook desse arquivo nunca roda. Se já existe um perfil com esse nome, o rein mostra o endereço antigo e o novo e pergunta antes de trocar. O `--overwrite` pula a pergunta só quando o endereço é o mesmo; um endereço novo sempre pergunta, porque a chave e o código de todos os projetos vão para lá.
