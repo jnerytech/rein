@@ -154,10 +154,10 @@ Os comandos que escrevem a chave (`add`, `key`, `import`) a recebem só num camp
 
 ## Use o menu
 
-Você pode fazer tudo isso sem decorar um comando. Toda tela do menu mostra a linha "O mesmo na linha de comando: ...", e assim você aprende o comando no caminho. Esc volta um passo, e nada é escrito antes de você confirmar a última pergunta sobre salvar ou copiar.
+Você pode fazer tudo isso sem decorar um comando. Toda tela que escreve ou inicia algo mostra a linha "O mesmo na linha de comando: ...", e assim você aprende o comando no caminho. Esc volta um passo, e nada é escrito antes de você confirmar a última pergunta sobre salvar ou copiar.
 
 - **Perfis.** Escolha "Perfis" no menu do `rein`. A lista mostra o nome, o endereço e o arquivo de cada perfil, e o motivo quando um tem problema. "Perfil novo" faz as mesmas perguntas do `rein profile add`, com a chave num campo oculto, e "Importar de um .env" pergunta qual arquivo e quais perfis, mostra cada endereço e pergunta antes de copiar. Escolha um perfil para editar, usar neste projeto, testar os modelos agora ou remover.
-- **Uma sessão solo.** Antes da sessão, um passo "Qual perfil para esta sessão?" começa no perfil que a ordem acima dá. "Sem perfil: a minha própria conta" usa a sua conta. O passo é pulado quando você não tem perfil, ou quando passou `--profile`.
+- **Uma sessão solo.** Antes da sessão, um passo "Qual perfil para esta sessão?" começa no perfil que a ordem acima dá. "Sem perfil: a minha própria conta" usa a sua conta. O passo é pulado quando você não tem perfil, quando passou `--profile` e quando retoma uma sessão salva.
 - **Uma equipe.** Iniciar uma equipe pergunta "Perfil padrão da equipe" e, com dois ou mais perfis, "Perfis dos membros": uma linha por membro, começando em "igual ao da equipe". Os dois passos ficam na revisão, em "Mudar os perfis". O `rein team add` pergunta "Perfil do membro novo" só quando a equipe tem um perfil e você tem dois ou mais.
 
 ## Comandos
