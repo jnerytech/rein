@@ -459,7 +459,7 @@ a `*`; for an `openai` profile that number would mean nothing, so the hub shows 
   API writes no `api`. The cell of a member, the model table and the total show the dash; a team that
   mixes the two kinds shows the total as what was measured followed by a `+`.
 - **In a solo session,** `soloEnv` sets `REIN_COST=unknown` only when the session uses the translator, and
-  the solo hub shows no cost for it.
+  the solo hub shows the same dash for it.
 - **A dash is a hint from rein, not proof.** A member can write the record of the run, so it can add or
   remove `api: 'openai'` and so hide or show the cost in the hub. That changes only what the hub shows
   and opens no access (CWE-345, low; noted by security-01); the hub's number was never a bill.
