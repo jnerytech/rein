@@ -11,6 +11,7 @@
 - [Confira se o gateway aceita os modelos](#confira-se-o-gateway-aceita-os-modelos)
 - [Perfis numa equipe](#perfis-numa-equipe)
 - [O que o rein faz para proteger a chave](#o-que-o-rein-faz-para-proteger-a-chave)
+- [Use o menu](#use-o-menu)
 - [Comandos](#comandos)
 
 Um **perfil** é o endereço de um gateway de modelos (um servidor que a sua empresa mantém na frente dos modelos), a chave dele e os nomes que o gateway dá a cada modelo. Você o escreve num arquivo de texto com nomes `REIN_`. Uma sessão iniciada com o perfil manda o trabalho para esse gateway, e não para o seu login do claude.ai.
@@ -150,6 +151,14 @@ A chave fica no arquivo que você escolheu e em nenhum outro lugar. Isto é o qu
 **O que o agente ainda alcança.** O rein acrescenta regras que impedem o Claude de ler os arquivos que guardam uma chave, e de editar os arquivos de perfil e o registro privado do projeto. Elas barram o acidente: `cat`, `grep`, `Read`. Não barram um agente que decidiu: `sh -c "cat arquivo"`, um glob, `node -e` e mais alguns caminhos passam. Um agente também pode rodar `rein profile edit` com opções e mudar nomes de modelo, o modelo padrão, `--tool-search` e `--key-mode` (que leva a chave de `helper` para `token`), ou escolher outro perfil que já existe com `rein profile use`. Nenhum desses manda a chave a um endereço novo. No modo `helper`, um agente que roda o comando pega a chave, como pegaria com `cat`. No modo `token` a chave também está no ambiente. Use uma chave com limite, que a empresa possa revogar.
 
 Os comandos que escrevem a chave (`add`, `key`, `import`) a recebem só num campo oculto, num terminal. Não há opção, variável nem entrada padrão para ela. Sem terminal, `add`, `key` e `import` não escrevem nada, e o `edit` muda só o que as opções dele nomeiam; um endereço novo é recusado ali, e num terminal o rein pergunta para onde a chave vai.
+
+## Use o menu
+
+Você pode fazer tudo isso sem decorar um comando. Toda tela do menu mostra a linha "O mesmo na linha de comando: ...", e assim você aprende o comando no caminho. Esc volta um passo, e nada é escrito antes do último passo.
+
+- **Perfis.** Escolha "Perfis" no menu do `rein`. A lista mostra o nome, o endereço e o arquivo de cada perfil, e o motivo quando um tem problema. "Perfil novo" faz as mesmas perguntas do `rein profile add`, com a chave num campo oculto, e "Importar de um .env" pergunta qual arquivo e quais perfis, mostra cada endereço e pergunta antes de copiar. Escolha um perfil para editar, usar neste projeto, testar os modelos agora ou remover.
+- **Uma sessão solo.** Antes da sessão, um passo "Qual perfil para esta sessão?" começa no perfil que a ordem acima dá. "Sem perfil: a minha própria conta" usa a sua conta. O passo é pulado quando você não tem perfil, ou quando passou `--profile`.
+- **Uma equipe.** Iniciar uma equipe pergunta "Perfil padrão da equipe" e, com dois ou mais perfis, "Perfis dos membros": uma linha por membro, começando em "igual ao da equipe". Os dois passos ficam na revisão, em "Mudar os perfis". O `rein team add` pergunta "Perfil do membro novo" só quando a equipe tem um perfil e você tem dois ou mais.
 
 ## Comandos
 

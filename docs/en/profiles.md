@@ -11,6 +11,7 @@
 - [Check that the gateway accepts the models](#check-that-the-gateway-accepts-the-models)
 - [Profiles in a team](#profiles-in-a-team)
 - [What rein does to keep the key safe](#what-rein-does-to-keep-the-key-safe)
+- [Use the menu](#use-the-menu)
 - [Commands](#commands)
 
 A **profile** is the address of a model gateway (a server your company runs in front of the models), the key to it, and the names the gateway gives to each model. You write it in a plain file with `REIN_` names. A session started with the profile sends its work to that gateway instead of your claude.ai login.
@@ -150,6 +151,14 @@ The key lives in the file you chose and nowhere else. This is what rein does, an
 **What the agent can still reach.** rein adds rules that stop Claude from reading the files that hold a key, and from editing the profile files and the project's private record. They stop the accident: `cat`, `grep`, `Read`. They do not stop an agent that has decided: `sh -c "cat file"`, a glob, `node -e` and a few other ways get through. An agent can also run `rein profile edit` with flags and change model names, the default model, `--tool-search` and `--key-mode` (which moves the key from `helper` to `token`), or pick another existing profile with `rein profile use`. None of these sends the key to a new address. In `helper` mode, an agent that runs the helper gets the key, as it would with `cat`. In `token` mode the key is also in the environment. Use a key with a limit that the company can revoke.
 
 The commands that write the key (`add`, `key`, `import`) take it only in a hidden field in a terminal. There is no flag, variable or standard input for it. Without a terminal, `add`, `key` and `import` write nothing, and `edit` changes only what its flags name; a new address is refused there, and in a terminal rein asks where the key will go.
+
+## Use the menu
+
+You can do all of this without remembering a command. Every screen of the menu shows the line "Same on the command line: ...", so you learn the command as you go. Esc goes back one step, and nothing is written before the last step.
+
+- **Profiles.** Pick "Profiles" in the menu of `rein`. The list shows each profile's name, address and file, and the reason when one has a problem. "New profile" asks the same questions as `rein profile add`, with the key in a hidden field, and "Import from a .env" asks which file and which profiles, shows each address and asks before it copies. Pick a profile to edit it, use it in this project, test its models now, or remove it.
+- **A solo session.** Before the session, a step "Which profile for this session?" starts on the profile the order above gives. "No profile: my own account" uses your own account. The step is skipped when you have no profile, or when you gave `--profile`.
+- **A team.** Starting a team asks "Default profile of the team", and, with two or more profiles, "Profiles of the members": one line for each member, starting on "same as the team". Both steps stay in the review, under "Change the profiles". `rein team add` asks "Profile of the new member" only when the team has a profile and you have two or more.
 
 ## Commands
 
