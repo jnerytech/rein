@@ -7,6 +7,8 @@ export type HubRow = {
   persona: string
   session: string
   isLead: boolean
+  /** The session's profile, `empresa-a (gateway.example.com)` (ADR 0018): name and host only. Absent: no profile. */
+  profile?: string
   /** True for the row of the session this mod runs in. */
   isSelf: boolean
   state: MemberState
@@ -88,6 +90,8 @@ export type HubCallsOver = { name: string; at: number; paused: boolean }
 export type HubSnapshot = {
   run: string
   team: string
+  /** The team's default profile, as a row's `profile`; absent without one. */
+  profile?: string
   /** Members allowed at once (`dynamic.max`), absent in a fixed team. */
   max?: number
   /** The account's rate-limit windows (five_hour, seven_day): the same for every session. */

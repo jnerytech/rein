@@ -5,6 +5,7 @@ import { timeAgo } from '../session-name.js';
 import { DEFAULT_TIER } from '../options.js';
 import { tuningCell } from '../personas.js';
 import { deriveMemberState, effectiveTuning } from '../shared/member-state.js';
+import { profileLabel } from '../shared/run-record.js';
 import { findTeam, listTeams } from './definition.js';
 import { hostMissing, type SessionHost } from './host.js';
 import { attachLine } from './member.js';
@@ -156,6 +157,9 @@ export function printStatus(run: TeamRun, ports: TeamPorts = realPorts()): void 
   ports.out.info(`Team ${run.run} in ${run.cwd}${run.stoppedAt ? ` (stopped ${run.stoppedAt})` : ''}`);
   const dynamic = run.options.dynamic ? ` · dynamic · ${activeMembers(run).length}/${run.options.dynamic.max} active members` : '';
   ports.out.info(`  tier ${run.options.tier ?? DEFAULT_TIER}${dynamic}`);
+  const profileTexts = textsFor(run.options.lang).teamProfile;
+  const teamProfile = profileLabel(run, run.options.gateway);
+  if (teamProfile) ports.out.info(profileTexts.teamLine(teamProfile));
   if (run.options.worktrees) {
     const worktrees = run.members.filter((m) => m.worktree && existsSync(m.worktree.root)).length;
     const shared = run.options.worktrees.newMembers === false ? ' · new members share the folder' : '';
@@ -171,8 +175,12 @@ export function printStatus(run: TeamRun, ports: TeamPorts = realPorts()): void 
   const sessionWidth = Math.max(run.lead.session.length, ...run.members.map((m) => m.session.length));
   const tuning = (s: TeamRun['lead']) => tuningCell(effectiveTuning(run, s));
   const tuningWidth = Math.max(tuning(run.lead).length, ...run.members.map((m) => tuning(m).length));
+  // The profile column exists only while some session has one; a session without shows a dash.
+  const profile = (s: TeamRun['lead']) => profileLabel(run, s.gateway) ?? '–';
+  const anyProfile = [run.lead, ...run.members].some((s) => s.gateway !== undefined);
+  const profileWidth = anyProfile ? Math.max(...[run.lead, ...run.members].map((s) => profile(s).length)) : 0;
   const cells = (name: string, s: TeamRun['lead']) =>
-    `  ${name.padEnd(width)}  ${s.session.padEnd(sessionWidth)}  ${tuning(s).padEnd(tuningWidth)}`;
+    `  ${name.padEnd(width)}  ${s.session.padEnd(sessionWidth)}  ${tuning(s).padEnd(tuningWidth)}${anyProfile ? `  ${profile(s).padEnd(profileWidth)}` : ''}`;
   // Only a session that is up: one that is down takes the current files when it comes back.
   const outOfDate = (session: string, isUp: boolean) =>
     isUp && ports.sessions.isContextOutOfDate(run.run, session) ? '  (context out of date)' : '';
@@ -295,6 +303,12 @@ export function removeMember(
   return member;
 }
 
+/** The team's default profile at the end of its line in `rein team list`; nothing for a team with none. */
+function profileOf(run: TeamRun): string {
+  const label = profileLabel(run, run.options.gateway);
+  return label ? textsFor(run.options.lang).teamProfile.listed(label) : '';
+}
+
 /** `rein team list`; teams that cannot start, checked against `personas`, say why. */
 export function printList(personas?: ReadonlySet<string>, cwd: string = process.cwd(), ports: TeamPorts = realPorts()): void {
   const saved = listTeams(cwd, undefined, personas);
@@ -314,7 +328,7 @@ export function printList(personas?: ReadonlySet<string>, cwd: string = process.
   if (running.length === 0) ports.out.info('  (none)');
   for (const run of running) {
     const lead = isOlder(run) ? `  ${OLDER_NOTE}` : states.get(run.lead.session) ? '' : '  (lead not running)';
-    ports.out.info(`  ${run.run}  (team: ${run.team})  ${run.cwd}  members: ${activeMembers(run).map((m) => m.name).join(', ') || '(none)'}${lead}`);
+    ports.out.info(`  ${run.run}  (team: ${run.team})  ${run.cwd}  members: ${activeMembers(run).map((m) => m.name).join(', ') || '(none)'}${profileOf(run)}${lead}`);
   }
   // Not stopped, yet nothing is up (e.g. after a reboot): only resume can bring these back.
   const down = runsHere(cwd).filter((r) => !r.stoppedAt && !isRunActive(r, ports, states));

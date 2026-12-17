@@ -39,6 +39,7 @@ type ColumnId =
   | 'member'
   | 'persona'
   | 'branch'
+  | 'profile'
   | 'state'
   | 'ctx'
   | 'tokens'
@@ -82,6 +83,7 @@ const DROP_ORDER: readonly ColumnId[] = [
   'effort',
   'persona',
   'branch',
+  'profile',
   'tokens',
   'model',
   'compactions',
@@ -152,6 +154,8 @@ function columns(now: number, w: Words): Column[] {
     { id: 'persona', header: w.hPersona, align: 'left', cap: 12, cell: row => ({ text: row.persona, dim: true }) },
     // The member's worktree branch (ADR 0005); the column exists only while some member has one.
     { id: 'branch', header: w.hBranch, align: 'left', cap: 34, isCutAtStart: true, cell: row => ({ text: row.branch ?? '', dim: true }) },
+    // The profile the session runs with (ADR 0018): name and host; the column exists only while some session has one.
+    { id: 'profile', header: w.hProfile, align: 'left', cap: 36, cell: row => ({ text: row.profile ?? '', dim: true }) },
     {
       id: 'state',
       header: w.hState,
@@ -312,7 +316,7 @@ export type Table = {
 export function table(rows: readonly HubRow[], now: number, width: number, w: Words): Table {
   // The count takes no room until a session has compacted.
   const all = columns(now, w).filter(
-    c => (c.id !== 'compactions' || rows.some(r => r.compactions)) && (c.id !== 'branch' || rows.some(r => r.branch)),
+    c => (c.id !== 'compactions' || rows.some(r => r.compactions)) && (c.id !== 'branch' || rows.some(r => r.branch)) && (c.id !== 'profile' || rows.some(r => r.profile)),
   )
   // So whoever works shows at a glance, a busy row has nothing grey. The other rows are as the columns say.
   const cells = rows.map(row => all.map(c => (row.state === 'busy' ? { ...c.cell(row), dim: false } : c.cell(row))))

@@ -274,6 +274,7 @@ export const register: Register = on => {
         [
           { text: `${w.team} ${s.team}`, bold: true, color: 'claude' },
           { text: ` · ${s.run}`, dim: true },
+          ...(s.profile ? [{ text: ` · ${s.profile}`, dim: true }] : []),
           ...(s.stoppedAt ? [{ text: ` · ${w.stopped}`, color: 'warning' }] : []),
         ],
         [
