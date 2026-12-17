@@ -327,7 +327,8 @@ line, a `data:` line and an empty line.
   real `claude`, and the rule holds either way.)
 - `finish_reason`: `stop` → `end_turn`; `length` → `max_tokens`; `tool_calls` → `tool_use`;
   `content_filter` → `refusal`; anything else → `end_turn`. If any tool call was made, the stop is `tool_use`
-  even when the gateway says `stop`.
+  even when the gateway says `stop`; and the stop reason follows the blocks really sent, so `tool_calls`
+  with no call to send (step 2, 2026-12-16) is `end_turn`.
 - **A stream that stops early is an error, never a normal end.** Upstream closes with no `finish_reason` and
   no `[DONE]`, or goes past a limit of section 3: the translator sends an `error` event (`api_error`), then
   `res.end()`, **without** `message_stop`. The engine of the measurement ends such a stream cleanly, and
