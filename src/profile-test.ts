@@ -4,18 +4,42 @@
  * key, so it has its own rules: only the profile's origin (`https`, or `http` to this machine), redirects are never followed, only
  * the headers the profile's key mode uses, the key from the same read and checks as the helper, and the body and headers of the
  * answer are never printed or logged: the message comes from a class only.
+ *
+ * An `openai` profile (ADR 0019, section 8) is tested through the local translator, started in memory for the test and closed at
+ * the end, so the translation and the gateway are checked together.
  */
+import { Agent, request as httpRequest } from 'node:http';
 import { LocalizedError } from './args.js';
 import { FAMILIES, readEnvProfiles, type Family, type Profile } from './env-profile.js';
 import { readProfileKey } from './hooks/env-key.js';
 import type { MenuTexts } from './menu-texts.js';
 import { acceptedProfiles } from './project.js';
+import { LOCAL } from './translator/errors.js';
+import { startTranslator, TranslatorRefused } from './translator/index.js';
 
 /** How a request ended; the only thing that is shown of an answer. */
-export type Outcome = 'ok' | 'key-refused' | 'model-refused' | 'access-denied' | 'redirect' | 'timeout' | 'unexpected' | 'unreachable';
+export type Outcome =
+  | 'ok'
+  | 'key-refused'
+  | 'model-refused'
+  | 'access-denied'
+  | 'redirect'
+  | 'timeout'
+  | 'unexpected'
+  | 'unreachable'
+  // Only for an `openai` profile.
+  | 'wrong-address-or-model'
+  | 'not-openai'
+  | 'not-chat'
+  | 'no-tool'
+  | 'address-refused'
+  | 'tls-refused';
+
+/** What a result is about: a family's model, or one of the two checks on the default model of an `openai` profile. */
+export type Step = Family | 'stream' | 'tool';
 
 export interface ModelResult {
-  family: Family;
+  family: Step;
   model: string;
   outcome: Outcome;
   /** Only for `unexpected`. */
@@ -85,6 +109,130 @@ export async function testModels(profile: Profile, key: string, options: { fetch
   return results;
 }
 
+/** The answer of the translator to one request: its status and the text of its body, read to a limit. */
+interface LocalAnswer {
+  status: number;
+  text: string;
+}
+
+const LOCAL_READ_BYTES = 1024 * 1024;
+
+/** One POST to the translator, with an agent of its own: a proxy variable of the environment must not take a call to this machine. */
+function postLocal(url: string, localKey: string, body: unknown, timeoutMs: number): Promise<LocalAnswer> {
+  return new Promise((resolve, reject) => {
+    const text = JSON.stringify(body);
+    const call = httpRequest(
+      `${url}/v1/messages`,
+      { method: 'POST', agent: new Agent(), signal: AbortSignal.timeout(timeoutMs), headers: { authorization: `Bearer ${localKey}`, 'content-type': 'application/json', 'content-length': Buffer.byteLength(text) } },
+      (res) => {
+        const parts: Buffer[] = [];
+        let size = 0;
+        res.on('data', (piece: Buffer) => {
+          parts.push(piece);
+          size += piece.length;
+          if (size > LOCAL_READ_BYTES) res.destroy();
+        });
+        res.once('error', reject);
+        res.once('close', () => resolve({ status: res.statusCode ?? 0, text: Buffer.concat(parts).toString('utf8') }));
+      },
+    );
+    call.once('error', reject);
+    call.end(text);
+  });
+}
+
+/** The class of a failure of the translator, from the type and the message it says (fixed texts of rein's, never the gateway's). */
+function classifyFailure(status: number, type: unknown, message: unknown): { outcome: Outcome; status?: number } {
+  if (type === 'authentication_error') return { outcome: 'key-refused' };
+  if (type === 'permission_error') return { outcome: 'access-denied' };
+  if (type === 'not_found_error') return { outcome: 'wrong-address-or-model' };
+  if (status === 405) return { outcome: 'not-openai' };
+  if (type === 'api_error') {
+    if (message === LOCAL.redirect.message) return { outcome: 'redirect' };
+    if (message === LOCAL.notChat.message) return { outcome: 'not-chat' };
+    if (message === LOCAL.unreachable.message) return { outcome: 'unreachable' };
+    if (message === LOCAL.slow.message) return { outcome: 'timeout' };
+  }
+  return { outcome: 'unexpected', status };
+}
+
+/** The error of an answer that is not a success, or of an `error` event inside a stream; `undefined` when there is none. */
+function failureIn(answer: LocalAnswer): { outcome: Outcome; status?: number } | undefined {
+  const failed = answer.status < 200 || answer.status >= 300;
+  const json = failed ? answer.text : /(?:^|\n)event: error\ndata: (.*)/.exec(answer.text)?.[1];
+  if (json === undefined) return undefined;
+  try {
+    const parsed = JSON.parse(json) as { error?: { type?: unknown; message?: unknown } };
+    return classifyFailure(answer.status, parsed.error?.type, parsed.error?.message);
+  } catch {
+    return { outcome: 'unexpected', status: answer.status };
+  }
+}
+
+const HI = [{ role: 'user', content: 'hi' }];
+const TOOL = { name: 'get_time', description: 'Gives the time of a city.', input_schema: { type: 'object', properties: { city: { type: 'string' } }, required: ['city'] } };
+
+/**
+ * An `openai` profile: starts the translator in memory, asks one token of each family that has a name without a stream, then on the
+ * default model one streamed request and one streamed request with a one-tool definition, and closes it. The gateway's answers
+ * reach this function only as the translator's fixed classes.
+ */
+export async function testOpenaiModels(profile: Profile, key: string, options: { timeoutMs?: number; env?: NodeJS.ProcessEnv } = {}): Promise<ModelResult[]> {
+  const timeoutMs = options.timeoutMs ?? TEST_TIMEOUT_MS;
+  const named = FAMILIES.filter((family) => profile.models[family]);
+  const first = named[0]!;
+  const defaultFamily = profile.defaultFamily && profile.models[profile.defaultFamily] ? profile.defaultFamily : first;
+  const defaultModel = profile.models[defaultFamily]!;
+  const results: ModelResult[] = [];
+  let translator;
+  try {
+    translator = await startTranslator({
+      upstream: profile.url!,
+      key,
+      model: defaultModel,
+      models: named.map((family) => profile.models[family]!),
+      thinking: profile.thinking === 'on',
+      timers: { headersMs: timeoutMs, idleMs: timeoutMs },
+      ...(options.env ? { env: options.env } : {}),
+    });
+  } catch (err) {
+    if (!(err instanceof TranslatorRefused)) throw err;
+    const outcome: Outcome = err.reason === 'tls' ? 'tls-refused' : 'address-refused';
+    return [{ family: first, model: profile.models[first]!, outcome }];
+  }
+  const ask = async (step: Step, model: string, body: Record<string, unknown>): Promise<ModelResult> => {
+    const result: ModelResult = { family: step, model, outcome: 'unreachable' };
+    try {
+      const answer = await postLocal(translator!.url, translator!.localKey, { model, ...body }, timeoutMs + 2000);
+      const failure = failureIn(answer);
+      if (failure) {
+        result.outcome = failure.outcome;
+        if (failure.status !== undefined) result.status = failure.status;
+      } else if (step === 'stream' && !answer.text.includes('event: message_stop')) {
+        result.outcome = 'not-chat';
+      } else if (step === 'tool') {
+        result.outcome = answer.text.includes('"type":"tool_use"') ? 'ok' : 'no-tool';
+      } else {
+        result.outcome = 'ok';
+      }
+    } catch (err) {
+      result.outcome = err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError') ? 'timeout' : 'unreachable';
+    }
+    return result;
+  };
+  try {
+    for (const family of named) results.push(await ask(family, profile.models[family]!, { max_tokens: 1, stream: false, messages: HI }));
+    // The two checks on the default model are for a gateway that answered the first request of that model.
+    if (results.find((result) => result.family === defaultFamily)?.outcome === 'ok') {
+      results.push(await ask('stream', defaultModel, { max_tokens: 16, stream: true, messages: HI }));
+      results.push(await ask('tool', defaultModel, { max_tokens: 128, stream: true, tools: [TOOL], tool_choice: { type: 'auto' }, messages: [{ role: 'user', content: 'What time is it in Lisbon? Use the tool.' }] }));
+    }
+  } finally {
+    await translator.close();
+  }
+  return results;
+}
+
 export interface TestRequest {
   cwd: string;
   root: string;
@@ -121,8 +269,11 @@ export async function runProfileTest(request: TestRequest): Promise<boolean> {
     say(t.noModels(name));
     return true;
   }
-  const results = await testModels(profile, found.key, { fetch: request.fetch, timeoutMs: request.timeoutMs });
-  for (const result of results) say(t.outcome(name, result.family, result.model, result.outcome, result.status ?? 0));
+  const results =
+    profile.api === 'openai'
+      ? await testOpenaiModels(profile, found.key, { timeoutMs: request.timeoutMs, env })
+      : await testModels(profile, found.key, { fetch: request.fetch, timeoutMs: request.timeoutMs });
+  for (const result of results) say(t.outcome(name, result.family === 'stream' || result.family === 'tool' ? t.steps[result.family] : result.family, result.model, result.outcome, result.status ?? 0));
   if (results.some((result) => result.outcome === 'timeout')) say(t.proxyNote);
   return results.every((result) => result.outcome === 'ok');
 }

@@ -264,8 +264,7 @@ function originText(url: string): string | undefined {
   return originOf(url)?.text;
 }
 
-/** `rein profile test`: exported for the menu. */
-// ADR 0019 step 4b: for an OpenAI profile this must test `/chat/completions` through the translator (it sends `/v1/messages` today); it also serves the "Test the models now?" question after add.
+/** `rein profile test`: exported for the menu, and what answers "Test the models now?" after `add` (an `openai` profile goes through the translator, ADR 0019, section 8). */
 export async function testProfile(io: ProfileIo, name: string): Promise<boolean> {
   const { root, userFile } = placeOf(io);
   return runProfileTest({ cwd: io.cwd, root, env: io.env, name, userFile, texts: io.texts, say: io.say, ...(io.fetch ? { fetch: io.fetch } : {}), ...(io.timeoutMs ? { timeoutMs: io.timeoutMs } : {}) });
