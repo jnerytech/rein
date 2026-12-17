@@ -31,10 +31,12 @@ export interface StreamOptions {
   model: string;
   /** The characters of the request, for the estimate of the input when the gateway gives no usage; a quarter of them. */
   requestChars?: number;
-  /** The most characters of arguments one tool call may have (ADR 0019, section 3: 4 MB). */
-  maxCallChars?: number;
-  /** The most characters of text, thinking and arguments in the whole answer (16 MB). */
-  maxAnswerChars?: number;
+  /** The most bytes (UTF-8) of arguments one tool call may have (ADR 0019, section 3: 4 MB). */
+  maxCallBytes?: number;
+  /** The most bytes of text, thinking and arguments in the whole answer (16 MB). */
+  maxAnswerBytes?: number;
+  /** The most tool calls in one answer; a gateway that opens more is at fault, and each call is a tool `claude` runs. */
+  maxCalls?: number;
   /** A made-up id: `msg_` or `toolu_` and then this. For tests; the default is random. */
   newId?: () => string;
 }
@@ -46,9 +48,13 @@ const MESSAGES = {
   reported: 'The gateway reported an error in the middle of its answer.',
   arguments: 'The gateway sent the arguments of a tool call that are not complete JSON.',
   line: 'A line of the gateway\u2019s answer was over the limit of rein.',
-  call: 'A tool call of the gateway was over the limit of rein.',
+  call: 'A tool call of the gateway, or the number of them, was over the limit of rein.',
   answer: 'The gateway\u2019s answer was over the limit of rein.',
 } as const;
+
+const MAX_CALLS = 128;
+const encoder = new TextEncoder();
+const byteLength = (text: string): number => encoder.encode(text).length;
 
 const FINISH: Record<string, StopReason> = { stop: 'end_turn', length: 'max_tokens', tool_calls: 'tool_use', content_filter: 'refusal' };
 
@@ -60,6 +66,7 @@ interface Call {
   id?: string;
   name?: string;
   args: string;
+  bytes: number;
 }
 
 /**
@@ -70,8 +77,9 @@ interface Call {
  */
 export async function* toAnthropicEvents(chunks: AsyncIterable<string>, options: StreamOptions): AsyncGenerator<AnthropicEvent> {
   const newId = options.newId ?? defaultId;
-  const maxCall = options.maxCallChars ?? Infinity;
-  const maxAnswer = options.maxAnswerChars ?? Infinity;
+  const maxCall = options.maxCallBytes ?? Infinity;
+  const maxAnswer = options.maxAnswerBytes ?? Infinity;
+  const maxCalls = options.maxCalls ?? MAX_CALLS;
   yield {
     type: 'message_start',
     message: { id: `msg_${newId()}`, type: 'message', role: 'assistant', model: options.model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: quarter(options.requestChars ?? 0), output_tokens: 0 } },
@@ -80,10 +88,15 @@ export async function* toAnthropicEvents(chunks: AsyncIterable<string>, options:
   let open: { kind: 'text' | 'thinking'; index: number } | undefined;
   let next = 0;
   const calls = new Map<string, Call>();
+  // Without an `index`: the call each position of a chunk has now, and the call each `id` named.
+  const atPosition = new Map<number, string>();
+  const byId = new Map<string, string>();
+  let opened = 0;
   let finish: string | undefined;
   let done = false;
   let produced = false;
-  let sent = 0;
+  let sent = 0; // bytes of text, thinking and arguments
+  let chars = 0; // the same in characters, for the estimate of the usage
   let usage: { prompt?: number; completion?: number } = {};
   let failure: keyof typeof MESSAGES | undefined;
 
@@ -112,14 +125,18 @@ export async function* toAnthropicEvents(chunks: AsyncIterable<string>, options:
       try {
         chunk = JSON.parse(text);
       } catch {
+        // A turn that has its `finish_reason` is whole: what comes after it can only cost the usage.
+        if (finish !== undefined) continue;
         failure = 'json';
         break;
       }
       if (!isObject(chunk)) {
+        if (finish !== undefined) continue;
         failure = 'json';
         break;
       }
       if (chunk.error !== undefined) {
+        if (finish !== undefined) continue;
         failure = 'reported';
         break;
       }
@@ -132,7 +149,8 @@ export async function* toAnthropicEvents(chunks: AsyncIterable<string>, options:
       const delta = isObject(choice.delta) ? choice.delta : {};
       for (const [kind, piece] of [['thinking', delta.reasoning_content ?? delta.reasoning], ['text', delta.content]] as const) {
         if (typeof piece !== 'string' || piece === '') continue;
-        sent += piece.length;
+        sent += byteLength(piece);
+        chars += piece.length;
         if (sent > maxAnswer) {
           failure = 'answer';
           break read;
@@ -145,17 +163,37 @@ export async function* toAnthropicEvents(chunks: AsyncIterable<string>, options:
           if (!isObject(piece)) continue;
           const fn = isObject(piece.function) ? piece.function : {};
           const id = typeof piece.id === 'string' && piece.id !== '' ? piece.id : undefined;
-          // Without an `index` the position in the chunk says which call it is, unless it names another one.
-          let key = typeof piece.index === 'number' ? `i${piece.index}` : `p${position}`;
-          if (typeof piece.index !== 'number' && id !== undefined && calls.get(key)?.id !== undefined && calls.get(key)?.id !== id) key = `p${position}.${calls.size}`;
-          const call = calls.get(key) ?? { args: '' };
-          calls.set(key, call);
+          // The `index` says which call it is. Without one, an `id` that a call already has says it; else the call the position had last,
+          // unless the piece names another `id`, which opens a new one.
+          let key: string;
+          if (typeof piece.index === 'number') key = `i${piece.index}`;
+          else {
+            key = (id !== undefined ? byId.get(id) : undefined) ?? atPosition.get(position) ?? `p${opened}`;
+            if (id !== undefined && !byId.has(id) && calls.get(key)?.id !== undefined) key = `p${opened}`;
+          }
+          let call = calls.get(key);
+          if (!call) {
+            if (calls.size >= maxCalls) {
+              failure = 'call';
+              break read;
+            }
+            opened++;
+            call = { args: '', bytes: 0 };
+            calls.set(key, call);
+          }
+          if (typeof piece.index !== 'number') {
+            atPosition.set(position, key);
+            if (id !== undefined) byId.set(id, key);
+          }
           call.id ??= id;
           if (typeof fn.name === 'string' && fn.name !== '') call.name ??= fn.name;
           if (typeof fn.arguments === 'string') {
+            const size = byteLength(fn.arguments);
             call.args += fn.arguments;
-            sent += fn.arguments.length;
-            if (call.args.length > maxCall) {
+            call.bytes += size;
+            sent += size;
+            chars += fn.arguments.length;
+            if (call.bytes > maxCall) {
               failure = 'call';
               break read;
             }
@@ -173,6 +211,7 @@ export async function* toAnthropicEvents(chunks: AsyncIterable<string>, options:
     // A failure after the turn finished costs only the usage, which is then estimated.
     if (finish === undefined) failure = err instanceof TranslatorLimit ? err.limit : 'failed';
   }
+  // `[DONE]` with something produced and no `finish_reason` counts as the end, on purpose: the gateway of step 0 always sends both, but another may not.
   if (failure === undefined && finish === undefined && !(done && produced)) failure = 'early';
 
   if (failure === 'line' || failure === 'call' || failure === 'answer') {
@@ -188,7 +227,8 @@ export async function* toAnthropicEvents(chunks: AsyncIterable<string>, options:
     return;
   }
 
-  // The turn is whole. `length` ends it with what was sent: a call it cut is dropped, and an error would only repeat it.
+  // The turn is whole. `length` ends it with what was sent: the calls are all dropped, the whole ones too (one that is cut cannot be told
+  // from the others in a gateway that sends no `index`), and an error would only repeat what `max_tokens` says.
   const cut = finish === 'length';
   const parsed: { id: string; name: string; input: Record<string, unknown> }[] = [];
   if (!cut) {
@@ -216,11 +256,13 @@ export async function* toAnthropicEvents(chunks: AsyncIterable<string>, options:
     yield { type: 'content_block_delta', index, delta: { type: 'input_json_delta', partial_json: JSON.stringify(call.input) } };
     yield { type: 'content_block_stop', index };
   }
-  const stop: StopReason = parsed.length > 0 ? 'tool_use' : (FINISH[finish ?? ''] ?? 'end_turn');
+  // `tool_use` follows the blocks sent: a `tool_calls` finish with no call to send would make `claude` wait for a tool that does not exist.
+  const mapped = FINISH[finish ?? ''] ?? 'end_turn';
+  const stop: StopReason = parsed.length > 0 ? 'tool_use' : mapped === 'tool_use' ? 'end_turn' : mapped;
   yield {
     type: 'message_delta',
     delta: { stop_reason: stop, stop_sequence: null },
-    usage: { input_tokens: usage.prompt ?? quarter(options.requestChars ?? 0), output_tokens: usage.completion ?? quarter(sent) },
+    usage: { input_tokens: usage.prompt ?? quarter(options.requestChars ?? 0), output_tokens: usage.completion ?? quarter(chars) },
   };
   yield { type: 'message_stop' };
 }

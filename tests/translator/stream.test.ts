@@ -172,6 +172,30 @@ describe('tool calls', () => {
     expect(stopReason(events)).toBe('tool_use');
   });
 
+  it('tells parallel calls with no index apart by their id, even when every piece repeats it', async () => {
+    const events = await ok([
+      chunk({ tool_calls: [{ id: 'A', function: { name: 'f', arguments: '{"a":' } }] }),
+      chunk({ tool_calls: [{ id: 'A', function: { arguments: '1}' } }] }),
+      chunk({ tool_calls: [{ id: 'B', function: { name: 'g', arguments: '{"b":' } }] }),
+      chunk({ tool_calls: [{ id: 'B', function: { arguments: '2}' } }] }),
+      chunk({}, 'tool_calls'),
+      '[DONE]',
+    ]);
+    const tools = toolUses(events);
+    expect(tools.map((t) => [t.id, t.name, JSON.parse(t.json)])).toEqual([['A', 'f', { a: 1 }], ['B', 'g', { b: 2 }]]);
+  });
+
+  it('tells parallel calls with no index apart when only the first piece of each has an id', async () => {
+    const events = await ok([
+      chunk({ tool_calls: [{ id: 'A', function: { name: 'f', arguments: '{"a":' } }] }),
+      chunk({ tool_calls: [{ function: { arguments: '1}' } }] }),
+      chunk({ tool_calls: [{ id: 'B', function: { name: 'g', arguments: '{"b":' } }] }),
+      chunk({ tool_calls: [{ function: { arguments: '2}' } }] }),
+      chunk({}, 'tool_calls'),
+    ]);
+    expect(toolUses(events).map((t) => [t.id, t.name, JSON.parse(t.json)])).toEqual([['A', 'f', { a: 1 }], ['B', 'g', { b: 2 }]]);
+  });
+
   it('sends nothing of a call while the turn is open', async () => {
     // The generator is read one event at a time: no tool_use before the finish chunk is read.
     let finishRead = false;
@@ -286,11 +310,28 @@ describe('the end of the turn', () => {
   it.each([
     ['stop', 'end_turn'],
     ['length', 'max_tokens'],
-    ['tool_calls', 'tool_use'],
+    ['tool_calls', 'end_turn'],
     ['content_filter', 'refusal'],
     ['something_new', 'end_turn'],
   ])('maps finish_reason %s to %s (with no call made)', async (finish, stop) => {
     expect(stopReason(await ok([chunk({ content: 'a' }, finish), '[DONE]']))).toBe(stop);
+  });
+
+  it('maps finish_reason tool_calls to tool_use only when a call was sent', async () => {
+    expect(stopReason(await ok([chunk({ tool_calls: [call(0, 'a', 'Read', '{}')] }, 'tool_calls'), '[DONE]']))).toBe('tool_use');
+  });
+
+  it('ignores a piece after the finish_reason that is not JSON, not an object, or an error, and ends the turn', async () => {
+    for (const late of ['not json', '[1,2]', '"text"', JSON.stringify({ error: { message: 'SECRETKEY123' } })]) {
+      const events = await ok([chunk({ content: 'hi' }, 'stop'), late, '[DONE]']);
+      expect(last(events).type).toBe('message_stop');
+      expect(stopReason(events)).toBe('end_turn');
+      expect(JSON.stringify(events)).not.toContain('SECRETKEY123');
+    }
+  });
+
+  it('still ends in an error for a piece that is not JSON before the finish_reason', async () => {
+    expect(errorOf(await ok([chunk({ content: 'hi' }), 'not json', chunk({}, 'stop')])).type).toBe('api_error');
   });
 
   it('ends normally with a finish_reason and no [DONE]', async () => {
@@ -392,20 +433,37 @@ describe('the limits of rein', () => {
   });
 
   it('ends in invalid_request_error when the arguments of a call pass the call limit, and sends no tool_use', async () => {
-    const events = await ok([chunk({ content: 'a' }), chunk({ tool_calls: [call(0, 'a', 'Write', '{"content":"')] }), chunk({ tool_calls: [piece(0, {}, 'x'.repeat(30))] })], { maxCallChars: 20 });
+    const events = await ok([chunk({ content: 'a' }), chunk({ tool_calls: [call(0, 'a', 'Write', '{"content":"')] }), chunk({ tool_calls: [piece(0, {}, 'x'.repeat(30))] })], { maxCallBytes: 20 });
     expect(errorOf(events).type).toBe('invalid_request_error');
     expect(toolUses(events)).toEqual([]);
     expect(types(events).slice(-2)).toEqual(['content_block_stop', 'error']);
   });
 
+  it('ends in invalid_request_error when the calls are more than the limit, and sends no tool_use', async () => {
+    const pieces = Array.from({ length: 200 }, (_, i) => chunk({ tool_calls: [{ index: i, id: `c${i}`, function: { name: 'Bash', arguments: '' } }] }));
+    for (const events of [await ok([...pieces, chunk({}, 'tool_calls')]), await ok([...pieces, chunk({}, 'tool_calls')], { maxCalls: 10 })]) {
+      expect(errorOf(events).type).toBe('invalid_request_error');
+      expect(toolUses(events)).toEqual([]);
+    }
+    const some = Array.from({ length: 3 }, (_, i) => chunk({ tool_calls: [{ index: i, id: `c${i}`, function: { name: 'Bash', arguments: '{}' } }] }));
+    expect(toolUses(await ok([...some, chunk({}, 'tool_calls')], { maxCalls: 3 }))).toHaveLength(3);
+  });
+
+  it('counts the limits in bytes, not characters', async () => {
+    // 10 characters of 3 bytes are 30 bytes.
+    expect(errorOf(await ok([chunk({ content: '✓'.repeat(10) }, 'stop')], { maxAnswerBytes: 25 })).type).toBe('invalid_request_error');
+    expect(errorOf(await ok([chunk({ tool_calls: [call(0, 'a', 'W', `"${'✓'.repeat(9)}`)] })], { maxCallBytes: 25 })).type).toBe('invalid_request_error');
+    expect(last(await ok([chunk({ content: '✓'.repeat(8) }, 'stop')], { maxAnswerBytes: 25 })).type).toBe('message_stop');
+  });
+
   it('ends in invalid_request_error when the answer passes its limit', async () => {
-    const events = await ok([chunk({ content: 'x'.repeat(10) }), chunk({ content: 'y'.repeat(10) }), chunk({ content: 'z'.repeat(10) }, 'stop')], { maxAnswerChars: 25 });
+    const events = await ok([chunk({ content: 'x'.repeat(10) }), chunk({ content: 'y'.repeat(10) }), chunk({ content: 'z'.repeat(10) }, 'stop')], { maxAnswerBytes: 25 });
     expect(errorOf(events).type).toBe('invalid_request_error');
     expect(JSON.stringify(events)).not.toContain('zzzz');
   });
 
   it('counts the arguments of the calls in the limit of the answer', async () => {
-    const events = await ok([chunk({ tool_calls: [call(0, 'a', 'Write', 'x'.repeat(30))] })], { maxAnswerChars: 25 });
+    const events = await ok([chunk({ tool_calls: [call(0, 'a', 'Write', 'x'.repeat(30))] })], { maxAnswerBytes: 25 });
     expect(errorOf(events).type).toBe('invalid_request_error');
   });
 });

@@ -49,6 +49,13 @@ describe('readSse', () => {
     expect(await read(of(`data: ${'x'.repeat(14)}\n\n`), 20)).toHaveLength(1);
   });
 
+  it('ends in a limit error for an event whose data lines add up to more than the limit, with no empty line', async () => {
+    const lines = `${'data: xxxxxxxxxx\n'.repeat(5)}`;
+    await expect(read(of(lines), 20)).rejects.toMatchObject({ limit: 'line' });
+    // The count starts again with each event.
+    expect(await read(of(`${'data: xxxxxxxxxx\n\n'.repeat(5)}`), 20)).toHaveLength(5);
+  });
+
   it('lets an error of the source pass', async () => {
     async function* broken(): AsyncGenerator<string> {
       yield 'data: a\n\n';

@@ -14,6 +14,8 @@ export class TranslatorLimit extends Error {
 export interface SseOptions {
   /** The longest line of the stream, in bytes (ADR 0019, section 3: 1 MB). */
   maxLineBytes: number;
+  /** The most bytes of `data` one event may have, all its lines together; without it, the same as a line. */
+  maxEventBytes?: number;
 }
 
 const encoder = new TextEncoder();
@@ -26,13 +28,16 @@ export function writeEvent(event: { type: string }): string {
 /**
  * The `data` of each event of `source`, joined with a newline when an event has more than one `data:` line.
  * `event:`, `id:`, `retry:` and comment lines are not read. A line over `maxLineBytes` throws `TranslatorLimit`;
- * an error of `source` passes through. An event the stream ends in the middle of is still given: the reader of
+ * an event whose `data` lines add up to more than `maxEventBytes` throws the same (a stream of small lines with no empty
+ * line would otherwise grow without end); an error of `source` passes through. An event the stream ends in the middle of is still given: the reader of
  * the payload decides whether it is whole.
  */
 export async function* readSse(source: AsyncIterable<Uint8Array | string>, options: SseOptions): AsyncGenerator<string> {
   const decoder = new TextDecoder();
   let pending = '';
   let data: string[] = [];
+  let dataBytes = 0;
+  const maxEvent = options.maxEventBytes ?? options.maxLineBytes;
   const overLimit = (text: string): boolean => text.length > options.maxLineBytes || (text.length * 3 > options.maxLineBytes && encoder.encode(text).length > options.maxLineBytes);
   /** Reads one complete line; returns the event's data when the line ends it. */
   const line = (text: string): string | undefined => {
@@ -40,6 +45,7 @@ export async function* readSse(source: AsyncIterable<Uint8Array | string>, optio
       if (data.length === 0) return undefined;
       const joined = data.join('\n');
       data = [];
+      dataBytes = 0;
       return joined;
     }
     if (text.startsWith(':')) return undefined;
@@ -47,7 +53,10 @@ export async function* readSse(source: AsyncIterable<Uint8Array | string>, optio
     const field = colon === -1 ? text : text.slice(0, colon);
     if (field !== 'data') return undefined;
     const value = colon === -1 ? '' : text.slice(colon + 1);
-    data.push(value.startsWith(' ') ? value.slice(1) : value);
+    const piece = value.startsWith(' ') ? value.slice(1) : value;
+    dataBytes += encoder.encode(piece).length;
+    if (dataBytes > maxEvent) throw new TranslatorLimit('line');
+    data.push(piece);
     return undefined;
   };
   for await (const chunk of source) {
