@@ -450,10 +450,12 @@ describe('the arguments', () => {
 describe('the profile of the guided context session before a team starts or comes back', () => {
   const texts = MENU_TEXTS.en;
 
-  it('stops a start with an openai profile before the guided session: a team does not use the translator yet', () => {
+  it('gives the openai profile of a start as it is: the guided session starts its own translator', () => {
     const w = world();
     w.user(`REIN_A_GATEWAY_URL=${URL_A}\nREIN_A_GATEWAY_KEY=${KEY_A}\nREIN_A_GATEWAY_API=openai\nREIN_A_MODEL_SONNET=m\n`);
-    expect(() => guidedProfile({ team: 'team', cwd: w.cwd, flags: { name: 'a' } }, w.ports, texts)).toThrow(/translator/);
+    const session = guidedProfile({ team: 'team', cwd: w.cwd, flags: { name: 'a' } }, w.ports, texts);
+    expect(session).toMatchObject({ name: 'a', mode: 'translator' });
+    expect(session?.localKey).toBeUndefined();
   });
 
   it('a start picks the lead\'s profile: --profile, else none when the files have none', () => {
