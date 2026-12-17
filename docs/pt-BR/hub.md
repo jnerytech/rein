@@ -31,7 +31,7 @@ Depois vêm as colunas:
 | `compact` | `on · @223k · ~Nk left` (limite e tokens restantes antes da auto-compactação), `off`, ou `auto` (nada registrado; equipes iniciadas antes da 0.13.0). A linha da própria líder mostra o limite real do Claude Code, sem `~`. A de um membro leva um `~`: o Claude Code compacta abaixo da janela em que a sessão foi configurada (a líder configurada em 256k compacta em 223k); por isso o hub tira essa diferença da líder e a subtrai da janela do membro. Sem medida da líder (configurada em `auto`, ou com a auto-compactação desligada), mostra a janela como foi registrada. O `ctx` usa o mesmo valor. |
 | `compacted` | Quantas vezes a sessão auto-compactou até agora (`2×`), contado a partir da transcrição dela; o `/compact` não conta. Em branco para nenhuma, e a coluna só aparece quando alguma sessão já compactou. |
 | `model`, `effort` | O modelo e o effort da sessão. |
-| `cost` | Custo estimado da sessão, a partir das contagens de tokens dela e dos preços de tabela embutidos no hub. É uma estimativa, não a sua fatura; o `*` marca um modelo para o qual o hub não tem preço. |
+| `cost` | Custo estimado da sessão, a partir das contagens de tokens dela e dos preços de tabela embutidos no hub. É uma estimativa, não a sua fatura; o `*` marca um modelo para o qual o hub não tem preço. Uma sessão com [perfil](profiles.md#use-um-gateway-que-fala-a-api-da-openai) `openai` mostra `—`: o hub não conhece os preços do gateway, então esse dinheiro não entra em nenhum total. O total da linha de cima mostra `—` quando só sessões assim têm custo, e a soma seguida de `+` quando alguma ficou de fora. Uma sessão solo com esse perfil também mostra `—`. |
 | `turns`, `tools`, `out` | Turnos, chamadas de ferramenta e tokens de saída até agora. Um turno é um turno concluído da conversa principal da sessão (o que você envia e a resposta, com as ferramentas); os turnos dos subagentes não contam. A compactação mantém a contagem; o `/clear` começa uma nova conversa, e a contagem junto. |
 | `age` | Há quanto tempo a sessão está rodando. |
 | `last` | A última ferramenta que ela usou, e há quanto tempo (por exemplo `Bash 47s ago`). |
@@ -44,7 +44,7 @@ ficam sempre.
 
 Sob a tabela, os **totais por modelo** mostram o que a equipe inteira usou: uma linha por modelo, com
 `in`, `out`, `cache wr` (tokens escritos no cache) e `cache rd` (tokens lidos dele) separados, já que
-as leituras de cache costumam ser a maior parte dos tokens, e o `cost` estimado; uma linha `sum` os soma quando
+as leituras de cache costumam ser a maior parte dos tokens, e o `cost` estimado (`—` para um modelo que só sessões `openai` usaram); uma linha `sum` os soma quando
 há dois modelos (ela pode diferir um pouco do `total` da linha de cima, que usa o custo da líder como o Claude Code o informa). Eles contam todas as sessões da run, a líder e os membros removidos incluídos,
 e os subagentes, cada resposta uma vez, sob o modelo que a produziu. Quando o painel é baixo, os
 totais vão depois das linhas em branco e da régua e antes de qualquer membro, e a última linha diz `totals hidden`.

@@ -31,7 +31,7 @@ Then come the columns:
 | `compact` | `on · @223k · ~Nk left` (threshold and tokens left before auto-compact), `off`, or `auto` (nothing recorded; teams started before 0.13.0). The lead's own line shows Claude Code's actual threshold, without `~`. A member's carries a `~`: Claude Code compacts below the window a session is set to (the lead set to 256k compacts at 223k), so the hub takes that gap from the lead and subtracts it from the member's window. Without a measure from the lead (set to `auto`, or with auto-compact off), it shows the window as recorded. `ctx` uses the same figure. |
 | `compacted` | How many times the session auto-compacted so far (`2×`), counted from its transcript; `/compact` does not count. Blank for none, and the column shows only once some session has compacted. |
 | `model`, `effort` | The session's model and effort. |
-| `cost` | Estimated cost of the session, from its token counts and list prices built into the hub. It is an estimate, not your bill; `*` marks a model the hub has no price for. |
+| `cost` | Estimated cost of the session, from its token counts and list prices built into the hub. It is an estimate, not your bill; `*` marks a model the hub has no price for. A session on an `openai` [profile](profiles.md#use-a-gateway-that-speaks-the-openai-api) shows `—`: the hub does not know the gateway's prices, so that money is in no total. The total in the top line shows `—` when only such sessions have a cost, and the sum followed by `+` when some were left out. A solo session on such a profile shows `—` too. |
 | `turns`, `tools`, `out` | Turns, tool calls and output tokens so far. A turn is one finished turn of the session's main conversation (what you send and the answer, tools included); subagents' turns do not count. A compaction keeps the count; `/clear` starts a new conversation, and the count with it. |
 | `age` | How long the session has been running. |
 | `last` | The last tool it used, and how long ago (for example `Bash 47s ago`). |
@@ -44,7 +44,7 @@ always stay.
 
 Under the table, the **totals per model** show what the whole team used: one line per model, with
 `in`, `out`, `cache wr` (tokens written to the cache) and `cache rd` (tokens read from it) apart, since
-cache reads are usually most of the tokens, and the estimated `cost`; a `sum` line adds them up once
+cache reads are usually most of the tokens, and the estimated `cost` (`—` for a model that only `openai` sessions used); a `sum` line adds them up once
 there are two models (it can differ a little from the `total` in the top line, which uses the lead's cost as Claude Code reports it). They count every session of the run, the lead and the removed members included,
 and the subagents, each response once under the model that produced it. When the pane is short, the
 totals go after the blank lines and the rule and before any member, and the last line says `totals hidden`.
