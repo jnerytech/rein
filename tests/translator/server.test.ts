@@ -236,16 +236,25 @@ describe('the answer as Anthropic events', () => {
     expect(await errorOf(bad)).toMatchObject({ type: 'api_error' });
   });
 
-  it('sends a ping while nothing becomes an event, and no more often than it was told', async () => {
-    const t = await start({ timers: { pingMs: 30 } });
-    const res = await post(t, bodyOf('STALL'));
-    const reader = res.body!.getReader();
+  it('never goes more than the ping time without a byte while the gateway says nothing, and sends no ping while events flow', async () => {
+    const t = await start({ timers: { pingMs: 100 } });
+    const reader = (await post(t, bodyOf('STALL'))).body!.getReader();
+    const arrivals: number[] = [];
     let text = '';
+    const decoder = new TextDecoder();
     const end = Date.now() + 3000;
-    while (!text.includes('event: ping') && Date.now() < end) text += new TextDecoder().decode((await reader.read()).value);
+    while (arrivals.length < 4 && Date.now() < end) {
+      text += decoder.decode((await reader.read()).value);
+      arrivals.push(Date.now());
+    }
+    await reader.cancel();
     expect(text).toContain('event: message_start');
     expect(text).toContain('event: ping');
-    await reader.cancel();
+    // The first byte is the start of the answer; each ping follows the one before by about `pingMs`, never by twice that.
+    const gaps = arrivals.slice(1).map((time, index) => time - arrivals[index]!);
+    expect(Math.max(...gaps)).toBeLessThan(180);
+    const flowing = await events(await post(t, bodyOf()));
+    expect(flowing.some((e) => e.type === 'ping')).toBe(false);
   });
 });
 

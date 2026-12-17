@@ -218,17 +218,14 @@ export async function startTranslator(options: StartOptions): Promise<Translator
 
     const controller = new AbortController();
     active.add(controller);
-    let why: 'headers' | 'idle' | undefined;
+    let slow = false;
     const headersTimer = setTimeout(() => {
-      why = 'headers';
+      slow = true;
       controller.abort();
     }, timers.headersMs);
     headersTimer.unref();
-    const idle = idleTimer(timers.idleMs, () => {
-      why = 'idle';
-      controller.abort();
-    });
-    let ping: NodeJS.Timeout | undefined;
+    const idle = idleTimer(timers.idleMs, () => controller.abort());
+    let pulse: ReturnType<typeof idleTimer> | undefined;
     // `claude` went away (or the translator is closing): the gateway stops generating.
     const gone = (): void => {
       if (!res.writableEnded) controller.abort();
@@ -245,7 +242,7 @@ export async function startTranslator(options: StartOptions): Promise<Translator
           signal: controller.signal,
         });
       } catch {
-        return send(res, why === 'headers' ? LOCAL.slow : LOCAL.unreachable);
+        return send(res, slow ? LOCAL.slow : LOCAL.unreachable);
       } finally {
         clearTimeout(headersTimer);
       }
@@ -283,16 +280,18 @@ export async function startTranslator(options: StartOptions): Promise<Translator
         return void res.end(JSON.stringify(collected.body));
       }
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
-      let wrote = true;
-      ping = setInterval(() => {
-        if (!wrote && !res.destroyed) res.write(writeEvent({ type: 'ping' }));
-        wrote = false;
-      }, timers.pingMs);
-      ping.unref();
+      // Every write starts the wait again, so `claude` never goes more than `pingMs` without a byte.
+      const pinging = idleTimer(timers.pingMs, () => {
+        if (res.destroyed) return;
+        res.write(writeEvent({ type: 'ping' }));
+        pinging.touch();
+      });
+      pulse = pinging;
+      pinging.touch();
       for await (const event of events as AsyncIterable<AnthropicEvent>) {
         if (res.destroyed) break;
         res.write(writeEvent(event));
-        wrote = true;
+        pinging.touch();
       }
       res.end();
     } catch {
@@ -302,7 +301,7 @@ export async function startTranslator(options: StartOptions): Promise<Translator
     } finally {
       clearTimeout(headersTimer);
       idle.stop();
-      if (ping) clearInterval(ping);
+      pulse?.stop();
       res.off('close', gone);
       active.delete(controller);
     }
