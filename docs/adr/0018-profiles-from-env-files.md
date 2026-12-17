@@ -2,7 +2,7 @@
 id: "0018"
 title: "Profiles from .env files: a gateway per session and per team member, set up in the menu"
 status: accepted
-implementation: partial
+implementation: done
 date: 2026-12-16
 related: ["0008", "0011", "0012", "0013", "0017"]
 supersedes: []
@@ -396,6 +396,9 @@ the same path, "Import from a .env" (item 11).
   so `--overwrite` without a terminal never writes either. A `settings.json` source is never edited or
   deleted: rewriting JSON would drop what the file holds besides the profile, so the offer to remove the
   source is made only for a `.env`.
+- **Changed after acceptance, 2026-12-16 (step 7):** the real test of `rein profile import` showed that a
+  `settings.json` is read as plain JSON only. A file with anything else after the closing brace is refused
+  whole, with "not valid JSON" and no line number. That stays: the reader does not guess where the JSON ends.
 - **After the import** the user's file is the profile. A `.env` or `.env.local` in a project that still has the
   profile's name **wins for that project** (item 1: a later file wins, for a whole profile), and asks the
   question of item 3 the first time. With none, the profile of the user's file is used.
