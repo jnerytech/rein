@@ -810,14 +810,14 @@ export async function runInteractive(
     }
     wordKeyHints(t, true);
     guided = undefined;
-    // A guided session takes the profile the files give: the Profile step is of the solo walk.
-    if (start !== 'persona') profileChoice = undefined;
+    // A guided session asks the Profile step too: its code goes to the gateway or the account the answer names. A resumed session of an earlier walk must not skip it.
+    quick = false;
     if (start === 'context') {
-      if ((await walk([contextStep, permissionStep, launchStep])) === 'done') break;
+      if ((await walk([contextStep, permissionStep, profileStep, launchStep])) === 'done') break;
       continue;
     }
     if (start === 'newPersona') {
-      if ((await walk([personaPlaceStep, personaNameStep, permissionStep, launchStep])) === 'done') break;
+      if ((await walk([personaPlaceStep, personaNameStep, permissionStep, profileStep, launchStep])) === 'done') break;
       continue;
     }
     if ((await walk(steps)) === 'done') break;

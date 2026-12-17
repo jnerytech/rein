@@ -1,4 +1,4 @@
-import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { basename, dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -59,6 +59,7 @@ vi.mock('@clack/prompts', () => {
 
 const { lastChoicesPath, MenuCancelled, menuLanguage, NONE, runInteractive } = await import('../src/interactive.js');
 const { runTeamMenu } = await import('../src/team/menu.js');
+const { NO_PROFILE } = await import('../src/profile-menu.js');
 const { builtinPersonaDir, loadPersonas } = await import('../src/personas.js');
 
 // The built-in personas are English only (ADR 0016): the persona language is asked only for a persona that
@@ -882,5 +883,57 @@ describe('a new persona from the menu', () => {
     expect(name.validate('data-analyst')).toBeUndefined();
     expect(name.validate('')).toBeUndefined();
     expect(options.passthrough[4]).toContain('Choose the name with the user.');
+  });
+});
+
+describe('the guided sessions of the menu ask which profile they use', () => {
+  const messages = () => asked.map((a) => a.message);
+  const PROFILE_QUESTION = 'Which profile for this session?';
+  /** A user file with one profile (false key), so the files give it as the session's first choice. */
+  const withProfile = (): void => {
+    const file = join(process.env.XDG_CONFIG_HOME!, 'rein', 'profiles.env');
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, 'REIN_GATEWAY_URL=https://gw.example.com/v1\nREIN_GATEWAY_KEY=sk-FAKE-key-0123456789\n', { mode: 0o600 });
+  };
+
+  it('asks it in Project instructions before Launch, starting on the profile the files give', async () => {
+    withProfile();
+    answers = ['context', 'developer', 'default', 'env', true];
+    const result = await runInteractive(catalog, 'claude', cwd);
+    expect(messages()).toEqual(['Start', 'Whose project instructions?', 'Permissions', PROFILE_QUESTION, 'Launch?']);
+    const question = asked[3]!;
+    expect(question.options!.map((o) => o.value)).toEqual(['env', NO_PROFILE]);
+    expect(question.initialValue).toBe('env');
+    // The answer is the files' own: nothing to pass on.
+    expect(result.profile).toBeUndefined();
+  });
+
+  it('asks it in New persona, and "No profile" runs the session on the own account', async () => {
+    withProfile();
+    answers = ['newPersona', 'project', 'my-agent', 'default', NO_PROFILE, true];
+    const result = await runInteractive(catalog, 'claude', cwd);
+    expect(messages()).toEqual(['Start', 'Where does the new persona live?', 'Name of the persona (empty: choose it with Claude)', 'Permissions', PROFILE_QUESTION, 'Launch?']);
+    expect(result.confirmed).toBe(true);
+    expect(result.profile).toEqual({ noEnv: true });
+  });
+
+  it('is not asked when there is no profile, or when --profile named one', async () => {
+    answers = ['context', 'developer', 'default', true];
+    await runInteractive(catalog, 'claude', cwd);
+    expect(messages()).not.toContain(PROFILE_QUESTION);
+    withProfile();
+    asked.length = 0;
+    answers = ['context', 'developer', 'default', true];
+    await runInteractive(catalog, 'claude', cwd, { profile: { noEnv: true } });
+    expect(messages()).not.toContain(PROFILE_QUESTION);
+  });
+
+  it('a profile that is not the files\' own goes to the session by its name', async () => {
+    withProfile();
+    appendFileSync(join(process.env.XDG_CONFIG_HOME!, 'rein', 'profiles.env'), 'REIN_ACME_GATEWAY_URL=https://acme.example.com/v1\nREIN_ACME_GATEWAY_KEY=sk-FAKE-acme-0123456789\n');
+    answers = ['context', 'developer', 'default', 'acme', true];
+    const result = await runInteractive(catalog, 'claude', cwd);
+    expect(asked[3]!.options!.map((o) => o.value)).toContain('acme');
+    expect(result.profile).toEqual({ name: 'acme' });
   });
 });
