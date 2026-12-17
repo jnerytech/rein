@@ -560,11 +560,14 @@ describe('the flags', () => {
 });
 
 describe('a profile for an OpenAI gateway (ADR 0019, step 4a)', () => {
-  it('does not start a session yet, and says why, before it asks anything', () => {
+  it('is a session in translator mode that starts no server and holds no key', () => {
     const w = world();
-    w.project('.env.local', profile(URL_A, KEY, 'REIN_GATEWAY_API=openai\n'));
-    expect(() => w.start()).toThrow(/needs the translator, which is not wired yet/);
-    expect(w.asked).toEqual([]);
+    w.project('.env.local', profile(URL_A, KEY, 'REIN_GATEWAY_API=openai\nREIN_MODEL_SONNET=gpt-x\n'));
+    const session = w.start();
+    expect(session).toMatchObject({ mode: 'translator', translator: { upstream: URL_A, options: { model: 'gpt-x', models: ['gpt-x'], thinking: false } } });
+    expect(session?.forced.env).toMatchObject({ ANTHROPIC_BASE_URL: expect.stringContaining('127.0.0.1'), CLAUDE_STREAM_IDLE_TIMEOUT_MS: '900000' });
+    expect(session?.localKey).toBeUndefined();
+    expect(JSON.stringify(session)).not.toContain(KEY);
   });
 
   it('says "through rein\'s translator" in the first-use question, and not for an Anthropic gateway', () => {

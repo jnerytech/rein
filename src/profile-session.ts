@@ -13,7 +13,10 @@ import { accountLabel, nameAndHost, type AccountKind } from './shared/run-record
 import { projectFiles } from './project-connection.js';
 import { chooseProfile, describeNote, FAMILIES, parseKeyName, readEnvProfiles, type EnvProfiles, type Family, type Note, type Origin, type Profile, type ProfileSource } from './env-profile.js';
 import { readProfileKey } from './hooks/env-key.js';
+import { startTranslator, TranslatorRefused } from './translator/index.js';
+import type { TranslatorOptions } from './translator/types.js';
 import { checkoutRoot, reinConfigDir } from './locations.js';
+import type { LaunchHooks } from './launch.js';
 import type { MenuTexts } from './menu-texts.js';
 import { acceptedProfiles, acceptProfile, projectRecordPath } from './project.js';
 import type { Ask } from './project-connection.js';
@@ -36,8 +39,8 @@ export function userProfileFile(env: NodeJS.ProcessEnv = process.env): string {
 /** A profile chosen for a session: what is needed to build its `--settings` and its environment. Holds no key. */
 export interface ProfileSession {
   name: string;
-  /** How the key reaches `claude`: `apiKeyHelper`, or the environment of `claude`. */
-  mode: 'helper' | 'token';
+  /** How the key reaches `claude`: `apiKeyHelper`, or the environment of `claude`; with `translator` (an `openai` profile) `claude` gets a key of the session's own and the gateway's stays in rein. */
+  mode: 'helper' | 'token' | 'translator';
   origin: Origin;
   /** The file that gives the whole profile, and the only one its key helper reads. */
   file: string;
@@ -49,7 +52,19 @@ export interface ProfileSession {
   configDir?: string;
   /** The first-use question was not asked (`--print-cmd`): what it would ask about. */
   willAsk?: { file: string; origin: string };
+  /** `translator` mode: what the translator is started with, without the key (ADR 0019, section 2). */
+  translator?: { upstream: string; options: TranslatorOptions };
+  /** After `withTranslator`: the key of this session at the translator, good only on this machine's loopback while it runs. */
+  localKey?: string;
+  /** After `withTranslator`: stops the translator; the caller calls it when `claude` has ended or did not start. */
+  close?: () => Promise<void>;
 }
+
+/** What `--print-cmd` shows for the address of a translator that is not started: the port is chosen at the start. */
+const TRANSLATOR_ADDRESS = 'http://127.0.0.1:<port chosen at start>';
+
+/** The idle time Claude Code waits for the next piece of an answer: the gateway of a reasoning model may be silent for minutes (ADR 0019, section 6). */
+const STREAM_IDLE_TIMEOUT_MS = '900000';
 
 /** The `ANTHROPIC_DEFAULT_<FAMILY>_MODEL` variable of a family. */
 const familyVar = (family: Family): string => `ANTHROPIC_DEFAULT_${family.toUpperCase()}_MODEL`;
@@ -73,10 +88,13 @@ export function profileDenies(root: string, userFile: string, keyFiles: readonly
  * What a profile forces in `--settings` (ADR 0018, section 2 and 5): the address, the gateway's own name for each family
  * (`ANTHROPIC_DEFAULT_<FAMILY>_MODEL`; the families without a name get the default's, since Claude Code makes small calls to
  * Haiku), `modelOverrides` from the table of this release, `availableModels`, `model`, the tool search, and the key's way: in
- * `helper` mode the helper's command, in `token` mode `apiKeyHelper: ""` (the token is in the environment, see `profileEnv`).
+ * `helper` mode the helper's command, in `token` mode and with an `openai` profile `apiKeyHelper: ""` (the token is in the environment, see `profileEnv`).
  */
 export function profileSettings(profile: Profile, helper: string, denies: readonly string[]): Json {
-  const env: Record<string, string> = { [ADDRESS_VAR]: profile.url ?? '' };
+  const openai = profile.api === 'openai';
+  // An `openai` profile's address is the translator's, and it is known only when the translator starts (`withTranslator`).
+  const env: Record<string, string> = { [ADDRESS_VAR]: openai ? TRANSLATOR_ADDRESS : (profile.url ?? '') };
+  if (openai) env.CLAUDE_STREAM_IDLE_TIMEOUT_MS = STREAM_IDLE_TIMEOUT_MS;
   const named = FAMILIES.filter((family) => profile.models[family]);
   const fallback = profile.models[defaultFamily(profile) ?? 'opus'];
   for (const family of FAMILIES) {
@@ -84,7 +102,7 @@ export function profileSettings(profile: Profile, helper: string, denies: readon
     if (name) env[familyVar(family)] = name;
   }
   if (profile.toolSearch) env.ENABLE_TOOL_SEARCH = profile.toolSearch === 'on' ? 'true' : 'false';
-  const settings: Json = { env, apiKeyHelper: profile.keyMode === 'helper' ? helper : '', permissions: { deny: [...denies] } };
+  const settings: Json = { env, apiKeyHelper: profile.keyMode === 'helper' && !openai ? helper : '', permissions: { deny: [...denies] } };
   const family = defaultFamily(profile);
   if (family) {
     settings.modelOverrides = Object.fromEntries(named.map((name) => [MODEL_IDS[name], profile.models[name]!]));
@@ -178,7 +196,10 @@ export function namedProfileSession(request: ProfileRequest, name: string): Prof
   sayNotes(read, texts, say);
   const chosen = chooseProfile(read, { flag: name });
   if ('unknown' in chosen) throw new LocalizedError(`No profile named ${chosen.unknown}.`, (t) => t.profileSession.unknown(chosen.unknown, chosen.known));
-  return sessionOf(request, read, name, 'source' in chosen ? chosen.source : 'flag');
+  const named = sessionOf(request, read, name, 'source' in chosen ? chosen.source : 'flag');
+  // A team's lead and members are started by `rein team`, which does not start a translator yet (ADR 0019, step 5b).
+  if (named.mode === 'translator') throw new LocalizedError(`Profile ${name} needs the translator, which a team does not use yet.`, (t) => t.profileSession.teamNeedsTranslator(name));
+  return named;
 }
 
 /** The checks and the settings of a chosen profile; `name` is one `read` has. */
@@ -194,8 +215,6 @@ function sessionOf(request: ProfileRequest, read: EnvProfiles, name: string, via
     throw new LocalizedError('A profile file has a broken line.', (t) => t.profileSession.syntax(lines));
   }
   if (profile.problems.length) throw problems(profile.name, profile.problems);
-  // The translator an `openai` profile needs is not started yet (ADR 0019, step 5 takes this line out): stop before any question.
-  if (profile.api === 'openai') throw new LocalizedError(`Profile ${profile.name} needs the translator, which is not wired yet.`, (t) => t.profileSession.needsTranslator(profile.name));
   // A profile with no address is a problem above, and an address always has an origin.
   const origin = profile.origin!;
 
@@ -215,8 +234,8 @@ function sessionOf(request: ProfileRequest, read: EnvProfiles, name: string, via
   const theirs = hostOf(profile.url ?? '');
   if (own && own !== theirs) throw new LocalizedError('The folder has a gateway of its own.', (t) => t.profileSession.ownGateway(profile.name, own, theirs));
 
-  // In token mode the pin of the token is gone, so a token in a settings file Claude Code reads (the user's, or the project's) would beat the profile's.
-  if (profile.keyMode === 'token') {
+  // In token mode, and with the translator, the pin of the token is gone, so a token in a settings file Claude Code reads (the user's, or the project's) would beat the profile's.
+  if (profile.keyMode === 'token' || profile.api === 'openai') {
     const holder = [{ path: userSettingsFile(home) }, ...projectFiles(cwd)].find(({ path }) => {
       const env = readSettingsFile(path)?.env;
       const token = typeof env === 'object' && env !== null ? (env as Record<string, unknown>).ANTHROPIC_AUTH_TOKEN : undefined;
@@ -230,7 +249,15 @@ function sessionOf(request: ProfileRequest, read: EnvProfiles, name: string, via
   const keyFiles = read.profiles.filter((candidate) => candidate.hasKey).map((candidate) => candidate.file);
   const helper = envKeyCommand([profile.file], origin.text, profile.name);
   const forced = profileSettings(profile, helper, profileDenies(root, userFile, keyFiles, record));
-  return { name: profile.name, mode: profile.keyMode, origin, file: profile.file, forced, via, ...(profile.configDir ? { configDir: profile.configDir } : {}), ...(willAsk ? { willAsk } : {}) };
+  return { name: profile.name, mode: profile.api === 'openai' ? 'translator' : profile.keyMode, origin, file: profile.file, forced, via, ...(profile.configDir ? { configDir: profile.configDir } : {}), ...(willAsk ? { willAsk } : {}), ...(profile.api === 'openai' ? { translator: translatorOf(profile) } : {}) };
+}
+
+/** What the translator is told of an `openai` profile: its gateway, its default model, every model it names, and whether to think. No key. */
+function translatorOf(profile: Profile): NonNullable<ProfileSession['translator']> {
+  const names = FAMILIES.map((family) => profile.models[family]).filter((name): name is string => Boolean(name));
+  const model = profile.models[defaultFamily(profile) ?? 'opus'];
+  if (!model) throw new LocalizedError(`Profile ${profile.name} names no model.`, (t) => t.profileSession.translatorNoModel(profile.name));
+  return { upstream: profile.url ?? '', options: { model, models: [...new Set(names)], thinking: profile.thinking === 'on' } };
 }
 
 function problems(name: string, notes: Note[]): LocalizedError {
@@ -264,6 +291,7 @@ export function profileLines(session: ProfileSession, texts: MenuTexts): string[
     t.notice(session.origin.host, basename(session.file), session.name),
     t.keySet(session.file, session.mode === 'token'),
     ...(session.mode === 'token' ? [t.tokenNotice] : []),
+    ...(session.mode === 'translator' ? [t.translatorNotice] : []),
     ...(session.willAsk ? [t.willAsk(session.willAsk.file, session.willAsk.origin)] : []),
   ];
 }
@@ -279,6 +307,11 @@ export function profileEnv(session: ProfileSession | undefined, base: NodeJS.Pro
     const found = readProfileKey([session.file], session.origin.text, session.name);
     if ('refused' in found) throw new LocalizedError(`The key of profile ${session.name} cannot be read.`, (t) => t.profileSession.keyRefused(found.refused));
     env.ANTHROPIC_AUTH_TOKEN = found.key;
+  }
+  // The key of this session at the translator, never the gateway's: that one stays in rein (`withTranslator`).
+  if (session?.mode === 'translator') {
+    if (!session.localKey) throw new Error('The translator of this session is not started.');
+    env.ANTHROPIC_AUTH_TOKEN = session.localKey;
   }
   return env;
 }
@@ -313,4 +346,52 @@ export function soloAccount(session: ProfileSession | undefined, passthrough: re
  */
 export function soloEnv(session: ProfileSession | undefined, guardEnv?: Record<string, string | undefined>, passthrough?: readonly string[]): Record<string, string | undefined> {
   return { ...guardEnv, ...profileEnv(session), [ACCOUNT_ENV]: passthrough ? soloAccount(session, passthrough) : undefined };
+}
+
+/**
+ * Starts the translator of an `openai` profile (ADR 0019, sections 2 and 3) and gives the session that goes to it: its address is the
+ * translator's, and the key of the session at it is `localKey`. The gateway's key is read here, once, from the file with the checks of
+ * `token` mode, and goes to the translator alone: not to `process.env`, an argument, `claude`'s environment or this session. Any other
+ * session is returned as it is. The caller calls `close` when `claude` has ended or did not start.
+ */
+export async function withTranslator(session: ProfileSession | undefined, env: NodeJS.ProcessEnv = process.env): Promise<ProfileSession | undefined> {
+  if (!session?.translator || session.localKey) return session;
+  const found = readProfileKey([session.file], session.origin.text, session.name, env);
+  if ('refused' in found) throw new LocalizedError(`The key of profile ${session.name} cannot be read.`, (t) => t.profileSession.keyRefused(found.refused));
+  let started;
+  try {
+    started = await startTranslator({ upstream: session.translator.upstream, key: found.key, ...session.translator.options, env });
+  } catch (err) {
+    const reason = err instanceof TranslatorRefused ? err.reason : 'start';
+    throw new LocalizedError(`The translator did not start (${reason}).`, (t) => t.profileSession.translatorRefused(reason));
+  }
+  const forced = { ...session.forced, env: { ...(session.forced.env as Record<string, string>), [ADDRESS_VAR]: started.url } };
+  // The caller's `finally` and `runSession` may both stop it: the second finds it stopped.
+  let closing: Promise<void> | undefined;
+  return { ...session, forced, localKey: started.localKey, close: () => (closing ??= started.close()) };
+}
+
+/**
+ * The `NO_PROXY` of a session that talks to the translator: what the user has (`--settings`, the user's `settings.json`, then the terminal; the
+ * first that sets it, as for the other network variables) with `127.0.0.1` added once, in both spellings, so the way from `claude` to the
+ * translator never goes through a proxy (ADR 0019, section 6).
+ */
+export function loopbackNoProxy(env: NodeJS.ProcessEnv, user: Json, flag?: Json): Record<string, string> {
+  const places = [settingsEnv(flag), settingsEnv(user), env as Record<string, string | undefined>];
+  let have = '';
+  for (const place of places) {
+    const found = place.NO_PROXY ?? place.no_proxy;
+    if (typeof found === 'string' && found !== '') {
+      have = found;
+      break;
+    }
+  }
+  const list = have.split(',').map((item) => item.trim()).filter(Boolean);
+  const value = (list.includes('127.0.0.1') ? list : [...list, '127.0.0.1']).join(',');
+  return { NO_PROXY: value, no_proxy: value };
+}
+
+/** The hooks a solo or guided session runs `claude` with: its environment (`soloEnv`), and, with a translator, its stop. */
+export function soloHooks(session: ProfileSession | undefined, guardEnv?: Record<string, string | undefined>, passthrough?: readonly string[]): LaunchHooks {
+  return { env: soloEnv(session, guardEnv, passthrough), ...(session?.close ? { close: session.close } : {}) };
 }

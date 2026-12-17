@@ -99,6 +99,8 @@ export function startProfiles(
   const say = (line: string) => ports.out.warn(`rein: ${line}`);
   const request = { cwd, env: ports.env, flags: {}, passthrough: [], texts, ask: ports.ask, say, printCmd, team: true };
   const lead = startProfileSession({ ...request, flags: { name: flags.name, noEnv: flags.noEnv }, saved: saved.default });
+  // The team's sessions do not go through a translator yet (ADR 0019, step 5b).
+  if (lead?.mode === 'translator') throw new LocalizedError(`Profile ${lead.name} needs the translator, which a team does not use yet.`, (t) => t.profileSession.teamNeedsTranslator(lead.name));
   const sessions = new Map<string, ProfileSession>(lead ? [[lead.name, lead]] : []);
   const of = (persona: string, member: string): string | undefined => startMemberProfile(persona, member, flags, saved, lead?.name);
   for (const { persona, name } of members) {

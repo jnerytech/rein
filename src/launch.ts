@@ -29,6 +29,7 @@ import {
   userPersonaDir,
   type PersonaCatalog,
 } from './personas.js';
+import { loopbackNoProxy } from './profile-session.js';
 import { ignoreReinDir, projectPaths } from './project.js';
 import { printErr, shownPath } from './terminal.js';
 import { suggestSessionName } from './session-name.js';
@@ -46,6 +47,8 @@ export interface LaunchHooks {
   onExit?: () => void;
   /** Runs every `TICK_MS` while claude runs, on a timer that does not keep rein alive (the team's quota watcher). */
   tick?: () => void;
+  /** Runs when claude has ended or did not start, and is waited for before `runSession` resolves: it stops the translator of an `openai` profile. */
+  close?: () => Promise<void>;
 }
 
 /** How often `LaunchHooks.tick` runs, in milliseconds. */
@@ -133,6 +136,10 @@ export function runSession(bin: string, args: string[], hooks: LaunchHooks = {})
       process.off('SIGHUP', passHup);
     };
 
+    // The translator stops whether claude ended, was killed or never started; a failure to stop it is not the session's.
+    const finish = (end: SessionEnd): void => {
+      void (hooks.close?.() ?? Promise.resolve()).catch(() => {}).then(() => resolve(end));
+    };
     child.on('error', (err: NodeJS.ErrnoException) => {
       release();
       cleanUp();
@@ -141,14 +148,14 @@ export function runSession(bin: string, args: string[], hooks: LaunchHooks = {})
       } else {
         console.error(`rein: could not start ${bin}: ${err.message}`);
       }
-      resolve({ code: 127 });
+      finish({ code: 127 });
     });
     child.on('exit', (code, signal) => {
       // Without taking them off, the signal rein raises on itself would be passed on to nobody, and rein would not end as claude did.
       release();
       cleanUp();
       hooks.onExit?.();
-      resolve(signal ? { signal } : { code: code ?? 0 });
+      finish(signal ? { signal } : { code: code ?? 0 });
     });
   });
 }
@@ -318,9 +325,11 @@ export function prepare(catalog: PersonaCatalog, options: LaunchOptions, extras:
   // A profile session has none of the user's own credentials (they are pinned to `""`), and the profile's address and key win (ADR 0018, section 5).
   const profile = options.profile;
   const connection = profile ? { ...resolved, address: String((profile.forced.env as Record<string, string>)[ADDRESS_VAR]), credentials: [] } : resolved;
-  const settings = joinSettings(fixedSettings(connection, user, flag, userSettingsFile(env), profile?.mode === 'token'), flag, extras.settings as Record<string, unknown> | undefined, profile?.forced);
+  const settings = joinSettings(fixedSettings(connection, user, flag, userSettingsFile(env), profile?.mode === 'token' || profile?.mode === 'translator'), flag, extras.settings as Record<string, unknown> | undefined, profile?.forced);
   // `token` mode: the token goes in the environment of `claude` only, so a typed `env.ANTHROPIC_AUTH_TOKEN` must not take its place.
-  if (profile?.mode === 'token') delete (settings.env as Record<string, unknown>).ANTHROPIC_AUTH_TOKEN;
+  if (profile?.mode === 'token' || profile?.mode === 'translator') delete (settings.env as Record<string, unknown>).ANTHROPIC_AUTH_TOKEN;
+  // `claude` talks to the translator on this machine, whatever proxy the terminal or the user's settings have.
+  if (profile?.mode === 'translator') Object.assign(settings.env as Record<string, unknown>, loopbackNoProxy(env, user, flag));
   const value = JSON.stringify(settings);
   return buildClaudeArgs({ ...options, passthrough: taken.passthrough }, prompt, name, undefined, taken.file && !team ? SETTINGS_FILE_PREFIX + value : value);
 }

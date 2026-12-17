@@ -754,6 +754,15 @@ const en = {
     configDirDiffers: (exported: string, profile: string): string => `CLAUDE_CONFIG_DIR is ${exported} here, and the profile's REIN_CONFIG_DIR is ${profile}. Unset one of them.`,
     configDirBad: (dir: string, why: 'not-owner' | 'in-repository' | 'not-folder'): string =>
       `REIN_CONFIG_DIR ${dir} is not used: ${{ 'not-owner': 'it belongs to another user', 'in-repository': 'it is inside a git repository', 'not-folder': 'it is not a folder' }[why]}.`,
+    translatorNotice: "this profile's gateway speaks the OpenAI API: the session goes through rein's local translator, which keeps the gateway's key and gives claude one of its own.",
+    translatorRefused: (reason: 'address' | 'tls' | 'start'): string =>
+      ({
+        address: "the translator did not start: the gateway's address is not one it accepts (it must be https, or http on this machine).",
+        tls: 'the translator did not start: the certificate check is switched off (NODE_TLS_REJECT_UNAUTHORIZED=0). Take that out and start again.',
+        start: 'the translator did not start: rein could not open its local port.',
+      })[reason] ?? 'the translator did not start.',
+    translatorNoModel: (name: string): string => `Profile ${name} speaks the OpenAI API and names no model, so there is no model to send. Add REIN_MODEL_<FAMILY>=<name> to its file.`,
+    teamNeedsTranslator: (name: string): string => `Profile ${name} speaks the OpenAI API, and a team's sessions do not go through rein's translator yet. Use it in a solo session, or pick a profile whose gateway speaks the Anthropic API for the team.`,
     needsTranslator: (name: string): string => `Profile ${name} speaks the OpenAI API, and rein's translator for it is not wired in yet, so no session can use it. Use a profile whose gateway speaks the Anthropic API.`,
     question: (name: string, file: string, origin: string, via: 'address' | 'choice', api: 'anthropic' | 'openai'): string =>
       via === 'address'
@@ -1702,6 +1711,15 @@ const ptBR: MenuTexts = {
     configDirDiffers: (exported, profile) => `CLAUDE_CONFIG_DIR é ${exported} aqui, e o REIN_CONFIG_DIR do perfil é ${profile}. Tire uma das duas.`,
     configDirBad: (dir, why) =>
       `O REIN_CONFIG_DIR ${dir} não é usado: ${{ 'not-owner': 'pertence a outro usuário', 'in-repository': 'está dentro de um repositório git', 'not-folder': 'não é uma pasta' }[why]}.`,
+    translatorNotice: 'o gateway deste perfil fala a API da OpenAI: a sessão passa pelo tradutor local do rein, que guarda a chave do gateway e dá ao claude uma só dele.',
+    translatorRefused: (reason) =>
+      ({
+        address: 'o tradutor não iniciou: o endereço do gateway não é um que ele aceite (precisa ser https, ou http nesta máquina).',
+        tls: 'o tradutor não iniciou: a verificação de certificados está desligada (NODE_TLS_REJECT_UNAUTHORIZED=0). Tire isso e comece de novo.',
+        start: 'o tradutor não iniciou: o rein não conseguiu abrir a porta local dele.',
+      })[reason] ?? 'o tradutor não iniciou.',
+    translatorNoModel: (name) => `O perfil ${name} fala a API da OpenAI e não nomeia nenhum modelo, então não há modelo para enviar. Acrescente REIN_MODEL_<FAMILIA>=<nome> ao arquivo dele.`,
+    teamNeedsTranslator: (name) => `O perfil ${name} fala a API da OpenAI, e as sessões de uma equipe ainda não passam pelo tradutor do rein. Use-o numa sessão solo, ou escolha para a equipe um perfil cujo gateway fale a API da Anthropic.`,
     needsTranslator: (name) => `O perfil ${name} fala a API da OpenAI, e o tradutor do rein para ela ainda não está ligado, então nenhuma sessão pode usá-lo. Use um perfil cujo gateway fale a API da Anthropic.`,
     question: (name, file, origin, via, api) =>
       via === 'address'

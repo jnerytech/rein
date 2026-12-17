@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { ADDRESS_VAR, fixedSettings, joinSettings, readUserSettings, resolveConnection, userSettingsFile } from '../connection.js';
 import { git } from '../locations.js';
-import { profileEnv, type ProfileSession } from '../profile-session.js';
+import { loopbackNoProxy, profileEnv, withTranslator, type ProfileSession } from '../profile-session.js';
 import { folderEnv, teamFolder, terminalNetwork } from './account.js';
 import { isValidName, RESERVED_TEAM_NAMES } from './definition.js';
 
@@ -55,7 +55,25 @@ export function parseNames(output: string, max = 4): string[] {
  * With a `profile` (ADR 0018) it goes to the profile's gateway and key, as the team's own sessions do, and never to the folder's account; a
  * profile with no model for haiku sends nothing, since the gateway would not know the name.
  */
-export function suggestNamesWithClaude(bin: string, ctx: NameContext, timeoutMs = 20000, profile?: ProfileSession): Promise<string[]> {
+export async function suggestNamesWithClaude(bin: string, ctx: NameContext, timeoutMs = 20000, profile?: ProfileSession): Promise<string[]> {
+  // A profile of an OpenAI gateway goes through a translator that lives as long as the call. One that does not start gives no names: the
+  // folder's own account is never the way out (ADR 0019, step 5a).
+  let started = profile;
+  if (profile?.mode === 'translator') {
+    try {
+      started = await withTranslator(profile);
+    } catch {
+      return [];
+    }
+  }
+  try {
+    return await askClaude(bin, ctx, timeoutMs, started);
+  } finally {
+    await started?.close?.();
+  }
+}
+
+function askClaude(bin: string, ctx: NameContext, timeoutMs: number, profile?: ProfileSession): Promise<string[]> {
   return new Promise((resolve) => {
     if (profile && !hasHaiku(profile)) {
       resolve([]);
@@ -82,11 +100,14 @@ export function suggestNamesWithClaude(bin: string, ctx: NameContext, timeoutMs 
       // The folder above the private one may be a git repository with its own `.claude/`, and Claude Code reads that one too, with its address and
       // its hooks: so the folder's address and helper are fixed in `--settings` and only the user's own settings are read.
       const user = readUserSettings(env);
+      const keepsToken = profile?.mode === 'token' || profile?.mode === 'translator';
       const resolved = resolveConnection(env, user, undefined, { team: true, network: terminalNetwork(process.env, folder).network });
       // As a profile's session has it (launch.ts): its address and key win, the user's own credentials are pinned to "".
       const connection = profile ? { ...resolved, address: String((profile.forced.env as Record<string, string>)[ADDRESS_VAR]), credentials: [] } : resolved;
-      const fixed = joinSettings(fixedSettings(connection, user, undefined, userSettingsFile(env), profile?.mode === 'token'), undefined, undefined, profile?.forced);
-      if (profile?.mode === 'token') delete (fixed.env as Record<string, unknown>).ANTHROPIC_AUTH_TOKEN;
+      const fixed = joinSettings(fixedSettings(connection, user, undefined, userSettingsFile(env), keepsToken), undefined, undefined, profile?.forced);
+      if (keepsToken) delete (fixed.env as Record<string, unknown>).ANTHROPIC_AUTH_TOKEN;
+      // `claude` talks to the translator on this machine, whatever proxy the terminal has.
+      if (profile?.mode === 'translator') Object.assign(fixed.env as Record<string, unknown>, loopbackNoProxy(env, user));
       const args = ['-p', '--model', 'haiku', '--no-session-persistence', '--setting-sources', 'user', '--tools', '', '--settings', JSON.stringify(fixed), '--', namePrompt(ctx, gitBranch(ctx.cwd))];
       child = spawn(bin, args, { cwd, stdio: ['ignore', 'pipe', 'ignore'], env });
     } catch {

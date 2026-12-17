@@ -8,7 +8,7 @@ import { withPromptRefresh } from './claude-cli.js';
 import { contextNewLaunch, contextNewSession, maintainerOffer, withNotices, type MaintainerOffer } from './context-new.js';
 import type { ContextLayer } from './context.js';
 import { reviewPending, reviewSession, takeSnapshot, terminalReviewIo } from './context-review.js';
-import { claudeBin, prepare, runSession, type SessionEnd } from './launch.js';
+import { claudeBin, prepare, runSession, type LaunchHooks, type SessionEnd } from './launch.js';
 import { menuLanguage } from './interactive.js';
 import type { MenuTexts } from './menu-texts.js';
 import { DEFAULT_LANG } from './options.js';
@@ -19,7 +19,7 @@ import type { PersonaTarget } from './persona-new.js';
 import { personaCopyItems, personaCopyLaunch, personaCopySession, personaEnglishPath, type PersonaCopyRequest } from './persona-copy.js';
 import { declineSetup, prepareContextFile, type ContextTarget } from './project.js';
 import { copyItems, englishAt, finishCopies, watchCopies } from './prompt-copy.js';
-import { soloEnv, type ProfileSession } from './profile-session.js';
+import { soloHooks, withTranslator, type ProfileSession } from './profile-session.js';
 import { exportEffort, withSoloHub } from './solo-hub.js';
 import { printErr } from './terminal.js';
 
@@ -33,13 +33,13 @@ export interface ContextSessionResult {
  * The creator session over `targets` with the review after it (ADR 0015, section 4). The review's own errors are told, not
  * thrown: the session already ran.
  */
-export async function runReviewed(bin: string, args: string[], env: Record<string, string | undefined> | undefined, targets: ContextTarget[], texts: MenuTexts, copies: readonly string[] = [], maintainer?: MaintainerOffer): Promise<ContextSessionResult> {
+export async function runReviewed(bin: string, args: string[], hooks: LaunchHooks | undefined, targets: ContextTarget[], texts: MenuTexts, copies: readonly string[] = [], maintainer?: MaintainerOffer): Promise<ContextSessionResult> {
   const io = terminalReviewIo();
   const snapshot = takeSnapshot(process.cwd(), targets, process.env, { files: maintainer ? [maintainer.path] : [], dirs: [] });
   // A copy is checked and marked after the review, from the English file as the review left it (ADR 0016, section 3).
   const entries = copies.map((copy, i) => ({ english: targets[i]!.path, copy, label: `${targets[i]!.layer}/${basename(targets[i]!.path)}` }));
   const watch = watchCopies(entries.map((entry) => [entry.english, entry.copy] as const));
-  const end = await runSession(bin, args, env ? { env } : {});
+  const end = await runSession(bin, args, hooks ?? {});
   const written = entries.map((entry) => englishAt(entry.english));
   let kept: ContextSessionResult['kept'] = [];
   try {
@@ -62,11 +62,11 @@ export async function runReviewed(bin: string, args: string[], env: Record<strin
  * and kept or undone like the context files (ADR 0015, section 7). `target.name` chosen: only that file is expected;
  * otherwise any file in the English folder of the place.
  */
-export async function runPersonaReviewed(bin: string, args: string[], env: Record<string, string | undefined> | undefined, target: PersonaTarget, texts: MenuTexts): Promise<SessionEnd> {
+export async function runPersonaReviewed(bin: string, args: string[], hooks: LaunchHooks | undefined, target: PersonaTarget, texts: MenuTexts): Promise<SessionEnd> {
   const io = terminalReviewIo();
   const english = join(target.dir, DEFAULT_LANG);
   const snapshot = takeSnapshot(process.cwd(), [], process.env, target.name ? { files: [join(english, `${target.name}.md`)], dirs: [] } : { files: [], dirs: [english] });
-  const end = await runSession(bin, args, env ? { env } : {});
+  const end = await runSession(bin, args, hooks ?? {});
   try {
     await reviewSession(snapshot, io, texts.contextReview);
   } catch (err) {
@@ -90,19 +90,26 @@ export function clearDeclineAfter(end: SessionEnd, kept: ContextSessionResult['k
  * The persona-creator's session that writes the reading copy of built-in personas (`rein persona copy`): the guard lists
  * only the copy paths, and each copy is checked and marked at the end. The English files are rein's own and are not reviewed.
  */
-export async function runPersonaCopy(request: PersonaCopyRequest, catalog: PersonaCatalog, lang: string | undefined, check: (passthrough: string[]) => ProfileSession | undefined = () => undefined): Promise<SessionEnd> {
+export async function runPersonaCopy(request: PersonaCopyRequest, catalog: PersonaCatalog, lang: string | undefined, check: (passthrough: string[]) => ProfileSession | undefined | Promise<ProfileSession | undefined> = () => undefined): Promise<SessionEnd> {
   const { texts } = menuLanguage(lang);
   const personas = new Set(catalog.keys());
   const bin = claudeBin();
   const { options, paths } = personaCopyLaunch(request, texts, lang ?? DEFAULT_LANG, personas);
   // The project's own gateway or credential stops the start or is asked about, as for every session (ADR 0012, section 6).
-  const profile = check(options.passthrough);
-  const guard = personaCopySession(paths, complementNames(), bin, texts, options.permission);
-  for (const line of guard.notes) printErr(line);
-  const args = prepare(catalog, withPromptRefresh(withSoloHub(withNotices({ ...options, profile }, guard)), bin), { settings: guard.settings });
-  exportEffort(args);
-  const before = watchCopies(request.names.map((name, i) => [personaEnglishPath(name), paths[i]!] as const));
-  const end = await runSession(bin, args, { env: soloEnv(profile, guard.env, options.passthrough) });
+  const profile = await withTranslator(await check(options.passthrough));
+  let end: SessionEnd;
+  let before: ReturnType<typeof watchCopies>;
+  try {
+    const guard = personaCopySession(paths, complementNames(), bin, texts, options.permission);
+    for (const line of guard.notes) printErr(line);
+    const args = prepare(catalog, withPromptRefresh(withSoloHub(withNotices({ ...options, profile }, guard)), bin), { settings: guard.settings });
+    exportEffort(args);
+    before = watchCopies(request.names.map((name, i) => [personaEnglishPath(name), paths[i]!] as const));
+    end = await runSession(bin, args, soloHooks(profile, guard.env, options.passthrough));
+  } finally {
+    // Stopped by `runSession` once claude ends; this covers a start that failed before it.
+    await profile?.close?.();
+  }
   const items = personaCopyItems(request.names, paths).filter((item, i) => englishAt(item.path) !== undefined && englishAt(item.path) !== before.before[i]!.copy);
   try {
     finishCopies(items, texts.promptCopy, printErr);
@@ -121,19 +128,24 @@ export async function finishPendingReview(personas: ReadonlySet<string>, texts: 
  * One session for the files of `names` (`all` and personas), in the project's default layer, as `rein context new` runs it. The caller has opened the project.
  * `profileOf` gives the `.env` profile the session runs with (ADR 0018), asked once the session really starts; without one the session is as it was.
  */
-export async function guidedContextSession(names: string[], catalog: PersonaCatalog, lang: string | undefined, profileOf: () => ProfileSession | undefined = () => undefined): Promise<ContextSessionResult> {
+export async function guidedContextSession(names: string[], catalog: PersonaCatalog, lang: string | undefined, profileOf: () => ProfileSession | undefined | Promise<ProfileSession | undefined> = () => undefined): Promise<ContextSessionResult> {
   const { texts } = menuLanguage(lang);
   const personas = complementNames();
   await finishPendingReview(personas, texts);
   const bin = claudeBin();
   // The project's gateway or credential stops the start or is asked about here, before anything is written (ADR 0018).
-  const profile = profileOf();
-  const maintainer = maintainerOffer(process.cwd(), catalog);
-  const { options, targets, copies } = contextNewLaunch({ names }, new Set(catalog.keys()), lang ?? DEFAULT_LANG, process.cwd(), process.env, maintainer);
-  for (const target of targets) for (const line of prepareContextFile(process.cwd(), target)) printErr(line);
-  const guard = contextNewSession(targets, personas, bin, texts, options.permission, process.cwd(), process.env, copies, maintainer);
-  for (const line of guard.notes) printErr(line);
-  const args = prepare(catalog, withPromptRefresh(withSoloHub(withNotices({ ...options, profile }, guard)), bin), { settings: guard.settings });
-  exportEffort(args);
-  return runReviewed(bin, args, soloEnv(profile, guard.env), targets, texts, copies, maintainer);
+  const profile = await withTranslator(await profileOf());
+  try {
+    const maintainer = maintainerOffer(process.cwd(), catalog);
+    const { options, targets, copies } = contextNewLaunch({ names }, new Set(catalog.keys()), lang ?? DEFAULT_LANG, process.cwd(), process.env, maintainer);
+    for (const target of targets) for (const line of prepareContextFile(process.cwd(), target)) printErr(line);
+    const guard = contextNewSession(targets, personas, bin, texts, options.permission, process.cwd(), process.env, copies, maintainer);
+    for (const line of guard.notes) printErr(line);
+    const args = prepare(catalog, withPromptRefresh(withSoloHub(withNotices({ ...options, profile }, guard)), bin), { settings: guard.settings });
+    exportEffort(args);
+    // `runSession` stops the translator as soon as claude ends, before the review; this covers a start that failed before it.
+    return await runReviewed(bin, args, soloHooks(profile, guard.env), targets, texts, copies, maintainer);
+  } finally {
+    await profile?.close?.();
+  }
 }
