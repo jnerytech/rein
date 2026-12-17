@@ -9,7 +9,7 @@ import { chooseProfile, readEnvProfiles } from '../env-profile.js';
 import { checkoutRoot } from '../locations.js';
 import { textsFor, type MenuTexts } from '../menu-texts.js';
 import { namedProfileSession, profileLines, startProfileSession, userProfileFile, type ProfileSession } from '../profile-session.js';
-import { assertPlainPath, teamProfileChoice, type TeamProfileChoice } from '../project.js';
+import { assertPlainPath, savedProfile, teamProfileChoice, type TeamProfileChoice } from '../project.js';
 import type { TeamPorts } from './ports.js';
 import type { RunMember, TeamRun } from './registry.js';
 
@@ -196,4 +196,13 @@ export function guidedProfile(from: { run: TeamRun } | { team: string; cwd: stri
       : startProfileSession({ cwd: from.cwd, env: ports.env, flags: { name: from.flags.name, noEnv: from.flags.noEnv }, passthrough: [], texts, ask: ports.ask, say, saved: teamProfileChoice(from.cwd, from.team, ports.env).default, team: true });
   if (session) for (const line of profileLines(session, texts)) say(line);
   return session;
+}
+
+/**
+ * The profile that the team-name ideas of the menu go to (ADR 0018): the one the team would start with, found without asking anything. It is
+ * `undefined` when the team has no profile, and it stops with the reason when the profile cannot be used or its first-use question is still to
+ * come: the caller then asks nobody and the menu uses rein's own ideas, so nothing goes to a gateway the user has not accepted.
+ */
+export function ideasProfile(cwd: string, env: NodeJS.ProcessEnv, flags: ProfileFlags, texts: MenuTexts): ProfileSession | undefined {
+  return startProfileSession({ cwd, env, flags: { name: flags.name, noEnv: flags.noEnv }, passthrough: [], texts, say: () => {}, saved: savedProfile(cwd, env), team: true });
 }

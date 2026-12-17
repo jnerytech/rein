@@ -1,8 +1,11 @@
 import { execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { LocalizedError } from '../../src/args.js';
+import { MENU_TEXTS } from '../../src/menu-texts.js';
+import { ideasProfile } from '../../src/team/profiles.js';
 import { gitBranch, namePrompt, parseNames, suggestNamesWithClaude } from '../../src/team/names.js';
 import { tmpDir } from '../fakes/tmp.js';
 
@@ -116,5 +119,88 @@ describe('the Claude that suggests names', () => {
     expect(dirname(ranIn)).toBe(realpathSync(tmpdir()));
     expect(ranIn).toContain('rein-names-');
     expect(existsSync(ranIn)).toBe(false);
+  });
+});
+
+describe('the profile the suggestion goes to (ADR 0018)', () => {
+  afterEach(() => vi.unstubAllEnvs());
+  const KEY = 'sk-FAKE-names-0123456789';
+  const URL = 'https://gw.example.com/v1';
+
+  /** A repository, a user file with one profile, and a `claude` that records its arguments and environment. */
+  function setup(extra = '') {
+    const base = realpathSync(tmpDir('rein-names-profile-'));
+    const cwd = join(base, 'repo');
+    mkdirSync(cwd);
+    execFileSync('git', ['init', '-q', cwd]);
+    const config = join(base, 'config');
+    mkdirSync(join(config, 'rein'), { recursive: true });
+    const file = join(config, 'rein', 'profiles.env');
+    writeFileSync(file, `REIN_GATEWAY_URL=${URL}\nREIN_GATEWAY_KEY=${KEY}\n${extra}`, { mode: 0o600 });
+    chmodSync(file, 0o600);
+    const seen = join(base, 'seen.json');
+    const bin = join(base, 'claude');
+    writeFileSync(bin, `#!/usr/bin/env node\nrequire('node:fs').writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ args: process.argv.slice(2), env: process.env }));\nconsole.log('delta-crew');\n`);
+    chmodSync(bin, 0o755);
+    const env = { PATH: process.env.PATH, XDG_CONFIG_HOME: config, XDG_STATE_HOME: join(base, 'state') };
+    vi.stubEnv('CLAUDE_CONFIG_DIR', base);
+    vi.stubEnv('CLAUDECODE', '');
+    const read = () => JSON.parse(readFileSync(seen, 'utf8')) as { args: string[]; env: Record<string, string> };
+    return { cwd, bin, env, seen, read };
+  }
+  const ctx = (cwd: string) => ({ cwd, members: [{ persona: 'developer', description: '' }] });
+  const settingsOf = (args: string[]) => JSON.parse(args[args.indexOf('--settings') + 1]!) as { env: Record<string, string>; apiKeyHelper?: string };
+
+  it('token mode: the profile\'s address, no account of the folder, the key in the environment of claude and nowhere else', async () => {
+    const w = setup('REIN_KEY_MODE=token\nREIN_MODEL_SONNET=gw-mid\n');
+    const profile = ideasProfile(w.cwd, w.env, {}, MENU_TEXTS.en);
+    expect(profile?.name).toBeDefined();
+    expect(await suggestNamesWithClaude(w.bin, ctx(w.cwd), 20000, profile)).toEqual(['delta-crew']);
+    const { args, env } = w.read();
+    const settings = settingsOf(args);
+    expect(args[args.indexOf('--model') + 1]).toBe('haiku');
+    expect(settings.env).toMatchObject({ ANTHROPIC_BASE_URL: URL, ANTHROPIC_API_KEY: '', CLAUDE_CODE_OAUTH_TOKEN: '', ANTHROPIC_DEFAULT_HAIKU_MODEL: 'gw-mid' });
+    expect(settings.env).not.toHaveProperty('ANTHROPIC_AUTH_TOKEN');
+    expect(env.ANTHROPIC_AUTH_TOKEN).toBe(KEY);
+    expect(JSON.stringify(args)).not.toContain(KEY);
+  });
+
+  it('helper mode: the key stays in the file, behind the helper, and not in the arguments or the environment', async () => {
+    const w = setup('REIN_MODEL_SONNET=gw-mid\n');
+    const profile = ideasProfile(w.cwd, w.env, {}, MENU_TEXTS.en);
+    await suggestNamesWithClaude(w.bin, ctx(w.cwd), 20000, profile);
+    const { args, env } = w.read();
+    expect(settingsOf(args).apiKeyHelper).toMatch(/env-key\.js/);
+    expect(settingsOf(args).env.ANTHROPIC_BASE_URL).toBe(URL);
+    expect(JSON.stringify(args) + JSON.stringify(env)).not.toContain(KEY);
+  });
+
+  it('a profile with no model asks nothing: the gateway would not know haiku', async () => {
+    const w = setup();
+    const profile = ideasProfile(w.cwd, w.env, {}, MENU_TEXTS.en);
+    expect(profile).toBeDefined();
+    expect(await suggestNamesWithClaude(w.bin, ctx(w.cwd), 20000, profile)).toEqual([]);
+    expect(existsSync(w.seen)).toBe(false);
+  });
+
+  it('a gateway that refuses the call gives no names and no text of its error', async () => {
+    const w = setup('REIN_MODEL_SONNET=gw-mid\n');
+    writeFileSync(w.bin, '#!/bin/sh\necho "gateway said: model haiku not found for key sk-FAKE" >&2\nexit 1\n');
+    const profile = ideasProfile(w.cwd, w.env, {}, MENU_TEXTS.en);
+    expect(await suggestNamesWithClaude(w.bin, ctx(w.cwd), 20000, profile)).toEqual([]);
+  });
+
+  it('with --no-env, or with no profile in the files, there is none, and the suggestion is as before', () => {
+    const w = setup();
+    expect(ideasProfile(w.cwd, w.env, { noEnv: true }, MENU_TEXTS.en)).toBeUndefined();
+    rmSync(join(w.env.XDG_CONFIG_HOME, 'rein', 'profiles.env'));
+    expect(ideasProfile(w.cwd, w.env, {}, MENU_TEXTS.en)).toBeUndefined();
+  });
+
+  it('a profile that a project file sets and the user has not accepted yet stops: it asks nobody, so nothing goes to it', () => {
+    const w = setup();
+    rmSync(join(w.env.XDG_CONFIG_HOME, 'rein', 'profiles.env'));
+    writeFileSync(join(w.cwd, '.env'), `REIN_GATEWAY_URL=${URL}\nREIN_GATEWAY_KEY=${KEY}\n`);
+    expect(() => ideasProfile(w.cwd, w.env, {}, MENU_TEXTS.en)).toThrow(LocalizedError);
   });
 });

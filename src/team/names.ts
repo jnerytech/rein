@@ -2,8 +2,9 @@ import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
-import { fixedSettings, readUserSettings, resolveConnection, userSettingsFile } from '../connection.js';
+import { ADDRESS_VAR, fixedSettings, joinSettings, readUserSettings, resolveConnection, userSettingsFile } from '../connection.js';
 import { git } from '../locations.js';
+import { profileEnv, type ProfileSession } from '../profile-session.js';
 import { folderEnv, teamFolder, terminalNetwork } from './account.js';
 import { isValidName, RESERVED_TEAM_NAMES } from './definition.js';
 
@@ -29,6 +30,12 @@ export function namePrompt(ctx: NameContext, branch?: string): string {
   ].join('\n');
 }
 
+/** Whether the profile names a model for the haiku family, the one `suggestNamesWithClaude` asks for. */
+function hasHaiku(profile: ProfileSession): boolean {
+  const name = (profile.forced.env as Record<string, string> | undefined)?.ANTHROPIC_DEFAULT_HAIKU_MODEL;
+  return typeof name === 'string' && name !== '';
+}
+
 /** Keeps the lines of Claude's answer that are usable team names. */
 export function parseNames(output: string, max = 4): string[] {
   const names = output
@@ -44,9 +51,16 @@ export function parseNames(output: string, max = 4): string[] {
  * temp folder is shared, and project settings planted there (a hook, another API address) would run
  * with the user's credentials. Resolves to [] on any failure or after `timeoutMs`, so the menu never
  * waits long.
+ *
+ * With a `profile` (ADR 0018) it goes to the profile's gateway and key, as the team's own sessions do, and never to the folder's account; a
+ * profile with no model for haiku sends nothing, since the gateway would not know the name.
  */
-export function suggestNamesWithClaude(bin: string, ctx: NameContext, timeoutMs = 20000): Promise<string[]> {
+export function suggestNamesWithClaude(bin: string, ctx: NameContext, timeoutMs = 20000, profile?: ProfileSession): Promise<string[]> {
   return new Promise((resolve) => {
+    if (profile && !hasHaiku(profile)) {
+      resolve([]);
+      return;
+    }
     let output = '';
     let done = false;
     let cwd: string | undefined;
@@ -63,11 +77,16 @@ export function suggestNamesWithClaude(bin: string, ctx: NameContext, timeoutMs 
       // It sends the folder's name and branch, so it goes where the team will: the account of the Claude Code folder, none of the terminal's
       // (ADR 0012, section 10).
       const folder = teamFolder(process.env);
-      const env = { ...folderEnv(process.env, folder), CLAUDE_CODE_AUTO_CONNECT_IDE: 'false' };
+      // A profile's key reaches `claude` in its environment alone (`token` mode), or through the helper in the settings; never in the arguments.
+      const env = { ...folderEnv(process.env, folder), ...profileEnv(profile), CLAUDE_CODE_AUTO_CONNECT_IDE: 'false' };
       // The folder above the private one may be a git repository with its own `.claude/`, and Claude Code reads that one too, with its address and
       // its hooks: so the folder's address and helper are fixed in `--settings` and only the user's own settings are read.
       const user = readUserSettings(env);
-      const fixed = fixedSettings(resolveConnection(env, user, undefined, { team: true, network: terminalNetwork(process.env, folder).network }), user, undefined, userSettingsFile(env));
+      const resolved = resolveConnection(env, user, undefined, { team: true, network: terminalNetwork(process.env, folder).network });
+      // As a profile's session has it (launch.ts): its address and key win, the user's own credentials are pinned to "".
+      const connection = profile ? { ...resolved, address: String((profile.forced.env as Record<string, string>)[ADDRESS_VAR]), credentials: [] } : resolved;
+      const fixed = joinSettings(fixedSettings(connection, user, undefined, userSettingsFile(env), profile?.mode === 'token'), undefined, undefined, profile?.forced);
+      if (profile?.mode === 'token') delete (fixed.env as Record<string, unknown>).ANTHROPIC_AUTH_TOKEN;
       const args = ['-p', '--model', 'haiku', '--no-session-persistence', '--setting-sources', 'user', '--tools', '', '--settings', JSON.stringify(fixed), '--', namePrompt(ctx, gitBranch(ctx.cwd))];
       child = spawn(bin, args, { cwd, stdio: ['ignore', 'pipe', 'ignore'], env });
     } catch {

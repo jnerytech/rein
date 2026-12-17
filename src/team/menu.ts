@@ -56,7 +56,7 @@ import { suggestNamesWithClaude } from './names.js';
 import { realPorts } from './ports.js';
 import { clackScreen, sessionProfiles, teamPickChoice, teamPickFlags, teamPickOf, teamPickState, teamProfileSteps, type TeamPick } from '../profile-menu.js';
 import { saveTeamProfileChoice } from '../project.js';
-import type { ProfileFlags } from './profiles.js';
+import { ideasProfile, type ProfileFlags } from './profiles.js';
 import { shortPath } from './prune.js';
 import { activeMembers, runFolderName, sessionNameFor, type TeamRun } from './registry.js';
 
@@ -610,14 +610,23 @@ async function buildTeam(
     // while one of them is still to come, rein's own ideas do.
     if (account?.lang !== d.lang) account = { lang: d.lang, pending: describeTeamAccount(realPorts(), { kind: 'new', cwd, lang: d.lang }) };
     if (account.pending !== undefined) return Promise.resolve([]);
-    const key = d.members.join(',');
+    // They go where the team will (ADR 0018): the profile it would start with, found without a question; when that cannot be, rein's own ideas do.
+    let profile;
+    try {
+      profile = ideasProfile(cwd, process.env, teamPickFlags(pick) ?? {}, t);
+    } catch {
+      return Promise.resolve([]);
+    }
+    const key = `${d.members.join(',')}|${profile?.name ?? ''}`;
     if (ideas?.key !== key) {
       ideas = {
         key,
-        names: suggestNamesWithClaude(claudeBin(), {
-          cwd,
-          members: d.members.map((persona) => ({ persona, description: variant(persona, DEFAULT_LANG).description })),
-        }),
+        names: suggestNamesWithClaude(
+          claudeBin(),
+          { cwd, members: d.members.map((persona) => ({ persona, description: variant(persona, DEFAULT_LANG).description })) },
+          undefined,
+          profile,
+        ),
       };
     }
     return ideas.names;
