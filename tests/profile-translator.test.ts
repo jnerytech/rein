@@ -176,6 +176,11 @@ describe('the name ideas of an openai profile', () => {
     const address = readFileSync(join(w.base, 'ports'), 'utf8');
     expect(address).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
     expect(await alive(Number(new URL(address).port))).toBe(false);
+    // No model for haiku: no names and no translator started for it.
+    const bare = { ...session, forced: { ...session.forced, env: { ...(session.forced.env as Record<string, string>), ANTHROPIC_DEFAULT_HAIKU_MODEL: '' } } };
+    const before = gateway.requests.length;
+    expect(await suggestNamesWithClaude(bin, { cwd: w.root, members: [] }, 5000, bare)).toEqual([]);
+    expect(gateway.requests.length).toBe(before);
     // A translator that cannot start is no names, and not the account of the terminal.
     vi.stubEnv('NODE_TLS_REJECT_UNAUTHORIZED', '0');
     expect(await suggestNamesWithClaude(bin, { cwd: w.root, members: [] }, 5000, session)).toEqual([]);

@@ -170,8 +170,8 @@ async function main(): Promise<void> {
         const texts = menuLanguage(parsed.lang).texts;
         const request = parsePersonaCopy(parsed.argv.slice(1), new Set(builtinPersonaNames()), texts);
         endLike(
-          await runPersonaCopy(request, catalog, parsed.lang ?? (process.env.REIN_LANG || undefined), (passthrough) => {
-            const profile = soloProfile(parsed.profile, passthrough, texts);
+          await runPersonaCopy(request, catalog, parsed.lang ?? (process.env.REIN_LANG || undefined), async (passthrough) => {
+            const profile = await soloProfile(parsed.profile, passthrough, texts);
             checkSoloProject(passthrough, texts);
             return profile;
           }),

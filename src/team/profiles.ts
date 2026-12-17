@@ -196,6 +196,8 @@ export function guidedProfile(from: { run: TeamRun } | { team: string; cwd: stri
     'run' in from
       ? sessionOf(from.run, from.run.lead, profileFilesOf(from.run, ports.env), ports.env, false, true)
       : startProfileSession({ cwd: from.cwd, env: ports.env, flags: { name: from.flags.name, noEnv: from.flags.noEnv }, passthrough: [], texts, ask: ports.ask, say, saved: teamProfileChoice(from.cwd, from.team, ports.env).default, team: true });
+  // The team that follows cannot use it yet (ADR 0019, step 5b): stop before the guided session, not after it.
+  if (session?.mode === 'translator') throw new LocalizedError(`Profile ${session.name} needs the translator, which a team does not use yet.`, (t) => t.profileSession.teamNeedsTranslator(session.name));
   if (session) for (const line of profileLines(session, texts)) say(line);
   return session;
 }

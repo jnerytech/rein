@@ -58,6 +58,8 @@ export function parseNames(output: string, max = 4): string[] {
 export async function suggestNamesWithClaude(bin: string, ctx: NameContext, timeoutMs = 20000, profile?: ProfileSession): Promise<string[]> {
   // A profile of an OpenAI gateway goes through a translator that lives as long as the call. One that does not start gives no names: the
   // folder's own account is never the way out (ADR 0019, step 5a).
+  // A profile with no model for haiku sends nothing, so no translator is started for it either.
+  if (profile && !hasHaiku(profile)) return [];
   let started = profile;
   if (profile?.mode === 'translator') {
     try {
