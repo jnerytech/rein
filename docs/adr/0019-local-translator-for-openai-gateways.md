@@ -266,7 +266,7 @@ Code adds later is dropped, not forwarded: the gateway never sees a field rein d
 | two `user` messages in a row | Joined into one, as some templates need the roles to alternate (the gateway of step 0 takes two in a row; other models may not) |
 | `messages[].content` text | `content` text |
 | assistant `tool_use` | `tool_calls[{ id, type: "function", function: { name, arguments: <JSON text> } }]` |
-| user `tool_result` | A `tool` message with `tool_call_id` and the text (a list of text blocks is joined; an image inside it follows the `image` row), placed **right after** the assistant message, before the user's own text of that turn; `is_error: true` puts `Error: ` before the text (the engine loses it) |
+| user `tool_result` | A `tool` message with `tool_call_id` and the text (a list of text blocks is joined; an image inside it follows the `image` row), placed **right after** the assistant message, before the user's own text of that turn; `is_error: true` puts `Error: ` before the text (the engine loses it); a result with no text at all (`content: []`, or blocks that are not text) gets the text `[no output]` (many commands print nothing, and some gateways refuse an empty `content`) |
 | assistant `thinking`, `redacted_thinking` | Dropped (never sent back to the gateway) |
 | user `image` (a `source` of any kind), also inside a `tool_result` (a `Read` of a picture gives one) | The text `[an image was omitted]` in its place, and the model is not told more. Nothing is refused and nothing is fetched (a source by URL would make the gateway fetch inside the company's network). The request goes on, so a session never gets stuck by a picture in its history (decision of the lead, 2026-12-16) |
 | `tools[]` | `tools[{ type: "function", function: { name, description, parameters: input_schema } }]`; only these three fields (`strict`, `cache_control`, `defer_loading` are dropped); a tool with a `type` other than a custom tool is dropped |
@@ -327,7 +327,8 @@ line, a `data:` line and an empty line.
   real `claude`, and the rule holds either way.)
 - `finish_reason`: `stop` → `end_turn`; `length` → `max_tokens`; `tool_calls` → `tool_use`;
   `content_filter` → `refusal`; anything else → `end_turn`. If any tool call was made, the stop is `tool_use`
-  even when the gateway says `stop`.
+  even when the gateway says `stop`; and the stop reason follows the blocks really sent, so `tool_calls`
+  with no call to send (step 2, 2026-12-16) is `end_turn`.
 - **A stream that stops early is an error, never a normal end.** Upstream closes with no `finish_reason` and
   no `[DONE]`, or goes past a limit of section 3: the translator sends an `error` event (`api_error`), then
   `res.end()`, **without** `message_stop`. The engine of the measurement ends such a stream cleanly, and
@@ -582,6 +583,12 @@ Tests use fake keys and a fake OpenAI server; the real gateway is the lead's alo
    of section 3 covers the leak.
    - **5a. Solo and guided** (`profile-session.ts`, `launch.ts`, `cli.ts`, `context-session.ts`): start,
      build the settings, close in a `finally` and on the signals, also when `claude` does not start.
+     Every other `claude -p` that rein runs for a profile goes through a translator too, started for the
+     length of the call and closed after it: the suggestion of team names (`src/team/names.ts`,
+     `suggestNamesWithClaude`, `--model haiku`; the translator maps a model it does not know to the
+     profile's default), `rein profile test`, and any such call added later (today no other one reaches
+     a model: `claude auth status` does not). A call that cannot start one fails with the class of
+     section 6 and never falls back to the terminal's account.
    - **5b. Teams** (`team/profiles.ts`, `team/launch.ts`, `start.ts`, `resume.ts`): the same for the lead
      and each member.
    Tests: section 3 with a fake `claude` and a fake server; one with a real `claude` against the fake
