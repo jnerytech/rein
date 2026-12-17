@@ -23,6 +23,7 @@ import {
   refuseOlder,
   resolveResumableRun,
   resolveRun,
+  runFolderName,
   runsHere,
   RunBusyError,
   type LockOptions,
@@ -88,6 +89,26 @@ export function isResumable(run: TeamRun, ports: TeamPorts = realPorts(), states
 /** This folder's teams that `rein team resume` could bring back without naming them, newest first. */
 export function resumableHere(cwd: string = process.cwd()): TeamRun[] {
   return runsHere(cwd).filter((r) => !r.stoppedAt && isResumable(r));
+}
+
+/** A run id without its folder: `docgen-01` for `agent-runtime-code-doc-generator-docgen-01`. The id itself stays what commands take. */
+export function shortRunName(run: TeamRun): string {
+  const prefix = `${runFolderName(run.cwd)}-`;
+  return run.run.startsWith(prefix) && run.run.length > prefix.length ? run.run.slice(prefix.length) : run.run;
+}
+
+/** The profiles a run's sessions use, as names only ("profile a", "profiles a, b +1"); nothing when none has one. Names are cleaned as the hub's label is. */
+export function runProfiles(run: TeamRun, texts: MenuTexts = MENU_TEXTS.en): string {
+  const names = [...new Set([run.lead, ...activeMembers(run)].flatMap((s) => (s.gateway === undefined ? [] : [s.gateway.replace(/[^A-Za-z0-9._:\[\]-]/g, '')])))].filter(Boolean);
+  if (names.length === 0) return '';
+  if (names.length === 1) return texts.resume.profileOne(names[0]!);
+  return texts.resume.profileMany(names.slice(0, 2).join(', '), names.length - 2);
+}
+
+/** How a run is named in a list the menu or a command shows: the short name, then its profiles. */
+export function runLabel(run: TeamRun, texts: MenuTexts = MENU_TEXTS.en): string {
+  const profiles = runProfiles(run, texts);
+  return profiles ? `${shortRunName(run)} · ${profiles}` : shortRunName(run);
 }
 
 /** "lead not running · 2/3 members down · 3 h ago", for the menu and the run picker. */

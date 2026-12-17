@@ -16,6 +16,7 @@ import {
   type RunNaming,
   resolveResumable,
   resumeHint,
+  runLabel,
   stopRun,
 } from './commands.js';
 import { AmbiguousRunError, type TeamRun } from './registry.js';
@@ -111,7 +112,7 @@ async function askWhichRun(runs: TeamRun[], hint: (run: TeamRun, texts: MenuText
   const chosen = await ask(
     select<string>({
       message: texts.launch.whichTeam,
-      options: runs.map((r) => ({ value: r.run, label: r.run, hint: hint(r, texts) })),
+      options: runs.map((r) => ({ value: r.run, label: runLabel(r, texts), hint: hint(r, texts) })),
     }),
     texts,
   );

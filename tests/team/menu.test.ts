@@ -132,7 +132,7 @@ describe('team menu: the first screen', () => {
     expect(asked[0]!.initialValue).toBe('resume');
     // The run list, Esc to the first screen, and the run list again.
     expect(messages()).toEqual(['Team', 'Resume a team', 'Team', 'Resume a team', `Team ${run.run}, cost tier medium`]);
-    expect(labels(asked[1]!)).toEqual([run.run]);
+    expect(labels(asked[1]!)).toEqual(['team-01']);
     expect(result).toMatchObject({ kind: 'resume', run: { run: run.run } });
   });
 
