@@ -5,6 +5,7 @@
  * 40 short streamed calls through each translator, and prints them. Fake keys, a fake gateway on 127.0.0.1, no network, no real `claude`.
  *
  * Run: `npm run build && MEASURE_TEAM_MEMORY=1 npx vitest run tests/manual/team-translator-memory.test.ts --silent=false`; without MEASURE_TEAM_MEMORY the test is skipped, so `npm test` does not run it.
+ * The variable has no REIN_ prefix on purpose: the setup of the tests takes every REIN_* variable out of a test's environment.
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
