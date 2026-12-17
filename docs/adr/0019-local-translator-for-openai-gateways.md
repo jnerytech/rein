@@ -706,6 +706,20 @@ Not tested: `REIN_THINKING=on`; a pause or reasoning longer than 6 minutes; a lo
 picture; the menu in a real terminal. (The `helper` and `token` modes of ADR 0018 do not apply to an
 `openai` profile, which always uses the translator, so they are not part of this list.)
 
+Known limits (they do not block `implementation: done`; the docs name them):
+
+- A picture is replaced by `[an image was omitted]`; it is covered by tests with a fake gateway, not by a
+  real model.
+- The menu with the new questions is covered by tests of its screens, not run in a real terminal.
+- The context window of the model is unknown to rein (`REIN_AUTOCOMPACT`, section 11).
+- The model decides the quality of the work (section 11).
+- One gateway of the NVIDIA NIM kind and one model were tested.
+
+What stays before `done`, by decision of 2026-12-17: the memory of a translator with a real `https`
+gateway (open questions), one long run with the real `claude` (a pause or reasoning of more than 6 minutes,
+and a task with many tools) and one short task with `REIN_THINKING=on`. The lead runs the last two and
+their results are added here as a dated note.
+
 What it changes:
 
 - **The status of the translator.** It is now tested against a real gateway, for one model and short tasks.
