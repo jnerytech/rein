@@ -583,6 +583,11 @@ Tests use fake keys and a fake OpenAI server; the real gateway is the lead's alo
    of section 3 covers the leak.
    - **5a. Solo and guided** (`profile-session.ts`, `launch.ts`, `cli.ts`, `context-session.ts`): start,
      build the settings, close in a `finally` and on the signals, also when `claude` does not start.
+     Every other `claude -p` that rein runs for a profile goes through a translator too, started for the
+     length of the call and closed after it: the suggestion of team names (`src/team/names.ts`,
+     `suggestNamesWithClaude`, `--model haiku`; the translator maps a model it does not know to the
+     profile's default), the compaction that uses a profile, and `rein profile test`. A call that cannot
+     start one fails with the class of section 6 and never falls back to the terminal's account.
    - **5b. Teams** (`team/profiles.ts`, `team/launch.ts`, `start.ts`, `resume.ts`): the same for the lead
      and each member.
    Tests: section 3 with a fake `claude` and a fake server; one with a real `claude` against the fake
