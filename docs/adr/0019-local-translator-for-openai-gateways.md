@@ -339,8 +339,10 @@ line, a `data:` line and an empty line.
   was closed, and when nothing was closed it asks again, up to ten times, so each class has one rule:
   (a) a failure of the gateway (the connection dropped, silence past the limit, a `5xx` or an `error` in
   its stream, a chunk that is not JSON, arguments that are not JSON): the open block is **not** closed and
-  the event is an `error` of type `api_error`, so `claude` discards the partial block and asks again,
-  which is right for a failure that may pass; (b) a failure of rein's own limits (a line, a call, or the
+  the event is an `error` of type `api_error`, so `claude` discards the partial block and, if no block
+  was closed before it, asks again, which is right for a failure that may pass (with an earlier block
+  already closed, `claude` is expected to keep it and show the incomplete notice, as in (b); step 5 (2)
+  measures that case too); (b) a failure of rein's own limits (a line, a call, or the
   whole answer over its limit; section 3): the open `text` or `thinking` block **is** closed with
   `content_block_stop` and then the `error` is sent with type `invalid_request_error`, so `claude` keeps
   what it has and shows the incomplete notice, instead of paying ten times for the same overrun. A
@@ -539,7 +541,11 @@ Tests use fake keys and a fake OpenAI server; the real gateway is the lead's alo
    limit, not in memory; a request with an image is refused before any connection to the gateway is made;
    `?beta=true`, `HEAD /api/hello`, `count_tokens` and an unknown path; a `stream: false` request (the
    fake still streams); `retry-after` as a date; the "context too long" error of the gateway becomes
-   `400` with `Prompt is too long`; the time limits with timers the test makes short. Routing
+   `400` with `Prompt is too long`, decided from a prefix of the error body (64 KB at most) and a fixed
+   table, only for a `400` of the invalid-request kind, with a test whose body repeats the phrase inside
+   the user's own text (no false match); `retry-after` limited to 0..60 seconds, with an invalid date and a
+   date in the past; `NO_PROXY` empty, set, and already holding `127.0.0.1` (no duplicate), in both
+   spellings; the time limits with timers the test makes short. Routing
    cases: `POST http://other/v1/messages`, `//v1/messages`, `/v1/messages/../x`, `%2e`, a duplicate
    `Host`, a `Host` with a trailing dot, `localhost:<port>` (`421`), `OPTIONS` (`404`, no CORS header); a
    test reads `server.address().address` and it is `127.0.0.1`; a key of another length gets `401` with no
@@ -552,7 +558,7 @@ Tests use fake keys and a fake OpenAI server; the real gateway is the lead's alo
 5. **The session** (a developer; two parts, each shippable alone). The server of step 3 is started and
    closed by the session code, and this is more than "make `--settings` wait": `runMemberSession` is
    synchronous and builds `memberArgs(...)`, which carries `--settings`, as an argument of `ports.exec(...)`
-   (`src/team/launch.ts:93-97`), and `exec` is `launch`, which leaves the process (`src/ports.ts:107`,
+   (`src/team/launch.ts:93-97`), and `exec` is `launch`, which leaves the process (`src/team/ports.ts:107`,
    `src/launch.ts:148-152`). So the `exec` port becomes asynchronous, or takes a "before start" hook that
    returns the settings. The other callers move with it: `src/cli.ts:89`, `225`, `242`, `src/team/start.ts:91`
    (`leadExec`), `src/team/resume.ts:357` (`launchLead`), and the fake ports of the tests.
@@ -560,8 +566,11 @@ Tests use fake keys and a fake OpenAI server; the real gateway is the lead's alo
    gets its own value (`translator`): `profileEnv` (lines 272-281) puts the **local** key in
    `ANTHROPIC_AUTH_TOKEN`, never the gateway's; the refusal "a `settings.json` holds
    `ANTHROPIC_AUTH_TOKEN`" (around line 213) runs for it too, because a token from a file wins over the local
-   one and gives `401`; `profileSettings` adds `NO_PROXY`, `no_proxy` and `CLAUDE_STREAM_IDLE_TIMEOUT_MS`
-   to the forced `env`, and the test of section 3 covers the leak.
+   one and gives `401`; the settings code adds `NO_PROXY`, `no_proxy` and `CLAUDE_STREAM_IDLE_TIMEOUT_MS`
+   to the forced `env`; `profileSettings` does not see the `NO_PROXY` the user already has (terminal or
+   a `settings.json` of the Claude Code folder), so the sum is made where `joinSettings` and
+   `fixedSettings` (`src/connection.ts`) already join the value that `resolveConnection` read; and the test
+   of section 3 covers the leak.
    - **5a. Solo and guided** (`profile-session.ts`, `launch.ts`, `cli.ts`, `context-session.ts`): start,
      build the settings, close in a `finally` and on the signals, also when `claude` does not start.
    - **5b. Teams** (`team/profiles.ts`, `team/launch.ts`, `start.ts`, `resume.ts`): the same for the lead
