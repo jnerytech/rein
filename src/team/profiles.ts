@@ -220,23 +220,30 @@ export function translatorBefore(
   env: NodeJS.ProcessEnv,
   lang: string,
   first: NodeJS.ProcessEnv = env,
+  onFail?: () => void,
 ): Pick<LaunchHooks, 'before'> {
   if (!session?.translator) return {};
+  const start = async () => {
+    let live: ProfileSession;
+    try {
+      live = (await withTranslator(session, env))!;
+    } catch (err) {
+      throw err instanceof LocalizedError ? new Error(err.localized(textsFor(lang))) : err;
+    }
+    try {
+      // The key of the session at the translator is the local one: the gateway's key stays in the translator.
+      return { args: rebuild(live), env: profileEnv(live, first), close: live.close };
+    } catch (err) {
+      await live.close?.().catch(() => {});
+      throw err;
+    }
+  };
   return {
-    before: async () => {
-      let live: ProfileSession;
-      try {
-        live = (await withTranslator(session, env))!;
-      } catch (err) {
-        throw err instanceof LocalizedError ? new Error(err.localized(textsFor(lang))) : err;
-      }
-      try {
-        // The key of the session at the translator is the local one: the gateway's key stays in the translator.
-        return { args: rebuild(live), env: profileEnv(live, first), close: live.close };
-      } catch (err) {
-        await live.close?.().catch(() => {});
+    before: () =>
+      start().catch((err: unknown) => {
+        // `claude` never ran, so `onExit` does not: what the lead's terminal must still say about the team is said here.
+        onFail?.();
         throw err;
-      }
-    },
+      }),
   };
 }

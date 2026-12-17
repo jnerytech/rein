@@ -202,6 +202,17 @@ describe('a team with an openai profile', () => {
     }
   });
 
+  it('a lead whose translator does not start still tells that the team goes on, and runs no claude', async () => {
+    const w = started();
+    writeFileSync(w.userFile, readFileSync(w.userFile, 'utf8').replace(/^REIN_A_GATEWAY_KEY=.*\n/m, ''));
+    w.ports.info.length = 0;
+    const out = join(w.base, 'seen.json');
+    vi.stubEnv('FAKE_OUT', out);
+    await expect(runSession(fakeClaude(w.base), [], w.ports.execs.at(-1)!.hooks!)).rejects.toThrow();
+    expect(existsSync(out)).toBe(false);
+    expect(w.ports.info.join('\n')).toContain(`rein team stop ${run(w).run}`);
+  });
+
   it('a key that cannot be read stops the session with the reason, runs no claude and never onExit', async () => {
     const w = started();
     w.ports.execs.length = 0;
