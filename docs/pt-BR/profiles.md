@@ -106,7 +106,7 @@ Um gateway responde com erro a um modelo que ele não lista, e o Claude Code mos
 rein profile test empresa-a
 ```
 
-O rein manda um pedido mínimo para cada nome de modelo do perfil, ao endereço do próprio perfil, com a chave lida dentro do rein. Ele não manda nada a outro endereço e nunca segue um redirecionamento. Diz em palavras simples se a chave foi recusada, o modelo foi recusado, o acesso foi negado, o gateway redirecionou ou a espera acabou. Nunca imprime o corpo da resposta. Um gateway alcançável só por um proxy responde "esgotou o tempo" no teste e ainda pode funcionar na sessão, porque o teste não usa o `HTTPS_PROXY`.
+O rein manda um pedido mínimo para cada nome de modelo do perfil, ao endereço do próprio perfil, com a chave lida dentro do rein. Ele não manda nada a outro endereço e nunca segue um redirecionamento. Diz em palavras simples se a chave foi recusada, o modelo foi recusado, o acesso foi negado, o gateway redirecionou ou a espera acabou. Nunca imprime o corpo da resposta. Um gateway alcançável só por um proxy responde "esgotou o tempo" no teste e ainda pode funcionar na sessão, porque o teste não usa as variáveis de proxy, a menos que o Node seja instruído a usá-las.
 
 Se o gateway recusa um modelo, compare o `REIN_MODEL_<FAMÍLIA>` com a lista do próprio gateway.
 
@@ -135,21 +135,21 @@ A chave fica no arquivo que você escolheu e em nenhum outro lugar. Isto é o qu
 
 **Antes de ler um arquivo**
 
-- Um `.env` ou `.env.local` que o git versiona é recusado quando define um nome de perfil, porque a chave iria para todos que clonarem. O rein manda você rodar `git rm --cached .env` e pôr o perfil no `.env.local` ou no seu arquivo de usuário. Se ele não consegue saber (sem `git`, um repositório de outro dono), recusa também.
-- Um arquivo que o git não ignora recebe um aviso com a linha segura, o `.git/info/exclude`, que fica só na sua máquina. Um arquivo que outros podem ler recebe um aviso com `chmod 600`.
+- Um `.env` ou `.env.local` que o git versiona é recusado quando define um nome de perfil, porque a chave iria para todos que clonarem. O rein manda você rodar `git rm --cached .env` e pôr o perfil no `.env.local` ou no seu arquivo de usuário. Se ele não consegue saber (sem `git`, um repositório de outro dono), recusa também. Fora de um repositório git não há essa checagem, só um aviso de que nada ignora o arquivo, então guarde a chave no seu arquivo de usuário.
+- Um arquivo que o git não ignora recebe um aviso com a linha segura, o `.git/info/exclude`, que fica só na sua máquina. Um arquivo que outros podem ler recebe um aviso com `chmod 600`, e um que outros podem escrever é recusado.
 - Um arquivo tem de ser comum, não um link, ser seu e ter no máximo 64 KB.
 - Na primeira vez que o arquivo de um projeto define ou escolhe um perfil, o rein pergunta, com "não" marcado: "`.env.local` manda o código deste projeto para <endereço>, e não para o seu login do claude.ai. Esse servidor vê o código e decide os comandos que o agente roda. Continuar?" Um perfil novo, um endereço novo ou uma porta nova perguntam de novo. Sem terminal e sem esse "sim", o rein para. Um perfil do seu arquivo de usuário escolhido por você não pergunta nada.
 
 **Como a chave chega ao Claude Code.** `REIN_KEY_MODE` tem dois valores.
 
 - **`helper` (o padrão).** O rein dá ao Claude Code um comando pequeno que lê a chave dos arquivos a cada chamada. A chave não está em nenhum argumento nem em variável de ambiente. O comando deixa de dar a chave se o arquivo sumiu, passou a ser versionado pelo git, virou um link, ou aponta para outro endereço que não o da sessão ao começar.
-- **`token`.** O rein põe a chave no ambiente do Claude Code. Use só se o seu gateway recusa os dois cabeçalhos que o `helper` manda. A chave então aparece para todo comando, hook e servidor de ferramentas que o Claude Code inicia, é lida uma vez no começo, e as conferências acima não se repetem. Antes, peça ao administrador do gateway que aceite os dois cabeçalhos.
+- **`token`.** O rein põe a chave no ambiente do Claude Code. Use só se o seu gateway recusa os dois cabeçalhos que o `helper` manda. A chave então aparece para todo comando, hook e servidor de ferramentas que o Claude Code inicia, é lida uma vez no começo, e as conferências acima não se repetem. O rein não inicia a sessão se o seu `settings.json` ou o do projeto já define `ANTHROPIC_AUTH_TOKEN`, porque esse valeria mais que o do perfil. Antes, peça ao administrador do gateway que aceite os dois cabeçalhos.
 
-**Onde a chave nunca vai:** um argumento, um log, o `--print-cmd` (ele mostra "key: set, read from <arquivo>"), uma mensagem de erro, o registro da execução, o hub, um prompt, ou a sessão tmux de uma equipe.
+**Onde a chave nunca vai:** um argumento, um log, o `--print-cmd` (ele mostra "key: set, read from <arquivo>"), uma mensagem de erro, o registro da execução, o hub, um prompt, ou o ambiente ou a linha de comando da sessão tmux de uma equipe (no modo `token` só o processo do próprio Claude Code a tem, veja acima).
 
-**O que o agente ainda alcança.** O rein acrescenta regras que impedem o Claude de ler os arquivos que guardam uma chave, e de editar os arquivos de perfil e o registro privado do projeto. Elas barram o acidente: `cat`, `grep`, `Read`. Não barram um agente que decidiu: `sh -c "cat arquivo"`, um glob, `node -e` e mais alguns caminhos passam. No modo `helper`, um agente que roda o comando pega a chave, como pegaria com `cat`. No modo `token` a chave também está no ambiente. Use uma chave com limite, que a empresa possa revogar.
+**O que o agente ainda alcança.** O rein acrescenta regras que impedem o Claude de ler os arquivos que guardam uma chave, e de editar os arquivos de perfil e o registro privado do projeto. Elas barram o acidente: `cat`, `grep`, `Read`. Não barram um agente que decidiu: `sh -c "cat arquivo"`, um glob, `node -e` e mais alguns caminhos passam. Um agente também pode rodar `rein profile edit` com opções e mudar nomes de modelo, o modelo padrão, `--tool-search` e `--key-mode` (que leva a chave de `helper` para `token`), ou escolher outro perfil que já existe com `rein profile use`. Nenhum desses manda a chave a um endereço novo. No modo `helper`, um agente que roda o comando pega a chave, como pegaria com `cat`. No modo `token` a chave também está no ambiente. Use uma chave com limite, que a empresa possa revogar.
 
-Os comandos que escrevem a chave (`add`, `key`, `import`) a recebem só num campo oculto, num terminal. Não há opção, variável nem entrada padrão para ela. Sem terminal, `add`, `key` e `import` não escrevem nada, e o `edit` muda só o que as opções dele nomeiam.
+Os comandos que escrevem a chave (`add`, `key`, `import`) a recebem só num campo oculto, num terminal. Não há opção, variável nem entrada padrão para ela. Sem terminal, `add`, `key` e `import` não escrevem nada, e o `edit` muda só o que as opções dele nomeiam; um endereço novo é recusado ali, e num terminal o rein pergunta para onde a chave vai.
 
 ## Comandos
 

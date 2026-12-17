@@ -106,7 +106,7 @@ A gateway answers an error to a model it does not list, and Claude Code shows th
 rein profile test empresa-a
 ```
 
-rein sends one tiny request for each model name of the profile, to the profile's own address, with the key read inside rein. It sends nothing to another address and never follows a redirect. It says in plain words if the key was refused, the model was refused, the access was denied, the gateway redirected, or the wait ran out. It never prints the body of the answer. A gateway reachable only through a proxy answers "timed out" in the test and can still work in the session, because the test does not use `HTTPS_PROXY`.
+rein sends one tiny request for each model name of the profile, to the profile's own address, with the key read inside rein. It sends nothing to another address and never follows a redirect. It says in plain words if the key was refused, the model was refused, the access was denied, the gateway redirected, or the wait ran out. It never prints the body of the answer. A gateway reachable only through a proxy answers "timed out" in the test and can still work in the session, because the test does not use the proxy variables unless Node is told to.
 
 If the gateway refuses a model, compare `REIN_MODEL_<FAMILY>` with the gateway's own list.
 
@@ -135,21 +135,21 @@ The key lives in the file you chose and nowhere else. This is what rein does, an
 
 **Before it reads a file**
 
-- A `.env` or `.env.local` that git tracks is refused when it sets a profile name, because the key would go to everyone who clones. rein tells you to run `git rm --cached .env` and to put the profile in `.env.local` or in your user file. If it cannot tell (no `git`, a repository of another owner), it refuses too.
-- A file git does not ignore gets a warning with the safe line, `.git/info/exclude`, which stays on your machine. A file others can read gets a warning with `chmod 600`.
+- A `.env` or `.env.local` that git tracks is refused when it sets a profile name, because the key would go to everyone who clones. rein tells you to run `git rm --cached .env` and to put the profile in `.env.local` or in your user file. If it cannot tell (no `git`, a repository of another owner), it refuses too. Outside a git repository there is no such check, only a warning that nothing ignores the file, so keep the key in your user file.
+- A file git does not ignore gets a warning with the safe line, `.git/info/exclude`, which stays on your machine. A file others can read gets a warning with `chmod 600`, and one others can write to is refused.
 - A file must be a regular file, not a link, owned by you, and at most 64 KB.
 - The first time a project's file sets or chooses a profile, rein asks, with "no" selected: "`.env.local` sends this project's code to <address>, not to your claude.ai login. That server sees the code and decides the commands the agent runs. Go on?" A new profile, a new address or a new port asks again. Without a terminal and without that "yes", rein stops. A profile from your user file chosen by you asks nothing.
 
 **How the key reaches Claude Code.** `REIN_KEY_MODE` has two values.
 
 - **`helper` (the default).** rein gives Claude Code a small command that reads the key from the files at each call. The key is in no argument and in no environment variable. The command stops giving a key if the file is gone, is now tracked by git, became a link, or points to another address than the session started with.
-- **`token`.** rein puts the key in the environment of Claude Code. Use it only if your gateway refuses the two headers that `helper` sends. The key then shows to every command, hook and tool server that Claude Code starts, it is read once at the start, and the checks above do not repeat. First ask the gateway's administrator to accept both headers.
+- **`token`.** rein puts the key in the environment of Claude Code. Use it only if your gateway refuses the two headers that `helper` sends. The key then shows to every command, hook and tool server that Claude Code starts, it is read once at the start, and the checks above do not repeat. rein does not start the session if your `settings.json` or the project's already sets `ANTHROPIC_AUTH_TOKEN`, because that one would win over the profile's. First ask the gateway's administrator to accept both headers.
 
-**Where the key never goes:** an argument, a log, `--print-cmd` (it shows "key: set, read from <file>"), an error message, the run record, the hub, a prompt, or a team's tmux session.
+**Where the key never goes:** an argument, a log, `--print-cmd` (it shows "key: set, read from <file>"), an error message, the run record, the hub, a prompt, or the environment or command line of a team's tmux session (in `token` mode only Claude Code's own process has it, see above).
 
-**What the agent can still reach.** rein adds rules that stop Claude from reading the files that hold a key, and from editing the profile files and the project's private record. They stop the accident: `cat`, `grep`, `Read`. They do not stop an agent that has decided: `sh -c "cat file"`, a glob, `node -e` and a few other ways get through. In `helper` mode, an agent that runs the helper gets the key, as it would with `cat`. In `token` mode the key is also in the environment. Use a key with a limit that the company can revoke.
+**What the agent can still reach.** rein adds rules that stop Claude from reading the files that hold a key, and from editing the profile files and the project's private record. They stop the accident: `cat`, `grep`, `Read`. They do not stop an agent that has decided: `sh -c "cat file"`, a glob, `node -e` and a few other ways get through. An agent can also run `rein profile edit` with flags and change model names, the default model, `--tool-search` and `--key-mode` (which moves the key from `helper` to `token`), or pick another existing profile with `rein profile use`. None of these sends the key to a new address. In `helper` mode, an agent that runs the helper gets the key, as it would with `cat`. In `token` mode the key is also in the environment. Use a key with a limit that the company can revoke.
 
-The commands that write the key (`add`, `key`, `import`) take it only in a hidden field in a terminal. There is no flag, variable or standard input for it. Without a terminal, `add`, `key` and `import` write nothing, and `edit` changes only what its flags name.
+The commands that write the key (`add`, `key`, `import`) take it only in a hidden field in a terminal. There is no flag, variable or standard input for it. Without a terminal, `add`, `key` and `import` write nothing, and `edit` changes only what its flags name; a new address is refused there, and in a terminal rein asks where the key will go.
 
 ## Commands
 
