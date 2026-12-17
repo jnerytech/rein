@@ -1,0 +1,309 @@
+/**
+ * The local server of rein's translator (ADR 0019, sections 2 to 4 and 6): it listens on 127.0.0.1 only, checks the Host, the
+ * Origin and the session's local key of each request, turns `POST /v1/messages` into a streamed `POST <upstream>/chat/completions`
+ * and the answer back into Anthropic events. It is not a relay: it sends only to the profile's address, with only its own headers.
+ * The gateway's key stays in this module's memory and goes only in the `Authorization` header of that call. Nothing is written to
+ * the terminal or to a file; every failure becomes a fixed class (`errors.ts`), never a copy of an exception or of a body.
+ */
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { errorBody, failureOf, LOCAL, retryAfterOf, saysTooLong, type Failure } from './errors.js';
+import { toOpenAI } from './request.js';
+import { readSse, writeEvent } from './sse.js';
+import { collectMessage, toAnthropicEvents, type AnthropicEvent } from './stream.js';
+import type { TranslatorOptions } from './types.js';
+
+const MB = 1024 * 1024;
+
+/** The limits of section 3, in bytes read; a test passes smaller ones. */
+export interface TranslatorLimits {
+  /** The body of a request of `claude`. */
+  requestBytes: number;
+  /** One line of the gateway's stream. */
+  lineBytes: number;
+  /** The arguments of one tool call. */
+  callBytes: number;
+  /** The whole answer. */
+  answerBytes: number;
+}
+
+/** The times of sections 3 and 6, in milliseconds; a test passes shorter ones. */
+export interface TranslatorTimers {
+  /** From the request to the gateway until its answer headers. */
+  headersMs: number;
+  /** Without a byte from the gateway once the answer runs. */
+  idleMs: number;
+  /** The most between two writes to `claude` while nothing becomes an event. */
+  pingMs: number;
+}
+
+const LIMITS: TranslatorLimits = { requestBytes: 64 * MB, lineBytes: MB, callBytes: 4 * MB, answerBytes: 16 * MB };
+const TIMERS: TranslatorTimers = { headersMs: 300_000, idleMs: 300_000, pingMs: 10_000 };
+
+export interface StartOptions extends TranslatorOptions {
+  /** The base address of the gateway, the one that has `/chat/completions` under it. */
+  upstream: string;
+  /** The gateway's key: kept in memory, sent only to the gateway. */
+  key: string;
+  limits?: Partial<TranslatorLimits>;
+  timers?: Partial<TranslatorTimers>;
+  /** The environment to check for a switched-off certificate check; the process's by default. */
+  env?: NodeJS.ProcessEnv;
+}
+
+export interface Translator {
+  /** `http://127.0.0.1:<port>`. */
+  url: string;
+  /** The key of this session: it works only on this machine's loopback, only while the translator runs. */
+  localKey: string;
+  /** Aborts every call to the gateway and closes the server. */
+  close: () => Promise<void>;
+}
+
+/** The translator would be unsafe or useless to start; `reason` is a fixed word, never part of the address or the key. */
+export class TranslatorRefused extends Error {
+  constructor(readonly reason: 'address' | 'tls') {
+    super(reason === 'tls' ? 'the certificate check is switched off (NODE_TLS_REJECT_UNAUTHORIZED=0)' : 'the gateway address is not one the translator accepts');
+  }
+}
+
+/** `<address>/chat/completions` for an address that is https, or http on this machine; refuses anything that could point elsewhere. */
+function chatUrl(upstream: string): string {
+  let url: URL;
+  try {
+    url = new URL(upstream);
+  } catch {
+    throw new TranslatorRefused('address');
+  }
+  const loopback = url.hostname === '127.0.0.1' || url.hostname === 'localhost' || url.hostname === '[::1]';
+  const scheme = url.protocol === 'https:' || (url.protocol === 'http:' && loopback);
+  // `new URL` resolves dot segments, so the spelling that was given is the one that is looked at.
+  if (!scheme || url.username || url.password || url.search || url.hash || /\\|%2e|%2f|%5c|\/\.\.?(\/|$)/i.test(upstream)) throw new TranslatorRefused('address');
+  return `${url.origin}${url.pathname.replace(/\/+$/, '')}/chat/completions`;
+}
+
+const sha256 = (text: string): Buffer => createHash('sha256').update(text).digest();
+
+/** A timer that aborts the call when it is not touched for `ms`; stopped with `stop()`. */
+function idleTimer(ms: number, fire: () => void) {
+  let handle: NodeJS.Timeout | undefined;
+  const touch = (): void => {
+    if (handle) clearTimeout(handle);
+    handle = setTimeout(fire, ms);
+    handle.unref();
+  };
+  const stop = (): void => {
+    if (handle) clearTimeout(handle);
+    handle = undefined;
+  };
+  return { touch, stop };
+}
+
+/** Starts the server on a port the system picks. Rejects with `TranslatorRefused` for an address or an environment it will not use. */
+export async function startTranslator(options: StartOptions): Promise<Translator> {
+  if ((options.env ?? process.env).NODE_TLS_REJECT_UNAUTHORIZED === '0') throw new TranslatorRefused('tls');
+  const target = chatUrl(options.upstream);
+  const limits = { ...LIMITS, ...options.limits };
+  const timers = { ...TIMERS, ...options.timers };
+  const localKey = randomBytes(32).toString('base64url');
+  const localDigest = sha256(localKey);
+  const active = new Set<AbortController>();
+  let host = '';
+
+  const send = (res: ServerResponse, failure: Failure, extra: Record<string, string> = {}): void => {
+    if (res.headersSent) {
+      res.end();
+      return;
+    }
+    res.writeHead(failure.status, { 'content-type': 'application/json', ...(failure.retryAfter === undefined ? {} : { 'retry-after': failure.retryAfter }), ...extra });
+    res.end(errorBody(failure));
+  };
+
+  const keyMatches = (req: IncomingMessage): boolean => {
+    const bearer = req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.slice(7) : '';
+    const header = req.headers['x-api-key'];
+    const candidates = [bearer, typeof header === 'string' ? header : ''];
+    // Both are hashed, so a key of another length neither throws nor tells its length.
+    return candidates.map((candidate) => timingSafeEqual(sha256(candidate), localDigest)).some(Boolean);
+  };
+
+  /** The body of the request, or `undefined` when it goes over the limit (counted as it is read, with or without `content-length`). */
+  const readBody = async (req: IncomingMessage): Promise<Buffer | undefined> => {
+    if (Number(req.headers['content-length']) > limits.requestBytes) return undefined;
+    const parts: Buffer[] = [];
+    let size = 0;
+    for await (const piece of req) {
+      size += (piece as Buffer).length;
+      if (size > limits.requestBytes) return undefined;
+      parts.push(piece as Buffer);
+    }
+    return Buffer.concat(parts);
+  };
+
+  /** At most `max` bytes of a gateway's error body, read for the decision and never passed on. */
+  const prefixOf = async (body: ReadableStream<Uint8Array> | null, max: number): Promise<string> => {
+    if (!body) return '';
+    const reader = body.getReader();
+    const parts: Uint8Array[] = [];
+    let size = 0;
+    try {
+      while (size < max) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        parts.push(value);
+        size += value.length;
+      }
+    } catch {
+      // A failed read is a body that cannot decide anything.
+    } finally {
+      await reader.cancel().catch(() => undefined);
+    }
+    return Buffer.concat(parts).subarray(0, max).toString('utf8');
+  };
+
+  const messages = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    const raw = await readBody(req);
+    if (raw === undefined) {
+      // The rest of the body is not read: the connection ends once the answer is out.
+      res.once('finish', () => req.destroy());
+      return send(res, LOCAL.large, { connection: 'close' });
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw.toString('utf8'));
+    } catch {
+      return send(res, LOCAL.json);
+    }
+    const asked = toOpenAI(parsed, options);
+    const text = JSON.stringify(asked);
+    const wantsStream = typeof parsed === 'object' && parsed !== null && (parsed as { stream?: unknown }).stream === true;
+
+    const controller = new AbortController();
+    active.add(controller);
+    let why: 'headers' | 'idle' | undefined;
+    const headersTimer = setTimeout(() => {
+      why = 'headers';
+      controller.abort();
+    }, timers.headersMs);
+    headersTimer.unref();
+    const idle = idleTimer(timers.idleMs, () => {
+      why = 'idle';
+      controller.abort();
+    });
+    let ping: NodeJS.Timeout | undefined;
+    // `claude` went away (or the translator is closing): the gateway stops generating.
+    const gone = (): void => {
+      if (!res.writableEnded) controller.abort();
+    };
+    res.on('close', gone);
+    try {
+      let response: Response;
+      try {
+        response = await fetch(target, {
+          method: 'POST',
+          headers: { authorization: `Bearer ${options.key}`, 'content-type': 'application/json', accept: 'text/event-stream' },
+          body: text,
+          redirect: 'manual',
+          signal: controller.signal,
+        });
+      } catch {
+        return send(res, why === 'headers' ? LOCAL.slow : LOCAL.unreachable);
+      } finally {
+        clearTimeout(headersTimer);
+      }
+      idle.touch();
+      const type = response.headers.get('content-type') ?? '';
+      if (response.type === 'opaqueredirect' || response.status < 200 || response.status >= 300) {
+        let failure = response.type === 'opaqueredirect' ? { ...LOCAL.redirect } : failureOf(response.status, retryAfterOf(response.headers.get('retry-after'), Date.now()));
+        if (response.status === 400 && saysTooLong(await prefixOf(response.body, 64 * 1024))) failure = { ...LOCAL.tooLong };
+        else await response.body?.cancel().catch(() => undefined);
+        return send(res, failure);
+      }
+      // A gateway that answers a chat request with a plain JSON body, or with nothing, did not stream.
+      if (!response.body || /\bjson\b/i.test(type)) {
+        await response.body?.cancel().catch(() => undefined);
+        return send(res, LOCAL.notChat);
+      }
+
+      const source = (async function* () {
+        for await (const piece of response.body as unknown as AsyncIterable<Uint8Array>) {
+          idle.touch();
+          yield piece;
+        }
+      })();
+      const events = toAnthropicEvents(readSse(source, { maxLineBytes: limits.lineBytes }), {
+        model: options.model,
+        requestChars: text.length,
+        maxCallBytes: limits.callBytes,
+        maxAnswerBytes: limits.answerBytes,
+      });
+      if (!wantsStream) {
+        const collected = await collectMessage(events);
+        res.writeHead(collected.status, { 'content-type': 'application/json' });
+        return void res.end(JSON.stringify(collected.body));
+      }
+      res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
+      let wrote = true;
+      ping = setInterval(() => {
+        if (!wrote && !res.destroyed) res.write(writeEvent({ type: 'ping' }));
+        wrote = false;
+      }, timers.pingMs);
+      ping.unref();
+      for await (const event of events as AsyncIterable<AnthropicEvent>) {
+        if (res.destroyed) break;
+        res.write(writeEvent(event));
+        wrote = true;
+      }
+      res.end();
+    } catch {
+      // Nothing of the exception is said: the class is fixed.
+      if (res.headersSent) res.end();
+      else send(res, LOCAL.unreachable);
+    } finally {
+      clearTimeout(headersTimer);
+      idle.stop();
+      if (ping) clearInterval(ping);
+      res.off('close', gone);
+      active.delete(controller);
+    }
+  };
+
+  const route = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    // The checks come in this order (ADR 0019, section 3): Host, Origin, the local key, then the route.
+    const hostHeaders = req.rawHeaders.filter((name, index) => index % 2 === 0 && name.toLowerCase() === 'host');
+    if (hostHeaders.length !== 1 || req.headers.host !== host) return send(res, LOCAL.host);
+    if (req.headers.origin !== undefined) return send(res, LOCAL.origin);
+    if (!keyMatches(req)) return send(res, LOCAL.key);
+    // Only the path counts, compared as it is written: no decoding, no normalizing, so an odd spelling matches no route.
+    const path = (req.url ?? '').split('?')[0];
+    if (req.method === 'POST' && path === '/v1/messages') return messages(req, res);
+    // `count_tokens`, `GET /v1/models`, `HEAD /api/hello`, `OPTIONS` and the rest: Claude Code lives with a 404.
+    send(res, LOCAL.route);
+  };
+
+  const server = createServer((req, res) => {
+    route(req, res).catch(() => {
+      if (res.headersSent) res.destroy();
+      else send(res, LOCAL.unreachable);
+    });
+  });
+  server.unref();
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const { port } = server.address() as AddressInfo;
+  host = `127.0.0.1:${port}`;
+
+  let closing: Promise<void> | undefined;
+  const close = (): Promise<void> => {
+    closing ??= new Promise<void>((resolve) => {
+      for (const controller of active) controller.abort();
+      server.close(() => resolve());
+      server.closeAllConnections();
+    });
+    return closing;
+  };
+  return { url: `http://${host}`, localKey, close };
+}
