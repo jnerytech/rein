@@ -54,7 +54,8 @@ export async function* readSse(source: AsyncIterable<Uint8Array | string>, optio
     if (field !== 'data') return undefined;
     const value = colon === -1 ? '' : text.slice(colon + 1);
     const piece = value.startsWith(' ') ? value.slice(1) : value;
-    dataBytes += encoder.encode(piece).length;
+    // An empty line still takes a place in the list and a newline in the join: it counts one.
+    dataBytes += encoder.encode(piece).length + 1;
     if (dataBytes > maxEvent) throw new TranslatorLimit('line');
     data.push(piece);
     return undefined;

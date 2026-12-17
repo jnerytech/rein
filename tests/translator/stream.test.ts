@@ -334,6 +334,14 @@ describe('the end of the turn', () => {
     expect(errorOf(await ok([chunk({ content: 'hi' }), 'not json', chunk({}, 'stop')])).type).toBe('api_error');
   });
 
+  it('gives nothing of the content or the calls that come after the finish_reason, but still the usage', async () => {
+    const events = await ok([chunk({ content: 'a' }, 'stop'), chunk({ content: 'LATE' }), chunk({ tool_calls: [call(0, 'x', 'Bash', '{}')] }), usage(5, 6), '[DONE]']);
+    expect(JSON.stringify(events)).not.toContain('LATE');
+    expect(toolUses(events)).toEqual([]);
+    expect(stopReason(events)).toBe('end_turn');
+    expect(events.find((e) => e.type === 'message_delta')).toMatchObject({ usage: { input_tokens: 5, output_tokens: 6 } });
+  });
+
   it('ends normally with a finish_reason and no [DONE]', async () => {
     expect(stopReason(await ok([chunk({ content: 'a' }, 'stop')]))).toBe('end_turn');
   });

@@ -146,6 +146,8 @@ export async function* toAnthropicEvents(chunks: AsyncIterable<string>, options:
       }
       const choice = Array.isArray(chunk.choices) ? chunk.choices[0] : undefined;
       if (!isObject(choice)) continue;
+      // After the `finish_reason` only the usage and `[DONE]` are expected: more content is not given to `claude`.
+      if (finish !== undefined) continue;
       const delta = isObject(choice.delta) ? choice.delta : {};
       for (const [kind, piece] of [['thinking', delta.reasoning_content ?? delta.reasoning], ['text', delta.content]] as const) {
         if (typeof piece !== 'string' || piece === '') continue;

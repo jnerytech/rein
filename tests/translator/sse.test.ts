@@ -56,6 +56,10 @@ describe('readSse', () => {
     expect(await read(of(`${'data: xxxxxxxxxx\n\n'.repeat(5)}`), 20)).toHaveLength(5);
   });
 
+  it('counts an empty data line as one byte, so lines with nothing in them end in the limit too', async () => {
+    await expect(read(of('data:\n'.repeat(30)), 20)).rejects.toMatchObject({ limit: 'line' });
+  });
+
   it('lets an error of the source pass', async () => {
     async function* broken(): AsyncGenerator<string> {
       yield 'data: a\n\n';
