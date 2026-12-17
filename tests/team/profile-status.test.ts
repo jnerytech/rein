@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { profileLabel } from '../../src/shared/run-record.js';
+import { profileLabel, sessionCostKnown } from '../../src/shared/run-record.js';
 import { quotaLevel, normalizeQuota, type QuotaReading } from '../../src/shared/quota.js';
 import { printList, printStatus } from '../../src/team/commands.js';
 import { quotaStatus } from '../../src/team/quota.js';
@@ -134,5 +134,17 @@ describe('the quota with more than one account', () => {
     vi.stubEnv('XDG_STATE_HOME', tmpDir('rein-profile-quota-'));
     const ports = fakePorts(NOW);
     expect(quotaStatus(r, ports)).toBe('quota: 5h –/80 (within the limit)');
+  });
+});
+
+describe('sessionCostKnown (ADR 0019, section 9)', () => {
+  const of = (api: unknown) => ({ options: { gateways: { nim: { host: 'https://gw.example.com:443', api } } } }) as never;
+
+  it('is false only for the exact value openai, and true for no profile, an older record or anything else', () => {
+    expect(sessionCostKnown(of('openai'), 'nim')).toBe(false);
+    for (const value of ['anthropic', 1, {}, 'OpenAI', 'openai\u001b[31m', undefined]) expect(sessionCostKnown(of(value), 'nim'), String(value)).toBe(true);
+    expect(sessionCostKnown(of('openai'), undefined)).toBe(true);
+    expect(sessionCostKnown(of('openai'), 'other')).toBe(true);
+    expect(sessionCostKnown({ options: {} } as never, 'nim')).toBe(true);
   });
 });
