@@ -452,13 +452,23 @@ The pure files do not import `node:http`, `node:https` or `fetch`, so most tests
 
 The translator adds no `anthropic-ratelimit-*` headers, so a gateway profile has no window (ADR 0018,
 item 9, which already ignores them). The hub's cost estimate uses the Opus rate for an unknown model, with
-a `*`; for an `openai` profile that number would mean nothing, so the hub shows `–` for it. (A question for
-the user below.)
+a `*`; for an `openai` profile that number would mean nothing, so the hub shows a dash (`—`) for it:
+
+- **In a team,** the record of the run (`options.gateways[name]`) gets `api: 'openai'` for a profile of
+  that kind; the hub reads it with the exact value `openai` and nothing else. A profile of the Anthropic
+  API writes no `api`. The cell of a member, the model table and the total show the dash; a team that
+  mixes the two kinds shows the total as what was measured followed by a `+`.
+- **In a solo session,** `soloEnv` sets `REIN_COST=unknown` only when the session uses the translator, and
+  the solo hub shows no cost for it.
+- **A dash is a hint from rein, not proof.** A member can write the record of the run, so it can add or
+  remove `api: 'openai'` and so hide or show the cost in the hub. That changes only what the hub shows
+  and opens no access (CWE-345, low; noted by security-01); the hub's number was never a bill.
 
 ### 10. Teams
 
-Nothing in the record (ADR 0018, item 8) changes: a member's `rein team member` process reads the files
-named on its command, sees `REIN_GATEWAY_API=openai` in its profile and starts its own translator. The
+The record (ADR 0018, item 8) keeps nothing of the translator, no port and no key; its only addition is the
+`api: 'openai'` of the profile, for the hub (section 9). A member's `rein team member` process reads the
+files named on its command, sees `REIN_GATEWAY_API=openai` in its profile and starts its own translator. The
 check at start, add and resume (ADR 0018, 3a) does not need the translator; it checks the same origin. A
 team of seven members on an `openai` profile has seven small local servers, one per session.
 
@@ -534,7 +544,7 @@ Each step ships alone, with the gate (`npm run typecheck`, `npm test`, `npm run 
 Where it stands (2026-12-17): steps 1 to 6 are in `main` (5b: a translator for each process of a team;
 6: the docs, which still say the translator is not yet tested against a real gateway). Step 7 (the real
 gateway) ran on the same day for short tasks (section "What step 7 showed"); what it did not cover is listed
-there. The hub's cost for an `openai` profile (a dash) is briefed but not in `main`.
+there. The hub's cost for an `openai` profile (a dash, section 9) is written, not yet in `main`.
 Tests use fake keys and a fake OpenAI server; the real gateway is the lead's alone.
 
 0. **Structure of the real gateway (lead, no code; done on 2026-12-16, result in the section "What step 0
