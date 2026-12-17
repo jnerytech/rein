@@ -56,7 +56,7 @@ matter (one person, a few sessions).
 
 | Attribute | Target |
 |---|---|
-| Security | The gateway's key is in rein's memory and in no other place: not in the environment of `claude`, not in a file, not in an argument, not in a log. Only `127.0.0.1`. |
+| Security | The gateway's key goes to no place that rein creates: not the environment of `claude`, an argument, the record or a log. It stays in the profile's file, which the deny rules protect against an accident only. Only `127.0.0.1`. |
 | Supply chain | No new runtime dependency (Node's `http` and `fetch` only). |
 | Correctness | A real `claude` completes a task with a tool call, streaming on, through the translator. |
 | Usability | One more question in `rein profile add` and the menu. Nothing to install or start. |
@@ -65,7 +65,7 @@ matter (one person, a few sessions).
 | Maintainability | The part that follows Claude Code's changes is small, pure and covered by fixtures. |
 | Compatibility | A gateway that already speaks the Anthropic format is unchanged. |
 
-Not required: `count_tokens`, prompt caching, the gateway's quota windows (section 9).
+Not required: `count_tokens`, prompt caching, images, the gateway's quota windows (section 9).
 
 **Constraints.** The user fixed rein's rules for keys (ADR 0018): never in an argument, a log, a message,
 the run record, the hub or an agent's context. Nobody on the team touches the real key: the lead runs the
@@ -137,6 +137,9 @@ With `openai`:
   deny rules of item 6, teams with N profiles, the record, the hub. The origin that the user accepts is
   the gateway's, as before; the question says "through rein's translator".
 
+Changing `REIN_GATEWAY_API` of a profile whose origin was accepted does not ask the first-use question
+again (it is per origin): the key goes to the same origin, to another path. That is accepted.
+
 This is one more value of the profile, not a new kind: `rein profile add`, `edit`, `list`, `use`, `remove`
 and the menu stay the same, with one more question (section 8). `rein profile import` makes no `openai`
 profile (a `settings.json` has no such field): the user sets it with `edit` or in the `.env`.
@@ -168,30 +171,60 @@ profile (a `settings.json` has no such field): the user sets it with `edit` or i
 
 ### 3. The key and what an agent can reach
 
-- The gateway's key is **not** in the environment of `claude`, so a command, a hook or an MCP server of
-  the session cannot read it from there. This is stronger than `token` mode, and than `helper` mode, where
-  running the helper prints the key (ADR 0018, item 5). What an agent can still read is the local key:
-  it works only on this machine's loopback, only while the session runs, and only lets it use the gateway
-  through the translator, which `claude` itself does. The deny rules for the key files stay (item 6), with
-  the same limit: they stop the accident, not an agent that has decided.
+- The gateway's key is **not** in the environment of `claude` (nor in `/proc/<pid>/environ`, nor in the
+  children: commands, hooks, MCP servers), and no command run by accident prints it. That is the gain
+  over `token` mode (where it is in that environment) and over `helper` mode (where running the helper
+  prints it; ADR 0018, item 5). It is **not** more than that: the key still sits in the profile's file, as
+  the same user, and an agent that has decided to read the file, or rein's memory, can. The deny rules of
+  item 6 stop the accident, not that agent; whether it can read the memory of its parent depends on the
+  system (`ptrace_scope` of Yama, measured at 1 by security-01).
+- What an agent can read is the local key: it works only on this machine's loopback and only while the
+  session runs. With it an agent can use the gateway through the translator **with the user's quota**, as
+  `claude` itself does: the translator limits the address, the model names and the headers, but `max_tokens`
+  and the body pass.
 - The translator is not a relay: it sends **only** to the profile's address and **only** to
   `<address>/chat/completions`; it never uses a URL, a path or a header from a request; the client's
   `Authorization` and `x-api-key` are never forwarded; the only upstream headers are `Authorization:
   Bearer <gateway key>`, `Content-Type` and `Accept`.
-- **Checks on each request:** the local key must match (constant-time compare) in `Authorization: Bearer` or
-  `x-api-key`, else `401`. The `Host` must be `127.0.0.1:<port>`, else `421`: a web page cannot reach the
-  server by a name that points to this machine (DNS rebinding). A request with an `Origin` header (a
-  browser) gets `403`. A body above 64 MB gets `413`. Only the routes of section 4 exist.
-- **Redirects are not followed** (`redirect: 'manual'`, any 3xx is an error), as in ADR 0018, item 5c, and
-  `fetch` has a connect timeout. `fetch` does not use `HTTPS_PROXY` (ADR 0018, 5c): a gateway that is
-  reachable only through a proxy does not work in this mode. This is a stated limit (section 11).
+- **Checks on each request, in this order:** the `Host` must be `127.0.0.1:<port>`, else `421` (a web page
+  cannot reach the server by a name that points to this machine: DNS rebinding); a request with an `Origin`
+  header (a browser) gets `403`; the local key must match in `Authorization: Bearer` or `x-api-key`, else
+  `401`, compared as the SHA-256 of both sides with `timingSafeEqual`, so a key of another length neither
+  throws nor leaks its length; then the route. Routing uses only the `pathname` of
+  `new URL(req.url, 'http://127.0.0.1')`, and only the routes of section 4 exist. No CORS header is ever
+  sent (`OPTIONS` is a `404`). The answers `401`, `403` and `421` carry nothing of the request.
+- **Limits that count bytes read, not a header.** The request body is read with a counter and stops at
+  64 MB (`413`), chunked or not. From the gateway: one server-sent line is at most 1 MB, the arguments of
+  one tool call at most 4 MB, and a whole answer at most 16 MB; past any of them the answer is an error
+  (section 6). The gateway is half-trusted: a broken one, or a proxy in the way, must not be able to fill
+  rein's memory.
+- **Time limits.** At most 2 minutes from the request to the gateway's answer headers, and at most 10
+  minutes without any byte from the gateway once the stream runs; past either, an `api_error` event. The
+  `ping` of section 6 keeps *Claude Code's* watchdog quiet, so without this limit a gateway that accepts the
+  connection and says nothing would hold the session for ever.
+- **The address is joined with care.** The address of an `openai` profile is normalized (no trailing `/`)
+  and refused if its path holds `..`, `%2e`, `%2f` or a backslash; `/chat/completions` is added after that.
+  (`originOf` already refuses `?` and `#`.)
+- **The certificate check stays on.** `fetch` runs in rein's process. If `NODE_TLS_REJECT_UNAUTHORIZED=0` is
+  in the terminal's environment, `startTranslator` and `rein profile test` refuse to run for an `openai`
+  profile and say why in one line, since the request they would send carries the key.
+- **Redirects are not followed** (`redirect: 'manual'`, any 3xx is an error), as in ADR 0018, item 5c.
+  `fetch` does not use `HTTPS_PROXY` (ADR 0018, 5c): a gateway reachable only through a proxy does not
+  work in this mode (section 11). The other direction is handled: rein adds `127.0.0.1` to `NO_PROXY` and
+  `no_proxy` in the environment of `claude` for an `openai` profile, so a proxy variable of the terminal
+  never sends the session's code and local key to the company's proxy.
 - **Nothing is logged.** No request body, no answer body, no header, no key, no model text. The translator
   writes nothing to the terminal during a session; a failure reaches `claude` as an Anthropic error
   (section 6) and the user's terminal gets one line that names the class ("the gateway refused the key",
   "the gateway did not answer"), as in `rein profile test`.
-- **Memory is the only place the key lives.** A test starts the session with a fake key, a fake `claude`
-  and a fake OpenAI server, and fails if the key appears in the environment, the arguments or the stdin of
-  the fake `claude`, in any file under the test's folders, in a line rein printed, or in the record.
+- **Every failure is mapped to a fixed class,** never copied from `error.message`: a `fetch` error, a
+  network error, and the error of `JSON.parse` (which quotes part of the text it read) all become one of
+  the classes of section 6. The key is never assigned to `process.env` of rein, since the `claude` child
+  inherits it. A test sends a chunk that is not JSON with a fake key inside it and fails if the key shows
+  in any line rein prints or sends.
+- **Where the key does not go,** by test: a fake key, a fake `claude` and a fake OpenAI server; the test
+  fails if the key appears in the environment, the arguments or the standard input of the fake `claude`, in
+  any file under the test's folders, in a line rein printed, or in the record.
 
 ### 4. The routes
 
@@ -221,7 +254,7 @@ Code adds later is dropped, not forwarded: the gateway never sees a field rein d
 | assistant `tool_use` | `tool_calls[{ id, type: "function", function: { name, arguments: <JSON text> } }]` |
 | user `tool_result` | A `tool` message with `tool_call_id` and the text (a list of blocks is joined), placed **right after** the assistant message, before the user's own text of that turn; `is_error: true` puts `Error: ` before the text (the engine loses it) |
 | assistant `thinking`, `redacted_thinking` | Dropped (never sent back to the gateway) |
-| user `image` | `image_url` with a data URL (or the URL). A gateway or model that takes no images answers an error, which `claude` shows |
+| user `image` | **Not carried.** The whole request is refused with `invalid_request_error` ("the translator carries no images"): nothing is sent to the gateway, and `claude` shows the error (decision of the user; it also leaves out a source by URL, which would make the gateway fetch inside the company's network) |
 | `tools[]` | `tools[{ type: "function", function: { name, description, parameters: input_schema } }]`; only these three fields (`strict`, `cache_control`, `defer_loading` are dropped); a tool with a `type` other than a custom tool is dropped |
 | `tool_choice` | `auto` → `auto`; `any` → `required`; `{tool, name}` → the named function; `none` → `none`; `disable_parallel_tool_use` → `parallel_tool_calls: false` |
 | `max_tokens`, `temperature`, `top_p`, `stop_sequences` | `max_tokens`, `temperature`, `top_p`, `stop` |
@@ -254,17 +287,22 @@ line, a `data:` line and an empty line.
   byte; a call with no `id`; calls interleaved by index; a call whole in one chunk), and the engine needs
   about 160 lines to merge them while streaming. Collecting costs only a pause before the tool runs, with
   `ping` meanwhile, because the model's output takes the same time to arrive. A call with no `id` gets a
-  made-up `toolu_` one; no arguments at all becomes `{}`; arguments that are not valid JSON are passed on
-  as they are, and Claude Code, which re-asks up to two times for a call it cannot parse, handles it.
+  made-up `toolu_` one; no arguments at all becomes `{}`. **The translator parses each call's arguments**
+  (`JSON.parse`, and the result must be an object). If any call is not complete JSON, or the turn ended with
+  `finish_reason: length` while a call was open, **no `tool_use` is sent**: the translator sends the
+  `error` event of the next item instead, whose message says the model's tool call was cut. A tolerant
+  parser on the Claude Code side might otherwise complete `{"command":"rm -rf build/` into a command that
+  runs with a truncated path. (Whether Claude Code does that is not measured; step 5 shows it with the
+  real `claude`, and the rule holds either way.)
 - `finish_reason`: `stop` → `end_turn`; `length` → `max_tokens`; `tool_calls` → `tool_use`;
   `content_filter` → `refusal`; anything else → `end_turn`. If any tool call was made, the stop is `tool_use`
   even when the gateway says `stop`.
-- **A stream that stops early is an error, never a normal end.** Upstream closes with no `finish_reason`
-  and no `[DONE]`: the translator sends an `error` event (`api_error`) and ends the connection **without**
-  `message_stop`. The engine of the measurement ends such a stream cleanly, and Claude Code then takes a
-  half answer for a whole one; the document says an error after a finished block makes `claude` keep it
-  and warn "the response above may be incomplete", and run no half-written tool. A chunk that is not JSON
-  in the middle of a stream is also an error.
+- **A stream that stops early is an error, never a normal end.** Upstream closes with no `finish_reason` and
+  no `[DONE]`, or goes past a limit of section 3: the translator sends an `error` event (`api_error`), then
+  `res.end()`, **without** `message_stop`. The engine of the measurement ends such a stream cleanly, and
+  Claude Code then takes a half answer for a whole one; the document says an error after a finished block
+  makes `claude` keep it and warn "the response above may be incomplete", and run no half-written tool. A
+  chunk that is not JSON in the middle of a stream is also an error.
 - **Errors before the stream** become an Anthropic error body
   (`{"type":"error","error":{"type","message"}}`) with the matching status: 400 `invalid_request_error`,
   401 `authentication_error`, 403 `permission_error`, 404 `not_found_error`, 429 `rate_limit_error`, 5xx
@@ -333,11 +371,11 @@ team of seven members on an `openai` profile has seven small local servers, one 
 
 ### 11. What stays out
 
-- `count_tokens` (404; Claude Code estimates), `GET /v1/models`, prompt caching (`cache_control` is
-  dropped), the model's own thinking signature (thinking blocks are never sent back), the gateway's quota
-  windows, the live streaming of a tool call's arguments (section 6), any `HTTPS_PROXY`, a second upstream
-  or any routing by scenario (that is what the router is for; rein has profiles instead), and the
-  gateway's own error text.
+- Images (refused with a clear error), `count_tokens` (404; Claude Code estimates), `GET /v1/models`, prompt
+  caching (`cache_control` is dropped), the model's own thinking signature (thinking blocks are never sent
+  back), the gateway's quota windows, the live streaming of a tool call's arguments (section 6), any
+  `HTTPS_PROXY`, a second upstream or any routing by scenario (that is what the router is for; rein has
+  profiles instead), and the gateway's own error text.
 - **The model's quality.** A model that calls tools badly makes Claude Code work badly, and nothing in a
   translator fixes it. `rein profile test` says what it saw; it does not promise more.
 - The context size: Claude Code decides when to compact from the window it believes the model has
@@ -383,8 +421,8 @@ team of seven members on an `openai` profile has seven small local servers, one 
 ## Consequences
 
 - **Easier:** a gateway that speaks only the OpenAI format becomes a profile like the others, in the menu,
-  in a team, with the key kept in rein's memory and out of `claude`'s environment, which is better than the
-  two modes of ADR 0018.
+  in a team, with the key kept out of `claude`'s environment and of every command a session runs by
+  accident, which neither mode of ADR 0018 does (the file itself is as exposed as before).
 - **Harder:** rein now owns a protocol translation and has to follow Claude Code's requests. The tests and
   fixtures of section 12 are part of the cost, not an extra.
 - **One-way doors:** the names `REIN_GATEWAY_API` and `REIN_THINKING` (no users yet, so cheap to change
@@ -424,9 +462,14 @@ Tests use fake keys and a fake OpenAI server; the real gateway is the lead's alo
    word: `429` with `retry-after` (passed as a whole number), `500`, `401`, `400`; the fake counts open
    connections, so a test sees that a cancel reaches it, and that closing the translator with a stream
    open closes it; a fake that redirects gets nothing; the client's key is never forwarded; a bad `Host`,
-   an `Origin`, a body of 1 MB or more (works) and of 65 MB (`413`); an unreachable upstream answers
-   `api_error` at once; `?beta=true`, `HEAD /api/hello`, `count_tokens` and an unknown path.
-   *Verify:* security-01 and reviewer-01.
+   an `Origin`, a body of 1 MB or more (works) and of 65 MB (`413`, also when it comes in chunks with no
+   length); an unreachable upstream answers `api_error` at once; a fake that accepts and stays mute ends
+   in the time limit; a fake that sends an endless line, endless arguments or an endless answer ends in a
+   limit, not in memory; `?beta=true`, `HEAD /api/hello`, `count_tokens` and an unknown path. Routing
+   cases: `POST http://other/v1/messages`, `//v1/messages`, `/v1/messages/../x`, `%2e`, a duplicate
+   `Host`, a `Host` with a trailing dot, `localhost:<port>` (`421`), `OPTIONS` (`404`, no CORS header); a
+   test reads `server.address().address` and it is `127.0.0.1`; a key of another length gets `401` with no
+   exception. *Verify:* security-01 and reviewer-01.
 4. **The profile** (`env-profile.ts`, `profile-command.ts`, `profile-menu.ts`, `menu-texts.ts`; a
    developer). `REIN_GATEWAY_API`, `REIN_THINKING`, their validation, `add`/`edit`/`list`, the menu
    screens in both languages, `--api` and `--thinking`, `rein profile test` for `openai`. *Verify:* both
@@ -437,26 +480,32 @@ Tests use fake keys and a fake OpenAI server; the real gateway is the lead's alo
    test of section 3 with a fake `claude` and a fake server, and one with a real `claude` against the fake
    server only when `claude` is installed: a task with a tool ends `success`; and with a fake that cuts
    the stream in the middle of a tool call, `claude` says the response may be incomplete and runs no
-   tool. Measure the memory of a team of seven. *Verify:* both verifiers.
+   tool, and with arguments cut in a way a tolerant parser would complete (nothing may run). Measure
+   what `claude` shows when the error event is followed by a clean end and by a dropped connection.
+   Tests of `NO_PROXY` (`127.0.0.1` is added to both spellings for an `openai` profile) and of the refusal
+   when `NODE_TLS_REJECT_UNAUTHORIZED=0`. Measure the memory of a team of seven. *Verify:* both verifiers.
 6. **Docs** (tech-writer, both languages): the profile guide gets the `openai` kind, the limits of section
    11 and the plain statement that the model decides the quality. *Verify:* reviewer-01, and security-01
    for what it says about the key.
 7. **The real gateway (lead).** `rein profile test`, then a real `claude -p` task with a tool through the
    translator. *Verify:* the lead states the result without printing a key.
 
+## Decisions of the user
+
+(Passed on by the lead, 2026-12-16.)
+
+- The translator is rein's own, in six steps. `REIN_THINKING` is off by default and on by profile.
+- There is no `HTTPS_PROXY` between the machines and the gateway: no proxy step.
+- Only the NVIDIA NIM kind of gateway (a `nemotron` model) matters now, besides the company's gateway that
+  stays in the Anthropic format and needs no translator. Test shapes are those of step 0.
+- Images are out of scope: a request with an image gets a clear error and sends nothing.
+- The hub shows `–` for the cost of an `openai` profile.
+- The user sees only the class of an error ("the gateway refused the key"), never the gateway's text.
+
 ## Open questions
 
-- Which gateways besides the NIM-style one matter? Proposed answer: only that one for the first version;
-  others are tested by the same fixtures when they appear.
-- `REIN_THINKING` default. Proposed answer: `off` (faster, and the model's reasoning is not needed to
-  work); the user turns it on per profile.
-- Show a `–` for the cost of an `openai` profile instead of the Opus estimate with `*`? Proposed answer:
-  yes.
-- Is there a proxy between the user's machines and the gateway? Proposed answer: no; if yes, a later step
-  uses `NODE_USE_ENV_PROXY` or an explicit agent.
-- Do the models have a smaller context than rein's default compaction? Proposed answer: not handled now; a
-  `REIN_CONTEXT_WINDOW` key if it matters.
-- Is it acceptable that the translator never shows the gateway's own error text? Proposed answer: yes;
-  `rein profile test` names the class, and a user who needs the text asks the gateway's administrator.
+- What context window do these models have? Proposed answer: step 0 asks the gateway (`/models`, if it
+  says). If the window is under 200 thousand tokens, an optional step adds a profile key for rein's
+  compaction (`--autocompact`, `src/command.ts`); if not, nothing.
 - Does the gateway take `stream_options`? Proposed answer: step 0 tells; if not, rein estimates `usage`
   (section 6) and a profile key may switch the option off.
