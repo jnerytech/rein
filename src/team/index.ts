@@ -3,7 +3,7 @@ import type { PersonaCatalog } from '../personas.js';
 import { parseTeamArgs, type StartArgs } from './args.js';
 import { intro, select } from '@clack/prompts';
 import { ask, menuLanguage, openSessionProject, wordKeyHints } from '../interactive.js';
-import { MENU_TEXTS, type MenuTexts } from '../menu-texts.js';
+import { MENU_TEXTS, textsFor, type MenuTexts } from '../menu-texts.js';
 import { DEFAULT_LANG } from '../options.js';
 import { isIgnored } from '../storage.js';
 import {
@@ -40,11 +40,24 @@ import { editTeam } from './edit.js';
 import { timeAgo } from '../session-name.js';
 import { endLike } from '../launch.js';
 import { guidedContextSession } from '../context-session.js';
+import type { ProfileSession } from '../profile-session.js';
+import { guidedProfile, type ProfileFlags } from './profiles.js';
 import { dropTypedInput } from '../context-review.js';
 import { offerSetup, offerUpdate, type OfferDeps } from './context-offer.js';
 
 /** The offers of a guided context session, with the real session behind them. */
-const offerDeps = (catalog: PersonaCatalog, lang: string): OfferDeps => ({ catalog, lang, session: (names) => guidedContextSession(names, catalog, lang), drop: dropTypedInput });
+const offerDeps = (catalog: PersonaCatalog, lang: string, profileOf: () => ProfileSession | undefined): OfferDeps => ({
+  catalog,
+  lang,
+  session: (names) => guidedContextSession(names, catalog, lang, profileOf),
+  drop: dropTypedInput,
+});
+
+/** The profile of the guided session of a team that starts: the one its lead will have. */
+const startingProfile = (team: string, flags: ProfileFlags | undefined, lang: string) => (): ProfileSession | undefined => guidedProfile({ team, cwd: process.cwd(), flags: flags ?? {} }, realPorts(), textsFor(lang));
+
+/** The profile of the guided session of a team that comes back: its lead's. */
+const resumingProfile = (run: TeamRun) => (): ProfileSession | undefined => guidedProfile({ run }, realPorts(), textsFor(run.options.lang));
 
 /** The personas a team of `def` has: the lead's and each member's. */
 const teamPersonas = (def: TeamDef): string[] => ['lead', ...def.members.map((m) => m.persona)];
@@ -99,7 +112,7 @@ async function start(args: StartArgs, catalog: PersonaCatalog): Promise<void> {
   }
   if (!args.printCmd) {
     await openSessionProject(process.cwd(), catalog, def.lang ?? DEFAULT_LANG);
-    const ended = await offerSetup(teamPersonas(def), offerDeps(catalog, def.lang ?? DEFAULT_LANG));
+    const ended = await offerSetup(teamPersonas(def), offerDeps(catalog, def.lang ?? DEFAULT_LANG, startingProfile(name, args.profile, def.lang ?? DEFAULT_LANG)));
     if (ended) return endLike(ended);
   }
   startTeam(def, name, catalog, { printCmd: args.printCmd, projectFile, profile: args.profile });
@@ -154,13 +167,13 @@ export async function carryOutChoice(result: MenuResult, catalog: PersonaCatalog
   if (result.kind === 'resume') {
     await openSessionProject(result.run.cwd, catalog, result.run.options.lang);
     if (result.context) {
-      const ended = await offerUpdate(result.run, offerDeps(catalog, result.run.options.lang));
+      const ended = await offerUpdate(result.run, offerDeps(catalog, result.run.options.lang, resumingProfile(result.run)));
       if (ended) return endLike(ended);
     }
     resumeTeam(result.run, catalog, result.tier ? { change: { tier: result.tier } } : {});
   } else if (result.kind === 'start' && result.confirmed) {
     await openSessionProject(process.cwd(), catalog, result.def.lang ?? lang);
-    const ended = await offerSetup(teamPersonas(result.def), offerDeps(catalog, result.def.lang ?? lang));
+    const ended = await offerSetup(teamPersonas(result.def), offerDeps(catalog, result.def.lang ?? lang, startingProfile(result.name, result.profile, result.def.lang ?? lang)));
     if (ended) return endLike(ended);
     startTeam(result.def, result.name, catalog, { projectFile: result.projectFile, profile: result.profile });
   }
@@ -213,7 +226,7 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
       const run = await pickResumable(args.run);
       if (!args.printCmd) await openSessionProject(run.cwd, catalog, run.options.lang);
       if (args.context) {
-        const ended = await offerUpdate(run, offerDeps(catalog, run.options.lang));
+        const ended = await offerUpdate(run, offerDeps(catalog, run.options.lang, resumingProfile(run)));
         if (ended) return endLike(ended);
       }
       resumeTeam(run, catalog, { printCmd: args.printCmd, change: { tier: args.tier, worktrees: args.worktrees } });
