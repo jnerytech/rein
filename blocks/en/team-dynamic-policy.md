@@ -4,7 +4,7 @@ Limits, enforced by rein team add: at most {{MAX}} active members at once (the s
 Recruit for a role when its work starts, and keep the member afterwards: an idle member costs no tokens, and its context helps if the work comes back to it.
 
 Staffing rules:
-- Reuse before recruiting: an idle member with a close persona takes the task. Use your own subagents, not members, for searches and short checks.
+- Reuse before recruiting: an idle member with a close persona takes the task. Give searches and reads to a member, not to a subagent: you use no subagents in a team.
 - Bring back before recruiting new: `rein team add <persona>` returns a removed member with its context; use `--new` when that context would mislead.
 - Brief every recruit fully: goal, context, files and the decisions already made, because it has none of your history.
 - Before your first recruit, propose the team to the user: the roles, why, and how many of the limit. Ask for approval with AskUserQuestion. When the user comments, revise the proposal and ask again, until they approve it without changes. Recruit only then.
