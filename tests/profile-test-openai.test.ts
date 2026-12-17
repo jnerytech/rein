@@ -71,6 +71,21 @@ describe('rein profile test, profile of an OpenAI gateway', () => {
     expect(gateway.requests.length).toBe(2);
   });
 
+  it.each(['RESETMID', 'BADJSON', 'TOOLCUT', 'CTXCODE', 'STALL'])('says the answer was not finished, and no status, when the gateway breaks it in the middle (%s)', async (marker) => {
+    const { w, out } = await setup(`gw-${marker}`);
+    expect(await testProfile(w.io({ timeoutMs: 400 }), 'acme')).toBe(false);
+    expect(out()).toContain('the gateway did not finish its answer properly');
+    expect(out()).not.toContain('status');
+    expect(out()).not.toContain('sk-FAKE-gateway-key-leak');
+    expect(out()).not.toContain(KEY);
+  });
+
+  it('says it in Portuguese too', async () => {
+    const { w, out } = await setup('gw-RESETMID');
+    await testProfile(w.io({ texts: MENU_TEXTS['pt-BR'], timeoutMs: 400 }), 'acme');
+    expect(out()).toContain('o gateway não terminou a resposta direito');
+  });
+
   it('says it timed out when the gateway says nothing', async () => {
     const { w, out } = await setup('gw-MUTE');
     expect(await testProfile(w.io({ timeoutMs: 300 }), 'acme')).toBe(false);

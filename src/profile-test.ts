@@ -14,7 +14,7 @@ import { FAMILIES, readEnvProfiles, type Family, type Profile } from './env-prof
 import { readProfileKey } from './hooks/env-key.js';
 import type { MenuTexts } from './menu-texts.js';
 import { acceptedProfiles } from './project.js';
-import { LOCAL } from './translator/errors.js';
+import { failureOf, LOCAL } from './translator/errors.js';
 import { startTranslator, TranslatorRefused } from './translator/index.js';
 
 /** How a request ended; the only thing that is shown of an answer. */
@@ -31,6 +31,7 @@ export type Outcome =
   | 'wrong-address-or-model'
   | 'not-openai'
   | 'not-chat'
+  | 'broken'
   | 'no-tool'
   | 'address-refused'
   | 'tls-refused';
@@ -152,9 +153,16 @@ function classifyFailure(status: number, type: unknown, message: unknown): { out
     if (message === LOCAL.notChat.message) return { outcome: 'not-chat' };
     if (message === LOCAL.unreachable.message) return { outcome: 'unreachable' };
     if (message === LOCAL.slow.message) return { outcome: 'timeout' };
+    // The gateway's own 5xx keeps its status (`failureOf`); every other `api_error` is the translator's, from an answer that broke.
+    if (message !== GATEWAY_FAILED) return { outcome: 'broken' };
   }
+  // A status only when the gateway sent it: not in an `error` event of a stream, and not for the translator's own 400.
+  if (message === LOCAL.tooLong.message || status === 200) return { outcome: 'broken' };
   return { outcome: 'unexpected', status };
 }
+
+/** What `failureOf` says of a gateway's own 5xx. */
+const GATEWAY_FAILED = failureOf(500, undefined).message;
 
 /** The error of an answer that is not a success, or of an `error` event inside a stream; `undefined` when there is none. */
 function failureIn(answer: LocalAnswer): { outcome: Outcome; status?: number } | undefined {
@@ -165,7 +173,7 @@ function failureIn(answer: LocalAnswer): { outcome: Outcome; status?: number } |
     const parsed = JSON.parse(json) as { error?: { type?: unknown; message?: unknown } };
     return classifyFailure(answer.status, parsed.error?.type, parsed.error?.message);
   } catch {
-    return { outcome: 'unexpected', status: answer.status };
+    return { outcome: 'broken' };
   }
 }
 
