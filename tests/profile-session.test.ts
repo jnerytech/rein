@@ -8,7 +8,7 @@ import { prepare, runSession } from '../src/launch.js';
 import { MENU_TEXTS } from '../src/menu-texts.js';
 import { loadPersonas } from '../src/personas.js';
 import { acceptedProfiles, projectRecordPath } from '../src/project.js';
-import { profileEnv, profileLines, profileSettings, soloEnv, startProfileSession, type ProfileFlags, type ProfileSession } from '../src/profile-session.js';
+import { namedProfileSession, profileEnv, profileLines, profileSettings, soloEnv, startProfileSession, type ProfileFlags, type ProfileSession } from '../src/profile-session.js';
 import { MODEL_IDS } from '../src/shared/model-ids.js';
 import { hasTmux } from '../src/team/tmux.js';
 import { sh, write } from './fakes/repo.js';
@@ -304,6 +304,33 @@ describe('which profile a session uses', () => {
     expect(() => w.start({}, { env: { ...w.env, CLAUDE_CONFIG_DIR: claudeDir } })).toThrow(/gateway/);
     settingsFile(URL_A);
     expect(w.start({}, { env: { ...w.env, CLAUDE_CONFIG_DIR: claudeDir } })).toMatchObject({ name: 'env' });
+  });
+});
+
+describe('a session started from inside a session', () => {
+  // The lead's `claude` has the profile's `env` from its `--settings`, and Claude Code gives it to the commands of its Bash tool: a team's
+  // `rein team add` runs there and must not read that environment as the project's (ADR 0012, section 10; ADR 0018, section 8).
+  const inside = { CLAUDECODE: '1', ANTHROPIC_BASE_URL: URL_A, ANTHROPIC_AUTH_TOKEN: 'sk-FAKE-from-settings', HTTPS_PROXY: 'http://proxy.example.com:3128' };
+  const member = (w: ReturnType<typeof world>, env: NodeJS.ProcessEnv, team: boolean) =>
+    () => namedProfileSession({ cwd: w.root, env, flags: {}, passthrough: [], texts, say: () => {}, team }, 'env');
+
+  it('does not read the environment of a team session as the project\'s', () => {
+    const w = world();
+    w.user(profile());
+    for (const name of Object.keys(inside).filter((n) => n !== 'CLAUDECODE')) {
+      const env = { ...w.env, CLAUDECODE: '1', [name]: inside[name as keyof typeof inside] };
+      expect(member(w, env, true)()).toMatchObject({ name: 'env' });
+    }
+    expect(member(w, { ...w.env, ...inside }, true)()).toMatchObject({ name: 'env' });
+  });
+
+  it('still stops a session that is not a team\'s, with the same message', () => {
+    const w = world();
+    w.user(profile());
+    for (const name of ['ANTHROPIC_BASE_URL', 'ANTHROPIC_AUTH_TOKEN', 'HTTPS_PROXY']) {
+      const env = { ...w.env, CLAUDECODE: '1', [name]: inside[name as keyof typeof inside] };
+      expect(member(w, env, false)).toThrow(new RegExp(`environment has ${name}`));
+    }
   });
 });
 
