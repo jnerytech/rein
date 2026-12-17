@@ -161,9 +161,8 @@ profile (a `settings.json` has no such field): the user sets it with `edit` or i
 - **One translator for each session, not one for the team.** Each member's process starts its own, on its
   own port, with its own local key. No record, no file, no tmux setting and no shared state is needed, so
   a team can have `openai` and `anthropic` profiles side by side (ADR 0018, item 8), and `resume`,
-  `add` and `refresh` need nothing new. The cost is a small server per session (measured: about 1 MB
-  at rest with a fake gateway on `http`; with a real `https` one it is not measured yet, up to about 20 MB
-  is the figure to use; see "What step 5 showed" and "What step 7 showed").
+  `add` and `refresh` need nothing new. The cost is a small server per session (measured: 1 to 4 MB
+  for typical short calls and about 20 MB at most after very large answers; see "What step 7 showed").
 - **The real key is read once, in rein's process,** with the same checks as the `token` mode of ADR 0018,
   item 5 (a regular file, no link, not tracked by git, one read that gives the origin and the key). It is
   kept in the memory of the translator only. A rotated key needs a restart, as in `token` mode.
@@ -715,10 +714,9 @@ Known limits (they do not block `implementation: done`; the docs name them):
 - The model decides the quality of the work (section 11).
 - One gateway of the NVIDIA NIM kind and one model were tested.
 
-What stays before `done`, by decision of 2026-12-17: the memory of a translator with a real `https`
-gateway (open questions), one long run with the real `claude` (a pause or reasoning of more than 6 minutes,
-and a task with many tools) and one short task with `REIN_THINKING=on`. The lead runs the last two and
-their results are added here as a dated note.
+What stays before `done`, by decision of 2026-12-17: one long run with the real `claude` (a pause or
+reasoning of more than 6 minutes, and a task with many tools) and one short task with `REIN_THINKING=on`.
+The lead runs both and the results are added here as a dated note. The memory is measured (above).
 
 What it changes:
 
@@ -726,15 +724,19 @@ What it changes:
   The docs say "tested against a fake gateway, not yet against a real one" (`docs/*/profiles.md`) and move
   to "tested against a real gateway (NVIDIA NIM, one model) on short tasks"; the items above that were not
   tested stay named as the limit.
-- **The memory is still to confirm.** Step 5b measured about 1 MB for a translator (a fake gateway on plain
-  `http`). Step 7 saw 94 to 97 MB for processes with a translator against 78 MB for processes of another
-  build (0.46.0) and another kind, so it proves nothing about the translator. The data of 5b leans the same
-  way: a member with no translator already held 96.0 MB there, as much as these 94 to 97 MB. What is
-  still open: a real `https` gateway loads the TLS code and the certificate store, which the fake gateway
-  of 5b never did, and that may cost some MB. Until the same build is measured with and without a
-  translator (open questions), the figure to
-  use is **up to about 20 MB for each process, to confirm**, about 140 MB for a team of seven at most. It is
-  small next to a model session, and it changes nothing of the design. Section 2 says so.
+- **The memory, measured (2026-12-17, developer-02).** Same build, same machine, a fake gateway on `https`
+  with a self-signed certificate trusted only through `NODE_EXTRA_CA_CERTS`, the process of a team member
+  that runs a fake `claude`, with a translator minus without one (two rounds; the base of the process is
+  about 95 MB): at rest +0.6 and −0.1 MB (heap +0.1); after 40 short calls +3.1 to +3.6 MB (heap +1.3);
+  after three long streamed answers of about 8 MB each (near the 16 MB limit) +20.2 to +25.4 MB (heap
+  +1.7); after three more long ones and 40 more short ones +20.9 and +21.0 MB, so it stops growing (heap
+  +1.6). The heap goes back and the resident memory does not, but it levels off: it is the peak of the
+  allocator and of native buffers after a large answer, not a leak. So the typical cost is **1 to 4 MB for
+  each process**, and **about 20 MB is the ceiling seen** (about 140 MB for a team of seven at most), which
+  agrees with the 16 to 19 MB seen in step 7. The limits: synthetic answers of 8 MB (real ones are usually
+  smaller), a fake `claude` and gateway, one machine. TLS was not the cause of a difference. The script is
+  `tests/manual/team-translator-memory-tls.test.ts`. It is small next to a model session and changes
+  nothing of the design. Section 2 says so.
 
 ## Decisions
 
@@ -764,8 +766,3 @@ Of the lead, within the plan, for the user:
   of section 6; until then the session meets a plain `400`. (Step 0 saw that error bodies are not always
   JSON, so the table reads a body only if it parses: a `400` whose body is not JSON never becomes
   "Prompt is too long", and step 3 has that case.)
-- What does a translator cost in memory with a real `https` gateway? Step 5b saw about 1 MB (plain `http`),
-  step 7 could not tell (see "What step 7 showed"). Proposed answer: the developer repeats the manual test
-  (`tests/manual/team-translator-memory.test.ts`) on the same build, with a fake gateway on `https` (a
-  self-signed certificate and `NODE_EXTRA_CA_CERTS`) for the `openai` members and the same for an
-  `anthropic` one, reading `VmRSS` of the process that runs `claude` at rest and after about 40 calls.
