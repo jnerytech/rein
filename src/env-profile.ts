@@ -20,7 +20,7 @@ export const ENV_PROFILE = 'env';
 const RESERVED = new Set(['env', 'default', 'gateway', 'model', 'tool', 'config', 'profile']);
 
 /** The key names after `REIN_` (and an optional `<NAME>_`), longest first, so the longest known one matches. */
-export const SUFFIXES = ['GATEWAY_URL', 'GATEWAY_KEY', 'MODEL_OPUS', 'MODEL_SONNET', 'MODEL_HAIKU', 'MODEL_FABLE', 'MODEL_DEFAULT', 'TOOL_SEARCH', 'KEY_MODE', 'CONFIG_DIR'] as const;
+export const SUFFIXES = ['GATEWAY_URL', 'GATEWAY_KEY', 'MODEL_OPUS', 'MODEL_SONNET', 'MODEL_HAIKU', 'MODEL_FABLE', 'MODEL_DEFAULT', 'TOOL_SEARCH', 'KEY_MODE', 'GATEWAY_API', 'THINKING', 'CONFIG_DIR'] as const;
 export type Suffix = (typeof SUFFIXES)[number];
 const BY_LENGTH = [...SUFFIXES].sort((a, b) => b.length - a.length);
 
@@ -83,15 +83,17 @@ export function originOf(value: string): Origin | undefined {
 }
 
 /** Why a value is refused. */
-export type ValueProblem = 'bad-url' | 'bad-key' | 'bad-model' | 'bad-default' | 'bad-tool-search' | 'bad-key-mode' | 'bad-config-dir';
+export type ValueProblem = 'bad-url' | 'bad-key' | 'bad-model' | 'bad-default' | 'bad-tool-search' | 'bad-key-mode' | 'bad-api' | 'bad-thinking' | 'bad-config-dir';
 
-const CHECKS: Record<'GATEWAY_URL' | 'GATEWAY_KEY' | 'MODEL' | 'MODEL_DEFAULT' | 'TOOL_SEARCH' | 'KEY_MODE' | 'CONFIG_DIR', (value: string) => ValueProblem | undefined> = {
+const CHECKS: Record<'GATEWAY_URL' | 'GATEWAY_KEY' | 'MODEL' | 'MODEL_DEFAULT' | 'TOOL_SEARCH' | 'KEY_MODE' | 'GATEWAY_API' | 'THINKING' | 'CONFIG_DIR', (value: string) => ValueProblem | undefined> = {
   GATEWAY_URL: (v) => (originOf(v) ? undefined : 'bad-url'),
   GATEWAY_KEY: (v) => (/^[\x21-\x7e]{1,4096}$/.test(v) ? undefined : 'bad-key'),
   MODEL: (v) => (/^[A-Za-z0-9._:/@-]{1,128}$/.test(v) ? undefined : 'bad-model'),
   MODEL_DEFAULT: (v) => ((FAMILIES as readonly string[]).includes(v) ? undefined : 'bad-default'),
   TOOL_SEARCH: (v) => (v === 'on' || v === 'off' ? undefined : 'bad-tool-search'),
   KEY_MODE: (v) => (v === 'helper' || v === 'token' ? undefined : 'bad-key-mode'),
+  GATEWAY_API: (v) => (v === 'anthropic' || v === 'openai' ? undefined : 'bad-api'),
+  THINKING: (v) => (v === 'on' || v === 'off' ? undefined : 'bad-thinking'),
   CONFIG_DIR: (v) => (isAbsolute(v) && !/[\u0000-\u001f\u007f-\u009f]/.test(v) ? undefined : 'bad-config-dir'),
 };
 
@@ -126,7 +128,10 @@ export type NoteCode =
   | ValueProblem
   | 'no-url'
   | 'no-key'
-  | 'default-without-model';
+  | 'default-without-model'
+  // Two lines of the profile that do not go together (ADR 0019, section 1).
+  | 'thinking-needs-openai'
+  | 'key-mode-with-openai';
 
 export interface Note {
   code: NoteCode;
@@ -154,6 +159,10 @@ export interface Profile {
   defaultFamily?: Family;
   toolSearch?: 'on' | 'off';
   keyMode: 'helper' | 'token';
+  /** Which API the gateway speaks (ADR 0019, section 1): `openai` goes through rein's translator. */
+  api: 'anthropic' | 'openai';
+  /** Whether the model is asked to reason; only with `openai`, and `off` when the file does not say. */
+  thinking?: 'on' | 'off';
   /** Only from the user's file. */
   configDir?: string;
   /** Not empty: the profile is listed but a session that uses it stops. */
@@ -361,7 +370,7 @@ export function readEnvProfiles(opts: EnvProfileOptions): EnvProfiles {
 }
 
 function profileOf(name: string, values: FileValues): Profile {
-  const profile: Profile = { name, file: values.file, source: values.source, hasKey: false, models: {}, keyMode: 'helper', problems: [] };
+  const profile: Profile = { name, file: values.file, source: values.source, hasKey: false, models: {}, keyMode: 'helper', api: 'anthropic', problems: [] };
   const problem = (code: NoteCode, suffix: Suffix): void => {
     const line = values.suffixes.get(suffix)?.line;
     profile.problems.push({ code, file: values.file, ...(line ? { line } : {}), name: keyNameOf(name, suffix), profile: name });
@@ -398,6 +407,16 @@ function profileOf(name: string, values: FileValues): Profile {
   const search = value('TOOL_SEARCH');
   if (search) profile.toolSearch = search as 'on' | 'off';
   if (value('KEY_MODE') === 'token') profile.keyMode = 'token';
+  if (value('GATEWAY_API') === 'openai') profile.api = 'openai';
+  const thinking = value('THINKING');
+  if (thinking) profile.thinking = thinking as 'on' | 'off';
+  // The two names only one of the APIs takes: the key never goes to `claude` with `openai`, and `thinking` is the translator's.
+  if (profile.api === 'openai') {
+    profile.thinking ??= 'off';
+    if (values.suffixes.get('KEY_MODE')?.value) problem('key-mode-with-openai', 'KEY_MODE');
+  } else if (thinking) {
+    problem('thinking-needs-openai', 'THINKING');
+  }
   const dir = value('CONFIG_DIR');
   if (dir) profile.configDir = dir;
   return profile;

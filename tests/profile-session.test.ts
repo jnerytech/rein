@@ -186,7 +186,7 @@ describe('the settings a profile session carries', () => {
     const w = world();
     w.user(profile(URL_A, KEY, MODELS));
     const session = w.start()!;
-    expect(profileSettings({ name: 'env', file: w.userFile, source: 'user', url: URL_A, hasKey: true, models: { opus: 'x' }, keyMode: 'token', problems: [] }, 'helper-command', ['Read(//a)'])).toEqual({
+    expect(profileSettings({ name: 'env', file: w.userFile, source: 'user', url: URL_A, hasKey: true, models: { opus: 'x' }, keyMode: 'token', api: 'anthropic', problems: [] }, 'helper-command', ['Read(//a)'])).toEqual({
       env: { ANTHROPIC_BASE_URL: URL_A, ANTHROPIC_DEFAULT_OPUS_MODEL: 'x', ANTHROPIC_DEFAULT_SONNET_MODEL: 'x', ANTHROPIC_DEFAULT_HAIKU_MODEL: 'x' },
       apiKeyHelper: '',
       permissions: { deny: ['Read(//a)'] },
@@ -556,5 +556,34 @@ describe('the flags', () => {
   it('rein team keeps them for its own parser: they are not taken out of the arguments', () => {
     expect(parseArgs(['team', '--profile', 'acme'], names, {})).toEqual({ action: 'team', argv: ['--profile', 'acme'] });
     expect(parseArgs(['--pt', 'team', 'start', '--no-env'], names, {})).toMatchObject({ action: 'team', argv: ['start', '--no-env'] });
+  });
+});
+
+describe('a profile for an OpenAI gateway (ADR 0019, step 4a)', () => {
+  it('does not start a session yet, and says why, before it asks anything', () => {
+    const w = world();
+    w.project('.env.local', profile(URL_A, KEY, 'REIN_GATEWAY_API=openai\n'));
+    expect(() => w.start()).toThrow(/needs the translator, which is not wired yet/);
+    expect(w.asked).toEqual([]);
+  });
+
+  it('says "through rein\'s translator" in the first-use question, and not for an Anthropic gateway', () => {
+    for (const language of ['en', 'pt-BR'] as const) {
+      const t = MENU_TEXTS[language].profileSession;
+      for (const via of ['address', 'choice'] as const) {
+        expect(t.question('nim', '.env.local', 'https://gw:443', via, 'openai')).toMatch(language === 'en' ? /through rein's translator/ : /pelo tradutor do rein/);
+        expect(t.question('nim', '.env.local', 'https://gw:443', via, 'anthropic')).not.toMatch(/translator|tradutor/);
+      }
+    }
+  });
+
+  it('does not ask again when only REIN_GATEWAY_API changes on an origin already accepted', () => {
+    const w = world();
+    w.project('.env.local', profile());
+    w.start();
+    expect(w.asked).toHaveLength(1);
+    w.project('.env.local', profile(URL_A, KEY, 'REIN_GATEWAY_API=anthropic\n'));
+    w.start();
+    expect(w.asked).toHaveLength(1);
   });
 });

@@ -53,10 +53,10 @@ describe('rein profile add', () => {
 
   it('asks every question in order, saves in the user file with mode 600 in a folder with mode 700, and prints the command without the key', async () => {
     const w = profileSetup();
-    const prompter = scripted(['gw-opus', 'gw-sonnet', '', '', 'opus', 'on', 'helper', 'user', KEY, true, false]);
+    const prompter = scripted(['anthropic', 'gw-opus', 'gw-sonnet', '', '', 'opus', 'on', 'helper', 'user', KEY, true, false]);
     await addProfile(w.io({ terminal: true, prompter }), 'acme', flags({ url: URL }));
     const t = MENU_TEXTS.en.profileCmd;
-    expect(prompter.asked).toEqual([t.qModel('opus'), t.qModel('sonnet'), t.qModel('haiku'), t.qModel('fable'), t.qDefault, t.qToolSearch, t.qKeyMode, t.qWhere, t.qKey, t.qSave, t.qTest]);
+    expect(prompter.asked).toEqual([t.qApi, t.qModel('opus'), t.qModel('sonnet'), t.qModel('haiku'), t.qModel('fable'), t.qDefault, t.qToolSearch, t.qKeyMode, t.qWhere, t.qKey, t.qSave, t.qTest]);
     expect(statSync(w.userFile).mode & 0o777).toBe(0o600);
     expect(statSync(join(w.userFile, '..')).mode & 0o777).toBe(0o700);
     const read = readEnvProfiles({ root: w.root, userFile: w.userFile });
@@ -71,7 +71,7 @@ describe('rein profile add', () => {
   it('asks the name and the address too when no flag gives them, and writes a key with # " \' $ \\ that the helper reads back', async () => {
     const w = profileSetup();
     const key = 'sk-FAKE#a"b\'c$d\\e';
-    const prompter = scripted(['acme', URL, '', '', '', '', 'none', 'helper', 'user', key, true, false]);
+    const prompter = scripted(['acme', URL, 'anthropic', '', '', '', '', 'none', 'helper', 'user', key, true, false]);
     await addProfile(w.io({ terminal: true, prompter }), undefined, flags());
     expect(prompter.asked[0]).toBe(MENU_TEXTS.en.profileCmd.qName);
     const origin = readEnvProfiles({ root: w.root, userFile: w.userFile }).profiles[0]!.origin!.text;
@@ -89,14 +89,14 @@ describe('rein profile add', () => {
   it('refuses a key or an address the reader would refuse, before writing', async () => {
     const w = profileSetup();
     await expect(addProfile(w.io({ terminal: true, prompter: scripted([]) }), 'acme', flags({ url: 'http://example.com' }))).rejects.toThrow();
-    const prompter = scripted(['', '', '', '', 'helper', 'user', 'a key with spaces']);
+    const prompter = scripted(['anthropic', '', '', '', '', 'helper', 'user', 'a key with spaces']);
     await expect(addProfile(w.io({ terminal: true, prompter }), 'acme', flags({ url: URL, toolSearch: 'on' }))).rejects.toThrow(/key was refused/);
     expect(existsSync(w.userFile)).toBe(false);
   });
 
   it('records nothing and writes nothing when the answer to Save? is no', async () => {
     const w = profileSetup();
-    const prompter = scripted(['', '', '', '', 'none', 'helper', 'project', KEY, true, false]);
+    const prompter = scripted(['anthropic', '', '', '', '', 'none', 'helper', 'project', KEY, true, false]);
     await addProfile(w.io({ terminal: true, prompter }), 'acme', flags({ url: URL }));
     expect(existsSync(join(w.root, '.env.local'))).toBe(false);
     expect(acceptedProfiles(w.root, w.env)).toEqual([]);
@@ -106,7 +106,7 @@ describe('rein profile add', () => {
   it('saved in a project file: records the profile and its origin, only after yes, and offers the exclude line once', async () => {
     const w = profileSetup();
     w.put(join(w.root, '.env.local'), '# mine\nFOO=1\n');
-    const prompter = scripted(['', '', '', '', 'none', 'helper', 'project', KEY, true, true, false]);
+    const prompter = scripted(['anthropic', '', '', '', '', 'none', 'helper', 'project', KEY, true, true, false]);
     await addProfile(w.io({ terminal: true, prompter }), 'acme', flags({ url: URL }));
     expect(acceptedProfiles(w.root, w.env)).toEqual([{ profile: 'acme', origin: 'https://gw.example.com:443', file: '.env.local', via: 'address' }]);
     expect(readFileSync(join(w.root, '.env.local'), 'utf8').startsWith('# mine\nFOO=1\n')).toBe(true);
@@ -125,7 +125,7 @@ describe('rein profile add', () => {
 describe('where the key goes', () => {
   it('is in the profile file and in no other file the commands write (records, state, exclude), nor in anything they say', async () => {
     const w = profileSetup();
-    const prompter = scripted(['', '', '', '', 'none', 'helper', 'project', KEY, true, true, false]);
+    const prompter = scripted(['anthropic', '', '', '', '', 'none', 'helper', 'project', KEY, true, true, false]);
     await addProfile(w.io({ terminal: true, prompter }), 'acme', flags({ url: URL }));
     useProfile(w.io(), 'acme');
     await listProfiles(w.io());
@@ -138,7 +138,7 @@ describe('where the key goes', () => {
 
 describe('equivalentCommand', () => {
   it('names every answer and never a key', () => {
-    const command = equivalentCommand('acme', { url: URL, models: { opus: 'gw-opus' }, defaultFamily: 'opus', toolSearch: 'on', keyMode: 'token' }, 'user');
+    const command = equivalentCommand('acme', { url: URL, models: { opus: 'gw-opus' }, defaultFamily: 'opus', toolSearch: 'on', keyMode: 'token', api: 'anthropic' }, 'user');
     expect(command).toBe(`rein profile add acme --url ${URL} --opus gw-opus --default opus --tool-search on --key-mode token --in user`);
   });
 });
@@ -201,7 +201,7 @@ describe('edit, key, remove, use and list', () => {
   it('edit in a terminal starts on the current values and keeps the key when asked to', async () => {
     const w = profileSetup();
     w.put(w.userFile, content);
-    const prompter = scripted([URL, 'old', '', '', '', 'opus', 'none', 'helper', 'keep']);
+    const prompter = scripted([URL, 'anthropic', 'old', '', '', '', 'opus', 'none', 'helper', 'keep']);
     await editProfile(w.io({ terminal: true, prompter }), 'a', flags());
     const profile = readEnvProfiles({ root: w.root, userFile: w.userFile }).profiles.find((p) => p.name === 'a')!;
     expect(profile).toMatchObject({ hasKey: true, defaultFamily: 'opus' });
@@ -253,5 +253,98 @@ describe('edit, key, remove, use and list', () => {
     await runProfile([], w.io({ texts: MENU_TEXTS['pt-BR'] }));
     expect(w.lines.join('\n')).toContain('rein profile list');
     expect(w.lines.join('\n')).toContain('perfis');
+  });
+});
+
+describe('the API of a profile (ADR 0019, step 4a)', () => {
+  const t = MENU_TEXTS.en.profileCmd;
+  const file = (w: ReturnType<typeof profileSetup>) => readFileSync(w.userFile, 'utf8');
+  const profileOf = (w: ReturnType<typeof profileSetup>, name = 'nim') => readEnvProfiles({ root: w.root, userFile: w.userFile }).profiles.find((p) => p.name === name)!;
+  const openai = `REIN_NIM_GATEWAY_URL='${URL}'\nREIN_NIM_GATEWAY_KEY='${KEY}'\nREIN_NIM_GATEWAY_API='openai'\nREIN_NIM_THINKING='off'\n`;
+
+  it('reads --api and --thinking, and refuses a value out of the set', () => {
+    expect(parseProfileArgs(['add', 'nim', '--api', 'openai', '--thinking=on']).flags).toMatchObject({ api: 'openai', thinking: 'on' });
+    expect(() => parseProfileArgs(['add', 'nim', '--api', 'gemini'])).toThrow(/anthropic, openai/);
+    expect(() => parseProfileArgs(['add', 'nim', '--thinking', 'maybe'])).toThrow(/on, off/);
+  });
+
+  it('add asks which API right after the address, explains both kinds, and asks the thinking and not the key mode for openai', async () => {
+    const w = profileSetup();
+    const prompter = scripted(['openai', 'on', 'nvidia/model-a', '', '', '', 'none', 'none', 'user', KEY, true, false]);
+    await addProfile(w.io({ terminal: true, prompter }), 'nim', flags({ url: URL }));
+    expect(prompter.asked).toEqual([t.qApi, t.qThinking, t.qModel('opus'), t.qModel('sonnet'), t.qModel('haiku'), t.qModel('fable'), t.qDefault, t.qToolSearch, t.qWhere, t.qKey, t.qSave, t.qTest]);
+    expect(t.apiAnthropic).toContain('/v1/messages');
+    expect(t.apiOpenai).toMatch(/\/chat\/completions.*translator.*NIM or vLLM/);
+    expect(profileOf(w)).toMatchObject({ api: 'openai', thinking: 'on', keyMode: 'helper', models: { opus: 'nvidia/model-a' }, problems: [] });
+    expect(file(w)).not.toContain('KEY_MODE');
+    const command = w.lines.find((line) => line.includes('rein profile add nim'))!;
+    expect(command).toContain('--api openai --thinking on');
+    expect(command).not.toContain('--key-mode');
+    expect(w.lines.join('\n')).toContain('API: openai (thinking on)');
+    expect(w.lines.join('\n')).not.toContain(KEY);
+  });
+
+  it('add with flags asks nothing about the API, and refuses --key-mode with openai and --thinking without it', async () => {
+    const w = profileSetup();
+    const prompter = scripted(['', '', '', '', '', 'user', KEY, true, false]);
+    await addProfile(w.io({ terminal: true, prompter }), 'nim', flags({ url: URL, api: 'openai', thinking: 'off' }));
+    expect(prompter.asked).not.toContain(t.qApi);
+    expect(profileOf(w)).toMatchObject({ api: 'openai', thinking: 'off' });
+    const other = profileSetup();
+    await expect(addProfile(other.io({ terminal: true, prompter: scripted([]) }), 'nim', flags({ url: URL, api: 'openai', keyMode: 'token' }))).rejects.toThrow(/key mode/);
+    await expect(addProfile(other.io({ terminal: true, prompter: scripted(['anthropic']) }), 'nim', flags({ url: URL, thinking: 'on' }))).rejects.toThrow(/Thinking/);
+    expect(existsSync(other.userFile)).toBe(false);
+  });
+
+  it('an Anthropic profile is written with no API line, as before', async () => {
+    const w = profileSetup();
+    await addProfile(w.io({ terminal: true, prompter: scripted(['anthropic', '', '', '', '', 'none', 'helper', 'user', KEY, true, false]) }), 'plain', flags({ url: URL }));
+    expect(file(w)).not.toMatch(/GATEWAY_API|THINKING/);
+    expect(profileOf(w, 'plain')).toMatchObject({ api: 'anthropic' });
+  });
+
+  it('edit with flags changes the API: openai takes the key mode line out, anthropic takes the thinking line out, and a flag that does not fit is refused', async () => {
+    const w = profileSetup();
+    w.put(w.userFile, `REIN_NIM_GATEWAY_URL='${URL}'\nREIN_NIM_GATEWAY_KEY='${KEY}'\nREIN_NIM_KEY_MODE='token'\n`);
+    await expect(editProfile(w.io(), 'nim', flags({ thinking: 'on' }))).rejects.toThrow(/Thinking/);
+    await editProfile(w.io(), 'nim', flags({ api: 'openai' }));
+    expect(profileOf(w)).toMatchObject({ api: 'openai', thinking: 'off', keyMode: 'helper', problems: [] });
+    expect(file(w)).not.toContain('KEY_MODE');
+    await expect(editProfile(w.io(), 'nim', flags({ keyMode: 'token' }))).rejects.toThrow(/key mode/);
+    await editProfile(w.io(), 'nim', flags({ thinking: 'on' }));
+    expect(profileOf(w).thinking).toBe('on');
+    await editProfile(w.io(), 'nim', flags({ api: 'anthropic' }));
+    expect(file(w)).not.toMatch(/GATEWAY_API|THINKING/);
+    expect(profileOf(w)).toMatchObject({ api: 'anthropic', problems: [] });
+  });
+
+  it('edit in a terminal starts on the profile\'s API and thinking', async () => {
+    const w = profileSetup();
+    w.put(w.userFile, openai);
+    const starts: unknown[] = [];
+    const prompter = scripted([URL, 'openai', 'on', '', '', '', '', 'none', 'none', 'keep']);
+    const select = prompter.select;
+    prompter.select = async (message, choices, initial) => (starts.push(initial), select(message, choices, initial));
+    await editProfile(w.io({ terminal: true, prompter }), 'nim', flags());
+    expect(starts.slice(0, 2)).toEqual(['openai', 'off']);
+    expect(profileOf(w)).toMatchObject({ api: 'openai', thinking: 'on' });
+  });
+
+  it('list shows the API, and use refuses an openai profile for now, saving nothing', () => {
+    const w = profileSetup();
+    w.put(w.userFile, `${openai}REIN_PLAIN_GATEWAY_URL='${URL}'\nREIN_PLAIN_GATEWAY_KEY='${KEY}'\n`);
+    listProfiles(w.io());
+    expect(w.lines.find((line) => line.startsWith('nim'))).toMatch(/openai$/);
+    expect(w.lines.find((line) => line.startsWith('plain'))).toMatch(/anthropic$/);
+    expect(() => useProfile(w.io(), 'nim')).toThrow(LocalizedError);
+    try {
+      useProfile(w.io(), 'nim');
+    } catch (err) {
+      expect((err as LocalizedError).localized(MENU_TEXTS.en)).toContain('not wired in yet');
+      expect((err as LocalizedError).localized(MENU_TEXTS['pt-BR'])).toContain('ainda não está ligado');
+    }
+    expect(savedProfile(w.root, w.env)).toBeUndefined();
+    useProfile(w.io(), 'plain');
+    expect(savedProfile(w.root, w.env)).toBe('plain');
   });
 });

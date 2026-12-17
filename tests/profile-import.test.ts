@@ -232,3 +232,37 @@ describe('taking the source away', () => {
     expect(existsSync(other)).toBe(true);
   });
 });
+
+describe('the API of an imported profile (ADR 0019, step 4a)', () => {
+  const base = `REIN_NIM_GATEWAY_URL='${URL_A}'\nREIN_NIM_GATEWAY_KEY='${KEY}'\n`;
+
+  it('copies REIN_GATEWAY_API and REIN_THINKING of a .env', async () => {
+    const w = profileSetup();
+    const source = join(w.base, 'nim.env');
+    w.put(source, `${base}REIN_NIM_GATEWAY_API=openai\nREIN_NIM_THINKING=on\n`);
+    await importProfiles(w.io({ terminal: true, prompter: scripted([true, false]) }), source, flags());
+    expect(readEnvProfiles({ root: w.root, userFile: w.userFile }).profiles[0]).toMatchObject({ name: 'nim', api: 'openai', thinking: 'on', problems: [] });
+  });
+
+  it('does not copy a profile whose API or thinking value is not accepted, or whose lines do not go together, and names the key', async () => {
+    const w = profileSetup();
+    const source = join(w.base, 'bad.env');
+    w.put(source, `${base}REIN_NIM_GATEWAY_API=gemini\nREIN_OTHER_GATEWAY_URL='${URL_B}'\nREIN_OTHER_GATEWAY_KEY='${KEY}'\nREIN_OTHER_THINKING=on\nREIN_ONE_GATEWAY_URL='${URL_B}'\nREIN_ONE_GATEWAY_KEY='${KEY}'\nREIN_ONE_GATEWAY_API=openai\nREIN_ONE_KEY_MODE=token\n`);
+    await expect(importProfiles(w.io({ terminal: true, prompter: scripted([]) }), source, flags())).rejects.toThrow(LocalizedError);
+    const said = w.lines.join('\n');
+    expect(said).toContain('REIN_NIM_GATEWAY_API');
+    expect(said).toContain('REIN_OTHER_THINKING');
+    expect(said).toContain('REIN_ONE_KEY_MODE');
+    expect(said).not.toContain('gemini');
+  });
+
+  it('never makes an openai profile from a settings.json', () => {
+    const w = profileSetup();
+    const source = join(w.base, 'settings.json');
+    w.put(source, JSON.stringify({ env: { ANTHROPIC_BASE_URL: URL_A, ANTHROPIC_AUTH_TOKEN: KEY, REIN_GATEWAY_API: 'openai', REIN_THINKING: 'on' } }));
+    const read = readSource(source);
+    if ('refused' in read) throw new Error(`refused: ${read.refused}`);
+    const [profile] = read.profiles;
+    expect([...profile!.values.keys()].sort()).toEqual(['GATEWAY_KEY', 'GATEWAY_URL']);
+  });
+});
