@@ -207,6 +207,26 @@ function checkAddress(address: string): void {
   }
 }
 
+/** The switches of Claude Code's cloud providers (2.1.347: `claude auth status` says `third_party` for each), and the values that turn one on: `0`, `false` and the like do not. */
+export const PROVIDER_SWITCHES = [
+  'CLAUDE_CODE_USE_BEDROCK',
+  'CLAUDE_CODE_USE_VERTEX',
+  'CLAUDE_CODE_USE_FOUNDRY',
+  'CLAUDE_CODE_USE_ANTHROPIC_AWS',
+  'CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD',
+  'CLAUDE_CODE_USE_MANTLE',
+];
+/** The other `CLAUDE_CODE_USE_*` switches Claude Code has, which do not change the account. */
+export const HARMLESS_SWITCHES = ['CLAUDE_CODE_USE_CCR_V2', 'CLAUDE_CODE_USE_COWORK_PLUGINS', 'CLAUDE_CODE_USE_NATIVE_FILE_SEARCH', 'CLAUDE_CODE_USE_POWERSHELL_TOOL'];
+const SWITCH_ON = /^\s*(1|true|yes|on)\s*$/i;
+/** Whether the `env` of a settings file turns `name` on: Claude Code reads the value as text (`1`, `true` and `[1]` are on; `0`, `false`, `null` and `[]` are not). */
+export function switchedOn(settings: Record<string, unknown>, name: string): boolean {
+  const env = settings.env;
+  if (typeof env !== 'object' || env === null || Array.isArray(env)) return false;
+  const value = (env as Record<string, unknown>)[name];
+  return value !== undefined && SWITCH_ON.test(String(value));
+}
+
 /** True inside a Claude Code session: its `Bash` tool and what a hook runs have `CLAUDECODE`. */
 export function insideSession(env: NodeJS.ProcessEnv): boolean {
   return Boolean(env.CLAUDECODE);

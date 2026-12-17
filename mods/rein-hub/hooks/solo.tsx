@@ -27,6 +27,11 @@ async function isTeam($: EngineInterface): Promise<boolean> {
   return Boolean(await $.env.get('REIN_TEAM_RUN'))
 }
 
+/** REIN_ACCOUNT is set by rein when it starts the session; only the characters of a label are kept, as the record's are. */
+function accountOf(text: string | undefined): string | undefined {
+  return text?.replace(/[^A-Za-z0-9._: ()\[\]-]/g, '').trim() || undefined
+}
+
 /** This session's figures, read from the engine. */
 async function reading($: EngineInterface): Promise<SoloSnapshot> {
   const usage = await $.session.usage({ breakdown: 'summary' })
@@ -36,6 +41,7 @@ async function reading($: EngineInterface): Promise<SoloSnapshot> {
   return {
     model,
     effort: (await $.env.get('REIN_EFFORT')) || undefined,
+    account: accountOf(await $.env.get('REIN_ACCOUNT')),
     contextTokens: usage.context.tokens,
     window: usage.context.window || modelWindow(model),
     compactAt: isOn ? b?.autoCompactThreshold : undefined,

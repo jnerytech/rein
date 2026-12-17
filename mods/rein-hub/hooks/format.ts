@@ -378,7 +378,7 @@ export const W = {
   hEffort: 'effort',
   hCost: 'cost',
   hBranch: 'branch',
-  hProfile: 'profile',
+  hProfile: 'account',
   hIn: 'in',
   hCacheWrite: 'cache wr',
   hCacheRead: 'cache rd',

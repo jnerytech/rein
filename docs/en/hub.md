@@ -24,7 +24,7 @@ Then come the columns:
 | `member` | `lead` or the member's name. A `!` after it means its [context is out of date](project-context.md#project-context): its context files changed since it started. The pane's last line says so. |
 | `persona` | The member's persona. |
 | `branch` | The member's git branch, when it works in its own worktree. The column shows only when some member has one; a long branch loses its start, not its end. |
-| `profile` | The [gateway profile](profiles.md#profiles-in-a-team) the session runs with, as `name (host)`. The column shows only when some session has one. |
+| `account` | What the session runs in: its [gateway profile](profiles.md#profiles-in-a-team), as `name (host)`, or, with no profile, `claude.ai`, `gateway <host>`, `Anthropic API key`, `Anthropic token` or `cloud provider`. The column shows only when some session has an account the record knows (teams started before it was recorded show none). A session with no team shows its account beside the model. |
 | `state` | `busy`, `idle`, `starting`, `exited` or `stopped`; for busy and idle, for how long. |
 | `ctx` | Context used, as a bar and a percentage of where the session auto-compacts when the compact column shows a figure (capped at the model's window), else of the model's window; stops at 100%. |
 | `tokens` | Context used and the model's context window, in tokens (for example `270.8k/1.0M`). |

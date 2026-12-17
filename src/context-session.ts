@@ -102,7 +102,7 @@ export async function runPersonaCopy(request: PersonaCopyRequest, catalog: Perso
   const args = prepare(catalog, withPromptRefresh(withSoloHub(withNotices({ ...options, profile }, guard)), bin), { settings: guard.settings });
   exportEffort(args);
   const before = watchCopies(request.names.map((name, i) => [personaEnglishPath(name), paths[i]!] as const));
-  const end = await runSession(bin, args, { env: soloEnv(profile, guard.env) });
+  const end = await runSession(bin, args, { env: soloEnv(profile, guard.env, options.passthrough) });
   const items = personaCopyItems(request.names, paths).filter((item, i) => englishAt(item.path) !== undefined && englishAt(item.path) !== before.before[i]!.copy);
   try {
     finishCopies(items, texts.promptCopy, printErr);

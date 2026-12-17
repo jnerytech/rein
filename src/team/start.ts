@@ -7,6 +7,7 @@ import type { PersonaCatalog } from '../personas.js';
 import { numberMembers, projectTeamNotice, validateTeam, type TeamDef } from './definition.js';
 import { profileFilesOf, sessionOf, startProfiles, type ProfileFlags } from './profiles.js';
 import { checkTeamAccount, describeTeamAccount } from './account.js';
+import { accountLabel } from '../shared/run-record.js';
 import { attachLine } from './member.js';
 import { realPorts, type TeamPorts } from './ports.js';
 import { refuseHooksOff } from './hooks-check.js';
@@ -144,7 +145,7 @@ export function startTeam(def: TeamDef, team: string, catalog: PersonaCatalog, o
   }
 
   // Before anything is made: the folder's account, and what the terminal exports that the team will not use (ADR 0012, section 10).
-  checkTeamAccount(ports, { kind: 'new', cwd, lang });
+  const { account } = checkTeamAccount(ports, { kind: 'new', cwd, lang });
 
   // The profiles are read and checked once, with the first-use question, before any record or session is made (ADR 0018, item 8).
   const profiles = startProfiles(team, numberMembers(def.members), cwd, opts.profile ?? {}, ports, texts);
@@ -159,7 +160,7 @@ export function startTeam(def: TeamDef, team: string, catalog: PersonaCatalog, o
   const taken: string[] = [];
   let warned = false;
   for (;;) {
-    const run = createRun(def, team, cwd, { tuningOf, workspaceOf, taken, profiles }, ports);
+    const run = createRun(def, team, cwd, { tuningOf, workspaceOf, taken, profiles, account: accountLabel(account) }, ports);
     if (run.members.length > 0) requireTrustedMembers(run, run.members, ports);
     if (!warned) {
       warnUncommitted(run, ports);
