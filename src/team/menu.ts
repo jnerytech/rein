@@ -277,7 +277,7 @@ export async function runTeamMenu(
       type SavedChoice = 'launch' | 'language' | 'tier' | 'worktrees' | 'profiles' | 'cancel';
       const savedPick = teamPickOf(cwd, name, process.env);
       const savedProfileSteps = teamProfileSteps({ cwd, env: process.env, texts: t, screen: clackScreen(t) }, savedPick, () => def.members, () => name);
-      const hasProfiles = sessionProfiles(cwd, process.env).usable.length > 0;
+      const hasProfiles = sessionProfiles(cwd, process.env).profiles.length > 0;
       let decision: SavedChoice | typeof BACK;
       let after: SaveChoice = 'none';
       /** What this screen changed, to be written back to the team's file. */
@@ -906,7 +906,7 @@ async function buildTeam(
 
   const pick: TeamPick = { byMember: {} };
   const profileSteps = teamProfileSteps({ cwd, env: process.env, texts: t, screen: clackScreen(t) }, pick, () => numberMembers(draftDef(d).members), () => d.name ?? 'team');
-  const hasProfiles = sessionProfiles(cwd, process.env).usable.length > 0;
+  const hasProfiles = sessionProfiles(cwd, process.env).profiles.length > 0;
 
   /** What the review offers to change, each with the steps it asks again. */
   const changes = (): { value: Review; label: string; steps: Step[] }[] => [

@@ -740,7 +740,7 @@ export async function runInteractive(
   const profileStep: Step = async () => {
     // A profile named on the way in (--profile) is not asked again, and a saved session keeps what the files give.
     if (quick || givenProfile) return 'skip';
-    const { usable, first } = sessionProfiles(cwd, process.env);
+    const { profiles: usable, first } = sessionProfiles(cwd, process.env);
     if (usable.length === 0) return 'skip';
     note(t.profileMenu.same('rein --profile <name>'), t.profileMenu.session);
     const picked = await askStep(

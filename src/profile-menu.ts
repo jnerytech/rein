@@ -56,7 +56,7 @@ class Rewind extends Error {
 }
 
 /** How Esc is read after the first question: it goes one question back, or answers no (for questions asked after something was written). */
-type EscPolicy = 'rewind' | 'no';
+type EscPolicy = 'rewind' | 'no' | ((message: string) => boolean);
 
 /**
  * Runs `flow` (the function of a command) with a `Prompter` made of the screen. Esc on a question throws out of the flow and the flow is
@@ -75,7 +75,8 @@ export async function runFlow(screen: Screen, flow: (prompter: Prompter) => Prom
       const old = before.get(index);
       const answer = await put(old?.message === message ? old.answer : fallback);
       if (answer === BACK) {
-        if (escape === 'no' && index > 0) return false as T;
+        // A function names the questions asked after the write: Esc there says no, and the flow is not run again.
+        if (typeof escape === 'function' ? escape(message) : escape === 'no' && index > 0) return false as T;
         if (index === 0) throw new FlowBack();
         answers.length = index - 1;
         throw new Rewind();
@@ -233,7 +234,8 @@ async function importScreen(menu: MenuIo): Promise<void> {
     const read = readSource(pathOf(), menu.env);
     if ('refused' in read) {
       // Said with the command's words, then the file is asked again.
-      await attempt(menu, () => importProfiles(ioOf(menu), pathOf(), noFlags()));
+      const never: Prompter = { text: async () => '', select: async (_m, options) => options[0]!.value, confirm: async () => false, password: async () => '' };
+      await attempt(menu, () => importProfiles(ioOf(menu, never), pathOf(), noFlags()));
       return 'back';
     }
     source = read;
@@ -315,17 +317,17 @@ export async function profilesMenu(menu: MenuIo): Promise<void> {
     at = picked;
     if (picked === NEW) {
       same(menu, 'rein', 'profile', 'add', '[<name>]');
-      await attempt(menu, () => runFlow(menu.screen, (prompter) => addProfile(ioOf(menu, prompter), undefined, noFlags())));
+      await attempt(menu, () => runFlow(menu.screen, (prompter) => addProfile(ioOf(menu, prompter), undefined, noFlags()), (message) => message === menu.texts.profileCmd.qTest));
     } else if (picked === IMPORT) await importScreen(menu);
     else await profileScreen(menu, picked);
   }
 }
 
-/** The profiles a session can pick, in the order of the files, each with where it sends the key; a profile with a problem is listed and cannot be picked. */
-export function sessionProfiles(cwd: string, env: NodeJS.ProcessEnv): { read: EnvProfiles; usable: Profile[]; first: string | undefined } {
+/** Every profile the files have, in their order (one with a problem is listed and `profileLabel` disables it), and the one the files give. */
+export function sessionProfiles(cwd: string, env: NodeJS.ProcessEnv): { read: EnvProfiles; profiles: Profile[]; first: string | undefined } {
   const read = readEnvProfiles({ root: checkoutRoot(cwd), userFile: userProfileFile(env) });
   const chosen = chooseProfile(read, { saved: savedProfile(cwd, env) });
-  return { read, usable: read.profiles, first: 'name' in chosen && chosen.name !== undefined ? chosen.name : undefined };
+  return { read, profiles: read.profiles, first: 'name' in chosen && chosen.name !== undefined ? chosen.name : undefined };
 }
 
 /** The label of a profile in a list of choices, with where it sends the key. */

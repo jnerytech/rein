@@ -21,6 +21,7 @@ import {
 import { walk } from '../src/interactive.js';
 import { saveTeamProfileChoice, teamProfileChoice } from '../src/project.js';
 import { profileSetup, scripted } from './fakes/profile-io.js';
+import { sh } from './fakes/repo.js';
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -183,6 +184,17 @@ describe('Import from a .env', () => {
     expect(screen.said.join('\n')).toContain('rein profile import');
   });
 
+  it('says why a file is refused (git tracks it) and copies nothing', async () => {
+    const w = profileSetup();
+    w.put(join(w.root, '.env'), source);
+    sh(w.root, 'add', '-f', '.env');
+    const screen = fakeScreen([IMPORT, '.env', BACK, BACK, BACK]);
+    await profilesMenu(menuOf(w, screen));
+    expect(existsSync(w.userFile)).toBe(false);
+    expect(screen.said.join('\n')).toMatch(/git/);
+    expect(screen.said.join('\n')).not.toMatch(/terminal/);
+  });
+
   it('copies nothing when the first question is answered with Esc', async () => {
     const w = profileSetup();
     w.put(join(w.root, '.env'), source);
@@ -324,6 +336,8 @@ describe('Esc and the key, the writes and the test (ADR 0018, item 11)', () => {
     expect(screen.asked.filter((m) => m === t.profileCmd.qSave)).toHaveLength(1);
     expect(screen.asked.filter((m) => m === t.profileCmd.qKey)).toHaveLength(1);
     expect(screen.asked.at(-2)).toBe(t.profileCmd.qTest);
+    // No error shown after a save that worked, and the profile is not asked to exist twice.
+    expect(screen.said.join('\n')).not.toMatch(/exists/);
     expect(readFileSync(w.userFile, 'utf8')).toBe(bytes);
   });
 });
