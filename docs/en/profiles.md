@@ -104,7 +104,7 @@ A profile with a gateway replaces your claude.ai login for that session. If your
 
 ## Use a gateway that speaks the OpenAI API
 
-Claude Code talks to a gateway in the Anthropic API (`/v1/messages`). Some gateways, such as NVIDIA NIM and vLLM, speak only the OpenAI API (`/chat/completions`), and Claude Code cannot use them directly. Set `REIN_<NAME>_GATEWAY_API=openai` in the profile and rein translates between the two, on your own machine. Gateways that already speak the Anthropic API stay as they are (`anthropic`, the default). So far only the shape of a NVIDIA NIM gateway has been studied, and the translator is tested against a fake gateway, not yet against a real one.
+Claude Code talks to a gateway in the Anthropic API (`/v1/messages`). Some gateways, such as NVIDIA NIM and vLLM, speak only the OpenAI API (`/chat/completions`), and Claude Code cannot use them directly. Set `REIN_<NAME>_GATEWAY_API=openai` in the profile and rein translates between the two, on your own machine. Gateways that already speak the Anthropic API stay as they are (`anthropic`, the default). The translator has been tested against a real gateway (NVIDIA NIM, one model) on short tasks. Not tested yet: `REIN_<NAME>_THINKING=on`; a pause or reasoning longer than 6 minutes; a long task with many tools; images.
 
 A profile `nim` in your user file:
 
@@ -130,7 +130,7 @@ The address is the base of the gateway, the one that has `/chat/completions` und
 
 **No proxy for the gateway.** The way from your machine to the gateway never goes through a network proxy (`HTTPS_PROXY`, `HTTP_PROXY`, not even with `NODE_USE_ENV_PROXY=1`), so the real key never goes to a proxy. A gateway that is reachable only through a proxy does not work in this mode: the test says "timed out". rein adds `127.0.0.1` to the `NO_PROXY` of the session, so `claude` reaches the translator even when you have a proxy.
 
-**In a team.** Each process, the lead's and each member's, starts its own translator, on its own port and with its own local key. Nothing of the translator (no port, no key) goes in the team's record, `resume`, `add` and `refresh` need no new step, and a team can mix `openai` and `anthropic` profiles. Each translator measured about 1 MB at rest and about 3 MB after 40 short calls, so seven members add about 20 MB.
+**In a team.** Each process, the lead's and each member's, starts its own translator, on its own port and with its own local key. Nothing of the translator (no port, no key) goes in the team's record, `resume`, `add` and `refresh` need no new step, and a team can mix `openai` and `anthropic` profiles. Each process with a translator uses a few megabytes more: about 1 MB was measured against a fake gateway, and the figure to expect is up to about 20 MB for each process, still to confirm, so up to about 140 MB for seven.
 
 **What does not work.**
 
