@@ -8,9 +8,10 @@ Usage:
   rein team <name> [options]             Start the saved team <name>
   rein team --members a,b,c [options]    Start an ad hoc team with these member personas
   rein team --dynamic [options]          Start a team whose lead recruits and removes members
-  rein team add <persona|member> [--new] [--name <n>] [--autocompact <w>] [--run <run>] [--print-cmd]
+  rein team add <persona|member> [--new] [--name <n>] [--autocompact <w>] [--profile <name>] [--run <run>] [--print-cmd]
                                          Start one more member, or bring back a removed one
-                                         (--autocompact: that member's own window)
+                                         (--autocompact: that member's own window; --profile: the gateway
+                                         profile of a new member, else the team's; a brought-back one keeps its own)
   rein team attach <member> [--run <run>]
                                          Open a member in this terminal (tmux; detach with Ctrl+B then D)
   rein team status [<run>]               Members, session names, state and attach commands
@@ -63,6 +64,9 @@ Options for starting a team:
   --project              With --save: save it in the project's .rein/teams, wherever the project is
   --user                 With --save: save it in your config folder, for every project
   --print-cmd            Print the commands it would run instead of starting anything (also: add, resume)
+  --profile <name>       Gateway profile for the lead and for every member that names none (see rein profile list)
+  --profiles a=p,b=q     A profile for a persona (a=p) or for one member (b=q); a member's wins over its persona's
+  --no-env               Ignore the REIN_* profile files: every session uses your own account
   --quota <5h=80,7d=60>  Limit the team's use of the account's quota, in percent of each window (80 sets both);
                          measured and shown only: nothing stops yet. Subscription accounts only
   --quota-margins <10,5,2>  Warning, checkpoint and stop sit this far under the limit (7d=15,8,3 for one window)
