@@ -532,7 +532,7 @@ team of seven members on an `openai` profile has seven small local servers, one 
 Each step ships alone, with the gate (`npm run typecheck`, `npm test`, `npm run build`, `npm run test:hub`).
 Where it stands (2026-12-17): steps 1 to 6 are in `main` (5b: a translator for each process of a team;
 6: the docs, which say the translator is not yet tested against a real gateway). Step 7 (the real gateway,
-the lead's) is not started, and the hub's cost for an `openai` profile (a dash) is written but not in `main`.
+the lead's) is not started, and the hub's cost for an `openai` profile (a dash) is briefed but not in `main`.
 Tests use fake keys and a fake OpenAI server; the real gateway is the lead's alone.
 
 0. **Structure of the real gateway (lead, no code; done on 2026-12-16, result in the section "What step 0
