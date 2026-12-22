@@ -27,7 +27,7 @@ being saved inside it, with the option of putting `.rein/` in `.gitignore`.
 | Personas | `~/.config/rein/personas` | yes: `.rein/personas` |
 | `project.json` (key, path, remote, `seenRepo`, declined setup) | `projects/<key>/project.json` | none |
 | Run record, lock, session records | `<stateDir>/<run>.json`, `<run>.lock`, `<run>/sessions/` | none |
-| Member worktrees (ADR 0005) | `<stateDir>/worktrees/<run>/<member>` | none |
+| Member worktrees (ADR 0005) | `<stateDir>/worktrees/<run>/<member>` (until ADR 0005, section 9) | none |
 | `last.json`, global context, the hub | `~/.config/rein/` | not per project: out of scope |
 
 **Forces:**
@@ -63,14 +63,15 @@ being saved inside it, with the option of putting `.rein/` in `.gitignore`.
 | ADRs, when the project has no convention of its own | `projects/<key>/adr/` | `.rein/adr/` |
 | Task board and specs of a run | `<stateDir>/<run>/` | `.rein/runs/<run>/` |
 | Saved teams, personas | unchanged: user folder, or `.rein/teams` and `.rein/personas` as today | unchanged |
-| Run record, lock, session records, worktrees, `project.json` | always `<stateDir>` or `projects/<key>/` | the same: never in the repository (user, 2026-12-11) |
+| Run record, lock, session records, `project.json` (worktrees: ADR 0005, section 9) | always `<stateDir>` or `projects/<key>/` | the same: never in the repository (user, 2026-12-11) |
 
 Why the last row never moves:
 
 - **The run record, lock and session records** are machine state (absolute paths, process ids, host
   sessions), read by the hub and by prune from `<stateDir>`.
-- **Worktrees** inside the repository would reopen ADR 0005 D3 (test runners and `tsc` would see them).
-  Their path is also a one-way door, since Claude Code keys conversations on it.
+- **Worktrees** do not follow the storage mode. ADR 0005, section 9 (2026-12-22) decides their place: outside
+  the repository by default, and in `.rein/worktrees` only when the user chooses it. Switching the mode never
+  moves them, since Claude Code keys conversations on their path.
 - **`project.json`** holds `seenRepo`. In the repository, a cloned project could mark its own context
   as already seen and skip the warning.
 
@@ -405,7 +406,8 @@ from ADR 0005 step 1. Each step changes en and pt-BR together, ships with README
 - **D4. Switching moves the files: copy, check, delete the source, refuse a collision** (user,
   2026-12-11).
 - **D5. The run record, lock, session records, worktrees and `project.json` always stay outside the
-  repository** (user, 2026-12-11).
+  repository** (user, 2026-12-11). **Amended (2026-12-22):** the worktrees have a choice of their own, ADR 0005,
+  section 9.
 
 ## Review fixes (reviewer-01, 2026-12-11)
 
