@@ -75,7 +75,12 @@ function coversFolder(pattern: string, folders: readonly string[], root: string 
   if (!path.startsWith('/') && root !== undefined) path = posix.join(slashed(root), path.replace(/^\.\//, ''));
   const literal = path.split('*')[0] ?? '';
   const wild = path.includes('*');
-  return folders.map(slashed).some((folder) => (wild ? `${folder}/`.startsWith(literal) : false) || literal.startsWith(`${folder}/`) || path === folder);
+  return folders.some((written) => {
+    // Windows does not tell capitals apart in a path, the drive letter included.
+    const fold = /^(?:[A-Za-z]:|\\\\)/.test(written) ? (text: string) => text.toLowerCase() : (text: string) => text;
+    const folder = fold(slashed(written));
+    return (wild && `${folder}/`.startsWith(fold(literal))) || fold(literal).startsWith(`${folder}/`) || fold(path) === folder;
+  });
 }
 
 /**
