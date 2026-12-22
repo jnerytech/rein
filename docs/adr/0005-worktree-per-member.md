@@ -491,7 +491,14 @@ to find; a conversation still resumes. Speed and disk use do not change.
   function, not a migration.
 - **The record version becomes 6.** An older rein would put a new member in the state folder, where check 2
   of 9.5 keeps it forever, and would treat a missing disk as a deletion. Reading version 6 as newer, it can
-  list and stop the team, and neither sweeps nor writes it. A version 5 record is read as it is.
+  list and stop the team, and neither sweeps nor writes it.
+- **Teams with a version 5 record keep working, live ones included** (lead, 2026-12-22, an exception to "no
+  migration code"). The new rein reads, resumes, refreshes, adds to, sweeps, stops, removes from and prunes
+  them, with their worktrees where they are: the fallback above gives their `dir`, and the checks of 9.4 and
+  9.5 use it. Only an older rein refuses version 6.
+  - rein writes version 6 only in a record that has `dir`, and version 5 in any other. So a live version 5 team
+    stays at 5 after a command of the new rein, and its lead, whose process still runs the older code, can
+    still write its record.
 - **The hub needs no change:** it reads `worktree.cwd` and `workedIn`.
 
 #### 9.4 A folder that is missing is not always deleted
@@ -633,14 +640,16 @@ folders and never the real `~/rein`. Security verifies steps 1 to 5.
    was; a resume that is refused starts nobody.
 2. **The recorded folder.** `dir`, version 6, `runWorktreesDir`, the guard, prune, add and undo. The place is
    still the state folder.
-   *Tests:* a version 5 run resumes, adds and prunes in the old folder, also when the state folder is reached
-   through a link; the deny rule and `add` follow a `dir` elsewhere; `runWorktreesDir` ignores a changed
+   *Tests:* a version 5 run is read, resumed, refreshed, added to, swept, stopped, has a member removed and is
+   pruned, all in the old folder and with its conversations, also when the state folder is reached through a
+   link; its record still says 5 after each write; a run with `dir` says 6, and an older reader takes it as newer; the deny rule and `add` follow a `dir` elsewhere; `runWorktreesDir` ignores a changed
    `XDG_STATE_HOME` when there is a `dir` (a unit test: the record is in that folder too).
 3. **Safe removal.** `ownWorktree` in sweep, prune, undo and `ensureWorktree`.
    *Tests:* the member's or the run's folder is a link, and the target keeps its files; run A's record rewritten
    as run B's, with B's folder and members, then `prune --discard A`: B keeps everything; a record that names
    `main`, another path or a member `..` deletes nothing; a worktree without its `.git` file is kept, and its
-   member does not start; a user's file in the place survives prune.
+   member does not start; a user's file in the place survives prune; a version 5 run passes the check and is
+   swept, removed from and pruned as before.
 4. **The choice.** `--worktrees`, `--all-projects`, both files, the checks of 9.6, `repo` with its warning, the
    settings screen in both languages, and the folder in the output of start and status. The default is still
    the state folder.
