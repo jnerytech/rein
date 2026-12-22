@@ -42,6 +42,9 @@ export interface Source {
 const MODEL_ID_FAMILY = new Map<string, Family>(Object.entries(MODEL_IDS).map(([family, id]) => [id, family as Family]));
 const PREVIOUS_ID_FAMILY = new Map<string, Family>(Object.entries(PREVIOUS_MODEL_IDS));
 
+/** A name from the file as one the terminal only prints: control, format (bidi, zero width) and line separator characters become spaces. */
+const printable = (name: string): string => name.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ');
+
 /** `on` or `off` for what `ENABLE_TOOL_SEARCH` says; anything else is not taken. */
 function toolSearchOf(value: unknown): 'on' | 'off' | undefined {
   const text = String(value).toLowerCase();
@@ -133,7 +136,7 @@ export function readSource(file: string, env?: NodeJS.ProcessEnv): Source | { re
   const json = file.endsWith('.json') || read.text.trimStart().startsWith('{');
   const taken = json ? fromJson(read.text) : fromEnv(read.text);
   if (!taken) return { refused: 'not-json' };
-  return { kind: json ? 'json' : 'env', ...taken, file: read, inRepository: root !== undefined };
+  return { kind: json ? 'json' : 'env', ...taken, ignored: taken.ignored.map(printable), file: read, inRepository: root !== undefined };
 }
 
 /** The key names of a profile that stop it from being copied: names only, never values. */

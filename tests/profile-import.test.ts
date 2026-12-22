@@ -144,6 +144,17 @@ describe('rein profile import of a settings.json', () => {
     for (const [id, name] of Object.entries(modelOverrides)) if (name.startsWith('old-')) expect(w.lines.join('\n')).toContain(`modelOverrides.${id}`);
   });
 
+  it('prints a name from the file without the characters that would drive the terminal', async () => {
+    const w = profileSetup();
+    const source = join(w.base, 'settings.json');
+    const hostile = 'bad\u001b]0;title\u0007\r\nkey\u009b2J\u202eend\u200b\u2028x';
+    w.put(source, JSON.stringify({ env: { ANTHROPIC_BASE_URL: URL_A, ANTHROPIC_AUTH_TOKEN: KEY }, modelOverrides: { [hostile]: 'gw-x', 'claude-opus-5-5': 'old\u001b[2J', 'claude-opus-5-6': 'gw-opus' } }));
+    await importProfiles(w.io({ terminal: true, prompter: scripted([true]) }), source, flags({ as: 'gateway-a' }));
+    const printed = w.lines.join('\n');
+    expect(printed).toContain('modelOverrides.bad ]0;title   key 2J end  x');
+    expect(printed).not.toMatch(/[\u001b\u0007\r\u009b\u202e\u200b\u2028]/);
+  });
+
   it('needs --as, and refuses text that is not JSON', async () => {
     const w = profileSetup();
     const source = join(w.base, 'settings.json');
