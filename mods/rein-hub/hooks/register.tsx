@@ -10,6 +10,7 @@ import type { Segment } from './table'
 import { registerSolo, soloBandRow, soloStart, soloTurnComplete } from './solo'
 import { callsLine } from './calls'
 import { quotaLine } from './quota'
+import { writeStatus } from './status'
 
 const REFRESH_MS = 5000
 /** Relative times ("idle 52s") move this often: a redraw from stored timestamps, no reading. */
@@ -155,6 +156,8 @@ async function refresh($: EngineInterface, ctx: Ctx): Promise<void> {
     // This session's own figures come from the engine, as the session HUD shows them.
     applySelf(next, ctx, await $.session.usage())
     await update($, snapshot, () => next)
+    // A run that could not be read keeps the last file, with its time.
+    if (!next.error) await writeStatus($, ctx.hub.paths.stateDir, next, selfId)
   } catch (err) {
     $.ui.log(`rein-hub: ${String(err)}`)
   } finally {

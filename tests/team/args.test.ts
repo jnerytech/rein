@@ -158,3 +158,12 @@ describe('rein team arguments', () => {
     expect(() => parseTeamArgs(['--dynamic', '--lead', 'x'], {})).toThrow(/Unknown option --lead/);
   });
 });
+
+describe('rein team status --json', () => {
+  it('is taken by status alone', () => {
+    expect(parseTeamArgs(['status', '--json'], {})).toEqual({ kind: 'status', run: undefined, json: true });
+    expect(parseTeamArgs(['status', 'shop-team-01', '--json'], {})).toEqual({ kind: 'status', run: 'shop-team-01', json: true });
+    expect(parseTeamArgs(['status'], {})).not.toHaveProperty('json');
+    expect(() => parseTeamArgs(['stop', '--json'], {})).toThrow(/Unknown option --json/);
+  });
+});

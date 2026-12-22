@@ -55,7 +55,8 @@ export type TeamArgs =
   /** `target` is a persona, or the exact name of a member to bring back; `fresh` is `--new`. */
   | { kind: 'add'; target: string; name?: string; run?: string; autocompact?: string; profile?: string; fresh: boolean; printCmd: boolean }
   | { kind: 'attach'; member: string; run?: string }
-  | { kind: 'status'; run?: string }
+  /** `json`: the view of ADR 0020, for scripts. */
+  | { kind: 'status'; run?: string; json?: boolean }
   | { kind: 'stop'; run?: string }
   /** `discard`: remove the worktree and branch even with work in them. */
   | { kind: 'remove'; member: string; run?: string; discard: boolean }
@@ -180,7 +181,10 @@ export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.e
       const { positionals, run } = readSimple(rest, Infinity, 'rein team sweep [<member>...] [--run <run>]');
       return { kind: 'sweep', members: positionals, run };
     }
-    case 'status':
+    case 'status': {
+      const { positionals, run, on } = readSimple(rest, 1, 'rein team status [<run>] [--json]', ['--json']);
+      return { kind: first, run: run ?? positionals[0], ...(on.has('--json') ? { json: true } : {}) };
+    }
     case 'stop': {
       const { positionals, run } = readSimple(rest, 1, `rein team ${first} [<run>]`);
       return { kind: first, run: run ?? positionals[0] };

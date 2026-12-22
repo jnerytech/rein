@@ -1,0 +1,150 @@
+/**
+ * The only way out for the data of a team (ADR 0020, section 3): each answer is built field by field from the run record,
+ * the live states and the hub's status file. Nothing copies a record, so a new field of it stays inside until added here.
+ * A member can write both files: a name outside its pattern is shown as such, and a figure that fails its check is left out.
+ */
+import { join } from 'node:path';
+import { safeRead } from '../fs-util.js';
+import { BRANCH_NAME, EFFORT_NAME, MAX_HUB_STATUS_BYTES, MEMBER_NAME, MODEL_NAME, parseHubStatus, RUN_NAME, type HubStatus, type HubStatusSession } from '../shared/hub-status.js';
+import { effectiveTuning } from '../shared/member-state.js';
+import { cleanState, type QuotaLevel } from '../shared/quota.js';
+import { isRunActive, memberState, type LiveStates } from '../team/commands.js';
+import type { TeamPorts } from '../team/ports.js';
+import { quotaOf } from '../team/quota.js';
+import { activeMembers, runDir, type ReadRun, type RunMember, type TeamRun } from '../team/registry.js';
+import { projectName, shownName } from './text.js';
+
+/** The hub writes every 5 s: a file older than this is of a hub that stopped. */
+const STALE_MS = 30_000;
+
+const NO_FIGURES = 'No figures: the hub, which runs in the lead, has not written them.';
+const OLD_FIGURES = 'Old figures: the hub stopped writing them, so the lead is probably closed.';
+const BAD_FIGURES = "No figures: the hub's status file could not be read.";
+const NEWER_NOTE = 'This team was written by a newer rein: only what this rein knows is shown.';
+const OLDER_NOTE = 'This team is from an older rein.';
+
+export interface TeamSummary {
+  name: string;
+  /** The name of the project's folder. */
+  project: string;
+  state: 'active' | 'not running' | 'stopped' | 'unknown';
+  /** Members not removed, the lead not counted. */
+  members: number;
+  startedAt?: string;
+}
+
+export interface SessionView {
+  name: string;
+  persona: string;
+  state: string;
+  since?: string;
+  model?: string;
+  effort?: string;
+  branch?: string;
+  contextTokens?: number;
+  contextLimit?: number;
+  estimatedCostUsd?: number;
+  costUnknown?: true;
+  hasUnknownPrice?: true;
+}
+
+export interface TeamView extends TeamSummary {
+  /** The level of the team's quota limit; absent without a limit. */
+  quota?: QuotaLevel;
+  /** When the figures were taken, and why they are old or absent. */
+  figures: { at?: string; note?: string };
+  sessions: SessionView[];
+  note?: string;
+}
+
+/** The statuses a session is shown with; `shell` is a session at its prompt, as the hub draws it. */
+const STATES = new Set(['busy', 'idle', 'waiting', 'running', 'starting', 'exited', 'stopped', 'removed']);
+const shownState = (state: unknown): string => (state === 'shell' ? 'idle' : typeof state === 'string' && STATES.has(state) ? state : 'unknown');
+
+function isoTime(value: unknown): string | undefined {
+  const time = typeof value === 'string' ? Date.parse(value) : typeof value === 'number' ? value : Number.NaN;
+  return Number.isNaN(time) ? undefined : new Date(time).toISOString();
+}
+
+/** What a record that a member wrote may make a reader throw: the answer goes on without it. */
+function attempt<T>(read: () => T, otherwise: T): T {
+  try {
+    return read();
+  } catch {
+    return otherwise;
+  }
+}
+
+export function teamSummary(run: TeamRun, ports: TeamPorts, live: LiveStates): TeamSummary {
+  const startedAt = isoTime(run.startedAt);
+  return {
+    name: shownName(run.run, RUN_NAME),
+    project: projectName(run.cwd),
+    state: run.stoppedAt ? 'stopped' : attempt(() => (isRunActive(run, ports, live) ? 'active' : 'not running'), 'unknown'),
+    members: activeMembers(run).length,
+    ...(startedAt ? { startedAt } : {}),
+  };
+}
+
+export function listTeams(ports: TeamPorts, runs: readonly TeamRun[] = ports.runs.list()): TeamSummary[] {
+  const live = ports.claude.liveStates();
+  return runs.map((run) => teamSummary(run, ports, live));
+}
+
+/** The status file of the run's hub: none, unreadable (a link, a pipe, too big, not one of this run) or read. */
+function hubStatus(run: TeamRun, ports: TeamPorts): HubStatus | 'none' | 'bad' {
+  if (typeof run.run !== 'string' || !RUN_NAME.test(run.run)) return 'none';
+  const read = safeRead(join(runDir(run.run, ports.env), 'hub', 'status.json'), MAX_HUB_STATUS_BYTES);
+  if ('unreadable' in read) return read.unreadable === 'missing' ? 'none' : 'bad';
+  const status = attempt(() => parseHubStatus(JSON.parse(read.text)), undefined);
+  return status && status.run === run.run && status.at <= ports.now().getTime() + STALE_MS ? status : 'bad';
+}
+
+/** A field of the record that a name pattern covers: absent stays absent. */
+const recorded = (value: unknown, pattern: RegExp): string | undefined => (value === undefined || value === null ? undefined : shownName(value, pattern));
+
+function sessionView(run: TeamRun, session: TeamRun['lead'] | RunMember, name: unknown, state: string, figures: HubStatusSession | undefined): SessionView {
+  const tuning = effectiveTuning(run, session);
+  const model = figures?.model ?? recorded(tuning.model, MODEL_NAME);
+  const effort = recorded(tuning.effort, EFFORT_NAME);
+  const branch = recorded('worktree' in session ? session.worktree?.branch : undefined, BRANCH_NAME);
+  // Since when the hub saw this state: not said of another one.
+  const since = figures?.state === state ? isoTime(figures.stateSince) : undefined;
+  return {
+    name: shownName(name, MEMBER_NAME),
+    persona: shownName(session.persona, MEMBER_NAME),
+    state,
+    ...(since ? { since } : {}),
+    ...(model ? { model } : {}),
+    ...(effort ? { effort } : {}),
+    ...(branch ? { branch } : {}),
+    ...(figures?.contextTokens !== undefined ? { contextTokens: figures.contextTokens } : {}),
+    ...(figures?.contextLimit !== undefined ? { contextLimit: figures.contextLimit } : {}),
+    ...(figures?.costUsd !== undefined ? { estimatedCostUsd: figures.costUsd } : {}),
+    ...(figures?.costUnknown ? { costUnknown: true as const } : {}),
+    ...(figures?.hasUnknownPrice ? { hasUnknownPrice: true as const } : {}),
+  };
+}
+
+export function teamView(run: ReadRun | TeamRun, ports: TeamPorts, live: LiveStates = ports.claude.liveStates()): TeamView {
+  const status = hubStatus(run, ports);
+  const read = typeof status === 'object' ? status : undefined;
+  const at = read ? isoTime(read.at) : undefined;
+  const note = status === 'none' ? NO_FIGURES : status === 'bad' ? BAD_FIGURES : ports.now().getTime() - status.at > STALE_MS ? OLD_FIGURES : undefined;
+  const figuresOf = (name: unknown) => read?.sessions.find((one) => one.name === name);
+  const lead = run.lead;
+  const memberStateOf = (member: RunMember): string => (member.removedAt ? 'removed' : shownState(attempt(() => memberState(member, ports, live), 'unknown')));
+  const sessions = [
+    sessionView(run, lead, 'lead', live.has(lead.session) ? shownState(live.get(lead.session)) : 'not running', figuresOf('lead')),
+    ...run.members.map((member) => sessionView(run, member, member.name, memberStateOf(member), figuresOf(member.name))),
+  ];
+  const quota = quotaOf(run) ? (cleanState(run.quotaState)?.level ?? 'ok') : undefined;
+  const { newer, older } = run as ReadRun;
+  return {
+    ...teamSummary(run, ports, live),
+    ...(quota ? { quota } : {}),
+    figures: { ...(at ? { at } : {}), ...(note ? { note } : {}) },
+    sessions,
+    ...(newer ? { note: NEWER_NOTE } : older ? { note: OLDER_NOTE } : {}),
+  };
+}
