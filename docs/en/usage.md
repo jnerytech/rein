@@ -446,7 +446,15 @@ rein does not add a name when you pass `--name`, `-c`/`--continue`, `-r`/`--resu
 | Variable | Meaning |
 | --- | --- |
 | `REIN_LANG` | Default persona and menu language |
-| `REIN_CLAUDE_BIN` | `claude` binary to run (default `claude`) |
+| `REIN_CLAUDE_BIN` | `claude` binary to run (default `claude`). On native Windows, [a name or a full path to a `claude.exe`](#claude-on-native-windows) |
 | `REIN_REMOTE_CONTROL` | `off` to start sessions without Remote Control (on by default; team members never have it) |
 | `REIN_AUTOCOMPACT` | Auto-compact window for every session (default `400000`; `off` to leave it to Claude Code); a team's [own windows](teams.md#compaction-window-per-session) win over it |
 | `REIN_HUB` | `off` to start a team's lead or a single session without the [rein hub](hub.md#watching-the-team-the-rein-hub) (on by default) |
+
+### `claude` on native Windows
+
+An npm installation of Claude Code gives `claude.cmd`, which only a shell runs, and rein starts no shell. So rein
+looks in the folders of your `PATH` that are full paths, in order, and starts `claude.exe` itself: the one in the
+folder, else the one npm puts under `node_modules\@anthropic-ai\claude-code\bin\` next to `claude.cmd`. A folder
+written as `.` or `bin` is not looked in. `REIN_CLAUDE_BIN` takes a name to look up the same way, or the full path of a
+`claude.exe` (or of the `claude.cmd` of an npm installation).

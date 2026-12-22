@@ -447,7 +447,15 @@ O rein não acrescenta um nome quando você passa `--name`, `-c`/`--continue`, `
 | Variável | Significado |
 | --- | --- |
 | `REIN_LANG` | Idioma padrão das personas e do menu |
-| `REIN_CLAUDE_BIN` | Binário do `claude` a rodar (padrão `claude`) |
+| `REIN_CLAUDE_BIN` | Binário do `claude` a rodar (padrão `claude`). No Windows nativo, [um nome ou o caminho completo de um `claude.exe`](#o-claude-no-windows-nativo) |
 | `REIN_REMOTE_CONTROL` | `off` para iniciar as sessões sem Remote Control (ligado por padrão; os membros de equipe nunca o têm) |
 | `REIN_AUTOCOMPACT` | Janela de auto-compactação de toda sessão (padrão `400000`; `off` para deixar com o Claude Code); as [janelas próprias](teams.md#janela-de-compactação-por-sessão) de uma equipe valem mais que ela |
 | `REIN_HUB` | `off` para iniciar a líder de uma equipe ou uma sessão avulsa sem o [hub do rein](hub.md#acompanhando-a-equipe-o-hub-do-rein) (ligado por padrão) |
+
+### O `claude` no Windows nativo
+
+Uma instalação do Claude Code pelo npm entrega o `claude.cmd`, que só um shell roda, e o rein não inicia shell. Então o
+rein procura nas pastas do seu `PATH` que são caminhos completos, em ordem, e inicia o `claude.exe` ele mesmo: o da
+pasta, ou o que o npm põe em `node_modules\@anthropic-ai\claude-code\bin\`, ao lado do `claude.cmd`. Uma pasta escrita
+como `.` ou `bin` não é consultada. `REIN_CLAUDE_BIN` aceita um nome, procurado do mesmo jeito, ou o caminho completo de um
+`claude.exe` (ou do `claude.cmd` de uma instalação pelo npm).

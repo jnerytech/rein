@@ -1,8 +1,18 @@
 import { spawnSync } from 'node:child_process';
 import { UsageError } from './args.js';
+import { claudeProgram } from './claude-bin.js';
 import { resumesConversation } from './command.js';
 import type { MenuTexts } from './menu-texts.js';
 import type { LaunchOptions } from './options.js';
+
+/** The program to probe for `bin`; undefined when there is none to start (native Windows): the launch says why. */
+function probed(bin: string): string | undefined {
+  try {
+    return claudeProgram(bin);
+  } catch {
+    return undefined;
+  }
+}
 
 /** `claude --help` per binary (undefined: it did not run): read once per rein process. */
 const helps = new Map<string, string | undefined>();
@@ -13,8 +23,9 @@ const helps = new Map<string, string | undefined>();
  */
 export function claudeSupports(bin: string, flag: string): boolean | undefined {
   if (!helps.has(bin)) {
-    const result = spawnSync(bin, ['--help'], { encoding: 'utf8', timeout: 10_000 });
-    helps.set(bin, result.status === 0 ? `${result.stdout}` : undefined);
+    const program = probed(bin);
+    const result = program === undefined ? undefined : spawnSync(program, ['--help'], { encoding: 'utf8', timeout: 10_000 });
+    helps.set(bin, result?.status === 0 ? `${result.stdout}` : undefined);
   }
   const help = helps.get(bin);
   if (help === undefined) return undefined;
@@ -23,7 +34,9 @@ export function claudeSupports(bin: string, flag: string): boolean | undefined {
 
 /** The version `claude --version` at `bin` prints (`2.1.349 (Claude Code)` gives `2.1.349`); undefined when it does not run or prints none. */
 export function claudeVersion(bin: string, timeout = 3_000): string | undefined {
-  const result = spawnSync(bin, ['--version'], { encoding: 'utf8', timeout });
+  const program = probed(bin);
+  if (program === undefined) return undefined;
+  const result = spawnSync(program, ['--version'], { encoding: 'utf8', timeout });
   if (result.error || result.status !== 0) return undefined;
   return /^\s*(\d+\.\d+\.\d+)/.exec(`${result.stdout}`)?.[1];
 }
@@ -53,7 +66,8 @@ export function checkGuardVersion(bin: string, texts: MenuTexts, platform: NodeJ
  * Undefined when `claude` did not run (no such binary, too slow, an answer that is not JSON): that says nothing about the sign-in.
  */
 export function claudeSignedIn(bin: string, dir: string, env: NodeJS.ProcessEnv): boolean | undefined {
-  const result = spawnSync(bin, ['auth', 'status'], { encoding: 'utf8', timeout: 20_000, cwd: dir, env });
+  // Here the reason is told: a team stops on this answer.
+  const result = spawnSync(claudeProgram(bin, env), ['auth', 'status'], { encoding: 'utf8', timeout: 20_000, cwd: dir, env });
   if (result.error || (result.status !== 0 && !result.stdout)) return undefined;
   try {
     const data: unknown = JSON.parse(`${result.stdout}`);

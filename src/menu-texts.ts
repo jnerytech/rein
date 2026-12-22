@@ -277,6 +277,13 @@ const en = {
       `Claude Code ${installed} is too old for this on Windows: the guard that keeps the session from editing your files needs ${required} or later. Run claude update (for an npm install: npm install -g @anthropic-ai/claude-code@latest), then run the command again.`,
     versionUnread: (required: string): string => `rein: the version of Claude Code could not be read. On Windows the guard of this session needs ${required} or later; with an older one, it does not hold edits back.`,
   },
+  /** Why there is no `claude` that rein may start on native Windows (`claude-bin.ts`). */
+  claudeBin: {
+    notFound: (name: string): string => `"${name}" not found. Install Claude Code or set REIN_CLAUDE_BIN.`,
+    noProgram: (cmd: string): string => `${cmd} is the launcher npm writes, and the claude.exe it starts is not where npm puts it. Set REIN_CLAUDE_BIN to the full path of a claude.exe.`,
+    unfinished: (program: string): string => `${program} is not a program yet: the npm installation of Claude Code did not finish. Run npm install -g @anthropic-ai/claude-code again, or set REIN_CLAUDE_BIN to the full path of a claude.exe.`,
+    unusable: (value: string): string => `rein cannot start REIN_CLAUDE_BIN (${value}) on Windows: give the full path of a claude.exe, or a name to look up in PATH.`,
+  },
   /** The profile of a team's sessions in `rein team status` and `rein team list` (ADR 0018, item 9): the label is the name and the host. */
   teamProfile: {
     teamLine: (label: string): string => `  profile ${label}`,
@@ -1289,6 +1296,12 @@ const ptBR: MenuTexts = {
     versionOld: (installed: string, required: string): string =>
       `O Claude Code ${installed} é antigo demais para isto no Windows: a proteção que impede a sessão de editar os seus arquivos precisa da ${required} ou mais nova. Rode claude update (instalação pelo npm: npm install -g @anthropic-ai/claude-code@latest) e rode o comando de novo.`,
     versionUnread: (required: string): string => `rein: não foi possível ler a versão do Claude Code. No Windows a proteção desta sessão precisa da ${required} ou mais nova; com uma mais antiga, ela não segura as edições.`,
+  },
+  claudeBin: {
+    notFound: (name: string): string => `"${name}" não encontrado. Instale o Claude Code ou defina REIN_CLAUDE_BIN.`,
+    noProgram: (cmd: string): string => `${cmd} é o lançador que o npm escreve, e o claude.exe que ele inicia não está onde o npm o põe. Defina REIN_CLAUDE_BIN com o caminho completo de um claude.exe.`,
+    unfinished: (program: string): string => `${program} ainda não é um programa: a instalação do Claude Code pelo npm não terminou. Rode npm install -g @anthropic-ai/claude-code de novo, ou defina REIN_CLAUDE_BIN com o caminho completo de um claude.exe.`,
+    unusable: (value: string): string => `o rein não consegue iniciar REIN_CLAUDE_BIN (${value}) no Windows: informe o caminho completo de um claude.exe, ou um nome para procurar no PATH.`,
   },
   teamProfile: {
     teamLine: (label: string): string => `  perfil ${label}`,
