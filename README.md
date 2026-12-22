@@ -67,6 +67,9 @@ The personas are written in English, because they steer a model. `--pt` (or `--l
 | `--devops` | Builds, CI/CD and infrastructure; a team's integrator (commit, push, release) |
 | `--tech-writer` | READMEs, guides, API docs and changelogs, checked by running every example |
 | `--security` | Finds exploitable vulnerabilities with evidence and fixes them with tests |
+| `--game-designer` | Designs the rules, loop, balance and levels of a game; keeps the design document |
+| `--technical-artist` | Shaders, effects, animation, game UI and the asset pipeline |
+| `--audio-designer` | Sound effects, adaptive music, mixing and audio integration |
 | `--persona-creator` | Interviews you and writes a new persona file |
 | `--lead` | Leads a team: plans, delegates and decides, never edits the project |
 

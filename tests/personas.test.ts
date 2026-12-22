@@ -108,8 +108,8 @@ describe('loadPersonas', () => {
     const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
     expect(catalog.refused).toEqual([]);
     expect([...catalog.keys()]).toEqual([
-      'architect', 'debugger', 'developer', 'devops', 'lead', 'persona-creator',
-      'pm', 'researcher', 'reviewer', 'security', 'tech-writer', 'tester',
+      'architect', 'audio-designer', 'debugger', 'developer', 'devops', 'game-designer', 'lead', 'persona-creator',
+      'pm', 'researcher', 'reviewer', 'security', 'tech-writer', 'technical-artist', 'tester',
     ]);
     for (const persona of catalog.values()) {
       expect([...persona.variants.keys()].sort()).toEqual(['en']);

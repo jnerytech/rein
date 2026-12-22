@@ -27,11 +27,14 @@ usar siglas ou IDs de tarefa, e explique as que usar ([texto, em inglês](../../
 | `--devops` | Build, CI/CD, containers e infraestrutura como código; o integrador de uma equipe (commit, push, release); nenhum deploy sem aprovação | sonnet · high | [en](../../personas/en/devops.md) |
 | `--tech-writer` | READMEs, guias, docs de API e changelogs, conferidos rodando cada exemplo | sonnet · high | [en](../../personas/en/tech-writer.md) |
 | `--security` | Encontra vulnerabilidades exploráveis com evidência e as corrige com testes | opus · medium | [en](../../personas/en/security.md) |
+| `--game-designer` | Decide regras, loop principal, balanceamento, fases e escopo e mantém o documento de design; não escreve o código do jogo | opus · medium | [en](../../personas/en/game-designer.md) |
+| `--technical-artist` | Direção visual, shaders, partículas, animação, interface do jogo e pipeline de assets; pede a arte que não dá para fazer com código e texto | sonnet · high | [en](../../personas/en/technical-artist.md) |
+| `--audio-designer` | Efeitos sonoros, música adaptativa, mixagem e integração; pede as gravações que não consegue fazer e que alguém escute | sonnet · high | [en](../../personas/en/audio-designer.md) |
 | `--persona-creator` | Lê o projeto, entrevista você com o diálogo de perguntas do Claude e escreve um novo arquivo de persona | opus · medium | [en](../../personas/en/persona-creator.md) |
 | `--lead` | Lidera uma equipe do rein: planeja, delega, acompanha e decide, sem nunca editar o projeto; sozinha, é um guia do rein | opus · medium | [en](../../personas/en/lead.md) |
 
-As personas que pensam (architect, reviewer, debugger, pm, researcher) planejam, investigam e julgam; as personas
-que executam (developer, tester, devops, tech-writer, security) mudam código e reportam o que mudaram e
+As personas que pensam (architect, reviewer, debugger, pm, researcher, game-designer) planejam, investigam e julgam; as personas
+que executam (developer, tester, devops, tech-writer, security, technical-artist, audio-designer) mudam o projeto e reportam o que mudaram e
 como verificaram, o que as torna boas membros de equipe. A líder só coordena (veja
 [A líder só coordena](teams.md#a-líder-só-coordena)).
 

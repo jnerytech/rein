@@ -30,6 +30,9 @@ const BUILTIN_TUNING: Record<string, Row> = {
   devops: ['sonnet medium', 'sonnet high', 'opus medium'],
   tester: ['sonnet medium', 'sonnet high', 'opus medium'],
   'tech-writer': ['sonnet low', 'sonnet high', 'sonnet high'],
+  'game-designer': ['sonnet medium', 'opus medium', 'opus high'],
+  'technical-artist': ['sonnet medium', 'sonnet high', 'opus medium'],
+  'audio-designer': ['sonnet medium', 'sonnet high', 'opus medium'],
 };
 
 // Longest a persona's prompt may be, in words. The pm keeps the rules of the team's board and short

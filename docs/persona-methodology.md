@@ -95,9 +95,10 @@ to change behaviour. Cut whatever the model already does by default.
 rule:
 
 - **Personas that decide or judge** (lead, architect, security, reviewer, debugger, pm, researcher,
-  persona-creator): `opus` with `medium` effort. A wrong design, a missed vulnerability or a bad review
+  persona-creator, game-designer): `opus` with `medium` effort. A wrong design, a missed vulnerability or a bad review
   costs more than the extra tokens.
-- **Personas that execute** (developer, tester, devops, tech-writer):
+- **Personas that execute** (developer, tester, devops, tech-writer, technical-artist,
+  audio-designer):
   `sonnet` with `high` effort. The work is well scoped, checked by tests and reviewed, so a faster model
   with more effort per task fits.
 
@@ -119,10 +120,10 @@ The built-ins use only `opus` and `sonnet` in their tiers, and declare the same 
 | --- | --- | --- | --- |
 | lead, architect, debugger | sonnet high | opus medium | opus high |
 | reviewer, security | sonnet high | opus medium | opus xhigh |
-| pm, persona-creator | sonnet medium | opus medium | opus high |
+| pm, persona-creator, game-designer | sonnet medium | opus medium | opus high |
 | researcher | sonnet medium | opus medium | opus medium |
 | developer | sonnet medium | sonnet high | opus high |
-| devops, tester | sonnet medium | sonnet high | opus medium |
+| devops, tester, technical-artist, audio-designer | sonnet medium | sonnet high | opus medium |
 | tech-writer | sonnet low | sonnet high | sonnet high |
 
 ## Where a team member works
