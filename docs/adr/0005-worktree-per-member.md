@@ -419,7 +419,8 @@ setup and one merge, which `--no-worktrees` avoids.
 
 **Why.** The user wants to find the worktrees easily and to choose their place. Decided by the user: the
 default stays outside the repository, "something like rein/{project}/worktrees", and it is configurable.
-The rest of this section is the proposal, open until the user answers the questions at its end.
+The rest was accepted by the lead on 2026-12-22, within that request; the user is told and may still change
+it. Findings of reviewer-01 and security-01 on the first version are included.
 
 **What matters here, in order:** no work is lost and nothing of the user's is deleted; the place is easy
 to find; a conversation still resumes. Speed and disk use do not change.
@@ -428,11 +429,13 @@ to find; a conversation still resumes. Speed and disk use do not change.
 
 | Probe | Result |
 |---|---|
-| The member's folder is gone because its disk is, with an uncommitted file in it; `worktree remove --force` | **succeeds.** When the disk is back the file is there, but git no longer knows the worktree. rein does this today: `state` reads a missing folder as "nothing uncommitted" (`src/team/worktree.ts`), and `ensureWorktree` drops the entry before it makes a new one |
+| The member's folder is gone because its disk is, with an uncommitted file in it; `worktree remove --force` | **succeeds.** When the disk is back the file is there, but git no longer knows the worktree. rein can do this today, when `worktrees/` in the state folder is on a disk of its own: `state` reads a missing folder as "nothing uncommitted" (`src/team/worktree.ts`), and `ensureWorktree` drops the entry before it makes a new one |
 | The member's folder is a link to the moved worktree; `remove --force` | git reports an error, but **has emptied the folder the link points to** |
 | The run's folder is a link; `remove` | succeeds, through the link |
 | The member's folder is a plain folder of the user's, or a link to one; `remove --force` | refused, and the user's files stay |
 | A locked worktree with a missing folder; `git worktree prune --expire=now` | its entry stays |
+| A worktree inside a repository loses its `.git` file; `git rev-parse --show-toplevel` in it (security-01) | gives the outer checkout, so a `git reset --hard` there acts on the main checkout |
+| Claude Code 2.1.356 started in folders with paths of 109, 231 and 292 characters | the conversation folder has the full name for 109; for the other two, 200 characters, a hyphen and a hash |
 | A worktree in an ignored folder of the repository; `git clean -ffdx` in the main checkout | **would delete it** (`-fdx` skips it) |
 
 #### 9.1 The place
@@ -468,7 +471,8 @@ to find; a conversation still resumes. Speed and disk use do not change.
   there is no environment variable for it (a project's `.env` could carry one).
 - **Only the user sets it:** `--worktrees` is refused inside a Claude Code session (`insideSession`), as
   context writes are. This stops an accident, not an agent that edits the file by hand.
-- **A file that cannot be read stops the start** and is named. rein does not fall back to the default.
+- **A `project.json` or `config.json` that cannot be read stops the start** and is named. rein does not
+  fall back to the default.
 
 #### 9.3 One place per run, recorded
 
@@ -483,9 +487,11 @@ to find; a conversation still resumes. Speed and disk use do not change.
   undo. Nothing recomputes the path from the settings. `hasLeftovers` is the exception: it asks about an id
   that has no record yet, so it looks in the place just chosen.
 - **A run without `dir`** (from before this section, the team that builds it included) is in
-  `<stateDir>/worktrees/<run>`. That is one fallback in this function, not a migration.
-- **The record version stays 5.** An older rein reads each member's own path and works there. It would only
-  put a new member in the old place, which loses nothing.
+  `<stateDir>/worktrees/<run>`, with links resolved as `physical` does. That is one fallback in this
+  function, not a migration.
+- **The record version becomes 6.** An older rein would put a new member in the state folder, where check 2
+  of 9.5 keeps it forever, and would treat a missing disk as a deletion. Reading version 6 as newer, it can
+  list and stop the team, and neither sweeps nor writes it. A version 5 record is read as it is.
 - **The hub needs no change:** it reads `worktree.cwd` and `workedIn`.
 
 #### 9.4 A folder that is missing is not always deleted
@@ -494,27 +500,34 @@ Before anything reads a missing folder as "deleted by hand", one function, `plac
 which it is:
 
 - **`mount`** is the topmost folder on the same device as the place (walk up while the device number of
-  the parent is the same), found when the folder is chosen and again when the run starts. The number itself
-  is not kept, since it can change on a restart.
+  the parent is the same, up to `/`), found when the folder is chosen and again when the run
+  starts. The number itself is not kept, since it can change on a restart.
 - **`unavailable`:** the member's folder is not there and `mount` is no longer a mount point (it is gone, or
-  is on its parent's device); or looking at the folder fails with anything but "does not exist"
-  (`existsSync` answers false for "permission denied" too).
+  is on its parent's device); or looking at the folder fails with anything but "does not exist" (`existsSync`
+  answers false for "permission denied" too). **`/` always counts as mounted.**
 - **`gone`:** the folder does not exist and its disk is there. Today's rules apply.
 - **`there`:** the folder exists.
+- **A run without `mount`** (from before this section) follows today's rules, except that a folder rein cannot
+  look at is `unavailable`.
 
 | Command | When the place is `unavailable` |
 |---|---|
-| start, add, resume, refresh, `set --worktrees` | refuses, names the folder and the mount point, and changes nothing. Never another place, never the main checkout |
+| start, add, resume, refresh, `set --worktrees`, `set --tier` (it restarts members) | refuses, names the folder and the mount point, and changes nothing. Never another place, never the main checkout |
+| a member's own process (`src/team/launch.ts`) | stops with the same message, before it changes folder |
 | sweep, stop, remove | the worktree and its branch are kept, with that reason |
 | prune | the run is kept |
 | `--discard` | the way out for a disk that will not come back: drops git's entry and the branch, and says that the files stay on that disk |
 | status | shows the place as not available |
 
-**At the start**, before the run is claimed, rein also refuses a place that it cannot write to, or whose
-disk is not mounted. A folder that is only missing is made.
+**When it is checked.** For every member the command affects, before the first session is stopped or started and
+before the record is written; then again under the run's lock, right before a worktree is made. So a refresh
+does not leave a member stopped, and a resume does not leave half a team running.
 
-Limit: a mount of a folder of the same disk (`mount --bind`) has the same device, so its absence reads as
-`gone`.
+**At the start**, before the run is claimed, rein also refuses a place that it cannot write to, or whose disk is
+not mounted. A folder that is only missing is made.
+
+**Limits:** both of these read as `gone`: a mount of a folder of the same disk (`mount --bind`) that is absent,
+and another disk mounted at the same point. git's entry is dropped then, but no file is deleted.
 
 #### 9.5 What rein deletes
 
@@ -522,34 +535,47 @@ Limit: a mount of a folder of the same disk (`mount --bind`) has the same device
   `rmdir`, once it is empty. rein deletes nothing above it, and nothing under a place recursively. So the
   user's own files in a chosen folder are never touched.
 - **Before a reset, a removal or a discard**, in the checks and again under the run's lock, `ownWorktree`
-  confirms all of these. If one fails, the worktree is kept, with the reason, `--discard` included:
-  1. the recorded path is exactly `<dir>/<member>` and the branch exactly `rein/<run>/<member>`. The
-     record can be written by a member, and `--discard` deletes the branch it names;
-  2. no part of the path is a link: the real path of the folder is the recorded one;
-  3. git lists that path as a worktree of this repository, locked with `rein team <run>` or on the
-     member's branch.
-- When the folder is `gone` or `unavailable`, 2 is checked on what exists of the path, and 3 also passes when
-  git no longer lists it: only the branch is left to clean.
-- `ensureWorktree` and `undoWorktree` pass the same check before they drop an entry.
+  confirms all of these. If one fails, the worktree is kept, with the reason, `--discard` included. The record
+  can be written by a member, so it is not enough that it agrees with itself:
+  1. the run is the one the command asked for: `run.run` is the name of the record's file, compared before the
+     sweep decides anything, and the last part of `dir` is that id. Otherwise a record of run A that names
+     run B would have `prune --discard A` delete B's work;
+  2. the member's name is a valid one (a single path part), the recorded path is exactly `<dir>/<member>`, and
+     the branch exactly `rein/<run>/<member>`, since `--discard` deletes the branch it names;
+  3. no part of the path is a link: the real path of the folder is the recorded one;
+  4. git lists that path as a worktree of this repository, locked with `rein team <run>` or on the member's
+     branch, and `git rev-parse --show-toplevel` in it gives that path, not an outer checkout.
+- When the folder is `gone` or `unavailable`, 3 is checked on what exists of the path, and 4 needs no folder and
+  also passes when git no longer lists it: only the branch is left to clean.
+- `ensureWorktree` and `undoWorktree` pass the same check before they drop an entry, and
+  a member does not start in a folder that fails 4.
 - **Not a boundary against the user's own processes:** a member with a shell can delete folders without
   rein. The check keeps rein from doing it by mistake, or through a changed record.
 
 #### 9.6 Which folders are accepted
 
-Checked when the choice is made and again at each start, on the real path:
+Checked on the real path of the run's folder (`<place>/<run>`), not only on the folder the user typed:
+`~/.config` for all projects would put a project called `rein` in `~/.config/rein/worktrees`. Checked when the choice is
+made, with an example run id, and again whenever rein is about to make a worktree. A run in the state folder
+(9.3) skips only the rule about that folder.
 
 | Folder | Answer |
 |---|---|
-| In this repository, other than `repo` | refused: it would show in `git status`. This includes the default when the repository is `~/rein` itself; the message gives the command to choose |
-| In rein's configuration folder or a Claude Code folder | refused: they hold settings and conversations |
-| Another user owns it, or others can write to it without the sticky bit | refused: they could swap a member's folder. Not checked on a Windows drive, which keeps no modes |
+| In this repository or one of its linked worktrees, other than `repo` | refused: it would show in `git status`, or go with that worktree. This includes the default when the repository is `~/rein` itself; the message gives the command to choose |
+| In another git repository | refused: its `CLAUDE.md` and packages would reach the members, and a worktree that loses its `.git` file would act on it. Except a repository whose root is the home folder (settings kept in git), whose files reach every folder of the user already |
+| In rein's configuration or state folder, or a Claude Code folder | refused: they hold settings, records and conversations, and rein deletes `<stateDir>/<run>` with everything in it |
+| An existing part of the path, from `/` down, is owned by someone other than the user or root, or can be written by its group or by others and has no sticky bit | refused, with the `chmod` to run: whoever can write there could swap a member's folder. Write access of the user's private group (the primary group, with the same number as the user) is accepted, since a umask of 002 gives it to every folder. Not checked on a Windows drive, which keeps no modes |
 | With a control character or one of `*?[]{}()!\` | refused: a permission rule would not match it as written |
-| A member's working path over 200 characters | refused, since Claude Code may shorten the name of a longer conversation folder, and rein would not find it. Not confirmed: step 1 probes it |
-| In another git repository | accepted, with a warning: that repository shows it as untracked |
-| On a Windows drive from WSL (`/mnt/<letter>`) | accepted, with a warning: slower, and files copied by `.worktreeinclude` (a `.env`) have no protection |
+| A member's working path over 200 characters | refused: Claude Code shortens the name of the conversation folder (probe above), and rein and the hub look for the full name, so the member would not resume |
+| On a Windows drive from WSL (`/mnt/<letter>`) | accepted, with a warning: slower, readable by other programs of Windows, and perhaps copied to a cloud (OneDrive). Ignored files are not copied there, see below |
 
-- **The run's folder is made by rein with mode 700**, so copied secrets are readable by the user only,
-  wherever the place is. If something that is not the user's own plain folder is there, rein refuses it.
+- **rein makes every missing part of the path with mode 700**, whatever the umask, so copied secrets are readable
+  by the user only. If something that is not the user's own plain folder is there, rein refuses it.
+- **Ignored files are not copied to a place that cannot protect them** (lead, 2026-12-22). When the run's folder
+  does not keep mode 700 after rein sets it (a Windows drive, a USB disk without modes), rein skips the files
+  that `.worktreeinclude` lists and names each one. Two exceptions:
+  - the main checkout is itself on a Windows drive, where the originals are as exposed: they are copied;
+  - the user allowed it with `--worktrees <folder> --copy-ignored`, kept with that choice.
 - **A project under `/mnt` keeps the default** in the Linux home. git works across the two disks, and the
   lock keeps a `git gc` of Windows, which cannot see the folder, from dropping the entry.
 - **Native Windows:** teams run in WSL only, so `--worktrees` is refused there and says so. No Windows path
@@ -562,7 +588,8 @@ Checked when the choice is made and again at each start, on the real path:
 - tests, compilers and searches of the main checkout may read the copies;
 - a member also reads the main checkout's `CLAUDE.md`, and Node finds packages missing from the worktree
   in the main checkout's `node_modules`, so a build can pass by mistake;
-- `git clean -ffdx` deletes the worktrees, with the work in them.
+- `git clean -ffdx` deletes the worktrees, with the work in them;
+- in a worktree that loses its `.git` file, git commands act on the main checkout.
 
 #### 9.7 Rules built on the old path
 
@@ -588,45 +615,57 @@ Checked when the choice is made and again at each start, on the real path:
 - Worktrees are visible in the home folder, so they are also easier to delete by hand. Unmerged commits
   survive that (they are in the repository); uncommitted work does not.
 - A project whose disk is missing cannot be swept or pruned until the disk is back, or `--discard`.
-- **One-way door:** the keys `dir` and `mount` in the record. The default and the commands can change later,
+- **One-way door:** record version 6, with `dir` and `mount`. The default and the commands can change later,
   since each run keeps its own place.
 
 #### 9.10 Implementation plan
 
-Each step is one commit, passes the three checks and leaves rein working. Steps 1 and 2 come first because
-they fix a loss that exists today. Tests use real git in temporary folders and never the real `~/rein`.
+Each step is one commit, passes the three checks and leaves rein working. Tests use real git in temporary
+folders and never the real `~/rein`. Security verifies steps 1 to 5.
 
-1. **The recorded folder.** `dir` in the record, `runWorktreesDir`, the guard, prune, add and undo. The place
-   is still the state folder. Probe the 200-character limit and write the result in 9.6.
-   *Tests:* a run without `dir` resumes, adds and prunes in the old folder; the deny rule and `add` follow a
-   `dir` elsewhere; changing `XDG_STATE_HOME` does not change a recorded run's folder.
-2. **Safe removal.** `mount`, `placeState`, `ownWorktree`, and the table of 9.4. The device lookup goes through
-   the ports, so tests can unmount a disk.
-   *Tests:* each row of 9.4; the disk comes back with its uncommitted file and `git status` works; the
-   member's or the run's folder is a link, and the target keeps its files; a record that names `main`, or
-   another path, deletes nothing, `--discard` included; a user's file in the place survives prune; an
-   unreadable folder is kept; a folder deleted by hand still works as today.
-3. **The new default and the checks.** `~/rein/<project>/worktrees`, 9.6, mode 700, the refusals at the start,
-   the folder in the output of start and status.
-   *Tests:* two projects with one name; a repository at `~/rein`; each refused folder; a place without write
-   permission leaves no run, branch or folder; a failed start leaves no empty run folder.
-4. **The choice.** `--worktrees`, `--all-projects`, both files, `repo` with its warning, and the settings
-   screen, in both languages.
+1. **A missing disk is not a deleted worktree. Ships alone, first:** it fixes today's defect, in the state
+   folder, and needs nothing of the other steps. `mount` in the record (a new optional field, still version 5),
+   `placeState`, the table of 9.4 and when it is checked. The device lookup goes through the ports, so tests can
+   take a disk away.
+   *Tests:* each row of 9.4; the disk comes back with its uncommitted file and `git status` works; a place on
+   `/`, deleted by hand, is `gone` and is made again; a run without `mount` works as today; a folder rein cannot
+   look at is kept; a refresh and a `set --tier` that are refused leave the member running and the record as it
+   was; a resume that is refused starts nobody.
+2. **The recorded folder.** `dir`, version 6, `runWorktreesDir`, the guard, prune, add and undo. The place is
+   still the state folder.
+   *Tests:* a version 5 run resumes, adds and prunes in the old folder, also when the state folder is reached
+   through a link; the deny rule and `add` follow a `dir` elsewhere; `runWorktreesDir` ignores a changed
+   `XDG_STATE_HOME` when there is a `dir` (a unit test: the record is in that folder too).
+3. **Safe removal.** `ownWorktree` in sweep, prune, undo and `ensureWorktree`.
+   *Tests:* the member's or the run's folder is a link, and the target keeps its files; run A's record rewritten
+   as run B's, with B's folder and members, then `prune --discard A`: B keeps everything; a record that names
+   `main`, another path or a member `..` deletes nothing; a worktree without its `.git` file is kept, and its
+   member does not start; a user's file in the place survives prune.
+4. **The choice.** `--worktrees`, `--all-projects`, both files, the checks of 9.6, `repo` with its warning, the
+   settings screen in both languages, and the folder in the output of start and status. The default is still
+   the state folder.
    *Tests:* which choice wins; a key in `.rein/config.json` or a saved team is ignored; refused inside a session
-   and on Windows; a running team keeps its place after a change; `.rein/worktrees` as a link, or with a
-   `.gitignore` that lets files through, is refused; `git status` stays clean.
-5. **Documentation**, English and Portuguese: `worktrees.md`, the examples in `teams.md`, `project-files.md`,
+   and on Windows; each row of 9.6, warnings included; `<stateDir>`, and `~/.config` with a project called
+   `rein`; `/tmp` with a folder of another user in the path; a umask of 002; ignored files are
+   skipped and named in a place that keeps no modes, and copied with each exception; a chosen disk that is not mounted
+   creates nothing on the disk below; a place without write permission leaves no run, branch or folder; an
+   unreadable `project.json` or `config.json` stops the start; a running team keeps its place after a change;
+   `.rein/worktrees` as a link, or with a `.gitignore` that lets files through, is refused; `git status` stays
+   clean.
+5. **The new default,** `~/rein/<project>/worktrees`.
+   *Tests:* two projects with one name; a repository at `~/rein` is refused with the command to choose; a home
+   folder that is a git repository works; a failed start leaves no empty run folder.
+6. **Documentation**, English and Portuguese: `worktrees.md`, the examples in `teams.md`, `project-files.md`,
    `usage.md`, and the help. Then `implementation: done` here.
 
-Steps 1 to 4 ship in one release. Security verifies steps 2 to 4.
+Step 1 is a release of its own. Steps 2 to 6 ship together.
 
-#### 9.11 Open questions (for the user)
+#### 9.11 Decided
 
-1. Is `~/rein/<project>/worktrees/<run>/<member>` the default, with one shared folder for two projects of the
-   same name? Proposed answer: yes.
-2. Does rein offer `.rein/worktrees` inside the repository? Proposed answer: yes, for one project at a time and
-   with the warning of 9.6.
-3. Does a new choice count only from the next team? Proposed answer: yes; a team that exists keeps its place.
+- **Decided (lead, 2026-12-22, the user may still change it):** the default of 9.1, with no suffix; `.rein/worktrees` is offered, for one
+  project at a time and with its warning; a new choice counts from the next team.
+- **Decided (lead, 2026-12-22):** ignored files are not copied to a place that cannot protect them, with the two
+  exceptions of 9.6. No question is open.
 
 ## Alternatives considered
 
