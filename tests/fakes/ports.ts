@@ -1,4 +1,4 @@
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { LaunchHooks } from '../../src/launch.js';
@@ -69,6 +69,7 @@ export function fakePorts(now: Date = new Date('2026-12-10T12:00:00Z'), env: Nod
     },
     // No git: a team in a fake folder shares it. A test of worktrees gives `realGit()` and a real repository.
     git: () => ({ ok: false, out: '', err: 'no git in this test' }),
+    deviceOf: (path) => statSync(path).dev,
     signedIn(dir) {
       asked.push(dir);
       return this.login;

@@ -12,7 +12,7 @@ import {
   findMember,
   printList,
   printStatus,
-  removeMember,
+  removeCommand,
   resolveActiveRun,
   type RunNaming,
   resolveResumable,
@@ -274,10 +274,7 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
     }
     case 'remove': {
       const run = await pickRun(args.run, `rein team remove ${args.member}`);
-      const member = removeMember(run, args.member);
-      printOut(`Removed ${member.name} from team ${run.run}.`);
-      // Its session is stopped: now its worktree can go, or be kept with the work in it (ADR 0005, S5).
-      sweepRun(run.run, realPorts(), { members: [member.name], leaving: true, discard: args.discard });
+      removeCommand(run, args.member, args.discard);
       return;
     }
     case 'sweep': {

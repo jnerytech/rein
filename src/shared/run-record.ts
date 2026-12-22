@@ -147,8 +147,10 @@ export interface TeamRun {
     /**
      * Present once the run has had worktrees (ADR 0005): the branch they start from. Absent: the team shares `run.cwd`.
      * `newMembers: false`: members new to the team share `run.cwd`, and the others keep their worktrees (ADR 0010).
+     * `mount`: the mount point of the disk the members' worktrees are on, found when the run got them; while nothing is mounted there,
+     * a missing worktree is not taken as deleted (section 9.4). Absent in a run from before it.
      */
-    worktrees?: { base: string; newMembers?: false };
+    worktrees?: { base: string; newMembers?: false; mount?: string };
     /**
      * The run's work folder, absolute, which prune deletes (ADR 0007). Fixed at the team's start, so
      * switching the project's storage mode later does not move a running team's files. A run without

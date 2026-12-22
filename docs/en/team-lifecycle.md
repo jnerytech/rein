@@ -324,7 +324,7 @@ started, resumed or stopped; with `--all`, the folder comes after the run
 | `--all` | Lists the runs of every folder instead of only this one's. |
 | `--dry-run` | Prints one line per run and deletes nothing, in a terminal or not: `Would delete proj-team-01 · stopped · 9 d ago` (the state is `stopped` or `resumable`), with the folder after the run (`· ~/proj ·`) with `--all` or named runs. A running run shows as `proj-team-02 is running: skipped`, and one whose worktrees hold unmerged work as `proj-team-03 holds work in worktrees: skipped (developer-01); rein team prune --discard drops it`. Naming a running run is an error. |
 | `--yes` | Deletes without the confirmation. |
-| `--discard` | Deletes the board without archiving it, and removes the run's worktrees and their branches even when they hold work that is not merged. Without it, a run with such work is kept and rein names the members (`rein: <run> kept: its worktrees hold work (<members>); merge it, or run rein team prune --discard <run>`). |
+| `--discard` | Deletes the board without archiving it, and removes the run's worktrees and their branches even when they hold work that is not merged. Without it, a run with such work is kept and rein names the members (`rein: <run> kept: its worktrees hold work (<members>); merge it, or run rein team prune --discard <run>`). A run with a worktree on a [disk that is not mounted](worktrees.md#a-disk-that-is-not-mounted) is kept too, and `--discard` leaves the files on that disk. A run whose record a newer rein wrote is kept, with `--discard` as well. |
 
 What it deletes and what it keeps:
 

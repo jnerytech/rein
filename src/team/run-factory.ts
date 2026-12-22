@@ -11,7 +11,7 @@ import { teamFolder, terminalNetwork } from './account.js';
 import { LEAD_NAME, LEAD_PERSONA, DEFAULT_DYNAMIC_MAX, isValidName, memberNameFor, numberMembers, type TeamDef } from './definition.js';
 import { realPorts, type RunStore, type TeamPorts } from './ports.js';
 import { boardHolder, boardUser } from './project-board.js';
-import { ALL_WORKTREES, hasLeftovers, memberWorktree, worktreeBase, type WorkspaceOf } from './workspace.js';
+import { ALL_WORKTREES, choosePlace, hasLeftovers, memberWorktree, worktreeBase, type WorkspaceOf } from './workspace.js';
 import { activeMembers, fsRunStore, runDir, RUN_SCHEMA_VERSION, runIdAfter, sessionNameFor, tmuxNameFor, type MemberHost, type RunMember, type TeamRun } from './registry.js';
 import { NO_PROFILES, type TeamProfiles } from './profiles.js';
 import { normalizeModelCalls } from '../shared/model-calls.js';
@@ -149,7 +149,7 @@ export function createRun(def: TeamDef, team: string, cwd: string, opts: CreateR
       model: def.model,
       effort: def.effort,
       ...(def.tier !== undefined ? { tier: def.tier } : {}),
-      ...('base' in base ? { worktrees: { base: base.base } } : {}),
+      ...('base' in base ? { worktrees: { base: base.base, mount: choosePlace(id, lang, ports) } } : {}),
       workDir,
       board,
       // The Claude Code folder the team's sessions take their account from (ADR 0012, section 10): written before the first starts.

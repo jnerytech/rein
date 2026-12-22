@@ -78,7 +78,7 @@ describe('start', () => {
     start(f, teamFromPersonas(['developer', 'reviewer']));
     const run = theRun(f);
     const dev = memberOf(f, 'developer-01');
-    expect(run.options.worktrees).toEqual({ base: 'main' });
+    expect(run.options.worktrees).toEqual({ base: 'main', mount: expect.any(String) });
     expect(dev.worktree).toEqual({
       root: join(worktreesDir(run.run, f.env), 'developer-01'),
       cwd: join(worktreesDir(run.run, f.env), 'developer-01'),
@@ -409,7 +409,7 @@ describe('worktree safety (SP-10)', () => {
     const f = fixture();
     sh(f.repo, 'tag', 'main', 'HEAD');
     start(f, teamFromPersonas(['developer']));
-    expect(theRun(f).options.worktrees).toEqual({ base: 'main' });
+    expect(theRun(f).options.worktrees).toEqual({ base: 'main', mount: expect.any(String) });
   });
 
   it('removes what a failed add made, so the same member can be added again', () => {

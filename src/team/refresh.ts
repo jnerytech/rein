@@ -10,7 +10,7 @@ import { activeMembers, hostOf, memberCwd, refuseOlder, stoppedMessage, type Run
 import { checkTeamProfiles, profileNames, recordHosts } from './profiles.js';
 import { forwardedEnv, memberCommand, sessionResumeId } from './session-args.js';
 import { requireTrustedMembers } from './start.js';
-import { ensureWorktree, WorktreeError } from './workspace.js';
+import { ensureWorktree, requirePlaces, WorktreeError } from './workspace.js';
 
 /** How long a stopped member's Claude Code may take to leave the live sessions. */
 const CLOSE_TIMEOUT_MS = 4000;
@@ -86,10 +86,12 @@ function refreshMember(runId: string, name: string, force: boolean, catalog: Per
   if (member.removedAt) return { kind: 'gone', refused: removedMessage(run, member) };
   // Checked before the stop: the member's process could not start again.
   if (!catalog.has(member.persona)) return { kind: 'failed', refused: `${name} uses the persona "${member.persona}", which no longer exists.` };
-  // Before the stop too: a member that cannot start again must not be stopped.
+  // Before the stop too: a member that cannot start again must not be stopped. Its disk may have gone since the first member.
   try {
+    requirePlaces(run, [member], ports);
     checkConnection(ports, memberCwd(run, member), run.options.lang, run.options.network);
   } catch (err) {
+    if (err instanceof WorktreeError) return { kind: 'failed', refused: err.message };
     if (err instanceof LocalizedError) return { kind: 'failed', refused: `${name}: ${err.message}` };
     throw err;
   }
@@ -162,6 +164,8 @@ export function restartMembers(
 ): string[] {
   // Before any member is stopped (ADR 0012, section 10).
   const run = ports.runs.read(runId);
+  // A member whose disk is not there is not stopped, and neither is any other (ADR 0005, section 9.4).
+  requirePlaces(run, members, ports);
   checkTeamAccount(ports, { kind: 'other', cwd: run.cwd, lang: run.options.lang, run });
   ports.host.check?.();
   requireTrustedMembers(run, members, ports);

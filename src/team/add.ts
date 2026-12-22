@@ -13,7 +13,7 @@ import { catalogTuning, limitError, newMember, NO_TUNING, type TuningOf } from '
 import { describePlan, existsError, runPlan, type Plan, type Step } from './plan.js';
 import { forwardedEnv, memberArgs, memberCommand, sessionResumeId, warnIfStalePrompt } from './session-args.js';
 import { requireTrustedMembers } from './start.js';
-import { ALL_WORKTREES, catalogWorkspace, memberWorktree, repoRootOf, undoWorktree, type WorkspaceOf } from './workspace.js';
+import { ALL_WORKTREES, catalogWorkspace, memberWorktree, repoRootOf, requirePlaces, undoWorktree, type WorkspaceOf } from './workspace.js';
 
 /** What `rein team add <target>` means: a new member of a persona, or a removed member brought back. */
 export type AddTarget = { kind: 'new'; persona: string } | { kind: 'revive'; member: RunMember };
@@ -97,6 +97,16 @@ export interface AddResult {
 }
 
 /**
+ * Where a member brought back works: the worktree its record names, or a new one for a member the sweep
+ * removed with its branch. It goes back to where it worked, whatever new members get now (ADR 0010): its
+ * conversation is saved under that folder.
+ */
+function worktreeOnReturn(run: TeamRun, member: RunMember, ports: TeamPorts): RunMember['worktree'] {
+  if (member.worktree || !run.options.worktrees || !member.workedIn) return member.worktree;
+  return memberWorktree(run.run, member.name, run.cwd, repoRootOf(run.cwd, ports), ports.env);
+}
+
+/**
  * Resolves `rein team add` against `run` and records the result in it: a new member pushed, or a
  * removed one active again. Bringing back ignores the allowed personas (it joined legitimately)
  * but not the limit, which is the cost control.
@@ -136,11 +146,8 @@ export function recordAdd(
   const removedAt = member.removedAt;
   delete member.removedAt;
   member.revivedAt = now.toISOString();
-  // It goes back to where it worked, whatever new members get now (ADR 0010): its conversation is saved under that folder.
-  // The sweep dropped the worktree of a member it removed (the branch is gone with it): it gets one again from the base.
-  if (run.options.worktrees && !member.worktree && member.workedIn) {
-    member.worktree = memberWorktree(run.run, member.name, run.cwd, repoOf(run.cwd), ports.env);
-  }
+  const worktree = worktreeOnReturn(run, member, ports);
+  if (worktree) member.worktree = worktree;
   const replacedWindow = member.autocompact;
   const windowChanged = opts.autocompact !== undefined;
   if (opts.autocompact !== undefined) member.autocompact = opts.autocompact;
@@ -155,6 +162,9 @@ function addProfile(run: TeamRun, target: string, opts: AddOptions, personas: Re
   const resolved = resolveAddTarget(run, target, opts, personas, (m) => memberState(m, ports), ports.now());
   if (resolved.kind === 'revive') {
     if (opts.profile !== undefined) throw new UsageError(`${resolved.member.name} keeps its profile: --profile is for a new member.`);
+    // Before the profile's address is recorded: a refusal changes nothing (ADR 0005, section 9.4).
+    const worktree = worktreeOnReturn(run, resolved.member, ports);
+    if (!printCmd && worktree) requirePlaces(run, [{ ...resolved.member, worktree }], ports);
     recordHosts(run, checkTeamProfiles(run, profileNames(run, [resolved.member]), ports, printCmd), ports, printCmd);
     return {};
   }
@@ -239,6 +249,7 @@ export function addMember(
     if (latest.stoppedAt) throw new UsageError(stoppedMessage(latest.run));
     const added = recordAdd(latest, target, opts, new Set(catalog.keys()), at, tuningOf, ports, catalogWorkspace(catalog), profile);
     // Before the record is written: a member that could not start is not recorded.
+    requirePlaces(latest, [added.member], ports);
     requireTrustedMembers(latest, [added.member], ports);
     return added;
   });

@@ -18,7 +18,7 @@ import { realPorts, type TeamPorts } from './ports.js';
 import { restartMembers, type RestartOutcome } from './refresh.js';
 import { activeMembers, memberCwd, refuseOlder, stoppedMessage, type RunMember, type TeamRun } from './registry.js';
 import { catalogTuning, type TuningOf } from './run-factory.js';
-import { worktreeBase, type NoWorktrees } from './workspace.js';
+import { choosePlace, requireFolder, requirePlaces, worktreeBase, worktreesDir, type NoWorktrees } from './workspace.js';
 
 export interface TeamChange {
   tier?: Tier;
@@ -113,6 +113,8 @@ export function switchWorktrees(run: TeamRun, on: boolean, ports: TeamPorts): vo
     return;
   }
   if (worktrees) {
+    // Before new members are sent to a disk that is not there (ADR 0005, section 9.4).
+    requireFolder(run, worktreesDir(run.run, ports.env), ports);
     delete worktrees.newMembers;
     return;
   }
@@ -121,7 +123,7 @@ export function switchWorktrees(run: TeamRun, on: boolean, ports: TeamPorts): vo
     const why = textsFor(run.options.lang).change.noWorktrees;
     throw new RefusedError(why[base.reason as Exclude<NoWorktrees, 'off'>](run.cwd));
   }
-  run.options.worktrees = { base: base.base };
+  run.options.worktrees = { base: base.base, mount: choosePlace(run.run, run.options.lang, ports) };
 }
 
 /**
@@ -181,7 +183,11 @@ export function setTeam(run: TeamRun, change: TeamSetting, catalog: PersonaCatal
       dynamic.max = change.max;
     }
     if (change.worktrees !== undefined) switchWorktrees(latest, change.worktrees, ports);
-    return change.tier === undefined ? undefined : retune(latest, change.tier, catalog, tuningOf);
+    if (change.tier === undefined) return undefined;
+    const result = retune(latest, change.tier, catalog, tuningOf);
+    // The members that are to restart: one that could not start again refuses the whole change (ADR 0005, section 9.4).
+    requirePlaces(latest, result.members, ports);
+    return result;
   });
   const words = textsFor(latest.options.lang).change;
   const say = (line: string) => ports.out.info(line);

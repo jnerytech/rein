@@ -1,11 +1,13 @@
-import { existsSync, rmdirSync } from 'node:fs';
+import { accessSync, constants, existsSync, rmdirSync } from 'node:fs';
 import { basename, dirname, join, relative } from 'node:path';
 import { RefusedError } from '../args.js';
+import { plain } from '../fs-util.js';
 import { checkoutRoot, contextRoot, realRoot } from '../locations.js';
+import { textsFor } from '../menu-texts.js';
 import { personaWorkspace, type PersonaCatalog, type Workspace } from '../personas.js';
 import type { TeamPorts } from './ports.js';
 import { stateDir, type MemberWorktree, type RunMember, type TeamRun } from './registry.js';
-import { create, remove, type Git, type WorktreeSpec } from './worktree.js';
+import { create, isListed, remove, type Git, type WorktreeSpec } from './worktree.js';
 
 /**
  * Where each team member works (ADR 0005, step 3): the main checkout, or a git worktree of its own
@@ -100,6 +102,94 @@ export function worktreeSpec(run: TeamRun, member: RunMember, ports: TeamPorts):
 export class WorktreeError extends RefusedError {}
 
 /**
+ * What is at a worktree's folder (ADR 0005, section 9.4). `there`: a folder. `gone`: nothing, on a disk
+ * that is there, so it was deleted. `unavailable`: rein cannot tell that it was deleted, since nothing is
+ * mounted at the run's mount point (`mount`), or looking at the folder fails (`code`).
+ */
+export type Place = { state: 'there' | 'gone' } | ({ state: 'unavailable' } & Unavailable);
+export type Unavailable = { mount: string } | { code: string };
+
+const codeOf = (err: unknown): string => (err as NodeJS.ErrnoException).code ?? (err as Error).message;
+
+/** Whether a disk is mounted at `mount`: it is not on its parent's. A root has no parent, and is mounted when it can be looked at. */
+function isMounted(mount: string, ports: TeamPorts): boolean {
+  try {
+    const device = ports.deviceOf(mount);
+    const parent = dirname(mount);
+    return parent === mount || ports.deviceOf(parent) !== device;
+  } catch {
+    return false;
+  }
+}
+
+/** What is at `folder`, a worktree of `run` or the folder that holds them. Asked before a missing folder is read as deleted. */
+export function placeState(run: TeamRun, folder: string, ports: TeamPorts): Place {
+  try {
+    ports.deviceOf(folder);
+    return { state: 'there' };
+  } catch (err) {
+    // `existsSync` answers false for "permission denied" too, and for a disk that fails.
+    if (codeOf(err) !== 'ENOENT') return { state: 'unavailable', code: codeOf(err) };
+  }
+  const mount = run.options.worktrees?.mount;
+  return mount === undefined || isMounted(mount, ports) ? { state: 'gone' } : { state: 'unavailable', mount };
+}
+
+/** Why a folder is not available, as the sweep and `status` say it. */
+export function whyUnavailable(why: Unavailable): string {
+  return 'mount' in why ? `nothing is mounted at ${plain(why.mount)}` : `rein cannot look at it (${why.code})`;
+}
+
+/** Refuses when `folder` is not available, in the run's language. `who`: the member whose worktree it is. */
+export function requireFolder(run: TeamRun, folder: string, ports: TeamPorts, who?: string): void {
+  const place = placeState(run, folder, ports);
+  if (place.state !== 'unavailable') return;
+  const texts = textsFor(run.options.lang).place;
+  // Both come from the record, which a member can write.
+  const why = 'mount' in place ? texts.unmounted(plain(folder), plain(place.mount)) : texts.unreadable(plain(folder), place.code);
+  throw new WorktreeError(who === undefined ? why : `${who}: ${why}`);
+}
+
+/**
+ * Refuses when the worktree of one of `members` is not available. A command asks for every member it
+ * affects before it stops or starts a session or writes the record, so a refusal changes nothing.
+ */
+export function requirePlaces(run: TeamRun, members: readonly RunMember[], ports: TeamPorts): void {
+  for (const member of members) if (member.worktree) requireFolder(run, member.worktree.root, ports, member.name);
+}
+
+/**
+ * The mount point of the disk where the worktrees of a run that gets them now go: the topmost folder on
+ * the same device as that folder, or as the nearest one above it that exists. Refuses a folder rein cannot
+ * look at or write to, before anything is made.
+ */
+export function choosePlace(run: string, lang: string, ports: TeamPorts): string {
+  const folder = physical(worktreesDir(run, ports.env));
+  const texts = textsFor(lang).place;
+  const deviceOf = (path: string): number | undefined => {
+    try {
+      return ports.deviceOf(path);
+    } catch (err) {
+      if (codeOf(err) === 'ENOENT') return undefined;
+      throw new WorktreeError(texts.unreadable(folder, codeOf(err)));
+    }
+  };
+  let at = folder;
+  let device = deviceOf(at);
+  while (device === undefined && dirname(at) !== at) {
+    at = dirname(at);
+    device = deviceOf(at);
+  }
+  try {
+    accessSync(at, constants.W_OK | constants.X_OK);
+  } catch {
+    throw new WorktreeError(texts.unwritable(folder));
+  }
+  while (dirname(at) !== at && deviceOf(dirname(at)) === device) at = dirname(at);
+  return at;
+}
+
+/**
  * Whether anything of a run is left in the repository or the state folder: a branch `rein/<run>/…`
  * or the run's worktrees folder. A run id with leftovers is not used again (ADR 0005, B2).
  */
@@ -120,7 +210,13 @@ export type EnsureMode = 'new' | 'again';
 export function ensureWorktree(run: TeamRun, member: RunMember, mode: EnsureMode, ports: TeamPorts): 'created' | 'present' {
   const spec = worktreeSpec(run, member, ports);
   if (!spec) return 'present';
-  if (mode === 'again' && existsSync(join(spec.path, '.git'))) return 'present';
+  if (mode === 'again' && existsSync(join(spec.path, '.git'))) {
+    // Left behind by a worktree discarded while its disk was away: a member started in it could not use git.
+    if (isListed(ports.git, spec.repo, spec.path) === false) throw new WorktreeError(`${member.name}: ${textsFor(run.options.lang).place.stale(plain(spec.path))}`);
+    return 'present';
+  }
+  // Again, under the lock: the disk may have gone since the command's own check (ADR 0005, section 9.4).
+  requireFolder(run, spec.path, ports, member.name);
   if (mode === 'again') {
     // Only this member's entry: `git worktree prune` would drop the user's own worktrees with a missing folder too.
     ports.git(spec.repo, ['worktree', 'unlock', spec.path]); // Fails when it is not locked, which is fine.
@@ -148,6 +244,10 @@ export function ensureWorktree(run: TeamRun, member: RunMember, mode: EnsureMode
 export function undoWorktree(run: TeamRun, member: RunMember, ports: TeamPorts): void {
   const spec = worktreeSpec(run, member, ports);
   if (!spec) return;
+  if (placeState(run, spec.path, ports).state === 'unavailable') {
+    ports.out.warn(`rein: ${member.name}: kept ${spec.path} and branch ${spec.branch}: its folder is not available`);
+    return;
+  }
   try {
     const result = remove(ports.git, spec);
     if (result.removed) {
