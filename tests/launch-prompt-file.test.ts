@@ -1,8 +1,10 @@
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { promptFilesDir, prepare, removeStaleSessionFiles, runSession } from '../src/launch.js';
+import { PROMPT_FILE_PREFIX } from '../src/command.js';
+import { SETTINGS_FILE_PREFIX } from '../src/connection.js';
+import { promptFilesDir, prepare, removeStaleSessionFiles, runSession, settingsFilesDir } from '../src/launch.js';
 import { builtinPersonaDir, loadPersonas } from '../src/personas.js';
 import { systemPrompt } from './fakes/prompt.js';
 import { tmpDir } from './fakes/tmp.js';
@@ -77,6 +79,21 @@ describe('the system prompt file of a session', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     expect(await runSession('/nonexistent/claude-bin', args)).toEqual({ code: 127 });
     expect(readdirSync(promptFilesDir())).toEqual([]);
+  });
+
+  it('leaves no session file behind when one cannot be written, or claude is refused its command line', async () => {
+    const args = ['--settings', `${SETTINGS_FILE_PREFIX}{"env":{}}`, '--append-system-prompt-file', `${PROMPT_FILE_PREFIX}text`];
+    const close = vi.fn(() => Promise.resolve());
+
+    // No command line holds this: spawn throws instead of reporting an error later.
+    await expect(runSession(process.execPath, [...args, 'x'.repeat(2 * 1024 * 1024)], { close })).rejects.toThrow(/spawn/);
+    expect([...readdirSync(promptFilesDir()), ...readdirSync(settingsFilesDir())]).toEqual([]);
+
+    rmSync(promptFilesDir(), { recursive: true });
+    writeFileSync(promptFilesDir(), 'a file where the folder belongs');
+    await expect(runSession(process.execPath, args, { close })).rejects.toThrow(/EEXIST|ENOTDIR/);
+    expect(readdirSync(settingsFilesDir())).toEqual([]);
+    expect(close).toHaveBeenCalledTimes(2);
   });
 
   it('of a killed rein is deleted at the next start, and that of a running one stays', () => {

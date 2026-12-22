@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { unknownPersona } from './args.js';
@@ -152,20 +152,34 @@ export async function runSession(bin: string, args: string[], hooks: LaunchHooks
 }
 
 function runClaude(bin: string, args: string[], hooks: LaunchHooks): Promise<SessionEnd> {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     const env = { ...process.env };
     for (const [key, value] of Object.entries(hooks.env ?? {})) {
       if (value === undefined) delete env[key];
       else env[key] = value;
     }
-    const settings = withSettingsFile(args, settingsFilesDir());
-    const prompt = withPromptFile(settings.args, promptFilesDir());
+    const files: string[] = [];
+    const removeFiles = (): void => {
+      for (const file of files) rmSync(file, { force: true });
+    };
+    let child: ChildProcess;
+    try {
+      const settings = withSettingsFile(args, settingsFilesDir());
+      if (settings.file) files.push(settings.file);
+      const prompt = withPromptFile(settings.args, promptFilesDir());
+      if (prompt.file) files.push(prompt.file);
+      child = spawn(bin, prompt.args, { stdio: 'inherit', env });
+    } catch (err) {
+      // A file that cannot be written, or a command line the system refuses: nothing would delete what was written.
+      removeFiles();
+      void (hooks.close?.() ?? Promise.resolve()).catch(() => {}).then(() => reject(err));
+      return;
+    }
     // claude reads the prompt file as it starts; it stays until claude ends, as the settings file does.
     const cleanUp = (): void => {
       if (timer) clearInterval(timer);
-      for (const file of [settings.file, prompt.file]) if (file) rmSync(file, { force: true });
+      removeFiles();
     };
-    const child = spawn(bin, prompt.args, { stdio: 'inherit', env });
     const timer = hooks.tick ? setInterval(hooks.tick, TICK_MS) : undefined;
     timer?.unref();
     // The terminal sends Ctrl+C to claude too; rein just waits for it to finish.
