@@ -9,7 +9,7 @@ acima do prompt no lugar dele. Digite `/team` na líder para mostrar ou esconder
 A linha de cima do painel mostra a equipe e a run, os membros ativos (do limite, numa equipe dinâmica), quantas
 sessões estão ativas, quantos membros foram removidos (`N removed`; um membro removido não tem linha, mas
 o que ele gastou continua no total), o custo total estimado da equipe e os limites de uso da sua conta: as janelas de 5 horas e
-de 7 dias, a porcentagem usada e o tempo até cada uma renovar. Os limites vêm do Claude
+de 7 dias, a porcentagem usada e, entre parênteses, o tempo até cada uma renovar. Os limites vêm do Claude
 Code e pertencem à sua conta, então cobrem todas as suas sessões, não só esta equipe. Quando a linha
 não cabe na largura do painel, ela continua abaixo: os limites de uso passam primeiro para uma segunda linha.
 
@@ -81,12 +81,12 @@ uma sessão, sem tabela. Não no modo `-p`, onde não há onde desenhar. Sessõe
 Por padrão o hub é uma linha acima do prompt, em qualquer largura, e nunca quebra:
 
 ```text
-rein · opus-5-6 · medium │ ctx 83k/230k 36% · 147k left │ $1.23 est. · 14 turns │ 5h 44% ↻2h10m · 7d 37% ↻3d │ /hub
+rein · opus-5-6 · medium │ ctx 83k/230k 36% · 147k left │ $1.23 est. · 14 turns │ 5h 44% (2h10m) · 7d 37% (3d) │ /hub
 ```
 
 Ela mostra o modelo e o esforço, o contexto usado contra o ponto em que a sessão auto-compacta (a porcentagem e os
 tokens que faltam; contra a janela do modelo quando a auto-compactação está desligada), o custo estimado, o número
-de prompts enviados e os limites de 5 horas e de 7 dias da sua conta, com quando cada um renova (amarelo a partir
+de prompts enviados e os limites de 5 horas e de 7 dias da sua conta, com o tempo até cada um renovar entre parênteses (amarelo a partir
 de 80%, vermelho a partir de 95%). Com chave de API ou gateway a conta não informa limites, e a linha não mostra nenhum.
 
 Quando a linha não cabe, ela tira peças da menos para a mais importante: o modelo e o esforço, os turnos, o `/hub`,

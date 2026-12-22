@@ -273,8 +273,9 @@ const LIMIT_WARN = 80
 const LIMIT_CRIT = 95
 
 /**
- * The account's rate limits, "5h 44% · 7d 37%", each with when it renews when
- * `withResets` ("5h 44% ↻2h10m"). Empty when the engine has no reading yet.
+ * The account's rate limits, "5h 44% · 7d 37%", each with the time left until it renews when
+ * `withResets` ("5h 44% (2h10m)"). Empty when the engine has no reading yet. Plain characters: a
+ * renewal symbol is drawn wider than its cell by some terminals, over the figure after it.
  */
 export function limitParts(limits: readonly HubRateLimit[] | undefined, now: number, withResets: boolean): Segment[] {
   const out: Segment[] = []
@@ -286,7 +287,7 @@ export function limitParts(limits: readonly HubRateLimit[] | undefined, now: num
     if (out.length > 0) out.push({ text: ' · ', dim: true })
     out.push({ text: kind === 'five_hour' ? '5h ' : '7d ', dim: true }, { text: `${pct}%`, color })
     if (withResets && l.resetsAt !== undefined && l.resetsAt > now) {
-      out.push({ text: ` ↻${fmtDuration(l.resetsAt - now)}`, dim: true })
+      out.push({ text: ` (${fmtDuration(l.resetsAt - now)})`, dim: true })
     }
   }
   return out

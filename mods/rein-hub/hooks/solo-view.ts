@@ -95,7 +95,7 @@ const width = (segs: readonly Segment[]): number => segs.reduce((n, seg) => n + 
 
 /**
  * The compact hub, on one line above the prompt:
- * `rein · opus-5-6 · medium │ ctx 83k/230k 36% · 147k left │ $1.23 est. · 14 turns │ 5h 44% ↻2h10m · 7d 37% ↻3d │ /hub`.
+ * `rein · opus-5-6 · medium │ ctx 83k/230k 36% · 147k left │ $1.23 est. · 14 turns │ 5h 44% (2h10m) · 7d 37% (3d) │ /hub`.
  * It never wraps: when `columns` is short it drops pieces, lowest rank first
  * (model, turns, `/hub`, the name, cost, limits; the context stays).
  * `staleFor` is how old the reading is when it is past STALE_MS, shown as a dim `· 2m`.

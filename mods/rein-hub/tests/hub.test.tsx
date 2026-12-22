@@ -209,8 +209,8 @@ test('the pane is a table: one line per member, columns aligned', async ($, on) 
     expect(head).toBe('   member        persona    state     ctx              tokens  compact                  model     effort   cost  turns  tools  last')
     // ctx is how full each is of where it compacts; tokens keeps the model's window.
     // The lead's threshold is the engine's own (367k); the developer's the registry's 256000, approximate.
-    expect(coord).toBe('○  lead          lead       idle  1m  █░░░░  14%   50.0k/1.0M  on · @367k ·  317k left  opus      medium  $1.50      —      —  —')
-    expect(dev).toBe(`●  developer-01  developer  busy 12s  ██░░░  40%  103.0k/1.0M  on · @256k · ~153k left  opus-5-5  medium  $${DEV_COST.toFixed(2)}      1      1  Bash 2m ago`)
+    expect(coord).toBe('○  lead          lead       idle  1m  ━────  14%   50.0k/1.0M  on · @367k ·  317k left  opus      medium  $1.50      —      —  —')
+    expect(dev).toBe(`●  developer-01  developer  busy 12s  ━━───  40%  103.0k/1.0M  on · @256k · ~153k left  opus-5-5  medium  $${DEV_COST.toFixed(2)}      1      1  Bash 2m ago`)
     // No figure in the registry: Claude Code's own auto-compact, which only that session knows.
     expect(sdd).toBe('✕  sdd-01        sdd        exited    —                     —  auto                     opus      medium      —      —      —  —')
     // Removed: no line (rein team status lists it), only the count in the header.
@@ -615,7 +615,7 @@ test('a team with no members has no rule under the lead', async ($, on) => {
     const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
     const { lines, height } = await paneLines(ui)
     expect(height).toBe(6)
-    expect(lines.some(l => l.includes('─'))).toBe(false)
+    expect(lines.some(l => /^─+$/.test(l))).toBe(false)
     await ui.unmount()
   })
 })
@@ -653,7 +653,7 @@ test("a member's transcripts are read from its own folder: its worktree's, when 
       await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
       const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 80 }, surface: 'terminal' })
       const [dev] = await texts(ui, [/developer-01/])
-      expect(dev).toBe(`●  developer-01  busy 12s  ██░░░  40%  on · @256k · ~153k left  $${DEV_COST.toFixed(2)}      1`)
+      expect(dev).toBe(`●  developer-01  busy 12s  ━━───  40%  on · @256k · ~153k left  $${DEV_COST.toFixed(2)}      1`)
       await ui.unmount()
     },
   )
@@ -665,14 +665,14 @@ test('a narrow pane drops activity, then last, effort, persona and model, before
   const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 80 }, surface: 'terminal' })
   const [head, dev] = await texts(ui, [/^ +member/, /developer-01/])
   expect(head).toBe('   member        state     ctx         compact                   cost  turns')
-  expect(dev).toBe(`●  developer-01  busy 12s  ██░░░  40%  on · @256k · ~153k left  $${DEV_COST.toFixed(2)}      1`)
+  expect(dev).toBe(`●  developer-01  busy 12s  ━━───  40%  on · @256k · ~153k left  $${DEV_COST.toFixed(2)}      1`)
   await ui.unmount()
   const tiny = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 51 }, surface: 'terminal' })
-  expect((await tiny.find({ type: 'Text', text: /busy 12s/ }))?.text).toBe(`●  developer-01  busy 12s  ██░░░  40%  $${DEV_COST.toFixed(2)}      1`)
+  expect((await tiny.find({ type: 'Text', text: /busy 12s/ }))?.text).toBe(`●  developer-01  busy 12s  ━━───  40%  $${DEV_COST.toFixed(2)}      1`)
   await tiny.unmount()
   // Narrower still, the member column gives way last, cut with an ellipsis.
   const tinier = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 44 }, surface: 'terminal' })
-  expect((await tinier.find({ type: 'Text', text: /busy 12s/ }))?.text).toBe(`●  devel…  busy 12s  ██░░░  40%  $${DEV_COST.toFixed(2)}      1`)
+  expect((await tinier.find({ type: 'Text', text: /busy 12s/ }))?.text).toBe(`●  devel…  busy 12s  ━━───  40%  $${DEV_COST.toFixed(2)}      1`)
   await tinier.unmount()
 })
 
@@ -1092,8 +1092,8 @@ test('the widest pane adds compact and activity: turns, tools, out and age', asy
   const [head, coord, dev] = await texts(ui, [/^ +member/, /^○ +lead/, /developer-01/])
   expect(head).toBe('   member        persona    state     ctx              tokens  compact                  model     effort   cost  turns  tools   out  age  last')
   // This session's age is the engine's; a member's, its transcript's first entry.
-  expect(coord).toBe('○  lead          lead       idle  1m  █░░░░  14%   50.0k/1.0M  on · @367k ·  317k left  opus      medium  $1.50      —      —     —   1m  —')
-  expect(dev).toBe(`●  developer-01  developer  busy 12s  ██░░░  40%  103.0k/1.0M  on · @256k · ~153k left  opus-5-5  medium  $${DEV_COST.toFixed(2)}      1      1  1.5k   2m  Bash 2m ago`)
+  expect(coord).toBe('○  lead          lead       idle  1m  ━────  14%   50.0k/1.0M  on · @367k ·  317k left  opus      medium  $1.50      —      —     —   1m  —')
+  expect(dev).toBe(`●  developer-01  developer  busy 12s  ━━───  40%  103.0k/1.0M  on · @256k · ~153k left  opus-5-5  medium  $${DEV_COST.toFixed(2)}      1      1  1.5k   2m  Bash 2m ago`)
   await ui.unmount()
 })
 
@@ -1107,7 +1107,7 @@ test('compact says how far each session is from compacting, and warns when littl
     const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
     expect((await ui.find({ type: 'Text', text: /^ *on · @110k · +~7k left *$/ }))?.props.color).toBe('warning')
     // ctx follows the same figure: 103k of 110k, in red.
-    expect((await ui.find({ type: 'Text', text: /^█████  94%/ }))?.props.color).toBe('error')
+    expect((await ui.find({ type: 'Text', text: /^━━━━━  94%/ }))?.props.color).toBe('error')
     // The lead's own, from the engine: 367k − 50k.
     expect((await ui.find({ type: 'Text', text: /^ *on · @367k · +317k left *$/ }))?.props.color).toBeUndefined()
     await ui.unmount()
@@ -1126,7 +1126,7 @@ test("the account's 5h and 7d limits head the pane and the band, warning past 80
   })
   await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
   const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
-  expect((await ui.find({ type: 'Text', text: /^team forge/ }))?.text).toMatch(/│  5h 44% ↻2h10m · 7d 86%$/)
+  expect((await ui.find({ type: 'Text', text: /^team forge/ }))?.text).toMatch(/│  5h 44% \(2h10m\) · 7d 86%$/)
   expect((await ui.find({ type: 'Text', text: /^86%$/ }))?.props.color).toBe('warning')
   expect((await ui.find({ type: 'Text', text: /^44%$/ }))?.props.color).toBeUndefined()
   await ui.unmount()
@@ -1254,23 +1254,23 @@ function ctxOf(over: Partial<HubRow>) {
 }
 
 test('with auto-compact on, ctx is how full the context is of the configured figure; tokens keeps the window', () => {
-  expect(ctxOf({ compact: 'on', compactAt: 256_000 })).toEqual({ ctx: '████░  83%', color: 'error', tokens: '212.7k/1.0M' })
+  expect(ctxOf({ compact: 'on', compactAt: 256_000 })).toEqual({ ctx: '━━━━─  83%', color: 'error', tokens: '212.7k/1.0M' })
   // The lead's figure is the engine's effective threshold.
-  expect(ctxOf({ compact: 'on', compactAt: 223_000 })).toEqual({ ctx: '█████  95%', color: 'error', tokens: '212.7k/1.0M' })
-  expect(ctxOf({ compact: 'on', compactAt: 367_000 })).toEqual({ ctx: '███░░  58%', color: 'warning', tokens: '212.7k/1.0M' })
+  expect(ctxOf({ compact: 'on', compactAt: 223_000 })).toEqual({ ctx: '━━━━━  95%', color: 'error', tokens: '212.7k/1.0M' })
+  expect(ctxOf({ compact: 'on', compactAt: 367_000 })).toEqual({ ctx: '━━━──  58%', color: 'warning', tokens: '212.7k/1.0M' })
 })
 
 test("with auto-compact off or auto, ctx is measured against the model's window", () => {
   for (const compact of ['off', 'auto'] as const) {
-    expect(ctxOf({ compact })).toEqual({ ctx: '█░░░░  21%', color: undefined, tokens: '212.7k/1.0M' })
+    expect(ctxOf({ compact })).toEqual({ ctx: '━────  21%', color: undefined, tokens: '212.7k/1.0M' })
   }
 })
 
 test('ctx stops at 100%, and a figure past the model window counts as the window', () => {
-  expect(ctxOf({ compact: 'on', compactAt: 200_000 }).ctx).toBe('█████ 100%')
-  expect(ctxOf({ compact: 'off', contextTokens: 1_200_000 }).ctx).toBe('█████ 100%')
+  expect(ctxOf({ compact: 'on', compactAt: 200_000 }).ctx).toBe('━━━━━ 100%')
+  expect(ctxOf({ compact: 'off', contextTokens: 1_200_000 }).ctx).toBe('━━━━━ 100%')
   // A 256k figure on a 200k model: it cannot hold more than 200k.
-  expect(ctxOf({ compact: 'on', compactAt: 256_000, contextTokens: 150_000, contextLimit: 200_000 }).ctx).toBe('████░  75%')
+  expect(ctxOf({ compact: 'on', compactAt: 256_000, contextTokens: 150_000, contextLimit: 200_000 }).ctx).toBe('━━━━─  75%')
 })
 
 // ------------------------------------------------------------------ how many times each has auto-compacted
@@ -1455,7 +1455,7 @@ test("a top line wider than the pane goes on to the next, limits first, each gro
   await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
   const team = 'team forge · rein-forge-01'
   const counts = `2/6 active · 1 removed · 1 up · total $${(DEV_COST + 1.5).toFixed(2)} est.`
-  const limits = '5h 44% ↻2h10m · 7d 86%'
+  const limits = '5h 44% (2h10m) · 7d 86%'
   const one = `${team}  │  ${counts}  │  ${limits}`
   /** The lines above the table's header, at this width and height. */
   const top = async (bodyColumns: number, bodyRows = 40) => {

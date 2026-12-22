@@ -355,9 +355,13 @@ export function tone(ratio: number): Tone {
   return 'error'
 }
 
+/**
+ * A heavy line over a light one: box-drawing characters stay inside their cell, where the shade block
+ * (U+2591) is drawn shifted into the lines around it by some terminal fonts.
+ */
 export function bar(ratio: number, cells: number): { filled: string; empty: string } {
   const n = Math.max(0, Math.min(cells, Math.round(ratio * cells)))
-  return { filled: '█'.repeat(n), empty: '░'.repeat(cells - n) }
+  return { filled: '━'.repeat(n), empty: '─'.repeat(cells - n) }
 }
 
 /** The hub's labels: always English, whatever the team's language. */

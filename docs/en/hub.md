@@ -9,7 +9,7 @@ above the prompt in its place. Type `/team` in the lead to show or hide the pane
 The pane's top line shows the team and run, the active members (of the limit, in a dynamic team), how
 many sessions are up, how many members were removed (`N removed`; a removed member has no line, but
 what it spent stays in the total), the team's estimated total cost, and your account's usage limits: the 5-hour and
-7-day windows, the percentage used and the time until each one renews. The limits come from Claude
+7-day windows, the percentage used and, in parentheses, the time until each one renews. The limits come from Claude
 Code and belong to your account, so they cover all your sessions, not only this team. When the line
 does not fit the pane's width, it goes on below: the usage limits move to a second line first.
 
@@ -82,12 +82,12 @@ sessions get it alike.
 By default the hub is one line above the prompt, at any width, and it never wraps:
 
 ```text
-rein · opus-5-6 · medium │ ctx 83k/230k 36% · 147k left │ $1.23 est. · 14 turns │ 5h 44% ↻2h10m · 7d 37% ↻3d │ /hub
+rein · opus-5-6 · medium │ ctx 83k/230k 36% · 147k left │ $1.23 est. · 14 turns │ 5h 44% (2h10m) · 7d 37% (3d) │ /hub
 ```
 
 It shows the model and effort, the context used against where the session auto-compacts (the percentage and the
 tokens left; against the model's window when auto-compact is off), the estimated cost, the number of prompts sent,
-and your account's 5-hour and 7-day limits with when each one renews (yellow from 80%, red from 95%). With an API key
+and your account's 5-hour and 7-day limits with the time until each one renews in parentheses (yellow from 80%, red from 95%). With an API key
 or a gateway the account reports no limits, and the line shows none.
 
 When the line does not fit, it drops pieces from the least to the most important: the model and effort, the turns,
