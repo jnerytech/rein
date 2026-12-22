@@ -65,7 +65,10 @@ export const IDLE_WARN_MS = 5 * 60_000
 // ---------------------------------------------------------------- pricing
 
 /** USD per million tokens: input, output, cache read. Writes are 1.25x (5 min) and 2x (1 h) input. */
-type Price = { input: number; output: number; read: number }
+type Price = { input: number; output: number; read: number; long?: LongPrompt }
+
+/** A model priced by prompt length: a request whose prompt (input, cache reads and writes) is over `over` pays these for all its tokens. */
+type LongPrompt = { over: number; input: number; output: number; read: number }
 
 // List prices; the first id prefix that matches wins, so longer ids come first.
 const PRICES: ReadonlyArray<readonly [string, Price]> = [
@@ -87,7 +90,7 @@ const PRICES: ReadonlyArray<readonly [string, Price]> = [
   ['claude-sonnet-5-5', { input: 2, output: 10, read: 0.1 }],
   ['claude-sonnet-5', { input: 2, output: 10, read: 0.2 }],
   ['claude-sonnet-4', { input: 3, output: 15, read: 0.3 }],
-  ['claude-haiku-5-5', { input: 0.1, output: 0.5, read: 0.01 }],
+  ['claude-haiku-5-5', { input: 0.1, output: 0.5, read: 0.01, long: { over: 100_000, input: 0.5, output: 2.5, read: 0.05 } }],
   ['claude-haiku-4-5', { input: 1, output: 5, read: 0.1 }],
 ]
 const FALLBACK = PRICES.find(([id]) => id === 'claude-opus-5-6')![1]
@@ -110,7 +113,9 @@ export type Usage = {
 /** USD of one response; unknown models go at Opus 5.6's rates. Fast mode doubles the rates. */
 export function costOf(model: string, u: Usage): { usd: number; isKnown: boolean } {
   const known = priceOf(model)
-  const p = known ?? FALLBACK
+  const base = known ?? FALLBACK
+  const prompt = (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0)
+  const p = base.long && prompt > base.long.over ? base.long : base
   const speed = u.speed === 'fast' ? 2 : 1
   const w1h = u.cache_creation?.ephemeral_1h_input_tokens ?? 0
   const w5m = Math.max(0, (u.cache_creation_input_tokens ?? 0) - w1h)

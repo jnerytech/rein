@@ -874,6 +874,22 @@ test('without REIN_TEAM_RUN there is no band and /team says why', async ($, on) 
 
 const round = (n: number): number => Math.round(n * 1e8) / 1e8
 
+test('Haiku 5.5 is priced by prompt length: over 100k tokens of input, cache reads and writes, the whole request pays more', () => {
+  const usd = (u: Parameters<typeof costOf>[1]) => round(costOf('claude-haiku-5-5', u).usd * 1e3)
+  const at = { input_tokens: 10_000, cache_read_input_tokens: 80_000, cache_creation_input_tokens: 10_000, output_tokens: 1_000 }
+  // Exactly 100k: the lower prices (input 0.1, output 0.5, read 0.01, 5 min write 1.25 times the input).
+  expect(usd(at)).toBe(round((10_000 * 0.1 + 1_000 * 0.5 + 80_000 * 0.01 + 10_000 * 0.125) / 1e3))
+  // One token more, of any of the three kinds of input, and every token pays the higher prices, output included.
+  for (const more of [{ input_tokens: 10_001 }, { cache_read_input_tokens: 80_001 }, { cache_creation_input_tokens: 10_001 }]) {
+    const u = { ...at, ...more }
+    expect(usd(u)).toBe(round((u.input_tokens * 0.5 + 1_000 * 2.5 + u.cache_read_input_tokens * 0.05 + u.cache_creation_input_tokens * 0.625) / 1e3))
+  }
+  // A 1 h write is 2 times the input price of the band.
+  expect(usd({ cache_creation_input_tokens: 100_001, cache_creation: { ephemeral_1h_input_tokens: 100_001 } })).toBe(round(100_001 * 1 / 1e3))
+  // Output does not count towards the prompt.
+  expect(usd({ input_tokens: 100_000, output_tokens: 100_000 })).toBe(round((100_000 * 0.1 + 100_000 * 0.5) / 1e3))
+})
+
 test('the price of the current ids, with [1m] and a provider prefix too; earlier ids keep theirs', () => {
   const usd = (model: string) => round(costOf(model, { input_tokens: 1_000_000, output_tokens: 1_000_000, cache_read_input_tokens: 1_000_000 }).usd)
   for (const [id, price] of [['claude-opus-5-6', 24.2], ['claude-sonnet-5-6', 12.1], ['claude-opus-5-5', 24.2], ['claude-sonnet-5-5', 12.1], ['claude-opus-5', 30.5], ['claude-sonnet-5', 12.2]] as const) {
