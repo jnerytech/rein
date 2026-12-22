@@ -77,6 +77,9 @@ O texto vai como argumento, e o limite do Windows continua valendo, em três cas
 o `claude` inicia a sessão por conta própria depois que o rein já teria apagado o arquivo; junto com um
 `--append-system-prompt-file` seu; e quando o rein não consegue gravar o arquivo, o que ele avisa.
 
+Um perfil no modo `token` ou com um gateway `openai` não tem segundo plano: o rein recusa `--bg`, `--background` e
+`--tmux` com ele, veja [Sessões em segundo plano](profiles.md#sessões-em-segundo-plano).
+
 ## Modelo e effort
 
 Toda persona embutida tem um modelo e um effort padrão (veja a [tabela de personas](personas.md#personas) ou

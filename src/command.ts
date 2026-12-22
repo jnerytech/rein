@@ -106,6 +106,14 @@ export function forwardsFlag(passthrough: string[], ...flags: string[]): boolean
   return false;
 }
 
+/** The flags of `claude` that leave the session running after rein has ended, when rein has deleted its files. */
+export const DETACH_FLAGS = ['--bg', '--background', '--tmux'];
+
+/** The first of them that is forwarded, before any `--`. */
+export function detachFlag(passthrough: string[]): string | undefined {
+  return DETACH_FLAGS.find((flag) => forwardsFlag(passthrough, flag));
+}
+
 /**
  * Adds `--remote-control` where it cannot swallow an argument: its session name is optional, so
  * claude would read a prompt right after it as that name. It goes before the first flag (or `--`),
@@ -136,7 +144,7 @@ export const PROMPT_FILE_PREFIX = 'rein-prompt:';
  */
 function systemPromptArgs(prompt: string, passthrough: string[]): string[] {
   if (forwardsFlag(passthrough, '--append-system-prompt')) return [];
-  if (forwardsFlag(passthrough, '--append-system-prompt-file', '--bg', '--background', '--tmux')) return ['--append-system-prompt', prompt];
+  if (forwardsFlag(passthrough, '--append-system-prompt-file', ...DETACH_FLAGS)) return ['--append-system-prompt', prompt];
   return ['--append-system-prompt-file', PROMPT_FILE_PREFIX + prompt];
 }
 

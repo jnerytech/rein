@@ -204,6 +204,26 @@ A chave fica no arquivo que você escolheu e em nenhum outro lugar. Isto é o qu
 
 Os comandos que escrevem a chave (`add`, `key`, `import`) a recebem só num campo oculto, num terminal. Não há opção, variável nem entrada padrão para ela. Sem terminal, `add`, `key` e `import` não escrevem nada, e o `edit` muda só o que as opções dele nomeiam; um endereço novo é recusado ali, e num terminal o rein pergunta para onde a chave vai.
 
+### Sessões em segundo plano
+
+| Perfil | `--bg`, `--background`, `--tmux`, `/bg` |
+|---|---|
+| modo `helper` | Funciona |
+| modo `token` | Não disponível |
+| gateway `openai` | Não disponível |
+
+No modo `helper`, uma sessão em segundo plano lê a chave dos seus arquivos a cada chamada, como qualquer outra.
+
+No modo `token` a chave está só no ambiente da sessão. O serviço de segundo plano do Claude Code e um servidor tmux que já está rodando têm ambientes próprios. A sessão destacada não recebe a chave. Um token de outro gateway que esse servidor tmux guarde iria para o gateway do perfil. Um serviço de segundo plano que a sessão inicie fica com a chave e a empresta a sessões posteriores. Com um gateway `openai`, o tradutor do rein para quando o rein termina, então uma sessão destacada fica sem gateway.
+
+Por isso o rein recusa `--bg`, `--background` e `--tmux` com um perfil assim. Ele também desliga a visão de agentes do Claude Code nessas sessões, solo ou de equipe: `claude agents`, `/bg` e um `claude --bg` que o agente rode. Isso evita acidentes. Não impede um agente que remova de propósito a variável dessa opção.
+
+**Se você já usou uma dessas.** Versões anteriores do rein deixavam essas sessões irem para o segundo plano. Para um perfil `token`:
+
+1. Termine as suas sessões em segundo plano e pare o serviço de segundo plano do Claude Code: `claude daemon stop --any`, que encerra as que ainda estiverem rodando. Se o perfil define `REIN_CONFIG_DIR`, rode com `CLAUDE_CONFIG_DIR` apontando para essa pasta.
+2. Feche as sessões tmux que você abriu com `--tmux`.
+3. Troque as chaves que podem ter ido para o lugar errado. A chave do perfil, se um serviço de segundo plano foi iniciado por uma sessão dele (`--bg`, `/bg`, visão de agentes, ou `claude --bg` rodado pelo agente): sessões posteriores sem gateway podem tê-la enviado à Anthropic. O token do outro gateway, se você usou `--tmux` dentro de um servidor tmux que tinha um: ele pode ter ido ao gateway do perfil.
+
 ## Use o menu
 
 Você pode fazer tudo isso sem decorar um comando. Toda tela que escreve ou inicia algo mostra a linha "O mesmo na linha de comando: ...", e assim você aprende o comando no caminho. Esc volta um passo, e nada é escrito antes de você confirmar a última pergunta sobre salvar ou copiar.

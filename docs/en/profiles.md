@@ -204,6 +204,26 @@ The key lives in the file you chose and nowhere else. This is what rein does, an
 
 The commands that write the key (`add`, `key`, `import`) take it only in a hidden field in a terminal. There is no flag, variable or standard input for it. Without a terminal, `add`, `key` and `import` write nothing, and `edit` changes only what its flags name; a new address is refused there, and in a terminal rein asks where the key will go.
 
+### Sessions in the background
+
+| Profile | `--bg`, `--background`, `--tmux`, `/bg` |
+|---|---|
+| `helper` mode | Works |
+| `token` mode | Not available |
+| `openai` gateway | Not available |
+
+In `helper` mode a background session reads the key from your files at each call, like any other.
+
+In `token` mode the key is only in the environment of the session. Claude Code's background service and a tmux server that is already running have environments of their own. The detached session does not get the key. A token of another gateway that such a tmux server holds would go to the profile's gateway. A background service that the session starts keeps the key and lends it to later sessions. With an `openai` gateway, rein's translator stops when rein ends, so a detached session has no gateway.
+
+So rein refuses `--bg`, `--background` and `--tmux` with such a profile. It also turns off Claude Code's agent view in these sessions, solo or in a team: `claude agents`, `/bg`, and a `claude --bg` that the agent runs. This prevents accidents. It does not stop an agent that removes the setting's variable on purpose.
+
+**If you used one of these before.** Older versions of rein let these sessions start in the background. For a `token` profile:
+
+1. Finish your background sessions, then stop Claude Code's background service: `claude daemon stop --any`, which ends the ones still running. If the profile sets `REIN_CONFIG_DIR`, run it with `CLAUDE_CONFIG_DIR` set to that folder.
+2. Close the tmux sessions that you opened with `--tmux`.
+3. Replace the keys that may have gone to the wrong place. The profile's key, if a background service was started from one of its sessions (`--bg`, `/bg`, agent view, or `claude --bg` run by the agent): later sessions without a gateway may have sent it to Anthropic. The other gateway's token, if you used `--tmux` inside a tmux server that had one: it may have gone to the profile's gateway.
+
 ## Use the menu
 
 You can do all of this without remembering a command. Every screen that writes or starts something shows the line "Same on the command line: ...", so you learn the command as you go. Esc goes back one step, and nothing is written before you confirm the last question about saving or copying.

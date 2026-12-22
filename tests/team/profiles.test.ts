@@ -381,6 +381,25 @@ describe("the member's process", () => {
     expect(everything([run(w.ports), w.ports.host.starts, w.ports.warnings, w.ports.info])).not.toContain(KEY_A);
   });
 
+  it('a token team has no background mode, in the lead and in a member, at the start and at a resume; a helper team has', () => {
+    const off = (exec: { args: string[]; hooks?: { env?: Record<string, string | undefined> } }) => [
+      (settingsOf(exec.args) as { disableAgentView?: boolean }).disableAgentView,
+      exec.hooks!.env!.CLAUDE_CODE_DISABLE_AGENT_VIEW,
+    ];
+    for (const [mode, expected] of [['REIN_A_KEY_MODE=token\n', [true, '1']], ['', [undefined, undefined]]] as const) {
+      const w = world();
+      w.user(`REIN_A_GATEWAY_URL=${URL_A}\nREIN_A_GATEWAY_KEY=${KEY_A}\n${mode}`);
+      startTeam(teamFromPersonas(['tester']), 'team', catalog, { cwd: w.cwd, profile: { name: 'a' } }, w.ports);
+      expect(off(w.ports.execs.at(-1)!)).toEqual(expected);
+      runMemberSession(run(w.ports).run, 'tester-01', catalog, undefined, w.ports, files(w));
+      expect(off(w.ports.execs.at(-1)!)).toEqual(expected);
+      for (const { tmux } of run(w.ports).members) w.ports.host.exit(tmux);
+      w.ports.execs.length = 0;
+      resumeTeam(run(w.ports), catalog, { interactive: true }, w.ports);
+      expect(off(w.ports.execs.at(-1)!)).toEqual(expected);
+    }
+  });
+
   it('a start with another address than the record stops with one line, at every start', () => {
     const w = started();
     w.user(`REIN_A_GATEWAY_URL=${URL_C}\nREIN_A_GATEWAY_KEY=${KEY_A}\n`);

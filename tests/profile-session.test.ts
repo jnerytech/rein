@@ -187,9 +187,10 @@ describe('the settings a profile session carries', () => {
     w.user(profile(URL_A, KEY, MODELS));
     const session = w.start()!;
     expect(profileSettings({ name: 'env', file: w.userFile, source: 'user', url: URL_A, hasKey: true, models: { opus: 'x' }, keyMode: 'token', api: 'anthropic', problems: [] }, 'helper-command', ['Read(//a)'])).toEqual({
-      env: { ANTHROPIC_BASE_URL: URL_A, ANTHROPIC_DEFAULT_OPUS_MODEL: 'x', ANTHROPIC_DEFAULT_SONNET_MODEL: 'x', ANTHROPIC_DEFAULT_HAIKU_MODEL: 'x' },
+      env: { ANTHROPIC_BASE_URL: URL_A, ANTHROPIC_DEFAULT_OPUS_MODEL: 'x', ANTHROPIC_DEFAULT_SONNET_MODEL: 'x', ANTHROPIC_DEFAULT_HAIKU_MODEL: 'x', CLAUDE_CODE_DISABLE_AGENT_VIEW: '1' },
       apiKeyHelper: '',
       permissions: { deny: ['Read(//a)'] },
+      disableAgentView: true,
       modelOverrides: { [MODEL_IDS.opus]: 'x' },
       availableModels: ['opus'],
       model: 'opus',
@@ -534,6 +535,70 @@ describe('the environment claude starts with', () => {
     expect(shown).not.toContain(KEY);
     expect(shown).not.toContain('GATEWAY_KEY');
     expect(shown).not.toContain('ANTHROPIC_AUTH_TOKEN');
+  });
+});
+
+describe('a session whose key is in the environment has no background mode (ADR 0018, section 5)', () => {
+  const DETACH = ['--bg', '--background', '--tmux', '--tmux=classic'];
+  const token = () => profile(URL_A, KEY, 'REIN_KEY_MODE=token\n');
+  const openai = () => profile(URL_A, KEY, 'REIN_GATEWAY_API=openai\nREIN_MODEL_SONNET=gpt-x\n');
+  const thrownBy = (run: () => unknown): LocalizedError | undefined => {
+    try {
+      run();
+    } catch (err) {
+      return err as LocalizedError;
+    }
+    return undefined;
+  };
+
+  it.each(DETACH)('refuses %s in token mode and with an openai profile, saying what works', (flag) => {
+    for (const [text, hint] of [[token(), 'use REIN_KEY_MODE=helper'], [openai(), 'translator stops when rein ends']] as const) {
+      const w = world();
+      w.user(text);
+      const error = thrownBy(() => w.start({}, { passthrough: ['--model', 'sonnet', flag] }));
+      expect(error).toBeInstanceOf(LocalizedError);
+      expect(error!.localized(texts)).toContain(`Profile env cannot start with ${flag.split('=')[0]}`);
+      expect(error!.localized(texts)).toContain(hint);
+      expect(error!.localized(MENU_TEXTS['pt-BR'])).toContain(`O perfil env não pode começar com ${flag.split('=')[0]}`);
+    }
+  });
+
+  it('refuses before it asks anything about a project profile, and --print-cmd refuses too', () => {
+    const w = world();
+    w.project('.env.local', token());
+    expect(() => w.start({}, { passthrough: ['--bg'] })).toThrow(LocalizedError);
+    expect(() => w.start({}, { passthrough: ['--bg'], printCmd: true })).toThrow(LocalizedError);
+    expect(w.asked).toEqual([]);
+  });
+
+  it('accepts them in helper mode, and the same text after -- in token mode', () => {
+    const w = world();
+    w.user(profile());
+    for (const flag of DETACH) expect(w.start({}, { passthrough: [flag] })).toMatchObject({ mode: 'helper' });
+    w.user(token());
+    expect(w.start({}, { passthrough: ['--', '--bg', '--tmux'] })).toMatchObject({ mode: 'token' });
+  });
+
+  it('turns agent view off in the settings and in the environment of claude, over what --settings says', () => {
+    const typed = JSON.stringify({ disableAgentView: false, env: { CLAUDE_CODE_DISABLE_AGENT_VIEW: '0' } });
+    for (const text of [token(), openai()]) {
+      const w = world();
+      w.user(text);
+      const session = w.start()!;
+      const { settings } = settingsOf(session, ['--settings', typed], { env: w.env });
+      expect(settings).toMatchObject({ disableAgentView: true, env: { CLAUDE_CODE_DISABLE_AGENT_VIEW: '1' } });
+      expect(profileEnv({ ...session, localKey: 'local-FAKE' }, w.env)).toMatchObject({ CLAUDE_CODE_DISABLE_AGENT_VIEW: '1' });
+    }
+  });
+
+  it('leaves a helper session, and one with no profile, as they were', () => {
+    const w = world();
+    w.user(profile());
+    const session = w.start()!;
+    const { settings } = settingsOf(session, [], { env: w.env });
+    expect(settings).not.toHaveProperty('disableAgentView');
+    expect(settings.env).not.toHaveProperty('CLAUDE_CODE_DISABLE_AGENT_VIEW');
+    for (const of of [session, undefined]) expect(profileEnv(of, w.env)).not.toHaveProperty('CLAUDE_CODE_DISABLE_AGENT_VIEW');
   });
 });
 

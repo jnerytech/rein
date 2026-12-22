@@ -747,6 +747,10 @@ const en = {
   profileSession: {
     notice: (host: string, file: string, name: string): string => `profile ${name}: gateway ${host} from ${file}; your claude.ai login is not used.`,
     tokenNotice: 'the key is in the environment of this session; commands, hooks and MCP servers can read it.',
+    noBackground: (name: string, flag: string, openai: boolean): string =>
+      openai
+        ? `Profile ${name} cannot start with ${flag}: rein's local translator stops when rein ends, so the background session would have no gateway. Start without ${flag}; only a profile in helper mode, with an Anthropic API gateway, works in the background.`
+        : `Profile ${name} cannot start with ${flag}: in token mode the key is only in the environment, which a background session does not get, or keeps and passes to other sessions. Start without ${flag}, or use REIN_KEY_MODE=helper (the default), which works in the background.`,
     keySet: (file: string, token: boolean): string => `key: set, read from ${file}${token ? ' (put in the environment of claude as ANTHROPIC_AUTH_TOKEN)' : ''}`,
     willAsk: (file: string, origin: string): string => `rein will ask, when it starts, whether ${file} may send this project's code to ${origin} (it stops where there is no terminal).`,
     terminalIgnored: (names: string[]): string => `${names.join(', ')} in this terminal is not a source of a profile and is ignored: profiles come from the files (.env.local, .env and your user file).`,
@@ -1710,6 +1714,10 @@ const ptBR: MenuTexts = {
   profileSession: {
     notice: (host, file, name) => `perfil ${name}: gateway ${host} de ${file}; seu login do claude.ai não é usado.`,
     tokenNotice: 'a chave está no ambiente desta sessão; comandos, hooks e servidores MCP podem lê-la.',
+    noBackground: (name, flag, openai) =>
+      openai
+        ? `O perfil ${name} não pode começar com ${flag}: o tradutor local do rein para quando o rein termina, então a sessão em segundo plano ficaria sem gateway. Comece sem ${flag}; só um perfil no modo helper, com um gateway da API da Anthropic, funciona em segundo plano.`
+        : `O perfil ${name} não pode começar com ${flag}: no modo token a chave está só no ambiente, que uma sessão em segundo plano não recebe, ou guarda e passa para outras sessões. Comece sem ${flag}, ou use REIN_KEY_MODE=helper (o padrão), que funciona em segundo plano.`,
     keySet: (file, token) => `chave: definida, lida de ${file}${token ? ' (posta no ambiente do claude como ANTHROPIC_AUTH_TOKEN)' : ''}`,
     willAsk: (file, origin) => `O rein vai perguntar, ao começar, se ${file} pode mandar o código deste projeto para ${origin} (e para quando não há terminal).`,
     terminalIgnored: (names) => `${names.join(', ')} neste terminal não é fonte de perfil e é ignorado: os perfis vêm dos arquivos (.env.local, .env e o seu arquivo de usuário).`,

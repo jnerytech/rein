@@ -77,6 +77,9 @@ The text goes as an argument instead, and the Windows limit still applies, in th
 `--tmux`, where `claude` starts the session on its own after rein would have deleted the file; beside an
 `--append-system-prompt-file` of your own; and when rein cannot write the file, which it says.
 
+A profile in `token` mode or with an `openai` gateway has no background mode: rein refuses `--bg`, `--background` and
+`--tmux` with it, see [Sessions in the background](profiles.md#sessions-in-the-background).
+
 ## Model and effort
 
 Every built-in persona has a default model and effort (see the [persona table](personas.md#personas) or

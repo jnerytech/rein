@@ -8,6 +8,7 @@
 import { existsSync, lstatSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { LocalizedError } from './args.js';
+import { detachFlag } from './command.js';
 import { envKeyCommand, hostOf, PROVIDER_SWITCHES, readSettingsFile, readUserSettings, resolveConnection, settingsEnv, switchedOn, takeSettingsFlag, userSettingsFile, ADDRESS_VAR } from './connection.js';
 import { accountLabel, nameAndHost, type AccountKind } from './shared/run-record.js';
 import { projectFiles } from './project-connection.js';
@@ -66,6 +67,15 @@ const TRANSLATOR_ADDRESS = 'http://127.0.0.1:<port chosen at start>';
 /** The idle time Claude Code waits for the next piece of an answer: the gateway of a reasoning model may be silent for minutes (ADR 0019, section 6). */
 const STREAM_IDLE_TIMEOUT_MS = '900000';
 
+/** Claude Code's switch for agent view: `claude agents`, `--bg`, `/bg` and the background service they start. */
+const NO_BACKGROUND_ENV = 'CLAUDE_CODE_DISABLE_AGENT_VIEW';
+
+/**
+ * Whether the key of a session is only good while rein's start of `claude` is: in its environment (`token` mode), or behind
+ * rein's translator (an `openai` profile). Such a session has no background mode (ADR 0018, section 5).
+ */
+const boundToStart = (profile: Profile): boolean => profile.keyMode === 'token' || profile.api === 'openai';
+
 /** The `ANTHROPIC_DEFAULT_<FAMILY>_MODEL` variable of a family. */
 const familyVar = (family: Family): string => `ANTHROPIC_DEFAULT_${family.toUpperCase()}_MODEL`;
 
@@ -102,7 +112,10 @@ export function profileSettings(profile: Profile, helper: string, denies: readon
     if (name) env[familyVar(family)] = name;
   }
   if (profile.toolSearch) env.ENABLE_TOOL_SEARCH = profile.toolSearch === 'on' ? 'true' : 'false';
+  // In `env` too: a project's settings could set the variable back.
+  if (boundToStart(profile)) env[NO_BACKGROUND_ENV] = '1';
   const settings: Json = { env, apiKeyHelper: profile.keyMode === 'helper' && !openai ? helper : '', permissions: { deny: [...denies] } };
+  if (boundToStart(profile)) settings.disableAgentView = true;
   const family = defaultFamily(profile);
   if (family) {
     settings.modelOverrides = Object.fromEntries(named.map((name) => [MODEL_IDS[name], profile.models[name]!]));
@@ -213,6 +226,11 @@ function sessionOf(request: ProfileRequest, read: EnvProfiles, name: string, via
     throw new LocalizedError('A profile file has a broken line.', (t) => t.profileSession.syntax(lines));
   }
   if (profile.problems.length) throw problems(profile.name, profile.problems);
+  // Refused before the first-use question, the key and the translator.
+  const detach = detachFlag(request.passthrough);
+  if (detach && boundToStart(profile)) {
+    throw new LocalizedError(`Profile ${profile.name} cannot start with ${detach}.`, (t) => t.profileSession.noBackground(profile.name, detach, profile.api === 'openai'));
+  }
   // A profile with no address is a problem above, and an address always has an origin.
   const origin = profile.origin!;
 
@@ -297,7 +315,8 @@ export function profileLines(session: ProfileSession, texts: MenuTexts): string[
 /**
  * The environment `claude` starts with for a profile session, as `LaunchHooks.env` takes it: every name that looks like a
  * profile's key is removed (the files are the source, and an agent's command must not see the terminal's), and in `token` mode
- * the token of the profile is put there, read from the file now. Nothing else of rein's holds it.
+ * the token of the profile is put there, read from the file now. Nothing else of rein's holds it. A session with a token there
+ * has agent view off in the environment as well as in its settings: a `claude` that the agent's commands start reads only this.
  */
 export function profileEnv(session: ProfileSession | undefined, base: NodeJS.ProcessEnv = process.env): Record<string, string | undefined> {
   const env: Record<string, string | undefined> = Object.fromEntries(terminalProfileNames(base).map((name) => [name, undefined]));
@@ -311,6 +330,7 @@ export function profileEnv(session: ProfileSession | undefined, base: NodeJS.Pro
     if (!session.localKey) throw new Error('The translator of this session is not started.');
     env.ANTHROPIC_AUTH_TOKEN = session.localKey;
   }
+  if (session?.mode === 'token' || session?.mode === 'translator') env[NO_BACKGROUND_ENV] = '1';
   return env;
 }
 
