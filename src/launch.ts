@@ -91,7 +91,12 @@ export function removeStaleSessionFiles(dir: string): void {
   }
   for (const name of names) {
     const pid = /^(\d+)-\d+\.(?:json|md)$/.exec(name)?.[1];
-    if (pid !== undefined && !alive(Number(pid))) rmSync(join(dir, name), { force: true });
+    if (pid === undefined || alive(Number(pid))) continue;
+    try {
+      rmSync(join(dir, name), { force: true });
+    } catch {
+      // Not a file rein wrote (a folder), or one that cannot be deleted: no reason to stop the start.
+    }
   }
 }
 

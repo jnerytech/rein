@@ -100,9 +100,11 @@ describe('the system prompt file of a session', () => {
   it('of a killed rein is deleted at the next start, and that of a running one stays', () => {
     const dir = tmpDir('rein-prompts-');
     const dead = spawnSync(process.execPath, ['-e', '']).pid;
+    // A folder with such a name is not rein's to delete, and does not stop the start.
+    mkdirSync(join(dir, `${dead}-0.md`));
     for (const name of [`${dead}-1.md`, `${process.pid}-1.md`, 'notes.md']) writeFileSync(join(dir, name), 'x');
     removeStaleSessionFiles(dir);
-    expect(readdirSync(dir).sort()).toEqual([`${process.pid}-1.md`, 'notes.md'].sort());
+    expect(readdirSync(dir).sort()).toEqual([`${dead}-0.md`, `${process.pid}-1.md`, 'notes.md'].sort());
   });
 
   it('is shown by --print-cmd as a placeholder, after its text in comment lines', async () => {
