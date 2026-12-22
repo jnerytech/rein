@@ -11,6 +11,7 @@ import { startFakeGateway, type FakeGateway } from '../fakes/openai-gateway.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { sh } from '../fakes/repo.js';
 import { tmpDir } from '../fakes/tmp.js';
+import { fakeProgram } from '../fakes/program.js';
 
 // ADR 0019, step 5b: each process of a team that runs `claude` with an `openai` profile starts its own translator, just before
 // `claude`, and stops it when `claude` ends. The gateway is a fake on 127.0.0.1, every key is a fake one, and `claude` is a script.
@@ -59,8 +60,8 @@ const portIn = (address: string): number => Number(new URL(address).port);
 
 /** A `claude` that writes its arguments and environment to `$FAKE_OUT`, then asks the translator for one answer with the key it was given. */
 function fakeClaude(base: string, body = ''): string {
-  const file = join(base, 'fake-claude.mjs');
-  writeFileSync(
+  const file = join(base, 'fake-claude');
+  return fakeProgram(
     file,
     `#!${process.execPath}
 import { writeFileSync } from 'node:fs';
@@ -69,9 +70,7 @@ const address = at < 0 ? undefined : JSON.parse(process.argv[at + 1]).env.ANTHRO
 writeFileSync(process.env.FAKE_OUT, JSON.stringify({ argv: process.argv.slice(2), env: process.env, address }));
 ${body}
 `,
-    { mode: 0o755 },
   );
-  return file;
 }
 const ASK = `const r = await fetch(address + '/v1/messages', { method: 'POST', headers: { 'x-api-key': process.env.ANTHROPIC_AUTH_TOKEN, 'content-type': 'application/json' }, body: JSON.stringify({ model: 'claude-x', max_tokens: 10, stream: true, messages: [{ role: 'user', content: 'OKAY' }] }) });
 await r.text();`;

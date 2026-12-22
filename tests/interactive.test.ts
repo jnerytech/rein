@@ -1,9 +1,11 @@
-import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { basename, dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { encodeProjectDir } from '../src/shared/claude-paths.js';
 import { tmpDir } from './fakes/tmp.js';
+import { FILE_LINKS } from './fakes/machine.js';
+import { fakeProgram } from './fakes/program.js';
 
 interface Asked {
   message: string;
@@ -206,8 +208,7 @@ describe('main menu into the team menu', () => {
 describe('resuming from the menu', () => {
   it.each(['continue', 'resume'])('"%s" asks for this launch\'s system prompt, and shows it in the command', async (session) => {
     const claude = join(cwd, 'claude');
-    writeFileSync(claude, "#!/bin/sh\necho '  --system-prompt-snapshot <on|off>'\n");
-    chmodSync(claude, 0o755);
+    fakeProgram(claude, `#!${process.execPath}\nconsole.log('  --system-prompt-snapshot <on|off>');\n`);
     // Start, Persona, Language, Permissions, Model, Effort, Session, Launch?
     answers = ['persona', 'architect', 'en', 'yolo', NONE, NONE, session, false];
     const { options } = await runInteractive(catalog, claude, cwd);
@@ -639,7 +640,7 @@ describe('Project settings (ADR 0007, step 3)', () => {
     expect(notes).toContain('No files to move.');
   });
 
-  it('prints what the command prints, and a refusal changes nothing and returns to the settings', async () => {
+  it.skipIf(!FILE_LINKS)('prints what the command prints, and a refusal changes nothing and returns to the settings', async () => {
     project();
     const target = join(cwd, 'elsewhere.json');
     writeFileSync(target, '{}');
@@ -669,7 +670,7 @@ describe('Project settings (ADR 0007, step 3)', () => {
     ]);
   });
 
-  it('shows the results in pt-BR: the toggle, the switch and a refusal', async () => {
+  it.skipIf(!FILE_LINKS)('shows the results in pt-BR: the toggle, the switch and a refusal', async () => {
     execFileSync('git', ['init', '-q'], { cwd });
     project();
     writeFileSync(join(cwd, '.rein', 'config.json'), '{"storage":"external"}');

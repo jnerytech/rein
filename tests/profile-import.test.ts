@@ -8,6 +8,7 @@ import { importProfiles, type ProfileFlags } from '../src/profile-command.js';
 import { cleanSource, readSource } from '../src/profile-import.js';
 import { sh } from './fakes/repo.js';
 import { profileSetup, scripted } from './fakes/profile-io.js';
+import { FILE_LINKS } from './fakes/machine.js';
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -88,7 +89,7 @@ describe('rein profile import of a .env', () => {
     expect(existsSync(w.userFile)).toBe(false);
   });
 
-  it('refuses a link and a file other users can write', async () => {
+  it.skipIf(!FILE_LINKS)('refuses a link and a file other users can write', async () => {
     const w = profileSetup();
     const real = join(w.base, 'real.env');
     w.put(real, profileLines);
@@ -241,7 +242,7 @@ describe('taking the source away', () => {
     expect(existsSync(file)).toBe(false);
   });
 
-  it('leaves the file alone when its text changed since it was read, or another file or a link is at the path', () => {
+  it.skipIf(!FILE_LINKS)('leaves the file alone when its text changed since it was read, or another file or a link is at the path', () => {
     const w = profileSetup();
     const file = join(w.base, 'only.env');
     w.put(file, profileLines);

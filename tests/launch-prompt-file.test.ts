@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PROMPT_FILE_PREFIX } from '../src/command.js';
@@ -8,6 +8,7 @@ import { promptFilesDir, prepare, removeStaleSessionFiles, runSession, settingsF
 import { builtinPersonaDir, loadPersonas } from '../src/personas.js';
 import { systemPrompt } from './fakes/prompt.js';
 import { tmpDir } from './fakes/tmp.js';
+import { fakeProgram } from './fakes/program.js';
 
 // ADR 0003, section 5: a command line of Windows holds 32,767 characters, so the system prompt goes to claude in a file of mode 600
 // that lives as long as the session.
@@ -55,9 +56,7 @@ const args = process.argv.slice(2);
 const file = args[args.indexOf('--append-system-prompt-file') + 1];
 fs.writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ args, file, mode: fs.statSync(file).mode & 0o777, text: fs.readFileSync(file, 'utf8') }));
 `;
-  writeFileSync(bin, script);
-  chmodSync(bin, 0o755);
-  return bin;
+  return fakeProgram(bin, script);
 }
 
 // A state folder of its own: the tests of other files share the run's home.

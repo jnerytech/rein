@@ -47,6 +47,7 @@ import {
 } from '../src/project.js';
 import { tmpDir } from './fakes/tmp.js';
 import { systemPrompt } from './fakes/prompt.js';
+import { FILE_LINKS } from './fakes/machine.js';
 
 const URL = 'https://github.com/acme/shop.git';
 const PERSONAS = new Set(['developer', 'lead', 'reviewer']);
@@ -754,7 +755,7 @@ describe('rein context promote', () => {
     expect(readFileSync(to, 'utf8')).toBe('Theirs.\n');
   });
 
-  it('does not write through a link left at the target', () => {
+  it.skipIf(!FILE_LINKS)('does not write through a link left at the target', () => {
     const { base, run, dirs } = contextSandbox();
     const from = join(dirs.project, 'all.md');
     const to = join(dirs.repo, 'all.md');
@@ -804,7 +805,7 @@ describe('rein context promote', () => {
     expect(statSync(to).mode & 0o777).toBe(0o600);
   });
 
-  it('--replace does not write through a link put where the temporary file used to be', () => {
+  it.skipIf(!FILE_LINKS)('--replace does not write through a link put where the temporary file used to be', () => {
     const { root, run, dirs } = contextSandbox();
     const from = join(dirs.project, 'all.md');
     const to = join(dirs.repo, 'all.md');
@@ -849,7 +850,7 @@ describe('rein context promote', () => {
     const elsewhere = join(base, 'elsewhere');
     mkdirSync(elsewhere);
     rmSync(dirs.repo, { recursive: true });
-    symlinkSync(elsewhere, dirs.repo);
+    symlinkSync(elsewhere, dirs.repo, 'junction');
     expect(() => run(['promote', 'developer', '--replace'])).toThrow(RefusedError);
     expect(readdirSync(elsewhere)).toEqual([]);
     expect(existsSync(join(dirs.project, 'developer.md'))).toBe(true);
@@ -858,7 +859,7 @@ describe('rein context promote', () => {
 });
 
 describe('rein context through links in the user\'s layers', () => {
-  it.each(['global', 'project'] as const)('refuses to edit the %s file through a link at personas, en or the file, writing and opening nothing', (layer) => {
+  it.skipIf(!FILE_LINKS).each(['global', 'project'] as const)('refuses to edit the %s file through a link at personas, en or the file, writing and opening nothing', (layer) => {
     for (const via of ['personas', 'en', 'file'] as const) {
       const { base, run, fake, edited, dirs } = contextSandbox();
       const elsewhere = join(base, 'elsewhere');
@@ -867,10 +868,10 @@ describe('rein context through links in the user\'s layers', () => {
       const en = dirs[layer];
       if (via === 'personas') {
         mkdirSync(join(en, '..', '..'), { recursive: true });
-        symlinkSync(join(elsewhere, 'personas'), join(en, '..'));
+        symlinkSync(join(elsewhere, 'personas'), join(en, '..'), 'junction');
       } else if (via === 'en') {
         mkdirSync(join(en, '..'), { recursive: true });
-        symlinkSync(join(elsewhere, 'personas', 'en'), en);
+        symlinkSync(join(elsewhere, 'personas', 'en'), en, 'junction');
       } else {
         mkdirSync(en, { recursive: true });
         symlinkSync(join(elsewhere, 'target.md'), join(en, 'developer.md'));
@@ -888,7 +889,7 @@ describe('rein context through links in the user\'s layers', () => {
     mkdirSync(dotfiles);
     const root = join(dirs.global, '..', '..');
     mkdirSync(join(root, '..'), { recursive: true });
-    symlinkSync(dotfiles, root);
+    symlinkSync(dotfiles, root, 'junction');
     run(['edit', 'developer', '--global'], { EDITOR: fake('ed', 'echo Rule. >> "$1"') });
     expect(readFileSync(join(dotfiles, 'personas', 'en', 'developer.md'), 'utf8')).toBe('Rule.\n');
   });
@@ -901,13 +902,13 @@ describe('rein context through links in .rein', () => {
     const elsewhere = join(box.base, 'elsewhere');
     mkdirSync(join(elsewhere, 'personas', 'en'), { recursive: true });
     const rein = join(box.root, '.rein');
-    if (via === 'rein') symlinkSync(elsewhere, rein);
+    if (via === 'rein') symlinkSync(elsewhere, rein, 'junction');
     else if (via === 'personas') {
       mkdirSync(rein, { recursive: true });
-      symlinkSync(join(elsewhere, 'personas'), join(rein, 'personas'));
+      symlinkSync(join(elsewhere, 'personas'), join(rein, 'personas'), 'junction');
     } else {
       mkdirSync(join(rein, 'personas'), { recursive: true });
-      symlinkSync(join(elsewhere, 'personas', 'en'), box.dirs.repo);
+      symlinkSync(join(elsewhere, 'personas', 'en'), box.dirs.repo, 'junction');
     }
     return { ...box, elsewhere };
   };
@@ -928,7 +929,7 @@ describe('rein context through links in .rein', () => {
     expect(readFileSync(join(dirs.project, 'all.md'), 'utf8')).toBe('Mine.\n');
   });
 
-  it('does not announce a repository file that is a link', async () => {
+  it.skipIf(!FILE_LINKS)('does not announce a repository file that is a link', async () => {
     const { base, repo, open, said } = sandbox();
     const root = repo('shop');
     write(join(base, 'secret.md'), 'PRIVATE KEY');
@@ -1299,7 +1300,7 @@ describe('rein project store: specs, board archives and the project board', () =
 
     rmSync(join(repoDir, 'specs'), { recursive: true });
     mkdirSync(join(base, 'elsewhere'));
-    symlinkSync(join(base, 'elsewhere'), join(repoDir, 'boards'));
+    symlinkSync(join(base, 'elsewhere'), join(repoDir, 'boards'), 'junction');
     expect(() => set('repo')).toThrow('is a symbolic link');
     expect(there(keyDir)).toEqual(files);
   });
@@ -1587,18 +1588,18 @@ describe('setStorage', () => {
     expect(existsSync(join(keyDir, 'store.lock'))).toBe(false);
   });
 
-  it('refuses a .rein folder or file that is a link, and a link among the files it would move', () => {
+  it.skipIf(!FILE_LINKS)('refuses a .rein folder or file that is a link, and a link among the files it would move', () => {
     const { base, root, keyDir, repoDir, set, seed } = storeSandbox();
     seed();
     const elsewhere = join(base, 'elsewhere');
     mkdirSync(elsewhere);
-    symlinkSync(elsewhere, join(root, '.rein'));
+    symlinkSync(elsewhere, join(root, '.rein'), 'junction');
     expect(() => set('repo')).toThrow('is a symbolic link');
     expect(readdirSync(elsewhere)).toEqual([]);
     rmSync(repoDir);
 
     mkdirSync(repoDir);
-    symlinkSync(elsewhere, join(repoDir, 'adr'));
+    symlinkSync(elsewhere, join(repoDir, 'adr'), 'junction');
     expect(() => set('repo')).toThrow('is a symbolic link');
     expect(readdirSync(elsewhere)).toEqual([]);
     rmSync(join(repoDir, 'adr'));
@@ -1782,7 +1783,7 @@ describe('rein project store in pt-BR', () => {
     expect(() => setStorage(root, 'repo', opts({ texts }))).toThrow('JSON inválido');
     rmSync(join(repoDir, 'config.json'));
     mkdirSync(join(base, 'out'));
-    symlinkSync(join(base, 'out'), join(repoDir, 'adr'));
+    symlinkSync(join(base, 'out'), join(repoDir, 'adr'), 'junction');
     expect(() => setStorage(root, 'repo', opts({ texts }))).toThrow('é um link simbólico, e o rein não escreve através de um. Nada mudou.');
     // The ADR folder is a link, so the files stay outside, and the status says so.
     expect(storageStatus(root, env, texts).slice(0, 2)).toEqual([

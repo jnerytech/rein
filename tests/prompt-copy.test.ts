@@ -32,6 +32,7 @@ import {
 } from '../src/prompt-copy.js';
 import { FILES_ENV, filesRefusal } from '../src/hooks/lead-guard.js';
 import { tmpDir } from './fakes/tmp.js';
+import { FILE_LINKS } from './fakes/machine.js';
 
 const catalog = loadPersonas(undefined, tmpDir('rein-personas-'));
 const personas = new Set(catalog.keys());
@@ -101,14 +102,14 @@ describe('the paths of a copy', () => {
     const config = join(env.XDG_CONFIG_HOME, 'rein');
     mkdirSync(join(base, 'elsewhere'), { recursive: true });
     mkdirSync(config, { recursive: true });
-    symlinkSync(join(base, 'elsewhere'), join(config, 'copies'));
+    symlinkSync(join(base, 'elsewhere'), join(config, 'copies'), 'junction');
     expect(() => assertCopyPath(personaCopyPath('developer', 'pt-BR', env), env)).toThrow(/symbolic link/);
     expect(() => assertCopyPath(join(base, 'elsewhere', 'x.md'), env)).toThrow(/outside/);
     expect(() => prepareCopyDirs([personaCopyPath('developer', 'pt-BR', env)], env)).toThrow(/symbolic link/);
     expect(existsSync(join(base, 'elsewhere', 'pt-BR'))).toBe(false);
   });
 
-  it('refuses a link at the file itself', () => {
+  it.skipIf(!FILE_LINKS)('refuses a link at the file itself', () => {
     const { base, env } = sandbox();
     const path = personaCopyPath('developer', 'pt-BR', env);
     mkdirSync(dirname(path), { recursive: true });
@@ -238,7 +239,7 @@ describe('a copy in the writing of its language', () => {
 });
 
 describe('a copy path the session left as something else', () => {
-  it('says so for a folder or a link, keeps checking the other copies, and does not throw', () => {
+  it.skipIf(!FILE_LINKS)('says so for a folder or a link, keeps checking the other copies, and does not throw', () => {
     const { base, env } = sandbox();
     const folder = personaCopyPath('developer', 'pt-BR', env);
     const link = personaCopyPath('reviewer', 'pt-BR', env);
@@ -265,7 +266,7 @@ describe('removing what a session left at a copy path', () => {
     const other = join(base, 'other');
     write(join(other, 'personas', 'developer.md', 'keep.txt'), 'mine\n');
     mkdirSync(join(config, 'copies'), { recursive: true });
-    symlinkSync(other, join(config, 'copies', 'pt-BR'));
+    symlinkSync(other, join(config, 'copies', 'pt-BR'), 'junction');
     const path = personaCopyPath('developer', 'pt-BR', env);
     const said: string[] = [];
     finishCopies([{ path, source: { name: 'x.md', text: 'x\n' } }], texts.promptCopy, (line) => said.push(line), DATE, env);
@@ -273,7 +274,7 @@ describe('removing what a session left at a copy path', () => {
     expect(readFileSync(join(other, 'personas', 'developer.md', 'keep.txt'), 'utf8')).toBe('mine\n');
   });
 
-  it('removes a link at the copy path as a link, and a real folder with what is in it', () => {
+  it.skipIf(!FILE_LINKS)('removes a link at the copy path as a link, and a real folder with what is in it', () => {
     const { base, env } = sandbox();
     write(join(base, 'target.md'), 'alvo\n');
     const link = personaCopyPath('reviewer', 'pt-BR', env);

@@ -1,10 +1,11 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { sh } from './fakes/repo.js';
 import { tmpDir } from './fakes/tmp.js';
+import { fakeProgram } from './fakes/program.js';
 
 // ADR 0018, step 2, end to end: the built rein, a fake claude that writes what it got, a fake key, nothing on a network.
 // Skipped until `npm run build` has made dist/.
@@ -27,8 +28,7 @@ function world() {
   sh(cwd, 'init', '-q');
   const out = join(base, 'claude-got.json');
   const fake = join(base, 'claude');
-  writeFileSync(fake, `#!${process.execPath}\nrequire('fs').writeFileSync(${JSON.stringify(out)}, JSON.stringify({ args: process.argv.slice(2), env: process.env }));\n`);
-  chmodSync(fake, 0o755);
+  fakeProgram(fake, `#!${process.execPath}\nrequire('fs').writeFileSync(${JSON.stringify(out)}, JSON.stringify({ args: process.argv.slice(2), env: process.env }));\n`);
   const userFile = join(base, 'config', 'rein', 'profiles.env');
   mkdirSync(join(base, 'config', 'rein'), { recursive: true });
   const env = { PATH: process.env.PATH!, HOME: base, XDG_CONFIG_HOME: join(base, 'config'), XDG_STATE_HOME: join(base, 'state'), REIN_CLAUDE_BIN: fake, REIN_LANG: 'en', REIN_GATEWAY_KEY: KEY };

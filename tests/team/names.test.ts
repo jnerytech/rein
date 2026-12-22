@@ -8,6 +8,7 @@ import { MENU_TEXTS } from '../../src/menu-texts.js';
 import { ideasProfile } from '../../src/team/profiles.js';
 import { gitBranch, namePrompt, parseNames, suggestNamesWithClaude } from '../../src/team/names.js';
 import { tmpDir } from '../fakes/tmp.js';
+import { fakeProgram } from '../fakes/program.js';
 
 describe('team names from Claude', () => {
   it('describes the project and members in the prompt', () => {
@@ -48,8 +49,7 @@ describe('team names from Claude', () => {
       const dir = realpathSync(tmpDir('rein-names-'));
       const seen = join(dir, 'seen.json');
       const bin = join(dir, 'claude');
-      writeFileSync(bin, `#!/usr/bin/env node\nrequire('node:fs').writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ args: process.argv.slice(2), env: process.env, cwd: process.cwd() }));\nconsole.log('delta-crew');\n`);
-      chmodSync(bin, 0o755);
+      fakeProgram(bin, `#!/usr/bin/env node\nrequire('node:fs').writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ args: process.argv.slice(2), env: process.env, cwd: process.cwd() }));\nconsole.log('delta-crew');\n`);
       vi.stubEnv('CLAUDE_CONFIG_DIR', dir);
       vi.stubEnv('CLAUDECODE', '');
       vi.stubEnv('ANTHROPIC_BASE_URL', 'https://exported.example.com');
@@ -74,8 +74,7 @@ describe('team names from Claude', () => {
       const dir = realpathSync(tmpDir('rein-names-'));
       const seen = join(dir, 'seen.json');
       const bin = join(dir, 'claude');
-      writeFileSync(bin, `#!/usr/bin/env node\nrequire('node:fs').writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ args: process.argv.slice(2), env: process.env }));\nconsole.log('delta-crew');\n`);
-      chmodSync(bin, 0o755);
+      fakeProgram(bin, `#!/usr/bin/env node\nrequire('node:fs').writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ args: process.argv.slice(2), env: process.env }));\nconsole.log('delta-crew');\n`);
       vi.stubEnv('CLAUDE_CONFIG_DIR', dir);
       vi.stubEnv('CLAUDECODE', '');
       vi.stubEnv('HTTPS_PROXY', 'http://proxy.corp.example:3128');
@@ -96,8 +95,7 @@ describe('the Claude that suggests names', () => {
     const dir = tmpDir('rein-fake-claude-');
     const record = join(dir, 'record');
     const bin = join(dir, 'claude');
-    writeFileSync(bin, `#!/bin/sh\npwd -P > '${record}'\nfor a in "$@"; do printf '%s\\n' "$a" >> '${record}'; done\nprintf 'delta-crew\\nlens-pilot\\n'\n`);
-    chmodSync(bin, 0o755);
+    fakeProgram(bin, `#!${process.execPath}\nrequire('node:fs').writeFileSync(${JSON.stringify(record)}, [process.cwd(), ...process.argv.slice(2), ''].join('\\n'));\nprocess.stdout.write('delta-crew\\nlens-pilot\\n');\n`);
     return { bin, record };
   }
   const ctx = { cwd: '/repos/imgx', members: [{ persona: 'developer', description: '' }] };
@@ -140,8 +138,7 @@ describe('the profile the suggestion goes to (ADR 0018)', () => {
     chmodSync(file, 0o600);
     const seen = join(base, 'seen.json');
     const bin = join(base, 'claude');
-    writeFileSync(bin, `#!/usr/bin/env node\nrequire('node:fs').writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ args: process.argv.slice(2), env: process.env }));\nconsole.log('delta-crew');\n`);
-    chmodSync(bin, 0o755);
+    fakeProgram(bin, `#!/usr/bin/env node\nrequire('node:fs').writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ args: process.argv.slice(2), env: process.env }));\nconsole.log('delta-crew');\n`);
     const env = { PATH: process.env.PATH, XDG_CONFIG_HOME: config, XDG_STATE_HOME: join(base, 'state') };
     vi.stubEnv('CLAUDE_CONFIG_DIR', base);
     vi.stubEnv('CLAUDECODE', '');
@@ -185,7 +182,7 @@ describe('the profile the suggestion goes to (ADR 0018)', () => {
 
   it('a gateway that refuses the call gives no names and no text of its error', async () => {
     const w = setup('REIN_MODEL_SONNET=gw-mid\n');
-    writeFileSync(w.bin, '#!/bin/sh\necho "gateway said: model haiku not found for key sk-FAKE" >&2\nexit 1\n');
+    fakeProgram(w.bin, `#!${process.execPath}\nconsole.error('gateway said: model haiku not found for key sk-FAKE');\nprocess.exit(1);\n`);
     const profile = ideasProfile(w.cwd, w.env, {}, MENU_TEXTS.en);
     expect(await suggestNamesWithClaude(w.bin, ctx(w.cwd), 20000, profile)).toEqual([]);
   });

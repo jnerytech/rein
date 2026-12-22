@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { tempPathOf, writeFileAtomic, writeJsonAtomic } from '../src/fs-util.js';
+import { FILE_LINKS } from './fakes/machine.js';
 
 describe('atomic writes', () => {
   let dir: string;
@@ -25,7 +26,7 @@ describe('atomic writes', () => {
     expect(JSON.parse(readFileSync(join(dir, 'c.json'), 'utf8'))).toEqual({ a: 1 });
   });
 
-  it('does not write through a link put where the old temporary name was', () => {
+  it.skipIf(!FILE_LINKS)('does not write through a link put where the old temporary name was', () => {
     const file = join(dir, 'ctx.md');
     const target = join(outside, 'victim.txt');
     writeFileSync(target, 'untouched');
@@ -45,7 +46,7 @@ describe('atomic writes', () => {
     expect(tempPathOf(join(dir, 'x'))).not.toBe(tempPathOf(join(dir, 'x')));
   });
 
-  it('replaces a link at the target and does not follow it', () => {
+  it.skipIf(!FILE_LINKS)('replaces a link at the target and does not follow it', () => {
     const file = join(dir, 'ctx.md');
     const target = join(outside, 'victim.txt');
     writeFileSync(target, 'untouched');

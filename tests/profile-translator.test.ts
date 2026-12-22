@@ -10,6 +10,7 @@ import { suggestNamesWithClaude } from '../src/team/names.js';
 import { startFakeGateway, type FakeGateway } from './fakes/openai-gateway.js';
 import { sh, write } from './fakes/repo.js';
 import { tmpDir } from './fakes/tmp.js';
+import { fakeProgram } from './fakes/program.js';
 
 // ADR 0019, step 5a: a solo or guided session of an `openai` profile goes through rein's local translator. The gateway is a fake on
 // 127.0.0.1, every key is a fake one, and the claude of these tests is a script that writes what it got.
@@ -167,8 +168,7 @@ describe('the name ideas of an openai profile', () => {
   it('start the translator for the call and stop it, and give no names when it cannot start', async () => {
     const w = world();
     const bin = join(w.base, 'claude');
-    write(bin, `#!${process.execPath}\nconst at = process.argv.indexOf('--settings');\nrequire('node:fs').writeFileSync(${JSON.stringify(join(w.base, 'ports'))}, JSON.parse(process.argv[at + 1]).env.ANTHROPIC_BASE_URL);\nconsole.log('alpha\\nbeta');`);
-    chmodSync(bin, 0o755);
+    fakeProgram(bin, `#!${process.execPath}\nconst at = process.argv.indexOf('--settings');\nrequire('node:fs').writeFileSync(${JSON.stringify(join(w.base, 'ports'))}, JSON.parse(process.argv[at + 1]).env.ANTHROPIC_BASE_URL);\nconsole.log('alpha\\nbeta');`);
     vi.stubEnv('XDG_CONFIG_HOME', join(w.base, 'config'));
     const session = w.start()!;
     const names = await suggestNamesWithClaude(bin, { cwd: w.root, members: [] }, 5000, session);

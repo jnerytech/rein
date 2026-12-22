@@ -16,6 +16,7 @@ import { renderBoard } from '../../src/templates.js';
 import { sh, write } from '../fakes/repo.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
+import { FILE_LINKS } from '../fakes/machine.js';
 
 interface Asked {
   message: string;
@@ -563,7 +564,7 @@ describe('rein team prune: the run folder in the repository', () => {
     const linked = withBoard((r, id) => {
       mkdirSync(join(outside, 'runs', id), { recursive: true });
       writeFileSync(join(outside, 'runs', id, 'board.md'), 'x');
-      symlinkSync(outside, join(r, '.rein'));
+      symlinkSync(outside, join(r, '.rein'), 'junction');
       return join(r, '.rein', 'runs', id);
     });
     expect(await linked.go()).toEqual([linked.run]);
@@ -654,14 +655,14 @@ describe('rein team prune: the board is archived', () => {
   it('keeps the run when the board cannot be archived, and says why', () => {
     const { base, root, board, ports, go } = stoppedRun();
     mkdirSync(join(base, 'elsewhere'));
-    symlinkSync(join(base, 'elsewhere'), join(root, '.rein', 'boards'));
+    symlinkSync(join(base, 'elsewhere'), join(root, '.rein', 'boards'), 'junction');
     expect(go()).toEqual([]);
     expect(readFileSync(board, 'utf8')).toBe('T-01 done\n');
     expect(ports.warnings.join('\n')).toContain('symbolic link');
     expect(readdirSync(join(base, 'elsewhere'))).toEqual([]);
   });
 
-  it('does not copy a board that is a link', () => {
+  it.skipIf(!FILE_LINKS)('does not copy a board that is a link', () => {
     const { base, root, board, run, go } = stoppedRun();
     write(join(base, 'secret'), 'secret');
     rmSync(board);

@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { guard, LIMITS_FILE, readCounter, readInput, modelCallsText, writeCounter, type BatchInput } from '../../src/hooks/model-calls-guard.js';
 import { tmpDir } from '../fakes/tmp.js';
+import { FILE_LINKS } from '../fakes/machine.js';
 
 // ADR 0014: the hook that counts the model calls of a turn. It prints only its own text and fails open.
 
@@ -95,7 +96,7 @@ describe('model-call guard', () => {
     }
   });
 
-  it('a hostile counter file is ignored, never followed and never trusted', () => {
+  it.skipIf(!FILE_LINKS)('a hostile counter file is ignored, never followed and never trusted', () => {
     for (const text of ['', 'nope', '[]', '{"turn":"../x","calls":1}', '{"turn":"a","calls":-4}', '{"turn":"a","calls":1.5}', 'x'.repeat(5000)]) {
       writeFileSync(join(dir, 'member-developer-01.json'), text);
       expect(readCounter(dir, 'developer-01')).toBeUndefined();

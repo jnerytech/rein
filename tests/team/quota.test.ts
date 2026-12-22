@@ -18,6 +18,7 @@ import { realPorts } from '../../src/team/ports.js';
 import { turnsDir } from '../../src/team/model-calls.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
+import { FILE_LINKS } from '../fakes/machine.js';
 
 // ADR 0013, delivery 1a: measuring and showing the quota limit, and the one place that writes it.
 // The host and Claude Code are fakes; the run files and the meter folder are real.
@@ -292,7 +293,7 @@ describe('showing the quota', () => {
 });
 
 describe('reading the meter files', () => {
-  it('reads only regular files of a few bytes, and says what it ignored', () => {
+  it.skipIf(!FILE_LINKS)('reads only regular files of a few bytes, and says what it ignored', () => {
     const t = team(withLimit({ limits: { '5h': 80 } }));
     t.meter('good', { at: NOW.getTime(), fiveHour: { pct: 10, resetsAt: LATER } });
     const dir = quotaDir(RUN, t.env);
@@ -322,11 +323,11 @@ describe('reading the meter files', () => {
     mkdirSync(elsewhere);
     writeFileSync(join(elsewhere, 'a.json'), JSON.stringify({ at: NOW.getTime() }));
     const link = join(t.base, 'quota-link');
-    symlinkSync(elsewhere, link);
+    symlinkSync(elsewhere, link, 'junction');
     expect(readMeters(link).readings).toEqual([]);
   });
 
-  it('safeRead refuses a link, a folder and a named pipe without waiting on it', () => {
+  it.skipIf(!FILE_LINKS)('safeRead refuses a link, a folder and a named pipe without waiting on it', () => {
     const base = mkdtempSync(join(realpathSync(tmpDir('rein-safe-')), 'x'));
     writeFileSync(join(base, 'f'), 'hi');
     symlinkSync(join(base, 'f'), join(base, 'l'));

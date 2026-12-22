@@ -6,6 +6,7 @@ import { formatDotenvValue } from '../src/shared/dotenv.js';
 import { MENU_TEXTS } from '../src/menu-texts.js';
 import { GIT_ENV, sh, write } from './fakes/repo.js';
 import { tmpDir } from './fakes/tmp.js';
+import { FILE_LINKS } from './fakes/machine.js';
 
 const KEY = 'sk-FAKE-key-0123456789';
 const USER_KEY = 'sk-FAKE-user-key-9876543210';
@@ -208,7 +209,7 @@ describe('the profiles of the files', () => {
     expect(read.warnings.filter((w) => w.code === 'config-dir-ignored')).toEqual([{ code: 'config-dir-ignored', file: join(t.root, '.env.local'), line: 1, name: 'REIN_CONFIG_DIR' }]);
   });
 
-  it('skips a link and a file over 64 KB without a word, and lists them as not read', () => {
+  it.skipIf(!FILE_LINKS)('skips a link and a file over 64 KB without a word, and lists them as not read', () => {
     const t = setup();
     write(join(t.root, 'real.env'), `REIN_GATEWAY_URL=${URL_A}\nREIN_GATEWAY_KEY=${KEY}\n`);
     symlinkSync(join(t.root, 'real.env'), join(t.root, '.env'));

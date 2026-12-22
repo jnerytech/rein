@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { chain, meter, meterArgs, NO_READING, shortLine, userStatusLine, writeReading } from '../../src/hooks/quota-meter.js';
 import { tmpDir } from '../fakes/tmp.js';
+import { FILE_LINKS } from '../fakes/machine.js';
 
 // ADR 0013, decision 2: the status line that measures. Its file holds numbers only, and it never prints its input.
 
@@ -53,7 +54,7 @@ describe('quota meter', () => {
     expect(await run(input(), [dir, '../escape', '5h=80', profile, samples])).toBe(NO_READING);
     const real = join(home, 'elsewhere');
     mkdirSync(real);
-    symlinkSync(real, join(home, 'linked'));
+    symlinkSync(real, join(home, 'linked'), 'junction');
     expect(writeReading(join(home, 'linked'), 'a', { at: 1 })).toBe(false);
     expect(readdirSync(real)).toEqual([]);
   });
@@ -88,7 +89,7 @@ describe('quota meter', () => {
     }
   });
 
-  it('does not follow a link at the temporary name or at the samples file', async () => {
+  it.skipIf(!FILE_LINKS)('does not follow a link at the temporary name or at the samples file', async () => {
     mkdirSync(dir, { recursive: true });
     const target = join(home, 'target');
     writeFileSync(target, 'keep');

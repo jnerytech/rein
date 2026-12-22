@@ -15,6 +15,7 @@ import { fakePorts } from './fakes/ports.js';
 import { tmpDir } from './fakes/tmp.js';
 import { write } from './fakes/repo.js';
 import { systemPrompt } from './fakes/prompt.js';
+import { FILE_LINKS } from './fakes/machine.js';
 
 function git(cwd: string, ...args: string[]): void {
   execFileSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { stdio: 'ignore' });
@@ -71,7 +72,7 @@ describe('projectKey', () => {
 
   it('is the same through a link to the folder', () => {
     const { base, root, key } = project();
-    symlinkSync(root, join(base, 'link'));
+    symlinkSync(root, join(base, 'link'), 'junction');
     expect(projectKey(join(base, 'link'))).toBe(key);
   });
 });
@@ -238,11 +239,12 @@ describe('the repository\'s context through symbolic links', () => {
     write(join(stolen, 'personas', 'en', 'all.md'), SECRET);
     const link = { file: join(root, '.rein', 'personas', 'en', 'all.md'), en: join(root, '.rein', 'personas', 'en'), personas: join(root, '.rein', 'personas'), rein: join(root, '.rein') }[via];
     mkdirSync(dirname(link), { recursive: true });
-    symlinkSync({ file: join(stolen, 'personas', 'en', 'all.md'), en: join(stolen, 'personas', 'en'), personas: join(stolen, 'personas'), rein: stolen }[via], link);
+    symlinkSync({ file: join(stolen, 'personas', 'en', 'all.md'), en: join(stolen, 'personas', 'en'), personas: join(stolen, 'personas'), rein: stolen }[via], link, via === 'file' ? 'file' : 'junction');
     return { root, env, key, link };
   };
 
-  it.each(['file', 'en', 'personas', 'rein'] as const)('skips a file whose %s is a link, naming it', (via) => {
+  it.for(['file', 'en', 'personas', 'rein'] as const)('skips a file whose %s is a link, naming it', (via, test) => {
+    test.skip(via === 'file' && !FILE_LINKS, 'this machine cannot link a file');
     const { root, env, key, link } = linked(via);
     const context = loadContext(root, key, 'developer', env);
     expect(context.files).toEqual([]);
@@ -278,11 +280,12 @@ describe('the repository\'s context through symbolic links', () => {
       write(join(stolen, 'personas', 'en', 'all.md'), SECRET);
       const link = { file: join(layerRoot, 'personas', 'en', 'all.md'), en: join(layerRoot, 'personas', 'en'), personas: join(layerRoot, 'personas'), root: layerRoot }[via];
       mkdirSync(dirname(link), { recursive: true });
-      symlinkSync({ file: join(stolen, 'personas', 'en', 'all.md'), en: join(stolen, 'personas', 'en'), personas: join(stolen, 'personas'), root: stolen }[via], link);
+      symlinkSync({ file: join(stolen, 'personas', 'en', 'all.md'), en: join(stolen, 'personas', 'en'), personas: join(stolen, 'personas'), root: stolen }[via], link, via === 'file' ? 'file' : 'junction');
       return { root, env, key };
     };
 
-    it.each(['file', 'en', 'personas'] as const)('refuses a file whose %s is a link, and never reads it', (via) => {
+    it.for(['file', 'en', 'personas'] as const)('refuses a file whose %s is a link, and never reads it', (via, test) => {
+      test.skip(via === 'file' && !FILE_LINKS, 'this machine cannot link a file');
       const { root, env, key } = wired(via);
       const context = loadContext(root, key, 'developer', env);
       expect(context.files).toEqual([]);

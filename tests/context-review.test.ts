@@ -7,6 +7,7 @@ import { checkText, diffLines, escaped, hasPendingReview, reviewPending, reviewS
 import { textsFor } from '../src/menu-texts.js';
 import { announceContextChanges, contextPrevDir, contextTarget, lookupProject } from '../src/project.js';
 import { tmpDir } from './fakes/tmp.js';
+import { FILE_LINKS } from './fakes/machine.js';
 
 const texts = textsFor('en').contextReview;
 const personas = new Set(['developer', 'reviewer']);
@@ -242,7 +243,7 @@ describe('keeping and undoing', () => {
     expect(JSON.stringify(record().seenContext)).toContain('repo/developer.md');
   });
 
-  it('refuses a target that became a link, and puts a plain file back', async () => {
+  it.skipIf(!FILE_LINKS)('refuses a target that became a link, and puts a plain file back', async () => {
     const { base, repo, env, target } = sandbox();
     const t = target('developer');
     writeFileSync(t.path, 'old\n');
@@ -352,7 +353,7 @@ describe('a review the terminal never finished', () => {
     }
   });
 
-  it('restores what a closed terminal left, in every file of the persona folders: an overwritten one comes back, a created one goes, a link goes as a link', async () => {
+  it.skipIf(!FILE_LINKS)('restores what a closed terminal left, in every file of the persona folders: an overwritten one comes back, a created one goes, a link goes as a link', async () => {
     const { base, repo, env, target } = sandbox();
     const t = target('developer');
     const dir = join(t.path, '..');
@@ -375,7 +376,7 @@ describe('a review the terminal never finished', () => {
     expect(hasPendingReview(repo, env)).toBe(false);
   });
 
-  it('says a big file or a link that changed was not restored, and never follows a link', async () => {
+  it.skipIf(!FILE_LINKS)('says a big file or a link that changed was not restored, and never follows a link', async () => {
     const { base, repo, env, target } = sandbox();
     const t = target('developer');
     const dir = join(t.path, '..');
@@ -447,7 +448,7 @@ describe('a review the terminal never finished', () => {
     const t = target('developer');
     mkdirSync(join(base, 'elsewhere'));
     mkdirSync(join(contextPrevDir(repo, env), '..'), { recursive: true });
-    symlinkSync(join(base, 'elsewhere'), contextPrevDir(repo, env));
+    symlinkSync(join(base, 'elsewhere'), contextPrevDir(repo, env), 'junction');
     expect(() => takeSnapshot(repo, [t], env)).toThrow(RefusedError);
     expect(readdirSync(join(base, 'elsewhere'))).toEqual([]);
   });
@@ -468,10 +469,10 @@ describe('a folder the session swapped for a link', () => {
       writeFileSync(join(outside, 'en', 'extra.md'), 'OUTSIDE-EXTRA\n');
       if (via === 'personas') {
         renameSync(personasDir, join(base, 'moved'));
-        symlinkSync(outside, personasDir);
+        symlinkSync(outside, personasDir, 'junction');
       } else {
         renameSync(en, join(base, 'moved'));
-        symlinkSync(join(outside, 'en'), en);
+        symlinkSync(join(outside, 'en'), en, 'junction');
       }
       const { io, said } = fakeIo([false, false, false, false]);
       await reviewSession(snapshot, io, texts);

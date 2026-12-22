@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { readDotenvFile } from '../src/dotenv-file.js';
 import { tmpDir } from './fakes/tmp.js';
+import { FILE_LINKS } from './fakes/machine.js';
 
 describe('reading a dotenv file', () => {
   const dir = () => tmpDir('rein-dotenv-');
@@ -16,7 +17,7 @@ describe('reading a dotenv file', () => {
     expect('mode' in read && read.mode & 0o777).toBe(0o600);
   });
 
-  it('refuses a link, a named pipe, a folder, and a file over 64 KB; a missing file is missing', () => {
+  it.skipIf(!FILE_LINKS)('refuses a link, a named pipe, a folder, and a file over 64 KB; a missing file is missing', () => {
     const d = dir();
     writeFileSync(join(d, 'real'), 'A=1\n');
     symlinkSync(join(d, 'real'), join(d, 'link'));

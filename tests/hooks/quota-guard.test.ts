@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { guard, guardText, parseArgs, readLevel } from '../../src/hooks/quota-guard.js';
 import { tmpDir } from '../fakes/tmp.js';
+import { FILE_LINKS } from '../fakes/machine.js';
 
 // ADR 0013, decision 5: the hook that reads the flag file. It prints only its own text.
 
@@ -66,7 +67,7 @@ describe('quota guard', () => {
   it('does not write through a seen folder that is a link or a file', () => {
     const outside = join(dir, 'outside');
     mkdirSync(outside);
-    symlinkSync(outside, join(dir, 'seen'));
+    symlinkSync(outside, join(dir, 'seen'), 'junction');
     write('checkpoint');
     expect(guard(args())).toBeUndefined();
     expect(existsSync(join(outside, 'developer-01-checkpoint-1'))).toBe(false);
@@ -75,7 +76,7 @@ describe('quota guard', () => {
     expect(guard(args())).toBeUndefined();
   });
 
-  it('refuses a link, a folder and a named pipe in place of the flag, and a member name that is not one', () => {
+  it.skipIf(!FILE_LINKS)('refuses a link, a folder and a named pipe in place of the flag, and a member name that is not one', () => {
     writeFileSync(join(dir, 'target'), '{"level":"stopped"}');
     symlinkSync(join(dir, 'target'), flag);
     expect(readLevel(flag)).toBeUndefined();

@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { builtinTemplateDir, findTemplate, renderBoard, templateWarning } from '../src/templates.js';
 import { tmpDir } from './fakes/tmp.js';
+import { FILE_LINKS } from './fakes/machine.js';
 
 function write(file: string, text: string): void {
   mkdirSync(dirname(file), { recursive: true });
@@ -24,13 +25,13 @@ describe('findTemplate', () => {
     expect(readFileSync(builtin('en', 'board'), 'utf8')).toContain('# Board: {{RUN}}');
   });
 
-  it.each(['file', 'folder'])('refuses a project template behind a linked %s, and says why', (linked) => {
+  it.skipIf(!FILE_LINKS).each(['file', 'folder'])('refuses a project template behind a linked %s, and says why', (linked) => {
     const root = tmpDir('rein-template-');
     const elsewhere = tmpDir('rein-elsewhere-');
     write(join(elsewhere, 'board.md'), 'secret');
     const own = join(root, '.rein', 'templates', 'board.md');
     mkdirSync(join(root, '.rein'));
-    if (linked === 'folder') symlinkSync(elsewhere, join(root, '.rein', 'templates'));
+    if (linked === 'folder') symlinkSync(elsewhere, join(root, '.rein', 'templates'), 'junction');
     else {
       mkdirSync(join(root, '.rein', 'templates'));
       symlinkSync(join(elsewhere, 'board.md'), own);

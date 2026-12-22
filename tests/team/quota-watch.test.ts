@@ -13,6 +13,7 @@ import { flagFile, quotaDir } from '../../src/team/quota-files.js';
 import { BRAKE_MS, climbOf, forTmux, paneOf, paneUsable, quotaTick, quotaWatcher, silentWatchers } from '../../src/team/quota-watch.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
+import { FILE_LINKS } from '../fakes/machine.js';
 
 // ADR 0013, decision 3: the tick that every rein process of the team runs. The host and Claude Code are fakes.
 
@@ -210,7 +211,7 @@ describe('the watchers', () => {
     expect(t.fake.info).toContain('  no watcher for 125 s: lead');
   });
 
-  it('ignores a file that is not a time, a link, a folder and a named pipe', () => {
+  it.skipIf(!FILE_LINKS)('ignores a file that is not a time, a link, a folder and a named pipe', () => {
     const t = team(limited());
     quotaTick(RUN, 'lead', t.ports);
     const dir = join(quotaDir(RUN, t.env), 'watch');
@@ -227,7 +228,7 @@ describe('the watchers', () => {
     const elsewhere = join(t.base, 'outside');
     mkdirSync(elsewhere);
     rmSync(quotaDir(RUN, t.env), { recursive: true, force: true });
-    symlinkSync(elsewhere, quotaDir(RUN, t.env));
+    symlinkSync(elsewhere, quotaDir(RUN, t.env), 'junction');
     quotaTick(RUN, 'lead', t.ports);
     expect(execFileSync('ls', ['-A', elsewhere], { encoding: 'utf8' })).toBe('');
   });
@@ -247,14 +248,14 @@ describe('the watchers', () => {
     const elsewhere = join(t.base, 'elsewhere');
     mkdirSync(elsewhere);
     mkdirSync(quotaDir(RUN, t.env), { recursive: true });
-    symlinkSync(elsewhere, join(quotaDir(RUN, t.env), 'watch'));
+    symlinkSync(elsewhere, join(quotaDir(RUN, t.env), 'watch'), 'junction');
     quotaTick(RUN, 'lead', t.ports);
     expect(execFileSync('ls', ['-A', elsewhere], { encoding: 'utf8' })).toBe('');
   });
 });
 
 describe('the message in the pane', () => {
-  it('reads the socket and pane from tmux variables and checks them', async () => {
+  it.skipIf(!FILE_LINKS)('reads the socket and pane from tmux variables and checks them', async () => {
     expect(paneOf({ TMUX: '/tmp/tmux-1000/default,123,0', TMUX_PANE: '%12' })).toEqual({ socket: '/tmp/tmux-1000/default', pane: '%12' });
     for (const env of [{}, { TMUX: 'rel/sock,1,0', TMUX_PANE: '%1' }, { TMUX: '/s,1,0', TMUX_PANE: '%1;touch x' }, { TMUX: '/s,1,0', TMUX_PANE: 'main:0' }]) {
       expect(paneOf(env)).toBeUndefined();
@@ -370,7 +371,7 @@ describe('checkpoint, flag file, brake and wake', () => {
     expect(t.run().quotaState?.level).toBe('checkpointed');
   });
 
-  it('counts a member that was idle when the checkpoint level began, and ignores an old or linked checkpoint', () => {
+  it.skipIf(!FILE_LINKS)('counts a member that was idle when the checkpoint level began, and ignores an old or linked checkpoint', () => {
     const t = team(limited());
     const member = memberOf(t);
     const dir = join(quotaDir(RUN, t.env), 'checkpoints');
@@ -416,7 +417,7 @@ describe('checkpoint, flag file, brake and wake', () => {
     const outside = join(f.base, 'outside');
     mkdirSync(outside);
     writeFileSync(join(outside, 'keep.txt'), 'kept');
-    symlinkSync(outside, flagFile(RUN, f.env));
+    symlinkSync(outside, flagFile(RUN, f.env), 'junction');
     quotaTick(RUN, 'lead', f.ports);
     expect(flag(f).level).toBe('stopped');
     expect(readFileSync(join(outside, 'keep.txt'), 'utf8')).toBe('kept');

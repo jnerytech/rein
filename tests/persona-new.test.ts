@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { UsageError } from '../src/args.js';
@@ -10,6 +10,8 @@ import { DIRS_ENV, FILES_ENV, filesRefusal, KEEP_ENV } from '../src/hooks/lead-g
 import { textsFor } from '../src/menu-texts.js';
 import { parsePersonaNew, personaNewLaunch, personaNewPrompt, personaNewSession, personaTarget, preparePersonaDir } from '../src/persona-new.js';
 import { tmpDir } from './fakes/tmp.js';
+import { FILE_LINKS } from './fakes/machine.js';
+import { fakeProgram } from './fakes/program.js';
 
 const catalog = loadPersonas(undefined, tmpDir('rein-personas-'));
 const personas = new Set(catalog.keys());
@@ -149,7 +151,7 @@ describe('a link in the project folder of personas', () => {
     const outside = join(base, 'outside');
     mkdirSync(outside);
     mkdirSync(join(repo, '.rein'));
-    symlinkSync(outside, join(repo, '.rein', 'personas'));
+    symlinkSync(outside, join(repo, '.rein', 'personas'), 'junction');
     expect(() => preparePersonaDir(personaTarget(repo, 'repo', env), env)).toThrow(/does not write through one/);
     expect(readdirSync(outside)).toEqual([]);
   });
@@ -158,21 +160,21 @@ describe('a link in the project folder of personas', () => {
     const { base, repo, env } = sandbox();
     const outside = join(base, 'outside');
     mkdirSync(outside);
-    symlinkSync(outside, join(repo, '.rein'));
+    symlinkSync(outside, join(repo, '.rein'), 'junction');
     expect(() => preparePersonaDir(personaTarget(repo, 'repo', env), env)).toThrow(/does not write through one/);
     expect(readdirSync(outside)).toEqual([]);
   });
 
-  it('is refused when it is the en folder', () => refused((personas, outside) => symlinkSync(outside, join(personas, 'en'))));
-  it('is refused when it is the pt-BR folder', () => refused((personas, outside) => symlinkSync(outside, join(personas, 'pt-BR'))));
-  it('is refused when it is the folder of another language that is there', () => refused((personas, outside) => symlinkSync(outside, join(personas, 'fr'))));
-  it('is refused when it is the file of the name chosen', () =>
+  it('is refused when it is the en folder', () => refused((personas, outside) => symlinkSync(outside, join(personas, 'en'), 'junction')));
+  it('is refused when it is the pt-BR folder', () => refused((personas, outside) => symlinkSync(outside, join(personas, 'pt-BR'), 'junction')));
+  it('is refused when it is the folder of another language that is there', () => refused((personas, outside) => symlinkSync(outside, join(personas, 'fr'), 'junction')));
+  it.skipIf(!FILE_LINKS)('is refused when it is the file of the name chosen', () =>
     refused((personas, outside) => {
       mkdirSync(join(personas, 'en'));
       writeFileSync(join(outside, '..', 'precious.md'), 'precious\n');
       symlinkSync(join(outside, '..', 'precious.md'), join(personas, 'en', 'qa.md'));
     }, 'qa'));
-  it('is refused when it is a file already there, whatever the name', () =>
+  it.skipIf(!FILE_LINKS)('is refused when it is a file already there, whatever the name', () =>
     refused((personas, outside) => {
       mkdirSync(join(personas, 'pt-BR'));
       symlinkSync(join(outside, 'x.md'), join(personas, 'pt-BR', 'old.md'));
@@ -184,8 +186,7 @@ describe('the guard of the persona session (ADR 0015, section 2)', () => {
   const world = () => {
     const { base, repo, env } = sandbox();
     const bin = join(base, 'claude-bin');
-    writeFileSync(bin, "#!/bin/sh\necho '2.1.349 (Claude Code)'\n");
-    chmodSync(bin, 0o755);
+    fakeProgram(bin, `#!${process.execPath}\nconsole.log('2.1.349 (Claude Code)');\n`);
     const claude = join(base, 'claude');
     mkdirSync(claude);
     return { repo, bin, env: { ...env, CLAUDE_CONFIG_DIR: claude }, claude };
@@ -248,7 +249,7 @@ describe('the guard of the persona session (ADR 0015, section 2)', () => {
     const { repo, bin, env, claude } = world();
     const real = join(claude, '..', 'real-config');
     mkdirSync(real);
-    symlinkSync(real, join(claude, '..', 'linked'));
+    symlinkSync(real, join(claude, '..', 'linked'), 'junction');
     const linked = { ...env, XDG_CONFIG_HOME: join(claude, '..', 'linked') };
     const { target } = personaNewLaunch({ name: 'ops', place: 'global' }, personas, 'en', repo, linked);
     preparePersonaDir(target, linked);

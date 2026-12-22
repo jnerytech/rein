@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { guidedContextSession } from '../src/context-session.js';
@@ -7,6 +7,7 @@ import { textsFor } from '../src/menu-texts.js';
 import { builtinPersonaDir, loadPersonas } from '../src/personas.js';
 import { startProfileSession } from '../src/profile-session.js';
 import { tmpDir } from './fakes/tmp.js';
+import { fakeProgram } from './fakes/program.js';
 
 // ADR 0018: the guided context session opens in the profile's gateway, never in the user's own account. A fake claude writes what it got.
 
@@ -27,8 +28,7 @@ function world(profile: boolean) {
   execFileSync('git', ['-C', cwd, 'init', '--quiet']);
   const out = join(base, 'claude-got.json');
   const fake = join(base, 'claude');
-  writeFileSync(fake, `#!${process.execPath}\nrequire('fs').writeFileSync(${JSON.stringify(out)}, JSON.stringify({ args: process.argv.slice(2), env: process.env }));\n`);
-  chmodSync(fake, 0o755);
+  fakeProgram(fake, `#!${process.execPath}\nrequire('fs').writeFileSync(${JSON.stringify(out)}, JSON.stringify({ args: process.argv.slice(2), env: process.env }));\n`);
   const env = { HOME: base, XDG_CONFIG_HOME: join(base, 'config'), XDG_STATE_HOME: join(base, 'state'), REIN_CLAUDE_BIN: fake, REIN_LANG: 'en', ANTHROPIC_API_KEY: 'sk-FAKE-personal' };
   for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
   if (profile) {

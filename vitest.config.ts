@@ -11,10 +11,13 @@ export default defineConfig({
   test: {
     // mods/ holds Claude Code mods; their tests run under `claude plugin test`, not vitest.
     exclude: [...configDefaults.exclude, 'mods/**'],
-    env: { HOME: home, XDG_CONFIG_HOME: join(home, '.config') },
+    // Windows takes the user's folder from USERPROFILE, the other systems from HOME.
+    env: { HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: join(home, '.config') },
+    globalSetup: ['./tests/global-setup.ts'],
     // Tests that run git take under a second here and 7 to 8 s on a slow CI runner: the limit is for a hung test, not a slow runner.
-    testTimeout: 30_000,
-    hookTimeout: 30_000,
+    // Starting a process takes several times longer on Windows.
+    testTimeout: process.platform === 'win32' ? 90_000 : 30_000,
+    hookTimeout: process.platform === 'win32' ? 90_000 : 30_000,
     // The terminal's account, network and rein variables never reach a test.
     setupFiles: ['./tests/setup-env.ts'],
     // `npm run test:coverage` only; SonarCloud reads coverage/lcov.info. src/ files no test imports count too.

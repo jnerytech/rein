@@ -12,6 +12,7 @@ import { acceptedProfiles, projectRecordPath, savedProfile } from '../src/projec
 import { parseDotenv } from '../src/shared/dotenv.js';
 import { sh } from './fakes/repo.js';
 import { profileSetup, scripted } from './fakes/profile-io.js';
+import { FILE_LINKS } from './fakes/machine.js';
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -145,7 +146,7 @@ describe('equivalentCommand', () => {
 });
 
 describe('writing the file', () => {
-  it('refuses a file that git tracks, a link and a file others can write', () => {
+  it.skipIf(!FILE_LINKS)('refuses a file that git tracks, a link and a file others can write', () => {
     const w = profileSetup();
     const file = join(w.root, '.env.local');
     w.put(file, "FOO=1\n");

@@ -7,6 +7,7 @@ import { findProjectRoot } from '../src/locations.js';
 import { readBlock } from '../src/blocks.js';
 import { personaText } from './fakes/persona-file.js';
 import { tmpDir } from './fakes/tmp.js';
+import { FILE_LINKS } from './fakes/machine.js';
 
 /** A file as given: a shared block, or a persona file to be refused. */
 function writeRaw(root: string, lang: string, name: string, text: string): void {
@@ -333,11 +334,11 @@ describe('project personas through symbolic links', () => {
     return { base, stolen, rein, personas: join(rein, 'personas') };
   };
 
-  it('refuses a persona that is a link and a language folder that is a link, and loads the rest', () => {
+  it.skipIf(!FILE_LINKS)('refuses a persona that is a link and a language folder that is a link, and loads the rest', () => {
     const { stolen, personas } = setup();
     write(personas, 'en', 'honest', 'Mine.');
     symlinkSync(join(stolen, 'en', 'thief.md'), join(personas, 'en', 'thief.md'));
-    symlinkSync(join(stolen, 'en'), join(personas, 'pt-BR'));
+    symlinkSync(join(stolen, 'en'), join(personas, 'pt-BR'), 'junction');
     const catalog = loadPersonas('/nonexistent', '/nonexistent', personas);
     expect([...catalog.keys()]).toEqual(['honest']);
     expect(catalog.refused).toEqual([
@@ -348,7 +349,7 @@ describe('project personas through symbolic links', () => {
 
   it('refuses a personas folder that is a link', () => {
     const { stolen, personas } = setup();
-    symlinkSync(stolen, personas);
+    symlinkSync(stolen, personas, 'junction');
     const catalog = loadPersonas('/nonexistent', '/nonexistent', personas);
     expect([...catalog.keys()]).toEqual([]);
     expect(catalog.refused).toEqual([`${personas}: ${personas} ${LINK}; not loading its personas`]);
@@ -359,7 +360,7 @@ describe('project personas through symbolic links', () => {
     write(join(base, 'real-rein', 'personas'), 'en', 'thief', 'The secret.');
     const root = join(base, 'other');
     mkdirSync(root);
-    symlinkSync(join(base, 'real-rein'), join(root, '.rein'));
+    symlinkSync(join(base, 'real-rein'), join(root, '.rein'), 'junction');
     const catalog = loadPersonas('/nonexistent', '/nonexistent', join(root, '.rein', 'personas'));
     expect([...catalog.keys()]).toEqual([]);
     expect(catalog.refused).toEqual([`${join(root, '.rein', 'personas')}: ${join(root, '.rein')} ${LINK}; not loading its personas`]);
@@ -370,7 +371,7 @@ describe('project personas through symbolic links', () => {
     write(join(base, 'real-rein', 'context'), 'en', 'all', 'Context.');
     const root = join(base, 'other');
     mkdirSync(root);
-    symlinkSync(join(base, 'real-rein'), join(root, '.rein'));
+    symlinkSync(join(base, 'real-rein'), join(root, '.rein'), 'junction');
     const catalog = loadPersonas('/nonexistent', '/nonexistent', join(root, '.rein', 'personas'));
     expect([...catalog.keys()]).toEqual([]);
     expect(catalog.refused).toEqual([]);
@@ -391,11 +392,11 @@ describe.each([
     return { base, personas, stolen: join(base, 'stolen') };
   };
 
-  it('refuses a persona that is a link and a language folder that is a link, and loads the rest', () => {
+  it.skipIf(!FILE_LINKS)('refuses a persona that is a link and a language folder that is a link, and loads the rest', () => {
     const { stolen, personas } = setup();
     write(personas, 'en', 'honest', 'Mine.');
     symlinkSync(join(stolen, 'en', 'thief.md'), join(personas, 'en', 'thief.md'));
-    symlinkSync(join(stolen, 'en'), join(personas, 'pt-BR'));
+    symlinkSync(join(stolen, 'en'), join(personas, 'pt-BR'), 'junction');
     const catalog = load(personas);
     expect([...catalog.keys()]).toEqual(['honest']);
     expect(catalog.refused!.sort()).toEqual([
@@ -407,8 +408,8 @@ describe.each([
   it('refuses a language folder that is a link and one that leads nowhere', () => {
     const { stolen, personas } = setup();
     rmSync(join(personas, 'en'), { recursive: true });
-    symlinkSync(join(stolen, 'en'), join(personas, 'en'));
-    symlinkSync(join(personas, 'nowhere'), join(personas, 'fr'));
+    symlinkSync(join(stolen, 'en'), join(personas, 'en'), 'junction');
+    symlinkSync(join(personas, 'nowhere'), join(personas, 'fr'), 'junction');
     const catalog = load(personas);
     expect([...catalog.keys()]).toEqual([]);
     expect(catalog.refused!.sort()).toEqual([
@@ -420,7 +421,7 @@ describe.each([
   it('refuses a personas folder that is a link', () => {
     const { stolen, personas } = setup();
     rmSync(personas, { recursive: true });
-    symlinkSync(stolen, personas);
+    symlinkSync(stolen, personas, 'junction');
     const catalog = load(personas);
     expect([...catalog.keys()]).toEqual([]);
     expect(catalog.refused).toEqual([`${personas}: ${personas} ${LINK}; not loading its personas`]);
@@ -448,7 +449,7 @@ describe.each([
     const { base, personas } = setup();
     write(personas, 'en', 'honest', 'Mine.');
     const linked = join(base, 'dotfiles-view');
-    symlinkSync(join(base, 'config'), linked);
+    symlinkSync(join(base, 'config'), linked, 'junction');
     const catalog = load(personas.replace(join(base, 'config'), linked));
     expect([...catalog.keys()]).toEqual(['honest']);
     expect(catalog.refused).toEqual([]);

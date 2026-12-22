@@ -447,7 +447,7 @@ describe('worktree safety (SP-10)', () => {
     const f = fixture();
     const real = join(f.base, 'real-state');
     mkdirSync(real);
-    symlinkSync(real, join(f.base, 'link-state'));
+    symlinkSync(real, join(f.base, 'link-state'), 'junction');
     f.env.XDG_STATE_HOME = join(f.base, 'link-state');
     start(f, teamFromPersonas(['developer']));
     const dev = memberOf(f, 'developer-01');

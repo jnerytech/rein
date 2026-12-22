@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { UsageError } from '../src/args.js';
@@ -12,6 +12,8 @@ import { prepare } from '../src/launch.js';
 import { guidePath, loadPersonas, parsePersonaFile, personaList, renderPersona, builtinPersonaDir } from '../src/personas.js';
 import { contextTarget, personaContextLines, prepareContextFile } from '../src/project.js';
 import { tmpDir } from './fakes/tmp.js';
+import { FILE_LINKS } from './fakes/machine.js';
+import { fakeProgram } from './fakes/program.js';
 
 const catalog = loadPersonas(undefined, tmpDir('rein-personas-'));
 const personas = new Set(catalog.keys());
@@ -209,7 +211,7 @@ describe('the mark of a persona with a complement', () => {
     expect(personaContextLines(repo, new Set(['developer']), env).size).toBe(0);
   });
 
-  it('does not count a file with a header, a link or an empty file', () => {
+  it.skipIf(!FILE_LINKS)('does not count a file with a header, a link or an empty file', () => {
     const { base, repo, env } = sandbox();
     const user = join(env.XDG_CONFIG_HOME, 'rein');
     complement(join(repo, '.rein'), 'developer', '---\nname: developer\n---\nA persona.\n');
@@ -252,13 +254,13 @@ describe('a link in the way of the file', () => {
     expect(readdirSync(outside)).toEqual([]);
   };
 
-  it('is refused when it is .rein/personas', () => refused((rein, outside) => symlinkSync(outside, join(rein, 'personas'))));
+  it('is refused when it is .rein/personas', () => refused((rein, outside) => symlinkSync(outside, join(rein, 'personas'), 'junction')));
   it('is refused when it is .rein/personas/en', () =>
     refused((rein, outside) => {
       mkdirSync(join(rein, 'personas'));
-      symlinkSync(outside, join(rein, 'personas', 'en'));
+      symlinkSync(outside, join(rein, 'personas', 'en'), 'junction');
     }));
-  it('is refused when it is the file itself', () =>
+  it.skipIf(!FILE_LINKS)('is refused when it is the file itself', () =>
     refused((rein, outside) => {
       mkdirSync(join(rein, 'personas', 'en'), { recursive: true });
       symlinkSync(join(outside, 'x.md'), join(rein, 'personas', 'en', 'developer.md'));
@@ -266,7 +268,7 @@ describe('a link in the way of the file', () => {
   it('is refused when it is .rein', () =>
     refused((rein, outside) => {
       rmSync(rein, { recursive: true });
-      symlinkSync(outside, rein);
+      symlinkSync(outside, rein, 'junction');
     }));
 });
 
@@ -354,10 +356,7 @@ describe('the guard of the creator session (ADR 0015, section 2)', () => {
     const claude = join(base, 'claude');
     mkdirSync(claude);
     const bin = join(base, 'claude-bin');
-    const fake = (version: string) => {
-      writeFileSync(bin, `#!/bin/sh\necho '${version} (Claude Code)'\n`);
-      chmodSync(bin, 0o755);
-    };
+    const fake = (version: string) => fakeProgram(bin, `#!${process.execPath}\nconsole.log('${version} (Claude Code)');\n`);
     const texts = textsFor('en');
     const { targets } = contextNewLaunch({ names: ['developer'], layer: 'repo' }, personas, 'en', repo, env);
     const target = targets[0]!;
@@ -398,11 +397,10 @@ describe('the guard when a folder above the file is a link (dotfiles)', () => {
     const { base, repo } = sandbox();
     const real = join(base, 'real-config');
     mkdirSync(real);
-    symlinkSync(real, join(base, 'config'));
+    symlinkSync(real, join(base, 'config'), 'junction');
     const env = { XDG_CONFIG_HOME: join(base, 'config') };
     const bin = join(base, 'claude-bin');
-    writeFileSync(bin, `#!/bin/sh\necho '${MEASURED_CLAUDE_VERSION} (Claude Code)'\n`);
-    chmodSync(bin, 0o755);
+    fakeProgram(bin, `#!${process.execPath}\nconsole.log('${MEASURED_CLAUDE_VERSION} (Claude Code)');\n`);
     for (const layer of ['global', 'project'] as const) {
       const { targets } = contextNewLaunch({ names: ['developer'], layer }, personas, 'en', repo, env);
       const target = targets[0]!;
@@ -452,7 +450,7 @@ describe('the maintainer suggestion (ADR 0015, section 7)', () => {
     expect(contextNewPrompt(['all'], [contextTarget(repo, 'all', 'repo', env)], [], undefined, offer)).toContain('a user persona named maintainer exists');
   });
 
-  it('does not apply outside a project, or when the file is a link', () => {
+  it.skipIf(!FILE_LINKS)('does not apply outside a project, or when the file is a link', () => {
     const { base, repo } = sandbox();
     const plain = join(base, 'plain');
     mkdirSync(plain);
@@ -483,7 +481,7 @@ describe('the maintainer suggestion (ADR 0015, section 7)', () => {
     const outside = join(base, 'outside');
     mkdirSync(outside);
     mkdirSync(join(repo, '.rein', 'personas'), { recursive: true });
-    symlinkSync(outside, join(repo, '.rein', 'personas', 'en'));
+    symlinkSync(outside, join(repo, '.rein', 'personas', 'en'), 'junction');
     expect(maintainerOffer(repo, catalog)).toBeUndefined();
     const { options } = contextNewLaunch({ names: ['all'], layer: 'repo' }, personas, 'en', repo, env, maintainerOffer(repo, catalog));
     expect(options.passthrough.at(-1)).not.toContain('maintainer');
@@ -492,7 +490,7 @@ describe('the maintainer suggestion (ADR 0015, section 7)', () => {
     expect(maintainerOffer(join(repo, 'src'), catalog)).toBeUndefined();
     // The same for a link higher up.
     rmSync(join(repo, '.rein', 'personas'), { recursive: true });
-    symlinkSync(outside, join(repo, '.rein', 'personas'));
+    symlinkSync(outside, join(repo, '.rein', 'personas'), 'junction');
     expect(maintainerOffer(repo, catalog)).toBeUndefined();
   });
 
