@@ -107,8 +107,8 @@ function sessionView(run: TeamRun, session: TeamRun['lead'] | RunMember, name: u
   const tuning = effectiveTuning(run, session);
   // A model in no known form is left out: it may be an address, a path or an account number.
   const model = figures?.model ?? (typeof tuning.model === 'string' && MODEL_NAME.test(tuning.model) ? tuning.model : undefined);
-  const effort = recorded(tuning.effort, EFFORT_NAME);
-  const branch = recorded('worktree' in session ? session.worktree?.branch : undefined, BRANCH_NAME);
+  const effort = figures?.effort ?? recorded(tuning.effort, EFFORT_NAME);
+  const branch = figures?.branch ?? recorded('worktree' in session ? session.worktree?.branch : undefined, BRANCH_NAME);
   // Since when the hub saw this state: not said of another one.
   const since = figures?.state === state ? isoTime(figures.stateSince) : undefined;
   return {

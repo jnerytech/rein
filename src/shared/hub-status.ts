@@ -37,7 +37,7 @@ export const MODEL_NAME = new RegExp(
 export const EFFORT_NAME = /^[a-z]{1,16}$/;
 export const BRANCH_NAME = /^[A-Za-z0-9_][A-Za-z0-9._/-]{0,199}$/;
 
-const STATES = ['busy', 'idle', 'starting', 'exited', 'stopped', 'removed', 'unknown'] as const;
+const STATES = ['busy', 'idle', 'waiting', 'starting', 'exited', 'stopped', 'removed', 'unknown'] as const;
 
 export interface HubStatusSession {
   /** `lead`, or a member's name. */

@@ -91,6 +91,12 @@ describe('the status of a team', () => {
     expect(t.view().sessions[1]).not.toHaveProperty('since');
   });
 
+  it('takes the effort and branch the hub saw, and says since when a session waits', () => {
+    const t = team(record, hubStatus({ sessions: [{ name: 'developer-01', state: 'waiting', stateSince: NOW.getTime() - 9000, effort: 'max', branch: 'other' }] }));
+    t.ports.claude.live.set(`${RUN}-developer-01`, 'waiting');
+    expect(t.view().sessions[1]).toMatchObject({ state: 'waiting', since: '2026-12-22T11:59:51.000Z', effort: 'max', branch: 'other' });
+  });
+
   it('has no quota without a limit', () => {
     expect(team({ ...record, options: { lang: 'en' } }).view()).not.toHaveProperty('quota');
   });

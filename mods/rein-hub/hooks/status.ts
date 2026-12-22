@@ -16,7 +16,8 @@ export function statusOf(s: HubSnapshot): HubStatus | undefined {
     at: s.at,
     sessions: s.rows.map(row => ({
       name: row.name,
-      state: row.state,
+      // The hub draws a session that waits for a person as `unknown`; the file says that it waits, so its time is shown.
+      state: row.state === 'unknown' && row.rawStatus === 'waiting' ? 'waiting' : row.state,
       stateSince: row.stateSince,
       model: row.model,
       effort: row.effort,

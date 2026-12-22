@@ -221,7 +221,8 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
       }
       if (args.json) {
         const ports = realPorts();
-        printOut(JSON.stringify({ teams: runs.map((run) => teamView(run, ports)) }, null, 2));
+        // Not printOut, which wraps to the terminal's width: a line broken inside a string is no longer JSON.
+        console.log(JSON.stringify({ teams: runs.map((run) => teamView(run, ports)) }, null, 2));
         return;
       }
       runs.forEach((run, i) => {

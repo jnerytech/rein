@@ -1874,3 +1874,20 @@ test('the hub writes nothing into a hub folder that is a link, and nothing for a
     FILES[`${STATE}/rein-forge-01.json`] = record
   }
 })
+
+test('the status file says that a session waits, which the hub draws as unknown', async ($, on) => {
+  const live = `${HOME}/.claude/sessions/111.json`
+  const before = FILES[live]!
+  FILES[live] = session(111, 'rein-forge-01-developer-01', 'dev-id', 'waiting', '600')
+  try {
+    world(on, TEAM_ENV)
+    const { files } = disk(on)
+    await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+    const developer = JSON.parse(files.get(STATUS)!).sessions[1]
+    expect(developer.name).toBe('developer-01')
+    expect(developer.state).toBe('waiting')
+    expect(typeof developer.stateSince).toBe('number')
+  } finally {
+    FILES[live] = before
+  }
+})
