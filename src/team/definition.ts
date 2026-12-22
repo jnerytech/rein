@@ -144,6 +144,7 @@ const TEAM_WORDS: Record<string, string> = {
   security: 'security',
   researcher: 'research',
   'game-designer': 'game',
+  'gameplay-developer': 'gameplay',
   'technical-artist': 'art',
   '3d-artist': '3d',
   'audio-designer': 'audio',

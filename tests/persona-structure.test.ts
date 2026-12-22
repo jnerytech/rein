@@ -27,6 +27,7 @@ const BUILTIN_TUNING: Record<string, Row> = {
   'persona-creator': ['sonnet medium', 'opus medium', 'opus high'],
   researcher: ['sonnet medium', 'opus medium', 'opus medium'],
   developer: ['sonnet medium', 'sonnet high', 'opus high'],
+  'gameplay-developer': ['sonnet medium', 'sonnet high', 'opus high'],
   devops: ['sonnet medium', 'sonnet high', 'opus medium'],
   tester: ['sonnet medium', 'sonnet high', 'opus medium'],
   'tech-writer': ['sonnet low', 'sonnet high', 'sonnet high'],

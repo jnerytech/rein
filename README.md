@@ -68,6 +68,7 @@ The personas are written in English, because they steer a model. `--pt` (or `--l
 | `--tech-writer` | READMEs, guides, API docs and changelogs, checked by running every example |
 | `--security` | Finds exploitable vulnerabilities with evidence and fixes them with tests |
 | `--game-designer` | Designs the rules, loop, balance and levels of a game; keeps the design document |
+| `--gameplay-developer` | Game mechanics, physics, player control, camera and gameplay scenes, in any engine |
 | `--technical-artist` | Shaders, effects, animation, game UI and the asset pipeline |
 | `--3d-artist` | 3D models, scenes, renders, CAD parts and print files, measured before delivery |
 | `--audio-designer` | Sound effects, adaptive music, mixing and audio integration |

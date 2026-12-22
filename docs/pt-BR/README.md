@@ -68,6 +68,7 @@ As personas são escritas em inglês, porque orientam um modelo. `--pt` (ou `--l
 | `--tech-writer` | READMEs, guias, docs de API e changelogs, conferidos rodando cada exemplo |
 | `--security` | Encontra vulnerabilidades exploráveis com evidência e as corrige com testes |
 | `--game-designer` | Desenha regras, loop, balanceamento e fases de um jogo; mantém o documento de design |
+| `--gameplay-developer` | Mecânicas, física, controle do jogador, câmera e cenas de gameplay, em qualquer engine |
 | `--technical-artist` | Shaders, efeitos, animação, interface do jogo e pipeline de assets |
 | `--3d-artist` | Modelos 3D, cenas, renders, peças CAD e arquivos de impressão, medidos antes da entrega |
 | `--audio-designer` | Efeitos sonoros, música adaptativa, mixagem e integração de áudio |

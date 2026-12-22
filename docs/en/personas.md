@@ -28,6 +28,7 @@ using acronyms or task IDs, and explain the ones it uses ([text](../../blocks/en
 | `--tech-writer` | READMEs, guides, API docs and changelogs, checked by running every example | sonnet · high | [en](../../personas/en/tech-writer.md) |
 | `--security` | Finds exploitable vulnerabilities with evidence and fixes them with tests | opus · medium | [en](../../personas/en/security.md) |
 | `--game-designer` | Decides rules, core loop, balance, levels and scope, and keeps the design document; does not write the game code | opus · medium | [en](../../personas/en/game-designer.md) |
+| `--gameplay-developer` | Game mechanics, physics, player control, camera and gameplay scenes, in any engine; measures each behaviour in a simulation test or in the running game | sonnet · high | [en](../../personas/en/gameplay-developer.md) |
 | `--technical-artist` | Visual direction, shaders, particles, animation, game UI and the asset pipeline; asks for art it cannot make from code and text | sonnet · high | [en](../../personas/en/technical-artist.md) |
 | `--3d-artist` | 3D models, characters, rigs, scenes, renders, CAD parts and print files, made with scripts and measured after export; says where the result falls short of the quality asked | sonnet · high | [en](../../personas/en/3d-artist.md) |
 | `--audio-designer` | Sound effects, adaptive music, mixing and integration; asks for recordings it cannot make and for someone to listen | sonnet · high | [en](../../personas/en/audio-designer.md) |
@@ -35,7 +36,7 @@ using acronyms or task IDs, and explain the ones it uses ([text](../../blocks/en
 | `--lead` | Leads a rein team: plans, delegates, follows up and decides, never edits the project; alone, a guide to rein | opus · medium | [en](../../personas/en/lead.md) |
 
 Thinking personas (architect, reviewer, debugger, pm, researcher, game-designer) plan, investigate and judge; executor
-personas (developer, tester, devops, tech-writer, security, technical-artist, 3d-artist, audio-designer) change the project
+personas (developer, gameplay-developer, tester, devops, tech-writer, security, technical-artist, 3d-artist, audio-designer) change the project
 and report what they changed and how they verified it, which makes them good team members. The lead only coordinates (see
 [The lead only coordinates](teams.md#the-lead-only-coordinates)).
 
@@ -43,11 +44,12 @@ Personas are split by way of working, not by subject. The developer covers serve
 refactoring work, with a short section for each mode, and the pm writes EARS specs (reading
 [guides/en/ears-specs.md](../../guides/en/ears-specs.md) first) when you ask for specs. The project's own
 context says which stack you use.
-The three game personas (game-designer, technical-artist and audio-designer) are the exception, because they
+Three of the game personas (game-designer, technical-artist and audio-designer) are the exception, because they
 decide things no other persona decides: game rules, visuals and sound. The engine and the genre stay in the
 project's context. The 3d-artist is another exception, in games and outside them: a model is checked by
 measuring and looking at it, not by running code. It hands the validated file to the technical-artist, who
-owns how it looks in the engine.
+owns how it looks in the engine. The gameplay-developer writes code like the developer, but proves it by
+simulating and measuring, and lets a team build gameplay and the rest of the game in parallel.
 
 > **Removed names.** `--backend`, `--frontend` and `--refactorer` (use `--developer`), `--sdd`
 > (use `--pm` and ask for specs) and `--coordinator` (use `--lead`) are gone since 0.18.
