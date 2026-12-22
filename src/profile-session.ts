@@ -67,8 +67,6 @@ const TRANSLATOR_ADDRESS = 'http://127.0.0.1:<port chosen at start>';
 /** The idle time Claude Code waits for the next piece of an answer: the gateway of a reasoning model may be silent for minutes (ADR 0019, section 6). */
 const STREAM_IDLE_TIMEOUT_MS = '900000';
 
-/** Claude Code's switch for agent view: `claude agents`, `--bg`, `/bg` and the background service they start. */
-
 /**
  * Whether the key of a session is only good while rein's start of `claude` is: in its environment (`token` mode), or behind
  * rein's translator (an `openai` profile). Such a session has no background mode (ADR 0018, section 5).
