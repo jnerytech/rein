@@ -217,13 +217,13 @@ exceção é uma sessão iniciada com `--settings <arquivo>`, com ou sem perfil,
 
 No modo `token` a chave está só no ambiente da sessão. O serviço de segundo plano do Claude Code e um servidor tmux que já está rodando têm ambientes próprios. A sessão destacada não recebe a chave. Um token de outro gateway que esse servidor tmux guarde iria para o gateway do perfil. Um serviço de segundo plano que a sessão inicie fica com a chave e a empresta a sessões posteriores. Com um gateway `openai`, o tradutor do rein para quando o rein termina, então uma sessão destacada fica sem gateway.
 
-Por isso o rein recusa `--bg`, `--background` e `--tmux` com um perfil assim. Ele também desliga a visão de agentes do Claude Code nessas sessões, solo ou de equipe: `claude agents`, `/bg` e um `claude --bg` que o agente rode. Isso evita acidentes. Não impede um agente que remova de propósito a variável dessa opção.
+Por isso o rein recusa `--bg`, `--background` e `--tmux` com um perfil assim. Ele também desliga a visão de agentes do Claude Code nessas sessões, solo ou de equipe: `claude agents`, `/bg` e um `claude --bg` que o agente rode. Isso evita acidentes. Não impede um agente que remova de propósito a variável que desliga a visão de agentes, nem um que rode `claude --tmux` por conta própria, que a variável não cobre. Um perfil no modo `helper` evita os dois: ele tem segundo plano, e a chave dele não está no ambiente.
 
 **Se você já usou uma dessas.** Versões anteriores do rein deixavam essas sessões irem para o segundo plano. Para um perfil `token`:
 
 1. Termine as suas sessões em segundo plano e pare o serviço de segundo plano do Claude Code: `claude daemon stop --any`, que encerra as que ainda estiverem rodando. Se o perfil define `REIN_CONFIG_DIR`, rode com `CLAUDE_CONFIG_DIR` apontando para essa pasta.
 2. Feche as sessões tmux que você abriu com `--tmux`.
-3. Troque as chaves que podem ter ido para o lugar errado. A chave do perfil, se um serviço de segundo plano foi iniciado por uma sessão dele (`--bg`, `/bg`, visão de agentes, ou `claude --bg` rodado pelo agente): sessões posteriores sem gateway podem tê-la enviado à Anthropic. O token do outro gateway, se você usou `--tmux` dentro de um servidor tmux que tinha um: ele pode ter ido ao gateway do perfil.
+3. Troque as chaves que podem ter ido para o lugar errado. A chave do perfil, se um serviço de segundo plano foi iniciado por uma sessão dele (`--bg`, `/bg`, visão de agentes, ou `claude --bg` rodado pelo agente): troque mesmo que você esteja logado no claude.ai. O próprio serviço pode tê-la enviado à Anthropic ao iniciar, e sessões posteriores sem gateway também. O token do outro gateway, se você usou `--tmux` dentro de um servidor tmux que tinha um: ele pode ter ido ao gateway do perfil.
 
 ## Use o menu
 

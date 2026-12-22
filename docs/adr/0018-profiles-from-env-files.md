@@ -247,12 +247,14 @@ checks "now tracked by git" and "origin changed" at each call do not exist. Befo
 - **A session whose key is bound to rein's start has no background mode:** `token` mode, and an `openai` profile
   (ADR 0019), whose translator stops with rein. Measured with Claude Code 2.1.355: the background service and a
   running tmux server do not get the variable; a token of another gateway in that tmux server is sent to the
-  profile's gateway; a service that the session starts keeps the key, and later sessions with no gateway run
-  with it. So rein refuses `--bg`, `--background` and `--tmux` before the first-use question, the key and the
-  translator, and sets `disableAgentView: true` (which stops `/bg`, not the `--bg` flag) and
+  profile's gateway; a service that the session starts keeps the key, sends it to Anthropic as it starts
+  (measured by the security review, with a claude.ai login too), and later sessions with no gateway run with it.
+  So rein refuses `--bg`, `--background` and `--tmux` before the first-use question, the key and the translator,
+  and sets `disableAgentView: true` (which stops `/bg`, not the `--bg` flag) and
   `CLAUDE_CODE_DISABLE_AGENT_VIEW=1`, in the environment of `claude` for a `claude` that its commands start, and
   in the settings' `env` so that a project's settings cannot set it back. It prevents accidents: an agent can
-  still take the variable out. `helper` mode works in the background.
+  still take the variable out, or run `claude --tmux` itself, which the variable does not cover. `helper` mode
+  works in the background and has neither risk.
 - **A profile session always has one of the two.** In `helper` mode `apiKeyHelper` is the profile's; in
   `token` mode it is `""` and the token is set. Without either, and with a claude.ai login in the folder, the
   login's token would go to the gateway (measured). So the profile's value wins over a typed `--settings`:
