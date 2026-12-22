@@ -58,6 +58,22 @@ export function shWord(word: string): string {
 }
 
 /**
+ * A hook that runs one of rein's scripts with node; `words` are the script and its arguments. A `guard` that cannot run
+ * refuses the tool: only exit 2 blocks, so the `sh` line ends in it. On Windows node is started with no shell, because
+ * Claude Code uses PowerShell when it finds no Git Bash and PowerShell does not read that line; `onFailure` then blocks.
+ */
+export function scriptHook(words: readonly string[], opts: { node?: string; guard?: boolean; platform?: NodeJS.Platform } = {}): object {
+  const { node = process.execPath, guard = false, platform = process.platform } = opts;
+  if (platform === 'win32') return { type: 'command', command: node, args: [...words], ...(guard ? { onFailure: 'block' } : {}) };
+  return { type: 'command', command: `${[node, ...words].map(shWord).join(' ')}${guard ? ' || exit 2' : ''}` };
+}
+
+/** Deny rules for `commands` with any arguments, in each shell tool of Claude Code: on Windows there is `PowerShell` beside `Bash`. */
+export function commandDenies(commands: readonly string[], platform: NodeJS.Platform = process.platform): string[] {
+  return [...commands.map((cmd) => `Bash(${cmd}:*)`), ...(platform === 'win32' ? commands.map((cmd) => `PowerShell(${cmd} *)`) : [])];
+}
+
+/**
  * The user's persona folders and the old `context/` ones under rein's config folder `dir`: the user's own, every
  * project's (`*`, which Claude Code may not match in the middle of a path) and this project's by its key.
  */
@@ -81,18 +97,18 @@ export function leadSettings(
   guard: string = fileURLToPath(new URL('../hooks/lead-guard.js', import.meta.url)),
   worktrees?: string,
   config?: { dir: string; key?: string },
+  platform: NodeJS.Platform = process.platform,
 ): object {
-  // Only exit 2 blocks a tool, so a guard that cannot run (gone after an update, say) must end in it.
-  const command = `${shWord(node)} ${shWord(guard)} || exit 2`;
   const deny = (dir: string): string => `Edit(${absoluteRulePath(dir)}/**)`;
   const reinConfig = config ? configDenies(config.dir, config.key) : [];
   return {
     hooks: {
-      PreToolUse: [{ matcher: EDIT_TOOLS.join('|'), hooks: [{ type: 'command', command }] }],
+      // A guard that cannot run (gone after an update, say) still refuses.
+      PreToolUse: [{ matcher: EDIT_TOOLS.join('|'), hooks: [scriptHook([guard], { node, guard: true, platform })] }],
     },
     permissions: {
       // One Edit rule covers every file-editing tool; Claude Code warns about Write(path) and NotebookEdit(path) rules.
-      deny: [...[root].flat().map(deny), ...(worktrees ? [deny(worktrees)] : []), ...reinConfig.map(deny), ...LEAD_DENIED_COMMANDS.map((cmd) => `Bash(${cmd}:*)`)],
+      deny: [...[root].flat().map(deny), ...(worktrees ? [deny(worktrees)] : []), ...reinConfig.map(deny), ...commandDenies(LEAD_DENIED_COMMANDS, platform)],
     },
   };
 }

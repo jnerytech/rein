@@ -1,5 +1,6 @@
 import { UsageError } from '../args.js';
 import { repositoryRoot } from '../locations.js';
+import { checkGuardVersion } from '../claude-cli.js';
 import { claudeBin } from '../launch.js';
 import { textsFor } from '../menu-texts.js';
 import { DEFAULT_LANG } from '../options.js';
@@ -12,7 +13,7 @@ import { accountLabel } from '../shared/run-record.js';
 import { attachLine, type ResumeNote } from './member.js';
 import { realPorts, type TeamPorts } from './ports.js';
 import { refuseHooksOff } from './hooks-check.js';
-import { quotaNotes } from './quota.js';
+import { meterSettings, quotaNotes } from './quota.js';
 import { boardNote, BoardTakenError } from './project-board.js';
 import { activeMembers, hostOf, memberCwd, type RunMember, type TeamRun } from './registry.js';
 import { ClaimTakenError, leadExec, describePlan, runPlan, type Plan, type Step } from './plan.js';
@@ -167,6 +168,9 @@ export function startTeam(def: TeamDef, team: string, catalog: PersonaCatalog, o
 
   // The limit's hooks need hooks on: a setting that turns them off stops the start, before any record is made (ADR 0013).
   refuseHooksOff(def.quota !== undefined, cwd, lang, ports.env);
+  // On Windows the lead's guard needs a newer Claude Code than the rest of rein (ADR 0004).
+  const unread = checkGuardVersion(claudeBin(ports.env), texts, ports.platform);
+  if (unread) out.warn(unread);
 
   // A dynamic team may start with the lead alone; `rein team add` checks the host and trust later.
   if (def.members.length > 0) ports.host.check?.();
@@ -177,6 +181,8 @@ export function startTeam(def: TeamDef, team: string, catalog: PersonaCatalog, o
     const run = createRun(def, team, cwd, { tuningOf, workspaceOf, taken, profiles, account: accountLabel(account) }, ports);
     if (run.members.length > 0) requireTrustedMembers(run, run.members, ports);
     if (!warned) {
+      // Stops here, before any session, when the meter's status line cannot be written (Windows).
+      meterSettings(run, 'lead', ports);
       warnUncommitted(run, ports);
       // The limits that count, before a session opens: a saved team's file may have set them.
       for (const line of quotaNotes(run)) out.info(line);

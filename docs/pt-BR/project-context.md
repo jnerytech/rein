@@ -73,13 +73,15 @@ padrão, então o arquivo fica só na sua máquina até você mandar o git rastr
 Um hook deixa a sessão editar só esse arquivo, e o `--settings` do rein nega `sed`, `cp`, `mv`, `rm`, `rmdir`, `touch`, `mkdir` e `ln`
 e todo outro arquivo de contexto e de persona. A sessão começa com `--setting-sources user`, então as configurações do
 próprio projeto (permissões, hooks, ambiente) não valem; o `CLAUDE.md` dele continua sendo lido. O rein avisa antes da
-sessão se o seu Claude Code não é a versão em que isto foi medido (2.1.349). O que fica fora da proteção:
+sessão se o seu Claude Code não é a versão em que isto foi medido (2.1.349). No Windows nativo a sessão não abre com um
+Claude Code anterior à 2.1.295, e os comandos acima, com os do PowerShell que escrevem arquivos (`Remove-Item`,
+`Set-Content` e parecidos), são bloqueados também na ferramenta PowerShell. O que fica fora da proteção:
 
 - O hook de um plugin que você passa com `--plugin-dir` continua rodando e pode liberar uma escrita. Quem passa essa flag é
   você; o projeto não liga plugin (o `enabledPlugins` dele não é lido).
 - Uma regra `allow` no seu `~/.claude/settings.json`, como `Bash(*)`, continua valendo, e a sessão deixa de perguntar o que
   ela cobre. As regras de bloqueio do rein vencem essa, então a lista acima segue de pé. Uma redireção (`echo x > arquivo`) e o
-  que a lista não cobre passam sem pergunta. O rein avisa em uma linha quando o seu próprio `settings.json` (o do projeto não conta) tem uma regra `allow` de `Bash`, `Edit`, `Write` ou `NotebookEdit` sem padrão ou com `*`, um curinga depois de um comando que escreve ou roda código (`Bash(echo:*)`, `cat`, `sh`, `node` e parecidos), ou um caminho que cobre uma pasta de personas. A lista de comandos é aberta: `env`, `xargs` ou `/bin/echo` não disparam o aviso.
+  que a lista não cobre passam sem pergunta. O rein avisa em uma linha quando o seu próprio `settings.json` (o do projeto não conta) tem uma regra `allow` de `Bash`, `Edit`, `Write` ou `NotebookEdit` sem padrão ou com `*`, um curinga depois de um comando que escreve ou roda código (`Bash(echo:*)`, `cat`, `sh`, `node` e parecidos), ou um caminho que cobre uma pasta de personas; e de `PowerShell` sem padrão ou com `*`. A lista de comandos é aberta: `env`, `xargs` ou `/bin/echo` não disparam o aviso.
 - Uma regra de bloqueio de comando não olha dentro de `bash -c '...'`.
 - Em `acceptEdits`, `auto` e `yolo`, uma redireção (`echo x > arquivo`) ou um comando de arquivo dentro do projeto pode sobrescrever ou criar uma persona do projeto, ou qualquer outro arquivo, sem perguntar. Para um nome de persona novo nem uma regra segura isso. Sobram o aviso do rein antes da sessão e a revisão depois dela, que restaura os arquivos de contexto e de persona e não olha o resto do repositório. Em `default`, uma regra `allow` ampla sua deixa passar a mesma escrita.
 - Se as suas configurações desligam os hooks (`disableAllHooks`) ou só permitem hooks gerenciados, a proteção pode não rodar. O rein avisa, e nos modos que não perguntam toda escrita no projeto passa. A sessão começa mesmo assim.

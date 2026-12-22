@@ -28,6 +28,8 @@ rein team --members architect,reviewer   # uma líder aqui, dois membros em segu
 Exige Node.js 26.15+ e a [CLI `claude`](https://docs.claude.com/en/docs/claude-code/setup) v2.1.221 ou mais nova
 no seu `PATH`: o rein passa `--autocompact`, que precisa dessa versão. Com um Claude Code mais antigo, defina
 `REIN_AUTOCOMPACT=off` (veja [Uso](usage.md#janela-de-contexto-compactação-em-400k)).
+No Windows nativo, uma equipe e uma sessão guiada precisam da v2.1.295 ou mais nova (veja
+[A líder só coordena](teams.md#a-líder-só-coordena)).
 
 ```sh
 npm install -g @jnerytech/rein

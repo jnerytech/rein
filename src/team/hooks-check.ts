@@ -62,7 +62,7 @@ export function hooksBlock(claudeDir: string, cwd: string | undefined, managed: 
 }
 
 /** The tools whose `allow` rules can write a file. */
-const WRITE_TOOLS = ['Bash', 'Edit', 'Write', 'NotebookEdit'];
+const WRITE_TOOLS = ['Bash', 'PowerShell', 'Edit', 'Write', 'NotebookEdit'];
 /** Commands that write or run code: a wildcard after one of them lets it write anywhere (an open list, a known limit). */
 const WRITING_COMMANDS = ['echo', 'printf', 'tee', 'cat', 'cp', 'mv', 'sed', 'dd', 'install', 'sh', 'bash', 'node', 'python', 'perl'];
 
@@ -76,7 +76,7 @@ function coversFolder(pattern: string, folders: readonly string[], root: string 
 }
 
 /**
- * Whether one rule of `permissions.allow` is broad (ADR 0017, section 9): of `Bash`, `Edit`, `Write` or `NotebookEdit`, and (a)
+ * Whether one rule of `permissions.allow` is broad (ADR 0017, section 9): of `Bash`, `PowerShell`, `Edit`, `Write` or `NotebookEdit`, and (a)
  * with no pattern, or `*`; (b) a `Bash` pattern with a wildcard after a command that writes or runs code (`Bash(echo:*)`);
  * or (c) a path pattern that covers a persona folder.
  */
@@ -86,6 +86,8 @@ function isBroad(rule: string, folders: readonly string[], root: string | undefi
   const tool = match[1]!;
   const pattern = match[2]?.trim();
   if (pattern === undefined || pattern === '' || pattern === '*') return true;
+  // A PowerShell pattern is a command, never a path; only the rule that allows every command is told.
+  if (tool === 'PowerShell') return false;
   if (tool === 'Bash') {
     const command = pattern.split(/[\s:]/)[0] ?? '';
     return WRITING_COMMANDS.includes(command) && pattern.includes('*');

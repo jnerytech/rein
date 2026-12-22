@@ -271,6 +271,12 @@ const en = {
     versionDiffers: (installed: string, measured: string): string => `rein: the guard of this session was measured on Claude Code ${measured}; yours is ${installed}. Look at each question it asks before you answer yes.`,
     broadAllow: (file: string, rules: string): string => `rein: ${file} allows ${rules} without asking, so this session will not ask for what those rules cover. rein's own deny rules still hold; the review after the session shows what changed.`,
   },
+  /** The Claude Code that the guard of a lead or of a guided session needs on Windows (ADR 0004). */
+  guard: {
+    versionOld: (installed: string, required: string): string =>
+      `Claude Code ${installed} is too old for this on Windows: the guard that keeps the session from editing your files needs ${required} or later. Run claude update (for an npm install: npm install -g @anthropic-ai/claude-code@latest), then run the command again.`,
+    versionUnread: (required: string): string => `rein: the version of Claude Code could not be read. On Windows the guard of this session needs ${required} or later; with an older one, it does not hold edits back.`,
+  },
   /** The profile of a team's sessions in `rein team status` and `rein team list` (ADR 0018, item 9): the label is the name and the host. */
   teamProfile: {
     teamLine: (label: string): string => `  profile ${label}`,
@@ -279,6 +285,8 @@ const en = {
   quota: {
     limitLine: (limits: string, margins: string, resume: string): string => `rein: quota limit ${limits}; margins ${margins}; resume ${resume}.`,
     projectStatusLine: "rein: the project's own status line is off while the quota limit is on.",
+    unquotable: (word: string): string =>
+      `The quota limit cannot be measured on Windows: its status line cannot name ${word}, which has a quote or a control character. Move rein, its state folder (XDG_STATE_HOME) or the Claude Code folder to a path without one, or leave the limit off.`,
     hooksOff: (file: string): string => `Your settings turn all hooks off (disableAllHooks in ${file}); the quota limit needs them. Turn the setting off, or the limit with rein team quota --off.`,
     managedHooksOnly: (file: string): string => `Your managed settings allow only managed hooks (allowManagedHooksOnly in ${file}), so the quota limit's hooks may not run. Turn the setting off, or leave the limit off.`,
     notice: {
@@ -715,8 +723,12 @@ const en = {
       `The Claude Code folder ${dir} has no account a team can use: no apiKeyHelper, no CLAUDE_CODE_OAUTH_TOKEN in its settings.json and no claude.ai sign-in. Open claude${own ? ` with CLAUDE_CONFIG_DIR=${dir}` : ''}, sign in with /login, and run the command again.`,
     claudeNotRun: (bin: string): string =>
       `"${bin}" did not answer "claude auth status", so rein cannot tell whether the Claude Code folder has a sign-in. Install Claude Code or set REIN_CLAUDE_BIN, check that "${bin} auth status" runs, and run the command again.`,
-    keyInFolder: (file: string, dir: string, names: string): string =>
-      `${file} keeps a key in its "env" (${names}), and a team does not start with it: a project can replace or empty a variable while a session is open, and an open session sends a new key to the old address. Give the key through an apiKeyHelper that reads a file only you can read: take ${names} out of "env", add "apiKeyHelper": "cat '${dir}/rein-api-key'" to the file, and write the key there with (umask 077; read -rs KEY; printf %s "$KEY" > '${dir}/rein-api-key').`,
+    keyInFolder: (file: string, dir: string, names: string, platform: NodeJS.Platform = process.platform): string =>
+      `${file} keeps a key in its "env" (${names}), and a team does not start with it: a project can replace or empty a variable while a session is open, and an open session sends a new key to the old address. Give the key through an apiKeyHelper that reads a file only you can read: take ${names} out of "env", ${
+        platform === 'win32'
+          ? `add "apiKeyHelper": ${JSON.stringify(`type "${dir}\\rein-api-key"`)} to the file, and save the key, alone, in ${dir}\\rein-api-key with a text editor.`
+          : `add "apiKeyHelper": "cat '${dir}/rein-api-key'" to the file, and write the key there with (umask 077; read -rs KEY; printf %s "$KEY" > '${dir}/rein-api-key').`
+      }`,
     folderOther: (recorded: string, terminal: string): string =>
       `This team runs in the Claude Code folder ${recorded}, and this terminal uses ${terminal}. Use the team's folder here (export CLAUDE_CONFIG_DIR=${recorded}, or unset it for ~/.claude) and run the command again.`,
     needsResume: (run: string): string =>
@@ -1273,6 +1285,11 @@ const ptBR: MenuTexts = {
     versionDiffers: (installed: string, measured: string): string => `rein: a proteção desta sessão foi medida no Claude Code ${measured}; o seu é ${installed}. Leia cada pergunta que ele fizer antes de responder sim.`,
     broadAllow: (file: string, rules: string): string => `rein: ${file} permite ${rules} sem perguntar, então esta sessão não vai perguntar o que essas regras cobrem. As regras de bloqueio do próprio rein continuam valendo; a revisão depois da sessão mostra o que mudou.`,
   },
+  guard: {
+    versionOld: (installed: string, required: string): string =>
+      `O Claude Code ${installed} é antigo demais para isto no Windows: a proteção que impede a sessão de editar os seus arquivos precisa da ${required} ou mais nova. Rode claude update (instalação pelo npm: npm install -g @anthropic-ai/claude-code@latest) e rode o comando de novo.`,
+    versionUnread: (required: string): string => `rein: não foi possível ler a versão do Claude Code. No Windows a proteção desta sessão precisa da ${required} ou mais nova; com uma mais antiga, ela não segura as edições.`,
+  },
   teamProfile: {
     teamLine: (label: string): string => `  perfil ${label}`,
     listed: (label: string): string => `  perfil: ${label}`,
@@ -1280,6 +1297,8 @@ const ptBR: MenuTexts = {
   quota: {
     limitLine: (limits: string, margins: string, resume: string): string => `rein: limite de cota ${limits}; margens ${margins}; retomada ${resume}.`,
     projectStatusLine: 'rein: a linha de status do próprio projeto fica desligada enquanto o limite de cota estiver ligado.',
+    unquotable: (word: string): string =>
+      `O limite de cota não pode ser medido no Windows: a linha de status não consegue citar ${word}, que tem uma aspa ou um caractere de controle. Mova o rein, a pasta de estado dele (XDG_STATE_HOME) ou a pasta do Claude Code para um caminho sem isso, ou deixe o limite desligado.`,
     hooksOff: (file: string): string => `Suas configurações desligam todos os hooks (disableAllHooks em ${file}); o limite de cota precisa deles. Desligue a configuração, ou o limite com rein team quota --off.`,
     managedHooksOnly: (file: string): string => `Suas configurações gerenciadas só permitem hooks gerenciados (allowManagedHooksOnly em ${file}), então os hooks do limite de cota podem não rodar. Desligue a configuração, ou deixe o limite desligado.`,
     notice: {
@@ -1695,8 +1714,12 @@ const ptBR: MenuTexts = {
       `A pasta do Claude Code ${dir} não tem uma conta que a equipe possa usar: nem apiKeyHelper, nem CLAUDE_CODE_OAUTH_TOKEN no settings.json, nem login no claude.ai. Abra o claude${own ? ` com CLAUDE_CONFIG_DIR=${dir}` : ''}, entre com /login e rode o comando de novo.`,
     claudeNotRun: (bin) =>
       `"${bin}" não respondeu a "claude auth status", então o rein não sabe se a pasta do Claude Code tem login. Instale o Claude Code ou defina REIN_CLAUDE_BIN, confira que "${bin} auth status" roda e rode o comando de novo.`,
-    keyInFolder: (file, dir, names) =>
-      `${file} guarda uma chave no "env" (${names}), e uma equipe não abre assim: um projeto pode trocar ou esvaziar uma variável com a sessão aberta, e uma sessão aberta manda a chave nova ao endereço antigo. Dê a chave por um apiKeyHelper que lê um arquivo que só você lê: tire ${names} do "env", ponha "apiKeyHelper": "cat '${dir}/rein-api-key'" no arquivo, e grave a chave lá com (umask 077; read -rs KEY; printf %s "$KEY" > '${dir}/rein-api-key').`,
+    keyInFolder: (file, dir, names, platform = process.platform) =>
+      `${file} guarda uma chave no "env" (${names}), e uma equipe não abre assim: um projeto pode trocar ou esvaziar uma variável com a sessão aberta, e uma sessão aberta manda a chave nova ao endereço antigo. Dê a chave por um apiKeyHelper que lê um arquivo que só você lê: tire ${names} do "env", ${
+        platform === 'win32'
+          ? `ponha "apiKeyHelper": ${JSON.stringify(`type "${dir}\\rein-api-key"`)} no arquivo, e salve a chave, sozinha, em ${dir}\\rein-api-key com um editor de texto.`
+          : `ponha "apiKeyHelper": "cat '${dir}/rein-api-key'" no arquivo, e grave a chave lá com (umask 077; read -rs KEY; printf %s "$KEY" > '${dir}/rein-api-key').`
+      }`,
     folderOther: (recorded, terminal) =>
       `Esta equipe roda na pasta do Claude Code ${recorded}, e este terminal usa ${terminal}. Use a pasta da equipe aqui (export CLAUDE_CONFIG_DIR=${recorded}, ou unset para ~/.claude) e rode o comando de novo.`,
     needsResume: (run) =>

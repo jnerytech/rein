@@ -32,7 +32,7 @@ import {
   type QuotaOptions,
   type QuotaState,
 } from '../shared/quota.js';
-import { shWord } from './lead-settings.js';
+import { absoluteRulePath, scriptHook, shWord } from './lead-settings.js';
 import type { TeamPorts } from './ports.js';
 import { checkpointsDir, flagFile, quotaDir, readCheckpoint, readMeters, writeFlag } from './quota-files.js';
 import { GUARD_ENV } from '../hooks/quota-guard.js';
@@ -57,19 +57,34 @@ export function samplesFile(env: NodeJS.ProcessEnv): string {
 }
 
 /**
+ * A status line has no form without a shell, so on Windows this one reads the same in Git Bash and in PowerShell:
+ * `node` with no path (PowerShell would only print a quoted one), every other word in single quotes, which both take
+ * as it is, and none empty, because Windows PowerShell 5.1 drops an empty word. A quote ends a word in one of them,
+ * PowerShell takes the typographic ones too, and no line is written for such a path: the team does not run unmetered.
+ */
+function windowsLine(words: readonly string[], lang: string): string {
+  const bad = words.find((word) => /['\u2018-\u201b\p{Cc}]/u.test(word));
+  if (bad !== undefined) {
+    const shown = bad.replace(/\p{Cc}/gu, (char) => `\\x${char.charCodeAt(0).toString(16).padStart(2, '0')}`);
+    throw new UsageError(textsFor(lang).quota.unquotable(shown));
+  }
+  return ['node', ...words.map((word) => `'${word || '-'}'`)].join(' ');
+}
+
+/**
  * The `--settings` that make a session measure the quota: its status line is the meter, run every
  * `REFRESH_SECONDS` seconds. The command line has absolute paths and the limits, no environment variable
  * and nothing of the account. Undefined without a limit: a team without one gets no status line, no file and no setting.
  */
-export function meterSettings(run: TeamRun, member: string, ports: Pick<TeamPorts, 'env'>): object | undefined {
+export function meterSettings(run: TeamRun, member: string, ports: Pick<TeamPorts, 'env' | 'platform'>): object | undefined {
   const quota = quotaOf(run);
   if (!quota) return undefined;
   const script = fileURLToPath(new URL('../hooks/quota-meter.js', import.meta.url));
   const limits = QUOTA_WINDOWS.filter((window) => quota.limits[window] !== undefined).map((window) => `${window}=${quota.limits[window]}`);
-  const command = [process.execPath, script, quotaDir(run.run, ports.env), member, limits.join(','), run.options.profile?.dir ?? '', samplesFile(ports.env)]
-    .map(shWord)
-    .join(' ');
-  return { statusLine: { type: 'command', command, refreshInterval: REFRESH_SECONDS }, ...guardSettings(run, member, ports.env) };
+  const platform = ports.platform ?? process.platform;
+  const words = [script, quotaDir(run.run, ports.env), member, limits.join(','), run.options.profile?.dir ?? '', samplesFile(ports.env)];
+  const command = platform === 'win32' ? windowsLine(words, run.options.lang) : [process.execPath, ...words].map(shWord).join(' ');
+  return { statusLine: { type: 'command', command, refreshInterval: REFRESH_SECONDS }, ...guardSettings(run, member, ports.env, platform) };
 }
 
 /**
@@ -78,19 +93,20 @@ export function meterSettings(run: TeamRun, member: string, ports: Pick<TeamPort
  * deny rules on the files it must not write: the flag, the meter files and the watchers' and hook's folders, one by one.
  * Its checkpoint folder stays writable. The lead has no deny rules here: it already has the project's.
  */
-function guardSettings(run: TeamRun, member: string, env: NodeJS.ProcessEnv): object {
+function guardSettings(run: TeamRun, member: string, env: NodeJS.ProcessEnv, platform: NodeJS.Platform): object {
   const script = fileURLToPath(new URL('../hooks/quota-guard.js', import.meta.url));
   const dir = quotaDir(run.run, env);
   const values = { flag: flagFile(run.run, env), member, checkpoint: join(checkpointsDir(run.run, env), `${member}.md`) };
-  // The hook fails open, as the flag it reads does: no `|| exit 2` (which would stop a team for a missing file).
-  const command = [process.execPath, script, values.flag, values.member, values.checkpoint].map(shWord).join(' ');
-  const deny = (path: string): string => `Edit(//${path.replace(/^\/+/, '')})`;
+  // The hook fails open, as the flag it reads does: it is no guard (which would stop a team for a missing file).
+  const hook = scriptHook([script, values.flag, values.member, values.checkpoint], { platform });
+  const deny = (path: string, below = ''): string => `Edit(${absoluteRulePath(path)}${below})`;
+  const commands = ['Bash(rein team quota*)', ...(platform === 'win32' ? ['PowerShell(rein team quota*)'] : [])];
   return {
-    hooks: { PostToolBatch: [{ hooks: [{ type: 'command', command }] }] },
+    hooks: { PostToolBatch: [{ hooks: [hook] }] },
     env: { [GUARD_ENV.flag]: values.flag, [GUARD_ENV.member]: values.member, [GUARD_ENV.checkpoint]: values.checkpoint },
     ...(member === 'lead'
       ? {}
-      : { promptSuggestionEnabled: false, permissions: { deny: [deny(values.flag), deny(`${dir}/*.json`), deny(`${dir}/watch/**`), deny(`${dir}/seen/**`), 'Bash(rein team quota*)'] } }),
+      : { promptSuggestionEnabled: false, permissions: { deny: [deny(values.flag), deny(dir, '/*.json'), deny(dir, '/watch/**'), deny(dir, '/seen/**'), ...commands] } }),
   };
 }
 

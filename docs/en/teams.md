@@ -179,6 +179,13 @@ The guard turns a habit or an accident into a visible refusal; it is not a sandb
 persona tells it not to work around the refusal. A `lead.md` in a `personas/en/` folder is a
 [complement](project-context.md#project-context) of the lead, not a replacement: the lead stays rein's own and gets the same guard.
 
+On native Windows:
+
+- The guard needs Claude Code 2.1.295 or later. rein does not open the lead with an older one (run `claude update`); when
+  it cannot read the version, it says so and goes on. Members and ordinary sessions do not need it.
+- The hooks run `node` with no shell, so they work with and without Git Bash.
+- Each command denied above, and `rein team quota` and `rein team calls` for a member, is denied in the PowerShell tool too.
+
 Outside a team, `rein --lead` is a guide to rein: it explains rein and offers `rein team` for real work,
 without changing the project. rein adds no guard there, and the session keeps the permission mode you
 chose.
@@ -352,6 +359,9 @@ rein team quota --limit 5h=70
   each window and when it resets) in a file of the team's run folder. It shows `quota 5h 62/80 · 7d 31/60`,
   or your own status line when your Claude Code folder has one. The status line of the project is turned off while the limit is on,
   and rein says so at the start. A team with no limit has no status line of ours, no file and no setting.
+  On native Windows the line starts with the `node` of your `PATH`, so that Git Bash and PowerShell read it the same.
+  A team with a limit does not start or resume when the path of rein, of its state folder or of the Claude Code folder
+  has a quote or a control character. Without Git Bash, your own status line is not shown; the meter still measures.
 - **The team's level** is the highest of the windows, from the highest reading of the last ten minutes. A level
   shown from the checkpoint level up is kept: it does not fall because a reading is late or missing, or when the window resets, only when you
   go on (`--continue`) or change the limit or the margins. A window that climbs fast counts two minutes ahead.

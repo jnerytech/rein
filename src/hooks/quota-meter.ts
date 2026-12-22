@@ -39,7 +39,8 @@ export interface MeterArgs {
 
 /** `argv` after the script: quota folder, member, limits (`5h=80,7d=60`), Claude Code folder and samples file (empty: none). */
 export function meterArgs(argv: string[]): MeterArgs | undefined {
-  const [dir, member, limits = '', profile = '', samples = ''] = argv;
+  // `-` stands for no value: on Windows the status line has no empty word (team/quota.ts).
+  const [dir, member, limits = '', profile = '', samples = ''] = argv.map((word) => (word === '-' ? '' : word));
   if (!dir || !isAbsolute(dir) || !member || !MEMBER.test(member)) return undefined;
   let parsed: QuotaOptions['limits'] = {};
   try {
