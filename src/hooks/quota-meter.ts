@@ -202,6 +202,8 @@ export async function meter(argv: string[], input: string): Promise<string> {
 }
 
 async function main(): Promise<void> {
+  // Runs alone, so it says it itself (src/program-lookup.ts): on Windows, a program's name is looked up in PATH only.
+  if (process.platform === 'win32') process.env.NoDefaultCurrentDirectoryInExePath ??= '1';
   const chunks: Buffer[] = [];
   let size = 0;
   await new Promise<void>((done) => {

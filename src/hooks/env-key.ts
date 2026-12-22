@@ -206,6 +206,8 @@ export function readProfileKey(files: string[], origin: string, profile: string,
 }
 
 function main(): void {
+  // Runs alone, so it says it itself (src/program-lookup.ts): on Windows, a program's name is looked up in PATH only.
+  if (process.platform === 'win32') process.env.NoDefaultCurrentDirectoryInExePath ??= '1';
   const args = process.argv.slice(2);
   const [origin, profile] = args.slice(-2);
   const files = args.slice(0, -2);

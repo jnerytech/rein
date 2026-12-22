@@ -25,6 +25,8 @@ export function helperOf(file: string): string | undefined {
 }
 
 function main(): void {
+  // Runs alone, so it says it itself (src/program-lookup.ts): on Windows, a program's name is looked up in PATH only.
+  if (process.platform === 'win32') process.env.NoDefaultCurrentDirectoryInExePath ??= '1';
   let found: { helper?: string; address: string };
   try {
     found = settingsOf(process.argv[2] ?? '');

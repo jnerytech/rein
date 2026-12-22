@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// First: it says where programs are looked up, and every import after it may start one.
+import './program-lookup.js';
 import { readFileSync } from 'node:fs';
 import { languageFlag, LocalizedError, parseArgs, RefusedError, UsageError } from './args.js';
 import { withPromptRefresh } from './claude-cli.js';
