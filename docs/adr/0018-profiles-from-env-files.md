@@ -163,6 +163,17 @@ profile list` as "not read: <why>".
   (stays on the user's machine, touches no tracked file). The menu offers to add it (item 11).
 - **File checks.** `lstat` says a regular file, not a link; the user owns it; no other user can write it.
   If others can read it and it holds a key, rein warns and prints `chmod 600 <file>`.
+- **Native Windows** (`process.platform` `win32`; Linux, macOS and WSL are as above). Node makes the mode up
+  (0666 for any file that can be written), so it says nothing about access: no mode is checked and no
+  `chmod` is said. Node has no `O_NOFOLLOW` there either, so a link is looked for with `lstat` before the
+  open, and the file that opens must have the same device and file number. What stands in for the modes is
+  the place: "inside home" is the file, or its nearest folder that exists, resolved, under the resolved
+  `os.userInfo().homedir`; what cannot be resolved is outside. The user's file outside home is **refused**,
+  to read and to write, since its address is used without a question. A project's file outside home, or the
+  source of `rein profile import`, is **accepted with a warning**: a new address already asks, and whoever
+  can write that folder can change the project's code too. The Windows access list is not read: it needs an
+  external program at each start, and its output is hard to read reliably. The key helper does not check the
+  place: the start did, and the origin is pinned.
 - **First use of a profile that a project's file defines or chooses: one question,** with "no" selected:
   "`.env.local` sends this project's code to <origin>, not to your claude.ai login. That server sees the code
   and decides the commands the agent runs. Go on?" The origin is shown whole: scheme, host (punycode when
@@ -218,6 +229,12 @@ There are two ways for the key to reach `claude`, chosen by the profile's `REIN_
 |---|---|---|---|
 | `helper` (the default) | `--settings` has `apiKeyHelper` that reads the key from the files at each call | `Authorization` and `x-api-key` | Not in the environment of any command. An agent that runs the helper gets the key |
 | `token` | rein puts `ANTHROPIC_AUTH_TOKEN` in the environment of `claude` only | `Authorization` only | In the environment of every command, hook, MCP server and subagent that `claude` starts (`env`, `/proc/<pid>/environ`) |
+
+On native Windows Claude Code runs `apiKeyHelper` in `cmd.exe` (measured: a single-quoted command fails,
+a double-quoted one runs). There every word of the command is in double quotes, and a word with `"` `%`
+`!` `&` `|` `<` `>` `^`, a control character or a backslash at its end stops the start: double quotes do not
+keep `%NAME%` from being expanded (measured), and rein never falls back to an unquoted command. The same
+holds for the command that runs the user's own `apiKeyHelper` (ADR 0012, section 10).
 
 **`helper` is the default,** and the real gateway of the user accepts it (Context). `token` is for a gateway
 that refuses the two headers together. It is off unless
@@ -321,6 +338,8 @@ error in the middle of a session. rein cannot see inside the session, so it chec
   (it holds the "yes" of item 3) and `~/.config/rein/profiles.env` (`configDenies` today covers only
   `personas` and `context`). They also cover sessions with no guard (solo, members). The lead's guard
   (`src/hooks/lead-guard.ts`) opens only the memory folder, so it already refuses `Write` and `Edit` there.
+- **A Windows path** is written in a rule as `//c/Users/…`. As `//C:\…` Claude Code did not match it: on
+  native Windows a `Read` of the profile file went through (measured), and with `//c/…` it is denied.
 - **What the rules stopped, measured** (`claude` 2.1.350, in `bypassPermissions` and `acceptEdits`): `Read`,
   `cat` (absolute, relative, `cat < file`, `cd dir && cat file`, `../`), `grep`, `head`, `tail`, `sed -n p`,
   `awk 1`, `base64` and `cp` of the file are denied, and so is `echo >` over a file with an `Edit` rule.
@@ -336,7 +355,7 @@ error in the middle of a session. rein cannot see inside the session, so it chec
   `.env.local` of this project, for a key that belongs to one project only.
 - It writes by `writeFileAtomic` (`src/fs-util.ts`) to a file of mode 600, **only the lines of that profile**
   (it keeps the other lines and the comments), and reads the mode back from the open file. Under `/mnt/c`
-  the mode is never 600: it refuses and says why.
+  the mode is never 600: it refuses and says why. On native Windows the mode is not read back (item 3).
 - The key goes in only from a hidden field (`password` of `@clack/prompts`), in a terminal. There is no flag,
   environment variable or standard input for the key. Without a terminal `add` writes nothing,
   and `edit` changes what its flags name, never the key.

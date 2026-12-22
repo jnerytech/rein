@@ -9,6 +9,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LocalizedError } from './args.js';
 import { claudeConfigDir } from './claude-store.js';
+import type { MenuTexts } from './menu-texts.js';
 
 export const ADDRESS_VAR = 'ANTHROPIC_BASE_URL';
 /** The variables that hold a credential: a session leaves the ones the user has alone, and fixes the others as empty (ADR 0012, section 10). */
@@ -316,20 +317,37 @@ function shellWord(text: string): string {
 }
 
 /**
+ * The command of a key helper of rein's, for the shell Claude Code runs `apiKeyHelper` in: `sh`, or `cmd.exe` on native
+ * Windows. Double quotes do not keep every character from `cmd.exe` (`%NAME%` is still expanded), so a word with one of
+ * those stops the start instead of being escaped. `address` says how to name that word: its value may carry a credential.
+ */
+function helperCommand(words: readonly string[], platform: NodeJS.Platform, address: { at: number; what: (texts: MenuTexts) => string }): string {
+  if (platform !== 'win32') return words.map(shellWord).join(' ');
+  return words
+    .map((word, index) => {
+      // A backslash at the end would take the closing quote with it.
+      if (!/["%!&|<>^\p{Cc}]|\\$/u.test(word)) return `"${word}"`;
+      const what = index === address.at ? address.what : () => word;
+      throw new LocalizedError('rein cannot run the key helper on Windows: a word of its command cannot be quoted.', (t) => t.connection.unquotable(what(t)));
+    })
+    .join(' ');
+}
+
+/**
  * The command that runs the user's `apiKeyHelper` from their `settings.json`, without copying the helper (it may hold the key in its text).
  * `address` is the one that file had when the session started: the session's address is fixed, so a key from a file that now has another is
  * not given (ADR 0012, section 10).
  */
-export function apiKeyCommand(file: string, address: string, node: string = process.execPath, script: string = fileURLToPath(new URL('./hooks/api-key.js', import.meta.url))): string {
-  return [node, script, file, address].map(shellWord).join(' ');
+export function apiKeyCommand(file: string, address: string, node: string = process.execPath, script: string = fileURLToPath(new URL('./hooks/api-key.js', import.meta.url)), platform: NodeJS.Platform = process.platform): string {
+  return helperCommand([node, script, file, address], platform, { at: 3, what: (t) => t.connection.inSettings(ADDRESS_VAR, file) });
 }
 
 /**
  * The command that runs the key helper of a profile from `.env` files (ADR 0018, section 5): the files, the origin the session
  * started with and the profile, all of them names and none a key.
  */
-export function envKeyCommand(files: readonly string[], origin: string, profile: string, node: string = process.execPath, script: string = fileURLToPath(new URL('./hooks/env-key.js', import.meta.url))): string {
-  return [node, script, ...files, origin, profile].map(shellWord).join(' ');
+export function envKeyCommand(files: readonly string[], origin: string, profile: string, node: string = process.execPath, script: string = fileURLToPath(new URL('./hooks/env-key.js', import.meta.url)), platform: NodeJS.Platform = process.platform): string {
+  return helperCommand([node, script, ...files, origin, profile], platform, { at: files.length + 2, what: (t) => t.connection.profileAddress(profile) });
 }
 
 /**
@@ -375,6 +393,9 @@ function hideProxyUser(text: unknown): unknown {
   return typeof text === 'string' && hasSecret('HTTPS_PROXY', text) ? '<hidden>' : text;
 }
 
+/** A key helper of rein's: a command of names, as `sh` takes it or as `cmd.exe` does on Windows. */
+const OWN_HELPER = /^(\S+ \S*\/hooks\/(api|env)-key\.js|"[^"]*" "[^"]*\\hooks\\(api|env)-key\.js")(\s|$)/;
+
 /** What a command line shows of a `--settings` value: no credential, no password of a proxy, and no file's content. */
 export function shownSettings(value: string): string {
   if (value.startsWith(SETTINGS_FILE_PREFIX)) return "<your file + rein's fixed values>";
@@ -382,7 +403,7 @@ export function shownSettings(value: string): string {
     const data: unknown = JSON.parse(value);
     if (!isObject(data)) return value;
     const env = isObject(data.env) ? Object.fromEntries(Object.entries(data.env).map(([name, text]) => [name, SECRET_NAME.test(name) && text !== '' ? '<hidden>' : PROXY_ENV.includes(name) ? hideProxyUser(text) : text])) : data.env;
-    const helper = typeof data.apiKeyHelper === 'string' && data.apiKeyHelper !== '' && !/^\S+ \S*\/hooks\/(api|env)-key\.js(\s|$)/.test(data.apiKeyHelper) ? '<hidden>' : data.apiKeyHelper;
+    const helper = typeof data.apiKeyHelper === 'string' && data.apiKeyHelper !== '' && !OWN_HELPER.test(data.apiKeyHelper) ? '<hidden>' : data.apiKeyHelper;
     return JSON.stringify({ ...data, ...(env === undefined ? {} : { env }), ...(helper === undefined ? {} : { apiKeyHelper: helper }) });
   } catch {
     return '<hidden>';

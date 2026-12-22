@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
 import { readDotenvFile, type DotenvUnreadable } from './dotenv-file.js';
+import { checksModes, unprotectedPlace } from './file-place.js';
 import { parseDotenv, type DotenvEntry } from './shared/dotenv.js';
 import { runGit } from './locations.js';
 import type { EnvProfileTexts } from './menu-texts.js';
@@ -114,11 +115,13 @@ export type NoteCode =
   | 'git-unknown' // git could not say: refused
   | 'not-owner'
   | 'others-write'
+  | 'user-outside-home' // the user's file outside the home folder, on native Windows: refused
   | 'syntax'
   // A warning; the file is still read.
   | 'not-ignored'
   | 'no-git'
   | 'chmod'
+  | 'outside-home' // a file with rein's names outside the home folder, on native Windows
   // A key that is left out.
   | 'unknown-name'
   | 'bad-profile-name'
@@ -256,14 +259,15 @@ function checkProjectFile(opts: EnvProfileOptions, name: string, file: string, h
   if (fileProblem) return { refuse: { code: fileProblem, file, ...(fileProblem === 'others-write' ? { detail: `chmod go-w ${shWord(file)}` } : {}) }, warnings: [] };
   const git = gitChecks(opts, name, file);
   if (git.refuse) return git;
-  if (hasKey && stat.mode & 0o044) git.warnings.push({ code: 'chmod', file, detail: `chmod 600 ${shWord(file)}` });
+  if (checksModes() && hasKey && stat.mode & 0o044) git.warnings.push({ code: 'chmod', file, detail: `chmod 600 ${shWord(file)}` });
+  if (unprotectedPlace(file)) git.warnings.push({ code: 'outside-home', file });
   return git;
 }
 
 /** What is wrong with who owns the file or who can write it. */
 export function statProblem(stat: { uid: number; mode: number }): 'not-owner' | 'others-write' | undefined {
   if (typeof process.getuid === 'function' && stat.uid !== process.getuid()) return 'not-owner';
-  if (stat.mode & 0o022) return 'others-write';
+  if (checksModes() && stat.mode & 0o022) return 'others-write';
   return undefined;
 }
 
@@ -311,12 +315,13 @@ export function readEnvProfiles(opts: EnvProfileOptions): EnvProfiles {
       }
       result.warnings.push(...checked.warnings);
     } else {
-      const problem = statProblem(read);
+      // The user's file gives its address without a question, so it must be where only the user writes.
+      const problem = statProblem(read) ?? (unprotectedPlace(file) ? 'user-outside-home' : undefined);
       if (problem) {
         result.refused.push({ code: problem, file, ...(problem === 'others-write' ? { detail: `chmod go-w ${shWord(file)}` } : {}) });
         continue;
       }
-      if (hasKey && read.mode & 0o044) result.warnings.push({ code: 'chmod', file, detail: `chmod 600 ${shWord(file)}` });
+      if (checksModes() && hasKey && read.mode & 0o044) result.warnings.push({ code: 'chmod', file, detail: `chmod 600 ${shWord(file)}` });
     }
     for (const e of parsed.errors) if (e.rein) result.errors.push({ code: 'syntax', file, line: e.line, detail: e.problem });
     const mine: FileValues = { file, source, suffixes: new Map(), names: new Map() };

@@ -172,7 +172,7 @@ terminal. Ele os passa ao Claude Code num só `--settings`, que vale mais do que
 projeto não consegue mais mandar a sua chave para o gateway dele, nem levar o seu trabalho para outra conta
 sem você saber. Sem nenhum deles, a sessão usa a sua conta do claude.ai. Um valor vazio também é uma
 escolha: `"ANTHROPIC_BASE_URL": ""` no seu `settings.json` quer dizer o endereço da própria Anthropic, mesmo quando o
-terminal exporta um gateway. O seu próprio `apiKeyHelper` continua valendo, também numa sessão solo com um gateway no terminal.
+terminal exporta um gateway. O seu próprio `apiKeyHelper` continua valendo, também numa sessão solo com um gateway no terminal. No Windows nativo, o caminho do seu `settings.json` e o endereço que está nele não podem ter [os caracteres que o `cmd.exe` altera](profiles.md#no-windows-nativo).
 
 - **Um gateway no `.claude/settings.json` do projeto** não é usado. O rein pergunta uma vez: "Este projeto
   define um gateway próprio, que o rein não usa. Seguir com a sua conta claude.ai?" A pergunta diz o que a

@@ -10,6 +10,7 @@ import { loadPersonas } from '../src/personas.js';
 import { acceptedProfiles, projectRecordPath } from '../src/project.js';
 import { namedProfileSession, profileEnv, profileLines, profileSettings, soloEnv, startProfileSession, type ProfileFlags, type ProfileSession } from '../src/profile-session.js';
 import { MODEL_IDS } from '../src/shared/model-ids.js';
+import { absoluteRulePath } from '../src/team/lead-settings.js';
 import { hasTmux } from '../src/team/tmux.js';
 import { sh, write } from './fakes/repo.js';
 import { tmpDir } from './fakes/tmp.js';
@@ -94,7 +95,7 @@ describe('the settings a profile session carries', () => {
     expect(settings.modelOverrides).toEqual({ [MODEL_IDS.opus]: 'gw-big', [MODEL_IDS.sonnet]: 'gw-mid' });
     expect(settings.availableModels).toEqual(['opus', 'sonnet']);
     expect(settings.model).toBe('sonnet');
-    expect(settings.apiKeyHelper).toMatch(/env-key\.js .*profiles\.env https:\/\/a\.example\.com:443 env$/);
+    expect(settings.apiKeyHelper).toMatch(/env-key\.js"? .*profiles\.env"? "?https:\/\/a\.example\.com:443"? "?env"?$/);
     expect(JSON.stringify(args)).not.toContain(KEY);
     expect(JSON.stringify(session)).not.toContain(KEY);
     expect(shownSettings(JSON.stringify(settings))).toContain('env-key.js');
@@ -167,7 +168,7 @@ describe('the settings a profile session carries', () => {
     w.project('.env', 'OTHER=1\n');
     const session = w.start({ name: 'p' })!;
     const { settings } = settingsOf(session, [], { env: w.env });
-    const rule = (tool: string, file: string) => `${tool}(//${file.replace(/^\//, '')})`;
+    const rule = (tool: string, file: string) => `${tool}(${absoluteRulePath(file)})`;
     expect(settings.permissions.deny).toEqual(
       expect.arrayContaining([
         rule('Read', w.userFile),

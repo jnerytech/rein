@@ -1,0 +1,45 @@
+/**
+ * What stands in for the Unix file modes on native Windows, where Node makes them up (ADR 0018, section 3): the mode
+ * checks are left out, and what counts is whether a file is in the user's home folder.
+ */
+import { lstatSync, realpathSync } from 'node:fs';
+import { userInfo } from 'node:os';
+import nodePath from 'node:path';
+
+/** Whether the mode of a file says who can read or write it. `src/hooks/env-key.ts` repeats this. */
+export function checksModes(platform: NodeJS.Platform = process.platform): boolean {
+  return platform !== 'win32';
+}
+
+/** Whether `path` is `dir` or under it; both already resolved. `paths` is `path.win32` in the tests of Windows paths. */
+export function isUnder(dir: string, path: string, paths: typeof nodePath = nodePath): boolean {
+  const rel = paths.relative(dir, path);
+  // Another drive has no relative path: `relative` gives an absolute one.
+  return rel !== '..' && !rel.startsWith(`..${paths.sep}`) && !paths.isAbsolute(rel);
+}
+
+function isThere(path: string): boolean {
+  try {
+    lstatSync(path);
+    return true;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    throw err;
+  }
+}
+
+/** Whether `file` (when it is not there yet, its nearest folder that is) is in the user's home folder, links resolved. What cannot be resolved is outside. */
+export function insideHome(file: string, home?: string): boolean {
+  try {
+    let at = nodePath.resolve(file);
+    while (!isThere(at) && nodePath.dirname(at) !== at) at = nodePath.dirname(at);
+    return isUnder(realpathSync.native(home ?? userInfo().homedir), realpathSync.native(at));
+  } catch {
+    return false;
+  }
+}
+
+/** A file whose protection rein cannot tell: on native Windows, one outside the user's home folder. */
+export function unprotectedPlace(file: string): boolean {
+  return !checksModes() && !insideHome(file);
+}

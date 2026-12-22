@@ -37,9 +37,10 @@ export function leadEnv(memory: string): Record<string, string> {
   return { [MEMORY_ENV]: memory };
 }
 
-/** `path` as a permission rule writes an absolute one: `//` first, no trailing slash. */
+/** `path` as a permission rule writes an absolute one: `//` first, no trailing slash; a Windows path as Claude Code matches it (`//c/Users/…`). */
 export function absoluteRulePath(path: string): string {
-  return `//${path.replace(/^\/+/, '').replace(/\/+$/, '')}`;
+  const posix = /^[A-Za-z]:[\\/]/.test(path) ? `${path[0]!.toLowerCase()}/${path.slice(3).replace(/\\/g, '/')}` : path;
+  return `//${posix.replace(/^\/+/, '').replace(/\/+$/, '')}`;
 }
 
 /** A word for `sh`, quoted only when it needs to be. */

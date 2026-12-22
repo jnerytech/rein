@@ -8,6 +8,7 @@ import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, open
 import { dirname, join, resolve } from 'node:path';
 import { LocalizedError } from './args.js';
 import { readDotenvFile } from './dotenv-file.js';
+import { checksModes, unprotectedPlace } from './file-place.js';
 import { FAMILIES, gitChecks, keyNameOf, parseKeyName, valueProblem, type Family, type Note, type Suffix, type ValueProblem } from './env-profile.js';
 import { writeFileAtomic } from './fs-util.js';
 import { runGit } from './locations.js';
@@ -126,7 +127,7 @@ function onWindowsDrive(path: string): boolean {
 }
 
 /** What stopped a write, for the caller to word. */
-export type WriteRefusal = { why: 'windows-drive' | 'not-regular' | 'not-owner' | 'others-write' | 'mode'; file: string } | { why: 'git'; note: Note };
+export type WriteRefusal = { why: 'windows-drive' | 'outside-home' | 'not-regular' | 'not-owner' | 'others-write' | 'mode'; file: string } | { why: 'git'; note: Note };
 
 export class ProfileWriteRefused extends LocalizedError {
   constructor(readonly refusal: WriteRefusal) {
@@ -164,6 +165,7 @@ export function writeProfile(target: ProfileTarget, name: string, edit: ProfileF
     throw new ProfileWriteRefused({ why, file });
   };
   if (onWindowsDrive(file)) refuse('windows-drive');
+  if (where === 'user' && unprotectedPlace(file)) refuse('outside-home');
   let warnings: Note[] = [];
   if (where === 'project') {
     const git = gitChecks({ root, env }, file.slice(root.length + 1), file);
@@ -176,14 +178,14 @@ export function writeProfile(target: ProfileTarget, name: string, edit: ProfileF
     if (read.unreadable !== 'missing') refuse('not-regular');
   } else {
     if (typeof process.getuid === 'function' && read.uid !== process.getuid()) refuse('not-owner');
-    if (read.mode & 0o022) refuse('others-write');
+    if (checksModes() && read.mode & 0o022) refuse('others-write');
     text = read.text;
   }
   const next = editProfileText(text, name, edit === 'remove' ? 'remove' : changesOf(edit));
   const dir = dirname(file);
   if (!existsSync(dir)) mkdirSync(dir, { recursive: true, mode: 0o700 });
   writeFileAtomic(file, next, 0o600);
-  if (modeOf(file) !== 0o600) refuse('mode');
+  if (checksModes() && modeOf(file) !== 0o600) refuse('mode');
   return { notIgnored: warnings.some((note) => note.code === 'not-ignored'), warnings };
 }
 

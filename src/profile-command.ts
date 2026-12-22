@@ -4,9 +4,10 @@
  * nothing (an agent that runs commands has no terminal) and `edit` changes only what its flags name. The key is asked in a hidden
  * field and is never an argument, a variable of the environment, a message, a record or part of a printed command.
  */
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { LocalizedError, UsageError } from './args.js';
-import { ENV_PROFILE, FAMILIES, gitChecks, isProfileName, keyNameOf, originOf, readEnvProfiles, valueProblem, type Family, type Profile, type Suffix } from './env-profile.js';
+import { ENV_PROFILE, FAMILIES, gitChecks, isProfileName, keyNameOf, originOf, readEnvProfiles, describeNote, valueProblem, type Family, type Profile, type Suffix } from './env-profile.js';
+import { checksModes } from './file-place.js';
 import { checkoutRoot } from './locations.js';
 import type { MenuTexts } from './menu-texts.js';
 import { acceptProfile, saveProfile } from './project.js';
@@ -246,7 +247,7 @@ export async function addProfile(io: ProfileIo, given: string | undefined, flags
     if (checked.refuse) throw new ProfileWriteRefused({ why: 'git', note: checked.refuse });
     if (checked.warnings.some((note) => note.code === 'not-ignored')) exclude = await prompter.confirm(t.qExclude, true);
   }
-  for (const line of t.summary(name, answers.url, FAMILIES.filter((family) => answers.models[family]).map((family) => `${family}=${answers.models[family]}`), answers.defaultFamily ?? '', answers.toolSearch ?? '', answers.api === 'openai' ? '' : answers.keyMode, target.file, '600', answers.api, answers.thinking ?? '')) io.say(line);
+  for (const line of t.summary(name, answers.url, FAMILIES.filter((family) => answers.models[family]).map((family) => `${family}=${answers.models[family]}`), answers.defaultFamily ?? '', answers.toolSearch ?? '', answers.api === 'openai' ? '' : answers.keyMode, target.file, checksModes() ? '600' : '', answers.api, answers.thinking ?? '')) io.say(line);
   if (!(await prompter.confirm(t.qSave, true))) {
     io.say(t.notSaved);
     return;
@@ -381,7 +382,7 @@ export function listProfiles(io: ProfileIo): void {
   const read = readProfiles(io);
   if (!read.profiles.length) io.say(t.listNone);
   for (const profile of read.profiles) {
-    const where = profile.source === 'user' ? t.whereUser : profile.file.split('/').pop() ?? profile.file;
+    const where = profile.source === 'user' ? t.whereUser : basename(profile.file);
     io.say(t.listRow(profile.name, profile.origin?.text ?? '', where, profile.api));
     for (const note of profile.problems) io.say(`  ${t.hasProblem} ${io.texts.envProfile.notes[note.code](note)}`);
   }
@@ -408,6 +409,7 @@ export async function importProfiles(io: ProfileIo, file: string | undefined, fl
   for (const { profile, dest } of destinations) {
     if (!isProfileName(dest)) throw new LocalizedError(`Profile ${profile.name} needs --as.`, (x) => x.profileCmd.needsAs(profile.name === 'env' ? '' : profile.name, dest));
   }
+  for (const note of source.warnings) io.say(describeNote(note, io.texts.envProfile));
   for (const name of source.ignored) io.say(t.ignored(name));
   const ready: typeof destinations = [];
   for (const entry of destinations) {

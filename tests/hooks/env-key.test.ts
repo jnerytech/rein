@@ -59,12 +59,13 @@ describe('the key helper of a profile', () => {
     refused(run([file], ORIGIN_A, 'other'), /no longer sets an address/);
   });
 
-  it('is run by the command that rein writes, quoted for sh', () => {
+  it('is run by the command that rein writes, quoted for the shell of this system', () => {
     const w = world();
     const file = w.put(join(w.base, 'a folder', 'profiles.env'), profile());
     const command = envKeyCommand([file], ORIGIN_A, 'env', process.execPath, script);
     expect(command).not.toContain(KEY);
-    const out = spawnSync(`${process.execPath} --experimental-strip-types --no-warnings ${command.slice(process.execPath.length + 1)}`, { shell: true, encoding: 'utf8' });
+    // The script here is TypeScript: the flags go after the first word, which cmd.exe has in quotes.
+    const out = spawnSync(command.replace(/^("[^"]*"|\S+) /, '$1 --experimental-strip-types --no-warnings '), { shell: true, encoding: 'utf8' });
     expect(out).toMatchObject({ status: 0, stdout: `${KEY}\n` });
   });
 
@@ -78,7 +79,7 @@ describe('the key helper of a profile', () => {
   it('gives no key when the file became a link', () => {
     const w = world();
     const real = w.put(join(w.base, 'real.env'), profile());
-    symlinkSync(real, w.user);
+    symlinkSync(real, w.user, 'junction');
     refused(run([w.user], ORIGIN_A, 'env'), /symbolic link/);
   });
 
@@ -113,8 +114,11 @@ describe('the key helper of a profile', () => {
   it('refuses a file of another user, one others can write, a broken line and a key that is no key', () => {
     const w = world();
     const file = w.put(w.user, profile());
-    chmodSync(file, 0o666);
-    refused(run([file], ORIGIN_A, 'env'), /written by other users/);
+    // Windows has no modes to refuse (tests/windows-files.test.ts).
+    if (process.platform !== 'win32') {
+      chmodSync(file, 0o666);
+      refused(run([file], ORIGIN_A, 'env'), /written by other users/);
+    }
     w.put(w.user, `${profile()}REIN_GATEWAY_URL\n`);
     refused(run([file], ORIGIN_A, 'env'), /Line 3 .* is not a NAME=value line/);
     w.put(w.user, profile(URL_A, 'has space'));

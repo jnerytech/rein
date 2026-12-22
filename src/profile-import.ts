@@ -7,6 +7,7 @@
 import { lstatSync, unlinkSync } from 'node:fs';
 import { basename, dirname, relative } from 'node:path';
 import { readDotenvFile, type DotenvFile } from './dotenv-file.js';
+import { unprotectedPlace } from './file-place.js';
 import { FAMILIES, ENV_PROFILE, gitChecks, isProfileName, originOf, parseKeyName, statProblem, valueProblem, type Family, type Note, type Suffix } from './env-profile.js';
 import { writeFileAtomic } from './fs-util.js';
 import { runGit } from './locations.js';
@@ -35,6 +36,8 @@ export interface Source {
   file: DotenvFile & { text: string };
   /** Whether the source is in a git repository (else the question is the only defense). */
   inRepository: boolean;
+  /** What to tell the user before the file is copied: on native Windows, that it is outside their user folder. */
+  warnings: Note[];
   /** Whether it holds lines that are not profile lines (variables of an application, other settings). */
   hasOther: boolean;
 }
@@ -136,7 +139,7 @@ export function readSource(file: string, env?: NodeJS.ProcessEnv): Source | { re
   const json = file.endsWith('.json') || read.text.trimStart().startsWith('{');
   const taken = json ? fromJson(read.text) : fromEnv(read.text);
   if (!taken) return { refused: 'not-json' };
-  return { kind: json ? 'json' : 'env', ...taken, ignored: taken.ignored.map(printable), file: read, inRepository: root !== undefined };
+  return { kind: json ? 'json' : 'env', ...taken, ignored: taken.ignored.map(printable), file: read, inRepository: root !== undefined, warnings: unprotectedPlace(file) ? [{ code: 'outside-home', file }] : [] };
 }
 
 /** The key names of a profile that stop it from being copied: names only, never values. */

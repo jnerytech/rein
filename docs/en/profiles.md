@@ -31,7 +31,7 @@ rein profile add
 
 rein asks for a name, the gateway's address, the model names, the default model, how the key reaches Claude Code and where to save. It asks for the key last, in a field that shows nothing as you type. At the end it prints the equivalent command, without the key, and offers to test the models.
 
-**By hand.** Add the lines to `~/.config/rein/profiles.env`, which only you can read (`chmod 600`). The key goes in the file and nowhere else:
+**By hand.** Add the lines to `~/.config/rein/profiles.env`, which only you should be able to read (`chmod 600`; [on native Windows](#on-native-windows) the folder protects it). The key goes in the file and nowhere else:
 
 ```sh
 REIN_EMPRESA_A_GATEWAY_URL=https://gateway.example.com
@@ -60,7 +60,7 @@ rein reads three files. For one profile name, the last file that sets its `REIN_
 
 | File | Who it is for | Read when |
 | --- | --- | --- |
-| `~/.config/rein/profiles.env` | You, in every project | Always. It is the default place for `rein profile add` and `import`, with mode 600 |
+| `~/.config/rein/profiles.env` | You, in every project | Always. It is the default place for `rein profile add` and `import`, with mode 600 (not on native Windows) |
 | `.env` in the repository root | This project | You run `rein` in that repository |
 | `.env.local` in the repository root | You, in this project | Same, and it wins over `.env` |
 
@@ -189,7 +189,7 @@ The key lives in the file you chose and nowhere else. This is what rein does, an
 **Before it reads a file**
 
 - A `.env` or `.env.local` that git tracks is refused when it sets a profile name, because the key would go to everyone who clones. rein tells you to run `git rm --cached .env` and to put the profile in `.env.local` or in your user file. If it cannot tell (no `git`, a repository of another owner), it refuses too. Outside a git repository there is no such check, only a warning that nothing ignores the file, so keep the key in your user file.
-- A file git does not ignore gets a warning with the safe line, `.git/info/exclude`, which stays on your machine. A file others can read gets a warning with `chmod 600`, and one others can write to is refused.
+- A file git does not ignore gets a warning with the safe line, `.git/info/exclude`, which stays on your machine. A file others can read gets a warning with `chmod 600`, and one others can write to is refused ([not on native Windows](#on-native-windows)).
 - A file must be a regular file, not a link, owned by you, and at most 64 KB.
 - The first time a project's file sets or chooses a profile, rein asks, with "no" selected: "`.env.local` sends this project's code to <address>, not to your claude.ai login. That server sees the code and decides the commands the agent runs. Go on?" A new profile, a new address or a new port asks again. Without a terminal and without that "yes", rein stops. A profile from your user file chosen by you asks nothing.
 
@@ -203,6 +203,18 @@ The key lives in the file you chose and nowhere else. This is what rein does, an
 **What the agent can still reach.** rein adds rules that stop Claude from reading the files that hold a key, and from editing the profile files and the project's private record. They stop the accident: `cat`, `grep`, `Read`. They do not stop an agent that has decided: `sh -c "cat file"`, a glob, `node -e` and a few other ways get through. An agent can also run `rein profile edit` with flags and change model names, the default model, `--tool-search` and `--key-mode` (which moves the key from `helper` to `token`), or pick another existing profile with `rein profile use`. None of these sends the key to a new address. In `helper` mode, an agent that runs the helper gets the key, as it would with `cat`. In `token` mode the key is also in the environment. Use a key with a limit that the company can revoke.
 
 The commands that write the key (`add`, `key`, `import`) take it only in a hidden field in a terminal. There is no flag, variable or standard input for it. Without a terminal, `add`, `key` and `import` write nothing, and `edit` changes only what its flags name; a new address is refused there, and in a terminal rein asks where the key will go.
+
+### On native Windows
+
+Windows has no Unix file modes, so rein does not check them there, and never asks for `chmod`. What protects a file is the folder it is in: your user folder (`C:\Users\<you>`) is yours, and the administrators of the machine can read it. rein does not read the Windows access list, so outside your user folder it cannot tell who can read or change a file.
+
+- **A `profiles.env` outside your user folder is refused**, to read and to write (for example with `XDG_CONFIG_HOME` on another drive): it says where your key goes.
+- **A `.env` or `.env.local` outside your user folder works, with a warning**, when it sets a profile name. Keep the key in your `profiles.env`. `rein profile import` warns the same way about its source.
+- **A link is refused**, as on other systems.
+- **A change to a profile replaces the file**, so permissions you set by hand on that file are lost and the folder's apply.
+- **The command of the key helper runs in `cmd.exe`.** A word with a quote, `%`, `!`, `&`, `|`, `<`, `>`, `^`, a control character or a backslash at its end cannot be written there safely: rein stops and names the path or the setting. This covers your own `apiKeyHelper` too, with the path of your `settings.json` and the address in it.
+
+The other files rein writes (prompts, settings, quota) are protected by their folder as well. The default is under your user folder; if `XDG_STATE_HOME` points outside it, rein adds no protection.
 
 ### Sessions in the background
 
@@ -246,6 +258,6 @@ You can do all of this without remembering a command. Every screen that writes o
 | `rein profile import <file>` | Copies profiles into your user file. `--name` picks one, `--as` renames it, `--overwrite` replaces one that exists, at the same address. Needs a terminal |
 | `rein profile test <name>` | One tiny request for each model name, to learn whether the gateway accepts it. With `openai`, also a streamed request and one with a tool, through the translator |
 
-`add`, `edit` and `import` write only the lines of the profile they change, to a file with mode 600, and keep your other lines and comments. If git does not ignore the project's `.env.local`, `add` offers to add it to `.git/info/exclude`.
+`add`, `edit` and `import` write only the lines of the profile they change, to a file with mode 600 ([not on native Windows](#on-native-windows)), and keep your other lines and comments. If git does not ignore the project's `.env.local`, `add` offers to add it to `.git/info/exclude`.
 
 `import` copies `REIN_<NAME>_GATEWAY_API` and `REIN_<NAME>_THINKING` with the rest of a `.env`, with the same checks as `add`; a `settings.json` has no such field, so set them with `edit`. `import` takes the unnamed lines of a file and a `settings.json` only with `--as <name>`. It never copies `REIN_PROFILE`: use `rein profile use`. From a `settings.json` it reads the address, the key and the model names, and nothing else, so a helper or a hook in that file never runs. If a profile with that name exists, rein shows the old and the new address and asks before it overwrites. `--overwrite` skips the question only when the address is the same; a new address always asks, because the key and the code of every project go there.

@@ -1,4 +1,4 @@
-import { closeSync, constants, fstatSync, openSync, readSync } from 'node:fs';
+import { closeSync, constants, fstatSync, lstatSync, openSync, readSync, type BigIntStats } from 'node:fs';
 
 /** A bigger file is no profile file. */
 export const MAX_DOTENV_BYTES = 64 * 1024;
@@ -19,11 +19,19 @@ export interface DotenvFile {
 /**
  * The text of a regular file of at most 64 KB. Opened with `O_NOFOLLOW` and `O_NONBLOCK` and checked with `fstat`
  * on the same descriptor: a link or a named pipe put in its place is refused, never followed or waited on.
+ * Native Windows has neither flag: a link is looked for before the open, and what opens must be what was looked at.
  */
 export function readDotenvFile(path: string): DotenvFile | { unreadable: DotenvUnreadable } {
+  const windows = process.platform === 'win32';
+  let seen: BigIntStats | undefined;
   let fd: number;
   try {
-    fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    if (windows) {
+      // As big integers: a file's number on NTFS does not fit a double.
+      seen = lstatSync(path, { bigint: true });
+      if (seen.isSymbolicLink()) return { unreadable: 'link' };
+    }
+    fd = openSync(path, windows ? constants.O_RDONLY : constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code;
     if (code === 'ENOENT') return { unreadable: 'missing' };
@@ -34,6 +42,10 @@ export function readDotenvFile(path: string): DotenvFile | { unreadable: DotenvU
   try {
     const stat = fstatSync(fd);
     if (!stat.isFile()) return { unreadable: 'not-file' };
+    if (seen) {
+      const opened = fstatSync(fd, { bigint: true });
+      if (opened.dev !== seen.dev || opened.ino !== seen.ino) return { unreadable: 'unreadable' };
+    }
     if (stat.size > MAX_DOTENV_BYTES) return { unreadable: 'too-big' };
     const buffer = Buffer.alloc(stat.size);
     let read = 0;

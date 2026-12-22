@@ -10,7 +10,7 @@
  * `src/shared/dotenv.ts`, `src/dotenv-file.ts` and the checks of `src/env-profile.ts`, and a test keeps them equal.
  */
 import { spawnSync } from 'node:child_process';
-import { closeSync, constants, existsSync, fstatSync, openSync, readSync } from 'node:fs';
+import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readSync, type BigIntStats } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -98,18 +98,30 @@ type Opened = { text: string; uid: number; mode: number } | { refused: string };
 
 /** `file` opened as `readDotenvFile` does: no link followed, no pipe waited on, `fstat` on the descriptor that is read. */
 function open(file: string): Opened {
+  // Native Windows has neither flag: a link is looked for before the open, and what opens must be what was looked at.
+  const windows = process.platform === 'win32';
+  const link = { refused: `${file} is now a symbolic link, so no key is given.` };
+  let seen: BigIntStats | undefined;
   let fd: number;
   try {
-    fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    if (windows) {
+      seen = lstatSync(file, { bigint: true });
+      if (seen.isSymbolicLink()) return link;
+    }
+    fd = openSync(file, windows ? constants.O_RDONLY : constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code;
     if (code === 'ENOENT') return { refused: `${file} is gone, so no key is given.` };
-    if (code === 'ELOOP') return { refused: `${file} is now a symbolic link, so no key is given.` };
+    if (code === 'ELOOP') return link;
     return { refused: `${file} cannot be read, so no key is given.` };
   }
   try {
     const stat = fstatSync(fd);
     if (!stat.isFile()) return { refused: `${file} is not a regular file, so no key is given.` };
+    if (seen) {
+      const opened = fstatSync(fd, { bigint: true });
+      if (opened.dev !== seen.dev || opened.ino !== seen.ino) return { refused: `${file} changed while it was read, so no key is given.` };
+    }
     if (stat.size > MAX_BYTES) return { refused: `${file} is over 64 KB, so no key is given.` };
     const buffer = Buffer.alloc(stat.size);
     let read = 0;
@@ -172,7 +184,8 @@ export function readProfileKey(files: string[], origin: string, profile: string,
     const opened = open(file);
     if ('refused' in opened) return opened;
     if (typeof process.getuid === 'function' && opened.uid !== process.getuid()) return { refused: `${file} belongs to another user now, so no key is given.` };
-    if (opened.mode & 0o022) return { refused: `${file} can be written by other users now, so no key is given.` };
+    // Windows makes the mode up.
+    if (process.platform !== 'win32' && opened.mode & 0o022) return { refused: `${file} can be written by other users now, so no key is given.` };
     if (PROJECT_FILES.includes(basename(file))) {
       const problem = gitProblem(file, env);
       if (problem) return { refused: problem };

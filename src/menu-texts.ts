@@ -659,6 +659,9 @@ const en = {
     unreadable: (file: string): string => `Could not read ${file}. Fix it before starting a session.`,
     invalidJson: (file: string): string => `${file} is not valid JSON. Fix it before starting a session (its content is not shown, since it may hold a key).`,
     flagInvalid: 'The --settings you gave is not valid JSON (its content is not shown, since it may hold a key).',
+    unquotable: (what: string): string => `rein cannot run the key helper on Windows: ${what} has a character that cmd.exe does not keep as written (a quote, % ! & | < > ^, a control character, or a backslash at the end). Rename the folder or change the setting.`,
+    inSettings: (name: string, file: string): string => `${name} in ${file}`,
+    profileAddress: (name: string): string => `the address of profile ${name}`,
     fileNoBackground: (flag: string): string =>
       `${flag} cannot be used with --settings <file>: rein deletes the file it builds from yours when the session ends, and a background session reads it again. Put the settings in the settings.json of your Claude Code folder, or pass them as JSON text, --settings '{...}', with no key in it (other processes can see a command line).`,
     badAddress: 'The gateway address (ANTHROPIC_BASE_URL) is not a URL. Use an address such as https://gateway.example.com.',
@@ -856,7 +859,7 @@ const en = {
       `tool search: ${search || '(not set)'}`,
       ...(mode ? [`key mode: ${mode}`] : []),
       'key: set',
-      `file: ${file} (mode ${fileMode})`,
+      fileMode ? `file: ${file} (mode ${fileMode})` : `file: ${file}`,
     ],
     qSave: 'Save?',
     notSaved: 'Nothing was saved.',
@@ -885,7 +888,7 @@ const en = {
     listRow: (name: string, origin: string, where: string, api: string): string => `${name}  ${origin}  [${where}]  ${api}`,
     hasProblem: 'has a problem:',
     writeRefused: (why: string, file: string): string =>
-      `rein did not write ${file}: ${({ 'windows-drive': 'it is on a drive of Windows, which keeps no file modes, so the key would be readable by others', 'not-regular': 'it is a link or not a regular file', 'not-owner': 'it belongs to another user', 'others-write': 'other users can write to it', mode: 'its mode is not 600 after the write' } as Record<string, string>)[why] ?? why}.`,
+      `rein did not write ${file}: ${({ 'windows-drive': 'it is on a drive of Windows, which keeps no file modes, so the key would be readable by others', 'outside-home': 'it is outside your user folder, where rein cannot tell who can read or change it', 'not-regular': 'it is a link or not a regular file', 'not-owner': 'it belongs to another user', 'others-write': 'other users can write to it', mode: 'its mode is not 600 after the write' } as Record<string, string>)[why] ?? why}.`,
     notAccepted: (name: string, origin: string): string => `Profile ${name} is in a project file and no one accepted it for ${origin} yet. Start a session with it in a terminal, and answer the question, or save it again with rein profile add.`,
     noModels: (name: string): string => `Profile ${name} has no model name to test.`,
     outcome: (name: string, family: string, model: string, result: string, status: number): string =>
@@ -983,6 +986,8 @@ const en = {
       'git-unknown': (n) => `rein cannot tell whether git tracks ${n.file} (${n.detail ?? 'no answer'}), so it does not use it.`,
       'not-owner': (n) => `${n.file} belongs to another user, so rein does not use it.`,
       'others-write': (n) => `${n.file} can be written by other users, so rein does not use it. Run \`${n.detail}\`.`,
+      'user-outside-home': (n) => `${n.file} is outside your user folder, where rein cannot tell who can change it, so rein does not use it. It says where your key goes: keep it in your user folder.`,
+      'outside-home': (n) => `rein cannot tell who can read or change ${n.file}: it is outside your user folder. Keep the key in your own file, profiles.env.`,
       syntax: (n) => `${n.file}, line ${n.line}: not a NAME=value line (${n.detail}).`,
       'not-ignored': (n) => `git does not ignore ${n.file}. Add the line ${n.detail} to .git/info/exclude (it stays on your machine and touches no tracked file).`,
       'no-git': (n) => `${n.file} is not in a git repository, so nothing ignores it and nothing says whether somebody handed it over.`,
@@ -1635,6 +1640,9 @@ const ptBR: MenuTexts = {
     unreadable: (file) => `Não consegui ler ${file}. Corrija antes de abrir uma sessão.`,
     invalidJson: (file) => `${file} não é um JSON válido. Corrija antes de abrir uma sessão (o conteúdo não é mostrado, porque pode ter uma chave).`,
     flagInvalid: 'O --settings que você passou não é um JSON válido (o conteúdo não é mostrado, porque pode ter uma chave).',
+    unquotable: (what) => `O rein não consegue rodar o helper da chave no Windows: ${what} tem um caractere que o cmd.exe não mantém como está escrito (aspas, % ! & | < > ^, um caractere de controle ou uma barra invertida no fim). Renomeie a pasta ou mude a configuração.`,
+    inSettings: (name, file) => `${name} em ${file}`,
+    profileAddress: (name) => `o endereço do perfil ${name}`,
     fileNoBackground: (flag) =>
       `${flag} não funciona com --settings <arquivo>: o rein apaga o arquivo que monta a partir do seu quando a sessão termina, e uma sessão em segundo plano o lê de novo. Ponha as configurações no settings.json da pasta do Claude Code, ou passe-as como texto JSON, --settings '{...}', sem chave nele (outros processos veem a linha de comando).`,
     badAddress: 'O endereço do gateway (ANTHROPIC_BASE_URL) não é uma URL. Use um endereço como https://gateway.exemplo.com.',
@@ -1831,7 +1839,7 @@ const ptBR: MenuTexts = {
       `busca de ferramentas: ${search || '(não definida)'}`,
       ...(mode ? [`modo da chave: ${mode}`] : []),
       'chave: definida',
-      `arquivo: ${file} (modo ${fileMode})`,
+      fileMode ? `arquivo: ${file} (modo ${fileMode})` : `arquivo: ${file}`,
     ],
     qSave: 'Salvar?',
     notSaved: 'Nada foi salvo.',
@@ -1860,7 +1868,7 @@ const ptBR: MenuTexts = {
     listRow: (name, origin, where, api) => `${name}  ${origin}  — ${where}  ${api}`,
     hasProblem: 'tem um problema:',
     writeRefused: (why, file) =>
-      `O rein não escreveu ${file}: ${({ 'windows-drive': 'ele está num disco do Windows, que não guarda modos de arquivo, então a chave ficaria legível por outros', 'not-regular': 'é um link ou não é um arquivo comum', 'not-owner': 'pertence a outro usuário', 'others-write': 'outros usuários podem escrever nele', mode: 'o modo dele não é 600 depois da escrita' } as Record<string, string>)[why] ?? why}.`,
+      `O rein não escreveu ${file}: ${({ 'windows-drive': 'ele está num disco do Windows, que não guarda modos de arquivo, então a chave ficaria legível por outros', 'outside-home': 'ele fica fora da sua pasta de usuário, onde o rein não tem como saber quem pode lê-lo ou alterá-lo', 'not-regular': 'é um link ou não é um arquivo comum', 'not-owner': 'pertence a outro usuário', 'others-write': 'outros usuários podem escrever nele', mode: 'o modo dele não é 600 depois da escrita' } as Record<string, string>)[why] ?? why}.`,
     notAccepted: (name, origin) => `O perfil ${name} está num arquivo do projeto e ninguém o aceitou para ${origin} ainda. Comece uma sessão com ele num terminal e responda a pergunta, ou salve de novo com rein profile add.`,
     noModels: (name) => `O perfil ${name} não tem nome de modelo para testar.`,
     outcome: (name, family, model, result, status) =>
@@ -1956,6 +1964,8 @@ const ptBR: MenuTexts = {
       'git-unknown': (n) => `O rein não consegue dizer se o git rastreia ${n.file} (${n.detail ?? 'sem resposta'}), então não usa este arquivo.`,
       'not-owner': (n) => `${n.file} é de outro usuário, então o rein não o usa.`,
       'others-write': (n) => `Outros usuários podem escrever em ${n.file}, então o rein não o usa. Rode \`${n.detail}\`.`,
+      'user-outside-home': (n) => `${n.file} fica fora da sua pasta de usuário, onde o rein não tem como saber quem pode alterá-lo, então o rein não o usa. Ele diz para onde a sua chave vai: deixe-o dentro da sua pasta de usuário.`,
+      'outside-home': (n) => `O rein não tem como saber quem pode ler ou alterar ${n.file}: ele fica fora da sua pasta de usuário. Deixe a chave no seu próprio arquivo, o profiles.env.`,
       syntax: (n) => `${n.file}, linha ${n.line}: não é uma linha NOME=valor (${n.detail}).`,
       'not-ignored': (n) => `O git não ignora ${n.file}. Ponha a linha ${n.detail} em .git/info/exclude (fica só na sua máquina e não mexe em arquivo rastreado).`,
       'no-git': (n) => `${n.file} não está num repositório git, então nada o ignora e nada diz se alguém o entregou a você.`,

@@ -71,17 +71,17 @@ describe('the values rein fixes, by where the address comes from', () => {
     expect(connection.origin).toBe('shell');
     expect(settings.env.ANTHROPIC_BASE_URL).toBe('https://shell.example.com');
     expect(leftAlone(settings.env)).toEqual(['ANTHROPIC_AUTH_TOKEN']);
-    expect(settings.apiKeyHelper).toMatch(/api-key\.js .*settings\.json /);
+    expect(settings.apiKeyHelper).toMatch(/api-key\.js"? .*settings\.json"? /);
   });
 
   it("the user's apiKeyHelper goes through a script that reads it, never copied, whatever the address", () => {
     const user = { env: { ANTHROPIC_BASE_URL: 'https://gw.example.com' }, apiKeyHelper: `echo ${KEY}` };
     const { settings } = fix({}, user);
-    expect(settings.apiKeyHelper).toMatch(/api-key\.js .*settings\.json( |$)/);
+    expect(settings.apiKeyHelper).toMatch(/api-key\.js"? .*settings\.json"?( |$)/);
     expect(JSON.stringify(settings)).not.toContain(KEY);
     // With no address, too: a claude.ai account must not take the place of the user's key.
     const bare = fix({}, { apiKeyHelper: 'cat x' }).settings;
-    expect(bare.apiKeyHelper).toMatch(/api-key\.js .*settings\.json( |$)/);
+    expect(bare.apiKeyHelper).toMatch(/api-key\.js"? .*settings\.json"?( |$)/);
     expect(bare.env.ANTHROPIC_BASE_URL).toBe('');
     // None of their own: none at all, so the repository's is not used.
     expect(fix({}, {}).settings.apiKeyHelper).toBe('');
@@ -98,7 +98,7 @@ describe('the values rein fixes, by where the address comes from', () => {
       for (const credential of [undefined, ...CREDENTIAL_ENV]) {
         const env = { ...address, ...(credential ? { [credential]: 'fake-value' } : {}) };
         const { settings } = fix(env, user);
-        expect(settings.apiKeyHelper, `${name} ${credential}`).toMatch(/api-key\.js .*settings\.json( |$)/);
+        expect(settings.apiKeyHelper, `${name} ${credential}`).toMatch(/api-key\.js"? .*settings\.json"?( |$)/);
         expect(JSON.stringify(settings)).not.toContain(KEY);
       }
     }

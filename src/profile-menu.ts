@@ -6,7 +6,7 @@
  * the last question. The key is asked in a hidden field only, and every "Same on the command line" line is built without it.
  */
 import { lstatSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { multiselect, password, select, text, confirm, log } from '@clack/prompts';
 import { LocalizedError, RefusedError } from './args.js';
 import { chooseProfile, isProfileName, readEnvProfiles, type EnvProfiles, type Profile } from './env-profile.js';
@@ -132,7 +132,7 @@ const readProfiles = (menu: MenuIo): EnvProfiles => readEnvProfiles({ root: chec
 const same = (menu: MenuIo, ...words: string[]): void => menu.screen.say(menu.texts.profileMenu.same(words.map((word, index) => (index < 3 ? word : shWord(word))).join(' ')));
 
 /** A profile's place in words: the user's file, or the project's file. */
-const whereOf = (t: MenuTexts, profile: Profile): string => (profile.source === 'user' ? t.profileCmd.whereUser : (profile.file.split('/').pop() ?? profile.file));
+const whereOf = (t: MenuTexts, profile: Profile): string => (profile.source === 'user' ? t.profileCmd.whereUser : basename(profile.file));
 
 /** The reason a profile has a problem, in a line. */
 const problemOf = (t: MenuTexts, profile: Profile): string | undefined => (profile.problems.length ? profile.problems.map((note) => t.envProfile.notes[note.code](note)).join('; ') : undefined);
@@ -209,7 +209,7 @@ async function importScreen(menu: MenuIo): Promise<void> {
   let chosen: string[] = [];
   let source: Extract<ReturnType<typeof readSource>, { profiles: unknown }> | undefined;
   const names = new Map<string, string>();
-  const pathOf = (): string => (file.startsWith('/') ? file : join(root, file));
+  const pathOf = (): string => resolve(root, file);
   same(menu, 'rein', 'profile', 'import', '<file>', '[--name <profile>]', '[--as <name>]');
 
   const fileStep: Step = async () => {
