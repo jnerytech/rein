@@ -36,7 +36,7 @@ either: it is a copy of `src/shared/` that the hub needs inside its own folder, 
 
 ## Continuous integration
 
-GitHub Actions runs `typecheck`, `test` and `build` on every push to `main` and on every pull request
+GitHub Actions runs `typecheck`, `build` and `test` on every push to `main` and on every pull request
 (`.github/workflows/ci.yml`), on Linux and on Windows, with Node 26.15, the oldest version `engines` allows. With
 nvm, `nvm use` picks the Node line from `.nvmrc`.
 

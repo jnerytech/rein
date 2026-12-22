@@ -36,7 +36,7 @@ o `npm run test:hub`, o `npm run build` e o `npm pack` a escrevem primeiro (o `n
 
 ## Integração contínua
 
-O GitHub Actions roda `typecheck`, `test` e `build` a cada push na `main` e em todo pull request
+O GitHub Actions roda `typecheck`, `build` e `test` a cada push na `main` e em todo pull request
 (`.github/workflows/ci.yml`), no Linux e no Windows, com o Node 26.15, a versão mais antiga que o `engines` permite. Com
 o nvm, o `nvm use` escolhe a linha do Node a partir do `.nvmrc`.
 
