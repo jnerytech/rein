@@ -134,12 +134,13 @@ describe('the profile the suggestion goes to (ADR 0018)', () => {
     writeFileSync(file, `REIN_GATEWAY_URL=${URL}\nREIN_GATEWAY_KEY=${KEY}\n${extra}`, { mode: 0o600 });
     chmodSync(file, 0o600);
     const seen = join(base, 'seen.json');
-    const bin = fakeProgram(join(base, 'claude'), `#!/usr/bin/env node\nrequire('node:fs').writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ args: process.argv.slice(2), env: process.env }));\nconsole.log('delta-crew');\n`);
+    const script = join(base, 'claude');
+    const bin = fakeProgram(script, `#!/usr/bin/env node\nrequire('node:fs').writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ args: process.argv.slice(2), env: process.env }));\nconsole.log('delta-crew');\n`);
     const env = { PATH: process.env.PATH, XDG_CONFIG_HOME: config, XDG_STATE_HOME: join(base, 'state') };
     vi.stubEnv('CLAUDE_CONFIG_DIR', base);
     vi.stubEnv('CLAUDECODE', '');
     const read = () => JSON.parse(readFileSync(seen, 'utf8')) as { args: string[]; env: Record<string, string> };
-    return { cwd, bin, env, seen, read };
+    return { cwd, bin, script, env, seen, read };
   }
   const ctx = (cwd: string) => ({ cwd, members: [{ persona: 'developer', description: '' }] });
   const settingsOf = (args: string[]) => JSON.parse(args[args.indexOf('--settings') + 1]!) as { env: Record<string, string>; apiKeyHelper?: string };
@@ -178,7 +179,8 @@ describe('the profile the suggestion goes to (ADR 0018)', () => {
 
   it('a gateway that refuses the call gives no names and no text of its error', async () => {
     const w = setup('REIN_MODEL_SONNET=gw-mid\n');
-    fakeProgram(w.bin, `#!${process.execPath}\nconsole.error('gateway said: model haiku not found for key sk-FAKE');\nprocess.exit(1);\n`);
+    // Written anew at the script's path: on Windows `bin` is the program that runs it.
+    fakeProgram(w.script, `#!${process.execPath}\nconsole.error('gateway said: model haiku not found for key sk-FAKE');\nprocess.exit(1);\n`);
     const profile = ideasProfile(w.cwd, w.env, {}, MENU_TEXTS.en);
     expect(await suggestNamesWithClaude(w.bin, ctx(w.cwd), 20000, profile)).toEqual([]);
   });
