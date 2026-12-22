@@ -179,6 +179,13 @@ A guarda transforma um hábito ou um acidente numa recusa visível; ela não é 
 da líder manda não contornar a recusa. Um `lead.md` numa pasta `personas/en/` é um
 [complemento](project-context.md#contexto-do-projeto) da líder, não uma substituição: a líder continua sendo a do rein e recebe a mesma guarda.
 
+No Windows nativo:
+
+- A guarda precisa do Claude Code 2.1.295 ou mais novo. O rein não abre a líder com um mais antigo (rode `claude update`);
+  quando não consegue ler a versão, avisa e segue. Membros e sessões comuns não precisam disso.
+- Os hooks rodam o `node` sem shell, então funcionam com e sem o Git Bash.
+- Cada comando bloqueado acima, e `rein team quota` e `rein team calls` para um membro, é bloqueado também na ferramenta PowerShell.
+
 Fora de uma equipe, `rein --lead` é um guia do rein: ele explica o rein e oferece `rein team` para o trabalho de verdade,
 sem mudar o projeto. O rein não põe guarda ali, e a sessão mantém o modo de permissão que você
 escolheu.
@@ -354,6 +361,9 @@ rein team quota --limit 5h=70
   cada janela e quando ela zera) num arquivo da pasta da run da equipe. Ela mostra `quota 5h 62/80 · 7d 31/60`,
   ou a sua própria linha de status, quando a pasta do Claude Code da equipe tem uma. A linha de status do projeto fica desligada enquanto o limite estiver ligado,
   e o rein avisa na partida. Uma equipe sem limite não tem linha de status nossa, nem arquivo, nem configuração.
+  No Windows nativo a linha começa pelo `node` do seu `PATH`, para o Git Bash e o PowerShell lerem a linha do mesmo jeito.
+  Uma equipe com limite não começa nem retoma quando o caminho do rein, da pasta de estado dele ou da pasta do Claude Code
+  tem uma aspa ou um caractere de controle. Sem o Git Bash, a sua própria linha de status não aparece; o medidor continua medindo.
 - **O nível da equipe** é o mais alto entre as janelas, pela leitura mais alta dos últimos dez minutos. O nível
   mostrado do ponto de salvamento para cima é guardado: ele não desce porque uma leitura atrasou ou faltou, nem quando a janela zera, só quando você
   segue (`--continue`) ou muda o limite ou as margens. Uma janela que sobe rápido conta dois minutos adiante.

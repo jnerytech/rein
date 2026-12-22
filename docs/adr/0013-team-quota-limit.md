@@ -566,3 +566,11 @@ The questions of the first versions, with the answers of the user (passed on by 
   accept, with the stop at each window's limit − 2 still in force. It was put to the user on 2026-12-15, who
   kept what they asked for (stop at limit − 2) and raised no objection.
 - **The pane message of the lead.** Yes when the lead's terminal is in tmux, fixed text only.
+
+## Note (2026-12-22): native Windows
+
+The `PostToolBatch` hooks run node without a shell (ADR 0004, note of the same day) and keep failing open.
+A status line has no such form, so it has to read the same in Git Bash and in PowerShell: it starts with a
+bare `node`, puts every other word in single quotes and writes `-` for an empty one. A path with a quote or
+a control character stops the start of a team with a limit. Without Git Bash the user's own status line is
+not chained, since the meter runs it with `sh`.

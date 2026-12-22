@@ -6,6 +6,7 @@ import { restartRetuned, retune, switchWorktrees, type Retuned, type TeamChange 
 import { existsSync, readdirSync } from 'node:fs';
 import { textsFor, type MenuTexts } from '../menu-texts.js';
 import { RefusedError, UsageError } from '../args.js';
+import { checkGuardVersion } from '../claude-cli.js';
 import { claudeBin } from '../launch.js';
 import type { PersonaCatalog } from '../personas.js';
 import { projectPaths } from '../project.js';
@@ -17,7 +18,7 @@ import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import { activeMembers, hostOf, memberCwd, refuseOlder, type RunMember, type TeamRun } from './registry.js';
 import { cleanState } from '../shared/quota.js';
 import { refuseHooksOff } from './hooks-check.js';
-import { quotaOf } from './quota.js';
+import { meterSettings, quotaOf } from './quota.js';
 import { leadExec, describePlan, runPlan, type Plan, type Step } from './plan.js';
 import { leadArgs, forwardedEnv, memberArgs, memberCommand, sessionResumeId, warnIfStalePrompt } from './session-args.js';
 import { checkTeamProfiles, profileFilesOf, profileNames, sessionOf, withHosts } from './profiles.js';
@@ -226,7 +227,11 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
   // The profiles of the team are read again: an address that changed is asked about, and written with the other changes after the last question (ADR 0018, item 8).
   const moved = checkTeamProfiles(run, profileNames(run), ports, opts.printCmd === true);
   run = withHosts(run, moved);
-  if (!opts.printCmd) refuseHooksOff(quotaOf(run) !== undefined, run.cwd, run.options.lang, ports.env, run.options.profile?.dir);
+  if (!opts.printCmd) {
+    refuseHooksOff(quotaOf(run) !== undefined, run.cwd, run.options.lang, ports.env, run.options.profile?.dir);
+    // The meter's status line too: on Windows it cannot name a path with a quote (team/quota.ts).
+    meterSettings(run, 'lead', ports);
+  }
   // A run from before the project kept its files in `.rein/`: its board and specs may move there, if the user says yes.
   let adoption = planAdoption(run, ports);
   const standing = adoption && planResume(run, undefined, ports);
@@ -258,6 +263,11 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
   const words = textsFor(run.options.lang).change;
   refuseTakenBoard(run, ports);
   const decision = planResume(run, undefined, ports);
+  // Before any session starts or the record changes: the lead's guard on Windows needs a newer Claude Code (ADR 0004).
+  if (!opts.printCmd && decision.lead.action === 'open') {
+    const unread = checkGuardVersion(claudeBin(ports.env), textsFor(run.options.lang), ports.platform);
+    if (unread) out.warn(unread);
+  }
   const revive = decision.members.filter((p) => p.action !== 'keep');
   const resumeIds = new Map(revive.map((p) => [p.member.name, sessionResumeId(run, p.member, ports)]));
   const leadId = decision.lead.action === 'open' ? sessionResumeId(run, run.lead, ports) : undefined;

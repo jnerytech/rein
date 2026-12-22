@@ -72,13 +72,15 @@ on your machine until you have git track it.
 A hook lets the session edit only that file, and rein's `--settings` deny `sed`, `cp`, `mv`, `rm`, `rmdir`, `touch`, `mkdir` and `ln`
 and every other context and persona file. The session starts with `--setting-sources user`, so the project's own settings
 (permissions, hooks, environment) do not apply; its `CLAUDE.md` is still read. rein tells you before the session if your
-Claude Code is not the version this was measured on (2.1.349). What stays outside the guard:
+Claude Code is not the version this was measured on (2.1.349). On native Windows the session does not open with a Claude
+Code older than 2.1.295, and the commands above, with the PowerShell ones that write files (`Remove-Item`, `Set-Content`
+and the like), are denied in the PowerShell tool too. What stays outside the guard:
 
 - The hook of a plugin you pass with `--plugin-dir` still runs, and it can allow a write. You pass that flag; the project
   cannot turn a plugin on (its `enabledPlugins` is not read).
 - An `allow` rule in your own `~/.claude/settings.json`, such as `Bash(*)`, still applies, so the session stops asking for
   what it covers. rein's deny rules win over it, so the deny list above holds. A redirection (`echo x > file`) and what the
-  deny list does not cover pass without a question. rein warns you in one line when your own `settings.json` (the project's does not count) has an `allow` rule of `Bash`, `Edit`, `Write` or `NotebookEdit` with no pattern or with `*`, a wildcard after a command that writes or runs code (`Bash(echo:*)`, `cat`, `sh`, `node` and the like), or a path that covers a persona folder. The list of commands is open: `env`, `xargs` or `/bin/echo` do not trigger the warning.
+  deny list does not cover pass without a question. rein warns you in one line when your own `settings.json` (the project's does not count) has an `allow` rule of `Bash`, `Edit`, `Write` or `NotebookEdit` with no pattern or with `*`, a wildcard after a command that writes or runs code (`Bash(echo:*)`, `cat`, `sh`, `node` and the like), or a path that covers a persona folder; and of `PowerShell` with no pattern or with `*`. The list of commands is open: `env`, `xargs` or `/bin/echo` do not trigger the warning.
 - A deny rule on a command does not look inside `bash -c '...'`.
 - In `acceptEdits`, `auto` and `yolo`, a redirection (`echo x > file`) or a file command inside the project can overwrite or create a persona of the project, or any other file, without a question. For a new persona name no rule holds it either. What is left is rein's warning before the session and the review after it, which restores the context and persona files and does not look at the rest of the repository. In `default`, a broad `allow` rule of yours lets the same write pass.
 - If your own settings turn hooks off (`disableAllHooks`) or allow only managed hooks, the guard may not run. rein says so, and in the modes that do not ask every write in the project passes. The session starts anyway.

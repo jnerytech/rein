@@ -1,5 +1,7 @@
 import { spawnSync } from 'node:child_process';
+import { UsageError } from './args.js';
 import { resumesConversation } from './command.js';
+import type { MenuTexts } from './menu-texts.js';
 import type { LaunchOptions } from './options.js';
 
 /** `claude --help` per binary (undefined: it did not run): read once per rein process. */
@@ -20,10 +22,28 @@ export function claudeSupports(bin: string, flag: string): boolean | undefined {
 }
 
 /** The version `claude --version` at `bin` prints (`2.1.349 (Claude Code)` gives `2.1.349`); undefined when it does not run or prints none. */
-export function claudeVersion(bin: string): string | undefined {
-  const result = spawnSync(bin, ['--version'], { encoding: 'utf8', timeout: 3_000 });
+export function claudeVersion(bin: string, timeout = 3_000): string | undefined {
+  const result = spawnSync(bin, ['--version'], { encoding: 'utf8', timeout });
   if (result.error || result.status !== 0) return undefined;
   return /^\s*(\d+\.\d+\.\d+)/.exec(`${result.stdout}`)?.[1];
+}
+
+/** The first Claude Code with `onFailure`, which makes a hook that cannot run refuse the tool (ADR 0004). */
+export const GUARD_CLAUDE_VERSION = '2.1.295';
+
+const older = (version: string, than: string): boolean => version.localeCompare(than, 'en', { numeric: true }) < 0;
+
+/**
+ * Stops the lead of a team or a guided session on Windows when the `claude` at `bin` is older than the one their
+ * guard needs; elsewhere the hook's command blocks by itself. Returns the line to say when no version could be read.
+ */
+export function checkGuardVersion(bin: string, texts: MenuTexts, platform: NodeJS.Platform = process.platform): string | undefined {
+  if (platform !== 'win32') return undefined;
+  // A first start on Windows may take longer than the few seconds a passing note waits.
+  const installed = claudeVersion(bin, 10_000);
+  if (installed === undefined) return texts.guard.versionUnread(GUARD_CLAUDE_VERSION);
+  if (older(installed, GUARD_CLAUDE_VERSION)) throw new UsageError(texts.guard.versionOld(installed, GUARD_CLAUDE_VERSION));
+  return undefined;
 }
 
 /**

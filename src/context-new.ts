@@ -10,7 +10,7 @@ import { takeValue, UsageError, unknownPersona } from './args.js';
 import { layerPathProblem, type ContextLayer } from './context.js';
 import { DIRS_ENV, FILES_ENV, KEEP_ENV, realish } from './hooks/lead-guard.js';
 import { DEFAULT_LANG, isPermissionMode, PERMISSION_MODES, type LaunchOptions, type PermissionMode } from './options.js';
-import { claudeVersion } from './claude-cli.js';
+import { checkGuardVersion, claudeVersion } from './claude-cli.js';
 import { copyLang, copyPaths, prepareCopyDirs } from './prompt-copy.js';
 import { languageName } from './lang.js';
 import { claudeConfigDir } from './claude-store.js';
@@ -20,7 +20,7 @@ import type { MenuTexts } from './menu-texts.js';
 import { projectPersonaDir, userPersonaDir, type PersonaCatalog } from './personas.js';
 import { contextFiles, contextTarget, isProject, privatePersonasOf, type ContextTarget } from './project.js';
 import { broadAllow, hooksBlock } from './team/hooks-check.js';
-import { absoluteRulePath, EDIT_TOOLS, shWord } from './team/lead-settings.js';
+import { absoluteRulePath, commandDenies, EDIT_TOOLS, scriptHook } from './team/lead-settings.js';
 
 export const CREATOR = 'persona-creator';
 
@@ -79,6 +79,9 @@ export function withNotices(session: LaunchOptions, guard: { notes: readonly str
 
 /** File commands the session may not run; a deny rule wins over any allow rule, whatever answer a prompt got. */
 const DENIED_COMMANDS = ['sed', 'cp', 'mv', 'rm', 'rmdir', 'touch', 'mkdir', 'ln'];
+
+/** What PowerShell calls the commands that write files; Claude Code reads the usual aliases (`rm`, `cp`) as these. */
+const DENIED_CMDLETS = ['Remove-Item', 'Copy-Item', 'Move-Item', 'Rename-Item', 'New-Item', 'Set-Content', 'Add-Content', 'Clear-Content', 'Out-File', 'Tee-Object'];
 
 /** The arguments after `new`. With no name the session writes `all`; a name given twice counts once. */
 export function parseContextNew(args: string[], personas: ReadonlySet<string>): ContextNewRequest {
@@ -235,13 +238,13 @@ export function contextNewGuard(
   node: string = process.execPath,
   guard: string = fileURLToPath(new URL('./hooks/lead-guard.js', import.meta.url)),
   keep: readonly string[] = [],
+  platform: NodeJS.Platform = process.platform,
 ): { settings: object; env: Record<string, string> } {
-  // Only exit 2 blocks a tool, so a guard that cannot run must end in it.
-  const command = `${shWord(node)} ${shWord(guard)} || exit 2`;
+  const cmdlets = platform === 'win32' ? DENIED_CMDLETS.map((cmd) => `PowerShell(${cmd} *)`) : [];
   return {
     settings: {
-      hooks: { PreToolUse: [{ matcher: EDIT_TOOLS.join('|'), hooks: [{ type: 'command', command }] }] },
-      permissions: { deny: [...DENIED_COMMANDS.map((cmd) => `Bash(${cmd}:*)`), ...denied] },
+      hooks: { PreToolUse: [{ matcher: EDIT_TOOLS.join('|'), hooks: [scriptHook([guard], { node, guard: true, platform })] }] },
+      permissions: { deny: [...commandDenies(DENIED_COMMANDS, platform), ...cmdlets, ...denied] },
     },
     env: { [FILES_ENV]: JSON.stringify(files), ...(dirs.length ? { [DIRS_ENV]: JSON.stringify(dirs) } : {}), ...(keep.length ? { [KEEP_ENV]: JSON.stringify(keep) } : {}) },
   };
@@ -262,12 +265,15 @@ export function creatorSession(
   permission: PermissionMode = CONTEXT_NEW_PERMISSION,
   cwd: string = process.cwd(),
   env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
 ): { settings: object; env: Record<string, string>; notes: string[] } {
+  // Before anything else is read: on Windows an older Claude Code would open the session with a guard that lets edits through.
+  const unread = checkGuardVersion(bin, texts, platform);
   // The hook compares resolved paths and an entry must be its own resolved path, so rein resolves them here (a link above the folder, such as ~/.config, is common).
   const files = scope.files.map((file) => realish(file));
   const dirs = (scope.dirs ?? []).map((dir) => realish(dir));
-  const guard = contextNewGuard(files, deniedEdits(cwd, personas, [...scope.files, ...files], env, scope.personaFolders), dirs, undefined, undefined, (scope.keep ?? []).map((file) => realish(file)));
-  const notes: string[] = [];
+  const guard = contextNewGuard(files, deniedEdits(cwd, personas, [...scope.files, ...files], env, scope.personaFolders), dirs, undefined, undefined, (scope.keep ?? []).map((file) => realish(file)), platform);
+  const notes: string[] = unread ? [unread] : [];
   const claudeDir = claudeConfigDir(env);
   const off = hooksBlock(claudeDir, undefined);
   // The mode the user chose stands; rein says what it leaves unprotected and goes on (the review after the session still runs).

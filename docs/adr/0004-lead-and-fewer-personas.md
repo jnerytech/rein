@@ -315,3 +315,13 @@ in the table of section 1.
 
 ADR 0017 changes one thing here: a `lead.md` in a layer is a complement of the lead, in plain text, and no longer
 replaces it. The lead that only coordinates stays rein's own in every layer.
+
+## Note (2026-12-22): native Windows
+
+Claude Code runs a hook command in PowerShell when it finds no Git Bash, and PowerShell does not read
+`"<node>" "<script>" || exit 2`: the guard did not run and the write went through (measured). On Windows
+only, the hooks of section 2 are written without a shell (`command` is node, `args` the script), and the
+`PreToolUse` guard has `"onFailure": "block"` in place of `|| exit 2`. That needs Claude Code 2.1.295, so
+rein does not open a lead or a guided session on an older one. Each `Bash(...)` deny rule has a
+`PowerShell(...)` one beside it. Elsewhere the settings are as before. These rules stop mistakes; they
+are not a security boundary.

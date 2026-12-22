@@ -142,7 +142,7 @@ export function memberArgs(
     cwd: memberCwd(run, member),
     env: ports.env,
     // The quota meter, only while the team has a limit: without one the session gets no status line of ours.
-    settings: mergeSettings(meterSettings(run, member.name, ports), modelCallsSettings(run, member.name, ports.env)),
+    settings: mergeSettings(meterSettings(run, member.name, ports), modelCallsSettings(run, member.name, ports.env, ports.platform)),
     connection: { team: true, network: run.options.network },
   });
 }
@@ -160,8 +160,8 @@ export function leadArgs(
   // The guard that keeps a team's lead from editing the project's repository (ADR 0004); a solo `rein --lead` has none.
   const options = { ...leadLaunchOptions(run, id), passthrough: hubPluginArgs(), profile: profile.session ?? sessionOf(run, run.lead, profile.files ?? profileFilesOf(run, ports.env), ports.env, profile.printCmd) };
   const settings = mergeSettings(
-    leadSettings(projectRoots(run.cwd), undefined, undefined, run.options.worktrees ? worktreesDir(run.run, ports.env) : undefined, { dir: reinConfigDir(ports.env), key: lookupProject(run.cwd, ports.env).key }),
-    mergeSettings(meterSettings(run, 'lead', ports), modelCallsSettings(run, 'lead', ports.env)),
+    leadSettings(projectRoots(run.cwd), undefined, undefined, run.options.worktrees ? worktreesDir(run.run, ports.env) : undefined, { dir: reinConfigDir(ports.env), key: lookupProject(run.cwd, ports.env).key }, ports.platform),
+    mergeSettings(meterSettings(run, 'lead', ports), modelCallsSettings(run, 'lead', ports.env, ports.platform)),
   );
   const personas = complementNames();
   const setup = pendingSetup(run.cwd, personas, ports.env);

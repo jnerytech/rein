@@ -21,7 +21,7 @@ import {
   type ModelCallsOver,
 } from '../shared/model-calls.js';
 import { COUNTER_PREFIX, LIMITS_FILE, readCounter } from '../hooks/model-calls-guard.js';
-import { shWord } from './lead-settings.js';
+import { absoluteRulePath, scriptHook } from './lead-settings.js';
 import type { TeamPorts } from './ports.js';
 import { displayInPane, paneOf } from './quota-watch.js';
 import { runDir, type TeamRun } from './registry.js';
@@ -60,13 +60,13 @@ export function writeLimits(run: string, env: NodeJS.ProcessEnv, limits: ModelCa
  * Every session gets the hook, with or without a limit: the limits file (see `writeLimits`) says `off`, so a limit turned on
  * later reaches sessions that are already open. Nothing is written here: building a command line writes no file.
  */
-export function modelCallsSettings(run: TeamRun, member: string, env: NodeJS.ProcessEnv): object {
+export function modelCallsSettings(run: TeamRun, member: string, env: NodeJS.ProcessEnv, platform: NodeJS.Platform = process.platform): object {
   const dir = turnsDir(run.run, env);
   const script = fileURLToPath(new URL('../hooks/model-calls-guard.js', import.meta.url));
-  const command = [process.execPath, script, dir, member].map(shWord).join(' ');
+  const commands = ['Bash(rein team calls*)', ...(platform === 'win32' ? ['PowerShell(rein team calls*)'] : [])];
   return {
-    hooks: { PostToolBatch: [{ hooks: [{ type: 'command', command }] }] },
-    ...(member === 'lead' ? {} : { permissions: { deny: [`Edit(//${dir.replace(/^\/+/, '')}/**)`, 'Bash(rein team calls*)'] } }),
+    hooks: { PostToolBatch: [{ hooks: [scriptHook([script, dir, member], { platform })] }] },
+    ...(member === 'lead' ? {} : { permissions: { deny: [`Edit(${absoluteRulePath(dir)}/**)`, ...commands] } }),
   };
 }
 

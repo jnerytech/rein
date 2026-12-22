@@ -66,6 +66,8 @@ export interface TeamPorts {
   /** Blocks this process (a command waiting for a session to close). */
   sleep(ms: number): void;
   env: NodeJS.ProcessEnv;
+  /** The system the sessions run on, when it is not this one (tests). */
+  platform?: NodeJS.Platform;
 }
 
 /** The host a member's session runs in (see `hostForMember`); a host this rein lacks is a UsageError. */
