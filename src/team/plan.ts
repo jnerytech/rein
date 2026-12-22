@@ -169,6 +169,15 @@ function isRemoved(member: RunMember, run: TeamRun | undefined): boolean {
   return Boolean(run?.members.find((m) => m.name === member.name)?.removedAt);
 }
 
+/** The run's record; undefined when it cannot be read, as after a removal from another terminal. */
+function recordOf(run: string, ports: TeamPorts): TeamRun | undefined {
+  try {
+    return ports.runs.read(run);
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Runs the steps in order. When a plan with a `claim` fails at a session (already there, or the host
  * throws), it stops the sessions it started and removes the record it claimed, then rethrows. When the
@@ -285,6 +294,12 @@ export function runPlan(plan: Plan, ports: TeamPorts): PlanResult {
           // The lead's terminal says the team goes on whether `claude` ended or the translator it needed did not start.
           const teamStillRunning = (): void => {
             const t = textsFor(step.lang).launch;
+            const left = recordOf(step.run, ports);
+            // A dynamic team's lead may end with no member recruited, or all removed: nothing runs in the background then.
+            if (left && !left.members.some((m) => !m.removedAt)) {
+              if (!left.stoppedAt) ports.out.info(`\nrein: ${t.noMembers(step.run)}`);
+              return;
+            }
             ports.out.info(`\nrein: ${t.stillRunning(step.run)}`);
             ports.out.info(`      ${t.seeAndStop(step.run)}`);
           };

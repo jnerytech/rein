@@ -182,6 +182,21 @@ describe('scenarios', () => {
     expect(ports.runs.list().map((r) => r.run).sort()).toEqual(['imgx-dynamic-01', 'imgx-team-01']);
   });
 
+  it.each(['en', 'pt-BR'])('a lead that ends with no member says so, not that members keep running (%s)', (lang) => {
+    const ports = fakePorts(NOW);
+    const texts = textsFor(lang).launch;
+    startTeam({ members: [], dynamic: { max: 3 }, lang }, 'dynamic', catalog, { cwd: CWD }, ports);
+
+    ports.info.length = 0;
+    ports.execs[0]!.hooks!.onExit!();
+    expect(ports.info).toEqual([`\nrein: ${texts.noMembers('imgx-dynamic-01')}`]);
+
+    addMember(ports.runs.read('imgx-dynamic-01'), 'tester', {}, catalog, NOW, ports);
+    ports.info.length = 0;
+    ports.execs[0]!.hooks!.onExit!();
+    expect(ports.info[0]).toBe(`\nrein: ${texts.stillRunning('imgx-dynamic-01')}`);
+  });
+
   it('add: refused at the limit of a dynamic team, before anything starts', () => {
     const ports = fakePorts(NOW);
     const run = claimNewRun({ ...teamFromPersonas(['developer']), dynamic: { max: 1 } }, 'dynamic', CWD, {}, ports);
