@@ -98,7 +98,7 @@ rule:
   persona-creator, game-designer): `opus` with `medium` effort. A wrong design, a missed vulnerability or a bad review
   costs more than the extra tokens.
 - **Personas that execute** (developer, tester, devops, tech-writer, technical-artist,
-  audio-designer):
+  3d-artist, audio-designer):
   `sonnet` with `high` effort. The work is well scoped, checked by tests and reviewed, so a faster model
   with more effort per task fits.
 
@@ -123,7 +123,7 @@ The built-ins use only `opus` and `sonnet` in their tiers, and declare the same 
 | pm, persona-creator, game-designer | sonnet medium | opus medium | opus high |
 | researcher | sonnet medium | opus medium | opus medium |
 | developer | sonnet medium | sonnet high | opus high |
-| devops, tester, technical-artist, audio-designer | sonnet medium | sonnet high | opus medium |
+| devops, tester, technical-artist, 3d-artist, audio-designer | sonnet medium | sonnet high | opus medium |
 | tech-writer | sonnet low | sonnet high | sonnet high |
 
 ## Where a team member works

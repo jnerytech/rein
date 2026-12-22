@@ -31,6 +31,13 @@ describe('parseArgs', () => {
     expect(launch(['--pt', 'olá']).options.passthrough).toEqual(['olá']);
   });
 
+  it('takes a persona whose name starts with a digit', () => {
+    const names = new Set(['3d-artist', 'architect']);
+    for (const argv of [['--3d-artist', 'a chair'], ['--persona', '3d-artist', 'a chair']]) {
+      expect(parseArgs(argv, names, env)).toMatchObject({ action: 'launch', options: { persona: '3d-artist', passthrough: ['a chair'] } });
+    }
+  });
+
   it('takes --<persona> and forwards the rest in order', () => {
     const { options } = launch(['--architect', '-c', '--model', 'opus', 'hello world']);
     expect(options.persona).toBe('architect');

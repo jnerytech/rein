@@ -145,6 +145,7 @@ const TEAM_WORDS: Record<string, string> = {
   researcher: 'research',
   'game-designer': 'game',
   'technical-artist': 'art',
+  '3d-artist': '3d',
   'audio-designer': 'audio',
 };
 

@@ -115,7 +115,7 @@ model and effort its persona has in that tier:
 | pm, persona-creator, game-designer | sonnet · medium | opus · medium | opus · high |
 | researcher | sonnet · medium | opus · medium | opus · medium |
 | developer | sonnet · medium | sonnet · high | opus · high |
-| devops, tester, technical-artist, audio-designer | sonnet · medium | sonnet · high | opus · medium |
+| devops, tester, technical-artist, 3d-artist, audio-designer | sonnet · medium | sonnet · high | opus · medium |
 | tech-writer | sonnet · low | sonnet · high | sonnet · high |
 
 ```sh

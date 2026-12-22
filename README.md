@@ -69,6 +69,7 @@ The personas are written in English, because they steer a model. `--pt` (or `--l
 | `--security` | Finds exploitable vulnerabilities with evidence and fixes them with tests |
 | `--game-designer` | Designs the rules, loop, balance and levels of a game; keeps the design document |
 | `--technical-artist` | Shaders, effects, animation, game UI and the asset pipeline |
+| `--3d-artist` | 3D models, scenes, renders, CAD parts and print files, measured before delivery |
 | `--audio-designer` | Sound effects, adaptive music, mixing and audio integration |
 | `--persona-creator` | Interviews you and writes a new persona file |
 | `--lead` | Leads a team: plans, delegates and decides, never edits the project |

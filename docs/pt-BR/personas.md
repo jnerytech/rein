@@ -29,12 +29,13 @@ usar siglas ou IDs de tarefa, e explique as que usar ([texto, em inglês](../../
 | `--security` | Encontra vulnerabilidades exploráveis com evidência e as corrige com testes | opus · medium | [en](../../personas/en/security.md) |
 | `--game-designer` | Decide regras, loop principal, balanceamento, fases e escopo e mantém o documento de design; não escreve o código do jogo | opus · medium | [en](../../personas/en/game-designer.md) |
 | `--technical-artist` | Direção visual, shaders, partículas, animação, interface do jogo e pipeline de assets; pede a arte que não dá para fazer com código e texto | sonnet · high | [en](../../personas/en/technical-artist.md) |
+| `--3d-artist` | Modelos 3D, personagens, rigs, cenas, renders, peças CAD e arquivos de impressão, feitos com scripts e medidos depois de exportar; diz onde o resultado fica abaixo da qualidade pedida | sonnet · high | [en](../../personas/en/3d-artist.md) |
 | `--audio-designer` | Efeitos sonoros, música adaptativa, mixagem e integração; pede as gravações que não consegue fazer e que alguém escute | sonnet · high | [en](../../personas/en/audio-designer.md) |
 | `--persona-creator` | Lê o projeto, entrevista você com o diálogo de perguntas do Claude e escreve um novo arquivo de persona | opus · medium | [en](../../personas/en/persona-creator.md) |
 | `--lead` | Lidera uma equipe do rein: planeja, delega, acompanha e decide, sem nunca editar o projeto; sozinha, é um guia do rein | opus · medium | [en](../../personas/en/lead.md) |
 
 As personas que pensam (architect, reviewer, debugger, pm, researcher, game-designer) planejam, investigam e julgam; as personas
-que executam (developer, tester, devops, tech-writer, security, technical-artist, audio-designer) mudam o projeto e reportam o que mudaram e
+que executam (developer, tester, devops, tech-writer, security, technical-artist, 3d-artist, audio-designer) mudam o projeto e reportam o que mudaram e
 como verificaram, o que as torna boas membros de equipe. A líder só coordena (veja
 [A líder só coordena](teams.md#a-líder-só-coordena)).
 
@@ -44,7 +45,8 @@ refatoração, com uma seção curta para cada modo, e o pm escreve specs EARS (
 do próprio projeto diz qual stack você usa.
 As três personas de jogo (game-designer, technical-artist e audio-designer) são a exceção, porque decidem
 coisas que nenhuma outra decide: regras do jogo, visual e som. A engine e o gênero ficam no contexto do
-projeto.
+projeto. O 3d-artist é outra exceção, em jogos e fora deles: um modelo se confere medindo e olhando, não
+rodando código. Ele entrega o arquivo validado ao technical-artist, que cuida de como ele aparece na engine.
 
 > **Nomes removidos.** `--backend`, `--frontend` e `--refactorer` (use `--developer`), `--sdd`
 > (use `--pm` e peça specs) e `--coordinator` (use `--lead`) deixaram de existir desde a 0.18.

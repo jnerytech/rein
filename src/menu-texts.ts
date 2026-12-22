@@ -19,6 +19,7 @@ const en = {
   personaSource: { 'built-in': '', user: ' (user)', private: ' (private)', project: ' (project)' },
   /** What a built-in persona does, in the menu and in `rein --list`: interface text, since the persona files are English (ADR 0016). */
   personaDescriptions: {
+    '3d-artist': '3D artist - models, UVs, scenes, renders, CAD parts and print files, measured and exported ready to use',
     architect: 'Software architect - designs before coding, weighs trade-offs, records decisions as ADRs',
     debugger: 'Debugger - finds the root cause with evidence before fixing, then proves the fix with a regression test',
     'audio-designer': 'Audio designer - sound effects, adaptive music, mixing, audio integration and licences',
@@ -1021,6 +1022,7 @@ const ptBR: MenuTexts = {
   },
   personaSource: { 'built-in': '', user: ' (sua)', private: ' (privada)', project: ' (projeto)' },
   personaDescriptions: {
+    '3d-artist': 'Artista 3D - modelos, UVs, cenas, renders, peças CAD e arquivos de impressão, medidos e exportados prontos para uso',
     architect: 'Arquiteto de software - desenha antes de codar, pesa trade-offs, registra decisões em ADRs',
     debugger: 'Depurador - acha a causa raiz com evidência antes de corrigir e prova a correção com teste de regressão',
     'audio-designer': 'Designer de áudio - efeitos sonoros, música adaptativa, mixagem, integração de áudio e licenças',

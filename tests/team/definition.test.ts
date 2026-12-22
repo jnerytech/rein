@@ -32,6 +32,17 @@ describe('team definitions', () => {
     ]);
   });
 
+  it('takes a persona whose name starts with a digit, in member names, team names and a saved team', () => {
+    const def = teamFromPersonas(['3d-artist', '3d-artist']);
+    expect(def.members.map((m) => m.name)).toEqual(['3d-artist-01', '3d-artist-02']);
+    expect(numberMembers([{ name: '3d-artist', persona: '3d-artist' }])[0]!.name).toBe('3d-artist-01');
+    expect(suggestTeamNames(def)).toEqual(['3d', '3d-artist', '3d-artist-squad', 'team']);
+    expect(validateTeam(def, new Set(['lead', '3d-artist']))).toEqual([]);
+    const dir = tmpDir('rein-teams-');
+    saveTeam('3d', def, 'user', dir, dir);
+    expect(findTeam('3d', dir, dir)!.def.members).toEqual(def.members);
+  });
+
   it('numbers unnumbered names from older or hand-written team files', () => {
     const members = numberMembers([
       { name: 'reviewer', persona: 'reviewer' },

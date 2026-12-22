@@ -32,6 +32,7 @@ const BUILTIN_TUNING: Record<string, Row> = {
   'tech-writer': ['sonnet low', 'sonnet high', 'sonnet high'],
   'game-designer': ['sonnet medium', 'opus medium', 'opus high'],
   'technical-artist': ['sonnet medium', 'sonnet high', 'opus medium'],
+  '3d-artist': ['sonnet medium', 'sonnet high', 'opus medium'],
   'audio-designer': ['sonnet medium', 'sonnet high', 'opus medium'],
 };
 

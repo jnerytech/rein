@@ -21,6 +21,10 @@ const ALIVE = new Set([100, 101]);
 const alive = (pid: number) => ALIVE.has(pid);
 
 describe('nextSessionName', () => {
+  it('numbers a persona whose name starts with a digit', () => {
+    expect(nextSessionName(sessionBase('/w/app', '3d-artist'), ['app-3d-artist-01'])).toBe('app-3d-artist-02');
+  });
+
   it('starts at 01 and goes one past the highest', () => {
     expect(nextSessionName('app-architect', [])).toBe('app-architect-01');
     expect(nextSessionName('app-architect', ['app-architect-01', 'app-architect-07', 'app-architect-03'])).toBe(

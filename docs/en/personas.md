@@ -29,12 +29,13 @@ using acronyms or task IDs, and explain the ones it uses ([text](../../blocks/en
 | `--security` | Finds exploitable vulnerabilities with evidence and fixes them with tests | opus · medium | [en](../../personas/en/security.md) |
 | `--game-designer` | Decides rules, core loop, balance, levels and scope, and keeps the design document; does not write the game code | opus · medium | [en](../../personas/en/game-designer.md) |
 | `--technical-artist` | Visual direction, shaders, particles, animation, game UI and the asset pipeline; asks for art it cannot make from code and text | sonnet · high | [en](../../personas/en/technical-artist.md) |
+| `--3d-artist` | 3D models, characters, rigs, scenes, renders, CAD parts and print files, made with scripts and measured after export; says where the result falls short of the quality asked | sonnet · high | [en](../../personas/en/3d-artist.md) |
 | `--audio-designer` | Sound effects, adaptive music, mixing and integration; asks for recordings it cannot make and for someone to listen | sonnet · high | [en](../../personas/en/audio-designer.md) |
 | `--persona-creator` | Reads the project, interviews you with Claude's question dialog and writes a new persona file | opus · medium | [en](../../personas/en/persona-creator.md) |
 | `--lead` | Leads a rein team: plans, delegates, follows up and decides, never edits the project; alone, a guide to rein | opus · medium | [en](../../personas/en/lead.md) |
 
 Thinking personas (architect, reviewer, debugger, pm, researcher, game-designer) plan, investigate and judge; executor
-personas (developer, tester, devops, tech-writer, security, technical-artist, audio-designer) change the project
+personas (developer, tester, devops, tech-writer, security, technical-artist, 3d-artist, audio-designer) change the project
 and report what they changed and how they verified it, which makes them good team members. The lead only coordinates (see
 [The lead only coordinates](teams.md#the-lead-only-coordinates)).
 
@@ -44,7 +45,9 @@ refactoring work, with a short section for each mode, and the pm writes EARS spe
 context says which stack you use.
 The three game personas (game-designer, technical-artist and audio-designer) are the exception, because they
 decide things no other persona decides: game rules, visuals and sound. The engine and the genre stay in the
-project's context.
+project's context. The 3d-artist is another exception, in games and outside them: a model is checked by
+measuring and looking at it, not by running code. It hands the validated file to the technical-artist, who
+owns how it looks in the engine.
 
 > **Removed names.** `--backend`, `--frontend` and `--refactorer` (use `--developer`), `--sdd`
 > (use `--pm` and ask for specs) and `--coordinator` (use `--lead`) are gone since 0.18.
