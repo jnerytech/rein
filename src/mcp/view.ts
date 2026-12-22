@@ -105,7 +105,8 @@ const recorded = (value: unknown, pattern: RegExp): string | undefined => (value
 
 function sessionView(run: TeamRun, session: TeamRun['lead'] | RunMember, name: unknown, state: string, figures: HubStatusSession | undefined): SessionView {
   const tuning = effectiveTuning(run, session);
-  const model = figures?.model ?? recorded(tuning.model, MODEL_NAME);
+  // A model in no known form is left out: it may be an address, a path or an account number.
+  const model = figures?.model ?? (typeof tuning.model === 'string' && MODEL_NAME.test(tuning.model) ? tuning.model : undefined);
   const effort = recorded(tuning.effort, EFFORT_NAME);
   const branch = recorded('worktree' in session ? session.worktree?.branch : undefined, BRANCH_NAME);
   // Since when the hub saw this state: not said of another one.

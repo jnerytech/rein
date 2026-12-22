@@ -121,10 +121,19 @@ describe('the status of a team', () => {
     expect(answer).not.toContain(t.base);
     expect(answer).not.toContain(base.base);
     expect(t.view().sessions.map((s) => [s.name, s.persona, s.model])).toEqual([
-      ['lead', 'invalid name', 'invalid name'],
-      ['invalid name', 'invalid name', 'invalid name'],
+      ['lead', 'invalid name', undefined],
+      ['invalid name', 'invalid name', undefined],
     ]);
   });
+
+  it.each(['https://gateway.internal:8443/v1', 'C:/Users/me/key', 'arn:aws:bedrock:us-east-1:123456789012:inference-profile/x'])(
+    'leaves out the model %s, from the record and from the status file',
+    (model) => {
+      const answer = team({ ...record, lead: { ...record.lead, model } }, hubStatus({ sessions: [{ name: 'lead', state: 'idle', model }] })).view();
+      expect(answer.sessions[0]).not.toHaveProperty('model');
+      expect(JSON.stringify(answer)).not.toContain(model);
+    },
+  );
 
   it('says the figures are old, with their time, when the hub stopped writing', () => {
     const view = team(record, hubStatus({ at: NOW.getTime() - 31_000 })).view();
