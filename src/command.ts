@@ -131,11 +131,12 @@ export const PROMPT_FILE_PREFIX = 'rein-prompt:';
 
 /**
  * rein's system prompt, as claude takes it. A forwarded `--append-system-prompt` takes the place of rein's, as a repeated flag does in
- * claude. Beside a forwarded `--append-system-prompt-file`, claude reads both texts only when rein's is the inline flag.
+ * claude. Beside a forwarded `--append-system-prompt-file`, claude reads both texts only when rein's is the inline flag. With `--bg`
+ * or `--tmux`, claude exits at once and starts the session on its own, which reads a file after rein would have deleted it.
  */
 function systemPromptArgs(prompt: string, passthrough: string[]): string[] {
   if (forwardsFlag(passthrough, '--append-system-prompt')) return [];
-  if (forwardsFlag(passthrough, '--append-system-prompt-file')) return ['--append-system-prompt', prompt];
+  if (forwardsFlag(passthrough, '--append-system-prompt-file', '--bg', '--background', '--tmux')) return ['--append-system-prompt', prompt];
   return ['--append-system-prompt-file', PROMPT_FILE_PREFIX + prompt];
 }
 

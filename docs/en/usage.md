@@ -73,6 +73,10 @@ command line of Windows holds only 32,767 characters. rein writes it in `~/.loca
 comment lines and `<system prompt>` in place of the file. An `--append-system-prompt` that you pass yourself
 takes the place of the persona's text.
 
+The text goes as an argument instead, and the Windows limit still applies, in three cases: with `--bg` or
+`--tmux`, where `claude` starts the session on its own after rein would have deleted the file; beside an
+`--append-system-prompt-file` of your own; and when rein cannot write the file, which it says.
+
 ## Model and effort
 
 Every built-in persona has a default model and effort (see the [persona table](personas.md#personas) or

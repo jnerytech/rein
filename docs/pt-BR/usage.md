@@ -73,6 +73,10 @@ linha de comando do Windows comporta só 32.767 caracteres. O rein o escreve em 
 de comentário e `<system prompt>` no lugar do arquivo. Um `--append-system-prompt` que você mesmo passar toma o
 lugar do texto da persona.
 
+O texto vai como argumento, e o limite do Windows continua valendo, em três casos: com `--bg` ou `--tmux`, em que
+o `claude` inicia a sessão por conta própria depois que o rein já teria apagado o arquivo; junto com um
+`--append-system-prompt-file` seu; e quando o rein não consegue gravar o arquivo, o que ele avisa.
+
 ## Modelo e effort
 
 Toda persona embutida tem um modelo e um effort padrão (veja a [tabela de personas](personas.md#personas) ou

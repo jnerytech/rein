@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PROMPT_FILE_PREFIX } from '../src/command.js';
 import { SETTINGS_FILE_PREFIX } from '../src/connection.js';
@@ -82,19 +82,30 @@ describe('the system prompt file of a session', () => {
     expect(readdirSync(promptFilesDir())).toEqual([]);
   });
 
-  it('leaves no session file behind when one cannot be written, or claude is refused its command line', async () => {
+  it('leaves no session file behind when claude is refused its command line', async () => {
     const args = ['--settings', `${SETTINGS_FILE_PREFIX}{"env":{}}`, '--append-system-prompt-file', `${PROMPT_FILE_PREFIX}text`];
     const close = vi.fn(() => Promise.resolve());
 
     // No command line holds this: spawn throws instead of reporting an error later.
     await expect(runSession(process.execPath, [...args, 'x'.repeat(2 * 1024 * 1024)], { close })).rejects.toThrow(/spawn/);
     expect([...readdirSync(promptFilesDir()), ...readdirSync(settingsFilesDir())]).toEqual([]);
+    expect(close).toHaveBeenCalledOnce();
+  });
 
-    rmSync(promptFilesDir(), { recursive: true });
+  it('goes as an argument when its file cannot be written, and the session opens', async () => {
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const seen = join(tmpDir('rein-seen-'), 'seen.json');
+    mkdirSync(dirname(promptFilesDir()), { recursive: true });
     writeFileSync(promptFilesDir(), 'a file where the folder belongs');
-    await expect(runSession(process.execPath, args, { close })).rejects.toThrow(/EEXIST|ENOTDIR/);
+    // The settings file goes first, and nothing of it is left.
+    const script = `require('node:fs').writeFileSync(${JSON.stringify(seen)}, JSON.stringify(process.argv.slice(1)))`;
+    const args = ['-e', script, '--', '--settings', `${SETTINGS_FILE_PREFIX}{"env":{}}`, '--append-system-prompt-file', `${PROMPT_FILE_PREFIX}text`];
+
+    expect(await runSession(process.execPath, args)).toEqual({ code: 0 });
+
+    expect((JSON.parse(readFileSync(seen, 'utf8')) as string[]).slice(-2)).toEqual(['--append-system-prompt', 'text']);
+    expect(said).toHaveBeenCalledWith(expect.stringMatching(/^rein: could not write the system prompt file, so the text goes as an argument: /));
     expect(readdirSync(settingsFilesDir())).toEqual([]);
-    expect(close).toHaveBeenCalledTimes(2);
   });
 
   it('of a killed rein is deleted at the next start, and that of a running one stays', () => {

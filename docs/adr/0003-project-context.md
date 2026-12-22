@@ -287,6 +287,11 @@ same on every platform, so there is one path to test.
 - A forwarded `--append-system-prompt` takes the place of rein's text, as it did when both were inline.
 - Beside a forwarded `--append-system-prompt-file`, rein passes its text inline: of two file flags `claude`
   reads only the last.
+- With `--bg` or `--tmux`, rein passes its text inline: the `claude` that rein started exits at once, and the
+  session it leaves behind reads its arguments after the file would be gone. On Claude Code 2.1.355 both crash
+  with a file, and a `--bg` job keeps the path to start itself again, so keeping the file a while would not do.
+- When the file cannot be written, rein says so and passes the text inline.
+- In these cases the Windows limit still applies.
 
 rein still builds a prompt of at most **131071 bytes**, what Linux lets the inline flag carry. When the context
 would pass that, rein leaves out whole the file that would pass it and every file after it in load order, names

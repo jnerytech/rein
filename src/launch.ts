@@ -120,9 +120,19 @@ export function withSettingsFile(args: string[], dir: string): { args: string[];
   return intoFile(args, dir, '--settings', SETTINGS_FILE_PREFIX, 'json');
 }
 
-/** rein's system prompt (`PROMPT_FILE_PREFIX`) in a file, so that its length is no part of the command line's. */
+/**
+ * rein's system prompt (`PROMPT_FILE_PREFIX`) in a file, so that its length is no part of the command line's. Where the file cannot
+ * be written, the text is the argument after all: the session still opens wherever the system takes a command line that long.
+ */
 export function withPromptFile(args: string[], dir: string): { args: string[]; file?: string } {
-  return intoFile(args, dir, '--append-system-prompt-file', PROMPT_FILE_PREFIX, 'md');
+  try {
+    return intoFile(args, dir, '--append-system-prompt-file', PROMPT_FILE_PREFIX, 'md');
+  } catch (err) {
+    printErr(`rein: could not write the system prompt file, so the text goes as an argument: ${(err as Error).message}`);
+    const at = args.findIndex((arg, i) => args[i - 1] === '--append-system-prompt-file' && arg.startsWith(PROMPT_FILE_PREFIX));
+    const text = args[at]!.slice(PROMPT_FILE_PREFIX.length);
+    return { args: args.map((arg, i) => (i === at - 1 ? '--append-system-prompt' : i === at ? text : arg)) };
+  }
 }
 
 /** How a session ended: with an exit code, or killed by a signal. A claude that did not start ends with code 127. */

@@ -122,6 +122,14 @@ describe('the system prompt', () => {
     expect(prompts(['--append-system-prompt=mine'])).toEqual(['--append-system-prompt=mine']);
   });
 
+  it('stays inline with --bg and --tmux: claude hands the session over and exits, and rein would delete the file under it', () => {
+    expect(prompts(['--bg', 'fix it'])).toEqual(['--append-system-prompt', 'PROMPT']);
+    expect(prompts(['--background'])).toEqual(['--append-system-prompt', 'PROMPT']);
+    expect(prompts(['--worktree', 'w', '--tmux'])).toEqual(['--append-system-prompt', 'PROMPT']);
+    expect(prompts(['--worktree', 'w', '--tmux=classic'])).toEqual(['--append-system-prompt', 'PROMPT']);
+    expect(prompts(['--', '--bg'])).toEqual(['--append-system-prompt-file', 'rein-prompt:PROMPT']);
+  });
+
   it('stays inline beside a forwarded --append-system-prompt-file, so that claude reads both', () => {
     expect(prompts(['--append-system-prompt-file', 'mine.md'])).toEqual(['--append-system-prompt', 'PROMPT', '--append-system-prompt-file']);
     expect(prompts(['--', '--append-system-prompt-file'])).toEqual(['--append-system-prompt-file', 'rein-prompt:PROMPT', '--append-system-prompt-file']);
