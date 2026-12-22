@@ -8,6 +8,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { finished } from 'node:stream';
 import { ownAgent, postText } from '../gateway-call.js';
 import { errorBody, failureOf, LOCAL, retryAfterOf, saysTooLong, type Failure } from './errors.js';
 import { toOpenAI } from './request.js';
@@ -39,10 +40,12 @@ export interface TranslatorTimers {
   pingMs: number;
   /** How long the gateway has, after it says the turn is finished, to send the usage and `[DONE]` and close. */
   finishMs: number;
+  /** How long the rest of a refused body is still read before the answer goes out. */
+  drainMs: number;
 }
 
 const LIMITS: TranslatorLimits = { requestBytes: 64 * MB, lineBytes: MB, callBytes: 4 * MB, answerBytes: 16 * MB };
-const TIMERS: TranslatorTimers = { headersMs: 300_000, idleMs: 300_000, pingMs: 10_000, finishMs: 5_000 };
+const TIMERS: TranslatorTimers = { headersMs: 300_000, idleMs: 300_000, pingMs: 10_000, finishMs: 5_000, drainMs: 5_000 };
 
 export interface StartOptions extends TranslatorOptions {
   /** The base address of the gateway, the one that has `/chat/completions` under it. */
@@ -103,6 +106,24 @@ function idleTimer(ms: number, fire: () => void) {
     handle = undefined;
   };
   return { touch, stop };
+}
+
+/**
+ * Reads and drops what is left of `req`, for `ms` at most. A connection closed with data unread is reset, and the reset can
+ * overtake the answer: `claude` would see a cut connection in place of the refusal.
+ */
+function discard(req: IncomingMessage, ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    const done = (): void => {
+      clearTimeout(late);
+      stopWaiting();
+      resolve();
+    };
+    const late = setTimeout(done, ms);
+    late.unref();
+    const stopWaiting = finished(req, done);
+    req.resume();
+  });
 }
 
 // A value that is not empty: some gateways send `"finish_reason":""` in the pieces of the middle.
@@ -175,7 +196,8 @@ export async function startTranslator(options: StartOptions): Promise<Translator
     if (Number(req.headers['content-length']) > limits.requestBytes) return undefined;
     const parts: Buffer[] = [];
     let size = 0;
-    for await (const piece of req) {
+    // Leaving the loop early must not destroy the request: what is left of it is still read (`discard`).
+    for await (const piece of req.iterator({ destroyOnReturn: false })) {
       size += (piece as Buffer).length;
       if (size > limits.requestBytes) return undefined;
       parts.push(piece as Buffer);
@@ -212,8 +234,7 @@ export async function startTranslator(options: StartOptions): Promise<Translator
   const messages = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const raw = await readBody(req);
     if (raw === undefined) {
-      // The rest of the body is not read: the connection ends once the answer is out.
-      res.once('finish', () => req.destroy());
+      await discard(req, timers.drainMs);
       return send(res, LOCAL.large, { connection: 'close' });
     }
     let parsed: unknown;
