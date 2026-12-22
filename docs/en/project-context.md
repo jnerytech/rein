@@ -107,9 +107,10 @@ When the session ends, rein checks each file it was to write and every other fil
 
 Without a flag, `edit` and `new` use `.rein/personas/en/` in a project that keeps its files in the repository, and your private file for the project when it keeps them outside. If you have a private file at the old default place, `edit` tells you where it is.
 
-`edit` creates the file if it is missing and opens it with `$VISUAL`, else `$EDITOR`, else `vi`; if you
-leave a new file empty, it is removed again. An editor that opens its own window must be told to wait
-(`code --wait`). `promote` refuses when the repository already has that file: merging the two is a hand edit. With
+`edit` creates the file if it is missing and opens it with `$VISUAL`, else `$EDITOR`, else `vi` (on native
+Windows, else Notepad); if you leave a new file empty, it is removed again. An editor that opens its own window
+must be told to wait (`code --wait`). On native Windows, name a program in `PATH` or give its full path, in
+double quotes if it has spaces; a program of the current folder is never started. `promote` refuses when the repository already has that file: merging the two is a hand edit. With
 `--replace` it takes the place of that file, and rein counts the new text as seen, so it does not warn you
 about text you just approved.
 

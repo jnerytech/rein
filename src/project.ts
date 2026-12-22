@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { insideSession } from './connection.js';
+import { editorCommand } from './editor-command.js';
 import { LocalizedError, RefusedError, unknownPersona, UsageError } from './args.js';
 import { type ContextLayer, CONTEXT_SEGMENTS, configPathProblem, contextBase, contextDirs, contextFolder, lineCount, linesLabel, MAX_CONTEXT_LINES, projectKey, projectName, readContextFile, reinPathProblem } from './context.js';
 import { checkoutRoot, contextRoot, findProjectRoot, git, projectReinDir, realRoot, reinConfigDir, repositoryRoot } from './locations.js';
@@ -1074,19 +1075,16 @@ export function contextFiles(cwd: string, name: string, env: NodeJS.ProcessEnv) 
   return { paths, notes: moved ? [...warnings, movedHint(moved)] : warnings };
 }
 
-/**
- * Opens the user's editor on `path`, chosen and run as git does: through the shell, so it may carry
- * arguments (`code --wait`).
- */
+/** Opens the user's editor on `path`, chosen as git does, so it may carry arguments (`code --wait`). */
 function openEditor(path: string, env: NodeJS.ProcessEnv): void {
-  const editor = env.VISUAL || env.EDITOR || 'vi';
+  const editor = editorCommand(path, env);
   // Ctrl+C reaches the editor too; rein waits for it to end, to clean up.
   const ignore = (): void => {};
   process.on('SIGINT', ignore);
-  const { status, error } = spawnSync('sh', ['-c', `${editor} "$@"`, editor, path], { stdio: 'inherit', env });
+  const { status, error } = spawnSync(editor.command, editor.args, { stdio: 'inherit', env: editor.env, windowsVerbatimArguments: editor.windowsVerbatimArguments });
   process.off('SIGINT', ignore);
   if (error) throw error;
-  if (status !== 0) throw new RefusedError(`the editor "${editor}" failed; check VISUAL and EDITOR`);
+  if (status !== 0) throw new RefusedError(`the editor "${editor.name}" failed; check VISUAL and EDITOR`);
 }
 
 /** Writes a project record, or says why not: that must not keep the user from what they came to do. */

@@ -17,7 +17,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { basename, delimiter, dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LocalizedError, RefusedError, UsageError } from '../src/args.js';
 import { textsFor } from '../src/menu-texts.js';
@@ -462,10 +462,12 @@ function contextSandbox() {
     const path = join(box.base, 'bin', name);
     write(path, `#!/bin/sh\necho "${name} $*" >> '${log}'\n${body}\n`);
     chmodSync(path, 0o755);
+    // Windows runs no script: the `.cmd` beside it, which starting `path` finds, hands it to the `sh` of Git for Windows.
+    if (process.platform === 'win32') write(`${path}.cmd`, `@"${join(execFileSync('git', ['--exec-path'], { encoding: 'utf8' }).trim(), '../../../bin/sh.exe')}" "%~dpn0" %*\r\n`);
     return path;
   };
   fake('vi');
-  const env = { ...box.env, PATH: `${join(box.base, 'bin')}:${process.env.PATH}` };
+  const env = { ...box.env, PATH: `${join(box.base, 'bin')}${delimiter}${process.env.PATH}`, SystemRoot: process.env.SystemRoot };
   const out: string[] = [];
   const run = (argv: string[], vars: NodeJS.ProcessEnv = {}, cwd = root) =>
     runContext(argv, PERSONAS, cwd, { ...env, ...vars }, (line) => out.push(line), true);
@@ -516,7 +518,7 @@ describe('rein context edit', () => {
     expect(out.join('\n')).not.toContain('also have');
   });
 
-  it('runs VISUAL with its arguments, else EDITOR, else vi', () => {
+  it('runs VISUAL with its arguments, else EDITOR, else vi (on Windows, Notepad, which no test starts)', () => {
     const { run, dirs, fake, edited } = contextSandbox();
     const file = join(dirs.repo, 'all.md');
     const visual = `${fake('visual')} --wait`;
@@ -524,8 +526,9 @@ describe('rein context edit', () => {
 
     run(['edit', 'all'], { VISUAL: visual, EDITOR: editor });
     run(['edit', 'all'], { VISUAL: '', EDITOR: editor });
-    run(['edit', 'all'], { VISUAL: undefined, EDITOR: undefined });
-    expect(edited()).toEqual([`visual --wait ${file}`, `ed ${file}`, `vi ${file}`]);
+    const windows = process.platform === 'win32';
+    if (!windows) run(['edit', 'all'], { VISUAL: undefined, EDITOR: undefined });
+    expect(edited()).toEqual([`visual --wait ${file}`, `ed ${file}`, ...(windows ? [] : [`vi ${file}`])]);
   });
 
   it('refuses an editor that fails as a user mistake, not a crash', () => {

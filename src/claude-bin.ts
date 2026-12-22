@@ -43,11 +43,11 @@ const disk: ProgramFiles = {
 const NPM_PROGRAM = ['node_modules', '@anthropic-ai', 'claude-code', 'bin', 'claude.exe'];
 
 /** `C:\…` or `\\server\share…`: a path that means the same from any folder. */
-const isFull = (path: string): boolean => /^(?:[A-Za-z]:[\\/]|\\\\[^\\/]+[\\/]+[^\\/])/.test(path);
+export const isFull = (path: string): boolean => /^(?:[A-Za-z]:[\\/]|\\\\[^\\/]+[\\/]+[^\\/])/.test(path);
 
 type Found = { path: string } | { problem: LocalizedError };
 
-const shown = (text: string): string => text.replace(/\p{Cc}/gu, (char) => `\\x${char.charCodeAt(0).toString(16).padStart(2, '0')}`);
+export const shown = (text: string): string => text.replace(/\p{Cc}/gu, (char) => `\\x${char.charCodeAt(0).toString(16).padStart(2, '0')}`);
 
 function problem(say: (texts: MenuTexts) => string): Found {
   return { problem: new LocalizedError(say(textsFor('en')), say) };
