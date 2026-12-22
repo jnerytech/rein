@@ -168,7 +168,8 @@ rein mcp config [--client claude-desktop|claude-code] [--allow message,stop,revi
   happened, never the content of a record, a profile or a board: Claude Desktop may keep it in a log on Windows.
 - **The path of the board comes from the record, so it is checked.** `read_board` accepts only the run's own board, or the
   project's one where `projectPaths` puts it: a regular file, with no link on the way, as `ownBoard`
-  (`src/team/prune.ts`) does.
+  (`src/team/prune.ts`) does. Each call reads the team's record once, and uses that one `run.cwd` for `--only` and for
+  `projectPaths`: a record changed in between cannot pass with one project and return the board of another.
 - **The board is free text.** rein cannot promise that nobody wrote a key or a path in it. The documentation says so,
   and `--only` keeps a client away from the projects it should not see.
 - **The cost comes from the hub.** Every 5 s it already computes what it draws. It now also writes the fields above to
@@ -424,7 +425,8 @@ smallest action, so it proves the confirmation without the hub.
 - both protocol generations, against the built server as a child process; only protocol on standard output; the server
   ends when its input closes;
 - a team of a newer rein, a broken record and a missing hub each give a clear answer;
-- a record whose board points to a profile file, a link or another project's board returns nothing;
+- a record whose board points to a profile file, a link or another project's board returns nothing; a record
+  that changes during the call does not pass `--only` with one project and return the board of another;
 - `--only` hides other projects by name too, through links and `..`; a hidden team and a missing one give the same
   answer; without it all teams are seen, and `rein mcp config` prints the warning;
 - text with tag characters, variation selectors, direction marks and escape codes comes out clean; an invalid name or
@@ -484,7 +486,8 @@ repository's and a project's private personas are absent; the tool and the promp
 is kept; each role is refused what it may not do; an older team keeps its Markdown board; prune archives the board as
 today; a project board passes from one team to the next (ADR 0011); adoption, prune and a moved project keep both files; a data
 board without `board.json` is an error; a new team on an old Markdown project board changes nothing in it; `convert` is
-refused while a team uses the board, a conversion between `createRun` and `takeBoard` is seen, and it keeps the old file; two edits by hand keep two copies.
+refused while a team uses the board, a conversion between `createRun` and `takeBoard` is seen, and it keeps the old file;
+two edits by hand keep two copies.
 
 ## Open questions
 
