@@ -9,7 +9,7 @@ import { mkdirSync, readFileSync, writeFileSync, unlinkSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { RefusedError } from './args.js';
 import { reinPathProblem } from './context.js';
-import { git } from './locations.js';
+import { git, runGit } from './locations.js';
 import { writeJsonAtomic } from './fs-util.js';
 
 /** `external`: rein's project files are in the user's folders (today's way); `repo`: in `.rein/` of the repository. */
@@ -179,8 +179,17 @@ export function ignoreState(root: string): IgnoreState {
  * git does not say. Used to tell the user whose rule it is when it is not rein's file.
  */
 export function ignoreRule(root: string): string {
-  const found = /^(.*?):(\d+):[^\t]*\t/.exec(git(root, 'check-ignore', '-v', '--no-index', '--', `${REIN_DIR}/config.json`));
-  return found ? `${found[1]}:${found[2]}` : '';
+  return ruleFor(root, `${REIN_DIR}/config.json`);
+}
+
+/**
+ * The rule that ignores `path`, as `file:line`, or ''. `-z` (which git takes only with `--stdin`) gives the file as it is
+ * named: without it git quotes and escapes a name with a backslash, a quote or a letter beyond ASCII.
+ */
+function ruleFor(root: string, path: string): string {
+  const run = runGit(root, ['check-ignore', '-v', '-z', '--no-index', '--stdin'], { input: `${path}\0` });
+  const [file, line] = run.ok ? run.out.split('\0') : [];
+  return file && line ? `${file}:${line}` : '';
 }
 
 /**
@@ -257,13 +266,18 @@ export function unignoreSpecs(root: string): void {
 export function specsIgnoreRule(root: string): string {
   const spec = `${REIN_DIR}/specs/SP-00-any.md`;
   if (!git(root, 'check-ignore', '--no-index', '--', spec)) return '';
-  const found = /^(.*?):(\d+):[^\t]*\t/.exec(git(root, 'check-ignore', '-v', '--no-index', '--', spec));
-  return found ? `${found[1]}:${found[2]}` : REIN_DIR;
+  return ruleFor(root, spec) || REIN_DIR;
+}
+
+/** `git ls-files` of `paths` from `root`, each name as it is: without `-z` git quotes one with an accent, a quote or a backslash. */
+function listTracked(root: string, ...paths: string[]): string[] {
+  const run = runGit(root, ['ls-files', '-z', '--', ...paths]);
+  return run.ok ? run.out.split('\0').filter(Boolean) : [];
 }
 
 /** The files of `.rein/specs` that git tracks, from `root`. */
 export function trackedSpecs(root: string): string[] {
-  return git(root, 'ls-files', '--', `${REIN_DIR}/specs`).split('\n').filter(Boolean);
+  return listTracked(root, `${REIN_DIR}/specs`);
 }
 
 /** Writes `text` in `file` unless something is there: the user may have written it differently. */
@@ -282,7 +296,7 @@ export function writeNew(file: string, text: string): boolean {
  * that says nothing of the rest (ADR 0011, section 3).
  */
 export function trackedReinFiles(root: string): string[] {
-  return git(root, 'ls-files', '--', REIN_DIR, `:(exclude)${REIN_DIR}/specs`).split('\n').filter(Boolean);
+  return listTracked(root, REIN_DIR, `:(exclude)${REIN_DIR}/specs`);
 }
 
 export function tracksReinFiles(root: string): boolean {

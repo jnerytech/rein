@@ -48,6 +48,8 @@ export function hasSecret(name: string, value: string): boolean {
  * A team's sessions run without any of them from the terminal (ADR 0012, section 10).
  */
 export function isAccountVar(name: string): boolean {
+  // This one turns a tool on and chooses no provider; on Windows a person may well export it.
+  if (name === 'CLAUDE_CODE_USE_POWERSHELL_TOOL') return false;
   return /^(ANTHROPIC_|CLAUDE_CODE_OAUTH_|CLAUDE_CODE_USE_)/.test(name) || name === 'CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR' || name === 'CLAUDE_SECURESTORAGE_CONFIG_DIR';
 }
 
