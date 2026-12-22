@@ -147,7 +147,7 @@ export function memberArgs(
   });
 }
 
-/** The lead's `claude` arguments: the only session that loads the rein hub pane. */
+/** The lead's `claude` arguments: the only session that loads the rein hub. */
 export function leadArgs(
   run: TeamRun,
   catalog: PersonaCatalog,

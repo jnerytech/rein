@@ -1,4 +1,4 @@
-// The hub of a single session (rein with no team): its own figures in a pane and a one-line band.
+// The hub of a single session (rein with no team): its own figures on one line above the prompt, or in detail.
 // Pure, like format.ts and table.ts, so tests call it directly.
 
 import type { SoloSnapshot } from '../types'
@@ -6,7 +6,7 @@ import { bar, COMPACT_WARN, fmtDuration, fmtK, fmtUsd, shortModel, tone } from '
 import type { Segment } from './table'
 import { limitParts } from './table'
 
-/** What the solo pane and its command say; the hub is in English whatever the session's language. */
+/** What the solo hub and its command say; the hub is in English whatever the session's language. */
 export const SOLO = {
   title: 'rein',
   command: 'hub',
@@ -67,7 +67,7 @@ export function turnsText(s: SoloSnapshot): string {
   return `${s.turns} ${s.turns === 1 ? SOLO.turn : SOLO.turns}`
 }
 
-/** The pane: one session, a line per thing, the limits with when they renew. */
+/** The details: one session, a line per thing, the limits with when they renew. */
 export function soloLines(s: SoloSnapshot, now: number, columns: number): Segment[][] {
   const lines: Segment[][] = [
     [{ text: 'rein', bold: true, color: 'claude' }, { text: ' · ', dim: true }, ...modelParts(s), ...(s.account ? [sep(), ...accountParts(s)] : [])],

@@ -1,5 +1,5 @@
-// The pane's table: one line per member, columns aligned, the less important
-// ones dropped first when the pane is narrow. Pure, so tests call it directly.
+// The hub's table: one line per member, columns aligned, the less important
+// ones dropped first when the terminal is narrow. Pure, so tests call it directly.
 
 import type { HubModelUse, HubRateLimit, HubRow } from '../types'
 import {
@@ -70,10 +70,10 @@ type Column = {
 }
 
 /**
- * Dropped in this order when the pane is too narrow: activity first, compact last. The persona and the
+ * Dropped in this order when the terminal is too narrow: activity first, compact last. The persona and the
  * branch repeat the member's name, so they go early; tokens and model are said nowhere else, and stay
  * longer. Mark, member, state, ctx, cost and turns always stay: the turns show a member in a loop, and
- * with them the line is about 55 columns wide, which any pane has.
+ * with them the line is about 55 columns wide, which any terminal has.
  */
 const DROP_ORDER: readonly ColumnId[] = [
   'age',
@@ -393,13 +393,13 @@ export function table(rows: readonly HubRow[], now: number, width: number, w: Wo
   return { header, lines, shown: keep.map(({ c }) => c.id), width: Math.min(width, widest) }
 }
 
-/** What parts the groups of the pane's top line. */
+/** What parts the groups of the table's top line. */
 const TOP_SEP = '  │  '
 
 /**
- * The pane's top line, as many as it takes: the groups side by side while they fit in `width`, and one
- * that does not goes whole to the next, since with the pane up no band repeats it. A group is never split:
- * only one wider than the pane by itself is cut at its edge.
+ * The table's top line, as many as it takes: the groups side by side while they fit in `width`, and one
+ * that does not goes whole to the next, since with the table up no summary line repeats it. A group is
+ * never split: only one wider than the table by itself is cut at its edge.
  */
 export function topLines(groups: readonly (readonly Segment[])[], width: number): Segment[][] {
   const len = (segs: readonly Segment[]) => segs.reduce((n, s) => n + [...s.text].length, 0)
@@ -413,17 +413,17 @@ export function topLines(groups: readonly (readonly Segment[])[], width: number)
   return lines
 }
 
-/** The pane's lines besides the members': the team line, the table's header and the "updated" line. */
-const PANE_FRAME = 3
-/** The blank lines around the table, the first thing to go when the pane is short. */
-const PANE_GAPS = 2
+/** The hub's lines besides the members': the team line, the table's header and the "updated" line. */
+const BAND_FRAME = 3
+/** The blank lines, above the hub and around the table, the first thing to go when room is short. */
+const BAND_GAPS = 3
 
 /**
- * The rows the pane wants for `members` lines and `models` lines of totals: all of them, with the
+ * The rows the hub wants for `members` lines and `models` lines of totals: all of them, with the
  * blank lines and the rule under the lead.
  */
-export function paneRows(members: number, models = 0): number {
-  return PANE_FRAME + PANE_GAPS + members + (members > 1 ? 1 : 0) + models + (models > 0 ? 1 : 0)
+export function bandRows(members: number, models = 0): number {
+  return BAND_FRAME + BAND_GAPS + members + (members > 1 ? 1 : 0) + models + (models > 0 ? 1 : 0)
 }
 
 /** Where a state's group stands in the table: working on top, then coming up, waiting, gone. */
@@ -446,7 +446,7 @@ export function orderRows(rows: readonly HubRow[]): HubRow[] {
     .map(({ row }) => row)
 }
 
-export type PaneFit = {
+export type BandFit = {
   /** The members that get a line, in the table's order. */
   rows: HubRow[]
   /** How many did not fit: the "updated" line says "+N more". */
@@ -464,11 +464,11 @@ export type PaneFit = {
  * first, then the rule under the lead, then the totals per model, then the last rows (exited, then the longest idle; the lead
  * and busy ones last of all), and the last line counts those left out.
  */
-export function fitPane(rows: readonly HubRow[], room: number, models = 0): PaneFit {
+export function fitBand(rows: readonly HubRow[], room: number, models = 0): BandFit {
   // Only with someone to set the lead apart from.
   const isLed = rows.length > 1 && rows[0]!.isLead
-  if (paneRows(rows.length, models) <= room) return { rows: [...rows], hidden: 0, hasGaps: true, hasRule: isLed, hasModels: models > 0 }
-  const fits = Math.max(0, room - PANE_FRAME)
+  if (bandRows(rows.length, models) <= room) return { rows: [...rows], hidden: 0, hasGaps: true, hasRule: isLed, hasModels: models > 0 }
+  const fits = Math.max(0, room - BAND_FRAME)
   // The totals give way after the rule and before a member: without room for every member, the rule
   // and them, they go.
   if (models > 0 && rows.length + (isLed ? 1 : 0) + models <= fits) {
@@ -486,7 +486,7 @@ export function modelLines(models: readonly HubModelUse[]): number {
  * What the team used per model, one line each, columns aligned: input, output, cache writes, cache
  * reads and cost, with a line that sums them once there are two models. Tokens are told apart because
  * cache reads dwarf the rest. A model with no known price has its cost starred, as a member's is.
- * Short of room only the model's name gives way; a line still too wide is cut at the pane's edge.
+ * Short of room only the model's name gives way; a line still too wide is cut at the edge.
  */
 export function modelTable(models: readonly HubModelUse[], width: number, w: Words): { header: Segment[]; lines: Segment[][] } | undefined {
   if (models.length === 0) return undefined

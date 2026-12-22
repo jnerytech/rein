@@ -1,6 +1,6 @@
 /**
- * The rein hub in a single session (rein with no team): a pane beside the chat and a line above
- * the prompt with the session's model, context, cost, turns and account limits. The mod is the one
+ * The rein hub in a single session (rein with no team): a line above the prompt, or its details,
+ * with the session's model, context, cost, turns and account limits. The mod is the one
  * a team's lead loads (src/team/hub.ts, ADR 0009); it tells the two apart by `REIN_TEAM_RUN`.
  */
 import { existsSync } from 'node:fs';
@@ -8,7 +8,7 @@ import type { LaunchOptions } from './options.js';
 import { forwardsFlag } from './command.js';
 import { hubDir, hubPluginArgs } from './team/hub.js';
 
-/** Read by the hub's pane for the effort the session was asked for: Claude Code does not tell a mod. */
+/** Read by the hub for the effort the session was asked for: Claude Code does not tell a mod. */
 export const EFFORT_ENV = 'REIN_EFFORT';
 
 /**

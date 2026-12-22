@@ -46,7 +46,7 @@ export function quotaStopLine(quota: HubQuota | undefined, now: number): Segment
   return [{ text, color: 'error' }]
 }
 
-/** The pane's quota group: "team 5h 44/80% · 7d 37/60%", then the stop line when the team is stopped; empty without a limit. */
+/** The hub's quota group: "team 5h 44/80% · 7d 37/60%", then the stop line when the team is stopped; empty without a limit. */
 export function quotaLine(quota: HubQuota | undefined, now: number): Segment[] {
   const parts = quotaParts(quota)
   if (parts.length === 0) return []

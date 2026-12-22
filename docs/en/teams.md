@@ -189,8 +189,8 @@ chose.
 tools), addressing each other by session name: `<run>-<member>` and `<run>-lead-01`. A message wakes
 an idle session. The lead's system prompt is generated at start: it lists the members, their
 session names and attach commands, plus a manual of rein's commands. To see every session's state,
-context and cost while they work, use the [rein hub](hub.md#watching-the-team-the-rein-hub) beside the
-lead's chat. Members get a preamble with their teammates and the team's rules, and introduce
+context and cost while they work, use the [rein hub](hub.md#watching-the-team-the-rein-hub) above the
+lead's prompt. Members get a preamble with their teammates and the team's rules, and introduce
 themselves to the lead when they start.
 
 **Session defaults.** The lead and every member start with

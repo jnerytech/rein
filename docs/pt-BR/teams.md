@@ -189,7 +189,7 @@ escolheu.
 endereçando umas às outras pelo nome da sessão: `<run>-<member>` e `<run>-lead-01`. Uma mensagem acorda
 uma sessão ociosa. O prompt de sistema da líder é gerado no início: ele lista os membros, os nomes
 de sessão e os comandos de attach deles, mais um manual dos comandos do rein. Para ver o estado, o
-contexto e o custo de cada sessão enquanto elas trabalham, use o [hub do rein](hub.md#acompanhando-a-equipe-o-hub-do-rein) ao lado do chat da
+contexto e o custo de cada sessão enquanto elas trabalham, use o [hub do rein](hub.md#acompanhando-a-equipe-o-hub-do-rein) acima do prompt da
 líder. Os membros recebem um preâmbulo com os colegas e as regras da equipe, e se apresentam
 à líder quando começam.
 

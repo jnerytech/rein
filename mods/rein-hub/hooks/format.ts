@@ -432,7 +432,7 @@ export function stateTone(state: MemberState): string | undefined {
   }
 }
 
-/** Beside the name of a member whose project context is out of date; the pane's last line says so. */
+/** Beside the name of a member whose project context is out of date; the table's last line says so. */
 export const CONTEXT_MARK = '!'
 
 export const STATE_MARK: Record<MemberState, string> = {
@@ -475,7 +475,7 @@ export function totalCost(rows: readonly HubRow[]): number {
 }
 
 /**
- * The team's total as the pane shows it: the dollars of the sessions that were measured, a dash when only sessions on a gateway with no
+ * The team's total as the hub shows it: the dollars of the sessions that were measured, a dash when only sessions on a gateway with no
  * measured cost have one, and a `+` after the sum when some were left out (ADR 0019, section 9).
  */
 export function totalCostText(rows: readonly HubRow[]): string {

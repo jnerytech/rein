@@ -425,4 +425,4 @@ O rein não acrescenta um nome quando você passa `--name`, `-c`/`--continue`, `
 | `REIN_CLAUDE_BIN` | Binário do `claude` a rodar (padrão `claude`) |
 | `REIN_REMOTE_CONTROL` | `off` para iniciar as sessões sem Remote Control (ligado por padrão; os membros de equipe nunca o têm) |
 | `REIN_AUTOCOMPACT` | Janela de auto-compactação de toda sessão (padrão `256000`; `off` para deixar com o Claude Code); as [janelas próprias](teams.md#janela-de-compactação-por-sessão) de uma equipe valem mais que ela |
-| `REIN_HUB` | `off` para iniciar a líder de uma equipe ou uma sessão avulsa sem o painel do [hub do rein](hub.md#acompanhando-a-equipe-o-hub-do-rein) (ligado por padrão) |
+| `REIN_HUB` | `off` para iniciar a líder de uma equipe ou uma sessão avulsa sem o [hub do rein](hub.md#acompanhando-a-equipe-o-hub-do-rein) (ligado por padrão) |

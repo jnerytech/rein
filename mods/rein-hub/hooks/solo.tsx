@@ -1,6 +1,6 @@
-// The hub of a single session: the pane and the band for a rein session with no team. It reads only
-// the session's own figures from the engine; the team's hub (register.tsx) does nothing here and this
-// does nothing in a team.
+// The hub of a single session: what a rein session with no team shows above the prompt, one line or
+// the details /hub opens. It reads only the session's own figures from the engine; the team's hub
+// (register.tsx) does nothing here and this does nothing in a team.
 
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, Timer } from 'claude-code'
@@ -10,14 +10,14 @@ import { modelWindow } from './format'
 import { SOLO, soloBand, soloLines, STALE_MS } from './solo-view'
 import type { Segment } from './table'
 
-const PANE = 'rein-solo'
 const REFRESH_MS = 5000
-/** The pane's times move this often, from stored timestamps. */
+/** The details' times move this often, from stored timestamps. */
 const TICK_MS = 1000
 
 const solo = atom({ plugin: 'rein-hub', key: 'solo' } as const, null, { shape: 'solo-1' })
 const clock = atom({ plugin: 'rein-hub', key: 'clock' } as const, 0, { shape: 'clock-1' })
-const isPaneUp = atom({ plugin: 'rein-hub', key: 'isSoloPaneUp' } as const, false)
+/** Whether /hub has the details open, in place of the line. */
+const isOpen = atom({ plugin: 'rein-hub', key: 'isSoloOpen' } as const, false)
 /** While readings fail: when the last good one was, and the time of this failure (so the band redraws). */
 const lost = atom({ plugin: 'rein-hub', key: 'soloLost' } as const, null as { since: number; at: number } | null)
 
@@ -80,17 +80,6 @@ async function refresh($: EngineInterface): Promise<void> {
   }
 }
 
-async function syncPane($: EngineInterface): Promise<boolean> {
-  const isUp = (await $.ui.panes()).some(p => p.id === PANE && p.isPlaced && p.isShown)
-  if (isUp !== (await read($, isPaneUp))) await update($, isPaneUp, () => isUp)
-  return isUp
-}
-
-async function openPane($: EngineInterface, raise = false): Promise<void> {
-  await $.ui.open({ id: PANE, title: SOLO.title, rows: 6, ...(raise ? { focus: true as const } : {}) })
-  await syncPane($)
-}
-
 function line(Text: ReturnType<EngineInterface['ui']['resolve']>['Text'], segs: readonly Segment[]) {
   return (
     <Text wrap="truncate-end">
@@ -114,10 +103,10 @@ export async function soloStart($: EngineInterface): Promise<void> {
   tick?.cancel()
   second?.cancel()
   if (await isTeam($)) return
-  await $.command.register({ name: SOLO.command, description: 'Show or hide the rein session pane' })
+  await $.command.register({ name: SOLO.command, description: 'Show the details of this session above the prompt, or its one line' })
   tick = $.clock.every(REFRESH_MS, () => refresh($))
   second = $.clock.every(TICK_MS, async () => {
-    if (!(await syncPane($))) return
+    if (!(await read($, isOpen))) return
     const now = await $.clock.now()
     await update($, clock, () => now)
   })
@@ -129,49 +118,34 @@ export async function soloTurnComplete($: EngineInterface): Promise<void> {
 }
 
 /**
- * The compact hub: one line above the prompt, whatever the width, in place of the pane until `/hub`
- * opens it. Nothing (`undefined`) for a team's, or while the pane is on screen.
+ * The hub above the prompt: one line, whatever the width, or the details once `/hub` opens them.
+ * Nothing (`undefined`) for a team's.
  */
-export async function soloBandRow($: EngineInterface, e: Parameters<EngineInterface['ui']['resolve']>[0], hasSurvey: boolean) {
+export async function soloBandRow($: EngineInterface, e: Parameters<EngineInterface['ui']['resolve']>[0] & { props: { bodyColumns: number } }, hasSurvey: boolean) {
   const s = await read($, solo)
-  if (hasSurvey || !s || (await read($, isPaneUp)) || (await isTeam($))) return undefined
-  const { Text } = $.ui.resolve(e)
+  if (hasSurvey || !s || (await isTeam($))) return undefined
+  const { Box, Text } = $.ui.resolve(e)
+  const columns = e.props.bodyColumns
+  if (await read($, isOpen)) {
+    const now = Math.max(await read($, clock), await $.clock.now())
+    return (
+      <Box flexDirection="column" marginTop={1}>
+        {soloLines(s, now, columns).map(l => line(Text, l))}
+        <Text dimColor wrap="truncate-end">{`${SOLO.updated} ${Math.max(0, Math.round((now - s.at) / 1000))}s ago · /${SOLO.command}`}</Text>
+      </Box>
+    )
+  }
   const now = await $.clock.now()
   const gone = await read($, lost)
   const staleFor = gone && now - gone.since >= STALE_MS ? now - gone.since : undefined
-  return line(Text, soloBand(s, now, e.props.bodyColumns, staleFor))
+  return line(Text, soloBand(s, now, columns, staleFor))
 }
 
 export const registerSolo = (on: Parameters<Register>[0]): void => {
   on('command.run', { command: SOLO.command }, async $ => {
-    const pane = (await $.ui.panes()).find(p => p.id === PANE)
-    // Only a pane on screen is closed. One still waiting for room, or behind another's tab, is shown.
-    if (pane?.isPlaced && pane.isShown) {
-      await $.ui.close({ id: PANE })
-      await syncPane($)
-      return { text: SOLO.closed }
-    }
-    await refresh($)
-    await openPane($, pane?.isPlaced === true)
-    return { text: SOLO.opened }
-  })
-
-  on('ui.close', { id: PANE }, async ($, e, next) => {
-    const result = await next(e)
-    await syncPane($)
-    return result
-  })
-
-  on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const { Box, Text } = $.ui.resolve(e)
-    const s = await read($, solo)
-    if (!s) return <Text dimColor>…</Text>
-    const now = Math.max(await read($, clock), await $.clock.now())
-    return (
-      <Box flexDirection="column">
-        {soloLines(s, now, e.props.bodyColumns ?? 60).map(l => line(Text, l))}
-        <Text dimColor wrap="truncate-end">{`${SOLO.updated} ${Math.max(0, Math.round((now - s.at) / 1000))}s ago · /${SOLO.command}`}</Text>
-      </Box>
-    )
+    const wasOpen = await read($, isOpen)
+    if (!wasOpen) await refresh($)
+    await update($, isOpen, () => !wasOpen)
+    return { text: wasOpen ? SOLO.closed : SOLO.opened }
   })
 }

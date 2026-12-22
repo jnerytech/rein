@@ -425,4 +425,4 @@ rein does not add a name when you pass `--name`, `-c`/`--continue`, `-r`/`--resu
 | `REIN_CLAUDE_BIN` | `claude` binary to run (default `claude`) |
 | `REIN_REMOTE_CONTROL` | `off` to start sessions without Remote Control (on by default; team members never have it) |
 | `REIN_AUTOCOMPACT` | Auto-compact window for every session (default `256000`; `off` to leave it to Claude Code); a team's [own windows](teams.md#compaction-window-per-session) win over it |
-| `REIN_HUB` | `off` to start a team's lead or a single session without the [rein hub](hub.md#watching-the-team-the-rein-hub) pane (on by default) |
+| `REIN_HUB` | `off` to start a team's lead or a single session without the [rein hub](hub.md#watching-the-team-the-rein-hub) (on by default) |

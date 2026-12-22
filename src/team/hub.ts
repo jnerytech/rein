@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { hubEnabled } from '../command.js';
 
-/** The rein hub mod shipped with rein: a pane beside the lead's chat showing the team. */
+/** The rein hub mod shipped with rein: a table above the lead's prompt showing the team. */
 export function hubDir(): string {
   // Works from both src/team/ (tests) and dist/team/ (installed), which sit two levels below mods/.
   return fileURLToPath(new URL('../../mods/rein-hub', import.meta.url));

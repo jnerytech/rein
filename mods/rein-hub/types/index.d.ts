@@ -55,7 +55,7 @@ export type HubRow = {
   isContextOutOfDate?: boolean
 }
 
-/** What the pane and the band draw; refreshed by a timer. */
+/** What the hub draws; refreshed by a timer. */
 export type HubRateLimit = {
   kind: string
   /** 0 to 100. */
@@ -116,7 +116,7 @@ export type HubSnapshot = {
   error?: string
 }
 
-/** What the solo pane and band draw: one session's own figures, from the engine. */
+/** What the solo hub draws: one session's own figures, from the engine. */
 export type SoloSnapshot = {
   /** As the table names it: "opus-5-6". */
   model: string
@@ -124,7 +124,7 @@ export type SoloSnapshot = {
   effort?: string
   /** The account it runs in: `anima (host:443)`, `claude.ai`, `gateway host`; when rein knows it. */
   account?: string
-  /** True when rein says the cost of this session is not measured (a gateway of the OpenAI API): the pane shows a dash, not `costUsd`. */
+  /** True when rein says the cost of this session is not measured (a gateway of the OpenAI API): the hub shows a dash, not `costUsd`. */
   costUnknown?: true
   /** Input tokens of the last response: what the context holds. */
   contextTokens?: number
@@ -148,14 +148,14 @@ declare module 'claude-code' {
   interface PluginState {
     'rein-hub': {
       snapshot: Shaped<HubSnapshot | null>
-      /** The time the pane draws relative times against, moved each second while it is open. */
+      /** The time the hub draws relative times against, moved each second while the table or the details are open. */
       clock: Shaped<number>
-      /** Whether the pane is on screen: the band steps aside for it. */
-      isPaneUp: boolean
+      /** What /team last asked for, the table or the one line; null until then. */
+      isTableOpen: boolean | null
       /** The solo session's figures (a session with no team). */
       solo: Shaped<SoloSnapshot | null>
-      /** Whether the solo pane is on screen: the band steps aside for it. */
-      isSoloPaneUp: boolean
+      /** Whether /hub has the solo details open, in place of the line. */
+      isSoloOpen: boolean
       /** While the solo readings fail: when the last good one was, and when this failure was. */
       soloLost: { since: number; at: number } | null
     }

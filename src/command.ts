@@ -78,7 +78,7 @@ export function resolveWindow(env: NodeJS.ProcessEnv, ...chosen: (string | undef
 }
 
 /**
- * Whether a team lead loads the rein hub, the pane beside its chat that shows the team.
+ * Whether a team lead loads the rein hub, the table above its prompt that shows the team.
  * On by default; `REIN_HUB=off` turns it off.
  */
 export function hubEnabled(env: NodeJS.ProcessEnv = process.env): boolean {

@@ -47,7 +47,7 @@ test('an old reading shows how old, from a minute on', () => {
   expect(joined(soloBand(SNAP, NOW))).not.toMatch(/ · \d+[ms]$/)
 })
 
-test('the pane has a line per thing, the limits with when they renew, and past 95% a limit is red', () => {
+test('the details have a line per thing, the limits with when they renew, and past 95% a limit is red', () => {
   const lines = soloLines(SNAP, NOW, 60)
   expect(lines.map(joined)).toEqual([
     'rein · opus-5-5 · medium',
@@ -78,22 +78,15 @@ test('an account with no limits, no cost and one turn shows only what it has', (
 
 // ------------------------------------------------------------------ in the engine
 
-const PANE = {
-  plugin: 'rein-hub',
-  component: 'Pane',
-  requestId: 'rein-solo',
-  props: { title: 'rein', isFocused: false, bodyColumns: 70, placement: 'dock', scroll: { offset: 0, bodyRows: 40 }, view: {} },
-} as const
-
 const BAND = {
   plugin: 'rein-hub',
   component: 'AbovePrompt',
   props: { isWorking: false, hasSurvey: false, isCollapsed: false, maxRows: 3, bodyColumns: 120, scroll: { offset: 0, bodyRows: 3 }, view: {} },
 } as const
 
-type Pane = { isOpen: boolean; isPlaced: boolean; isShown: boolean }
-
-function solo(on: On, env: Record<string, string>, pane: Pane = { isOpen: false, isPlaced: true, isShown: true }, failing = { is: false }) {
+/** The session's own nouns beneath the plugin. `opens` counts the panes asked for: the hub asks for none. */
+function solo(on: On, env: Record<string, string>, failing = { is: false }) {
+  const opens: object[] = []
   const clock = mock.clock(on, { now: NOW })
   mock.env(on, env)
   mock.store(on)
@@ -116,42 +109,42 @@ function solo(on: On, env: Record<string, string>, pane: Pane = { isOpen: false,
     }
   })
   on('command.register', () => ({ value: { command: 'hub' } }))
-  on('ui.open', () => {
-    pane.isOpen = true
+  on('ui.open', (_, e) => {
+    opens.push(e)
     return { value: { isPlaced: true } }
   })
-  on('ui.close', () => {
-    pane.isOpen = false
-    return { value: undefined }
-  })
-  on('ui.panes', () => {
-    const { isOpen, isPlaced, isShown } = pane
-    return { value: isOpen ? [{ id: 'rein-solo', title: 'rein', isFocused: false, isPlaced, isShown }] : [] } as never
-  })
   on('session.start', (_, e) => ({ cwd: e.cwd }))
-  return Object.assign(pane, { clock, failing })
+  return { clock, failing, opens }
 }
 
 const start = ($: Parameters<TestBody>[0]) => $.session.start({ cwd: '/work/rein', surface: 'terminal', isInteractive: true })
 const hub = ($: Parameters<TestBody>[0]) => $.command.run({ command: 'hub', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 120 }, args: '' })
 
-test('a session with no team shows the band, and its pane once /hub opens it', async ($, on) => {
-  solo(on, { HOME: '/home/u' })
-  await start($)
-  const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
-  expect((await band.find({ type: 'Text', text: /^rein ·/ }))?.text).toBe(
-    'rein · opus-5-5 │ ctx 83k/230k 36% · 147k left │ $1.23 est. · 14 turns │ 5h 44% (2h00m) │ /hub',
-  )
-  await band.unmount()
-})
+/** The line that stands above the prompt, or the first line of what stands there instead. */
+async function above($: Parameters<TestBody>[0]) {
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  const texts = (await ui.findAll({ type: 'Text' })).map(t => t.text)
+  await ui.unmount()
+  return texts
+}
 
-test('the pane is not opened by itself: /hub opens it, and the next /hub closes it', async ($, on) => {
-  const pane = solo(on, { HOME: '/home/u' })
+const LINE = 'rein · opus-5-5 │ ctx 83k/230k 36% · 147k left │ $1.23 est. · 14 turns │ 5h 44% (2h00m) │ /hub'
+
+test('a session with no team starts on the one line; /hub puts the details in its place, and the next /hub back', async ($, on) => {
+  const { opens } = solo(on, { HOME: '/home/u' })
   await start($)
-  expect(pane.isOpen).toBe(false)
+  expect(await above($)).toContain(LINE)
   expect(await hub($)).toEqual(expect.objectContaining({ text: SOLO.opened }))
-  expect(pane.isOpen).toBe(true)
+  const open = await above($)
+  expect(open).toContain('rein · opus-5-5')
+  expect(open).toContain('ctx 83k/230k 36% · 147k left')
+  expect(open.at(-1)).toBe('updated 0s ago · /hub')
+  // The line is not said twice.
+  expect(open).not.toContain(LINE)
   expect(await hub($)).toEqual(expect.objectContaining({ text: SOLO.closed }))
+  expect(await above($)).toContain(LINE)
+  // Never the engine's pane, which it would draw in a box.
+  expect(opens).toEqual([])
 })
 
 test('the band fits the width it is given', async ($, on) => {
@@ -162,21 +155,24 @@ test('the band fits the width it is given', async ($, on) => {
   await band.unmount()
 })
 
-test('the pane draws the figures', async ($, on) => {
+test('the details draw the figures', async ($, on) => {
   solo(on, { HOME: '/home/u', REIN_EFFORT: 'high' })
   await start($)
-  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await hub($)
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
   expect((await ui.find({ type: 'Text', text: /^rein · / }))?.text).toBe('rein · opus-5-5 · high')
   expect((await ui.find({ type: 'Text', text: /^\$1/ }))?.text).toBe('$1.23 est. · 14 turns')
   await ui.unmount()
 })
 
-test('the pane and the band say the account rein gave, and only its characters', async ($, on) => {
+test('the details and the line say the account rein gave, and only its characters', async ($, on) => {
   solo(on, { HOME: '/home/u', REIN_EFFORT: 'high', REIN_ACCOUNT: 'anima (gateway.example.com:443)\u001b[31m' })
   await start($)
-  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await hub($)
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
   expect((await ui.find({ type: 'Text', text: /^rein · / }))?.text).toBe('rein · opus-5-5 · high · anima (gateway.example.com:443)[31m')
   await ui.unmount()
+  await hub($)
   const band = await $.ui.mount({ ...BAND, props: { ...BAND.props, bodyColumns: 200 }, surface: 'terminal' })
   expect((await band.find({ type: 'Text', text: /^rein ·/ }))?.text).toContain('anima (gateway.example.com:443)')
   await band.unmount()
@@ -204,7 +200,7 @@ test('the age mark counts from the last good reading, not from the last change o
   await band.unmount()
 })
 
-test('a team lead keeps the team hub: no solo band, no /hub pane', async ($, on) => {
+test('a team lead keeps the team hub: no solo line', async ($, on) => {
   solo(on, { HOME: '/home/u', REIN_TEAM_RUN: 'rein-forge-01' })
   on('ui.render', ($, e) => {
     const { Text } = $.ui.resolve(e)
@@ -219,7 +215,8 @@ test('a team lead keeps the team hub: no solo band, no /hub pane', async ($, on)
 async function costLine($: Parameters<TestBody>[0], on: On, env: Record<string, string>): Promise<string | undefined> {
   solo(on, { HOME: '/home/u', ...env })
   await start($)
-  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await hub($)
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
   const text = (await ui.find({ type: 'Text', text: /turns$/ }))?.text
   await ui.unmount()
   return text

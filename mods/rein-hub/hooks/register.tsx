@@ -1,34 +1,32 @@
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, Register, Timer } from 'claude-code'
+import type { EngineInterface, Register, RenderViewport, Timer } from 'claude-code'
 
 import type { HubRow, HubSnapshot } from '../types'
 import { newHub, resolvePaths, takeSnapshot } from './data'
 import type { Hub } from './data'
 import { activeCount, CONTEXT_MARK, compactGap, estimateCompactAt, fmtDuration, liveCount, modelWindow, removedCount, totalCostText, W } from './format'
-import { fitPane, limitParts, modelLines, modelTable, orderRows, paneRows, table, topLines } from './table'
+import { fitBand, limitParts, modelLines, modelTable, orderRows, table, topLines } from './table'
 import type { Segment } from './table'
 import { registerSolo, soloBandRow, soloStart, soloTurnComplete } from './solo'
 import { callsLine } from './calls'
 import { quotaLine } from './quota'
 
-const PANE = 'rein-hub'
 const REFRESH_MS = 5000
 /** Relative times ("idle 52s") move this often: a redraw from stored timestamps, no reading. */
 const TICK_MS = 1000
+/** The smallest terminal the table opens in by itself: narrower or lower, the hub starts on its one line. */
+const OPEN_COLUMNS = 80
+const OPEN_ROWS = 30
 
 // Change the tag when HubSnapshot changes: a value an earlier version stored
 // outlives a reload and is declined instead of drawn wrong.
 const snapshot = atom({ plugin: 'rein-hub', key: 'snapshot' } as const, null, { shape: 'snapshot-6' })
 const clock = atom({ plugin: 'rein-hub', key: 'clock' } as const, 0, { shape: 'clock-1' })
-/** Whether the pane is on screen. The engine's list of panes redraws nothing, so the band reads this. */
-const isPaneUp = atom({ plugin: 'rein-hub', key: 'isPaneUp' } as const, false)
+/** What /team last asked for: the table or the one line. Null until then, when the terminal's size decides. */
+const isTableOpen = atom({ plugin: 'rein-hub', key: 'isTableOpen' } as const, null as boolean | null)
 
 async function teamRun($: EngineInterface): Promise<string | undefined> {
   return (await $.env.get('REIN_TEAM_RUN')) || undefined
-}
-
-function title(s: HubSnapshot | null): string {
-  return s?.team ? `rein · ${s.team}` : 'rein'
 }
 
 /** The members with a line: a removed one has none (rein team status lists it). */
@@ -36,30 +34,13 @@ function shownRows(s: HubSnapshot): HubRow[] {
   return s.rows.filter(r => r.state !== 'removed')
 }
 
-/** The rows the pane asks for: the members' lines and the totals per model. */
-function wantedRows(s: HubSnapshot): number {
-  return paneRows(shownRows(s).length, modelLines(s.models))
+function hasRoom(viewport: RenderViewport | undefined): boolean {
+  return viewport !== undefined && viewport.columns >= OPEN_COLUMNS && viewport.rows >= OPEN_ROWS
 }
 
-/**
- * Opens the pane (or retitles it) asking for the rows the whole team needs:
- * left out, an inline pane gets a third of the terminal and cuts the table.
- */
-async function openPane($: EngineInterface, ctx: Ctx, s: HubSnapshot | null, raise = false): Promise<void> {
-  ctx.paneRows = s && !s.error ? wantedRows(s) : undefined
-  // `focus` is what brings a pane from behind another's tab: opening it again alone does not.
-  await $.ui.open({ id: PANE, title: title(s), ...(ctx.paneRows ? { rows: ctx.paneRows } : {}), ...(raise ? { focus: true as const } : {}) })
-  await syncPane($)
-}
-
-/**
- * Records, and answers, whether the pane is on screen: open, drawn (an unasked one waits on a narrow
- * terminal) and not behind another pane's tab.
- */
-async function syncPane($: EngineInterface): Promise<boolean> {
-  const isUp = (await $.ui.panes()).some(p => p.id === PANE && p.isPlaced && p.isShown)
-  if (isUp !== (await read($, isPaneUp))) await update($, isPaneUp, () => isUp)
-  return isUp
+/** The rows the table may take: half the terminal, so the conversation and the prompt keep the other half. */
+function roomFor(maxRows: number, viewport: RenderViewport | undefined): number {
+  return viewport === undefined ? maxRows : Math.min(maxRows, Math.floor(viewport.rows / 2))
 }
 
 /**
@@ -75,8 +56,8 @@ type Ctx = {
   self?: { state: 'busy' | 'idle'; since: number }
   selfLimit?: number
   selfCompact?: 'on' | 'off'
-  /** The rows the pane was last opened asking for; a team that grows asks again. */
-  paneRows?: number
+  /** Whether the last drawing above the prompt was the table. */
+  isTableUp?: boolean
 }
 
 /** Where this session compacts, as the session HUD shows it, and the model's window. */
@@ -126,7 +107,7 @@ function applySelf(next: HubSnapshot, ctx: Ctx, usage: Usage): void {
   self.compactAt = ctx.selfLimit
   self.isCompactExact = ctx.selfLimit !== undefined
   self.sessionStartedAt = usage.startedAt
-  // Alive by definition: this is the session drawing the pane.
+  // Alive by definition: this is the session drawing the hub.
   const state = ctx.self ?? { state: 'idle' as const, since: usage.startedAt }
   self.state = state.state
   self.stateSince = state.since
@@ -149,18 +130,15 @@ async function patchSelf($: EngineInterface, ctx: Ctx): Promise<void> {
   }
 }
 
-/**
- * Each second: note whether the pane is on screen (the person switches tabs and resizes with no event),
- * and while it is, move its clock and this session's row. Otherwise nothing more runs: the band shows no times.
- */
+/** Each second, while the table is up: move its clock and this session's row. The one line shows no times. */
 async function second($: EngineInterface, ctx: Ctx): Promise<void> {
-  if (!(await syncPane($))) return
+  if (!ctx.isTableUp) return
   await patchSelf($, ctx)
   const now = await $.clock.now()
   await update($, clock, () => now)
 }
 
-/** Reads the team again and stores the snapshot the pane and the band draw. */
+/** Reads the team again and stores the snapshot the hub draws. */
 async function refresh($: EngineInterface, ctx: Ctx): Promise<void> {
   if (ctx.isRefreshing) return
   ctx.isRefreshing = true
@@ -173,10 +151,6 @@ async function refresh($: EngineInterface, ctx: Ctx): Promise<void> {
     // This session's own figures come from the engine, as the session HUD shows them.
     applySelf(next, ctx, await $.session.usage())
     await update($, snapshot, () => next)
-    if (!next.error && wantedRows(next) !== ctx.paneRows) {
-      const panes = await $.ui.panes()
-      if (panes.some(p => p.id === PANE)) await openPane($, ctx, next)
-    }
   } catch (err) {
     $.ui.log(`rein-hub: ${String(err)}`)
   } finally {
@@ -191,7 +165,7 @@ export const register: Register = on => {
 
   on('session.start', async ($, e, next) => {
     const result = await next(e)
-    await $.command.register({ name: 'team', description: 'Show or hide the rein team hub pane' })
+    await $.command.register({ name: 'team', description: 'Show the rein team table above the prompt, or its one line' })
     ctx.tick?.cancel()
     ctx.second?.cancel()
     if (await teamRun($)) {
@@ -199,7 +173,6 @@ export const register: Register = on => {
       ctx.second = $.clock.every(TICK_MS, () => second($, ctx))
       await readSelfLimit($, ctx)
       await refresh($, ctx)
-      void openPane($, ctx, await read($, snapshot))
     } else {
       await soloStart($)
     }
@@ -227,37 +200,49 @@ export const register: Register = on => {
   })
 
   on('command.run', { command: 'team' }, async $ => {
-    const s = await read($, snapshot)
     if (!(await teamRun($))) return { text: W.noTeam }
-    const panes = await $.ui.panes()
-    // Only a pane on screen is closed. One still waiting for room, or behind another's tab, is shown.
-    const pane = panes.find(p => p.id === PANE)
-    if (pane?.isPlaced && pane.isShown) {
-      await $.ui.close({ id: PANE })
-      await syncPane($)
-      return { text: 'rein hub: closed.' }
-    }
-    await openPane($, ctx, s, pane?.isPlaced === true)
-    return { text: 'rein hub: opened.' }
+    // The other of what is on screen: before the first /team that is what the terminal's size gave.
+    const isUp = ctx.isTableUp ?? (await read($, isTableOpen)) ?? false
+    ctx.isTableUp = !isUp
+    await update($, isTableOpen, () => !isUp)
+    return { text: isUp ? 'rein hub: closed.' : 'rein hub: opened.' }
   })
 
-  // The person's own close: the band is back at once.
-  on('ui.close', { id: PANE }, async ($, e, next) => {
-    const result = await next(e)
-    await syncPane($)
-    return result
-  })
-
-  on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const { Box, Text } = $.ui.resolve(e)
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const s = await read($, snapshot)
-    // Read so the second's tick redraws the pane; the engine's own time stands in before the first.
-    const tickAt = await read($, clock)
-    const now = Math.max(tickAt, await $.clock.now())
+    if (!s) return (await soloBandRow($, e, e.props.hasSurvey)) ?? next(e)
+    if (e.props.hasSurvey) return next(e)
+    const isOpen = (await read($, isTableOpen)) ?? hasRoom(e.viewport)
+    ctx.isTableUp = isOpen
+    if (!isOpen && s.error) return next(e)
+    const { Box, Text } = $.ui.resolve(e)
     const w = W
-    const columns = e.props.bodyColumns ?? 60
 
-    if (!s) return <Text dimColor>{w.noTeam}</Text>
+    if (!isOpen) {
+      const busy = s.rows.filter(r => r.state === 'busy').length
+      const exited = s.rows.filter(r => !r.isLead && r.state === 'exited').length
+      const max = s.max !== undefined ? `/${s.max}` : ''
+      const limits = limitParts(s.rateLimits, await $.clock.now(), false)
+      return (
+        <Text wrap="truncate-end">
+          <Text bold color="claude">{`${w.team} ${s.team}`}</Text>
+          <Text dimColor> │ </Text>
+          <Text>{`${activeCount(s.rows)}${max} ${w.active}`}</Text>
+          <Text dimColor>{` · ${busy} ${w.busy}`}</Text>
+          {exited > 0 && <Text color="error">{` · ${exited} ${w.exited}`}</Text>}
+          <Text dimColor> │ </Text>
+          <Text>{`${totalCostText(s.rows)} ${w.est}`}</Text>
+          {limits.length > 0 && <Text dimColor> │ </Text>}
+          {limits.map(seg => (
+            <Text color={seg.color} dimColor={seg.dim}>
+              {seg.text}
+            </Text>
+          ))}
+          <Text dimColor> │ /team</Text>
+        </Text>
+      )
+    }
+
     if (s.error) {
       return (
         <Box flexDirection="column">
@@ -267,6 +252,10 @@ export const register: Register = on => {
       )
     }
 
+    // Read so the second's tick redraws the table; the engine's own time stands in before the first.
+    const tickAt = await read($, clock)
+    const now = Math.max(tickAt, await $.clock.now())
+    const columns = e.props.bodyColumns
     const max = s.max !== undefined ? `/${s.max}` : ''
     // A removed member has no line; its cost stays in the total, which the header says by counting it.
     const removed = removedCount(s.rows)
@@ -291,10 +280,10 @@ export const register: Register = on => {
       ],
       columns,
     )
-    // Short of room (the person sized the pane, or the layout spares less than it asked) the pane
-    // drops its blank lines, then members, and says how many: never a silent cut.
+    // Short of room the table drops its blank lines, then the rule, the totals and members, and says
+    // what it left out: never a silent cut.
     const totals = modelLines(s.models)
-    const fitted = fitPane(orderRows(shownRows(s)), e.props.scroll.bodyRows - (top.length - 1), totals)
+    const fitted = fitBand(orderRows(shownRows(s)), roomFor(e.props.maxRows, e.viewport) - (top.length - 1), totals)
     const t = table(fitted.rows, now, columns, w)
     const rule: Segment[] = [{ text: '─'.repeat(t.width), dim: true }]
     const lines = fitted.hasRule ? [...t.lines.slice(0, 1), rule, ...t.lines.slice(1)] : t.lines
@@ -304,7 +293,8 @@ export const register: Register = on => {
     const noTotals = totals > 0 && !fitted.hasModels ? `${w.totalsHidden} · ` : ''
     const isOutOfDate = shownRows(s).some(r => r.isContextOutOfDate)
     return (
-      <Box flexDirection="column">
+      // With no frame, the blank line above is what parts the table from the conversation.
+      <Box flexDirection="column" marginTop={fitted.hasGaps ? 1 : 0}>
         {top.map(l => line(Text, l))}
         <Box marginTop={fitted.hasGaps ? 1 : 0} flexDirection="column">
           {line(Text, t.header)}
@@ -327,40 +317,9 @@ export const register: Register = on => {
       </Box>
     )
   })
-
-  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    const s = await read($, snapshot)
-    // The pane's top line says what the band does, and its last how to close it: one of the two shows.
-    if (!s) return (await soloBandRow($, e, e.props.hasSurvey)) ?? next(e)
-    if (e.props.hasSurvey || s.error || (await read($, isPaneUp))) return next(e)
-    const { Text } = $.ui.resolve(e)
-    const w = W
-    const busy = s.rows.filter(r => r.state === 'busy').length
-    const exited = s.rows.filter(r => !r.isLead && r.state === 'exited').length
-    const max = s.max !== undefined ? `/${s.max}` : ''
-    const band = limitParts(s.rateLimits, await $.clock.now(), false)
-    return (
-      <Text wrap="truncate-end">
-        <Text bold color="claude">{`${w.team} ${s.team}`}</Text>
-        <Text dimColor> │ </Text>
-        <Text>{`${activeCount(s.rows)}${max} ${w.active}`}</Text>
-        <Text dimColor>{` · ${busy} ${w.busy}`}</Text>
-        {exited > 0 && <Text color="error">{` · ${exited} ${w.exited}`}</Text>}
-        <Text dimColor> │ </Text>
-        <Text>{`${totalCostText(s.rows)} ${w.est}`}</Text>
-        {band.length > 0 && <Text dimColor> │ </Text>}
-        {band.map(seg => (
-          <Text color={seg.color} dimColor={seg.dim}>
-            {seg.text}
-          </Text>
-        ))}
-        <Text dimColor> │ /team</Text>
-      </Text>
-    )
-  })
 }
 
-/** One line of the pane: its segments as nested Text, cut at the pane's edge. */
+/** One line of the table: its segments as nested Text, cut at the edge. */
 function line(Text: ReturnType<EngineInterface['ui']['resolve']>['Text'], segs: readonly Segment[]) {
   return (
     <Text wrap="truncate-end">

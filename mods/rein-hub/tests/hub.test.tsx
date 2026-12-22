@@ -4,7 +4,7 @@ import type { On } from 'claude-code'
 import { addLine, compactGap, costOf, emptyTally, estimateCompactAt, fmtK, modelWindow, parseAutocompact, parseProcStart, stateOf, tallyCost, tallyModels, totalCostText, W } from '../hooks/format'
 import { callsLine, callsOverOf } from '../hooks/calls'
 import { quotaLine, quotaOf } from '../hooks/quota'
-import { fitPane, modelLines, modelTable, orderRows, paneRows, table } from '../hooks/table'
+import { bandRows, fitBand, modelLines, modelTable, orderRows, table } from '../hooks/table'
 import { contextDigest } from '../shared/context-digest.js'
 import type { HubRow } from '../types'
 
@@ -97,10 +97,7 @@ const reads: string[] = []
 const toBase64 = (bytes: Uint8Array): string => (bytes as unknown as { toBase64(): string }).toBase64()
 
 /** Answers `$.fs` from FILES, and the session's own nouns, beneath the plugin. */
-type World = { threshold?: number | null; rateLimits?: { kind: string; percentUsed: number; resetsAt?: string }[]; pane?: FakePane; opens?: object[] }
-/** The hub's pane as the engine would list it; opening and closing it move `isOpen`. */
-type FakePane = { isOpen: boolean; isPlaced: boolean; isShown: boolean }
-const ON_SCREEN: FakePane = { isOpen: true, isPlaced: true, isShown: true }
+type World = { threshold?: number | null; rateLimits?: { kind: string; percentUsed: number; resetsAt?: string }[]; opens?: object[] }
 
 /** The paths the fake disk reports as symbolic links, with the kind of what each leads to. */
 const LINKS = new Map<string, 'file' | 'other'>()
@@ -157,19 +154,10 @@ function world(on: On, env: Record<string, string>, opts: World = {}) {
     },
   }))
   on('command.register', () => ({ value: { command: 'team' } }))
+  // The hub draws above the prompt and opens no pane, which the engine would frame: a test reads `opens`.
   on('ui.open', (_, e) => {
     opts.opens?.push(e)
-    // As the engine does it: only `focus` brings a pane from behind another's tab.
-    if (opts.pane) Object.assign(opts.pane, { isOpen: true, ...(e.focus ? { isShown: true } : {}) })
     return { value: { isPlaced: true } }
-  })
-  on('ui.close', () => {
-    if (opts.pane) opts.pane.isOpen = false
-    return { value: undefined }
-  })
-  on('ui.panes', () => {
-    const { isOpen, ...where } = opts.pane ?? { isOpen: false }
-    return { value: isOpen ? [{ id: 'rein-hub', title: 'rein', isFocused: false, ...where }] : [] } as never
   })
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   return clock
@@ -177,11 +165,12 @@ function world(on: On, env: Record<string, string>, opts: World = {}) {
 
 const TEAM_ENV = { HOME, REIN_TEAM_RUN: 'rein-forge-01' }
 
-const PANE = {
+/** The table above the prompt, on a terminal roomy enough for it to open by itself. */
+const TABLE = {
   plugin: 'rein-hub',
-  component: 'Pane',
-  requestId: 'rein-hub',
-  props: { title: 'rein', isFocused: false, bodyColumns: 70, placement: 'dock', scroll: { offset: 0, bodyRows: 40 }, view: {} },
+  component: 'AbovePrompt',
+  props: { isWorking: false, hasSurvey: false, isCollapsed: false, maxRows: 40, bodyColumns: 70, scroll: { offset: 0, bodyRows: 40 }, view: {} },
+  viewport: { columns: 150, rows: 80 },
 } as const
 
 const BAND = {
@@ -194,11 +183,11 @@ async function texts(ui: { find: (q: object) => Promise<{ text?: string } | unde
   return Promise.all(patterns.map(async text => (await ui.find({ type: 'Text', text }))?.text))
 }
 
-// ------------------------------------------------------------------ the pane and the band
+// ------------------------------------------------------------------ the table and the one line
 
-const WIDE = { ...PANE, props: { ...PANE.props, bodyColumns: 140 } }
+const WIDE = { ...TABLE, props: { ...TABLE.props, bodyColumns: 140 } }
 
-test('the pane is a table: one line per member, columns aligned', async ($, on) => {
+test('the hub is a table: one line per member, columns aligned', async ($, on) => {
   world(on, TEAM_ENV)
   await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
 
@@ -230,7 +219,7 @@ test("last: the tool padded to the widest, its age right-aligned in a subcolumn,
     world(on, TEAM_ENV)
     await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
     const rows = async (cols: number) => {
-      const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: cols }, surface: 'terminal' })
+      const ui = await $.ui.mount({ ...TABLE, props: { ...TABLE.props, bodyColumns: cols }, surface: 'terminal' })
       const lines = (await texts(ui, [/^○ +lead/, /developer-01/, /sdd-01/])) as string[]
       await ui.unmount()
       return lines
@@ -270,7 +259,7 @@ test('a tool without a time lines up with the others, and is cut as they are', (
   // The timeless tool starts where the others do; its empty age leaves no trailing blanks.
   const at = wide[0]!.indexOf('SendMessage')
   expect(wide.map(l => l.slice(at))).toEqual(['SendMessage    5s ago', 'WebFetch', 'Read        2h06m ago'])
-  // Short of room it is cut as far as the others: the widest pane that cuts SendMessage to "Se…".
+  // Short of room it is cut as far as the others: the widest table that cuts SendMessage to "Se…".
   let width = [...wide[0]!].length
   while (width > 40 && !text(width)[0]!.includes('Se…')) width--
   const tight = text(width)
@@ -329,7 +318,7 @@ test('rows go by state, the latest change first in each, the lead always on top'
   expect(names(orderRows(moved)).slice(0, 4)).toEqual(['lead', 'architect-01', 'developer-02', 'developer-01'])
 })
 
-test('the pane draws the team in that order', async ($, on) => {
+test('the table draws the team in that order', async ($, on) => {
   // Two of the six extras are up: architect-01 idle, developer-03 busy.
   const up = {
     [`${HOME}/.claude/sessions/333.json`]: session(333, 'rein-forge-01-extra-0', 'arch-id', 'idle', '800'),
@@ -341,7 +330,7 @@ test('the pane draws the team in that order', async ($, on) => {
     world(on, TEAM_ENV)
     await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
     const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
-    const { lines } = await paneLines(ui)
+    const { lines } = await tableLines(ui)
     await ui.unmount()
     const members = lines.filter(l => /^[○●✕◌?] /.test(l)).map(l => l.split(/ +/)[1])
     // The lead; the busy, both busy 12s, in the team's order; the idle; the exited in the team's order.
@@ -525,47 +514,56 @@ const BIG_RUN = {
 }
 const BIG_FILES = { [`${STATE}/rein-forge-01.json`]: JSON.stringify(BIG_RUN) }
 
-/** The pane's lines as drawn: each line is a Text cut at the edge, and each blank line a Box's top margin. */
-async function paneLines(ui: { findAll: (q: object) => Promise<{ props: Record<string, unknown>; text: string }[]> }) {
+/** The table's lines as drawn: each line is a Text cut at the edge, and each blank line a Box's top margin. */
+async function tableLines(ui: { findAll: (q: object) => Promise<{ props: Record<string, unknown>; text: string }[]> }) {
   const lines = (await ui.findAll({ type: 'Text' })).filter(t => t.props.wrap === 'truncate-end').map(t => t.text)
   const gaps = (await ui.findAll({ type: 'Box' })).reduce((n, b) => n + (Number(b.props.marginTop) || 0), 0)
   return { lines, height: lines.length + gaps }
 }
 
-test('the pane asks for the rows the whole team needs, and shows every member when it gets them', async ($, on) => {
+test('the table shows every member and the totals with room for them, and never takes over half the terminal', async ($, on) => {
   await withFiles(BIG_FILES, async () => {
     const opens: object[] = []
     world(on, TEAM_ENV, { opens })
     await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
-    // Nine lines (the lead and eight members), the rule under the lead, the team line, the table's
-    // header, the "updated" line and two blank lines, then the totals per model (two models here: their
-    // header, a line each and the sum, and a blank line): without asking, an inline pane got a third of the terminal.
-    expect(opens.at(-1)).toMatchObject({ id: 'rein-hub', rows: 20 })
-    const ui = await $.ui.mount({ ...WIDE, props: { ...WIDE.props, scroll: { offset: 0, bodyRows: 20 } }, surface: 'terminal' })
-    const { lines, height } = await paneLines(ui)
-    expect(height).toBe(20)
-    expect(lines.filter(l => /^[○●✕◌?·] /.test(l))).toHaveLength(9)
-    expect(lines.at(-1)).toMatch(/^updated .* · \/team$/)
+    const mount = (rows: number) =>
+      $.ui.mount({ ...WIDE, props: { ...WIDE.props, maxRows: rows }, viewport: { columns: 150, rows }, surface: 'terminal' })
+    // Nine lines (the lead and eight members), the rule under the lead, the team line, the table's header,
+    // the "updated" line and three blank lines, then the totals per model (two models here: their header, a
+    // line each and the sum, and a blank line).
+    let ui = await mount(42)
+    let drawn = await tableLines(ui)
+    expect(drawn.height).toBe(21)
+    expect(drawn.lines.filter(l => /^[○●✕◌?·] /.test(l))).toHaveLength(9)
+    expect(drawn.lines.at(-1)).toMatch(/^updated .* · \/team$/)
     await ui.unmount()
+    // 30 rows leave the hub 15, though the engine would give it all 30: the conversation and the prompt stay.
+    ui = await mount(30)
+    drawn = await tableLines(ui)
+    expect(drawn.height).toBeLessThanOrEqual(15)
+    expect(drawn.lines.filter(l => /^[○●✕◌?·] /.test(l))).toHaveLength(9)
+    expect(drawn.lines.at(-1)).toMatch(/^totals hidden · updated /)
+    await ui.unmount()
+    expect(opens).toEqual([])
   })
 })
 
-test('a pane shorter than the team drops its blank lines, then its last rows, and says how many', async ($, on) => {
+test('a table with less room than the team drops its blank lines, then its last rows, and says how many', async ($, on) => {
   await withFiles(BIG_FILES, async () => {
     world(on, TEAM_ENV)
     await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
-    const mount = (bodyRows: number) => $.ui.mount({ ...WIDE, props: { ...WIDE.props, scroll: { offset: 0, bodyRows } }, surface: 'terminal' })
+    const mount = (maxRows: number) => $.ui.mount({ ...WIDE, props: { ...WIDE.props, maxRows }, surface: 'terminal' })
 
     // One short: the blank lines go, every member and the rule stay.
     let ui = await mount(14)
-    let drawn = await paneLines(ui)
+    let drawn = await tableLines(ui)
     expect(drawn.height).toBe(13)
     expect(drawn.lines.at(-1)).toMatch(/^totals hidden · updated /)
     await ui.unmount()
 
     // Then the rule goes, before any member.
     ui = await mount(12)
-    drawn = await paneLines(ui)
+    drawn = await tableLines(ui)
     expect(drawn.height).toBe(12)
     expect(drawn.lines.filter(l => l.startsWith('─'))).toEqual([])
     expect(drawn.lines.at(-1)).toMatch(/^totals hidden · updated /)
@@ -574,7 +572,7 @@ test('a pane shorter than the team drops its blank lines, then its last rows, an
     // The screenshot's eight rows: five lines fit, the working and the exited ones among them, and
     // the lead's, idle but never cut, ahead of six exited members.
     ui = await mount(8)
-    drawn = await paneLines(ui)
+    drawn = await tableLines(ui)
     expect(drawn.height).toBeLessThanOrEqual(8)
     const members = drawn.lines.slice(2, -1)
     expect(members).toHaveLength(5)
@@ -592,8 +590,8 @@ test("a rule as wide as the table sets the lead apart from the members", async (
   world(on, TEAM_ENV)
   await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
   for (const bodyColumns of [140, 80]) {
-    const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns }, surface: 'terminal' })
-    const { lines } = await paneLines(ui)
+    const ui = await $.ui.mount({ ...TABLE, props: { ...TABLE.props, bodyColumns }, surface: 'terminal' })
+    const { lines } = await tableLines(ui)
     // The team line, the header, the lead, the rule, then the members.
     expect(lines[2]).toMatch(/^○ +lead /)
     const widest = Math.max(...lines.slice(1, -1).filter((_, i) => i !== 2).map(l => [...l].length))
@@ -608,13 +606,11 @@ test("a rule as wide as the table sets the lead apart from the members", async (
 test('a team with no members has no rule under the lead', async ($, on) => {
   const path = `${STATE}/rein-forge-01.json`
   await withFiles({ [path]: JSON.stringify({ ...RUN, members: [] }) }, async () => {
-    const opens: object[] = []
-    world(on, TEAM_ENV, { opens })
+    world(on, TEAM_ENV)
     await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
-    expect(opens.at(-1)).toMatchObject({ id: 'rein-hub', rows: 6 })
     const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
-    const { lines, height } = await paneLines(ui)
-    expect(height).toBe(6)
+    const { lines, height } = await tableLines(ui)
+    expect(height).toBe(7)
     expect(lines.some(l => /^─+$/.test(l))).toBe(false)
     await ui.unmount()
   })
@@ -651,7 +647,7 @@ test("a member's transcripts are read from its own folder: its worktree's, when 
     async () => {
       world(on, TEAM_ENV)
       await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
-      const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 80 }, surface: 'terminal' })
+      const ui = await $.ui.mount({ ...TABLE, props: { ...TABLE.props, bodyColumns: 80 }, surface: 'terminal' })
       const [dev] = await texts(ui, [/developer-01/])
       expect(dev).toBe(`●  developer-01  busy 12s  ━━───  40%  on · @256k · ~153k left  $${DEV_COST.toFixed(2)}      1`)
       await ui.unmount()
@@ -659,19 +655,19 @@ test("a member's transcripts are read from its own folder: its worktree's, when 
   )
 })
 
-test('a narrow pane drops activity, then last, effort, persona and model, before cutting a name; the turns stay', async ($, on) => {
+test('a narrow table drops activity, then last, effort, persona and model, before cutting a name; the turns stay', async ($, on) => {
   world(on, TEAM_ENV)
   await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
-  const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 80 }, surface: 'terminal' })
+  const ui = await $.ui.mount({ ...TABLE, props: { ...TABLE.props, bodyColumns: 80 }, surface: 'terminal' })
   const [head, dev] = await texts(ui, [/^ +member/, /developer-01/])
   expect(head).toBe('   member        state     ctx         compact                   cost  turns')
   expect(dev).toBe(`●  developer-01  busy 12s  ━━───  40%  on · @256k · ~153k left  $${DEV_COST.toFixed(2)}      1`)
   await ui.unmount()
-  const tiny = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 51 }, surface: 'terminal' })
+  const tiny = await $.ui.mount({ ...TABLE, props: { ...TABLE.props, bodyColumns: 51 }, surface: 'terminal' })
   expect((await tiny.find({ type: 'Text', text: /busy 12s/ }))?.text).toBe(`●  developer-01  busy 12s  ━━───  40%  $${DEV_COST.toFixed(2)}      1`)
   await tiny.unmount()
   // Narrower still, the member column gives way last, cut with an ellipsis.
-  const tinier = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 44 }, surface: 'terminal' })
+  const tinier = await $.ui.mount({ ...TABLE, props: { ...TABLE.props, bodyColumns: 44 }, surface: 'terminal' })
   expect((await tinier.find({ type: 'Text', text: /busy 12s/ }))?.text).toBe(`●  devel…  busy 12s  ━━───  40%  $${DEV_COST.toFixed(2)}      1`)
   await tinier.unmount()
 })
@@ -774,14 +770,6 @@ test('a line too long to be a response is left out, and the lines after it still
   })
 })
 
-/** What stands above the prompt: the hub's band, or "engine" when the hub leaves it to the others. */
-async function bandText($: Parameters<TestBody>[0]) {
-  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
-  const text = (await ui.find({ type: 'Text' }))?.text
-  await ui.unmount()
-  return text?.startsWith('team forge') ? 'band' : text
-}
-
 function engineBand(on: On) {
   on('ui.render', ($, e) => {
     const { Text } = $.ui.resolve(e)
@@ -792,68 +780,67 @@ function engineBand(on: On) {
 const teamCommand = ($: Parameters<TestBody>[0]) =>
   $.command.run({ command: 'team', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 120 }, args: '' })
 
-test('the band leaves while the pane is on screen, and is back once it closes', async ($, on) => {
-  const pane = { ...ON_SCREEN, isOpen: false }
-  const clock = world(on, TEAM_ENV, { pane })
-  engineBand(on)
-  // The pane opens by itself at start, in a call the hook does not wait for.
-  await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
-  await clock.advance(0)
-  expect(await bandText($)).toBe('engine')
-  await teamCommand($)
-  expect(pane.isOpen).toBe(false)
-  expect(await bandText($)).toBe('band')
-  await teamCommand($)
-  expect(pane.isOpen).toBe(true)
-  expect(await bandText($)).toBe('engine')
-  // The person's own close (the pane's mark or key) cannot be raised from a test; the second's tick covers it here.
-  pane.isOpen = false
-  await clock.advance(1000)
-  expect(await bandText($)).toBe('band')
-})
+type Terminal = { columns: number; rows: number }
+const ROOMY: Terminal = { columns: 150, rows: 50 }
 
-test('a pane that is open but not on screen keeps the band', async ($, on) => {
-  // Behind another pane's tab.
-  const pane = { ...ON_SCREEN, isShown: false }
-  const clock = world(on, TEAM_ENV, { pane })
-  engineBand(on)
-  await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
-  expect(await bandText($)).toBe('band')
-  // The person switches to it, then the terminal gets too narrow to draw it.
-  pane.isShown = true
-  await clock.advance(1000)
-  expect(await bandText($)).toBe('engine')
-  pane.isPlaced = false
-  await clock.advance(1000)
-  expect(await bandText($)).toBe('band')
-})
+/** What stands above the prompt: the hub's table, its one line, both, or what else is drawn there. */
+async function hubDrawn($: Parameters<TestBody>[0], viewport?: Terminal, props: { hasSurvey?: boolean } = {}) {
+  const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, maxRows: viewport?.rows ?? 3, ...props }, ...(viewport ? { viewport } : {}), surface: 'terminal' })
+  const header = await ui.find({ type: 'Text', text: /^ +member / })
+  const summary = await ui.find({ type: 'Text', text: /│ \/team$/ })
+  const first = (await ui.find({ type: 'Text' }))?.text
+  await ui.unmount()
+  if (header) return summary ? 'both' : 'table'
+  return summary ? 'line' : first
+}
 
-test('/team shows a pane still waiting for a wider terminal instead of closing it', async ($, on) => {
-  const pane = { isOpen: true, isPlaced: false, isShown: false }
+test('the hub starts on the table where there is room, and on its one line in a narrow or low terminal', async ($, on) => {
   const opens: object[] = []
-  world(on, TEAM_ENV, { pane, opens })
-  await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
-  const before = opens.length
-  expect(await teamCommand($)).toMatchObject({ text: 'rein hub: opened.' })
-  expect(opens.length).toBe(before + 1)
-  expect(pane.isOpen).toBe(true)
-})
-
-test("/team brings a pane from behind another's tab, and the next one closes it", async ($, on) => {
-  const pane = { ...ON_SCREEN, isShown: false }
-  const opens: { focus?: boolean }[] = []
-  const clock = world(on, TEAM_ENV, { pane, opens })
+  world(on, TEAM_ENV, { opens })
   engineBand(on)
   await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
-  await clock.advance(0)
-  // Opening unasked, at start, never takes the keyboard.
-  expect(opens.filter(o => o.focus)).toEqual([])
-  expect(await teamCommand($)).toMatchObject({ text: 'rein hub: opened.' })
-  expect(opens.at(-1)?.focus).toBe(true)
-  expect(pane).toEqual(ON_SCREEN)
-  expect(await bandText($)).toBe('engine')
+  expect(await hubDrawn($, ROOMY)).toBe('table')
+  expect(await hubDrawn($, { columns: 80, rows: 30 })).toBe('table')
+  expect(await hubDrawn($, { columns: 79, rows: 50 })).toBe('line')
+  expect(await hubDrawn($, { columns: 150, rows: 29 })).toBe('line')
+  // Nothing measured yet: the line, which is safe anywhere.
+  expect(await hubDrawn($)).toBe('line')
+  // A survey has the space above the prompt to itself.
+  expect(await hubDrawn($, ROOMY, { hasSurvey: true })).toBe('engine')
+  // Never the engine's pane, which it would draw in a box.
+  expect(opens).toEqual([])
+})
+
+test('/team switches between the table and the one line, and what was asked for holds at any size', async ($, on) => {
+  const opens: object[] = []
+  world(on, TEAM_ENV, { opens })
+  await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+  expect(await hubDrawn($, ROOMY)).toBe('table')
   expect(await teamCommand($)).toMatchObject({ text: 'rein hub: closed.' })
-  expect(pane.isOpen).toBe(false)
+  expect(await hubDrawn($, ROOMY)).toBe('line')
+  expect(await teamCommand($)).toMatchObject({ text: 'rein hub: opened.' })
+  expect(await hubDrawn($, { columns: 70, rows: 20 })).toBe('table')
+  expect(await teamCommand($)).toMatchObject({ text: 'rein hub: closed.' })
+  expect(await hubDrawn($, ROOMY)).toBe('line')
+  expect(opens).toEqual([])
+})
+
+test('in a low terminal the first /team opens the table', async ($, on) => {
+  world(on, TEAM_ENV)
+  await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+  const low = { columns: 120, rows: 24 }
+  expect(await hubDrawn($, low)).toBe('line')
+  expect(await teamCommand($)).toMatchObject({ text: 'rein hub: opened.' })
+  expect(await hubDrawn($, low)).toBe('table')
+})
+
+test("a run that cannot be read is said in the table's place; the one line leaves the space alone", async ($, on) => {
+  world(on, { ...TEAM_ENV, REIN_TEAM_RUN: 'rein-gone-01' })
+  engineBand(on)
+  await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+  expect(await hubDrawn($, ROOMY)).toBe('rein hub: rein-gone-01')
+  expect(await teamCommand($)).toMatchObject({ text: 'rein hub: closed.' })
+  expect(await hubDrawn($, ROOMY)).toBe('engine')
 })
 
 test('without REIN_TEAM_RUN there is no band and /team says why', async ($, on) => {
@@ -963,7 +950,7 @@ test("a member's own auto-compact wins, then the run's", async ($, on) => {
   }
 })
 
-/** The compact cell of each line of a pane of 140 columns, the lead's engine threshold and the run's auto-compact as given. */
+/** The compact cell of each line of a table of 140 columns, the lead's engine threshold and the run's auto-compact as given. */
 async function compactCells($: Parameters<TestBody>[0], on: On, threshold: number | null, autocompact: string | undefined, advance?: () => Promise<void>) {
   const path = `${STATE}/rein-forge-01.json`
   const before = FILES[path]!
@@ -1083,9 +1070,9 @@ test("each member shows the model and effort rein recorded for it, persona defau
 
 // ------------------------------------------------------------------ compact, the account's limits, the second's tick
 
-const XWIDE = { ...PANE, props: { ...PANE.props, bodyColumns: 200 } }
+const XWIDE = { ...TABLE, props: { ...TABLE.props, bodyColumns: 200 } }
 
-test('the widest pane adds compact and activity: turns, tools, out and age', async ($, on) => {
+test('the widest table adds compact and activity: turns, tools, out and age', async ($, on) => {
   world(on, TEAM_ENV)
   await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
   const ui = await $.ui.mount({ ...XWIDE, surface: 'terminal' })
@@ -1116,7 +1103,7 @@ test('compact says how far each session is from compacting, and warns when littl
   }
 })
 
-test("the account's 5h and 7d limits head the pane and the band, warning past 80%", async ($, on) => {
+test("the account's 5h and 7d limits head the table and the line, warning past 80%", async ($, on) => {
   world(on, TEAM_ENV, {
     rateLimits: [
       { kind: 'five_hour', percentUsed: 44, resetsAt: new Date(NOW + 2 * 3_600_000 + 10 * 60_000).toISOString() },
@@ -1137,8 +1124,8 @@ test("the account's 5h and 7d limits head the pane and the band, warning past 80
   await band.unmount()
 })
 
-test('relative times move each second with the pane open, without reading the team again', async ($, on) => {
-  const clock = world(on, TEAM_ENV, { pane: { ...ON_SCREEN } })
+test('relative times move each second with the table up, without reading the team again', async ($, on) => {
+  const clock = world(on, TEAM_ENV)
   await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
   const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
   expect((await ui.find({ type: 'Text', text: /developer-01/ }))?.text).toMatch(/busy 12s /)
@@ -1173,8 +1160,8 @@ function contextRecord(name: string, taken: { path: string; text: string }[]) {
 
 const REPO_RULE = { path: `${REPO}/all.md`, text: 'Test first.' }
 
-/** The member lines and the pane's last one, with `files` added. */
-async function contextPane($: Parameters<TestBody>[0], on: On, files: Record<string, string>) {
+/** The member lines and the table's last one, with `files` added. */
+async function contextTable($: Parameters<TestBody>[0], on: On, files: Record<string, string>) {
   let lines: (string | undefined)[] = []
   await withFiles(files, async () => {
     world(on, TEAM_ENV)
@@ -1187,7 +1174,7 @@ async function contextPane($: Parameters<TestBody>[0], on: On, files: Record<str
 }
 
 test('a member whose context files changed since it started is marked, and the last line says why', async ($, on) => {
-  const [lead, dev, sdd, last] = await contextPane($, on, {
+  const [lead, dev, sdd, last] = await contextTable($, on, {
     // The same text, as rein trims it: nothing changed for the lead.
     [REPO_RULE.path]: '\nTest first.\n\n',
     [`${REPO}/developer.md`]: 'A rule written after the developer started.',
@@ -1203,7 +1190,7 @@ test('a member whose context files changed since it started is marked, and the l
 })
 
 test('with the files as they were, empty or unusable ones aside, nothing is marked', async ($, on) => {
-  const [, dev, , last] = await contextPane($, on, {
+  const [, dev, , last] = await contextTable($, on, {
     [GLOBAL_ALL]: '  \n',
     [REPO_RULE.path]: REPO_RULE.text,
     // Over 64 KB: no session takes it.
@@ -1218,7 +1205,7 @@ test('context files that are links are read as what they lead to', async ($, on)
   const taken = [{ path: GLOBAL_ALL, text: 'Answer in Portuguese.' }, REPO_RULE]
   LINKS.set(GLOBAL_ALL, 'file').set(REPO_RULE.path, 'file').set(`${REPO}/developer.md`, 'other')
   try {
-    const [, dev, , last] = await contextPane($, on, {
+    const [, dev, , last] = await contextTable($, on, {
       [GLOBAL_ALL]: 'Answer in Portuguese.\n',
       [REPO_RULE.path]: REPO_RULE.text,
       // A link to nothing gives a session nothing.
@@ -1233,7 +1220,7 @@ test('context files that are links are read as what they lead to', async ($, on)
 })
 
 test('a file the session took and is gone marks it too', async ($, on) => {
-  const [, dev] = await contextPane($, on, contextRecord('developer-01', [REPO_RULE]))
+  const [, dev] = await contextTable($, on, contextRecord('developer-01', [REPO_RULE]))
   expect(dev).toMatch(/developer-01 !/)
 })
 
@@ -1315,7 +1302,7 @@ test('a transcript counts its auto compactions: not /compact, sidechains or suba
   expect(t.compactions).toBe(3)
 })
 
-test('the pane counts each session\'s auto compactions, and follows new ones', async ($, on) => {
+test('the table counts each session\'s auto compactions, and follows new ones', async ($, on) => {
   const dev = `${PROJECT}/dev-id.jsonl`
   const files = {
     [dev]: `${DEV_TRANSCRIPT}${boundary('auto')}\n${boundary('manual')}\n${boundary('auto')}\n`,
@@ -1354,7 +1341,7 @@ test('the count has a column only once a session compacted, and it goes before c
   expect(shown.some(s => s.includes('compactions') && !s.includes('compact'))).toBe(false)
 })
 
-/** A busy-free team as a 155-column pane draws it: the lead and two members on worktree branches. */
+/** A busy-free team as a 155-column table draws it: the lead and two members on worktree branches. */
 function teamRows(): HubRow[] {
   const row = (name: string, over: Partial<HubRow> = {}): HubRow => ({
     name, persona: name.replace(/-\d+$/, ''), session: `rein-rein-01-${name}`, isLead: false, isSelf: false, state: 'idle', stateSince: NOW - 60_000,
@@ -1369,14 +1356,14 @@ function teamRows(): HubRow[] {
   ]
 }
 
-test('turns show at every width, with the names of this team, and the pane is drawn at 158 columns and narrower', () => {
+test('turns show at every width, with the names of this team, and the table is drawn at 158 columns and narrower', () => {
   const draw = (width: number) => {
     const t = table(teamRows(), NOW, width, W)
     return { shown: t.shown, text: [t.header, ...t.lines].map(l => l.map(s => s.text).join('')) }
   }
   for (const width of [158, 120, 100, 80, 60]) {
     const { shown, text } = draw(width)
-    // The turns are never the column that gives way, and no line is wider than the pane.
+    // The turns are never the column that gives way, and no line is wider than the table.
     expect(shown).toContain('turns')
     expect(Math.max(...text.map(l => [...l].length))).toBeLessThanOrEqual(width)
     expect(text[0]).toMatch(/ turns$/)
@@ -1387,7 +1374,7 @@ test('turns show at every width, with the names of this team, and the pane is dr
   // Wide: the persona, which repeats the member's name, is the first of those left to go.
   expect(draw(158).shown).toEqual(['mark', 'member', 'persona', 'branch', 'state', 'ctx', 'tokens', 'compact', 'compactions', 'model', 'cost', 'turns'])
   expect(draw(60).shown).toEqual(['mark', 'member', 'state', 'ctx', 'cost', 'turns'])
-  // The widest line a pane that keeps only those needs, with the longest name: about 55 columns.
+  // The widest line a table that keeps only those needs, with the longest name: about 55 columns.
   expect(Math.max(...draw(1).text.map(l => [...l].length))).toBeLessThan(60)
 })
 
@@ -1445,7 +1432,7 @@ test('a busy row stands out, and the others keep their look', () => {
   expect(seg(idle, /^idle +1m/)).toEqual({ text: expect.any(String), dim: true })
 })
 
-test("a top line wider than the pane goes on to the next, limits first, each group whole", async ($, on) => {
+test("a top line wider than the table goes on to the next, limits first, each group whole", async ($, on) => {
   world(on, TEAM_ENV, {
     rateLimits: [
       { kind: 'five_hour', percentUsed: 44, resetsAt: new Date(NOW + 2 * 3_600_000 + 10 * 60_000).toISOString() },
@@ -1458,9 +1445,9 @@ test("a top line wider than the pane goes on to the next, limits first, each gro
   const limits = '5h 44% (2h10m) · 7d 86%'
   const one = `${team}  │  ${counts}  │  ${limits}`
   /** The lines above the table's header, at this width and height. */
-  const top = async (bodyColumns: number, bodyRows = 40) => {
-    const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns, scroll: { offset: 0, bodyRows } }, surface: 'terminal' })
-    const drawn = await paneLines(ui)
+  const top = async (bodyColumns: number, maxRows = 40) => {
+    const ui = await $.ui.mount({ ...TABLE, props: { ...TABLE.props, bodyColumns, maxRows }, surface: 'terminal' })
+    const drawn = await tableLines(ui)
     const color = (await ui.find({ type: 'Text', text: /^86%$/ }))?.props.color
     await ui.unmount()
     return { ...drawn, color, top: drawn.lines.slice(0, drawn.lines.findIndex(l => /^ +member/.test(l))) }
@@ -1472,7 +1459,7 @@ test("a top line wider than the pane goes on to the next, limits first, each gro
   expect(two.color).toBe('warning')
   // Too narrow for the counts beside the team too: each part on its own line.
   expect((await top(60)).top).toEqual([team, counts, limits])
-  // The lines the top takes come out of the pane's room: the gaps go, never a member without being counted.
+  // The lines the top takes come out of the table's room: the gaps go, never a member without being counted.
   const short = await top(90, 9)
   expect(short.height).toBeLessThanOrEqual(9)
   expect(short.lines.filter(l => /^[○●✕] /.test(l))).toHaveLength(3)
@@ -1547,19 +1534,19 @@ test('a line per model: input, output and cache apart, a sum line from two model
 
 test('the totals give way after the rule and before a member', () => {
   const rows: HubRow[] = ['lead', 'a-01', 'b-01'].map((name, i) => ({ name, persona: name, session: name, isLead: i === 0, isSelf: false, state: 'idle' }))
-  // Three lines, the rule, five lines of frame and gaps, and two models' totals (4 lines and a blank).
-  expect(paneRows(3, 4)).toBe(paneRows(3) + 5)
-  expect(fitPane(rows, paneRows(3, 4), 4)).toMatchObject({ hasGaps: true, hasRule: true, hasModels: true, hidden: 0 })
+  // Three lines, the rule, six lines of frame and gaps, and two models' totals (4 lines and a blank).
+  expect(bandRows(3, 4)).toBe(bandRows(3) + 5)
+  expect(fitBand(rows, bandRows(3, 4), 4)).toMatchObject({ hasGaps: true, hasRule: true, hasModels: true, hidden: 0 })
   // Short of the blank lines only.
-  expect(fitPane(rows, paneRows(3, 4) - 1, 4)).toMatchObject({ hasGaps: false, hasRule: true, hasModels: true, hidden: 0 })
+  expect(fitBand(rows, bandRows(3, 4) - 1, 4)).toMatchObject({ hasGaps: false, hasRule: true, hasModels: true, hidden: 0 })
   // Short of the totals: they go, the members and the rule stay; then the rule; then the members.
-  expect(fitPane(rows, 3 + 3 + 4 + 1, 4)).toMatchObject({ hasRule: true, hasModels: true, hidden: 0 })
-  expect(fitPane(rows, 3 + 3 + 4, 4)).toMatchObject({ hasRule: true, hasModels: false, hidden: 0 })
-  expect(fitPane(rows, 3 + 3, 4)).toMatchObject({ hasRule: false, hasModels: false, hidden: 0 })
-  expect(fitPane(rows, 3 + 2, 4)).toMatchObject({ hasModels: false, hidden: 1 })
+  expect(fitBand(rows, 3 + 3 + 4 + 1, 4)).toMatchObject({ hasRule: true, hasModels: true, hidden: 0 })
+  expect(fitBand(rows, 3 + 3 + 4, 4)).toMatchObject({ hasRule: true, hasModels: false, hidden: 0 })
+  expect(fitBand(rows, 3 + 3, 4)).toMatchObject({ hasRule: false, hasModels: false, hidden: 0 })
+  expect(fitBand(rows, 3 + 2, 4)).toMatchObject({ hasModels: false, hidden: 1 })
 })
 
-test("the pane totals the whole team per model: the lead, subagents, a removed member, a switch of model", async ($, on) => {
+test("the table totals the whole team per model: the lead, subagents, a removed member, a switch of model", async ($, on) => {
   const LEAD = [
     assistant('c1', 'claude-opus-5-5', use(20, 30, 5000, 100), [{ type: 'text' }], '2026-12-10T18:59:00.000Z'),
     assistant('c2', 'claude-haiku-5-5', use(1000, 500), [{ type: 'text' }], '2026-12-10T18:59:30.000Z'),
@@ -1568,7 +1555,7 @@ test("the pane totals the whole team per model: the lead, subagents, a removed m
     world(on, TEAM_ENV)
     await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
     const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
-    const { lines } = await paneLines(ui)
+    const { lines } = await tableLines(ui)
     await ui.unmount()
     const at = lines.findIndex(l => /^model +in +out/.test(l))
     // Opus: the developer's two responses, the removed qa's and the lead's first; sonnet: the developer's
@@ -1589,7 +1576,7 @@ test('no response yet: no totals, and no error', async ($, on) => {
     world(on, TEAM_ENV)
     await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
     const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
-    const { lines } = await paneLines(ui)
+    const { lines } = await tableLines(ui)
     await ui.unmount()
     expect(lines.some(l => /^model +in +out/.test(l))).toBe(false)
     expect(lines.at(-1)).toMatch(/^updated /)
@@ -1604,8 +1591,8 @@ test('a member in a worktree shows its branch; one without has an empty cell', a
   await withFiles({ [`${STATE}/rein-forge-01.json`]: JSON.stringify(run), [`${moved}/dev-id.jsonl`]: DEV_TRANSCRIPT }, async () => {
     world(on, TEAM_ENV)
     await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
-    // Wider than the pane that drops the persona to keep the turns.
-    const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 200 }, surface: 'terminal' })
+    // Wider than the table that drops the persona to keep the turns.
+    const ui = await $.ui.mount({ ...TABLE, props: { ...TABLE.props, bodyColumns: 200 }, surface: 'terminal' })
     const [head, coord, dev, sdd] = await texts(ui, [/^ +member/, /^○ +lead/, /developer-01/, /sdd-01/])
     expect(head).toMatch(/persona +branch +state/)
     expect(dev).toContain(`developer  ${branch}  busy`)
@@ -1628,7 +1615,7 @@ test('a session with a profile shows its name and host; the default profile is i
   await withFiles({ [`${STATE}/rein-forge-01.json`]: JSON.stringify(run), [`${PROJECT}/dev-id.jsonl`]: DEV_TRANSCRIPT }, async () => {
     world(on, TEAM_ENV)
     await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
-    const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 220 }, surface: 'terminal' })
+    const ui = await $.ui.mount({ ...TABLE, props: { ...TABLE.props, bodyColumns: 220 }, surface: 'terminal' })
     const [top, head, lead, dev, sdd] = await texts(ui, [/^team forge/, /^ +member/, /^○ +lead/, /developer-01/, /sdd-01/])
     expect(top).toContain('· empresa-a (gateway.example.com:443)')
     expect(head).toMatch(/account +state/)
@@ -1648,7 +1635,7 @@ test('a team with no profile shows the account the record has: the header and ea
   await withFiles({ [`${STATE}/rein-forge-01.json`]: JSON.stringify(run), [`${PROJECT}/dev-id.jsonl`]: DEV_TRANSCRIPT }, async () => {
     world(on, TEAM_ENV)
     await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
-    const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 220 }, surface: 'terminal' })
+    const ui = await $.ui.mount({ ...TABLE, props: { ...TABLE.props, bodyColumns: 220 }, surface: 'terminal' })
     const [top, head, dev] = await texts(ui, [/^team forge/, /^ +member/, /developer-01/])
     expect(top).toContain('· claude.ai')
     expect(head).toMatch(/account +state/)
@@ -1660,7 +1647,7 @@ test('a team with no profile shows the account the record has: the header and ea
 test('a team with no profile draws no profile column and no profile in the header', async ($, on) => {
   world(on, TEAM_ENV)
   await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
-  const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 220 }, surface: 'terminal' })
+  const ui = await $.ui.mount({ ...TABLE, props: { ...TABLE.props, bodyColumns: 220 }, surface: 'terminal' })
   const [head] = await texts(ui, [/^ +member/])
   expect(head).not.toContain('account')
   await ui.unmount()
@@ -1710,7 +1697,7 @@ test('a stopped team says when its window resets, and a state that is not what r
 
 // ------------------------------------------------------------------ the model-call stop of a turn (ADR 0014)
 
-test('the pane names the sessions that passed the model-call stop, and says nothing when none did', () => {
+test('the table names the sessions that passed the model-call stop, and says nothing when none did', () => {
   expect(callsOverOf(RUN as never)).toEqual([])
   expect(callsLine([])).toEqual([])
   const over = callsOverOf({ ...RUN, modelCallsOver: { 'dev-01': { at: 5 }, 'dev-02': { at: 9, paused: true }, 'a;b': { at: 1 }, '-x': { at: 'n' } } } as never)
