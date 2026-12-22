@@ -1,5 +1,5 @@
 import { chmodSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync, realpathSync } from 'node:fs';
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { runGit, type GitResult } from '../locations.js';
 
 /**
@@ -40,6 +40,12 @@ function read(git: Git, cwd: string, ...args: string[]): string | undefined {
 /** The full name of the branch `base` (a tag of the same name does not stand for it). */
 function baseRef(base: string): string {
   return base.startsWith('refs/') ? base : `refs/heads/${base}`;
+}
+
+/** `git worktree list --porcelain`, each path as this system writes it: git writes `/` on Windows too. */
+function worktreeList(git: Git, repo: string): string {
+  const listed = git(repo, ['worktree', 'list', '--porcelain']).out;
+  return listed.replace(/^worktree (.+)$/gm, (_, path: string) => `worktree ${resolve(path)}`);
 }
 
 /**
@@ -162,11 +168,11 @@ export function create(git: Git, spec: WorktreeSpec, options: CreateOptions): Cr
   const { repo, path, branch, base } = spec;
   const sub = relative(repo, options.cwd ?? repo);
   if (sub.startsWith('..') || isAbsolute(sub)) throw new Error(`${options.cwd} is not inside ${repo}`);
-  if (sub && read(git, repo, 'rev-parse', '--verify', '--quiet', `${baseRef(base)}:${sub}`) === undefined) {
+  if (sub && read(git, repo, 'rev-parse', '--verify', '--quiet', `${baseRef(base)}:${sub.split(sep).join('/')}`) === undefined) {
     throw new Error(`${sub} is not in ${base}; commit it or run the team from the root of ${repo}`);
   }
   const branchExisted = read(git, repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}`) !== undefined;
-  const registered = (): boolean => git(repo, ['worktree', 'list', '--porcelain']).out.split('\n').includes(`worktree ${path}`);
+  const registered = (): boolean => worktreeList(git, repo).split('\n').includes(`worktree ${path}`);
   const wasRegistered = registered();
   const added = git(repo, options.existingBranch ? ['worktree', 'add', path, branch] : ['worktree', 'add', '-b', branch, path, baseRef(base)]);
   // What this call made goes when it fails: nobody has work in a worktree or on a branch that is new, and
@@ -315,7 +321,7 @@ export function isForgotten(git: Git, { repo, path, branch }: WorktreeSpec): boo
 
 /** Why git has the worktree locked, when it does and says so. */
 function lockReason(git: Git, repo: string, path: string): string | undefined {
-  const blocks = (read(git, repo, 'worktree', 'list', '--porcelain') ?? '').split('\n\n');
+  const blocks = worktreeList(git, repo).split('\n\n');
   const lines = blocks.find((block) => block.split('\n')[0] === `worktree ${path}`)?.split('\n') ?? [];
   return lines.find((line) => line.startsWith('locked '))?.slice('locked '.length);
 }

@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { checkoutRoot, contextRoot, findProjectRoot, git, home, projectReinDir, realRoot, reinConfigDir, reinStateDir, repositoryRoot, runGit } from '../src/locations.js';
+import { projectRoots } from '../src/team/lead-settings.js';
 import { GIT_ENV, sh, write } from './fakes/repo.js';
 import { tmpDir } from './fakes/tmp.js';
 
@@ -52,6 +53,14 @@ describe('git about the repository', () => {
     };
     return { base, mine: make('mine'), other: make('other') };
   }
+
+  it('gives each root as this system writes paths, not as git prints it', () => {
+    const { mine } = repos();
+    const pkg = join(mine, 'pkg');
+    mkdirSync(pkg);
+    expect(checkoutRoot(pkg)).toBe(mine);
+    expect(projectRoots(pkg)).toEqual([mine]);
+  });
 
   it('ignores a GIT_DIR and a GIT_WORK_TREE it inherits', () => {
     const { mine, other } = repos();
