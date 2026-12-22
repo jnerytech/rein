@@ -70,11 +70,11 @@ the menu mark a built-in persona that has a complement in any layer: `(+ complem
 on your machine until you have git track it.
 
 A hook lets the session edit only that file, and rein's `--settings` deny `sed`, `cp`, `mv`, `rm`, `rmdir`, `touch`, `mkdir` and `ln`
+(in the Bash and PowerShell tools, with the PowerShell ones that write files, such as `Remove-Item` and `Set-Content`)
 and every other context and persona file. The session starts with `--setting-sources user`, so the project's own settings
 (permissions, hooks, environment) do not apply; its `CLAUDE.md` is still read. rein tells you before the session if your
 Claude Code is not the version this was measured on (2.1.349). On native Windows the session does not open with a Claude
-Code older than 2.1.295, and the commands above, with the PowerShell ones that write files (`Remove-Item`, `Set-Content`
-and the like), are denied in the PowerShell tool too. What stays outside the guard:
+Code older than 2.1.295. What stays outside the guard:
 
 - The hook of a plugin you pass with `--plugin-dir` still runs, and it can allow a write. You pass that flag; the project
   cannot turn a plugin on (its `enabledPlugins` is not read).

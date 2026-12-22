@@ -257,7 +257,8 @@ the folder, and every later command and every member uses it, so the lead and th
 account, whatever the tmux server or your terminal hold. rein fixes the folder's address and its `apiKeyHelper` in the
 `--settings` of the lead and of every member, so the files of the project cannot change them, and takes every
 `ANTHROPIC_*`, `CLAUDE_CODE_OAUTH_*` and `CLAUDE_CODE_USE_*` variable out of what the lead, the members and the name
-suggestions start with (`CLAUDE_CODE_USE_POWERSHELL_TOOL` stays: it turns a tool on and chooses no provider). A `--settings` you pass is not used by a team.
+suggestions start with (`CLAUDE_CODE_USE_POWERSHELL_TOOL` stays: it turns a tool on and chooses no
+provider). A `--settings` you pass is not used by a team.
 
 The folder has to hold the whole account, or rein stops before it starts anything and says what is missing:
 

@@ -292,6 +292,7 @@ const en = {
   quota: {
     limitLine: (limits: string, margins: string, resume: string): string => `rein: quota limit ${limits}; margins ${margins}; resume ${resume}.`,
     projectStatusLine: "rein: the project's own status line is off while the quota limit is on.",
+    noNode: 'rein: `node` is not in PATH, so the quota limit is not measured: on Windows its status line starts `node`. Add the folder of node.exe to PATH, then open the team again.',
     unquotable: (word: string): string =>
       `The quota limit cannot be measured on Windows: its status line cannot name ${word}, which has a quote or a control character. Move rein, its state folder (XDG_STATE_HOME) or the Claude Code folder to a path without one, or leave the limit off.`,
     hooksOff: (file: string): string => `Your settings turn all hooks off (disableAllHooks in ${file}); the quota limit needs them. Turn the setting off, or the limit with rein team quota --off.`,
@@ -1310,6 +1311,7 @@ const ptBR: MenuTexts = {
   quota: {
     limitLine: (limits: string, margins: string, resume: string): string => `rein: limite de cota ${limits}; margens ${margins}; retomada ${resume}.`,
     projectStatusLine: 'rein: a linha de status do próprio projeto fica desligada enquanto o limite de cota estiver ligado.',
+    noNode: 'rein: o `node` não está no PATH, então o limite de cota não é medido: no Windows a linha de status chama o `node`. Ponha a pasta do node.exe no PATH e abra a equipe de novo.',
     unquotable: (word: string): string =>
       `O limite de cota não pode ser medido no Windows: a linha de status não consegue citar ${word}, que tem uma aspa ou um caractere de controle. Mova o rein, a pasta de estado dele (XDG_STATE_HOME) ou a pasta do Claude Code para um caminho sem isso, ou deixe o limite desligado.`,
     hooksOff: (file: string): string => `Suas configurações desligam todos os hooks (disableAllHooks em ${file}); o limite de cota precisa deles. Desligue a configuração, ou o limite com rein team quota --off.`,

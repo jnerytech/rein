@@ -71,11 +71,11 @@ O `rein --list` e o menu marcam uma persona embutida que tem um complemento em q
 padrão, então o arquivo fica só na sua máquina até você mandar o git rastrear.
 
 Um hook deixa a sessão editar só esse arquivo, e o `--settings` do rein nega `sed`, `cp`, `mv`, `rm`, `rmdir`, `touch`, `mkdir` e `ln`
-e todo outro arquivo de contexto e de persona. A sessão começa com `--setting-sources user`, então as configurações do
+(nas ferramentas Bash e PowerShell, com os comandos do PowerShell que escrevem arquivos, como `Remove-Item` e
+`Set-Content`) e todo outro arquivo de contexto e de persona. A sessão começa com `--setting-sources user`, então as configurações do
 próprio projeto (permissões, hooks, ambiente) não valem; o `CLAUDE.md` dele continua sendo lido. O rein avisa antes da
 sessão se o seu Claude Code não é a versão em que isto foi medido (2.1.349). No Windows nativo a sessão não abre com um
-Claude Code anterior à 2.1.295, e os comandos acima, com os do PowerShell que escrevem arquivos (`Remove-Item`,
-`Set-Content` e parecidos), são bloqueados também na ferramenta PowerShell. O que fica fora da proteção:
+Claude Code anterior à 2.1.295. O que fica fora da proteção:
 
 - O hook de um plugin que você passa com `--plugin-dir` continua rodando e pode liberar uma escrita. Quem passa essa flag é
   você; o projeto não liga plugin (o `enabledPlugins` dele não é lido).

@@ -322,6 +322,7 @@ Claude Code runs a hook command in PowerShell when it finds no Git Bash, and Pow
 `"<node>" "<script>" || exit 2`: the guard did not run and the write went through (measured). On Windows
 only, the hooks of section 2 are written without a shell (`command` is node, `args` the script), and the
 `PreToolUse` guard has `"onFailure": "block"` in place of `|| exit 2`. That needs Claude Code 2.1.295, so
-rein does not open a lead or a guided session on an older one. Each `Bash(...)` deny rule has a
-`PowerShell(...)` one beside it. Elsewhere the settings are as before. These rules stop mistakes; they
-are not a security boundary.
+rein does not open a lead or a guided session on an older one. Elsewhere the hooks are written as
+before. On every system each `Bash(...)` deny rule has a `PowerShell(...)` one beside it, because the
+PowerShell tool can be turned on outside Windows too. These rules stop mistakes; they are not a
+security boundary.

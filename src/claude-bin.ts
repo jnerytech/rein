@@ -54,12 +54,12 @@ function problem(say: (texts: MenuTexts) => string): Found {
 }
 
 /** The folders of `PATH` that are full paths, in order. The variable's name has any letters, and Node takes the first in sorted order. */
-function pathFolders(env: NodeJS.ProcessEnv): string[] {
+export function pathFolders(env: NodeJS.ProcessEnv, full: (path: string) => boolean = isFull): string[] {
   const name = Object.keys(env)
     .filter((key) => key.toUpperCase() === 'PATH')
     .sort()[0];
   const entries = (name === undefined ? '' : (env[name] ?? '')).match(/(?:"[^"]*"|[^;"])+/g) ?? [];
-  return entries.map((entry) => entry.replace(/"/g, '')).filter(isFull);
+  return entries.map((entry) => entry.replace(/"/g, '')).filter(full);
 }
 
 /** The program the npm launcher `cmd` stands for. */

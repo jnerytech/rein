@@ -5,9 +5,11 @@
  * no terminal to answer in, cannot loosen a limit: the menu and a saved team file reach the record through
  * it too, so none of them goes around the rule.
  */
+import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import { RefusedError, UsageError } from '../args.js';
+import { pathFolders } from '../claude-bin.js';
 import { insideSession } from '../connection.js';
 import { safeRead } from '../fs-util.js';
 import { reinStateDir } from '../locations.js';
@@ -72,6 +74,17 @@ function windowsLine(words: readonly string[], lang: string): string {
 }
 
 /**
+ * The line to say when, on Windows, `PATH` has no `node`: the meter's status line names it with no path (`windowsLine`),
+ * so nothing would be measured and the limit never reached. Undefined elsewhere, and without a limit.
+ */
+export function nodeMissing(run: TeamRun, ports: Pick<TeamPorts, 'env' | 'platform'>): string | undefined {
+  if ((ports.platform ?? process.platform) !== 'win32' || !quotaOf(run)) return undefined;
+  // `isAbsolute` of this system, not only a Windows path: the tests pass the platform in.
+  const hasNode = pathFolders(ports.env, isAbsolute).some((folder) => existsSync(join(folder, 'node.exe')));
+  return hasNode ? undefined : textsFor(run.options.lang).quota.noNode;
+}
+
+/**
  * The `--settings` that make a session measure the quota: its status line is the meter, run every
  * `REFRESH_SECONDS` seconds. The command line has absolute paths and the limits, no environment variable
  * and nothing of the account. Undefined without a limit: a team without one gets no status line, no file and no setting.
@@ -100,7 +113,7 @@ function guardSettings(run: TeamRun, member: string, env: NodeJS.ProcessEnv, pla
   // The hook fails open, as the flag it reads does: it is no guard (which would stop a team for a missing file).
   const hook = scriptHook([script, values.flag, values.member, values.checkpoint], { platform });
   const deny = (path: string, below = ''): string => `Edit(${absoluteRulePath(path)}${below})`;
-  const commands = ['Bash(rein team quota*)', ...(platform === 'win32' ? ['PowerShell(rein team quota*)'] : [])];
+  const commands = ['Bash(rein team quota*)', 'PowerShell(rein team quota*)'];
   return {
     hooks: { PostToolBatch: [{ hooks: [hook] }] },
     env: { [GUARD_ENV.flag]: values.flag, [GUARD_ENV.member]: values.member, [GUARD_ENV.checkpoint]: values.checkpoint },
@@ -204,6 +217,8 @@ export function setQuota(run: TeamRun, change: QuotaChange, ports: TeamPorts): T
     const kind = before === undefined ? undefined : prior === undefined ? 'off' : loosening(prior, next);
     if (kind !== undefined && confined) throw new RefusedError(t.refused(t.loosens[kind]));
     if (change.continue && confined) throw new RefusedError(t.refused(t.loosens.continue));
+    // A limit whose status line cannot be written would stop every later resume: refused here, with nothing written.
+    if (next) meterSettings({ ...current, options: { ...current.options, quota: next } }, 'lead', ports);
     // Under the lock, with the new limits: what `--continue` makes of the state, or why it cannot.
     const resumed = next && change.continue ? continuedState(current, next, ports) : undefined;
     if (next === undefined) {

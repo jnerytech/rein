@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -15,7 +15,7 @@ import { startTeam } from '../src/team/launch.js';
 import { absoluteRulePath, leadSettings, shWord } from '../src/team/lead-settings.js';
 import { modelCallsSettings, turnsDir } from '../src/team/model-calls.js';
 import { realPorts, type TeamPorts } from '../src/team/ports.js';
-import { mergeSettings, meterSettings } from '../src/team/quota.js';
+import { mergeSettings, meterSettings, setQuota } from '../src/team/quota.js';
 import { resumeTeam } from '../src/team/resume.js';
 import type { TeamRun } from '../src/team/registry.js';
 import { leadArgs } from '../src/team/session-args.js';
@@ -24,6 +24,17 @@ import { tmpDir } from './fakes/tmp.js';
 
 // ADR 0004 and 0013 on native Windows: the hooks of the sessions run where there is no `sh`, and a guard that cannot run
 // refuses the tool. The platform is passed in, so these run everywhere.
+
+// A fake `claude` is a path that names its version (`fakeClaude`), answered here: a script would not run on every system.
+vi.mock('node:child_process', async (actual) => {
+  const real = await actual<typeof import('node:child_process')>();
+  const spawnSync = (command: string, ...rest: unknown[]) => {
+    const version = /claude-(mute|\d+\.\d+\.\d+)\.exe$/.exec(command)?.[1];
+    if (version === undefined) return (real.spawnSync as (...all: unknown[]) => unknown)(command, ...rest);
+    return version === 'mute' ? { status: 1, stdout: '' } : { status: 0, stdout: `${version} (Claude Code)\n` };
+  };
+  return { ...real, spawnSync };
+});
 
 const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
 const RUN = 'shop-team-01';
@@ -45,10 +56,7 @@ const settingsOf = (args: string[]): Settings => {
 
 /** A `claude` that only answers `--version`; with no `version`, one that answers nothing of the sort. */
 function fakeClaude(dir: string, version?: string): string {
-  const bin = join(dir, `claude-${version ?? 'mute'}`);
-  writeFileSync(bin, `#!/bin/sh\n${version ? `echo "${version} (Claude Code)"` : 'exit 1'}\n`);
-  chmodSync(bin, 0o755);
-  return bin;
+  return join(dir, `claude-${version ?? 'mute'}.exe`);
 }
 
 function sandbox(platform: NodeJS.Platform, { version, state = 'state dir & (more)' }: { version?: string; state?: string } = {}) {
@@ -106,7 +114,6 @@ describe('the hooks of a batch', () => {
       expect(Object.keys(hook)).toEqual(['type', 'command']);
       expect(hook.command).toContain(`${shWord(process.execPath)} `);
     }
-    expect(settings.permissions!.deny.filter((rule) => rule.startsWith('PowerShell'))).toEqual([]);
   });
 
   it('keep their arguments and what refuses when two settings are joined', () => {
@@ -132,21 +139,19 @@ describe('the deny rules', () => {
     expect(absoluteRulePath('\\\\server\\share\\dir')).toBe('//server/share/dir');
   });
 
-  it('have the PowerShell twin of every command on Windows, and none elsewhere', () => {
-    const lead = (platform: NodeJS.Platform) => (leadSettings('/p', NODE, GUARD, undefined, undefined, platform) as Settings).permissions!.deny;
-    const guided = (platform: NodeJS.Platform) => (contextNewGuard([], [], [], NODE, GUARD, [], platform).settings as Settings).permissions!.deny;
+  // Linux and macOS have the PowerShell tool too (`CLAUDE_CODE_USE_POWERSHELL_TOOL` with pwsh): a `Bash` rule alone would not hold there.
+  it.each(['win32', 'linux', 'darwin'] as const)('have the PowerShell twin of every command on %s', (platform) => {
+    const lead = (leadSettings('/p', NODE, GUARD, undefined, undefined, platform) as Settings).permissions!.deny;
+    const guided = (contextNewGuard([], [], [], NODE, GUARD, [], platform).settings as Settings).permissions!.deny;
     for (const rules of [lead, guided]) {
-      const win = rules('win32');
-      for (const bash of win.filter((r) => r.startsWith('Bash('))) expect(win).toContain(`PowerShell(${bash.slice('Bash('.length, -':*)'.length)} *)`);
-      expect(win.filter((r) => !r.startsWith('PowerShell('))).toEqual(rules('linux'));
+      for (const bash of rules.filter((r) => r.startsWith('Bash('))) expect(rules).toContain(`PowerShell(${bash.slice('Bash('.length, -':*)'.length)} *)`);
     }
-    expect(lead('win32')).toContain('PowerShell(git push *)');
+    expect(lead).toContain('PowerShell(git push *)');
     for (const cmdlet of ['Remove-Item', 'Copy-Item', 'Move-Item', 'Rename-Item', 'New-Item', 'Set-Content', 'Add-Content', 'Clear-Content', 'Out-File', 'Tee-Object']) {
-      expect(guided('win32')).toContain(`PowerShell(${cmdlet} *)`);
+      expect(guided).toContain(`PowerShell(${cmdlet} *)`);
     }
-    expect((meterSettings(run, 'developer-01', { env, platform: 'win32' }) as Settings).permissions!.deny).toContain('PowerShell(rein team quota*)');
-    expect((modelCallsSettings(run, 'developer-01', env, 'win32') as Settings).permissions!.deny).toContain('PowerShell(rein team calls*)');
-    expect((modelCallsSettings(run, 'developer-01', env, 'linux') as Settings).permissions!.deny.join()).not.toContain('PowerShell');
+    expect((meterSettings(run, 'developer-01', { env, platform }) as Settings).permissions!.deny).toContain('PowerShell(rein team quota*)');
+    expect((modelCallsSettings(run, 'developer-01', env, platform) as Settings).permissions!.deny).toContain('PowerShell(rein team calls*)');
   });
 
   it('of the user that allow every PowerShell command are told', () => {
@@ -201,6 +206,67 @@ describe('the status line of the quota meter', () => {
   });
 });
 
+describe('a limit turned on for a running team', () => {
+  it('is refused, and not written, when the status line of its meter cannot be', () => {
+    const t = sandbox('win32', { version: '2.1.295', state: "o'brien" });
+    t.start();
+    const before = t.run();
+    expect(() => setQuota(before, { limits: { '5h': 80 } }, t.ports)).toThrow(UsageError);
+    // A limit in the record would stop every resume of the team.
+    expect(t.run()).toEqual(before);
+    expect(() => resumeTeam(t.run(), catalog, {}, t.ports)).not.toThrow();
+  });
+
+  // One team in each case: two in one test are near the time limit on Windows.
+  it.each([['linux', "o'brien"], ['win32', 'state']] as const)('is written on %s when the state folder is %s', (platform, state) => {
+    const t = sandbox(platform, { version: '2.1.295', state });
+    t.start();
+    expect(setQuota(t.run(), { limits: { '5h': 80 } }, t.ports).options.quota).toEqual({ limits: { '5h': 80 } });
+  });
+});
+
+describe('the node the status line starts on Windows', () => {
+  /** A team with a limit whose PATH is one folder, with or without a `node.exe` in it. */
+  function opened(platform: NodeJS.Platform, hasNode: boolean) {
+    const t = sandbox(platform, { version: '2.1.295' });
+    const bin = join(t.base, 'bin');
+    mkdirSync(bin);
+    if (hasNode) writeFileSync(join(bin, 'node.exe'), '');
+    t.env.Path = `.;${bin}`;
+    t.start(withQuota);
+    return t;
+  }
+  const told = (t: ReturnType<typeof opened>) => t.fake.warnings.filter((line) => line.includes('node.exe')).length;
+
+  it('is told when PATH has none, at the start and at a resume', () => {
+    const t = opened('win32', false);
+    expect(told(t)).toBe(1);
+    resumeTeam(t.run(), catalog, {}, t.ports);
+    expect(told(t)).toBe(2);
+  });
+
+  it('is not when PATH has it, or elsewhere', () => {
+    expect(told(opened('win32', true))).toBe(0);
+    expect(told(opened('linux', false))).toBe(0);
+  });
+});
+
+describe('a resume that is refused', () => {
+  it('starts nothing and changes nothing when the meter\'s status line cannot be written', () => {
+    const t = sandbox('win32', { version: '2.1.295' });
+    t.start(withQuota);
+    // The store keeps its folder; what the status line would name now has a quote.
+    t.ports.runs = realPorts({ ...t.env }).runs;
+    t.env.XDG_STATE_HOME = join(t.base, "o'brien");
+    const before = t.run();
+    const starts = t.fake.host.starts.length;
+    expect(() => resumeTeam(before, catalog, {}, t.ports)).toThrow(UsageError);
+    expect(t.fake.host.starts).toHaveLength(starts);
+    expect(t.fake.execs).toHaveLength(1);
+    expect(t.run()).toEqual(before);
+  });
+});
+
 describe('the Claude Code the guards need on Windows', () => {
   it.each(['2.1.294', '2.0.999', '1.9.999'])('a team does not start with %s', (version) => {
     const t = sandbox('win32', { version });
@@ -237,6 +303,18 @@ describe('the Claude Code the guards need on Windows', () => {
     expect(() => resumeTeam(t.run(), catalog, {}, t.ports)).toThrow(/2\.1\.295/);
     expect(t.fake.execs).toHaveLength(1);
     expect(t.fake.host.starts).toHaveLength(sessions);
+  });
+
+  // Open when the resume was planned and closed by the time of opening: the check is made where the lead is opened.
+  it('is asked for when the lead closed while the team was being resumed', () => {
+    const t = sandbox('win32', { version: '2.1.295' });
+    t.start();
+    t.env.REIN_CLAUDE_BIN = fakeClaude(t.base, '2.1.294');
+    const lead = t.run().lead.session;
+    let asked = 0;
+    vi.spyOn(t.fake.claude, 'liveState').mockImplementation((session) => (session === lead && asked++ === 0 ? 'idle' : undefined));
+    expect(() => resumeTeam(t.run(), catalog, { interactive: true }, t.ports)).toThrow(/2\.1\.295/);
+    expect(t.fake.execs).toHaveLength(1);
   });
 
   const creator = (platform: NodeJS.Platform, version?: string) => {

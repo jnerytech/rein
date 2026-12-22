@@ -240,11 +240,11 @@ export function contextNewGuard(
   keep: readonly string[] = [],
   platform: NodeJS.Platform = process.platform,
 ): { settings: object; env: Record<string, string> } {
-  const cmdlets = platform === 'win32' ? DENIED_CMDLETS.map((cmd) => `PowerShell(${cmd} *)`) : [];
+  const cmdlets = DENIED_CMDLETS.map((cmd) => `PowerShell(${cmd} *)`);
   return {
     settings: {
       hooks: { PreToolUse: [{ matcher: EDIT_TOOLS.join('|'), hooks: [scriptHook([guard], { node, guard: true, platform })] }] },
-      permissions: { deny: [...commandDenies(DENIED_COMMANDS, platform), ...cmdlets, ...denied] },
+      permissions: { deny: [...commandDenies(DENIED_COMMANDS), ...cmdlets, ...denied] },
     },
     env: { [FILES_ENV]: JSON.stringify(files), ...(dirs.length ? { [DIRS_ENV]: JSON.stringify(dirs) } : {}), ...(keep.length ? { [KEEP_ENV]: JSON.stringify(keep) } : {}) },
   };

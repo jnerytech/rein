@@ -23,6 +23,15 @@ describe('a rule over a persona folder of Windows', () => {
     expect(broad(folders, root, rule)).toEqual([rule]);
   });
 
+  // Windows names a drive in either case.
+  it.each(['Edit(//C/repos/shop/.rein/**)', 'Edit(//C/Users/me/.config/rein/personas/**)', 'Edit(//c/Repos/Shop/.rein/**)'])('is told in other capitals: %s', (rule) => {
+    expect(broad(folders, root, rule)).toEqual([rule]);
+  });
+
+  it('is not told in other capitals where they make another folder', () => {
+    expect(broad(['/repos/shop/.rein/personas'], '/repos/shop', 'Edit(//repos/Shop/.rein/**)')).toEqual([]);
+  });
+
   it.each(['Edit(src/**)', 'Edit(//c/repos/shop/src/**)', 'Edit(//d/repos/shop/.rein/personas/**)', 'Edit(.rein/personas-old/**)'])('is not: %s', (rule) => {
     expect(broad(folders, root, rule)).toEqual([]);
   });
