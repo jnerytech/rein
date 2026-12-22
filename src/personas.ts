@@ -124,7 +124,7 @@ export interface ParsedPersona extends Tuning {
   invalid: string[];
 }
 
-/** Aliases (opus, sonnet[1m]), full ids (claude-opus-5-5): Claude Code checks the model itself. */
+/** Aliases (opus, sonnet[1m]), full ids (claude-opus-5-6): Claude Code checks the model itself. */
 const MODEL = /^[A-Za-z0-9][A-Za-z0-9._\-[\]]*$/;
 
 /** Splits `---` frontmatter from the prompt body. Reads `name:`, `description:`, `model:`, `effort:`, `workspace:` and the `tier-*:` lines. */

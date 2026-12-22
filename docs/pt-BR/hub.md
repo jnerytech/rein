@@ -81,7 +81,7 @@ uma sessão, sem tabela. Não no modo `-p`, onde não há onde desenhar. Sessõe
 Por padrão o hub é uma linha acima do prompt, em qualquer largura, e nunca quebra:
 
 ```text
-rein · opus-5-5 · medium │ ctx 83k/230k 36% · 147k left │ $1.23 est. · 14 turns │ 5h 44% ↻2h10m · 7d 37% ↻3d │ /hub
+rein · opus-5-6 · medium │ ctx 83k/230k 36% · 147k left │ $1.23 est. · 14 turns │ 5h 44% ↻2h10m · 7d 37% ↻3d │ /hub
 ```
 
 Ela mostra o modelo e o esforço, o contexto usado contra o ponto em que a sessão auto-compacta (a porcentagem e os

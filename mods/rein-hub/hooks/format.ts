@@ -75,6 +75,7 @@ const PRICES: ReadonlyArray<readonly [string, Price]> = [
   ['claude-mythos-5-1', { input: 10, output: 50, read: 0.25 }],
   ['claude-fable-5', { input: 10, output: 50, read: 1 }],
   ['claude-mythos-5', { input: 10, output: 50, read: 1 }],
+  ['claude-opus-5-6', { input: 4, output: 20, read: 0.2 }],
   ['claude-opus-5-5', { input: 4, output: 20, read: 0.2 }],
   ['claude-opus-5', { input: 5, output: 25, read: 0.5 }],
   ['claude-opus-4-8', { input: 5, output: 25, read: 0.5 }],
@@ -82,13 +83,14 @@ const PRICES: ReadonlyArray<readonly [string, Price]> = [
   ['claude-opus-4-6', { input: 5, output: 25, read: 0.5 }],
   ['claude-opus-4-5', { input: 5, output: 25, read: 0.5 }],
   ['claude-opus-4', { input: 15, output: 75, read: 1.5 }],
+  ['claude-sonnet-5-6', { input: 2, output: 10, read: 0.1 }],
   ['claude-sonnet-5-5', { input: 2, output: 10, read: 0.1 }],
   ['claude-sonnet-5', { input: 2, output: 10, read: 0.2 }],
   ['claude-sonnet-4', { input: 3, output: 15, read: 0.3 }],
   ['claude-haiku-5-5', { input: 0.1, output: 0.5, read: 0.01 }],
   ['claude-haiku-4-5', { input: 1, output: 5, read: 0.1 }],
 ]
-const FALLBACK = PRICES.find(([id]) => id === 'claude-opus-5-5')![1]
+const FALLBACK = PRICES.find(([id]) => id === 'claude-opus-5-6')![1]
 
 /** Price of a model id as the API reports it (a `[1m]` suffix, a provider prefix or a date are fine). */
 export function priceOf(model: string): Price | undefined {
@@ -105,7 +107,7 @@ export type Usage = {
   speed?: string
 }
 
-/** USD of one response; unknown models go at Opus 5.5's rates. Fast mode doubles the rates. */
+/** USD of one response; unknown models go at Opus 5.6's rates. Fast mode doubles the rates. */
 export function costOf(model: string, u: Usage): { usd: number; isKnown: boolean } {
   const known = priceOf(model)
   const p = known ?? FALLBACK
@@ -334,7 +336,7 @@ export function fmtUsd(usd: number): string {
   return `$${usd < 10 ? usd.toFixed(2) : usd.toFixed(1)}`
 }
 
-/** "claude-opus-5-5[1m]" → "opus-5-5". */
+/** "claude-opus-5-6[1m]" → "opus-5-6". */
 export function shortModel(model: string): string {
   return model.replace(/^.*?claude-/, '').replace(/\[.*\]$/, '').replace(/-\d{8}$/, '')
 }

@@ -82,7 +82,7 @@ sessions get it alike.
 By default the hub is one line above the prompt, at any width, and it never wraps:
 
 ```text
-rein · opus-5-5 · medium │ ctx 83k/230k 36% · 147k left │ $1.23 est. · 14 turns │ 5h 44% ↻2h10m · 7d 37% ↻3d │ /hub
+rein · opus-5-6 · medium │ ctx 83k/230k 36% · 147k left │ $1.23 est. · 14 turns │ 5h 44% ↻2h10m · 7d 37% ↻3d │ /hub
 ```
 
 It shows the model and effort, the context used against where the session auto-compacts (the percentage and the

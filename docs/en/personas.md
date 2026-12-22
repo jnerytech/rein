@@ -158,7 +158,7 @@ still applies.
 
 | Field | Values |
 | --- | --- |
-| `model` | A Claude Code alias (`opus`, `sonnet`, `haiku`, `opusplan`) or a full model id (`claude-opus-5-5`, with `[1m]` if you want it). rein does not check the name; Claude Code does when the session starts. |
+| `model` | A Claude Code alias (`opus`, `sonnet`, `haiku`, `opusplan`) or a full model id (`claude-opus-5-6`, with `[1m]` if you want it). rein does not check the name; Claude Code does when the session starts. |
 | `effort` | `low`, `medium`, `high`, `xhigh` or `max`. |
 | either | `default`: no default, so Claude Code's applies. |
 | `workspace` | In a team in a git repository: `worktree` (default, the member gets its own [git worktree](worktrees.md#where-members-work-git-worktrees)) or `main` (it works in your checkout). Any other value is ignored with a warning, and the default applies. |

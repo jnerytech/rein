@@ -10,7 +10,7 @@ import { readDotenvFile, type DotenvFile } from './dotenv-file.js';
 import { FAMILIES, ENV_PROFILE, gitChecks, isProfileName, originOf, parseKeyName, statProblem, valueProblem, type Family, type Note, type Suffix } from './env-profile.js';
 import { writeFileAtomic } from './fs-util.js';
 import { runGit } from './locations.js';
-import { MODEL_IDS } from './shared/model-ids.js';
+import { MODEL_IDS, PREVIOUS_MODEL_IDS } from './shared/model-ids.js';
 import { parseDotenv } from './shared/dotenv.js';
 import { editProfileText, type ProfileFields } from './profile-write.js';
 
@@ -40,6 +40,7 @@ export interface Source {
 }
 
 const MODEL_ID_FAMILY = new Map<string, Family>(Object.entries(MODEL_IDS).map(([family, id]) => [id, family as Family]));
+const PREVIOUS_ID_FAMILY = new Map<string, Family>(Object.entries(PREVIOUS_MODEL_IDS));
 
 /** `on` or `off` for what `ENABLE_TOOL_SEARCH` says; anything else is not taken. */
 function toolSearchOf(value: unknown): 'on' | 'off' | undefined {
@@ -72,11 +73,19 @@ function fromJson(text: string): { profiles: SourceProfile[]; ignored: string[];
   }
   const overrides = root.modelOverrides;
   if (overrides && typeof overrides === 'object' && !Array.isArray(overrides)) {
+    const earlier: [string, Suffix, string][] = [];
     for (const [id, name] of Object.entries(overrides as Record<string, unknown>)) {
-      const family = MODEL_ID_FAMILY.get(id);
+      const current = MODEL_ID_FAMILY.get(id);
+      const family = current ?? PREVIOUS_ID_FAMILY.get(id);
       const given = text1(name);
       if (!family || !given) ignored.push(`modelOverrides.${id}`);
-      else values.set(`MODEL_${family.toUpperCase()}` as Suffix, given);
+      else if (current) values.set(`MODEL_${family.toUpperCase()}` as Suffix, given);
+      else earlier.push([id, `MODEL_${family.toUpperCase()}` as Suffix, given]);
+    }
+    // An earlier id only fills a family nothing else named: the current id and the alias variable are the newer word.
+    for (const [id, suffix, given] of earlier) {
+      if (!values.has(suffix)) values.set(suffix, given);
+      else if (values.get(suffix) !== given) ignored.push(`modelOverrides.${id}`);
     }
   }
   const search = env.ENABLE_TOOL_SEARCH === undefined ? undefined : toolSearchOf(env.ENABLE_TOOL_SEARCH);

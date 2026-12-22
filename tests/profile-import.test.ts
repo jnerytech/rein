@@ -129,6 +129,21 @@ describe('rein profile import of a settings.json', () => {
     expect(readEnvProfiles({ root: w.root, userFile: w.userFile }).profiles[0]).toMatchObject({ name: 'gateway-a', hasKey: true, models: { opus: 'gw-opus' } });
   });
 
+  it.each([
+    ['the current ids', { 'claude-opus-5-6': 'gw-opus', 'claude-sonnet-5-6': 'gw-sonnet' }, {}, { opus: 'gw-opus', sonnet: 'gw-sonnet' }],
+    ['the ids of the generation before', { 'claude-opus-5-5': 'gw-opus', 'claude-sonnet-5-5': 'gw-sonnet' }, {}, { opus: 'gw-opus', sonnet: 'gw-sonnet' }],
+    ['both, the current one winning in either order', { 'claude-opus-5-5': 'old-opus', 'claude-opus-5-6': 'gw-opus', 'claude-sonnet-5-6': 'gw-sonnet', 'claude-sonnet-5-5': 'old-sonnet' }, {}, { opus: 'gw-opus', sonnet: 'gw-sonnet' }],
+    ['an earlier id beside the alias variable, which wins', { 'claude-opus-5-5': 'old-opus' }, { ANTHROPIC_DEFAULT_OPUS_MODEL: 'gw-opus' }, { opus: 'gw-opus' }],
+  ])('reads %s of modelOverrides', async (_name, modelOverrides, env, models) => {
+    const w = profileSetup();
+    const source = join(w.base, 'settings.json');
+    w.put(source, JSON.stringify({ env: { ANTHROPIC_BASE_URL: URL_A, ANTHROPIC_AUTH_TOKEN: KEY, ...env }, modelOverrides }));
+    await importProfiles(w.io({ terminal: true, prompter: scripted([true]) }), source, flags({ as: 'gateway-a' }));
+    expect(readEnvProfiles({ root: w.root, userFile: w.userFile }).profiles[0]!.models).toEqual(models);
+    // A name that lost to a newer one is said, by the id it was under.
+    for (const [id, name] of Object.entries(modelOverrides)) if (name.startsWith('old-')) expect(w.lines.join('\n')).toContain(`modelOverrides.${id}`);
+  });
+
   it('needs --as, and refuses text that is not JSON', async () => {
     const w = profileSetup();
     const source = join(w.base, 'settings.json');

@@ -874,6 +874,15 @@ test('without REIN_TEAM_RUN there is no band and /team says why', async ($, on) 
 
 const round = (n: number): number => Math.round(n * 1e8) / 1e8
 
+test('the price of the current ids, with [1m] and a provider prefix too; earlier ids keep theirs', () => {
+  const usd = (model: string) => round(costOf(model, { input_tokens: 1_000_000, output_tokens: 1_000_000, cache_read_input_tokens: 1_000_000 }).usd)
+  for (const [id, price] of [['claude-opus-5-6', 24.2], ['claude-sonnet-5-6', 12.1], ['claude-opus-5-5', 24.2], ['claude-sonnet-5-5', 12.1], ['claude-opus-5', 30.5], ['claude-sonnet-5', 12.2]] as const) {
+    for (const model of [id, `${id}[1m]`, `us.anthropic.${id}`]) expect([model, usd(model)]).toEqual([model, round(price)])
+  }
+  // A model the hub does not know is counted at the current Opus's rates, and marked.
+  expect([usd('some-gateway-model'), costOf('some-gateway-model', {}).isKnown]).toEqual([round(24.2), false])
+})
+
 test('cost follows list prices, cache lifetimes and fast mode', async () => {
   expect(round(costOf('claude-opus-5-5', DEV_USAGE_A).usd)).toBe(round(0.05604))
   expect(round(costOf('claude-opus-5-5[1m]', DEV_USAGE_B).usd)).toBe(round(0.03542))

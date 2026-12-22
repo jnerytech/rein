@@ -65,7 +65,7 @@ export type HubRateLimit = {
 
 /** What the team used of one model, over every session's transcript and its subagents. */
 export type HubModelUse = {
-  /** As the table names it: "opus-5-5". */
+  /** As the table names it: "opus-5-6". */
   model: string
   input: number
   output: number
@@ -118,7 +118,7 @@ export type HubSnapshot = {
 
 /** What the solo pane and band draw: one session's own figures, from the engine. */
 export type SoloSnapshot = {
-  /** As the table names it: "opus-5-5". */
+  /** As the table names it: "opus-5-6". */
   model: string
   /** The effort the session started with, when rein knows it. */
   effort?: string
