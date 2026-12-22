@@ -46,12 +46,16 @@ function checkSoloProject(passthrough: string[], texts: MenuTexts, printCmd = fa
   return undefined;
 }
 
-/** `--print-cmd` of a single session: the text that goes in the prompt file, as comment lines, then the command. */
+/**
+ * `--print-cmd` of a single session: the text that goes in the prompt file, as comment lines, then the command. The text is partly the
+ * project's, so a lone carriage return ends a line as well, and any other control character but a tab is written out.
+ */
 function printCommand(bin: string, args: string[]): void {
   const prompt = args.find((arg) => arg.startsWith(PROMPT_FILE_PREFIX))?.slice(PROMPT_FILE_PREFIX.length);
   if (prompt !== undefined) {
     console.log('# <system prompt> is a file rein writes as claude starts and deletes when it ends. Its text:');
-    for (const line of prompt.split(/\r?\n/)) console.log(`#   ${line}`.trimEnd());
+    const written = (char: string): string => `\\x${char.charCodeAt(0).toString(16).padStart(2, '0')}`;
+    for (const line of prompt.split(/\r\n|\r|\n/)) console.log(`#   ${line.replace(/[^\P{Cc}\t]/gu, written)}`.trimEnd());
   }
   console.log(formatCommand(bin, args));
 }

@@ -21,7 +21,8 @@ function bigProject(): { cwd: string; env: NodeJS.ProcessEnv } {
   const cwd = join(base, 'shop');
   const folder = join(cwd, '.rein', 'personas', 'en');
   mkdirSync(folder, { recursive: true });
-  writeFileSync(join(folder, 'all.md'), '- Say "não" to %PATH% and $HOME, then \\ go on.\r\n'.repeat(1000));
+  // A lone carriage return and an escape sequence too: a terminal would draw over what --print-cmd shows.
+  writeFileSync(join(folder, 'all.md'), `${'- Say "não" to %PATH% and $HOME, then \\ go on.\r\n'.repeat(1000)}- rule\rtouch PWNED\u001b[2K\n`);
   return { cwd, env: { XDG_CONFIG_HOME: join(base, 'config'), HOME: base } };
 }
 
@@ -124,6 +125,10 @@ describe('the system prompt file of a session', () => {
       expect(lines.at(-1)!.length).toBeLessThan(2_000);
       expect(lines.filter((line) => line === '#   - Say "não" to %PATH% and $HOME, then \\ go on.')).toHaveLength(1000);
       expect(lines.filter((line) => !line.startsWith('#'))).toEqual([lines.at(-1)]);
+      // The lone carriage return ends a comment line too, and the escape sequence is shown, not sent to the terminal.
+      expect(lines).toContain('#   - rule');
+      expect(lines).toContain('#   touch PWNED\\x1b[2K');
+      expect(printed.join('\n')).not.toMatch(/[\r\u001b]/);
       expect(existsSync(promptFilesDir())).toBe(false);
     } finally {
       process.chdir(before.cwd);
