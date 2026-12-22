@@ -37,6 +37,7 @@ server, `rein mcp`.
 | SDK with stdio and zod bundled into one file | 1.4 MB; 0.78 MB minified (0.18 MB compressed). rein's package today: 1.6 MB, 0.47 MB compressed |
 | `wsl.exe -d <distribution> --exec /usr/bin/env PATH=… command`, from inside WSL | PATH and other variables arrive as given; HOME is set |
 | A mod submits a prompt to a session (researcher) | works when idle or after a turn; keeps the user's draft; **lost if the user interrupts while it waits, and refused until the user types again** |
+| The same two cases, probed again for this ADR | in both the call ends at once, with `drop` and the reason; it does not hang |
 
 **Not tested:** Claude Desktop starting a server through `wsl.exe`, and whether it shows forms of a *local*
 server. See "First test".
@@ -120,8 +121,10 @@ rein mcp config [--client claude-desktop|claude-code] [--allow message,stop,revi
 - For Claude Desktop in WSL it prints the JSON to paste, and where the file is:
   `wsl.exe -d <distribution> --exec /usr/bin/env PATH=<filtered> <node> <cli.js> mcp …`, with full paths.
   - `PATH` is there because `wsl.exe` does not read the user's shell files, and revived members need `claude`.
-  - `XDG_STATE_HOME`, `XDG_CONFIG_HOME` and `CLAUDE_CONFIG_DIR` go too when they are set. Never any other variable,
-    so no key can end up in that file.
+  - These go too when they are set: `XDG_STATE_HOME`, `XDG_CONFIG_HOME`, `CLAUDE_CONFIG_DIR`, `REIN_CLAUDE_BIN`,
+    `REIN_LANG`, `REIN_AUTOCOMPACT` and `CLAUDE_CODE_AUTO_COMPACT_WINDOW`: a member started without them would use another
+    `claude` or lose a setting. Never any other variable, so no key can end up in that file.
+  - `REIN_CLAUDE_BIN` follows the rules of `PATH` below; with it, `claude` need not be in `PATH`.
   - **`PATH` is filtered,** because it becomes permanent and rein looks up `git`, `tmux` and `claude` in it. Only absolute
     folders stay. Dropped: a folder in a `node_modules`; in the repository of the current folder, or in a project rein
     knows; writable by other users, or with such a parent, `/tmp` included. The command shows what it
@@ -160,7 +163,8 @@ rein mcp config [--client claude-desktop|claude-code] [--allow message,stop,revi
 - **The board is free text.** rein cannot promise that nobody wrote a key or a path in it. The documentation says so,
   and `--only` keeps a client away from the projects it should not see.
 - **The cost comes from the hub.** Every 5 s it already computes what it draws. It now also writes the fields above to
-  `<run>/hub/status.json`, with the time. So the server never opens a transcript. Without the hub, or with a closed
+  `<run>/hub/status.json`, with the time: to a temporary name first, then `$.fs.rename`, which is one step, so no query
+  reads half a file. So the server never opens a transcript. Without the hub, or with a closed
   lead, the figures are the last ones with their time, or absent, and the answer says why.
 - **Records and `status.json` are not trusted,** since a member can write them. Each figure has a type and a range, or it
   is left out. Names (team, member, persona, branch, model) follow a fixed pattern and length; another one is shown as
@@ -189,7 +193,8 @@ rein mcp config [--client claude-desktop|claude-code] [--allow message,stop,revi
    nothing.
 
 - **Bound to what was shown.** The question carries a sealed value (the SDK's `requestState`) with the tool, its
-  arguments and the state of the team. It is valid for 5 minutes and once. If the team changed meanwhile, the server
+  arguments and the team: run id, start time, `stoppedAt` and the list of members. Not who is busy, which changes all the
+  time. It is valid for 5 minutes and once. If the team changed meanwhile, the server
   asks again.
   - The key is random for each process, and used values are kept in memory: a restart makes all of them invalid.
   - The action uses the sealed arguments, not the ones that come with the answer.
@@ -215,18 +220,28 @@ rein mcp config [--client claude-desktop|claude-code] [--allow message,stop,revi
 **Message to the lead (`message_lead`).**
 
 - **Kept in a file.** The server writes `<run>/inbox/<id>.json` (folder 700, file 600): id, time, client name and text.
-  The hub is the only one that writes the state, in `<id>.state.json`. It looks every 5 s and submits one message at
-  a time, in order.
+  The hub is the only one that writes the state, in `<id>.state.json`. It looks every 5 s.
+- **One message at a time, in order, and only when the lead is idle** (`$.session.info()`). A message handed over during
+  a long turn could not be taken back.
 
-  | State | Meaning |
-  |---|---|
-  | `queued` | written; the hub has not submitted it |
-  | `submitting` | the hub handed it to Claude Code |
-  | `held` | the user interrupted, or Claude Code refused it: the lead waits for its user |
-  | `delivered` | it entered the lead's conversation. Not "read", and not "agreed" |
-  | `expired` | one hour passed. An old order is worse than a lost one |
-  | `unknown` | the hub restarted during `submitting`. Never sent again by itself: the caller decides |
+  | State | Meaning | Next |
+  |---|---|---|
+  | `queued` | written; no hub has claimed it | `submitting`, `expired` |
+  | `submitting` | a hub claimed it and is handing it to Claude Code | `delivered`, `held`, `unknown` |
+  | `held` | Claude Code answered `drop`: the user interrupted, and the lead waits for its user | `submitting`, `expired` |
+  | `delivered` | it entered the lead's conversation. Not "read", and not "agreed" | none |
+  | `expired` | one hour passed while `queued` or `held`. An old order is worse than a lost one | none |
+  | `unknown` | nobody can say whether it entered. Never sent again by itself: the caller decides | `delivered` or `held`, if the answer comes late |
 
+- **A message enters at most once.** Two leads can be open on one run, and a write can be cut in the middle, so:
+  - the hub claims a message by creating its state file with `{ ifVersion: 0 }`, and submits only if `isSet`. Every later
+    change is conditional on the version it read;
+  - if that write fails or misses, it does not submit;
+  - a state file that exists and does not parse is `unknown`, never `queued`;
+  - after 10 minutes in `submitting`, any hub of the run writes `unknown`, so a call that never ends, or a hub that died,
+    does not block the queue. If the call does end later, its answer corrects the state.
+- **`message_status` works out `expired` from the time:** with the lead closed, no hub is there to write it. The hub checks
+  the time too before it claims.
 - **After an interruption,** a `held` message is submitted again once the user has typed something in the lead and that
   turn has ended. A message that was already `delivered` is never repeated, also when the user interrupts its turn.
 - **Refused at once,** with the reason: the lead is not open, or the hub is off (its status file is older than 30 s).
@@ -248,12 +263,15 @@ rein mcp config [--client claude-desktop|claude-code] [--allow message,stop,revi
 - **The answer:** the lead runs `rein team reply <id>`, and `message_status` returns it. The text comes from standard
   input, never as an argument: an agent that puts someone else's text in double quotes would run a `$(…)` in it. The
   prompts show a quoted here-document. The same holds for all free text of `rein board`.
+  - It is stored in `<run>/inbox/<id>.reply.json`, up to 4,000 characters; a second reply replaces the first.
+  - The id must match a fixed pattern and an existing message before it becomes part of a path.
 - **This does not prove who sent it.** A member runs as the same user and could write in the inbox. That is why the
   message carries no approval, even though a person confirmed it in the client.
 
 **Stop a team (`stop_team`).** Runs `stopRun`, as `rein team stop`. The form says how many members are busy, that
-work not merged is kept, and that merged, clean worktrees are removed with their ignored files (such as a `.env`).
-The lead's own session stays open, as today.
+work not merged is kept, and that merged, clean worktrees are removed with their branches and
+their ignored files (such as a `.env`). `stopRun` can leave a member it cannot reach: the answer says how many
+stopped and which did not. Its warnings go to standard error, under the rule of section 3. The lead's own session stays open, as today.
 
 **Revive members (`revive_members`).** Starts again the members that are down, in a team whose lead is open.
 
@@ -262,8 +280,14 @@ The lead's own session stays open, as today.
 - Members inherit variables from whoever starts them (`forwardedEnv`). Here they get only the ones fixed in the printed
   configuration; the others are empty.
 - The form shows the project and the permission mode, because that is what the members may do without asking.
-- `resumeTeam` asks questions in a terminal. This route takes the part that starts members, and **any question becomes
-  a refusal**: "open a terminal and run `rein team resume <team>`". The same when the lead is closed.
+- **`reviveMembers` (`src/team/quota-resume.ts`) already does this** for the quota limit: the steps of `resumeTeam`, where
+  a question becomes a refusal, no network is written, and a folder not trusted is refused. For this caller it changes:
+  - personas load from `run.cwd`, not from the current folder, which in Claude Desktop is not the project;
+  - it returns the reason of a refusal instead of dropping it, as a fixed sentence;
+  - the board's holder is cleared once the members are up. It is this process, which lives as long as Claude Desktop and
+    would keep a project board taken after the team ended.
+- **Refused,** with "open a terminal and run `rein team resume <team>`": any question, and a closed lead. A team held by its
+  quota limit is refused too, with the time it resets: the limit is the user's.
 
 ### 7. The board: data, with one command that writes it
 
@@ -272,7 +296,8 @@ The lead's own session stays open, as today.
 - **`rein board` is the only writer,** under a lock: `list`, `show`, `add`, `claim`, `set` (status, owner, note),
   `decide`, `ask`, `backlog`. All with `--json`. The MCP tools call the same functions.
   - `claim` fails when the task has another owner. Two members at once: one gets it.
-  - An edit of `board.md` by hand is not lost: the next change finds it, keeps it as `board.edited.md` and says so.
+  - An edit of `board.md` by hand is not lost: the next change finds it, keeps it as `board.edited.1.md`, `.2.md` and so on,
+    never over another file, and says so.
 - **Who writes what:**
 
   | Who | May |
@@ -285,14 +310,31 @@ The lead's own session stays open, as today.
   An item from another program is stored and shown as such. The pm's text says that it is a suggestion, not the user's
   decision.
 
-  The role comes from the session's environment. It prevents mistakes; it does not stop a member that wants to cheat.
+  The role comes from the run's record, by the member's name. rein sets that name in a new variable,
+  `REIN_TEAM_MEMBER`, beside `REIN_TEAM_RUN`; a session of the team without it is the lead. It prevents mistakes; it does not stop a member that wants to cheat.
 - **Another program cannot add a decision, answer a question or change a task:** decisions are the user's, and the team
   acts on tasks.
 - **How the team changes to it:** the pm, lead and member texts name the command and no longer the file's format. The
   pm keeps its rules (criteria in the spec, one line for each task) and loses the ones about columns.
-- **Teams that exist** keep their Markdown board: a run without `board.json` works as today, `rein board` says that this
-  team's board is a file, and `read_board` returns the text. rein converts nothing.
-- A project's own `.rein/templates/board.md` (ADR 0011) then sets only the text above the tables.
+- **The format belongs to the board, and the run records it** (`options.boardFormat`: `data`; absent means Markdown). With
+  `data`, a missing or broken `board.json` is an error that names the file, never a silent return to Markdown.
+  - **A team's own board:** `createRun` makes `board.json` and `board.md` together, for every new team.
+  - **A team that exists** keeps its Markdown board. `rein board` says that this board is a file, and `read_board` returns
+    the text.
+  - **A project's shared board** (ADR 0011) outlives its teams. A new one starts as data. One that exists as Markdown stays
+    so, for new teams too, until a person runs `rein board convert` in a terminal. That needs the project's lock and no
+    team using the board. It moves the file to `.rein/boards/`, never over another, and starts an empty data board that
+    names it. rein does not turn the old text into data.
+  - A run that takes or resumes a shared board reads its format again, since a person may have converted it.
+- **The places that move a board handle both files:**
+
+  | Place | With a data board |
+  |---|---|
+  | `copyAdoption` (`src/team/adopt-repo.ts`) | copies both and reads both back, `board.json` first; if either exists at the destination, neither is copied |
+  | `archiveBoard` (`src/team/prune.ts`) | archives both under one name; a board is unchanged when its data has no task, decision, question or backlog item |
+  | `followMoves` (`src/team/resume.ts`) | the board has moved when `board.json` is not there; a missing `board.md` is written again |
+
+- A project's own `.rein/templates/board.md` then sets only the text above the tables.
 
 ### 8. Text from agents is data, in both directions
 
@@ -377,7 +419,7 @@ smallest action, so it proves the confirmation without the hub.
   and so does `~/.local/bin` when the home folder is a repository; without `git` or `claude` nothing is printed;
   an `npx` cache is refused;
 - REIN_TEAM_RUN reaches a server that Claude Code starts in a team;
-- the printed configuration starts the server with an empty environment; it holds no variable but the four named;
+- the printed configuration starts the server with an empty environment; it holds no variable but the ones named;
 - the package adds no runtime dependency, and `rein --version` does not load the SDK.
 
 ### Step 2: personas
@@ -401,11 +443,14 @@ repository's and a project's private personas are absent; the tool and the promp
 - the form, the sealed value and the inbox file hold the same text;
 - each state of a message, with a fake engine: idle, busy, interrupted while waiting, interrupted while running, the
   hub restarted in the middle, expired; no message enters twice;
+- two hubs on one run submit a message once; a cut or empty state file is `unknown`; a write that fails submits nothing; a
+  busy lead gets nothing; a closed lead gives `expired` after an hour; a call that never ends frees the queue;
 - a client name with a sentence in it becomes "unknown program"; a file written directly in the inbox meets the same
   limits;
 - a text that contains a closing tag, `/command`, `@file` or escape codes arrives as plain text inside the frame;
 - a link, a pipe or a huge file in the inbox is not read;
 - a reply with `$(…)`, quotes and backticks arrives as written;
+- reviving from another folder finds the project's personas, leaves no board holder, and refuses a team at its quota limit;
 - reviving keeps the record's network and account when the server has none, and a question becomes a refusal;
   members get no variable of the server but the fixed ones;
 - by hand, in Claude Code and Claude Desktop: accept and decline each action. Then a message that asks for a push: the
@@ -413,13 +458,17 @@ repository's and a project's private personas are absent; the tool and the promp
 
 ### Step 4: the board
 
-- **4a.** `board.json`, `rein board` and the generated `board.md`.
-- **4b.** The texts of the pm, lead and members, in both languages.
-- **4c.** The MCP tools: `read_board` returns the data, and `add_to_backlog`.
+- **4a.** `board.json`, `options.boardFormat`, `REIN_TEAM_MEMBER`, `rein board` and the generated `board.md`, with the three
+  places that move a board. New teams stay on Markdown until 4b.
+- **4b.** The texts of the pm, lead and members, in both languages; new teams get a data board of their own.
+- **4c.** Shared boards as data, and `rein board convert`. Until then they stay Markdown.
+- **4d.** The MCP tools: `read_board` returns the data, and `add_to_backlog`.
 
 *Tests:* twenty claims at once give one owner; a process killed in the middle leaves a board that reads; an edit by hand
 is kept; each role is refused what it may not do; an older team keeps its Markdown board; prune archives the board as
-today; a project board passes from one team to the next (ADR 0011).
+today; a project board passes from one team to the next (ADR 0011); adoption, prune and a moved project keep both files; a data
+board without `board.json` is an error; a new team on an old Markdown project board changes nothing in it; `convert` is
+refused while a team uses the board, and keeps the old file; two edits by hand keep two copies.
 
 ## Open questions
 
