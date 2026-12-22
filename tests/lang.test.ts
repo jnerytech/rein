@@ -8,12 +8,13 @@ import { builtinPersonaDir, loadPersonas } from '../src/personas.js';
 import { teamFromPersonas } from '../src/team/definition.js';
 import { createRun, leadArgs, memberArgs } from '../src/team/launch.js';
 import { tmpDir } from './fakes/tmp.js';
+import { systemPrompt } from './fakes/prompt.js';
 
 const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
 const BASE = { permission: 'yolo' as const, session: 'new' as const, passthrough: [] as string[] };
 
 /** The system prompt of an argv. */
-const promptOf = (args: string[]): string => args[args.indexOf('--append-system-prompt') + 1] ?? '';
+const promptOf = (args: string[]): string => systemPrompt(args) ?? '';
 
 describe('language tags', () => {
   it('reads pt_BR as pt-BR and names the language in English', () => {
@@ -104,6 +105,6 @@ describe('the reply language in a prompt', () => {
   it('is absent from a session in English, and from a plain one', () => {
     const run = createRun(teamFromPersonas(['tester']), 'team', '/repos/imgx');
     expect(promptOf(memberArgs(run, run.members[0]!, catalog, undefined))).not.toContain('Reply to the user in');
-    expect(prepare(catalog, { ...BASE, lang: 'pt-BR' })).not.toContain('--append-system-prompt');
+    expect(prepare(catalog, { ...BASE, lang: 'pt-BR' })).not.toContain('--append-system-prompt-file');
   });
 });

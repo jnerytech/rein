@@ -14,6 +14,7 @@ import { personaText } from './fakes/persona-file.js';
 import { fakePorts } from './fakes/ports.js';
 import { tmpDir } from './fakes/tmp.js';
 import { write } from './fakes/repo.js';
+import { systemPrompt } from './fakes/prompt.js';
 
 function git(cwd: string, ...args: string[]): void {
   execFileSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { stdio: 'ignore' });
@@ -36,11 +37,6 @@ function project() {
 const personaDir = tmpDir('rein-context-personas-');
 for (const name of ['developer', 'lead']) write(join(personaDir, 'en', `${name}.md`), personaText(name, `The ${name} persona.\n\n{{TEAM}}`));
 const catalog = loadPersonas(personaDir, '/nonexistent');
-
-function prompt(args: string[]): string | undefined {
-  const i = args.indexOf('--append-system-prompt');
-  return i < 0 ? undefined : args[i + 1];
-}
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -263,7 +259,7 @@ describe('the repository\'s context through symbolic links', () => {
     const pt = tmpDir('rein-context-pt-');
     write(join(pt, 'pt-BR', 'developer.md'), personaText('developer', 'O persona developer.'));
     const args = prepare(loadPersonas(pt, '/nonexistent'), { persona: 'developer', lang: 'pt-BR', permission: 'yolo', session: 'new', passthrough: [] }, { cwd: root, env });
-    expect(prompt(args)).not.toContain(SECRET);
+    expect(systemPrompt(args)).not.toContain(SECRET);
     expect(error).toHaveBeenCalledWith(
       `rein: ignorando o arquivo de contexto ${join(root, '.rein', 'personas', 'en', 'all.md')}: ${link} é um link simbólico, e o rein não lê arquivos através de um`,
     );
@@ -340,7 +336,7 @@ describe('project context in a session', () => {
 
   const options = { lang: 'en', permission: 'yolo', session: 'new', passthrough: [] as string[] } as const;
   const solo = (cwd: string, env: NodeJS.ProcessEnv, persona?: string, appendix?: string) =>
-    prompt(prepare(catalog, { ...options, persona, name: 'x' }, { cwd, env, appendix }));
+    systemPrompt(prepare(catalog, { ...options, persona, name: 'x' }, { cwd, env, appendix }));
 
   it('follows the persona and comes before the appendix', () => {
     const { root, env } = project();
@@ -392,7 +388,7 @@ describe('project context in a session', () => {
     expect(error).toHaveBeenCalledWith(warning);
   });
 
-  it('leaves out whole the file that would pass what one argument can carry, and those after it', () => {
+  it('leaves out whole the file that would pass the longest system prompt, and those after it', () => {
     const { root, env, paths } = project();
     const [big, second, third] = paths('developer');
     write(big!, 'a'.repeat(64 * 1024));
@@ -407,7 +403,7 @@ describe('project context in a session', () => {
     expect(got.endsWith('THE APPENDIX')).toBe(true);
     // The header names only what is in the prompt.
     expect(got).toContain(`(loaded by rein from: ${big})`);
-    const skipped = (path: string) => [`rein: skipping context file ${path}: the system prompt would pass the 131071 bytes one argument can carry`];
+    const skipped = (path: string) => [`rein: skipping context file ${path}: the system prompt would pass 131071 bytes, the longest rein builds`];
     expect(error.mock.calls).toEqual([[`rein: context ${big} (global, 1 line)`], skipped(second!), skipped(third!)]);
   });
 
@@ -452,13 +448,13 @@ describe('project context in a session', () => {
 
     const ports = fakePorts(undefined, env);
     const run = claimNewRun(teamFromPersonas(['developer']), 'team', sub, {}, ports);
-    const member = prompt(memberArgs(run, run.members[0]!, catalog, undefined, undefined, ports))!;
+    const member = systemPrompt(memberArgs(run, run.members[0]!, catalog, undefined, undefined, ports))!;
     // Persona, context, then the team preamble, which names the run.
     expect(member.indexOf('The developer persona.')).toBe(0);
     expect(member.indexOf('PRIVATE RULE\n\nDEVELOPER RULE')).toBeGreaterThan(0);
     expect(member.indexOf(run.run)).toBeGreaterThan(member.indexOf('DEVELOPER RULE'));
 
-    const lead = prompt(leadArgs(run, catalog, undefined, undefined, ports))!;
+    const lead = systemPrompt(leadArgs(run, catalog, undefined, undefined, ports))!;
     expect(lead.endsWith('PRIVATE RULE\n\nLEAD RULE')).toBe(true);
     expect(lead).not.toContain('DEVELOPER RULE');
   });

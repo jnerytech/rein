@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { languageFlag, LocalizedError, parseArgs, RefusedError, UsageError } from './args.js';
 import { withPromptRefresh } from './claude-cli.js';
-import { formatCommand, shouldNameSession } from './command.js';
+import { formatCommand, PROMPT_FILE_PREFIX, shouldNameSession } from './command.js';
 import { helpText } from './help.js';
 import { claudeBin, endLike, launch, prepare } from './launch.js';
 import { exportEffort, withSoloHub } from './solo-hub.js';
@@ -44,6 +44,16 @@ function checkSoloProject(passthrough: string[], texts: MenuTexts, printCmd = fa
   if (printCmd) return describeSessionProject(session);
   checkSessionProject(session);
   return undefined;
+}
+
+/** `--print-cmd` of a single session: the text that goes in the prompt file, as comment lines, then the command. */
+function printCommand(bin: string, args: string[]): void {
+  const prompt = args.find((arg) => arg.startsWith(PROMPT_FILE_PREFIX))?.slice(PROMPT_FILE_PREFIX.length);
+  if (prompt !== undefined) {
+    console.log('# <system prompt> is a file rein writes as claude starts and deletes when it ends. Its text:');
+    for (const line of prompt.split(/\r?\n/)) console.log(`#   ${line}`.trimEnd());
+  }
+  console.log(formatCommand(bin, args));
 }
 
 /**
@@ -237,7 +247,7 @@ async function main(): Promise<void> {
       // Only a session with a persona has project context; --print-cmd records nothing about the project.
       if (parsed.options.persona && !parsed.printCmd) await openSessionProject(process.cwd(), catalog, parsed.options.lang);
       const args = prepare(catalog, withPromptRefresh(withSoloHub(parsed.options), bin));
-      if (parsed.printCmd) console.log(formatCommand(bin, args));
+      if (parsed.printCmd) printCommand(bin, args);
       else {
         exportEffort(args);
         launch(bin, args, soloHooks(profile, undefined, parsed.options.passthrough));

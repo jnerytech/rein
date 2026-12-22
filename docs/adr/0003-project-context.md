@@ -273,12 +273,24 @@ The interview aims for about 30 lines in `all.md` and about 30 per persona. When
 of one session is over **80 lines**, rein prints a warning when the session opens and
 `rein context status` shows it. The text is never truncated, so a rule is never cut in half. A single
 file over **64 KB** is skipped with an error, as a guard against pasting a log by mistake. So is a file
-with a NUL byte (a UTF-16 file has them), because no argument can carry one.
+with a NUL byte (a UTF-16 file has them), since it is not the text claude would read.
 
-The system prompt (persona + context + team block) is a single argument, and Linux caps one argument at
-**131071 bytes**. When the context would pass that cap, rein leaves out whole the file that would pass
-it and every file after it in load order, names each one in an error, and opens the session. It never
-truncates a file, and the context never makes a launch fail.
+The system prompt (persona + context + team block) goes to `claude` in a file, with
+`--append-system-prompt-file`: a command line of Windows holds 32,767 characters, and a lead's prompt alone is
+longer. The file is in rein's state folder (`prompts/<process id>-<n>.md`, mode 600), is written as the session
+starts and is deleted when `claude` ends, as the `--settings` file is (ADR 0012, section 10); a file that a
+killed rein left is deleted at the next start. Claude Code reads it once, as it starts, and a later resume takes
+the text from the conversation's own record. On Claude Code 2.1.355 the file form keeps and refreshes that
+snapshot (section 4) as the inline flag does, also for a conversation that began with the inline flag. It is the
+same on every platform, so there is one path to test.
+
+- A forwarded `--append-system-prompt` takes the place of rein's text, as it did when both were inline.
+- Beside a forwarded `--append-system-prompt-file`, rein passes its text inline: of two file flags `claude`
+  reads only the last.
+
+rein still builds a prompt of at most **131071 bytes**, what Linux lets the inline flag carry. When the context
+would pass that, rein leaves out whole the file that would pass it and every file after it in load order, names
+each one in an error, and opens the session. It never truncates a file.
 
 ### 6. Security
 

@@ -12,6 +12,7 @@ import { teamFromPersonas } from '../../src/team/definition.js';
 import { fakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
 import { write } from '../fakes/repo.js';
+import { systemPrompt } from '../fakes/prompt.js';
 
 const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
 const personas = new Set(catalog.keys());
@@ -28,7 +29,7 @@ function sandbox(name = 'shop') {
   const dirs = { global: join(config, 'personas', 'en'), project: join(project, 'personas', 'en'), repo: join(root, '.rein', 'personas', 'en') };
   const ports = fakePorts(new Date('2026-12-11T12:00:00Z'), env);
   const run = (lang = 'en') => claimNewRun({ ...teamFromPersonas(['developer']), lang }, 'team', root, {}, ports);
-  const promptOf = (args: string[]) => args[args.indexOf('--append-system-prompt') + 1]!;
+  const promptOf = (args: string[]) => systemPrompt(args)!;
   return {
     base,
     root,

@@ -8,6 +8,7 @@ import { readBlock } from '../src/blocks.js';
 import { projectPrivateDir } from '../src/project.js';
 import { personaText } from './fakes/persona-file.js';
 import { tmpDir } from './fakes/tmp.js';
+import { systemPrompt } from './fakes/prompt.js';
 
 /** `tuned` (opus, medium), `bare` (nothing), `broken` (an invalid effort) and `bilingual` (pt-BR keeps no model). */
 function catalog() {
@@ -46,7 +47,7 @@ describe('shared blocks in solo sessions', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const prompt = (lang: string) => {
       const args = argv('--english', '--lang', lang);
-      return args[args.indexOf('--append-system-prompt') + 1]!;
+      return systemPrompt(args)!;
     };
     expect(prompt('pt-BR')).toContain(readBlock('claude-code', 'en'));
     expect(prompt('en')).toContain(readBlock('claude-code', 'en'));
@@ -64,12 +65,12 @@ describe('the writing rule', () => {
       expect(rule, lang).not.toBe('');
       for (const persona of builtins.keys()) {
         const args = prepare(builtins, { persona, lang, permission: 'yolo', session: 'new', passthrough: [] });
-        expect(flag(args, '--append-system-prompt')[0], `${lang}/${persona}`).toContain(`\n\n${rule}`);
+        expect(systemPrompt(args), `${lang}/${persona}`).toContain(`\n\n${rule}`);
       }
     }
     // A persona of the user's gets it without a placeholder; `english` has no pt-BR text, so English.
-    expect(flag(argv('--bare'), '--append-system-prompt')).toEqual([`Bare persona.\n\n${readBlock('writing', 'en')}`]);
-    expect(flag(argv('--english', '--lang', 'pt-BR'), '--append-system-prompt')[0]).toContain(readBlock('writing', 'en'));
+    expect(systemPrompt(argv('--bare'))).toBe(`Bare persona.\n\n${readBlock('writing', 'en')}`);
+    expect(systemPrompt(argv('--english', '--lang', 'pt-BR'))).toContain(readBlock('writing', 'en'));
   });
 });
 
@@ -157,7 +158,7 @@ describe("the architect's ADR folder", () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const builtins = loadPersonas(builtinPersonaDir(), '/nonexistent');
     const args = prepare(builtins, { persona: 'architect', lang, permission: 'yolo', session: 'new', passthrough: [] }, { cwd, env });
-    return args[args.indexOf('--append-system-prompt') + 1]!;
+    return systemPrompt(args)!;
   };
 
   it("is the project's private folder, the one the team lead may write in, in either language", () => {
@@ -196,7 +197,7 @@ describe('the lead alone', () => {
     const parsed = parseArgs(['--lead'], new Set(builtins.keys()), {});
     if (parsed.action !== 'launch') throw new Error(`expected launch, got ${parsed.action}`);
     const args = prepare(builtins, parsed.options);
-    expect(flag(args, '--append-system-prompt')).toHaveLength(1);
+    expect(flag(args, '--append-system-prompt-file')).toHaveLength(1);
     // Only the address and the credential rein fixes (ADR 0012, section 10): no guard, no deny rules.
     const settings = JSON.parse(flag(args, '--settings')[0]!) as Record<string, unknown>;
     expect(Object.keys(settings).sort()).toEqual(['apiKeyHelper', 'env']);

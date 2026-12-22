@@ -216,7 +216,8 @@ team a plain description), `{{SPEC_TEMPLATE}}` (the path of the short spec templ
 
 ## Why `--append-system-prompt`
 
-A persona is appended to Claude Code's own system prompt instead of replacing it:
+A persona is appended to Claude Code's own system prompt instead of replacing it. rein passes it in a file, with
+`--append-system-prompt-file`, which appends the same way (see [Usage](usage.md#usage)):
 
 - **Not `--system-prompt`:** replacing the prompt would drop Claude Code's built-in instructions for its
   tools, editing, git and safety. Appending keeps all of that and only changes the stance.

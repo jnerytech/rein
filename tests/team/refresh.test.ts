@@ -13,6 +13,7 @@ import { realPorts, type TeamPorts } from '../../src/team/ports.js';
 import { stateDir, withRunLock } from '../../src/team/registry.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
+import { systemPrompt } from '../fakes/prompt.js';
 
 const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
 const RUN = 'shop-team-01';
@@ -79,7 +80,7 @@ describe('rein team refresh', () => {
     expect(args[args.indexOf('--resume') + 1]).toBe('conversation-of-developer-01');
     expect(args[args.indexOf(SNAPSHOT_FLAG) + 1]).toBe('off');
     expect(args).toContain(session('developer-01'));
-    expect(args[args.indexOf('--append-system-prompt') + 1]).toContain('Always run the linter.');
+    expect(systemPrompt(args)).toContain('Always run the linter.');
     expect(args.at(-1)).toBe(
       "rein restarted your session with the team's current settings and project context " +
         `(context files in it now: ${join(context, 'developer.md')}). Your earlier conversation is above. ` +
@@ -255,7 +256,7 @@ describe('rein team refresh', () => {
     refresh(['developer-01']);
     runMemberSession(RUN, 'developer-01', catalog, { refreshed: true }, ports);
     const { args } = fake.execs[0]!;
-    const prompt = args[args.indexOf('--append-system-prompt') + 1]!;
+    const prompt = systemPrompt(args)!;
     expect(prompt).toContain('a'.repeat(64 * 1024));
     expect(prompt).not.toContain('b'.repeat(64 * 1024));
     expect(args.at(-1)).toContain(`(context files in it now: ${join(context, 'all.md')}).`);

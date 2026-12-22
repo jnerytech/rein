@@ -287,14 +287,14 @@ git -C ~/rein worktree lock --reason 'rein team rein-team-01' ~/.local/state/rei
 # developer-01: tmux session rein-rein-team-01-developer-01
 tmux new-session -d -s rein-rein-team-01-developer-01 -c ~/.local/state/rein/teams/worktrees/rein-team-01/developer-01 -x 200 -y 50 -e 'PATH=…' -- node …/dist/cli.js team member rein-team-01 developer-01
 tmux set-option -t =rein-rein-team-01-developer-01: remain-on-exit on
-#   which runs: claude --dangerously-skip-permissions --append-system-prompt <developer persona + team preamble> --model sonnet --effort high --autocompact 400000 --name rein-team-01-developer-01 'Introduce yourself to the lead (rein-team-01-lead-01) in one line with SendMessage, then wait for work.'
+#   which runs: claude --dangerously-skip-permissions --append-system-prompt-file <developer persona + team preamble> --model sonnet --effort high --autocompact 400000 --name rein-team-01-developer-01 'Introduce yourself to the lead (rein-team-01-lead-01) in one line with SendMessage, then wait for work.'
 # make ~/.config/rein/projects/rein-3fa9c1e2
 # make ~/.local/state/rein/teams/rein-team-01
 # make ~/rein/.rein/runs/rein-team-01
 # make ~/rein/.rein/specs
 # write ~/rein/.rein/runs/rein-team-01/board.md, the task board, from …/templates/en/board.md
 # lead, in this terminal:
-REIN_TEAM_RUN=rein-team-01 REIN_LEAD_MEMORY=~/.claude/projects/-home-me-rein/memory claude --remote-control --dangerously-skip-permissions --append-system-prompt <lead persona + team> --model opus --effort medium --autocompact 400000 --name rein-team-01-lead-01 --plugin-dir …/mods/rein-hub --settings <lead guard>
+REIN_TEAM_RUN=rein-team-01 REIN_LEAD_MEMORY=~/.claude/projects/-home-me-rein/memory claude --remote-control --dangerously-skip-permissions --append-system-prompt-file <lead persona + team> --model opus --effort medium --autocompact 400000 --name rein-team-01-lead-01 --plugin-dir …/mods/rein-hub --settings <lead guard>
 ```
 
 Fora de um repositório git (ou com `--no-worktrees`), as linhas `git` não aparecem,

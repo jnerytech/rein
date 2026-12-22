@@ -16,7 +16,7 @@ import {
   type ConnectionContext,
 } from '../src/connection.js';
 import { helperOf } from '../src/hooks/api-key.js';
-import { removeStaleSettingsFiles, withSettingsFile } from '../src/launch.js';
+import { removeStaleSessionFiles, withSettingsFile } from '../src/launch.js';
 import { MENU_TEXTS } from '../src/menu-texts.js';
 import { tmpDir } from './fakes/tmp.js';
 
@@ -351,11 +351,11 @@ describe('the settings file of a session', () => {
     writeFileSync(join(dir, `${process.pid}-1.json`), '{}');
     writeFileSync(join(dir, 'notes.txt'), 'mine');
     mkdirSync(join(dir, 'sub'));
-    removeStaleSettingsFiles(dir);
+    removeStaleSessionFiles(dir);
     expect(existsSync(join(dir, `${gone}-1.json`))).toBe(false);
     expect(existsSync(join(dir, `${process.pid}-1.json`))).toBe(true);
     expect(existsSync(join(dir, 'notes.txt'))).toBe(true);
-    expect(() => removeStaleSettingsFiles(join(dir, 'missing'))).not.toThrow();
+    expect(() => removeStaleSessionFiles(join(dir, 'missing'))).not.toThrow();
   });
 });
 

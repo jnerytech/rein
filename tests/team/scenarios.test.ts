@@ -14,6 +14,7 @@ import { leadSettings } from '../../src/team/lead-settings.js';
 import { memberArgs } from '../../src/team/session-args.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
+import { systemPrompt } from '../fakes/prompt.js';
 
 /** The config folder and project key the lead's settings deny the persona folders of (ADR 0017, section 5). */
 const configOf = (cwd: string, env: NodeJS.ProcessEnv) => ({ dir: reinConfigDir(env), key: lookupProject(cwd, env).key });
@@ -96,7 +97,7 @@ describe('scenarios', () => {
     expect(JSON.parse(argAfter(lead!.args, '--settings')!)).toMatchObject(leadSettings(CWD, undefined, undefined, undefined, configOf(CWD, ports.env)));
     // And the run's folder, where the pm keeps the board both the lead and the members are told of.
     expect(ports.mkdirs).toEqual([runDir('imgx-team-01', ports.env), run.options.specs]);
-    expect(argAfter(lead!.args, '--append-system-prompt')).toContain(`Task board: ${boardPath(run, ports.env)} (kept by the pm).`);
+    expect(systemPrompt(lead!.args)).toContain(`Task board: ${boardPath(run, ports.env)} (kept by the pm).`);
     // Members get no guard.
     expect(ports.host.starts[0]!.spec.env).not.toHaveProperty('REIN_LEAD_WRITABLE');
     expect(ports.host.starts[0]!.spec.env).not.toHaveProperty('REIN_LEAD_MEMORY');
@@ -242,7 +243,7 @@ describe('scenarios', () => {
     // A new conversation records its prompt as Claude Code does by default.
     expect(memberArgs(run, fresh!, catalog, undefined, undefined, ports)).not.toContain('--system-prompt-snapshot');
     // A member is told where the team's board is, as rein's own environment puts it.
-    expect(argAfter(memberArgs(run, fresh!, catalog, undefined, undefined, ports), '--append-system-prompt')).toContain(
+    expect(systemPrompt(memberArgs(run, fresh!, catalog, undefined, undefined, ports))).toContain(
       `Task board: ${boardPath(run, ports.env)} (kept by the pm).`,
     );
     expect(ports.warnings).toEqual([]);

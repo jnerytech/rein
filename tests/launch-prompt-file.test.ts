@@ -1,0 +1,112 @@
+import { spawnSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { promptFilesDir, prepare, removeStaleSessionFiles, runSession } from '../src/launch.js';
+import { builtinPersonaDir, loadPersonas } from '../src/personas.js';
+import { systemPrompt } from './fakes/prompt.js';
+import { tmpDir } from './fakes/tmp.js';
+
+// ADR 0003, section 5: a command line of Windows holds 32,767 characters, so the system prompt goes to claude in a file of mode 600
+// that lives as long as the session.
+
+const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
+const WINDOWS_COMMAND_LINE = 32_767;
+
+/** A project whose context alone is longer than a command line of Windows: line endings, quotes and accents as a user's file has them. */
+function bigProject(): { cwd: string; env: NodeJS.ProcessEnv } {
+  const base = tmpDir('rein-prompt-');
+  const cwd = join(base, 'shop');
+  const folder = join(cwd, '.rein', 'personas', 'en');
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, 'all.md'), '- Say "não" to %PATH% and $HOME, then \\ go on.\r\n'.repeat(1000));
+  return { cwd, env: { XDG_CONFIG_HOME: join(base, 'config'), HOME: base } };
+}
+
+function bigArgs(): string[] {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  return prepare(catalog, { persona: 'developer', lang: 'en', permission: 'yolo', session: 'new', passthrough: [] }, bigProject());
+}
+
+/** A claude that writes to `seen` its arguments and what the prompt file holds while it runs. */
+function fakeClaude(seen: string): string {
+  const bin = join(tmpDir('rein-fake-claude-'), 'claude');
+  const script = `#!/usr/bin/env node
+const fs = require('node:fs');
+const args = process.argv.slice(2);
+const file = args[args.indexOf('--append-system-prompt-file') + 1];
+fs.writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ args, file, mode: fs.statSync(file).mode & 0o777, text: fs.readFileSync(file, 'utf8') }));
+`;
+  writeFileSync(bin, script);
+  chmodSync(bin, 0o755);
+  return bin;
+}
+
+afterEach(() => vi.restoreAllMocks());
+
+describe('the system prompt file of a session', () => {
+  it('is not made by prepare, which the menu preview and --print-cmd use', () => {
+    bigArgs();
+    expect(existsSync(promptFilesDir())).toBe(false);
+  });
+
+  it('keeps a prompt longer than a Windows command line out of the arguments, with the same text, and is gone after', async () => {
+    const seen = join(tmpDir('rein-seen-'), 'seen.json');
+    const args = bigArgs();
+    const prompt = systemPrompt(args)!;
+    expect(prompt.length).toBeGreaterThan(WINDOWS_COMMAND_LINE);
+
+    expect(await runSession(fakeClaude(seen), args)).toEqual({ code: 0 });
+
+    const run = JSON.parse(readFileSync(seen, 'utf8')) as { args: string[]; file: string; mode: number; text: string };
+    expect(run.args.join(' ').length).toBeLessThan(WINDOWS_COMMAND_LINE);
+    expect(run.text).toBe(prompt);
+    expect(run.file.startsWith(promptFilesDir())).toBe(true);
+    expect(run.file).toContain(`${process.pid}-`);
+    if (process.platform !== 'win32') expect(run.mode).toBe(0o600);
+    expect(readdirSync(promptFilesDir())).toEqual([]);
+  });
+
+  it('is gone when claude does not start', async () => {
+    const args = bigArgs();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(await runSession('/nonexistent/claude-bin', args)).toEqual({ code: 127 });
+    expect(readdirSync(promptFilesDir())).toEqual([]);
+  });
+
+  it('of a killed rein is deleted at the next start, and that of a running one stays', () => {
+    const dir = tmpDir('rein-prompts-');
+    const dead = spawnSync(process.execPath, ['-e', '']).pid;
+    for (const name of [`${dead}-1.md`, `${process.pid}-1.md`, 'notes.md']) writeFileSync(join(dir, name), 'x');
+    removeStaleSessionFiles(dir);
+    expect(readdirSync(dir).sort()).toEqual([`${process.pid}-1.md`, 'notes.md'].sort());
+  });
+
+  it('is shown by --print-cmd as a placeholder, after its text in comment lines', async () => {
+    const { cwd, env } = bigProject();
+    const printed: string[] = [];
+    vi.spyOn(console, 'log').mockImplementation((line: string) => void printed.push(line));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.stubEnv('HOME', env.HOME!);
+    vi.stubEnv('XDG_CONFIG_HOME', env.XDG_CONFIG_HOME!);
+    const before = { cwd: process.cwd(), argv: process.argv };
+    try {
+      process.chdir(cwd);
+      process.argv = ['node', 'rein', '--developer', '--print-cmd'];
+      // Importing the command line runs it.
+      await import('../src/cli.js');
+      await vi.waitFor(() => expect(printed.at(-1)).toMatch(/^claude /), { timeout: 10_000 });
+
+      const lines = printed.join('\n').split('\n');
+      expect(lines.at(-1)).toContain(' --append-system-prompt-file <system prompt> ');
+      expect(lines.at(-1)!.length).toBeLessThan(2_000);
+      expect(lines.filter((line) => line === '#   - Say "não" to %PATH% and $HOME, then \\ go on.')).toHaveLength(1000);
+      expect(lines.filter((line) => !line.startsWith('#'))).toEqual([lines.at(-1)]);
+      expect(existsSync(promptFilesDir())).toBe(false);
+    } finally {
+      process.chdir(before.cwd);
+      process.argv = before.argv;
+      vi.unstubAllEnvs();
+    }
+  });
+});

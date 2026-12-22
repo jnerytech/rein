@@ -25,8 +25,8 @@ describe('buildClaudeArgs', () => {
   it('uses yolo, the persona prompt and the session name', () => {
     expect(buildClaudeArgs(opts({ persona: 'architect', passthrough: ['-x'] }), 'PROMPT', 'app-architect-01')).toEqual([
       '--dangerously-skip-permissions',
-      '--append-system-prompt',
-      'PROMPT',
+      '--append-system-prompt-file',
+      'rein-prompt:PROMPT',
       '--name',
       'app-architect-01',
       '-x',
@@ -113,13 +113,28 @@ describe('auto-compact window', () => {
   });
 });
 
+describe('the system prompt', () => {
+  const prompts = (passthrough: string[]) =>
+    buildClaudeArgs(opts({ permission: 'default', passthrough }), 'PROMPT').filter((arg) => /^(--append-system-prompt|rein-prompt:|PROMPT)/.test(arg));
+
+  it('gives way to a forwarded --append-system-prompt, which replaced it when both were inline', () => {
+    expect(prompts(['--append-system-prompt', 'mine'])).toEqual(['--append-system-prompt']);
+    expect(prompts(['--append-system-prompt=mine'])).toEqual(['--append-system-prompt=mine']);
+  });
+
+  it('stays inline beside a forwarded --append-system-prompt-file, so that claude reads both', () => {
+    expect(prompts(['--append-system-prompt-file', 'mine.md'])).toEqual(['--append-system-prompt', 'PROMPT', '--append-system-prompt-file']);
+    expect(prompts(['--', '--append-system-prompt-file'])).toEqual(['--append-system-prompt-file', 'rein-prompt:PROMPT', '--append-system-prompt-file']);
+  });
+});
+
 describe('Remote Control', () => {
   it('starts every session with Remote Control, before the first flag', () => {
     expect(build(opts({ persona: 'architect' }), 'PROMPT', 'app-architect-01', {})).toEqual([
       '--remote-control',
       '--dangerously-skip-permissions',
-      '--append-system-prompt',
-      'PROMPT',
+      '--append-system-prompt-file',
+      'rein-prompt:PROMPT',
       '--autocompact',
       '400000',
       '--name',
@@ -175,6 +190,10 @@ describe('formatCommand', () => {
   it('quotes and abbreviates the prompt', () => {
     const args = ['--append-system-prompt', "it's long", '--name', 'a b'];
     expect(formatCommand('claude', args)).toBe(`claude --append-system-prompt 'it'\\''s long' --name 'a b'`);
-    expect(formatCommand('claude', args, 'architect persona')).toBe(`claude --append-system-prompt <architect persona> --name 'a b'`);
+    // A forwarded prompt of the user's is theirs: the label names rein's text alone.
+    expect(formatCommand('claude', args, 'architect persona')).toBe(`claude --append-system-prompt 'it'\\''s long' --name 'a b'`);
+    const built = buildClaudeArgs(opts({ permission: 'default' }), "it's long", 'a b');
+    expect(formatCommand('claude', built, 'architect persona')).toBe(`claude --append-system-prompt-file <architect persona> --name 'a b'`);
+    expect(formatCommand('claude', built)).toBe(`claude --append-system-prompt-file <system prompt> --name 'a b'`);
   });
 });

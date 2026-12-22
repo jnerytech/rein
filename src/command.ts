@@ -124,6 +124,22 @@ export function shouldNameSession(options: LaunchOptions): boolean {
 }
 
 /**
+ * The value of `--append-system-prompt-file` as `buildClaudeArgs` gives it: the text itself, which is written to a file when the session
+ * starts (`withPromptFile`). A command line of Windows holds 32,767 characters, and the text can be longer (ADR 0003, section 5).
+ */
+export const PROMPT_FILE_PREFIX = 'rein-prompt:';
+
+/**
+ * rein's system prompt, as claude takes it. A forwarded `--append-system-prompt` takes the place of rein's, as a repeated flag does in
+ * claude. Beside a forwarded `--append-system-prompt-file`, claude reads both texts only when rein's is the inline flag.
+ */
+function systemPromptArgs(prompt: string, passthrough: string[]): string[] {
+  if (forwardsFlag(passthrough, '--append-system-prompt')) return [];
+  if (forwardsFlag(passthrough, '--append-system-prompt-file')) return ['--append-system-prompt', prompt];
+  return ['--append-system-prompt-file', PROMPT_FILE_PREFIX + prompt];
+}
+
+/**
  * Builds the `claude` argv. rein's flags come first; forwarded arguments keep their order at the end.
  * `settings` is the one `--settings` of the session (ADR 0012, section 10): a JSON text, or a file's
  * (`SETTINGS_FILE_PREFIX`); it stays out of the forwarded arguments, which hold none.
@@ -144,7 +160,7 @@ export function buildClaudeArgs(
     else if (options.permission !== 'default') args.push('--permission-mode', options.permission);
   }
 
-  if (personaPrompt) args.push('--append-system-prompt', personaPrompt);
+  if (personaPrompt) args.push(...systemPromptArgs(personaPrompt, options.passthrough));
   if (options.model) args.push('--model', options.model);
   if (options.effort) args.push('--effort', options.effort);
 
@@ -179,14 +195,15 @@ export function shellQuote(arg: string): string {
 }
 
 /**
- * Renders the command for display. With `promptLabel`, the (long) persona prompt is
- * shown as a short placeholder instead of its full text; with `settingsLabel`, so is
- * the inline `--settings` JSON.
+ * Renders the command for display. The system prompt that goes in a file is shown as a
+ * placeholder, named by `promptLabel`; with `settingsLabel`, so is the inline `--settings` JSON.
  */
 export function formatCommand(bin: string, args: string[], promptLabel?: string, settingsLabel?: string): string {
+  // rein's text is inline only beside a user's `--append-system-prompt-file`.
+  const inline = args.includes('--append-system-prompt-file');
   const shown = args.map((arg, i) =>
-    promptLabel && args[i - 1] === '--append-system-prompt'
-      ? `<${promptLabel}>`
+    arg.startsWith(PROMPT_FILE_PREFIX) || (promptLabel && inline && args[i - 1] === '--append-system-prompt')
+      ? `<${promptLabel ?? 'system prompt'}>`
       : settingsLabel && args[i - 1] === '--settings'
         ? `<${settingsLabel}>`
         : args[i - 1] === '--settings'

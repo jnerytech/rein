@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:
 import { join } from 'node:path';
 import { unknownPersona } from './args.js';
 import { readBlock, replyLanguage } from './blocks.js';
-import { buildClaudeArgs, forwardsFlag, shouldNameSession } from './command.js';
+import { buildClaudeArgs, forwardsFlag, PROMPT_FILE_PREFIX, shouldNameSession } from './command.js';
 import {
   ADDRESS_VAR,
   type ConnectionContext,
@@ -76,8 +76,13 @@ function alive(pid: number): boolean {
   }
 }
 
-/** Deletes the settings files of rein processes that are gone: killed ones did not delete theirs. */
-export function removeStaleSettingsFiles(dir: string): void {
+/** Where the system prompt files of sessions are kept, in rein's state folder: `prompts/<rein's process id>-<n>.md`. */
+export function promptFilesDir(env: NodeJS.ProcessEnv = process.env): string {
+  return join(reinStateDir(env), 'prompts');
+}
+
+/** Deletes the session files of rein processes that are gone: killed ones did not delete theirs. */
+export function removeStaleSessionFiles(dir: string): void {
   let names: string[];
   try {
     names = readdirSync(dir);
@@ -85,25 +90,34 @@ export function removeStaleSettingsFiles(dir: string): void {
     return;
   }
   for (const name of names) {
-    const pid = /^(\d+)-\d+\.json$/.exec(name)?.[1];
+    const pid = /^(\d+)-\d+\.(?:json|md)$/.exec(name)?.[1];
     if (pid !== undefined && !alive(Number(pid))) rmSync(join(dir, name), { force: true });
   }
 }
 
 /**
- * Writes the `--settings` value that holds a file's content (`SETTINGS_FILE_PREFIX`) to a file of mode
- * 600, since the user's file may hold a key and an argument is visible to other processes. Returns the
- * arguments with the file's path, and the file to delete when the session ends.
+ * Writes the value of `flag` that starts with `prefix` to a file of mode 600, since it may hold a key or private text and an argument
+ * is visible to other processes. Returns the arguments with the file's path, and the file to delete when the session ends.
  */
-export function withSettingsFile(args: string[], dir: string): { args: string[]; file?: string } {
+function intoFile(args: string[], dir: string, flag: string, prefix: string, extension: string): { args: string[]; file?: string } {
   // Every start deletes what killed processes left, whether or not this one writes a file.
-  removeStaleSettingsFiles(dir);
-  const at = args.findIndex((arg, i) => args[i - 1] === '--settings' && arg.startsWith(SETTINGS_FILE_PREFIX));
+  removeStaleSessionFiles(dir);
+  const at = args.findIndex((arg, i) => args[i - 1] === flag && arg.startsWith(prefix));
   if (at === -1) return { args };
   mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const file = join(dir, `${process.pid}-${Date.now()}.json`);
-  writeFileSync(file, args[at]!.slice(SETTINGS_FILE_PREFIX.length), { mode: 0o600, flag: 'wx' });
+  const file = join(dir, `${process.pid}-${Date.now()}.${extension}`);
+  writeFileSync(file, args[at]!.slice(prefix.length), { mode: 0o600, flag: 'wx' });
   return { args: args.map((arg, i) => (i === at ? file : arg)), file };
+}
+
+/** The `--settings` value that holds a file's content (`SETTINGS_FILE_PREFIX`), in a file again: the user's file may hold a key. */
+export function withSettingsFile(args: string[], dir: string): { args: string[]; file?: string } {
+  return intoFile(args, dir, '--settings', SETTINGS_FILE_PREFIX, 'json');
+}
+
+/** rein's system prompt (`PROMPT_FILE_PREFIX`) in a file, so that its length is no part of the command line's. */
+export function withPromptFile(args: string[], dir: string): { args: string[]; file?: string } {
+  return intoFile(args, dir, '--append-system-prompt-file', PROMPT_FILE_PREFIX, 'md');
 }
 
 /** How a session ended: with an exit code, or killed by a signal. A claude that did not start ends with code 127. */
@@ -112,7 +126,7 @@ export type SessionEnd = { code: number } | { signal: NodeJS.Signals };
 /**
  * Runs claude in the foreground and resolves when it has ended, with how it ended. rein does not exit: the caller
  * may go on (ADR 0015: the review after a guided session). The terminal's Ctrl+C is left to claude, a closed
- * terminal's hang-up and a termination are passed on to it, and the settings file and the tick are cleaned up first.
+ * terminal's hang-up and a termination are passed on to it, and the session's files and the tick are cleaned up first.
  */
 export async function runSession(bin: string, args: string[], hooks: LaunchHooks = {}): Promise<SessionEnd> {
   if (!hooks.before) return runClaude(bin, args, hooks);
@@ -145,11 +159,13 @@ function runClaude(bin: string, args: string[], hooks: LaunchHooks): Promise<Ses
       else env[key] = value;
     }
     const settings = withSettingsFile(args, settingsFilesDir());
+    const prompt = withPromptFile(settings.args, promptFilesDir());
+    // claude reads the prompt file as it starts; it stays until claude ends, as the settings file does.
     const cleanUp = (): void => {
       if (timer) clearInterval(timer);
-      if (settings.file) rmSync(settings.file, { force: true });
+      for (const file of [settings.file, prompt.file]) if (file) rmSync(file, { force: true });
     };
-    const child = spawn(bin, settings.args, { stdio: 'inherit', env });
+    const child = spawn(bin, prompt.args, { stdio: 'inherit', env });
     const timer = hooks.tick ? setInterval(hooks.tick, TICK_MS) : undefined;
     timer?.unref();
     // The terminal sends Ctrl+C to claude too; rein just waits for it to finish.
@@ -204,13 +220,13 @@ export function endLike(end: SessionEnd): void {
   else process.exit(end.code);
 }
 
-/** The most bytes one argument can carry on Linux (MAX_ARG_STRLEN, less the final NUL). */
-const MAX_ARG_BYTES = 128 * 1024 - 1;
+/** The longest system prompt rein builds: what one argument can carry on Linux, where the text still is one beside a user's file. */
+const MAX_PROMPT_BYTES = 128 * 1024 - 1;
 
 /**
- * `prompt`, then the project context of `persona`, then `appendix`: the system prompt argument, and
- * the context files it takes, which are also listed on stderr. One that would make the argument too
- * long for claude to start is left out whole, with those after it.
+ * `prompt`, then the project context of `persona`, then `appendix`: the system prompt, and the
+ * context files it takes, which are also listed on stderr. One that would make it longer than
+ * `MAX_PROMPT_BYTES` is left out whole, with those after it.
  */
 function withProjectContext(
   prompt: string,
@@ -226,11 +242,11 @@ function withProjectContext(
   const compose = (taken: ContextFile[]) =>
     [prompt, contextBlock(taken), extras.appendix, tail].filter(Boolean).join('\n\n');
   let fit = files.length;
-  while (fit > 0 && Buffer.byteLength(compose(files.slice(0, fit))) > MAX_ARG_BYTES) fit--;
+  while (fit > 0 && Buffer.byteLength(compose(files.slice(0, fit))) > MAX_PROMPT_BYTES) fit--;
   const taken = files.slice(0, fit);
   for (const file of taken) printErr(`rein: context ${shownPath(file.path, checkoutRoot(cwd), process.stderr)} (${file.layer}, ${linesLabel(file.lines)})`);
   for (const file of files.slice(fit)) {
-    printErr(`rein: skipping context file ${file.path}: the system prompt would pass the ${MAX_ARG_BYTES} bytes one argument can carry`);
+    printErr(`rein: skipping context file ${file.path}: the system prompt would pass ${MAX_PROMPT_BYTES} bytes, the longest rein builds`);
   }
   const lines = taken.reduce((sum, file) => sum + file.lines, 0);
   if (lines > MAX_CONTEXT_LINES) {

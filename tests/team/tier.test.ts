@@ -9,6 +9,7 @@ import { addMember, refreshMembers, resumeTeam, runMemberSession, startTeam } fr
 import { realPorts, type TeamPorts } from '../../src/team/ports.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
+import { systemPrompt } from '../fakes/prompt.js';
 
 const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
 const personas = new Set(catalog.keys());
@@ -39,7 +40,7 @@ function sandbox() {
   const lead = () => pair(fake.execs[0]!.args);
   const leadPrompt = () => {
     const args = fake.execs[0]!.args;
-    return args[args.indexOf('--append-system-prompt') + 1]!;
+    return systemPrompt(args)!;
   };
   return { cwd, env, fake, ports, start, run, add, member, lead, leadPrompt };
 }

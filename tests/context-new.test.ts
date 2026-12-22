@@ -123,7 +123,7 @@ describe('the creator session', () => {
     // The claude command carries it as its last argument.
     const args = prepare(catalog, options);
     expect(args.at(-1)).toBe(prompt);
-    expect(args).toContain('--append-system-prompt');
+    expect(args).toContain('--append-system-prompt-file');
   });
 
   it('starts in default, not yolo, unless the user picks a mode', () => {

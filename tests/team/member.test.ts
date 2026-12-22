@@ -94,7 +94,7 @@ describe('resumed sessions', () => {
     const run = makeRun();
     const member = buildClaudeArgs(memberLaunchOptions(run, run.members[0]!, 'abc-123'), 'PROMPT', undefined, {});
     expect(member.join(' ')).toContain('--resume abc-123 --name imgx-team-01-reviewer');
-    expect(member).toContain('--append-system-prompt');
+    expect(member).toContain('--append-system-prompt-file');
     expect(member.some((a) => a.startsWith('Introduce yourself'))).toBe(false);
 
     const lead = buildClaudeArgs(leadLaunchOptions(run, 'def-456'), 'PROMPT', undefined, {});

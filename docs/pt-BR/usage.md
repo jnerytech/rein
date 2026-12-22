@@ -64,8 +64,14 @@ rein --pm -- --some-claude-flag           # o rein nunca lê o que vem depois de
 Por baixo dos panos, `rein --architect` roda:
 
 ```sh
-claude --remote-control --dangerously-skip-permissions --append-system-prompt "<persona text>" --model opus --effort medium --autocompact 400000 --name <folder>-architect-NN
+claude --remote-control --dangerously-skip-permissions --append-system-prompt-file <file with the persona text> --model opus --effort medium --autocompact 400000 --name <folder>-architect-NN
 ```
+
+O texto da persona, com o [contexto do projeto](project-context.md#contexto-do-projeto), vai num arquivo, porque uma
+linha de comando do Windows comporta só 32.767 caracteres. O rein o escreve em `~/.local/state/rein/prompts/`
+(`$XDG_STATE_HOME`), legível só por você, e o apaga quando o `claude` sai. O `--print-cmd` mostra o texto em linhas
+de comentário e `<system prompt>` no lugar do arquivo. Um `--append-system-prompt` que você mesmo passar toma o
+lugar do texto da persona.
 
 ## Modelo e effort
 

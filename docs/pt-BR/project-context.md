@@ -43,7 +43,7 @@ os salva lá. No git, eles vão para `.rein/adr/` por padrão (veja
 No prompt, os arquivos vêm depois de um cabeçalho, `## Project context`, que os nomeia. Quando uma sessão abre, o rein
 imprime uma linha por arquivo carregado, com a camada dele (`global`, `project` ou `repo`, como na tabela) e o
 número de linhas; numa equipe, cada membro imprime a sua no próprio painel. Acima de 80 linhas de contexto o rein avisa; nada
-nunca é cortado. O system prompt é um único argumento, que o Linux limita a 131071 bytes: um arquivo que
+nunca é cortado. O rein monta um system prompt de no máximo 131071 bytes: um arquivo que
 passaria desse limite fica de fora por inteiro, junto com os seguintes, e cada um é citado num erro.
 
 ## Editar e gerenciar os arquivos

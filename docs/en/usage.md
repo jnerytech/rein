@@ -64,8 +64,14 @@ rein --pm -- --some-claude-flag           # anything after -- is never read by r
 Under the hood, `rein --architect` runs:
 
 ```sh
-claude --remote-control --dangerously-skip-permissions --append-system-prompt "<persona text>" --model opus --effort medium --autocompact 400000 --name <folder>-architect-NN
+claude --remote-control --dangerously-skip-permissions --append-system-prompt-file <file with the persona text> --model opus --effort medium --autocompact 400000 --name <folder>-architect-NN
 ```
+
+The persona's text, with your [project context](project-context.md#project-context), goes in a file, because a
+command line of Windows holds only 32,767 characters. rein writes it in `~/.local/state/rein/prompts/`
+(`$XDG_STATE_HOME`), readable by you alone, and deletes it when `claude` exits. `--print-cmd` shows the text as
+comment lines and `<system prompt>` in place of the file. An `--append-system-prompt` that you pass yourself
+takes the place of the persona's text.
 
 ## Model and effort
 

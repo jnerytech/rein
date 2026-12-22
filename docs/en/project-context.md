@@ -42,7 +42,7 @@ architect saves them there instead. In git they go to `.rein/adr/` by default (s
 In the prompt the files follow a header, `## Project context`, that names them. When a session opens, rein
 prints one line per file it loaded, with its layer (`global`, `project` or `repo`, as in the table) and line
 count; in a team, each member prints its own in its pane. Past 80 lines of context rein warns; nothing is
-ever cut. The system prompt is a single argument, which Linux caps at 131071 bytes: a file that would pass
+ever cut. rein builds a system prompt of at most 131071 bytes: a file that would pass
 it is left out whole, with the ones after it, each named in an error.
 
 ## Edit and manage the files

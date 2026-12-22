@@ -215,7 +215,8 @@ equipe, uma descrição simples), `{{SPEC_TEMPLATE}}` (o caminho do template de 
 
 ## Por que `--append-system-prompt`
 
-Uma persona é anexada ao prompt de sistema do próprio Claude Code em vez de substituí-lo:
+Uma persona é anexada ao prompt de sistema do próprio Claude Code em vez de substituí-lo. O rein a passa num
+arquivo, com `--append-system-prompt-file`, que anexa do mesmo jeito (veja [Uso](usage.md#uso)):
 
 - **Não `--system-prompt`:** substituir o prompt tiraria as instruções embutidas do Claude Code para as suas
   ferramentas, edição, git e segurança. Anexar mantém tudo isso e muda só a postura.

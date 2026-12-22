@@ -21,6 +21,7 @@ import { personaText } from './fakes/persona-file.js';
 import { fakePorts } from './fakes/ports.js';
 import { tmpDir } from './fakes/tmp.js';
 import { write } from './fakes/repo.js';
+import { systemPrompt } from './fakes/prompt.js';
 
 // ADR 0007, step 1: the storage mode in `.rein/config.json`, and the paths each mode gives.
 
@@ -391,7 +392,7 @@ describe('a team, by the storage mode', () => {
     })(),
     '/nonexistent',
   );
-  const prompt = (args: string[]) => args[args.indexOf('--append-system-prompt') + 1]!;
+  const prompt = (args: string[]) => systemPrompt(args)!;
 
   it('records the run folder in the state folder in external mode, and keeps the board there', () => {
     const { root, env, config } = project();

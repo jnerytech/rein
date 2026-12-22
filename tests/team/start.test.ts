@@ -5,6 +5,7 @@ import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { readBlock } from '../../src/blocks.js';
 import { personaText } from '../fakes/persona-file.js';
 import { tmpDir } from '../fakes/tmp.js';
+import { systemPrompt } from '../fakes/prompt.js';
 
 // startTeam drives tmux directly; this file swaps it for a fake (vi.mock applies to the whole file).
 const tmux = vi.hoisted(() => ({
@@ -165,7 +166,7 @@ describe('shared blocks in team sessions', () => {
       dir: tmpDir('rein-state-'),
     });
     const args = memberArgs(run, run.members[0]!, tunedCatalog());
-    const prompt = args[args.indexOf('--append-system-prompt') + 1]!;
+    const prompt = systemPrompt(args)!;
     expect(prompt).toContain(readBlock('claude-code', 'en'));
     vi.restoreAllMocks();
   });
