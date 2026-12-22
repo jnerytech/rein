@@ -31,7 +31,7 @@ export function truncate(text: string, width: number): string {
 function words(text: string): string[] {
   const out: string[] = [];
   for (const word of text.split(' ').filter(Boolean)) {
-    if (out.length && /^--?[A-Za-z]/.test(word)) out[out.length - 1] += ` ${word}`;
+    if (out.length && /^(-[A-Za-z]|--[A-Za-z0-9])/.test(word)) out[out.length - 1] += ` ${word}`;
     else out.push(word);
   }
   return out;

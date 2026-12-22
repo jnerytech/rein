@@ -61,6 +61,7 @@ describe('fitText', () => {
   });
 
   it('breaks a text at spaces, and never between a command and its flag', () => {
+    expect(fitText('  Open a session with rein --3d-artist now', 34)).toEqual(['  Open a session with', '    rein --3d-artist now']);
     expect(fitText('  Run rein project store --no-gitignore now', 36)).toEqual(['  Run rein project', '    store --no-gitignore now'])
   });
 

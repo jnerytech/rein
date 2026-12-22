@@ -89,6 +89,25 @@ afterEach(() => {
   process.env = { ...savedEnv };
 });
 
+describe('runInteractive persona list', () => {
+  const personaList = async () => {
+    asked.length = 0;
+    answers = ['persona', CANCEL];
+    await expect(runInteractive(catalog, 'claude', cwd)).rejects.toThrow(MenuCancelled);
+    return asked[1]!;
+  };
+
+  it('is alphabetical and starts on the architect, or on the saved choice', async () => {
+    const list = await personaList();
+    expect(list.options!.slice(0, 2).map((o) => o.value)).toEqual(['3d-artist', 'architect']);
+    expect(list.initialValue).toBe('architect');
+
+    mkdirSync(dirname(lastChoicesPath()), { recursive: true });
+    writeFileSync(lastChoicesPath(), JSON.stringify({ persona: '3d-artist' }));
+    expect((await personaList()).initialValue).toBe('3d-artist');
+  });
+});
+
 describe('runInteractive start step', () => {
   it('asks Persona or Team first', async () => {
     answers = ['team'];

@@ -238,6 +238,9 @@ function saveLastChoices(path: string, choices: LastChoices): void {
   }
 }
 
+/** Where the persona list starts when no choice was saved; without it, on the first name of the alphabet. */
+const FIRST_PERSONA = 'architect';
+
 /** Keeps a remembered default only if it is still one of the choices. */
 function validDefault<T>(value: T | undefined, allowed: readonly T[]): T | undefined {
   return value !== undefined && allowed.includes(value) ? value : undefined;
@@ -443,7 +446,7 @@ export async function runInteractive(
           }),
           { value: NONE, label: t.session.none, hint: t.session.noneHint },
         ],
-        initialValue: persona,
+        initialValue: persona ?? validDefault(FIRST_PERSONA, personaNames),
         maxItems: 10,
       }),
       t,
