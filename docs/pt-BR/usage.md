@@ -196,6 +196,10 @@ terminal exporta um gateway. O seu próprio `apiKeyHelper` continua valendo, tam
 - **`--settings`**: um arquivo ou um texto JSON que você passa é a base; o rein soma os valores fixos dele. Um
   arquivo vira uma cópia temporária (modo 600, em `$XDG_STATE_HOME/rein/settings`) que o rein apaga quando a
   sessão termina, e os das sessões que foram mortas, no próximo início. Um arquivo inválido faz o rein parar com uma mensagem que não repete o conteúdo.
+  Uma sessão iniciada com um arquivo não tem segundo plano, porque uma sessão destacada leria a cópia apagada: o rein
+  recusa `--bg`, `--background` e `--tmux`, e desliga a visão de agentes (`claude agents`, `/bg` e um `claude --bg`
+  que o agente rode). Para trabalhar em segundo plano, ponha as configurações no `settings.json` da pasta do Claude
+  Code, ou passe-as como texto JSON, sem chave nele: outros processos veem a linha de comando.
 - **Uma chave no terminal** (`ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`,
   `ANTHROPIC_CUSTOM_HEADERS`) fica no ambiente do terminal: o rein nunca a põe num arquivo nem num comando. Uma
   sessão solo a usa; uma equipe não (veja abaixo).

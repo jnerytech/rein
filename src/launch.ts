@@ -1,9 +1,9 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { unknownPersona } from './args.js';
+import { LocalizedError, unknownPersona } from './args.js';
 import { readBlock, replyLanguage } from './blocks.js';
-import { buildClaudeArgs, forwardsFlag, PROMPT_FILE_PREFIX, shouldNameSession } from './command.js';
+import { buildClaudeArgs, detachFlag, forwardsFlag, NO_BACKGROUND_ENV, PROMPT_FILE_PREFIX, shouldNameSession } from './command.js';
 import {
   ADDRESS_VAR,
   type ConnectionContext,
@@ -192,7 +192,11 @@ function runClaude(bin: string, args: string[], hooks: LaunchHooks): Promise<Ses
     let child: ChildProcess;
     try {
       const settings = withSettingsFile(args, settingsFilesDir());
-      if (settings.file) files.push(settings.file);
+      if (settings.file) {
+        files.push(settings.file);
+        // A background session would read the file again after rein has deleted it (see `prepare`).
+        env[NO_BACKGROUND_ENV] = '1';
+      }
       const prompt = withPromptFile(settings.args, promptFilesDir());
       if (prompt.file) files.push(prompt.file);
       child = spawn(bin, prompt.args, { stdio: 'inherit', env });
@@ -414,6 +418,10 @@ export function prepare(catalog: PersonaCatalog, options: LaunchOptions, extras:
   // sign-in alone (ADR 0012, section 10). They are fixed in `--settings` all the same, or the project's files would win over the folder's.
   const team = extras.connection?.team === true;
   const flag = team ? undefined : taken.object;
+  // rein deletes the file it builds from the user's when the session ends, and a detached session reads it again (ADR 0012, section 10).
+  const fromFile = taken.file !== undefined && !team;
+  const detach = fromFile ? detachFlag(options.passthrough) : undefined;
+  if (detach) throw new LocalizedError(`${detach} cannot be used with --settings <file>.`, (t) => t.connection.fileNoBackground(detach));
   const resolved = resolveConnection(env, user, flag, extras.connection);
   // A profile session has none of the user's own credentials (they are pinned to `""`), and the profile's address and key win (ADR 0018, section 5).
   const profile = options.profile;
@@ -423,6 +431,11 @@ export function prepare(catalog: PersonaCatalog, options: LaunchOptions, extras:
   if (profile?.mode === 'token' || profile?.mode === 'translator') delete (settings.env as Record<string, unknown>).ANTHROPIC_AUTH_TOKEN;
   // `claude` talks to the translator on this machine, whatever proxy the terminal or the user's settings have.
   if (profile?.mode === 'translator') Object.assign(settings.env as Record<string, unknown>, loopbackNoProxy(env, user, flag));
+  // Over the user's own values: `/bg` and agent view would detach the session all the same.
+  if (fromFile) {
+    settings.disableAgentView = true;
+    (settings.env as Record<string, unknown>)[NO_BACKGROUND_ENV] = '1';
+  }
   const value = JSON.stringify(settings);
-  return buildClaudeArgs({ ...options, passthrough: taken.passthrough }, prompt, name, undefined, taken.file && !team ? SETTINGS_FILE_PREFIX + value : value);
+  return buildClaudeArgs({ ...options, passthrough: taken.passthrough }, prompt, name, undefined, fromFile ? SETTINGS_FILE_PREFIX + value : value);
 }

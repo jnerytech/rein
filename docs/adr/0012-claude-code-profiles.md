@@ -733,6 +733,11 @@ these steps.
     when the session ends, since the file may hold a key. Its name has rein's process id, and each start
     deletes the files of processes that are gone. `--print-cmd` writes no file: it shows
     `--settings <your file + rein's fixed values>`.
+  - A session with a file has no background mode. A detached session (`--bg`, `--tmux`, `/bg`) keeps the path and
+    reads the file again after rein has deleted it (measured with Claude Code 2.1.355). rein refuses `--bg`,
+    `--background` and `--tmux`, and sets `disableAgentView: true` over the user's value and
+    `CLAUDE_CODE_DISABLE_AGENT_VIEW=1`, in the file and in the environment of `claude`. Keeping the file was
+    rejected: nothing says when a detached session ends, and the file may hold a key.
 - **One function gives the values:** `fixedSettings(env, userSettings)`, which writes nothing.
   - `buildClaudeArgs` receives the result and places the argument before the forwarded ones. It stays
     without side effects, because the menu also calls it to show the command (`src/interactive.ts:567`).

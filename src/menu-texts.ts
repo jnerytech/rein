@@ -653,6 +653,8 @@ const en = {
     unreadable: (file: string): string => `Could not read ${file}. Fix it before starting a session.`,
     invalidJson: (file: string): string => `${file} is not valid JSON. Fix it before starting a session (its content is not shown, since it may hold a key).`,
     flagInvalid: 'The --settings you gave is not valid JSON (its content is not shown, since it may hold a key).',
+    fileNoBackground: (flag: string): string =>
+      `${flag} cannot be used with --settings <file>: rein deletes the file it builds from yours when the session ends, and a background session reads it again. Put the settings in the settings.json of your Claude Code folder, or pass them as JSON text, --settings '{...}', with no key in it (other processes can see a command line).`,
     badAddress: 'The gateway address (ANTHROPIC_BASE_URL) is not a URL. Use an address such as https://gateway.example.com.',
     addressSecret:
       'The gateway address has a user or password in it, and an address is visible to other processes. Put the key in a variable (ANTHROPIC_AUTH_TOKEN or ANTHROPIC_API_KEY) or in an apiKeyHelper, and leave only the host in the address.',
@@ -1621,6 +1623,8 @@ const ptBR: MenuTexts = {
     unreadable: (file) => `Não consegui ler ${file}. Corrija antes de abrir uma sessão.`,
     invalidJson: (file) => `${file} não é um JSON válido. Corrija antes de abrir uma sessão (o conteúdo não é mostrado, porque pode ter uma chave).`,
     flagInvalid: 'O --settings que você passou não é um JSON válido (o conteúdo não é mostrado, porque pode ter uma chave).',
+    fileNoBackground: (flag) =>
+      `${flag} não funciona com --settings <arquivo>: o rein apaga o arquivo que monta a partir do seu quando a sessão termina, e uma sessão em segundo plano o lê de novo. Ponha as configurações no settings.json da pasta do Claude Code, ou passe-as como texto JSON, --settings '{...}', sem chave nele (outros processos veem a linha de comando).`,
     badAddress: 'O endereço do gateway (ANTHROPIC_BASE_URL) não é uma URL. Use um endereço como https://gateway.exemplo.com.',
     addressSecret:
       'O endereço do gateway tem usuário ou senha, e um endereço é visível para outros processos. Ponha a chave numa variável (ANTHROPIC_AUTH_TOKEN ou ANTHROPIC_API_KEY) ou num apiKeyHelper, e deixe só o host no endereço.',

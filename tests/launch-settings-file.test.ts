@@ -20,7 +20,7 @@ function fakeClaude(seen: string, wait: boolean): string {
 const fs = require('node:fs');
 const args = process.argv.slice(2);
 const file = args[args.indexOf('--settings') + 1];
-fs.writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ file, mode: fs.statSync(file).mode & 0o777, text: fs.readFileSync(file, 'utf8'), args }));
+fs.writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ file, mode: fs.statSync(file).mode & 0o777, text: fs.readFileSync(file, 'utf8'), args, agentViewOff: process.env.CLAUDE_CODE_DISABLE_AGENT_VIEW }));
 ${wait ? 'setInterval(() => {}, 1000);' : ''}
 `;
   writeFileSync(bin, script);
@@ -34,8 +34,8 @@ function userFile(): string {
   return file;
 }
 
-function argsWith(file: string): string[] {
-  const parsed = parseArgs(['--settings', file, '--print', 'hi'], new Set(catalog.keys()), {});
+function argsWith(file: string, more: string[] = []): string[] {
+  const parsed = parseArgs(['--settings', file, '--print', 'hi', ...more], new Set(catalog.keys()), {});
   if (parsed.action !== 'launch') throw new Error('not a launch');
   return prepare(catalog, parsed.options);
 }
@@ -113,5 +113,39 @@ describe('the --settings file of a session', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('a session with --settings <file> has no background mode (ADR 0012, section 10)', () => {
+  const settingsOf = (args: string[]): { disableAgentView?: boolean; env: Record<string, string> } => {
+    const value = args[args.indexOf('--settings') + 1]!;
+    return JSON.parse(value.replace(SETTINGS_FILE_PREFIX, '')) as { disableAgentView?: boolean; env: Record<string, string> };
+  };
+
+  it.each(['--bg', '--background', '--tmux', '--tmux=classic'])('refuses %s: rein deletes the file that the detached session reads', (flag) => {
+    expect(() => argsWith(userFile(), [flag])).toThrow(`${flag.split('=')[0]} cannot be used with --settings <file>`);
+  });
+
+  it('takes the same words after -- as text, and takes the flags with --settings as JSON text', () => {
+    expect(() => argsWith(userFile(), ['--', '--bg'])).not.toThrow();
+    for (const flag of ['--bg', '--background', '--tmux']) {
+      const args = argsWith('{"model":"opus"}', [flag]);
+      expect(args).toContain(flag);
+      expect(settingsOf(args)).not.toHaveProperty('disableAgentView');
+      expect(settingsOf(args).env).not.toHaveProperty('CLAUDE_CODE_DISABLE_AGENT_VIEW');
+    }
+  });
+
+  it('turns agent view off over the user\'s own values, in the file and in the environment of claude', async () => {
+    const file = join(tmpDir('rein-user-settings-'), 'mine.json');
+    writeFileSync(file, JSON.stringify({ disableAgentView: false, env: { CLAUDE_CODE_DISABLE_AGENT_VIEW: '0' } }));
+    const seen = join(tmpDir('rein-seen-'), 'seen.json');
+    let exited: number | undefined;
+    vi.spyOn(process, 'exit').mockImplementation(((code?: number) => void (exited = code ?? 0)) as never);
+    launch(fakeClaude(seen, false), argsWith(file));
+    await waitFor(() => exited !== undefined);
+    const run = JSON.parse(readFileSync(seen, 'utf8')) as { text: string; agentViewOff?: string };
+    expect(JSON.parse(run.text)).toMatchObject({ disableAgentView: true, env: { CLAUDE_CODE_DISABLE_AGENT_VIEW: '1' } });
+    expect(run.agentViewOff).toBe('1');
   });
 });

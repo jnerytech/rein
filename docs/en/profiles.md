@@ -212,7 +212,8 @@ The commands that write the key (`add`, `key`, `import`) take it only in a hidde
 | `token` mode | Not available |
 | `openai` gateway | Not available |
 
-In `helper` mode a background session reads the key from your files at each call, like any other.
+In `helper` mode a background session reads the key from your files at each call, like any other. The exception is a
+session started with `--settings <file>`, with or without a profile, see [Gateway and credential](usage.md#gateway-and-credential).
 
 In `token` mode the key is only in the environment of the session. Claude Code's background service and a tmux server that is already running have environments of their own. The detached session does not get the key. A token of another gateway that such a tmux server holds would go to the profile's gateway. A background service that the session starts keeps the key and lends it to later sessions. With an `openai` gateway, rein's translator stops when rein ends, so a detached session has no gateway.
 

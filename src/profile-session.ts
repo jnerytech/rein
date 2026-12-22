@@ -8,7 +8,7 @@
 import { existsSync, lstatSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { LocalizedError } from './args.js';
-import { detachFlag } from './command.js';
+import { detachFlag, NO_BACKGROUND_ENV } from './command.js';
 import { envKeyCommand, hostOf, PROVIDER_SWITCHES, readSettingsFile, readUserSettings, resolveConnection, settingsEnv, switchedOn, takeSettingsFlag, userSettingsFile, ADDRESS_VAR } from './connection.js';
 import { accountLabel, nameAndHost, type AccountKind } from './shared/run-record.js';
 import { projectFiles } from './project-connection.js';
@@ -68,7 +68,6 @@ const TRANSLATOR_ADDRESS = 'http://127.0.0.1:<port chosen at start>';
 const STREAM_IDLE_TIMEOUT_MS = '900000';
 
 /** Claude Code's switch for agent view: `claude agents`, `--bg`, `/bg` and the background service they start. */
-const NO_BACKGROUND_ENV = 'CLAUDE_CODE_DISABLE_AGENT_VIEW';
 
 /**
  * Whether the key of a session is only good while rein's start of `claude` is: in its environment (`token` mode), or behind

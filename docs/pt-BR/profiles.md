@@ -212,7 +212,8 @@ Os comandos que escrevem a chave (`add`, `key`, `import`) a recebem só num camp
 | modo `token` | Não disponível |
 | gateway `openai` | Não disponível |
 
-No modo `helper`, uma sessão em segundo plano lê a chave dos seus arquivos a cada chamada, como qualquer outra.
+No modo `helper`, uma sessão em segundo plano lê a chave dos seus arquivos a cada chamada, como qualquer outra. A
+exceção é uma sessão iniciada com `--settings <arquivo>`, com ou sem perfil, veja [Gateway e credencial](usage.md#gateway-e-credencial).
 
 No modo `token` a chave está só no ambiente da sessão. O serviço de segundo plano do Claude Code e um servidor tmux que já está rodando têm ambientes próprios. A sessão destacada não recebe a chave. Um token de outro gateway que esse servidor tmux guarde iria para o gateway do perfil. Um serviço de segundo plano que a sessão inicie fica com a chave e a empresta a sessões posteriores. Com um gateway `openai`, o tradutor do rein para quando o rein termina, então uma sessão destacada fica sem gateway.
 

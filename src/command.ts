@@ -109,6 +109,9 @@ export function forwardsFlag(passthrough: string[], ...flags: string[]): boolean
 /** The flags of `claude` that leave the session running after rein has ended, when rein has deleted its files. */
 export const DETACH_FLAGS = ['--bg', '--background', '--tmux'];
 
+/** In the environment of a `claude`, it turns off agent view, `/bg` and `--bg`, for that one and for the ones it starts. */
+export const NO_BACKGROUND_ENV = 'CLAUDE_CODE_DISABLE_AGENT_VIEW';
+
 /** The first of them that is forwarded, before any `--`. */
 export function detachFlag(passthrough: string[]): string | undefined {
   return DETACH_FLAGS.find((flag) => forwardsFlag(passthrough, flag));

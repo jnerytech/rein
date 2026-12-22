@@ -194,6 +194,10 @@ exports a gateway. Your own `apiKeyHelper` stays in use, also in a solo session 
 - **`--settings`**: a file or a JSON text you pass is the base; rein adds its fixed values to it. A file becomes
   a temporary copy (mode 600, in `$XDG_STATE_HOME/rein/settings`) that rein deletes when the session ends, and
   the files of sessions that were killed at the next start. An invalid file stops rein with a message that does not repeat its content.
+  A session started with a file has no background mode, because a detached session would read the deleted copy: rein
+  refuses `--bg`, `--background` and `--tmux`, and turns off agent view (`claude agents`, `/bg`, and a `claude --bg`
+  that the agent runs). To work in the background, put the settings in the `settings.json` of your Claude Code folder,
+  or pass them as JSON text, with no key in it: other processes can see a command line.
 - **A key in your terminal** (`ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`,
   `ANTHROPIC_CUSTOM_HEADERS`) stays in the terminal's environment: rein never puts it in a file or a command.
   A solo session uses it; a team does not (see below).
