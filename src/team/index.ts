@@ -4,6 +4,7 @@ import { parseTeamArgs, type StartArgs } from './args.js';
 import { intro, select } from '@clack/prompts';
 import { ask, menuLanguage, openSessionProject, wordKeyHints } from '../interactive.js';
 import { MENU_TEXTS, textsFor, type MenuTexts } from '../menu-texts.js';
+import { dropGitRepositoryEnv } from '../locations.js';
 import { DEFAULT_LANG } from '../options.js';
 import { isIgnored } from '../storage.js';
 import {
@@ -165,6 +166,8 @@ async function pickResumable(id: string | undefined): Promise<TeamRun> {
  * resume or the start. The menu of `rein team` and the one of `rein` both end here, so they cannot differ.
  */
 export async function carryOutChoice(result: MenuResult, catalog: PersonaCatalog, lang: string): Promise<void> {
+  // As in `runTeam`: the menu of `rein` starts teams through here too.
+  dropGitRepositoryEnv();
   if (result.kind === 'resume') {
     await openSessionProject(result.run.cwd, catalog, result.run.options.lang);
     if (result.context) {
@@ -183,6 +186,9 @@ export async function carryOutChoice(result: MenuResult, catalog: PersonaCatalog
 /** Entry point for `rein team ...`. */
 export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: string): Promise<void> {
   const args = parseTeamArgs(argv, process.env, lang);
+  // Claude, and a tmux server rein starts, inherit this environment: with the GIT_DIR a git hook or `git rebase -x` leaves,
+  // every member's git would work on that one repository, whatever its worktree.
+  dropGitRepositoryEnv();
   switch (args.kind) {
     case 'help':
       printOut(teamHelpText());

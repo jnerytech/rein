@@ -45,6 +45,11 @@ export const GIT_REPOSITORY_ENV = [
   'GIT_WORK_TREE',
 ];
 
+/** Removes `GIT_REPOSITORY_ENV` from `env`: what runs with it works on the repository of the folder it is in. */
+export function dropGitRepositoryEnv(env: NodeJS.ProcessEnv = process.env): void {
+  for (const name of GIT_REPOSITORY_ENV) delete env[name];
+}
+
 export interface GitResult {
   ok: boolean;
   /** The exit status; `null` when git did not run to its end (not installed, killed, or past `timeout`). */
@@ -61,7 +66,7 @@ export interface GitResult {
  */
 export function runGit(cwd: string, args: readonly string[], opts: { env?: NodeJS.ProcessEnv; input?: string; timeout?: number } = {}): GitResult {
   const env = { ...(opts.env ?? process.env) };
-  for (const name of GIT_REPOSITORY_ENV) delete env[name];
+  dropGitRepositoryEnv(env);
   const run = spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8', env, input: opts.input, maxBuffer: 1 << 26, timeout: opts.timeout });
   return { ok: run.status === 0, status: run.status, out: run.stdout ?? '', err: (run.stderr || run.error?.message || '').trim() };
 }

@@ -47,7 +47,7 @@
     "test": "vitest run",
     "pretest:coverage": "npm run sync:hub",
     "test:coverage": "vitest run --coverage",
-    "test:hub": "npm run sync:hub && claude plugin test mods/rein-hub",
+    "test:hub": "npm run sync:hub && node scripts/without-git-env.mjs claude plugin test mods/rein-hub",
     "prepack": "npm run sync:hub",
     "prepublishOnly": "npm run typecheck && npm test && npm run build"
   },
