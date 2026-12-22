@@ -326,9 +326,9 @@ settings hold another one. Claude Code caps the value at the model's own window,
 would with 200K. A smaller window makes long sessions use fewer tokens. The flag needs Claude Code v2.1.221 or
 later.
 
-A gateway or the server behind it can take less than Claude Code assumes: it cannot detect a lower limit, and
-it assumes 1M for a model name it does not recognize. If yours takes less than 400K, set `REIN_AUTOCOMPACT` to
-its limit.
+A gateway or the server behind it can take less than Claude Code assumes: Claude Code cannot detect a lower
+limit, and it assumes 1M for a model name it does not recognize. If yours takes less than 400K, set
+`REIN_AUTOCOMPACT` to its limit (100K or more).
 
 To change it:
 
