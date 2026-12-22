@@ -1118,12 +1118,18 @@ function createFile(path: string): boolean {
   }
 }
 
+/** Whether the context file has text: spaces and line breaks are none. */
+const hasText = (path: string): boolean => existsSync(path) && readFileSync(path, 'utf8').trim() !== '';
+
+/** Waits until the person says, in the terminal, that they are done in the editor. */
+export type EditorDone = () => void;
+
 /**
  * Removes a new context file that got no text, with the `.gitignore` written for it (`ignore`), and
  * the folders made for it (`madeDir` is the first) while they are empty. False when the file has text.
  */
 function discardEmpty(path: string, madeDir: string | undefined, ignore?: string): boolean {
-  if (existsSync(path) && readFileSync(path, 'utf8').trim()) return false;
+  if (hasText(path)) return false;
   rmSync(path, { force: true });
   if (ignore !== undefined) rmSync(ignore, { force: true });
   if (madeDir === undefined) return true;
@@ -1170,7 +1176,7 @@ function assertNoLinkAt(path: string, layer: ContextLayer): void {
   if (problem) throw new RefusedError(`${problem.path} is a symbolic link, and rein does not write through one. Nothing changed.`);
 }
 
-function editContext(cwd: string, name: string, chosen: ContextLayer | undefined, env: NodeJS.ProcessEnv, out: (line: string) => void): void {
+function editContext(cwd: string, name: string, chosen: ContextLayer | undefined, env: NodeJS.ProcessEnv, out: (line: string) => void, done?: EditorDone): void {
   const { paths, notes } = contextFiles(cwd, name, env);
   const layer = chosen ?? defaultContextLayer(cwd, env);
   // The default moved to the repository's folder: a private file at the old place is still read, so say where it is.
@@ -1185,11 +1191,22 @@ function editContext(cwd: string, name: string, chosen: ContextLayer | undefined
   const root = repoRootOf(path);
   const ignore = layer === 'repo' && ignoreReinDir(root, env) ? join(root, REIN_DIR, '.gitignore') : undefined;
   out(`rein: editing ${shownPath(path, checkoutRoot(cwd), process.stderr)}`);
+  // Set while the editor may still have the file open: rein removes nothing then.
+  let open = false;
   try {
     openEditor(path, env);
+    // Notepad, or `code` without `--wait`, can hand the terminal back with the file still open. So the person says when
+    // they are done, before rein reads what is there: on Windows always, elsewhere before a new empty file is removed.
+    if (process.platform === 'win32' || (created && !hasText(path))) {
+      open = true;
+      if (done) {
+        done();
+        open = false;
+      }
+    }
   } finally {
     // An edit that wrote nothing leaves nothing, which would otherwise block a later `promote`.
-    if (created && discardEmpty(path, madeDir, ignore)) out(`rein: nothing written, so ${path} was removed.`);
+    if (created && !open && discardEmpty(path, madeDir, ignore)) out(`rein: nothing written, so ${path} was removed.`);
     else if (layer === 'repo' && isIgnored(path)) out(EN.onlyHere);
     else if (layer === 'project') {
       // So the file is still found if the folder moves. A project that seems to have moved is left
@@ -1477,7 +1494,11 @@ export function refuseContextWrite(command: string, env: NodeJS.ProcessEnv, term
   }
 }
 
-/** `rein context …`, from the arguments after "context". `terminal` is whether stdin and stdout are terminals, false unless the caller says so; the real command passes it. */
+/**
+ * `rein context …`, from the arguments after "context". `terminal` is whether stdin and stdout are terminals, false unless the
+ * caller says so; the real command passes it. `done` asks the person after `edit`; without it, a new file is never removed
+ * when the editor may still be open.
+ */
 export function runContext(
   argv: string[],
   personas: ReadonlySet<string>,
@@ -1485,6 +1506,7 @@ export function runContext(
   env: NodeJS.ProcessEnv = process.env,
   out: (line: string) => void = (line) => printOut(line),
   terminal = false,
+  done?: EditorDone,
 ): void {
   const [command = 'status', ...args] = argv;
   const known = command === 'edit' ? ['--repo', '--global', '--project'] : command === 'decline' ? ['--undo'] : command === 'promote' ? ['--replace'] : [];
@@ -1506,7 +1528,7 @@ export function runContext(
   }
   if (!rest.length && command === 'edit' && named && flags.length <= 1) {
     const layer = flags[0] === '--repo' ? 'repo' : flags[0] === '--global' ? 'global' : flags[0] === '--project' ? 'project' : undefined;
-    editContext(cwd, fileName(argument), layer, env, out);
+    editContext(cwd, fileName(argument), layer, env, out, done);
     return;
   }
   if (!rest.length && command === 'promote' && named && flags.length <= 1) {

@@ -476,8 +476,9 @@ function contextSandbox() {
   fake('vi');
   const env = { ...box.env, PATH: `${join(box.base, 'bin')}${delimiter}${process.env.PATH}`, SystemRoot: process.env.SystemRoot };
   const out: string[] = [];
-  const run = (argv: string[], vars: NodeJS.ProcessEnv = {}, cwd = root) =>
-    runContext(argv, PERSONAS, cwd, { ...env, ...vars }, (line) => out.push(line), true);
+  // `done` stands for the person pressing Enter after the editor; `null`, for nobody to ask.
+  const run = (argv: string[], vars: NodeJS.ProcessEnv = {}, cwd = root, done: (() => void) | null = () => {}) =>
+    runContext(argv, PERSONAS, cwd, { ...env, ...vars }, (line) => out.push(line), true, done ?? undefined);
   const config = join(box.env.XDG_CONFIG_HOME, 'rein');
   const dirs = {
     global: join(config, 'personas', 'en'),
@@ -582,6 +583,50 @@ describe('rein context edit', () => {
     expect(existsSync(join(base, 'config'))).toBe(false);
     expect(existsSync(join(root, '.rein'))).toBe(false);
     expect(out).toContain(`rein: nothing written, so ${join(dirs.repo, 'all.md')} was removed.`);
+  });
+
+  // Notepad on Windows 11, or `code` without `--wait`: the editor returns and the person is still typing.
+  it('keeps a new file until the person says the editor is done, and judges what is there then', () => {
+    const { run, out, dirs, fake } = contextSandbox();
+    const file = join(dirs.repo, 'all.md');
+    let asked = 0;
+    run(['edit', 'all', '--repo'], { EDITOR: fake('gui') }, undefined, () => {
+      asked++;
+      expect(existsSync(file)).toBe(true);
+      writeFileSync(file, 'Written after the editor returned.\n');
+    });
+    expect(asked).toBe(1);
+    expect(readFileSync(file, 'utf8')).toBe('Written after the editor returned.\n');
+    expect(out.join('\n')).not.toContain('was removed');
+  });
+
+  it('removes a new empty file only after it asked, and keeps it when nobody can be asked', () => {
+    const { run, dirs, fake } = contextSandbox();
+    const file = join(dirs.repo, 'all.md');
+    run(['edit', 'all', '--repo'], { EDITOR: fake('ed') }, undefined, null);
+    expect(readFileSync(file, 'utf8')).toBe('');
+    rmSync(file);
+    let there: boolean | undefined;
+    run(['edit', 'all', '--repo'], { EDITOR: fake('ed') }, undefined, () => (there = existsSync(file)));
+    expect(there).toBe(true);
+    expect(existsSync(file)).toBe(false);
+  });
+
+  it('asks after every edit on Windows, and elsewhere only before a removal', () => {
+    const { run, fake } = contextSandbox();
+    let asked = 0;
+    const editor = fake('ed', 'echo Rule. >> "$1"');
+    run(['edit', 'all', '--repo'], { EDITOR: editor }, undefined, () => asked++);
+    run(['edit', 'all', '--repo'], { EDITOR: editor }, undefined, () => asked++);
+    expect(asked).toBe(process.platform === 'win32' ? 2 : 0);
+  });
+
+  it('does not ask after an editor that failed: nothing is open then', () => {
+    const { run, dirs, fake } = contextSandbox();
+    let asked = 0;
+    expect(() => run(['edit', 'all', '--repo'], { EDITOR: fake('bad', 'exit 3') }, undefined, () => asked++)).toThrow('failed');
+    expect(asked).toBe(0);
+    expect(existsSync(join(dirs.repo, 'all.md'))).toBe(false);
   });
 
   it('keeps the folders it did not make, or that something else is in', () => {

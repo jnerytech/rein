@@ -109,7 +109,9 @@ Without a flag, `edit` and `new` use `.rein/personas/en/` in a project that keep
 
 `edit` creates the file if it is missing and opens it with `$VISUAL`, else `$EDITOR`, else `vi` (on native
 Windows, else Notepad); if you leave a new file empty, it is removed again. An editor that opens its own window
-must be told to wait (`code --wait`). On native Windows, name a program in `PATH` or give its full path, in
+should be told to wait (`code --wait`). Some return before you finish anyway, Notepad among them: on native Windows
+`edit` waits for you to press Enter once you have saved and closed the editor, and on Linux and macOS it asks the same
+before it removes an empty new file. On native Windows, name a program in `PATH` or give its full path, in
 double quotes if it has spaces; a program of the current folder is never started. `promote` refuses when the repository already has that file: merging the two is a hand edit. With
 `--replace` it takes the place of that file, and rein counts the new text as seen, so it does not warn you
 about text you just approved.

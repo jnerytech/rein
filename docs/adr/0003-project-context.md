@@ -154,7 +154,7 @@ takes it back. (The first design had the lead write the field by hand.)
 | Command | What it does |
 |---|---|
 | `rein context` / `status [persona]` | The key, the root, each layer's files with their line counts, and the composed size per persona. |
-| `edit <all\|persona> [--repo\|--global]` | Opens the layer-2 file (or layer 3 / layer 1) with `$VISUAL`, else `$EDITOR`, else `vi` (on native Windows, without `sh`: else Notepad). A new file left empty is removed. |
+| `edit <all\|persona> [--repo\|--global]` | Opens the layer-2 file (or layer 3 / layer 1) with `$VISUAL`, else `$EDITOR`, else `vi` (on native Windows, without `sh`: else Notepad). A new file left empty is removed. An editor can return while the file is still open (Notepad, `code` without `--wait`), so rein first waits for Enter in the terminal: on Windows after every edit, elsewhere before removing an empty new file; with no one to ask, the file stays. |
 | `promote <all\|persona>` | Moves a layer-2 file to `.rein/context/`. It refuses if the target exists: merging is a human edit. |
 | `link <key>` | Points this root at an existing key (section 2). |
 | `decline [--undo]` | Records, or takes back, that the lead must not offer the setup here. It refuses a project that looks moved. |
