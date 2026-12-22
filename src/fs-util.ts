@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { closeSync, constants, copyFileSync, fstatSync, lstatSync, mkdirSync, openSync, readSync, renameSync, rmSync, unlinkSync, writeFileSync, type BigIntStats } from 'node:fs';
+import { closeSync, constants, copyFileSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, unlinkSync, writeFileSync, type BigIntStats } from 'node:fs';
 import { dirname } from 'node:path';
 
 /** What a test replaces: the platform, and the open itself, to change the file between the look and the open. */
@@ -225,6 +225,22 @@ export function safeRead(file: string, max: number = MAX_SAFE_READ_BYTES, ports?
       read += n;
     }
     return { text: buffer.subarray(0, read).toString('utf8') };
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/**
+ * The bytes of a regular file of at most `max`, opened by `openPlain`: never through a link, nor waiting on a named pipe.
+ * Throws the system's error, so a caller tells a file that is missing or held from one rein does not read: `ELOOP` for a
+ * link, `EISDIR` for a folder, `EFTYPE` for anything else that is not a regular file or is larger than `max`.
+ */
+export function readPlain(file: string, max: number, ports?: OpenPorts): Buffer {
+  const fd = openPlain(file, 'read', undefined, ports);
+  try {
+    const stat = fstatSync(fd);
+    if (!stat.isFile() || stat.size > max) throw refused(stat.isDirectory() ? 'EISDIR' : 'EFTYPE', file);
+    return readFileSync(fd);
   } finally {
     closeSync(fd);
   }

@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, sy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { heldByWindows, REPLACE_WAIT_MS, removeFile, replaceFile, tempPathOf, writeFileAtomic, writeJsonAtomic } from '../src/fs-util.js';
+import { heldByWindows, readPlain, REPLACE_WAIT_MS, removeFile, replaceFile, tempPathOf, writeFileAtomic, writeJsonAtomic } from '../src/fs-util.js';
 import { FILE_LINKS, POSIX_MODES } from './fakes/machine.js';
 import { tmpDir } from './fakes/tmp.js';
 
@@ -150,4 +150,41 @@ describe('replacing a file another process has open', () => {
     expect(readFileSync(file, 'utf8')).toBe(last);
     expect(readdirSync(dir)).toEqual(['a.json']);
   }, 60_000);
+});
+
+describe('readPlain', () => {
+  const codeOf = (read: () => unknown): string | undefined => {
+    try {
+      read();
+    } catch (err) {
+      return (err as NodeJS.ErrnoException).code;
+    }
+    return undefined;
+  };
+
+  it('reads a regular file, and says by its code what it does not', () => {
+    const dir = tmpDir('rein-read-plain-');
+    writeFileSync(join(dir, 'file'), 'text');
+    mkdirSync(join(dir, 'folder'));
+    expect(readPlain(join(dir, 'file'), 4).toString()).toBe('text');
+    expect(codeOf(() => readPlain(join(dir, 'file'), 3))).toBe('EFTYPE');
+    expect(codeOf(() => readPlain(join(dir, 'folder'), 4))).toBe('EISDIR');
+    expect(codeOf(() => readPlain(join(dir, 'missing'), 4))).toBe('ENOENT');
+  });
+
+  it.skipIf(!FILE_LINKS)('refuses a link', () => {
+    const dir = tmpDir('rein-read-plain-');
+    writeFileSync(join(dir, 'file'), 'text');
+    symlinkSync(join(dir, 'file'), join(dir, 'link'));
+    expect(codeOf(() => readPlain(join(dir, 'link'), 4))).toBe('ELOOP');
+  });
+
+  it('throws what Windows answers for a file held a moment, so a caller can tell it', () => {
+    const dir = tmpDir('rein-read-plain-');
+    writeFileSync(join(dir, 'file'), 'text');
+    const open = () => {
+      throw Object.assign(new Error('held'), { code: 'EPERM' });
+    };
+    expect(codeOf(() => readPlain(join(dir, 'file'), 4, { platform: 'win32', open }))).toBe('EPERM');
+  });
 });

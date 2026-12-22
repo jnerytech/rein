@@ -1,4 +1,5 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
@@ -164,5 +165,24 @@ describe('team registry', () => {
       'Nothing to resume here. Stopped teams: imgx-team-01 — resume one with rein team resume <run>.',
     );
     expect(resolveResumableRun('imgx-team-01', '/repos/imgx', all, dir, 'imgx-team-02').run).toBe('imgx-team-01');
+  });
+});
+
+describe('a record that is not a plain file', () => {
+  it.skipIf(process.platform === 'win32')('stops no listing and no read: a named pipe would make them wait', () => {
+    const dir = tmpDir();
+    writeFileSync(join(dir, 'a-team-02.json'), JSON.stringify({ schemaVersion: 5, run: 'a-team-02', team: 'team', cwd: '/x', startedAt: '2026-12-22T09:00:00.000Z', lead: { persona: 'lead', session: 'a-team-02-lead-01' }, members: [], options: {}, stoppedAt: null }));
+    expect(spawnSync('mkfifo', [join(dir, 'a-team-01.json')]).status).toBe(0);
+    expect(listRuns(dir).map((r) => r.run)).toEqual(['a-team-02']);
+    expect(() => readRun('a-team-01', dir)).toThrow(/not a regular file/);
+  });
+
+  it('is a folder or a link', () => {
+    const dir = tmpDir();
+    mkdirSync(join(dir, 'a-team-01.json'));
+    writeFileSync(join(dir, 'elsewhere'), '{}');
+    symlinkSync(join(dir, 'elsewhere'), join(dir, 'a-team-02.json'));
+    expect(listRuns(dir)).toEqual([]);
+    for (const id of ['a-team-01', 'a-team-02']) expect(() => readRun(id, dir)).toThrow(/not a regular file/);
   });
 });

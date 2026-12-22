@@ -4,7 +4,7 @@ import { RefusedError, UsageError } from '../args.js';
 import { reinStateDir } from '../locations.js';
 import type { PermissionMode, Tier } from '../options.js';
 import { isSessionAlive, nextSessionName, procStartTime } from '../session-name.js';
-import { heldByWindows, openPlain, removeFile, sleepSync, tempPathOf, writeJsonAtomic, writeNewFile, type OpenPorts } from '../fs-util.js';
+import { heldByWindows, openPlain, readPlain, removeFile, sleepSync, tempPathOf, writeJsonAtomic, writeNewFile, type OpenPorts } from '../fs-util.js';
 import { migrateRun, NewerRunError, olderRunMessage, MIN_WRITTEN_VERSION, RUN_SCHEMA_VERSION, type ReadRun, type RunPermission, type RunTier, type TeamRun } from '../shared/run-record.js';
 import type { RunStore } from './ports.js';
 
@@ -145,12 +145,30 @@ export function deleteRun(id: string, dir: string = stateDir()): void {
   }
 }
 
+/** Far above any record rein writes. */
+const MAX_RECORD_BYTES = 8 * 1024 * 1024;
+
+/**
+ * The text of a run record. A member can write the state folder, and a named pipe in the place of a record would make every
+ * command that reads it wait for ever: only a regular file is read, and no link. What the system answers otherwise, such
+ * as Windows holding the file for a moment, is thrown as it is.
+ */
+function recordText(path: string): string {
+  try {
+    return readPlain(path, MAX_RECORD_BYTES).toString('utf8');
+  } catch (err) {
+    const { code } = err as NodeJS.ErrnoException;
+    if (code !== 'ELOOP' && code !== 'EISDIR' && code !== 'EFTYPE') throw err;
+    throw new RefusedError(`${path} is not a regular file of a team run's size, so rein does not read it.`);
+  }
+}
+
 /** Reads a run record of any version (see `migrateRun`), without rewriting the file. */
 export function readRun(id: string, dir: string = stateDir()): ReadRun {
   assertSafeRunId(id, dir);
   const path = join(dir, `${id}.json`);
   if (!existsSync(path)) throw new UsageError(`No team run "${id}". See rein team list.`);
-  return migrateRun(JSON.parse(readFileSync(path, 'utf8')));
+  return migrateRun(JSON.parse(recordText(path)));
 }
 
 /** Why a command that would start sessions refuses a stopped run. */
@@ -299,7 +317,7 @@ export function listRuns(dir: string = stateDir()): ReadRun[] {
   for (const file of readdirSync(dir)) {
     if (!file.endsWith('.json')) continue;
     try {
-      const run = migrateRun(JSON.parse(readFileSync(join(dir, file), 'utf8')));
+      const run = migrateRun(JSON.parse(recordText(join(dir, file))));
       if (run.run === file.slice(0, -'.json'.length)) runs.push(run);
     } catch {
       // Half-written or foreign file; skip it.
