@@ -77,7 +77,7 @@ personas; no tools, not saved as a session) next to rein's own ideas, or you typ
 the team.
 
 Before launching, rein shows a summary: a table with each session's persona, model·effort (`*` marks the
-persona's value in the team's tier) and compaction window (`256k`; `claude's` when rein passes none), the
+persona's value in the team's tier) and compaction window (`400k`; `claude's` when rein passes none), the
 tier (`Cost tier: medium.`), how the session names are formed, the recruits' choices (dynamic team), the permission mode, the language (`Language: English.`) and, for a team you chose to save, `Will be
 saved as "<name>" … on Launch or Cancel (Ctrl+C saves nothing).` Then it asks:
 
@@ -194,7 +194,7 @@ lead's prompt. Members get a preamble with their teammates and the team's rules,
 themselves to the lead when they start.
 
 **Session defaults.** The lead and every member start with
-[compaction at 256K](usage.md#context-window-compaction-at-256k) (a team can choose
+[compaction at 400K](usage.md#context-window-compaction-at-400k) (a team can choose
 other [windows](#compaction-window-per-session)). Only the lead starts with
 [Remote Control](usage.md#remote-control): follow the team from claude.ai or the Claude app through it, and
 reach a member's terminal with `rein team attach`. rein passes `REIN_AUTOCOMPACT` and
@@ -286,14 +286,14 @@ git -C ~/rein worktree lock --reason 'rein team rein-team-01' ~/.local/state/rei
 # developer-01: tmux session rein-rein-team-01-developer-01
 tmux new-session -d -s rein-rein-team-01-developer-01 -c ~/.local/state/rein/teams/worktrees/rein-team-01/developer-01 -x 200 -y 50 -e 'PATH=…' -- node …/dist/cli.js team member rein-team-01 developer-01
 tmux set-option -t =rein-rein-team-01-developer-01: remain-on-exit on
-#   which runs: claude --dangerously-skip-permissions --append-system-prompt <developer persona + team preamble> --model sonnet --effort high --autocompact 256000 --name rein-team-01-developer-01 'Introduce yourself to the lead (rein-team-01-lead-01) in one line with SendMessage, then wait for work.'
+#   which runs: claude --dangerously-skip-permissions --append-system-prompt <developer persona + team preamble> --model sonnet --effort high --autocompact 400000 --name rein-team-01-developer-01 'Introduce yourself to the lead (rein-team-01-lead-01) in one line with SendMessage, then wait for work.'
 # make ~/.config/rein/projects/rein-3fa9c1e2
 # make ~/.local/state/rein/teams/rein-team-01
 # make ~/rein/.rein/runs/rein-team-01
 # make ~/rein/.rein/specs
 # write ~/rein/.rein/runs/rein-team-01/board.md, the task board, from …/templates/en/board.md
 # lead, in this terminal:
-REIN_TEAM_RUN=rein-team-01 REIN_LEAD_MEMORY=~/.claude/projects/-home-me-rein/memory claude --remote-control --dangerously-skip-permissions --append-system-prompt <lead persona + team> --model opus --effort medium --autocompact 256000 --name rein-team-01-lead-01 --plugin-dir …/mods/rein-hub --settings <lead guard>
+REIN_TEAM_RUN=rein-team-01 REIN_LEAD_MEMORY=~/.claude/projects/-home-me-rein/memory claude --remote-control --dangerously-skip-permissions --append-system-prompt <lead persona + team> --model opus --effort medium --autocompact 400000 --name rein-team-01-lead-01 --plugin-dir …/mods/rein-hub --settings <lead guard>
 ```
 
 Outside a git repository (or with `--no-worktrees`) the `git` lines are not there,
@@ -449,7 +449,7 @@ Each session of a team has its own auto-compact window. The first of these that 
    options, or `dynamic.autocompact` in the team file;
 3. the team's, for everyone: `rein team --autocompact <window>`, the menu, or `autocompact` in the team file;
 4. `REIN_AUTOCOMPACT`;
-5. `256000`.
+5. `400000`.
 
 A window is tokens from 100k (`200000`, `500k`, `1M`), `auto`, or `off`, which passes no `--autocompact` and
 leaves it to Claude Code. Anything else is refused, with the accepted formats, before anything starts. rein

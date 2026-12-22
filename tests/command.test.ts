@@ -81,21 +81,21 @@ describe('buildClaudeArgs', () => {
 });
 
 describe('auto-compact window', () => {
-  it('sets 256K for every session by default', () => {
-    expect(DEFAULT_AUTOCOMPACT).toBe('256000');
+  it('sets 400K for every session by default', () => {
+    expect(DEFAULT_AUTOCOMPACT).toBe('400000');
     expect(build(opts({ model: 'opus' }), undefined, undefined, NO_REMOTE)).toEqual([
       '--dangerously-skip-permissions',
       '--model',
       'opus',
       '--autocompact',
-      '256000',
+      '400000',
     ]);
   });
 
   it('takes REIN_AUTOCOMPACT, or leaves the window to claude when it is off', () => {
     expect(autocompactWindow({ REIN_AUTOCOMPACT: '500k' })).toBe('500k');
     expect(autocompactWindow({ REIN_AUTOCOMPACT: 'auto' })).toBe('auto');
-    expect(autocompactWindow({ REIN_AUTOCOMPACT: ' ' })).toBe('256000');
+    expect(autocompactWindow({ REIN_AUTOCOMPACT: ' ' })).toBe('400000');
     for (const off of ['off', 'OFF', 'none', '0', 'false']) expect(autocompactWindow({ REIN_AUTOCOMPACT: off })).toBeUndefined();
     expect(build(opts({ permission: 'default' }), undefined, undefined, { ...NO_DEFAULTS })).toEqual([]);
   });
@@ -106,7 +106,7 @@ describe('auto-compact window', () => {
     }
     expect(build(opts({ permission: 'default', passthrough: ['--', '--autocompact'] }), undefined, undefined, NO_REMOTE)).toEqual([
       '--autocompact',
-      '256000',
+      '400000',
       '--',
       '--autocompact',
     ]);
@@ -121,7 +121,7 @@ describe('Remote Control', () => {
       '--append-system-prompt',
       'PROMPT',
       '--autocompact',
-      '256000',
+      '400000',
       '--name',
       'app-architect-01',
     ]);

@@ -137,7 +137,7 @@ O endereço é a base do gateway, a que tem `/chat/completions` embaixo (muitas 
 - Imagens não passam: o modelo recebe o texto `[an image was omitted]`, então uma imagem lida com `Read` não é vista.
 - Não há `count_tokens` (o Claude Code estima) nem cache de prompt.
 - A qualidade do modelo decide. Um modelo que chama ferramentas mal faz o Claude Code trabalhar mal, e o `rein profile test` só diz o que viu.
-- O rein não conhece a janela de contexto do modelo. Se ela for menor que o padrão do rein, defina [`REIN_AUTOCOMPACT`](usage.md#janela-de-contexto-compactação-em-256k).
+- O rein não conhece a janela de contexto do modelo, e o Claude Code supõe 1M para um nome que não reconhece. Se a janela for menor que o padrão de 400K do rein, defina [`REIN_AUTOCOMPACT`](usage.md#janela-de-contexto-compactação-em-400k) com ela (100K ou mais).
 - O hub não sabe quanto esses modelos custam: mostra `—` no custo de uma sessão com perfil `openai` e a deixa fora dos totais, veja [o hub](hub.md).
 
 ## Confira se o gateway aceita os modelos

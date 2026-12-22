@@ -89,7 +89,7 @@ export interface TeamMenuOptions {
 const MAX_CHOICES = [2, 4, 6, 8, 10, 12];
 const OTHER_NAME = '\u0000other';
 /** Auto-compact windows the menu offers; any other size can be typed. */
-const WINDOW_CHOICES = ['200k', '256k', '500k', '1M', 'auto', 'off'];
+const WINDOW_CHOICES = ['200k', '256k', '400k', '500k', '1M', 'auto', 'off'];
 const OTHER_WINDOW = '\u0000other';
 
 /** Where a saved team lives, shown in its hint; the user's folder follows XDG_CONFIG_HOME. */

@@ -25,10 +25,11 @@ export function resumesConversation(options: LaunchOptions): boolean {
 
 /**
  * Auto-compact window rein passes to every session: how full the context gets before Claude Code
- * compacts it. Claude Code caps it at the model's own window, so it applies to every model.
+ * compacts it. 400K is Claude Code's own default on models with a native 1M window, and Claude Code
+ * caps the value at the model's own window, so it applies to every model.
  * See https://code.claude.com/docs/en/model-config#set-the-auto-compact-window
  */
-export const DEFAULT_AUTOCOMPACT = '256000';
+export const DEFAULT_AUTOCOMPACT = '400000';
 
 /** Values that turn one of rein's defaults off (`REIN_AUTOCOMPACT`, `REIN_REMOTE_CONTROL`, `REIN_HUB`). */
 const OFF_VALUES = new Set(['off', 'none', '0', 'false']);

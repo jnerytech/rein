@@ -27,7 +27,7 @@ rein team --members architect,reviewer   # a lead here, two members in the backg
 
 Requires Node.js 26.15+ and the [`claude` CLI](https://docs.claude.com/en/docs/claude-code/setup) v2.1.221 or later
 on your `PATH`: rein passes `--autocompact`, which needs that version. With an older Claude Code, set
-`REIN_AUTOCOMPACT=off` (see [Usage](docs/en/usage.md#context-window-compaction-at-256k)).
+`REIN_AUTOCOMPACT=off` (see [Usage](docs/en/usage.md#context-window-compaction-at-400k)).
 
 ```sh
 npm install -g @jnerytech/rein

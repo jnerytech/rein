@@ -50,11 +50,11 @@ describe('the auto-compact window of a team session', () => {
   beforeEach(() => vi.spyOn(console, 'error').mockImplementation(() => {}));
   afterEach(() => vi.restoreAllMocks());
 
-  it('is 256000 for every session when nothing chooses one', () => {
+  it('is 400000 for every session when nothing chooses one', () => {
     const { start, leadWindow, memberWindow } = sandbox();
     start(teamFromPersonas(['developer']));
-    expect(leadWindow()).toBe('256000');
-    expect(memberWindow('developer-01')).toBe('256000');
+    expect(leadWindow()).toBe('400000');
+    expect(memberWindow('developer-01')).toBe('400000');
   });
 
   it("is the member's own, else the team's, else REIN_AUTOCOMPACT's", () => {
@@ -90,14 +90,14 @@ describe('the auto-compact window of a team session', () => {
     expect(recruit({ autocompact: '500k', dynamic: { autocompact: '200k' } }, env)).toBe('200k');
     expect(recruit({ autocompact: '500k' }, env)).toBe('500k');
     expect(recruit({}, env)).toBe('300k');
-    expect(recruit({})).toBe('256000');
+    expect(recruit({})).toBe('400000');
   });
 
   it("does not take the lead's own window for a recruit", () => {
     const { start, run, ports, memberWindow } = sandbox();
     start({ members: [], dynamic: {}, lead: { autocompact: '1M' } });
     addMember(run(), 'developer', {}, catalog, undefined, ports);
-    expect(memberWindow('developer-01')).toBe('256000');
+    expect(memberWindow('developer-01')).toBe('400000');
   });
 
   it('stays the same on resume and refresh, whatever the environment says then', () => {

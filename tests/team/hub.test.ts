@@ -52,7 +52,7 @@ describe('rein hub', () => {
       const run = createRun(teamFromPersonas(['tester']), 'team', '/repos/imgx');
       return [run.lead.autocompact, run.members[0]!.autocompact];
     };
-    expect(windows()).toEqual(['256000', '256000']);
+    expect(windows()).toEqual(['400000', '400000']);
     process.env.REIN_AUTOCOMPACT = '500000';
     expect(windows()).toEqual(['500000', '500000']);
     process.env.REIN_AUTOCOMPACT = 'off';
@@ -72,10 +72,10 @@ describe('rein hub', () => {
     // In each session's own file (rein 0.15+), not in the run record.
     const saved = readRun(run.run);
     const own = (session: string): string | undefined => readSessionRecord(run.run, session)?.autocompact;
-    expect(own(saved.lead.session)).toBe('256000');
+    expect(own(saved.lead.session)).toBe('400000');
     expect(saved.members.map((m) => [m.name, own(m.session)])).toEqual([
-      ['tester-01', '256000'],
-      ['reviewer-01', '256000'],
+      ['tester-01', '400000'],
+      ['reviewer-01', '400000'],
     ]);
     // A run that cannot be read or locked does not keep the session from starting.
     expect(() => recordSessionAutocompact('missing-run-01', null, {}, {})).not.toThrow();

@@ -11,7 +11,7 @@
 - [Remote Control](#remote-control)
 - [Gateway e credencial](#gateway-e-credencial)
 - [A conta de uma equipe](#a-conta-de-uma-equipe)
-- [Janela de contexto: compactação em 256K](#janela-de-contexto-compactação-em-256k)
+- [Janela de contexto: compactação em 400K](#janela-de-contexto-compactação-em-400k)
 - [Modo interativo](#modo-interativo)
 - [Nomes de sessão](#nomes-de-sessão)
 - [Ambiente](#ambiente)
@@ -64,7 +64,7 @@ rein --pm -- --some-claude-flag           # o rein nunca lê o que vem depois de
 Por baixo dos panos, `rein --architect` roda:
 
 ```sh
-claude --remote-control --dangerously-skip-permissions --append-system-prompt "<persona text>" --model opus --effort medium --autocompact 256000 --name <folder>-architect-NN
+claude --remote-control --dangerously-skip-permissions --append-system-prompt "<persona text>" --model opus --effort medium --autocompact 400000 --name <folder>-architect-NN
 ```
 
 ## Modelo e effort
@@ -315,13 +315,20 @@ equipes também. Se a chave muda antes do endereço, uma sessão aberta manda a 
 **O que isto não cobre** é o mesmo de uma sessão solo, e os riscos são os de cima, e outra conta claude.ai logada na
 mesma pasta, sobre a qual o rein não pergunta de novo.
 
-## Janela de contexto: compactação em 256K
+## Janela de contexto: compactação em 400K
 
-Toda sessão que o rein inicia, em qualquer modelo, compacta a conversa em 256K tokens, pela flag
-[`--autocompact`](https://code.claude.com/docs/en/model-config#set-the-auto-compact-window) do Claude Code. Os
-modelos atuais têm uma janela de contexto de 1M, e o Claude Code os compacta perto de 400K por padrão; 256K mantém as sessões longas
-menores e mais baratas. O Claude Code limita o valor à janela do próprio modelo, então um modelo de 200K ainda compacta em
-200K. A flag exige o Claude Code v2.1.221 ou mais novo.
+Toda sessão que o rein inicia, em qualquer modelo, recebe uma janela de auto-compactação de 400K pela flag
+[`--autocompact`](https://code.claude.com/docs/en/model-config#set-the-auto-compact-window) do Claude Code: num
+modelo de 1M ela compacta a conversa perto de 367K tokens. 400K é o
+[padrão do próprio Claude Code](https://code.claude.com/docs/en/model-config#default-auto-compact-thresholds)
+nos modelos atuais com janela de contexto de 1M. O rein passa o valor para que a sessão que ele inicia tenha essa
+janela mesmo quando as suas configurações do Claude Code guardam outra. O Claude Code limita o valor à janela do
+próprio modelo, então um modelo de 200K compacta como compactaria com 200K. Uma janela menor faz as sessões longas
+gastarem menos tokens. A flag exige o Claude Code v2.1.221 ou mais novo.
+
+Um gateway, ou o servidor atrás dele, pode aceitar menos do que o Claude Code supõe: ele não detecta um limite
+menor, e supõe 1M para um nome de modelo que não reconhece. Se o seu aceita menos de 400K, defina
+`REIN_AUTOCOMPACT` com o limite dele.
 
 Para mudar isso:
 
@@ -424,5 +431,5 @@ O rein não acrescenta um nome quando você passa `--name`, `-c`/`--continue`, `
 | `REIN_LANG` | Idioma padrão das personas e do menu |
 | `REIN_CLAUDE_BIN` | Binário do `claude` a rodar (padrão `claude`) |
 | `REIN_REMOTE_CONTROL` | `off` para iniciar as sessões sem Remote Control (ligado por padrão; os membros de equipe nunca o têm) |
-| `REIN_AUTOCOMPACT` | Janela de auto-compactação de toda sessão (padrão `256000`; `off` para deixar com o Claude Code); as [janelas próprias](teams.md#janela-de-compactação-por-sessão) de uma equipe valem mais que ela |
+| `REIN_AUTOCOMPACT` | Janela de auto-compactação de toda sessão (padrão `400000`; `off` para deixar com o Claude Code); as [janelas próprias](teams.md#janela-de-compactação-por-sessão) de uma equipe valem mais que ela |
 | `REIN_HUB` | `off` para iniciar a líder de uma equipe ou uma sessão avulsa sem o [hub do rein](hub.md#acompanhando-a-equipe-o-hub-do-rein) (ligado por padrão) |

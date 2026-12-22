@@ -49,7 +49,7 @@ describe('member sessions', () => {
       '--effort',
       'high',
       '--autocompact',
-      '256000',
+      '400000',
       '--name',
       'imgx-team-01-debugger',
       'Introduce yourself to the lead (imgx-team-01-lead) in one line with SendMessage, then wait for work.',

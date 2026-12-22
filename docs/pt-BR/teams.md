@@ -77,7 +77,7 @@ as personas; sem ferramentas, não salva como sessão) ao lado das ideias do pr�
 a equipe.
 
 Antes de iniciar, o rein mostra um resumo: uma tabela com a persona, o modelo·effort (`*` marca o valor da
-persona no tier da equipe) e a janela de compactação (`256k`; `do claude` quando o rein não passa nenhuma) de cada sessão, o
+persona no tier da equipe) e a janela de compactação (`400k`; `do claude` quando o rein não passa nenhuma) de cada sessão, o
 tier (`Tier de custo: medium.`), como os nomes de sessão são formados, as escolhas dos recrutas (equipe dinâmica), o modo de permissão, o idioma (`Idioma: Português (Brasil).`) e, para uma equipe que você escolheu salvar, `Será
 salva como "<name>" … ao Iniciar ou Cancelar (Ctrl+C não salva).` Depois pergunta:
 
@@ -194,7 +194,7 @@ líder. Os membros recebem um preâmbulo com os colegas e as regras da equipe, e
 à líder quando começam.
 
 **Padrões das sessões.** A líder e cada membro começam com
-[compactação em 256K](usage.md#janela-de-contexto-compactação-em-256k) (uma equipe pode escolher
+[compactação em 400K](usage.md#janela-de-contexto-compactação-em-400k) (uma equipe pode escolher
 outras [janelas](#janela-de-compactação-por-sessão)). Só a líder começa com
 [Remote Control](usage.md#remote-control): acompanhe a equipe por ele, pelo claude.ai ou pelo app do Claude, e
 chegue ao terminal de um membro com `rein team attach`. O rein passa `REIN_AUTOCOMPACT` e
@@ -287,14 +287,14 @@ git -C ~/rein worktree lock --reason 'rein team rein-team-01' ~/.local/state/rei
 # developer-01: tmux session rein-rein-team-01-developer-01
 tmux new-session -d -s rein-rein-team-01-developer-01 -c ~/.local/state/rein/teams/worktrees/rein-team-01/developer-01 -x 200 -y 50 -e 'PATH=…' -- node …/dist/cli.js team member rein-team-01 developer-01
 tmux set-option -t =rein-rein-team-01-developer-01: remain-on-exit on
-#   which runs: claude --dangerously-skip-permissions --append-system-prompt <developer persona + team preamble> --model sonnet --effort high --autocompact 256000 --name rein-team-01-developer-01 'Introduce yourself to the lead (rein-team-01-lead-01) in one line with SendMessage, then wait for work.'
+#   which runs: claude --dangerously-skip-permissions --append-system-prompt <developer persona + team preamble> --model sonnet --effort high --autocompact 400000 --name rein-team-01-developer-01 'Introduce yourself to the lead (rein-team-01-lead-01) in one line with SendMessage, then wait for work.'
 # make ~/.config/rein/projects/rein-3fa9c1e2
 # make ~/.local/state/rein/teams/rein-team-01
 # make ~/rein/.rein/runs/rein-team-01
 # make ~/rein/.rein/specs
 # write ~/rein/.rein/runs/rein-team-01/board.md, the task board, from …/templates/en/board.md
 # lead, in this terminal:
-REIN_TEAM_RUN=rein-team-01 REIN_LEAD_MEMORY=~/.claude/projects/-home-me-rein/memory claude --remote-control --dangerously-skip-permissions --append-system-prompt <lead persona + team> --model opus --effort medium --autocompact 256000 --name rein-team-01-lead-01 --plugin-dir …/mods/rein-hub --settings <lead guard>
+REIN_TEAM_RUN=rein-team-01 REIN_LEAD_MEMORY=~/.claude/projects/-home-me-rein/memory claude --remote-control --dangerously-skip-permissions --append-system-prompt <lead persona + team> --model opus --effort medium --autocompact 400000 --name rein-team-01-lead-01 --plugin-dir …/mods/rein-hub --settings <lead guard>
 ```
 
 Fora de um repositório git (ou com `--no-worktrees`), as linhas `git` não aparecem,
@@ -451,7 +451,7 @@ Cada sessão de uma equipe tem a sua própria janela de auto-compactação. Vale
    avançadas do menu, ou `dynamic.autocompact` no arquivo da equipe;
 3. a da equipe, para todos: `rein team --autocompact <window>`, o menu, ou `autocompact` no arquivo da equipe;
 4. `REIN_AUTOCOMPACT`;
-5. `256000`.
+5. `400000`.
 
 Uma janela é um número de tokens a partir de 100k (`200000`, `500k`, `1M`), `auto`, ou `off`, que não passa `--autocompact` e
 deixa com o Claude Code. Qualquer outra coisa é recusada, com os formatos aceitos, antes de qualquer coisa iniciar. O rein

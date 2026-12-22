@@ -11,7 +11,7 @@
 - [Remote Control](#remote-control)
 - [Gateway and credential](#gateway-and-credential)
 - [A team's account](#a-teams-account)
-- [Context window: compaction at 256K](#context-window-compaction-at-256k)
+- [Context window: compaction at 400K](#context-window-compaction-at-400k)
 - [Interactive mode](#interactive-mode)
 - [Session names](#session-names)
 - [Environment](#environment)
@@ -64,7 +64,7 @@ rein --pm -- --some-claude-flag           # anything after -- is never read by r
 Under the hood, `rein --architect` runs:
 
 ```sh
-claude --remote-control --dangerously-skip-permissions --append-system-prompt "<persona text>" --model opus --effort medium --autocompact 256000 --name <folder>-architect-NN
+claude --remote-control --dangerously-skip-permissions --append-system-prompt "<persona text>" --model opus --effort medium --autocompact 400000 --name <folder>-architect-NN
 ```
 
 ## Model and effort
@@ -315,13 +315,20 @@ those of teams too. If the key changes before the address, an open session sends
 **What this does not cover** is the same as for a solo session, and the risks are the ones above, and another claude.ai
 account signed in to the same folder, which rein does not ask about again.
 
-## Context window: compaction at 256K
+## Context window: compaction at 400K
 
-Every session rein starts, on every model, compacts its conversation at 256K tokens, through Claude Code's
-[`--autocompact`](https://code.claude.com/docs/en/model-config#set-the-auto-compact-window) flag. Current
-models have a 1M context window and Claude Code compacts them near 400K by default; 256K keeps long sessions
-smaller and cheaper. Claude Code caps the value at the model's own window, so a 200K model still compacts at
-200K. The flag needs Claude Code v2.1.221 or later.
+Every session rein starts, on every model, gets a 400K auto-compact window through Claude Code's
+[`--autocompact`](https://code.claude.com/docs/en/model-config#set-the-auto-compact-window) flag: on a 1M
+model it compacts its conversation at about 367K tokens. 400K is Claude Code's
+[own default](https://code.claude.com/docs/en/model-config#default-auto-compact-thresholds) on current models
+with a 1M context window. rein passes it so that a session it starts has this window even when your Claude Code
+settings hold another one. Claude Code caps the value at the model's own window, so a 200K model compacts as it
+would with 200K. A smaller window makes long sessions use fewer tokens. The flag needs Claude Code v2.1.221 or
+later.
+
+A gateway or the server behind it can take less than Claude Code assumes: it cannot detect a lower limit, and
+it assumes 1M for a model name it does not recognize. If yours takes less than 400K, set `REIN_AUTOCOMPACT` to
+its limit.
 
 To change it:
 
@@ -424,5 +431,5 @@ rein does not add a name when you pass `--name`, `-c`/`--continue`, `-r`/`--resu
 | `REIN_LANG` | Default persona and menu language |
 | `REIN_CLAUDE_BIN` | `claude` binary to run (default `claude`) |
 | `REIN_REMOTE_CONTROL` | `off` to start sessions without Remote Control (on by default; team members never have it) |
-| `REIN_AUTOCOMPACT` | Auto-compact window for every session (default `256000`; `off` to leave it to Claude Code); a team's [own windows](teams.md#compaction-window-per-session) win over it |
+| `REIN_AUTOCOMPACT` | Auto-compact window for every session (default `400000`; `off` to leave it to Claude Code); a team's [own windows](teams.md#compaction-window-per-session) win over it |
 | `REIN_HUB` | `off` to start a team's lead or a single session without the [rein hub](hub.md#watching-the-team-the-rein-hub) (on by default) |

@@ -57,7 +57,7 @@ Options for starting a team:
   --model <m>            Model for every session (default: each persona's in the tier; a team file can set one per member)
   --effort <e>           Effort for every session (default: each persona's in the tier)
   --autocompact <w>      Auto-compact window for every session: tokens from 100k, auto or off
-                         (default: $REIN_AUTOCOMPACT, else 256000; a team file can set one per session)
+                         (default: $REIN_AUTOCOMPACT, else 400000; a team file can set one per session)
   --safe, --mode <m>     Leave yolo mode for every session (default: yolo)
   --save <name>          Save the team definition: in the project's .rein/teams in a git project, else in your
                          config folder (~/.config/rein/teams)
@@ -117,12 +117,12 @@ lead). Without <run> it acts on the session's own team ($REIN_TEAM_RUN), else th
 team that has something down; a stopped team is resumed only when named with <run> or --run.
 A team that starts in a project with no context asks once, in a terminal, to set the context up first.
 Model, effort, tier, window, mode and language come from the run.
-Every session gets --autocompact 256000, and only the lead starts with Remote Control; REIN_LANG,
+Every session gets --autocompact 400000, and only the lead starts with Remote Control; REIN_LANG,
 REIN_CLAUDE_BIN, REIN_AUTOCOMPACT and CLAUDE_CODE_AUTO_COMPACT_WINDOW are passed to the members.
 A session's auto-compact window is the
 first of: its own (team file, the menu's advanced options, or rein team add --autocompact), for a
 recruit the recruits' (--recruit-autocompact, the menu or the file), the team's (--autocompact, the
-menu or the file), REIN_AUTOCOMPACT, 256000. It is recorded in the run and kept by resume and
+menu or the file), REIN_AUTOCOMPACT, 400000. It is recorded in the run and kept by resume and
 refresh. The lead also loads the rein hub (a single session does too; /hub shows its details),
 a table above its prompt with each member's state, context, model, cost and activity (/team swaps
 it for one line; REIN_HUB=off leaves it out).`;

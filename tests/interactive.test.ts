@@ -256,7 +256,7 @@ describe('persona model and effort in the menus', () => {
     notes.length = 0;
     const result = await runTeamMenu(catalog, cwd);
     expect(result.kind).toBe('start');
-    expect(unfold(notes.at(-1))).toContain("Recruits: any persona (persona's model in the tier · persona's effort in the tier · compaction: 256k).");
+    expect(unfold(notes.at(-1))).toContain("Recruits: any persona (persona's model in the tier · persona's effort in the tier · compaction: 400k).");
   });
 
   it('shows the persona defaults in the team summary, under the team values', async () => {
@@ -266,8 +266,8 @@ describe('persona model and effort in the menus', () => {
     writeFileSync(join(teams, 'mine.json'), JSON.stringify(team));
     answers = ['saved', 'mine', 'cancel'];
     await runTeamMenu(catalog, cwd);
-    expect(notes.at(-1)).toMatch(/^lead +lead +haiku·medium\* +256k$/m);
-    expect(notes.at(-1)).toMatch(/^developer-01 +developer +haiku·high\* +256k$/m);
+    expect(notes.at(-1)).toMatch(/^lead +lead +haiku·medium\* +400k$/m);
+    expect(notes.at(-1)).toMatch(/^developer-01 +developer +haiku·high\* +400k$/m);
     expect(notes.at(-1)).toContain("* the persona's value in this tier");
   });
 });

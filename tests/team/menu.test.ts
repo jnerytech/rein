@@ -499,8 +499,8 @@ describe('team menu: advanced options', () => {
     expect(messages()).not.toContain('Set which?');
     expect(JSON.stringify(built(result))).not.toContain('autocompact');
     // The review shows the window of each session and of recruits.
-    expect(notes.at(-1)!.match(/ 256k$/gm)).toHaveLength(2);
-    expect(unfold(notes.at(-1))).toMatch(/Recruits: any persona \(.*compaction: 256k\)\./);
+    expect(notes.at(-1)!.match(/ 400k$/gm)).toHaveLength(2);
+    expect(unfold(notes.at(-1))).toMatch(/Recruits: any persona \(.*compaction: 400k\)\./);
   });
 
   it('set the window for everyone, for each session and for recruits, and the team file keeps them', async () => {
@@ -532,7 +532,9 @@ describe('team menu: advanced options', () => {
     // Inherited values say what they are.
     const ofLead = asked.find((a) => a.message === 'Auto-compact window for the lead')!;
     expect(ofLead.options![0]!.label).toBe('same as everyone (500k)');
-    expect(labels(asked.find((a) => a.message === 'Auto-compact window for everyone')!)[0]).toBe('default (256k)');
+    const everyone = labels(asked.find((a) => a.message === 'Auto-compact window for everyone')!);
+    expect(everyone[0]).toBe('default (400k)');
+    expect(everyone.slice(1, 4)).toEqual(['200k', '256k', '400k']);
   });
 
   it('show REIN_AUTOCOMPACT as the default, and refuse a bad one before asking anything', async () => {
