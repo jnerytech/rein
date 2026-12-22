@@ -40,6 +40,10 @@ The package is scoped, but the command is just `rein`.
   across `0.x` minor releases (`0.1` → `0.2`), which `npm update -g` may skip.
 - **Remove:** `npm uninstall -g @jnerytech/rein`.
 - **nvm:** global packages belong to the active Node version. Install again after switching versions.
+- **Native Windows:** rein looks its programs up on your `PATH` only, never in the folder you start it in. One step
+  comes before rein: in `cmd.exe`, npm's launcher looks for `node` in the current folder first. In Windows
+  PowerShell it does not. In a folder you do not trust, use PowerShell, or set
+  `NoDefaultCurrentDirectoryInExePath=1` for your Windows account.
 - **Unreleased code:** use [a local clone](docs/en/development.md#from-a-local-clone).
 
 ## First steps

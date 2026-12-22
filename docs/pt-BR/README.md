@@ -36,6 +36,10 @@ rein --version
 
 O pacote tem escopo, mas o comando é só `rein`.
 
+- **Windows nativo:** o rein procura os programas dele só no seu `PATH`, nunca na pasta em que é iniciado. Um
+  passo vem antes do rein: no `cmd.exe`, o lançador do npm procura o `node` primeiro na pasta atual. No Windows
+  PowerShell, não. Numa pasta em que você não confia, use o PowerShell, ou defina
+  `NoDefaultCurrentDirectoryInExePath=1` para a sua conta do Windows.
 - **Atualizar:** `npm install -g @jnerytech/rein@latest`. Isso sempre leva à versão mais recente, inclusive
   entre versões menores `0.x` (`0.1` → `0.2`), que o `npm update -g` pode pular.
 - **Remover:** `npm uninstall -g @jnerytech/rein`.
