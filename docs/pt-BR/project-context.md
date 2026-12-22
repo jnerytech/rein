@@ -108,9 +108,12 @@ Quando a sessão termina, o rein confere cada arquivo que ela devia escrever e t
 
 Sem flag, `edit` e `new` usam `.rein/personas/en/` num projeto que guarda os arquivos no repositório, e o seu arquivo privado do projeto quando os guarda fora. Se você tem um arquivo privado no antigo lugar padrão, o `edit` diz onde ele está.
 
-`edit` cria o arquivo se ele não existir e o abre com `$VISUAL`, senão `$EDITOR`, senão `vi`; se você
-deixar um arquivo novo vazio, ele é removido de novo. Um editor que abre a própria janela precisa ser avisado para esperar
-(`code --wait`). `promote` recusa quando o repositório já tem esse arquivo: juntar os dois é uma edição manual. Com
+`edit` cria o arquivo se ele não existir e o abre com `$VISUAL`, senão `$EDITOR`, senão `vi` (no Windows
+nativo, senão o Bloco de Notas); se você deixar um arquivo novo vazio, ele é removido de novo. Um editor que abre a
+própria janela deve ser avisado para esperar (`code --wait`). Alguns voltam antes de você terminar mesmo assim, o Bloco
+de Notas entre eles: no Windows nativo, o `edit` espera você apertar Enter depois de salvar e fechar o editor, e no
+Linux e no macOS ele pergunta o mesmo antes de remover um arquivo novo vazio. No Windows nativo, dê um programa que está no `PATH`
+ou o caminho completo dele, entre aspas duplas se tiver espaços; um programa da pasta atual nunca é executado. `promote` recusa quando o repositório já tem esse arquivo: juntar os dois é uma edição manual. Com
 `--replace`, ele toma o lugar desse arquivo, e o rein conta o texto novo como já visto, então não avisa
 sobre um texto que você acabou de aprovar.
 

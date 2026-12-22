@@ -1,8 +1,9 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, join, relative, resolve, sep, toNamespacedPath } from 'node:path';
 import { insideSession } from './connection.js';
+import { editorCommand } from './editor-command.js';
 import { LocalizedError, RefusedError, unknownPersona, UsageError } from './args.js';
 import { type ContextLayer, CONTEXT_SEGMENTS, configPathProblem, contextBase, contextDirs, contextFolder, lineCount, linesLabel, MAX_CONTEXT_LINES, projectKey, projectName, readContextFile, reinPathProblem } from './context.js';
 import { checkoutRoot, contextRoot, findProjectRoot, git, projectReinDir, realRoot, reinConfigDir, repositoryRoot } from './locations.js';
@@ -1074,19 +1075,16 @@ export function contextFiles(cwd: string, name: string, env: NodeJS.ProcessEnv) 
   return { paths, notes: moved ? [...warnings, movedHint(moved)] : warnings };
 }
 
-/**
- * Opens the user's editor on `path`, chosen and run as git does: through the shell, so it may carry
- * arguments (`code --wait`).
- */
+/** Opens the user's editor on `path`, chosen as git does, so it may carry arguments (`code --wait`). */
 function openEditor(path: string, env: NodeJS.ProcessEnv): void {
-  const editor = env.VISUAL || env.EDITOR || 'vi';
+  const editor = editorCommand(path, env);
   // Ctrl+C reaches the editor too; rein waits for it to end, to clean up.
   const ignore = (): void => {};
   process.on('SIGINT', ignore);
-  const { status, error } = spawnSync('sh', ['-c', `${editor} "$@"`, editor, path], { stdio: 'inherit', env });
+  const { status, error } = spawnSync(editor.command, editor.args, { stdio: 'inherit', env: editor.env, windowsVerbatimArguments: editor.windowsVerbatimArguments });
   process.off('SIGINT', ignore);
   if (error) throw error;
-  if (status !== 0) throw new RefusedError(`the editor "${editor}" failed; check VISUAL and EDITOR`);
+  if (status !== 0) throw new RefusedError(`the editor "${editor.name}" failed; check VISUAL and EDITOR`);
 }
 
 /** Writes a project record, or says why not: that must not keep the user from what they came to do. */
@@ -1120,12 +1118,18 @@ function createFile(path: string): boolean {
   }
 }
 
+/** Whether the context file has text: spaces and line breaks are none. */
+const hasText = (path: string): boolean => existsSync(path) && readFileSync(path, 'utf8').trim() !== '';
+
+/** Waits until the person says, in the terminal, that they are done in the editor. */
+export type EditorDone = () => void;
+
 /**
  * Removes a new context file that got no text, with the `.gitignore` written for it (`ignore`), and
  * the folders made for it (`madeDir` is the first) while they are empty. False when the file has text.
  */
 function discardEmpty(path: string, madeDir: string | undefined, ignore?: string): boolean {
-  if (existsSync(path) && readFileSync(path, 'utf8').trim()) return false;
+  if (hasText(path)) return false;
   rmSync(path, { force: true });
   if (ignore !== undefined) rmSync(ignore, { force: true });
   if (madeDir === undefined) return true;
@@ -1135,7 +1139,8 @@ function discardEmpty(path: string, madeDir: string | undefined, ignore?: string
     } catch {
       return true; // Not empty: something else is in it.
     }
-    if (resolve(dir) === resolve(madeDir)) return true;
+    // On Windows `mkdirSync` gives the folder it made in the `\\?\` form.
+    if (toNamespacedPath(resolve(dir)) === toNamespacedPath(resolve(madeDir))) return true;
   }
 }
 
@@ -1171,7 +1176,7 @@ function assertNoLinkAt(path: string, layer: ContextLayer): void {
   if (problem) throw new RefusedError(`${problem.path} is a symbolic link, and rein does not write through one. Nothing changed.`);
 }
 
-function editContext(cwd: string, name: string, chosen: ContextLayer | undefined, env: NodeJS.ProcessEnv, out: (line: string) => void): void {
+function editContext(cwd: string, name: string, chosen: ContextLayer | undefined, env: NodeJS.ProcessEnv, out: (line: string) => void, done?: EditorDone): void {
   const { paths, notes } = contextFiles(cwd, name, env);
   const layer = chosen ?? defaultContextLayer(cwd, env);
   // The default moved to the repository's folder: a private file at the old place is still read, so say where it is.
@@ -1186,11 +1191,22 @@ function editContext(cwd: string, name: string, chosen: ContextLayer | undefined
   const root = repoRootOf(path);
   const ignore = layer === 'repo' && ignoreReinDir(root, env) ? join(root, REIN_DIR, '.gitignore') : undefined;
   out(`rein: editing ${shownPath(path, checkoutRoot(cwd), process.stderr)}`);
+  // Set while the editor may still have the file open: rein removes nothing then.
+  let open = false;
   try {
     openEditor(path, env);
+    // Notepad, or `code` without `--wait`, can hand the terminal back with the file still open. So the person says when
+    // they are done, before rein reads what is there: on Windows always, elsewhere before a new empty file is removed.
+    if (process.platform === 'win32' || (created && !hasText(path))) {
+      open = true;
+      if (done) {
+        done();
+        open = false;
+      }
+    }
   } finally {
     // An edit that wrote nothing leaves nothing, which would otherwise block a later `promote`.
-    if (created && discardEmpty(path, madeDir, ignore)) out(`rein: nothing written, so ${path} was removed.`);
+    if (created && !open && discardEmpty(path, madeDir, ignore)) out(`rein: nothing written, so ${path} was removed.`);
     else if (layer === 'repo' && isIgnored(path)) out(EN.onlyHere);
     else if (layer === 'project') {
       // So the file is still found if the folder moves. A project that seems to have moved is left
@@ -1478,7 +1494,11 @@ export function refuseContextWrite(command: string, env: NodeJS.ProcessEnv, term
   }
 }
 
-/** `rein context …`, from the arguments after "context". `terminal` is whether stdin and stdout are terminals, false unless the caller says so; the real command passes it. */
+/**
+ * `rein context …`, from the arguments after "context". `terminal` is whether stdin and stdout are terminals, false unless the
+ * caller says so; the real command passes it. `done` asks the person after `edit`; without it, a new file is never removed
+ * when the editor may still be open.
+ */
 export function runContext(
   argv: string[],
   personas: ReadonlySet<string>,
@@ -1486,6 +1506,7 @@ export function runContext(
   env: NodeJS.ProcessEnv = process.env,
   out: (line: string) => void = (line) => printOut(line),
   terminal = false,
+  done?: EditorDone,
 ): void {
   const [command = 'status', ...args] = argv;
   const known = command === 'edit' ? ['--repo', '--global', '--project'] : command === 'decline' ? ['--undo'] : command === 'promote' ? ['--replace'] : [];
@@ -1507,7 +1528,7 @@ export function runContext(
   }
   if (!rest.length && command === 'edit' && named && flags.length <= 1) {
     const layer = flags[0] === '--repo' ? 'repo' : flags[0] === '--global' ? 'global' : flags[0] === '--project' ? 'project' : undefined;
-    editContext(cwd, fileName(argument), layer, env, out);
+    editContext(cwd, fileName(argument), layer, env, out, done);
     return;
   }
   if (!rest.length && command === 'promote' && named && flags.length <= 1) {

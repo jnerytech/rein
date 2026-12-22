@@ -178,7 +178,11 @@ async function main(): Promise<void> {
         await launchCreator(options, catalog, bin, parsed.lang, { context: targets, copies }, parsed.profile);
         return;
       }
-      runContext(parsed.argv, complementNames(), process.cwd(), process.env, undefined, Boolean(process.stdin.isTTY && process.stdout.isTTY));
+      const ask = terminalAsk();
+      const { contextEdit } = menuLanguage(parsed.lang).texts;
+      // Any line answers: the question only waits for the person.
+      const done = ask && (() => void ask(contextEdit.finished, 'Enter', []));
+      runContext(parsed.argv, complementNames(), process.cwd(), process.env, undefined, Boolean(process.stdin.isTTY && process.stdout.isTTY), done);
       return;
     case 'persona': {
       if (parsed.argv[0] === 'copy' || parsed.argv[0] === 'new') refuseContextWrite(`persona ${parsed.argv[0]}`, process.env, Boolean(process.stdin.isTTY && process.stdout.isTTY));

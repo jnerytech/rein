@@ -189,6 +189,9 @@ const en = {
     teamsLine: (where: string, dir: string, names: string[]): string => `Saved teams ${where} (${dir}): ${names.join(', ') || 'none'}.`,
     teamsWhere: { project: 'in the project', user: 'of yours' },
   },
+  contextEdit: {
+    finished: 'rein: press Enter when you have saved the file and closed the editor.',
+  },
   contextReview: {
     title: (path: string): string => `Review: ${path}`,
     outside: (path: string): string => `Changed outside the list: ${path}`,
@@ -1211,6 +1214,9 @@ const ptBR: MenuTexts = {
     statusLine: (mode: string, list: string): string => `  ${mode}: contexto e ADRs: ${list}`,
     teamsLine: (where: string, dir: string, names: string[]): string => `Equipes salvas ${where} (${dir}): ${names.join(', ') || 'nenhuma'}.`,
     teamsWhere: { project: 'no projeto', user: 'suas' },
+  },
+  contextEdit: {
+    finished: 'rein: aperte Enter quando tiver salvado o arquivo e fechado o editor.',
   },
   contextReview: {
     title: (path: string): string => `Revisão: ${path}`,
