@@ -10,7 +10,7 @@
  */
 import { createHash } from 'node:crypto';
 import { lstatSync, mkdirSync, readdirSync, readlinkSync, renameSync, rmSync, symlinkSync } from 'node:fs';
-import { basename, dirname, join, normalize, relative, sep } from 'node:path';
+import { basename, dirname, join, normalize, relative, resolve, sep } from 'node:path';
 import { createInterface } from 'node:readline';
 import { RefusedError } from './args.js';
 import { type ContextLayer, CONTEXT_SEGMENTS, configPathProblem, contextDirs, MAX_CONTEXT_LINES, readContextFile } from './context.js';
@@ -576,8 +576,9 @@ function showGitChanges(before: readonly string[] | undefined, dirs: readonly st
   const seen = new Set(before);
   const added = now.filter((line) => {
     if (seen.has(line)) return false;
-    const path = join(root, line.slice(3).replace(/^.* -> /, '').replace(/^"|"$/g, ''));
-    return !dirs.some((dir) => path === dir || path.startsWith(`${dir}${sep}`) || dir.startsWith(`${path.replace(/\/$/, '')}${sep}`));
+    // `resolve`, not `join`: git ends a folder's name with a slash, which `join` keeps as `\` on Windows.
+    const path = resolve(root, line.slice(3).replace(/^.* -> /, '').replace(/^"|"$/g, ''));
+    return !dirs.some((dir) => path === dir || path.startsWith(`${dir}${sep}`) || dir.startsWith(`${path}${sep}`));
   });
   if (!added.length) return;
   io.out(texts.gitChanged(added.length));

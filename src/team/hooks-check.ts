@@ -7,12 +7,13 @@
  */
 
 import { realpathSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
 import { UsageError } from '../args.js';
 import { claudeConfigDir } from '../claude-store.js';
 import { home } from '../locations.js';
 import { safeRead } from '../fs-util.js';
 import { textsFor } from '../menu-texts.js';
+import { absoluteRulePath } from './lead-settings.js';
 
 /** A settings file is a few KB; 256 KB is far above any real one and keeps a huge file from being read. */
 const MAX_SETTINGS_BYTES = 256 * 1024;
@@ -68,11 +69,13 @@ const WRITING_COMMANDS = ['echo', 'printf', 'tee', 'cat', 'cp', 'mv', 'sed', 'dd
 
 /** Whether the path pattern of a rule covers something inside one of `folders` (a literal path inside, or a wildcard above). */
 function coversFolder(pattern: string, folders: readonly string[], root: string | undefined): boolean {
-  let path = pattern.replace(/^\/\//, '/').replace(/^~(?=\/)/, home());
-  if (!path.startsWith('/') && root !== undefined) path = join(root, path.replace(/^\.\//, ''));
+  // Both sides as a rule writes a path, with forward slashes and `/c/…` for `C:\…`.
+  const slashed = (path: string): string => absoluteRulePath(path).slice(1);
+  let path = pattern.replace(/^\/\//, '/').replace(/^~(?=\/)/, () => slashed(home()));
+  if (!path.startsWith('/') && root !== undefined) path = posix.join(slashed(root), path.replace(/^\.\//, ''));
   const literal = path.split('*')[0] ?? '';
   const wild = path.includes('*');
-  return folders.some((folder) => (wild ? `${folder}/`.startsWith(literal) : false) || literal.startsWith(`${folder}/`) || path === folder);
+  return folders.map(slashed).some((folder) => (wild ? `${folder}/`.startsWith(literal) : false) || literal.startsWith(`${folder}/`) || path === folder);
 }
 
 /**
