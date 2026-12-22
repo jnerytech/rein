@@ -38,6 +38,7 @@ describe('leadSettings', () => {
       'Bash(npm version:*)',
       'Bash(gh pr merge:*)',
       'Bash(gh release:*)',
+      ...['git commit', 'git push', 'git merge', 'git rebase', 'git reset', 'git restore', 'git checkout', 'git tag', 'git stash', 'npm publish', 'npm version', 'gh pr merge', 'gh release'].map((cmd) => `PowerShell(${cmd} *)`),
     ]);
   });
 

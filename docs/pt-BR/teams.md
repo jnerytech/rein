@@ -184,7 +184,9 @@ No Windows nativo:
 - A guarda precisa do Claude Code 2.1.295 ou mais novo. O rein não abre a líder com um mais antigo (rode `claude update`);
   quando não consegue ler a versão, avisa e segue. Membros e sessões comuns não precisam disso.
 - Os hooks rodam o `node` sem shell, então funcionam com e sem o Git Bash.
-- Cada comando bloqueado acima, e `rein team quota` e `rein team calls` para um membro, é bloqueado também na ferramenta PowerShell.
+
+Em qualquer sistema, cada comando bloqueado acima, e `rein team quota` e `rein team calls` para um membro, é bloqueado
+também na ferramenta PowerShell.
 
 Fora de uma equipe, `rein --lead` é um guia do rein: ele explica o rein e oferece `rein team` para o trabalho de verdade,
 sem mudar o projeto. O rein não põe guarda ali, e a sessão mantém o modo de permissão que você

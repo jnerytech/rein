@@ -184,7 +184,9 @@ On native Windows:
 - The guard needs Claude Code 2.1.295 or later. rein does not open the lead with an older one (run `claude update`); when
   it cannot read the version, it says so and goes on. Members and ordinary sessions do not need it.
 - The hooks run `node` with no shell, so they work with and without Git Bash.
-- Each command denied above, and `rein team quota` and `rein team calls` for a member, is denied in the PowerShell tool too.
+
+On every system, each command denied above, and `rein team quota` and `rein team calls` for a member, is denied in the
+PowerShell tool too.
 
 Outside a team, `rein --lead` is a guide to rein: it explains rein and offers `rein team` for real work,
 without changing the project. rein adds no guard there, and the session keeps the permission mode you

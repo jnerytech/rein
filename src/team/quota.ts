@@ -100,7 +100,7 @@ function guardSettings(run: TeamRun, member: string, env: NodeJS.ProcessEnv, pla
   // The hook fails open, as the flag it reads does: it is no guard (which would stop a team for a missing file).
   const hook = scriptHook([script, values.flag, values.member, values.checkpoint], { platform });
   const deny = (path: string, below = ''): string => `Edit(${absoluteRulePath(path)}${below})`;
-  const commands = ['Bash(rein team quota*)', ...(platform === 'win32' ? ['PowerShell(rein team quota*)'] : [])];
+  const commands = ['Bash(rein team quota*)', 'PowerShell(rein team quota*)'];
   return {
     hooks: { PostToolBatch: [{ hooks: [hook] }] },
     env: { [GUARD_ENV.flag]: values.flag, [GUARD_ENV.member]: values.member, [GUARD_ENV.checkpoint]: values.checkpoint },

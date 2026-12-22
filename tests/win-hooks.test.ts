@@ -106,7 +106,6 @@ describe('the hooks of a batch', () => {
       expect(Object.keys(hook)).toEqual(['type', 'command']);
       expect(hook.command).toContain(`${shWord(process.execPath)} `);
     }
-    expect(settings.permissions!.deny.filter((rule) => rule.startsWith('PowerShell'))).toEqual([]);
   });
 
   it('keep their arguments and what refuses when two settings are joined', () => {
@@ -132,21 +131,19 @@ describe('the deny rules', () => {
     expect(absoluteRulePath('\\\\server\\share\\dir')).toBe('//server/share/dir');
   });
 
-  it('have the PowerShell twin of every command on Windows, and none elsewhere', () => {
-    const lead = (platform: NodeJS.Platform) => (leadSettings('/p', NODE, GUARD, undefined, undefined, platform) as Settings).permissions!.deny;
-    const guided = (platform: NodeJS.Platform) => (contextNewGuard([], [], [], NODE, GUARD, [], platform).settings as Settings).permissions!.deny;
+  // Linux and macOS have the PowerShell tool too (`CLAUDE_CODE_USE_POWERSHELL_TOOL` with pwsh): a `Bash` rule alone would not hold there.
+  it.each(['win32', 'linux', 'darwin'] as const)('have the PowerShell twin of every command on %s', (platform) => {
+    const lead = (leadSettings('/p', NODE, GUARD, undefined, undefined, platform) as Settings).permissions!.deny;
+    const guided = (contextNewGuard([], [], [], NODE, GUARD, [], platform).settings as Settings).permissions!.deny;
     for (const rules of [lead, guided]) {
-      const win = rules('win32');
-      for (const bash of win.filter((r) => r.startsWith('Bash('))) expect(win).toContain(`PowerShell(${bash.slice('Bash('.length, -':*)'.length)} *)`);
-      expect(win.filter((r) => !r.startsWith('PowerShell('))).toEqual(rules('linux'));
+      for (const bash of rules.filter((r) => r.startsWith('Bash('))) expect(rules).toContain(`PowerShell(${bash.slice('Bash('.length, -':*)'.length)} *)`);
     }
-    expect(lead('win32')).toContain('PowerShell(git push *)');
+    expect(lead).toContain('PowerShell(git push *)');
     for (const cmdlet of ['Remove-Item', 'Copy-Item', 'Move-Item', 'Rename-Item', 'New-Item', 'Set-Content', 'Add-Content', 'Clear-Content', 'Out-File', 'Tee-Object']) {
-      expect(guided('win32')).toContain(`PowerShell(${cmdlet} *)`);
+      expect(guided).toContain(`PowerShell(${cmdlet} *)`);
     }
-    expect((meterSettings(run, 'developer-01', { env, platform: 'win32' }) as Settings).permissions!.deny).toContain('PowerShell(rein team quota*)');
-    expect((modelCallsSettings(run, 'developer-01', env, 'win32') as Settings).permissions!.deny).toContain('PowerShell(rein team calls*)');
-    expect((modelCallsSettings(run, 'developer-01', env, 'linux') as Settings).permissions!.deny.join()).not.toContain('PowerShell');
+    expect((meterSettings(run, 'developer-01', { env, platform }) as Settings).permissions!.deny).toContain('PowerShell(rein team quota*)');
+    expect((modelCallsSettings(run, 'developer-01', env, platform) as Settings).permissions!.deny).toContain('PowerShell(rein team calls*)');
   });
 
   it('of the user that allow every PowerShell command are told', () => {

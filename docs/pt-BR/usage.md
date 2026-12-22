@@ -257,8 +257,8 @@ terminal que a inicia (`$CLAUDE_CONFIG_DIR`, `~/.claude` por padrão). A run gra
 todo membro a usam, então a líder e os membros ficam sempre na mesma conta, seja o que for que o servidor do tmux ou o
 seu terminal guardem. O rein fixa o endereço da pasta e o `apiKeyHelper` dela no `--settings` da líder e de cada membro,
 então os arquivos do projeto não conseguem mudá-los, e tira toda variável `ANTHROPIC_*`, `CLAUDE_CODE_OAUTH_*` e
-`CLAUDE_CODE_USE_*` do que a líder, os membros e as sugestões de nome recebem (a `CLAUDE_CODE_USE_POWERSHELL_TOOL` fica: ela liga uma ferramenta
-e não escolhe provedor). Um `--settings` que você passa não vale
+`CLAUDE_CODE_USE_*` do que a líder, os membros e as sugestões de nome recebem (a `CLAUDE_CODE_USE_POWERSHELL_TOOL` fica: ela
+liga uma ferramenta e não escolhe provedor). Um `--settings` que você passa não vale
 para uma equipe.
 
 A pasta precisa ter a conta inteira, ou o rein para antes de abrir qualquer coisa e diz o que falta:

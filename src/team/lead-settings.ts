@@ -68,9 +68,9 @@ export function scriptHook(words: readonly string[], opts: { node?: string; guar
   return { type: 'command', command: `${[node, ...words].map(shWord).join(' ')}${guard ? ' || exit 2' : ''}` };
 }
 
-/** Deny rules for `commands` with any arguments, in each shell tool of Claude Code: on Windows there is `PowerShell` beside `Bash`. */
-export function commandDenies(commands: readonly string[], platform: NodeJS.Platform = process.platform): string[] {
-  return [...commands.map((cmd) => `Bash(${cmd}:*)`), ...(platform === 'win32' ? commands.map((cmd) => `PowerShell(${cmd} *)`) : [])];
+/** Deny rules for `commands` with any arguments, in each shell tool of Claude Code: `PowerShell` may be there beside `Bash`, on any system. */
+export function commandDenies(commands: readonly string[]): string[] {
+  return [...commands.map((cmd) => `Bash(${cmd}:*)`), ...commands.map((cmd) => `PowerShell(${cmd} *)`)];
 }
 
 /**
@@ -108,7 +108,7 @@ export function leadSettings(
     },
     permissions: {
       // One Edit rule covers every file-editing tool; Claude Code warns about Write(path) and NotebookEdit(path) rules.
-      deny: [...[root].flat().map(deny), ...(worktrees ? [deny(worktrees)] : []), ...reinConfig.map(deny), ...commandDenies(LEAD_DENIED_COMMANDS, platform)],
+      deny: [...[root].flat().map(deny), ...(worktrees ? [deny(worktrees)] : []), ...reinConfig.map(deny), ...commandDenies(LEAD_DENIED_COMMANDS)],
     },
   };
 }
