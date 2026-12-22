@@ -48,8 +48,7 @@ describe('team names from Claude', () => {
     it('is the Claude Code folder alone: no account variable of the terminal, the values of the folder fixed, the folder set (ADR 0012)', async () => {
       const dir = realpathSync(tmpDir('rein-names-'));
       const seen = join(dir, 'seen.json');
-      const bin = join(dir, 'claude');
-      fakeProgram(bin, `#!/usr/bin/env node\nrequire('node:fs').writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ args: process.argv.slice(2), env: process.env, cwd: process.cwd() }));\nconsole.log('delta-crew');\n`);
+      const bin = fakeProgram(join(dir, 'claude'), `#!/usr/bin/env node\nrequire('node:fs').writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ args: process.argv.slice(2), env: process.env, cwd: process.cwd() }));\nconsole.log('delta-crew');\n`);
       vi.stubEnv('CLAUDE_CONFIG_DIR', dir);
       vi.stubEnv('CLAUDECODE', '');
       vi.stubEnv('ANTHROPIC_BASE_URL', 'https://exported.example.com');
@@ -73,8 +72,7 @@ describe('team names from Claude', () => {
     it("fixes the terminal's proxy and certificates, in both cases, and removes them from the environment (the project's files rank above the folder)", async () => {
       const dir = realpathSync(tmpDir('rein-names-'));
       const seen = join(dir, 'seen.json');
-      const bin = join(dir, 'claude');
-      fakeProgram(bin, `#!/usr/bin/env node\nrequire('node:fs').writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ args: process.argv.slice(2), env: process.env }));\nconsole.log('delta-crew');\n`);
+      const bin = fakeProgram(join(dir, 'claude'), `#!/usr/bin/env node\nrequire('node:fs').writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ args: process.argv.slice(2), env: process.env }));\nconsole.log('delta-crew');\n`);
       vi.stubEnv('CLAUDE_CONFIG_DIR', dir);
       vi.stubEnv('CLAUDECODE', '');
       vi.stubEnv('HTTPS_PROXY', 'http://proxy.corp.example:3128');
@@ -94,8 +92,7 @@ describe('the Claude that suggests names', () => {
   function fakeClaude(): { bin: string; record: string } {
     const dir = tmpDir('rein-fake-claude-');
     const record = join(dir, 'record');
-    const bin = join(dir, 'claude');
-    fakeProgram(bin, `#!${process.execPath}\nrequire('node:fs').writeFileSync(${JSON.stringify(record)}, [process.cwd(), ...process.argv.slice(2), ''].join('\\n'));\nprocess.stdout.write('delta-crew\\nlens-pilot\\n');\n`);
+    const bin = fakeProgram(join(dir, 'claude'), `#!${process.execPath}\nrequire('node:fs').writeFileSync(${JSON.stringify(record)}, [process.cwd(), ...process.argv.slice(2), ''].join('\\n'));\nprocess.stdout.write('delta-crew\\nlens-pilot\\n');\n`);
     return { bin, record };
   }
   const ctx = { cwd: '/repos/imgx', members: [{ persona: 'developer', description: '' }] };
@@ -137,8 +134,7 @@ describe('the profile the suggestion goes to (ADR 0018)', () => {
     writeFileSync(file, `REIN_GATEWAY_URL=${URL}\nREIN_GATEWAY_KEY=${KEY}\n${extra}`, { mode: 0o600 });
     chmodSync(file, 0o600);
     const seen = join(base, 'seen.json');
-    const bin = join(base, 'claude');
-    fakeProgram(bin, `#!/usr/bin/env node\nrequire('node:fs').writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ args: process.argv.slice(2), env: process.env }));\nconsole.log('delta-crew');\n`);
+    const bin = fakeProgram(join(base, 'claude'), `#!/usr/bin/env node\nrequire('node:fs').writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ args: process.argv.slice(2), env: process.env }));\nconsole.log('delta-crew');\n`);
     const env = { PATH: process.env.PATH, XDG_CONFIG_HOME: config, XDG_STATE_HOME: join(base, 'state') };
     vi.stubEnv('CLAUDE_CONFIG_DIR', base);
     vi.stubEnv('CLAUDECODE', '');

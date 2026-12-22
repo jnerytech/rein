@@ -8,7 +8,7 @@ import { tmpDir } from '../fakes/tmp.js';
 import { SH } from '../fakes/machine.js';
 
 describe('leadSettings', () => {
-  const settings = leadSettings('/repos/my app', '/usr/bin/node', '/opt/rein/dist/hooks/lead-guard.js') as {
+  const settings = leadSettings('/repos/my app', '/usr/bin/node', '/opt/rein/dist/hooks/lead-guard.js', undefined, undefined, 'linux') as {
     hooks: { PreToolUse: { matcher: string; hooks: { type: string; command: string }[] }[] };
     permissions: { deny: string[] };
   };
@@ -44,7 +44,7 @@ describe('leadSettings', () => {
   });
 
   it("denies edits to the persona folders of the user and of every project, and the old context folders, for a Bash redirection too (ADR 0017, section 5)", () => {
-    const withConfig = leadSettings('/repos/shop', '/usr/bin/node', '/opt/guard.js', undefined, { dir: '/cfg/rein', key: 'shop-4d36aa06' }) as typeof settings;
+    const withConfig = leadSettings('/repos/shop', '/usr/bin/node', '/opt/guard.js', undefined, { dir: '/cfg/rein', key: 'shop-4d36aa06' }, 'linux') as typeof settings;
     const rules = withConfig.permissions.deny.filter((rule) => rule.startsWith('Edit(//cfg/rein'));
     expect(rules).toEqual([
       'Edit(//cfg/rein/personas/**)',
@@ -62,16 +62,16 @@ describe('leadSettings', () => {
   });
 
   it('quotes paths with spaces for the shell, and points at the built guard by default', () => {
-    const quoted = leadSettings('/r', "/my node/node", "/it's/guard.js") as typeof settings;
+    const quoted = leadSettings('/r', "/my node/node", "/it's/guard.js", undefined, undefined, 'linux') as typeof settings;
     expect(quoted.hooks.PreToolUse[0]!.hooks[0]!.command).toBe(`'/my node/node' '/it'\\''s/guard.js' || exit 2`);
-    const command = (leadSettings('/r') as typeof settings).hooks.PreToolUse[0]!.hooks[0]!.command;
+    const command = (leadSettings('/r', undefined, undefined, undefined, undefined, 'linux') as typeof settings).hooks.PreToolUse[0]!.hooks[0]!.command;
     expect(command).toMatch(/[\\/]hooks[\\/]lead-guard\.js'? \|\| exit 2$/);
     expect(command.startsWith(shWord(process.execPath))).toBe(true);
   });
 
   it('refuses the edit when the guard cannot run: only exit 2 blocks a tool', () => {
     const status = (node: string, guard: string) => {
-      const { command } = (leadSettings('/r', node, guard) as typeof settings).hooks.PreToolUse[0]!.hooks[0]!;
+      const { command } = (leadSettings('/r', node, guard, undefined, undefined, 'linux') as typeof settings).hooks.PreToolUse[0]!.hooks[0]!;
       return spawnSync(SH, ['-c', command], { input: '{}', encoding: 'utf8' }).status;
     };
     expect(status(process.execPath, '/nonexistent/lead-guard.js')).toBe(2);

@@ -113,7 +113,7 @@ describe('the meter in the sessions', () => {
     for (const odd of ['with space', "it's", '$(touch pwned)']) {
       const t = team(withLimit({ limits: { '5h': 80 } }), { env: { XDG_STATE_HOME: undefined } });
       const env = { ...t.env, XDG_STATE_HOME: join(t.base, odd) };
-      const settings = meterSettings(t.run(), 'developer-01', { env }) as { hooks: { PostToolBatch: [{ hooks: [{ command: string }] }] } };
+      const settings = meterSettings(t.run(), 'developer-01', { env, platform: 'linux' }) as { hooks: { PostToolBatch: [{ hooks: [{ command: string }] }] } };
       const command = settings.hooks.PostToolBatch[0].hooks[0].command;
       const out = execFileSync(SH, ['-c', `printf '%s\\n' ${command.slice(command.indexOf('quota-guard.js') + 'quota-guard.js'.length).replace(/^'/, '')}`], { cwd: t.base, encoding: 'utf8' }).split('\n');
       expect(out[0]).toContain(odd);
