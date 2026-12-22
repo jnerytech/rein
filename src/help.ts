@@ -50,6 +50,8 @@ Usage:
                               Serve queries about your teams to another AI program (MCP, over standard
                               input and output): the teams, their status and their boards. Without
                               --only, the program sees every team
+  rein mcp config [--client claude-desktop|claude-code] [--only <folder>]...
+                              Print the configuration that has Claude Desktop or Claude Code start it
   rein profile <list|add|edit|key|remove|use|import|test>
                               Keep the gateway profiles of the REIN_* files; the key is asked in a hidden
                               field in a terminal (rein profile --help)

@@ -2,7 +2,8 @@
 // First: it says where programs are looked up, and every import after it may start one.
 import './program-lookup.js';
 import { readFileSync } from 'node:fs';
-import { languageFlag, LocalizedError, MCP_USAGE, mcpArgv, parseArgs, parseMcpArgs, RefusedError, UsageError } from './args.js';
+import { fileURLToPath } from 'node:url';
+import { languageFlag, LocalizedError, MCP_USAGE, mcpArgv, parseArgs, parseMcpArgs, RefusedError, UsageError, type McpClient } from './args.js';
 import { withPromptRefresh } from './claude-cli.js';
 import { formatCommand, PROMPT_FILE_PREFIX, shouldNameSession } from './command.js';
 import { helpText } from './help.js';
@@ -143,8 +144,26 @@ async function runMcp(argv: string[]): Promise<void> {
     printOut(MCP_USAGE);
     return;
   }
+  if (args.client) return runMcpConfig(args.client, args.only);
   const { serveMcp } = await import('./mcp/server.js');
   serveMcp(version(), args.only);
+}
+
+/** `rein mcp config`: standard output holds only what is pasted, so it is not wrapped to the terminal. */
+async function runMcpConfig(client: McpClient, only: readonly string[] | undefined): Promise<void> {
+  const [{ buildConfig, configInputs }, { parseOnly }] = await Promise.all([import('./mcp/config.js'), import('./mcp/tools.js')]);
+  const menu = menuLanguage(languageFlag(process.argv.slice(2)));
+  if (menu.notice) printErr(`rein: ${menu.notice}`);
+  const warnings: string[] = [];
+  const result = buildConfig(configInputs(client, only ? parseOnly(only) : [], fileURLToPath(import.meta.url), process.env, process.cwd(), warnings));
+  for (const warning of warnings) printErr(warning);
+  if ('refusal' in result) {
+    printErr(`rein: ${result.refusal(menu.texts)}`);
+    process.exitCode = 2;
+    return;
+  }
+  for (const note of result.notes(menu.texts)) printErr(note);
+  console.log(result.text);
 }
 
 async function main(): Promise<void> {

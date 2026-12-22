@@ -182,6 +182,66 @@ describe.skipIf(process.platform === 'win32')('a named pipe in the way of a quer
   }, 40_000);
 });
 
+// ADR 0020, step 1c. Git and the program standing in for claude are in `/usr/bin`, which the filter of PATH keeps anywhere.
+describe.skipIf(process.platform === 'win32')('rein mcp config', () => {
+  function configWorld() {
+    const w = world();
+    const env = { ...w.env, PATH: '/usr/bin:/bin', REIN_CLAUDE_BIN: '/usr/bin/true', CLAUDE_CONFIG_DIR: join(w.base, 'claude'), WSL_DISTRO_NAME: 'Ubuntu-test' };
+    const config = (args: string[], over: Record<string, string> = {}) => spawnSync(process.execPath, [cli, 'mcp', 'config', ...args], { cwd: w.base, env: { ...env, ...over }, encoding: 'utf8', timeout: 30_000 });
+    return { ...w, env, config };
+  }
+  /** What the client starts, from inside Linux: the printed command less `wsl.exe -d <name> --exec`, in an empty environment. */
+  const start = (command: string[]) => {
+    const [program, ...args] = command[0] === 'wsl.exe' ? command.slice(4) : command;
+    const input = [...LEGACY, tool(2, 'list_teams')].map((r) => `${JSON.stringify({ jsonrpc: '2.0', ...r })}\n`).join('');
+    const run = spawnSync(program!, args, { env: {}, input, encoding: 'utf8', timeout: 30_000 });
+    const answer = run.stdout.split('\n').filter(Boolean).map((line) => JSON.parse(line) as { id: number; result: { content: { text: string }[] } }).find((a) => a.id === 2);
+    return (JSON.parse(answer?.result.content[0]!.text ?? '{"teams":[]}') as { teams: { name: string }[] }).teams.map((t) => t.name).sort();
+  };
+
+  it('prints JSON alone, the warning on standard error, and the command in it starts the server', () => {
+    const w = configWorld();
+    const run = w.config([]);
+    expect(run.status).toBe(0);
+    expect(run.stderr).toContain('Without --only');
+    const { command, args } = (JSON.parse(run.stdout) as { mcpServers: { rein: { command: string; args: string[] } } }).mcpServers.rein;
+    expect(start([command, ...args])).toEqual(['bank-team-01', 'shop-team-01']);
+  });
+
+  it('prints for Claude Code a line that a shell reads back, with --only', () => {
+    const w = configWorld();
+    const odd = join(w.base, "it's $HOME");
+    mkdirSync(odd);
+    const run = w.config(['--client', 'claude-code', '--only', join(w.base, 'shop'), `--only=${odd}`]);
+    expect(run.status).toBe(0);
+    expect(run.stdout.trimEnd().split('\n')).toHaveLength(1);
+    expect(run.stdout).toMatch(/^claude mcp add --scope user rein -- \/usr\/bin\/env /);
+    const words = execFileSync('/bin/sh', ['-c', `printf '%s\\0' ${run.stdout.slice('claude '.length)}`], { env: {}, encoding: 'utf8' }).split('\0').slice(0, -1);
+    expect(words.slice(-4)).toEqual(['--only', join(w.base, 'shop'), '--only', odd]);
+    expect(start(words.slice(words.indexOf('--') + 1))).toEqual(['shop-team-01']);
+  });
+
+  it.each([
+    ['--allow', ['--allow', 'stop'], {}],
+    ['an unknown client', ['--client', 'cursor'], {}],
+    ['--only with a folder that is not there', ['--only', '/nowhere'], {}],
+    ['a state folder that is not a full path', [], { XDG_STATE_HOME: 'state' }],
+    ['no git in PATH', [], { PATH: '/nowhere' }],
+  ])('prints nothing on standard output when it stops: %s', (_what, args, over) => {
+    const run = configWorld().config(args as string[], over as Record<string, string>);
+    expect(run.stdout).toBe('');
+    expect(run.status).toBe(2);
+    expect(run.stderr).not.toBe('');
+  });
+
+  it('speaks Portuguese with --pt and REIN_LANG, leaving usage errors in English', () => {
+    const w = configWorld();
+    expect(w.config(['--pt']).stderr).toContain('Sem --only');
+    expect(w.config([], { REIN_LANG: 'pt-BR' }).stderr).toContain('Sem --only');
+    expect(w.config(['--pt', '--allow']).stderr).toContain('Unknown option');
+  });
+});
+
 describe('the package', () => {
   it('loads the SDK for rein mcp alone', () => {
     const w = world();

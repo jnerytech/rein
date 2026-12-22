@@ -28,6 +28,8 @@ rein --<persona> [args...]  Start claude with that persona (yolo by default)
 rein --<persona> --last     Resume this folder's latest session of that persona
 rein --plain [args...]      Start claude with rein's defaults, no persona
 rein team [...]             Start or manage a team of personas (see Teams)
+rein mcp [--only <folder>]  Answer another AI program about your teams; the client starts it (see MCP)
+rein mcp config [...]       Print the configuration for Claude Desktop or Claude Code (see MCP)
 rein persona new [...]      Have Claude write a new persona (see Personas)
 rein persona copy <persona>... Have Claude write a copy of built-in personas to read (see Personas)
 rein context [...]          Show, write with Claude (new) and edit your context files (see Project context)

@@ -2,7 +2,7 @@
 id: "0020"
 title: "An MCP server in rein, to consult and steer teams from another AI program"
 status: accepted
-implementation: not-started
+implementation: partial
 date: 2026-12-22
 related: ["0001", "0004", "0009", "0011", "0013", "0018"]
 supersedes: []

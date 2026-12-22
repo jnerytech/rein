@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { languageFlag, parseArgs, UsageError } from '../src/args.js';
+import { languageFlag, parseArgs, parseMcpArgs, UsageError } from '../src/args.js';
 
 const personas = new Set(['architect', 'reviewer', 'persona-creator']);
 const env = {};
@@ -154,5 +154,17 @@ describe('languageFlag', () => {
     expect(languageFlag(['--developer', '--lang', 'es', '--lang=pt-BR'])).toBe('pt-BR');
     expect(languageFlag(['--developer', '--', '--pt'])).toBeUndefined();
     expect(languageFlag(['team', 'stop'])).toBeUndefined();
+  });
+});
+
+describe('rein mcp config', () => {
+  it('reads the client, the folders and the language flags, the client being Claude Desktop by default', () => {
+    expect(parseMcpArgs(['config'])).toEqual({ client: 'claude-desktop' });
+    expect(parseMcpArgs(['config', '--client=claude-code', '--only', '/a', '--only=/b', '--pt', '--lang', 'en'])).toEqual({ client: 'claude-code', only: ['/a', '/b'] });
+    expect(parseMcpArgs(['config', '-h'])).toEqual({ help: true });
+  });
+
+  it('refuses what it does not know, and keeps the options of config off the server', () => {
+    for (const argv of [['config', '--client'], ['config', '--client', 'cursor'], ['config', '--allow', 'stop'], ['config', 'shop'], ['--client', 'claude-code'], ['--pt']]) expect(() => parseMcpArgs(argv)).toThrow();
   });
 });

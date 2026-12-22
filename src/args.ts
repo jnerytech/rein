@@ -121,25 +121,38 @@ export function mcpArgv(argv: string[]): string[] | undefined {
   return command === 'mcp' ? after : undefined;
 }
 
-export const MCP_USAGE = 'Usage: rein mcp [--only <folder>]...';
+export const MCP_USAGE = 'Usage: rein mcp [--only <folder>]...\n       rein mcp config [--client claude-desktop|claude-code] [--only <folder>]...';
+
+export type McpClient = 'claude-desktop' | 'claude-code';
+const MCP_CLIENTS: readonly string[] = ['claude-desktop', 'claude-code'] satisfies McpClient[];
 
 /**
- * The options of `rein mcp`. `only` is absent without `--only`, which shows every team; anything unknown, and an `--only`
- * with no value, stop the command, since an ignored limit would widen what is seen.
+ * The options of `rein mcp`, and of `rein mcp config` when `client` is set. `only` is absent without `--only`, which shows
+ * every team; anything unknown, and an option with no value, stop the command, since an ignored limit would widen what is seen.
  */
-export function parseMcpArgs(argv: readonly string[]): { help: true } | { help?: undefined; only?: string[] } {
+export function parseMcpArgs(argv: readonly string[]): { help: true } | { help?: undefined; client?: McpClient; only?: string[] } {
+  const config = argv[0] === 'config';
   const only: string[] = [];
-  for (let i = 0; i < argv.length; i++) {
+  let client: McpClient = 'claude-desktop';
+  for (let i = config ? 1 : 0; i < argv.length; i++) {
     const token = argv[i]!;
+    const equals = token.indexOf('=');
+    const [name, joined] = token.startsWith('--') && equals > 0 ? [token.slice(0, equals), token.slice(equals + 1)] : [token, undefined];
     if (token === '-h' || token === '--help') return { help: true };
-    if (token === '--only') {
-      const value = argv[++i];
-      if (value === undefined || value.startsWith('-')) throw new UsageError(`--only needs a folder. ${MCP_USAGE}`);
-      only.push(value);
-    } else if (token.startsWith('--only=')) only.push(token.slice('--only='.length));
-    else throw new UsageError(`Unknown option ${JSON.stringify(token)}. ${MCP_USAGE}`);
+    const value = () => {
+      const given = joined ?? argv[++i];
+      if (given === undefined || (joined === undefined && given.startsWith('-'))) throw new UsageError(`${name} needs a value. ${MCP_USAGE}`);
+      return given;
+    };
+    if (name === '--only') only.push(value());
+    else if (config && name === '--client') {
+      const given = value();
+      if (!MCP_CLIENTS.includes(given)) throw new UsageError(`Unknown client ${JSON.stringify(given)}. ${MCP_USAGE}`);
+      client = given as McpClient;
+    } else if (config && name === '--lang') value();
+    else if (!(config && token === '--pt')) throw new UsageError(`Unknown option ${JSON.stringify(token)}. ${MCP_USAGE}`);
   }
-  return only.length ? { only } : {};
+  return { ...(config ? { client } : {}), ...(only.length ? { only } : {}) };
 }
 
 /**

@@ -96,6 +96,7 @@ Modelos, efforts, suas próprias personas e o método por trás delas estão em 
 | [Worktrees](worktrees.md) | Onde os membros da equipe trabalham, e como o rein limpa as branches deles |
 | [Ciclo de vida da equipe](team-lifecycle.md) | Equipes dinâmicas, adicionar, remover, trazer de volta, retomar e apagar runs |
 | [O hub do rein](hub.md) | A tabela acima do prompt com o estado, o contexto e o custo de cada sessão |
+| [O rein em outro programa de IA](mcp.md) | O servidor MCP: o Claude Desktop ou o Claude Code consulta as suas equipes |
 | [Desenvolvimento](development.md) | Clone, verificação, CI e release |
 | [Método das personas](../persona-methodology.md) (em inglês) | Como as personas embutidas são escritas |
 | [Decisões](../adr) (em inglês) | Registros de decisão de arquitetura |

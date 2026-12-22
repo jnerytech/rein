@@ -242,6 +242,11 @@ function readRecords(env: NodeJS.ProcessEnv, warnings: string[] = []): Map<strin
   return records;
 }
 
+/** The folder of each project rein knows; a line in `warnings` for each record that cannot be read. */
+export function recordedFolders(env: NodeJS.ProcessEnv, warnings: string[] = []): string[] {
+  return [...readRecords(env, warnings).values()].flatMap((record) => (record.path ? [record.path] : []));
+}
+
 /** Writes the fields that differ, keeping any other the file has. */
 function writeRecord(env: NodeJS.ProcessEnv, key: string, fields: ProjectRecord): void {
   const file = recordFile(env, key);

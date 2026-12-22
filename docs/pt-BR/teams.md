@@ -117,6 +117,12 @@ sessão de uma equipe (o `rein team add` da líder, por exemplo) agem sobre essa
 o pm de cada equipe trabalham no mesmo checkout, e todos os membros também quando as [worktrees](worktrees.md#onde-os-membros-trabalham-git-worktrees) estão
 desligadas: mantenha as equipes em partes separadas do código.
 
+**O status como dados.** `rein team status --json` imprime as mesmas equipes em JSON, para scripts: o nome de cada equipe,
+o nome da pasta do projeto, o estado, o número de membros, quando começou e o nível de cota, e para a líder e cada membro a
+persona, o estado, o modelo, o effort, a branch, o uso de contexto e o custo estimado, como o [hub](hub.md) os escreveu por
+último. Ficam de fora os caminhos completos, os nomes de tmux e de sessão, os ids de processo, a conta, o gateway, as opções
+de rede e o board. O [servidor MCP](mcp.md) entrega os mesmos dados a outro programa de IA.
+
 **Uma mudança por vez em cada equipe.** `add`, `remove`, `resume` e `stop` pegam uma trava no registro da equipe
 (`<run>.lock` ao lado dele, na pasta de estado), para que dois deles nunca sobrescrevam as mudanças um do outro. Um
 comando espera até 5 segundos pela trava e depois falha com `Team <run> is busy: another rein team
