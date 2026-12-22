@@ -1,0 +1,149 @@
+import { execFileSync, spawnSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { tmpDir } from '../fakes/tmp.js';
+
+// ADR 0020: the built `rein mcp` as a child process, as a client starts it, with the SDK bundled.
+
+const root = resolve(import.meta.dirname, '..', '..');
+// Inside the repository, so the built code finds the dependencies of rein.
+const built = join(root, 'node_modules', '.cache', `rein-mcp-test-${process.pid}`);
+const cli = join(built, 'dist', 'cli.js');
+const hook = join(built, 'loaded.mjs');
+
+beforeAll(() => {
+  mkdirSync(built, { recursive: true });
+  copyFileSync(join(root, 'package.json'), join(built, 'package.json'));
+  execFileSync(process.execPath, [join(root, 'node_modules', 'typescript', 'bin', 'tsc'), '-p', join(root, 'tsconfig.build.json'), '--outDir', join(built, 'dist')]);
+  execFileSync(process.execPath, [join(root, 'scripts', 'bundle-sdk.mjs'), join(built, 'dist')]);
+  // Says which of rein's MCP modules a command loads.
+  writeFileSync(hook, "import { registerHooks } from 'node:module';\nregisterHooks({ load(url, context, next) { if (url.includes('/mcp/')) process.stderr.write(`loaded ${url}\\n`); return next(url, context); } });\n");
+}, 120_000);
+afterAll(() => rmSync(built, { recursive: true, force: true }));
+
+/** A state folder with a team in each of the projects `shop` and `bank`. */
+function world() {
+  const base = realpathSync(tmpDir('rein-mcp-'));
+  const env = { PATH: process.env.PATH ?? '', HOME: base, XDG_STATE_HOME: join(base, 'state'), XDG_CONFIG_HOME: join(base, 'config') };
+  const teams = join(env.XDG_STATE_HOME, 'rein', 'teams');
+  mkdirSync(teams, { recursive: true });
+  for (const name of ['shop', 'bank']) {
+    mkdirSync(join(base, name));
+    const run = `${name}-team-01`;
+    writeFileSync(join(teams, `${run}.json`), JSON.stringify({ schemaVersion: 5, run, team: 'team', cwd: join(base, name), startedAt: '2026-12-22T09:00:00.000Z', lead: { persona: 'lead', session: `${run}-lead-01` }, members: [], options: { lang: 'en' }, stoppedAt: null }));
+  }
+  return { base, env, teams };
+}
+
+type Request = { id?: number; method: string; params?: object };
+
+const LEGACY: Request[] = [
+  { id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'test', version: '1' } } },
+  { method: 'notifications/initialized' },
+];
+const ENVELOPE = {
+  _meta: { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientInfo': { name: 'test', version: '1' }, 'io.modelcontextprotocol/clientCapabilities': {} },
+};
+const tool = (id: number, name: string, args: object = {}): Request => ({ id, method: 'tools/call', params: { name, arguments: args } });
+/** The same requests as the protocol of 2026 sends them: no handshake, an envelope in each. */
+const modern = (requests: Request[]): Request[] => [{ id: 1, method: 'server/discover', params: ENVELOPE }, ...requests.map((r) => ({ ...r, params: { ...r.params, ...ENVELOPE } }))];
+
+/** Runs `rein mcp`, sends the requests, closes its input, and gives what it wrote and how it ended. */
+function serve(env: Record<string, string>, requests: Request[], args: string[] = [], nodeArgs: string[] = []) {
+  const input = requests.map((r) => `${JSON.stringify({ jsonrpc: '2.0', ...r })}\n`).join('');
+  const run = spawnSync(process.execPath, [...nodeArgs, cli, 'mcp', ...args], { cwd: env.HOME, env, input, encoding: 'utf8', timeout: 30_000 });
+  const lines = run.stdout.split('\n').filter(Boolean);
+  const answers = lines.map((line) => JSON.parse(line) as { jsonrpc: string; id: number; result?: { content?: { text: string }[]; isError?: boolean; tools?: { name: string }[] } });
+  const text = (id: number): string => answers.find((a) => a.id === id)?.result?.content?.[0]?.text ?? '';
+  return { status: run.status, stdout: run.stdout, stderr: run.stderr, answers, text };
+}
+
+describe.each([
+  ['the protocol of 2025', (requests: Request[]) => [...LEGACY, ...requests]],
+  ['the protocol of 2026', modern],
+])('rein mcp with %s', (_what, speak) => {
+  it('answers its three tools with protocol alone, and ends when its input closes', () => {
+    const w = world();
+    const run = serve(w.env, speak([{ id: 2, method: 'tools/list' }, tool(3, 'list_teams'), tool(4, 'team_status', { team: 'shop-team-01' }), tool(5, 'read_board', { team: 'shop-team-01' })]));
+    expect(run.status).toBe(0);
+    expect(run.answers.map((a) => a.jsonrpc)).toEqual(Array(run.answers.length).fill('2.0'));
+    expect(run.answers.find((a) => a.id === 2)?.result?.tools?.map((t) => t.name)).toEqual(['list_teams', 'team_status', 'read_board']);
+    expect(JSON.parse(run.text(3)).teams.map((t: { name: string }) => t.name).sort()).toEqual(['bank-team-01', 'shop-team-01']);
+    expect(JSON.parse(run.text(4))).toMatchObject({ name: 'shop-team-01', project: 'shop' });
+    expect(run.text(5)).toBe('This team has no board that rein can show. (board_unavailable)');
+    expect(run.stderr).toBe('rein mcp: read_board: board_unavailable\n');
+  });
+
+  it('shows only the teams of --only, and a hidden one as a missing one', () => {
+    const w = world();
+    const run = serve(w.env, speak([tool(2, 'list_teams'), tool(3, 'team_status', { team: 'bank-team-01' }), tool(4, 'team_status', { team: 'none-team-01' })]), ['--only', join(w.base, 'shop')]);
+    expect(JSON.parse(run.text(2)).teams.map((t: { name: string }) => t.name)).toEqual(['shop-team-01']);
+    expect(run.text(3)).toBe(run.text(4));
+    expect(run.text(3)).toBe('No team with that name. (no_team)');
+  });
+});
+
+describe('rein mcp with a bad option', () => {
+  const list = [...LEGACY, tool(2, 'list_teams')];
+
+  it.each([
+    ['--only with no value', () => ['--only']],
+    ['--only followed by an option', () => ['--only', '--only']],
+    ['an empty value', () => ['--only', '']],
+    ['an empty value after =', () => ['--only=']],
+    ['a relative path', () => ['--only', 'shop']],
+    ['a folder that does not exist', (base: string) => ['--only', join(base, 'gone')]],
+    ['a file', (base: string) => ['--only', join(base, 'state', 'rein', 'teams', 'shop-team-01.json')]],
+    ['a bad value beside a good one', (base: string) => ['--only', join(base, 'shop'), '--only', join(base, 'gone')]],
+    ['an unknown option', () => ['--allow', 'stop']],
+    ['a word', () => ['shop']],
+  ])('stops before it answers anything: %s', (_what, args) => {
+    const w = world();
+    const run = serve(w.env, list, args(w.base));
+    expect(run.status).not.toBe(0);
+    expect(run.status).not.toBeNull();
+    expect(run.stdout).toBe('');
+    expect(run.stderr).toMatch(/--only|Unknown option/);
+    expect(run.stderr).not.toContain('team-01"');
+  });
+});
+
+describe('rein mcp and what files hold', () => {
+  it('puts nothing of a broken record on standard error', () => {
+    const w = world();
+    writeFileSync(join(w.teams, 'shop-team-01.json'), '{"run":"shop-team-01","key":"secretmarker","cwd":"/secretmarker",');
+    const run = serve(w.env, [...LEGACY, tool(2, 'team_status', { team: 'shop-team-01' }), tool(3, 'read_board', { team: 'shop-team-01' }), tool(4, 'list_teams')]);
+    expect(run.status).toBe(0);
+    expect(run.stderr).toBe('rein mcp: team_status: record_unreadable\nrein mcp: read_board: record_unreadable\n');
+    expect(run.stdout).not.toContain('secretmarker');
+  });
+});
+
+describe('the package', () => {
+  it('loads the SDK for rein mcp alone', () => {
+    const w = world();
+    const load = ['--import', pathToFileURL(hook).href];
+    const version = spawnSync(process.execPath, [...load, cli, '--version'], { cwd: w.base, env: w.env, encoding: 'utf8' });
+    expect(version.status).toBe(0);
+    expect(version.stderr).not.toMatch(/mcp\/(sdk|server|tools)\.js/);
+    expect(serve(w.env, [], [], load).stderr).toMatch(/mcp\/sdk\.js/);
+  });
+
+  it('holds the bundle and its licences, and adds no dependency', () => {
+    const npm = process.env.npm_execpath ? [process.execPath, process.env.npm_execpath] : ['npm'];
+    const packed = JSON.parse(execFileSync(npm[0]!, [...npm.slice(1), 'pack', '--dry-run', '--json', '--ignore-scripts'], { cwd: built, encoding: 'utf8' })) as unknown;
+    // npm 12 names each entry by the package; an earlier one gives a list.
+    const [entry] = Array.isArray(packed) ? packed : Object.values(packed as object);
+    const files = (entry as { files: { path: string }[] }).files.map((f) => f.path);
+    expect(files).toEqual(expect.arrayContaining(['dist/mcp/sdk.js', 'dist/mcp/sdk-licenses.txt', 'dist/mcp/server.js']));
+    const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { dependencies: object };
+    expect(Object.keys(pkg.dependencies)).toEqual(['@clack/prompts']);
+    const bundle = readFileSync(join(built, 'dist', 'mcp', 'sdk.js'), 'utf8');
+    const imported = [...bundle.matchAll(/(?:from|import\()\s*"([^"]+)"/g)].map((m) => m[1]!);
+    expect(imported.filter((name) => !name.startsWith('node:'))).toEqual([]);
+    const licences = readFileSync(join(built, 'dist', 'mcp', 'sdk-licenses.txt'), 'utf8');
+    for (const name of ['@modelcontextprotocol/server', '@modelcontextprotocol/core', 'zod', 'ajv', 'fast-uri']) expect(licences).toContain(`${name} `);
+  });
+});

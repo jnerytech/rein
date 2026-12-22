@@ -46,6 +46,10 @@ Usage:
                               Have Claude write a copy of built-in personas in your language to read. rein
                               never sends it to a model; it is a translation and may differ from the English
   rein team [...]             Start or manage a team of personas (rein team --help)
+  rein mcp [--only <folder>]...
+                              Serve queries about your teams to another AI program (MCP, over standard
+                              input and output): the teams, their status and their boards. Without
+                              --only, the program sees every team
   rein profile <list|add|edit|key|remove|use|import|test>
                               Keep the gateway profiles of the REIN_* files; the key is asked in a hidden
                               field in a terminal (rein profile --help)

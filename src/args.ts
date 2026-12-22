@@ -113,6 +113,36 @@ export function takeProfileFlags(argv: string[]): { argv: string[]; flags: Profi
 }
 
 /**
+ * The arguments of `rein mcp`, after any language flags; undefined for another command. It is told apart before anything of
+ * the current folder is read: the server answers about every project, whatever folder it starts in.
+ */
+export function mcpArgv(argv: string[]): string[] | undefined {
+  const [command, ...after] = leadingLanguage(argv).rest;
+  return command === 'mcp' ? after : undefined;
+}
+
+export const MCP_USAGE = 'Usage: rein mcp [--only <folder>]...';
+
+/**
+ * The options of `rein mcp`. `only` is absent without `--only`, which shows every team; anything unknown, and an `--only`
+ * with no value, stop the command, since an ignored limit would widen what is seen.
+ */
+export function parseMcpArgs(argv: readonly string[]): { help: true } | { help?: undefined; only?: string[] } {
+  const only: string[] = [];
+  for (let i = 0; i < argv.length; i++) {
+    const token = argv[i]!;
+    if (token === '-h' || token === '--help') return { help: true };
+    if (token === '--only') {
+      const value = argv[++i];
+      if (value === undefined || value.startsWith('-')) throw new UsageError(`--only needs a folder. ${MCP_USAGE}`);
+      only.push(value);
+    } else if (token.startsWith('--only=')) only.push(token.slice('--only='.length));
+    else throw new UsageError(`Unknown option ${JSON.stringify(token)}. ${MCP_USAGE}`);
+  }
+  return only.length ? { only } : {};
+}
+
+/**
  * Turns rein's argv into an action. rein's own flags and `--<persona>` are consumed;
  * everything else is forwarded to `claude` in the original order.
  */

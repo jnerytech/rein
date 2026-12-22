@@ -177,12 +177,21 @@ describe('a record that is not a plain file', () => {
     expect(() => readRun('a-team-01', dir)).toThrow(/not a regular file/);
   });
 
-  it('is a folder or a link', () => {
+  it('is a folder, or a link to one', () => {
     const dir = tmpDir();
     mkdirSync(join(dir, 'a-team-01.json'));
-    writeFileSync(join(dir, 'elsewhere'), '{}');
-    symlinkSync(join(dir, 'elsewhere'), join(dir, 'a-team-02.json'));
+    // 'junction': a link to a folder that Windows makes without privilege.
+    symlinkSync(join(dir, 'a-team-01.json'), join(dir, 'a-team-02.json'), 'junction');
     expect(listRuns(dir)).toEqual([]);
     for (const id of ['a-team-01', 'a-team-02']) expect(() => readRun(id, dir)).toThrow(/not a regular file/);
+  });
+
+  // A link to a file takes a privilege on Windows, which also follows it.
+  it.skipIf(process.platform === 'win32')('is a link to a file', () => {
+    const dir = tmpDir();
+    writeFileSync(join(dir, 'elsewhere'), '{}');
+    symlinkSync(join(dir, 'elsewhere'), join(dir, 'a-team-01.json'));
+    expect(listRuns(dir)).toEqual([]);
+    expect(() => readRun('a-team-01', dir)).toThrow(/not a regular file/);
   });
 });

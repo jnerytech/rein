@@ -2,7 +2,7 @@
 // First: it says where programs are looked up, and every import after it may start one.
 import './program-lookup.js';
 import { readFileSync } from 'node:fs';
-import { languageFlag, LocalizedError, parseArgs, RefusedError, UsageError } from './args.js';
+import { languageFlag, LocalizedError, MCP_USAGE, mcpArgv, parseArgs, parseMcpArgs, RefusedError, UsageError } from './args.js';
 import { withPromptRefresh } from './claude-cli.js';
 import { formatCommand, PROMPT_FILE_PREFIX, shouldNameSession } from './command.js';
 import { helpText } from './help.js';
@@ -136,7 +136,20 @@ function resumeLast(options: LaunchOptions): void {
   options.resumeId = latest.id;
 }
 
+/** `rein mcp` (ADR 0020). The server and the SDK are loaded here alone, so no other command pays for them. */
+async function runMcp(argv: string[]): Promise<void> {
+  const args = parseMcpArgs(argv);
+  if (args.help) {
+    printOut(MCP_USAGE);
+    return;
+  }
+  const { serveMcp } = await import('./mcp/server.js');
+  serveMcp(version(), args.only);
+}
+
 async function main(): Promise<void> {
+  const mcp = mcpArgv(process.argv.slice(2));
+  if (mcp) return runMcp(mcp);
   const bin = claudeBin();
   const catalog = loadPersonas(undefined, undefined, projectPersonaDir(), privatePersonasOf(process.cwd()));
   // Before the arguments are read: to the parser a refused persona is an unknown one, and this says why.

@@ -39,7 +39,7 @@
     "node": ">=26.15"
   },
   "scripts": {
-    "build": "npm run sync:hub && tsc -p tsconfig.build.json && node -e \"require('fs').chmodSync('dist/cli.js', 0o755)\"",
+    "build": "npm run sync:hub && tsc -p tsconfig.build.json && node scripts/bundle-sdk.mjs && node -e \"require('fs').chmodSync('dist/cli.js', 0o755)\"",
     "sync:hub": "node scripts/sync-hub-shared.mjs",
     "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
     "typecheck": "tsc -p .",
@@ -52,8 +52,10 @@
     "prepublishOnly": "npm run typecheck && npm test && npm run build"
   },
   "devDependencies": {
+    "@modelcontextprotocol/server": "2.6.0",
     "@types/node": "^26.6.11",
     "@vitest/coverage-v8": "^5.1.2",
+    "esbuild": "0.28.2",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   },

@@ -39,6 +39,9 @@ jobs:
           node-version: 26.15.0
           cache: npm
       - run: npm ci
+      # The MCP SDK ships inside the package, though it is a development dependency (ADR 0020).
+      - name: Audit the development dependencies
+        run: npm audit --include=dev
       - run: npm run typecheck
       # Before the tests: those of the built command line run only where dist/ exists.
       - run: npm run build
