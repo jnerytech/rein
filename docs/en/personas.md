@@ -42,6 +42,9 @@ Personas are split by way of working, not by subject. The developer covers serve
 refactoring work, with a short section for each mode, and the pm writes EARS specs (reading
 [guides/en/ears-specs.md](../../guides/en/ears-specs.md) first) when you ask for specs. The project's own
 context says which stack you use.
+The three game personas (game-designer, technical-artist and audio-designer) are the exception, because they
+decide things no other persona decides: game rules, visuals and sound. The engine and the genre stay in the
+project's context.
 
 > **Removed names.** `--backend`, `--frontend` and `--refactorer` (use `--developer`), `--sdd`
 > (use `--pm` and ask for specs) and `--coordinator` (use `--lead`) are gone since 0.18.

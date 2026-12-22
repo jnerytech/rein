@@ -42,6 +42,9 @@ As personas são divididas pelo modo de trabalhar, não pelo assunto. O develope
 refatoração, com uma seção curta para cada modo, e o pm escreve specs EARS (lendo antes
 [guides/en/ears-specs.md](../../guides/en/ears-specs.md)) quando você pede specs. O contexto
 do próprio projeto diz qual stack você usa.
+As três personas de jogo (game-designer, technical-artist e audio-designer) são a exceção, porque decidem
+coisas que nenhuma outra decide: regras do jogo, visual e som. A engine e o gênero ficam no contexto do
+projeto.
 
 > **Nomes removidos.** `--backend`, `--frontend` e `--refactorer` (use `--developer`), `--sdd`
 > (use `--pm` e peça specs) e `--coordinator` (use `--lead`) deixaram de existir desde a 0.18.
