@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { hasTmux, newSessionArgs, tmuxEnv } from '../../src/team/tmux.js';
 import { LocalizedError, UsageError } from '../../src/args.js';
@@ -16,6 +16,7 @@ import { saveProfile, saveTeamProfileChoice } from '../../src/project.js';
 import { sh } from '../fakes/repo.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
+import { CONTROL_CHARACTER_NAMES } from '../fakes/machine.js';
 
 // ADR 0018, step 3a: a team whose lead and members each have a profile from the `.env` files. Every key is a fake one, the claude is a fake,
 // and the run record, the hosts and the commands are searched for it.
@@ -116,10 +117,10 @@ describe('start', () => {
     const argv = w.ports.host.starts[0]!.spec.argv;
     const at = argv.indexOf('--files');
     expect(argv.slice(at)).toEqual(['--files', profileFilesOf({ cwd: w.cwd }, w.ports.env).root, w.userFile]);
-    expect(argv.slice(at + 1, at + 3)[0]).toBe(sh(w.cwd, 'rev-parse', '--show-toplevel').trim());
+    expect(argv.slice(at + 1, at + 3)[0]).toBe(resolve(sh(w.cwd, 'rev-parse', '--show-toplevel')));
   });
 
-  it('a path with a control character is refused, before anything starts', () => {
+  it.skipIf(!CONTROL_CHARACTER_NAMES)('a path with a control character is refused, before anything starts', () => {
     const w = world();
     w.two();
     const weird = join(w.base, 'we\nird');

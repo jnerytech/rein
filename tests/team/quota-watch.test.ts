@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:net';
-import { mkdirSync, readFileSync, realpathSync, statSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, realpathSync, statSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
@@ -13,7 +13,7 @@ import { flagFile, quotaDir } from '../../src/team/quota-files.js';
 import { BRAKE_MS, climbOf, forTmux, paneOf, paneUsable, quotaTick, quotaWatcher, silentWatchers } from '../../src/team/quota-watch.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
-import { FILE_LINKS } from '../fakes/machine.js';
+import { FILE_LINKS, NAMED_PIPES } from '../fakes/machine.js';
 
 // ADR 0013, decision 3: the tick that every rein process of the team runs. The host and Claude Code are fakes.
 
@@ -219,7 +219,7 @@ describe('the watchers', () => {
     writeFileSync(join(t.base, 'target'), '1000000000');
     symlinkSync(join(t.base, 'target'), join(dir, 'link'));
     mkdirSync(join(dir, 'folder'));
-    execFileSync('mkfifo', [join(dir, 'pipe')]);
+    if (NAMED_PIPES) execFileSync('mkfifo', [join(dir, 'pipe')]);
     expect(silentWatchers(RUN, t.env, NOW.getTime() + 61_000).map((w) => w.who)).toEqual(['lead']);
   });
 
@@ -230,7 +230,7 @@ describe('the watchers', () => {
     rmSync(quotaDir(RUN, t.env), { recursive: true, force: true });
     symlinkSync(elsewhere, quotaDir(RUN, t.env), 'junction');
     quotaTick(RUN, 'lead', t.ports);
-    expect(execFileSync('ls', ['-A', elsewhere], { encoding: 'utf8' })).toBe('');
+    expect(readdirSync(elsewhere)).toEqual([]);
   });
 
   it('shows no control character of a broken record in the warning', () => {
@@ -250,7 +250,7 @@ describe('the watchers', () => {
     mkdirSync(quotaDir(RUN, t.env), { recursive: true });
     symlinkSync(elsewhere, join(quotaDir(RUN, t.env), 'watch'), 'junction');
     quotaTick(RUN, 'lead', t.ports);
-    expect(execFileSync('ls', ['-A', elsewhere], { encoding: 'utf8' })).toBe('');
+    expect(readdirSync(elsewhere)).toEqual([]);
   });
 });
 

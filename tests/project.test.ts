@@ -47,7 +47,11 @@ import {
 } from '../src/project.js';
 import { tmpDir } from './fakes/tmp.js';
 import { systemPrompt } from './fakes/prompt.js';
-import { FILE_LINKS } from './fakes/machine.js';
+import { FILE_LINKS, POSIX_MODES } from './fakes/machine.js';
+
+/** As rein's messages write them: with the system's separator. */
+const IGNORE = join('.rein', '.gitignore');
+const SPECS = join('.rein', 'specs');
 
 const URL = 'https://github.com/acme/shop.git';
 const PERSONAS = new Set(['developer', 'lead', 'reviewer']);
@@ -802,7 +806,7 @@ describe('rein context promote', () => {
     write(to, 'Old.\n');
     chmodSync(from, 0o600);
     run(['promote', 'all', '--replace']);
-    expect(statSync(to).mode & 0o777).toBe(0o600);
+    if (POSIX_MODES) expect(statSync(to).mode & 0o777).toBe(0o600);
   });
 
   it.skipIf(!FILE_LINKS)('--replace does not write through a link put where the temporary file used to be', () => {
@@ -1499,7 +1503,7 @@ describe('setStorage', () => {
     expect(() => set('external')).toThrow(join(keyDir, 'personas', 'en', 'all.md'));
   });
 
-  it('removes the copies it made when one fails, leaving the old mode whole', () => {
+  it.skipIf(!POSIX_MODES)('removes the copies it made when one fails, leaving the old mode whole', () => {
     if (process.getuid?.() === 0) return; // root reads anything
     const { keyDir, repoDir, set, seed, mode } = storeSandbox();
     seed();
@@ -1514,7 +1518,7 @@ describe('setStorage', () => {
     expect(mode()).toBe('external');
   });
 
-  it('removes the copies when the choice cannot be written', () => {
+  it.skipIf(!POSIX_MODES)('removes the copies when the choice cannot be written', () => {
     if (process.getuid?.() === 0) return;
     const { keyDir, repoDir, set, seed, mode } = storeSandbox();
     seed();
@@ -1637,24 +1641,24 @@ describe('setStorage', () => {
     expect(lines.filter((l) => l.includes('leave git too'))).toHaveLength(1);
     expect(storageState(root, process.env).ignoreFile).toBe('rein');
 
-    expect(set('external', { gitignore: true })).toContain('rein: .rein/.gitignore is there already; left as it is.');
+    expect(set('external', { gitignore: true })).toContain(`rein: ${IGNORE} is there already; left as it is.`);
   });
 
   it('--gitignore with nothing tracked or shared says only that it wrote the file', () => {
     const { root, repoDir, set, env } = storeSandbox();
-    expect(set('external', { gitignore: true })).toEqual(["rein: this project's files are kept outside the repository now; there was nothing to move.", 'rein: wrote .rein/.gitignore: git ignores .rein/ now.']);
+    expect(set('external', { gitignore: true })).toEqual(["rein: this project's files are kept outside the repository now; there was nothing to move.", `rein: wrote ${IGNORE}: git ignores .rein/ now.`]);
     expect(storageState(root, env).ignore).toBe('ignored');
   });
 
   it('--no-gitignore deletes the file only when its first line is rein\'s, else refuses naming it', () => {
     const { root, repoDir, set, env } = storeSandbox();
     set('external', { gitignore: true });
-    expect(set('external', { gitignore: false })).toContain('rein: deleted .rein/.gitignore: git tracks .rein/ now.');
+    expect(set('external', { gitignore: false })).toContain(`rein: deleted ${IGNORE}: git tracks .rein/ now.`);
     expect(existsSync(join(repoDir, '.gitignore'))).toBe(false);
     expect(storageState(root, env).ignore).toBe('tracked');
 
     write(join(repoDir, '.gitignore'), '*\n# mine\n');
-    expect(() => set('external', { gitignore: false })).toThrow('.rein/.gitignore is not the file rein wrote');
+    expect(() => set('external', { gitignore: false })).toThrow(`${IGNORE} is not the file rein wrote`);
     expect(readFileSync(join(repoDir, '.gitignore'), 'utf8')).toBe('*\n# mine\n');
   });
 
@@ -1671,9 +1675,9 @@ describe('setGitignore', () => {
     const { root, env, repoDir } = storeSandbox();
     write(join(repoDir, 'config.json'), '{"storage":"repo"}');
     const lines = setGitignore(root, true, { env });
-    expect(lines[0]).toBe('rein: wrote .rein/.gitignore: git ignores .rein/ now.');
+    expect(lines[0]).toBe(`rein: wrote ${IGNORE}: git ignores .rein/ now.`);
     expect(JSON.parse(readFileSync(join(repoDir, 'config.json'), 'utf8'))).toEqual({ storage: 'repo' });
-    expect(setGitignore(root, false, { env })).toEqual(['rein: deleted .rein/.gitignore: git tracks .rein/ now.']);
+    expect(setGitignore(root, false, { env })).toEqual([`rein: deleted ${IGNORE}: git tracks .rein/ now.`]);
     write(join(repoDir, '.gitignore'), 'mine\n');
     expect(() => setGitignore(root, false, { env })).toThrow('is not the file rein wrote');
     expect(JSON.parse(readFileSync(join(repoDir, 'config.json'), 'utf8'))).toEqual({ storage: 'repo' });
@@ -1692,11 +1696,11 @@ describe('setGitignore', () => {
     setGitignore(root, true, { env });
     expect(storageState(root, env)).toMatchObject({ ignore: 'ignored', ignoreFile: 'rein' });
     expect(storageState(root, env).otherRule).toBeUndefined();
-    expect(setGitignore(root, false, { env })).toEqual(['rein: deleted .rein/.gitignore, but git still ignores .rein/ by another rule (.gitignore:2); rein does not edit it.']);
+    expect(setGitignore(root, false, { env })).toEqual([`rein: deleted ${IGNORE}, but git still ignores .rein/ by another rule (.gitignore:2); rein does not edit it.`]);
     expect(existsSync(join(repoDir, '.gitignore'))).toBe(false);
     expect(setGitignore(root, true, { env, texts: textsFor('pt-BR').storage }).length).toBeGreaterThan(0);
     expect(setGitignore(root, false, { env, texts: textsFor('pt-BR').storage })).toEqual([
-      'rein: apaguei .rein/.gitignore, mas o git ainda ignora o .rein/ por outra regra (.gitignore:2); o rein não mexe nela.',
+      `rein: apaguei ${IGNORE}, mas o git ainda ignora o .rein/ por outra regra (.gitignore:2); o rein não mexe nela.`,
     ]);
   });
 
@@ -1760,12 +1764,12 @@ describe('rein project store in pt-BR', () => {
     const lines = setStorage(root, 'repo', opts({ texts, gitignore: true }));
     expect(lines[0]).toBe('rein: 4 arquivos movidos no repositório (.rein/):');
     expect(lines).toContain(`  ${join(keyDir, 'personas', 'en', 'all.md')} -> ${join('.rein', 'personas', 'en', 'all.md')}`);
-    expect(lines).toContain('rein: escrevi .rein/.gitignore: o git ignora o .rein/ agora.');
-    expect(setGitignore(root, false, { env, texts })).toEqual(['rein: apaguei .rein/.gitignore: o git rastreia o .rein/ agora.']);
+    expect(lines).toContain(`rein: escrevi ${IGNORE}: o git ignora o .rein/ agora.`);
+    expect(setGitignore(root, false, { env, texts })).toEqual([`rein: apaguei ${IGNORE}: o git rastreia o .rein/ agora.`]);
     expect(setStorage(root, 'repo', opts({ texts }))).toEqual(['rein: os arquivos deste projeto já ficam no repositório (.rein/).']);
 
     write(join(repoDir, '.gitignore'), 'mine\n');
-    expect(() => setGitignore(root, false, { env, texts })).toThrow('.rein/.gitignore não é o arquivo que o rein escreveu');
+    expect(() => setGitignore(root, false, { env, texts })).toThrow(`${IGNORE} não é o arquivo que o rein escreveu`);
     expect(() => setStorage(root, 'external', opts({ texts, activeRuns: () => ['shop-a-01', 'shop-b-01'] }))).toThrow(
       'Estão rodando: shop-a-01, shop-b-01. Rode rein team stop shop-a-01 e rein team stop shop-b-01 primeiro. Nada mudou.',
     );
@@ -1821,9 +1825,9 @@ describe('rein project store', () => {
     expect(out).toEqual([
       "rein: this project's files are kept in the repository (.rein/).",
       '.rein/ is ignored by git.',
-      'Specs: ignored in git, in .rein/specs.',
+      `Specs: ignored in git, in ${SPECS}.`,
       'Board: one per team',
-      'Saved teams in the project (.rein/teams): build, review.',
+      `Saved teams in the project (${join('.rein', 'teams')}): build, review.`,
       `Saved teams of yours (${join(reinConfigDir(env), 'teams')}): mine.`,
       `  external: context and ADRs: 2 in ${join(keyDir, 'personas', 'en')}, 2 in ${join(keyDir, 'adr')}`,
       `  repo: context and ADRs: 1 in ${join('.rein', 'personas', 'en')}, 0 in ${join('.rein', 'adr')}`,

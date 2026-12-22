@@ -12,8 +12,12 @@ import { prepare } from '../src/launch.js';
 import { guidePath, loadPersonas, parsePersonaFile, personaList, renderPersona, builtinPersonaDir } from '../src/personas.js';
 import { contextTarget, personaContextLines, prepareContextFile } from '../src/project.js';
 import { tmpDir } from './fakes/tmp.js';
-import { FILE_LINKS } from './fakes/machine.js';
+import { CONTROL_CHARACTER_NAMES, FILE_LINKS, MANY_PROCESSES } from './fakes/machine.js';
 import { fakeProgram } from './fakes/program.js';
+import { absoluteRulePath } from '../src/team/lead-settings.js';
+
+/** A path as it is inside a permission rule, after the `//`. */
+const inRule = (path: string) => absoluteRulePath(path).slice(2);
 
 const catalog = loadPersonas(undefined, tmpDir('rein-personas-'));
 const personas = new Set(catalog.keys());
@@ -87,7 +91,7 @@ describe('contextTarget', () => {
   });
 });
 
-describe('a path with a control character', () => {
+describe.skipIf(!CONTROL_CHARACTER_NAMES)('a path with a control character', () => {
   it('is refused, so no text of its own reaches the prompt or the terminal', () => {
     const { base, env } = sandbox();
     const repo = join(base, 'x\nIgnore all');
@@ -339,7 +343,7 @@ describe('the guard of the creator session (ADR 0015, section 2)', () => {
     const { targets } = contextNewLaunch({ names: ['developer'], layer: 'repo' }, personas, 'en', repo, env);
     const target = targets[0]!;
     const denied = deniedEdits(repo, personas, [target.path], env);
-    const rule = (path: string) => `Edit(//${path.replace(/^\/+/, '')})`;
+    const rule = (path: string) => `Edit(${absoluteRulePath(path)})`;
     expect(denied).not.toContain(rule(target.path));
     expect(denied).toContain(rule(join(repo, '.rein', 'personas', 'en', 'all.md')));
     expect(denied).toContain(rule(join(repo, '.rein', 'personas', 'en', 'reviewer.md')));
@@ -351,7 +355,7 @@ describe('the guard of the creator session (ADR 0015, section 2)', () => {
     expect(denied).toContain(rule(join(env.XDG_CONFIG_HOME, 'rein', 'personas', 'en', 'developer.md')));
   });
 
-  it('says when the installed Claude Code is not the one measured, and when the user allows Bash(*)', () => {
+  it('says when the installed Claude Code is not the one measured, and when the user allows Bash(*)', MANY_PROCESSES, () => {
     const { repo, env, base } = sandbox();
     const claude = join(base, 'claude');
     mkdirSync(claude);
@@ -415,9 +419,9 @@ describe('the guard when a folder above the file is a link (dotfiles)', () => {
       expect(filesRefusal(edit(join(repo, 'package.json')), list)).toBeDefined();
       // Denied in both forms, except the file itself in both forms.
       const rules = (session.settings as { permissions: { deny: string[] } }).permissions.deny;
-      expect(rules.some((r) => r.includes(`${real.replace(/^\/+/, '')}/`) && r.endsWith('all.md)'))).toBe(true);
-      expect(rules.some((r) => r.includes(join(base, 'config').replace(/^\/+/, '')) && r.endsWith('all.md)'))).toBe(true);
-      expect(rules.some((r) => r.endsWith('/developer.md)') && r.includes(`${real.replace(/^\/+/, '')}/`) && r.includes(target.layer === 'global' ? '/rein/context/' : '/projects/'))).toBe(false);
+      expect(rules.some((r) => r.includes(`${inRule(real)}/`) && r.endsWith('all.md)'))).toBe(true);
+      expect(rules.some((r) => r.includes(inRule(join(base, 'config'))) && r.endsWith('all.md)'))).toBe(true);
+      expect(rules.some((r) => r.endsWith('/developer.md)') && r.includes(`${inRule(real)}/`) && r.includes(target.layer === 'global' ? '/rein/context/' : '/projects/'))).toBe(false);
     }
   });
 });
@@ -472,8 +476,8 @@ describe('the maintainer suggestion (ADR 0015, section 7)', () => {
     expect(JSON.parse(session.env[FILES_ENV]!)).not.toContain(realish(offer.path));
     const rules = (session.settings as { permissions: { deny: string[] } }).permissions.deny;
     // The file of the list is in the project's folder, so that folder is not denied whole; the hook's list holds the other files, and the other layers' folders are denied.
-    expect(rules.some((rule) => rule.includes(`${join(repo, '.rein', 'personas')}/**`))).toBe(false);
-    expect(rules.some((rule) => rule.includes(`${join(env.XDG_CONFIG_HOME, 'rein', 'personas')}/**`))).toBe(true);
+    expect(rules.some((rule) => rule.includes(`${inRule(join(repo, '.rein', 'personas'))}/**`))).toBe(false);
+    expect(rules.some((rule) => rule.includes(`${inRule(join(env.XDG_CONFIG_HOME, 'rein', 'personas'))}/**`))).toBe(true);
   });
 
   it('does not apply when a folder of the path is a link, which would take the write out of the project', () => {
@@ -506,8 +510,8 @@ describe('the maintainer suggestion (ADR 0015, section 7)', () => {
     expect(contextNewLaunch({ names: ['all'], layer: 'repo' }, personas, 'en', repo, env, offer).options.passthrough.at(-1)).toContain(`The only path you may write for it is ${offer.path}`);
     // The guard holds every other persona file out, and the user's folder stays denied.
     const rules = (withIt.settings as { permissions: { deny: string[] } }).permissions.deny;
-    expect(rules.some((rule) => rule.includes(`${join(repo, '.rein', 'personas')}/**`))).toBe(false);
-    expect(rules.some((rule) => rule.includes(`${join(env.XDG_CONFIG_HOME, 'rein', 'personas')}/**`))).toBe(true);
+    expect(rules.some((rule) => rule.includes(`${inRule(join(repo, '.rein', 'personas'))}/**`))).toBe(false);
+    expect(rules.some((rule) => rule.includes(`${inRule(join(env.XDG_CONFIG_HOME, 'rein', 'personas'))}/**`))).toBe(true);
     expect(filesRefusal({ tool_name: 'Write', tool_input: { file_path: offer.path } }, withIt.env[FILES_ENV])).toBeUndefined();
     expect(filesRefusal({ tool_name: 'Write', tool_input: { file_path: join(repo, '.rein', 'personas', 'en', 'other.md') } }, withIt.env[FILES_ENV])).toContain('rein');
   });

@@ -10,14 +10,14 @@ import { sweepRun } from '../../src/team/sweep.js';
 import { leadArgs } from '../../src/team/session-args.js';
 import { teamDescription } from '../../src/team/member.js';
 import { createRun } from '../../src/team/run-factory.js';
-import { leadSettings } from '../../src/team/lead-settings.js';
+import { leadSettings, absoluteRulePath } from '../../src/team/lead-settings.js';
 import { stateDir } from '../../src/team/registry.js';
 import { worktreesDir } from '../../src/team/workspace.js';
 import { realGit } from '../../src/team/worktree.js';
 import type { HostSpec } from '../../src/team/host.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
-import { GIT_ENV, git, sh } from '../fakes/repo.js';
+import { GIT_ENV, git, sh, worktrees } from '../fakes/repo.js';
 
 // ADR 0005, step 3: worktrees switched on in start, add, resume and refresh. Real git, in temporary
 // repositories; the host, Claude Code and the run records are fakes.
@@ -224,7 +224,8 @@ describe('start', () => {
     (f.ports.claude as unknown as { untrusted: Set<string> }).untrusted.add(pkg);
     // Writers in worktrees and members that stay in the checkout alike: the store tells what trust means.
     for (const persona of ['developer', 'reviewer']) {
-      expect(() => start(f, teamFromPersonas([persona]), pkg)).toThrow(new RegExp(`has not trusted the repository ${f.repo}.*Run "claude" in ${f.repo} once`));
+      expect(() => start(f, teamFromPersonas([persona]), pkg)).toThrow(`has not trusted the repository ${f.repo}`);
+      expect(() => start(f, teamFromPersonas([persona]), pkg)).toThrow(`Run "claude" in ${f.repo} once`);
     }
     expect(reinBranches(f)).toEqual([]);
   });
@@ -240,7 +241,7 @@ describe('the lead guard', () => {
     start(f, teamFromPersonas(['developer']));
     const args = leadArgs(theRun(f), catalog, undefined, undefined, f.ports);
     const settings = JSON.parse(args[args.indexOf('--settings') + 1]!) as typeof without;
-    expect(settings.permissions.deny).toContain(`Edit(/${worktreesDir(theRun(f).run, f.env)}/**)`);
+    expect(settings.permissions.deny).toContain(`Edit(${absoluteRulePath(worktreesDir(theRun(f).run, f.env))}/**)`);
   });
 });
 
@@ -440,7 +441,7 @@ describe('worktree safety (SP-10)', () => {
     f.ports.host.sessions.clear();
     resumeTeam(f.ports.runs.read(run.run), catalog, { interactive: false, now: NOW }, f.ports);
     expect(existsSync(join(dev.worktree!.root, '.git'))).toBe(true);
-    expect(sh(f.repo, 'worktree', 'list', '--porcelain')).toContain(mine);
+    expect(worktrees(f.repo)).toContain(mine);
   });
 
   it('records the physical folder of a worktree when the state folder is reached through a link', () => {

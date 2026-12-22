@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { formatCommand } from '../../src/command.js';
+import { formatCommand, shellQuote } from '../../src/command.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { removeMember } from '../../src/team/commands.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
@@ -17,6 +17,7 @@ import { planStart, startTeam } from '../../src/team/start.js';
 import { TmuxHost } from '../../src/team/tmux-host.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
+import { TMUX } from '../fakes/machine.js';
 
 const CWD = '/repos/imgx';
 const NOW = new Date('2026-12-10T12:00:00Z');
@@ -48,7 +49,7 @@ describe('a plan run and described', () => {
     expect(lead.startsWith('REIN_TEAM_RUN=imgx-team-01 ')).toBe(true);
     expect(ran.execs[0]!.hooks?.env).toEqual({ REIN_TEAM_RUN: 'imgx-team-01', REIN_LEAD_MEMORY: claudeMemoryDir(CWD, ENV) });
     // Shown with its guard: the folder it may write in, and the settings by name.
-    expect(lead).toContain(` REIN_LEAD_MEMORY=${claudeMemoryDir(CWD, ENV)} `);
+    expect(lead).toContain(` REIN_LEAD_MEMORY=${shellQuote(claudeMemoryDir(CWD, ENV))} `);
     expect(lead).toContain(' --settings <lead guard>');
     // The folders it needs are made first, and shown.
     expect(shown.info.join('\n')).not.toContain('REIN_LEAD_WRITABLE');
@@ -171,7 +172,8 @@ describe('--print-cmd with tmux', () => {
     }
   }
 
-  it('shows the forwarded environment and remain-on-exit, as TmuxHost runs them', () => {
+  // The tmux host asks for tmux before it describes a start.
+  it.skipIf(!TMUX)('shows the forwarded environment and remain-on-exit, as TmuxHost runs them', () => {
     const shown = { ...fakePorts(NOW, ENV), host: new RecordingTmux() };
     startTeam(teamFromPersonas(['tester']), 'team', catalog, { cwd: CWD, printCmd: true }, shown);
     const ran = { ...fakePorts(NOW, ENV), host: new RecordingTmux() };

@@ -7,7 +7,7 @@ import { checkText, diffLines, escaped, hasPendingReview, reviewPending, reviewS
 import { textsFor } from '../src/menu-texts.js';
 import { announceContextChanges, contextPrevDir, contextTarget, lookupProject } from '../src/project.js';
 import { tmpDir } from './fakes/tmp.js';
-import { FILE_LINKS } from './fakes/machine.js';
+import { FILE_LINKS, POSIX_MODES } from './fakes/machine.js';
 
 const texts = textsFor('en').contextReview;
 const personas = new Set(['developer', 'reviewer']);
@@ -421,10 +421,10 @@ describe('a review the terminal never finished', () => {
     writeFileSync(join(t.path, '..', 'qa.md'), 'qa\n');
     takeSnapshot(repo, [t], env);
     const dir = contextPrevDir(repo, env);
-    expect(lstatSync(dir).mode & 0o777).toBe(0o700);
+    if (POSIX_MODES) expect(lstatSync(dir).mode & 0o777).toBe(0o700);
     const manifest = JSON.parse(readFileSync(join(dir, 'pending.json'), 'utf8'));
     expect(manifest.files.map((f: { path: string }) => basename(f.path))).toEqual(['qa.md']);
-    for (const name of readdirSync(dir)) expect(lstatSync(join(dir, name)).mode & 0o077).toBe(0);
+    if (POSIX_MODES) for (const name of readdirSync(dir)) expect(lstatSync(join(dir, name)).mode & 0o077).toBe(0);
   });
 
   it('refuses without a terminal, and a session with no terminal leaves the copy for rein context review', async () => {

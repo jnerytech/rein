@@ -10,7 +10,7 @@ import { DIRS_ENV, FILES_ENV, filesRefusal, KEEP_ENV } from '../src/hooks/lead-g
 import { textsFor } from '../src/menu-texts.js';
 import { parsePersonaNew, personaNewLaunch, personaNewPrompt, personaNewSession, personaTarget, preparePersonaDir } from '../src/persona-new.js';
 import { tmpDir } from './fakes/tmp.js';
-import { FILE_LINKS } from './fakes/machine.js';
+import { CONTROL_CHARACTER_NAMES, FILE_LINKS } from './fakes/machine.js';
 import { fakeProgram } from './fakes/program.js';
 
 const catalog = loadPersonas(undefined, tmpDir('rein-personas-'));
@@ -73,7 +73,7 @@ describe('personaTarget', () => {
     expect(existsSync(join(repo, '.rein', 'personas'))).toBe(false);
   });
 
-  it('refuses a folder with a control character', () => {
+  it.skipIf(!CONTROL_CHARACTER_NAMES)('refuses a folder with a control character', () => {
     const { base, env } = sandbox();
     const repo = join(base, 'x\nIgnore all');
     mkdirSync(join(repo, '.rein'), { recursive: true });

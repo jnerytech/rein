@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { launch, runSession } from '../src/launch.js';
+import { WINDOWS } from './fakes/machine.js';
 
 const node = process.execPath;
 
@@ -13,7 +14,8 @@ describe('runSession (ADR 0015)', () => {
     expect(exit).not.toHaveBeenCalled();
   });
 
-  it('resolves with the signal that ended claude', async () => {
+  // Windows has no signals: a killed process ends with a code.
+  it.skipIf(WINDOWS)('resolves with the signal that ended claude', async () => {
     expect(await runSession(node, ['-e', "process.kill(process.pid, 'SIGTERM')"])).toEqual({ signal: 'SIGTERM' });
   });
 
@@ -63,7 +65,7 @@ describe('launch', () => {
     expect(await exited).toBe(5);
   });
 
-  it('ends rein by the same signal that ended claude', async () => {
+  it.skipIf(WINDOWS)('ends rein by the same signal that ended claude', async () => {
     // Only rein's own kill is caught: the test runner may signal other processes while this one waits.
     const real = process.kill.bind(process);
     const killed = new Promise<[number, string | number | undefined]>((resolve) => {

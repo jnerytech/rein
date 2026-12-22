@@ -7,6 +7,7 @@ import { parseArgs } from '../src/args.js';
 import { builtinPersonaDir, loadPersonas } from '../src/personas.js';
 import { tmpDir } from './fakes/tmp.js';
 import { fakeProgram } from './fakes/program.js';
+import { POSIX_MODES } from './fakes/machine.js';
 
 // ADR 0012, section 10: a `--settings` the user gave as a file is joined with rein's fixed values into a
 // file of mode 600 that lives as long as the session. Every key is a fake one.
@@ -64,7 +65,7 @@ describe('the --settings file of a session', () => {
     const run = JSON.parse(readFileSync(seen, 'utf8')) as { file: string; mode: number; text: string; args: string[] };
     expect(run.file.startsWith(settingsFilesDir())).toBe(true);
     expect(run.file).toContain(`${process.pid}-`);
-    expect(run.mode).toBe(0o600);
+    if (POSIX_MODES) expect(run.mode).toBe(0o600);
     expect(JSON.parse(run.text)).toMatchObject({ model: 'opus', env: { ANTHROPIC_AUTH_TOKEN: KEY, ANTHROPIC_BASE_URL: '' } });
     // The key is in the file, and not in the arguments claude was started with.
     expect(run.args.join(' ')).not.toContain(KEY);
@@ -87,7 +88,7 @@ describe('the --settings file of a session', () => {
     await waitFor(() => existsSync(seen));
     const { file } = JSON.parse(readFileSync(seen, 'utf8')) as { file: string };
     expect(existsSync(file)).toBe(true);
-    expect(statSync(file).mode & 0o777).toBe(0o600);
+    if (POSIX_MODES) expect(statSync(file).mode & 0o777).toBe(0o600);
     process.emit('SIGHUP');
     await waitFor(() => ended);
     expect(existsSync(file)).toBe(false);

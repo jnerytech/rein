@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FakeHost } from '../fakes/fake-host.js';
 import { tmpDir } from '../fakes/tmp.js';
-import { FILE_LINKS } from '../fakes/machine.js';
+import { FILE_LINKS, TMUX } from '../fakes/machine.js';
 
 // Pass-through spies on the process calls, so a test can see (or replace) what tmux gets.
 vi.mock('node:child_process', async (original) => {
@@ -79,7 +79,8 @@ describe('the editor mode', () => {
     expect(editorModeIsVim(undefined, asFolder)).toBe(true);
   });
 
-  it("reads the project's settings too, and a project path that is not absolute is ignored", () => {
+  // The folder is one a tmux pane reports, and teams with members are not supported on native Windows.
+  it.skipIf(!TMUX)("reads the project's settings too, and a project path that is not absolute is ignored", () => {
     const env = folder('{}');
     const project = tmpDir('rein-project-');
     mkdirSync(join(project, '.claude'));

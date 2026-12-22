@@ -1,5 +1,5 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { realGit } from '../../src/team/worktree.js';
 import { tmpDir } from './tmp.js';
 
@@ -26,6 +26,11 @@ export const GIT_ENV: NodeJS.ProcessEnv = {
 
 /** The real git, as `GIT_ENV` has it. */
 export const git = realGit(GIT_ENV);
+
+/** `git worktree list --porcelain`, each path as this system writes it: git writes `/` on Windows too. */
+export function worktrees(repo: string): string {
+  return sh(repo, 'worktree', 'list', '--porcelain').replace(/^worktree (.+)$/gm, (_, path: string) => `worktree ${resolve(path)}`);
+}
 
 /** `git <args>` in `cwd`, its output trimmed; a failure fails the test. */
 export function sh(cwd: string, ...args: string[]): string {

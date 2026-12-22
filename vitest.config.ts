@@ -1,10 +1,14 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { configDefaults, defineConfig } from 'vitest/config';
 
+// A GitHub runner on Windows names its temporary folder in the short form (`RUNNER~1`), which git writes in full.
+const temp = realpathSync.native(tmpdir());
+if (process.platform === 'win32') process.env.TEMP = process.env.TMP = temp;
+
 // No test reads or writes the developer's own ~/.config/rein.
-const home = mkdtempSync(join(tmpdir(), 'rein-tests-home-'));
+const home = mkdtempSync(join(temp, 'rein-tests-home-'));
 process.on('exit', () => rmSync(home, { recursive: true, force: true }));
 
 export default defineConfig({

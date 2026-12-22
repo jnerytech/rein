@@ -10,6 +10,7 @@ import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { realPorts, type TeamPorts } from '../../src/team/ports.js';
 import { memberArgs } from '../../src/team/session-args.js';
 import { overNow, setModelCalls, modelCallsLines, modelCallsOf, modelCallsSettings, modelCallsWatcher, turnsDir } from '../../src/team/model-calls.js';
+import { hookLine } from '../fakes/machine.js';
 import { fakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
 
@@ -39,8 +40,10 @@ describe('the model-call limit in a team', () => {
   it('puts the hook in every session, and deny rules only in a member', () => {
     const t = team();
     const settings = modelCallsSettings(t.run(), 'developer-01', t.env) as { hooks: { PostToolBatch: { hooks: { command: string }[] }[] }; permissions: { deny: string[] } };
-    expect(settings.hooks.PostToolBatch[0]!.hooks[0]!.command).toContain(`model-calls-guard.js ${turnsDir(RUN, t.env)} developer-01`);
-    expect(settings.permissions.deny).toEqual([`Edit(/${turnsDir(RUN, t.env)}/**)`, 'Bash(rein team calls*)', 'PowerShell(rein team calls*)']);
+    const command = hookLine(settings.hooks.PostToolBatch[0]!.hooks[0]!);
+    expect(command).toMatch(/model-calls-guard\.js'? /);
+    expect(command).toContain(` ${shWord(turnsDir(RUN, t.env))} developer-01`);
+    expect(settings.permissions.deny).toEqual([`Edit(${absoluteRulePath(turnsDir(RUN, t.env))}/**)`, 'Bash(rein team calls*)', 'PowerShell(rein team calls*)']);
     expect(modelCallsSettings(t.run(), 'lead', t.env)).not.toHaveProperty('permissions');
     // It is in the command line of a member, next to nothing of the quota (the team has no quota limit).
     const argv = memberArgs(t.run(), t.run().members[0]!, catalog, undefined, undefined, t.ports).join(' ');
@@ -205,6 +208,7 @@ describe('the options', () => {
 });
 
 import { writeFileSync } from 'node:fs';
+import { absoluteRulePath, shWord } from '../../src/team/lead-settings.js';
 function writeFileSyncIn(dir: string, name: string, text: string): void {
   writeFileSync(join(dir, name), text);
 }

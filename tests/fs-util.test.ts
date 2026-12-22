@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { tempPathOf, writeFileAtomic, writeJsonAtomic } from '../src/fs-util.js';
-import { FILE_LINKS } from './fakes/machine.js';
+import { FILE_LINKS, POSIX_MODES } from './fakes/machine.js';
 
 describe('atomic writes', () => {
   let dir: string;
@@ -39,7 +39,7 @@ describe('atomic writes', () => {
   it('gives the file the mode asked for, under the umask', () => {
     const file = join(dir, 'private.md');
     writeFileAtomic(file, 'x', 0o600);
-    expect(statSync(file).mode & 0o777).toBe(0o600);
+    if (POSIX_MODES) expect(statSync(file).mode & 0o777).toBe(0o600);
   });
 
   it('uses a name that is not the same twice', () => {

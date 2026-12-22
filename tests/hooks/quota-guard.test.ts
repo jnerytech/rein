@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { guard, guardText, parseArgs, readLevel } from '../../src/hooks/quota-guard.js';
 import { tmpDir } from '../fakes/tmp.js';
-import { FILE_LINKS } from '../fakes/machine.js';
+import { FILE_LINKS, NAMED_PIPES } from '../fakes/machine.js';
 
 // ADR 0013, decision 5: the hook that reads the flag file. It prints only its own text.
 
@@ -84,9 +84,11 @@ describe('quota guard', () => {
     mkdirSync(flag);
     expect(readLevel(flag)).toBeUndefined();
     rmSync(flag, { recursive: true });
-    execFileSync('mkfifo', [flag]);
-    expect(readLevel(flag)).toBeUndefined();
-    rmSync(flag);
+    if (NAMED_PIPES) {
+      execFileSync('mkfifo', [flag]);
+      expect(readLevel(flag)).toBeUndefined();
+      rmSync(flag);
+    }
     write('stopped');
     expect(guard({ ...args(), member: '../x' })).toBeUndefined();
     expect(guard({ ...args(), flag: 'relative.json' })).toBeUndefined();

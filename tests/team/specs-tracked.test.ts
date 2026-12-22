@@ -9,6 +9,9 @@ import { createRun, memberArgs, startTeam } from '../../src/team/launch.js';
 import { fakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
 
+/** As rein's messages write it: with the system's separator. */
+const SPECS = join('.rein', 'specs');
+
 const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
 
 /** A git project, its own config home, and `rein project store` run in it. */
@@ -43,7 +46,7 @@ describe('rein project store --specs (ADR 0011, section 3)', () => {
     expect(seen()).toBe('');
 
     store('--specs', 'tracked');
-    expect(out.at(-1)).toBe('rein: Specs: tracked in git, in .rein/specs.');
+    expect(out.at(-1)).toBe(`rein: Specs: tracked in git, in ${SPECS}.`);
     expect(seen()).toBe(`?? ${spec}\n`);
     expect(read('.rein/.gitignore')).toMatch(/^# Written by rein\n(#.*\n)*\*\n!specs\/\n!specs\/\*\*\n$/);
     expect(read('.rein/specs/.gitignore')).toBeUndefined();
@@ -104,13 +107,14 @@ describe('rein project store --specs (ADR 0011, section 3)', () => {
     const first = project();
     first.commit();
     const root = join(realpathSync(tmpDir('rein-clone-')), 'clone');
-    execFileSync('git', ['clone', '-q', first.root, root]);
+    // Git for Windows would otherwise check the files out with CRLF.
+    execFileSync('git', ['clone', '-q', '-c', 'core.autocrlf=false', first.root, root]);
     const clone = project(root);
     clone.write('.rein/config.json', '{"specs":"tracked"}');
     expect(specsTracked(clone.root, clone.env)).toBe(false);
     clone.store();
     expect(clone.out.join('\n')).toContain('run rein project store --specs tracked');
-    expect(clone.out).toContain('Specs: ignored in git, in .rein/specs.');
+    expect(clone.out).toContain(`Specs: ignored in git, in ${SPECS}.`);
 
     clone.write('.rein/specs/SP-02-mine.md', 'B.\n');
     clone.store('external');

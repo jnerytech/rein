@@ -7,7 +7,7 @@ import { findProjectRoot } from '../src/locations.js';
 import { readBlock } from '../src/blocks.js';
 import { personaText } from './fakes/persona-file.js';
 import { tmpDir } from './fakes/tmp.js';
-import { FILE_LINKS } from './fakes/machine.js';
+import { CONTROL_CHARACTER_NAMES, FILE_LINKS, NAMED_PIPES } from './fakes/machine.js';
 
 /** A file as given: a shared block, or a persona file to be refused. */
 function writeRaw(root: string, lang: string, name: string, text: string): void {
@@ -242,7 +242,7 @@ describe('complements and new personas (ADR 0017)', () => {
     expect(catalog.refused).toEqual([`${join(user, 'en', 'qa.md')}: no "name:" in its frontmatter (add "name: qa"); not loading it`]);
   });
 
-  it('writes a control character of a file or folder name as an escape in the refusals', () => {
+  it.skipIf(!CONTROL_CHARACTER_NAMES)('writes a control character of a file or folder name as an escape in the refusals', () => {
     const builtin = builtinWith('architect');
     const user = tmpDir('rein-user-');
     writeRaw(user, 'en', 'ev\u001b[2Jil', 'Just text.');
@@ -427,7 +427,7 @@ describe.each([
     expect(catalog.refused).toEqual([`${personas}: ${personas} ${LINK}; not loading its personas`]);
   });
 
-  it('does not open a pipe, and refuses it', () => {
+  it.skipIf(!NAMED_PIPES)('does not open a pipe, and refuses it', () => {
     const { personas } = setup();
     write(personas, 'en', 'honest', 'Mine.');
     execFileSync('mkfifo', [join(personas, 'en', 'pipe.md')]);

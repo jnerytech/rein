@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { fitText, printErr, printOut, shortPath, shownPath, terminalWidth, truncate, wrapWords } from '../src/terminal.js';
@@ -81,26 +82,27 @@ describe('fitText', () => {
 
 });
 
+/** The paths are the system's own, which is what rein gives these functions: `join` writes them. */
 describe('shortPath', () => {
   it('is relative inside the folder, ~ inside home, and whole elsewhere', () => {
-    expect(shortPath('/w/p/.rein/context/x.md', '/w/p', '/home/u')).toBe('.rein/context/x.md');
-    expect(shortPath('/home/u/.config/rein/x.md', '/w/p', '/home/u')).toBe('~/.config/rein/x.md');
-    expect(shortPath('/etc/x', '/w/p', '/home/u')).toBe('/etc/x');
-    expect(shortPath('/w/project/x', '/w/p', '/home/u')).toBe('/w/project/x');
-    expect(shortPath('rel/x', '/w/p', '/home/u')).toBe('rel/x');
+    expect(shortPath(join('/w/p/.rein/context/x.md'), join('/w/p'), join('/home/u'))).toBe(join('.rein/context/x.md'));
+    expect(shortPath(join('/home/u/.config/rein/x.md'), join('/w/p'), join('/home/u'))).toBe(join('~/.config/rein/x.md'));
+    expect(shortPath(join('/etc/x'), join('/w/p'), join('/home/u'))).toBe(join('/etc/x'));
+    expect(shortPath(join('/w/project/x'), join('/w/p'), join('/home/u'))).toBe(join('/w/project/x'));
+    expect(shortPath('rel/x', join('/w/p'), join('/home/u'))).toBe('rel/x');
   });
   it('keeps the slash after ~, and never shortens by a home that is / or is not a folder above the path', () => {
-    expect(shortPath('/home/me/.config/x', '/proj', '/home/me/')).toBe('~/.config/x');
-    expect(shortPath('/home/me', '/proj', '/home/me/')).toBe('~');
-    expect(shortPath('/etc/passwd', '/proj', '/')).toBe('/etc/passwd');
-    expect(shortPath('/home/meow/x', '/proj', '/home/me')).toBe('/home/meow/x');
+    expect(shortPath(join('/home/me/.config/x'), join('/proj'), join('/home/me/'))).toBe(join('~/.config/x'));
+    expect(shortPath(join('/home/me'), join('/proj'), join('/home/me/'))).toBe('~');
+    expect(shortPath(join('/etc/passwd'), join('/proj'), join('/'))).toBe(join('/etc/passwd'));
+    expect(shortPath(join('/home/meow/x'), join('/proj'), join('/home/me'))).toBe(join('/home/meow/x'));
   });
 });
 
 describe('shownPath', () => {
   it('is the path as it is when the stream is not a terminal, and short when it is', () => {
-    expect(shownPath('/w/p/.rein/x.md', '/w/p', stream(60, false))).toBe('/w/p/.rein/x.md');
-    expect(shownPath('/w/p/.rein/x.md', '/w/p', stream(60))).toBe('.rein/x.md');
+    expect(shownPath(join('/w/p/.rein/x.md'), join('/w/p'), stream(60, false))).toBe(join('/w/p/.rein/x.md'));
+    expect(shownPath(join('/w/p/.rein/x.md'), join('/w/p'), stream(60))).toBe(join('.rein/x.md'));
   });
 });
 

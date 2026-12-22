@@ -8,7 +8,7 @@ import { importProfiles, type ProfileFlags } from '../src/profile-command.js';
 import { cleanSource, readSource } from '../src/profile-import.js';
 import { sh } from './fakes/repo.js';
 import { profileSetup, scripted } from './fakes/profile-io.js';
-import { FILE_LINKS } from './fakes/machine.js';
+import { FILE_LINKS, POSIX_MODES } from './fakes/machine.js';
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -37,11 +37,11 @@ describe('rein profile import of a .env', () => {
     expect(copied).toContain(`REIN_ACME_GATEWAY_KEY='${KEY}'`);
     expect(copied).not.toContain('REIN_PROFILE');
     expect(copied).not.toContain('CONFIG_DIR');
-    expect(statSync(w.userFile).mode & 0o777).toBe(0o600);
+    if (POSIX_MODES) expect(statSync(w.userFile).mode & 0o777).toBe(0o600);
     const left = readFileSync(source, 'utf8');
     expect(left).toContain('DB_PASSWORD=hunter2');
     expect(left).not.toContain('REIN_ACME_');
-    expect(statSync(source).mode & 0o777).toBe(0o640);
+    if (POSIX_MODES) expect(statSync(source).mode & 0o777).toBe(0o640);
     expect(w.lines.join('\n')).not.toContain(KEY);
     expect(w.lines.join('\n')).toContain(t.outsideRepository);
   });
@@ -95,6 +95,7 @@ describe('rein profile import of a .env', () => {
     w.put(real, profileLines);
     symlinkSync(real, join(w.base, 'link.env'));
     expect(await message(importProfiles(w.io({ terminal: true, prompter: scripted([]) }), join(w.base, 'link.env'), flags()))).toContain('symbolic link');
+    if (!POSIX_MODES) return;
     chmodSync(real, 0o666);
     expect(await message(importProfiles(w.io({ terminal: true, prompter: scripted([]) }), real, flags()))).toContain('can write');
   });

@@ -3,7 +3,8 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { create, remove, reset, state, type Git, type WorktreeSpec } from '../../src/team/worktree.js';
 import { tmpDir } from '../fakes/tmp.js';
-import { git, sh } from '../fakes/repo.js';
+import { git, sh, worktrees } from '../fakes/repo.js';
+import { POSIX_MODES } from '../fakes/machine.js';
 
 // Real git, in temporary repositories (ADR 0005, step 2). No user configuration reaches it.
 
@@ -58,7 +59,6 @@ function integrate(f: Fixture & { wt: string }, how: 'merge' | 'squash' | 'cherr
   commit(f.repo, 'c.txt', 'c');
 }
 
-const worktrees = (repo: string) => sh(repo, 'worktree', 'list', '--porcelain');
 const branches = (repo: string) => sh(repo, 'branch', '--format=%(refname:short)').split('\n');
 const status = (cwd: string) => sh(cwd, 'status', '--porcelain', '--ignore-submodules=none');
 
@@ -119,7 +119,7 @@ describe('create', () => {
     const created = create(git, f.spec, { lockReason: 'rein team run' });
     expect(created.copied.sort()).toEqual(['.env', 'secrets/deep/key']);
     expect(readFileSync(join(f.spec.path, '.env'), 'utf8')).toBe('TOKEN=1');
-    expect(statSync(join(f.spec.path, '.env')).mode & 0o777).toBe(0o600);
+    if (POSIX_MODES) expect(statSync(join(f.spec.path, '.env')).mode & 0o777).toBe(0o600);
     expect(readFileSync(join(f.spec.path, 'secrets', 'deep', 'key'), 'utf8')).toBe('k');
     expect(existsSync(join(f.spec.path, 'notes.txt'))).toBe(false);
     expect(existsSync(join(f.spec.path, 'node_modules'))).toBe(false);
@@ -676,7 +676,7 @@ describe('create: a step fails', () => {
     expect(existsSync(join(f.spec.path, '.git'))).toBe(true);
   });
 
-  it.skipIf(process.getuid?.() === 0)('removes the worktree and the branch when a file of .worktreeinclude cannot be copied', () => {
+  it.skipIf(!POSIX_MODES || process.getuid?.() === 0)('removes the worktree and the branch when a file of .worktreeinclude cannot be copied', () => {
     const f = fixture();
     commit(f.repo, '.gitignore', 'secret.env\n');
     commit(f.repo, '.worktreeinclude', 'secret.env\n');

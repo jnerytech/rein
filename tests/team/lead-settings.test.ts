@@ -3,8 +3,9 @@ import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { refusal } from '../../src/hooks/lead-guard.js';
-import { leadEnv, leadSettings, projectRoots } from '../../src/team/lead-settings.js';
+import { absoluteRulePath, leadEnv, leadSettings, projectRoots, shWord } from '../../src/team/lead-settings.js';
 import { tmpDir } from '../fakes/tmp.js';
+import { SH } from '../fakes/machine.js';
 
 describe('leadSettings', () => {
   const settings = leadSettings('/repos/my app', '/usr/bin/node', '/opt/rein/dist/hooks/lead-guard.js') as {
@@ -64,14 +65,14 @@ describe('leadSettings', () => {
     const quoted = leadSettings('/r', "/my node/node", "/it's/guard.js") as typeof settings;
     expect(quoted.hooks.PreToolUse[0]!.hooks[0]!.command).toBe(`'/my node/node' '/it'\\''s/guard.js' || exit 2`);
     const command = (leadSettings('/r') as typeof settings).hooks.PreToolUse[0]!.hooks[0]!.command;
-    expect(command).toMatch(/\/hooks\/lead-guard\.js \|\| exit 2$/);
-    expect(command.startsWith(process.execPath)).toBe(true);
+    expect(command).toMatch(/[\\/]hooks[\\/]lead-guard\.js'? \|\| exit 2$/);
+    expect(command.startsWith(shWord(process.execPath))).toBe(true);
   });
 
   it('refuses the edit when the guard cannot run: only exit 2 blocks a tool', () => {
     const status = (node: string, guard: string) => {
       const { command } = (leadSettings('/r', node, guard) as typeof settings).hooks.PreToolUse[0]!.hooks[0]!;
-      return spawnSync('sh', ['-c', command], { input: '{}', encoding: 'utf8' }).status;
+      return spawnSync(SH, ['-c', command], { input: '{}', encoding: 'utf8' }).status;
     };
     expect(status(process.execPath, '/nonexistent/lead-guard.js')).toBe(2);
     expect(status('/nonexistent/node', '/nonexistent/lead-guard.js')).toBe(2);
@@ -119,8 +120,8 @@ describe('projectRoots', () => {
     mkdirSync(join(linked, 'pkg'));
     expect(projectRoots(join(linked, 'pkg'))).toEqual([linked, repo]);
     const deny = (leadSettings(projectRoots(linked)) as { permissions: { deny: string[] } }).permissions.deny;
-    expect(deny).toContain(`Edit(/${repo}/**)`);
-    expect(deny).toContain(`Edit(/${linked}/**)`);
+    expect(deny).toContain(`Edit(${absoluteRulePath(repo)}/**)`);
+    expect(deny).toContain(`Edit(${absoluteRulePath(linked)}/**)`);
   });
 
   it('asks about the folder, not about the repository GIT_DIR names', () => {

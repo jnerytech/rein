@@ -7,6 +7,9 @@ import { tmpDir } from './fakes/tmp.js';
 import { FILE_LINKS } from './fakes/machine.js';
 import { fakeProgram } from './fakes/program.js';
 
+/** As rein's messages write it: with the system's separator. */
+const IGNORE = join('.rein', '.gitignore');
+
 interface Asked {
   message: string;
   options?: { value: unknown; label?: string }[];
@@ -536,7 +539,7 @@ describe('Project settings (ADR 0007, step 3)', () => {
     await runInteractive(catalog, 'claude', cwd);
     // The label is what git does (this file ignores nothing); Enter still acts on the file, and says why it will not.
     expect(asked[1]!.options![1]).toMatchObject({ label: 'Git ignores .rein/: no' });
-    expect(notes.join('\n')).toContain('.rein/.gitignore is not the file rein wrote');
+    expect(notes.join('\n')).toContain(`${IGNORE} is not the file rein wrote`);
     expect(readFileSync(file, 'utf8')).toBe('mine\n');
     expect(asked.map((a) => a.message)).toEqual(['Start', 'Project settings', 'Project settings', 'Start']);
   });
@@ -603,7 +606,7 @@ describe('Project settings (ADR 0007, step 3)', () => {
     answers = around('ignore');
     await runInteractive(catalog, 'claude', cwd);
     expect(asked[1]!.options![1]).toMatchObject({ label: 'Git ignores .rein/: yes' });
-    expect(notes.join('\n')).toContain('rein: deleted .rein/.gitignore, but git still ignores .rein/ by another rule (.gitignore:1)');
+    expect(notes.join('\n')).toContain(`rein: deleted ${IGNORE}, but git still ignores .rein/ by another rule (.gitignore:1)`);
     expect(asked[2]!.options![1]).toMatchObject({ label: 'Git ignores .rein/: yes (by another rule)' });
   });
 

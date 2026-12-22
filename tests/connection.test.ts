@@ -19,6 +19,7 @@ import { helperOf } from '../src/hooks/api-key.js';
 import { removeStaleSessionFiles, withSettingsFile } from '../src/launch.js';
 import { MENU_TEXTS } from '../src/menu-texts.js';
 import { tmpDir } from './fakes/tmp.js';
+import { POSIX_MODES } from './fakes/machine.js';
 
 // ADR 0012, section 10: the address and the credential of a session, fixed in its `--settings`.
 // Every key here is a fake one; nothing reaches a network.
@@ -312,8 +313,8 @@ describe('the settings file of a session', () => {
     expect(out.file).toBeDefined();
     expect(out.args).toEqual(['--name', 'x', '--settings', out.file, '--', 'hi']);
     expect(readFileSync(out.file!, 'utf8')).toBe(json);
-    expect(statSync(out.file!).mode & 0o777).toBe(0o600);
-    expect(statSync(dir).mode & 0o777).toBe(0o700);
+    if (POSIX_MODES) expect(statSync(out.file!).mode & 0o777).toBe(0o600);
+    if (POSIX_MODES) expect(statSync(dir).mode & 0o777).toBe(0o700);
     expect(out.args.join(' ')).not.toContain(KEY);
   });
 

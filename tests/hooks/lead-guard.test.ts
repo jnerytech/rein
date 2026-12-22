@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { FILES_ENV, filesRefusal, refusal } from '../../src/hooks/lead-guard.js';
 import { tmpDir } from '../fakes/tmp.js';
-import { FILE_LINKS } from '../fakes/machine.js';
+import { FILE_LINKS, POSIX_MODES } from '../fakes/machine.js';
 
 let home: string;
 let writable: string;
@@ -252,7 +252,7 @@ describe('lead guard as a hook process', () => {
       expect(blocked.stderr).toContain('rein: the lead guard could not check this edit (too many symbolic links');
     });
 
-    it.skipIf(process.getuid?.() === 0)('blocks a folder it cannot read (EACCES)', () => {
+    it.skipIf(!POSIX_MODES || process.getuid?.() === 0)('blocks a folder it cannot read (EACCES)', () => {
       locked = join(home, 'config');
       chmodSync(locked, 0o000);
       const blocked = run(JSON.stringify(edit(join(writable, 'a.md'))), { REIN_LEAD_MEMORY: writable });

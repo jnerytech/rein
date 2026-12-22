@@ -6,7 +6,7 @@ import { formatDotenvValue } from '../src/shared/dotenv.js';
 import { MENU_TEXTS } from '../src/menu-texts.js';
 import { GIT_ENV, sh, write } from './fakes/repo.js';
 import { tmpDir } from './fakes/tmp.js';
-import { FILE_LINKS } from './fakes/machine.js';
+import { FILE_LINKS, POSIX_MODES } from './fakes/machine.js';
 
 const KEY = 'sk-FAKE-key-0123456789';
 const USER_KEY = 'sk-FAKE-user-key-9876543210';
@@ -226,7 +226,7 @@ describe('the profiles of the files', () => {
     expect(MENU_TEXTS['pt-BR'].envProfile.skipped('f', 'too-big')).toContain('não lido');
   });
 
-  it('refuses a user file that someone else can write', () => {
+  it.skipIf(!POSIX_MODES)('refuses a user file that someone else can write', () => {
     const t = setup();
     t.user(`REIN_GATEWAY_URL=${URL_A}\nREIN_GATEWAY_KEY=${KEY}\n`, 0o666);
     const read = t.read();
@@ -315,7 +315,7 @@ describe('what is checked before a project file is believed', () => {
     expect(read.warnings).toEqual([{ code: 'no-git', file: join(t.root, '.env.local') }]);
   });
 
-  it('refuses a project file that others can write, and warns about a key that others can read', () => {
+  it.skipIf(!POSIX_MODES)('refuses a project file that others can write, and warns about a key that others can read', () => {
     const t = setup();
     write(join(t.root, '.git', 'info', 'exclude'), '/.env*\n');
     t.project('.env.local', TRACKED, 0o666);
@@ -351,7 +351,7 @@ describe('a project file whose only rein line is broken', () => {
     expect(t.read()).toEqual({ profiles: [], choice: {}, refused: [], skipped: [], errors: [], warnings: [], acceptances: [] });
   });
 
-  it('quotes a path with a space or a semicolon in the command it tells the user to run', () => {
+  it.skipIf(!POSIX_MODES)('quotes a path with a space or a semicolon in the command it tells the user to run', () => {
     const t = setup();
     const odd = join(t.root, 'a b;c', 'profiles.env');
     write(odd, `REIN_GATEWAY_URL=${URL_A}\n`);

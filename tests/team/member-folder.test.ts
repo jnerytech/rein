@@ -147,7 +147,7 @@ describe('trust of a member\'s folder (ADR 0005, S3)', () => {
     const elsewhere = join(base, 'elsewhere');
     mkdirSync(elsewhere);
     expect(() => requireTrusted(elsewhere, ports)).toThrow(UsageError);
-    expect(() => requireTrusted(elsewhere, ports)).toThrow(new RegExp(`Run "claude" in ${elsewhere} once`));
+    expect(() => requireTrusted(elsewhere, ports)).toThrow(`Run "claude" in ${elsewhere} once`);
   });
 
   it('refuses a repository trusted only through a subfolder or a parent, and says to trust its root', () => {
@@ -156,7 +156,8 @@ describe('trust of a member\'s folder (ADR 0005, S3)', () => {
       trust(entry);
       for (const cwd of [root, join(root, 'pkg'), worktree]) {
         expect(() => requireTrusted(cwd, ports)).toThrow(UsageError);
-        expect(() => requireTrusted(cwd, ports)).toThrow(new RegExp(`has not trusted the repository ${root}.*Run "claude" in ${root} once, accept`));
+        expect(() => requireTrusted(cwd, ports)).toThrow(`has not trusted the repository ${root}`);
+        expect(() => requireTrusted(cwd, ports)).toThrow(`Run "claude" in ${root} once, accept`);
       }
     }
   });
