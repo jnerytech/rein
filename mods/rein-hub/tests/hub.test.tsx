@@ -1797,3 +1797,80 @@ test('the totals per model leave the money of an unmeasured session out, and sho
   expect(lines.at(-1)).toMatch(/\+$/)
   expect(text(modelTable([nemo], 100, W))[1]).toMatch(/ —$/)
 })
+
+// ------------------------------------------------------- status.json (ADR 0020)
+
+/** The writes, removals and renames the hub asked for, over a disk that takes them; `fail` makes every write reject. */
+function disk(on: On, fail = false) {
+  const done: string[] = []
+  const files = new Map<string, string>()
+  on('fs.remove', (_, e) => {
+    done.push(`remove ${e.path}`)
+    return { value: { isDeleted: true, version: 0 } }
+  })
+  on('fs.write', (_, e) => {
+    if (fail) throw new Error('EACCES')
+    done.push(`write ${e.path} ifVersion ${e.ifVersion}`)
+    files.set(e.path, e.text)
+    return { value: { isSet: true, version: 1 } }
+  })
+  on('fs.rename', (_, e) => {
+    done.push(`rename ${e.from} ${e.to}`)
+    files.set(e.to, files.get(e.from)!)
+    files.delete(e.from)
+    return { value: undefined }
+  })
+  return { done, files }
+}
+
+const STATUS = `${STATE}/rein-forge-01/hub/status.json`
+
+test('the hub writes the figures of the team, field by field, through a temporary file of its own', async ($, on) => {
+  world(on, TEAM_ENV)
+  const { done, files } = disk(on)
+  await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+  const temporary = `${STATE}/rein-forge-01/hub/status.coord-id.tmp`
+  expect(done).toEqual([`remove ${temporary}`, `write ${temporary} ifVersion 0`, `rename ${temporary} ${STATUS}`])
+  const written = JSON.parse(files.get(STATUS)!)
+  expect(Object.keys(written)).toEqual(['version', 'run', 'at', 'sessions'])
+  expect(written.run).toBe('rein-forge-01')
+  expect(written.at).toBe(NOW)
+  expect(written.sessions.map((s: { name: string }) => s.name)).toEqual(['lead', 'developer-01', 'sdd-01', 'qa-01'])
+  const developer = written.sessions[1]
+  expect(developer).toMatchObject({ state: 'busy', model: 'claude-opus-5-5', contextTokens: 103_005 })
+  expect(developer.costUsd.toFixed(5)).toBe(DEV_COST.toFixed(5))
+  // Nothing of the account, the session or the transcripts.
+  expect(files.get(STATUS)).not.toMatch(/profile|session"|lastTool|persona|isSelf|claude\.ai/)
+})
+
+test('the hub draws as before when the status file cannot be written', async ($, on) => {
+  world(on, TEAM_ENV)
+  const { files } = disk(on, true)
+  await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+  expect(files.size).toBe(0)
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect((await ui.find({ type: 'Text', text: /team forge/ }))?.text).toMatch(/2\/6 active/)
+  await ui.unmount()
+})
+
+test('the hub writes nothing into a hub folder that is a link, and nothing for a run it cannot read', async ($, on) => {
+  const folder = `${STATE}/rein-forge-01/hub`
+  FILES[folder] = ''
+  LINKS.set(folder, 'other')
+  const record = FILES[`${STATE}/rein-forge-01.json`]!
+  try {
+    const clock = world(on, TEAM_ENV)
+    const { done } = disk(on)
+    await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+    expect(done).toEqual([])
+    delete FILES[folder]
+    LINKS.delete(folder)
+    FILES[`${STATE}/rein-forge-01.json`] = '{'
+    await clock.advance(5000)
+    expect(done).toEqual([])
+  } finally {
+    delete FILES[folder]
+    LINKS.delete(folder)
+    FILES[`${STATE}/rein-forge-01.json`] = record
+  }
+})

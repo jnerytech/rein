@@ -29,6 +29,7 @@ import { addMember, resumeTeam, RUN_ENV, runMemberSession, startTeam } from './l
 import { runTeamMenu, type MenuResult } from './menu.js';
 import { attachLine } from './member.js';
 import { realPorts } from './ports.js';
+import { teamView } from '../mcp/view.js';
 import { prune } from './prune.js';
 import { sweepRun } from './sweep.js';
 import { printErr, printOut } from '../terminal.js';
@@ -205,15 +206,22 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
       return;
     case 'status': {
       const id = args.run ?? (process.env[RUN_ENV] || undefined);
+      let runs: TeamRun[];
       try {
-        printStatus(resolveActiveRun(id, true, process.cwd(), naming('rein team status')));
+        runs = [resolveActiveRun(id, true, process.cwd(), naming('rein team status'))];
       } catch (err) {
         if (!(err instanceof AmbiguousRunError)) throw err;
-        err.runs.forEach((run, i) => {
-          if (i) printOut('');
-          printStatus(run);
-        });
+        runs = err.runs;
       }
+      if (args.json) {
+        const ports = realPorts();
+        printOut(JSON.stringify({ teams: runs.map((run) => teamView(run, ports)) }, null, 2));
+        return;
+      }
+      runs.forEach((run, i) => {
+        if (i) printOut('');
+        printStatus(run);
+      });
       return;
     }
     case 'stop': {
