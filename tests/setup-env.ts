@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -19,6 +20,12 @@ const OF_THE_TERMINAL = [
 
 for (const name of Object.keys(process.env)) {
   if (OF_THE_TERMINAL.some((pattern) => pattern.test(name))) delete process.env[name];
+}
+
+// Nor those that choose git's repository. A git hook and `git rebase -x` set GIT_DIR, and it wins over the folder git runs in:
+// the tests would commit, branch and configure in the real repository instead of their temporary ones. Git lists them itself.
+for (const name of execFileSync('git', ['rev-parse', '--local-env-vars'], { encoding: 'utf8' }).split(/\r?\n/)) {
+  if (name) delete process.env[name];
 }
 
 // A test that asks for the current folder gets an empty one: the repository's own `.rein/` (git ignores
