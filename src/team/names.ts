@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
+import { claudeProgram } from '../claude-bin.js';
 import { ADDRESS_VAR, fixedSettings, joinSettings, readUserSettings, resolveConnection, userSettingsFile } from '../connection.js';
 import { git } from '../locations.js';
 import { loopbackNoProxy, profileEnv, withTranslator, type ProfileSession } from '../profile-session.js';
@@ -111,7 +112,7 @@ function askClaude(bin: string, ctx: NameContext, timeoutMs: number, profile?: P
       // `claude` talks to the translator on this machine, whatever proxy the terminal has.
       if (profile?.mode === 'translator') Object.assign(fixed.env as Record<string, unknown>, loopbackNoProxy(env, user));
       const args = ['-p', '--model', 'haiku', '--no-session-persistence', '--setting-sources', 'user', '--tools', '', '--settings', JSON.stringify(fixed), '--', namePrompt(ctx, gitBranch(ctx.cwd))];
-      child = spawn(bin, args, { cwd, stdio: ['ignore', 'pipe', 'ignore'], env });
+      child = spawn(claudeProgram(bin, env), args, { cwd, stdio: ['ignore', 'pipe', 'ignore'], env });
     } catch {
       if (cwd) rmSync(cwd, { recursive: true, force: true });
       resolve([]);

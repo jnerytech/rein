@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:
 import { join } from 'node:path';
 import { LocalizedError, unknownPersona } from './args.js';
 import { readBlock, replyLanguage } from './blocks.js';
+import { claudeBin, claudeProgram } from './claude-bin.js';
 import { buildClaudeArgs, detachFlag, forwardsFlag, NO_BACKGROUND_ENV, PROMPT_FILE_PREFIX, shouldNameSession } from './command.js';
 import {
   ADDRESS_VAR,
@@ -36,9 +37,7 @@ import { suggestSessionName } from './session-name.js';
 import { REIN_DIR } from './storage.js';
 import { findTemplate, templateWarning } from './templates.js';
 
-export function claudeBin(env: NodeJS.ProcessEnv = process.env): string {
-  return env.REIN_CLAUDE_BIN || 'claude';
-}
+export { claudeBin };
 
 export interface LaunchHooks {
   /** Extra environment for claude, merged over the current one; `undefined` values are removed. */
@@ -185,6 +184,16 @@ function runClaude(bin: string, args: string[], hooks: LaunchHooks): Promise<Ses
       if (value === undefined) delete env[key];
       else env[key] = value;
     }
+    let program: string;
+    try {
+      program = claudeProgram(bin, env);
+    } catch (err) {
+      // No claude that rein may start (native Windows): said before any file is written.
+      printErr(`rein: ${err instanceof LocalizedError ? err.localized(textsFor(env.REIN_LANG || DEFAULT_LANG)) : (err as Error).message}`);
+      hooks.onNotStarted?.();
+      void (hooks.close?.() ?? Promise.resolve()).catch(() => {}).then(() => resolve({ code: 127 }));
+      return;
+    }
     const files: string[] = [];
     const removeFiles = (): void => {
       for (const file of files) rmSync(file, { force: true });
@@ -199,7 +208,7 @@ function runClaude(bin: string, args: string[], hooks: LaunchHooks): Promise<Ses
       }
       const prompt = withPromptFile(settings.args, promptFilesDir());
       if (prompt.file) files.push(prompt.file);
-      child = spawn(bin, prompt.args, { stdio: 'inherit', env });
+      child = spawn(program, prompt.args, { stdio: 'inherit', env });
     } catch (err) {
       // A file that cannot be written, or a command line the system refuses: nothing would delete what was written.
       removeFiles();
