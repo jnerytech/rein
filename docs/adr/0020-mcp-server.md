@@ -125,7 +125,10 @@ rein mcp config [--client claude-desktop|claude-code] [--allow message,stop,revi
   - **`PATH` is filtered,** because it becomes permanent and rein looks up `git`, `tmux` and `claude` in it. Only absolute
     folders stay. Dropped: a folder in a `node_modules`; in the repository of the current folder, or in a project rein
     knows; writable by other users, or with such a parent, `/tmp` included. The command shows what it
-    dropped, and which `git`, `tmux` and `claude` will be used. If one is missing, it says so.
+    dropped, and which `git`, `tmux` and `claude` will be used. Without `git` or
+    `claude` it stops and says so. Without `tmux` it warns, and stops when `--allow` has `stop` or `revive`.
+  - When the home folder is itself the repository (settings kept in git), the rule about the current repository is skipped,
+    or it would drop `~/.local/bin`. The others still apply.
   - "In any git repository" would be simpler, but nvm installs Node inside one (`~/.nvm`).
   - It refuses to print when `cli.js` is in an `npx` cache: that path disappears.
 - For Claude Code it prints the `claude mcp add` command, with the same filtered values.
@@ -370,7 +373,8 @@ smallest action, so it proves the confirmation without the hub.
 - text with tag characters, variation selectors, direction marks and escape codes comes out clean; an invalid name or
   figure in the record or in `status.json` is not shown;
 - an error caused by a record with marked secrets puts none of them on standard error;
-- the filtered `PATH`: `.`, a `node_modules/.bin`, the current repository, a folder others can write; Node from nvm stays;
+- the filtered `PATH`: `.`, a `node_modules/.bin`, the current repository, a folder others can write; Node from nvm stays,
+  and so does `~/.local/bin` when the home folder is a repository; without `git` or `claude` nothing is printed;
   an `npx` cache is refused;
 - REIN_TEAM_RUN reaches a server that Claude Code starts in a team;
 - the printed configuration starts the server with an empty environment; it holds no variable but the four named;
