@@ -177,8 +177,9 @@ rein mcp config [--client claude-desktop|claude-code] [--allow message,stop,revi
   reads half a file. So the server never opens a transcript. Without the hub, or with a closed
   lead, the figures are the last ones with their time, or absent, and the answer says why.
 - **Records and `status.json` are not trusted,** since a member can write them. Each figure has a type and a range, or it
-  is left out. Names (team, member, persona, branch, model) follow a fixed pattern and length; another one is shown as
-  "invalid name", and that team gets no actions.
+  is left out. Names (team, member, persona, branch) follow a fixed pattern and length; another one is shown as
+  "invalid name", and that team gets no actions. A model is shown only in a known form of model name, else it is left
+  out: what a record names as one may be an address, a path or an account number.
 - `rein team status --json` prints the same view, for scripts.
 
 ### 4. Personas outside rein
