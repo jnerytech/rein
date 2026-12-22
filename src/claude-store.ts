@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { readRegular } from './fs-util.js';
 import { home, realRoot, repositoryRoot } from './locations.js';
 import { customTitles, encodeProjectDir, parseProcStart } from './shared/claude-paths.js';
 
@@ -79,7 +80,7 @@ export function claudeGlobalConfigPath(env: NodeJS.ProcessEnv = process.env): st
 
 function safeRead(path: string): string | undefined {
   try {
-    return readFileSync(path, 'utf8');
+    return readRegular(path).toString('utf8');
   } catch {
     return undefined;
   }
@@ -87,7 +88,7 @@ function safeRead(path: string): string | undefined {
 
 function safeReadBytes(path: string): Buffer | undefined {
   try {
-    return readFileSync(path);
+    return readRegular(path);
   } catch {
     return undefined;
   }

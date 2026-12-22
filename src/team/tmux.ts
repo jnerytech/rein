@@ -2,6 +2,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { accessSync, constants, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { FolderError, UsageError } from '../args.js';
+import { ended, isOutOfTime, timeLeft } from '../deadline.js';
 import { insideSession, isAccountVar, NETWORK_ENV } from '../connection.js';
 import { plain } from '../fs-util.js';
 import { terminalProfileNames } from '../profile-session.js';
@@ -30,7 +31,12 @@ export function tmuxProgram(env: NodeJS.ProcessEnv = process.env): string {
 /** Whether `tmux <args>` ends well. No tmux is a no: asking about a session, or ending one, never stops a command of rein. */
 function tmuxSays(args: string[]): boolean {
   const program = programPath('tmux');
-  return program !== undefined && spawnSync(program, args, { stdio: 'ignore' }).status === 0;
+  if (program === undefined) return false;
+  const run = spawnSync(program, args, { stdio: 'ignore', timeout: timeLeft(), killSignal: 'SIGKILL' });
+  // No answer in time says nothing of a session: it is not reported as gone.
+  ended(run.error);
+  if (isOutOfTime()) throw new Error('tmux did not answer in time');
+  return run.status === 0;
 }
 
 /** With `cwd`, the tmux client runs in that folder, which is where `new-session` without `-c` starts the session. */
@@ -40,7 +46,7 @@ export function execTmux(args: string[], cwd?: string): string {
   // `TMUX_TMPDIR` would name another socket folder from there than from the other calls.
   const socketDir = env.TMUX_TMPDIR ? { TMUX_TMPDIR: resolve(env.TMUX_TMPDIR) } : {};
   const from = cwd === undefined ? { env } : { cwd, env: { ...env, ...socketDir, PWD: cwd } };
-  return execFileSync(tmuxProgram(env), args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...from });
+  return execFileSync(tmuxProgram(env), args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: timeLeft(), killSignal: 'SIGKILL', ...from });
 }
 
 export function hasTmux(): boolean {
@@ -148,7 +154,9 @@ export function newDetachedSession(name: string, cwd: string, command: string[],
 export function isPaneDead(name: string): boolean {
   try {
     return execTmux(['display-message', '-p', '-t', paneTarget(name), '#{pane_dead}']).trim() === '1';
-  } catch {
+  } catch (err) {
+    ended(err);
+    if (isOutOfTime()) throw err;
     return true;
   }
 }

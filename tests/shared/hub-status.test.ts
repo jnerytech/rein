@@ -57,7 +57,7 @@ describe('the model names that are shown', () => {
     'opus', 'sonnet[1m]', 'haiku', 'fable', 'opusplan', 'default',
     'claude-opus-5-6', 'claude-opus-5-6[1m]', 'claude-sonnet-4-5-20250929', 'claude-3-5-haiku-latest',
     'anthropic.claude-sonnet-4-5-20250929-v1:0', 'us.anthropic.claude-opus-4-1-20250805-v1:0', 'claude-sonnet-4@20250514',
-    'anthropic/claude-sonnet-4', 'gpt-5.5', 'openai/gpt-5.2-codex', 'o3', 'gemini-2.5-pro', 'qwen2.5-72b', 'glm-4.6', 'kimi-k2',
+    'anthropic/claude-sonnet-4', 'anthropic/claude-sonnet-4.5', 'claude-sonnet-4.5', 'z-ai/glm-4.6', 'moonshotai/kimi-k2', 'MiniMax-M2', 'Qwen/Qwen3-Coder', 'gpt-5.5', 'openai/gpt-5.2-codex', 'o3', 'gemini-2.5-pro', 'qwen2.5-72b', 'glm-4.6', 'kimi-k2',
   ])('%s', (name) => expect(MODEL_NAME.test(name)).toBe(true));
 
   it.each([
@@ -76,5 +76,8 @@ describe('the model names that are shown', () => {
     'gpt-123456789012',
     `claude-${'a-'.repeat(60)}a`,
     'my-company-deployment',
+    'gpt-10.0.0.1',
+    'claude-proxy-10.0.0.1',
+    'llama-192.168.1',
   ])('not %s', (name) => expect(MODEL_NAME.test(name)).toBe(false));
 });

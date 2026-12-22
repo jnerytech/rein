@@ -97,6 +97,12 @@ describe('the status of a team', () => {
     expect(t.view().sessions[1]).toMatchObject({ state: 'waiting', since: '2026-12-22T11:59:51.000Z', effort: 'max', branch: 'other' });
   });
 
+  it('prefers the record to figures that are old, which fill what the record does not hold', () => {
+    const t = team({ ...record, lead: { ...record.lead, model: 'opus', effort: 'max' } }, hubStatus({ at: NOW.getTime() - 3_600_000, sessions: [{ name: 'lead', state: 'idle', model: 'claude-opus-5-6', effort: 'high' }, { name: 'developer-01', state: 'busy', model: 'claude-sonnet-5-6', branch: 'old-branch' }] }));
+    expect(t.view().sessions[0]).toMatchObject({ model: 'opus', effort: 'max' });
+    expect(t.view().sessions[1]).toMatchObject({ model: 'claude-sonnet-5-6', branch: `rein/${RUN}/developer-01` });
+  });
+
   it('has no quota without a limit', () => {
     expect(team({ ...record, options: { lang: 'en' } }).view()).not.toHaveProperty('quota');
   });

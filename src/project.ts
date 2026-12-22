@@ -7,7 +7,7 @@ import { editorCommand } from './editor-command.js';
 import { LocalizedError, RefusedError, unknownPersona, UsageError } from './args.js';
 import { type ContextLayer, CONTEXT_SEGMENTS, configPathProblem, contextBase, contextDirs, contextFolder, lineCount, linesLabel, MAX_CONTEXT_LINES, projectKey, projectName, readContextFile, reinPathProblem } from './context.js';
 import { checkoutRoot, contextRoot, findProjectRoot, git, projectReinDir, realRoot, reinConfigDir, repositoryRoot } from './locations.js';
-import { copyNewFile, writeFileAtomic, writeJsonAtomic, writeNewFile } from './fs-util.js';
+import { copyNewFile, readRegular, writeFileAtomic, writeJsonAtomic, writeNewFile } from './fs-util.js';
 import { ALL_COMPLEMENT, builtinPersonaNames, privatePersonaDir } from './personas.js';
 import { MENU_TEXTS, type MenuTexts } from './menu-texts.js';
 import { contextCopyMarks, markLabel } from './prompt-copy.js';
@@ -198,7 +198,7 @@ function recordFile(env: NodeJS.ProcessEnv, key: string): string {
 function readRecord(file: string): ProjectRecord | undefined {
   let data: unknown;
   try {
-    data = JSON.parse(readFileSync(file, 'utf8'));
+    data = JSON.parse(readRegular(file).toString('utf8'));
   } catch (err) {
     const { code } = err as NodeJS.ErrnoException;
     if (code === 'ENOENT' || code === 'ENOTDIR') return undefined;

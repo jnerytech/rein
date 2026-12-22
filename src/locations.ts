@@ -5,6 +5,7 @@
  * Every other module builds its own paths from these roots.
  */
 import { spawnSync } from 'node:child_process';
+import { ended, timeLeft } from './deadline.js';
 import { existsSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -70,7 +71,8 @@ export function runGit(cwd: string, args: readonly string[], opts: { env?: NodeJ
   dropGitRepositoryEnv(env);
   const program = programPath('git', env);
   if (program === undefined) return { ok: false, status: null, out: '', err: 'git was not found in a folder that PATH names in full' };
-  const run = spawnSync(program, ['-C', cwd, ...args], { encoding: 'utf8', env, input: opts.input, maxBuffer: 1 << 26, timeout: opts.timeout });
+  const run = spawnSync(program, ['-C', cwd, ...args], { encoding: 'utf8', env, input: opts.input, maxBuffer: 1 << 26, timeout: opts.timeout ?? timeLeft(), killSignal: 'SIGKILL' });
+  ended(run.error);
   return { ok: run.status === 0, status: run.status, out: run.stdout ?? '', err: (run.stderr || run.error?.message || '').trim() };
 }
 

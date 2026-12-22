@@ -103,12 +103,14 @@ function hubStatus(run: TeamRun, ports: TeamPorts): HubStatus | 'none' | 'bad' {
 /** A field of the record that a name pattern covers: absent stays absent. */
 const recorded = (value: unknown, pattern: RegExp): string | undefined => (value === undefined || value === null ? undefined : shownName(value, pattern));
 
-function sessionView(run: TeamRun, session: TeamRun['lead'] | RunMember, name: unknown, state: string, figures: HubStatusSession | undefined): SessionView {
+function sessionView(run: TeamRun, session: TeamRun['lead'] | RunMember, name: unknown, state: string, figures: HubStatusSession | undefined, isFresh: boolean): SessionView {
   const tuning = effectiveTuning(run, session);
+  // What the hub saw lately comes first; old figures only fill what the record does not hold.
+  const pick = (seen: string | undefined, kept: string | undefined) => (isFresh ? (seen ?? kept) : (kept ?? seen));
   // A model in no known form is left out: it may be an address, a path or an account number.
-  const model = figures?.model ?? (typeof tuning.model === 'string' && MODEL_NAME.test(tuning.model) ? tuning.model : undefined);
-  const effort = figures?.effort ?? recorded(tuning.effort, EFFORT_NAME);
-  const branch = figures?.branch ?? recorded('worktree' in session ? session.worktree?.branch : undefined, BRANCH_NAME);
+  const model = pick(figures?.model, typeof tuning.model === 'string' && MODEL_NAME.test(tuning.model) ? tuning.model : undefined);
+  const effort = pick(figures?.effort, recorded(tuning.effort, EFFORT_NAME));
+  const branch = pick(figures?.branch, recorded('worktree' in session ? session.worktree?.branch : undefined, BRANCH_NAME));
   // Since when the hub saw this state: not said of another one.
   const since = figures?.state === state ? isoTime(figures.stateSince) : undefined;
   return {
@@ -131,13 +133,14 @@ export function teamView(run: ReadRun | TeamRun, ports: TeamPorts, live: LiveSta
   const status = hubStatus(run, ports);
   const read = typeof status === 'object' ? status : undefined;
   const at = read ? isoTime(read.at) : undefined;
-  const note = status === 'none' ? NO_FIGURES : status === 'bad' ? BAD_FIGURES : ports.now().getTime() - status.at > STALE_MS ? OLD_FIGURES : undefined;
+  const isFresh = read !== undefined && ports.now().getTime() - read.at <= STALE_MS;
+  const note = status === 'none' ? NO_FIGURES : status === 'bad' ? BAD_FIGURES : isFresh ? undefined : OLD_FIGURES;
   const figuresOf = (name: unknown) => read?.sessions.find((one) => one.name === name);
   const lead = run.lead;
   const memberStateOf = (member: RunMember): string => (member.removedAt ? 'removed' : shownState(attempt(() => memberState(member, ports, live), 'unknown')));
   const sessions = [
-    sessionView(run, lead, 'lead', live.has(lead.session) ? shownState(live.get(lead.session)) : 'not running', figuresOf('lead')),
-    ...run.members.map((member) => sessionView(run, member, member.name, memberStateOf(member), figuresOf(member.name))),
+    sessionView(run, lead, 'lead', live.has(lead.session) ? shownState(live.get(lead.session)) : 'not running', figuresOf('lead'), isFresh),
+    ...run.members.map((member) => sessionView(run, member, member.name, memberStateOf(member), figuresOf(member.name), isFresh)),
   ];
   const quota = quotaOf(run) ? (cleanState(run.quotaState)?.level ?? 'ok') : undefined;
   const { newer, older } = run as ReadRun;

@@ -24,15 +24,17 @@ export const MEMBER_NAME = /^[a-z0-9][a-z0-9-]{0,62}$/;
 /**
  * A model is shown only in a known form, since what a record names may be an address, a path or an ARN with an account
  * number: an alias; a Claude id, also as Bedrock or Vertex write it; or a known family behind a gateway, with its vendor.
- * A dot is taken only before a number (no host name passes), and no run of nine digits (no account number).
+ * A dot is taken only as a version's, before one or two digits and once in a part (no host name and no IP address passes),
+ * and no run of nine digits (no account number). Gateways write some names with capitals.
  */
 export const MODEL_NAME = new RegExp(
   '^(?!.{101})(?!.*\\d{9})(?:' +
     'default|best|opus|sonnet|haiku|fable|opusplan' +
-    '|(?:(?:anthropic|bedrock|vertex_ai)/)?(?:(?:us-gov|us|eu|apac|jp|au|global)\\.)?(?:anthropic\\.)?claude(?:-[a-z0-9]+)+(?:@\\d{8})?(?::\\d{1,2})?' +
-    '|(?:(?:openai|anthropic|google|x-ai|mistralai|meta-llama|deepseek|qwen)/)?' +
-    '(?:gpt|o[1-9]|codex|gemini|gemma|grok|glm|qwen|deepseek|kimi|mistral|mixtral|llama|minimax)(?:\\d+(?:\\.\\d+)*)?(?:-[a-z0-9]+(?:\\.\\d+)*)*' +
+    '|(?:(?:anthropic|bedrock|vertex_ai)/)?(?:(?:us-gov|us|eu|apac|jp|au|global)\\.)?(?:anthropic\\.)?claude(?:-[a-z0-9]+(?:\\.\\d{1,2}(?!\\d))?)+(?:@\\d{8})?(?::\\d{1,2})?' +
+    '|(?:(?:openai|anthropic|google|x-ai|z-ai|moonshotai|minimax|mistralai|meta-llama|deepseek|qwen|nvidia)/)?' +
+    '(?:gpt|o[1-9]|codex|gemini|gemma|grok|glm|qwen|deepseek|kimi|mistral|mixtral|llama|minimax)(?:\\d+(?:\\.\\d{1,2}(?!\\d))?)?(?:-[a-z0-9]+(?:\\.\\d{1,2}(?!\\d))?)*' +
     ')(?:\\[1m\\])?$',
+  'i',
 );
 export const EFFORT_NAME = /^[a-z]{1,16}$/;
 export const BRANCH_NAME = /^[A-Za-z0-9_][A-Za-z0-9._/-]{0,199}$/;

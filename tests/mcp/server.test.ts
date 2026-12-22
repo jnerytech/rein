@@ -1,6 +1,6 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { tmpDir } from '../fakes/tmp.js';
@@ -119,6 +119,67 @@ describe('rein mcp and what files hold', () => {
     expect(run.stderr).toBe('rein mcp: team_status: record_unreadable\nrein mcp: read_board: record_unreadable\n');
     expect(run.stdout).not.toContain('secretmarker');
   });
+});
+
+// A member can put a named pipe where rein or git reads a file: a plain read of it waits for a writer for ever, and the server
+// with it, for every team.
+describe.skipIf(process.platform === 'win32')('a named pipe in the way of a query', () => {
+  /** `shop` as a repository with its board in `.rein/runs/`, and a tmux team member, so a query reads and runs all it can. */
+  function repoWorld() {
+    const w = world();
+    const shop = join(w.base, 'shop');
+    execFileSync('git', ['init', '-q', shop]);
+    const dir = join(shop, '.rein', 'runs', 'shop-team-01');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'board.md'), 'the board');
+    writeFileSync(join(w.teams, 'shop-team-01.json'), JSON.stringify({ schemaVersion: 5, run: 'shop-team-01', team: 'team', cwd: shop, startedAt: '2026-12-22T09:00:00.000Z', lead: { persona: 'lead', session: 'shop-team-01-lead-01' }, members: [], options: { lang: 'en', workDir: dir, board: join(dir, 'board.md') }, stoppedAt: null }));
+    return w;
+  }
+  const queries = [...LEGACY, tool(2, 'list_teams'), tool(3, 'team_status', { team: 'shop-team-01' }), tool(4, 'read_board', { team: 'shop-team-01' })];
+  const pipe = (base: string, file: string) => {
+    mkdirSync(dirname(join(base, file)), { recursive: true });
+    rmSync(join(base, file), { force: true });
+    execFileSync('mkfifo', [join(base, file)]);
+  };
+
+  it('has a board to answer with, without one', () => {
+    expect(serve(repoWorld().env, queries).text(4)).toContain('the board');
+  });
+
+  it('gives a tmux that does not answer its time, and says the member is not known to be down', () => {
+    const w = repoWorld();
+    const record = join(w.teams, 'shop-team-01.json');
+    const run = JSON.parse(readFileSync(record, 'utf8')) as { members: object[] };
+    run.members = [{ name: 'developer-01', persona: 'developer', session: 'shop-team-01-developer-01', tmux: 'rein-shop-team-01-developer-01', addedAt: '2026-12-22T09:00:00.000Z' }];
+    writeFileSync(record, JSON.stringify(run));
+    mkdirSync(join(w.base, 'bin'));
+    writeFileSync(join(w.base, 'bin', 'tmux'), '#!/bin/sh\nexec sleep 60\n', { mode: 0o755 });
+    const served = serve({ ...w.env, PATH: `${join(w.base, 'bin')}:${w.env.PATH}` }, [...LEGACY, tool(3, 'team_status', { team: 'shop-team-01' })]);
+    expect(served.status).toBe(0);
+    expect((JSON.parse(served.text(3)) as { sessions: { state: string }[] }).sessions.map((one) => one.state)).toEqual(['not running', 'unknown']);
+  }, 40_000);
+
+  it.each([
+    'shop/.rein/config.json',
+    'shop/.rein/.gitignore',
+    'shop/.rein/board/.gitignore',
+    'shop/.rein/boards/.gitignore',
+    'shop/.rein/specs/.gitignore',
+    'shop/.rein/runs/.gitignore',
+    'config/rein/projects/any-00000000/project.json',
+    '.claude/sessions/1.json',
+    // What git reads: rein gives git a time to answer in.
+    'shop/.git/config',
+    'shop/.git/HEAD',
+    'shop/.git/index',
+    'shop/.gitignore',
+  ])('does not hold the server: %s', (file) => {
+    const w = repoWorld();
+    pipe(w.base, file);
+    const run = serve(w.env, queries);
+    expect(run.status).toBe(0);
+    expect(run.answers.map((a) => a.id).sort()).toEqual([1, 2, 3, 4]);
+  }, 40_000);
 });
 
 describe('the package', () => {

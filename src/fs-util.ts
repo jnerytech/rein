@@ -246,6 +246,25 @@ export function readPlain(file: string, max: number, ports?: OpenPorts): Buffer 
   }
 }
 
+/** Far above any configuration, record or session file that `readRegular` reads. */
+const MAX_REGULAR_BYTES = 16 * 1024 * 1024;
+
+/**
+ * As `readFileSync`, for a regular file alone, through links as before. A plain read of a named pipe put in a file's place
+ * waits for a writer for ever, so the file is opened with `O_NONBLOCK` and checked on its descriptor. Throws as
+ * `readFileSync` does (`ENOENT`...), and `EFTYPE` for what is not a regular file or is far too large.
+ */
+export function readRegular(file: string): Buffer {
+  const fd = openSync(file, constants.O_RDONLY | constants.O_NONBLOCK);
+  try {
+    const stat = fstatSync(fd);
+    if (!stat.isFile() || stat.size > MAX_REGULAR_BYTES) throw Object.assign(new Error(`${file} is not a file that rein reads`), { code: stat.isDirectory() ? 'EISDIR' : 'EFTYPE' });
+    return readFileSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+}
+
 /** A file name or text made safe to show: no control character and no Unicode direction control. */
 export function plain(text: string): string {
   return text.replace(/[\u0000-\u001f\u007f-\u009f‪-‮⁦-⁩]/g, '?');

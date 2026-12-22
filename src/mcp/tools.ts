@@ -6,6 +6,7 @@
 import { lstatSync, realpathSync, statSync } from 'node:fs';
 import { isAbsolute, join, relative, sep } from 'node:path';
 import { RefusedError, UsageError } from '../args.js';
+import { answerWithin, isOutOfTime } from '../deadline.js';
 import { safeRead } from '../fs-util.js';
 import { projectPaths } from '../project.js';
 import { RUN_NAME } from '../shared/hub-status.js';
@@ -17,6 +18,8 @@ import { listTeams, teamView } from './view.js';
 
 /** The limit of one answer, in characters (ADR 0020, section 8). */
 export const MAX_ANSWER = 40_000;
+/** What git and tmux get, together, to answer one query: a query takes under a second unless one of them is held. */
+const QUERY_MS = 5000;
 /** A board file larger than this is not read. */
 const MAX_BOARD_BYTES = 1024 * 1024;
 
@@ -79,7 +82,12 @@ function realFolder(cwd: unknown): string | undefined {
 function isVisible(real: string | undefined, only: ToolContext['only']): boolean {
   if (!only) return true;
   if (real === undefined) return false;
-  const named = realpathSync.native(real);
+  let named: string;
+  try {
+    named = realpathSync.native(real);
+  } catch {
+    return false; // Gone since it was resolved: this team is hidden, not the others.
+  }
   return only.some((folder) => named === folder || named.startsWith(folder.endsWith(sep) ? folder : `${folder}${sep}`));
 }
 
@@ -149,7 +157,10 @@ function fitList<T extends object>(answer: T, list: unknown[]): T {
 
 function readBoard(args: Record<string, unknown>, context: ToolContext): object {
   const { run, cwd } = findTeam(args.team, context);
-  const read = safeRead(boardFile(run, cwd, context.ports.env), MAX_BOARD_BYTES);
+  const file = boardFile(run, cwd, context.ports.env);
+  // Without git's answer, where rein puts the board is not known.
+  if (isOutOfTime()) throw new ToolError('board_unavailable');
+  const read = safeRead(file, MAX_BOARD_BYTES);
   if ('unreadable' in read) throw new ToolError(read.unreadable === 'too-big' ? 'board_too_large' : 'board_unavailable');
   const full = clean(read.text);
   // Text of agents stays in a field of its own, apart from what rein says (ADR 0020, section 8).
@@ -222,9 +233,12 @@ export function callTool(name: string, args: Record<string, unknown>, context: T
   };
   const tool = TOOLS.find((one) => one.name === name);
   if (!tool) return fail('no_tool');
+  answerWithin(QUERY_MS);
   try {
     return { result: tool.run(args, context) };
   } catch (err) {
     return err instanceof ToolError ? fail(err.code) : fail('internal', placeOf(err));
+  } finally {
+    answerWithin();
   }
 }

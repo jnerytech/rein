@@ -5,12 +5,12 @@
  * rein writes there. Where the context and the ADRs go also depends on what this machine's user
  * chose to track (`projectStorage`, src/project.ts).
  */
-import { mkdirSync, readFileSync, unlinkSync } from 'node:fs';
+import { mkdirSync, unlinkSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { RefusedError } from './args.js';
 import { reinPathProblem } from './context.js';
 import { git, runGit } from './locations.js';
-import { writeFileAtomic, writeJsonAtomic, writeNewFile } from './fs-util.js';
+import { readRegular, writeFileAtomic, writeJsonAtomic, writeNewFile } from './fs-util.js';
 
 /** `external`: rein's project files are in the user's folders (today's way); `repo`: in `.rein/` of the repository. */
 export const STORAGE_MODES = ['external', 'repo'] as const;
@@ -59,7 +59,7 @@ export class PathRefusal extends RefusedError {
 function readConfig(file: string): { data?: Record<string, unknown>; error?: string; problem?: ConfigProblem } {
   let text: string;
   try {
-    text = readFileSync(file, 'utf8');
+    text = readRegular(file).toString('utf8');
   } catch (err) {
     const { code } = err as NodeJS.ErrnoException;
     if (code === 'ENOENT' || code === 'ENOTDIR') return {};
@@ -230,7 +230,7 @@ export type IgnoreFile = 'none' | 'rein' | 'edited';
 
 export function ignoreFileOf(root: string): IgnoreFile {
   try {
-    return readFileSync(join(root, REIN_DIR, '.gitignore'), 'utf8').split('\n', 1)[0] === REIN_MARK ? 'rein' : 'edited';
+    return readRegular(join(root, REIN_DIR, '.gitignore')).toString('utf8').split('\n', 1)[0] === REIN_MARK ? 'rein' : 'edited';
   } catch {
     return 'none';
   }
@@ -255,7 +255,7 @@ export function unignoreSpecs(root: string): void {
   const file = join(root, REIN_DIR, 'specs', '.gitignore');
   let text: string;
   try {
-    text = readFileSync(file, 'utf8');
+    text = readRegular(file).toString('utf8');
   } catch {
     return;
   }
@@ -339,7 +339,7 @@ export function runsDir(root: string): string {
 export function keepsOut(folder: string): boolean {
   let text: string;
   try {
-    text = readFileSync(join(folder, '.gitignore'), 'utf8');
+    text = readRegular(join(folder, '.gitignore')).toString('utf8');
   } catch (err) {
     return (err as NodeJS.ErrnoException).code === 'ENOENT';
   }

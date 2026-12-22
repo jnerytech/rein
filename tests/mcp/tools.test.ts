@@ -126,6 +126,19 @@ describe('--only', () => {
     expect(names(w.call('list_teams', {}, [w.shop.toUpperCase()]))).toEqual(['shop-team-01']);
   });
 
+  it('hides a team whose folder cannot be resolved again, and shows the others', () => {
+    const w = world();
+    const only = parseOnly([w.base]);
+    const native = realpathSync.native;
+    vi.spyOn(realpathSync, 'native').mockImplementation(((path: string) => {
+      if (path === w.bank) throw new Error('gone');
+      return native(path);
+    }) as typeof realpathSync.native);
+    const fake = fakePorts(NOW, w.env);
+    const ports = { ...fake, runs: realPorts(w.env).runs, git };
+    expect(names(callTool('list_teams', {}, { ports, only }))).toEqual(['shop-team-01']);
+  });
+
   it('gives a hidden team the answer of a missing one', () => {
     const w = world();
     for (const tool of ['team_status', 'read_board']) expect(w.call(tool, { team: 'bank-team-01' }, [w.shop])).toEqual(w.call(tool, { team: 'none-team-01' }, [w.shop]));
