@@ -10,7 +10,7 @@ import { DEFAULT_TIER } from '../options.js';
 import { isIgnored } from '../storage.js';
 import { DEFAULT_DYNAMIC_MAX, findTeam, invalidReason, saveTeam, userTeamDir, type TeamDef } from './definition.js';
 import type { TeamPorts } from './ports.js';
-import { refuseRaise, type TeamChange, type TeamSetting } from './set.js';
+import { changeFlags, raisedLimitWarning, refuseRaise, type TeamChange, type TeamSetting } from './set.js';
 
 export interface TeamEdit extends TeamSetting {
   team: string;
@@ -41,11 +41,13 @@ export function editTeam(
   // A project team already comes first: the flag only refuses to fall back to the user's file.
   if (edit.project && saved.source !== 'project') throw new UsageError(`No project team "${edit.team}". See rein team list.`);
   const def = changedTeam(saved.def, edit);
+  let warning: string | undefined;
   if (edit.max !== undefined) {
     const { dynamic } = saved.def;
     if (!dynamic) throw new RefusedError(texts.change.notDynamic(saved.name));
     const before = dynamic.max === undefined ? DEFAULT_DYNAMIC_MAX : dynamic.max;
-    refuseRaise(before, edit.max, `rein team edit ${saved.name} --max ${edit.max}${edit.project ? ' --project' : ''}`, texts.change, who);
+    refuseRaise(before, edit.max, `rein team edit ${saved.name} ${changeFlags(edit)}${edit.project ? ' --project' : ''}`, texts.change, who);
+    warning = raisedLimitWarning(before, edit.max, texts.problems);
     def.dynamic = { ...dynamic, max: edit.max };
   }
   // As with --save: never write a team that would not start.
@@ -53,5 +55,6 @@ export function editTeam(
   if (invalid) throw new UsageError(invalid);
   const path = saveTeam(saved.name, def, saved.source, cwd, userDir);
   const said = texts.change.saved(saved.name, path, def.tier ?? DEFAULT_TIER, def.worktrees !== false, edit.max);
-  return saved.source === 'project' && isIgnored(path) ? `${said}\n${texts.storage.onlyHere}` : said;
+  const notes = saved.source === 'project' && isIgnored(path) ? [texts.storage.onlyHere] : [];
+  return [said, ...(warning ? [warning] : []), ...notes].join('\n');
 }

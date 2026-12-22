@@ -2,6 +2,7 @@ import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RefusedError } from '../../src/args.js';
+import { textsFor } from '../../src/menu-texts.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { parseTeamArgs } from '../../src/team/args.js';
 import { printStatus, removeMember, stopRun } from '../../src/team/commands.js';
@@ -222,6 +223,7 @@ describe('rein team set --worktrees', () => {
 describe('rein team set --max', () => {
   const dynamic = (limit: number, personas = ['developer']) => {
     const t = team({ ...teamFromPersonas(personas), dynamic: { max: limit } });
+    t.fake.warnings.length = 0;
     /** The user's own terminal: no Claude Code session, and someone to answer. */
     const atTerminal = () => {
       delete t.ports.env.CLAUDECODE;
@@ -260,7 +262,7 @@ describe('rein team set --max', () => {
     const command = `run it yourself in a terminal outside Claude Code: rein team set --max 3 --run ${RUN}`;
     t.inSession();
     expect(() => t.set({ max: 3 })).toThrow(RefusedError);
-    expect(() => t.set({ max: 3, tier: 'low' })).toThrow(command);
+    expect(() => t.set({ max: 3, tier: 'low' })).toThrow(`rein team set --max 3 --tier low --run ${RUN}`);
     delete t.ports.env.CLAUDECODE;
     t.ports.ask = undefined;
     expect(() => t.set({ max: 3 })).toThrow(command);
@@ -268,6 +270,25 @@ describe('rein team set --max', () => {
     expect(t.run().options.tier).toBeUndefined();
     expect(t.restarted()).toEqual([]);
     expect(t.fake.info).toEqual([]);
+  });
+
+  it('keeps every option asked for in the command of a refusal', () => {
+    const t = dynamic(2);
+    t.inSession();
+    expect(() => t.set({ max: 6, tier: 'low', worktrees: false })).toThrow(`rein team set --max 6 --tier low --no-worktrees --run ${RUN}. Nothing was changed.`);
+    expect(() => t.set({ max: 6, worktrees: true })).toThrow(`rein team set --max 6 --worktrees --run ${RUN}.`);
+  });
+
+  it('warns of the cost, as a start does, when the limit is raised above 8', () => {
+    const t = dynamic(2);
+    t.atTerminal();
+    t.set({ max: 8 });
+    expect(t.fake.warnings).toEqual([]);
+    t.set({ max: 12 });
+    expect(t.fake.warnings).toEqual([`rein: ${textsFor('en').problems.highLimit(12)}`]);
+    t.set({ max: 12 });
+    t.set({ max: 10 });
+    expect(t.fake.warnings).toHaveLength(1);
   });
 
   it('lets a session lower the limit or keep it, alone or with another change', () => {

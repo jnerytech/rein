@@ -115,7 +115,7 @@ members` after the tier.
 (in a test, an idle member's transcript stayed unchanged for about five minutes). What costs tokens is
 how many members work at the same time. Each open session also uses memory, about 250 MB per Claude
 Code process, so the default limit of 8 means up to nine sessions, around 2 GB. Above a limit of eight,
-rein warns: `A dynamic limit of <max> allows <max + 1> Claude sessions at once. Idle members cost no
+rein warns, at the start and when `set --max` or `edit --max` raises it: `A dynamic limit of <max> allows <max + 1> Claude sessions at once. Idle members cost no
 tokens, but each one that works does, and each session uses memory (about 250 MB).` On a machine with
 little memory, pass a lower `--max`, or lower it on a running team with `rein team set --max`. rein never removes a member on its own; to free memory, ask the
 lead to remove idle members, or run `rein team remove` yourself.

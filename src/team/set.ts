@@ -13,6 +13,7 @@ import { DEFAULT_TIER, type Tier } from '../options.js';
 import { pickTuning, type PersonaCatalog } from '../personas.js';
 import { checkTeamAccount } from './account.js';
 import { checkConnection } from './connection-check.js';
+import { DYNAMIC_WARNING_THRESHOLD } from './definition.js';
 import { realPorts, type TeamPorts } from './ports.js';
 import { restartMembers, type RestartOutcome } from './refresh.js';
 import { activeMembers, memberCwd, refuseOlder, stoppedMessage, type RunMember, type TeamRun } from './registry.js';
@@ -37,6 +38,19 @@ export interface TeamSetting extends TeamChange {
 export function refuseRaise(before: unknown, max: number, command: string, words: MenuTexts['change'], who: Pick<TeamPorts, 'env' | 'ask'>): void {
   if (Number.isInteger(before) && max <= (before as number)) return;
   if (insideSession(who.env) || who.ask === undefined) throw new RefusedError(words.maxRefused(command));
+}
+
+/** The options that ask for `change` again, for the command a refusal gives the user. */
+export function changeFlags(change: TeamSetting): string {
+  const flags = [`--max ${change.max}`];
+  if (change.tier !== undefined) flags.push(`--tier ${change.tier}`);
+  if (change.worktrees !== undefined) flags.push(change.worktrees ? '--worktrees' : '--no-worktrees');
+  return flags.join(' ');
+}
+
+/** The cost warning of a start (`validateTeam`), for a limit raised past the threshold; undefined otherwise. */
+export function raisedLimitWarning(before: number, max: number, problems: MenuTexts['problems']): string | undefined {
+  return max > DYNAMIC_WARNING_THRESHOLD && !(max <= before) ? `rein: ${problems.highLimit(max)}` : undefined;
 }
 
 /** What a tier change did to the record. */
@@ -162,7 +176,7 @@ export function setTeam(run: TeamRun, change: TeamSetting, catalog: PersonaCatal
       const { dynamic } = latest.options;
       if (!dynamic) throw new RefusedError(texts.notDynamic(latest.run));
       // Against the number under the lock, so two commands at once cannot go around the check.
-      refuseRaise(dynamic.max, change.max, `rein team set --max ${change.max} --run ${latest.run}`, texts, ports);
+      refuseRaise(dynamic.max, change.max, `rein team set ${changeFlags(change)} --run ${latest.run}`, texts, ports);
       maxBefore = dynamic.max;
       dynamic.max = change.max;
     }
@@ -192,6 +206,8 @@ export function setTeam(run: TeamRun, change: TeamSetting, catalog: PersonaCatal
     say(words.max(latest.run, change.max, maxBefore!));
     const active = activeMembers(latest).length;
     if (active > change.max) say(words.maxBelow(active, change.max));
+    const warning = raisedLimitWarning(maxBefore!, change.max, textsFor(latest.options.lang).problems);
+    if (warning) ports.out.warn(warning);
   }
   // Its prompt and its settings were built when it started: rein does not tell it.
   say(words.leadKeeps);

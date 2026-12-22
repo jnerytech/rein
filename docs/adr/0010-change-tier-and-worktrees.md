@@ -308,5 +308,7 @@ start over.
   the user to run. Keeping or lowering it works anywhere. A recorded number that is not a whole number
   is not changed from a session either. As the other limits of a dynamic team, this controls cost and is
   not a security boundary: a lead in yolo mode can still write the record.
+- A session can still rewrite a saved team's limit through `--save` (starting a team sets its first
+  values, ADR 0013): the guard on `edit` controls cost and is not a security boundary.
 - The running-team menu offers no `set` (D7), and offers no limit.
 

@@ -87,6 +87,19 @@ describe('rein team edit', () => {
     expect(t.read('user').dynamic).toEqual({ max: 10 });
   });
 
+  it('keeps every option asked for in the command of a refusal, and warns of the cost above 8', () => {
+    const t = saved('project');
+    const edit = (change: Partial<TeamEdit>, env: NodeJS.ProcessEnv) =>
+      editTeam({ team: 'review', project: false, ...change }, catalog, textsFor('en'), t.cwd, t.userDir, { env, ask: () => true });
+    expect(() => edit({ max: 12, tier: 'low', worktrees: false, project: true }, { CLAUDECODE: '1' })).toThrow(
+      'rein team edit review --max 12 --tier low --no-worktrees --project. Nothing was changed.',
+    );
+    const warning = `rein: ${textsFor('en').problems.highLimit(12)}`;
+    expect(edit({ max: 8 }, {})).not.toContain('rein:');
+    expect(edit({ max: 12 }, {}).split('\n')).toContain(warning);
+    expect(edit({ max: 12 }, {})).not.toContain(warning);
+  });
+
   it('compares a file without a number against the default limit, and never writes a team that would not start', () => {
     const t = saved('user');
     const session = { env: { CLAUDECODE: '1' } };
