@@ -32,7 +32,7 @@ rein team status                           # membros, nomes de sessão, modelo·
 rein team remove debugger                  # para um membro e o tira da equipe (--discard descarta também o trabalho não integrado)
 rein team add debugger                     # ...e depois o traz de volta com a conversa dele
 rein team refresh developer                # reinicia um membro para ele pegar o contexto novo do projeto
-rein team edit review --tier low           # muda o tier de custo ou as worktrees de uma equipe salva
+rein team edit review --tier low           # muda o tier de custo, as worktrees ou o limite de membros de uma equipe salva
 rein team set --tier low                   # o mesmo, para uma equipe em execução
 rein team sweep                            # depois de um merge: volta a worktree de cada membro à base
 rein team stop                             # para os membros em segundo plano
@@ -228,7 +228,7 @@ attach architect` e `rein team remove architect` funcionam quando só um membro 
 Com mais de cinco membros, o rein avisa sobre o custo em tokens; numa equipe dinâmica, avisa só acima de um limite de
 oito (veja [Custo](team-lifecycle.md#equipes-dinâmicas)). `--save` se recusa a salvar uma equipe que não iniciaria.
 
-**Mudando uma equipe salva.** `rein team edit <team>` escreve um tier de custo novo ou uma configuração nova de worktrees no
+**Mudando uma equipe salva.** `rein team edit <team>` escreve um tier de custo, uma configuração de worktrees ou um limite de membros novo no
 arquivo da equipe e não inicia nada; o resto do arquivo fica. Ele pega o arquivo de onde `rein team <team>`
 iniciaria, então o do projeto vem antes do seu; com `--project`, ele se recusa a cair no seu.
 Ele se recusa a escrever uma equipe que não iniciaria. Para mudar uma equipe que já está em execução, use
@@ -237,16 +237,18 @@ Ele se recusa a escrever uma equipe que não iniciaria. Para mudar uma equipe qu
 ```sh
 rein team edit review --tier low
 rein team edit review --no-worktrees       # --worktrees volta a ligá-las
+rein team edit review --max 5              # o limite de membros de uma equipe dinâmica
 ```
 
-**Mudando uma equipe em execução.** `rein team set` muda o tier de custo ou as worktrees de uma equipe que já
-existe. Passe pelo menos um dos dois; `--run` escolhe a equipe como em `refresh`:
+**Mudando uma equipe em execução.** `rein team set` muda o tier de custo, as worktrees ou o limite de membros de uma equipe que já
+existe. Passe pelo menos um dos três; `--run` escolhe a equipe como em `refresh`:
 
 ```sh
 rein team set --tier low                  # toda sessão pega o modelo e o effort do tier novo
 rein team set --no-worktrees              # os membros novos na equipe dividem a sua pasta
 rein team set --worktrees                 # os membros novos na equipe ganham uma git worktree
 rein team set --tier high --run shop-team-01
+rein team set --max 12                    # o limite de membros de uma equipe dinâmica
 ```
 
 - **Tier.** Toda sessão, inclusive a dos membros removidos, recebe o modelo e o effort que a persona dela tem no
@@ -260,6 +262,14 @@ rein team set --tier high --run shop-team-01
   worktrees e o trabalho não commitado, e um removido volta para onde trabalhava. `--worktrees` numa equipe
   que nunca as teve pega como base a branch em checkout na pasta da equipe, e é recusado onde
   [worktrees não podem ser usadas](worktrees.md#onde-os-membros-trabalham-git-worktrees).
+- **Limite de membros.** `--max` muda o limite de uma [equipe dinâmica](team-lifecycle.md#equipes-dinâmicas) (as
+  outras não têm limite, e o comando diz isso). Não reinicia ninguém e vale a partir do próximo `rein team add`;
+  o `rein team status` mostra o número novo na hora. Um número abaixo dos membros ativos é aceito: ninguém é
+  removido, e o `add` recusa até haver vaga. O limite é o seu controle sobre a líder, então **aumentá-lo exige o
+  seu próprio terminal**: uma sessão do Claude Code, ou um comando sem terminal, pode manter ou diminuir, e
+  recebe o comando para você rodar. O `rein team edit --max` segue a mesma regra, e recusa um limite menor que o
+  número de membros iniciais da equipe. As instruções da líder mantêm o número antigo até o `rein team resume`:
+  avise-a.
 - **A líder** não é avisada: ela mantém as instruções com que começou até o `rein team resume`. A líder
   só roda `rein team set` quando você pede.
 

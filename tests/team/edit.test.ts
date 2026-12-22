@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { textsFor } from '../../src/menu-texts.js';
+import { RefusedError } from '../../src/args.js';
 import { parseTeamArgs } from '../../src/team/args.js';
 import { projectTeamDir, type TeamDef } from '../../src/team/definition.js';
 import { editTeam, type TeamEdit } from '../../src/team/edit.js';
@@ -67,7 +68,47 @@ describe('rein team edit', () => {
     expect(t.read('user').tier).toBeUndefined();
   });
 
+  it('writes the member limit of a dynamic team: only a terminal raises it', () => {
+    const t = saved('user');
+    const session = { env: { CLAUDECODE: '1' }, ask: () => true };
+    const terminal = { env: {}, ask: () => true };
+    const as = (who: { env: NodeJS.ProcessEnv; ask?: () => boolean }, max: number, lang = 'en') =>
+      editTeam({ team: 'review', project: false, max }, catalog, textsFor(lang), t.cwd, t.userDir, who);
+
+    for (const who of [session, { env: {} }]) {
+      expect(() => as(who, 5)).toThrow(RefusedError);
+      expect(() => as(who, 5)).toThrow('run it yourself in a terminal outside Claude Code: rein team edit review --max 5');
+    }
+    expect(t.read('user')).toEqual(DEF);
+
+    expect(as(session, 3)).toBe(`Saved team review to ${t.file('user')}: tier medium, worktrees on, member limit 3.`);
+    expect(t.read('user').dynamic).toEqual({ max: 3 });
+    expect(as(terminal, 10, 'pt-BR')).toContain('limite de membros 10');
+    expect(t.read('user').dynamic).toEqual({ max: 10 });
+  });
+
+  it('compares a file without a number against the default limit, and never writes a team that would not start', () => {
+    const t = saved('user');
+    const session = { env: { CLAUDECODE: '1' } };
+    const edit = (max: number) => editTeam({ team: 'review', project: false, max }, catalog, textsFor('en'), t.cwd, t.userDir, session);
+    writeFileSync(t.file('user'), JSON.stringify({ ...DEF, dynamic: {} }));
+    expect(() => edit(9)).toThrow(RefusedError);
+    edit(8);
+    expect(t.read('user').dynamic).toEqual({ max: 8 });
+    // Two starting members do not fit under one.
+    expect(() => edit(1)).toThrow(/2 /);
+    expect(t.read('user').dynamic).toEqual({ max: 8 });
+  });
+
+  it('has no member limit to change in a team that is not dynamic', () => {
+    const t = saved('user');
+    writeFileSync(t.file('user'), JSON.stringify({ members: DEF.members }));
+    expect(() => t.edit({ max: 3 })).toThrow('Team review is not dynamic, so it has no member limit');
+    expect(t.read('user')).toEqual({ members: DEF.members });
+  });
+
   it('reads its arguments', () => {
+    expect(parseTeamArgs(['edit', 'review', '--max', '4'], {})).toEqual({ kind: 'edit', team: 'review', project: false, max: 4 });
     expect(parseTeamArgs(['edit', 'review', '--tier=high', '--worktrees', '--project'], {})).toEqual({
       kind: 'edit',
       team: 'review',

@@ -194,8 +194,11 @@ export function claimNewRun(
 }
 
 export function limitError(run: TeamRun, max: number): UsageError {
+  // The limit can be set under the members a team already has (`rein team set --max`).
+  const active = activeMembers(run).length;
+  const full = active > max ? `has ${active} active members, more than its limit of ${max}` : `already has ${max} active members (its limit)`;
   return new UsageError(
-    `Team ${run.run} already has ${max} active members (its limit). Remove one with rein team remove <member> first.`,
+    `Team ${run.run} ${full}. Remove one with rein team remove <member> first. The user can also raise the limit, in a terminal outside Claude Code: rein team set --max <n> --run ${run.run}`,
   );
 }
 

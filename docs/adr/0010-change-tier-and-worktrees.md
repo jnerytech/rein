@@ -7,7 +7,7 @@ date: 2026-12-14
 related: ["0001", "0003", "0005", "0008", "0009"]
 supersedes: []
 superseded-by: null
-refs: ["src/team/menu.ts", "src/team/definition.ts", "src/team/run-factory.ts", "src/team/refresh.ts", "src/team/sweep.ts", "src/shared/run-record.ts"]
+refs: ["src/team/set.ts", "src/team/menu.ts", "src/team/definition.ts", "src/team/run-factory.ts", "src/team/refresh.ts", "src/team/sweep.ts", "src/shared/run-record.ts"]
 ---
 # ADR 0010: Change the tier and the worktrees of a saved or running team
 
@@ -290,3 +290,23 @@ Where the code differs from the text above, or adds to it:
   project's file instead of choosing between the two.
 - **Worktree refusals.** Starting a team prints no reason for having no worktrees, so `set` has its
   own refusal line for each one.
+
+## Member limit of a dynamic team (2026-12-22)
+
+The user asked to change `--max` while a dynamic team runs: a full team could only remove someone or
+start over.
+
+- `rein team set --max <n>` writes `options.dynamic.max` of the run, under the same lock and in the same
+  write as `--tier` and `--worktrees`. `rein team edit <team> --max <n>` writes `dynamic.max` of the file.
+  A team that is not dynamic is refused. `rein team resume` takes no `--max`.
+- It restarts nobody: `rein team add` reads the record each time. The lead's instructions keep the old
+  number until `rein team resume`, as with section 3.8.
+- A number under the active members is accepted: nobody is removed, and `add` refuses until there is
+  room. A saved team still needs room for its starting members.
+- **The limit is the user's control over the lead.** Raising it follows the quota limit's rule (ADR
+  0013): refused inside a Claude Code session and with no terminal to answer in, with the command for
+  the user to run. Keeping or lowering it works anywhere. A recorded number that is not a whole number
+  is not changed from a session either. As the other limits of a dynamic team, this controls cost and is
+  not a security boundary: a lead in yolo mode can still write the record.
+- The running-team menu offers no `set` (D7), and offers no limit.
+

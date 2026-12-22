@@ -399,8 +399,14 @@ const en = {
   /** What `rein team edit` and `rein team set` say, about a team that already exists (ADR 0010). */
   change: {
     nothing: (usage: string): string => `Nothing to change. Usage: ${usage}`,
-    saved: (team: string, file: string, tier: string, worktrees: boolean): string =>
-      `Saved team ${team} to ${file}: tier ${tier}, worktrees ${worktrees ? 'on' : 'off'}.`,
+    saved: (team: string, file: string, tier: string, worktrees: boolean, max?: number): string =>
+      `Saved team ${team} to ${file}: tier ${tier}, worktrees ${worktrees ? 'on' : 'off'}${max === undefined ? '' : `, member limit ${max}`}.`,
+    max: (run: string, max: number, was: number): string => `Team ${run}: member limit ${max} (was ${was}).`,
+    maxBelow: (active: number, max: number): string =>
+      `${active} members are active, more than the limit of ${max}: nobody is removed, and new members are refused until the team is under it.`,
+    notDynamic: (team: string): string => `Team ${team} is not dynamic, so it has no member limit: --max works only in a dynamic team.`,
+    maxRefused: (command: string): string =>
+      `Only you can raise the member limit. A Claude Code session, or a command with no terminal to answer in, cannot do that: run it yourself in a terminal outside Claude Code: ${command}. Nothing was changed.`,
     tier: (run: string, tier: string, was: string): string => `Team ${run}: tier ${tier} (was ${was}).`,
     restarted: (members: string): string => `Restarted with the new tier: ${members}.`,
     busy: (command: string, members: string): string =>
@@ -1386,7 +1392,13 @@ const ptBR: MenuTexts = {
   },
   change: {
     nothing: (usage) => `Nada para mudar. Uso: ${usage}`,
-    saved: (team, file, tier, worktrees) => `Time ${team} salvo em ${file}: tier ${tier}, worktrees ${worktrees ? 'ligadas' : 'desligadas'}.`,
+    saved: (team, file, tier, worktrees, max) =>
+      `Time ${team} salvo em ${file}: tier ${tier}, worktrees ${worktrees ? 'ligadas' : 'desligadas'}${max === undefined ? '' : `, limite de membros ${max}`}.`,
+    max: (run, max, was) => `Equipe ${run}: limite de membros ${max} (era ${was}).`,
+    maxBelow: (active, max) => `Há ${active} membros ativos, acima do limite de ${max}: ninguém é removido, e membros novos são recusados até a equipe ficar abaixo dele.`,
+    notDynamic: (team) => `A equipe ${team} não é dinâmica, então não tem limite de membros: --max só vale em equipe dinâmica.`,
+    maxRefused: (command) =>
+      `Só você pode aumentar o limite de membros. Uma sessão do Claude Code, ou um comando sem terminal para responder, não pode: rode você mesmo num terminal fora do Claude Code: ${command}. Nada mudou.`,
     tier: (run, tier, was) => `Equipe ${run}: tier ${tier} (era ${was}).`,
     restarted: (members) => `Reiniciados com o tier novo: ${members}.`,
     busy: (command, members) =>

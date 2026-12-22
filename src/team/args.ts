@@ -63,10 +63,10 @@ export type TeamArgs =
   | { kind: 'sweep'; members: string[]; run?: string }
   /** `tier` and `worktrees`: the change `rein team set` makes, applied as the team comes back. */
   | { kind: 'resume'; run?: string; printCmd: boolean; context: boolean; tier?: Tier; worktrees?: boolean }
-  /** Change the tier or the worktrees of a saved team (ADR 0010). */
-  | { kind: 'edit'; team: string; tier?: Tier; worktrees?: boolean; project: boolean }
-  /** Change the tier or the worktrees of a running team (ADR 0010). */
-  | { kind: 'set'; run?: string; tier?: Tier; worktrees?: boolean }
+  /** Change the tier, the worktrees or the member limit of a saved team (ADR 0010). */
+  | { kind: 'edit'; team: string; tier?: Tier; worktrees?: boolean; max?: number; project: boolean }
+  /** Change the tier, the worktrees or the member limit of a running team (ADR 0010). */
+  | { kind: 'set'; run?: string; tier?: Tier; worktrees?: boolean; max?: number }
   /** Show the quota limit of a running team, or change it (ADR 0013). `change` is empty to show. */
   | { kind: 'quota'; run?: string; change: QuotaChange }
   /** Show the model-call limit of a turn, or change it (ADR 0014). `limit` is the text of `--max-model-calls`, absent to show. */
@@ -124,16 +124,23 @@ function readSimple(
   return { positionals, run, name, on, values };
 }
 
-/** The settings `rein team edit` and `set` change (ADR 0010); at least one. */
-function readChange(on: Set<string>, values: Map<string, string>, usage: string, optional = false): { tier?: Tier; worktrees?: boolean } {
+/** `--max`: the member limit of a dynamic team, as a start, `edit` and `set` take it. */
+function parseMax(text: string): number {
+  if (!/^[1-9]\d*$/.test(text) || !Number.isSafeInteger(Number(text))) throw new UsageError(`--max must be a whole number of at least 1, not "${text}".`);
+  return Number(text);
+}
+
+/** The settings `rein team edit` and `set` change (ADR 0010); at least one. `resume` takes no `--max`. */
+function readChange(on: Set<string>, values: Map<string, string>, usage: string, optional = false): { tier?: Tier; worktrees?: boolean; max?: number } {
   const tier = values.get('--tier');
   if (tier !== undefined && !isTier(tier)) throw new UsageError(MENU_TEXTS.en.problems.badTier(tier));
   if (on.has('--worktrees') && on.has('--no-worktrees')) throw new UsageError(`Pass --worktrees or --no-worktrees, not both. Usage: ${usage}`);
   const worktrees = on.has('--worktrees') ? true : on.has('--no-worktrees') ? false : undefined;
-  if (!optional && tier === undefined && worktrees === undefined) {
+  const max = values.has('--max') ? parseMax(values.get('--max')!) : undefined;
+  if (!optional && tier === undefined && worktrees === undefined && max === undefined) {
     throw new LocalizedError(MENU_TEXTS.en.change.nothing(usage), (texts) => texts.change.nothing(usage));
   }
-  return { ...(tier !== undefined ? { tier } : {}), ...(worktrees !== undefined ? { worktrees } : {}) };
+  return { ...(tier !== undefined ? { tier } : {}), ...(worktrees !== undefined ? { worktrees } : {}), ...(max !== undefined ? { max } : {}) };
 }
 
 /** Parses the arguments after `rein team`. */
@@ -192,8 +199,8 @@ export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.e
       return { kind: 'refresh', members: positionals, all: on.has('--all'), force: on.has('--force'), run };
     }
     case 'edit': {
-      const usage = 'rein team edit <team> [--tier <t>] [--worktrees | --no-worktrees] [--project]';
-      const { positionals, on, values } = readSimple(rest, 1, usage, ['--worktrees', '--no-worktrees', '--project'], ['--tier']);
+      const usage = 'rein team edit <team> [--tier <t>] [--worktrees | --no-worktrees] [--max <n>] [--project]';
+      const { positionals, on, values } = readSimple(rest, 1, usage, ['--worktrees', '--no-worktrees', '--project'], ['--tier', '--max']);
       if (!positionals[0]) throw new UsageError(`Which team? Usage: ${usage}`);
       return { kind: 'edit', team: positionals[0], project: on.has('--project'), ...readChange(on, values, usage) };
     }
@@ -228,8 +235,8 @@ export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.e
       return { kind: 'calls', run: positionals[0] ?? run, ...(values.has('--max-model-calls') ? { limit: values.get('--max-model-calls') } : {}) };
     }
     case 'set': {
-      const usage = 'rein team set [--run <run>] [--tier <t>] [--worktrees | --no-worktrees]';
-      const { run, on, values } = readSimple(rest, 0, usage, ['--worktrees', '--no-worktrees'], ['--tier']);
+      const usage = 'rein team set [--run <run>] [--tier <t>] [--worktrees | --no-worktrees] [--max <n>]';
+      const { run, on, values } = readSimple(rest, 0, usage, ['--worktrees', '--no-worktrees'], ['--tier', '--max']);
       return { kind: 'set', run, ...readChange(on, values, usage) };
     }
     case 'prune': {
@@ -301,11 +308,8 @@ export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.e
     else if (token === '--print-cmd') start.printCmd = true;
     else if (token === '--no-worktrees') start.noWorktrees = true;
     else if (token === '--dynamic') start.dynamic = true;
-    else if (is('--max')) {
-      const max = value('--max');
-      if (!/^[1-9]\d*$/.test(max)) throw new UsageError(`--max must be a whole number of at least 1, not "${max}".`);
-      start.max = Number(max);
-    } else if (is('--allow')) start.allow = value('--allow').split(',').map((s) => s.trim()).filter(Boolean);
+    else if (is('--max')) start.max = parseMax(value('--max'));
+    else if (is('--allow')) start.allow = value('--allow').split(',').map((s) => s.trim()).filter(Boolean);
     else if (is('--recruit-model')) start.recruitModel = value('--recruit-model');
     else if (is('--recruit-effort')) start.recruitEffort = value('--recruit-effort');
     else if (is('--recruit-autocompact')) start.recruitAutocompact = parseWindow(value('--recruit-autocompact'), 'for --recruit-autocompact');

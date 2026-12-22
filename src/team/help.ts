@@ -23,11 +23,12 @@ Usage:
                                          the worktree of a member that left, and list the work it kept
   rein team refresh <member>... | --all [--force] [--run <run>]
                                          Restart idle members so they take the current project context
-  rein team edit <team> [--tier <t>] [--worktrees | --no-worktrees] [--project]
-                                         Change a saved team's cost tier or worktrees; nothing starts
-                                         (--project: only the project's file)
-  rein team set [--run <run>] [--tier <t>] [--worktrees | --no-worktrees]
-                                         Change a running team's cost tier or worktrees
+  rein team edit <team> [--tier <t>] [--worktrees | --no-worktrees] [--max <n>] [--project]
+                                         Change a saved team's cost tier, worktrees or member limit;
+                                         nothing starts (--project: only the project's file)
+  rein team set [--run <run>] [--tier <t>] [--worktrees | --no-worktrees] [--max <n>]
+                                         Change a running team's cost tier, worktrees or member limit;
+                                         a session cannot raise the limit
   rein team quota [<run>] [--limit <5h=70,7d=50>] [--margins <10,5,2>]... [--resume auto|manual]
                   [--max-resumes <n>] [--max-wait-hours <n>] [--off] [--continue]
                                          Show the quota limit of a running team, or change it; a session
@@ -105,7 +106,10 @@ set --tier gives every session the model and effort of the new tier, keeping the
 and restarts the idle members whose values changed. A busy member takes them at its next restart
 (rein team refresh, or refresh --all --force to restart them now), the lead at the next rein team
 resume, and recruits from then on. set --no-worktrees and --worktrees change where members new to the
-team work: the current ones stay where they are, and a removed one comes back to where it worked. The
+team work: the current ones stay where they are, and a removed one comes back to where it worked.
+set --max changes a dynamic team's limit from the next rein team add, restarting nobody; a number
+under the active members removes nobody, and add refuses until there is room. Raising it (set or
+edit) takes your own terminal: a session, or a command with no terminal, can only lower it. The
 lead keeps its instructions until rein team resume.
 A dynamic team (default name "dynamic") can start with the lead alone; it recruits with
 rein team add within the limits above, after you approve the first team, and announces each change.

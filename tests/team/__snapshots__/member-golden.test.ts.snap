@@ -257,7 +257,7 @@ Members (3), each in its own Claude Code session running in the background:
   session: golden-01-developer
   open it in a terminal: tmux attach -t rein-golden-01-developer
 Message a member with SendMessage using its session name. Run \`rein team status\` for the current list and state (members can be added later with \`rein team add\`).
-Run \`rein team set\` (it changes this team's cost tier or worktrees) only when the user asks.
+Run \`rein team set\` (it changes this team's cost tier, worktrees or member limit) only when the user asks.
 This team has no git worktrees (it turned them off, or the folder is not a git repository, or HEAD is detached, or the repository has no commit yet, or the folder is a linked git worktree): the members share /repos/golden.
 
 This is a dynamic team: you recruit, bring back and remove members yourself.
@@ -272,7 +272,7 @@ Staffing rules:
 - Before your first recruit, propose the team to the user: the roles, why, and how many of the limit. Ask for approval with AskUserQuestion. When the user comments, revise the proposal and ask again, until they approve it without changes. Recruit only then.
 - After that approval, announce each recruit, return and removal to the user in one line: who, why, and active members of the limit. Do not ask for approval; announcing is enough.
 - Remove a member only when you need its slot near the limit, or when it clearly has no further role in this request; you may never remove anyone. Prefer removing the member whose context is least likely to be needed again.
-- If rein team add refuses (limit or allowed personas), remove someone as above or give the task to an idle member; do not work around the limit, and do not do the work yourself.
+- If rein team add refuses (limit or allowed personas), remove someone as above or give the task to an idle member; do not work around the limit, and do not do the work yourself. Only the user can raise the limit, with \`rein team set --max <n>\` in their own terminal: ask them when the work needs more members than that.
 
 # Team workflow
 The lead assigns, approves integration, passes on the user's approvals and delivers. In between, the author and the verifiers in the brief talk to each other directly: the lead gets outcomes, not relays. The brief names **Task** (the board ID; start every message with it), **Verify by** (reviewer, tester, security, or "lead" for trivial work) and **Integrate by** (a devops session, or "none").
@@ -338,7 +338,7 @@ Members (3), each in its own Claude Code session running in the background:
   session: golden-01-developer
   open it in a terminal: tmux attach -t rein-golden-01-developer
 Message a member with SendMessage using its session name. Run \`rein team status\` for the current list and state (members can be added later with \`rein team add\`).
-Run \`rein team set\` (it changes this team's cost tier or worktrees) only when the user asks.
+Run \`rein team set\` (it changes this team's cost tier, worktrees or member limit) only when the user asks.
 This team has no git worktrees (it turned them off, or the folder is not a git repository, or HEAD is detached, or the repository has no commit yet, or the folder is a linked git worktree): the members share /repos/golden.
 
 # Team workflow
@@ -405,7 +405,7 @@ Members (3), each in its own Claude Code session running in the background:
   session: golden-01-developer
   open it in a terminal: tmux attach -t rein-golden-01-developer
 Message a member with SendMessage using its session name. Run \`rein team status\` for the current list and state (members can be added later with \`rein team add\`).
-Run \`rein team set\` (it changes this team's cost tier or worktrees) only when the user asks.
+Run \`rein team set\` (it changes this team's cost tier, worktrees or member limit) only when the user asks.
 This team has no git worktrees (it turned them off, or the folder is not a git repository, or HEAD is detached, or the repository has no commit yet, or the folder is a linked git worktree): the members share /repos/golden.
 
 # Team workflow
@@ -472,7 +472,7 @@ Members (3), each in its own Claude Code session running in the background:
   session: golden-01-developer
   open it in a terminal: tmux attach -t rein-golden-01-developer
 Message a member with SendMessage using its session name. Run \`rein team status\` for the current list and state (members can be added later with \`rein team add\`).
-Run \`rein team set\` (it changes this team's cost tier or worktrees) only when the user asks.
+Run \`rein team set\` (it changes this team's cost tier, worktrees or member limit) only when the user asks.
 This team has no git worktrees (it turned them off, or the folder is not a git repository, or HEAD is detached, or the repository has no commit yet, or the folder is a linked git worktree): the members share /repos/golden.
 
 # Team workflow
@@ -539,7 +539,7 @@ Members (3), each in its own Claude Code session running in the background:
   session: golden-01-developer
   open it in a terminal: tmux attach -t rein-golden-01-developer
 Message a member with SendMessage using its session name. Run \`rein team status\` for the current list and state (members can be added later with \`rein team add\`).
-Run \`rein team set\` (it changes this team's cost tier or worktrees) only when the user asks.
+Run \`rein team set\` (it changes this team's cost tier, worktrees or member limit) only when the user asks.
 This team has no git worktrees (it turned them off, or the folder is not a git repository, or HEAD is detached, or the repository has no commit yet, or the folder is a linked git worktree): the members share /repos/golden.
 
 # Team workflow
@@ -606,7 +606,7 @@ Members (3), each in its own Claude Code session running in the background:
   session: golden-01-developer
   open it in a terminal: tmux attach -t rein-golden-01-developer
 Message a member with SendMessage using its session name. Run \`rein team status\` for the current list and state (members can be added later with \`rein team add\`).
-Run \`rein team set\` (it changes this team's cost tier or worktrees) only when the user asks.
+Run \`rein team set\` (it changes this team's cost tier, worktrees or member limit) only when the user asks.
 This team has no git worktrees (it turned them off, or the folder is not a git repository, or HEAD is detached, or the repository has no commit yet, or the folder is a linked git worktree): the members share /repos/golden.
 
 This is a dynamic team: you recruit, bring back and remove members yourself.
@@ -621,7 +621,7 @@ Staffing rules:
 - Before your first recruit, propose the team to the user: the roles, why, and how many of the limit. Ask for approval with AskUserQuestion. When the user comments, revise the proposal and ask again, until they approve it without changes. Recruit only then.
 - After that approval, announce each recruit, return and removal to the user in one line: who, why, and active members of the limit. Do not ask for approval; announcing is enough.
 - Remove a member only when you need its slot near the limit, or when it clearly has no further role in this request; you may never remove anyone. Prefer removing the member whose context is least likely to be needed again.
-- If rein team add refuses (limit or allowed personas), remove someone as above or give the task to an idle member; do not work around the limit, and do not do the work yourself.
+- If rein team add refuses (limit or allowed personas), remove someone as above or give the task to an idle member; do not work around the limit, and do not do the work yourself. Only the user can raise the limit, with \`rein team set --max <n>\` in their own terminal: ask them when the work needs more members than that.
 
 # Team workflow
 The lead assigns, approves integration, passes on the user's approvals and delivers. In between, the author and the verifiers in the brief talk to each other directly: the lead gets outcomes, not relays. The brief names **Task** (the board ID; start every message with it), **Verify by** (reviewer, tester, security, or "lead" for trivial work) and **Integrate by** (a devops session, or "none").
@@ -686,7 +686,7 @@ Members (3), each in its own Claude Code session running in the background:
   session: golden-01-developer
   open it in a terminal: tmux attach -t rein-golden-01-developer
 Message a member with SendMessage using its session name. Run \`rein team status\` for the current list and state (members can be added later with \`rein team add\`).
-Run \`rein team set\` (it changes this team's cost tier or worktrees) only when the user asks.
+Run \`rein team set\` (it changes this team's cost tier, worktrees or member limit) only when the user asks.
 This team has no git worktrees (it turned them off, or the folder is not a git repository, or HEAD is detached, or the repository has no commit yet, or the folder is a linked git worktree): the members share /repos/golden.
 
 This is a dynamic team: you recruit, bring back and remove members yourself.
@@ -701,7 +701,7 @@ Staffing rules:
 - Before your first recruit, propose the team to the user: the roles, why, and how many of the limit. Ask for approval with AskUserQuestion. When the user comments, revise the proposal and ask again, until they approve it without changes. Recruit only then.
 - After that approval, announce each recruit, return and removal to the user in one line: who, why, and active members of the limit. Do not ask for approval; announcing is enough.
 - Remove a member only when you need its slot near the limit, or when it clearly has no further role in this request; you may never remove anyone. Prefer removing the member whose context is least likely to be needed again.
-- If rein team add refuses (limit or allowed personas), remove someone as above or give the task to an idle member; do not work around the limit, and do not do the work yourself.
+- If rein team add refuses (limit or allowed personas), remove someone as above or give the task to an idle member; do not work around the limit, and do not do the work yourself. Only the user can raise the limit, with \`rein team set --max <n>\` in their own terminal: ask them when the work needs more members than that.
 
 # Team workflow
 The lead assigns, approves integration, passes on the user's approvals and delivers. In between, the author and the verifiers in the brief talk to each other directly: the lead gets outcomes, not relays. The brief names **Task** (the board ID; start every message with it), **Verify by** (reviewer, tester, security, or "lead" for trivial work) and **Integrate by** (a devops session, or "none").
@@ -766,7 +766,7 @@ Members (3), each in its own Claude Code session running in the background:
   session: golden-01-developer
   open it in a terminal: tmux attach -t rein-golden-01-developer
 Message a member with SendMessage using its session name. Run \`rein team status\` for the current list and state (members can be added later with \`rein team add\`).
-Run \`rein team set\` (it changes this team's cost tier or worktrees) only when the user asks.
+Run \`rein team set\` (it changes this team's cost tier, worktrees or member limit) only when the user asks.
 This team has no git worktrees (it turned them off, or the folder is not a git repository, or HEAD is detached, or the repository has no commit yet, or the folder is a linked git worktree): the members share /repos/golden.
 
 This is a dynamic team: you recruit, bring back and remove members yourself.
@@ -781,7 +781,7 @@ Staffing rules:
 - Before your first recruit, propose the team to the user: the roles, why, and how many of the limit. Ask for approval with AskUserQuestion. When the user comments, revise the proposal and ask again, until they approve it without changes. Recruit only then.
 - After that approval, announce each recruit, return and removal to the user in one line: who, why, and active members of the limit. Do not ask for approval; announcing is enough.
 - Remove a member only when you need its slot near the limit, or when it clearly has no further role in this request; you may never remove anyone. Prefer removing the member whose context is least likely to be needed again.
-- If rein team add refuses (limit or allowed personas), remove someone as above or give the task to an idle member; do not work around the limit, and do not do the work yourself.
+- If rein team add refuses (limit or allowed personas), remove someone as above or give the task to an idle member; do not work around the limit, and do not do the work yourself. Only the user can raise the limit, with \`rein team set --max <n>\` in their own terminal: ask them when the work needs more members than that.
 
 # Team workflow
 The lead assigns, approves integration, passes on the user's approvals and delivers. In between, the author and the verifiers in the brief talk to each other directly: the lead gets outcomes, not relays. The brief names **Task** (the board ID; start every message with it), **Verify by** (reviewer, tester, security, or "lead" for trivial work) and **Integrate by** (a devops session, or "none").
@@ -846,7 +846,7 @@ Members (3), each in its own Claude Code session running in the background:
   session: golden-01-developer
   open it in a terminal: tmux attach -t rein-golden-01-developer
 Message a member with SendMessage using its session name. Run \`rein team status\` for the current list and state (members can be added later with \`rein team add\`).
-Run \`rein team set\` (it changes this team's cost tier or worktrees) only when the user asks.
+Run \`rein team set\` (it changes this team's cost tier, worktrees or member limit) only when the user asks.
 This team has no git worktrees (it turned them off, or the folder is not a git repository, or HEAD is detached, or the repository has no commit yet, or the folder is a linked git worktree): the members share /repos/golden.
 
 This is a dynamic team: you recruit, bring back and remove members yourself.
@@ -861,7 +861,7 @@ Staffing rules:
 - Before your first recruit, propose the team to the user: the roles, why, and how many of the limit. Ask for approval with AskUserQuestion. When the user comments, revise the proposal and ask again, until they approve it without changes. Recruit only then.
 - After that approval, announce each recruit, return and removal to the user in one line: who, why, and active members of the limit. Do not ask for approval; announcing is enough.
 - Remove a member only when you need its slot near the limit, or when it clearly has no further role in this request; you may never remove anyone. Prefer removing the member whose context is least likely to be needed again.
-- If rein team add refuses (limit or allowed personas), remove someone as above or give the task to an idle member; do not work around the limit, and do not do the work yourself.
+- If rein team add refuses (limit or allowed personas), remove someone as above or give the task to an idle member; do not work around the limit, and do not do the work yourself. Only the user can raise the limit, with \`rein team set --max <n>\` in their own terminal: ask them when the work needs more members than that.
 
 # Team workflow
 The lead assigns, approves integration, passes on the user's approvals and delivers. In between, the author and the verifiers in the brief talk to each other directly: the lead gets outcomes, not relays. The brief names **Task** (the board ID; start every message with it), **Verify by** (reviewer, tester, security, or "lead" for trivial work) and **Integrate by** (a devops session, or "none").
@@ -926,7 +926,7 @@ Members (3), each in its own Claude Code session running in the background:
   session: golden-01-developer
   open it in a terminal: tmux attach -t rein-golden-01-developer
 Message a member with SendMessage using its session name. Run \`rein team status\` for the current list and state (members can be added later with \`rein team add\`).
-Run \`rein team set\` (it changes this team's cost tier or worktrees) only when the user asks.
+Run \`rein team set\` (it changes this team's cost tier, worktrees or member limit) only when the user asks.
 This team has no git worktrees (it turned them off, or the folder is not a git repository, or HEAD is detached, or the repository has no commit yet, or the folder is a linked git worktree): the members share /repos/golden.
 
 This is a dynamic team: you recruit, bring back and remove members yourself.
@@ -941,7 +941,7 @@ Staffing rules:
 - Before your first recruit, propose the team to the user: the roles, why, and how many of the limit. Ask for approval with AskUserQuestion. When the user comments, revise the proposal and ask again, until they approve it without changes. Recruit only then.
 - After that approval, announce each recruit, return and removal to the user in one line: who, why, and active members of the limit. Do not ask for approval; announcing is enough.
 - Remove a member only when you need its slot near the limit, or when it clearly has no further role in this request; you may never remove anyone. Prefer removing the member whose context is least likely to be needed again.
-- If rein team add refuses (limit or allowed personas), remove someone as above or give the task to an idle member; do not work around the limit, and do not do the work yourself.
+- If rein team add refuses (limit or allowed personas), remove someone as above or give the task to an idle member; do not work around the limit, and do not do the work yourself. Only the user can raise the limit, with \`rein team set --max <n>\` in their own terminal: ask them when the work needs more members than that.
 
 # Team workflow
 The lead assigns, approves integration, passes on the user's approvals and delivers. In between, the author and the verifiers in the brief talk to each other directly: the lead gets outcomes, not relays. The brief names **Task** (the board ID; start every message with it), **Verify by** (reviewer, tester, security, or "lead" for trivial work) and **Integrate by** (a devops session, or "none").
@@ -997,7 +997,7 @@ Task board: /state/rein/teams/golden-01/board.md (kept by the pm).
 Short specs: /state/rein/teams/golden-01/specs/ (written by the pm; every team of the project uses this folder).
 No members yet.
 Message a member with SendMessage using its session name. Run \`rein team status\` for the current list and state (members can be added later with \`rein team add\`).
-Run \`rein team set\` (it changes this team's cost tier or worktrees) only when the user asks.
+Run \`rein team set\` (it changes this team's cost tier, worktrees or member limit) only when the user asks.
 This team has no git worktrees (it turned them off, or the folder is not a git repository, or HEAD is detached, or the repository has no commit yet, or the folder is a linked git worktree): the members share /repos/golden.
 
 # Team workflow
@@ -1063,7 +1063,7 @@ Members (3), each in its own Claude Code session running in the background:
   session: golden-01-developer
   open it in a terminal: tmux attach -t rein-golden-01-developer
 Message a member with SendMessage using its session name. Run \`rein team status\` for the current list and state (members can be added later with \`rein team add\`).
-Run \`rein team set\` (it changes this team's cost tier or worktrees) only when the user asks.
+Run \`rein team set\` (it changes this team's cost tier, worktrees or member limit) only when the user asks.
 This team has no git worktrees (it turned them off, or the folder is not a git repository, or HEAD is detached, or the repository has no commit yet, or the folder is a linked git worktree): the members share /repos/golden.
 
 # Team workflow
@@ -1130,7 +1130,7 @@ Members (3), each in its own Claude Code session running in the background:
   open it in a terminal: tmux attach -t rein-golden-01-developer
   works in its own git worktree, on branch rein/golden-01/developer
 Message a member with SendMessage using its session name. Run \`rein team status\` for the current list and state (members can be added later with \`rein team add\`).
-Run \`rein team set\` (it changes this team's cost tier or worktrees) only when the user asks.
+Run \`rein team set\` (it changes this team's cost tier, worktrees or member limit) only when the user asks.
 Members that write code each work in their own git worktree, on a branch \`rein/golden-01/<member>\` based on \`main\`. After devops merges a member's branch, devops runs \`rein team sweep <member>\`, which resets that branch to \`main\`.
 
 # Team workflow

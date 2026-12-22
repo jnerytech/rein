@@ -9,7 +9,7 @@ import { teamFromPersonas, type TeamDef } from '../../src/team/definition.js';
 import { addMember, startTeam } from '../../src/team/launch.js';
 import { memberPreamble, teamDescription } from '../../src/team/member.js';
 import { realPorts, type TeamPorts } from '../../src/team/ports.js';
-import { setTeam, type TeamChange } from '../../src/team/set.js';
+import { setTeam, type TeamSetting } from '../../src/team/set.js';
 import { realGit } from '../../src/team/worktree.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
@@ -55,7 +55,7 @@ function team(def: TeamDef, { repo = false } = {}) {
   };
   fake.info.length = 0;
   fake.host.starts.length = 0;
-  const set = (change: TeamChange) => setTeam(run(), change, catalog, ports);
+  const set = (change: TeamSetting) => setTeam(run(), change, catalog, ports);
   const add = (persona: string) => addMember(run(), persona, {}, catalog, undefined, ports);
   const tuning = () =>
     Object.fromEntries([['lead', run().lead] as const, ...run().members.map((m) => [m.name, m] as const)].map(([n, s]) => [n, `${s.model ?? '-'} ${s.effort ?? '-'}`]));
@@ -219,10 +219,115 @@ describe('rein team set --worktrees', () => {
   });
 });
 
+describe('rein team set --max', () => {
+  const dynamic = (limit: number, personas = ['developer']) => {
+    const t = team({ ...teamFromPersonas(personas), dynamic: { max: limit } });
+    /** The user's own terminal: no Claude Code session, and someone to answer. */
+    const atTerminal = () => {
+      delete t.ports.env.CLAUDECODE;
+      t.ports.ask = () => true;
+    };
+    const inSession = () => {
+      t.ports.env.CLAUDECODE = '1';
+      t.ports.ask = () => true;
+    };
+    const max = () => t.run().options.dynamic!.max;
+    return { ...t, atTerminal, inSession, max };
+  };
+
+  it('raises the limit at a terminal: status shows it and the next add succeeds, with no restart', () => {
+    const t = dynamic(1);
+    expect(() => t.add('tester')).toThrow(
+      `Team ${RUN} already has 1 active members (its limit). Remove one with rein team remove <member> first. The user can also raise the limit, in a terminal outside Claude Code: rein team set --max <n> --run ${RUN}`,
+    );
+    t.atTerminal();
+    t.set({ max: 2 });
+    expect(t.max()).toBe(2);
+    expect(t.restarted()).toEqual([]);
+    expect(t.fake.info).toEqual([
+      `Team ${RUN}: member limit 2 (was 1).`,
+      'The lead keeps its current instructions until rein team resume: resume the team, or tell the lead.',
+    ]);
+    t.fake.info.length = 0;
+    printStatus(t.run(), t.ports);
+    expect(t.fake.info.join('\n')).toContain('dynamic · 1/2 active members');
+    t.add('tester');
+    expect(t.member('tester-01').persona).toBe('tester');
+  });
+
+  it('refuses a raise inside a session and without a terminal, and then changes nothing', () => {
+    const t = dynamic(2);
+    const command = `run it yourself in a terminal outside Claude Code: rein team set --max 3 --run ${RUN}`;
+    t.inSession();
+    expect(() => t.set({ max: 3 })).toThrow(RefusedError);
+    expect(() => t.set({ max: 3, tier: 'low' })).toThrow(command);
+    delete t.ports.env.CLAUDECODE;
+    t.ports.ask = undefined;
+    expect(() => t.set({ max: 3 })).toThrow(command);
+    expect(t.max()).toBe(2);
+    expect(t.run().options.tier).toBeUndefined();
+    expect(t.restarted()).toEqual([]);
+    expect(t.fake.info).toEqual([]);
+  });
+
+  it('lets a session lower the limit or keep it, alone or with another change', () => {
+    const t = dynamic(5);
+    t.inSession();
+    t.set({ max: 5 });
+    t.set({ max: 3, tier: 'low' });
+    expect(t.max()).toBe(3);
+    expect(t.run().options.tier).toBe('low');
+    expect(t.fake.info).toContain(`Team ${RUN}: member limit 3 (was 5).`);
+    expect(() => t.set({ max: 4 })).toThrow(RefusedError);
+  });
+
+  it('takes a limit under the active members: nobody is removed, and add waits until there is room', () => {
+    const t = dynamic(3, ['developer', 'tester', 'reviewer']);
+    t.inSession();
+    t.set({ max: 2 });
+    expect(t.run().members.filter((m) => !m.removedAt)).toHaveLength(3);
+    expect(t.fake.info).toContain('3 members are active, more than the limit of 2: nobody is removed, and new members are refused until the team is under it.');
+    expect(() => t.add('security')).toThrow(`Team ${RUN} has 3 active members, more than its limit of 2.`);
+    removeMember(t.run(), 'tester-01', undefined, {}, undefined, t.ports);
+    expect(() => t.add('security')).toThrow('already has 2 active members (its limit)');
+    removeMember(t.run(), 'reviewer-01', undefined, {}, undefined, t.ports);
+    t.add('security');
+  });
+
+  it('does not let a session change a limit it cannot compare', () => {
+    const t = dynamic(2);
+    t.ports.runs.update(RUN, (run) => {
+      run.options.dynamic!.max = null as unknown as number;
+    });
+    t.inSession();
+    expect(() => t.set({ max: 1 })).toThrow(RefusedError);
+    t.atTerminal();
+    t.set({ max: 4 });
+    expect(t.max()).toBe(4);
+  });
+
+  it('is refused for a team that is not dynamic, in the language of the run', () => {
+    const t = team({ ...teamFromPersonas(['developer']), lang: 'pt-BR' });
+    expect(() => t.set({ max: 3, tier: 'low' })).toThrow(`A equipe ${RUN} não é dinâmica, então não tem limite de membros`);
+    expect(t.run().options.dynamic).toBeUndefined();
+    expect(t.run().options.tier).toBeUndefined();
+  });
+});
+
 describe('rein team set arguments', () => {
   it('reads the tier, the worktrees switch and the run', () => {
     expect(parseTeamArgs(['set', '--tier', 'high', '--no-worktrees', '--run', 'x-01'], {})).toEqual({ kind: 'set', run: 'x-01', tier: 'high', worktrees: false });
     expect(parseTeamArgs(['set', '--worktrees'], {})).toEqual({ kind: 'set', run: undefined, worktrees: true });
+  });
+
+  it('reads --max as a start does, alone or with the others, and resume has none', () => {
+    expect(parseTeamArgs(['set', '--max', '12', '--run', 'x-01'], {})).toEqual({ kind: 'set', run: 'x-01', max: 12 });
+    expect(parseTeamArgs(['set', '--max=3', '--tier', 'low'], {})).toEqual({ kind: 'set', run: undefined, max: 3, tier: 'low' });
+    for (const bad of ['0', '-1', '2.5', 'many', '9'.repeat(400)]) {
+      expect(() => parseTeamArgs(['set', `--max=${bad}`], {})).toThrow('--max must be a whole number of at least 1');
+      expect(() => parseTeamArgs(['--dynamic', `--max=${bad}`], {})).toThrow('--max must be a whole number of at least 1');
+    }
+    expect(() => parseTeamArgs(['resume', '--max', '3'], {})).toThrow('Unknown option --max');
   });
 
   it('asks for a change, a known tier and one worktrees switch', () => {

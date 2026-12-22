@@ -1,16 +1,18 @@
 /**
- * `rein team edit` (ADR 0010, section 1): changes the cost tier or the worktrees of a saved team file.
- * Nothing starts; a running team is changed with `rein team set`.
+ * `rein team edit` (ADR 0010, section 1): changes the cost tier, the worktrees or the member limit of
+ * a saved team file. Nothing starts; a running team is changed with `rein team set`.
  */
-import { UsageError } from '../args.js';
+import { RefusedError, UsageError } from '../args.js';
+import { terminalAsk } from '../ask-sync.js';
 import type { PersonaCatalog } from '../personas.js';
 import type { MenuTexts } from '../menu-texts.js';
 import { DEFAULT_TIER } from '../options.js';
 import { isIgnored } from '../storage.js';
-import { findTeam, invalidReason, saveTeam, userTeamDir, type TeamDef } from './definition.js';
-import type { TeamChange } from './set.js';
+import { DEFAULT_DYNAMIC_MAX, findTeam, invalidReason, saveTeam, userTeamDir, type TeamDef } from './definition.js';
+import type { TeamPorts } from './ports.js';
+import { refuseRaise, type TeamChange, type TeamSetting } from './set.js';
 
-export interface TeamEdit extends TeamChange {
+export interface TeamEdit extends TeamSetting {
   team: string;
   /** `--project`: the file must be the project's. */
   project: boolean;
@@ -32,16 +34,24 @@ export function editTeam(
   texts: MenuTexts,
   cwd: string = process.cwd(),
   userDir: string = userTeamDir(),
+  who: Pick<TeamPorts, 'env' | 'ask'> = { env: process.env, ask: terminalAsk() },
 ): string {
   const saved = findTeam(edit.team, cwd, userDir);
   if (!saved) throw new UsageError(`No saved team "${edit.team}". See rein team list.`);
   // A project team already comes first: the flag only refuses to fall back to the user's file.
   if (edit.project && saved.source !== 'project') throw new UsageError(`No project team "${edit.team}". See rein team list.`);
   const def = changedTeam(saved.def, edit);
+  if (edit.max !== undefined) {
+    const { dynamic } = saved.def;
+    if (!dynamic) throw new RefusedError(texts.change.notDynamic(saved.name));
+    const before = dynamic.max === undefined ? DEFAULT_DYNAMIC_MAX : dynamic.max;
+    refuseRaise(before, edit.max, `rein team edit ${saved.name} --max ${edit.max}${edit.project ? ' --project' : ''}`, texts.change, who);
+    def.dynamic = { ...dynamic, max: edit.max };
+  }
   // As with --save: never write a team that would not start.
   const invalid = invalidReason(def, new Set(catalog.keys()), texts.problems);
   if (invalid) throw new UsageError(invalid);
   const path = saveTeam(saved.name, def, saved.source, cwd, userDir);
-  const said = texts.change.saved(saved.name, path, def.tier ?? DEFAULT_TIER, def.worktrees !== false);
+  const said = texts.change.saved(saved.name, path, def.tier ?? DEFAULT_TIER, def.worktrees !== false, edit.max);
   return saved.source === 'project' && isIgnored(path) ? `${said}\n${texts.storage.onlyHere}` : said;
 }

@@ -1,10 +1,12 @@
 /**
- * `rein team set` (ADR 0010): changes the cost tier or the worktrees of a running team. The record is
- * written under the run's lock and members whose model or effort changed restart as `refresh` does;
- * worktrees change for members new to the team only.
+ * `rein team set` (ADR 0010): changes the cost tier, the worktrees or the member limit of a running
+ * team. The record is written under the run's lock and members whose model or effort changed restart
+ * as `refresh` does; worktrees change for members new to the team only, and the limit counts from the
+ * next `rein team add`, which only the user at a terminal may raise.
  */
 import { RefusedError } from '../args.js';
 import { SNAPSHOT_FLAG } from '../claude-cli.js';
+import { insideSession } from '../connection.js';
 import { claudeBin } from '../launch.js';
 import { textsFor, type MenuTexts } from '../menu-texts.js';
 import { DEFAULT_TIER, type Tier } from '../options.js';
@@ -20,6 +22,21 @@ import { worktreeBase, type NoWorktrees } from './workspace.js';
 export interface TeamChange {
   tier?: Tier;
   worktrees?: boolean;
+}
+
+/** `rein team set` and `edit` also change the member limit of a dynamic team, which `resume` does not. */
+export interface TeamSetting extends TeamChange {
+  max?: number;
+}
+
+/**
+ * The member limit is the user's control over the lead, so only the user raises it, by the rule of the
+ * quota limit (ADR 0013): refused inside a Claude Code session and with no terminal to answer in. A
+ * recorded number that cannot be compared is not changed from there either.
+ */
+export function refuseRaise(before: unknown, max: number, command: string, words: MenuTexts['change'], who: Pick<TeamPorts, 'env' | 'ask'>): void {
+  if (Number.isInteger(before) && max <= (before as number)) return;
+  if (insideSession(who.env) || who.ask === undefined) throw new RefusedError(words.maxRefused(command));
 }
 
 /** What a tier change did to the record. */
@@ -127,7 +144,7 @@ export function restartRetuned(
 }
 
 /** `rein team set`, worded in the run's language. */
-export function setTeam(run: TeamRun, change: TeamChange, catalog: PersonaCatalog, ports: TeamPorts = realPorts()): void {
+export function setTeam(run: TeamRun, change: TeamSetting, catalog: PersonaCatalog, ports: TeamPorts = realPorts()): void {
   refuseOlder(run);
   // Before the tier is written, and before a member is stopped (ADR 0012, section 10).
   if (change.tier !== undefined) {
@@ -136,9 +153,19 @@ export function setTeam(run: TeamRun, change: TeamChange, catalog: PersonaCatalo
     for (const member of activeMembers(run)) checkConnection(ports, memberCwd(run, member), run.options.lang, run.options.network);
   }
   const tuningOf = catalogTuning(catalog, ports);
-  // One write, so a change that is refused leaves the other one unmade too.
+  let maxBefore: number | undefined;
+  // One write, so a change that is refused leaves the others unmade too.
   const { run: latest, result: retuned } = ports.runs.update(run.run, (latest) => {
     if (latest.stoppedAt) throw new RefusedError(stoppedMessage(latest.run));
+    if (change.max !== undefined) {
+      const texts = textsFor(latest.options.lang).change;
+      const { dynamic } = latest.options;
+      if (!dynamic) throw new RefusedError(texts.notDynamic(latest.run));
+      // Against the number under the lock, so two commands at once cannot go around the check.
+      refuseRaise(dynamic.max, change.max, `rein team set --max ${change.max} --run ${latest.run}`, texts, ports);
+      maxBefore = dynamic.max;
+      dynamic.max = change.max;
+    }
     if (change.worktrees !== undefined) switchWorktrees(latest, change.worktrees, ports);
     return change.tier === undefined ? undefined : retune(latest, change.tier, catalog, tuningOf);
   });
@@ -161,6 +188,11 @@ export function setTeam(run: TeamRun, change: TeamChange, catalog: PersonaCatalo
     say([words.worktreesOff(latest.run, latest.cwd), ...(keep.length ? [words.worktreesKept(keep.join(', '))] : [])].join(' '));
   }
   if (change.worktrees === true) say(words.worktreesOn(latest.run, latest.options.worktrees!.base));
+  if (change.max !== undefined) {
+    say(words.max(latest.run, change.max, maxBefore!));
+    const active = activeMembers(latest).length;
+    if (active > change.max) say(words.maxBelow(active, change.max));
+  }
   // Its prompt and its settings were built when it started: rein does not tell it.
   say(words.leadKeeps);
   if (failed.length) throw new RefusedError(failed.join('\n'));

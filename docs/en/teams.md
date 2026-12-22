@@ -32,7 +32,7 @@ rein team status                           # members, session names, model·effo
 rein team remove debugger                  # stop one member and drop it from the team (--discard drops its unmerged work too)
 rein team add debugger                     # ...and later bring it back with its conversation
 rein team refresh developer                # restart a member so it takes changed project context
-rein team edit review --tier low           # change a saved team's cost tier or worktrees
+rein team edit review --tier low           # change a saved team's cost tier, worktrees or member limit
 rein team set --tier low                   # the same, for a running team
 rein team sweep                            # after a merge: reset each member's worktree to the base
 rein team stop                             # stop the background members
@@ -228,7 +228,7 @@ attach architect` and `rein team remove architect` work when only one active mem
 Above five members rein warns about the token cost; for a dynamic team it warns only above a limit of
 eight (see [Cost](team-lifecycle.md#dynamic-teams)). `--save` refuses to save a team that would not start.
 
-**Changing a saved team.** `rein team edit <team>` writes a new cost tier or worktrees setting into the
+**Changing a saved team.** `rein team edit <team>` writes a new cost tier, worktrees setting or member limit into the
 team's file and starts nothing; the rest of the file stays. It takes the file `rein team <team>` would
 start from, so the project's one comes before yours; with `--project` it refuses to fall back to yours.
 It refuses to write a team that would not start. To change a team that is already running, use
@@ -237,16 +237,18 @@ It refuses to write a team that would not start. To change a team that is alread
 ```sh
 rein team edit review --tier low
 rein team edit review --no-worktrees       # --worktrees turns them on again
+rein team edit review --max 5              # a dynamic team's member limit
 ```
 
-**Changing a running team.** `rein team set` changes the cost tier or the worktrees of a team that already
-exists. Pass at least one of the two; `--run` picks the team as in `refresh`:
+**Changing a running team.** `rein team set` changes the cost tier, the worktrees or the member limit of a team that already
+exists. Pass at least one of the three; `--run` picks the team as in `refresh`:
 
 ```sh
 rein team set --tier low                  # every session takes the model and effort of the new tier
 rein team set --no-worktrees              # members new to the team share your folder
 rein team set --worktrees                 # members new to the team get a git worktree
 rein team set --tier high --run shop-team-01
+rein team set --max 12                    # a dynamic team's member limit
 ```
 
 - **Tier.** Every session, removed members included, gets the model and effort its persona has in the new
@@ -260,6 +262,13 @@ rein team set --tier high --run shop-team-01
   worktrees and uncommitted work, and a removed one comes back to where it worked. `--worktrees` on a team
   that never had them takes the branch checked out in the team's folder as the base, and is refused where
   [worktrees cannot be used](worktrees.md#where-members-work-git-worktrees).
+- **Member limit.** `--max` changes the limit of a [dynamic team](team-lifecycle.md#dynamic-teams) (any other team
+  has none, and the command says so). It restarts nobody and counts from the next `rein team add`;
+  `rein team status` shows the new number at once. A number under the active members is accepted: nobody is
+  removed, and `add` refuses until there is room. The limit is your control over the lead, so **raising it takes
+  your own terminal**: a Claude Code session, or a command with no terminal, can keep or lower it, and is told the
+  command for you to run. `rein team edit --max` follows the same rule, and refuses a limit under the team's
+  starting members. The lead's instructions keep the old number until `rein team resume`: tell it.
 - **The lead** is not told: it keeps the instructions it started with until `rein team resume`. The lead
   runs `rein team set` only when you ask it to.
 

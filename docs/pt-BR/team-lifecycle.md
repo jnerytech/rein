@@ -45,13 +45,17 @@ são os de todos, senão os de cada persona no tier (e a janela padrão).
 **Os limites são aplicados pelo `rein team add`, não só pelo prompt.** Numa equipe dinâmica, o `add`
 recusa uma persona fora do `--allow` (`Persona "<p>" is not allowed in team <run>.`) e um membro além do
 `--max` (`Team <run> already has <max> active members (its limit). Remove one with rein team remove
-<member> first.`). A líder roda o `add` no Bash dela, então vê a recusa ali. Trazer de volta um
+<member> first. The user can also raise the limit, in a terminal outside Claude Code: rein team set --max <n>
+--run <run>`). A líder roda o `add` no Bash dela, então vê a recusa ali. Trazer de volta um
 membro removido conta para o `--max` como um recruta, mas dispensa o `--allow`, porque o membro já
 entrou na equipe uma vez.
 
 Todo membro que não foi removido conta para o `--max`, inclusive um que está parado (`stopped` ou
 `exited` no `rein team status`). Para liberar a vaga dele, remova-o com `rein team remove <member>`; para iniciá-lo
 de novo, use [`rein team resume`](#retomar-uma-equipe).
+
+**Mudando o limite de uma equipe em execução.** `rein team set --max <n>` faz isso sem parar ninguém; veja
+[como mudar uma equipe em execução](teams.md#equipes). Só você pode aumentá-lo, no seu próprio terminal.
 
 Os limites controlam custo; não são uma barreira de segurança. No modo yolo, a líder pode rodar a maioria
 dos comandos (a [guarda](teams.md#a-líder-só-coordena) bloqueia só edições de arquivo e comandos de integração), então ela poderia contorná-los, por exemplo editando o registro da equipe ou iniciando outra
@@ -113,7 +117,7 @@ quantos membros trabalham ao mesmo tempo. Cada sessão aberta também usa memór
 Code, então o limite padrão de 8 significa até nove sessões, uns 2 GB. Acima de um limite de oito,
 o rein avisa: `A dynamic limit of <max> allows <max + 1> Claude sessions at once. Idle members cost no
 tokens, but each one that works does, and each session uses memory (about 250 MB).` Numa máquina com
-pouca memória, passe um `--max` menor. O rein nunca remove um membro por conta própria; para liberar memória, peça à
+pouca memória, passe um `--max` menor, ou diminua o de uma equipe em execução com `rein team set --max`. O rein nunca remove um membro por conta própria; para liberar memória, peça à
 líder que remova os membros ociosos, ou rode você mesmo o `rein team remove`.
 
 ## Remover um membro

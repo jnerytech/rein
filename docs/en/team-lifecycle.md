@@ -45,13 +45,17 @@ they are everyone's, else each persona's in the tier (and the default window).
 **The limits are enforced by `rein team add`, not only by the prompt.** In a dynamic team, `add`
 refuses a persona outside `--allow` (`Persona "<p>" is not allowed in team <run>.`) and a member beyond
 `--max` (`Team <run> already has <max> active members (its limit). Remove one with rein team remove
-<member> first.`). The lead runs `add` in its Bash, so it sees the refusal there. Bringing back a
+<member> first. The user can also raise the limit, in a terminal outside Claude Code: rein team set --max <n>
+--run <run>`). The lead runs `add` in its Bash, so it sees the refusal there. Bringing back a
 removed member counts toward `--max` like a recruit, but skips `--allow`, since the member already
 joined the team once.
 
 Every member that was not removed counts toward `--max`, including one that is down (`stopped` or
 `exited` in `rein team status`). To free its place, remove it with `rein team remove <member>`; to start
 it again instead, use [`rein team resume`](#resuming-a-team).
+
+**Changing the limit of a running team.** `rein team set --max <n>` does it without stopping anyone; see
+[changing a running team](teams.md#teams). Only you can raise it, from your own terminal.
 
 The limits control cost; they are not a security boundary. In yolo mode the lead can run most
 commands (the [guard](teams.md#the-lead-only-coordinates) blocks only file edits and integration commands), so it could get around them, for example by editing the team's record or starting another
@@ -113,7 +117,7 @@ how many members work at the same time. Each open session also uses memory, abou
 Code process, so the default limit of 8 means up to nine sessions, around 2 GB. Above a limit of eight,
 rein warns: `A dynamic limit of <max> allows <max + 1> Claude sessions at once. Idle members cost no
 tokens, but each one that works does, and each session uses memory (about 250 MB).` On a machine with
-little memory, pass a lower `--max`. rein never removes a member on its own; to free memory, ask the
+little memory, pass a lower `--max`, or lower it on a running team with `rein team set --max`. rein never removes a member on its own; to free memory, ask the
 lead to remove idle members, or run `rein team remove` yourself.
 
 ## Removing a member
