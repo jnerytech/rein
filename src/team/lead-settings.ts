@@ -37,10 +37,19 @@ export function leadEnv(memory: string): Record<string, string> {
   return { [MEMORY_ENV]: memory };
 }
 
-/** `path` as a permission rule writes an absolute one: `//` first, no trailing slash; a Windows path as Claude Code matches it (`//c/Users/…`). */
+/** `path` as a permission rule writes an absolute one: `//` first, no trailing slash; a Windows path as Claude Code matches it. */
 export function absoluteRulePath(path: string): string {
-  const posix = /^[A-Za-z]:[\\/]/.test(path) ? `${path[0]!.toLowerCase()}/${path.slice(3).replace(/\\/g, '/')}` : path;
-  return `//${posix.replace(/^\/+/, '').replace(/\/+$/, '')}`;
+  return `//${forwardSlashed(path).replace(/^\/+/, '').replace(/\/+$/, '')}`;
+}
+
+/**
+ * A drive or network path of Windows as Claude Code matches it in a rule (`c/Users/…`, `//server/share/…`), the long
+ * forms (`\\?\…`) included. Any other path as it is: on Linux a backslash is part of a name.
+ */
+function forwardSlashed(path: string): string {
+  const short = path.replace(/^\\\\\?\\(UNC\\)?/i, (_, unc: string | undefined) => (unc ? '\\\\' : ''));
+  if (!/^([A-Za-z]:[\\/]|\\\\)/.test(short)) return short;
+  return short.replace(/\\/g, '/').replace(/^([A-Za-z]):\//, (_, drive: string) => `${drive.toLowerCase()}/`);
 }
 
 /** A word for `sh`, quoted only when it needs to be. */

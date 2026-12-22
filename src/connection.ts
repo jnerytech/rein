@@ -327,7 +327,9 @@ function helperCommand(words: readonly string[], platform: NodeJS.Platform, addr
     .map((word, index) => {
       // A backslash at the end would take the closing quote with it.
       if (!/["%!&|<>^\p{Cc}]|\\$/u.test(word)) return `"${word}"`;
-      const what = index === address.at ? address.what : () => word;
+      // It may be refused for a control character, and some terminals obey those.
+      const shown = word.replace(/\p{Cc}/gu, (char) => `\\x${char.charCodeAt(0).toString(16).padStart(2, '0')}`);
+      const what = index === address.at ? address.what : () => shown;
       throw new LocalizedError('rein cannot run the key helper on Windows: a word of its command cannot be quoted.', (t) => t.connection.unquotable(what(t)));
     })
     .join(' ');
@@ -393,8 +395,12 @@ function hideProxyUser(text: unknown): unknown {
   return typeof text === 'string' && hasSecret('HTTPS_PROXY', text) ? '<hidden>' : text;
 }
 
-/** A key helper of rein's: a command of names, as `sh` takes it or as `cmd.exe` does on Windows. */
-const OWN_HELPER = /^(\S+ \S*\/hooks\/(api|env)-key\.js|"[^"]*" "[^"]*\\hooks\\(api|env)-key\.js")(\s|$)/;
+/** Whether a helper is rein's own, a command of names: as `sh` takes it, or as `cmd.exe` does, where the script must be rein's. */
+function ownHelper(command: string): boolean {
+  if (/^\S+ \S*\/hooks\/(api|env)-key\.js(\s|$)/.test(command)) return true;
+  const script = /^"[^"]*" "([^"]*)"(\s|$)/.exec(command)?.[1];
+  return script !== undefined && ['./hooks/api-key.js', './hooks/env-key.js'].some((own) => script === fileURLToPath(new URL(own, import.meta.url)));
+}
 
 /** What a command line shows of a `--settings` value: no credential, no password of a proxy, and no file's content. */
 export function shownSettings(value: string): string {
@@ -403,7 +409,7 @@ export function shownSettings(value: string): string {
     const data: unknown = JSON.parse(value);
     if (!isObject(data)) return value;
     const env = isObject(data.env) ? Object.fromEntries(Object.entries(data.env).map(([name, text]) => [name, SECRET_NAME.test(name) && text !== '' ? '<hidden>' : PROXY_ENV.includes(name) ? hideProxyUser(text) : text])) : data.env;
-    const helper = typeof data.apiKeyHelper === 'string' && data.apiKeyHelper !== '' && !OWN_HELPER.test(data.apiKeyHelper) ? '<hidden>' : data.apiKeyHelper;
+    const helper = typeof data.apiKeyHelper === 'string' && data.apiKeyHelper !== '' && !ownHelper(data.apiKeyHelper) ? '<hidden>' : data.apiKeyHelper;
     return JSON.stringify({ ...data, ...(env === undefined ? {} : { env }), ...(helper === undefined ? {} : { apiKeyHelper: helper }) });
   } catch {
     return '<hidden>';

@@ -338,7 +338,7 @@ error in the middle of a session. rein cannot see inside the session, so it chec
   (it holds the "yes" of item 3) and `~/.config/rein/profiles.env` (`configDenies` today covers only
   `personas` and `context`). They also cover sessions with no guard (solo, members). The lead's guard
   (`src/hooks/lead-guard.ts`) opens only the memory folder, so it already refuses `Write` and `Edit` there.
-- **A Windows path** is written in a rule as `//c/Users/…`. As `//C:\…` Claude Code did not match it: on
+- **A Windows path** is written in a rule as `//c/Users/…`, and a network path as `//server/share/…`. As `//C:\…` Claude Code did not match it: on
   native Windows a `Read` of the profile file went through (measured), and with `//c/…` it is denied.
 - **What the rules stopped, measured** (`claude` 2.1.350, in `bypassPermissions` and `acceptEdits`): `Read`,
   `cat` (absolute, relative, `cat < file`, `cd dir && cat file`, `../`), `grep`, `head`, `tail`, `sed -n p`,

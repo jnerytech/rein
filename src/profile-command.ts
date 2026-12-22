@@ -7,7 +7,7 @@
 import { basename, join, resolve } from 'node:path';
 import { LocalizedError, UsageError } from './args.js';
 import { ENV_PROFILE, FAMILIES, gitChecks, isProfileName, keyNameOf, originOf, readEnvProfiles, describeNote, valueProblem, type Family, type Profile, type Suffix } from './env-profile.js';
-import { checksModes } from './file-place.js';
+import { checksModes, unprotectedPlace } from './file-place.js';
 import { checkoutRoot } from './locations.js';
 import type { MenuTexts } from './menu-texts.js';
 import { acceptProfile, saveProfile } from './project.js';
@@ -239,6 +239,11 @@ export async function addProfile(io: ProfileIo, given: string | undefined, flags
   const answers = await askFields(prompter, io.texts, {}, { ...(flags.url ? { url: flags.url } : {}), models: flags.models, ...(flags.defaultFamily ? { defaultFamily: flags.defaultFamily } : {}), ...(flags.toolSearch ? { toolSearch: flags.toolSearch } : {}), ...(flags.keyMode ? { keyMode: flags.keyMode } : {}), ...(flags.api ? { api: flags.api } : {}), ...(flags.thinking ? { thinking: flags.thinking } : {}) });
   checkConsistent(answers, io.texts);
   const where = flags.where ?? (await prompter.select<'user' | 'project'>(t.qWhere, [{ value: 'user', label: t.whereUser }, { value: 'project', label: t.whereProject }], 'user'));
+  // Said before the key is typed: on native Windows a project outside the user folder has nothing to keep it.
+  if (where === 'project' && !checksModes()) {
+    const { file } = targetOf(io, where);
+    if (unprotectedPlace(file)) io.say(describeNote({ code: 'outside-home', file }, io.texts.envProfile));
+  }
   const key = await askKey(prompter, io.texts, t.qKey);
   const target = targetOf(io, where);
   let exclude = false;

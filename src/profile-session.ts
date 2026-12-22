@@ -262,7 +262,8 @@ function sessionOf(request: ProfileRequest, read: EnvProfiles, name: string, via
   const willAsk = askFirstUse(request, read, profile, origin);
   const record = projectRecordPath(cwd, env);
   const keyFiles = read.profiles.filter((candidate) => candidate.hasKey).map((candidate) => candidate.file);
-  const helper = envKeyCommand([profile.file], origin.text, profile.name);
+  // Built only when it is used: on Windows a command that cannot be quoted stops the start.
+  const helper = profile.keyMode === 'helper' && profile.api !== 'openai' ? envKeyCommand([profile.file], origin.text, profile.name) : '';
   const forced = profileSettings(profile, helper, profileDenies(root, userFile, keyFiles, record));
   return { name: profile.name, mode: profile.api === 'openai' ? 'translator' : profile.keyMode, origin, file: profile.file, forced, via, ...(profile.configDir ? { configDir: profile.configDir } : {}), ...(willAsk ? { willAsk } : {}), ...(profile.api === 'openai' ? { translator: translatorOf(profile) } : {}) };
 }

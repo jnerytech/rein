@@ -7,9 +7,12 @@ import { readEnvProfiles } from '../src/env-profile.js';
 import { insideHome, isUnder } from '../src/file-place.js';
 import { readProfileKey } from '../src/hooks/env-key.js';
 import { MENU_TEXTS } from '../src/menu-texts.js';
+import { addProfile } from '../src/profile-command.js';
+import { startProfileSession } from '../src/profile-session.js';
 import { readSource } from '../src/profile-import.js';
 import { ProfileWriteRefused, writeProfile } from '../src/profile-write.js';
 import { absoluteRulePath } from '../src/team/lead-settings.js';
+import { profileSetup, scripted } from './fakes/profile-io.js';
 import { GIT_ENV, sh, write } from './fakes/repo.js';
 import { tmpDir } from './fakes/tmp.js';
 
@@ -168,13 +171,49 @@ describe('where a file is on Windows', () => {
     expect(absoluteRulePath('/home/a/.env')).toBe('//home/a/.env');
     expect(absoluteRulePath('/home/a/back\\slash')).toBe('//home/a/back\\slash');
   });
+
+  it('writes a network path and the long forms in the same way', () => {
+    expect(absoluteRulePath('\\\\server\\share\\repo\\.env.local')).toBe('//server/share/repo/.env.local');
+    expect(absoluteRulePath('//server/share/repo/.env.local')).toBe('//server/share/repo/.env.local');
+    expect(absoluteRulePath('\\\\wsl.localhost\\Ubuntu\\home\\a\\')).toBe('//wsl.localhost/Ubuntu/home/a');
+    expect(absoluteRulePath('\\\\?\\C:\\Users\\a\\.env')).toBe('//c/Users/a/.env');
+    expect(absoluteRulePath('\\\\?\\UNC\\server\\share\\a\\.env')).toBe('//server/share/a/.env');
+  });
+});
+
+describe('adding and starting a profile on Windows', () => {
+  it('says that a project is outside the user folder before the key is asked', async () => {
+    onPlatform('win32');
+    const w = profileSetup();
+    const prompter = scripted(['anthropic', '', '', '', '', 'none', 'helper', KEY, false, false]);
+    const ask = prompter.password;
+    let before = '';
+    prompter.password = (message, options) => {
+      before = w.lines.join('\n');
+      return ask(message, options);
+    };
+    await addProfile(w.io({ terminal: true, prompter }), 'acme', { models: {}, overwrite: false, url: URL_A, where: 'project' });
+    expect(before).toContain('it is outside your user folder');
+  });
+
+  it('builds no key helper for a profile that has none, so its path stops nothing', () => {
+    onPlatform('win32');
+    const w = world();
+    const config = join(user.home, '100%');
+    const env = { ...GIT_ENV, HOME: user.home, XDG_CONFIG_HOME: config, XDG_STATE_HOME: join(base, 'state'), CLAUDE_CONFIG_DIR: join(base, 'claude') };
+    const start = () => startProfileSession({ cwd: w.root, env, flags: { name: 'env' }, passthrough: [], texts: MENU_TEXTS.en, say: () => {} });
+    w.put(join(config, 'rein', 'profiles.env'), `${PROFILE}REIN_KEY_MODE=token\n`);
+    expect(start()?.mode).toBe('token');
+    w.put(join(config, 'rein', 'profiles.env'), PROFILE);
+    expect(start).toThrow(/cannot run the key helper/);
+  });
 });
 
 describe('the command of the key helper for cmd.exe', () => {
   const NODE = 'C:\\Program Files (x86)\\nodejs\\node.exe';
   const SCRIPT = "C:\\Users\\Zé d'Ávila\\rein\\hooks\\env-key.js";
   const FILE = 'C:\\Users\\a\\.config\\rein\\profiles.env';
-  const BAD = ['"', '%', '!', '&', '|', '<', '>', '^', '\n', '\r', '\u0007'];
+  const BAD = ['"', '%', '!', '&', '|', '<', '>', '^', '\n', '\r', '\u0007', '\u0085'];
 
   /** What the refusal says, in `lang`. */
   function refusal(run: () => unknown, lang: 'en' | 'pt-BR' = 'en'): string {
@@ -194,8 +233,10 @@ describe('the command of the key helper for cmd.exe', () => {
   it('refuses a path that double quotes do not keep, and names it', () => {
     for (const bad of BAD) {
       const path = `C:\\Users\\a${bad}b\\profiles.env`;
-      expect(refusal(() => envKeyCommand([path], ORIGIN_A, 'env', NODE, SCRIPT, 'win32'))).toContain(path);
-      expect(refusal(() => apiKeyCommand(path, URL_A, NODE, SCRIPT, 'win32'))).toContain(path);
+      // Named with its control characters written out, so that no terminal obeys them.
+      const named = path.replace(/\p{Cc}/gu, (char) => `\\x${char.charCodeAt(0).toString(16).padStart(2, '0')}`);
+      expect(refusal(() => envKeyCommand([path], ORIGIN_A, 'env', NODE, SCRIPT, 'win32'))).toContain(named);
+      expect(refusal(() => apiKeyCommand(path, URL_A, NODE, SCRIPT, 'win32'))).toContain(named);
     }
     // A backslash at the end would escape the closing quote.
     expect(() => apiKeyCommand('C:\\Users\\a\\', URL_A, NODE, SCRIPT, 'win32')).toThrow();
@@ -219,9 +260,11 @@ describe('the command of the key helper for cmd.exe', () => {
 
   it('shows the helper of rein in a printed command, and hides any other', () => {
     const shown = (apiKeyHelper: string) => (JSON.parse(shownSettings(JSON.stringify({ apiKeyHelper }))) as { apiKeyHelper: string }).apiKeyHelper;
-    const own = envKeyCommand(['C:\\Users\\ana\\profiles.env'], ORIGIN_A, 'env', 'C:\\Program Files\\nodejs\\node.exe', 'C:\\rein\\dist\\hooks\\env-key.js', 'win32');
+    const own = envKeyCommand(['C:\\Users\\ana\\profiles.env'], ORIGIN_A, 'env', 'C:\\Program Files\\nodejs\\node.exe', undefined, 'win32');
     expect(shown(own)).toBe(own);
     expect(shown(`"C:\\node.exe" "C:\\tools\\mine.js" "${KEY}"`)).toBe('<hidden>');
+    // A script of the user's that is only named as rein's is.
+    expect(shown(`"C:\\node.exe" "C:\\tools\\hooks\\env-key.js" "${KEY}"`)).toBe('<hidden>');
     expect(shown(`echo ${KEY}`)).toBe('<hidden>');
   });
 
