@@ -138,14 +138,14 @@ afterEach(() => vi.restoreAllMocks());
 describe('the mount point of a run', () => {
   it('is recorded at the start: the topmost folder on the disk of the worktrees', () => {
     const f = started();
-    expect(theRun(f).options.worktrees).toEqual({ base: 'main', mount: f.disk });
+    expect(theRun(f).options.worktrees).toEqual({ base: 'main', dir: dirname(f.wt), mount: f.disk });
   });
 
   it('is recorded when a team gets worktrees with set', () => {
     const f = fixture();
     startTeam({ ...teamFromPersonas(['developer']), worktrees: false }, 'team', catalog, { cwd: f.repo }, f.ports);
     setTeam(theRun(f), { worktrees: true }, catalog, f.ports);
-    expect(theRun(f).options.worktrees).toEqual({ base: 'main', mount: f.disk });
+    expect(theRun(f).options.worktrees).toEqual({ base: 'main', dir: join(f.disk, theRun(f).run), mount: f.disk });
   });
 
   it('a start refuses a folder rein cannot look at, before the run is claimed', () => {
@@ -324,6 +324,38 @@ describe('the ways out, and what a disk that is away must not block', () => {
     const said = [...f.ports.info, ...f.ports.warnings, refusal.message].join('\n');
     expect(said).toContain('?[2J');
     expect(said).not.toContain('\u001b[2J');
+  });
+});
+
+describe('a mount in the record that is not a path', () => {
+  const tamper = (f: ReturnType<typeof started>, mount: unknown) =>
+    f.ports.runs.update(theRun(f).run, (r) => {
+      (r.options.worktrees as { mount: unknown }).mount = mount;
+    });
+
+  it.each([7, null, { a: 1 }])('is unavailable to every command and breaks none, with the disk away: %j', (mount) => {
+    const f = down();
+    tamper(f, mount);
+    f.unmount();
+    printStatus(theRun(f), f.ports);
+    stopRun(theRun(f), f.ports);
+    const [entry] = sweepRun(theRun(f).run, f.ports);
+    expect(entry).toMatchObject({ away: true });
+    expect(pruneRuns([theRun(f)], f.ports)).toEqual([]);
+    const refusal = thrown(() => resumeTeam(theRun(f), catalog, { interactive: false, now: NOW }, f.ports));
+    expect(refusal).toBeInstanceOf(RefusedError);
+    expect(refusal.message).toContain('the mount point in the run record is not a path');
+    expect([...f.ports.info, ...f.ports.warnings].join('\n')).toContain('the mount point in the run record is not a path');
+    expectKept(f);
+  });
+
+  it('keeps a missing folder too when the disk is there: nothing says it was deleted', () => {
+    const f = down();
+    tamper(f, 7);
+    renameSync(f.wt, `${f.wt}.moved`);
+    stopRun(theRun(f), f.ports);
+    expect(listed(f, f.wt)).toBe(true);
+    expect(branches(f)).toEqual([f.branch]);
   });
 });
 

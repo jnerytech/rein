@@ -17,7 +17,7 @@ import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import { resolveRunName } from './run-name.js';
 import { boardPath, hostOf, RunBusyError, runDir, runWorkDir, sameProject, type ReadRun, type RunMember, type TeamRun } from './registry.js';
 import { keptWork, sweepRun, type SweepEntry } from './sweep.js';
-import { worktreesDir } from './workspace.js';
+import { runWorktreesDir } from './workspace.js';
 
 export type PruneState = 'stopped' | 'resumable' | 'running';
 
@@ -254,9 +254,9 @@ function archiveBoard(run: TeamRun, ports: TeamPorts): string | undefined {
 }
 
 /** The run's folder of worktrees, left empty once its members' worktrees are removed; one that still holds something stays. */
-function removeWorktreesDir(run: string, ports: TeamPorts): void {
+function removeWorktreesDir(run: TeamRun, ports: TeamPorts): void {
   try {
-    rmdirSync(worktreesDir(run, ports.env));
+    rmdirSync(runWorktreesDir(run, ports.env));
   } catch {
     // Not there, or not empty: a worktree is kept in it.
   }
@@ -303,7 +303,7 @@ export function pruneRuns(runs: TeamRun[], ports: TeamPorts = realPorts(), opts:
           if (keepOrCloseDead(now, ports, closed, notClosed)) return true;
           if (!opts.discard) archived = archiveBoard(now, ports);
           removeWorkDir(now, ports);
-          removeWorktreesDir(run.run, ports);
+          removeWorktreesDir(now, ports);
           return false;
         },
       });

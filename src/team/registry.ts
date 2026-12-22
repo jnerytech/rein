@@ -5,7 +5,7 @@ import { reinStateDir } from '../locations.js';
 import type { PermissionMode, Tier } from '../options.js';
 import { isSessionAlive, nextSessionName, procStartTime } from '../session-name.js';
 import { heldByWindows, openPlain, removeFile, sleepSync, tempPathOf, writeJsonAtomic, writeNewFile, type OpenPorts } from '../fs-util.js';
-import { migrateRun, NewerRunError, olderRunMessage, RUN_SCHEMA_VERSION, type ReadRun, type RunPermission, type RunTier, type TeamRun } from '../shared/run-record.js';
+import { migrateRun, NewerRunError, olderRunMessage, MIN_WRITTEN_VERSION, RUN_SCHEMA_VERSION, type ReadRun, type RunPermission, type RunTier, type TeamRun } from '../shared/run-record.js';
 import type { RunStore } from './ports.js';
 
 export { activeMembers, hostOf, memberCwd, NewerRunError, RUN_SCHEMA_VERSION } from '../shared/run-record.js';
@@ -68,15 +68,15 @@ function tmuxSafe(name: string): string {
 }
 
 /**
- * What goes on disk: the record at the current version (also set on `run`, so the record in memory
- * matches the file). Refuses a record a newer rein wrote, which this one only reads (see `migrateRun`).
+ * What goes on disk: the record at the version it was made with, the current one for a new record (also
+ * set on `run`, so the record in memory matches the file). Refuses a record a newer rein wrote, which this one only reads (see `migrateRun`).
  */
 function recordToWrite(run: TeamRun): TeamRun {
   const { newer, older, ...fields } = run as ReadRun;
   if (newer) throw new NewerRunError(run.run, run.schemaVersion ?? 0);
   if (older) throw new UsageError(olderRunMessage(run.run));
-  run.schemaVersion = RUN_SCHEMA_VERSION;
-  return { ...fields, schemaVersion: RUN_SCHEMA_VERSION };
+  run.schemaVersion = Math.max(run.schemaVersion ?? RUN_SCHEMA_VERSION, MIN_WRITTEN_VERSION);
+  return { ...fields, schemaVersion: run.schemaVersion };
 }
 
 /** Refuses a run from before record version 2 (ADR 0004): resume, add and attach start a new team instead. */
@@ -84,7 +84,7 @@ export function refuseOlder(run: TeamRun): void {
   if ((run as ReadRun).older) throw new UsageError(olderRunMessage(run.run));
 }
 
-/** Writes a run record, at the current version (`RUN_SCHEMA_VERSION`). */
+/** Writes a run record. */
 export function writeRun(run: TeamRun, dir: string = stateDir()): void {
   writeJsonAtomic(join(dir, `${run.run}.json`), recordToWrite(run));
 }

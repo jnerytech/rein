@@ -180,7 +180,7 @@ rein team add developer --profile empresa-b
 - **The name ideas follow the profile.** The menu asks Claude (haiku) for team names. With a profile, the question goes to its gateway and key, never to your own account, and only when the profile names a model. If the gateway refuses it, or the profile's first-use question is still to come, rein offers its own ideas.
 - **See who uses what.** `rein team status` and `rein team list` print the team's profile with its host, and the [hub](hub.md) shows an account column with each session's profile; a session with no profile shows its login instead (`claude.ai`, `gateway <host>`, `Anthropic API key`), and a solo session shows it beside the model.
 
-A team run with profiles has record version 5. An older rein cannot resume it.
+A team run with profiles has a record of version 5 or later. A rein older than version 5 cannot resume it.
 
 ## What rein does to keep the key safe
 

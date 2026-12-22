@@ -13,7 +13,7 @@ import { catalogTuning, limitError, newMember, NO_TUNING, type TuningOf } from '
 import { describePlan, existsError, runPlan, type Plan, type Step } from './plan.js';
 import { forwardedEnv, memberArgs, memberCommand, sessionResumeId, warnIfStalePrompt } from './session-args.js';
 import { requireTrustedMembers } from './start.js';
-import { ALL_WORKTREES, catalogWorkspace, memberWorktree, repoRootOf, requirePlaces, undoWorktree, type WorkspaceOf } from './workspace.js';
+import { ALL_WORKTREES, catalogWorkspace, memberWorktree, repoRootOf, requirePlaces, runWorktreesDir, undoWorktree, type WorkspaceOf } from './workspace.js';
 
 /** What `rein team add <target>` means: a new member of a persona, or a removed member brought back. */
 export type AddTarget = { kind: 'new'; persona: string } | { kind: 'revive'; member: RunMember };
@@ -103,7 +103,7 @@ export interface AddResult {
  */
 function worktreeOnReturn(run: TeamRun, member: RunMember, ports: TeamPorts): RunMember['worktree'] {
   if (member.worktree || !run.options.worktrees || !member.workedIn) return member.worktree;
-  return memberWorktree(run.run, member.name, run.cwd, repoRootOf(run.cwd, ports), ports.env);
+  return memberWorktree(runWorktreesDir(run, ports.env), run.run, member.name, run.cwd, repoRootOf(run.cwd, ports));
 }
 
 /**

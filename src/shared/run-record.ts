@@ -19,8 +19,22 @@ import type { ModelCallsOptions, ModelCallsOver } from './model-calls.js';
  * since every write gives a record the current version.
  * Version 5 added the profile of each session (`gateway` of the lead and of each member, `options.gateway`, `options.gateways`, ADR 0018): an older
  * rein would start a member in the lead's account, whatever profile it has. A version 4 record is read as it is: no session has a profile.
+ * Version 6 records the folder of the run's worktrees (`options.worktrees.dir`, ADR 0005 section 9.3): an older rein would put a new member in the
+ * state folder, and would read a missing disk as a deletion. A record keeps the version it was made with: a version 5 team lives on at 5, so its
+ * lead, which runs the code it started with, can still write it. Only versions 2 to 4 are written at 5.
  */
-export const RUN_SCHEMA_VERSION = 5;
+export const RUN_SCHEMA_VERSION = 6;
+
+/** The version a record of versions 2 to 4 is written at: none of what it lacks makes an older rein misread it. */
+export const MIN_WRITTEN_VERSION = 5;
+
+/** The first version that names the folder of a run's worktrees. A record made before it never gets one. */
+const DIR_VERSION = 6;
+
+/** Whether a record may name its worktrees folder (`options.worktrees.dir`): a new one, or one made at version 6 or later. */
+export function namesWorktreesDir(run: TeamRun): boolean {
+  return (run.schemaVersion ?? RUN_SCHEMA_VERSION) >= DIR_VERSION;
+}
 
 /** The Claude Code folder of a team: the one its sessions take their address, credential and sign-in from. */
 export interface RunProfile {
@@ -110,7 +124,8 @@ export interface MemberHost {
 export interface TeamRun {
   /**
    * Format version of the record. Every record read through `migrateRun` has it; a record about to
-   * be written for the first time may not, and the registry writes `RUN_SCHEMA_VERSION`.
+   * be written for the first time may not, and the registry writes `RUN_SCHEMA_VERSION`. A record that
+   * has one keeps it (see `MIN_WRITTEN_VERSION`).
    */
   schemaVersion?: number;
   run: string;
@@ -147,10 +162,12 @@ export interface TeamRun {
     /**
      * Present once the run has had worktrees (ADR 0005): the branch they start from. Absent: the team shares `run.cwd`.
      * `newMembers: false`: members new to the team share `run.cwd`, and the others keep their worktrees (ADR 0010).
+     * `dir`: the run's folder of worktrees, `<place>/<run>`, with its links resolved, recorded when the run got them (section 9.3). Absent in a
+     * record older than version 6: the folder is then in rein's state folder.
      * `mount`: the mount point of the disk the members' worktrees are on, found when the run got them; while nothing is mounted there,
      * a missing worktree is not taken as deleted (section 9.4). Absent in a run from before it.
      */
-    worktrees?: { base: string; newMembers?: false; mount?: string };
+    worktrees?: { base: string; newMembers?: false; dir?: string; mount?: string };
     /**
      * The run's work folder, absolute, which prune deletes (ADR 0007). Fixed at the team's start, so
      * switching the project's storage mode later does not move a running team's files. A run without
@@ -251,7 +268,7 @@ function knownFields(raw: Fields): Fields {
 
 /**
  * Reads a run record of any version: version 0 has no `schemaVersion`. Known versions keep every
- * field and come back at `RUN_SCHEMA_VERSION` in memory (the file is not touched). A newer version
+ * field and their number (the file is not touched). A newer version
  * is read leniently, known fields only, and marked `newer`. Throws on anything that is not a run
  * record (`listRuns` skips those).
  */
@@ -283,7 +300,7 @@ export function migrateRun(raw: unknown): ReadRun {
     // an emergency stop use them), or it must stop being readable by v2.
     return { ...knownFields(raw), stoppedAt: raw.stoppedAt ?? null, schemaVersion: version, newer: true } as ReadRun;
   }
-  return { ...raw, stoppedAt: raw.stoppedAt ?? null, schemaVersion: RUN_SCHEMA_VERSION } as ReadRun;
+  return { ...raw, stoppedAt: raw.stoppedAt ?? null, schemaVersion: version } as ReadRun;
 }
 
 /** Where a member's session runs: its `host`, or tmux under its `tmux` name in older records. */

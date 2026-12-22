@@ -72,14 +72,14 @@ describe('the record, version 5', () => {
   it('a version 4 record is read as it is: no session has a profile', () => {
     const raw = { schemaVersion: 4, run: 'x-01', team: 'x', cwd: '/x', startedAt: NOW.toISOString(), lead: { persona: 'lead', session: 's' }, members: [{ name: 'm-01', persona: 'm', session: 's2', tmux: 't', addedAt: NOW.toISOString() }], options: { lang: 'en', permission: 'yolo' }, stoppedAt: null };
     const read = migrateRun(raw);
-    expect(read.schemaVersion).toBe(RUN_SCHEMA_VERSION);
+    expect(read.schemaVersion).toBe(4);
     expect(read.newer).toBeUndefined();
     expect(read.lead.gateway).toBeUndefined();
     expect(read.options.gateways).toBeUndefined();
   });
 
   it('an older rein reads version 5 as newer, with the new fields in the ones it knows', () => {
-    const raw = { schemaVersion: 6, run: 'x-01', team: 'x', cwd: '/x', startedAt: NOW.toISOString(), lead: { persona: 'lead', session: 's', gateway: 'a' }, members: [{ name: 'm-01', persona: 'm', session: 's2', tmux: 't', addedAt: NOW.toISOString(), gateway: 'b' }], options: { lang: 'en', permission: 'yolo', gateway: 'a', gateways: { a: { host: 'https://a.example.com:443' } } }, stoppedAt: null };
+    const raw = { schemaVersion: RUN_SCHEMA_VERSION + 1, run: 'x-01', team: 'x', cwd: '/x', startedAt: NOW.toISOString(), lead: { persona: 'lead', session: 's', gateway: 'a' }, members: [{ name: 'm-01', persona: 'm', session: 's2', tmux: 't', addedAt: NOW.toISOString(), gateway: 'b' }], options: { lang: 'en', permission: 'yolo', gateway: 'a', gateways: { a: { host: 'https://a.example.com:443' } } }, stoppedAt: null };
     const read = migrateRun(raw);
     expect(read.newer).toBe(true);
     expect(read.members[0]!.gateway).toBe('b');

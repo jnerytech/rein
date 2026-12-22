@@ -1,5 +1,5 @@
 import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RefusedError } from '../../src/args.js';
 import { textsFor } from '../../src/menu-texts.js';
@@ -158,7 +158,7 @@ describe('rein team set --worktrees', () => {
     const t = team(teamFromPersonas(['developer']), { repo: true });
     const path = t.member('developer-01').worktree!.root;
     t.set({ worktrees: false });
-    expect(t.run().options.worktrees).toEqual({ base: 'main', mount: expect.any(String), newMembers: false });
+    expect(t.run().options.worktrees).toEqual({ base: 'main', dir: dirname(path), mount: expect.any(String), newMembers: false });
     expect(t.fake.info).toEqual([
       `Team ${RUN}: new members share ${t.cwd}. developer-01 keep their worktrees until they leave the team.`,
       'The lead keeps its current instructions until rein team resume: resume the team, or tell the lead.',
@@ -196,7 +196,7 @@ describe('rein team set --worktrees', () => {
   it('on, for a team that never had them: the base is the branch, and only new members get one', () => {
     const t = team({ ...teamFromPersonas(['developer']), worktrees: false }, { repo: true });
     t.set({ worktrees: true });
-    expect(t.run().options.worktrees).toEqual({ base: 'main', mount: expect.any(String) });
+    expect(t.run().options.worktrees).toEqual({ base: 'main', dir: expect.any(String), mount: expect.any(String) });
     expect(t.fake.info[0]).toBe(`Team ${RUN}: new members get a worktree from main. Current members stay where they are.`);
     expect(t.member('developer-01').worktree).toBeUndefined();
     t.add('tester');
@@ -208,7 +208,7 @@ describe('rein team set --worktrees', () => {
     const t = team(teamFromPersonas(['developer']), { repo: true });
     t.set({ worktrees: false });
     t.set({ worktrees: true });
-    expect(t.run().options.worktrees).toEqual({ base: 'main', mount: expect.any(String) });
+    expect(t.run().options.worktrees).toEqual({ base: 'main', dir: expect.any(String), mount: expect.any(String) });
   });
 
   it('is refused outside git, and then the tier is not changed either', () => {

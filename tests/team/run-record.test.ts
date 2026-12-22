@@ -2,7 +2,7 @@ import { mkdirSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSy
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { UsageError } from '../../src/args.js';
-import { activeMembers, memberCwd, migrateRun, NewerRunError, RUN_SCHEMA_VERSION, type TeamRun } from '../../src/shared/run-record.js';
+import { activeMembers, memberCwd, migrateRun, MIN_WRITTEN_VERSION, NewerRunError, RUN_SCHEMA_VERSION, type TeamRun } from '../../src/shared/run-record.js';
 import { stopRun } from '../../src/team/commands.js';
 import { claimRun, listRuns, readRun, resolveRun, stateDir, updateRun, writeRun } from '../../src/team/registry.js';
 import { tmpDir } from '../fakes/tmp.js';
@@ -27,8 +27,8 @@ function versioned(file: string, schemaVersion: number): Record<string, unknown>
 
 /** A record at the current version. */
 const v3 = (file: string): Record<string, unknown> => versioned(file, 3);
-/** The same at the version rein writes now. */
-const current = (file: string): Record<string, unknown> => versioned(file, RUN_SCHEMA_VERSION);
+/** The same as rein writes it back: versions 2 to 4 are written at 5. */
+const rewritten = (file: string): Record<string, unknown> => versioned(file, MIN_WRITTEN_VERSION);
 
 /** A state dir holding `record` as `<run>.json`, with an old mtime. */
 function stateHolding(record: Record<string, unknown>): { dir: string; id: string; path: string } {
@@ -51,7 +51,7 @@ describe('run record versions', () => {
   });
 
   it('lists a record before version 2 under the new name, marked older: no migration (ADR 0004)', () => {
-    expect(RUN_SCHEMA_VERSION).toBe(5);
+    expect(RUN_SCHEMA_VERSION).toBe(6);
     for (const file of V0) {
       const { coordinator, ...rest } = raw(file);
       const run = migrateRun(raw(file));
@@ -62,10 +62,10 @@ describe('run record versions', () => {
     expect([v1.schemaVersion, v1.older]).toEqual([1, true]);
   });
 
-  it('reads a version 2 record as a current one without worktrees: every member works in the run\'s folder', () => {
+  it('reads a version 2 record as one without worktrees: every member works in the run\'s folder', () => {
     const record = versioned('v0-0.14-removed-revived.json', 2);
     const run = migrateRun(record);
-    expect(run).toEqual({ ...record, stoppedAt: record.stoppedAt ?? null, schemaVersion: RUN_SCHEMA_VERSION });
+    expect(run).toEqual({ ...record, stoppedAt: record.stoppedAt ?? null });
     expect([run.older, run.newer]).toEqual([undefined, undefined]);
     expect(run.members.map((m) => memberCwd(run, m))).toEqual(run.members.map(() => run.cwd));
   });
@@ -82,7 +82,7 @@ describe('run record versions', () => {
     expect(revived.members.some((m) => m.revivedAt)).toBe(true);
   });
 
-  it('reads a version 3 record as a current one, with each member\'s worktree and the team\'s base', () => {
+  it('reads a version 3 record, with each member\'s worktree and the team\'s base', () => {
     const record = v3('v0-0.12-static.json');
     const worktree = { root: '/state/worktrees/app-forge-01/architect-01', cwd: '/state/worktrees/app-forge-01/architect-01/pkg', branch: 'rein/app-forge-01/architect-01' };
     const members = record.members as Record<string, unknown>[];
@@ -92,7 +92,7 @@ describe('run record versions', () => {
       options: { ...(record.options as object), worktrees: { base: 'main' } },
     };
     const run = migrateRun(withWorktrees);
-    expect(run).toEqual({ ...withWorktrees, schemaVersion: RUN_SCHEMA_VERSION });
+    expect(run).toEqual(withWorktrees);
     expect(run.members[0]!.worktree).toEqual(worktree);
     expect(run.options.worktrees).toEqual({ base: 'main' });
     expect(run.older).toBeUndefined();
@@ -101,7 +101,7 @@ describe('run record versions', () => {
   it('reads a version 3 record without worktrees or a Claude Code folder: the team shares one folder', () => {
     const record = v3('v0-0.12-static.json');
     const run = migrateRun(record);
-    expect(run).toEqual({ ...record, schemaVersion: RUN_SCHEMA_VERSION });
+    expect(run).toEqual(record);
     expect(run.older).toBeUndefined();
     // No folder: the field says so, and not the version (ADR 0012).
     expect(run.options.profile).toBeUndefined();
@@ -112,7 +112,7 @@ describe('run record versions', () => {
     const base = v3('v0-0.12-static.json');
     const run = migrateRun({ ...base, schemaVersion: 99, options: { ...(base.options as object), network } });
     expect(run.options.network).toEqual(network);
-    const { dir, id, path } = stateHolding({ ...current('v0-0.12-static.json'), options: { ...(raw('v0-0.12-static.json').options as object), network } });
+    const { dir, id, path } = stateHolding({ ...rewritten('v0-0.12-static.json'), options: { ...(raw('v0-0.12-static.json').options as object), network } });
     updateRun(id, () => {}, { dir });
     expect(JSON.parse(readFileSync(path, 'utf8')).options.network).toEqual(network);
     // A record without the field has none: the commands that need it say so.
@@ -178,17 +178,17 @@ describe('registry and record versions', () => {
     }
   });
 
-  it('changes a version 2 record and writes it at the current version, keeping the other fields', () => {
+  it('changes a version 2 record and writes it at version 5, keeping the other fields', () => {
     const { dir, id, path } = stateHolding(versioned('v0-0.14-removed-revived.json', 2));
     updateRun(id, () => {}, { dir });
-    expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual(current('v0-0.14-removed-revived.json'));
+    expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual(rewritten('v0-0.14-removed-revived.json'));
   });
 
-  it('writes a version 3 record at version 4 when it is changed, keeping the other fields and adding no folder', () => {
+  it('writes a version 3 record at version 5 when it is changed, keeping the other fields and adding no folder', () => {
     const { dir, id, path } = stateHolding(v3('v0-0.14-removed-revived.json'));
     updateRun(id, () => {}, { dir });
     const written = JSON.parse(readFileSync(path, 'utf8'));
-    expect(written).toEqual(current('v0-0.14-removed-revived.json'));
+    expect(written).toEqual(rewritten('v0-0.14-removed-revived.json'));
     expect(written.options).not.toHaveProperty('profile');
   });
 
