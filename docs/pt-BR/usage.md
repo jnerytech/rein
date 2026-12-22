@@ -326,9 +326,9 @@ janela mesmo quando as suas configurações do Claude Code guardam outra. O Clau
 próprio modelo, então um modelo de 200K compacta como compactaria com 200K. Uma janela menor faz as sessões longas
 gastarem menos tokens. A flag exige o Claude Code v2.1.221 ou mais novo.
 
-Um gateway, ou o servidor atrás dele, pode aceitar menos do que o Claude Code supõe: ele não detecta um limite
-menor, e supõe 1M para um nome de modelo que não reconhece. Se o seu aceita menos de 400K, defina
-`REIN_AUTOCOMPACT` com o limite dele.
+Um gateway, ou o servidor atrás dele, pode aceitar menos do que o Claude Code supõe: o Claude Code não detecta um
+limite menor, e supõe 1M para um nome de modelo que não reconhece. Se o seu aceita menos de 400K, defina
+`REIN_AUTOCOMPACT` com o limite dele (100K ou mais).
 
 Para mudar isso:
 
