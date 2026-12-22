@@ -67,6 +67,10 @@ narrower or lower one; until you type `/team`, resizing the terminal switches be
 the table at any size. The table takes at most half of the terminal's rows, so the conversation and the prompt
 stay on screen.
 
+The `[-]` at the top right is Claude Code's own. A click on it, or `ctrl+x ctrl+a`, hides the whole hub, table or
+line, in a team or in a single session, and `/team` and `/hub` then show nothing. `ctrl+x ctrl+a` again, or a click on
+the `plugin panel hidden` line left in its place, brings it back.
+
 Times in the table count up every second; the data is read again every 5 seconds. The hub only reads: it
 changes nothing in the team. The hub is in English, whatever the team's language.
 

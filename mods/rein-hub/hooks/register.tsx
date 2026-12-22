@@ -56,8 +56,12 @@ type Ctx = {
   self?: { state: 'busy' | 'idle'; since: number }
   selfLimit?: number
   selfCompact?: 'on' | 'off'
-  /** Whether the last drawing above the prompt was the table. */
-  isTableUp?: boolean
+  /** Whether the last drawing above the prompt was the table, for each surface: each draws at its own size. */
+  tableUp: Map<string, boolean>
+}
+
+function isTableOnScreen(ctx: Ctx): boolean {
+  return [...ctx.tableUp.values()].includes(true)
 }
 
 /** Where this session compacts, as the session HUD shows it, and the model's window. */
@@ -130,9 +134,9 @@ async function patchSelf($: EngineInterface, ctx: Ctx): Promise<void> {
   }
 }
 
-/** Each second, while the table is up: move its clock and this session's row. The one line shows no times. */
+/** Each second, while some surface shows the table: move its clock and this session's row. The one line shows no times. */
 async function second($: EngineInterface, ctx: Ctx): Promise<void> {
-  if (!ctx.isTableUp) return
+  if (!isTableOnScreen(ctx)) return
   await patchSelf($, ctx)
   const now = await $.clock.now()
   await update($, clock, () => now)
@@ -159,7 +163,7 @@ async function refresh($: EngineInterface, ctx: Ctx): Promise<void> {
 }
 
 export const register: Register = on => {
-  const ctx: Ctx = { isRefreshing: false }
+  const ctx: Ctx = { isRefreshing: false, tableUp: new Map() }
   // A session with no team has its own, smaller hub (solo.tsx).
   registerSolo(on)
 
@@ -201,9 +205,10 @@ export const register: Register = on => {
 
   on('command.run', { command: 'team' }, async $ => {
     if (!(await teamRun($))) return { text: W.noTeam }
-    // The other of what is on screen: before the first /team that is what the terminal's size gave.
-    const isUp = ctx.isTableUp ?? (await read($, isTableOpen)) ?? false
-    ctx.isTableUp = !isUp
+    // The other of what the terminal shows: before the first /team that is what its size gave, and
+    // another screen on the session (Remote Control) may show the one line beside it.
+    const isUp = ctx.tableUp.get('terminal') ?? (await read($, isTableOpen)) ?? isTableOnScreen(ctx)
+    ctx.tableUp.set('terminal', !isUp)
     await update($, isTableOpen, () => !isUp)
     return { text: isUp ? 'rein hub: closed.' : 'rein hub: opened.' }
   })
@@ -213,7 +218,7 @@ export const register: Register = on => {
     if (!s) return (await soloBandRow($, e, e.props.hasSurvey)) ?? next(e)
     if (e.props.hasSurvey) return next(e)
     const isOpen = (await read($, isTableOpen)) ?? hasRoom(e.viewport)
-    ctx.isTableUp = isOpen
+    ctx.tableUp.set(e.surface, isOpen)
     if (!isOpen && s.error) return next(e)
     const { Box, Text } = $.ui.resolve(e)
     const w = W

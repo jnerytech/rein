@@ -67,6 +67,10 @@ estreito ou mais baixo; até você digitar `/team`, redimensionar o terminal alt
 a tabela em qualquer tamanho. A tabela ocupa no máximo metade das linhas do terminal, então a conversa e o
 prompt continuam na tela.
 
+O `[-]` no canto superior direito é do próprio Claude Code. Um clique nele, ou `ctrl+x ctrl+a`, esconde o hub
+inteiro, tabela ou linha, numa equipe ou numa sessão avulsa, e aí o `/team` e o `/hub` não mostram nada.
+`ctrl+x ctrl+a` de novo, ou um clique na linha `plugin panel hidden` que fica no lugar, traz o hub de volta.
+
 Os tempos da tabela aumentam a cada segundo; os dados são lidos de novo a cada 5 segundos. O hub só lê: ele
 não muda nada na equipe. O hub é em inglês, seja qual for o idioma da equipe.
 

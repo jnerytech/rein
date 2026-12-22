@@ -825,6 +825,23 @@ test('/team switches between the table and the one line, and what was asked for 
   expect(opens).toEqual([])
 })
 
+test('another screen on the session, drawn at its own size, changes neither /team nor the clock at the terminal', async ($, on) => {
+  const clock = world(on, TEAM_ENV)
+  await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+  const terminal = await $.ui.mount({ ...WIDE, surface: 'terminal' })
+  // Remote Control: a phone, which measures no terminal, draws the one line after the table was drawn.
+  const phone = await $.ui.mount({ ...BAND, surface: 'mobile' })
+  await clock.advance(3000)
+  expect((await terminal.find({ type: 'Text', text: /developer-01/ }))?.text).toMatch(/busy 15s /)
+  expect(await teamCommand($)).toMatchObject({ text: 'rein hub: closed.' })
+  expect(await terminal.find({ type: 'Text', text: /^ +member / })).toBeUndefined()
+  expect(await teamCommand($)).toMatchObject({ text: 'rein hub: opened.' })
+  // What was asked for holds on every screen.
+  expect(await phone.find({ type: 'Text', text: /^ +member / })).toBeDefined()
+  await phone.unmount()
+  await terminal.unmount()
+})
+
 test('in a low terminal the first /team opens the table', async ($, on) => {
   world(on, TEAM_ENV)
   await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
