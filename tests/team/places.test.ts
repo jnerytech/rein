@@ -3,10 +3,10 @@ import { dirname, join, resolve, sep } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RefusedError } from '../../src/args.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
-import { printStatus, removeMember, stopRun } from '../../src/team/commands.js';
+import { printStatus, removeCommand, removeMember, stopRun } from '../../src/team/commands.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { addMember, refreshMembers, resumeTeam, runMemberSession, startTeam } from '../../src/team/launch.js';
-import { pruneRuns } from '../../src/team/prune.js';
+import { prune, pruneRuns } from '../../src/team/prune.js';
 import { setTeam } from '../../src/team/set.js';
 import { sweepRun } from '../../src/team/sweep.js';
 import { worktreesDir } from '../../src/team/workspace.js';
@@ -244,6 +244,89 @@ describe('sweep, stop, remove and prune with the disk not mounted', () => {
   });
 });
 
+describe('the ways out, and what a disk that is away must not block', () => {
+  it('remove --discard drops the worktree of a member that a plain remove already took out', () => {
+    const f = down();
+    f.unmount();
+    removeCommand(theRun(f), 'developer-01', false, f.ports);
+    expect(developer(f).worktree).toBeDefined();
+    expect(f.ports.warnings.join('\n')).not.toContain('unmerged work');
+    removeCommand(theRun(f), 'developer-01', true, f.ports);
+    expect(developer(f).worktree).toBeUndefined();
+    expect(listed(f, f.wt)).toBe(false);
+    expect(branches(f)).toEqual([]);
+    expect(() => removeCommand(theRun(f), 'developer-01', true, f.ports)).toThrow(/already removed/);
+  });
+
+  it('a stopped run that holds nothing is pruned while its disk is away', () => {
+    const f = down();
+    rmSync(join(f.wt, 'wip.txt'));
+    stopRun(theRun(f), f.ports);
+    expect(branches(f)).toEqual([]);
+    f.unmount();
+    expect(pruneRuns([theRun(f)], f.ports)).toHaveLength(1);
+  });
+
+  it('a run is not pruned when git cannot say what it has of the worktree', () => {
+    const f = down();
+    f.unmount();
+    const git = f.ports.git;
+    f.ports.git = (dir, args) => (args[0] === 'worktree' && args[1] === 'list' ? { ok: false, out: '', err: 'no repository' } : git(dir, args));
+    expect(pruneRuns([theRun(f)], f.ports)).toEqual([]);
+  });
+
+  it('a folder left by a discarded worktree is not taken as one, once the disk is back', () => {
+    const f = down();
+    removeMember(theRun(f), 'developer-01', () => undefined, {}, NOW, f.ports);
+    f.unmount();
+    sweepRun(theRun(f).run, f.ports, { members: ['developer-01'], discard: true });
+    f.mount();
+    const err = thrown(() => addMember(theRun(f), 'developer-01', {}, catalog, NOW, f.ports));
+    expect(err).toBeInstanceOf(RefusedError);
+    expect(err.message).toContain(f.wt);
+    expect(err.message).toContain('move the folder away');
+    expect(f.ports.host.starts).toEqual([]);
+    expect(developer(f).removedAt).toBeDefined();
+    expect(readFileSync(join(f.wt, 'wip.txt'), 'utf8')).toBe('wip');
+  });
+
+  it('--discard does not say the files stay when the disk came back before it ran', () => {
+    const f = down();
+    f.unmount();
+    const update = f.ports.runs.update.bind(f.ports.runs);
+    f.ports.runs.update = (id, change) => {
+      if (!existsSync(f.wt)) f.mount();
+      return update(id, change);
+    };
+    const [entry] = sweepRun(theRun(f).run, f.ports, { leaving: true, discard: true });
+    expect(entry).toMatchObject({ outcome: 'discarded' });
+    expect(entry!.note ?? '').not.toContain('stay on that disk');
+    expect(existsSync(f.wt)).toBe(false);
+  });
+
+  it('prune --dry-run says that the disk is not mounted', async () => {
+    const f = down();
+    f.unmount();
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    await prune({ runs: [theRun(f).run], all: false, yes: true, dryRun: true, discard: false }, { cwd: f.repo, interactive: false, ports: f.ports });
+    expect([...f.ports.info, ...log.mock.calls.map((c) => String(c[0]))].join(' ').replace(/\s+/g, ' ')).toContain(`nothing is mounted at ${f.disk}`);
+  });
+
+  it('shows the mount point of the record without its control characters', () => {
+    const f = down();
+    f.ports.runs.update(theRun(f).run, (r) => {
+      r.options.worktrees!.mount = `${f.disk}/\u001b[2J`;
+    });
+    f.unmount();
+    printStatus(theRun(f), f.ports);
+    stopRun(theRun(f), f.ports);
+    const refusal = thrown(() => resumeTeam(theRun(f), catalog, { interactive: false, now: NOW }, f.ports));
+    const said = [...f.ports.info, ...f.ports.warnings, refusal.message].join('\n');
+    expect(said).toContain('?[2J');
+    expect(said).not.toContain('\u001b[2J');
+  });
+});
+
 describe('the commands that refuse while the disk is not mounted', () => {
   it('resume starts nobody and leaves the record as it was', () => {
     const f = down();
@@ -274,6 +357,28 @@ describe('the commands that refuse while the disk is not mounted', () => {
     expect(f.ports.host.starts).toEqual([]);
     expect(theRun(f)).toEqual(before);
     expectKept(f);
+  });
+
+  it('refresh stops no further member once the disk is gone', () => {
+    const f = fixture();
+    startTeam(teamFromPersonas(['developer', 'debugger']), 'team', catalog, { cwd: f.repo }, f.ports);
+    const members = theRun(f).members;
+    for (const m of members) {
+      f.ports.claude.live.set(m.session, 'idle');
+      f.ports.claude.save(m.worktree!.cwd, m.session, 'conversation', NOW);
+    }
+    f.ports.host.starts.length = 0;
+    const stop = f.ports.host.stop.bind(f.ports.host);
+    let stops = 0;
+    f.ports.host.stop = (id) => {
+      if (stops++ === 0) f.unmount();
+      for (const m of members) if (id.endsWith(m.name)) f.ports.claude.live.delete(m.session);
+      return stop(id);
+    };
+    const err = thrown(() => refreshMembers(theRun(f), members.map((m) => m.name), {}, catalog, f.ports));
+    expect(err).toBeInstanceOf(RefusedError);
+    expect(stops).toBe(1);
+    expect(f.ports.host.sessions.size).toBe(1);
   });
 
   it('a disk that goes after the member stopped is seen again before its worktree is made', () => {

@@ -1,5 +1,5 @@
-import { chmodSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync } from 'node:fs';
-import { dirname, isAbsolute, join, relative } from 'node:path';
+import { chmodSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync, realpathSync } from 'node:fs';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { runGit, type GitResult } from '../locations.js';
 
 /**
@@ -294,6 +294,23 @@ export function reset(git: Git, spec: WorktreeSpec, checked: WorktreeState): Res
     return { ok: false, reason: `the branch ${branch} is not at ${checked.base} after the reset` };
   }
   return { ok: true };
+}
+
+/** Whether git lists a worktree at `path`; undefined when git does not answer. A folder is compared by where it really is. */
+export function isListed(git: Git, repo: string, path: string): boolean | undefined {
+  const list = git(repo, ['worktree', 'list', '--porcelain']);
+  if (!list.ok) return undefined;
+  const real = (at: string): string => (existsSync(at) ? realpathSync.native(at) : resolve(at));
+  const wanted = real(path);
+  return list.out.split('\n').some((line) => line.startsWith('worktree ') && real(line.slice('worktree '.length).trim()) === wanted);
+}
+
+/**
+ * Whether git says it has neither the worktree at `path` nor its branch, so nothing of it is left to lose.
+ * A git that does not answer says nothing.
+ */
+export function isForgotten(git: Git, { repo, path, branch }: WorktreeSpec): boolean {
+  return isListed(git, repo, path) === false && !git(repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]).ok;
 }
 
 /** Why git has the worktree locked, when it does and says so. */

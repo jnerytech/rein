@@ -337,6 +337,21 @@ export function removeMember(
   return member;
 }
 
+/**
+ * `rein team remove`: the member leaves (`removeMember`), then its worktree goes or is kept with the work
+ * in it, its session stopped first (ADR 0005, S5). With `discard`, a member removed before whose worktree
+ * was kept goes straight to the sweep: that is the way out the kept worktree was told.
+ */
+export function removeCommand(run: TeamRun, memberName: string, discard: boolean | undefined, ports: TeamPorts = realPorts()): void {
+  const found = discard ? findMember(ports.runs.read(run.run), memberName) : undefined;
+  let member = found?.removedAt && found.worktree ? found : undefined;
+  if (!member) {
+    member = removeMember(run, memberName, undefined, {}, undefined, ports);
+    ports.out.info(`Removed ${member.name} from team ${run.run}.`);
+  }
+  sweepRun(run.run, ports, { members: [member.name], leaving: true, discard });
+}
+
 /** The team's default profile at the end of its line in `rein team list`; nothing for a team with none. */
 function profileOf(run: TeamRun): string {
   const label = profileLabel(run, run.options.gateway);

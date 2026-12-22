@@ -1,12 +1,13 @@
 import { accessSync, constants, existsSync, rmdirSync } from 'node:fs';
 import { basename, dirname, join, relative } from 'node:path';
 import { RefusedError } from '../args.js';
+import { plain } from '../fs-util.js';
 import { checkoutRoot, contextRoot, realRoot } from '../locations.js';
 import { textsFor } from '../menu-texts.js';
 import { personaWorkspace, type PersonaCatalog, type Workspace } from '../personas.js';
 import type { TeamPorts } from './ports.js';
 import { stateDir, type MemberWorktree, type RunMember, type TeamRun } from './registry.js';
-import { create, remove, type Git, type WorktreeSpec } from './worktree.js';
+import { create, isListed, remove, type Git, type WorktreeSpec } from './worktree.js';
 
 /**
  * Where each team member works (ADR 0005, step 3): the main checkout, or a git worktree of its own
@@ -136,7 +137,7 @@ export function placeState(run: TeamRun, folder: string, ports: TeamPorts): Plac
 
 /** Why a folder is not available, as the sweep and `status` say it. */
 export function whyUnavailable(why: Unavailable): string {
-  return 'mount' in why ? `nothing is mounted at ${why.mount}` : `rein cannot look at it (${why.code})`;
+  return 'mount' in why ? `nothing is mounted at ${plain(why.mount)}` : `rein cannot look at it (${why.code})`;
 }
 
 /** Refuses when `folder` is not available, in the run's language. `who`: the member whose worktree it is. */
@@ -144,7 +145,8 @@ export function requireFolder(run: TeamRun, folder: string, ports: TeamPorts, wh
   const place = placeState(run, folder, ports);
   if (place.state !== 'unavailable') return;
   const texts = textsFor(run.options.lang).place;
-  const why = 'mount' in place ? texts.unmounted(folder, place.mount) : texts.unreadable(folder, place.code);
+  // Both come from the record, which a member can write.
+  const why = 'mount' in place ? texts.unmounted(plain(folder), plain(place.mount)) : texts.unreadable(plain(folder), place.code);
   throw new WorktreeError(who === undefined ? why : `${who}: ${why}`);
 }
 
@@ -208,7 +210,11 @@ export type EnsureMode = 'new' | 'again';
 export function ensureWorktree(run: TeamRun, member: RunMember, mode: EnsureMode, ports: TeamPorts): 'created' | 'present' {
   const spec = worktreeSpec(run, member, ports);
   if (!spec) return 'present';
-  if (mode === 'again' && existsSync(join(spec.path, '.git'))) return 'present';
+  if (mode === 'again' && existsSync(join(spec.path, '.git'))) {
+    // Left behind by a worktree discarded while its disk was away: a member started in it could not use git.
+    if (isListed(ports.git, spec.repo, spec.path) === false) throw new WorktreeError(`${member.name}: ${textsFor(run.options.lang).place.stale(plain(spec.path))}`);
+    return 'present';
+  }
   // Again, under the lock: the disk may have gone since the command's own check (ADR 0005, section 9.4).
   requireFolder(run, spec.path, ports, member.name);
   if (mode === 'again') {

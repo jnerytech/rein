@@ -92,13 +92,16 @@ a run ganha as worktrees, e enquanto não há nada montado ali ele não descarta
 
 Monte o disco e rode o comando de novo: o trabalho está como estava. Se o disco não vai voltar, o
 `--discard` (`remove` e `prune`) descarta a entrada do git e a branch; os arquivos ficam naquele disco.
+O `remove --discard` também vale para um membro que um `remove` sem a opção já tirou. Se o disco voltar
+depois disso, a pasta continua lá e o git não a conhece: o `add` pede que você a mova antes.
 
 Uma pasta que o rein não consegue acessar (permissão negada, um disco com falha) é tratada do mesmo jeito.
 Uma pasta que não existe enquanto o disco dela está lá foi apagada: valem as regras da
 [varredura](#varrendo-as-worktrees), e o `rein team resume` a cria de novo. O rein não distingue um disco de
-outro montado no lugar dele no mesmo ponto, e um bind mount ausente é lido como pasta apagada. Uma run
-iniciada antes de o rein gravar o ponto de montagem não o tem, então uma pasta ausente dos membros dela
-conta como apagada.
+outro montado no lugar dele no mesmo ponto, e um bind mount ausente é lido como pasta apagada. O ponto de
+montagem é gravado uma vez só: worktrees movidas depois para um disco próprio não ficam cobertas. Uma run
+iniciada antes de o rein gravar o ponto não o tem, então uma pasta ausente dos membros dela conta como
+apagada.
 
 ## Versão do git
 

@@ -16,7 +16,7 @@ import { findTeam } from './definition.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import { resolveRunName } from './run-name.js';
 import { boardPath, hostOf, RunBusyError, runDir, runWorkDir, sameProject, type ReadRun, type RunMember, type TeamRun } from './registry.js';
-import { keptWork, sweepRun } from './sweep.js';
+import { keptWork, sweepRun, type SweepEntry } from './sweep.js';
 import { worktreesDir } from './workspace.js';
 
 export type PruneState = 'stopped' | 'resumable' | 'running';
@@ -132,12 +132,28 @@ function describeRun(entry: PruneEntry, now: Date, withFolder: boolean, home?: s
   return [entry.run.run, ...folder, entry.state, timeAgo(entry.lastActivity, now), ...deadNote(entry.dead)].join(' · ');
 }
 
+/**
+ * Why worktrees keep a run: the members whose work does, and for the others what rein says of them (git
+ * could not be read, their disk is not mounted), for which `--discard` is not the first way out.
+ */
+function whyHeld(held: SweepEntry[]): { working: string[]; reasons: string } {
+  const unread = held.filter((e) => !e.work && e.note);
+  return {
+    working: held.filter((e) => !unread.includes(e)).map((e) => e.member),
+    reasons: unread.map((e) => `${e.member}: ${e.note}`).join('; '),
+  };
+}
+
 /** What `--dry-run` says of a run: it would be deleted (and which sessions closed), or it is running or holds work and is skipped. */
 function dryRunLine(entry: PruneEntry, now: Date, withFolder: boolean, ports: TeamPorts, discard: boolean | undefined, home?: string): string {
   if (entry.state === 'running') return `${entry.run.run} is running: skipped`;
   if ((entry.run as ReadRun).newer) return `${entry.run.run} was written by a newer rein: skipped`;
   const kept = discard ? [] : keptWork(sweepRun(entry.run.run, ports, { dryRun: true, leaving: true }));
-  if (kept.length) return `${entry.run.run} holds work in worktrees: skipped (${kept.map((e) => e.member).join(', ')}); rein team prune --discard drops it`;
+  if (kept.length) {
+    const { working, reasons } = whyHeld(kept);
+    const holds = working.length ? `holds work in worktrees: skipped (${working.join(', ')}); rein team prune --discard drops it` : 'is skipped';
+    return `${entry.run.run} ${holds}${reasons ? `; ${reasons}` : ''}`;
+  }
   const closes = entry.dead.length ? `, closing ${entry.dead.join(', ')}` : '';
   return `Would delete ${describeRun(entry, now, withFolder, home)}${closes}`;
 }
@@ -275,13 +291,9 @@ export function pruneRuns(runs: TeamRun[], ports: TeamPorts = realPorts(), opts:
       }
       const held = keptWork(sweepRun(run.run, ports, { leaving: true, discard: opts.discard }));
       if (held.length) {
-        // A worktree git could not be read for (the base is gone, say) says why; `--discard` is not its way out.
-        const unread = held.filter((e) => !e.work && e.note);
-        ports.out.warn(
-          unread.length === held.length
-            ? `rein: ${run.run} kept: ${held.map((e) => `${e.member}: ${e.note}`).join('; ')}`
-            : `rein: ${run.run} kept: its worktrees hold work (${held.map((e) => e.member).join(', ')}); merge it, or run rein team prune --discard ${run.run}`,
-        );
+        const { working, reasons } = whyHeld(held);
+        const holds = working.length ? `its worktrees hold work (${working.join(', ')}); merge it, or run rein team prune --discard ${run.run}` : '';
+        ports.out.warn(`rein: ${run.run} kept: ${[holds, reasons].filter(Boolean).join('; ')}`);
         continue;
       }
       // The board folder goes in the same lock as the record, so a new run cannot take the id in between (N9).

@@ -86,10 +86,12 @@ function refreshMember(runId: string, name: string, force: boolean, catalog: Per
   if (member.removedAt) return { kind: 'gone', refused: removedMessage(run, member) };
   // Checked before the stop: the member's process could not start again.
   if (!catalog.has(member.persona)) return { kind: 'failed', refused: `${name} uses the persona "${member.persona}", which no longer exists.` };
-  // Before the stop too: a member that cannot start again must not be stopped.
+  // Before the stop too: a member that cannot start again must not be stopped. Its disk may have gone since the first member.
   try {
+    requirePlaces(run, [member], ports);
     checkConnection(ports, memberCwd(run, member), run.options.lang, run.options.network);
   } catch (err) {
+    if (err instanceof WorktreeError) return { kind: 'failed', refused: err.message };
     if (err instanceof LocalizedError) return { kind: 'failed', refused: `${name}: ${err.message}` };
     throw err;
   }

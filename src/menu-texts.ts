@@ -454,6 +454,7 @@ const en = {
       `${folder} is not available: nothing is mounted at ${mount}. Mount that disk, then run the command again.`,
     unreadable: (folder: string, code: string): string => `${folder} is not available: rein cannot look at it (${code}).`,
     unwritable: (folder: string): string => `rein cannot write to ${folder}, where the members' worktrees go.`,
+    stale: (folder: string): string => `${folder} is left over from a worktree git no longer has: move the folder away, then run the command again.`,
   },
   /** A run named by its team (`rein team stop coe-gen-ia`): what is said when the name does not point at one run. */
   runName: {
@@ -1476,6 +1477,7 @@ const ptBR: MenuTexts = {
     unmounted: (folder, mount) => `${folder} não está disponível: não há nada montado em ${mount}. Monte esse disco e rode o comando de novo.`,
     unreadable: (folder, code) => `${folder} não está disponível: o rein não consegue acessar essa pasta (${code}).`,
     unwritable: (folder) => `O rein não consegue escrever em ${folder}, onde ficam as worktrees dos membros.`,
+    stale: (folder) => `${folder} sobrou de uma worktree que o git não tem mais: mova essa pasta para outro lugar e rode o comando de novo.`,
   },
   runName: {
     several: (name) => `"${name}" é a equipe de várias runs neste projeto; diga a que você quer:`,

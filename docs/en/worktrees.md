@@ -91,13 +91,16 @@ run gets its worktrees, and while nothing is mounted there it drops none of them
 - `rein team status` shows the member under `not available`.
 
 Mount the disk and run the command again: the work is as it was. If the disk will not come back, `--discard`
-(`remove` and `prune`) drops git's entry and the branch; the files stay on that disk.
+(`remove` and `prune`) drops git's entry and the branch; the files stay on that disk. `remove --discard` also
+works on a member that a plain `remove` already took out. If the disk does come back after that, the folder
+is still there and git does not know it: `add` asks you to move it away first.
 
 A folder rein cannot look at (permission denied, a failing disk) is treated the same way. A folder that is
 missing while its disk is there was deleted: the rules of [sweeping](#sweeping-worktrees) apply, and
 `rein team resume` makes it again. rein cannot tell a disk from one mounted in its place at the same point,
-and a bind mount that is not there reads as a deleted folder. A run that started before rein recorded the
-mount point has none, so a missing folder of its members counts as deleted.
+and a bind mount that is not there reads as a deleted folder. The mount point is recorded once: worktrees
+moved to a disk of their own later are not covered. A run that started before rein recorded it has none, so a
+missing folder of its members counts as deleted.
 
 ## Git version
 

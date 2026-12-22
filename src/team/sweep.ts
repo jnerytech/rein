@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import type { TeamPorts } from './ports.js';
 import type { ReadRun, RunMember, TeamRun } from './registry.js';
 import { placeState, whyUnavailable, worktreeSpec, type Unavailable } from './workspace.js';
-import { discard, remove, reset, state, type Git, type WorktreeSpec, type WorktreeState } from './worktree.js';
+import { discard, isForgotten, remove, reset, state, type Git, type WorktreeSpec, type WorktreeState } from './worktree.js';
 
 /**
  * The sweep (ADR 0005, section 4 and step 4): looks at each member's worktree and, without losing
@@ -52,6 +52,8 @@ export interface SweepEntry {
   note?: string;
   /** The member is leaving, so a kept worktree is work that would have been lost. */
   leaving: boolean;
+  /** Its folder was not available, so rein does not know what it holds. */
+  away?: true;
 }
 
 type Action = 'reset' | 'unchanged' | 'remove' | 'discard' | 'busy' | 'keep';
@@ -66,6 +68,7 @@ interface Decision {
   checked?: WorktreeState;
   work?: string;
   note?: string;
+  away?: true;
 }
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -126,7 +129,11 @@ function decide(run: TeamRun, member: RunMember, spec: WorktreeSpec, ports: Team
   const base: Decision = { member, spec, leaving, action: 'keep' };
   const place = placeState(run, spec.path, ports);
   const away = place.state === 'unavailable';
-  if (away && !opts.discard) return { ...base, note: awayNote(place) };
+  if (away) {
+    // `stop` removes a merged worktree and its branch, and the record still names it: then nothing on the disk is rein's to keep.
+    if (leaving && isForgotten(git, spec)) return undefined;
+    if (!opts.discard) return { ...base, away, note: awayNote(place) };
+  }
   // The folder first: it costs no git, and the branch only matters when the folder is gone.
   if (!away && !existsSync(spec.path) && !git(spec.repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${spec.branch}`]).ok) {
     // A removed member's record may still name it (one from before `forget`): it was cleaned when it was removed.
@@ -144,11 +151,11 @@ function decide(run: TeamRun, member: RunMember, spec: WorktreeSpec, ports: Team
     found = state(git, spec);
   } catch (err) {
     const note = err instanceof Error ? err.message : String(err);
-    return opts.discard ? goes({ ...base, note: away ? FILES_STAY : note }, 'discard') : { ...base, note };
+    return opts.discard ? goes({ ...base, note }, 'discard') : { ...base, note };
   }
   const work = describeWork(git, spec, found);
   const read = { ...base, checked: found, work };
-  if (opts.discard) return goes(away ? { ...read, note: FILES_STAY } : read, 'discard');
+  if (opts.discard) return goes(read, 'discard');
   if (found.kind !== 'merged') return { ...read, action: 'keep' };
   if (leaving) return goes(read, 'remove');
   // Its folder was deleted by hand: nothing to reset (git has no folder to run in); resume or add makes it again.
@@ -166,6 +173,7 @@ function entry(d: Decision, outcome: SweepOutcome, note?: string): SweepEntry {
     leaving: d.leaving,
     ...(d.work ? { work: d.work } : {}),
     ...((note ?? d.note) ? { note: note ?? d.note } : {}),
+    ...(d.away ? { away: d.away } : {}),
   };
 }
 
@@ -225,10 +233,12 @@ function apply(d: Decision, latest: TeamRun, ports: TeamPorts, git: Git): SweepE
       return entry(d, 'kept', done.error);
     }
     case 'discard': {
+      // Asked right before git runs: the disk may have come back, or gone, since the checks.
+      const stays = placeState(latest, d.spec.path, ports).state === 'unavailable';
       const done = discard(git, d.spec);
       if (!done.ok) return entry(d, 'kept', done.error);
       forget(latest, d.member.name);
-      return entry(d, 'discarded', [d.note, done.warning].filter(Boolean).join('; ') || undefined);
+      return entry(d, 'discarded', [stays ? FILES_STAY : d.note, done.warning].filter(Boolean).join('; ') || undefined);
     }
     case 'reset': {
       // The member may have started working since the checks; the reset only moves a branch that is still at the checked tip.
@@ -257,6 +267,8 @@ export function describeEntry(e: SweepEntry, base: string): string {
     case 'busy':
       return `${e.member}: merged, but busy; a later sweep resets it`;
     case 'kept': {
+      // Nothing was read of a worktree that is not available, so it is not called work.
+      if (e.away) return `${e.member}: kept (${e.note}) in ${where}`;
       const what = e.work ? `${e.work}` : e.note ?? 'not changed';
       const why = e.work && e.note ? `; ${e.note}` : '';
       return `${e.member}: kept ${e.leaving ? 'unmerged work' : 'in progress'} (${what}${why}) in ${where}`;
