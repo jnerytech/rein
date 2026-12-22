@@ -154,7 +154,8 @@ function signature(entry: Entry): string {
 
 /** The lines of `git status --porcelain` in the checkout of `cwd`; undefined outside a git repository. */
 function gitStatus(cwd: string): string[] | undefined {
-  const run = runGit(checkoutRoot(cwd), ['status', '--porcelain']);
+  // Or git writes a letter beyond ASCII as `\303\247`, which is no file on disk and unreadable to the person.
+  const run = runGit(checkoutRoot(cwd), ['-c', 'core.quotePath=false', 'status', '--porcelain']);
   return run.ok ? run.out.split('\n').filter(Boolean) : undefined;
 }
 

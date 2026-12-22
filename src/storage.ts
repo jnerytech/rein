@@ -269,9 +269,15 @@ export function specsIgnoreRule(root: string): string {
   return ruleFor(root, spec) || REIN_DIR;
 }
 
+/** `git ls-files` of `paths` from `root`, each name as it is: without `-z` git quotes one with an accent, a quote or a backslash. */
+function listTracked(root: string, ...paths: string[]): string[] {
+  const run = runGit(root, ['ls-files', '-z', '--', ...paths]);
+  return run.ok ? run.out.split('\0').filter(Boolean) : [];
+}
+
 /** The files of `.rein/specs` that git tracks, from `root`. */
 export function trackedSpecs(root: string): string[] {
-  return git(root, 'ls-files', '--', `${REIN_DIR}/specs`).split('\n').filter(Boolean);
+  return listTracked(root, `${REIN_DIR}/specs`);
 }
 
 /** Writes `text` in `file` unless something is there: the user may have written it differently. */
@@ -290,7 +296,7 @@ export function writeNew(file: string, text: string): boolean {
  * that says nothing of the rest (ADR 0011, section 3).
  */
 export function trackedReinFiles(root: string): string[] {
-  return git(root, 'ls-files', '--', REIN_DIR, `:(exclude)${REIN_DIR}/specs`).split('\n').filter(Boolean);
+  return listTracked(root, REIN_DIR, `:(exclude)${REIN_DIR}/specs`);
 }
 
 export function tracksReinFiles(root: string): boolean {

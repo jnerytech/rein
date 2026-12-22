@@ -81,10 +81,11 @@ function submoduleWork(git: Git, path: string): string[] {
 
 /** The ignored files and folders of a worktree that its own checkout did not copy: git does not keep them, and a removal deletes them (N1). */
 function ignoredNames(git: Git, repo: string, path: string): string[] {
-  const status = git(path, ['status', '--porcelain', '--ignored=traditional']);
+  // `-z`: the names are compared with those of `ls-files -z`, as they are on disk.
+  const status = git(path, ['status', '--porcelain', '-z', '--ignored=traditional']);
   const copied = includedFiles(git, repo);
   return status.out
-    .split('\n')
+    .split('\0')
     .filter((line) => line.startsWith('!! '))
     .map((line) => line.slice(3))
     .filter((name) => !copied.some((file) => file === name || (name.endsWith('/') && file.startsWith(name))));
