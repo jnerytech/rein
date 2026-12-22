@@ -24,6 +24,7 @@ import { leadArgs, forwardedEnv, memberArgs, memberCommand, sessionResumeId, war
 import { checkTeamProfiles, profileFilesOf, profileNames, sessionOf, withHosts } from './profiles.js';
 import { launchLead, printMembers, requireTrustedMembers, warnNoHost } from './start.js';
 import { sweepRun } from './sweep.js';
+import { requirePlaces } from './workspace.js';
 
 /** What `rein team resume` does with a member: leave it, start it, or kill its dead pane and start it. */
 export type MemberAction = 'keep' | 'start' | 'restart';
@@ -294,6 +295,8 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
     return;
   }
 
+  // Before the record changes or a session starts: the members to bring back, and those a new tier restarts (ADR 0005, section 9.4).
+  requirePlaces(run, [...revive.map((p) => p.member), ...(retuned?.members ?? [])], ports);
   if (revive.length) {
     ports.host.check?.();
     requireTrustedMembers(run, revive.map((p) => p.member), ports);

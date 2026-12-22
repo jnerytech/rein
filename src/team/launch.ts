@@ -15,6 +15,7 @@ import { sessionOf, type ProfileFiles } from './profiles.js';
 import { quotaWatcher } from './quota-watch.js';
 import { memberCwd, readRun, refuseOlder, stateDir, type LockOptions } from './registry.js';
 import { emptyForwarded, memberArgs, RUN_ENV } from './session-args.js';
+import { requirePlaces } from './workspace.js';
 
 export { addMember, recordAdd, resolveAddTarget, type AddOptions, type AddResult, type AddTarget } from './add.js';
 export {
@@ -85,6 +86,8 @@ export function runMemberSession(
   checkFolder(folder, undefined);
   // Nothing of this environment or of tmux's: the proxies and certificates are the folder's and the record's (ADR 0012, section 10).
   if (run.options.network === undefined) throw new LocalizedError(`Team ${runId} has no recorded proxies and certificates.`, (t) => t.connection.needsNetwork(runId));
+  // Before this process changes folder: a disk that is not mounted is said as that (ADR 0005, section 9.4).
+  requirePlaces(run, [member], ports);
   checkSessionProject({ cwd: memberCwd(run, member), env: ports.env, team: true, network: run.options.network, texts: textsFor(run.options.lang), ask: ports.ask, say: (line) => ports.out.warn(`rein: ${line}`) });
   // The member's profile, read from the files now and compared with the address the record has: at every start of this process, restarts included (ADR 0018, item 8).
   if (member.gateway !== undefined && files === undefined) throw new UsageError(`${memberName} has a profile, and its command line names no profile files: start it again with rein team resume.`);

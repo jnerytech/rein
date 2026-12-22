@@ -1,4 +1,3 @@
-import { existsSync } from 'node:fs';
 import { UsageError } from '../args.js';
 import { MENU_TEXTS, textsFor, type MenuTexts } from '../menu-texts.js';
 import { timeAgo } from '../session-name.js';
@@ -15,6 +14,7 @@ import { silentWatchers } from './quota-watch.js';
 import { resolveRunName } from './run-name.js';
 import { memberHost, realPorts, type RunStore, type TeamPorts } from './ports.js';
 import { sweepRun } from './sweep.js';
+import { placeState, whyUnavailable } from './workspace.js';
 import {
   activeMembers,
   fsRunStore,
@@ -193,9 +193,11 @@ export function printStatus(run: TeamRun, ports: TeamPorts = realPorts()): void 
   const teamProfile = profileLabel(run, run.options.gateway);
   if (teamProfile) ports.out.info(profileTexts.teamLine(teamProfile));
   if (run.options.worktrees) {
-    const worktrees = run.members.filter((m) => m.worktree && existsSync(m.worktree.root)).length;
+    const places = run.members.flatMap((m) => (m.worktree ? [{ name: m.name, ...placeState(run, m.worktree.root, ports) }] : []));
+    const worktrees = places.filter((p) => p.state === 'there').length;
     const shared = run.options.worktrees.newMembers === false ? ' · new members share the folder' : '';
-    ports.out.info(`  worktrees: ${worktrees} (base ${run.options.worktrees.base})${shared}`);
+    const away = places.flatMap((p) => (p.state === 'unavailable' ? [`${p.name} (${whyUnavailable(p)})`] : []));
+    ports.out.info(`  worktrees: ${worktrees} (base ${run.options.worktrees.base})${shared}${away.length ? ` · not available: ${away.join(', ')}` : ''}`);
   }
   ports.out.info(`  ${modelCallsLines(run, ports).join('\n  ')}`);
   const quota = quotaStatus(run, ports);

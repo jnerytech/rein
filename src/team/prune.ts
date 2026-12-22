@@ -15,7 +15,7 @@ import type { HostProbe } from '../shared/host-probe.js';
 import { findTeam } from './definition.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import { resolveRunName } from './run-name.js';
-import { boardPath, hostOf, RunBusyError, runDir, runWorkDir, sameProject, type RunMember, type TeamRun } from './registry.js';
+import { boardPath, hostOf, RunBusyError, runDir, runWorkDir, sameProject, type ReadRun, type RunMember, type TeamRun } from './registry.js';
 import { keptWork, sweepRun } from './sweep.js';
 import { worktreesDir } from './workspace.js';
 
@@ -135,6 +135,7 @@ function describeRun(entry: PruneEntry, now: Date, withFolder: boolean, home?: s
 /** What `--dry-run` says of a run: it would be deleted (and which sessions closed), or it is running or holds work and is skipped. */
 function dryRunLine(entry: PruneEntry, now: Date, withFolder: boolean, ports: TeamPorts, discard: boolean | undefined, home?: string): string {
   if (entry.state === 'running') return `${entry.run.run} is running: skipped`;
+  if ((entry.run as ReadRun).newer) return `${entry.run.run} was written by a newer rein: skipped`;
   const kept = discard ? [] : keptWork(sweepRun(entry.run.run, ports, { dryRun: true, leaving: true }));
   if (kept.length) return `${entry.run.run} holds work in worktrees: skipped (${kept.map((e) => e.member).join(', ')}); rein team prune --discard drops it`;
   const closes = entry.dead.length ? `, closing ${entry.dead.join(', ')}` : '';
@@ -265,6 +266,11 @@ export function pruneRuns(runs: TeamRun[], ports: TeamPorts = realPorts(), opts:
       // The run may have come up while the list or the question waited: its worktrees are then in use.
       if (stateOf(run, ports) === 'running') {
         ports.out.warn(`rein: ${run.run} is ${runningHint(run)}; kept`);
+        continue;
+      }
+      // A newer rein's record may name what this one cannot see, a worktree kept elsewhere among it, so it stays, `--discard` or not (ADR 0005, section 9.3).
+      if ((ports.runs.read(run.run) as ReadRun).newer) {
+        ports.out.warn(`rein: ${run.run} was written by a newer rein, so it is kept; upgrade rein to prune it`);
         continue;
       }
       const held = keptWork(sweepRun(run.run, ports, { leaving: true, discard: opts.discard }));

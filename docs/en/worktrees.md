@@ -78,6 +78,27 @@ and `rein team prune --discard` remove the worktree and its branch with whatever
 they dropped. Without it, rein keeps the work and says so; the lead asks you before it uses `--discard`. A
 run whose worktrees still hold work is kept by `prune`, and `prune --dry-run` says so.
 
+## A disk that is not mounted
+
+The state folder, and the worktrees with it, can be on a disk of its own. When that disk is not mounted,
+the worktrees are not there, but they were not deleted. rein records the mount point of the disk when the
+run gets its worktrees, and while nothing is mounted there it drops none of them:
+
+- `rein team add`, `resume`, `refresh`, `set --tier` and `set --worktrees` refuse, naming the folder and the
+  mount point, and change nothing: `developer-01: <path> is not available: nothing is mounted at <mount>`.
+  A member started by hand stops with the same message.
+- `sweep`, `stop` and `remove` keep the worktree and its branch, and say why. `prune` keeps the run.
+- `rein team status` shows the member under `not available`.
+
+Mount the disk and run the command again: the work is as it was. If the disk will not come back, `--discard`
+(`remove` and `prune`) drops git's entry and the branch; the files stay on that disk.
+
+A folder rein cannot look at (permission denied, a failing disk) is treated the same way. A folder that is
+missing while its disk is there was deleted: the rules of [sweeping](#sweeping-worktrees) apply, and
+`rein team resume` makes it again. rein cannot tell a disk from one mounted in its place at the same point,
+and a bind mount that is not there reads as a deleted folder. A run that started before rein recorded the
+mount point has none, so a missing folder of its members counts as deleted.
+
 ## Git version
 
 To tell that a branch was merged, rein uses `git merge-tree --write-tree` (git 2.38 or

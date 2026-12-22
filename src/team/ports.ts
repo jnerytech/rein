@@ -1,4 +1,4 @@
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fsClaudeStore, type ClaudeStore } from '../claude-store.js';
 import { LocalizedError } from '../args.js';
@@ -60,6 +60,8 @@ export interface TeamPorts {
   signedIn(dir: string): boolean;
   /** Runs `git` for worktrees and the main checkout (ADR 0005). Tests that need none give a git that fails. */
   git: Git;
+  /** The device number of the disk `path` is on; throws as `stat` does. Tells a disk that is not mounted from a deleted folder (ADR 0005, section 9.4). */
+  deviceOf(path: string): number;
   now(): Date;
   /** Asks a yes or no question in this terminal; absent when there is none (ADR 0012, section 6). */
   ask?: Ask;
@@ -123,6 +125,7 @@ export function realPorts(env: NodeJS.ProcessEnv = process.env): TeamPorts {
       return signedIn;
     },
     git: realGit(env),
+    deviceOf: (path) => statSync(path).dev,
     now: () => new Date(),
     ask: terminalAsk(),
     sleep: sleepSync,

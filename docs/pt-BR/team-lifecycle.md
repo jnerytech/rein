@@ -324,7 +324,7 @@ O `--yes` pula essa pergunta. Escolher exige um terminal interativo; fora dele, 
 | `--all` | Lista as runs de todas as pastas em vez de só as desta. |
 | `--dry-run` | Imprime uma linha por run e não apaga nada, num terminal ou não: `Would delete proj-team-01 · stopped · 9 d ago` (o estado é `stopped` ou `resumable`), com a pasta depois da run (`· ~/proj ·`) com `--all` ou com runs nomeadas. Uma run em execução aparece como `proj-team-02 is running: skipped`, e uma cujas worktrees têm trabalho não integrado como `proj-team-03 holds work in worktrees: skipped (developer-01); rein team prune --discard drops it`. Nomear uma run em execução é um erro. |
 | `--yes` | Apaga sem a confirmação. |
-| `--discard` | Apaga o board sem arquivá-lo, e remove as worktrees da run e as branches delas mesmo quando têm trabalho não integrado. Sem ele, uma run com esse trabalho é mantida e o rein nomeia os membros (`rein: <run> kept: its worktrees hold work (<members>); merge it, or run rein team prune --discard <run>`). |
+| `--discard` | Apaga o board sem arquivá-lo, e remove as worktrees da run e as branches delas mesmo quando têm trabalho não integrado. Sem ele, uma run com esse trabalho é mantida e o rein nomeia os membros (`rein: <run> kept: its worktrees hold work (<members>); merge it, or run rein team prune --discard <run>`). Uma run com uma worktree num [disco que não está montado](worktrees.md#um-disco-que-não-está-montado) também é mantida, e o `--discard` deixa os arquivos naquele disco. Uma run cujo registro foi escrito por um rein mais novo é mantida, também com `--discard`. |
 
 O que ele apaga e o que mantém:
 

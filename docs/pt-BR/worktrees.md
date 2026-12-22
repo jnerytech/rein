@@ -78,6 +78,28 @@ e `rein team prune --discard` removem a worktree e a branch com tudo que há nel
 descartaram. Sem ele, o rein mantém o trabalho e avisa; a líder pergunta a você antes de usar `--discard`. Uma
 run cujas worktrees ainda têm trabalho é mantida pelo `prune`, e `prune --dry-run` avisa isso.
 
+## Um disco que não está montado
+
+A pasta de estado, e as worktrees com ela, podem ficar num disco próprio. Quando esse disco não está
+montado, as worktrees não estão lá, mas não foram apagadas. O rein grava o ponto de montagem do disco quando
+a run ganha as worktrees, e enquanto não há nada montado ali ele não descarta nenhuma:
+
+- `rein team add`, `resume`, `refresh`, `set --tier` e `set --worktrees` recusam, citando a pasta e o ponto
+  de montagem, e não mudam nada: `developer-01: <path> não está disponível: não há nada montado em <mount>`.
+  Um membro iniciado à mão para com a mesma mensagem.
+- `sweep`, `stop` e `remove` mantêm a worktree e a branch dela, e dizem por quê. O `prune` mantém a run.
+- O `rein team status` mostra o membro em `not available`.
+
+Monte o disco e rode o comando de novo: o trabalho está como estava. Se o disco não vai voltar, o
+`--discard` (`remove` e `prune`) descarta a entrada do git e a branch; os arquivos ficam naquele disco.
+
+Uma pasta que o rein não consegue acessar (permissão negada, um disco com falha) é tratada do mesmo jeito.
+Uma pasta que não existe enquanto o disco dela está lá foi apagada: valem as regras da
+[varredura](#varrendo-as-worktrees), e o `rein team resume` a cria de novo. O rein não distingue um disco de
+outro montado no lugar dele no mesmo ponto, e um bind mount ausente é lido como pasta apagada. Uma run
+iniciada antes de o rein gravar o ponto de montagem não o tem, então uma pasta ausente dos membros dela
+conta como apagada.
+
 ## Versão do git
 
 Para saber se uma branch foi integrada, o rein usa `git merge-tree --write-tree` (git 2.38 ou

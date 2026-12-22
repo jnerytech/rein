@@ -445,6 +445,28 @@ describe("rein team prune on disk: rein's files go, Claude Code's stay", () => {
     expect(existsSync(join(dir, `${run.run}.json`))).toBe(true);
   });
 
+  it('keeps a record that a newer rein wrote, --discard included, and says why', async () => {
+    const dir = stateDir();
+    const run = claimNewRun(teamFromPersonas(['tester']), 'team', CWD, {}, fakePorts(NOW));
+    run.stoppedAt = NOW.toISOString();
+    writeRun(run, dir);
+    const file = join(dir, `${run.run}.json`);
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), schemaVersion: 6 }));
+    const ports = realPorts();
+    const warn = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    for (const discard of [false, true]) {
+      expect(await prune({ runs: [run.run], all: false, yes: true, dryRun: false, discard }, { cwd: CWD, interactive: false, ports })).toEqual([]);
+      expect(await prune({ runs: [run.run], all: false, yes: true, dryRun: true, discard }, { cwd: CWD, interactive: false, ports })).toEqual([]);
+    }
+    expect(existsSync(file)).toBe(true);
+    const said = [...warn.mock.calls, ...log.mock.calls].map((c) => String(c[0]));
+    expect(said.filter((l) => l.includes(`${run.run} was written by a newer rein`))).toHaveLength(4);
+    expect(said.join('\n')).not.toContain('Would delete');
+    warn.mockRestore();
+    log.mockRestore();
+  });
+
   it('deletes <run>.json, <run>/ and <run>.lock and nothing of Claude Code', async () => {
     const ports = realPorts();
     const dir = stateDir();
