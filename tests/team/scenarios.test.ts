@@ -153,6 +153,35 @@ describe('scenarios', () => {
     expect([...dynamic.warnings, ...fixed.warnings].filter((line) => line.includes('tmux was not found'))).toEqual([]);
   });
 
+  it('a new team with no member whose lead never starts is not left to resume, and its id is free again', () => {
+    const ports = fakePorts(NOW);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      startTeam({ members: [], dynamic: { max: 3 } }, 'dynamic', catalog, { cwd: CWD }, ports);
+      ports.execs.at(-1)!.hooks!.onNotStarted!();
+      expect(ports.runs.list()).toEqual([]);
+    }
+    expect(ports.runs.removed).toEqual(['imgx-dynamic-01', 'imgx-dynamic-01']);
+
+    // A failure before claude is run counts the same.
+    ports.mkdir = () => {
+      throw new Error('no room');
+    };
+    expect(() => startTeam({ members: [], dynamic: { max: 3 } }, 'dynamic', catalog, { cwd: CWD }, ports)).toThrow('no room');
+    expect(ports.runs.list()).toEqual([]);
+  });
+
+  it('a lead that never starts leaves a team whose members are up, and one being resumed', () => {
+    const ports = fakePorts(NOW);
+    startTeam(teamFromPersonas(['tester']), 'team', catalog, { cwd: CWD }, ports);
+    ports.execs[0]!.hooks!.onNotStarted!();
+    expect(ports.runs.list().map((r) => r.run)).toEqual(['imgx-team-01']);
+
+    startTeam({ members: [], dynamic: { max: 3 } }, 'dynamic', catalog, { cwd: CWD }, ports);
+    resumeTeam(ports.runs.read('imgx-dynamic-01'), catalog, { interactive: true }, ports);
+    ports.execs.at(-1)!.hooks!.onNotStarted!();
+    expect(ports.runs.list().map((r) => r.run).sort()).toEqual(['imgx-dynamic-01', 'imgx-team-01']);
+  });
+
   it('add: refused at the limit of a dynamic team, before anything starts', () => {
     const ports = fakePorts(NOW);
     const run = claimNewRun({ ...teamFromPersonas(['developer']), dynamic: { max: 1 } }, 'dynamic', CWD, {}, ports);

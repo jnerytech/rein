@@ -45,6 +45,8 @@ export interface LaunchHooks {
   env?: Record<string, string | undefined>;
   /** Runs after claude exits, before rein exits with its code. */
   onExit?: () => void;
+  /** Runs when claude never ran: `before` failed or was cut short, a session file could not be written, or it could not be started. */
+  onNotStarted?: () => void;
   /** Runs every `TICK_MS` while claude runs, on a timer that does not keep rein alive (the team's quota watcher). */
   tick?: () => void;
   /** Runs when claude has ended or did not start, and is waited for before `runSession` resolves: it stops the translator of an `openai` profile. */
@@ -154,11 +156,15 @@ export async function runSession(bin: string, args: string[], hooks: LaunchHooks
   let ready;
   try {
     ready = await hooks.before();
+  } catch (err) {
+    hooks.onNotStarted?.();
+    throw err;
   } finally {
     process.off('SIGTERM', onTerm);
     process.off('SIGHUP', onHup);
   }
   if (signal) {
+    hooks.onNotStarted?.();
     await (ready.close?.() ?? Promise.resolve()).catch(() => {});
     return { signal };
   }
@@ -187,6 +193,7 @@ function runClaude(bin: string, args: string[], hooks: LaunchHooks): Promise<Ses
     } catch (err) {
       // A file that cannot be written, or a command line the system refuses: nothing would delete what was written.
       removeFiles();
+      hooks.onNotStarted?.();
       void (hooks.close?.() ?? Promise.resolve()).catch(() => {}).then(() => reject(err));
       return;
     }
@@ -223,6 +230,8 @@ function runClaude(bin: string, args: string[], hooks: LaunchHooks): Promise<Ses
       } else {
         console.error(`rein: could not start ${bin}: ${err.message}`);
       }
+      // An error of a claude that did start (a signal that could not be sent) is not this.
+      if (child.pid === undefined) hooks.onNotStarted?.();
       finish({ code: 127 });
     });
     child.on('exit', (code, signal) => {

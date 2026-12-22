@@ -31,6 +31,21 @@ describe('runSession (ADR 0015)', () => {
     expect(['SIGINT', 'SIGTERM', 'SIGHUP'].map((s) => process.listenerCount(s))).toEqual(before);
   });
 
+  it('says that claude never ran, and only then', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const onNotStarted = vi.fn();
+    await runSession(node, ['-e', 'process.exit(1)'], { onNotStarted });
+    expect(onNotStarted).not.toHaveBeenCalled();
+
+    await runSession('/nonexistent/claude-bin', [], { onNotStarted });
+    expect(onNotStarted).toHaveBeenCalledTimes(1);
+    // A command line no system takes: spawn throws.
+    await expect(runSession(node, ['x'.repeat(2 * 1024 * 1024)], { onNotStarted })).rejects.toThrow();
+    expect(onNotStarted).toHaveBeenCalledTimes(2);
+    await expect(runSession(node, [], { onNotStarted, before: () => Promise.reject(new Error('no translator')) })).rejects.toThrow('no translator');
+    expect(onNotStarted).toHaveBeenCalledTimes(3);
+  });
+
   it('passes the environment of the hooks to claude', async () => {
     const end = await runSession(node, ['-e', 'process.exit(process.env.REIN_TEST_X === "1" ? 0 : 9)'], { env: { REIN_TEST_X: '1' } });
     expect(end).toEqual({ code: 0 });

@@ -171,7 +171,8 @@ function isRemoved(member: RunMember, run: TeamRun | undefined): boolean {
 
 /**
  * Runs the steps in order. When a plan with a `claim` fails at a session (already there, or the host
- * throws), it stops the sessions it started and removes the record it claimed, then rethrows.
+ * throws), it stops the sessions it started and removes the record it claimed, then rethrows. When the
+ * lead of a team with no member never runs, the claimed record is removed too: nothing is left to resume.
  */
 export function runPlan(plan: Plan, ports: TeamPorts): PlanResult {
   const result: PlanResult = { started: [], existed: [], running: [] };
@@ -188,6 +189,17 @@ export function runPlan(plan: Plan, ports: TeamPorts): PlanResult {
     for (const { run, member } of made) undoWorktree(run, member, ports);
     if (claimed !== undefined) ports.runs.remove(claimed);
   };
+  let forgotten: boolean | undefined;
+  /** For a lead that never ran; true when the record went. A team with members stays: their sessions are up. */
+  const forgetUnstarted = (): boolean =>
+    (forgotten ??= (() => {
+      if (claimed === undefined) return false;
+      try {
+        return ports.runs.remove(claimed, { keepIf: (run) => run.members.length > 0 });
+      } catch {
+        return false; // The failure of the start is the one to report.
+      }
+    })());
 
   for (const step of plan.steps) {
     // Read before each start: a `rein team stop` that came after the plan was made has stopped the sessions up to now only.
@@ -260,29 +272,35 @@ export function runPlan(plan: Plan, ports: TeamPorts): PlanResult {
         for (const line of step.lines) ports.out.info(line);
         break;
       case 'exec-lead': {
-        for (const dir of step.dirs) ports.mkdir(dir);
-        if (step.workDir !== undefined) prepareRunDir(step.workDir);
-        if (step.specsDir !== undefined) prepareSpecsDir(step.specsDir, step.specsTracked);
-        if (step.boardDir !== undefined) prepareBoardDir(step.boardDir);
-        if (step.board) {
-          if (step.board.warning) ports.out.warn(`rein: ${step.board.warning}`);
-          ports.writeNew(step.board.file, step.board.text);
+        try {
+          for (const dir of step.dirs) ports.mkdir(dir);
+          if (step.workDir !== undefined) prepareRunDir(step.workDir);
+          if (step.specsDir !== undefined) prepareSpecsDir(step.specsDir, step.specsTracked);
+          if (step.boardDir !== undefined) prepareBoardDir(step.boardDir);
+          if (step.board) {
+            if (step.board.warning) ports.out.warn(`rein: ${step.board.warning}`);
+            ports.writeNew(step.board.file, step.board.text);
+          }
+          ports.sessions.record(step.run, step.session);
+          // The lead's terminal says the team goes on whether `claude` ended or the translator it needed did not start.
+          const teamStillRunning = (): void => {
+            const t = textsFor(step.lang).launch;
+            ports.out.info(`\nrein: ${t.stillRunning(step.run)}`);
+            ports.out.info(`      ${t.seeAndStop(step.run)}`);
+          };
+          const translated = step.rebuild !== undefined && step.profile?.translator !== undefined;
+          ports.exec(step.bin, step.args, {
+            // Nothing of the lead's key travels in the step: it is read from the file here, for `claude` alone.
+            env: { ...step.env, ...(translated ? {} : profileEnv(step.profile, ports.env)) },
+            ...(translated ? translatorBefore(step.profile, step.rebuild!, ports.env, step.lang, ports.env, () => void (forgetUnstarted() || teamStillRunning())) : {}),
+            tick: bothTicks(quotaWatcher(step.run, 'lead', ports), modelCallsWatcher(step.run, 'lead', ports)),
+            onExit: teamStillRunning,
+            onNotStarted: () => void forgetUnstarted(),
+          });
+        } catch (err) {
+          forgetUnstarted();
+          throw err;
         }
-        ports.sessions.record(step.run, step.session);
-        // The lead's terminal says the team goes on whether `claude` ended or the translator it needed did not start.
-        const teamStillRunning = (): void => {
-          const t = textsFor(step.lang).launch;
-          ports.out.info(`\nrein: ${t.stillRunning(step.run)}`);
-          ports.out.info(`      ${t.seeAndStop(step.run)}`);
-        };
-        const translated = step.rebuild !== undefined && step.profile?.translator !== undefined;
-        ports.exec(step.bin, step.args, {
-          // Nothing of the lead's key travels in the step: it is read from the file here, for `claude` alone.
-          env: { ...step.env, ...(translated ? {} : profileEnv(step.profile, ports.env)) },
-          ...(translated ? translatorBefore(step.profile, step.rebuild!, ports.env, step.lang, ports.env, teamStillRunning) : {}),
-          tick: bothTicks(quotaWatcher(step.run, 'lead', ports), modelCallsWatcher(step.run, 'lead', ports)),
-          onExit: teamStillRunning,
-        });
         break;
       }
     }
