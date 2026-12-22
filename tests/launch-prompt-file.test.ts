@@ -12,6 +12,21 @@ import { tmpDir } from './fakes/tmp.js';
 // ADR 0003, section 5: a command line of Windows holds 32,767 characters, so the system prompt goes to claude in a file of mode 600
 // that lives as long as the session.
 
+// A disk that fills up while a file is written: part of the text is there, and the write fails.
+const disk = vi.hoisted(() => ({ full: false }));
+vi.mock('node:fs', async (importOriginal) => {
+  const fs = await importOriginal<typeof import('node:fs')>();
+  const write = fs.writeFileSync;
+  return {
+    ...fs,
+    writeFileSync: (...args: Parameters<typeof write>) => {
+      if (!disk.full) return write(...args);
+      write(args[0], 'part', args[2]);
+      throw Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' });
+    },
+  };
+});
+
 const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
 const WINDOWS_COMMAND_LINE = 32_767;
 
@@ -48,6 +63,7 @@ fs.writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ args, file, mode: fs.
 // A state folder of its own: the tests of other files share the run's home.
 beforeEach(() => vi.stubEnv('XDG_STATE_HOME', tmpDir('rein-state-')));
 afterEach(() => {
+  disk.full = false;
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
 });
@@ -106,6 +122,17 @@ describe('the system prompt file of a session', () => {
     expect((JSON.parse(readFileSync(seen, 'utf8')) as string[]).slice(-2)).toEqual(['--append-system-prompt', 'text']);
     expect(said).toHaveBeenCalledWith(expect.stringMatching(/^rein: could not write the system prompt file, so the text goes as an argument: /));
     expect(readdirSync(settingsFilesDir())).toEqual([]);
+  });
+
+  it('is not left half written on a full disk, neither for the settings nor for the prompt', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    disk.full = true;
+
+    await expect(runSession(process.execPath, ['--settings', `${SETTINGS_FILE_PREFIX}{"env":{}}`])).rejects.toThrow(/ENOSPC/);
+    expect(readdirSync(settingsFilesDir())).toEqual([]);
+
+    expect(await runSession(process.execPath, ['-e', '', '--', '--append-system-prompt-file', `${PROMPT_FILE_PREFIX}text`])).toEqual({ code: 0 });
+    expect(readdirSync(promptFilesDir())).toEqual([]);
   });
 
   it('of a killed rein is deleted at the next start, and that of a running one stays', () => {

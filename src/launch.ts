@@ -113,7 +113,13 @@ function intoFile(args: string[], dir: string, flag: string, prefix: string, ext
   if (at === -1) return { args };
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const file = join(dir, `${process.pid}-${Date.now()}.${extension}`);
-  writeFileSync(file, args[at]!.slice(prefix.length), { mode: 0o600, flag: 'wx' });
+  try {
+    writeFileSync(file, args[at]!.slice(prefix.length), { mode: 0o600, flag: 'wx' });
+  } catch (err) {
+    // A full disk leaves part of the text in the file; a file that was already there is not this write's to delete.
+    if ((err as NodeJS.ErrnoException).code !== 'EEXIST') rmSync(file, { force: true });
+    throw err;
+  }
   return { args: args.map((arg, i) => (i === at ? file : arg)), file };
 }
 
