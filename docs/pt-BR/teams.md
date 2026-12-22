@@ -533,7 +533,8 @@ its leader: the lead always leads. Keep only lead: { model, effort, autocompact 
 
 ## Requisitos e limites
 
-- tmux.
+- tmux. No Windows, as equipes rodam no WSL. Uma equipe dinâmica sem tmux ainda abre a líder, depois de avisar
+  que ela não consegue recrutar membros.
 - O Claude Code já precisa confiar na pasta, porque os membros em segundo plano não conseguem responder ao pedido de confiança.
   Num repositório git, o que conta é a raiz do repositório (as worktrees e as subpastas a seguem; uma
   pasta-mãe confiável não basta); fora do git, a pasta ou uma pasta-mãe. Se ela não é confiável, rode

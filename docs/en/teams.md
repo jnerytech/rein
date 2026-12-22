@@ -531,7 +531,8 @@ its leader: the lead always leads. Keep only lead: { model, effort, autocompact 
 
 ## Requirements and limits
 
-- tmux.
+- tmux. On Windows, teams run in WSL. A dynamic team without tmux still opens its lead, after a warning that
+  the lead cannot recruit members.
 - Claude Code must already trust the folder, because background members cannot answer the trust prompt.
   In a git repository it is the repository's root that counts (worktrees and subfolders follow it; a
   trusted parent folder does not); outside git, the folder or a parent. If it isn't trusted, run

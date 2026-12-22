@@ -21,7 +21,7 @@ import { quotaOf } from './quota.js';
 import { leadExec, describePlan, runPlan, type Plan, type Step } from './plan.js';
 import { leadArgs, forwardedEnv, memberArgs, memberCommand, sessionResumeId, warnIfStalePrompt } from './session-args.js';
 import { checkTeamProfiles, profileFilesOf, profileNames, sessionOf, withHosts } from './profiles.js';
-import { launchLead, printMembers, requireTrustedMembers } from './start.js';
+import { launchLead, printMembers, requireTrustedMembers, warnNoHost } from './start.js';
 import { sweepRun } from './sweep.js';
 
 /** What `rein team resume` does with a member: leave it, start it, or kill its dead pane and start it. */
@@ -283,7 +283,7 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
   if (revive.length) {
     ports.host.check?.();
     requireTrustedMembers(run, revive.map((p) => p.member), ports);
-  }
+  } else warnNoHost(run, ports);
   // The project's files are asked about first, and only then the network and the change are written: a "no" leaves the record as it was (ADR 0012, section 10).
   const writes = Object.keys(moved).length > 0 || newNetwork !== undefined || retuned !== undefined || change?.worktrees !== undefined || adoption !== undefined;
   if (writes) {

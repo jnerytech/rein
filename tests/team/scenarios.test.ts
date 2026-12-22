@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { UsageError } from '../../src/args.js';
+import { textsFor } from '../../src/menu-texts.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { migrateRun } from '../../src/shared/run-record.js';
 import { removeMember, stopRun } from '../../src/team/commands.js';
@@ -121,6 +123,34 @@ describe('scenarios', () => {
     expect(ports.runs.removed).toEqual(['imgx-team-01']);
     expect(ports.runs.list()).toEqual([]);
     expect(ports.execs).toEqual([]);
+  });
+
+  it.each(['en', 'pt-BR'])('a dynamic team with no tmux says before the lead opens that it cannot recruit, and opens it (%s)', (lang) => {
+    const ports = fakePorts(NOW);
+    ports.host.checkError = new UsageError('tmux is not installed');
+    const warning = `rein: ${textsFor(lang).launch.noTmux}`;
+
+    startTeam({ members: [], dynamic: { max: 3 }, lang }, 'dynamic', catalog, { cwd: CWD }, ports);
+    expect(ports.warnings.filter((line) => line === warning)).toHaveLength(1);
+    expect(ports.execs).toHaveLength(1);
+
+    ports.warnings.length = 0;
+    resumeTeam(ports.runs.read('imgx-dynamic-01'), catalog, { interactive: true }, ports);
+    expect(ports.warnings.filter((line) => line === warning)).toHaveLength(1);
+    expect(ports.execs).toHaveLength(2);
+  });
+
+  it('a team with tmux, or one that does not recruit, is not warned about it', () => {
+    const dynamic = fakePorts(NOW);
+    startTeam({ members: [], dynamic: { max: 3 } }, 'dynamic', catalog, { cwd: CWD }, dynamic);
+    // A fixed team whose members are all up: nothing to bring back, and its lead recruits nobody.
+    const fixed = fakePorts(NOW);
+    startTeam(teamFromPersonas(['tester']), 'team', catalog, { cwd: CWD }, fixed);
+    const run = fixed.runs.read('imgx-team-01');
+    fixed.claude.live.set(run.members[0]!.session, 'idle');
+    fixed.host.checkError = new UsageError('tmux is not installed');
+    resumeTeam(run, catalog, { interactive: true }, fixed);
+    expect([...dynamic.warnings, ...fixed.warnings].filter((line) => line.includes('tmux was not found'))).toEqual([]);
   });
 
   it('add: refused at the limit of a dynamic team, before anything starts', () => {

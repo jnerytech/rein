@@ -117,6 +117,19 @@ function startSummary(run: TeamRun, ports: TeamPorts): string[] {
 }
 
 /**
+ * A dynamic team's lead may open where no member can run, since it recruits later: said before it opens, and nothing is stopped.
+ * A team with members to start or bring back stops at the host's own check instead.
+ */
+export function warnNoHost(run: TeamRun, ports: TeamPorts): void {
+  if (!run.options.dynamic) return;
+  try {
+    ports.host.check?.();
+  } catch {
+    ports.out.warn(`rein: ${textsFor(run.options.lang).launch.noTmux}`);
+  }
+}
+
+/**
  * Starts members in the background, then turns this terminal into the lead. When another
  * `rein team` claims the chosen run id meanwhile, plans again with the next one, and when one takes
  * the project board, with a board of its own. A member session
@@ -167,6 +180,7 @@ export function startTeam(def: TeamDef, team: string, catalog: PersonaCatalog, o
       warnUncommitted(run, ports);
       // The limits that count, before a session opens: a saved team's file may have set them.
       for (const line of quotaNotes(run)) out.info(line);
+      if (run.members.length === 0) warnNoHost(run, ports);
     }
     warned = true;
     try {

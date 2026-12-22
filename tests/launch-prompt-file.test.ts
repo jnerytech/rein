@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { promptFilesDir, prepare, removeStaleSessionFiles, runSession } from '../src/launch.js';
 import { builtinPersonaDir, loadPersonas } from '../src/personas.js';
 import { systemPrompt } from './fakes/prompt.js';
@@ -42,7 +42,12 @@ fs.writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ args, file, mode: fs.
   return bin;
 }
 
-afterEach(() => vi.restoreAllMocks());
+// A state folder of its own: the tests of other files share the run's home.
+beforeEach(() => vi.stubEnv('XDG_STATE_HOME', tmpDir('rein-state-')));
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
 
 describe('the system prompt file of a session', () => {
   it('is not made by prepare, which the menu preview and --print-cmd use', () => {
@@ -106,7 +111,6 @@ describe('the system prompt file of a session', () => {
     } finally {
       process.chdir(before.cwd);
       process.argv = before.argv;
-      vi.unstubAllEnvs();
     }
   });
 });
