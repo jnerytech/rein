@@ -18,7 +18,7 @@ import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import { activeMembers, hostOf, memberCwd, refuseOlder, type RunMember, type TeamRun } from './registry.js';
 import { cleanState } from '../shared/quota.js';
 import { refuseHooksOff } from './hooks-check.js';
-import { meterSettings, quotaOf } from './quota.js';
+import { meterSettings, nodeMissing, quotaOf } from './quota.js';
 import { leadExec, describePlan, runPlan, type Plan, type Step } from './plan.js';
 import { leadArgs, forwardedEnv, memberArgs, memberCommand, sessionResumeId, warnIfStalePrompt } from './session-args.js';
 import { checkTeamProfiles, profileFilesOf, profileNames, sessionOf, withHosts } from './profiles.js';
@@ -231,6 +231,8 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
     refuseHooksOff(quotaOf(run) !== undefined, run.cwd, run.options.lang, ports.env, run.options.profile?.dir);
     // The meter's status line too: on Windows it cannot name a path with a quote (team/quota.ts).
     meterSettings(run, 'lead', ports);
+    const unmeasured = nodeMissing(run, ports);
+    if (unmeasured) out.warn(unmeasured);
   }
   // A run from before the project kept its files in `.rein/`: its board and specs may move there, if the user says yes.
   let adoption = planAdoption(run, ports);
@@ -263,11 +265,13 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
   const words = textsFor(run.options.lang).change;
   refuseTakenBoard(run, ports);
   const decision = planResume(run, undefined, ports);
-  // Before any session starts or the record changes: the lead's guard on Windows needs a newer Claude Code (ADR 0004).
-  if (!opts.printCmd && decision.lead.action === 'open') {
+  // The lead's guard on Windows needs a newer Claude Code (ADR 0004).
+  const checkGuard = (): void => {
     const unread = checkGuardVersion(claudeBin(ports.env), textsFor(run.options.lang), ports.platform);
     if (unread) out.warn(unread);
-  }
+  };
+  // Before any session starts or the record changes, when the lead is to be opened.
+  if (!opts.printCmd && decision.lead.action === 'open') checkGuard();
   const revive = decision.members.filter((p) => p.action !== 'keep');
   const resumeIds = new Map(revive.map((p) => [p.member.name, sessionResumeId(run, p.member, ports)]));
   const leadId = decision.lead.action === 'open' ? sessionResumeId(run, run.lead, ports) : undefined;
@@ -361,6 +365,8 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
     out.info(t.openWith(`rein team resume ${run.run}`));
     return;
   }
+  // Open when the resume was planned and closed since: not checked yet.
+  if (decision.lead.action !== 'open') checkGuard();
   out.info(`\n└  ${leadId ? t.resumingLead : t.startingLead}\n`);
   ports.chdir(run.cwd);
   const note: ResumeNote = { at: new Date(resumedAt), restarted: resumed, fresh };
