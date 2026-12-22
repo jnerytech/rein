@@ -453,6 +453,13 @@ describe('rein context decline', () => {
   });
 });
 
+/** An EDITOR that writes a rule in the file, on every system: Node running a script of `dir`. */
+function appendsRule(dir: string): string {
+  const script = join(dir, 'rule.mjs');
+  write(script, "import { appendFileSync } from 'node:fs';\nappendFileSync(process.argv[2], 'Rule.\\n');\n");
+  return `"${process.execPath}" "${script}"`;
+}
+
 /** A repository, and a `rein context` run in it with `fake` editors: each logs its name and arguments. */
 function contextSandbox() {
   const box = sandbox();
@@ -642,7 +649,7 @@ describe('rein context edit', () => {
     mkdirSync(root);
     const out: string[] = [];
 
-    runContext(['edit', 'all', '--project'], PERSONAS, root, { ...env, EDITOR: 'echo Rule. >>', PATH: process.env.PATH }, (line) => out.push(line), true);
+    runContext(['edit', 'all', '--project'], PERSONAS, root, { ...env, EDITOR: appendsRule(base), PATH: process.env.PATH }, (line) => out.push(line), true);
     expect(record(key(root))).toMatchObject({ name: 'notes', path: root });
     expect(out.at(-1)).toContain('is not in git, so a move is not noticed');
     await open(root);
@@ -658,7 +665,7 @@ describe('rein context edit', () => {
     const out: string[] = [];
 
     const moved = join(base, 'moved');
-    runContext(['edit', 'all', '--project'], PERSONAS, moved, { ...env, EDITOR: 'echo Rule. >>', PATH: process.env.PATH }, (line) => out.push(line), true);
+    runContext(['edit', 'all', '--project'], PERSONAS, moved, { ...env, EDITOR: appendsRule(base), PATH: process.env.PATH }, (line) => out.push(line), true);
     expect(out[0]).toBe(`This looks like the project formerly at ${was}; to keep its context: rein context link ${old}`);
     // Recording it now would end the question of whether it is that project.
     expect(lookupProject(moved, env).moved?.key).toBe(old);

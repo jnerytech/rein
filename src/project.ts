@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, join, relative, resolve, sep, toNamespacedPath } from 'node:path';
 import { insideSession } from './connection.js';
 import { editorCommand } from './editor-command.js';
 import { LocalizedError, RefusedError, unknownPersona, UsageError } from './args.js';
@@ -1133,7 +1133,8 @@ function discardEmpty(path: string, madeDir: string | undefined, ignore?: string
     } catch {
       return true; // Not empty: something else is in it.
     }
-    if (resolve(dir) === resolve(madeDir)) return true;
+    // On Windows `mkdirSync` gives the folder it made in the `\\?\` form.
+    if (toNamespacedPath(resolve(dir)) === toNamespacedPath(resolve(madeDir))) return true;
   }
 }
 
