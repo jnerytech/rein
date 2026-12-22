@@ -1,7 +1,7 @@
 ---
 id: "0020"
 title: "An MCP server in rein, to consult and steer teams from another AI program"
-status: proposed
+status: accepted
 implementation: not-started
 date: 2026-12-22
 related: ["0001", "0004", "0009", "0011", "0013", "0018"]
@@ -25,6 +25,9 @@ server, `rein mcp`.
    user turns them on once, and each one asks for a person's confirmation. In a client that cannot ask, the
    action is not available.
 4. All four uses are wanted: queries, personas outside rein, a shared task board, and control.
+5. The official SDK is bundled into rein's build.
+6. The task board becomes data, written by `rein board`, as the last step.
+7. The connected program sees every team by default, with an option to limit it to some projects (section 2).
 
 **Facts.** From rein-cc-01-researcher-01's report (2026-12-22), and probes made for this ADR with Claude Code
 2.1.356 and the official SDK (`@modelcontextprotocol/server` 2.6.0):
@@ -115,7 +118,7 @@ flowchart LR
 ### 2. `rein mcp config` prints the configuration
 
 ```
-rein mcp config [--client claude-desktop|claude-code] [--allow message,stop,revive,board] (--only <folder>... | --all)
+rein mcp config [--client claude-desktop|claude-code] [--allow message,stop,revive,board] [--only <folder>]...
 ```
 
 - For Claude Desktop in WSL it prints the JSON to paste, and where the file is:
@@ -140,9 +143,12 @@ rein mcp config [--client claude-desktop|claude-code] [--allow message,stop,revi
 - **`--allow`** is how the user turns actions on, once, for each client. **`--only`** limits the server to teams whose
   project is in those folders. Both are arguments of the server, so the model cannot change them. An unknown value
   stops the server.
-- **The user chooses what the client sees:** `--only` or `--all`. With neither, the command and the server refuse, and say
-  why: board texts go to the company behind the client's account. A team hidden by `--only` and one that does not exist
-  give the same answer.
+- **Without `--only` the client sees every team** (decided by the user).
+  - The trade-off: board texts of every project go to the company behind the client's account, also those of a new project
+    that the user did not think of. Security and the architect recommended asking for the folders or an explicit `--all`.
+  - So the command says it when `--only` is missing: "this program will see all your teams; use `--only <folder>` to limit
+    it". The documentation says it too.
+  - A team hidden by `--only` and one that does not exist give the same answer.
 
 ### 3. Queries, and what they never return
 
@@ -420,7 +426,7 @@ smallest action, so it proves the confirmation without the hub.
 - a team of a newer rein, a broken record and a missing hub each give a clear answer;
 - a record whose board points to a profile file, a link or another project's board returns nothing;
 - `--only` hides other projects by name too, through links and `..`; a hidden team and a missing one give the same
-  answer; with neither `--only` nor `--all` nothing starts;
+  answer; without it all teams are seen, and `rein mcp config` prints the warning;
 - text with tag characters, variation selectors, direction marks and escape codes comes out clean; an invalid name or
   figure in the record or in `status.json` is not shown;
 - an error caused by a record with marked secrets puts none of them on standard error;
@@ -482,8 +488,5 @@ refused while a team uses the board, a conversion between `createRun` and `takeB
 
 ## Open questions
 
-1. Is the SDK bundled into rein's build? Proposed answer: yes. Nothing more to install, and 0.8 MB in the package.
-2. Does the board become data, with the Markdown written from it? Proposed answer: yes, in step 4. The pm then uses a
-   command and no longer edits the file.
-3. Does a client see every team of the user by default? Proposed answer: no. The user writes the folders, or `--all`. It
-   costs one word, and the user may work for several clients.
+- Does Claude Desktop start the server and show the form? Proposed answer: assume nothing, and run the first test before
+  step 3. Without the form, Claude Desktop gets queries and personas only.
