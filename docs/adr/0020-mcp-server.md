@@ -160,6 +160,9 @@ rein mcp config [--client claude-desktop|claude-code] [--allow message,stop,revi
   transcripts, prompts and project context; process ids, tmux and session names; absolute paths. An error is
   returned as a fixed sentence with a code; standard error gets the code and where in rein it
   happened, never the content of a record, a profile or a board: Claude Desktop may keep it in a log on Windows.
+- **The path of the board comes from the record, so it is checked.** `read_board` accepts only the run's own board, or the
+  project's one where `projectPaths` puts it: a regular file, with no link on the way, as `ownBoard`
+  (`src/team/prune.ts`) does.
 - **The board is free text.** rein cannot promise that nobody wrote a key or a path in it. The documentation says so,
   and `--only` keeps a client away from the projects it should not see.
 - **The cost comes from the hub.** Every 5 s it already computes what it draws. It now also writes the fields above to
@@ -231,7 +234,8 @@ rein mcp config [--client claude-desktop|claude-code] [--allow message,stop,revi
   | `held` | Claude Code answered `drop`: the user interrupted, and the lead waits for its user | `submitting`, `expired` |
   | `delivered` | it entered the lead's conversation. Not "read", and not "agreed" | none |
   | `expired` | one hour passed while `queued` or `held`. An old order is worse than a lost one | none |
-  | `unknown` | nobody can say whether it entered. Never sent again by itself: the caller decides | `delivered` or `held`, if the answer comes late |
+  | `unknown` | nobody can say whether it entered. Never sent again by itself: the caller decides | `delivered` or `not_delivered`, if the answer comes late |
+  | `not_delivered` | a `drop` that came after `unknown`. Final: the caller may already have sent it again | none |
 
 - **A message enters at most once.** Two leads can be open on one run, and a write can be cut in the middle, so:
   - the hub claims a message by creating its state file with `{ ifVersion: 0 }`, and submits only if `isSet`. Every later
@@ -239,7 +243,8 @@ rein mcp config [--client claude-desktop|claude-code] [--allow message,stop,revi
   - if that write fails or misses, it does not submit;
   - a state file that exists and does not parse is `unknown`, never `queued`;
   - after 10 minutes in `submitting`, any hub of the run writes `unknown`, so a call that never ends, or a hub that died,
-    does not block the queue. If the call does end later, its answer corrects the state.
+    does not block the queue. If the call does end later, a success becomes `delivered` and a
+    `drop` becomes `not_delivered`, never `held`.
 - **`message_status` works out `expired` from the time:** with the lead closed, no hub is there to write it. The hub checks
   the time too before it claims.
 - **After an interruption,** a `held` message is submitted again once the user has typed something in the lead and that
@@ -248,6 +253,7 @@ rein mcp config [--client claude-desktop|claude-code] [--allow message,stop,revi
 - **Limits:** 4,000 characters, 5 messages waiting and 20 an hour for each team.
 - **The hub trusts no file of the inbox,** since one written directly skips the server. It reads only regular files,
   never a link, and checks the size first; it takes the known fields, cleans the text and applies the limits again.
+  The server treats the state and reply files the same way when it reads them.
 - **The lead sees where it comes from.** The hub, not the server, puts the frame around the text, and submits it as
   the plugin's, never with `asUser`:
 
@@ -325,7 +331,8 @@ stopped and which did not. Its warnings go to standard error, under the rule of 
     so, for new teams too, until a person runs `rein board convert` in a terminal. That needs the project's lock and no
     team using the board. It moves the file to `.rein/boards/`, never over another, and starts an empty data board that
     names it. rein does not turn the old text into data.
-  - A run that takes or resumes a shared board reads its format again, since a person may have converted it.
+  - A run that takes or resumes a shared board reads its format inside the project's lock, in the step that records the
+    board (`takeBoard`): a person may have converted it since `createRun` chose it.
 - **The places that move a board handle both files:**
 
   | Place | With a data board |
@@ -401,7 +408,8 @@ smallest action, so it proves the confirmation without the hub.
 ### Step 1: queries and the configuration
 
 - **1a.** The hub writes `<run>/hub/status.json`; `view.ts`; `rein team status --json`.
-- **1b.** The bundle, `rein mcp` with `list_teams`, `team_status` and `read_board`, and `--only`.
+- **1b.** The bundle, `rein mcp` with `list_teams`, `team_status` and `read_board`, and `--only`. The checks audit the
+  development dependencies.
 - **1c.** `rein mcp config`; documentation in both languages.
 
 *Tests:*
@@ -410,6 +418,7 @@ smallest action, so it proves the confirmation without the hub.
 - both protocol generations, against the built server as a child process; only protocol on standard output; the server
   ends when its input closes;
 - a team of a newer rein, a broken record and a missing hub each give a clear answer;
+- a record whose board points to a profile file, a link or another project's board returns nothing;
 - `--only` hides other projects by name too, through links and `..`; a hidden team and a missing one give the same
   answer; with neither `--only` nor `--all` nothing starts;
 - text with tag characters, variation selectors, direction marks and escape codes comes out clean; an invalid name or
@@ -445,10 +454,11 @@ repository's and a project's private personas are absent; the tool and the promp
   hub restarted in the middle, expired; no message enters twice;
 - two hubs on one run submit a message once; a cut or empty state file is `unknown`; a write that fails submits nothing; a
   busy lead gets nothing; a closed lead gives `expired` after an hour; a call that never ends frees the queue;
+  a `drop` after `unknown` is `not_delivered` and nothing is submitted again;
 - a client name with a sentence in it becomes "unknown program"; a file written directly in the inbox meets the same
   limits;
 - a text that contains a closing tag, `/command`, `@file` or escape codes arrives as plain text inside the frame;
-- a link, a pipe or a huge file in the inbox is not read;
+- a link, a pipe or a huge file in the inbox is not read, by the hub or by the server;
 - a reply with `$(…)`, quotes and backticks arrives as written;
 - reviving from another folder finds the project's personas, leaves no board holder, and refuses a team at its quota limit;
 - reviving keeps the record's network and account when the server has none, and a question becomes a refusal;
@@ -468,7 +478,7 @@ repository's and a project's private personas are absent; the tool and the promp
 is kept; each role is refused what it may not do; an older team keeps its Markdown board; prune archives the board as
 today; a project board passes from one team to the next (ADR 0011); adoption, prune and a moved project keep both files; a data
 board without `board.json` is an error; a new team on an old Markdown project board changes nothing in it; `convert` is
-refused while a team uses the board, and keeps the old file; two edits by hand keep two copies.
+refused while a team uses the board, a conversion between `createRun` and `takeBoard` is seen, and it keeps the old file; two edits by hand keep two copies.
 
 ## Open questions
 
