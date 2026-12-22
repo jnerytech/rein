@@ -1,6 +1,11 @@
+import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { launch, runSession } from '../src/launch.js';
 import { WINDOWS } from './fakes/machine.js';
+import { tmpDir } from './fakes/tmp.js';
+
+// A full path to an .exe, which rein tries to start on every system.
+const missing = join(tmpDir('rein-missing-'), 'claude-bin.exe');
 
 const node = process.execPath;
 
@@ -21,8 +26,8 @@ describe('runSession (ADR 0015)', () => {
 
   it('says that claude is missing and resolves with 127', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    expect(await runSession('/nonexistent/claude-bin', [])).toEqual({ code: 127 });
-    expect(error).toHaveBeenCalledWith('rein: "/nonexistent/claude-bin" not found. Install Claude Code or set REIN_CLAUDE_BIN.');
+    expect(await runSession(missing, [])).toEqual({ code: 127 });
+    expect(error).toHaveBeenCalledWith(`rein: "${missing}" not found. Install Claude Code or set REIN_CLAUDE_BIN.`);
   });
 
   it('runs onExit once and leaves no signal handler of its own behind', async () => {
@@ -39,7 +44,7 @@ describe('runSession (ADR 0015)', () => {
     await runSession(node, ['-e', 'process.exit(1)'], { onNotStarted });
     expect(onNotStarted).not.toHaveBeenCalled();
 
-    await runSession('/nonexistent/claude-bin', [], { onNotStarted });
+    await runSession(missing, [], { onNotStarted });
     expect(onNotStarted).toHaveBeenCalledTimes(1);
     // A command line no system takes: spawn throws.
     await expect(runSession(node, ['x'.repeat(2 * 1024 * 1024)], { onNotStarted })).rejects.toThrow();

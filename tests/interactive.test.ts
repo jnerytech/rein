@@ -210,8 +210,7 @@ describe('main menu into the team menu', () => {
 
 describe('resuming from the menu', () => {
   it.each(['continue', 'resume'])('"%s" asks for this launch\'s system prompt, and shows it in the command', async (session) => {
-    const claude = join(cwd, 'claude');
-    fakeProgram(claude, `#!${process.execPath}\nconsole.log('  --system-prompt-snapshot <on|off>');\n`);
+    const claude = fakeProgram(join(cwd, 'claude'), `#!${process.execPath}\nconsole.log('  --system-prompt-snapshot <on|off>');\n`);
     // Start, Persona, Language, Permissions, Model, Effort, Session, Launch?
     answers = ['persona', 'architect', 'en', 'yolo', NONE, NONE, session, false];
     const { options } = await runInteractive(catalog, claude, cwd);

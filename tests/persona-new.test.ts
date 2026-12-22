@@ -185,8 +185,7 @@ describe('the guard of the persona session (ADR 0015, section 2)', () => {
   const texts = textsFor('en');
   const world = () => {
     const { base, repo, env } = sandbox();
-    const bin = join(base, 'claude-bin');
-    fakeProgram(bin, `#!${process.execPath}\nconsole.log('2.1.349 (Claude Code)');\n`);
+    const bin = fakeProgram(join(base, 'claude-bin'), `#!${process.execPath}\nconsole.log('2.1.349 (Claude Code)');\n`);
     const claude = join(base, 'claude');
     mkdirSync(claude);
     return { repo, bin, env: { ...env, CLAUDE_CONFIG_DIR: claude }, claude };

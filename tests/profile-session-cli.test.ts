@@ -27,8 +27,7 @@ function world() {
   mkdirSync(cwd);
   sh(cwd, 'init', '-q');
   const out = join(base, 'claude-got.json');
-  const fake = join(base, 'claude');
-  fakeProgram(fake, `#!${process.execPath}\nrequire('fs').writeFileSync(${JSON.stringify(out)}, JSON.stringify({ args: process.argv.slice(2), env: process.env }));\n`);
+  const fake = fakeProgram(join(base, 'claude'), `#!${process.execPath}\nrequire('fs').writeFileSync(${JSON.stringify(out)}, JSON.stringify({ args: process.argv.slice(2), env: process.env }));\n`);
   const userFile = join(base, 'config', 'rein', 'profiles.env');
   mkdirSync(join(base, 'config', 'rein'), { recursive: true });
   const env = { PATH: process.env.PATH!, HOME: base, XDG_CONFIG_HOME: join(base, 'config'), XDG_STATE_HOME: join(base, 'state'), REIN_CLAUDE_BIN: fake, REIN_LANG: 'en', REIN_GATEWAY_KEY: KEY };

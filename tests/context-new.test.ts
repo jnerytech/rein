@@ -326,7 +326,7 @@ describe('the guard of the creator session (ADR 0015, section 2)', () => {
   });
 
   it('holds the hook of the guard, the file list as one JSON array, and the Bash deny list', () => {
-    const { settings, env } = contextNewGuard([file], ['Edit(//x/other.md)'], [], '/usr/bin/node', '/opt/rein/dist/hooks/lead-guard.js');
+    const { settings, env } = contextNewGuard([file], ['Edit(//x/other.md)'], [], '/usr/bin/node', '/opt/rein/dist/hooks/lead-guard.js', [], 'linux');
     expect(env).toEqual({ [FILES_ENV]: JSON.stringify([file]) });
     expect(settings).toEqual({
       hooks: { PreToolUse: [{ matcher: 'Edit|Write|NotebookEdit', hooks: [{ type: 'command', command: '/usr/bin/node /opt/rein/dist/hooks/lead-guard.js || exit 2' }] }] },
@@ -359,21 +359,23 @@ describe('the guard of the creator session (ADR 0015, section 2)', () => {
     const { repo, env, base } = sandbox();
     const claude = join(base, 'claude');
     mkdirSync(claude);
-    const bin = join(base, 'claude-bin');
-    const fake = (version: string) => fakeProgram(bin, `#!${process.execPath}\nconsole.log('${version} (Claude Code)');\n`);
+    const at = join(base, 'claude-bin');
+    const fake = (version: string) => fakeProgram(at, `#!${process.execPath}\nconsole.log('${version} (Claude Code)');\n`);
+    // The path to start, the same for every version written to it.
+    const bin = fake(MEASURED_CLAUDE_VERSION);
     const texts = textsFor('en');
     const { targets } = contextNewLaunch({ names: ['developer'], layer: 'repo' }, personas, 'en', repo, env);
     const target = targets[0]!;
     const session = (e: NodeJS.ProcessEnv) => contextNewSession([target], personas, bin, texts, undefined, repo, e);
     const sessionEnv = { ...env, CLAUDE_CONFIG_DIR: claude };
-    fake(MEASURED_CLAUDE_VERSION);
     expect(session(sessionEnv).notes).toEqual([texts.contextNew.remoteControl]);
-    fake('2.0.1');
-    expect(session(sessionEnv).notes).toEqual([texts.contextNew.remoteControl, texts.contextNew.versionDiffers('2.0.1', MEASURED_CLAUDE_VERSION)]);
+    // Newer than the one the guard needs: on Windows an older claude is refused (ADR 0004).
+    fake('99.0.1');
+    expect(session(sessionEnv).notes).toEqual([texts.contextNew.remoteControl, texts.contextNew.versionDiffers('99.0.1', MEASURED_CLAUDE_VERSION)]);
     writeFileSync(join(claude, 'settings.json'), JSON.stringify({ permissions: { allow: ['Bash(*)'] } }));
     expect(session(sessionEnv).notes).toEqual([
       texts.contextNew.remoteControl,
-      texts.contextNew.versionDiffers('2.0.1', MEASURED_CLAUDE_VERSION),
+      texts.contextNew.versionDiffers('99.0.1', MEASURED_CLAUDE_VERSION),
       texts.contextNew.broadAllow(join(claude, 'settings.json'), 'Bash(*)'),
     ]);
     // The text of a rule goes to the terminal: a control character in it cannot draw anything.
@@ -403,8 +405,7 @@ describe('the guard when a folder above the file is a link (dotfiles)', () => {
     mkdirSync(real);
     symlinkSync(real, join(base, 'config'), 'junction');
     const env = { XDG_CONFIG_HOME: join(base, 'config') };
-    const bin = join(base, 'claude-bin');
-    fakeProgram(bin, `#!${process.execPath}\nconsole.log('${MEASURED_CLAUDE_VERSION} (Claude Code)');\n`);
+    const bin = fakeProgram(join(base, 'claude-bin'), `#!${process.execPath}\nconsole.log('${MEASURED_CLAUDE_VERSION} (Claude Code)');\n`);
     for (const layer of ['global', 'project'] as const) {
       const { targets } = contextNewLaunch({ names: ['developer'], layer }, personas, 'en', repo, env);
       const target = targets[0]!;

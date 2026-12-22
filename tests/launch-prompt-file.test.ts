@@ -93,7 +93,8 @@ describe('the system prompt file of a session', () => {
   it('is gone when claude does not start', async () => {
     const args = bigArgs();
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    expect(await runSession('/nonexistent/claude-bin', args)).toEqual({ code: 127 });
+    // A full path to an .exe, which rein tries to start on every system.
+    expect(await runSession(join(tmpDir('rein-missing-'), 'claude-bin.exe'), args)).toEqual({ code: 127 });
     expect(readdirSync(promptFilesDir())).toEqual([]);
   });
 

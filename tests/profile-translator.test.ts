@@ -167,8 +167,7 @@ describe('an openai profile in a solo session', () => {
 describe('the name ideas of an openai profile', () => {
   it('start the translator for the call and stop it, and give no names when it cannot start', async () => {
     const w = world();
-    const bin = join(w.base, 'claude');
-    fakeProgram(bin, `#!${process.execPath}\nconst at = process.argv.indexOf('--settings');\nrequire('node:fs').writeFileSync(${JSON.stringify(join(w.base, 'ports'))}, JSON.parse(process.argv[at + 1]).env.ANTHROPIC_BASE_URL);\nconsole.log('alpha\\nbeta');`);
+    const bin = fakeProgram(join(w.base, 'claude'), `#!${process.execPath}\nconst at = process.argv.indexOf('--settings');\nrequire('node:fs').writeFileSync(${JSON.stringify(join(w.base, 'ports'))}, JSON.parse(process.argv[at + 1]).env.ANTHROPIC_BASE_URL);\nconsole.log('alpha\\nbeta');`);
     vi.stubEnv('XDG_CONFIG_HOME', join(w.base, 'config'));
     const session = w.start()!;
     const names = await suggestNamesWithClaude(bin, { cwd: w.root, members: [] }, 5000, session);

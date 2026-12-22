@@ -27,8 +27,7 @@ function world(profile: boolean) {
   mkdirSync(cwd);
   execFileSync('git', ['-C', cwd, 'init', '--quiet']);
   const out = join(base, 'claude-got.json');
-  const fake = join(base, 'claude');
-  fakeProgram(fake, `#!${process.execPath}\nrequire('fs').writeFileSync(${JSON.stringify(out)}, JSON.stringify({ args: process.argv.slice(2), env: process.env }));\n`);
+  const fake = fakeProgram(join(base, 'claude'), `#!${process.execPath}\nrequire('fs').writeFileSync(${JSON.stringify(out)}, JSON.stringify({ args: process.argv.slice(2), env: process.env }));\n`);
   const env = { HOME: base, XDG_CONFIG_HOME: join(base, 'config'), XDG_STATE_HOME: join(base, 'state'), REIN_CLAUDE_BIN: fake, REIN_LANG: 'en', ANTHROPIC_API_KEY: 'sk-FAKE-personal' };
   for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
   if (profile) {

@@ -11,8 +11,7 @@ import { fakeProgram } from './fakes/program.js';
 /** A fake `claude` whose `--help` prints `help`, counting its runs in `<dir>/runs`. */
 function fakeClaude(help: string): { bin: string; runs: () => number } {
   const dir = tmpDir('rein-cli-');
-  const bin = join(dir, 'claude');
-  fakeProgram(bin, `#!${process.execPath}\nrequire('node:fs').appendFileSync(${JSON.stringify(join(dir, 'runs'))}, 'x\\n');\nconsole.log(${JSON.stringify(help)});\n`);
+  const bin = fakeProgram(join(dir, 'claude'), `#!${process.execPath}\nrequire('node:fs').appendFileSync(${JSON.stringify(join(dir, 'runs'))}, 'x\\n');\nconsole.log(${JSON.stringify(help)});\n`);
   return { bin, runs: () => readFileSync(join(dir, 'runs'), 'utf8').split('\n').filter(Boolean).length };
 }
 
@@ -94,7 +93,7 @@ describe('claudeSignedIn', () => {
   });
 
   it('is undefined when claude did not run or did not answer, which says nothing about the sign-in', () => {
-    expect(claudeSignedIn(join(dir, 'no-such-claude'), dir, {})).toBeUndefined();
+    expect(claudeSignedIn(join(dir, 'no-such-claude.exe'), dir, {})).toBeUndefined();
     expect(claudeSignedIn(authClaude('', 1), dir, {})).toBeUndefined();
     expect(claudeSignedIn(authClaude('not json'), dir, {})).toBeUndefined();
   });
