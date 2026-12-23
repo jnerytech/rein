@@ -91,7 +91,7 @@ describe('rein note', () => {
   it('says outside a team that it works only in one, before it reads anything', async () => {
     const w = world();
     w.env.REIN_TEAM_RUN = '';
-    await expect(note(w, '', 'build')).rejects.toThrow('rein note works only in a session of a team for now.');
+    await expect(note(w, '', 'build')).rejects.toThrow('rein note works in a session of a team, or in one rein started with a persona.');
     expect(() => readdirSync(w.folder)).toThrow();
   });
 

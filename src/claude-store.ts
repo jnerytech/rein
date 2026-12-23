@@ -10,6 +10,8 @@ import { customTitles, encodeProjectDir, isStoppedStat, parseProcStart } from '.
 export interface LiveSession {
   id: string;
   name?: string;
+  /** Who gave the name: `user`, or Claude Code on its own (`derived`, `auto`), which may give another later. */
+  nameSource?: string;
   pid: number;
   cwd: string;
   status?: string;
@@ -194,6 +196,7 @@ interface SessionFile {
   sessionId?: unknown;
   cwd?: unknown;
   name?: unknown;
+  nameSource?: unknown;
   status?: unknown;
 }
 
@@ -338,6 +341,7 @@ export function fsClaudeStore(env: NodeJS.ProcessEnv = process.env, options: FsC
           pid: data.pid,
           cwd: data.cwd,
           ...(typeof data.name === 'string' ? { name: data.name } : {}),
+          ...(typeof data.nameSource === 'string' ? { nameSource: data.nameSource } : {}),
           ...(typeof data.status === 'string' ? { status: data.status } : {}),
         });
       }

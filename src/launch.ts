@@ -35,6 +35,8 @@ import { loopbackNoProxy } from './profile-session.js';
 import { ignoreReinDir, projectPaths } from './project.js';
 import { printErr, shownPath } from './terminal.js';
 import { suggestSessionName } from './session-name.js';
+import { notedNames, SOLO_FOLDER_ENV, SOLO_PERSONA_ENV } from './solo-notes.js';
+import { mergeSettings } from './team/quota.js';
 import { REIN_DIR } from './storage.js';
 import { findTemplate, templateWarning } from './templates.js';
 
@@ -181,6 +183,9 @@ export async function runSession(bin: string, args: string[], hooks: LaunchHooks
 function runClaude(bin: string, args: string[], hooks: LaunchHooks): Promise<SessionEnd> {
   return new Promise((resolve, reject) => {
     const env = { ...process.env };
+    // What a single session's settings say of it (ADR 0024) is not for a `claude` started from inside it.
+    delete env[SOLO_PERSONA_ENV];
+    delete env[SOLO_FOLDER_ENV];
     for (const [key, value] of Object.entries(hooks.env ?? {})) {
       if (value === undefined) delete env[key];
       else env[key] = value;
@@ -319,6 +324,8 @@ function withProjectContext(
 export interface PrepareExtras {
   /** The session's own `--settings` object, such as a lead's guard; rein joins it with the fixed address and credential. */
   settings?: object;
+  /** What a single session gets of the project's notes (ADR 0024); unlike `settings`, joined with the user's own `--settings`. */
+  solo?: object;
   /** The session is a team member's process, or a team's. */
   connection?: ConnectionContext;
   /** Text for the `{{TEAM}}` placeholder. */
@@ -420,7 +427,7 @@ export function prepare(catalog: PersonaCatalog, options: LaunchOptions, extras:
   }
   if (extras.passthrough) options = { ...options, passthrough: extras.passthrough(files) };
   const name =
-    !options.name && shouldNameSession(options) ? suggestSessionName(process.cwd(), options.persona!) : undefined;
+    !options.name && shouldNameSession(options) ? suggestSessionName(process.cwd(), options.persona!, undefined, undefined, notedNames(process.cwd(), options.persona!)) : undefined;
   const env = extras.env ?? process.env;
   const taken = takeSettingsFlag(options.passthrough, extras.cwd);
   const user = readUserSettings(env);
@@ -436,7 +443,8 @@ export function prepare(catalog: PersonaCatalog, options: LaunchOptions, extras:
   // A profile session has none of the user's own credentials (they are pinned to `""`), and the profile's address and key win (ADR 0018, section 5).
   const profile = options.profile;
   const connection = profile ? { ...resolved, address: String((profile.forced.env as Record<string, string>)[ADDRESS_VAR]), credentials: [] } : resolved;
-  const settings = joinSettings(fixedSettings(connection, user, flag, userSettingsFile(env), profile?.mode === 'token' || profile?.mode === 'translator'), flag, extras.settings as Record<string, unknown> | undefined, profile?.forced);
+  const extra = extras.solo ? mergeSettings(flag, extras.solo) : extras.settings;
+  const settings = joinSettings(fixedSettings(connection, user, flag, userSettingsFile(env), profile?.mode === 'token' || profile?.mode === 'translator'), flag, extra as Record<string, unknown> | undefined, profile?.forced);
   // `token` mode: the token goes in the environment of `claude` only, so a typed `env.ANTHROPIC_AUTH_TOKEN` must not take its place.
   if (profile?.mode === 'token' || profile?.mode === 'translator') delete (settings.env as Record<string, unknown>).ANTHROPIC_AUTH_TOKEN;
   // `claude` talks to the translator on this machine, whatever proxy the terminal or the user's settings have.
