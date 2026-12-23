@@ -27,8 +27,9 @@ After reading this design, the user accepted it the same day and decided:
 
 5. An opencode member does not push or publish, not even as devops.
 6. "rein runs on Windows too, and opencode runs where rein runs" (section 8).
-7. The first real test uses NVIDIA's server and the model `nvidia/nemotron-3-ultra-550b-a55b`, the gateway of ADR 0019, in the rein repository itself. The user types the key; no member
-   reads, prints or asks for it.
+7. The first real test uses NVIDIA's server and the model `nvidia/nemotron-3-ultra-550b-a55b`, the gateway of ADR 0019, on rein's own code. The user types the key; no member
+   reads, prints or asks for it. NVIDIA's trial records what it gets, uses it to improve its models and forbids confidential and personal data (researcher-01, read on 2026-12-23), so the test runs in a
+   clean clone of the public repository, with a team of its own.
 
 The architect recommended one-off, read-only calls first. This design is for the user's choice; section 5 says what it costs.
 
@@ -49,6 +50,7 @@ The architect recommended one-off, read-only calls first. This design is for the
 | Two fake companies; the user's global opencode settings name the second for titles | **the second one receives the text,** and the user's global plugin runs. A `provider.use` rule stops the first, not the plugin; a settings folder of rein's own stops both |
 | NVIDIA in opencode, offline, with a false key | **built in:** the address `https://integrate.api.nvidia.com/v1`, that exact model, tools, a limit of 1,000,000 tokens. A key is all it needs |
 | `opencode auth login nvidia --server <a private server>` with a false key | the key is hidden while typed, kept in that server's database, and still there after a restart; no background service starts |
+| The model's server answers "too many requests" (429) | opencode tries again by itself, at the time the server asks or later and later; still trying after 48 seconds. **All that time it says `running`,** and only the event `session.retry.scheduled` tells, with the reason and the time of the next try |
 | `git push` blocked by an address rewrite in git's settings | see section 5 |
 
 **Not tested:** a real model, and so how well one follows a persona; long sessions and compaction in opencode.
@@ -168,8 +170,8 @@ Between two Claude sessions it is refused with "use SendMessage". Text never goe
   - **Towards an opencode member** the frame names the sender and its role, the lead included, and says to answer with `rein team tell`; it does not say "not from the lead". The sender is
     still only a claim, since another member can write the file.
   - This is an instruction to a model, not a lock. The locks are those of section 5 for the opencode member; a Claude member keeps its credentials.
-- **rein writes to the lead by itself** in three cases, in fixed words: a turn ended in an error (refused key, no credit, model not found),
-  a turn was cut, the call limit was passed. Otherwise a failed member would look like an idle one.
+- **rein writes to the lead by itself** in four cases, in fixed words: a turn ended in an error (refused key, no credit, model not found),
+  a turn was cut, the call limit was passed, the provider has refused for 10 minutes. Otherwise a failed member would look like an idle one.
 - **Limits:** 60 messages an hour for each sender. Files are read as in ADR 0020: regular, no link, size first, known fields, text cleaned.
 - **The sender is not proved:** members run as the same user. As with SendMessage today, a message is information.
 - **ADR 0020, step 3b, uses this folder** for its message to the lead (`mail/lead`) in place of its own inbox; its states and its frame stay.
@@ -185,12 +187,13 @@ and `rein mcp` read it, checking type and range of each field, as `hub-status.ts
 | `program` | the run record. `claude` or `opencode`; the column shows only when the team has both | |
 | `account` | the provider part of the model, as `opencode: openai` | |
 | `model`, `effort` | opencode's session: `provider/model` and its variant | the model asked for |
-| `state` and since when | the server's events and session: `busy`, `idle`; **`waiting`** when it asks something; **`error`** when the last turn failed | `unknown` |
+| `state` and since when | the server's events and session: `busy`, `idle`; **`waiting`** when it asks something, or when the provider refuses for the moment, with the reason and the time of the next try (`rate limit · 40s`); **`error`** when the last turn failed | `unknown` |
 | `ctx`, `tokens` | the last step's input and cache tokens; the limit from its model list | `—`; without the limit, the tokens alone |
 | `cost` | opencode's figure for the session | `—` when it has no price for the model, or says zero with tokens used: a subscription, a local model and a missing price all look like zero |
 | `turns`, `tools`, `out`, `last` | counted from the events since the session began | blank |
 | `compact`, `compacted` | not measured | blank |
 
+- **Too many requests is never `idle`, nor a plain `busy`.** `waiting` comes from `session.retry.scheduled` and ends with the next step that brings an answer. After 10 minutes of only refusals the lead is told, once.
 - **Stale:** the state is trusted while the file is under 15 seconds old, or the supervisor's process is alive by pid and start time. Else the row is `exited`.
 - The totals show opencode's cost in its own line and add it to the total only when known. It comes from opencode's prices, not from
   Claude's table.
@@ -277,7 +280,10 @@ It stops mistakes. A real wall needs a container or another system user, for eve
 - **The first time in a project, a person says yes** in a terminal outside any session (`insideSession`):
 
   > The members on opencode will send to **openai (api.openai.com)**: the code they read, this project's context, its private notes included, and the team's messages. If this is a router, it can
-  > pass them on to other companies. Allow it in this project?
+  > pass them on to other companies. Its terms decide whether it keeps this or trains models on it; free and trial keys often allow both. Read them first: **<link>**. Allow it in this project?
+
+  rein does not say what a company does with the text: terms change, and rein would go on saying what is no longer true. The link is a short table in rein, with NVIDIA at first; for a provider that
+  is not in it, the question says "Read its terms first", with no link.
 
   It is kept by project, provider **and** host, so a changed address asks again. **It is kept only in the user's own state folder, like the variable names of section 5, never in a file of the
   repository:** a downloaded project could otherwise accept a provider, or ask for `AWS_SECRET_ACCESS_KEY`, by itself. The lead cannot answer it: a provider not accepted is refused with the command to run. So the lead chooses
@@ -335,7 +341,7 @@ It stops mistakes. A real wall needs a container or another system user, for eve
 
 ## Implementation plan
 
-**Before the first real test, by the user:** opencode 2 installed in WSL, `rein opencode login nvidia` in the rein repository, and yes to its question.
+**Before the first real test, by the user:** opencode 2 installed in WSL, `rein opencode login nvidia` in the clone, and yes to its question.
 
 ### Step 1: a member the user can try, with `rein team add`
 
@@ -346,12 +352,17 @@ It stops mistakes. A real wall needs a container or another system user, for eve
 - **1c.** The guards of section 5, items 1 to 3, the project's login database and settings folder, the login and the consent, as modules with no command yet.
 - **1d.** The prompt and the texts.
 - **1e.** The hub row: name, program, model, state, and context and cost where given; `rein team status`.
-- **1f.** The commands: `rein team add --program`, `rein opencode login`, `stop` and `remove`; documentation in both languages. `resume` leaves this member down and says so.
+- **1f.** The commands: `rein team add --program`, `rein opencode login`, `stop` and `remove`; documentation in both languages, with the plain line "a trial key is not for private projects"; and the guide
+  of the first real test. `resume` leaves this member down and says so.
   **This is the first commit with which anybody can open an opencode member,** so it lands only after 1c is verified.
 
 **Order:** 1a and 1b together; then 1c, 1d and 1e together; then 1f. 1d and 1e wait for 1a because it changes the prompts and the hub.
 
-*The user tries:* add a reviewer on opencode to a running team, see it in the hub, and have it review one branch of the rein repository, on NVIDIA's model.
+*The user tries:* add a reviewer on opencode to a running team, see it in the hub, and have it review one branch, on NVIDIA's model.
+
+**The first real test** is in a new clone of the public repository, in a new folder: private context is kept by folder, so none of the user's notes on rein come along. The team is new, a lead and one member, with a
+persona and tasks written for the test. No `.rein/`, board, memory or message of another team is copied in. The guide, in the user's language, says each command, what to expect and what to look at, and how to erase
+it all in the end. It says the trial allows up to 40 requests a minute, which can vary, and where to check.
 
 ### Step 2: it lives as long as the team
 
@@ -375,6 +386,7 @@ supervisor forwards to the gateway from a local address, as the translator of AD
   arrive as text; a framed approval is not acted on by the lead or by a Claude devops; a link, a pipe and a huge file are not read; the text never appears in a process list.
 - **Life:** the supervisor killed with KILL leaves a server, and the next start and `stop` end it, but not a process that reuses its pid; three members started at once on a
   new database all come up; a state file with the pid of another process ends nothing; the server's password is in no process list; a turn cut is told to the lead once.
+- **Limits of the provider:** a server that answers 429 a few times, with and without a time to wait, shows `waiting` and then goes on; one that always does tells the lead once; `idle` never shows in between.
 - **State:** each column with the figure missing, zero, out of range and of another type; a stale file is `exited`; the row of a team without opencode is as before.
 - **Prompt:** no `SendMessage`, `ListAgents`, `AskUserQuestion` or "Claude Code" in the text of an opencode member, for each persona.
 - **Consent:** without a terminal, or inside a session, a provider not accepted is refused; a changed host asks again; a file of the repository that accepts a provider or adds a variable is ignored; no model is refused; with two fake providers, the one not accepted receives nothing.
