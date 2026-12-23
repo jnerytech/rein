@@ -97,6 +97,12 @@ describe('writing a note', () => {
     expect(w.code('developer-01', { text: '' })).toBe(`Deleted ${RUN}_developer-01.md.`);
   });
 
+  it('says how a session\'s note is named where a delete gives a name it cannot take', () => {
+    const w = world();
+    expect(() => w.as('lead', { text: '', subject: 'Developer 01' })).toThrow('give its name: <run>_<member>');
+    expect(() => w.as('lead', { text: 'x', subject: 'Developer 01' })).not.toThrow('give its name');
+  });
+
   it('keeps the handoff to the lead, and lists it first', () => {
     const w = world();
     w.as('developer-01', { text: 'x' });

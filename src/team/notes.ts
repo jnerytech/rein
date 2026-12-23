@@ -104,7 +104,10 @@ function targetOf(writer: Writer, subject: string | undefined, deleting: boolean
   if (subject === HANDOFF) return `${writer.run.run}_${HANDOFF}`;
   // `<run>_<name>` names a session's note, to delete it.
   const fits = subject.length <= (deleting ? 2 : 1) * MAX_SUBJECT && NOTE_NAME.test(subject) && !RESERVED.test(subject) && (deleting || !subject.includes('_'));
-  if (!fits) throw new NoteRefusal('bad_subject', `A subject is at most ${MAX_SUBJECT} small letters, digits and hyphens, and not a reserved name such as "memory".`);
+  if (!fits) {
+    const byName = deleting ? " To delete a session's note, give its name: <run>_<member>." : '';
+    throw new NoteRefusal('bad_subject', `A subject is at most ${MAX_SUBJECT} small letters, digits and hyphens, and not a reserved name such as "memory".${byName}`);
+  }
   return subject;
 }
 

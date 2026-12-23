@@ -78,7 +78,7 @@ export const TEAM_TOOLS: readonly TeamTool[] = [
       "Write a note that later sessions of this project find, or delete one with an empty text. Without `subject` it is your own session's note, replaced whole: your task, what is done, what is missing, what you found, the next step. With `subject` it is a note on something others will need. `handoff` is the lead's. Never write a key or personal data.",
     input: taking(
       { description: written("The note's line in the index, at most 150 characters."), text: written('The note, in Markdown.') },
-      { subject: written('Small letters, digits and hyphens. Leave out for your own note.') },
+      { subject: written("Small letters, digits and hyphens. Leave out for your own note. To delete a session's note: its name, `<run>_<member>`.") },
     ),
   },
 ];
