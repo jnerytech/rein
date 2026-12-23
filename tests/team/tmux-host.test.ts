@@ -1,7 +1,7 @@
 import { once } from 'node:events';
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, relative } from 'node:path';
+import { basename, join, relative } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SessionHost } from '../../src/team/host.js';
 import { FakeHost } from '../fakes/fake-host.js';
@@ -35,7 +35,8 @@ describe('TmuxHost', () => {
   it('describeStart is exactly the commands start runs', () => {
     exec.mockImplementation(() => '');
     expect(new TmuxHost().start('rein-x', spec)).toBe('started');
-    const ran = exec.mock.calls.map(([file, args]) => [file, ...(args as string[])]);
+    // rein runs it by its full path; what it prints for a person to run has the name alone.
+    const ran = exec.mock.calls.map(([file, args]) => [basename(file), ...(args as string[])]);
     const shown = new TmuxHost().describeStart('rein-x', spec);
     expect(shown.map((c) => c.cwd)).toEqual(['/repos/imgx', undefined]);
     expect(exec.mock.calls[0]![2]).toMatchObject({ cwd: '/repos/imgx', env: { PWD: '/repos/imgx' } });
@@ -93,10 +94,10 @@ describe('TmuxHost', () => {
   it('stopIfExited is one tmux command: kill-session only while the pane is dead', () => {
     spawn.mockImplementation(() => ({ status: 1 }) as never);
     expect(new TmuxHost().stopIfExited('rein-x')).toBe(false);
-    expect(spawn.mock.calls[0]!.slice(0, 2)).toEqual([
-      'tmux',
+    expect(basename(spawn.mock.calls[0]![0])).toBe('tmux');
+    expect(spawn.mock.calls[0]![1]).toEqual(
       ['if-shell', '-F', '-t', '=rein-x:', '#{pane_dead}', 'kill-session -t "=rein-x"', 'run-shell "exit 1"'],
-    ]);
+    );
   });
 
   it('says how to close a session that is in the way', () => {

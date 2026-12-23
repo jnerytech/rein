@@ -12,8 +12,8 @@ const ENV = { SystemRoot: 'C:\\Windows', Path: '.;tools;;C:\\bin;"C:\\Program Fi
 const windows = (env: NodeJS.ProcessEnv, ...files: string[]) => editorCommand(FILE, { ...ENV, ...env }, 'win32', (path) => files.includes(path));
 
 describe('the editor on Linux and macOS', () => {
-  it.each(['linux', 'darwin'] as const)('runs through sh, VISUAL before EDITOR, else vi (%s)', (platform) => {
-    expect(editorCommand('/a b.md', { VISUAL: 'code --wait', EDITOR: 'nano' }, platform)).toMatchObject({ command: 'sh', args: ['-c', 'code --wait "$@"', 'code --wait', '/a b.md'] });
+  it.each(['linux', 'darwin'] as const)('runs through /bin/sh, VISUAL before EDITOR, else vi (%s)', (platform) => {
+    expect(editorCommand('/a b.md', { VISUAL: 'code --wait', EDITOR: 'nano' }, platform)).toMatchObject({ command: '/bin/sh', args: ['-c', 'code --wait "$@"', 'code --wait', '/a b.md'] });
     expect(editorCommand('/a.md', { EDITOR: 'nano' }, platform).name).toBe('nano');
     expect(editorCommand('/a.md', {}, platform).args).toEqual(['-c', 'vi "$@"', 'vi', '/a.md']);
   });

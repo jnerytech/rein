@@ -453,6 +453,16 @@ rein does not add a name when you pass `--name`, `-c`/`--continue`, `-r`/`--resu
 | `REIN_AUTOCOMPACT` | Auto-compact window for every session (default `400000`; `off` to leave it to Claude Code); a team's [own windows](teams.md#compaction-window-per-session) win over it |
 | `REIN_HUB` | `off` to start a team's lead or a single session without the [rein hub](hub.md#watching-the-team-the-rein-hub) (on by default) |
 
+### Programs rein starts
+
+rein starts `tmux`, `git` and `claude` itself. With `.` or another relative folder in your `PATH`, a plain name could
+start a file that came with a downloaded project. So rein only looks in the folders of `PATH` that are full paths.
+Without a `tmux` in them, rein sees no team session, and a start tells you what is missing. A `REIN_CLAUDE_BIN` with a
+folder in it is run as you wrote it.
+
+On Linux and macOS, your status line and your editor run through `/bin/sh`. The shell looks up the programs those
+commands name, as usual.
+
 ### `claude` on native Windows
 
 An npm installation of Claude Code gives `claude.cmd`, which only a shell runs, and rein starts no shell. So rein

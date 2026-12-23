@@ -14,6 +14,7 @@ import { closeSync, lstatSync, mkdirSync, readdirSync, rmSync, statSync, writeSy
 import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openPlain, replaceFile, safeRead, writeNewFile } from '../fs-util.js';
+import { programPath } from '../program-path.js';
 import { MAX_READING_AGE_MS, parseLimits, parseReading, QUOTA_WINDOWS, readingFromStatusLine, type QuotaOptions, type QuotaReading, type QuotaWindow } from '../shared/quota.js';
 
 /** How long the user's own status line command may take. */
@@ -151,7 +152,10 @@ export function userStatusLine(profile: string | undefined): string | undefined 
  */
 export function chain(command: string, input: string): Promise<string | undefined> {
   return new Promise((done) => {
-    const child = spawn('sh', ['-c', command], { stdio: ['pipe', 'pipe', 'ignore'], detached: true });
+    // Never a `sh` of the session's folder. Node's own shell is this one on Linux and macOS.
+    const shell = process.platform === 'win32' ? programPath('sh') : '/bin/sh';
+    if (shell === undefined) return done(undefined);
+    const child = spawn(shell, ['-c', command], { stdio: ['pipe', 'pipe', 'ignore'], detached: true });
     let out = '';
     let finished = false;
     const finish = (text: string | undefined): void => {

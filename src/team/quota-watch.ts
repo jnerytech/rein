@@ -16,6 +16,7 @@ import { quotaOf } from './quota.js';
 import { flagFile, flagText, quotaDir, readCheckpoint, readMeters, writeFlag } from './quota-files.js';
 import { activeMembers, hostOf, type TeamRun } from './registry.js';
 import { memberHost } from './ports.js';
+import { tmuxProgram } from './tmux.js';
 import { latestReset, resumeVerdict, reviveMembers } from './quota-resume.js';
 
 /** The same failure is told again after this long, if it lasts. */
@@ -87,7 +88,7 @@ export const forTmux = (text: string): string => text.replaceAll('#', '##');
 /** Shows `text` in a tmux pane. Nothing of a member's goes in: the text is rein's own. */
 export function displayInPane(pane: { socket: string; pane: string }, text: string): void {
   if (!paneUsable(pane)) return;
-  execFileSync('tmux', ['-S', pane.socket, 'display-message', '-t', pane.pane, forTmux(text)], { stdio: 'ignore', timeout: 3000 });
+  execFileSync(tmuxProgram(), ['-S', pane.socket, 'display-message', '-t', pane.pane, forTmux(text)], { stdio: 'ignore', timeout: 3000 });
 }
 
 /** The window with the highest level, and the highest share among them: what a notice names. */

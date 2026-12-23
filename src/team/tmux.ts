@@ -1,10 +1,11 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { accessSync, constants, statSync } from 'node:fs';
-import { delimiter, isAbsolute, join, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { FolderError, UsageError } from '../args.js';
 import { insideSession, isAccountVar, NETWORK_ENV } from '../connection.js';
 import { plain } from '../fs-util.js';
 import { terminalProfileNames } from '../profile-session.js';
+import { programPath } from '../program-path.js';
 
 /**
  * The environment tmux runs with. A tmux server keeps the environment of the command that opened it, and
@@ -19,23 +20,17 @@ export function tmuxEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv
   return Object.fromEntries(Object.entries(env).filter(([name]) => name !== 'CLAUDECODE' && !isAccountVar(name) && !profileNames.has(name) && !(inside && NETWORK_ENV.includes(name))));
 }
 
-/**
- * The program rein runs as `tmux`. With a relative entry in `PATH`, a plain `tmux` would be looked up in the
- * folder rein runs in, or in the session's: the first one in a folder that `PATH` names in full is taken.
- */
-function tmuxBin(env: NodeJS.ProcessEnv = process.env): string {
-  const folders = env.PATH?.split(delimiter) ?? [];
-  if (folders.every((folder) => isAbsolute(folder))) return 'tmux';
-  for (const folder of folders.filter((entry) => isAbsolute(entry))) {
-    const file = join(folder, 'tmux');
-    try {
-      accessSync(file, constants.X_OK);
-      if (statSync(file).isFile()) return file;
-    } catch {
-      // Not in this folder.
-    }
-  }
-  throw new UsageError('rein found no tmux in a folder that PATH names in full; add the folder of tmux to PATH.');
+/** The `tmux` to run with `env`, from a folder that `PATH` names in full (program-path.ts). Throws when there is none. */
+export function tmuxProgram(env: NodeJS.ProcessEnv = process.env): string {
+  const program = programPath('tmux', env);
+  if (program === undefined) throw new UsageError('rein found no tmux in a folder that PATH names in full; add the folder of tmux to PATH.');
+  return program;
+}
+
+/** Whether `tmux <args>` ends well. No tmux is a no: asking about a session, or ending one, never stops a command of rein. */
+function tmuxSays(args: string[]): boolean {
+  const program = programPath('tmux');
+  return program !== undefined && spawnSync(program, args, { stdio: 'ignore' }).status === 0;
 }
 
 /** With `cwd`, the tmux client runs in that folder, which is where `new-session` without `-c` starts the session. */
@@ -45,11 +40,11 @@ export function execTmux(args: string[], cwd?: string): string {
   // `TMUX_TMPDIR` would name another socket folder from there than from the other calls.
   const socketDir = env.TMUX_TMPDIR ? { TMUX_TMPDIR: resolve(env.TMUX_TMPDIR) } : {};
   const from = cwd === undefined ? { env } : { cwd, env: { ...env, ...socketDir, PWD: cwd } };
-  return execFileSync(tmuxBin(env), args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...from });
+  return execFileSync(tmuxProgram(env), args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...from });
 }
 
 export function hasTmux(): boolean {
-  return spawnSync(tmuxBin(), ['-V'], { stdio: 'ignore' }).status === 0;
+  return tmuxSays(['-V']);
 }
 
 export function requireTmux(): void {
@@ -67,7 +62,7 @@ export function paneTarget(name: string): string {
 }
 
 export function hasSession(name: string): boolean {
-  return spawnSync(tmuxBin(), ['has-session', '-t', `=${name}`], { stdio: 'ignore' }).status === 0;
+  return tmuxSays(['has-session', '-t', `=${name}`]);
 }
 
 /**
@@ -179,17 +174,17 @@ export function killIfDeadArgs(name: string): string[] {
 
 /** Ends the session if its pane is dead; says whether it did. */
 export function killSessionIfDead(name: string): boolean {
-  return spawnSync(tmuxBin(), killIfDeadArgs(name), { stdio: 'ignore' }).status === 0;
+  return tmuxSays(killIfDeadArgs(name));
 }
 
 export function killSession(name: string): boolean {
-  return spawnSync(tmuxBin(), killSessionArgs(name), { stdio: 'ignore' }).status === 0;
+  return tmuxSays(killSessionArgs(name));
 }
 
 /** Opens a session in this terminal: switch-client inside tmux, attach outside. */
 export function attachSession(name: string, env: NodeJS.ProcessEnv = process.env): number {
   const args = env.TMUX ? ['switch-client', '-t', `=${name}`] : ['attach-session', '-t', `=${name}`];
-  return spawnSync(tmuxBin(env), args, { stdio: 'inherit' }).status ?? 1;
+  return spawnSync(tmuxProgram(env), args, { stdio: 'inherit' }).status ?? 1;
 }
 
 export function attachCommand(name: string): string {

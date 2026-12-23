@@ -1,12 +1,13 @@
 /**
- * Which `claude` rein starts on native Windows. npm installs `claude.cmd`, which only a shell runs, and rein starts
- * no shell: it looks the program up itself, in the folders `PATH` names in full, and starts its `.exe`. The `.cmd` is
- * never read; the program it stands for has one place. Elsewhere the name is left to the system.
+ * Which `claude` rein starts. A plain name is looked up in the folders `PATH` names in full, never in a relative entry
+ * (program-path.ts). On native Windows npm installs `claude.cmd`, which only a shell runs, and rein starts no shell: it
+ * starts the `.exe`. The `.cmd` is never read; the program it stands for has one place.
  */
 import { closeSync, openSync, readSync, statSync } from 'node:fs';
 import { win32 } from 'node:path';
 import { LocalizedError } from './args.js';
 import { textsFor, type MenuTexts } from './menu-texts.js';
+import { isFull, pathFolders, programPath } from './program-path.js';
 
 /** What the search asks of the disk. */
 export interface ProgramFiles {
@@ -42,24 +43,12 @@ const disk: ProgramFiles = {
 /** Where npm puts the program that its `claude.cmd` starts, from the folder of the `.cmd`. */
 const NPM_PROGRAM = ['node_modules', '@anthropic-ai', 'claude-code', 'bin', 'claude.exe'];
 
-/** `C:\…` or `\\server\share…`: a path that means the same from any folder. */
-export const isFull = (path: string): boolean => /^(?:[A-Za-z]:[\\/]|\\\\[^\\/]+[\\/]+[^\\/])/.test(path);
-
 type Found = { path: string } | { problem: LocalizedError };
 
 export const shown = (text: string): string => text.replace(/\p{Cc}/gu, (char) => `\\x${char.charCodeAt(0).toString(16).padStart(2, '0')}`);
 
 function problem(say: (texts: MenuTexts) => string): Found {
   return { problem: new LocalizedError(say(textsFor('en')), say) };
-}
-
-/** The folders of `PATH` that are full paths, in order. The variable's name has any letters, and Node takes the first in sorted order. */
-export function pathFolders(env: NodeJS.ProcessEnv, full: (path: string) => boolean = isFull): string[] {
-  const name = Object.keys(env)
-    .filter((key) => key.toUpperCase() === 'PATH')
-    .sort()[0];
-  const entries = (name === undefined ? '' : (env[name] ?? '')).match(/(?:"[^"]*"|[^;"])+/g) ?? [];
-  return entries.map((entry) => entry.replace(/"/g, '')).filter(full);
 }
 
 /** The program the npm launcher `cmd` stands for. */
@@ -103,21 +92,29 @@ function findOnce(env: NodeJS.ProcessEnv): Found {
   return found;
 }
 
-/** The `claude` of this run: `REIN_CLAUDE_BIN`, else `claude`; on native Windows, the program that name stands for, when there is one. */
+/** The `claude` of `env` on Linux and macOS: what `REIN_CLAUDE_BIN` names with a folder, else the first of that name in `PATH`. */
+function findUnix(env: NodeJS.ProcessEnv, platform: NodeJS.Platform): Found {
+  const asked = env.REIN_CLAUDE_BIN || 'claude';
+  if (asked.includes('/')) return { path: asked };
+  const path = programPath(asked, env, platform);
+  return path === undefined ? problem((t) => t.claudeBin.notFound(shown(asked))) : { path };
+}
+
+/** The `claude` of this run: the program that `REIN_CLAUDE_BIN`, or `claude`, stands for, else that name. */
 export function claudeBin(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): string {
   const asked = env.REIN_CLAUDE_BIN || 'claude';
-  if (platform !== 'win32') return asked;
-  const found = findOnce(env);
+  const found = platform === 'win32' ? findOnce(env) : findUnix(env, platform);
   return 'path' in found ? found.path : asked;
 }
 
 /**
- * What to start for `bin`. On Windows only a full path to an `.exe` is started as it is: a bare name is never handed to
- * the system, which would search folders that rein does not. Throws why there is none.
+ * What to start for `bin`. A bare name is never handed to the system, which would search folders that rein does not; on
+ * Windows only a full path to an `.exe` is started as it is. Throws why there is none.
  */
 export function claudeProgram(bin: string, env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): string {
-  if (platform !== 'win32' || (isFull(bin) && win32.extname(bin).toLowerCase() === '.exe')) return bin;
-  const found = findOnce({ ...env, REIN_CLAUDE_BIN: bin });
+  if (platform === 'win32' && isFull(bin) && win32.extname(bin).toLowerCase() === '.exe') return bin;
+  const asked = { ...env, REIN_CLAUDE_BIN: bin };
+  const found = platform === 'win32' ? findOnce(asked) : findUnix(asked, platform);
   if ('problem' in found) throw found.problem;
   return found.path;
 }

@@ -453,6 +453,16 @@ O rein não acrescenta um nome quando você passa `--name`, `-c`/`--continue`, `
 | `REIN_AUTOCOMPACT` | Janela de auto-compactação de toda sessão (padrão `400000`; `off` para deixar com o Claude Code); as [janelas próprias](teams.md#janela-de-compactação-por-sessão) de uma equipe valem mais que ela |
 | `REIN_HUB` | `off` para iniciar a líder de uma equipe ou uma sessão avulsa sem o [hub do rein](hub.md#acompanhando-a-equipe-o-hub-do-rein) (ligado por padrão) |
 
+### Programas que o rein inicia
+
+O próprio rein inicia `tmux`, `git` e `claude`. Com `.` ou outra pasta relativa no seu `PATH`, um nome sem caminho
+poderia iniciar um arquivo que veio com um projeto baixado. Por isso o rein só procura nas pastas do `PATH` que são
+caminhos completos. Sem um `tmux` nelas, o rein não vê nenhuma sessão de time, e um início diz o que falta. Um
+`REIN_CLAUDE_BIN` com uma pasta no nome é executado como você o escreveu.
+
+No Linux e no macOS, a sua linha de status e o seu editor rodam pelo `/bin/sh`. O shell procura os programas que esses
+comandos citam, como de costume.
+
 ### O `claude` no Windows nativo
 
 Uma instalação do Claude Code pelo npm entrega o `claude.cmd`, que só um shell roda, e o rein não inicia shell. Então o

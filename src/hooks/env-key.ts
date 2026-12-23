@@ -10,8 +10,8 @@
  * `src/shared/dotenv.ts`, `src/dotenv-file.ts` and the checks of `src/env-profile.ts`, and a test keeps them equal.
  */
 import { spawnSync } from 'node:child_process';
-import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readSync, type BigIntStats } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { accessSync, closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readSync, statSync, type BigIntStats } from 'node:fs';
+import { basename, dirname, join, posix, resolve, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const MAX_BYTES = 64 * 1024;
@@ -139,6 +139,29 @@ function open(file: string): Opened {
   }
 }
 
+/** `programPath('git', env)` of src/program-path.ts, repeated here: the `git` of a folder `PATH` names in full, never one of the project. */
+export function gitProgram(env: NodeJS.ProcessEnv, platform: NodeJS.Platform = process.platform): string | undefined {
+  const runs = (file: string): boolean => {
+    try {
+      accessSync(file, constants.X_OK);
+      return statSync(file).isFile();
+    } catch {
+      return false;
+    }
+  };
+  if (platform === 'win32') {
+    const variable = Object.keys(env)
+      .filter((key) => key.toUpperCase() === 'PATH')
+      .sort()[0];
+    const entries = ((variable === undefined ? '' : (env[variable] ?? '')).match(/(?:"[^"]*"|[^;"])+/g) ?? []).map((entry) => entry.replace(/"/g, ''));
+    if (entries.every((entry) => win32.isAbsolute(entry))) return 'git';
+    const full = entries.filter((entry) => /^(?:[A-Za-z]:[\\/]|\\\\[^\\/]+[\\/]+[^\\/])/.test(entry));
+    return full.flatMap((folder) => [win32.join(folder, 'git.com'), win32.join(folder, 'git.exe')]).find(runs);
+  }
+  const folders = (env.PATH ?? '/usr/bin:/bin').split(':').filter((entry) => posix.isAbsolute(entry));
+  return folders.map((folder) => posix.join(folder, 'git')).find(runs);
+}
+
 function hasGitDir(dir: string): boolean {
   for (let at = dir; ; at = dirname(at)) {
     if (existsSync(join(at, '.git'))) return true;
@@ -152,12 +175,14 @@ function gitProblem(file: string, env: NodeJS.ProcessEnv): string | undefined {
   if (!hasGitDir(dir)) return undefined;
   const clean = { ...env };
   for (const name of GIT_REPOSITORY_ENV) delete clean[name];
+  const unknown = `git cannot say whether ${file} is tracked, so no key is given.`;
+  const git = gitProgram(clean);
+  if (git === undefined) return unknown;
   const ask = (...args: string[]) => {
-    const run = spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8', env: clean, timeout: GIT_TIMEOUT_MS });
+    const run = spawnSync(git, ['-C', dir, ...args], { encoding: 'utf8', env: clean, timeout: GIT_TIMEOUT_MS });
     return { status: run.status, out: run.stdout ?? '' };
   };
   const tracked = `${file} is now tracked by git, so no key is given.`;
-  const unknown = `git cannot say whether ${file} is tracked, so no key is given.`;
   const name = basename(file);
   const listed = ask('ls-files', '--error-unmatch', '--', name);
   if (listed.status === 0) return tracked;

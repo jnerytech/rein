@@ -158,8 +158,8 @@ describe('the system prompt file of a session', () => {
       process.argv = ['node', 'rein', '--developer', '--print-cmd'];
       // Importing the command line runs it.
       await import('../src/cli.js');
-      // On Windows with claude installed, the line starts with its program by its full path.
-      await vi.waitFor(() => expect(printed.at(-1)).toMatch(/^(claude|['"]?[A-Za-z]:\\.*claude\.exe['"]?) /), { timeout: 10_000 });
+      // With claude installed, the line starts with its program by its full path.
+      await vi.waitFor(() => expect(printed.at(-1)).toMatch(/^(claude|['"]?\/.*\/claude['"]?|['"]?[A-Za-z]:\\.*claude\.exe['"]?) /), { timeout: 10_000 });
 
       const lines = printed.join('\n').split('\n');
       expect(lines.at(-1)).toContain(' --append-system-prompt-file <system prompt> ');

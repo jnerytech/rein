@@ -7,8 +7,9 @@
 import { statSync } from 'node:fs';
 import { win32 } from 'node:path';
 import { RefusedError } from './args.js';
-import { isFull, pathFolders, shown } from './claude-bin.js';
+import { shown } from './claude-bin.js';
 import { lookUpOnPathOnly } from './program-lookup.js';
+import { isFull, pathFolders } from './program-path.js';
 
 export interface EditorCommand {
   /** The editor as the user named it, for messages. */
@@ -99,5 +100,5 @@ function windowsEditor(file: string, env: NodeJS.ProcessEnv, isFile: (path: stri
 export function editorCommand(file: string, env: NodeJS.ProcessEnv, platform: NodeJS.Platform = process.platform, isFile: (path: string) => boolean = onDisk): EditorCommand {
   if (platform === 'win32') return windowsEditor(file, env, isFile);
   const editor = env.VISUAL || env.EDITOR || 'vi';
-  return { name: editor, command: 'sh', args: ['-c', `${editor} "$@"`, editor, file], env };
+  return { name: editor, command: '/bin/sh', args: ['-c', `${editor} "$@"`, editor, file], env };
 }

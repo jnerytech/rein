@@ -100,11 +100,12 @@ describe('the claude of native Windows', () => {
     });
   });
 
-  it('is what claudeBin gives on Windows; elsewhere claudeBin gives what it gave', () => {
-    const env = { PATH: '/usr/bin', REIN_CLAUDE_BIN: './my claude' };
+  it('is what claudeBin gives on Windows; elsewhere a name with a folder stays as the person gave it', () => {
+    const env = { PATH: '', REIN_CLAUDE_BIN: './my claude' };
     expect(claudeBin(env, 'linux')).toBe('./my claude');
-    expect(claudeBin({}, 'linux')).toBe('claude');
-    expect(claudeProgram('claude', env, 'linux')).toBe('claude');
+    expect(claudeProgram('./my claude', env, 'linux')).toBe('./my claude');
+    expect(claudeBin({ PATH: '' }, 'linux')).toBe('claude');
+    expect(() => claudeProgram('claude', { PATH: '' }, 'linux')).toThrow(LocalizedError);
     // Nothing there to find: the name stays, for the start to say why it cannot run.
     expect(claudeBin({ PATH: 'C:\\nowhere' }, 'win32')).toBe('claude');
     expect(claudeProgram('C:\\x\\claude.exe', {}, 'win32')).toBe('C:\\x\\claude.exe');

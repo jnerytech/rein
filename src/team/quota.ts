@@ -9,11 +9,11 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { isAbsolute, join } from 'node:path';
 import { RefusedError, UsageError } from '../args.js';
-import { pathFolders } from '../claude-bin.js';
 import { insideSession } from '../connection.js';
 import { safeRead } from '../fs-util.js';
 import { reinStateDir } from '../locations.js';
 import { textsFor } from '../menu-texts.js';
+import { pathFolders } from '../program-path.js';
 import {
   applyQuotaChange,
   cleanState,
