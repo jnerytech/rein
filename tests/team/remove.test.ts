@@ -1,13 +1,14 @@
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
-import { findMember, memberState, printStatus, removeMember } from '../../src/team/commands.js';
+import { findMember, memberState, printStatus, removeCommand, removeMember } from '../../src/team/commands.js';
 import { alreadyUp, claimNewRun, createRun, newMember, planResume, recordAdd, resolveAddTarget } from '../../src/team/launch.js';
 import { memberPreamble, teamDescription } from '../../src/team/member.js';
 import {
   activeMembers,
   readRun,
+  runDir,
   sessionNameFor,
   tmuxNameFor,
   updateRun,
@@ -16,6 +17,8 @@ import {
   type TeamRun,
 } from '../../src/team/registry.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
+import { waitingMail, writeMail } from '../../src/team/mail.js';
+import { fakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
 
 const BOARD = '/state/rein/teams/imgx-team-01/board.md';
@@ -62,6 +65,41 @@ describe('rein team remove', () => {
     // Kept in the record, so the name is never reused.
     expect(saved.members).toHaveLength(2);
     expect(memberState(saved.members[0]!)).toBe('removed');
+  });
+
+  /** A team whose tester-01 the record says is removed, its session as a removal that died left it: running. */
+  function cutShort() {
+    const base = tmpDir('rein-state-');
+    const env = { XDG_STATE_HOME: base, HOME: base };
+    const ports = fakePorts(new Date('2026-12-23T12:00:00Z'), env);
+    const run = makeRun([['tester-01', 'tester'], ['reviewer-01', 'reviewer']]);
+    run.members[0]!.removedAt = '2026-12-23T11:00:00.000Z';
+    ports.runs.put(run);
+    const host = run.members[0]!.tmux!;
+    ports.host.start(host, { cwd: run.cwd, argv: ['claude'], env: {} });
+    const remove = (discard?: boolean) => removeCommand(run, 'tester-01', discard, ports);
+    return { env, ports, run, host, remove };
+  }
+
+  it.each([undefined, true])('run again, stops the session a removal that died left running (--discard: %s)', (discard) => {
+    const t = cutShort();
+    // What it wrote and nobody took is counted now: the removal that died never counted it.
+    writeMail(t.run.run, 'lead', { id: `${Date.parse('2026-12-23T11:00:01Z')}-0123456789ab`, at: 1, from: { member: 'tester-01' }, text: 'still going' }, t.env);
+
+    t.remove(discard);
+    expect(t.ports.host.probe(t.host)).toBe('absent');
+    expect(t.ports.info).toContain('tester-01 had been removed from team imgx-team-01, and its session was still running: stopped.');
+    expect(t.ports.runs.read(t.run.run).members[0]!.removedAt).toBe('2026-12-23T11:00:00.000Z');
+    expect(waitingMail(t.run.run, 'lead', t.env)).toHaveLength(1);
+    expect(readFileSync(join(runDir(t.run.run, t.env), 'mail', 'lead', `${waitingMail(t.run.run, 'lead', t.env)[0]}.json`), 'utf8')).toContain('messages-dropped');
+  });
+
+  it('run again, refuses a removed member whose session is gone, or ended', () => {
+    const t = cutShort();
+    t.ports.host.exit(t.host);
+    expect(() => t.remove()).toThrow(/already removed/);
+    t.ports.host.stop(t.host);
+    expect(() => t.remove()).toThrow(/already removed/);
   });
 
   it('refuses unknown, removed, ambiguous and lead names', () => {
