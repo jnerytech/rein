@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { prepare } from '../launch.js';
@@ -117,13 +118,23 @@ export interface ProfileUse {
 }
 
 /**
+ * The name of a run's tool server. Claude Code gives a permission to a server's name, and where a policy blocks rein's
+ * server, one of the same name from the project or the user is loaded in its place (probed, Claude Code 2.1.357). So the
+ * name ends in a part that no file written beforehand can know, taken from the moment the run began.
+ */
+export function teamServerName(run: Pick<TeamRun, 'run' | 'startedAt'>): string {
+  return `${TEAM_SERVER}-${createHash('sha256').update(`${run.run} ${run.startedAt}`).digest('hex').slice(0, 8)}`;
+}
+
+/**
  * What gives a session of a team the tools of its team (ADR 0022, section 4): the server as a `--mcp-config`, beside the
  * user's own servers, and its tools by name in the permissions, so that none of them asks and nothing else is allowed.
  */
-export function teamTools(node: string = process.execPath, server: string = fileURLToPath(new URL('../mcp/team-server.js', import.meta.url))): { mcpConfig: string; settings: object } {
+export function teamTools(run: Pick<TeamRun, 'run' | 'startedAt'>, node: string = process.execPath, server: string = fileURLToPath(new URL('../mcp/team-server.js', import.meta.url))): { mcpConfig: string; settings: object } {
+  const name = teamServerName(run);
   return {
-    mcpConfig: JSON.stringify({ mcpServers: { [TEAM_SERVER]: { command: node, args: [server] } } }),
-    settings: { permissions: { allow: TEAM_TOOLS.map((tool) => `mcp__${TEAM_SERVER}__${tool.name}`) } },
+    mcpConfig: JSON.stringify({ mcpServers: { [name]: { command: node, args: [server] } } }),
+    settings: { permissions: { allow: TEAM_TOOLS.map((tool) => `mcp__${name}__${tool.name}`) } },
   };
 }
 
@@ -141,8 +152,8 @@ export function managedMcpFile(platform: NodeJS.Platform = process.platform): st
  * `teamTools`, or nothing where Claude Code would not start with them: there the session writes with `rein team tell`.
  * A file that is there counts, readable or not: a session without the tools still works, one that exits does not.
  */
-function toolsOfSession(ports: TeamPorts): { mcpConfig?: string; settings?: object } {
-  return existsSync(ports.managedMcp ?? managedMcpFile(ports.platform)) ? {} : teamTools();
+function toolsOfSession(run: TeamRun, ports: TeamPorts): { mcpConfig?: string; settings?: object } {
+  return existsSync(ports.managedMcp ?? managedMcpFile(ports.platform)) ? {} : teamTools(run);
 }
 
 /** A member's `claude` arguments; without `resumeId`, it resumes its saved conversation if any. */
@@ -158,7 +169,7 @@ export function memberArgs(
   // The last guard of any path added later: no `claude` command line is built for a member on another program (ADR 0021).
   refuseProgram(member);
   const id = resumeId ?? sessionResumeId(run, member, ports);
-  const tools = toolsOfSession(ports);
+  const tools = toolsOfSession(run, ports);
   const options = { ...memberLaunchOptions(run, member, id, event), mcpConfig: tools.mcpConfig, profile: profile.session ?? sessionOf(run, member, profile.files ?? profileFilesOf(run, ports.env), ports.env, profile.printCmd) };
   // A refreshed member is told which context files its new prompt took.
   const passthrough =
@@ -192,7 +203,7 @@ export function leadArgs(
 ): string[] {
   const id = resumeId ?? sessionResumeId(run, run.lead, ports);
   // The guard that keeps a team's lead from editing the project's repository (ADR 0004); a solo `rein --lead` has none.
-  const tools = toolsOfSession(ports);
+  const tools = toolsOfSession(run, ports);
   const options = { ...leadLaunchOptions(run, id), passthrough: hubPluginArgs(), mcpConfig: tools.mcpConfig, profile: profile.session ?? sessionOf(run, run.lead, profile.files ?? profileFilesOf(run, ports.env), ports.env, profile.printCmd) };
   const settings = mergeSettings(
     mergeSettings(leadSettings(projectRoots(run.cwd), undefined, undefined, worktreeFolders(run, ports.env), { dir: reinConfigDir(ports.env), key: lookupProject(run.cwd, ports.env).key }, ports.platform), tools.settings),

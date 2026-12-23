@@ -51,7 +51,7 @@ function madeUpTeam() {
   const run = { schemaVersion: 5, run: RUN, team: 'team', cwd: join(base, 'project'), startedAt: new Date().toISOString(), lead: { persona: 'lead', session: LEAD }, members: [member], options: { lang: 'en' }, stoppedAt: null };
   writeFileSync(join(base, 'state', 'rein', 'teams', `${RUN}.json`), JSON.stringify(run));
   writeFileSync(join(base, 'state', 'rein', 'teams', RUN, 'board.md'), '# Board of the check\n');
-  return { base, env: { REIN_TEAM_RUN: RUN, XDG_STATE_HOME: join(base, 'state'), XDG_CONFIG_HOME: join(base, 'config') } };
+  return { base, run, env: { REIN_TEAM_RUN: RUN, XDG_STATE_HOME: join(base, 'state'), XDG_CONFIG_HOME: join(base, 'config') } };
 }
 
 /** The texts of the messages that wait for `receiver`. */
@@ -92,12 +92,13 @@ async function checkClaude() {
   if (!version) return skip(`Claude Code is not installed (${bin})`);
   console.log(`\nClaude Code ${version}`);
   console.log('This uses your Claude account: one short call with a cheap model.');
-  const { teamTools } = await import('../dist/team/session-args.js');
-  const tools = teamTools();
+  const { teamServerName, teamTools } = await import('../dist/team/session-args.js');
   const team = madeUpTeam();
+  const server = teamServerName(team.run);
+  const tools = teamTools(team.run);
   try {
     const prompt =
-      `Make these three tool calls, one after another, and then answer "done". First send_message of rein-team, to "reviewer-01", with this text exactly: ${TEXT}\n` +
+      `Make these three tool calls, one after another, and then answer "done". First send_message of ${server}, to "reviewer-01", with this text exactly: ${TEXT}\n` +
       'Then team_status. Then read_board. Call each once, even if one before it failed.';
     const env = { ...cleanEnv(), ...team.env, PATH: `${join(team.base, 'bin')}${delimiter}${process.env.PATH}` };
     const args = ['-p', '--model', 'haiku', '--permission-mode', 'default', '--no-session-persistence', '--strict-mcp-config', '--mcp-config', tools.mcpConfig, '--settings', JSON.stringify(tools.settings), '--name', LEAD, '--output-format', 'stream-json', '--verbose', '--max-turns', '8', prompt];
@@ -110,7 +111,7 @@ async function checkClaude() {
       }
     });
     const blocks = events.flatMap((event) => (Array.isArray(event.message?.content) ? event.message.content : []));
-    const callOf = (tool) => blocks.find((b) => b.type === 'tool_use' && b.name === `mcp__rein-team__${tool}`);
+    const callOf = (tool) => blocks.find((b) => b.type === 'tool_use' && b.name === `mcp__${server}__${tool}`);
     const resultOf = (tool) => blocks.find((b) => b.type === 'tool_result' && b.tool_use_id === callOf(tool)?.id);
     const textOf = (tool) => {
       const content = resultOf(tool)?.content;
@@ -118,8 +119,8 @@ async function checkClaude() {
     };
     const started = events.find((e) => e.type === 'system' && e.subtype === 'init');
     const ended = events.find((e) => e.type === 'result');
-    report(started?.mcp_servers?.some((s) => s.name === 'rein-team' && s.status === 'connected'), 'the server is connected', run.stderr.slice(-500));
-    report(TOOLS.every((tool) => started?.tools?.includes(`mcp__rein-team__${tool}`)), 'the three tools are offered');
+    report(started?.mcp_servers?.some((s) => s.name === server && s.status === 'connected'), 'the server is connected', run.stderr.slice(-500));
+    report(TOOLS.every((tool) => started?.tools?.includes(`mcp__${server}__${tool}`)), 'the three tools are offered');
     for (const tool of TOOLS) report(resultOf(tool) !== undefined && !resultOf(tool).is_error, `${tool} ran`, textOf(tool));
     report(ended?.permission_denials?.length === 0, 'no permission was asked in the default mode', JSON.stringify(ended?.permission_denials));
     const sent = callOf('send_message')?.input.text;

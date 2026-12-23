@@ -7,7 +7,7 @@ import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { startTeam } from '../../src/team/launch.js';
 import { realPorts, type TeamPorts } from '../../src/team/ports.js';
-import { emptyForwarded, FORWARDED_ENV, forwardedEnv, leadArgs, managedMcpFile, memberArgs } from '../../src/team/session-args.js';
+import { emptyForwarded, FORWARDED_ENV, forwardedEnv, leadArgs, managedMcpFile, memberArgs, teamServerName } from '../../src/team/session-args.js';
 import { TmuxHost } from '../../src/team/tmux-host.js';
 import { hasTmux, tmuxEnv } from '../../src/team/tmux.js';
 import { TMUX } from '../fakes/machine.js';
@@ -65,14 +65,26 @@ describe('the tools of the team in a session', () => {
       expect(argv.filter((arg) => arg === '--mcp-config')).toHaveLength(1);
       const at = argv.indexOf('--mcp-config');
       const { mcpServers } = JSON.parse(argv[at + 1]!) as { mcpServers: Record<string, { command: string; args: string[] }> };
-      expect(Object.keys(mcpServers)).toEqual(['rein-team']);
-      expect(mcpServers['rein-team']).toEqual({ command: process.execPath, args: [expect.stringMatching(/mcp[\\/]team-server\.js$/)] });
+      const name = Object.keys(mcpServers)[0]!;
+      expect(Object.keys(mcpServers)).toEqual([expect.stringMatching(/^rein-team-[0-9a-f]{8}$/)]);
+      expect(mcpServers[name]).toEqual({ command: process.execPath, args: [expect.stringMatching(/mcp[\\/]team-server\.js$/)] });
       // `--mcp-config` takes several values: what follows its one must be a flag, or a message would be read as one.
       expect(argv[at + 2]).toBe('--settings');
       expect(argv).not.toContain('--strict-mcp-config');
       const { permissions } = JSON.parse(argv[argv.indexOf('--settings') + 1]!) as { permissions: { allow: string[]; deny?: string[] } };
-      expect(permissions.allow).toEqual(['mcp__rein-team__send_message', 'mcp__rein-team__team_status', 'mcp__rein-team__read_board']);
+      expect(permissions.allow).toEqual(['send_message', 'team_status', 'read_board'].map((tool) => `mcp__${name}__${tool}`));
     }
+  });
+
+  // A permission goes to a server's name: a name a repository could write beforehand would take it where rein's is blocked.
+  it('names the server after the run and the moment it began, the same for each of its sessions', () => {
+    const run = { run: 'shop-team-01', startedAt: '2026-12-23T12:00:00.000Z' };
+    expect(teamServerName(run)).toBe(teamServerName({ ...run }));
+    expect(teamServerName({ ...run, startedAt: '2026-12-23T12:00:00.001Z' })).not.toBe(teamServerName(run));
+    expect(teamServerName({ ...run, run: 'shop-team-02' })).not.toBe(teamServerName(run));
+    const { lead, member } = args();
+    const config = (argv: string[]) => argv[argv.indexOf('--mcp-config') + 1];
+    expect(config(lead)).toBe(config(member));
   });
 
   // Claude Code exits at startup on `--mcp-config` where a company deployed its own file: no session of a team would start.
@@ -81,7 +93,7 @@ describe('the tools of the team in a session', () => {
     writeFileSync(managedMcp, '{"mcpServers":{}}');
     for (const argv of Object.values(args({ managedMcp }))) {
       expect(argv).not.toContain('--mcp-config');
-      expect(argv.join(' ')).not.toContain('mcp__rein-team__');
+      expect(argv.join(' ')).not.toContain('mcp__rein-team');
     }
   });
 
