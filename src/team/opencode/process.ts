@@ -21,8 +21,8 @@ export interface ProcessPorts {
   alive(pid: number): boolean;
   /** When the process started; undefined when the system does not tell. */
   startOf(pid: number): string | undefined;
-  /** Undefined when there is no such process, or only its remains (a zombie has no arguments). */
-  inspect(pid: number): ProcessInfo | undefined;
+  /** `gone` when there is no such process, or only its remains (a zombie has no arguments); `unknown` where rein cannot look. */
+  inspect(pid: number): ProcessInfo | 'gone' | 'unknown';
   /** Whether it listens on this TCP port of this machine. */
   listens(pid: number, port: number): boolean;
   signal(pid: number, signal: NodeJS.Signals): void;
@@ -34,13 +34,14 @@ const command = (file: string, args: string[]): string | undefined => {
   return run.status === 0 ? run.stdout.trim() : undefined;
 };
 
-function procInspect(pid: number): ProcessInfo | undefined {
+function procInspect(pid: number): ProcessInfo | 'gone' | 'unknown' {
   try {
     const args = readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0');
     args.pop();
-    return args.length ? { uid: statSync(`/proc/${pid}`).uid, args } : undefined;
-  } catch {
-    return undefined;
+    return args.length ? { uid: statSync(`/proc/${pid}`).uid, args } : 'gone';
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    return code === 'ENOENT' || code === 'ESRCH' ? 'gone' : 'unknown';
   }
 }
 
@@ -81,9 +82,10 @@ function procListens(pid: number, port: number): boolean {
   }
 }
 
-function psInspect(pid: number): ProcessInfo | undefined {
+function psInspect(pid: number): ProcessInfo | 'gone' | 'unknown' {
   const found = /^\s*(\d+)\s+(.+)$/.exec(command('ps', ['-o', 'uid=,command=', '-p', String(pid)]) ?? '');
-  return found ? { uid: Number(found[1]), args: found[2]!.split(' ') } : undefined;
+  if (found) return { uid: Number(found[1]), args: found[2]!.split(' ') };
+  return isProcessAlive(pid) ? 'unknown' : 'gone';
 }
 
 export function systemProcesses(platform: NodeJS.Platform = process.platform): ProcessPorts {
@@ -93,7 +95,7 @@ export function systemProcesses(platform: NodeJS.Platform = process.platform): P
     uid: process.getuid?.(),
     alive: isProcessAlive,
     startOf: (pid) => (mac ? command('ps', ['-o', 'lstart=', '-p', String(pid)]) : procStartTime(pid)),
-    inspect: (pid) => (!known ? undefined : mac ? psInspect(pid) : procInspect(pid)),
+    inspect: (pid) => (mac ? psInspect(pid) : known ? procInspect(pid) : isProcessAlive(pid) ? 'unknown' : 'gone'),
     listens: (pid, port) => (mac ? command('lsof', ['-nP', '-a', '-p', String(pid), `-iTCP:${port}`, '-sTCP:LISTEN', '-t']) !== undefined : procListens(pid, port)),
     signal: (pid, signal) => process.kill(pid, signal),
     wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
@@ -132,7 +134,7 @@ const POLL_MS = 100;
 
 async function endedWithin(server: AgentProcess, ms: number, ports: ProcessPorts): Promise<boolean> {
   for (let waited = 0; ; waited += POLL_MS) {
-    if (!ports.inspect(server.pid) || !isSameProcess(server, ports)) return true;
+    if (ports.inspect(server.pid) === 'gone' || !isSameProcess(server, ports)) return true;
     if (waited >= ms) return false;
     await ports.wait(POLL_MS);
   }
@@ -145,10 +147,9 @@ async function endedWithin(server: AgentProcess, ms: number, ports: ProcessPorts
 export async function endServer(server: NonNullable<AgentState['server']>, ports: ProcessPorts = systemProcesses()): Promise<{ ended: boolean; kept?: string }> {
   for (const signal of ['SIGTERM', 'SIGKILL'] as const) {
     const info = ports.inspect(server.pid);
-    if (!info) {
-      // Where rein cannot look, a live pid is said, not passed over.
-      return signal === 'SIGTERM' && ports.alive(server.pid) ? { ended: false, kept: `process ${server.pid} was not ended: rein cannot tell what it is` } : { ended: signal === 'SIGKILL' };
-    }
+    if (info === 'gone') return { ended: signal === 'SIGKILL' };
+    // Where rein cannot look, the process is said, not passed over.
+    if (info === 'unknown') return { ended: false, kept: `process ${server.pid} was not ended: rein cannot tell what it is` };
     // Looked at again before the kill: the pid can have changed hands while rein waited.
     const why = notTheServer(server, info, ports);
     if (why) return { ended: false, kept: `process ${server.pid} was not ended: ${why}` };

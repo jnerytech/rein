@@ -78,7 +78,9 @@ function serve() {
       if (sub === 'permission') return send(200, { data: state.permissions });
       if (sub === 'form') return send(200, { data: state.forms });
       if (sub === 'prompt') {
+        if (env.FAKE_DIE_AT_PROMPT) process.exit(1);
         log(`prompt ${JSON.stringify({ session: id, ...json })}`);
+        (state.messages[id] ??= []).push({ type: 'user', text: json.text });
         return send(200, { data: { id: `msg_${Date.now()}`, sessionID: id, type: 'user', payload: { text: json.text }, delivery: json.delivery ?? 'steer' } });
       }
       return send(404, {});
@@ -89,7 +91,7 @@ function serve() {
     process.exit(1);
   }
   server.listen(0, '127.0.0.1', () => {
-    log(`start ${process.pid} ${JSON.stringify({ args: process.argv.slice(2), config: env.OPENCODE_CONFIG_CONTENT, noProxy: env.NO_PROXY })}`);
+    log(`start ${process.pid} ${JSON.stringify({ args: process.argv.slice(2), config: env.OPENCODE_CONFIG_CONTENT, noProxy: env.NO_PROXY, run: env.REIN_TEAM_RUN, member: env.REIN_TEAM_MEMBER })}`);
     if (env.FAKE_SILENT) return;
     console.log(`server listening on http://127.0.0.1:${server.address().port}`);
     log(`ready ${process.pid}`);
@@ -101,7 +103,8 @@ async function screen() {
   const url = mode === '--server' ? rest[0] : undefined;
   const reply = await fetch(`${url}/api/info`, { headers: { authorization: `Basic ${Buffer.from(`opencode:${env.OPENCODE_PASSWORD}`).toString('base64')}` } });
   if (!reply.ok) process.exit(1);
-  log(`screen ${process.pid} ${JSON.stringify(process.argv.slice(2))}`);
+  // The password comes by environment; a test takes it from here to drive the server.
+  log(`screen ${process.pid} ${JSON.stringify({ args: process.argv.slice(2), password: env.OPENCODE_PASSWORD })}`);
   // It stays until a test says it was closed.
   setInterval(async () => {
     const { existsSync } = await import('node:fs');

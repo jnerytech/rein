@@ -1,0 +1,186 @@
+import { describe, expect, it } from 'vitest';
+import { errorReason, REFUSALS_MS, SessionWatch, type SessionAnswers } from '../../../src/team/opencode/watch.js';
+
+const SESSION = 'ses_1';
+const session = (change: Record<string, unknown> = {}) => ({
+  id: SESSION,
+  model: { providerID: 'fake', id: 'm1', variant: 'default' },
+  cost: 0,
+  tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+  time: { created: 5, updated: 5 },
+  ...change,
+});
+const answers = (change: Partial<SessionAnswers> = {}): SessionAnswers => ({ session: session(), running: false, asked: false, ...change });
+const event = (type: string, data: Record<string, unknown> = {}) => ({ type, created: 700, data: { sessionID: SESSION, ...data } });
+const noError = async () => undefined;
+
+/** A watch and the clock it reads. */
+function watching(first = answers()) {
+  const clock = { now: 1_000 };
+  const watch = new SessionWatch(SESSION, () => clock.now);
+  watch.first(first);
+  return { watch, clock };
+}
+
+const REFUSED = event('session.retry.scheduled', { at: 9_000, error: { type: 'provider.rate-limit', status: 429 } });
+
+describe('the state of an opencode session', () => {
+  it('is starting before the server answers, and unknown when it stops answering', () => {
+    const watch = new SessionWatch(SESSION);
+    expect(watch.figures().state).toBe('starting');
+    watch.answers(answers());
+    expect(watch.figures().state).toBe('idle');
+    watch.answers(undefined);
+    expect(watch.figures().state).toBe('unknown');
+  });
+
+  it('is busy while it runs, waiting while it asks a person, and says since when', () => {
+    const { watch, clock } = watching();
+    clock.now = 2_000;
+    watch.answers(answers({ running: true }));
+    expect(watch.figures()).toMatchObject({ state: 'busy', stateSince: 2_000 });
+    clock.now = 3_000;
+    watch.answers(answers({ running: true }));
+    expect(watch.figures().stateSince).toBe(2_000);
+    watch.answers(answers({ running: true, asked: true }));
+    expect(watch.figures()).toMatchObject({ state: 'waiting', waitingFor: 'person', stateSince: 3_000 });
+    expect(watch.figures()).not.toHaveProperty('retryAt');
+  });
+
+  it('is in error after a failed turn, until the next one runs', () => {
+    const { watch } = watching();
+    watch.answers(answers({ session: session({ outcome: 'failed', time: { idle: 8 } }) }));
+    expect(watch.figures().state).toBe('error');
+    watch.answers(answers({ session: session({ outcome: 'failed' }), running: true }));
+    expect(watch.figures().state).toBe('busy');
+  });
+
+  it('follows a turn from the events, before the server is asked again', () => {
+    const { watch } = watching();
+    watch.event(event('session.execution.started'));
+    expect(watch.figures().state).toBe('busy');
+    watch.event(event('session.tool.called'));
+    watch.event(event('session.step.failed'));
+    watch.event(event('session.execution.failed'));
+    expect(watch.figures().state).toBe('error');
+    watch.event(event('session.execution.started'));
+    watch.event(event('session.execution.succeeded'));
+    expect(watch.figures().state).toBe('idle');
+  });
+
+  it('waits for the provider from a refusal until an answer comes, not until the next attempt', () => {
+    const { watch } = watching(answers({ running: true }));
+    expect(watch.event(REFUSED)).toBe(true);
+    expect(watch.figures()).toMatchObject({ state: 'waiting', waitingFor: 'rate-limit', retryAt: 9_000 });
+    watch.event(event('session.step.started'));
+    watch.answers(answers({ running: true }));
+    expect(watch.figures().state).toBe('waiting');
+    watch.event(event('session.step.first-token'));
+    expect(watch.figures().state).toBe('busy');
+    watch.event(event('session.retry.scheduled', { at: 1, error: { type: 'provider.internal', status: 529 } }));
+    expect(watch.figures()).toMatchObject({ waitingFor: 'provider' });
+    watch.answers(answers());
+    expect(watch.figures().state).toBe('idle');
+  });
+
+  it('does not hear the events of another session', () => {
+    const { watch } = watching(answers({ running: true }));
+    expect(watch.event({ type: 'session.retry.scheduled', data: { sessionID: 'ses_2', at: 1 } })).toBe(false);
+    expect(watch.figures().state).toBe('busy');
+  });
+
+  it('counts turns, tools and the last tool from the messages and then from the events', () => {
+    const { watch } = watching();
+    watch.history([
+      { type: 'user' },
+      { type: 'assistant', tokens: { input: 100, cache: { read: 20, write: 3 } }, content: [{ type: 'tool', name: 'read', time: { created: 11 } }, { type: 'text' }] },
+      { type: 'idle', outcome: 'succeeded' },
+    ]);
+    expect(watch.figures()).toMatchObject({ turns: 1, tools: 1, lastTool: 'read', lastToolAt: 11, contextTokens: 123 });
+    watch.event(event('session.execution.started'));
+    watch.event(event('session.tool.input.started', { name: 'shell' }));
+    watch.event(event('session.step.ended', { tokens: { input: 500, cache: { read: 0, write: 0 } } }));
+    expect(watch.figures()).toMatchObject({ turns: 2, tools: 2, lastTool: 'shell', lastToolAt: 700, contextTokens: 500 });
+    // After the events were lost, counted again, not on top: the two that ended and the one that runs.
+    watch.history([{ type: 'idle' }, { type: 'idle' }]);
+    expect(watch.figures()).toMatchObject({ turns: 3, tools: 0 });
+    watch.event(event('session.execution.succeeded'));
+    watch.history([{ type: 'idle' }, { type: 'idle' }, { type: 'idle' }]);
+    expect(watch.figures()).toMatchObject({ turns: 3 });
+  });
+
+  it('gives the model, its variant and the window only as the server says them', () => {
+    const { watch } = watching();
+    expect(watch.figures()).toMatchObject({ model: 'fake/m1', sessionStartedAt: 5 });
+    expect(watch.figures()).not.toHaveProperty('effort');
+    expect(watch.figures()).not.toHaveProperty('contextLimit');
+    watch.answers(answers({ session: session({ model: { providerID: 'fake', id: 'm1', variant: 'high' } }) }));
+    watch.models([{ providerID: 'other', id: 'm1', limit: { context: 1 } }, { providerID: 'fake', id: 'm1', limit: { context: 128_000 } }]);
+    expect(watch.figures()).toMatchObject({ effort: 'high', contextLimit: 128_000 });
+  });
+
+  it.each([
+    ['a price', 0.5, { input: 10, output: 5 }, 0.5],
+    ['nothing used yet', 0, { input: 0, output: 0 }, 0],
+    ['zero with tokens used', 0, { input: 10, output: 5 }, undefined],
+  ])('says the cost with %s', (_name, cost, tokens, shown) => {
+    const { watch } = watching();
+    const reasoning = tokens.output ? 2 : 0;
+    watch.answers(answers({ session: session({ cost, tokens: { ...tokens, reasoning } }) }));
+    expect(watch.figures().costUsd).toBe(shown);
+    expect(watch.figures().outTokens).toBe(tokens.output + reasoning);
+  });
+});
+
+describe('what rein tells the lead', () => {
+  it.each([
+    [{ type: 'provider.auth', status: 401 }, 'refused-key'],
+    [{ type: 'provider.error', status: 403 }, 'refused-key'],
+    [{ type: 'provider.quota' }, 'no-credit'],
+    [{ status: 402 }, 'no-credit'],
+    [{ type: 'provider.no-route' }, 'model-not-found'],
+    [{ type: 'provider.rate-limit', status: 429 }, 'too-many-requests'],
+    [{ type: 'provider.internal', status: 500, message: 'secret text' }, 'other'],
+    [undefined, 'other'],
+  ])('gives a reason from a closed list for %j', (error, reason) => {
+    expect(errorReason(error)).toBe(reason);
+  });
+
+  const failed = (idle: number) => answers({ session: session({ outcome: 'failed', time: { idle } }) });
+
+  it('tells a failed turn once, and not one that was already there at the start', async () => {
+    const { watch } = watching(failed(10));
+    expect(await watch.notices(noError)).toEqual([]);
+    watch.answers(failed(20));
+    expect(await watch.notices(async () => ({ type: 'provider.auth' }))).toEqual([{ notice: 'turn-failed', reason: 'refused-key' }]);
+    expect(await watch.notices(noError)).toEqual([]);
+    watch.answers(failed(30));
+    expect(await watch.notices(noError)).toEqual([{ notice: 'turn-failed', reason: 'other' }]);
+  });
+
+  it('tells once that the provider has only refused for 10 minutes, and again for a later run of refusals', async () => {
+    const { watch, clock } = watching(answers({ running: true }));
+    watch.event(REFUSED);
+    clock.now += REFUSALS_MS - 1;
+    watch.event(REFUSED);
+    expect(await watch.notices(noError)).toEqual([]);
+    clock.now += 1;
+    expect(await watch.notices(noError)).toEqual([{ notice: 'provider-refuses', reason: 'too-many-requests' }]);
+    clock.now += REFUSALS_MS;
+    expect(await watch.notices(noError)).toEqual([]);
+    watch.event(event('session.text.delta'));
+    watch.event(event('session.retry.scheduled', { at: 1, error: { status: 500 } }));
+    clock.now += REFUSALS_MS;
+    expect(await watch.notices(noError)).toEqual([{ notice: 'provider-refuses', reason: 'other' }]);
+  });
+
+  it('says nothing of refusals that an answer ended before the 10 minutes', async () => {
+    const { watch, clock } = watching(answers({ running: true }));
+    watch.event(REFUSED);
+    clock.now += REFUSALS_MS / 2;
+    watch.event(event('session.step.first-token'));
+    watch.event(REFUSED);
+    clock.now += REFUSALS_MS / 2;
+    expect(await watch.notices(noError)).toEqual([]);
+  });
+});

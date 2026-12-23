@@ -1,9 +1,9 @@
 /**
  * The opencode server of one member (ADR 0021, sections 1 and 7): started on a free port of `127.0.0.1` with a password
  * that is kept in memory and given by environment, one server at a time under a lock of rein's, since two on a new or
- * just upgraded database crash. It is not detached: it stays in the pane's process group, so closing the tmux session
- * ends it even when the supervisor cannot. A supervisor killed with KILL still leaves it running, which `endServer`
- * clears at the next start.
+ * just upgraded database crash. It is not detached: it stays in the pane's process group, so closing the tmux session,
+ * or the death of the supervisor that leads it, hangs it up too. A supervisor killed with KILL where it does not lead a
+ * terminal still leaves it running, and so may a server that ignores the hang-up: `endServer` clears it at the next start.
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';

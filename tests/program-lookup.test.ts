@@ -60,6 +60,7 @@ describe('looking programs up on PATH only', () => {
       'team/opencode/binary.ts',
       'team/opencode/process.ts',
       'team/opencode/server.ts',
+      'team/opencode/supervisor.ts',
       'team/quota-watch.ts',
       'team/tmux.ts',
     ]);

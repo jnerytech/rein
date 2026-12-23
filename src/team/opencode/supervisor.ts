@@ -1,0 +1,359 @@
+/**
+ * The process that keeps an opencode member, in the member's own session (ADR 0021, section 1): it ends a server left
+ * behind, takes what the guards give, starts the server, opens the member's session, shows opencode's screen in the pane,
+ * and writes the member's state file until the screen closes, the pane is stopped or the server ends. It ends the server
+ * with it. With no guards or no prompt it starts nothing: a record written by hand opens nothing.
+ */
+import { spawn, type ChildProcess } from 'node:child_process';
+import { lstatSync, rmSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { RefusedError, UsageError } from '../../args.js';
+import { safeRead, writeJsonAtomic } from '../../fs-util.js';
+import { reinStateDir } from '../../locations.js';
+import { AGENT_STATE_BEAT_MS, AGENT_STATE_VERSION, agentStatePath, MAX_AGENT_STATE_BYTES, parseAgentState, type AgentProcess, type AgentState } from '../../shared/agent-state.js';
+import { MEMBER_NAME, MODEL_NAME } from '../../shared/hub-status.js';
+import { MEMBER_ENV, type GuardedSettings, type MemberLaunch, type MemberProgram } from '../program.js';
+import { stateDir, type RunMember, type TeamRun } from '../registry.js';
+import { RUN_ENV } from '../session-args.js';
+import { ApiError, type Api } from './api.js';
+import { checkVersion, findOpencode } from './binary.js';
+import { endServer, ownProcess, systemProcesses, type ProcessPorts } from './process.js';
+import { startServer, type OpencodeServer } from './server.js';
+import { SessionWatch, type Notice, type SessionAnswers } from './watch.js';
+
+/** The one agent of a member's opencode. */
+export const AGENT_ID = 'rein';
+
+const SESSION_ID = /^ses[A-Za-z0-9_-]{0,64}$/;
+
+/** How long events are gathered before the server is asked again. */
+const GATHER_MS = 100;
+/** Before the events are followed again, when the stream ended and the server did not. */
+const AGAIN_MS = 1_000;
+const SCREEN_MS = 2_000;
+/** A request to a server that died fails a moment before its exit is seen. */
+const GONE_MS = 500;
+const PAGE = 200;
+const PAGES = 500;
+
+export interface SupervisorPorts {
+  processes?: ProcessPorts;
+  /** Tells the lead one of rein's notices. */
+  notify?: (notice: Notice) => void;
+  /** Where rein says what a person at the pane should read. */
+  say?: (line: string) => void;
+  beatMs?: number;
+  startMs?: number;
+}
+
+/** What the record says of the member, checked: a member can write the record, and these go into a path and a request. */
+function memberSettings(member: RunMember): { session: string; model: { providerID: string; id: string; variant?: string }; name: string } {
+  const session = member.program?.session;
+  if (!MEMBER_NAME.test(member.name)) throw new UsageError(`The record names a member rein cannot use.`);
+  if (typeof session !== 'string' || !SESSION_ID.test(session)) throw new UsageError(`${member.name} has no usable opencode session in the record.`);
+  const model = typeof member.model === 'string' && MODEL_NAME.test(member.model) ? /^([^/]+)\/(.+)$/.exec(member.model) : null;
+  // Without a model opencode picks a hosted one and sends it the prompt (ADR 0021, section 6).
+  if (!model) throw new UsageError(`${member.name} has no model. An opencode member needs one, as provider/model.`);
+  const variant = typeof member.effort === 'string' && member.effort !== 'default' ? member.effort : undefined;
+  return { name: member.name, session, model: { providerID: model[1]!, id: model[2]!, ...(variant ? { variant } : {}) } };
+}
+
+/** `OPENCODE_CONFIG_CONTENT`: what the guards give, and the member's one agent with its system text and permissions. */
+export function memberConfig(guarded: GuardedSettings, system: string, model: string): string {
+  const agents = typeof guarded.config.agents === 'object' && guarded.config.agents !== null ? guarded.config.agents : {};
+  return JSON.stringify({
+    ...guarded.config,
+    model,
+    default_agent: AGENT_ID,
+    agents: { ...agents, [AGENT_ID]: { description: 'A member of a rein team', mode: 'primary', system, permissions: guarded.permissions } },
+  });
+}
+
+const statePathOf = (run: TeamRun, member: string, env: NodeJS.ProcessEnv): string => agentStatePath(stateDir(env), run.run, member);
+
+/** The state file a supervisor of this member left, when it is one. */
+export function readAgentState(run: TeamRun, member: string, env: NodeJS.ProcessEnv): AgentState | undefined {
+  if (!MEMBER_NAME.test(member)) return undefined;
+  const read = safeRead(statePathOf(run, member, env), MAX_AGENT_STATE_BYTES);
+  if ('unreadable' in read) return undefined;
+  try {
+    const state = parseAgentState(JSON.parse(read.text));
+    return state?.run === run.run && state.member === member ? state : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Writes the state file. A link or a file in the folder's place is not written through. */
+function writeState(path: string, state: AgentState): void {
+  const folder = lstatSync(dirname(path), { throwIfNoEntry: false });
+  if (folder && !folder.isDirectory()) throw new Error(`${dirname(path)} is not a folder`);
+  writeJsonAtomic(path, state);
+}
+
+const data = (reply: unknown): unknown => (reply as { data?: unknown } | null)?.data;
+const array = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+
+/** The session, with its state: whether it runs, and whether it waits for a person. */
+async function ask(api: Api, session: string): Promise<SessionAnswers> {
+  const of = `/api/session/${session}`;
+  const [found, active, permissions, forms] = await Promise.all([of, '/api/session/active', `${of}/permission`, `${of}/form`].map((path) => api.call('GET', path)));
+  return {
+    session: data(found),
+    running: Object.hasOwn((data(active) as object | undefined) ?? {}, session),
+    asked: array(data(permissions)).length + array(data(forms)).length > 0,
+  };
+}
+
+/** Every message of the session, oldest first. */
+async function messages(api: Api, session: string): Promise<unknown[]> {
+  const all: unknown[] = [];
+  let query = `order=asc&limit=${PAGE}`;
+  for (let page = 0; page < PAGES; page++) {
+    const reply = (await api.call('GET', `/api/session/${session}/message?${query}`)) as { data?: unknown; cursor?: { next?: unknown } };
+    const found = array(reply.data);
+    all.push(...found);
+    const next = reply.cursor?.next;
+    if (found.length < PAGE || typeof next !== 'string') break;
+    query = `limit=${PAGE}&cursor=${encodeURIComponent(next)}`;
+  }
+  return all;
+}
+
+/** Creates the session when the server has none of that id. */
+async function openSession(api: Api, id: string, model: { providerID: string; id: string; variant?: string }, cwd: string): Promise<void> {
+  try {
+    await api.call('GET', `/api/session/${id}`);
+  } catch (err) {
+    if (!(err instanceof ApiError) || err.status !== 404) throw err;
+    await api.call('POST', '/api/session', { id, agent: AGENT_ID, model, location: { directory: cwd } });
+  }
+}
+
+/** Sends the first message to a session that has none. */
+async function kickOff(api: Api, id: string, kickoff: string): Promise<void> {
+  if ((await messages(api, id)).length || array(data(await api.call('GET', `/api/session/${id}/inbox`))).length) return;
+  await api.call('POST', `/api/session/${id}/prompt`, { text: kickoff });
+}
+
+async function stopProcess(child: ChildProcess, exited: Promise<unknown>): Promise<void> {
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  child.kill('SIGTERM');
+  const killer = setTimeout(() => child.kill('SIGKILL'), SCREEN_MS);
+  try {
+    await exited;
+  } finally {
+    clearTimeout(killer);
+  }
+}
+
+/** Why the member ends. */
+type End = { why: 'screen'; code: number } | { why: 'server' } | { why: 'signal' };
+
+/** Follows the session and keeps the state file, until `stop`. */
+function follow(
+  server: OpencodeServer,
+  session: string,
+  watch: SessionWatch,
+  write: () => void,
+  ports: Required<Pick<SupervisorPorts, 'notify' | 'say' | 'beatMs'>>,
+): { listening: Promise<void>; stop: () => Promise<void> } {
+  let stopped = false;
+  let gather: NodeJS.Timeout | undefined;
+  let retry: NodeJS.Timeout | undefined;
+  let stream: { close: () => void } | undefined;
+  let work = Promise.resolve();
+  let written = '';
+  let lost = false;
+  let saved = '';
+  let listens: () => void;
+  const listening = new Promise<void>((resolve) => (listens = resolve));
+
+  const save = (): void => {
+    saved = JSON.stringify(watch.figures());
+    try {
+      write();
+      written = '';
+    } catch (err) {
+      const message = (err as Error).message;
+      if (message !== written) ports.say(`rein: the member's state could not be written: ${message}`);
+      written = message;
+    }
+  };
+  const lastError = async (): Promise<unknown> => {
+    const reply = data(await server.api.call('GET', `/api/session/${session}/message?order=desc&limit=1&type=idle`));
+    return (array(reply)[0] as { error?: unknown } | undefined)?.error;
+  };
+  /** One at a time, so an older answer never lands after a newer one. */
+  const refresh = (): Promise<void> => {
+    work = work.then(async () => {
+      if (stopped) return;
+      try {
+        watch.answers(await ask(server.api, session));
+        watch.models(data(await server.api.call('GET', '/api/model')));
+      } catch {
+        watch.answers(undefined);
+      }
+      try {
+        for (const notice of await watch.notices(lastError)) ports.notify(notice);
+      } catch (err) {
+        ports.say(`rein: the lead could not be told: ${(err as Error).message}`);
+      }
+      if (!stopped) save();
+    });
+    return work;
+  };
+  const soon = (): void => {
+    gather ??= setTimeout(() => {
+      gather = undefined;
+      void refresh();
+    }, GATHER_MS);
+  };
+  const listen = async (): Promise<void> => {
+    if (stopped) return;
+    try {
+      const opened = await server.api.events((event) => {
+        if (watch.event(event)) soon();
+        // An answer streams an event for each piece of text: the file is written only when it would differ.
+        else if (JSON.stringify(watch.figures()) !== saved) save();
+      });
+      if (stopped) return opened.close();
+      stream = opened;
+      // What happened while nothing was listening is not repeated: counted again from the messages.
+      if (lost) watch.history(await messages(server.api, session));
+      lost = false;
+      void refresh();
+      listens();
+      await opened.ended;
+    } catch {
+      // The server is ending or is not answering: tried again below.
+      listens();
+    }
+    lost = true;
+    if (!stopped) retry = setTimeout(() => void listen(), AGAIN_MS);
+  };
+
+  void listen();
+  const beat = setInterval(() => void refresh(), ports.beatMs);
+  return {
+    listening,
+    stop: async () => {
+      stopped = true;
+      clearInterval(beat);
+      clearTimeout(gather);
+      clearTimeout(retry);
+      stream?.close();
+      await work;
+    },
+  };
+}
+
+async function keep(launch: MemberLaunch, ports: SupervisorPorts): Promise<number> {
+  const { run, member, cwd, env, guards, prompt } = launch;
+  // Both or nothing: with no prompt opencode would run with its own, and with no guards with the user's accounts.
+  if (!guards || !prompt) throw new RefusedError(`${member.name} is not started: rein has no ${guards ? 'prompt' : 'guards'} for an opencode member yet.`);
+  const settings = memberSettings(member);
+  const processes = ports.processes ?? systemProcesses();
+  const say = ports.say ?? ((line: string) => console.error(line));
+  const notify = ports.notify ?? (() => {});
+  const beatMs = ports.beatMs ?? AGENT_STATE_BEAT_MS;
+
+  const left = await opencodeProgram(ports).endLeftover(run, member, env);
+  if (left.kept) say(`rein: ${left.kept}`);
+  const guarded = guards.prepare();
+  const bin = findOpencode(guarded.env);
+  checkVersion(bin, guarded.env);
+
+  const path = statePathOf(run, settings.name, env);
+  const supervisor: AgentProcess = ownProcess(processes);
+  const watch = new SessionWatch(settings.session);
+  let named: AgentState['server'];
+  const write = (): void =>
+    writeState(path, { version: AGENT_STATE_VERSION, run: run.run, member: settings.name, at: Date.now(), supervisor, ...(named ? { server: named } : {}), ...watch.figures() });
+
+  let signalled: () => void;
+  const signal = new Promise<End>((resolve) => (signalled = () => resolve({ why: 'signal' })));
+  let stopping = false;
+  const onSignal = (): void => {
+    stopping = true;
+    signalled();
+  };
+  for (const name of ['SIGHUP', 'SIGINT', 'SIGTERM'] as const) process.on(name, onSignal);
+
+  let server: OpencodeServer | undefined;
+  let screen: ChildProcess | undefined;
+  let screenExit: Promise<End> | undefined;
+  let following: ReturnType<typeof follow> | undefined;
+  const serverEnded = async (): Promise<number> => {
+    if (screen && screenExit) await stopProcess(screen, screenExit);
+    // The screen is gone in the middle of a frame: back to the pane's own screen and cursor, to read why.
+    if (screen && process.stdout.isTTY) process.stdout.write('\x1b[?1049l\x1b[?25h\x1b[?1000l\x1b[?1006l\x1b[0m\n');
+    say(`rein: opencode's server ended, so ${settings.name} stops.${server?.output() ? `\n${server.output()}` : ''}`);
+    return 1;
+  };
+  try {
+    write();
+    server = await startServer({
+      bin,
+      cwd,
+      env: { ...guarded.env, [RUN_ENV]: run.run, [MEMBER_ENV]: settings.name, OPENCODE_CONFIG_CONTENT: memberConfig(guarded, prompt.system, member.model!) },
+      lockDir: join(reinStateDir(env), 'opencode'),
+      startMs: ports.startMs,
+    });
+    const start = processes.startOf(server.pid);
+    named = { pid: server.pid, ...(start === undefined ? {} : { start }), port: server.port };
+    // Written at once: from here on a killed supervisor leaves a server that the file must name.
+    write();
+    await openSession(server.api, settings.session, settings.model, cwd);
+    watch.history(await messages(server.api, settings.session));
+    watch.first(await ask(server.api, settings.session));
+    write();
+    following = follow(server, settings.session, watch, write, { notify, say, beatMs });
+    // Stopped while it was starting: the pane may be gone, so no screen is opened.
+    if (stopping) return 0;
+    screen = spawn(bin, ['--server', server.url, '-s', settings.session], { cwd, env: server.env, stdio: 'inherit' });
+    screenExit = new Promise<End>((resolve) => {
+      screen!.once('exit', (code) => resolve({ why: 'screen', code: code ?? 1 }));
+      screen!.once('error', (err) => {
+        say(`rein: opencode's screen did not open: ${err.message}`);
+        resolve({ why: 'screen', code: 1 });
+      });
+    });
+    // Sent once the events are followed, so its turn is seen from the start.
+    await following.listening;
+    await kickOff(server.api, settings.session, prompt.kickoff);
+
+    const end = await Promise.race([screenExit, server.exited.then((): End => ({ why: 'server' })), signal]);
+    if (end.why === 'server') return await serverEnded();
+    return end.why === 'screen' ? end.code : 0;
+  } catch (err) {
+    if (server && (await Promise.race([server.exited.then(() => true), sleep(GONE_MS, false, { ref: false })]))) return await serverEnded();
+    throw err;
+  } finally {
+    await following?.stop();
+    if (screen && screenExit) await stopProcess(screen, screenExit);
+    await server?.stop();
+    // With its server ended there is nothing left to say: with no file the member reads as its session does.
+    rmSync(path, { force: true });
+    for (const name of ['SIGHUP', 'SIGINT', 'SIGTERM'] as const) process.off(name, onSignal);
+  }
+}
+
+export function opencodeProgram(ports: SupervisorPorts = {}): MemberProgram {
+  return {
+    name: 'opencode',
+    check(env) {
+      checkVersion(findOpencode(env), env);
+    },
+    run: (launch) => keep(launch, ports),
+    async endLeftover(run, member, env) {
+      const state = readAgentState(run, member.name, env);
+      if (!state) return { ended: false };
+      const done = state.server ? await endServer(state.server, ports.processes ?? systemProcesses()) : { ended: false };
+      // A file that names a process left alone stays, so it is said again.
+      if (!done.kept) rmSync(statePathOf(run, member.name, env), { force: true });
+      return done;
+    },
+  };
+}

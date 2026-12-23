@@ -342,7 +342,7 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
     }
     case 'member': {
       const event = args.refreshed ? { refreshed: true as const } : args.revived ? { removedAt: args.removedAt } : undefined;
-      runMemberSession(args.run, args.member, catalog, event, undefined, args.files);
+      await runMemberSession(args.run, args.member, catalog, event, undefined, args.files);
       return;
     }
   }

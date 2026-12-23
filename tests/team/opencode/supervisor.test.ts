@@ -1,0 +1,255 @@
+import { spawn, type ChildProcess } from 'node:child_process';
+import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { isProcessAlive } from '../../../src/claude-store.js';
+import { agentStatePath, parseAgentState, type AgentState } from '../../../src/shared/agent-state.js';
+import { opencodeProgram, type SupervisorPorts } from '../../../src/team/opencode/supervisor.js';
+import { systemProcesses } from '../../../src/team/opencode/process.js';
+import type { Notice } from '../../../src/team/opencode/watch.js';
+import type { MemberGuards, MemberLaunch } from '../../../src/team/program.js';
+import { stateDir, type RunMember, type TeamRun } from '../../../src/team/registry.js';
+import { WINDOWS } from '../../fakes/machine.js';
+import { fakeOpencode } from './fake.js';
+
+const WAIT = { timeout: 15_000, interval: 20 };
+const RULES = [{ action: '*', resource: '*', effect: 'allow' }] as const;
+const PROMPT = { system: 'You are the reviewer.', kickoff: 'Introduce yourself to the lead.' };
+
+const children: ChildProcess[] = [];
+const ending: (() => Promise<unknown>)[] = [];
+afterEach(async () => {
+  for (const end of ending.splice(0)) await end();
+  for (const child of children.splice(0)) child.kill('SIGKILL');
+});
+
+function setup(vars: Record<string, string> = {}) {
+  const fake = fakeOpencode(vars);
+  const close = join(fake.dir, 'close');
+  fake.env.FAKE_CLOSE = close;
+  const env: NodeJS.ProcessEnv = { XDG_STATE_HOME: join(fake.dir, 'state'), HOME: fake.dir };
+  const member = { name: 'reviewer-01', persona: 'reviewer', session: 's', tmux: 't', addedAt: '', model: 'fake/m1', program: { name: 'opencode', session: 'ses_r1' } } as RunMember;
+  const run = { run: 'shop-01', members: [member], cwd: fake.dir } as unknown as TeamRun;
+  const guards: MemberGuards = { prepare: () => ({ env: fake.env, config: { share: 'disabled' }, permissions: [...RULES] }), check: () => undefined };
+  const launch: MemberLaunch = { run, member, cwd: fake.dir, env, guards, prompt: PROMPT };
+  const path = agentStatePath(stateDir(env), run.run, member.name);
+  const said: string[] = [];
+  const told: Notice[] = [];
+  const ports: SupervisorPorts = { say: (line) => said.push(line), notify: (notice) => told.push(notice), beatMs: 100 };
+
+  const state = (): AgentState | undefined => (existsSync(path) ? parseAgentState(JSON.parse(readFileSync(path, 'utf8'))) : undefined);
+  const logged = (kind: string): Record<string, unknown>[] =>
+    fake.lines().flatMap((line) => (line.startsWith(`${kind} `) ? [{ pid: Number(line.split(' ')[1]), ...(line.includes('{') ? (JSON.parse(line.slice(line.indexOf('{'))) as object) : {}) }] : []));
+
+  /** Starts the member; `closeScreen` is the person closing opencode. */
+  function start(extra: Partial<MemberLaunch> = {}) {
+    const done = opencodeProgram(ports).run({ ...launch, ...extra });
+    done.catch(() => {});
+    const closeScreen = async () => {
+      writeFileSync(close, '');
+      return done;
+    };
+    ending.push(async () => {
+      writeFileSync(close, '');
+      await done.catch(() => {});
+    });
+    return { done, closeScreen };
+  }
+
+  /** What the fake server says from now, and the events it sends. */
+  async function server(body: { state?: Record<string, unknown>; events?: unknown[]; drop?: boolean }) {
+    const screen = logged('screen').at(-1) as { args: string[]; password: string };
+    const authorization = `Basic ${Buffer.from(`opencode:${screen.password}`).toString('base64')}`;
+    await fetch(`${screen.args[1]}/test/do`, { method: 'POST', headers: { authorization }, body: JSON.stringify(body) });
+  }
+
+  const ready = () => vi.waitFor(() => expect(logged('prompt').length + logged('screen').length).toBeGreaterThan(1), WAIT);
+
+  return { fake, env, member, run, launch, path, said, told, ports, state, logged, start, server, ready };
+}
+
+const sessionNow = (change: Record<string, unknown> = {}) => ({
+  id: 'ses_r1',
+  model: { providerID: 'fake', id: 'm1' },
+  cost: 0,
+  tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+  time: { created: 1 },
+  ...change,
+});
+
+describe.skipIf(WINDOWS)('the process that keeps an opencode member', () => {
+  it.each([
+    ['guards', { guards: undefined }],
+    ['prompt', { prompt: undefined }],
+  ])('starts nothing with no %s', async (what, change) => {
+    const s = setup();
+    await expect(opencodeProgram(s.ports).run({ ...s.launch, ...change })).rejects.toThrow(`reviewer-01 is not started: rein has no ${what} for an opencode member yet.`);
+    expect(s.fake.lines()).toEqual([]);
+    expect(s.state()).toBeUndefined();
+  });
+
+  it.each([
+    ['no model', { model: undefined }, 'has no model'],
+    ['a model with no provider', { model: 'm1' }, 'has no model'],
+    ['no session', { program: { name: 'opencode', session: '' } }, 'no usable opencode session'],
+    ['a session that is a path', { program: { name: 'opencode', session: 'ses_1/../../x' } }, 'no usable opencode session'],
+  ])('refuses a record with %s', async (_name, change, why) => {
+    const s = setup();
+    await expect(opencodeProgram(s.ports).run({ ...s.launch, member: { ...s.member, ...change } as RunMember })).rejects.toThrow(why);
+    expect(s.fake.lines()).toEqual([]);
+  });
+
+  it('opens the session, shows the screen, sends the first message, and ends the server with the screen', async () => {
+    const s = setup();
+    const { closeScreen } = s.start();
+    await s.ready();
+    const [server] = s.logged('start') as { pid: number; config: string }[];
+    expect(JSON.parse(server!.config)).toEqual({
+      share: 'disabled',
+      model: 'fake/m1',
+      default_agent: 'rein',
+      agents: { rein: { description: 'A member of a rein team', mode: 'primary', system: PROMPT.system, permissions: RULES } },
+    });
+    expect(s.logged('prompt')).toMatchObject([{ session: 'ses_r1', text: PROMPT.kickoff }]);
+    // What `rein team tell` reads inside the member to know who speaks.
+    expect(s.logged('start')).toMatchObject([{ run: 'shop-01', member: 'reviewer-01' }]);
+    const screen = s.logged('screen')[0] as { args: string[]; password: string };
+    expect(screen.args.slice(2)).toEqual(['-s', 'ses_r1']);
+    await vi.waitFor(() => expect(s.state()).toMatchObject({ state: 'idle', model: 'fake/m1', contextLimit: 128_000, server: { pid: server!.pid } }), WAIT);
+    expect(s.state()!.supervisor.pid).toBe(process.pid);
+    if (process.platform === 'linux') {
+      const lines = readdirSync('/proc')
+        .filter((pid) => /^\d+$/.test(pid))
+        .map((pid) => {
+          try {
+            return readFileSync(`/proc/${pid}/cmdline`, 'utf8');
+          } catch {
+            return '';
+          }
+        });
+      expect(lines.filter((line) => line.includes(screen.password))).toEqual([]);
+    }
+    expect(await closeScreen()).toBe(0);
+    expect(isProcessAlive(server!.pid)).toBe(false);
+    expect(s.state()).toBeUndefined();
+    expect(process.listenerCount('SIGHUP')).toBe(0);
+  });
+
+  it('writes what the session does: busy, waiting for the provider, asking a person, failed', async () => {
+    const s = setup();
+    s.start();
+    await s.ready();
+    const event = (type: string, data: Record<string, unknown> = {}) => ({ type, created: Date.now(), data: { sessionID: 'ses_r1', ...data } });
+    const becomes = (expected: Partial<AgentState>) => vi.waitFor(() => expect(s.state()).toMatchObject(expected), WAIT);
+
+    await s.server({ state: { active: { ses_r1: { type: 'running' } } }, events: [event('session.execution.started')] });
+    await becomes({ state: 'busy', turns: 1 });
+    const at = Date.now() + 40_000;
+    await s.server({ events: [event('session.retry.scheduled', { at, error: { type: 'provider.rate-limit', status: 429 } })] });
+    await becomes({ state: 'waiting', waitingFor: 'rate-limit', retryAt: at });
+    await s.server({ events: [event('session.step.first-token'), event('session.tool.input.started', { name: 'shell' })] });
+    await becomes({ state: 'busy', tools: 1, lastTool: 'shell' });
+    await s.server({ state: { permissions: [{ id: 'p1' }] } });
+    await becomes({ state: 'waiting', waitingFor: 'person' });
+    expect(s.told).toEqual([]);
+
+    await s.server({
+      state: {
+        permissions: [],
+        active: {},
+        sessions: { ses_r1: sessionNow({ outcome: 'failed', time: { created: 1, idle: 2 } }) },
+        messages: { ses_r1: [{ type: 'idle', outcome: 'failed', error: { type: 'provider.auth', message: 'sk-secret' } }] },
+      },
+      events: [event('session.execution.failed')],
+    });
+    await becomes({ state: 'error' });
+    await vi.waitFor(() => expect(s.told).toEqual([{ notice: 'turn-failed', reason: 'refused-key' }]), WAIT);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(s.told).toHaveLength(1);
+  });
+
+  it('goes on after the events are cut, and counts again from the messages', async () => {
+    const s = setup();
+    s.start();
+    await s.ready();
+    await s.server({ state: { messages: { ses_r1: [{ type: 'idle' }, { type: 'idle' }, { type: 'idle' }] } }, drop: true });
+    await vi.waitFor(() => expect(s.state()).toMatchObject({ turns: 3 }), WAIT);
+  });
+
+  it('sends no first message to a session that has one, and ends on a signal', async () => {
+    const s = setup();
+    const first = s.start();
+    await s.ready();
+    process.emit('SIGHUP', 'SIGHUP');
+    expect(await first.done).toBe(0);
+    expect(s.state()).toBeUndefined();
+    // The fake keeps nothing across a restart, so the second server is given a session that already has messages.
+    expect(s.logged('start').map((one) => isProcessAlive(one.pid as number))).toEqual([false]);
+  });
+
+  it('stops, saying why, when the server ends under it', async () => {
+    const s = setup();
+    const { done } = s.start();
+    await s.ready();
+    process.kill(s.logged('start')[0]!.pid as number, 'SIGKILL');
+    expect(await done).toBe(1);
+    expect(s.said.join('\n')).toContain("opencode's server ended, so reviewer-01 stops.");
+    expect(isProcessAlive(s.logged('screen')[0]!.pid as number)).toBe(false);
+    expect(s.state()).toBeUndefined();
+  });
+
+  it('stops the same way when the server ends while the member is starting', async () => {
+    const s = setup({ FAKE_DIE_AT_PROMPT: '1' });
+    expect(await opencodeProgram(s.ports).run(s.launch)).toBe(1);
+    expect(s.said.join('\n')).toContain("opencode's server ended, so reviewer-01 stops.");
+    expect(s.logged('screen').map((one) => isProcessAlive(one.pid as number))).not.toContain(true);
+    expect(s.state()).toBeUndefined();
+  });
+
+  it('ends nothing but the server it started when the start fails', async () => {
+    const s = setup({ FAKE_NO_ROUTE: '/api/event' });
+    await expect(opencodeProgram(s.ports).run(s.launch)).rejects.toThrow('GET /api/event');
+    expect(s.logged('start').map((one) => isProcessAlive(one.pid as number))).toEqual([false]);
+    expect(s.state()).toBeUndefined();
+  });
+
+  it.skipIf(process.platform !== 'linux')('ends the server that a killed supervisor left, before it starts its own', async () => {
+    const s = setup();
+    const left = spawn(s.fake.bin, ['serve', '--hostname', '127.0.0.1', '--port', '0'], { env: { ...s.fake.env, OPENCODE_PASSWORD: 'x' }, stdio: ['ignore', 'pipe', 'ignore'] });
+    children.push(left);
+    const port = await new Promise<number>((resolve) => left.stdout.on('data', (chunk) => resolve(Number(/:(\d+)/.exec(String(chunk))![1]))));
+    const file: AgentState = { version: 1, run: 'shop-01', member: 'reviewer-01', at: 1, state: 'busy', supervisor: { pid: 999_999 }, server: { pid: left.pid!, start: systemProcesses().startOf(left.pid!)!, port } };
+    mkdirSync(dirname(s.path), { recursive: true });
+    writeFileSync(s.path, JSON.stringify(file));
+    s.start();
+    await vi.waitFor(() => expect(isProcessAlive(left.pid!)).toBe(false), WAIT);
+    await s.ready();
+    expect(s.said).toEqual([]);
+  });
+
+  it('ends no process that a state file names and that is not its server, and says so', async () => {
+    const s = setup();
+    const other = spawn('sleep', ['30']);
+    children.push(other);
+    await new Promise((resolve) => other.once('spawn', resolve));
+    const file = { version: 1, run: 'shop-01', member: 'reviewer-01', at: 1, state: 'idle', supervisor: { pid: 999_999 }, server: { pid: other.pid!, start: systemProcesses().startOf(other.pid!), port: 4000 } };
+    mkdirSync(dirname(s.path), { recursive: true });
+    writeFileSync(s.path, JSON.stringify(file));
+    const done = await opencodeProgram(s.ports).endLeftover(s.run, s.member, s.env);
+    expect(done).toMatchObject({ ended: false });
+    expect(done.kept).toContain(`process ${other.pid} was not ended`);
+    expect(isProcessAlive(other.pid!)).toBe(true);
+    expect(existsSync(s.path)).toBe(true);
+  });
+
+  it('does not write its state through a link in the place of the folder', async () => {
+    const s = setup();
+    const elsewhere = join(s.fake.dir, 'elsewhere');
+    mkdirSync(elsewhere);
+    mkdirSync(dirname(dirname(s.path)), { recursive: true });
+    symlinkSync(elsewhere, dirname(s.path));
+    await expect(opencodeProgram(s.ports).run(s.launch)).rejects.toThrow('is not a folder');
+    expect(readdirSync(elsewhere)).toEqual([]);
+    expect(s.fake.lines()).toEqual([]);
+  });
+});

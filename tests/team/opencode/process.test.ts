@@ -14,7 +14,7 @@ function system(change: Partial<ProcessPorts> & { args?: string[]; owner?: numbe
     uid: 1000,
     alive: () => living,
     startOf: () => '123',
-    inspect: () => (living ? { uid: change.owner ?? 1000, args: change.args ?? ['/x/bin/opencode', 'serve', '--port', '0'] } : undefined),
+    inspect: () => (living ? { uid: change.owner ?? 1000, args: change.args ?? ['/x/bin/opencode', 'serve', '--port', '0'] } : 'gone'),
     listens: (_pid, port) => port === 4100,
     signal: (_pid, signal) => {
       sent.push(signal);
@@ -68,9 +68,10 @@ describe('ending a leftover server', () => {
   });
 
   it('has nothing to do when the process is gone, and says so of one it cannot look at', async () => {
-    const gone = system({ inspect: () => undefined, alive: () => false });
+    // A zombie still answers to its pid: it is gone all the same.
+    const gone = system({ inspect: () => 'gone' });
     expect(await endServer(SERVER, gone.ports)).toEqual({ ended: false });
-    const hidden = system({ inspect: () => undefined });
+    const hidden = system({ inspect: () => 'unknown' });
     expect((await endServer(SERVER, hidden.ports)).kept).toContain('rein cannot tell what it is');
     expect([...gone.sent, ...hidden.sent]).toEqual([]);
   });

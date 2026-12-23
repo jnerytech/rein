@@ -49,9 +49,9 @@ describe('a member that runs on another program', () => {
   beforeEach(() => vi.spyOn(console, 'error').mockImplementation(() => {}));
   afterEach(() => vi.restoreAllMocks());
 
-  it('has a process that starts no claude', () => {
+  it('has a process that starts no claude, and nothing at all without guards', async () => {
     const { fake, ports } = team();
-    expect(() => runMemberSession(RUN, 'developer-01', catalog, undefined, ports)).toThrow(REFUSED);
+    await expect(runMemberSession(RUN, 'developer-01', catalog, undefined, ports)).rejects.toThrow(new RefusedError('developer-01 is not started: rein has no guards for an opencode member yet.'));
     expect(fake.execs).toEqual([]);
   });
 
@@ -94,12 +94,12 @@ describe('a member that runs on another program', () => {
     expect(() => addMember(run(), 'developer-01', {}, catalog, NOW, ports)).toThrow(REFUSED);
   });
 
-  it('is refused whatever the record says about the program', () => {
+  it('is refused whatever the record says about the program', async () => {
     const { fake, ports } = team();
     ports.runs.update(RUN, (latest) => {
       (latest.members[0] as { program?: unknown }).program = null;
     });
-    expect(() => runMemberSession(RUN, 'developer-01', catalog, undefined, ports)).toThrow(REFUSED);
+    await expect(runMemberSession(RUN, 'developer-01', catalog, undefined, ports)).rejects.toThrow('rein has no guards for an opencode member yet');
     expect(fake.execs).toEqual([]);
   });
 });

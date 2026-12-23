@@ -13,7 +13,8 @@ import { profileEnv, type ProfileSession } from '../profile-session.js';
 import { translatorBefore } from './profiles.js';
 import { sessionOf, type ProfileFiles } from './profiles.js';
 import { quotaWatcher } from './quota-watch.js';
-import { memberCwd, readRun, refuseOlder, refuseProgram, stateDir, type LockOptions } from './registry.js';
+import { memberCwd, readRun, refuseOlder, stateDir, type LockOptions, type RunMember, type TeamRun } from './registry.js';
+import { opencodeProgram } from './opencode/supervisor.js';
 import { emptyForwarded, memberArgs, RUN_ENV } from './session-args.js';
 import { requireOwnFolder, requirePlaces } from './workspace.js';
 
@@ -53,6 +54,15 @@ export function recordSessionAutocompact(runId: string, member: string | null, o
   if (session) fsSessionRecords(dir, env).record(runId, session);
 }
 
+/** Keeps a member on another program. No guards and no prompt are written yet (ADR 0021, steps 1c and 1d), so it refuses to start. */
+async function runProgramMember(run: TeamRun, member: RunMember, ports: TeamPorts): Promise<void> {
+  // Before this process changes folder, as for a member on Claude Code.
+  requirePlaces(run, [member], ports);
+  const cwd = memberCwd(run, member);
+  ports.chdir(cwd);
+  process.exitCode = await opencodeProgram().run({ run, member, cwd, env: ports.env });
+}
+
 /**
  * Internal `rein team member <run> <member>`: what each member's tmux session runs, and where every path that starts a
  * member ends. The member's account is the folder its team recorded (ADR 0012, section 10): the tmux server's
@@ -66,14 +76,15 @@ export function runMemberSession(
   event?: MemberEvent,
   given?: TeamPorts,
   files?: ProfileFiles,
-): void {
+): void | Promise<void> {
   const first = given ?? realPorts();
   const run = first.runs.read(runId);
   refuseOlder(run);
   const member = run.members.find((m) => m.name === memberName);
   if (!member) throw new UsageError(`Team ${runId} has no member "${memberName}".`);
   if (member.removedAt) throw new UsageError(`${memberName} was removed from team ${runId}.`);
-  refuseProgram(member);
+  // A member on another program is kept by rein's own process, and never starts `claude` (ADR 0021, section 1).
+  if (member.program !== undefined) return runProgramMember(run, member, given ?? first);
   const folder = run.options.profile;
   if (folder === undefined) throw new LocalizedError(`Team ${runId} has no recorded Claude Code folder.`, (t) => t.connection.memberNoFolder(runId));
   // `default` is `~/.claude` of whoever runs this: the path the record has must be the one this process sees.

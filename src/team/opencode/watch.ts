@@ -1,0 +1,243 @@
+/**
+ * What an opencode session is doing, from what its server says (ADR 0021, sections 2 and 3). No I/O. What the server
+ * answers when asked (running or not, what it asks a person, how the last turn ended) survives a lost event. The events,
+ * live only, say at once that a turn runs or ended, and add what no answer holds: that the provider refuses and when it is
+ * tried again, the tools called and the tokens of the last step. Nothing is counted or priced that opencode does not say.
+ */
+import type { AgentState, AgentStateName, WaitingReason } from '../../shared/agent-state.js';
+
+/** What rein tells the lead by itself: codes from closed lists, never the provider's own words. */
+export type TurnNotice = 'turn-failed' | 'provider-refuses';
+export type NoticeReason = 'refused-key' | 'no-credit' | 'model-not-found' | 'too-many-requests' | 'other';
+
+export interface Notice {
+  notice: TurnNotice;
+  reason: NoticeReason;
+}
+
+/** How long the provider only refuses before the lead is told. */
+export const REFUSALS_MS = 10 * 60_000;
+
+/** The fields of the state file that come from the session. */
+export type Figures = Pick<
+  AgentState,
+  'state' | 'stateSince' | 'waitingFor' | 'retryAt' | 'model' | 'effort' | 'sessionStartedAt' | 'contextTokens' | 'contextLimit' | 'outTokens' | 'costUsd' | 'turns' | 'tools' | 'lastTool' | 'lastToolAt'
+>;
+
+type Fields = Record<string, unknown>;
+
+const fields = (value: unknown): Fields => (typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Fields) : {});
+const list = (value: unknown): Fields[] => (Array.isArray(value) ? value.map(fields) : []);
+const number = (value: unknown): number | undefined => (typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined);
+const text = (value: unknown): string | undefined => (typeof value === 'string' && value !== '' ? value : undefined);
+
+/** Why a turn ended in an error, from the error opencode records. */
+export function errorReason(error: unknown): NoticeReason {
+  const { type, status } = fields(error);
+  if (type === 'provider.auth' || status === 401 || status === 403) return 'refused-key';
+  if (status === 402 || (typeof type === 'string' && /^provider\.(quota|budget-limit|model-budget-limit|free-limit)$/.test(type))) return 'no-credit';
+  if (type === 'provider.no-route' || status === 404) return 'model-not-found';
+  if (type === 'provider.rate-limit' || status === 429) return 'too-many-requests';
+  return 'other';
+}
+
+/** The tokens in the context at a step: what went in, the cached part included. */
+function contextOf(tokens: unknown): number | undefined {
+  const { input, cache } = fields(tokens);
+  const read = number(fields(cache).read) ?? 0;
+  const write = number(fields(cache).write) ?? 0;
+  const sent = number(input);
+  return sent === undefined || sent + read + write === 0 ? undefined : sent + read + write;
+}
+
+/** The events that only a running turn sends. */
+const RUNS = /^session\.(execution\.started|step\.|text\.|reasoning\.|tool\.|retry\.)/;
+
+/** The events of an answer: the provider is not refusing when one of them comes. `step.started` comes on every attempt. */
+const ANSWERS = /^session\.(step\.(first-token|streamed|ended)|text\.|reasoning\.|tool\.)/;
+
+const ENDS = /^session\.execution\.(succeeded|failed|interrupted)$/;
+
+/** A step that fails ends its turn a moment later: it does not say the turn goes on. */
+const STEP_FAILED = 'session.step.failed';
+
+export interface SessionAnswers {
+  /** `GET /api/session/{id}`. */
+  session: unknown;
+  /** Whether `GET /api/session/active` names it. */
+  running: boolean;
+  /** Whether a permission or a form waits for a person. */
+  asked: boolean;
+}
+
+export class SessionWatch {
+  private refusal?: { reason: WaitingReason; at?: number };
+  private refusingSince?: number;
+  private refusalTold = false;
+  /** When the failure that was last told, or that was there at the start, ended. */
+  private failedAt?: number;
+  private running = false;
+  private asked = false;
+  private session: Fields = {};
+  /** Undefined before the server answers for the first time. */
+  private reachable?: boolean;
+  private current: { state: AgentStateName; waitingFor?: WaitingReason; since: number };
+  private turns = 0;
+  private tools = 0;
+  private lastTool?: { name: string; at: number };
+  private context?: number;
+  private limit?: number;
+
+  constructor(
+    private readonly sessionId: string,
+    private readonly now: () => number = Date.now,
+  ) {
+    this.current = { state: 'starting', since: now() };
+  }
+
+  /**
+   * Counts the session from its messages, oldest first: at the start, and again after the events were lost, which they are
+   * not repeated. A failure already there is not one to tell the lead.
+   */
+  history(messages: readonly unknown[]): void {
+    this.turns = 0;
+    this.tools = 0;
+    this.lastTool = undefined;
+    for (const message of messages.map(fields)) {
+      if (message.type === 'idle') this.turns++;
+      if (message.type !== 'assistant') continue;
+      this.context = contextOf(message.tokens) ?? this.context;
+      for (const part of list(message.content)) {
+        if (part.type !== 'tool') continue;
+        this.tools++;
+        const name = text(part.name);
+        if (name) this.lastTool = { name, at: number(fields(part.time).created) ?? this.now() };
+      }
+    }
+    if (this.running) this.turns++;
+  }
+
+  /** The window of the session's model, from the server's model list. */
+  models(models: unknown): void {
+    const { providerID, id } = fields(this.session.model);
+    const found = list(models).find((one) => one.providerID === providerID && one.id === id);
+    this.limit = number(fields(found?.limit).context) || undefined;
+  }
+
+  /** Folds one event in; says whether the server should be asked again, since what it answers has changed. */
+  event(input: unknown): boolean {
+    const event = fields(input);
+    const type = text(event.type) ?? '';
+    const data = fields(event.data);
+    const form = fields(data.form);
+    if ((data.sessionID ?? form.sessionID) !== this.sessionId) return false;
+    // The state follows at once: the answer asked for lands later, and until then the last one is out of date.
+    const ended = ENDS.exec(type)?.[1];
+    if (ended) {
+      this.running = false;
+      this.session = { ...this.session, outcome: ended };
+    } else if (RUNS.test(type) && type !== STEP_FAILED) this.running = true;
+    if (type === 'session.retry.scheduled') {
+      const reason = errorReason(data.error) === 'too-many-requests' ? 'rate-limit' : 'provider';
+      this.refusal = { reason, at: number(data.at) };
+      this.refusingSince ??= this.now();
+      return true;
+    }
+    if (ANSWERS.test(type) || ENDS.test(type)) this.answered();
+    if (type === 'session.execution.started') this.turns++;
+    if (type === 'session.step.ended') this.context = contextOf(data.tokens) ?? this.context;
+    if (type === 'session.tool.input.started') {
+      this.tools++;
+      const name = text(data.name);
+      if (name) this.lastTool = { name, at: number(event.created) ?? this.now() };
+    }
+    return ENDS.test(type) || /^(session\.(execution\.started|step\.ended|usage\.updated)|permission\.|form\.)/.test(type);
+  }
+
+  private answered(): void {
+    this.refusal = undefined;
+    this.refusingSince = undefined;
+    this.refusalTold = false;
+  }
+
+  /** What the server answers now; undefined when it does not. */
+  answers(answers: SessionAnswers | undefined): void {
+    this.reachable = answers !== undefined;
+    if (!answers) return;
+    this.session = fields(answers.session);
+    this.running = answers.running;
+    this.asked = answers.asked;
+    if (!answers.running) this.answered();
+  }
+
+  /** The state found at the start: a failure that is already there is not told again. */
+  first(answers: SessionAnswers): void {
+    this.answers(answers);
+    this.failedAt = this.failure();
+  }
+
+  /** When the last turn ended in an error, while none runs. */
+  private failure(): number | undefined {
+    return !this.running && this.session.outcome === 'failed' ? number(fields(this.session.time).idle) : undefined;
+  }
+
+  /**
+   * What there is to tell the lead now, each thing once: a turn that ended in an error, and a provider that has only refused
+   * for `REFUSALS_MS`. `lastError` is asked for the error of a failed turn, which the session itself does not hold.
+   */
+  async notices(lastError: () => Promise<unknown>): Promise<Notice[]> {
+    const found: Notice[] = [];
+    const failed = this.failure();
+    if (failed !== undefined && failed !== this.failedAt) {
+      this.failedAt = failed;
+      found.push({ notice: 'turn-failed', reason: errorReason(await lastError()) });
+    }
+    if (this.refusingSince !== undefined && !this.refusalTold && this.now() - this.refusingSince >= REFUSALS_MS) {
+      this.refusalTold = true;
+      found.push({ notice: 'provider-refuses', reason: this.refusal?.reason === 'rate-limit' ? 'too-many-requests' : 'other' });
+    }
+    return found;
+  }
+
+  private stateNow(): { state: AgentStateName; waitingFor?: WaitingReason } {
+    if (this.reachable === undefined) return { state: 'starting' };
+    if (!this.reachable) return { state: 'unknown' };
+    if (this.asked) return { state: 'waiting', waitingFor: 'person' };
+    if (this.running) return this.refusal ? { state: 'waiting', waitingFor: this.refusal.reason } : { state: 'busy' };
+    return { state: this.session.outcome === 'failed' ? 'error' : 'idle' };
+  }
+
+  /** Whether a message can be given to it: a session that runs takes one between two steps of its work. */
+  isRunning(): boolean {
+    return this.running;
+  }
+
+  figures(): Figures {
+    const next = this.stateNow();
+    if (next.state !== this.current.state || next.waitingFor !== this.current.waitingFor) this.current = { ...next, since: this.now() };
+    const model = fields(this.session.model);
+    const [provider, id, variant] = [text(model.providerID), text(model.id), text(model.variant)];
+    const tokens = fields(this.session.tokens);
+    const out = (number(tokens.output) ?? 0) + (number(tokens.reasoning) ?? 0);
+    const cost = number(this.session.cost);
+    // Zero with tokens used is a subscription, a local model or a missing price: all unknown.
+    const priced = cost !== undefined && (cost > 0 || out + (number(tokens.input) ?? 0) === 0);
+    const created = number(fields(this.session.time).created);
+    return {
+      state: this.current.state,
+      stateSince: this.current.since,
+      ...(this.current.waitingFor ? { waitingFor: this.current.waitingFor } : {}),
+      ...(this.current.waitingFor && this.current.waitingFor !== 'person' && this.refusal?.at !== undefined ? { retryAt: this.refusal.at } : {}),
+      ...(provider && id ? { model: `${provider}/${id}` } : {}),
+      ...(variant && variant !== 'default' ? { effort: variant } : {}),
+      ...(created !== undefined ? { sessionStartedAt: created } : {}),
+      ...(this.context !== undefined ? { contextTokens: this.context } : {}),
+      ...(this.limit !== undefined ? { contextLimit: this.limit } : {}),
+      ...(this.session.tokens !== undefined ? { outTokens: out } : {}),
+      ...(priced ? { costUsd: cost } : {}),
+      turns: this.turns,
+      tools: this.tools,
+      ...(this.lastTool ? { lastTool: this.lastTool.name, lastToolAt: this.lastTool.at } : {}),
+    };
+  }
+}
