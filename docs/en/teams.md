@@ -563,6 +563,9 @@ its leader: the lead always leads. Keep only lead: { model, effort, autocompact 
 
 - tmux. On Windows, teams run in WSL. A dynamic team without tmux still opens its lead, after a warning that
   the lead cannot recruit members.
+- A tmux built for native Windows garbles accented letters and other alphabets. The project's folder and the
+  members' worktrees may have them. A member cannot start when your Windows user folder, the folders of rein or
+  Node, or a profile file of a member has them in its path: rein says which path, and starts nothing.
 - Claude Code must already trust the folder, because background members cannot answer the trust prompt.
   In a git repository it is the repository's root that counts (worktrees and subfolders follow it; a
   trusted parent folder does not); outside git, the folder or a parent. If it isn't trusted, run

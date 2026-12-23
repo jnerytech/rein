@@ -1,7 +1,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { accessSync, constants, mkdirSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { FolderError, UsageError } from '../args.js';
+import { FolderError, LocalizedError, UsageError } from '../args.js';
 import { ended, isOutOfTime, timeLeft } from '../deadline.js';
 import { insideSession, isAccountVar, NETWORK_ENV } from '../connection.js';
 import { plain } from '../fs-util.js';
@@ -27,6 +27,25 @@ export function tmuxProgram(env: NodeJS.ProcessEnv = process.env): string {
   const program = programPath('tmux', env);
   if (program === undefined) throw new UsageError('rein found no tmux in a folder that PATH names in full; add the folder of tmux to PATH.');
   return program;
+}
+
+/**
+ * tmux on Windows garbles what is not plain ASCII (measured with arndawg.tmux-windows 3.6a): it cannot open a
+ * session in such a folder, and the command and the environment of a session arrive changed.
+ */
+const garbled = (text: string): boolean => process.platform === 'win32' && /[^\x00-\x7f]/.test(text);
+
+/** Where the tmux client of a session in `cwd` runs: rein's state folder when tmux cannot open `cwd`, which `rein team member` then enters itself. */
+export function startFolder(cwd: string): string {
+  return garbled(cwd) ? reinStateDir() : cwd;
+}
+
+/** Refuses what a member's session would not receive whole. */
+export function requirePassable(values: readonly (string | undefined)[]): void {
+  const value = values.find((v) => v !== undefined && garbled(v));
+  if (value === undefined) return;
+  const shown = plain(value);
+  throw new LocalizedError(`tmux on Windows garbles accented and other non-ASCII letters, so a member cannot start with ${shown}.`, (t) => t.place.garbled(shown));
 }
 
 /** Whether `tmux <args>` ends well. No tmux is a no: asking about a session, or ending one, never stops a command of rein. */
@@ -160,9 +179,15 @@ function createSession(args: string[], cwd: string): void {
  * name already exists (e.g. another rein started it a moment ago): the name works as a lock.
  */
 export function newDetachedSession(name: string, cwd: string, command: string[], env: Record<string, string> = {}): boolean {
+  // A folder in PATH that arrives garbled is only not looked into; anything else would be read.
+  requirePassable([...command, ...Object.entries(env).map(([key, value]) => (key === 'PATH' ? '' : value))]);
+  const from = startFolder(cwd);
+  // tmux would not say it: the session does not open there.
+  if (from !== cwd) requireEnterable(cwd);
   try {
     const args = newSessionArgs(name, command, env);
-    withServer(() => createSession(args, cwd));
+    if (from !== cwd) mkdirSync(from, { recursive: true });
+    withServer(() => createSession(args, from));
   } catch (err) {
     if (/duplicate session/.test(stderrOf(err))) return false;
     // A folder that cannot be entered fails as a missing program does.

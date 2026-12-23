@@ -1,3 +1,5 @@
+import { homedir } from 'node:os';
+import { fileURLToPath } from 'node:url';
 import type { HostProbe } from '../shared/host-probe.js';
 import type { HostCommand, HostSpec, SessionHost } from './host.js';
 import {
@@ -12,7 +14,9 @@ import {
   newSessionArgs,
   remainOnExitArgs,
   requireEnterable,
+  requirePassable,
   requireTmux,
+  startFolder,
 } from './tmux.js';
 import { sendText, type SendRefusal } from './tmux-send.js';
 
@@ -22,6 +26,9 @@ export class TmuxHost implements SessionHost {
 
   check(): void {
     requireTmux();
+    // What every member's session receives, or finds its files by: refused before anything is created.
+    const { XDG_STATE_HOME, XDG_CONFIG_HOME, REIN_CLAUDE_BIN } = process.env;
+    requirePassable([homedir(), process.execPath, fileURLToPath(import.meta.url), XDG_STATE_HOME, XDG_CONFIG_HOME, REIN_CLAUDE_BIN]);
   }
 
   requireFolder(cwd: string): void {
@@ -66,7 +73,7 @@ export class TmuxHost implements SessionHost {
    */
   describeStart(id: string, spec: HostSpec): HostCommand[] {
     return [
-      { argv: ['tmux', ...newSessionArgs(id, spec.argv, spec.env)], cwd: spec.cwd },
+      { argv: ['tmux', ...newSessionArgs(id, spec.argv, spec.env)], cwd: startFolder(spec.cwd) },
       { argv: ['tmux', ...remainOnExitArgs(id)] },
     ];
   }

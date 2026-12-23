@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { UsageError } from '../../src/args.js';
+import { LocalizedError, UsageError } from '../../src/args.js';
 import { textsFor } from '../../src/menu-texts.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { migrateRun } from '../../src/shared/run-record.js';
@@ -138,6 +138,15 @@ describe('scenarios', () => {
     resumeTeam(ports.runs.read('imgx-dynamic-01'), catalog, { interactive: true }, ports);
     expect(ports.warnings.filter((line) => line === warning)).toHaveLength(1);
     expect(ports.execs).toHaveLength(2);
+  });
+
+  it('a dynamic team whose host says why it cannot recruit has that said, in the team\'s language', () => {
+    const ports = fakePorts(NOW);
+    ports.host.checkError = new LocalizedError('garbled', (texts) => texts.place.garbled('C:\\Users\\Jose'));
+
+    startTeam({ members: [], dynamic: { max: 3 }, lang: 'pt-BR' }, 'dynamic', catalog, { cwd: CWD }, ports);
+    expect(ports.warnings).toContain(`rein: ${textsFor('pt-BR').place.garbled('C:\\Users\\Jose')}`);
+    expect(ports.execs).toHaveLength(1);
   });
 
   it('a team with tmux, or one that does not recruit, is not warned about it', () => {

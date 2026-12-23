@@ -1,4 +1,4 @@
-import { UsageError } from '../args.js';
+import { LocalizedError, UsageError } from '../args.js';
 import { repositoryRoot } from '../locations.js';
 import { checkGuardVersion } from '../claude-cli.js';
 import { claudeBin } from '../launch.js';
@@ -127,8 +127,10 @@ export function warnNoHost(run: TeamRun, ports: TeamPorts): void {
   if (!run.options.dynamic) return;
   try {
     ports.host.check?.();
-  } catch {
-    ports.out.warn(`rein: ${textsFor(run.options.lang).launch.noTmux}`);
+  } catch (err) {
+    // A host that says why, in the user's language, is quoted; anything else is a missing tmux.
+    const texts = textsFor(run.options.lang);
+    ports.out.warn(`rein: ${err instanceof LocalizedError ? err.localized(texts) : texts.launch.noTmux}`);
   }
 }
 

@@ -566,6 +566,10 @@ its leader: the lead always leads. Keep only lead: { model, effort, autocompact 
 
 - tmux. No Windows, as equipes rodam no WSL. Uma equipe dinâmica sem tmux ainda abre a líder, depois de avisar
   que ela não consegue recrutar membros.
+- Um tmux feito para o Windows nativo estraga letras com acento e de outros alfabetos. A pasta do projeto e as
+  worktrees dos membros podem ter essas letras. Um membro não abre quando a sua pasta de usuário do Windows, as
+  pastas do rein ou do Node, ou um arquivo de perfil de um membro as têm no caminho: o rein diz qual é o
+  caminho e não inicia nada.
 - O Claude Code já precisa confiar na pasta, porque os membros em segundo plano não conseguem responder ao pedido de confiança.
   Num repositório git, o que conta é a raiz do repositório (as worktrees e as subpastas a seguem; uma
   pasta-mãe confiável não basta); fora do git, a pasta ou uma pasta-mãe. Se ela não é confiável, rode
