@@ -161,10 +161,13 @@ Between two Claude sessions it is refused with "use SendMessage". Text never goe
 | `delivered` | it entered the receiver's queue. Not "read" |
 | `queued` | nobody has taken it yet: the member is starting, or the lead is working, closed or interrupted by the user. It goes in when that ends. For the lead that is the end of its turn: `$.prompt.submit` answers only when the prompt's own turn starts, so the hub takes the message only then |
 | `not delivered: <reason>` | said at once: a removed, exited or stopped member; a stopped team; over the hourly limit; the engine's own refusal |
-| `unknown` | whoever was delivering died in the middle, or the sending failed with no clear answer. Never sent again by itself. Only rein's own notices to the lead are: one whose deliverer died waits again after 10 minutes, since a repeated notice does no harm and a lost one would |
+| `unknown` | whoever was delivering died in the middle, or the sending failed with no clear answer. Never sent again by itself. Only rein's own notices to the lead are, since a repeated notice does no harm and a lost one would: see below |
 
 - **After `queued`, nothing is lost in silence** (rule of the lead, 2026-12-23). The message goes in, goes on waiting, or rein reports it to its sender, or to the lead when the sender was removed:
   - it waits while the receiver is not running, while the team is stopped, and while its sender is over the hourly limit;
+  - **it waits while the team's quota limit has it at the stop level** (ADR 0013), when it is for the lead or a Claude member, rein's notices included: each one would start a turn that spends Claude's quota. It ends when the level changes or the limit goes,
+    by `rein team quota --continue`, `--off` or the automatic resume. `tell` answers at once: "queued: the team's quota limit has stopped it, so this goes in when the team continues". It counts in the sender's 60 when it is written. Messages for
+    opencode members go on;
   - what a member wrote before it was removed is still delivered, **at most 60 messages in total**, the oldest first. The rest is not, and the lead gets one single notice with their number: removing a member does silence it. The 60 are for all
     receivers together, and closing the lead or reloading the hub does not start them over. The ids of the 60 are fixed in the run record at the removal, and the rest is counted once the member's session
     has stopped (before that, when it removes itself), so what it was still writing counts too. A file that appears later is not delivered, whatever time it claims. A `tell` that was waiting at that moment takes its message back, answers "not delivered: you were removed from the team"
@@ -191,6 +194,8 @@ Between two Claude sessions it is refused with "use SendMessage". Text never goe
   a turn was cut, the call limit was passed, the provider has refused for 10 minutes, a message of a removed member did not arrive. Otherwise a failed member would look like an idle one.
   A notice is a code from a closed list, and the hub writes the words, because a member can write in these folders. It names only members in the run record. One of each kind for each member every 10 minutes; `not-delivered` is not cut that way, since each one is
   a lost message, but it counts at most 60 an hour for each sender it names, as many as that sender can write, and the rest wait.
+- **A notice to the lead whose sending fails is tried three times at most,** about 10 minutes apart. An interrupted lead is not a failure: the notice waits. After the third, the file is set aside as `<id>.failed` and the hub shows one toast with its path;
+  others that fail later in the same session of the hub are set aside with no toast. The count is in the hub's memory, so a reload starts it over. Nothing reads the file again.
 - **Limits:** 60 messages an hour for each sender: `tell` refuses the next one, and whoever delivers counts again, since a file written by hand passes through no `tell`. Files are read as in ADR 0020: regular, no link, size first, known fields, text cleaned.
 - **The sender is not proved:** members run as the same user. As with SendMessage today, a message is information.
 - **ADR 0020, step 3b, uses this folder** for its message to the lead (`mail/lead`) in place of its own inbox; its states and its frame stay.
