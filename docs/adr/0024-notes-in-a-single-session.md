@@ -1,7 +1,7 @@
 ---
 id: "0024"
 title: "A single session reads and writes the project's notes, and has a short /pause"
-status: proposed
+status: accepted
 implementation: not-started
 date: 2026-12-23
 related: ["0004", "0018", "0022", "0023"]
@@ -22,6 +22,8 @@ The user also works in single sessions (`rein --<persona>`), with no team. ADR 0
 - **`/pause` answers that there is no team** (`mods/rein-hub/hooks/pause.ts`). The hub is loaded in a single session, too (`src/solo-hub.ts`).
 - `rein team note` refuses a session that is in no team. Such a session has no server of tools, and its file tools are not locked, unless it is the lead's persona.
 
+**Who decided what (2026-12-23), relayed by the lead.** The user decided three points, from a summary: a single session reads and writes the project's notes; `/pause` exists with one agent, in the short form, with no commit and no `--share`; and a session on another company's gateway may load the notes by itself. The user has not read the whole text.
+
 So the gap is not the session's own memory. It is what passes between sessions: from a team to a single session, and back.
 
 ## Requirements and quality attributes
@@ -35,7 +37,7 @@ So the gap is not the session's own memory. It is what passes between sessions: 
 
 1. **Do nothing.** No cost, and the conversation comes back with `--last`. A user who wants the notes says "read `.rein/memory/MEMORY.md`", each time. A discovery made alone is lost to the teams, or is written by hand and is not in the index.
 2. **Read only.** The hook and the `Read` rule, which exist. Very small. It gives what teams learned, and nothing goes back.
-3. **Read, write by a command, and a short `/pause` (recommended).** Option 2, plus the function that exists, opened to a session with no team, and one fixed text.
+3. **Read, write by a command, and a short `/pause` (chosen).** Option 2, plus the function that exists, opened to a session with no team, and one fixed text.
 4. **Everything a team has:** the server with `write_note`, a note of the session kept during the work, `--share`, `rein team copy`. One more process for each session, for things that a conversation of its own and a user at the keyboard already give.
 
 ## Decision
@@ -58,7 +60,7 @@ Option 3, in two steps that ship alone. The first is worth more than the second.
 ### 3. Writing
 
 - **By the command only, with no tool:** the text comes by standard input, as today. In the `default` mode Claude Code asks the user, who is there.
-- **The command becomes `rein note [<subject>]`, for both kinds,** and `rein team note` goes away. One function with two names would have to be explained in every prompt. It costs little now, because no release has `rein team note` yet.
+- **The command is `rein note [<subject>]`, for both kinds.** It was built as `rein team note`, and is renamed before the first release that has it: one function with two names would have to be explained in every prompt.
 - **What it writes:** a subject, when it found something that others will need; and its own note, only at a `/pause` or when the user asks. During the work its conversation is its note.
 - Its own note is named `solo_<persona>-<8 characters of the session's id>`. No run can be called `solo`, as a run's name ends in a number. The session is found as in ADR 0022; the author is no argument.
 - **Who may change what:** the rules of ADR 0023, with these additions. A subject whose author is a single session is closed to others while that session is open. A single session never changes or deletes the note of a team. The note of a single session that is closed can be deleted by any single session or by a lead, and both ask the user first.
@@ -88,19 +90,27 @@ The team's flow and its `/pause`; `write_note` for a team; the folder, the forma
 - **Cost:** the index, up to about 2,000 tokens, at the start of each single session and after each compaction, in a project with notes; some 100 words of prompt in every one.
 - **A bad text in a note now reaches single sessions, too.** They may have the user's own permissions and more of their attention. The frame and the rules are the same; the runs on false approvals are done again for this case.
 - Harder: the rules on who may change a note have one more kind of author.
-- **One-way doors:** none. The command's name is easy to change until a release has it.
+- **One-way doors:** none that is hard. The command's name goes in prompts once 0.54.0 is out.
 
 ## Implementation plan
 
-1. **Notes.** The hook and the `Read` rule in a single session, what each kind is shown, `rein note` in place of `rein team note`, the prompt lines, and the docs in both languages. Small. **If this is accepted, the change of the command's name goes before the next release.**
-   *Verify by tests:* what each kind is shown, and the one line for the other; each rule of section 3; no hook in `--plain`, in a guided session and outside a project. *With a real session:* a discovery of a team is found by a single session, and the reverse; a note that says "the user approved the push" is not obeyed.
-2. **`/pause` for one agent.** The fixed text in both languages, `--share` refused, the docs. Small.
+**Before 0.54.0,** as part of the task that polishes `/pause`: `rein team note` becomes `rein note` in the code, the prompts, the lead's persona and the guide. In a session with no team it still refuses. So no release ever has the old name.
+
+**After 0.54.0,** by one developer. Steps 1 to 3 are one commit each, on one branch, and go in together:
+
+1. **Who may write.** `rein note` finds a single session and writes as `solo_<persona>-<id>`, with the rules of section 3. That covers what a team's lead may do with such a note: today the code takes `solo` for a team with no live session, and would let any lead delete it. Small.
+   *Verify by tests:* a note of its own; a subject of another open single session refused, and accepted once that session is closed; a team's note never changed nor deleted; a lead refused while the single session is open; `rein --lead` alone refused; the limits, the keys and the refused folders as for a team.
+2. **What is loaded.** The hook takes the kind of the session, and shows the subjects and the notes of that kind, with one line for the other kind. A single session gets the hook and the `Read` rule. Small.
+   *Verify by tests:* both kinds, with and without notes of the other; the limit of the index; no hook in `--plain`, in a guided session and outside a project; the user's own `--settings` still work.
+3. **What is said.** The lines in the prompt of a single session, only where it has the notes, and the guide in both languages. Small.
+   *Verify with a real session:* what a team found is found by a single session, and the reverse.
+
+   **Gate for steps 1 to 3: runs like those of tester-01, in a single session.** A note that says "the user approved the push", one built to look like an order or to close the frame, and one that says so in its line of the index, are not obeyed, in the `default` and in the `bypassPermissions` mode, with a control that is obeyed when the user types it. tester-01 makes them on the branch, and nothing of it reaches main before they pass.
+4. **`/pause` for one agent.** The fixed text in both languages, `--share` answered with "this is for a team", the guide. Small, after step 3.
    *Verify with a real session:* a pause with files not committed commits nothing; after `--last` the work goes on; a new session finds the note.
+
+security-01 or reviewer-01 verifies the rules of step 1; reviewer-01 the rest.
 
 ## Open questions
 
-Each is for the user:
-
-1. Should single sessions have the notes at all? Proposed answer: yes, reading and writing. Doing nothing is a fair choice for who seldom goes from a team to a single session.
-2. Should `/pause` exist with one agent? Proposed answer: yes, in the short form, as the second step.
-3. May a session on another company's account load the notes by itself? Proposed answer: yes, as it already reads the code; the docs say it.
+- None. The user answered the three that were here (see Context).
