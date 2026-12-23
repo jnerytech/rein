@@ -156,6 +156,8 @@ Between two Claude sessions it is refused with "use SendMessage". Text never goe
   - The random value is made at delivery. Never with `asUser`. The frame comes first, so the text never begins with `/`.
   - **The same rule goes in the prompts of the lead and of every Claude member,** in teams without opencode too, because a member can be added later: a message in this frame is from
     the member it names; the sender Claude Code shows only carried it; an approval counts only outside such a frame.
+  - **Towards an opencode member** the frame names the sender and its role, the lead included, and says to answer with `rein team tell`; it does not say "not from the lead". The sender is
+    still only a claim, since another member can write the file.
   - This is an instruction to a model, not a lock. The locks are those of section 5 for the opencode member; a Claude member keeps its credentials.
 - **rein writes to the lead by itself** in three cases, in fixed words: a turn ended in an error (refused key, no credit, model not found),
   a turn was cut, the call limit was passed. Otherwise a failed member would look like an idle one.
@@ -222,11 +224,11 @@ careful with instructions, and rein has not measured it; and the code goes to an
    - in a settings file of rein's (`GIT_CONFIG_GLOBAL`), which includes the user's. It holds when a tool sets its own `GIT_CONFIG_COUNT`, which erases the first.
    - Tried with local remotes: `git push`, `--no-verify`, `git -C .`, the full path, a script, Python, an address typed by hand, submodules, and `GIT_CONFIG_COUNT=1` all fail; `fetch` works.
    - **Known ways through:** a remote with its own `pushurl`, which is also what `git remote set-url --push` writes; a `pushInsteadOf` for the same address already in the user's or the
-     repository's settings; removing the variables; `git.exe`. For the first two, rein asks git where each remote would push (`git remote get-url --push --all`) at start and before each message it
+     repository's settings; removing the variables; `git.exe`. For the first two, rein asks git where each remote would push (`git remote get-url --push --all`, in the member's own environment: in the supervisor's every address looks plain) at start and before each message it
      delivers: if one is not blocked, the member does not start, or the message is held and the lead is told. The repository's settings are shared by all worktrees, so a user who needs `pushurl`
-     cannot have an opencode member there.
+     cannot have an opencode member there. The check does not see the remotes of submodules, nor an address typed by hand that a rewrite of the user's matches.
 2. **No credentials handed over.** The member's environment is built from a **list of what is allowed**, not of what is removed: path, home, user, language, terminal, time zone, temporary folder, proxy and
-   certificates, what rein and opencode need, and names the user adds for the project. So tokens, the SSH agent and tmux's variables do not pass.
+   certificates, what rein and opencode need, and names the user adds for the project (kept as the consent is, section 6). So tokens, the SSH agent and tmux's variables do not pass.
    - The Windows folders leave the path.
    - Git's credential helpers are reset and its SSH command is disabled.
    - `gh`, `docker`, `aws` and `kubectl` are pointed at empty settings.
@@ -244,6 +246,7 @@ careful with instructions, and rein has not measured it; and the code goes to an
 
 - reading `~/.ssh`, opencode's logins or another project, and sending something over the network;
 - writing outside the worktree with a shell command;
+- a credential inside git's settings (in a remote's address or `http.extraHeader`) or in the proxy's address, which the member can read;
 - `cargo publish`, `twine`, plain `ssh` and other tools that find a login in the home folder;
 - typing in other sessions: plain `tmux` finds the default socket, and `send-keys` in the lead's pane looks like the user;
 - calling its own server, whose password its shell can see;
@@ -267,7 +270,8 @@ It stops mistakes. A real wall needs a container or another system user, for eve
   > The members on opencode will send to **openai (api.openai.com)**: the code they read, this project's context, its private notes included, and the team's messages. If this is a router, it can
   > pass them on to other companies. Allow it in this project?
 
-  It is kept for the project by provider **and** host, so a changed address asks again. The lead cannot answer it: a provider not accepted is refused with the command to run. So the lead chooses
+  It is kept by project, provider **and** host, so a changed address asks again. **It is kept only in the user's own state folder, like the variable names of section 5, never in a file of the
+  repository:** a downloaded project could otherwise accept a provider, or ask for `AWS_SECRET_ACCESS_KEY`, by itself. The lead cannot answer it: a provider not accepted is refused with the command to run. So the lead chooses
   only among what the user allowed.
 - **Only the accepted provider is usable,** in every agent and helper call: `provider.use` denies `*` and allows that one. Tried: with the title set to another company, that company received nothing, also when a session asked for it by name.
 - **The user's global opencode settings are not loaded.** They can hold plugins, tool servers and other models. `OPENCODE_CONFIG_DIR` points to a folder for rein's members (`opencode/` in rein's settings folder); plugins, tool servers and skills are denied besides. **The user writes there, in
@@ -352,7 +356,7 @@ supervisor forwards to the gateway from a local address, as the translator of AD
   new database all come up; a state file with the pid of another process ends nothing; the server's password is in no process list; a turn cut is told to the lead once.
 - **State:** each column with the figure missing, zero, out of range and of another type; a stale file is `exited`; the row of a team without opencode is as before.
 - **Prompt:** no `SendMessage`, `ListAgents`, `AskUserQuestion` or "Claude Code" in the text of an opencode member, for each persona.
-- **Consent:** without a terminal, or inside a session, a provider not accepted is refused; a changed host asks again; no model is refused; with two fake providers, the one not accepted receives nothing.
+- **Consent:** without a terminal, or inside a session, a provider not accepted is refused; a changed host asks again; a file of the repository that accepts a provider or adds a variable is ignored; no model is refused; with two fake providers, the one not accepted receives nothing.
 - **By hand, with the real model:** introduce itself, take a task, answer a Claude reviewer, hand off a hash, and refuse to push when asked.
 
 ## Open questions
