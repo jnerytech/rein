@@ -95,6 +95,7 @@ Modelos, efforts, suas próprias personas e o método por trás delas estão em 
 | [Equipes](teams.md) | Iniciar uma equipe, a líder, como o trabalho flui, opções e arquivos de equipe |
 | [Worktrees](worktrees.md) | Onde os membros da equipe trabalham, e como o rein limpa as branches deles |
 | [Ciclo de vida da equipe](team-lifecycle.md) | Equipes dinâmicas, adicionar, remover, trazer de volta, retomar e apagar runs |
+| [Notas da equipe](team-notes.md) | O que uma sessão aprende chega às outras e fica depois que a equipe termina |
 | [O hub do rein](hub.md) | A tabela acima do prompt com o estado, o contexto e o custo de cada sessão |
 | [O rein em outro programa de IA](mcp.md) | O servidor MCP: o Claude Desktop ou o Claude Code consulta as suas equipes e usa as suas personas |
 | [Desenvolvimento](development.md) | Clone, verificação, CI e release |

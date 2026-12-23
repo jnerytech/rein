@@ -6,6 +6,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { realPorts, type TeamPorts } from '../team/ports.js';
+import { NoteRefusal, writeNote, type NoteRequest } from '../team/notes.js';
 import { tell, TellRefusal, UseSendMessage } from '../team/tell.js';
 import { refusal, type TeamAnswer } from './team-tools.js';
 import { clean } from './text.js';
@@ -34,6 +35,14 @@ function sendMessage(to: string, text: string, pid: number): TeamAnswer {
   }
 }
 
+function note(request: NoteRequest, pid: number): TeamAnswer {
+  try {
+    return { text: clean(writeNote(request, ports(pid))) };
+  } catch (err) {
+    return err instanceof NoteRefusal ? { text: clean(`${err.message} (${err.code})`), isError: true, code: err.code } : refusal('internal');
+  }
+}
+
 /** `team_status` and `read_board` of `rein mcp`, for the session's own team. */
 function ofOwnTeam(name: string, pid: number): TeamAnswer {
   const { result, error } = callTool(name, { team: process.env.REIN_TEAM_RUN }, { ports: ports(pid) });
@@ -42,8 +51,9 @@ function ofOwnTeam(name: string, pid: number): TeamAnswer {
 
 function answer(tool: string, pid: number): TeamAnswer {
   try {
-    const args = JSON.parse(readFileSync(0, 'utf8')) as { to: string; text: string };
-    return tool === 'send_message' ? sendMessage(args.to, args.text, pid) : ofOwnTeam(tool, pid);
+    const args = JSON.parse(readFileSync(0, 'utf8')) as { to: string } & NoteRequest;
+    if (tool === 'send_message') return sendMessage(args.to, args.text, pid);
+    return tool === 'write_note' ? note(args, pid) : ofOwnTeam(tool, pid);
   } catch {
     return refusal('internal');
   }

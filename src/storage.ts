@@ -5,7 +5,7 @@
  * rein writes there. Where the context and the ADRs go also depends on what this machine's user
  * chose to track (`projectStorage`, src/project.ts).
  */
-import { mkdirSync, unlinkSync } from 'node:fs';
+import { lstatSync, mkdirSync, unlinkSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { RefusedError } from './args.js';
 import { reinPathProblem } from './context.js';
@@ -218,8 +218,11 @@ const RUNS_GITIGNORE = `${REIN_MARK}\n# Boards change all the time, so git never
 /** `.rein/specs/.gitignore`: ignored whatever the rest of `.rein/` does (ADR 0011, section 1). */
 const SPECS_GITIGNORE = `${REIN_MARK}\n# git does not see the specs.\n*\n`;
 
+/** `.rein/memory/.gitignore`: the team's notes stay on this machine (ADR 0023). */
+const MEMORY_GITIGNORE = `${REIN_MARK}\n# git does not see the team's notes.\n*\n`;
+
 /** The folders of `.rein/` that git never sees, whatever it does with the rest (ADR 0011, section 1). */
-const SELF_IGNORED = { specs: SPECS_GITIGNORE, boards: RUNS_GITIGNORE, board: RUNS_GITIGNORE } as const;
+const SELF_IGNORED = { specs: SPECS_GITIGNORE, boards: RUNS_GITIGNORE, board: RUNS_GITIGNORE, memory: MEMORY_GITIGNORE } as const;
 
 export type SelfIgnored = keyof typeof SELF_IGNORED;
 
@@ -286,6 +289,41 @@ function listTracked(root: string, ...paths: string[]): string[] {
 /** The files of `.rein/specs` that git tracks, from `root`. */
 export function trackedSpecs(root: string): string[] {
   return listTracked(root, `${REIN_DIR}/specs`);
+}
+
+/** The file or folder a path names, as the disk has it; undefined when there is none. */
+function identity(path: string): string | undefined {
+  try {
+    const { dev, ino } = lstatSync(path, { bigint: true });
+    return `${dev}:${ino}`;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * What git tracks in `.rein/memory`, as `.rein/memory/<file>`; as `.rein/memory` when it tracks the folder as a whole,
+ * which a submodule at it or at `.rein` does. The disk says what is in the folder, not the spelling git has: some disks
+ * open `.rein/Memory` as `.rein/memory`.
+ */
+export function trackedNotes(root: string): string[] {
+  const rein = identity(join(root, REIN_DIR));
+  if (rein === undefined) return [];
+  const folder = identity(join(root, REIN_DIR, 'memory'));
+  const seen = new Map<string, boolean>();
+  const isRein = (name: string): boolean => {
+    let is = seen.get(name);
+    if (is === undefined) seen.set(name, (is = identity(join(root, name)) === rein));
+    return is;
+  };
+  const whole = `${REIN_DIR}/memory`;
+  return listTracked(root).flatMap((path) => {
+    const [first = '', second, ...rest] = path.split('/');
+    if (!isRein(first)) return [];
+    if (second === undefined) return [whole];
+    if (folder === undefined || identity(join(root, first, second)) !== folder) return [];
+    return [[whole, ...rest].join('/')];
+  });
 }
 
 /** Writes `text` in `file` unless something is there: the user may have written it differently. */

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { callTool } from '../../src/mcp/tools.js';
+import { NoteRefusal, writeNote } from '../../src/team/notes.js';
 import { realPorts } from '../../src/team/ports.js';
 import { tell, TellRefusal, UseSendMessage } from '../../src/team/tell.js';
 
@@ -15,6 +16,7 @@ vi.mock('node:fs', async (original) => {
 vi.mock('../../src/team/ports.js', () => ({ realPorts: vi.fn() }));
 vi.mock('../../src/team/tell.js', async (original) => ({ ...(await original<object>()), tell: vi.fn() }));
 vi.mock('../../src/mcp/tools.js', () => ({ callTool: vi.fn() }));
+vi.mock('../../src/team/notes.js', async (original) => ({ ...(await original<object>()), writeNote: vi.fn() }));
 
 const methods = ['log', 'info', 'debug', 'warn', 'error'] as const;
 const own = Object.fromEntries(methods.map((method) => [method, console[method]]));
@@ -83,6 +85,17 @@ describe('the process of one call of a tool', () => {
     const answer = await call('send_message', { to: 'developer-01', text: 'hi' });
     expect(answer).toEqual(expected);
     expect(JSON.stringify(answer)).not.toContain('MARKED');
+  });
+
+  it('writes a note as the session that process is now, and gives the code of a refusal', async () => {
+    vi.mocked(writeNote).mockReturnValue('Saved\u001b[2J');
+    const request = { description: 'd', text: 't', subject: 's' };
+    expect(await call('write_note', request)).toEqual({ text: expect.stringMatching(/^Saved/) });
+    expect(writeNote).toHaveBeenCalledWith(request, expect.objectContaining({ env: { ...env, CLAUDE_CODE_SESSION_ID: 'id-now' } }));
+    vi.mocked(writeNote).mockImplementation(() => {
+      throw new NoteRefusal('has_key', 'Line 2 looks like a key.');
+    });
+    expect(await call('write_note', request)).toEqual({ text: 'Line 2 looks like a key. (has_key)', isError: true, code: 'has_key' });
   });
 
   it.each(['team_status', 'read_board'])('asks %s of its own team alone', async (tool) => {

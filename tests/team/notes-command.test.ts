@@ -1,0 +1,116 @@
+/** `rein team note` (ADR 0023, section 1a): what it reads, and thirty built commands writing at once. */
+import { execFileSync, spawn } from 'node:child_process';
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { Readable } from 'node:stream';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { runTeam } from '../../src/team/index.js';
+import { sh } from '../fakes/repo.js';
+import { tmpDir } from '../fakes/tmp.js';
+
+const root = resolve(import.meta.dirname, '..', '..');
+const built = join(root, 'node_modules', '.cache', `rein-team-note-test-${process.pid}`);
+const cli = join(built, 'dist', 'cli.js');
+const RUN = 'shop-team-01';
+
+beforeAll(() => {
+  mkdirSync(built, { recursive: true });
+  copyFileSync(join(root, 'package.json'), join(built, 'package.json'));
+  execFileSync(process.execPath, [join(root, 'node_modules', 'typescript', 'bin', 'tsc'), '-p', join(root, 'tsconfig.build.json'), '--outDir', join(built, 'dist')]);
+}, 120_000);
+afterAll(() => rmSync(built, { recursive: true, force: true }));
+
+/** A team whose lead's session is this process. */
+function world() {
+  const base = realpathSync(tmpDir('rein-team-note-'));
+  const cwd = join(base, 'shop');
+  mkdirSync(cwd);
+  sh(cwd, 'init', '--quiet');
+  const env: Record<string, string> = {
+    PATH: process.env.PATH ?? '',
+    HOME: base,
+    USERPROFILE: base,
+    XDG_STATE_HOME: join(base, 'state'),
+    XDG_CONFIG_HOME: join(base, 'config'),
+    REIN_TEAM_RUN: RUN,
+    CLAUDE_CODE_SESSION_ID: 'id-of-the-lead',
+    REIN_LANG: 'en',
+  };
+  const teams = join(env.XDG_STATE_HOME!, 'rein', 'teams');
+  mkdirSync(teams, { recursive: true });
+  writeFileSync(
+    join(teams, `${RUN}.json`),
+    JSON.stringify({ schemaVersion: 5, run: RUN, team: 'team', cwd, startedAt: '2026-12-22T09:00:00.000Z', lead: { persona: 'lead', session: `${RUN}-lead-01` }, members: [], options: { lang: 'en' }, stoppedAt: null }),
+  );
+  const sessions = join(base, '.claude', 'sessions');
+  mkdirSync(sessions, { recursive: true });
+  writeFileSync(join(sessions, `${process.pid}.json`), JSON.stringify({ pid: process.pid, sessionId: 'id-of-the-lead', name: `${RUN}-lead-01`, cwd }));
+  return { base, env, folder: join(cwd, '.rein', 'memory') };
+}
+
+describe('rein team note', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  /** Runs the command in this process with `input` piped to it, and gives what it printed. */
+  async function note(w: ReturnType<typeof world>, input: string, ...args: string[]): Promise<string> {
+    for (const [name, value] of Object.entries(w.env)) vi.stubEnv(name, value);
+    const stdin = Object.getOwnPropertyDescriptor(process, 'stdin')!;
+    Object.defineProperty(process, 'stdin', { configurable: true, get: () => Readable.from(input ? [input] : []) });
+    const lines: string[] = [];
+    vi.spyOn(console, 'log').mockImplementation((line: string) => void lines.push(line));
+    try {
+      await runTeam(['note', ...args], new Map());
+    } finally {
+      Object.defineProperty(process, 'stdin', stdin);
+    }
+    return lines.join('\n');
+  }
+
+  it('takes the first line as the description and the rest as the text, and deletes on an empty file', async () => {
+    const w = world();
+    expect(await note(w, 'how to build\r\n\r\nRun npm run build.\r\nThen test.\r\n', 'build')).toContain('Saved ');
+    expect(readFileSync(join(w.folder, 'build.md'), 'utf8')).toMatch(/description: "how to build"[\s\S]*\nRun npm run build\.\nThen test\.\n$/);
+    expect(await note(w, '  \n', 'build')).toBe('Deleted build.md.');
+  });
+
+  it('writes nothing from a first line alone, or from more than it reads', async () => {
+    const w = world();
+    await expect(note(w, 'only a description\n', 'build')).rejects.toThrow('no text after the first line');
+    await expect(note(w, `d\n${'x'.repeat(30_000)}`, 'build')).rejects.toThrow('too long');
+    expect(() => readdirSync(w.folder)).toThrow();
+  });
+
+  const run = (w: ReturnType<typeof world>, input: string, subject: string) =>
+    new Promise<{ status: number | null; said: string }>((done, failed) => {
+      const child = spawn(process.execPath, [cli, 'team', 'note', subject], { cwd: w.base, env: w.env });
+      let said = '';
+      child.stdout.on('data', (data) => (said += data));
+      child.stderr.on('data', (data) => (said += data));
+      child.on('error', failed);
+      child.on('close', (status) => done({ status, said }));
+      child.stdin.end(input);
+    });
+
+  it('keeps every line in the index when thirty commands write at once', async () => {
+    const w = world();
+    const subjects = Array.from({ length: 30 }, (_, i) => `note-${i}`);
+    const runs = await Promise.all(subjects.map((subject) => run(w, `about ${subject}\ntext`, subject)));
+    expect(runs.filter((r) => r.status !== 0).map((r) => r.said)).toEqual([]);
+    const index = readFileSync(join(w.folder, 'MEMORY.md'), 'utf8');
+    expect(subjects.filter((subject) => !index.includes(`- [${subject}](${subject}.md) — about ${subject}\n`))).toEqual([]);
+  }, 180_000);
+
+  it('refuses a key without showing it', async () => {
+    const w = world();
+    const key = `ghp_${'FAKE'.repeat(9)}`;
+    const refused = await run(w, `d\nsome text\nthe token: ${key}`, 'keys');
+    expect(refused.status).not.toBe(0);
+    expect(refused.said).toContain('Line 2 ');
+    expect(refused.said).not.toContain('FAKE');
+    const files = readdirSync(w.base, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile());
+    expect(files.filter((entry) => readFileSync(join(entry.parentPath, entry.name), 'utf8').includes(key))).toEqual([]);
+  });
+});

@@ -1,0 +1,285 @@
+/** Writing the team's notes (ADR 0023, section 1a): who may write and delete which, the limits and the refusals. */
+import { mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
+import { MAX_HANDOFF_BYTES, MAX_NOTE_BYTES, MAX_NOTES, noteText } from '../../src/notes.js';
+import { notesFolder, withProjectLock } from '../../src/project.js';
+import { projectKey } from '../../src/context.js';
+import { removeMember } from '../../src/team/commands.js';
+import { teamFromPersonas } from '../../src/team/definition.js';
+import { startTeam } from '../../src/team/launch.js';
+import { writeNote, type NoteRequest } from '../../src/team/notes.js';
+import { realPorts, type TeamPorts } from '../../src/team/ports.js';
+import { fakePorts, type FakePorts } from '../fakes/ports.js';
+import { sh, write } from '../fakes/repo.js';
+import { tmpDir } from '../fakes/tmp.js';
+
+const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
+const NOW = new Date('2026-12-23T12:00:00Z');
+const RUN = 'shop-team-01';
+const OTHER = 'shop-team-02';
+
+/** A repository with two teams: a devops, a developer and a reviewer the record says runs on opencode, then a developer. */
+function world() {
+  const base = realpathSync(tmpDir('rein-team-notes-'));
+  const cwd = join(base, 'shop');
+  mkdirSync(cwd);
+  sh(cwd, 'init', '--quiet');
+  const env: NodeJS.ProcessEnv = { XDG_CONFIG_HOME: join(base, 'config'), XDG_STATE_HOME: join(base, 'state'), HOME: base };
+  const fake: FakePorts = fakePorts(NOW, env);
+  const { runs, sessions } = realPorts(env);
+  const ports: TeamPorts = { ...fake, runs, sessions };
+  startTeam({ ...teamFromPersonas(['devops', 'developer', 'reviewer']), lang: 'en' }, 'team', catalog, { cwd }, ports);
+  startTeam({ ...teamFromPersonas(['developer']), lang: 'en' }, 'team', catalog, { cwd }, ports);
+  runs.update(RUN, (latest) => {
+    latest.members[2]!.program = { name: 'opencode', session: 'ses_1' };
+  });
+  /** Marks every session of a run as open, or as gone. */
+  const live = (id: string, up = true) => {
+    const run = runs.read(id);
+    for (const { session } of [run.lead, ...run.members]) {
+      if (up) fake.claude.live.set(session, 'idle');
+      else fake.claude.live.delete(session);
+    }
+    if (!up) fake.host.sessions.clear();
+  };
+  live(RUN);
+  live(OTHER);
+  /** The ports of a command run inside a session of `id`: `lead`, or a member. */
+  const inside = (name: string, id = RUN): TeamPorts => {
+    const run = runs.read(id);
+    const session = name === 'lead' ? run.lead.session : run.members.find((m) => m.name === name)!.session;
+    const claude = fake.claude.liveSessions().find((s) => s.name === session)?.id;
+    const own = name === 'reviewer-01' ? { REIN_TEAM_MEMBER: name } : { CLAUDE_CODE_SESSION_ID: claude };
+    return { ...ports, env: { ...env, REIN_TEAM_RUN: id, ...own } };
+  };
+  const folder = join(cwd, '.rein', 'memory');
+  const note = (name: string) => readFileSync(join(folder, `${name}.md`), 'utf8');
+  const index = () => readFileSync(join(folder, 'MEMORY.md'), 'utf8');
+  const files = () => readdirSync(folder).filter((name) => name.endsWith('.md') && name !== 'MEMORY.md').sort();
+  const as = (who: string, request: Partial<NoteRequest> & { text: string }, id = RUN) =>
+    writeNote({ description: 'what was learned', ...request }, inside(who, id));
+  /** The code of the refusal of a note, or what was done. */
+  const code = (who: string, request: Partial<NoteRequest> & { text: string }, id = RUN) => {
+    try {
+      return as(who, request, id);
+    } catch (err) {
+      return (err as { code?: string }).code;
+    }
+  };
+  return { base, cwd, env, ports, fake, runs, live, inside, folder, note, index, files, as, code };
+}
+
+describe('writing a note', () => {
+  it('writes the caller\'s own note in a folder git does not see, with its line in the index', () => {
+    const w = world();
+    expect(w.as('developer-01', { text: 'The build is slow.\r\n\u001b[2JSecond line.\n' })).toBe(`Saved ${join(w.folder, `${RUN}_developer-01.md`)}. The index has its line.`);
+    expect(w.note(`${RUN}_developer-01`)).toBe(
+      `---\nname: ${RUN}_developer-01\ndescription: "what was learned"\nmetadata:\n  type: project\n  author: ${RUN}_developer-01\n  modified: ${NOW.toISOString()}\n---\n\nThe build is slow.\nSecond line.\n`,
+    );
+    expect(w.index()).toBe(`# Team notes\n\n- [${RUN}_developer-01](${RUN}_developer-01.md) — what was learned\n`);
+    expect(sh(w.cwd, 'status', '--porcelain', '--untracked-files=all')).not.toContain('memory');
+    expect(notesFolder(w.runs.read(RUN), w.env)).toBe(w.folder);
+  });
+
+  it('refuses another session\'s note, and lets that lead delete it', () => {
+    const w = world();
+    w.as('developer-01', { text: 'mine' });
+    expect(w.code('devops-01', { text: '', subject: `${RUN}_developer-01` })).toBe('not_yours');
+    expect(w.code('devops-01', { text: 'over it', subject: `${RUN}_developer-01` })).toBe('bad_subject');
+    expect(w.code('lead', { text: 'over it', subject: `${RUN}_developer-01` })).toBe('bad_subject');
+    expect(w.code('lead', { text: '', subject: `${RUN}_developer-01` })).toBe(`Deleted ${RUN}_developer-01.md.`);
+    expect(w.files()).toEqual([]);
+    expect(() => w.index()).toThrow();
+    expect(w.code('lead', { text: '', subject: `${RUN}_developer-01` })).toBe('no_note');
+    w.as('developer-01', { text: 'mine again' });
+    expect(w.code('developer-01', { text: '' })).toBe(`Deleted ${RUN}_developer-01.md.`);
+  });
+
+  it('says how a session\'s note is named where a delete gives a name it cannot take', () => {
+    const w = world();
+    expect(() => w.as('lead', { text: '', subject: 'Developer 01' })).toThrow('give its name: <run>_<member>');
+    expect(() => w.as('lead', { text: 'x', subject: 'Developer 01' })).not.toThrow('give its name');
+  });
+
+  it('keeps the handoff to the lead, and lists it first', () => {
+    const w = world();
+    w.as('developer-01', { text: 'x' });
+    expect(w.code('developer-01', { text: 'x', subject: 'handoff' })).toBe('lead_only');
+    w.as('lead', { text: 'h'.repeat(MAX_HANDOFF_BYTES), subject: 'handoff', description: 'where the work stopped' });
+    expect(w.index().split('\n')[2]).toBe(`- [${RUN}_handoff](${RUN}_handoff.md) — where the work stopped`);
+    expect(w.code('developer-01', { text: '', subject: `${RUN}_handoff` })).toBe('lead_only');
+    expect(w.code('lead', { text: '', subject: 'handoff' })).toBe(`Deleted ${RUN}_handoff.md.`);
+  });
+
+  it('keeps a subject note to its author and that lead while the author is at work', () => {
+    const w = world();
+    w.as('developer-01', { text: 'x', subject: 'build' });
+    expect(w.code('devops-01', { text: 'y', subject: 'build' })).toBe('not_yours');
+    expect(w.code('devops-01', { text: '', subject: 'build' })).toBe('not_yours');
+    expect(w.code('lead', { text: 'y', subject: 'build' }, OTHER)).toBe('not_yours');
+    expect(w.code('developer-01', { text: 'z', subject: 'build' })).toMatch(/^Saved/);
+    expect(w.code('lead', { text: 'z', subject: 'build' })).toMatch(/^Saved/);
+    expect(w.note('build')).toContain(`author: ${RUN}_lead-01\n`);
+    // The lead is a session like another for the other team.
+    expect(w.code('devops-01', { text: 'y', subject: 'build' })).toBe('not_yours');
+
+    w.as('developer-01', { text: 'x', subject: 'mail' });
+    removeMember(w.runs.read(RUN), 'developer-01', () => {}, {}, NOW, w.ports);
+    expect(w.code('devops-01', { text: 'y', subject: 'mail' })).toMatch(/^Saved/);
+  });
+
+  it('gives a note a person wrote, and one of a team that is over, to anyone', () => {
+    const w = world();
+    write(join(w.folder, '.gitignore'), '*\n');
+    write(join(w.folder, 'by-hand.md'), 'no head');
+    expect(w.code('developer-01', { text: 'y', subject: 'by-hand' })).toMatch(/^Saved/);
+    w.as('lead', { text: 'x', subject: 'theirs' }, OTHER);
+    w.live(OTHER, false);
+    expect(w.code('developer-01', { text: 'y', subject: 'theirs' })).toMatch(/^Saved/);
+  });
+
+  it('lets a lead delete the notes of a team with no live session, and none of a live one', () => {
+    const w = world();
+    w.as('developer-01', { text: 'x' }, OTHER);
+    w.as('lead', { text: 'x', subject: 'handoff' }, OTHER);
+    expect(w.code('lead', { text: '', subject: `${OTHER}_developer-01` })).toBe('not_yours');
+    expect(w.code('lead', { text: '', subject: `${OTHER}_handoff` })).toBe('not_yours');
+    w.live(OTHER, false);
+    expect(w.code('developer-01', { text: '', subject: `${OTHER}_developer-01` })).toBe('not_yours');
+    expect(w.code('lead', { text: '', subject: `${OTHER}_developer-01` })).toBe(`Deleted ${OTHER}_developer-01.md.`);
+    expect(w.code('lead', { text: '', subject: `${OTHER}_handoff` })).toBe(`Deleted ${OTHER}_handoff.md.`);
+    // A run whose record is gone has no live session.
+    write(join(w.folder, 'shop-team-09_developer-01.md'), noteText({ name: 'shop-team-09_developer-01', description: 'd', modified: '' }, 't'));
+    expect(w.code('lead', { text: '', subject: 'shop-team-09_developer-01' })).toMatch(/^Deleted/);
+  });
+
+  it('takes a run whose record cannot be read for one at work', () => {
+    const w = world();
+    w.as('developer-01', { text: 'x' }, OTHER);
+    w.as('developer-01', { text: 'x', subject: 'build' }, OTHER);
+    w.live(OTHER, false);
+    writeFileSync(join(w.env.XDG_STATE_HOME!, 'rein', 'teams', `${OTHER}.json`), '{');
+    expect(w.code('lead', { text: '', subject: `${OTHER}_developer-01` })).toBe('not_yours');
+    expect(w.code('lead', { text: 'y', subject: 'build' })).toBe('not_yours');
+  });
+
+  it('says whose note it replaced', () => {
+    const w = world();
+    write(join(w.folder, '.gitignore'), '*\n');
+    write(join(w.folder, 'by-hand.md'), 'no head');
+    expect(w.as('developer-01', { text: 'x', subject: 'by-hand' })).toContain('It replaced a note that no session wrote.');
+    expect(w.as('developer-01', { text: 'y', subject: 'by-hand' })).not.toContain('replaced');
+    expect(w.as('lead', { text: 'z', subject: 'by-hand' })).toContain(`It replaced a note that ${RUN}_developer-01 wrote on 2026-12-23.`);
+  });
+
+  it.each([
+    ['memory'],
+    ['con'],
+    ['com1'],
+    ['Build'],
+    ['a b'],
+    ['../escape'],
+    ['a/b'],
+    ['a.md'],
+    ['-a'],
+    [''],
+    ['a'.repeat(65)],
+  ])('refuses the subject %j', (subject) => {
+    const w = world();
+    expect(w.code('developer-01', { text: 'x', subject })).toBe('bad_subject');
+  });
+
+  it('refuses what is over a limit, and writes nothing', () => {
+    const w = world();
+    expect(w.code('developer-01', { text: 'é'.repeat(MAX_NOTE_BYTES / 2 + 1) })).toBe('too_long');
+    expect(w.code('lead', { text: 'x'.repeat(MAX_HANDOFF_BYTES + 1), subject: 'handoff' })).toBe('too_long');
+    expect(w.code('developer-01', { text: 'x', description: 'd'.repeat(151) })).toBe('bad_description');
+    expect(w.code('developer-01', { text: 'x', description: ' \n ' })).toBe('bad_description');
+    expect(w.code('developer-01', { text: '\u0007' })).toBe('bad_text');
+    expect(() => w.files()).toThrow();
+    expect(w.code('developer-01', { text: 'é'.repeat(MAX_NOTE_BYTES / 2), description: 'd'.repeat(150) })).toMatch(/^Saved/);
+  });
+
+  it('counts no handoff among the notes there may be', () => {
+    const w = world();
+    write(join(w.folder, '.gitignore'), '*\n');
+    for (let i = 0; i < MAX_NOTES; i++) write(join(w.folder, `n${i}.md`), noteText({ name: `n${i}`, description: 'd', modified: '' }, 't'));
+    expect(w.code('developer-01', { text: 'x' })).toBe('too_many');
+    expect(w.code('lead', { text: 'x', subject: 'handoff' })).toMatch(/^Saved/);
+    expect(w.code('developer-01', { text: 'x', subject: 'n0' })).toMatch(/^Saved/);
+  });
+
+  it('refuses a key, naming its line and never showing it, and leaves none behind', () => {
+    const w = world();
+    const key = `sk-ant-${'FAKE'.repeat(6)}`;
+    for (const request of [{ text: `first\n${key}` }, { text: 'x', description: `key ${key}` }, { text: `x\n${key}`, subject: 'keys' }]) {
+      let refused: Error | undefined;
+      try {
+        w.as('developer-01', request);
+      } catch (err) {
+        refused = err as Error;
+      }
+      expect((refused as { code?: string }).code).toBe('has_key');
+      expect(refused!.message).not.toContain('FAKE');
+      if (request.description === undefined) expect(refused!.message).toContain('Line 2 ');
+    }
+    const left = readdirSync(w.base, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile() && !entry.parentPath.includes('.git'));
+    expect(left.filter((entry) => readFileSync(join(entry.parentPath, entry.name), 'utf8').includes(key))).toEqual([]);
+  });
+
+  it('refuses a session that is none of the team\'s', () => {
+    const w = world();
+    const asked = { description: 'd', text: 'x' };
+    expect(() => writeNote(asked, { ...w.ports, env: w.env })).toThrow(expect.objectContaining({ code: 'no_team_session' }));
+    expect(() => writeNote(asked, { ...w.ports, env: { ...w.env, REIN_TEAM_RUN: RUN, CLAUDE_CODE_SESSION_ID: 'nobody' } })).toThrow(expect.objectContaining({ code: 'not_a_session' }));
+    expect(w.code('reviewer-01', { text: 'x' })).toBe('another_program');
+  });
+
+  it('writes nothing through a link, in a folder git tracks, or over what is no file', () => {
+    const w = world();
+    const elsewhere = tmpDir('rein-team-notes-elsewhere-');
+    mkdirSync(join(w.cwd, '.rein'), { recursive: true });
+    symlinkSync(elsewhere, w.folder, 'junction');
+    expect(w.code('developer-01', { text: 'x' })).toBe('unsafe_folder');
+    expect(readdirSync(elsewhere)).toEqual([]);
+
+    const tracked = world();
+    write(join(tracked.folder, 'shared.md'), 'x');
+    sh(tracked.cwd, 'add', '-f', '.rein/memory/shared.md');
+    expect(tracked.code('developer-01', { text: 'x' })).toBe('unsafe_folder');
+
+    const over = world();
+    mkdirSync(join(over.folder, 'build.md'), { recursive: true });
+    write(join(over.folder, '.gitignore'), '*\n');
+    expect(over.code('developer-01', { text: 'x', subject: 'build' })).toBe('unsafe_folder');
+  });
+
+  it('writes in the private folder of a project that keeps its files outside', () => {
+    const w = world();
+    write(join(w.cwd, '.rein', 'config.json'), JSON.stringify({ storage: 'external' }));
+    const folder = join(w.env.XDG_CONFIG_HOME!, 'rein', 'projects', projectKey(w.cwd), 'memory');
+    // The team started when the files were in `.rein/`, where it has no note yet.
+    expect(w.as('developer-01', { text: 'x' })).toContain(folder);
+    expect(notesFolder(w.runs.read(RUN), w.env)).toBe(folder);
+  });
+
+  it('says so when the project\'s lock is held', () => {
+    const w = world();
+    expect(withProjectLock(projectKey(w.cwd), w.env, () => w.code('developer-01', { text: 'x' }))).toBe('busy');
+  }, 60_000);
+});
+
+describe('the notes folder of a run', () => {
+  it('is the one it started with while that holds notes, and only one of the project\'s two places', () => {
+    const w = world();
+    w.as('developer-01', { text: 'x' });
+    write(join(w.cwd, '.rein', 'config.json'), JSON.stringify({ storage: 'external' }));
+    const run = w.runs.read(RUN);
+    expect(notesFolder(run, w.env)).toBe(w.folder);
+    const forged = join(w.base, 'forged');
+    write(join(forged, 'note.md'), 'x');
+    expect(notesFolder({ ...run, options: { memory: forged } }, w.env)).not.toBe(forged);
+  });
+});

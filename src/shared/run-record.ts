@@ -210,6 +210,8 @@ export interface TeamRun {
     /** The task board file and the short specs folder, absolute and fixed at the start too (ADR 0011). */
     board?: string;
     specs?: string;
+    /** The team's notes folder (ADR 0023), kept from the start as the specs folder is. */
+    memory?: string;
     /** The rein process that last started or resumed a team on the project board: it holds the board until the sessions are up. */
     boardHolder?: { pid: number; start?: string };
     /** The team's quota limit (ADR 0013); absent: no limit, and nothing is measured. A new optional field: no new record version. */
@@ -258,7 +260,7 @@ const KNOWN = {
   run: ['schemaVersion', 'run', 'team', 'cwd', 'startedAt', 'lead', 'members', 'options', 'stoppedAt', 'resumedAt', 'quotaState', 'modelCallsOver'],
   lead: ['persona', 'session', 'model', 'effort', 'pinned', 'autocompact', 'gateway'],
   member: ['name', 'persona', 'session', 'tmux', 'host', 'model', 'effort', 'pinned', 'addedAt', 'removedAt', 'revivedAt', 'autocompact', 'gateway', 'program', 'lastMail', 'worktree', 'workedIn'],
-  options: ['lang', 'permission', 'model', 'effort', 'tier', 'dynamic', 'autocompact', 'worktrees', 'workDir', 'board', 'specs', 'boardHolder', 'profile', 'network', 'gateway', 'gateways', 'account', 'quota', 'modelCalls'],
+  options: ['lang', 'permission', 'model', 'effort', 'tier', 'dynamic', 'autocompact', 'worktrees', 'workDir', 'board', 'specs', 'memory', 'boardHolder', 'profile', 'network', 'gateway', 'gateways', 'account', 'quota', 'modelCalls'],
   dynamic: ['max', 'allow', 'model', 'effort', 'autocompact'],
 } as const;
 

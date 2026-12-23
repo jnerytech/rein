@@ -268,6 +268,7 @@ describe('projectPaths', () => {
       adr: join(keyDir, 'adr'),
       specs: join(keyDir, 'specs'),
       boards: join(keyDir, 'boards'),
+      memory: join(keyDir, 'memory'),
       boardMode: 'run',
       projectBoard: join(keyDir, 'board', 'board.md'),
     });

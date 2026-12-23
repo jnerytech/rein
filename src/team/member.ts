@@ -1,4 +1,5 @@
 import { dirname, join } from 'node:path';
+import { NOTES_INDEX } from '../notes.js';
 import { UsageError } from '../args.js';
 import { DEFAULT_LANG, type LaunchOptions } from '../options.js';
 import { isRepoSpecsDir, type StorageMode } from '../storage.js';
@@ -84,7 +85,7 @@ export const messageFile = (name: string, to: string): string => `.rein-message-
 const quoted = (path: string): string => `'${path.replaceAll("'", "'\\''")}'`;
 
 /** Appended to a member's persona: who it is, who its teammates are and how the team works. */
-export function memberPreamble(run: TeamRun, member: RunMember, catalog: PersonaCatalog, board: string, specsTracked = false): string {
+export function memberPreamble(run: TeamRun, member: RunMember, catalog: PersonaCatalog, board: string, specsTracked = false, notes?: string): string {
   const lang = run.options.lang;
   const others = teammateLines(run, catalog, member);
   const onAnother = member.program !== undefined;
@@ -108,7 +109,14 @@ export function memberPreamble(run: TeamRun, member: RunMember, catalog: Persona
   const specs = specsPath(run, board);
   const commits = specsTracked && member.persona === 'pm' && isRepoSpecsDir(specs);
   const tracked = commits ? `\n\n${teamText('team-specs-tracked', { ROOT: dirname(dirname(specs)) })}` : '';
-  return `${preamble}${tracked}\n\n${teamWorkflow(run, sharesFolder(run, catalog))}`;
+  // Not for a member on another program, which reads no note (ADR 0023, section 1e).
+  const kept = notes && !onAnother ? `\n\n${notesText(notes)}` : '';
+  return `${preamble}${tracked}${kept}\n\n${teamWorkflow(run, sharesFolder(run, catalog))}`;
+}
+
+/** What a session is told of the team's notes, in the folder `notes` (ADR 0023, section 1c). */
+function notesText(notes: string): string {
+  return teamText('team-notes', { FOLDER: notes, INDEX: join(notes, NOTES_INDEX) });
 }
 
 /** What `rein team resume` did, told to the reopened lead. */
@@ -180,7 +188,7 @@ function worktreesLine(run: TeamRun, shared: boolean): string {
  * The lead's `{{TEAM}}`: the run and, for each member, its session name and how to open it
  * (`attachHint` of its host; `host` is the ports' host, used for members recorded in its kind).
  */
-export function teamDescription(run: TeamRun, catalog: PersonaCatalog, board: string, resume?: ResumeNote, host?: SessionHost): string {
+export function teamDescription(run: TeamRun, catalog: PersonaCatalog, board: string, resume?: ResumeNote, host?: SessionHost, notes?: string): string {
   const lang = run.options.lang;
   const active = activeMembers(run);
   const shared = sharesFolder(run, catalog);
@@ -210,6 +218,7 @@ export function teamDescription(run: TeamRun, catalog: PersonaCatalog, board: st
     }),
     worktreesLine(run, shared),
     ...(run.options.dynamic ? ['', dynamicPolicy(run)] : []),
+    ...(notes ? ['', notesText(notes), teamText('team-notes-lead', { RUN: run.run })] : []),
     '',
     teamWorkflow(run, shared),
     ...(resume ? [resumeLine(resume, lang)] : []),

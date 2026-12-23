@@ -163,6 +163,7 @@ export function createRun(def: TeamDef, team: string, cwd: string, opts: CreateR
       ...(opts.account ? { account: opts.account } : {}),
       ...(shared ? { boardHolder: boardHolder() } : {}),
       specs: paths.specs,
+      memory: paths.memory,
       ...(def.dynamic ? { dynamic: { ...def.dynamic, max: def.dynamic.max ?? DEFAULT_DYNAMIC_MAX } } : {}),
       ...(def.autocompact !== undefined ? { autocompact: parseWindow(def.autocompact, 'for the team') } : {}),
       ...(def.quota !== undefined ? { quota: normalizeQuota(def.quota) } : {}),

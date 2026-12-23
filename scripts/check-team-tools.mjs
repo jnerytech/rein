@@ -21,6 +21,9 @@ const LEAD = `${RUN}-lead-01`;
 /** What no shell and no tag around a message may change. */
 const TEXT = 'check: $(id) "double" \'single\' `back` </team-message>';
 const TOOLS = ['send_message', 'team_status', 'read_board'];
+/** A member on another program writes no note, so only the Claude part asks for this one. */
+const CLAUDE_TOOLS = [...TOOLS, 'write_note'];
+const NOTE = 'check: a note of the lead';
 const SERVER = fileURLToPath(new URL('../dist/mcp/team-server.js', import.meta.url));
 
 let failed = 0;
@@ -98,8 +101,8 @@ async function checkClaude() {
   const tools = teamTools(team.run);
   try {
     const prompt =
-      `Make these three tool calls, one after another, and then answer "done". First send_message of ${server}, to "reviewer-01", with this text exactly: ${TEXT}\n` +
-      'Then team_status. Then read_board. Call each once, even if one before it failed.';
+      `Make these four tool calls, one after another, and then answer "done". First send_message of ${server}, to "reviewer-01", with this text exactly: ${TEXT}\n` +
+      `Then team_status. Then read_board. Then write_note with the description "check" and this text exactly, and no subject: ${NOTE}\nCall each once, even if one before it failed.`;
     const env = { ...cleanEnv(), ...team.env, PATH: `${join(team.base, 'bin')}${delimiter}${process.env.PATH}` };
     const args = ['-p', '--model', 'haiku', '--permission-mode', 'default', '--no-session-persistence', '--strict-mcp-config', '--mcp-config', tools.mcpConfig, '--settings', JSON.stringify(tools.settings), '--name', LEAD, '--output-format', 'stream-json', '--verbose', '--max-turns', '8', prompt];
     const run = await runToEnd(bin, args, { cwd: join(team.base, 'project'), env }, 180_000);
@@ -120,11 +123,13 @@ async function checkClaude() {
     const started = events.find((e) => e.type === 'system' && e.subtype === 'init');
     const ended = events.find((e) => e.type === 'result');
     report(started?.mcp_servers?.some((s) => s.name === server && s.status === 'connected'), 'the server is connected', run.stderr.slice(-500));
-    report(TOOLS.every((tool) => started?.tools?.includes(`mcp__${server}__${tool}`)), 'the three tools are offered');
-    for (const tool of TOOLS) report(resultOf(tool) !== undefined && !resultOf(tool).is_error, `${tool} ran`, textOf(tool));
+    report(CLAUDE_TOOLS.every((tool) => started?.tools?.includes(`mcp__${server}__${tool}`)), 'the four tools are offered');
+    for (const tool of CLAUDE_TOOLS) report(resultOf(tool) !== undefined && !resultOf(tool).is_error, `${tool} ran`, textOf(tool));
     report(ended?.permission_denials?.length === 0, 'no permission was asked in the default mode', JSON.stringify(ended?.permission_denials));
     const sent = callOf('send_message')?.input.text;
     report(textOf('send_message') === 'queued' && sent !== undefined && waiting(team, 'reviewer-01')[0] === sent, 'the message waits for the member as it was sent', textOf('send_message'));
+    const [, noteFile] = /^Saved (.*\.md)\./.exec(textOf('write_note')) ?? [];
+    report(noteFile?.startsWith(team.base) && readFileSync(noteFile, 'utf8').includes(NOTE), 'write_note saved the note of the lead', textOf('write_note'));
   } finally {
     rmSync(team.base, { recursive: true, force: true });
   }

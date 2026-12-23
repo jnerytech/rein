@@ -184,7 +184,8 @@ In a team, rein enforces this when it opens the lead, with Claude Code settings 
 The guard turns a habit or an accident into a visible refusal; it is not a sandbox. Commands such as
 `bash -c '…'`, `git -c user.name=x commit` or a shell redirection still get through, and the lead
 persona tells it not to work around the refusal. Whatever the lead wants written, a plan or a
-`HANDOFF.md` included, it asks of a member with the fitting persona, and gives you the file's path. A `lead.md` in a `personas/en/` folder is a
+`HANDOFF.md` included, it asks of a member with the fitting persona, and gives you the file's path. The one exception is
+its own [team note](team-notes.md#who-may-write-and-delete-what), which `write_note` writes in the notes folder. A `lead.md` in a `personas/en/` folder is a
 [complement](project-context.md#project-context) of the lead, not a replacement: the lead stays rein's own and gets the same guard.
 
 On native Windows:
@@ -210,19 +211,20 @@ context and cost while they work, use the [rein hub](hub.md#watching-the-team-th
 lead's prompt. Members get a preamble with their teammates and the team's rules, and introduce
 themselves to the lead when they start.
 
-**The team's tools.** The lead and every member on Claude Code also get three tools from rein, through a small MCP
+**The team's tools.** The lead and every member on Claude Code also get four tools from rein, through a small MCP
 server of the session: `send_message` writes to a session that `SendMessage` cannot reach, a member on another program
 than Claude Code, and the text arrives as written; between two Claude Code sessions it answers with the session to use
-with `SendMessage`. `team_status` and `read_board` show the session's own team and its board.
+with `SendMessage`. `team_status` and `read_board` show the session's own team and its board, and `write_note` writes
+one of the [team notes](team-notes.md).
 
 There is nothing to set up: rein gives the server to the team's sessions alone, and your own MCP servers stay. The server
 is named `rein-team-` and eight characters of the run's own, so that a server of yours or of a project does not take its
-place. Claude Code asks no permission for these three tools. So in the `default` permission mode too, a Claude session
+place. Claude Code asks no permission for these four tools. So in the `default` permission mode too, a Claude session
 can send text to a member on another company's model without asking you. The same text through `rein team tell`, a
 shell command, is asked about.
 
 Where a company manages the MCP servers with a `managed-mcp.json` file, Claude Code takes no other, so rein leaves its
-server out and the sessions write with `rein team tell`. Each session has one more process, of about 11 MB of memory; a
+server out and the sessions write with `rein team tell` and `rein team note`. Each session has one more process, of about 11 MB of memory; a
 tool call starts a second one for a fraction of a second. This is not [`rein mcp`](mcp.md), which gives your teams to a
 program outside them.
 
@@ -515,6 +517,7 @@ tracked in your state folder:
 | Running team | `~/.local/state/rein/teams/<run>.json` (`$XDG_STATE_HOME`) |
 | A team's task board | `.rein/runs/<run>/` (the default in a git project), or `~/.local/state/rein/teams/<run>/` when the project [keeps its files outside the repository](project-files.md#where-rein-keeps-project-files) |
 | A project's short specs | `.rein/specs/` ([in git if you choose](project-files.md#specs-in-git)), or `~/.config/rein/projects/<key>/specs/` when it keeps its files outside |
+| A project's [team notes](team-notes.md) | `.rein/memory/`, or `~/.config/rein/projects/<key>/memory/` when it keeps its files outside |
 | The members' worktrees | `~/rein/<project>/worktrees/<run>/`, or [the place you choose](worktrees.md#choosing-where-worktrees-go) |
 | Each session's compaction window and [context](project-context.md#project-context), for `status` and the hub | `~/.local/state/rein/teams/<run>/sessions/<session>.json` |
 

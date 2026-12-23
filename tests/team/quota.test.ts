@@ -104,7 +104,8 @@ describe('the meter in the sessions', () => {
     expect(lead.hooks.PreToolUse).toHaveLength(1);
     expect(lead.permissions.deny).toContain('Bash(git push:*)');
     const dir = absoluteRulePath(quotaDir(RUN, t.env));
-    expect(member.permissions.deny).toEqual([`Edit(${dir}/state.json)`, `Edit(${dir}/*.json)`, `Edit(${dir}/watch/**)`, `Edit(${dir}/seen/**)`, 'Bash(rein team quota*)', 'PowerShell(rein team quota*)', `Edit(${absoluteRulePath(turnsDir(RUN, t.env))}/**)`, 'Bash(rein team calls*)', 'PowerShell(rein team calls*)']);
+    // Without the rule that keeps its file tools off the team's notes, which every member has (ADR 0023).
+    expect(member.permissions.deny.filter((rule: string) => !rule.endsWith('/memory/**)'))).toEqual([`Edit(${dir}/state.json)`, `Edit(${dir}/*.json)`, `Edit(${dir}/watch/**)`, `Edit(${dir}/seen/**)`, 'Bash(rein team quota*)', 'PowerShell(rein team quota*)', `Edit(${absoluteRulePath(turnsDir(RUN, t.env))}/**)`, 'Bash(rein team calls*)', 'PowerShell(rein team calls*)']);
     expect(member.permissions.deny.join()).not.toContain('checkpoints');
     expect(JSON.stringify(lead.permissions.deny)).not.toContain('rein team quota');
   });
