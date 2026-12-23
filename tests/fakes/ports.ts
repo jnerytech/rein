@@ -2,6 +2,7 @@ import { mkdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { LaunchHooks } from '../../src/launch.js';
+import { noticeText } from '../../src/team/closing-notice.js';
 import type { TeamPorts } from '../../src/team/ports.js';
 import { FakeClaudeStore } from './fake-claude-store.js';
 import { FakeHost } from './fake-host.js';
@@ -63,7 +64,8 @@ export function fakePorts(now: Date = new Date('2026-12-10T12:00:00Z'), env: Nod
     chdir: (dir) => chdirs.push(dir),
     mkdir: (dir) => mkdirs.push(dir),
     writeNew: (file, text) => void writes.push({ file, text }),
-    out: { info: (line) => info.push(line), warn: (line) => warnings.push(line) },
+    // A notice is recorded as a terminal of no width would show it: plain.
+    out: { info: (line) => info.push(line), warn: (line) => warnings.push(line), notice: (notice) => info.push(noticeText(notice, undefined, env)) },
     claudeSupports(flag) {
       return this.isUnrunnable ? undefined : !unsupported.has(flag);
     },

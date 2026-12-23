@@ -185,16 +185,44 @@ describe('scenarios', () => {
   it.each(['en', 'pt-BR'])('a lead that ends with no member says so, not that members keep running (%s)', (lang) => {
     const ports = fakePorts(NOW);
     const texts = textsFor(lang).launch;
+    const run = 'imgx-dynamic-01';
     startTeam({ members: [], dynamic: { max: 3 }, lang }, 'dynamic', catalog, { cwd: CWD }, ports);
 
     ports.info.length = 0;
     ports.execs[0]!.hooks!.onExit!();
-    expect(ports.info).toEqual([`\nrein: ${texts.noMembers('imgx-dynamic-01')}`]);
+    const rows = (notice: string) => notice.split('\n').slice(2).map((row) => row.trim().replace(/ {2,}/, ' | '));
+    expect(ports.info).toHaveLength(1);
+    expect(ports.info[0]!.split('\n')[1]).toBe(`rein: ${texts.teamTitle(run)}`);
+    expect(rows(ports.info[0]!)).toEqual([texts.noMembers, `${texts.comeBack} | rein team resume ${run}`, `${texts.stop} | rein team stop ${run}`]);
 
-    addMember(ports.runs.read('imgx-dynamic-01'), 'tester', {}, catalog, NOW, ports);
+    addMember(ports.runs.read(run), 'tester', {}, catalog, NOW, ports);
+    addMember(ports.runs.read(run), 'reviewer', {}, catalog, NOW, ports);
     ports.info.length = 0;
     ports.execs[0]!.hooks!.onExit!();
-    expect(ports.info[0]).toBe(`\nrein: ${texts.stillRunning('imgx-dynamic-01')}`);
+    expect(rows(ports.info[0]!)).toEqual([texts.stillRunning(2), `${texts.comeBack} | rein team resume ${run}`, `${texts.see} | rein team status ${run}`, `${texts.stop} | rein team stop ${run}`]);
+
+    // One of them ended: the count is of those that run.
+    ports.host.stop(ports.runs.read(run).members[0]!.host!.id);
+    ports.info.length = 0;
+    ports.execs[0]!.hooks!.onExit!();
+    expect(rows(ports.info[0]!)[0]).toBe(texts.stillRunning(1));
+  });
+
+  it.each([
+    ['en', []],
+    ['en', ['tester']],
+    ['pt-BR', []],
+    ['pt-BR', ['tester']],
+  ])('a lead that ends after its team was stopped is told so, and how to come back (%s, members: %j)', (lang, members) => {
+    const ports = fakePorts(NOW);
+    const texts = textsFor(lang).launch;
+    const run = 'imgx-dynamic-01';
+    startTeam({ members: [], dynamic: { max: 3 }, lang }, 'dynamic', catalog, { cwd: CWD }, ports);
+    for (const persona of members) addMember(ports.runs.read(run), persona, {}, catalog, NOW, ports);
+    ports.runs.update(run, (latest) => void (latest.stoppedAt = NOW.toISOString()));
+    ports.info.length = 0;
+    ports.execs[0]!.hooks!.onExit!();
+    expect(ports.info).toEqual([`\nrein: ${texts.teamTitle(run)}\n      ${texts.stopped}\n      ${texts.comeBack}  rein team resume ${run}`]);
   });
 
   it('add: refused at the limit of a dynamic team, before anything starts', () => {
@@ -387,8 +415,7 @@ describe('scenarios', () => {
     expect(said).not.toMatch(/started|Starting|Stop:/);
 
     ports.execs[0]!.hooks!.onExit!();
-    expect(ports.info.at(-2)).toMatch(/^\nrein: os membros da equipe \S+ continuam rodando em segundo plano\.$/);
-    expect(ports.info.at(-1)).toMatch(/^ +Para vê-los: rein team status \S+ · para pará-los: rein team stop \S+$/);
+    expect(ports.info.at(-1)).toMatch(/^\nrein: Equipe \S+\n +1 membro continua rodando em segundo plano\.\n +Voltar +rein team resume \S+\n +Ver +rein team status \S+\n +Parar +rein team stop \S+$/);
   });
 
   it('resume of a run with the members of rein 0.13 brings back the same conversations, by session name (I2)', () => {

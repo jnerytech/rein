@@ -619,9 +619,21 @@ const en = {
     statusAndStop: (run: string): string => `Status: rein team status · Stop: rein team stop ${run}`,
     startingLead: 'Starting the lead…',
     noTmux: 'tmux was not found, so the lead cannot recruit members: rein teams run members in tmux (e.g. sudo apt install tmux). On Windows, teams run in WSL.',
-    stillRunning: (run: string): string => `team ${run} members are still running in the background.`,
-    noMembers: (run: string): string => `team ${run} has no members. Resume its lead with: rein team resume ${run} · end it with: rein team stop ${run}`,
-    seeAndStop: (run: string): string => `See them with: rein team status ${run} · stop them with: rein team stop ${run}`,
+    teamTitle: (run: string): string => `Team ${run}`,
+    /** `count` undefined: the record cannot be read. */
+    stillRunning: (count: number | undefined): string =>
+      count === undefined
+        ? 'Its members keep running in the background.'
+        : count === 0
+          ? 'No member is running now.'
+          : count === 1
+            ? '1 member is still running in the background.'
+            : `${count} members are still running in the background.`,
+    noMembers: 'This team has no members.',
+    stopped: 'This team is stopped.',
+    comeBack: 'Come back',
+    see: 'See',
+    stop: 'Stop',
     resumingLead: 'Resuming the lead…',
     resumedTeam: (run: string, summary: string): string => `Team ${run}: ${summary || 'no members'}`,
     kept: (names: string): string => `kept ${names}`,
@@ -1631,9 +1643,20 @@ const ptBR: MenuTexts = {
     statusAndStop: (run) => `Situação: rein team status · Parar: rein team stop ${run}`,
     startingLead: 'Iniciando a líder…',
     noTmux: 'O tmux não foi encontrado, então a líder não consegue recrutar membros: as equipes do rein rodam os membros no tmux (ex.: sudo apt install tmux). No Windows, as equipes rodam no WSL.',
-    stillRunning: (run) => `os membros da equipe ${run} continuam rodando em segundo plano.`,
-    noMembers: (run) => `a equipe ${run} não tem membros. Retome a líder com: rein team resume ${run} · encerre a equipe com: rein team stop ${run}`,
-    seeAndStop: (run) => `Para vê-los: rein team status ${run} · para pará-los: rein team stop ${run}`,
+    teamTitle: (run) => `Equipe ${run}`,
+    stillRunning: (count) =>
+      count === undefined
+        ? 'Os membros dela continuam rodando em segundo plano.'
+        : count === 0
+          ? 'Nenhum membro está rodando agora.'
+          : count === 1
+            ? '1 membro continua rodando em segundo plano.'
+            : `${count} membros continuam rodando em segundo plano.`,
+    noMembers: 'Esta equipe não tem membros.',
+    stopped: 'Esta equipe está parada.',
+    comeBack: 'Voltar',
+    see: 'Ver',
+    stop: 'Parar',
     resumingLead: 'Retomando a líder…',
     resumedTeam: (run, summary) => `Equipe ${run}: ${summary || 'sem membros'}`,
     kept: (names) => `mantidos: ${names}`,

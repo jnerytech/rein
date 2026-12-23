@@ -8,6 +8,7 @@ import { contextRoot } from '../locations.js';
 import { specsTracked } from '../project.js';
 import { isRepoBoardDir, isRepoRunDir, isRepoSpecsDir, prepareBoardDir, prepareRunDir, prepareSpecsDir } from '../storage.js';
 import { renderBoard, templateWarning } from '../templates.js';
+import { isDown, memberState } from './commands.js';
 import type { HostSpec, SessionHost } from './host.js';
 import { checkConnection, describeConnection } from './connection-check.js';
 import { folderHooks, runFolder } from './account.js';
@@ -179,6 +180,18 @@ function recordOf(run: string, ports: TeamPorts): TeamRun | undefined {
 }
 
 /**
+ * How many of `members` run now; undefined when the host does not tell. One whose host this rein cannot ask about counts
+ * as running, as in `isRunActive`.
+ */
+function runningCount(members: readonly RunMember[], ports: TeamPorts): number | undefined {
+  try {
+    return members.filter((m) => !isDown(memberState(m, ports))).length;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Runs the steps in order. When a plan with a `claim` fails at a session (already there, or the host
  * throws), it stops the sessions it started and removes the record it claimed, then rethrows. When the
  * lead of a team with no member never runs, the claimed record is removed too: nothing is left to resume.
@@ -295,13 +308,18 @@ export function runPlan(plan: Plan, ports: TeamPorts): PlanResult {
           const teamStillRunning = (): void => {
             const t = textsFor(step.lang).launch;
             const left = recordOf(step.run, ports);
+            const title = t.teamTitle(step.run);
+            const comeBack = [t.comeBack, `rein team resume ${step.run}`] as const;
+            // A stopped team runs nothing; named, it can still be resumed.
+            if (left?.stoppedAt) return ports.out.notice({ title, line: t.stopped, commands: [comeBack] });
             // A dynamic team's lead may end with no member recruited, or all removed: nothing runs in the background then.
-            if (left && !left.members.some((m) => !m.removedAt)) {
-              if (!left.stoppedAt) ports.out.info(`\nrein: ${t.noMembers(step.run)}`);
-              return;
-            }
-            ports.out.info(`\nrein: ${t.stillRunning(step.run)}`);
-            ports.out.info(`      ${t.seeAndStop(step.run)}`);
+            const members = left?.members.filter((m) => !m.removedAt);
+            const stop = [t.stop, `rein team stop ${step.run}`] as const;
+            ports.out.notice({
+              title,
+              line: members?.length === 0 ? t.noMembers : t.stillRunning(members && runningCount(members, ports)),
+              commands: members?.length === 0 ? [comeBack, stop] : [comeBack, [t.see, `rein team status ${step.run}`], stop],
+            });
           };
           const translated = step.rebuild !== undefined && step.profile?.translator !== undefined;
           ports.exec(step.bin, step.args, {

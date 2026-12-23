@@ -217,13 +217,13 @@ describe('--print-cmd writes nothing', () => {
 
   it('in start: no claim, no lock, no registry', () => {
     const { ports, state } = realIn();
-    startTeam(teamFromPersonas(['tester']), 'team', catalog, { cwd: CWD, printCmd: true }, { ...ports, out: { info: () => {}, warn: () => {} } });
+    startTeam(teamFromPersonas(['tester']), 'team', catalog, { cwd: CWD, printCmd: true }, { ...ports, out: { info: () => {}, warn: () => {}, notice: () => {} } });
     expect(() => readdirSync(state)).toThrow();
   });
 
   it('in add and resume: the registry stays as it was', () => {
     const { ports, state } = realIn();
-    const quiet = { ...ports, out: { info: () => {}, warn: () => {} } };
+    const quiet = { ...ports, out: { info: () => {}, warn: () => {}, notice: () => {} } };
     const run = claimNewRun(teamFromPersonas(['tester']), 'team', CWD, { now: NOW }, quiet);
     expect(fsRunStore({ dir: join(state, 'rein', 'teams') }).read(run.run).run).toBe(run.run);
     const before = tree(state);

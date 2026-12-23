@@ -14,7 +14,8 @@ import { realGit, type Git } from './worktree.js';
 import { fsRunStore, readRun, sleepSync, stateDir, type RunMember, type TeamRun } from './registry.js';
 import { isContextOutOfDate, readSessionRecord, sessionContext, writeSessionRecord } from './session-record.js';
 import { TmuxHost } from './tmux-host.js';
-import { printErr, printOut } from '../terminal.js';
+import { printErr, printOut, terminalWidth } from '../terminal.js';
+import { noticeText, type Notice } from './closing-notice.js';
 
 /** The team registry: one record per run (`registry.ts` on disk, a map in tests). */
 export interface RunStore {
@@ -53,7 +54,8 @@ export interface TeamPorts {
   mkdir(dir: string): void;
   /** Writes a file that is not there yet, and its folder; one that exists, a link included, is left as it is. */
   writeNew(file: string, text: string): void;
-  out: { info(line: string): void; warn(line: string): void };
+  /** `notice` goes where `info` does, drawn for the terminal and never fitted to it. */
+  out: { info(line: string): void; warn(line: string): void; notice(notice: Notice): void };
   /** Whether the `claude` that `env` names takes `flag`; undefined when it does not run (see `claudeSupports`). */
   claudeSupports(flag: string): boolean | undefined;
   /** Whether the Claude Code folder `dir` has a claude.ai sign-in (`claude auth status`, run in it without any account variable). */
@@ -116,7 +118,12 @@ export function realPorts(env: NodeJS.ProcessEnv = process.env): TeamPorts {
       writeNew(file, text);
     },
     // Looked up on each call, so a spy on console sees it.
-    out: { info: (line) => printOut(line), warn: (line) => printErr(line) },
+    out: {
+      info: (line) => printOut(line),
+      warn: (line) => printErr(line),
+      // `console.log` and not `printOut`: fitting would break a command in two.
+      notice: (notice) => console.log(noticeText(notice, terminalWidth(process.stdout, env), env)),
+    },
     claudeSupports: (flag) => claudeSupports(claudeBin(env), flag),
     signedIn: (dir) => {
       const bin = claudeBin(env);
