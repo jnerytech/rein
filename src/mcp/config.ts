@@ -14,8 +14,8 @@ import { recordedFolders } from '../project.js';
 import { listRuns, stateDir } from '../team/registry.js';
 
 /** The only variables printed besides `PATH`: never any other, so no key can end up in the client's file. */
-export const PRINTED_VARIABLES = ['XDG_STATE_HOME', 'XDG_CONFIG_HOME', 'CLAUDE_CONFIG_DIR', 'REIN_CLAUDE_BIN', 'REIN_LANG', 'REIN_AUTOCOMPACT', 'CLAUDE_CODE_AUTO_COMPACT_WINDOW'] as const;
-const FOLDER_VARIABLES: readonly string[] = ['XDG_STATE_HOME', 'XDG_CONFIG_HOME', 'CLAUDE_CONFIG_DIR'];
+export const PRINTED_VARIABLES = ['XDG_STATE_HOME', 'XDG_CONFIG_HOME', 'CLAUDE_CONFIG_DIR', 'TMUX_TMPDIR', 'REIN_CLAUDE_BIN', 'REIN_LANG', 'REIN_AUTOCOMPACT', 'CLAUDE_CODE_AUTO_COMPACT_WINDOW'] as const;
+const FOLDER_VARIABLES: readonly string[] = ['XDG_STATE_HOME', 'XDG_CONFIG_HOME', 'CLAUDE_CONFIG_DIR', 'TMUX_TMPDIR'];
 /** The group Homebrew gives its folders on macOS. */
 const MACOS_ADMIN_GID = 80;
 
@@ -209,8 +209,6 @@ export function buildConfig(inputs: ConfigInputs): ConfigResult {
       say.uses('claude', plain(claude)),
       tmux ? say.uses('tmux', plain(tmux)) : say.noTmux,
       ...unsafeFiles.map((file) => say.unsafeFile(plain(file))),
-      // The list of variables is closed, and tmux's socket is in that folder.
-      ...(env.TMUX_TMPDIR ? [say.tmuxFolder] : []),
       // Last but the paste: the one a person has to see.
       ...(inputs.only.length ? [] : [say.seesAll]),
       client === 'claude-code' ? say.pasteCode : say.pasteDesktop(inputs.isWsl ? '%APPDATA%\\Claude\\claude_desktop_config.json' : platform === 'darwin' ? '~/Library/Application Support/Claude/claude_desktop_config.json' : undefined),

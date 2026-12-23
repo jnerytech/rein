@@ -124,9 +124,10 @@ rein mcp config [--client claude-desktop|claude-code] [--allow message,stop,revi
 - For Claude Desktop in WSL it prints the JSON to paste, and where the file is:
   `wsl.exe -d <distribution> --exec /usr/bin/env PATH=<filtered> <node> <cli.js> mcp …`, with full paths.
   - `PATH` is there because `wsl.exe` does not read the user's shell files, and revived members need `claude`.
-  - These go too when they are set: `XDG_STATE_HOME`, `XDG_CONFIG_HOME`, `CLAUDE_CONFIG_DIR`, `REIN_CLAUDE_BIN`,
-    `REIN_LANG`, `REIN_AUTOCOMPACT` and `CLAUDE_CODE_AUTO_COMPACT_WINDOW`: a member started without them would use another
-    `claude` or lose a setting. Never any other variable, so no key can end up in that file.
+  - These go too when they are set: `XDG_STATE_HOME`, `XDG_CONFIG_HOME`, `CLAUDE_CONFIG_DIR`, `TMUX_TMPDIR`,
+    `REIN_CLAUDE_BIN`, `REIN_LANG`, `REIN_AUTOCOMPACT` and `CLAUDE_CODE_AUTO_COMPACT_WINDOW`: a member started without them
+    would use another `claude` or lose a setting. Without `TMUX_TMPDIR` the server looks for the members in another tmux and
+    shows them as stopped. Never any other variable, so no key can end up in that file.
   - `REIN_CLAUDE_BIN` follows the rules of `PATH` below; with it, `claude` need not be in `PATH`.
   - **`PATH` is filtered,** because it becomes permanent and rein looks up `git`, `tmux` and `claude` in it. Only absolute
     folders stay. Dropped: a folder in a `node_modules`; in the repository of the current folder, or in a project rein

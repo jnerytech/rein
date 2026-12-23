@@ -254,6 +254,16 @@ describe.skipIf(process.platform === 'win32')('rein mcp config', () => {
     expect(run.stderr).toContain('Will use git: /usr/bin/git');
   });
 
+  it('hands TMUX_TMPDIR to what the client starts, in an empty environment', () => {
+    const w = configWorld();
+    const { command, args } = (JSON.parse(w.config([], { TMUX_TMPDIR: w.base }).stdout) as { mcpServers: { rein: { command: string; args: string[] } } }).mcpServers.rein;
+    const words = command === 'wsl.exe' ? args.slice(3) : [command, ...args];
+    // The same command with `env` in the place of rein, which says what arrived.
+    const [program, ...assignments] = words.slice(0, words.indexOf(process.execPath));
+    const arrived = execFileSync(program!, [...assignments, '/usr/bin/env'], { env: {}, encoding: 'utf8' }).split('\n');
+    expect(arrived).toContain(`TMUX_TMPDIR=${w.base}`);
+  });
+
   it('speaks Portuguese with --pt and REIN_LANG, leaving usage errors in English', () => {
     const w = configWorld();
     expect(w.config(['--pt']).stderr).toContain('Sem --only');

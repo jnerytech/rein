@@ -60,7 +60,7 @@ ali, e `git`, `tmux` e `claude` são procurados nele, por isso o rein deixa de f
 fica em um `node_modules`, fica em um projeto (o repositório em que você está, os projetos que o rein conhece, a pasta de
 estado do rein) ou pode ser alterada por outros usuários. As pastas do Windows em `/mnt/c` ficam de fora por esse último
 motivo. Além do `PATH`, só entram estas variáveis, quando definidas: `XDG_STATE_HOME`, `XDG_CONFIG_HOME`,
-`CLAUDE_CONFIG_DIR`, `REIN_CLAUDE_BIN`, `REIN_LANG`, `REIN_AUTOCOMPACT` e `CLAUDE_CODE_AUTO_COMPACT_WINDOW`. Nenhuma outra
+`CLAUDE_CONFIG_DIR`, `TMUX_TMPDIR`, `REIN_CLAUDE_BIN`, `REIN_LANG`, `REIN_AUTOCOMPACT` e `CLAUDE_CODE_AUTO_COMPACT_WINDOW`. Nenhuma outra
 variável entra, então nenhuma chave vai parar ali.
 
 ## Claude Code
@@ -87,11 +87,9 @@ O rein nunca devolve chaves ou tokens, endereços de gateway, nomes de perfil, p
 projeto, nomes de tmux ou de sessão, ids de processo ou caminhos completos. O texto de um board é a única coisa que ele
 entrega como foi escrita.
 
-Limites do que ele consegue ver:
+Dois limites do que ele consegue ver:
 
 - Uma equipe cuja pasta do Claude Code (`CLAUDE_CONFIG_DIR`) não é a da configuração impressa aparece como parada.
-- `TMUX_TMPDIR` não vai para a configuração. Se você a define, o servidor não acha as suas sessões do tmux, e os membros
-  de uma equipe aparecem como parados.
 - O board é lido no lugar que o rein usa hoje para o projeto. Uma equipe que ficou com o board num lugar anterior, porque
   você moveu os arquivos do projeto e não a equipe, não tem board aqui.
 

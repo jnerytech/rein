@@ -102,25 +102,18 @@ describe('the printed command', () => {
 
 describe('the variables', () => {
   it('prints only the named ones, when set and not empty, on both outputs', () => {
-    const env: NodeJS.ProcessEnv = { ANTHROPIC_API_KEY: 'MARKED-1', HTTPS_PROXY: 'MARKED-2', REIN_GATEWAY_URL: 'MARKED-3', NODE_OPTIONS: 'MARKED-4', HOME: 'MARKED-5', XDG_STATE_HOME: '/s', XDG_CONFIG_HOME: '/c', CLAUDE_CONFIG_DIR: '/d', REIN_LANG: 'pt-BR', REIN_AUTOCOMPACT: '', CLAUDE_CODE_AUTO_COMPACT_WINDOW: '500000' };
+    const env: NodeJS.ProcessEnv = { ANTHROPIC_API_KEY: 'MARKED-1', HTTPS_PROXY: 'MARKED-2', REIN_GATEWAY_URL: 'MARKED-3', NODE_OPTIONS: 'MARKED-4', HOME: 'MARKED-5', XDG_STATE_HOME: '/s', XDG_CONFIG_HOME: '/c', CLAUDE_CONFIG_DIR: '/d', TMUX_TMPDIR: '/t', REIN_LANG: 'pt-BR', REIN_AUTOCOMPACT: '', CLAUDE_CODE_AUTO_COMPACT_WINDOW: '500000' };
     for (const client of ['claude-desktop', 'claude-code'] as const) {
       const { text, notes } = printed(buildConfig(inputs({ client }, env)));
       expect(`${text}\n${notes}`).not.toContain('MARKED');
-      for (const set of ['XDG_STATE_HOME=/s', 'XDG_CONFIG_HOME=/c', 'CLAUDE_CONFIG_DIR=/d', 'REIN_LANG=pt-BR', 'CLAUDE_CODE_AUTO_COMPACT_WINDOW=500000']) expect(text).toContain(set);
+      for (const set of ['XDG_STATE_HOME=/s', 'XDG_CONFIG_HOME=/c', 'CLAUDE_CONFIG_DIR=/d', 'TMUX_TMPDIR=/t', 'REIN_LANG=pt-BR', 'CLAUDE_CODE_AUTO_COMPACT_WINDOW=500000']) expect(text).toContain(set);
       expect(text).not.toContain('REIN_AUTOCOMPACT');
       expect(text).not.toContain('WSL_DISTRO_NAME');
     }
-    expect(PRINTED_VARIABLES).toHaveLength(7);
+    expect(PRINTED_VARIABLES).toHaveLength(8);
   });
 
-  it('warns that TMUX_TMPDIR does not go with the configuration', () => {
-    const { text, notes } = printed(buildConfig(inputs({}, { TMUX_TMPDIR: '/run/sockets' })));
-    expect(text).not.toContain('TMUX_TMPDIR');
-    expect(notes).toContain(say.mcpConfig.tmuxFolder);
-    expect(printed(buildConfig(inputs())).notes).not.toContain('TMUX_TMPDIR');
-  });
-
-  it.each(['XDG_STATE_HOME', 'XDG_CONFIG_HOME', 'CLAUDE_CONFIG_DIR'])('stops when %s is not a full path', (name) => {
+  it.each(['XDG_STATE_HOME', 'XDG_CONFIG_HOME', 'CLAUDE_CONFIG_DIR', 'TMUX_TMPDIR'])('stops when %s is not a full path', (name) => {
     expect(refusal(buildConfig(inputs({}, { [name]: 'state' })))).toBe(say.mcpConfig.notFullPath(name));
   });
 

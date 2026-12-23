@@ -59,8 +59,8 @@ On macOS and Linux the command is `/usr/bin/env`, without `wsl.exe`. Native Wind
 `git`, `tmux` and `claude` are looked up in it, so rein leaves out every folder that is not a full path, is inside a
 `node_modules`, is inside a project (the repository you are in, the projects rein knows, rein's state folder) or can be
 changed by other users. The folders of Windows under `/mnt/c` are left out for that last reason. Besides `PATH`, only these
-variables go in, when they are set: `XDG_STATE_HOME`, `XDG_CONFIG_HOME`, `CLAUDE_CONFIG_DIR`, `REIN_CLAUDE_BIN`,
-`REIN_LANG`, `REIN_AUTOCOMPACT` and `CLAUDE_CODE_AUTO_COMPACT_WINDOW`. No other variable goes in, so no key can end up there.
+variables go in, when they are set: `XDG_STATE_HOME`, `XDG_CONFIG_HOME`, `CLAUDE_CONFIG_DIR`, `TMUX_TMPDIR`,
+`REIN_CLAUDE_BIN`, `REIN_LANG`, `REIN_AUTOCOMPACT` and `CLAUDE_CODE_AUTO_COMPACT_WINDOW`. No other variable goes in, so no key can end up there.
 
 ## Claude Code
 
@@ -85,11 +85,9 @@ takes it away.
 rein never returns keys or tokens, gateway addresses, profile names, proxies, transcripts, prompts, project context, tmux
 or session names, process ids or full paths. The text of a board is the one thing it gives as written.
 
-Limits of what it can see:
+Two limits of what it can see:
 
 - A team whose Claude Code folder (`CLAUDE_CONFIG_DIR`) is not the one of the printed configuration shows as not running.
-- `TMUX_TMPDIR` does not go into the configuration. If you set it, the server does not find your tmux sessions, and the
-  members of a team show as stopped.
 - A board is read from the place rein uses for the project now. A team left with a board in an earlier place, because you
   moved the project's files and not the team, has no board here.
 
