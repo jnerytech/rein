@@ -4,7 +4,7 @@ import { RefusedError, UsageError } from '../args.js';
 import { reinStateDir } from '../locations.js';
 import type { PermissionMode, Tier } from '../options.js';
 import { isSessionAlive, nextSessionName, procStartTime } from '../session-name.js';
-import { isHeld, openPlain, sleepSync, tempPathOf, writeJsonAtomic, writeNewFile, type OpenPorts } from '../fs-util.js';
+import { isHeld, openPlain, removeFile, sleepSync, tempPathOf, writeJsonAtomic, writeNewFile, type OpenPorts } from '../fs-util.js';
 import { migrateRun, NewerRunError, olderRunMessage, RUN_SCHEMA_VERSION, type ReadRun, type RunPermission, type RunTier, type TeamRun } from '../shared/run-record.js';
 import type { RunStore } from './ports.js';
 
@@ -161,6 +161,8 @@ export function stoppedMessage(run: string): string {
 /** Another rein held the run's lock for longer than the wait allowed. */
 export class RunBusyError extends RefusedError {}
 
+export type LockPorts = OpenPorts & { unlink?: typeof unlinkSync };
+
 export interface LockOptions {
   dir?: string;
   /** How long to wait for another rein holding the lock (default 5 s). */
@@ -168,8 +170,8 @@ export interface LockOptions {
   alive?: (pid: number, start?: string) => boolean;
   /** When a process started (default: from /proc, where there is one); tells a lock's holder from a process that later got its pid. */
   startOf?: (pid: number) => string | undefined;
-  /** The platform and the `open` that create the lock files (tests). */
-  ports?: OpenPorts;
+  /** The platform, and the `open` and `unlink` of the lock files (tests). */
+  ports?: LockPorts;
 }
 
 const LOCK_RETRY_MS = 50;
@@ -191,7 +193,7 @@ function lockHolder(path: string): { pid?: number; start?: string; ageMs: number
  * first of them has just created. A takeover file left by a process that died is removed once it is old.
  * False when another rein is taking it over.
  */
-function takeOver(path: string, holder: { pid?: number; start?: string }, staleAfterMs: number, deadline: number, ports?: OpenPorts): boolean {
+function takeOver(path: string, holder: { pid?: number; start?: string }, staleAfterMs: number, deadline: number, ports?: LockPorts): boolean {
   const guard = `${path}.takeover`;
   try {
     closeSync(openPlain(guard, 'create', undefined, ports));
@@ -210,7 +212,7 @@ function takeOver(path: string, holder: { pid?: number; start?: string }, staleA
   } catch {
     // Released meanwhile.
   } finally {
-    unlinkSync(guard);
+    removeFile(guard, ports);
   }
   return true;
 }
@@ -255,7 +257,8 @@ export function withRunLock<T>(id: string, fn: () => T, opts: LockOptions = {}):
     return fn();
   } finally {
     try {
-      unlinkSync(path);
+      // Left behind, the lock of a process that goes on running would never be taken over.
+      removeFile(path, opts.ports);
     } catch {
       // Already gone; nothing to release.
     }

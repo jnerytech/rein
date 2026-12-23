@@ -83,17 +83,22 @@ export const readCounter = (dir: string, member: string): TurnCounter | undefine
 
 /** Writes the counter by `rename`, so a reader never sees half of it. `dir` must be a real folder (or missing, and then it is made). */
 export function writeCounter(dir: string, member: string, counter: TurnCounter): boolean {
+  const tmp = join(dir, `.${member}.${process.pid}.tmp`);
   try {
     const stat = lstatSync(dir, { throwIfNoEntry: false });
     if (stat === undefined) mkdirSync(dir, { recursive: true, mode: 0o700 });
     else if (!stat.isDirectory()) return false;
     const file = counterFile(dir, member);
-    const tmp = join(dir, `.${member}.${process.pid}.tmp`);
     rmSync(tmp, { force: true });
     writeNewFile(tmp, JSON.stringify(counter), 0o600);
     replaceFile(tmp, file);
     return true;
   } catch {
+    try {
+      rmSync(tmp, { force: true });
+    } catch {
+      // A folder at that name, say: the hook still has to answer.
+    }
     return false;
   }
 }

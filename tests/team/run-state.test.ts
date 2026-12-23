@@ -1,4 +1,4 @@
-import { mkdirSync, openSync, readFileSync, utimesSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdirSync, openSync, readdirSync, readFileSync, unlinkSync, utimesSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
@@ -241,6 +241,26 @@ describe('a team lock that Windows refuses for a moment', () => {
       return openSync(...args);
     }) as typeof openSync;
     expect(withRunLock('x-team-01', () => 'ran', { dir: folder, alive: () => false, ports: { platform: 'win32', open } })).toBe('ran');
+  });
+
+  it('leaves no lock behind when its removal, and the takeover file\'s, are refused for a moment', () => {
+    const folder = tmpDir('rein-lock-');
+    writeFileSync(join(folder, 'x-team-01.lock'), '2147483646');
+    const refused = new Set<string>();
+    // Each lock file's removal is refused twice.
+    const calls = new Map<string, number>();
+    const unlink = ((path: string) => {
+      const n = (calls.get(path) ?? 0) + 1;
+      calls.set(path, n);
+      if (n <= 2) {
+        refused.add(path);
+        throw Object.assign(new Error('EPERM'), { code: 'EPERM' });
+      }
+      unlinkSync(path);
+    }) as typeof unlinkSync;
+    expect(withRunLock('x-team-01', () => 'ran', { dir: folder, alive: () => false, ports: { platform: 'win32', unlink } })).toBe('ran');
+    expect([...refused].sort()).toEqual([join(folder, 'x-team-01.lock'), join(folder, 'x-team-01.lock.takeover')]);
+    expect(readdirSync(folder)).toEqual([]);
   });
 
   it('is not tried again elsewhere', () => {

@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, sy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { REPLACE_WAIT_MS, replaceFile, tempPathOf, writeFileAtomic, writeJsonAtomic } from '../src/fs-util.js';
+import { REPLACE_WAIT_MS, removeFile, replaceFile, tempPathOf, writeFileAtomic, writeJsonAtomic } from '../src/fs-util.js';
 import { FILE_LINKS, POSIX_MODES } from './fakes/machine.js';
 import { tmpDir } from './fakes/tmp.js';
 
@@ -91,6 +91,19 @@ describe('replacing a file another process has open', () => {
     expect(took).toBeGreaterThanOrEqual(REPLACE_WAIT_MS);
     expect(took).toBeLessThan(REPLACE_WAIT_MS * 3);
     expect(rename.mock.calls.length).toBeGreaterThan(2);
+  });
+
+  it('tries a removal again too, on Windows only', () => {
+    const unlink = vi.fn().mockImplementationOnce(() => {
+      throw refusal('EPERM');
+    });
+    removeFile('a.lock', { platform: 'win32', unlink });
+    expect(unlink.mock.calls).toEqual([['a.lock'], ['a.lock']]);
+    const refused = vi.fn(() => {
+      throw refusal('EPERM');
+    });
+    expect(() => removeFile('a.lock', { platform: 'linux', unlink: refused })).toThrow(refusal('EPERM'));
+    expect(refused).toHaveBeenCalledTimes(1);
   });
 
   it.each([

@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, realpathSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseTeamArgs } from '../../src/team/args.js';
@@ -9,7 +9,7 @@ import { startTeam } from '../../src/team/launch.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { realPorts, type TeamPorts } from '../../src/team/ports.js';
 import { memberArgs } from '../../src/team/session-args.js';
-import { overNow, setModelCalls, modelCallsLines, modelCallsOf, modelCallsSettings, modelCallsWatcher, turnsDir } from '../../src/team/model-calls.js';
+import { overNow, setModelCalls, modelCallsLines, modelCallsOf, modelCallsSettings, modelCallsWatcher, turnsDir, writeLimits } from '../../src/team/model-calls.js';
 import { hookLine } from '../fakes/machine.js';
 import { fakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
@@ -54,6 +54,13 @@ describe('the model-call limit in a team', () => {
     const t = team();
     modelCallsSettings(t.run(), 'lead', t.env);
     expect(() => readFileSync(join(turnsDir(RUN, t.env), 'limits.json'))).toThrow();
+  });
+
+  it('leaves no temporary file when the limits cannot be written', () => {
+    const t = team();
+    mkdirSync(join(turnsDir(RUN, t.env), 'limits.json', 'inside'), { recursive: true });
+    writeLimits(RUN, t.env, { warn: 1, stop: 2 });
+    expect(readdirSync(turnsDir(RUN, t.env))).toEqual(['limits.json']);
   });
 
   it('counts from the defaults, and from the limit the team was started with', () => {

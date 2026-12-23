@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { closeSync, constants, copyFileSync, fstatSync, lstatSync, mkdirSync, openSync, readSync, renameSync, rmSync, writeFileSync, type BigIntStats } from 'node:fs';
+import { closeSync, constants, copyFileSync, fstatSync, lstatSync, mkdirSync, openSync, readSync, renameSync, rmSync, unlinkSync, writeFileSync, type BigIntStats } from 'node:fs';
 import { dirname } from 'node:path';
 
 /** What a test replaces: the platform, and the open itself, to change the file between the look and the open. */
@@ -137,26 +137,37 @@ const HELD = new Set(['EPERM', 'EACCES', 'EBUSY']);
 export function isHeld(err: unknown, platform: NodeJS.Platform = process.platform): boolean {
   return platform === 'win32' && HELD.has((err as NodeJS.ErrnoException).code ?? '');
 }
-/** How long a replacement is tried again on Windows: far under the time limit of a hook. */
+/** How long a replacement or a removal is tried again on Windows: far under the time limit of a hook. */
 export const REPLACE_WAIT_MS = 1000;
 
-/**
- * Renames `from` over `to`. Windows refuses while another process (a reader such as the hub, a virus scanner)
- * has `to` open, so there the rename is tried again, with longer waits, for up to `REPLACE_WAIT_MS`. Any other
- * error, and the last one after that time, is thrown, with `to` as it was.
- */
-export function replaceFile(from: string, to: string, ports: { platform?: NodeJS.Platform; rename?: typeof renameSync } = {}): void {
-  const { platform = process.platform, rename = renameSync } = ports;
+/** Runs `op`, and on Windows again, with longer waits, while it is refused as held, for up to `REPLACE_WAIT_MS`. */
+function whenFree(op: () => void, platform: NodeJS.Platform): void {
   const until = performance.now() + REPLACE_WAIT_MS;
   for (let wait = 1; ; wait = Math.min(wait * 2, 50)) {
     try {
-      rename(from, to);
+      op();
       return;
     } catch (err) {
       if (!isHeld(err, platform) || performance.now() >= until) throw err;
       sleepSync(wait);
     }
   }
+}
+
+/**
+ * Renames `from` over `to`. Windows refuses while another process (a reader such as the hub, a virus scanner)
+ * has `to` open, so there the rename is tried again (`whenFree`). Any other error, and the last one after that
+ * time, is thrown, with `to` as it was.
+ */
+export function replaceFile(from: string, to: string, ports: { platform?: NodeJS.Platform; rename?: typeof renameSync } = {}): void {
+  const { platform = process.platform, rename = renameSync } = ports;
+  whenFree(() => rename(from, to), platform);
+}
+
+/** Removes the file `path`, trying again on Windows while another process holds it, as `replaceFile` does. */
+export function removeFile(path: string, ports: { platform?: NodeJS.Platform; unlink?: typeof unlinkSync } = {}): void {
+  const { platform = process.platform, unlink = unlinkSync } = ports;
+  whenFree(() => unlink(path), platform);
 }
 
 /**

@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { guard, LIMITS_FILE, readCounter, readInput, modelCallsText, writeCounter, type BatchInput } from '../../src/hooks/model-calls-guard.js';
@@ -124,6 +124,12 @@ describe('model-call guard', () => {
 
   // Root writes whatever the modes say. Elsewhere a folder without write access stops the temporary file; on Windows a
   // read-only counter stops the rename, which is tried again for a while first.
+  it('leaves no temporary file when its counter cannot be replaced', () => {
+    mkdirSync(join(dir, 'member-lead.json', 'inside'), { recursive: true });
+    expect(writeCounter(dir, 'lead', { turn: 't1', calls: 1 })).toBe(false);
+    expect(readdirSync(dir).filter((name) => name.endsWith('.tmp'))).toEqual([]);
+  });
+
   it.skipIf(process.getuid?.() === 0)('still blocks, soon, when it cannot write its counter', () => {
     writeCounter(dir, 'lead', { turn: 't1', calls: 5 });
     chmodSync(join(dir, 'member-lead.json'), 0o400);

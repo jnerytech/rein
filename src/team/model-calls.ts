@@ -39,18 +39,23 @@ export const modelCallsOf = (run: TeamRun): ModelCallsLimits | undefined => limi
 export function writeLimits(run: string, env: NodeJS.ProcessEnv, limits: ModelCallsLimits | undefined): void {
   const dir = turnsDir(run, env);
   const want = JSON.stringify(limits ?? { off: true });
+  const tmp = join(dir, `.${LIMITS_FILE}.${process.pid}.tmp`);
   try {
     const read = safeRead(join(dir, LIMITS_FILE));
     if ('text' in read && read.text === want) return;
     const folder = lstatSync(dir, { throwIfNoEntry: false });
     if (folder === undefined) mkdirSync(dir, { recursive: true, mode: 0o700 });
     else if (!folder.isDirectory()) return;
-    const tmp = join(dir, `.${LIMITS_FILE}.${process.pid}.tmp`);
     rmSync(tmp, { force: true });
     writeNewFile(tmp, want, 0o600);
     replaceFile(tmp, join(dir, LIMITS_FILE));
   } catch {
     // The hook goes on with the file it has, or with the defaults.
+    try {
+      rmSync(tmp, { force: true });
+    } catch {
+      // Not a file of rein's; nothing to clean.
+    }
   }
 }
 
