@@ -10,7 +10,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { RefusedError } from './args.js';
 import { reinPathProblem } from './context.js';
 import { git, runGit } from './locations.js';
-import { writeJsonAtomic } from './fs-util.js';
+import { writeJsonAtomic, writeNewFile } from './fs-util.js';
 
 /** `external`: rein's project files are in the user's folders (today's way); `repo`: in `.rein/` of the repository. */
 export const STORAGE_MODES = ['external', 'repo'] as const;
@@ -283,7 +283,7 @@ export function trackedSpecs(root: string): string[] {
 /** Writes `text` in `file` unless something is there: the user may have written it differently. */
 export function writeNew(file: string, text: string): boolean {
   try {
-    writeFileSync(file, text, { flag: 'wx' });
+    writeNewFile(file, text);
     return true;
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;

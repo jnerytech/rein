@@ -1,10 +1,10 @@
-import { closeSync, existsSync, linkSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
+import { closeSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { RefusedError, UsageError } from '../args.js';
 import { reinStateDir } from '../locations.js';
 import type { PermissionMode, Tier } from '../options.js';
 import { isSessionAlive, nextSessionName, procStartTime } from '../session-name.js';
-import { tempPathOf, writeJsonAtomic } from '../fs-util.js';
+import { openPlain, tempPathOf, writeJsonAtomic, writeNewFile } from '../fs-util.js';
 import { migrateRun, NewerRunError, olderRunMessage, RUN_SCHEMA_VERSION, type ReadRun, type RunPermission, type RunTier, type TeamRun } from '../shared/run-record.js';
 import type { RunStore } from './ports.js';
 
@@ -101,7 +101,7 @@ export function claimRun(run: TeamRun, dir: string = stateDir()): boolean {
   const text = `${JSON.stringify(recordToWrite(run), null, 2)}\n`;
   const tmp = tempPathOf(path);
   try {
-    writeFileSync(tmp, text, { flag: 'wx' });
+    writeNewFile(tmp, text);
     linkSync(tmp, path);
     return true;
   } catch (err) {
@@ -118,7 +118,7 @@ export function claimRun(run: TeamRun, dir: string = stateDir()): boolean {
   // A filesystem without hard links: still exclusive, though readers may see the file empty for a moment.
   let fd: number;
   try {
-    fd = openSync(path, 'wx');
+    fd = openPlain(path, 'create');
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'EEXIST') return false;
     throw err;
@@ -196,7 +196,7 @@ function lockHolder(path: string): { pid?: number; start?: string; ageMs: number
 function takeOver(path: string, holder: { pid?: number; start?: string }, staleAfterMs: number): boolean {
   const guard = `${path}.takeover`;
   try {
-    closeSync(openSync(guard, 'wx'));
+    closeSync(openPlain(guard, 'create'));
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
     try {
@@ -234,7 +234,7 @@ export function withRunLock<T>(id: string, fn: () => T, opts: LockOptions = {}):
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     try {
-      const fd = openSync(path, 'wx');
+      const fd = openPlain(path, 'create');
       writeSync(fd, [process.pid, startOf(process.pid)].filter((v) => v !== undefined).join(' '));
       closeSync(fd);
       break;

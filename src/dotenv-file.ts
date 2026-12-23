@@ -1,4 +1,5 @@
-import { closeSync, constants, fstatSync, lstatSync, openSync, readSync, type BigIntStats } from 'node:fs';
+import { closeSync, fstatSync, readSync } from 'node:fs';
+import { openPlain } from './fs-util.js';
 
 /** A bigger file is no profile file. */
 export const MAX_DOTENV_BYTES = 64 * 1024;
@@ -17,35 +18,23 @@ export interface DotenvFile {
 }
 
 /**
- * The text of a regular file of at most 64 KB. Opened with `O_NOFOLLOW` and `O_NONBLOCK` and checked with `fstat`
- * on the same descriptor: a link or a named pipe put in its place is refused, never followed or waited on.
- * Native Windows has neither flag: a link is looked for before the open, and what opens must be what was looked at.
+ * The text of a regular file of at most 64 KB. Opened by `openPlain` and checked with `fstat` on the same descriptor:
+ * a link or a named pipe put in its place is refused, never followed or waited on.
  */
 export function readDotenvFile(path: string): DotenvFile | { unreadable: DotenvUnreadable } {
-  const windows = process.platform === 'win32';
-  let seen: BigIntStats | undefined;
   let fd: number;
   try {
-    if (windows) {
-      // As big integers: a file's number on NTFS does not fit a double.
-      seen = lstatSync(path, { bigint: true });
-      if (seen.isSymbolicLink()) return { unreadable: 'link' };
-    }
-    fd = openSync(path, windows ? constants.O_RDONLY : constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    fd = openPlain(path, 'read');
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code;
     if (code === 'ENOENT') return { unreadable: 'missing' };
-    // O_NOFOLLOW on a link gives ELOOP (ENOTDIR for a link to a folder, on some systems).
+    // A link gives ELOOP (ENOTDIR for a link to a folder, on some systems).
     if (code === 'ELOOP') return { unreadable: 'link' };
     return { unreadable: code === 'ENOTDIR' || code === 'EISDIR' ? 'not-file' : 'unreadable' };
   }
   try {
     const stat = fstatSync(fd);
     if (!stat.isFile()) return { unreadable: 'not-file' };
-    if (seen) {
-      const opened = fstatSync(fd, { bigint: true });
-      if (opened.dev !== seen.dev || opened.ino !== seen.ino) return { unreadable: 'unreadable' };
-    }
     if (stat.size > MAX_DOTENV_BYTES) return { unreadable: 'too-big' };
     const buffer = Buffer.alloc(stat.size);
     let read = 0;

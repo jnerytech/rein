@@ -4,13 +4,13 @@
  * made with mode 600 through a temporary file nobody can predict, in a folder with mode 700 when rein creates it; and the
  * mode is read back from the open file. The key is a parameter of one call and is never returned, logged or put in a message.
  */
-import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync } from 'node:fs';
+import { closeSync, existsSync, fstatSync, lstatSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { LocalizedError } from './args.js';
 import { readDotenvFile } from './dotenv-file.js';
 import { checksModes, unprotectedPlace } from './file-place.js';
 import { FAMILIES, gitChecks, keyNameOf, parseKeyName, valueProblem, type Family, type Note, type Suffix, type ValueProblem } from './env-profile.js';
-import { writeFileAtomic } from './fs-util.js';
+import { openPlain, writeFileAtomic } from './fs-util.js';
 import { runGit } from './locations.js';
 import { formatDotenvValue, parseDotenv } from './shared/dotenv.js';
 
@@ -140,7 +140,7 @@ export class ProfileWriteRefused extends LocalizedError {
 
 /** The mode of `file` as `fstat` on a descriptor that was opened without following a link says. */
 function modeOf(file: string): number {
-  const fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  const fd = openPlain(file, 'read');
   try {
     return fstatSync(fd).mode & 0o777;
   } finally {

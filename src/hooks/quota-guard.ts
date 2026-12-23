@@ -14,9 +14,10 @@
  * cannot change; the same three values are in the hook's `env` for a person to read, and are the fallback
  * only when an argument is missing. It prints only its own text and never anything it read.
  */
-import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readSync, writeFileSync } from 'node:fs';
+import { closeSync, fstatSync, lstatSync, mkdirSync, readSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { openPlain, writeNewFile } from '../fs-util.js';
 
 /** The flag is a few dozen bytes; anything bigger is not ours. */
 const FLAG_MAX_BYTES = 4096;
@@ -49,7 +50,7 @@ export function readFlagState(flag: string): { level: Level; since: number } | u
   let fd: number;
   try {
     // Never through a link and never blocking on a named pipe.
-    fd = openSync(flag, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    fd = openPlain(flag, 'read');
   } catch {
     return undefined;
   }
@@ -81,7 +82,7 @@ function firstTime(flag: string, member: string, level: Level, since: number): b
     const stat = lstatSync(seen, { throwIfNoEntry: false });
     if (stat === undefined) mkdirSync(seen, { mode: 0o700 });
     else if (!stat.isDirectory()) return false;
-    writeFileSync(join(seen, `${member}-${level}-${since}`), '1', { flag: 'wx', mode: 0o600 });
+    writeNewFile(join(seen, `${member}-${level}-${since}`), '1', 0o600);
     return true;
   } catch {
     return false;

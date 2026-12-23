@@ -120,7 +120,8 @@ function open(file: string): Opened {
     if (!stat.isFile()) return { refused: `${file} is not a regular file, so no key is given.` };
     if (seen) {
       const opened = fstatSync(fd, { bigint: true });
-      if (opened.dev !== seen.dev || opened.ino !== seen.ino) return { refused: `${file} changed while it was read, so no key is given.` };
+      // A file system that gives no number leaves nothing to compare.
+      if (opened.ino === 0n || opened.dev !== seen.dev || opened.ino !== seen.ino) return { refused: `${file} changed while it was read, so no key is given.` };
     }
     if (stat.size > MAX_BYTES) return { refused: `${file} is over 64 KB, so no key is given.` };
     const buffer = Buffer.alloc(stat.size);
