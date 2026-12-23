@@ -45,7 +45,7 @@ The architect recommended one-off, read-only calls first. This design is for the
 | Three servers on one database | work together. Started at the same moment on a *new* database, two of three crash creating the tables |
 | Two servers on one database | each can list the other's sessions |
 | A server killed in the middle of a turn | nothing resumes it; its record has a busy time later than its idle time, so rein can tell |
-| The parent process dies | **the server goes on running** |
+| The parent process dies | **the server goes on running** outside a terminal. In the member's tmux pane the kernel hangs up the whole group and it ends too, unless it ignores that signal (developer-03, step 1b) |
 | Text submitted to the lead by a mod (`$.prompt.submit`, never `asUser`) with `@file`, `!command`, `/command` on a later line, `ultracode` | the engine acts on none of them. A text that *begins* with `/` is refused. **But the model ran the `!command` itself, as if the user had asked** |
 | Two fake companies; the user's global opencode settings name the second for titles | **the second one receives the text,** and the user's global plugin runs. A `provider.use` rule stops the first, not the plugin; a settings folder of rein's own stops both |
 | NVIDIA in opencode, offline, with a false key | **built in:** the address `https://integrate.api.nvidia.com/v1`, that exact model, tools, a limit of 1,000,000 tokens. A key is all it needs |
@@ -115,10 +115,10 @@ The tmux session runs `rein team member <run> <member>`, as for every member. Fo
 
 1. It starts `opencode serve` on `127.0.0.1`, a free port and a random password kept in memory, given to the server and the screen by environment, never as an argument. Servers start one at a time, under a
    lock of rein's, until each answers: two on a new or just upgraded database crash.
-2. It checks the version (section 7), creates the session, or opens the one in the record, and shows opencode's screen in the pane.
+2. A second supervisor for a member that one already keeps is refused. It checks the version (section 7), creates the session, or opens the one in the record, and shows opencode's screen in the pane.
    `rein team attach` works as today.
 3. It listens to the server's events, writes the state (section 3) and delivers the messages (section 2).
-4. When the screen closes or the pane is stopped, it ends the server. **The server outlives a killed parent,** so its pid and start time
+4. When the screen closes or the pane is stopped, it ends the server. **The server can outlive a killed parent,** so its pid and start time
    are in the state file, and `stop`, `remove`, `resume` and a new start end a leftover one. The member can write that file, so rein also checks the process itself:
    it is `opencode serve`, of this user, on the recorded port. Otherwise it ends nothing and says so.
 
@@ -394,7 +394,7 @@ supervisor forwards to the gateway from a local address, as the translator of AD
   a file tool outside the worktree is refused; a repository's opencode settings and plugin are not loaded.
 - **Messages:** each state, both directions; a deliverer killed between taking and sending gives `unknown`; two hubs deliver once; `$(…)`, quotes and a closing tag
   arrive as text; a framed approval is not acted on by the lead or by a Claude devops; a link, a pipe and a huge file are not read; the text never appears in a process list.
-- **Life:** the supervisor killed with KILL leaves a server, and the next start and `stop` end it, but not a process that reuses its pid; three members started at once on a
+- **Life:** a server left behind by a supervisor killed with KILL (one that survives the hang-up of its pane) is found, and the next start and `stop` end it, but not a process that reuses its pid; three members started at once on a
   new database all come up; a state file with the pid of another process ends nothing; the server's password is in no process list; a turn cut is told to the lead once.
 - **Older lead:** a session record without the mark refuses the member and leaves the record byte for byte as it was, with no worktree and no branch; after `resume` the same command works, the quota limit is still written, and the open members
   were not restarted. A lead with the hub off, or with the hub's folder missing, is refused too. So is an open member without the mark, named in the refusal; a busy one that `refresh --all` left out still refuses; one that is not running does not.
