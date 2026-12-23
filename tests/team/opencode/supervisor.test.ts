@@ -242,14 +242,32 @@ describe.skipIf(WINDOWS)('the process that keeps an opencode member', () => {
     expect(existsSync(s.path)).toBe(true);
   });
 
+  it.skipIf(process.platform !== 'linux')('starts no second process for a member that one keeps, and leaves its server alone', async () => {
+    const s = setup();
+    const keeper = spawn('sleep', ['30']);
+    children.push(keeper);
+    await new Promise((resolve) => keeper.once('spawn', resolve));
+    const file = { version: 1, run: 'shop-01', member: 'reviewer-01', at: 1, state: 'idle', supervisor: { pid: keeper.pid!, start: systemProcesses().startOf(keeper.pid!) }, server: { pid: 999_998, port: 4000 } };
+    mkdirSync(dirname(s.path), { recursive: true });
+    writeFileSync(s.path, JSON.stringify(file));
+    // No time passes while it is waited for.
+    const ports = { ...s.ports, processes: { ...systemProcesses(), wait: async () => {} } };
+    await expect(opencodeProgram(ports).run(s.launch)).rejects.toThrow(`reviewer-01 is not started: process ${keeper.pid} already keeps it.`);
+    expect(await opencodeProgram(ports).endLeftover(s.run, s.member, s.env)).toEqual({ ended: false, kept: `reviewer-01 still runs: process ${keeper.pid} keeps it` });
+    expect(s.fake.lines()).toEqual([]);
+    expect(existsSync(s.path)).toBe(true);
+  });
+
   it('does not write its state through a link in the place of the folder', async () => {
     const s = setup();
     const elsewhere = join(s.fake.dir, 'elsewhere');
     mkdirSync(elsewhere);
     mkdirSync(dirname(dirname(s.path)), { recursive: true });
     symlinkSync(elsewhere, dirname(s.path));
+    writeFileSync(join(elsewhere, 'reviewer-01.json'), 'not mine to remove');
     await expect(opencodeProgram(s.ports).run(s.launch)).rejects.toThrow('is not a folder');
-    expect(readdirSync(elsewhere)).toEqual([]);
+    expect(readFileSync(join(elsewhere, 'reviewer-01.json'), 'utf8')).toBe('not mine to remove');
+    expect(readdirSync(elsewhere)).toEqual(['reviewer-01.json']);
     expect(s.fake.lines()).toEqual([]);
   });
 });

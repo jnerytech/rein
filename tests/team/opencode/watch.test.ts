@@ -158,6 +158,17 @@ describe('what rein tells the lead', () => {
     expect(await watch.notices(noError)).toEqual([{ notice: 'turn-failed', reason: 'other' }]);
   });
 
+  it('waits for the server to say when a turn failed, so it is told once', async () => {
+    const { watch } = watching(answers({ session: session({ outcome: 'succeeded', time: { idle: 10 } }) }));
+    watch.event(event('session.execution.failed'));
+    expect(watch.figures().state).toBe('error');
+    expect(await watch.notices(noError)).toEqual([]);
+    watch.answers(undefined);
+    expect(await watch.notices(noError)).toEqual([]);
+    watch.answers(failed(20));
+    expect(await watch.notices(noError)).toEqual([{ notice: 'turn-failed', reason: 'other' }]);
+  });
+
   it('tells once that the provider has only refused for 10 minutes, and again for a later run of refusals', async () => {
     const { watch, clock } = watching(answers({ running: true }));
     watch.event(REFUSED);

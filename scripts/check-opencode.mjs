@@ -169,7 +169,8 @@ async function check(opencode) {
     const during = got.seen.slice(got.seen.indexOf('waiting:rate-limit'), got.seen.lastIndexOf('waiting:rate-limit') + 1);
     report(got.ok && during.length > 0 && !during.includes('idle'), 'a provider that refuses shows as waiting, never idle, until it answers', `${got.seen} ${JSON.stringify(got.state)}`);
     tmux('kill-session', '-t', '=two');
-    await sleep(2_000);
+    // The screen is given time to end before it is killed, so this takes a second or two.
+    for (const end = Date.now() + 10_000; Date.now() < end && (servers().length || stateOf('two')); ) await sleep(50);
     report(servers().length === 0 && !stateOf('two'), 'killing the tmux session ends the server', `${JSON.stringify(processes())} ${JSON.stringify(stateOf('two'))}`);
 
     start('three', 'T:401');

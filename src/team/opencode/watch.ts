@@ -77,6 +77,8 @@ export class SessionWatch {
   /** When the failure that was last told, or that was there at the start, ended. */
   private failedAt?: number;
   private running = false;
+  /** What an event said after the last answer: shown at once, and dropped when the server answers. */
+  private heard?: { running: boolean; outcome?: string };
   private asked = false;
   private session: Fields = {};
   /** Undefined before the server answers for the first time. */
@@ -114,7 +116,7 @@ export class SessionWatch {
         if (name) this.lastTool = { name, at: number(fields(part.time).created) ?? this.now() };
       }
     }
-    if (this.running) this.turns++;
+    if (this.isRunning()) this.turns++;
   }
 
   /** The window of the session's model, from the server's model list. */
@@ -133,10 +135,8 @@ export class SessionWatch {
     if ((data.sessionID ?? form.sessionID) !== this.sessionId) return false;
     // The state follows at once: the answer asked for lands later, and until then the last one is out of date.
     const ended = ENDS.exec(type)?.[1];
-    if (ended) {
-      this.running = false;
-      this.session = { ...this.session, outcome: ended };
-    } else if (RUNS.test(type) && type !== STEP_FAILED) this.running = true;
+    if (ended) this.heard = { running: false, outcome: ended };
+    else if (RUNS.test(type) && type !== STEP_FAILED) this.heard = { running: true };
     if (type === 'session.retry.scheduled') {
       const reason = errorReason(data.error) === 'too-many-requests' ? 'rate-limit' : 'provider';
       this.refusal = { reason, at: number(data.at) };
@@ -164,6 +164,7 @@ export class SessionWatch {
   answers(answers: SessionAnswers | undefined): void {
     this.reachable = answers !== undefined;
     if (!answers) return;
+    this.heard = undefined;
     this.session = fields(answers.session);
     this.running = answers.running;
     this.asked = answers.asked;
@@ -176,9 +177,9 @@ export class SessionWatch {
     this.failedAt = this.failure();
   }
 
-  /** When the last turn ended in an error, while none runs. */
+  /** When the last turn ended in an error, while none runs; only as the server answered it, with the time that goes with it. */
   private failure(): number | undefined {
-    return !this.running && this.session.outcome === 'failed' ? number(fields(this.session.time).idle) : undefined;
+    return this.reachable && !this.running && this.session.outcome === 'failed' ? number(fields(this.session.time).idle) : undefined;
   }
 
   /**
@@ -203,13 +204,13 @@ export class SessionWatch {
     if (this.reachable === undefined) return { state: 'starting' };
     if (!this.reachable) return { state: 'unknown' };
     if (this.asked) return { state: 'waiting', waitingFor: 'person' };
-    if (this.running) return this.refusal ? { state: 'waiting', waitingFor: this.refusal.reason } : { state: 'busy' };
-    return { state: this.session.outcome === 'failed' ? 'error' : 'idle' };
+    if (this.isRunning()) return this.refusal ? { state: 'waiting', waitingFor: this.refusal.reason } : { state: 'busy' };
+    return { state: (this.heard?.outcome ?? this.session.outcome) === 'failed' ? 'error' : 'idle' };
   }
 
   /** Whether a message can be given to it: a session that runs takes one between two steps of its work. */
   isRunning(): boolean {
-    return this.running;
+    return this.heard?.running ?? this.running;
   }
 
   figures(): Figures {
