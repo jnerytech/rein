@@ -7,19 +7,7 @@ import { MENU_TEXTS, textsFor, type MenuTexts } from '../menu-texts.js';
 import { dropGitRepositoryEnv } from '../locations.js';
 import { DEFAULT_LANG } from '../options.js';
 import { isIgnored } from '../storage.js';
-import {
-  attachMember,
-  findMember,
-  printList,
-  printStatus,
-  removeCommand,
-  resolveActiveRun,
-  type RunNaming,
-  resolveResumable,
-  resumeHint,
-  runLabels,
-  stopRun,
-} from './commands.js';
+import { attachMember, findMember, printList, printStatus, removeCommand, resolveActiveRun, type RunNaming, resolveResumable, resumeHint, runLabels, stopRun, endLeftoverServers } from './commands.js';
 import { AmbiguousRunError, type TeamRun } from './registry.js';
 import { defaultTeamSource, findTeam, saveTeam, teamFromPersonas, validateTeam, type TeamDef } from './definition.js';
 import { teamHelpText } from './help.js';
@@ -185,6 +173,9 @@ export async function carryOutChoice(result: MenuResult, catalog: PersonaCatalog
   }
 }
 
+/** How long a stopped member on another program has to end its own server. */
+const LEFTOVER_WAIT_MS = 10_000;
+
 /** What is piped to `rein team tell`; reading stops soon after the most a message holds. */
 async function textFromInput(input: NodeJS.ReadStream = process.stdin): Promise<string> {
   if (input.isTTY) throw new UsageError('There is no text: write it to a file and run rein team tell <member|lead> < <file>.');
@@ -247,7 +238,10 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
     }
     case 'stop': {
       const run = await pickRun(args.run, 'rein team stop');
+      // Twice: a server nobody keeps goes before its worktree is looked at, and a stopped keeper is given time to end its own.
+      await endLeftoverServers(run, run.members);
       const stopped = stopRun(run);
+      await endLeftoverServers(run, run.members, undefined, { waitMs: LEFTOVER_WAIT_MS });
       printOut(`Stopped ${stopped} member session${stopped === 1 ? '' : 's'} of team ${run.run}.`);
       return;
     }
@@ -289,7 +283,10 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
     }
     case 'remove': {
       const run = await pickRun(args.run, `rein team remove ${args.member}`);
+      const member = findMember(run, args.member);
+      await endLeftoverServers(run, [member]);
       removeCommand(run, args.member, args.discard);
+      await endLeftoverServers(run, [member], undefined, { waitMs: LEFTOVER_WAIT_MS });
       return;
     }
     case 'sweep': {

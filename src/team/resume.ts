@@ -15,7 +15,9 @@ import { isDown, memberState } from './commands.js';
 import type { SessionHost } from './host.js';
 import type { ResumeNote } from './member.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
-import { activeMembers, hostOf, memberCwd, refuseOlder, refuseProgram, type RunMember, type TeamRun } from './registry.js';
+import { hubPluginArgs } from './hub.js';
+import { textsFor as opencodeTexts } from './opencode/texts.js';
+import { activeMembers, hostOf, memberCwd, refuseOlder, type RunMember, type TeamRun } from './registry.js';
 import { cleanState } from '../shared/quota.js';
 import { refuseHooksOff } from './hooks-check.js';
 import { meterSettings, nodeMissing, quotaOf } from './quota.js';
@@ -267,7 +269,18 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
   refuseTakenBoard(run, ports);
   // The lead's deny rules need the run's worktrees folder: a record that names a wrong one refuses here, before a member starts.
   if (run.options.worktrees) runWorktreesDir(run, ports.env);
-  const planned = planResume(run, undefined, ports);
+  const whole = planResume(run, undefined, ports);
+  // A member on another program is not brought back yet (ADR 0021): it stays down, and is said.
+  const leftDown = whole.members.filter((p) => p.member.program !== undefined && p.action !== 'keep');
+  const planned = { ...whole, members: whole.members.filter((p) => !leftDown.includes(p)) };
+  const opencodeWords = opencodeTexts(run.options.lang);
+  const notes = leftDown.map((p) => opencodeWords.leftDown(p.member.name));
+  // Without the hub nobody delivers what such a member writes.
+  if (planned.lead.action === 'open' && activeMembers(run).some((m) => m.program !== undefined) && hubPluginArgs().length === 0) notes.push(opencodeWords.messagesWait);
+  for (const note of notes) {
+    if (opts.printCmd) out.info(`# ${note}`);
+    else out.warn(`rein: ${note}`);
+  }
   // A member that could not start in its worktree is left out and said, and the others resume.
   const refusals = new Map(planned.members.flatMap(({ member, action }) => {
     const why = action === 'keep' ? undefined : startRefusal(run, member, ports);
@@ -286,8 +299,6 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
   // Before any session starts or the record changes, when the lead is to be opened.
   if (!opts.printCmd && decision.lead.action === 'open') checkGuard();
   const revive = decision.members.filter((p) => p.action !== 'keep');
-  // Before the record changes or any session starts: no member is brought back when one of them cannot be.
-  for (const { member } of revive) refuseProgram(member);
   const resumeIds = new Map(revive.map((p) => [p.member.name, sessionResumeId(run, p.member, ports)]));
   const leadId = decision.lead.action === 'open' ? sessionResumeId(run, run.lead, ports) : undefined;
   const resumedAt = (opts.now ?? ports.now()).toISOString();

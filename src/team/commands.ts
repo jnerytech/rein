@@ -8,6 +8,8 @@ import { DEFAULT_TIER } from '../options.js';
 import { tuningCell } from '../personas.js';
 import { MAX_AGENT_STATE_BYTES, parseAgentState, type AgentState } from '../shared/agent-state.js';
 import { programName, programRow, waitingWords, type ProgramRow } from '../shared/program-row.js';
+import { opencodeProgram } from './opencode/supervisor.js';
+import type { MemberProgram } from './program.js';
 import { deriveMemberState, effectiveTuning } from '../shared/member-state.js';
 import { profileLabel } from '../shared/run-record.js';
 import { findTeam, listTeams } from './definition.js';
@@ -70,6 +72,8 @@ export function memberState(member: RunMember, ports: TeamPorts = realPorts(), s
   if (!host) return 'unknown';
   return deriveMemberState({ removed: false, probe: host.probe(hostOf(member).id) });
 }
+
+const LEFTOVER_POLL_MS = 200;
 
 /** A member on another program, as its state file and its host tell it (ADR 0021, section 3): Claude Code knows nothing of it. */
 export function programMemberRow(run: TeamRun, member: RunMember, ports: TeamPorts = realPorts()): ProgramRow {
@@ -282,6 +286,31 @@ export function printStatus(run: TeamRun, ports: TeamPorts = realPorts()): void 
   }
   if (isOlder(run)) ports.out.info(OLDER_NOTE);
   else if (run.stoppedAt || isResumable(run, ports, states)) ports.out.info(`Resume with: rein team resume ${run.run}`);
+}
+
+/**
+ * Ends what members on another program left running (ADR 0021, section 1): a server whose keeper is gone. One whose
+ * keeper still runs ends it with its session; `waitMs` gives it the time after a stop, and then says so if it goes on.
+ */
+export async function endLeftoverServers(
+  run: TeamRun,
+  members: readonly RunMember[],
+  ports: TeamPorts = realPorts(),
+  { waitMs = 0, program = opencodeProgram() }: { waitMs?: number; program?: Pick<MemberProgram, 'endLeftover'> } = {},
+): Promise<void> {
+  for (const member of members.filter((m) => m.program !== undefined)) {
+    try {
+      let left = await program.endLeftover(run, member, ports.env);
+      for (let waited = 0; left.running && waited < waitMs; waited += LEFTOVER_POLL_MS) {
+        ports.sleep(LEFTOVER_POLL_MS);
+        left = await program.endLeftover(run, member, ports.env);
+      }
+      if (left.kept && (!left.running || waitMs > 0)) ports.out.warn(`rein: ${member.name}: ${left.kept}`);
+    } catch (err) {
+      // A stop and a removal must work.
+      ports.out.warn(`rein: ${member.name}: what it may have left running was not looked for: ${(err as Error).message}`);
+    }
+  }
 }
 
 /**

@@ -87,7 +87,7 @@ export function refuseOlder(run: TeamRun): void {
 }
 
 /** Why a member that runs on another program is not started (ADR 0021): this rein would start `claude` in its place. */
-export const programRefusal = (name: string): string => `${name} runs on another program than Claude Code, which this rein cannot start yet.`;
+export const programRefusal = (name: string): string => `${name} runs on another program than Claude Code, which this rein does not start again yet: a new member has to be added in its place.`;
 
 /** Refuses to start such a member, whatever `program` holds. */
 export function refuseProgram(member: RunMember): void {
