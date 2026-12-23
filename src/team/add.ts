@@ -92,6 +92,8 @@ export interface AddResult {
   windowChanged?: boolean;
   /** The one it had then; a run recorded before windows has none. */
   replacedWindow?: string;
+  /** What a brought-back member had waiting at its removal (ADR 0021). */
+  lastMail?: string[];
   /** Whether its session resumes a saved conversation. */
   resumes: boolean;
 }
@@ -144,15 +146,16 @@ export function recordAdd(
   if (max !== undefined && activeMembers(run).length >= max) throw limitError(run, max);
   // Refused before the record changes: a member in a host this rein lacks could not be started.
   memberHost(member, ports);
-  const removedAt = member.removedAt;
+  const { removedAt, lastMail } = member;
   delete member.removedAt;
+  delete member.lastMail;
   member.revivedAt = now.toISOString();
   const worktree = worktreeOnReturn(run, member, ports);
   if (worktree) member.worktree = worktree;
   const replacedWindow = member.autocompact;
   const windowChanged = opts.autocompact !== undefined;
   if (opts.autocompact !== undefined) member.autocompact = opts.autocompact;
-  return { member, revived: true, removedAt, windowChanged, replacedWindow };
+  return { member, revived: true, removedAt, lastMail, windowChanged, replacedWindow };
 }
 
 /**
@@ -268,6 +271,7 @@ export function addMember(
       }
       const back = latest.members.find((m) => m.name === member.name)!;
       back.removedAt = removedAt;
+      if (result.lastMail) back.lastMail = result.lastMail;
       delete back.revivedAt;
       if (!result.windowChanged) return;
       if (result.replacedWindow === undefined) delete back.autocompact;

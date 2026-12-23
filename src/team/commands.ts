@@ -9,6 +9,7 @@ import { profileLabel } from '../shared/run-record.js';
 import { findTeam, listTeams } from './definition.js';
 import { hostMissing, type SessionHost } from './host.js';
 import { attachLine } from './member.js';
+import { dropMail, keptMail, MEMBER_NAME_ENV } from './mail.js';
 import { quotaStatus } from './quota.js';
 import { modelCallsLines } from './model-calls.js';
 import { silentWatchers } from './quota-watch.js';
@@ -320,8 +321,12 @@ export function removeMember(
     const found = findMember(latest, memberName);
     if (found.removedAt) throw new UsageError(`${found.name} was already removed from team ${run.run}.`);
     found.removedAt = removedAt;
+    // Listed with the removal, in one write: whoever delivers sends a removed member's message only if it is on the list.
+    const kept = withMail(ports, () => keptMail(run.run, found.name, ports.env)) ?? [];
+    if (kept.length > 0) found.lastMail = kept;
     return found;
   });
+  const drop = (): void => void withMail(ports, () => dropMail(run.run, member.name, member.lastMail ?? [], ports.env));
   const stop =
     kill ??
     ((id: string) => {
@@ -334,8 +339,31 @@ export function removeMember(
     ports.out.warn(`rein: ${member.name} was brought back meanwhile, so its session was not stopped.`);
     return member;
   }
-  stop(hostOf(member).id);
+  // What it left is counted once it is stopped, so that what it was sending is counted too. One that removes itself dies
+  // with its session: it is counted before.
+  const isSelf = ports.env[MEMBER_NAME_ENV] === member.name || isSessionOf(member, ports);
+  if (isSelf) drop();
+  try {
+    stop(hostOf(member).id);
+  } finally {
+    if (!isSelf) drop();
+  }
   return member;
+}
+
+function isSessionOf(member: RunMember, ports: TeamPorts): boolean {
+  const own = ports.env.CLAUDE_CODE_SESSION_ID;
+  return own !== undefined && ports.claude.liveSessions().some((s) => s.id === own && s.name === member.session);
+}
+
+/** A mail folder that cannot be used does not stop a removal: it is said, and the step is left out. */
+function withMail<T>(ports: TeamPorts, work: () => T): T | undefined {
+  try {
+    return work();
+  } catch (err) {
+    ports.out.warn(`rein: the team's messages were left as they are: ${(err as Error).message}`);
+    return undefined;
+  }
 }
 
 /**

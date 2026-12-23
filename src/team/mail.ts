@@ -15,11 +15,14 @@ import {
   isMailName,
   isReportOfTeam,
   lastHour,
+  LOOK_AGAIN_MS,
   MAIL_PER_HOUR,
   mailFile,
   mailId,
   mailRoot,
+  MAX_DROPPED,
   MAX_MAIL_BYTES,
+  maySend,
   noticeText,
   parseMail,
   parseResult,
@@ -102,6 +105,9 @@ export function takeMail(run: string, receiver: string, id: string, env: NodeJS.
   return mail;
 }
 
+/** When to look again at a message that was left waiting, by the caller's `sent`: a pile of them is not read at every call. */
+const lookAgain = new WeakMap<Map<string, number[]>, Map<string, number>>();
+
 /**
  * The next message for `member`, which runs on another program, taken and framed: what its supervisor puts into the
  * program, calling `finishMail` with the outcome. Undefined when nothing waits. A message of a sender over the hourly
@@ -110,11 +116,18 @@ export function takeMail(run: string, receiver: string, id: string, env: NodeJS.
  * `rein team tell`.
  */
 export function nextForProgram(run: TeamRun, member: string, env: NodeJS.ProcessEnv, sent: Map<string, number[]>, now = Date.now()): { id: string; text: string } | undefined {
+  const later = lookAgain.get(sent) ?? new Map<string, number>();
+  lookAgain.set(sent, later);
+  const count = (key: string): void => void sent.set(key, [...lastHour(sent.get(key) ?? [], now), now]);
+  const isFull = (key: string): boolean => lastHour(sent.get(key) ?? [], now).length >= MAIL_PER_HOUR;
   for (const id of waitingMail(run.run, member, env)) {
-    // Read before it is taken: what is over the limit is not touched.
+    if ((later.get(id) ?? 0) > now) continue;
+    // Read before it is taken: what stays waiting is not touched.
     const seen = readMail(join(receiverFolder(run.run, member, env, false)!, `${id}.json`), id);
-    const key = seen && ('from' in seen ? ('member' in seen.from ? seen.from.member : undefined) : seen.notice === 'not-delivered' ? reportsOf(seen.sender) : undefined);
-    if (key !== undefined && lastHour(sent.get(key) ?? [], now).length >= MAIL_PER_HOUR) continue;
+    if (seen && isHeld(run, seen, id, isFull)) {
+      later.set(id, now + LOOK_AGAIN_MS);
+      continue;
+    }
     const mail = takeMail(run.run, member, id, env);
     if (!mail) continue;
     const refuse = (reason: string): void => finishMail(run.run, member, id, { status: 'not-delivered', reason }, env);
@@ -122,23 +135,80 @@ export function nextForProgram(run: TeamRun, member: string, env: NodeJS.Process
       if (mail.notice !== 'not-delivered') refuse('a notice goes to the lead only');
       else if (!isReportOfTeam(mail, run.members)) refuse('the notice names no session of this team');
       else {
-        sent.set(reportsOf(mail.sender), [...lastHour(sent.get(reportsOf(mail.sender)) ?? [], now), now]);
+        count(reportsOf(mail.sender));
         return { id, text: noticeText(mail, member, run.options.lang) };
       }
       continue;
     }
     const sender = 'member' in mail.from ? mail.from.member : undefined;
-    const from = run.members.find((m) => m.name === sender);
-    // What a member wrote before it was removed still counts.
-    const role = sender === 'lead' ? 'lead' : from && (!from.removedAt || mail.at < Date.parse(from.removedAt)) ? from.persona : undefined;
+    const role = sender === 'lead' ? 'lead' : run.members.find((m) => m.name === sender)?.persona;
     if (sender === undefined || sender === member || role === undefined) {
       refuse('the sender is not another session of this team');
       continue;
     }
-    sent.set(sender, [...lastHour(sent.get(sender) ?? [], now), now]);
+    count(sender);
     return { id, text: frameForProgram(sender, isMailName(role) ? role : 'member', mail.text, randomBytes(6).toString('hex')) };
   }
   return undefined;
+}
+
+/** Whether `mail` stays waiting: over the hourly limit, or of a removed member and not on its list. */
+function isHeld(run: TeamRun, mail: Mail, id: string, isFull: (key: string) => boolean): boolean {
+  if ('notice' in mail) return mail.notice === 'not-delivered' && isFull(reportsOf(mail.sender));
+  if (!('member' in mail.from)) return false;
+  const name = mail.from.member;
+  const sender = run.members.find((m) => m.name === name);
+  return (sender !== undefined && !maySend(sender, id)) || isFull(name);
+}
+
+/** The messages `member` wrote that wait or are being delivered, whoever they are for, oldest first. */
+function mailOf(run: string, member: string, env: NodeJS.ProcessEnv, taken: boolean): { receiver: string; id: string }[] {
+  const root = mailRoot(runDir(run, env));
+  if (!folder(root, false)) return [];
+  const names = taken ? ['.json', '.taken'] : ['.json'];
+  return readdirSync(root, { withFileTypes: true })
+    .filter((receiver) => receiver.isDirectory() && isMailName(receiver.name))
+    .flatMap(({ name: receiver }) =>
+      readdirSync(join(root, receiver), { withFileTypes: true }).flatMap((entry) => {
+        const ending = names.find((end) => entry.name.endsWith(end));
+        const id = ending ? entry.name.slice(0, -ending.length) : '';
+        if (!entry.isFile() || !isMailId(id)) return [];
+        const mail = readMail(join(root, receiver, entry.name), id);
+        return mail && 'from' in mail && 'member' in mail.from && mail.from.member === member ? [{ receiver, id }] : [];
+      }),
+    )
+    .sort((a, b) => a.id.localeCompare(b.id));
+}
+
+/** The ids that still go in when `member` is removed: the oldest 60 of what it has waiting, for all receivers together. */
+export function keptMail(run: string, member: string, env: NodeJS.ProcessEnv): string[] {
+  return mailOf(run, member, env, true).slice(0, MAIL_PER_HOUR).map((m) => m.id);
+}
+
+/**
+ * Takes what the removed `member` left waiting beyond `kept`, also what arrived while it was being stopped, and tells the
+ * lead in one notice how many are not delivered.
+ */
+export function dropMail(run: string, member: string, kept: readonly string[], env: NodeJS.ProcessEnv, now = Date.now()): void {
+  let count = 0;
+  for (const { receiver, id } of mailOf(run, member, env, false)) {
+    if (kept.includes(id) || !takeMail(run, receiver, id, env)) continue;
+    const dir = receiverFolder(run, receiver, env, true)!;
+    // No report of its own: the one notice below counts it. A sender still waiting reads the result.
+    removeIfThere(join(dir, `${id}.queued`));
+    count++;
+    try {
+      finishMail(run, receiver, id, { status: 'not-delivered', reason: `${member} was removed from the team` }, env);
+    } catch {
+      // It stays taken, and it is in the count: the others are still taken and the lead is still told.
+    }
+  }
+  if (count > 0) tellDropped(run, member, count, env, now);
+}
+
+/** rein's notice to the lead that `count` messages of the removed `member` are not delivered. */
+export function tellDropped(run: string, member: string, count: number, env: NodeJS.ProcessEnv, now = Date.now()): void {
+  writeMail(run, 'lead', { id: newMailId(now), at: now, notice: 'messages-dropped', member, count: Math.min(count, MAX_DROPPED) }, env);
 }
 
 /**
@@ -156,11 +226,11 @@ export function finishMail(run: string, receiver: string, id: string, result: Ma
   const taken = join(dir, `${id}.taken`);
   writeFileAtomic(join(dir, `${id}.result`), `${JSON.stringify(result)}\n`, 0o600);
   const mark = join(dir, `${id}.queued`);
-  if (lstatSync(mark, { throwIfNoEntry: false })) {
-    const mail = result.status === 'delivered' ? undefined : readMail(taken, id);
-    if (mail) report(run, receiver, mail, env);
-    removeIfThere(mark);
-  }
+  const isMarked = lstatSync(mark, { throwIfNoEntry: false }) !== undefined;
+  const mail = result.status === 'delivered' ? undefined : readMail(taken, id);
+  // rein's report is owed to someone as a queued message is, though nobody marked it.
+  if (mail && (isMarked || ('notice' in mail && mail.notice === 'not-delivered'))) report(run, receiver, mail, env);
+  if (isMarked) removeIfThere(mark);
   removeIfThere(taken);
 }
 
@@ -170,7 +240,13 @@ function report(run: string, receiver: string, mail: Mail, env: NodeJS.ProcessEn
   const owed = reportOf(mail, receiver, reason, members);
   if (!owed) return;
   const now = Date.now();
-  writeMail(run, owed.to, { id: newMailId(now), at: now, ...owed.report }, env);
+  const mailOut: Mail = { id: newMailId(now), at: now, ...owed.report };
+  try {
+    writeMail(run, owed.to, mailOut, env);
+  } catch (err) {
+    if (owed.to === 'lead') throw err;
+    writeMail(run, 'lead', mailOut, env);
+  }
 }
 
 function removeIfThere(path: string): void {

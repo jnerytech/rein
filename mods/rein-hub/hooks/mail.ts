@@ -5,11 +5,14 @@
 // one taken during a turn would read `unknown` to its sender until that turn ended.
 // A message `rein team tell` called queued is never let go in silence: it goes in, waits, or is reported (`reportOf`).
 
-import type { EngineInterface } from 'claude-code'
+import { atom, read, update, type EngineInterface } from 'claude-code'
 
-import { frameForClaude, isMailId, isMailName, isReportOfTeam, lastHour, MAIL_PER_HOUR, mailFile, mailId, mailRoot, MAX_MAIL_BYTES, noticeText, NOTICE_EVERY_MS, parseMail, reportOf, reportsOf, type Mail, type MailResult } from '../shared/mail.js'
+import { frameForClaude, isMailId, isMailName, isReportOfTeam, lastHour, LOOK_AGAIN_MS, MAIL_PER_HOUR, mailFile, mailId, mailRoot, MAX_MAIL_BYTES, maySend, noticeText, NOTICE_EVERY_MS, parseMail, reportOf, reportsOf, type Mail, type MailResult } from '../shared/mail.js'
 import { migrateRun, type RunMember, type TeamRun } from '../shared/run-record.js'
 import type { HubRow } from '../types'
+
+/** Kept by the session, so that a reload of the hub does not forget it was the lead. */
+const wasLead = atom({ plugin: 'rein-hub', key: 'isLead' } as const, false)
 
 /** A file still taken after this long has no deliverer any more. */
 const STALE_MS = 10 * 60_000
@@ -28,11 +31,13 @@ export type Mailroom = {
   sent: Map<string, number[]>
   /** When the last notice of each kind about each member went out. */
   notices: Map<string, number>
-  /** When each taken file of a queued message was first seen. */
+  /** When each taken file that someone is owed an answer on was first seen. */
   taken: Map<string, number>
+  /** When to look again at each file left as it is. */
+  later: Map<string, number>
 }
 
-export const newMailroom = (): Mailroom => ({ delivering: new Set(), isLead: false, isBusy: false, isHeld: false, sent: new Map(), notices: new Map(), taken: new Map() })
+export const newMailroom = (): Mailroom => ({ delivering: new Set(), isLead: false, isBusy: false, isHeld: false, sent: new Map(), notices: new Map(), taken: new Map(), later: new Map() })
 
 const refused = (reason: string): MailResult => ({ status: 'not-delivered', reason })
 
@@ -57,13 +62,21 @@ function target(run: TeamRun, receiver: string): { member?: RunMember } | { why:
 /** The words to send for `mail`, why it is not sent, or `wait` for one over the hourly limit. */
 function words(run: TeamRun, mail: Mail, receiver: string, toLead: boolean, room: Mailroom, now: number): { text: string; count: () => void } | { why: string } | 'wait' {
   const programOf = (m: RunMember) => (m.program?.name === 'opencode' ? 'opencode' : 'another program')
+  // 60 an hour under `key`, and the rest wait.
+  const limited = (key: string, text: () => string) => {
+    const times = () => lastHour(room.sent.get(key) ?? [], now)
+    // Read again when counted: another receiver's delivery may have gone out meanwhile.
+    return times().length >= MAIL_PER_HOUR ? ('wait' as const) : { text: text(), count: () => room.sent.set(key, [...times(), now]) }
+  }
   if ('notice' in mail) {
     if (mail.notice === 'not-delivered') {
       if (!isReportOfTeam(mail, run.members)) return { why: 'the notice names no session of this team' }
-      const key = reportsOf(mail.sender)
-      const reported = () => lastHour(room.sent.get(key) ?? [], now)
-      if (reported().length >= MAIL_PER_HOUR) return 'wait'
-      return { text: noticeText(mail, receiver, run.options.lang), count: () => room.sent.set(key, [...reported(), now]) }
+      return limited(reportsOf(mail.sender), () => noticeText(mail, receiver, run.options.lang))
+    }
+    if (mail.notice === 'messages-dropped') {
+      // One brought back before the lead read it was removed all the same.
+      if (!toLead || !run.members.some(m => m.name === mail.member && (m.removedAt || m.revivedAt))) return { why: 'the notice is about no member that was removed' }
+      return limited(`dropped ${mail.member}`, () => noticeText(mail, receiver, run.options.lang))
     }
     const about = run.members.find(m => m.name === mail.member && m.program !== undefined && !m.removedAt)
     if (!toLead || !about) return { why: 'the notice is about no member on another program' }
@@ -71,15 +84,13 @@ function words(run: TeamRun, mail: Mail, receiver: string, toLead: boolean, room
     if (now - (room.notices.get(key) ?? -Infinity) < NOTICE_EVERY_MS) return { why: 'the same notice went out a short while ago' }
     return { text: noticeText(mail, receiver, run.options.lang, programOf(about)), count: () => room.notices.set(key, now) }
   }
-  // What a member wrote before it was removed still counts.
-  const sender = run.members.find(m => 'member' in mail.from && m.name === mail.from.member && m.program !== undefined && (!m.removedAt || mail.at < Date.parse(m.removedAt)))
   // Claude sessions write to each other with SendMessage, so only a member on another program writes through rein to one.
+  const sender = run.members.find(m => 'member' in mail.from && m.name === mail.from.member && m.program !== undefined)
   if (!sender) return { why: 'the sender is not a member on another program' }
-  const times = () => lastHour(room.sent.get(sender.name) ?? [], now)
-  if (times().length >= MAIL_PER_HOUR) return 'wait'
+  // Of a removed member, only what waited as it was removed goes in. The removal takes the rest and tells the lead.
+  if (!maySend(sender, mail.id)) return 'wait'
   const tag = crypto.randomUUID().replace(/-/g, '').slice(0, 12)
-  // Read again when counted: another receiver's delivery may have gone out meanwhile.
-  return { text: frameForClaude(sender.name, programOf(sender), mail.text, tag), count: () => room.sent.set(sender.name, [...times(), now]) }
+  return limited(sender.name, () => frameForClaude(sender.name, programOf(sender), mail.text, tag))
 }
 
 /**
@@ -116,9 +127,22 @@ async function report($: EngineInterface, root: string, run: TeamRun, receiver: 
   if (!owed) return
   const now = await $.clock.now()
   const id = newId(now)
-  await $.fs.write(`${root}/${owed.to}/${id}.tmp`, mailFile({ id, at: now, ...owed.report }), { ifVersion: 0 })
-  await $.fs.rename(`${root}/${owed.to}/${id}.tmp`, `${root}/${owed.to}/${id}.json`)
+  // Never through a link: a report that cannot go to its sender goes to the lead.
+  let to = owed.to
+  if (!(await isUsable($, `${root}/${to}`))) to = 'lead'
+  if (!(await isUsable($, `${root}/${to}`))) return $.ui.log(`rein-hub: ${root}/${to} is a link or a file, so a notice was not written`)
+  await $.fs.write(`${root}/${to}/${id}.tmp`, mailFile({ id, at: now, ...owed.report }), { ifVersion: 0 })
+  await $.fs.rename(`${root}/${to}/${id}.tmp`, `${root}/${to}/${id}.json`)
 }
+
+/** Whether a file can be written in `dir`: a folder that is no link, or one that is not there yet. */
+async function isUsable($: EngineInterface, dir: string): Promise<boolean> {
+  const stat = await $.fs.stat(dir).catch(() => undefined)
+  return stat === undefined || (stat.kind === 'dir' && !stat.isLink)
+}
+
+/** rein's own word that a message was not delivered: owed as a queued message is, though nobody marked it. */
+const isReport = (mail: Mail | undefined): boolean => mail !== undefined && 'notice' in mail && mail.notice === 'not-delivered'
 
 async function isThere($: EngineInterface, path: string): Promise<boolean> {
   return (await $.fs.stat(path).catch(() => undefined)) !== undefined
@@ -132,36 +156,51 @@ async function ended($: EngineInterface, root: string, run: TeamRun, receiver: s
   const dir = `${root}/${receiver}`
   // `ifVersion: 0`: a new file, and never through a link.
   if (result !== 'unclear') await $.fs.write(`${dir}/${id}.result`, `${JSON.stringify(result)}\n`, { ifVersion: 0 })
-  if (await isThere($, `${dir}/${id}.queued`)) {
-    if (mail && (result === 'unclear' || result.status !== 'delivered')) await report($, root, run, receiver, mail, result === 'unclear' ? 'unknown' : 'refused')
-    await $.fs.remove(`${dir}/${id}.queued`)
-  }
+  const isMarked = await isThere($, `${dir}/${id}.queued`)
+  if (mail && (isMarked || isReport(mail)) && (result === 'unclear' || result.status !== 'delivered')) await report($, root, run, receiver, mail, result === 'unclear' ? 'unknown' : 'refused')
+  if (isMarked) await $.fs.remove(`${dir}/${id}.queued`)
   if (result !== 'unclear') await $.fs.remove(`${dir}/${id}.taken`)
 }
 
-/** Reports the queued messages whose deliverer died with them. */
+/**
+ * Looks after what a deliverer died with, ten minutes after it is first seen: a queued message or a report is reported,
+ * and rein's notice to the lead goes back to wait, since nobody else would hear of it.
+ */
 async function sweep($: EngineInterface, root: string, run: () => Promise<TeamRun>, receiver: string, names: ReadonlySet<string>, room: Mailroom): Promise<void> {
   const dir = `${root}/${receiver}`
   for (const name of names) {
     const id = name.slice(0, -'.taken'.length)
-    if (!name.endsWith('.taken') || !isMailId(id) || !names.has(`${id}.queued`)) continue
+    if (!name.endsWith('.taken') || !isMailId(id)) continue
+    const key = `${dir}/${id}`
     const now = await $.clock.now()
-    const since = room.taken.get(`${dir}/${id}`) ?? now
-    room.taken.set(`${dir}/${id}`, since)
-    if (now - since < STALE_MS) continue
+    if ((room.later.get(key) ?? 0) > now) continue
     const mail = await readMail($, `${dir}/${name}`, id)
-    if (mail) await report($, root, await run(), receiver, mail, 'unknown')
-    await $.fs.remove(`${dir}/${id}.queued`)
-    await $.fs.remove(`${dir}/${name}`)
-    room.taken.delete(`${dir}/${id}`)
+    const isNotice = receiver === 'lead' && mail !== undefined && 'notice' in mail
+    const isMarked = names.has(`${id}.queued`)
+    if (!isMarked && !isNotice && !isReport(mail)) {
+      room.later.set(key, now + LOOK_AGAIN_MS)
+      continue
+    }
+    const since = room.taken.get(key) ?? now
+    room.taken.set(key, since)
+    if (now - since < STALE_MS) continue
+    if (mail && !isNotice) await report($, root, await run(), receiver, mail, 'unknown')
+    if (isMarked) await $.fs.remove(`${dir}/${id}.queued`)
+    if (isNotice) await $.fs.rename(`${dir}/${name}`, `${dir}/${id}.json`)
+    else await $.fs.remove(`${dir}/${name}`)
+    room.taken.delete(key)
   }
 }
 
 /** Delivers what waits in the run's mail folder for the lead and its Claude members, oldest first for each. Only the lead does. */
 export async function deliverMail($: EngineInterface, stateDir: string, runId: string, rows: readonly HubRow[], room: Mailroom): Promise<void> {
   // A member that has the hub too delivers nothing.
-  room.isLead ||= rows.some(r => r.isLead && r.isLeadHere)
-  if (!room.isLead) return
+  if (!room.isLead) {
+    const isNamed = rows.some(r => r.isLead && r.isLeadHere)
+    if (!isNamed && !(await read($, wasLead))) return
+    room.isLead = true
+    if (isNamed) await update($, wasLead, () => true)
+  }
   const root = mailRoot(`${stateDir}/${runId}`)
   let record: TeamRun | undefined
   const run = async (): Promise<TeamRun> => (record ??= migrateRun(JSON.parse(await $.fs.read(`${stateDir}/${runId}.json`))))
@@ -190,9 +229,13 @@ export async function deliverMail($: EngineInterface, stateDir: string, runId: s
         } else if (!('why' in to) && (room.isBusy || room.isHeld)) break
         const now = await $.clock.now()
         if (!('why' in to)) {
-          // What is over the limit is not touched.
+          // What has to wait is not touched, and not read again for a while.
+          if ((room.later.get(`${dir}/${id}`) ?? 0) > now) continue
           const seen = await readMail($, `${dir}/${id}.json`, id)
-          if (seen && words(await run(), seen, receiver, !member, room, now) === 'wait') continue
+          if (seen && words(await run(), seen, receiver, !member, room, now) === 'wait') {
+            room.later.set(`${dir}/${id}`, now + LOOK_AGAIN_MS)
+            continue
+          }
         }
         const taken = `${dir}/${id}.taken`
         try {

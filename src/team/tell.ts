@@ -5,9 +5,9 @@
  */
 import { RefusedError, UsageError } from '../args.js';
 import { clean } from '../shared/clean-text.js';
-import { MAIL_PER_HOUR, MAX_MAIL_TEXT, type MailResult, type MailSender } from '../shared/mail.js';
+import { MAIL_PER_HOUR, MAX_MAIL_TEXT, maySend, type MailResult, type MailSender } from '../shared/mail.js';
 import { findMember } from './commands.js';
-import { countSent, mailState, markQueued, MEMBER_NAME_ENV, newMailId, sentLastHour, writeMail } from './mail.js';
+import { countSent, finishMail, mailState, markQueued, MEMBER_NAME_ENV, newMailId, sentLastHour, takeMail, tellDropped, writeMail } from './mail.js';
 import { memberHost, type TeamPorts } from './ports.js';
 import { hostOf, refuseOlder, type RunMember, type TeamRun } from './registry.js';
 import { RUN_ENV } from './session-args.js';
@@ -85,17 +85,34 @@ export function tell(to: string, text: string, ports: TeamPorts): Told {
     return refused(`rein cannot keep the count of your messages (${(err as NodeJS.ErrnoException).code ?? (err as Error).message})`);
   }
   writeMail(run.run, receiver.name, mail, ports.env);
-  return waitFor(run.run, receiver.name, mail.id, ports);
+  return waitFor(run.run, sender.name, receiver.name, mail.id, ports);
 }
 
 const toldOf = (result: MailResult): Told =>
   result.status === 'delivered' ? { line: 'delivered', isOnItsWay: true } : { line: `not delivered: ${result.reason}`, isOnItsWay: false };
 
-function waitFor(run: string, receiver: string, id: string, ports: TeamPorts): Told {
+/**
+ * Takes back a message whose sender was removed while it waited, after the list of what still goes in was made: nobody
+ * would deliver it, and `queued` would be wrong. Undefined when it is not that, or someone else has the file.
+ */
+function takeBack(run: string, sender: string, receiver: string, id: string, ports: TeamPorts): Told | undefined {
+  const member = ports.runs.read(run).members.find((m) => m.name === sender);
+  if (!member || maySend(member, id) || !takeMail(run, receiver, id, ports.env)) return undefined;
+  const reason = 'you were removed from the team';
+  finishMail(run, receiver, id, { status: 'not-delivered', reason }, ports.env);
+  mailState(run, receiver, id, ports.env);
+  // The removal's own count did not have it.
+  tellDropped(run, sender, 1, ports.env);
+  return { line: `not delivered: ${reason}`, isOnItsWay: false };
+}
+
+function waitFor(run: string, sender: string, receiver: string, id: string, ports: TeamPorts): Told {
   for (let waited = 0; ; waited += POLL_MS) {
     const state = mailState(run, receiver, id, ports.env);
     if (typeof state === 'object') return toldOf(state);
     if (waited >= WAIT_MS) {
+      const taken = takeBack(run, sender, receiver, id, ports);
+      if (taken) return taken;
       // Marked, then read once more: a deliverer that ended in between saw no mark.
       markQueued(run, receiver, id, ports.env);
       const last = mailState(run, receiver, id, ports.env);

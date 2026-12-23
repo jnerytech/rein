@@ -85,6 +85,11 @@ export interface RunMember {
   /** The program it runs on in place of Claude Code, and its session there (ADR 0021). Absent: Claude Code. */
   program?: { name: 'opencode'; session: string };
   /**
+   * Of a removed member, the ids of the messages that were waiting when it was removed and still go in (ADR 0021): the
+   * oldest 60. Nothing else it wrote is delivered.
+   */
+  lastMail?: string[];
+  /**
    * Its own git worktree (ADR 0005). Absent for a member in the main checkout, which works in
    * `run.cwd`; read the folder through `memberCwd`.
    */
@@ -251,7 +256,7 @@ function isObject(value: unknown): value is Fields {
 const KNOWN = {
   run: ['schemaVersion', 'run', 'team', 'cwd', 'startedAt', 'lead', 'members', 'options', 'stoppedAt', 'resumedAt', 'quotaState', 'modelCallsOver'],
   lead: ['persona', 'session', 'model', 'effort', 'pinned', 'autocompact', 'gateway'],
-  member: ['name', 'persona', 'session', 'tmux', 'host', 'model', 'effort', 'pinned', 'addedAt', 'removedAt', 'revivedAt', 'autocompact', 'gateway', 'program', 'worktree', 'workedIn'],
+  member: ['name', 'persona', 'session', 'tmux', 'host', 'model', 'effort', 'pinned', 'addedAt', 'removedAt', 'revivedAt', 'autocompact', 'gateway', 'program', 'lastMail', 'worktree', 'workedIn'],
   options: ['lang', 'permission', 'model', 'effort', 'tier', 'dynamic', 'autocompact', 'worktrees', 'workDir', 'board', 'specs', 'boardHolder', 'profile', 'network', 'gateway', 'gateways', 'account', 'quota', 'modelCalls'],
   dynamic: ['max', 'allow', 'model', 'effort', 'autocompact'],
 } as const;

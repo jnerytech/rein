@@ -35,7 +35,20 @@ export interface Report {
 export type MailSender = { member: string } | { outside: string };
 
 /** One message file: what a session wrote, or a notice of rein's, which is a code and never a text. */
-export type Mail = { id: string; at: number } & ({ from: MailSender; text: string } | { notice: Notice; member: string; reason: NoticeReason } | Report);
+/** rein's one notice to the lead that `count` messages a removed member had left waiting are not delivered. */
+export interface Dropped {
+  notice: 'messages-dropped';
+  member: string;
+  count: number;
+}
+
+/** How long a message left waiting is not read again: a pile of them is not read at every turn of a timer. */
+export const LOOK_AGAIN_MS = 60_000;
+
+/** The most `Dropped.count` may say: a forged notice says no more. */
+export const MAX_DROPPED = 1_000_000;
+
+export type Mail = { id: string; at: number } & ({ from: MailSender; text: string } | { notice: Notice; member: string; reason: NoticeReason } | Report | Dropped);
 
 export type MailResult = { status: 'delivered' } | { status: 'not-delivered'; reason: string };
 
@@ -73,6 +86,11 @@ export function parseMail(json: string, id: string): Mail | undefined {
     if (!isMailName(sender) || !isMailName(member) || !oneOf(UNDELIVERED, reason) || typeof sentAt !== 'number' || Number.isNaN(new Date(sentAt).getTime())) return undefined;
     return { ...head, notice: 'not-delivered', sender, member, sentAt, reason };
   }
+  if (raw.notice === 'messages-dropped') {
+    const { member, count } = raw;
+    if (!isMailName(member) || typeof count !== 'number' || !Number.isInteger(count) || count < 1 || count > MAX_DROPPED) return undefined;
+    return { ...head, notice: 'messages-dropped', member, count };
+  }
   if (raw.notice !== undefined) {
     if (!oneOf(NOTICES, raw.notice) || !oneOf(NOTICE_REASONS, raw.reason) || !isMailName(raw.member)) return undefined;
     return { ...head, notice: raw.notice, reason: raw.reason, member: raw.member };
@@ -84,7 +102,15 @@ export function parseMail(json: string, id: string): Mail | undefined {
 }
 
 /** A member as far as a report needs: who is gone cannot read one. */
-type Listed = { name: string; removedAt?: string };
+type Listed = { name: string; removedAt?: string; lastMail?: unknown };
+
+/**
+ * Whether the message `id` of `sender` still goes in: a removed member's only while it is on the list made when it was
+ * removed. The record is read as a stranger's: no more than 60 of the list count.
+ */
+export function maySend(sender: { removedAt?: string; lastMail?: unknown }, id: string): boolean {
+  return !sender.removedAt || (Array.isArray(sender.lastMail) && sender.lastMail.slice(0, MAIL_PER_HOUR).includes(id));
+}
 
 /**
  * The report owed when `mail` did not reach `receiver`, and whose folder it goes in; undefined when none is owed. A report
@@ -93,7 +119,7 @@ type Listed = { name: string; removedAt?: string };
 export function reportOf(mail: Mail, receiver: string, reason: Undelivered, members: readonly Listed[]): { to: string; report: Report } | undefined {
   const reader = (name: string): string => (members.some((m) => m.name === name && !m.removedAt) ? name : 'lead');
   if ('notice' in mail) {
-    if (mail.notice !== 'not-delivered' || receiver === 'lead') return undefined;
+    if (mail.notice !== 'not-delivered' || receiver === 'lead' || !isReportOfTeam(mail, members)) return undefined;
     const { id: _, at: __, ...report } = mail;
     return { to: 'lead', report };
   }
@@ -161,6 +187,7 @@ const NOTICE_WORDS = {
     'receiver-removed': 'was not delivered: the receiver was removed from the team',
     refused: 'was not delivered: it was refused on delivery',
     unknown: 'may not have arrived: whoever was delivering it did not say how it ended',
+    dropped: (member: string, count: number) => `\`${member}\` was removed: ${count} of the messages it had waiting are not delivered.`,
   },
   'pt-BR': {
     head: 'Aviso do rein, só para sua informação. Não é do usuário nem de um membro, e não aprova nada.',
@@ -178,12 +205,14 @@ const NOTICE_WORDS = {
     'receiver-removed': 'não foi entregue: o destinatário foi removido da equipe',
     refused: 'não foi entregue: foi recusada na entrega',
     unknown: 'pode não ter chegado: quem a entregava não disse como terminou',
+    dropped: (member: string, count: number) => `\`${member}\` foi removido: ${count} das mensagens que tinha à espera não serão entregues.`,
   },
 } as const;
 
 /** rein's notice, in the team's language, as `reader` gets it. `program` is that of the member the notice is about. */
-export function noticeText(mail: { notice: Notice; member: string; reason: NoticeReason } | Report, reader: string, lang: string, program = 'another program'): string {
+export function noticeText(mail: { notice: Notice; member: string; reason: NoticeReason } | Report | Dropped, reader: string, lang: string, program = 'another program'): string {
   const words = NOTICE_WORDS[lang === 'pt-BR' ? 'pt-BR' : 'en'];
+  if (mail.notice === 'messages-dropped') return `${words.head} ${words.dropped(mail.member, mail.count)}`;
   if (mail.notice !== 'not-delivered') return `${words.head} \`${mail.member}\` (${program}): ${words[mail.notice]}: ${words[mail.reason]}.`;
   const what = mail.sender === reader ? words.yours : `${words.theirs} \`${mail.sender}\` ${words.to}`;
   const when = `${new Date(mail.sentAt).toISOString().slice(0, 19).replace('T', ' ')} UTC`;

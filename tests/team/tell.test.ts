@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RefusedError, UsageError } from '../../src/args.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { parseTeamArgs } from '../../src/team/args.js';
+import { addMember } from '../../src/team/add.js';
 import { removeMember } from '../../src/team/commands.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { startTeam } from '../../src/team/launch.js';
@@ -273,6 +274,7 @@ describe('the mail folder', () => {
     writeMail(RUN, 'reviewer-01', { id: ID2, at: NOW.getTime(), notice: 'not-delivered', sender: 'reviewer-01', member: 'devops-01', sentAt: NOW.getTime(), reason: 'receiver-removed' }, t.env);
     t.ports.runs.update(RUN, (latest) => {
       latest.members[0]!.removedAt = new Date(NOW.getTime() + 1000).toISOString();
+      latest.members[0]!.lastMail = [ID];
     });
     const next = () => nextForProgram(t.run(), 'reviewer-01', t.env, new Map(), NOW.getTime() + 2000)?.text;
     expect(next()).toContain('my last words');
@@ -292,6 +294,100 @@ describe('the mail folder', () => {
     while (nextForProgram(t.run(), 'reviewer-01', t.env, sent, NOW.getTime())) delivered++;
     expect(delivered).toBe(60);
     expect(waitingMail(RUN, 'reviewer-01', t.env)).toHaveLength(1);
+  });
+
+  /** `count` messages of devops-01 wait for the member on opencode and the lead's next one, a millisecond apart. */
+  const id = (n: number) => `${NOW.getTime() + n}-0123456789ab`;
+  const pile = (t: ReturnType<typeof team>, count: number) => {
+    for (let i = 0; i < count; i++) writeMail(RUN, i % 2 ? 'lead' : 'reviewer-01', mail(id(i), 'devops-01', `m${i}`), t.env);
+  };
+  const remove = (t: ReturnType<typeof team>, name = 'devops-01', ports = t.ports) => removeMember(t.run(), name, () => {}, {}, NOW, ports);
+  const toLead = (t: ReturnType<typeof team>) => t.waiting('lead').filter((m) => m && 'notice' in m);
+  const listed = (t: ReturnType<typeof team>) => t.run().members.find((m) => m.name === 'devops-01')!.lastMail;
+
+  it('keeps the oldest 60 a removed member had waiting, for all receivers together, and tells the lead of the rest once', () => {
+    const t = team();
+    pile(t, 61);
+    remove(t);
+    expect(listed(t)).toEqual(Array.from({ length: 60 }, (_, i) => id(i)));
+    expect(toLead(t)).toEqual([{ id: expect.any(String), at: expect.any(Number), notice: 'messages-dropped', member: 'devops-01', count: 1 }]);
+    expect(waitingMail(RUN, 'reviewer-01', t.env)).toHaveLength(30);
+  });
+
+  it('says nothing to the lead when no more than 60 waited, and sends none that appears later, whatever time it claims', () => {
+    const t = team();
+    pile(t, 60);
+    remove(t);
+    expect(toLead(t)).toEqual([]);
+    writeMail(RUN, 'reviewer-01', { ...mail(id(0).replace('0123456789ab', 'ffffffffffff'), 'devops-01', 'late'), at: 1 }, t.env);
+    const sent = new Map<string, number[]>();
+    const texts: string[] = [];
+    for (let next; (next = nextForProgram(t.run(), 'reviewer-01', t.env, sent, NOW.getTime())); ) texts.push(next.text);
+    expect(texts).toHaveLength(30);
+    expect(texts.join()).not.toContain('late');
+  });
+
+  it('counts what the member was still writing while it was stopped', () => {
+    const t = team();
+    removeMember(t.run(), 'devops-01', () => writeMail(RUN, 'lead', mail(ID, 'devops-01', 'at the last moment'), t.env), {}, NOW, t.ports);
+    expect(toLead(t)).toMatchObject([{ notice: 'messages-dropped', count: 1 }]);
+    expect(t.waiting('lead').filter((m) => m && 'from' in m)).toEqual([]);
+  });
+
+  it('counts before the stop when a member removes itself', () => {
+    const t = team();
+    pile(t, 61);
+    let told = 0;
+    removeMember(t.run(), 'devops-01', () => (told = toLead(t).length), {}, NOW, t.inside('devops-01'));
+    expect(told).toBe(1);
+  });
+
+  it('answers not delivered, and tells the lead, when the sender was removed while its message waited', () => {
+    const t = team();
+    let isRemoved = false;
+    const ports: TeamPorts = {
+      ...t.inside('devops-01'),
+      sleep: () => {
+        if (isRemoved) return;
+        isRemoved = true;
+        // Listed before this message was written.
+        t.ports.runs.update(RUN, (latest) => {
+          latest.members[0]!.removedAt = NOW.toISOString();
+        });
+      },
+      now: () => NOW,
+    };
+    expect(tell('reviewer-01', 'too late', ports)).toEqual({ line: 'not delivered: you were removed from the team', isOnItsWay: false });
+    expect(waitingMail(RUN, 'reviewer-01', t.env)).toEqual([]);
+    expect(toLead(t)).toMatchObject([{ notice: 'messages-dropped', member: 'devops-01', count: 1 }]);
+  });
+
+  it('gives the lead a report owed to a member removed before it read it', () => {
+    const t = team();
+    writeMail(RUN, 'reviewer-01', { id: ID, at: 1, notice: 'not-delivered', sender: 'reviewer-01', member: 'devops-01', sentAt: 1, reason: 'unknown' }, t.env);
+    takeMail(RUN, 'reviewer-01', ID, t.env);
+    finishMail(RUN, 'reviewer-01', ID, { status: 'not-delivered', reason: 'gone' }, t.env);
+    expect(toLead(t)).toMatchObject([{ notice: 'not-delivered', sender: 'reviewer-01' }]);
+  });
+
+  it('forgets the list when the member is brought back', () => {
+    const t = team();
+    pile(t, 3);
+    remove(t);
+    expect(listed(t)).toHaveLength(3);
+    addMember(t.run(), 'devops-01', {}, catalog, NOW, t.ports);
+    expect(listed(t)).toBeUndefined();
+  });
+
+  it('keeps the list when the member brought back cannot start', () => {
+    const t = team();
+    pile(t, 3);
+    remove(t);
+    t.fake.host.start = () => {
+      throw new Error('no window');
+    };
+    expect(() => addMember(t.run(), 'devops-01', {}, catalog, NOW, t.ports)).toThrow('no window');
+    expect(listed(t)).toHaveLength(3);
   });
 
   it('leaves a notice to the lead as a code, with no text', () => {

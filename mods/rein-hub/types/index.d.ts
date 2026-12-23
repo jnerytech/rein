@@ -158,6 +158,8 @@ declare module 'claude-code' {
       solo: Shaped<SoloSnapshot | null>
       /** Whether /hub has the solo details open, in place of the line. */
       isSoloOpen: boolean
+      /** This session was seen as the team's lead: it stays it after a rename and a reload of the hub. */
+      isLead: boolean
       /** While the solo readings fail: when the last good one was, and when this failure was. */
       soloLost: { since: number; at: number } | null
     }
