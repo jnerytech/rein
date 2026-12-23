@@ -9,7 +9,6 @@ import { unknownPersona, UsageError } from '../args.js';
 import { readBlock, replyLanguage } from '../blocks.js';
 import { contextBlock, contextFolder, linesLabel, loadContext, type ContextFile } from '../context.js';
 import { openPlain } from '../fs-util.js';
-import { MAX_PROMPT_BYTES } from '../launch.js';
 import { checkoutRoot, contextRoot } from '../locations.js';
 import { reinManual } from '../manual.js';
 import { textsFor } from '../menu-texts.js';
@@ -29,8 +28,11 @@ import { teamText } from './texts.js';
 /** Built-in personas that drive Claude Code sessions and ask the person with its tools. */
 const CLAUDE_CODE_ONLY = new Set(['lead', 'persona-creator']);
 
-/** The program gets the text in an environment variable of its settings, beside the rest of them. */
-const MAX_SYSTEM_BYTES = MAX_PROMPT_BYTES - 16 * 1024;
+/**
+ * The program gets the text in one environment variable of its settings, beside a few KiB of them: Linux takes 131,071
+ * bytes there, counted as the JSON holds the text, escapes and all.
+ */
+const MAX_SYSTEM_BYTES = 120_000;
 
 /** The first of these the repository has is added to the prompt. */
 const INSTRUCTION_FILES = ['AGENTS.md', 'CLAUDE.md'];
