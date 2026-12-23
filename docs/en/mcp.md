@@ -27,6 +27,10 @@ It answers five queries:
 | `list_personas` | Each persona's name, description, whether it is rein's or yours, and its languages |
 | `read_persona` | The text of one persona |
 
+Times come in the local time of this machine, with the offset. `team_status` also says what each state in its answer
+means: a session that is `waiting` with `waitingFor: person` waits for you, at a permission prompt or a question in its
+terminal.
+
 It only reads. It has no actions yet: it cannot send a message to a team, stop it or start it.
 
 ## Claude Desktop, with rein in WSL
@@ -73,6 +77,16 @@ rein mcp config --client claude-code
 
 It prints one `claude mcp add` line. Run it: the server is then there in every folder. `claude mcp remove --scope user rein`
 takes it away.
+
+**Permissions.** In the default permission mode, Claude Code asks once for each of rein's tools in each folder; choose not
+to be asked again there. `claude -p` cannot ask: it refuses a tool that `--allowedTools` does not name, and still ends as
+a success. Name the ones it may use, after the message:
+
+```sh
+claude -p "How are my rein teams?" --allowedTools mcp__rein__list_teams,mcp__rein__team_status,mcp__rein__read_board
+```
+
+The persona queries are `mcp__rein__list_personas` and `mcp__rein__read_persona`.
 
 ## Personas
 

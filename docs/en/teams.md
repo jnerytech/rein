@@ -119,7 +119,8 @@ off: keep teams on separate parts of the code.
 
 **Status as data.** `rein team status --json` prints the same teams as JSON, for scripts: each team's name, project folder
 name, state, number of members, start time and quota level, and for the lead and each member the persona, state, model,
-effort, branch, context use and estimated cost, as the [hub](hub.md) last wrote them. It leaves out full paths, tmux and
+effort, branch, context use and estimated cost, as the [hub](hub.md) last wrote them. Times are in the local time of this
+machine, with the offset, and `stateMeanings` says what each state found means. It leaves out full paths, tmux and
 session names, process ids, the account, the gateway, network options and the board. The [MCP server](mcp.md) gives the same
 data to another AI program.
 
