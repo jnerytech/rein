@@ -87,7 +87,7 @@ export function configDenies(dir: string, key?: string): string[] {
  * a hook that allows file edits only in Claude Code's memory folder, deny rules on the project's files in
  * case hooks are off, and deny rules for integration commands. `root` is the project's absolute path (each of them, for
  * a repository with linked worktrees);
- * `worktrees` is the folder of the run's members' worktrees (ADR 0005, section 6), when it has some. `config` is rein's
+ * `worktrees` are the folders of the run's members' worktrees (ADR 0005, section 6), when it has some. `config` is rein's
  * config folder and the project's key: the persona folders there (and the old `context/` ones) are denied too, so a
  * Bash redirection cannot write them (ADR 0017, section 5).
  */
@@ -95,7 +95,7 @@ export function leadSettings(
   root: string | readonly string[],
   node: string = process.execPath,
   guard: string = fileURLToPath(new URL('../hooks/lead-guard.js', import.meta.url)),
-  worktrees?: string,
+  worktrees: readonly string[] = [],
   config?: { dir: string; key?: string },
   platform: NodeJS.Platform = process.platform,
 ): object {
@@ -108,7 +108,7 @@ export function leadSettings(
     },
     permissions: {
       // One Edit rule covers every file-editing tool; Claude Code warns about Write(path) and NotebookEdit(path) rules.
-      deny: [...[root].flat().map(deny), ...(worktrees ? [deny(worktrees)] : []), ...reinConfig.map(deny), ...commandDenies(LEAD_DENIED_COMMANDS)],
+      deny: [...[root].flat().map(deny), ...worktrees.map(deny), ...reinConfig.map(deny), ...commandDenies(LEAD_DENIED_COMMANDS)],
     },
   };
 }

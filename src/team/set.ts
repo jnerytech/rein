@@ -11,6 +11,7 @@ import { claudeBin } from '../launch.js';
 import { textsFor, type MenuTexts } from '../menu-texts.js';
 import { DEFAULT_TIER, type Tier } from '../options.js';
 import { pickTuning, type PersonaCatalog } from '../personas.js';
+import { namesWorktreesDir } from '../shared/run-record.js';
 import { checkTeamAccount } from './account.js';
 import { checkConnection } from './connection-check.js';
 import { DYNAMIC_WARNING_THRESHOLD } from './definition.js';
@@ -18,7 +19,7 @@ import { realPorts, type TeamPorts } from './ports.js';
 import { restartMembers, type RestartOutcome } from './refresh.js';
 import { activeMembers, memberCwd, refuseOlder, stoppedMessage, type RunMember, type TeamRun } from './registry.js';
 import { catalogTuning, type TuningOf } from './run-factory.js';
-import { choosePlace, requireFolder, requirePlaces, worktreeBase, worktreesDir, type NoWorktrees } from './workspace.js';
+import { choosePlace, requireFolder, requirePlaces, runWorktreesDir, worktreeBase, type NoWorktrees } from './workspace.js';
 
 export interface TeamChange {
   tier?: Tier;
@@ -114,7 +115,7 @@ export function switchWorktrees(run: TeamRun, on: boolean, ports: TeamPorts): vo
   }
   if (worktrees) {
     // Before new members are sent to a disk that is not there (ADR 0005, section 9.4).
-    requireFolder(run, worktreesDir(run.run, ports.env), ports);
+    requireFolder(run, runWorktreesDir(run, ports.env), ports);
     delete worktrees.newMembers;
     return;
   }
@@ -123,7 +124,9 @@ export function switchWorktrees(run: TeamRun, on: boolean, ports: TeamPorts): vo
     const why = textsFor(run.options.lang).change.noWorktrees;
     throw new RefusedError(why[base.reason as Exclude<NoWorktrees, 'off'>](run.cwd));
   }
-  run.options.worktrees = { base: base.base, mount: choosePlace(run.run, run.options.lang, ports) };
+  const { dir, mount } = choosePlace(run.run, run.options.lang, ports);
+  // An older record stays readable by the rein that made it: it names no folder, and uses the one under the state folder.
+  run.options.worktrees = { base: base.base, ...(namesWorktreesDir(run) ? { dir } : {}), mount };
 }
 
 /**

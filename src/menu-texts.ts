@@ -453,9 +453,16 @@ const en = {
   place: {
     unmounted: (folder: string, mount: string): string =>
       `${folder} is not available: nothing is mounted at ${mount}. Mount that disk, then run the command again.`,
+    badMount: (folder: string): string => `${folder} is not available: the mount point in the run record is not a path, so rein cannot tell whether its disk is there.`,
     unreadable: (folder: string, code: string): string => `${folder} is not available: rein cannot look at it (${code}).`,
     unwritable: (folder: string): string => `rein cannot write to ${folder}, where the members' worktrees go.`,
     stale: (folder: string): string => `${folder} is left over from a worktree git no longer has: move the folder away, then run the command again.`,
+    notRecorded: (folder: string, branch: string): string => `the run record does not name ${folder} and ${branch} as this member's worktree`,
+    linked: (folder: string): string => `the path ${folder} goes through a link`,
+    branchInUse: (branch: string, folder: string): string => `git shows the branch ${branch} in use in ${folder}`,
+    notWorktree: (folder: string): string => `git does not confirm that ${folder} is this member's worktree (see git worktree list)`,
+    badFolder: (folder: string): string => `the run record names ${folder} as the folder of the worktrees, which is not one rein makes for this run`,
+    linkKept: (folder: string): string => `${folder} is a link, so rein keeps it and the folder it leads to`,
   },
   /** A run named by its team (`rein team stop coe-gen-ia`): what is said when the name does not point at one run. */
   runName: {
@@ -1489,9 +1496,16 @@ const ptBR: MenuTexts = {
   },
   place: {
     unmounted: (folder, mount) => `${folder} não está disponível: não há nada montado em ${mount}. Monte esse disco e rode o comando de novo.`,
+    badMount: (folder) => `${folder} não está disponível: o ponto de montagem no registro da run não é um caminho, então o rein não sabe se o disco está lá.`,
     unreadable: (folder, code) => `${folder} não está disponível: o rein não consegue acessar essa pasta (${code}).`,
     unwritable: (folder) => `O rein não consegue escrever em ${folder}, onde ficam as worktrees dos membros.`,
     stale: (folder) => `${folder} sobrou de uma worktree que o git não tem mais: mova essa pasta para outro lugar e rode o comando de novo.`,
+    notRecorded: (folder, branch) => `o registro da run não aponta ${folder} e ${branch} como a worktree deste membro`,
+    linked: (folder) => `o caminho ${folder} passa por um link`,
+    branchInUse: (branch, folder) => `o git mostra o branch ${branch} em uso em ${folder}`,
+    notWorktree: (folder) => `o git não confirma que ${folder} é a worktree deste membro (veja git worktree list)`,
+    badFolder: (folder) => `o registro da run aponta ${folder} como a pasta das worktrees, e o rein não cria essa pasta para esta run`,
+    linkKept: (folder) => `${folder} é um link, então o rein mantém o link e a pasta para onde ele aponta`,
   },
   runName: {
     several: (name) => `"${name}" é a equipe de várias runs neste projeto; diga a que você quer:`,

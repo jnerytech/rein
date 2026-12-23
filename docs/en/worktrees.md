@@ -78,6 +78,23 @@ and `rein team prune --discard` remove the worktree and its branch with whatever
 they dropped. Without it, rein keeps the work and says so; the lead asks you before it uses `--discard`. A
 run whose worktrees still hold work is kept by `prune`, and `prune --dry-run` says so.
 
+## What rein checks before it deletes
+
+The run record is a file a member can write, so rein does not delete on its word. Before a reset, a removal
+or a discard, `--discard` included, it confirms that:
+
+- the record is the one of the run you named, and its worktrees folder is named for that run;
+- the folder is `<worktrees folder>/<member>` and the branch `rein/<run>/<member>`;
+- no part of the path is a link;
+- git lists that folder as this member's worktree, and shows the branch in no other folder.
+
+When one of these fails, rein keeps the worktree and the branch and says why. A member does not start in a
+folder that git does not confirm as its worktree: `resume` leaves that member out and brings back the
+others, and `refresh` does not stop it. `resume` starts nothing when the record names a wrong worktrees
+folder. `prune` removes only the worktrees rein made and then the run's folder once it is empty: files of
+yours stay, and so does a link you made at that folder, with the folder it leads to. When the project
+folder and a member's worktree are both gone, there is nothing left to protect, and `prune` removes the run.
+
 ## A disk that is not mounted
 
 The state folder, and the worktrees with it, can be on a disk of its own. When that disk is not mounted,

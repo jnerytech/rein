@@ -78,7 +78,7 @@ describe('start', () => {
     start(f, teamFromPersonas(['developer', 'reviewer']));
     const run = theRun(f);
     const dev = memberOf(f, 'developer-01');
-    expect(run.options.worktrees).toEqual({ base: 'main', mount: expect.any(String) });
+    expect(run.options.worktrees).toEqual({ base: 'main', dir: expect.any(String), mount: expect.any(String) });
     expect(dev.worktree).toEqual({
       root: join(worktreesDir(run.run, f.env), 'developer-01'),
       cwd: join(worktreesDir(run.run, f.env), 'developer-01'),
@@ -235,7 +235,7 @@ describe('the lead guard', () => {
   it("denies edits in the run's worktrees only when the run has them", () => {
     const f = fixture();
     const without = leadSettings('/repo', 'node', '/guard.js') as { permissions: { deny: string[] } };
-    const withWt = leadSettings('/repo', 'node', '/guard.js', '/state/rein/teams/worktrees/t-01') as typeof without;
+    const withWt = leadSettings('/repo', 'node', '/guard.js', ['/state/rein/teams/worktrees/t-01']) as typeof without;
     expect(withWt.permissions.deny.slice(0, 2)).toEqual(['Edit(//repo/**)', 'Edit(//state/rein/teams/worktrees/t-01/**)']);
     expect(withWt.permissions.deny.slice(2)).toEqual(without.permissions.deny.slice(1));
     start(f, teamFromPersonas(['developer']));
@@ -364,17 +364,26 @@ describe('refresh', () => {
     const dev = memberOf(f, 'developer-01');
     sh(f.repo, 'worktree', 'unlock', dev.worktree!.root);
     rmSync(dev.worktree!.root, { recursive: true });
-    // Something that is not a worktree takes its place.
+    // A hook that fails makes git report a failure after it made the worktree.
+    mkdirSync(join(f.repo, '.git', 'hooks'), { recursive: true });
+    writeFileSync(join(f.repo, '.git', 'hooks', 'post-checkout'), '#!/bin/sh\nexit 1\n');
+    chmodSync(join(f.repo, '.git', 'hooks', 'post-checkout'), 0o755);
+    expect(() => refreshMembers(theRun(f), ['developer-01'], {}, catalog, f.ports)).toThrow(
+      /^developer-01: its worktree could not be created again \([\s\S]+\); run rein team resume after fixing it$/,
+    );
+    expect(f.ports.host.starts).toEqual([]);
+  });
+
+  it('does not stop the member when something else took the place of its worktree', () => {
+    const f = running();
+    const dev = memberOf(f, 'developer-01');
+    sh(f.repo, 'worktree', 'unlock', dev.worktree!.root);
+    rmSync(dev.worktree!.root, { recursive: true });
     mkdirSync(dev.worktree!.root, { recursive: true });
     writeFileSync(join(dev.worktree!.root, 'in-the-way.txt'), 'x');
-    let error: unknown;
-    try {
-      refreshMembers(theRun(f), ['developer-01'], {}, catalog, f.ports);
-    } catch (err) {
-      error = err;
-    }
-    expect(error).toBeInstanceOf(RefusedError);
-    expect((error as Error).message).toMatch(/^developer-01: its worktree could not be created again \([\s\S]+\); run rein team resume after fixing it$/);
+    const stop = vi.spyOn(f.ports.host, 'stop');
+    expect(() => refreshMembers(theRun(f), ['developer-01'], {}, catalog, f.ports)).toThrow('developer-01: git does not confirm');
+    expect(stop).not.toHaveBeenCalled();
     expect(f.ports.host.starts).toEqual([]);
   });
 });
@@ -410,7 +419,7 @@ describe('worktree safety (SP-10)', () => {
     const f = fixture();
     sh(f.repo, 'tag', 'main', 'HEAD');
     start(f, teamFromPersonas(['developer']));
-    expect(theRun(f).options.worktrees).toEqual({ base: 'main', mount: expect.any(String) });
+    expect(theRun(f).options.worktrees).toEqual({ base: 'main', dir: expect.any(String), mount: expect.any(String) });
   });
 
   it('removes what a failed add made, so the same member can be added again', () => {

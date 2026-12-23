@@ -11,7 +11,7 @@ import { teamFromPersonas } from '../../src/team/definition.js';
 import { claimNewRun } from '../../src/team/launch.js';
 import { realPorts } from '../../src/team/ports.js';
 import { prune, pruneCandidates, pruneRuns, shortPath } from '../../src/team/prune.js';
-import { boardPath, deleteRun, fsRunStore, listRuns, readRun, stateDir, withRunLock, writeRun, type TeamRun } from '../../src/team/registry.js';
+import { boardPath, deleteRun, fsRunStore, listRuns, readRun, RUN_SCHEMA_VERSION, stateDir, withRunLock, writeRun, type TeamRun } from '../../src/team/registry.js';
 import { renderBoard } from '../../src/templates.js';
 import { sh, write } from '../fakes/repo.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
@@ -452,7 +452,7 @@ describe("rein team prune on disk: rein's files go, Claude Code's stay", () => {
     run.stoppedAt = NOW.toISOString();
     writeRun(run, dir);
     const file = join(dir, `${run.run}.json`);
-    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), schemaVersion: 6 }));
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), schemaVersion: RUN_SCHEMA_VERSION + 1 }));
     const ports = realPorts();
     const warn = vi.spyOn(console, 'error').mockImplementation(() => {});
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});

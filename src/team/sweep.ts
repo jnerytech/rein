@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import type { TeamPorts } from './ports.js';
 import type { ReadRun, RunMember, TeamRun } from './registry.js';
-import { placeState, whyUnavailable, worktreeSpec, type Unavailable } from './workspace.js';
+import { ownWorktree, placeState, whyUnavailable, worktreeSpec, type Unavailable } from './workspace.js';
 import { discard, isForgotten, remove, reset, state, type Git, type WorktreeSpec, type WorktreeState } from './worktree.js';
 
 /**
@@ -54,6 +54,8 @@ export interface SweepEntry {
   leaving: boolean;
   /** Its folder was not available, so rein does not know what it holds. */
   away?: true;
+  /** rein could not confirm that it is the member's worktree, so it did not look into it or change it. */
+  refused?: true;
 }
 
 type Action = 'reset' | 'unchanged' | 'remove' | 'discard' | 'busy' | 'keep';
@@ -69,6 +71,7 @@ interface Decision {
   work?: string;
   note?: string;
   away?: true;
+  refused?: true;
 }
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -135,9 +138,12 @@ function decide(run: TeamRun, member: RunMember, spec: WorktreeSpec, ports: Team
     if (!opts.discard) return { ...base, away, note: awayNote(place) };
   }
   // The folder first: it costs no git, and the branch only matters when the folder is gone.
-  if (!away && !existsSync(spec.path) && !git(spec.repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${spec.branch}`]).ok) {
-    // A removed member's record may still name it (one from before `forget`): it was cleaned when it was removed.
-    if (member.removedAt) return undefined;
+  const cleaned = !away && !existsSync(spec.path) && !git(spec.repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${spec.branch}`]).ok;
+  // A removed member's record may still name it (one from before `forget`): it was cleaned when it was removed.
+  if (cleaned && member.removedAt) return undefined;
+  const why = ownWorktree(run, member.name, spec, ports, git);
+  if (why) return { ...base, refused: true, note: why };
+  if (cleaned) {
     // Gone already (removed by hand, or by an earlier sweep that was cut short): git's own list is cleaned.
     return leaving
       ? { ...base, action: 'remove' }
@@ -174,6 +180,7 @@ function entry(d: Decision, outcome: SweepOutcome, note?: string): SweepEntry {
     ...(d.work ? { work: d.work } : {}),
     ...((note ?? d.note) ? { note: note ?? d.note } : {}),
     ...(d.away ? { away: d.away } : {}),
+    ...(d.refused ? { refused: d.refused } : {}),
   };
 }
 
@@ -217,6 +224,11 @@ function apply(d: Decision, latest: TeamRun, ports: TeamPorts, git: Git): SweepE
   if (d.action === 'reset' || d.action === 'remove') {
     const place = placeState(latest, d.spec.path, ports);
     if (place.state === 'unavailable') return entry(d, 'kept', awayNote(place));
+  }
+  // Again, under the lock, with the record as it is now.
+  if (d.action === 'reset' || d.action === 'remove' || d.action === 'discard') {
+    const why = ownWorktree(latest, d.member.name, d.spec, ports, git);
+    if (why) return entry({ ...d, work: undefined, refused: true }, 'kept', why);
   }
   switch (d.action) {
     case 'remove': {
@@ -267,8 +279,8 @@ export function describeEntry(e: SweepEntry, base: string): string {
     case 'busy':
       return `${e.member}: merged, but busy; a later sweep resets it`;
     case 'kept': {
-      // Nothing was read of a worktree that is not available, so it is not called work.
-      if (e.away) return `${e.member}: kept (${e.note}) in ${where}`;
+      // Nothing was read of a worktree that is not available, or not confirmed as the member's, so it is not called work.
+      if (e.away || e.refused) return `${e.member}: kept (${e.note}) in ${where}`;
       const what = e.work ? `${e.work}` : e.note ?? 'not changed';
       const why = e.work && e.note ? `; ${e.note}` : '';
       return `${e.member}: kept ${e.leaving ? 'unmerged work' : 'in progress'} (${what}${why}) in ${where}`;
@@ -290,6 +302,11 @@ export function sweepRun(id: string, ports: TeamPorts, opts: SweepOptions = {}):
   const run = ports.runs.read(id) as ReadRun;
   if (run.newer) {
     if (!opts.dryRun) ports.out.warn(`rein: run ${run.run} was written by a newer rein; its worktrees were not swept`);
+    return [];
+  }
+  // A record that names another run would have that run's worktrees decided under this one's name.
+  if (run.run !== id) {
+    if (!opts.dryRun) ports.out.warn(`rein: the record of run ${id} names another run (${run.run}); its worktrees were not swept`);
     return [];
   }
   if (!run.options.worktrees) return [];

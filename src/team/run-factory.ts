@@ -11,7 +11,7 @@ import { teamFolder, terminalNetwork } from './account.js';
 import { LEAD_NAME, LEAD_PERSONA, DEFAULT_DYNAMIC_MAX, isValidName, memberNameFor, numberMembers, type TeamDef } from './definition.js';
 import { realPorts, type RunStore, type TeamPorts } from './ports.js';
 import { boardHolder, boardUser } from './project-board.js';
-import { ALL_WORKTREES, choosePlace, hasLeftovers, memberWorktree, worktreeBase, type WorkspaceOf } from './workspace.js';
+import { ALL_WORKTREES, choosePlace, hasLeftovers, memberWorktree, runWorktreesDir, worktreeBase, type WorkspaceOf } from './workspace.js';
 import { activeMembers, fsRunStore, runDir, RUN_SCHEMA_VERSION, runIdAfter, sessionNameFor, tmuxNameFor, type MemberHost, type RunMember, type TeamRun } from './registry.js';
 import { NO_PROFILES, type TeamProfiles } from './profiles.js';
 import { normalizeModelCalls } from '../shared/model-calls.js';
@@ -117,6 +117,7 @@ export function createRun(def: TeamDef, team: string, cwd: string, opts: CreateR
   }
   const workDir = paths.runs !== undefined && keepsOut(join(paths.runs, id)) ? join(paths.runs, id) : runDir(id, ports.env);
   const addedAt = now.toISOString();
+  const place = 'base' in base ? choosePlace(id, lang, ports) : undefined;
   // The project's board when the project shares one and no team holds it; the claim checks again, under the lock.
   const shared = paths.boardMode === 'project' && boardUser(paths.projectBoard, id, { ...ports, runs: runsFor(opts.dir, ports) }) === undefined;
   const board = shared ? paths.projectBoard : join(workDir, 'board.md');
@@ -140,7 +141,7 @@ export function createRun(def: TeamDef, team: string, cwd: string, opts: CreateR
       ...gatewayField(profiles.of(m.persona, m.name)),
       session: sessionNameFor(id, m.name),
       ...hostFields(ports.host.kind, tmuxNameFor(id, m.name)),
-      ...('base' in base && workspaceOf(m.persona, lang) === 'worktree' ? { worktree: memberWorktree(id, m.name, cwd, base.repo, ports.env) } : {}),
+      ...('base' in base && place && workspaceOf(m.persona, lang) === 'worktree' ? { worktree: memberWorktree(place.dir, id, m.name, cwd, base.repo) } : {}),
       addedAt,
     })),
     options: {
@@ -149,7 +150,7 @@ export function createRun(def: TeamDef, team: string, cwd: string, opts: CreateR
       model: def.model,
       effort: def.effort,
       ...(def.tier !== undefined ? { tier: def.tier } : {}),
-      ...('base' in base ? { worktrees: { base: base.base, mount: choosePlace(id, lang, ports) } } : {}),
+      ...('base' in base && place ? { worktrees: { base: base.base, ...place } } : {}),
       workDir,
       board,
       // The Claude Code folder the team's sessions take their account from (ADR 0012, section 10): written before the first starts.
@@ -247,7 +248,7 @@ export function newMember(
     autocompact: resolveWindow(env, autocompact, dynamic?.autocompact, run.options.autocompact),
     ...gatewayField(gateway),
     ...(run.options.worktrees && run.options.worktrees.newMembers !== false && workspaceOf(persona, run.options.lang) === 'worktree'
-      ? { worktree: memberWorktree(run.run, memberName, run.cwd, repoOf(run.cwd), env) }
+      ? { worktree: memberWorktree(runWorktreesDir(run, env), run.run, memberName, run.cwd, repoOf(run.cwd)) }
       : {}),
     addedAt: now.toISOString(),
   };

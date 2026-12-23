@@ -1,5 +1,5 @@
 import { confirm, multiselect } from '@clack/prompts';
-import { existsSync, lstatSync, mkdirSync, readFileSync, rmdirSync, rmSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { UsageError } from '../args.js';
 import { ask, wordKeyHints } from '../interactive.js';
@@ -17,7 +17,7 @@ import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import { resolveRunName } from './run-name.js';
 import { boardPath, hostOf, RunBusyError, runDir, runWorkDir, sameProject, type ReadRun, type RunMember, type TeamRun } from './registry.js';
 import { keptWork, sweepRun, type SweepEntry } from './sweep.js';
-import { worktreesDir } from './workspace.js';
+import { removeRunFolder } from './workspace.js';
 
 export type PruneState = 'stopped' | 'resumable' | 'running';
 
@@ -148,7 +148,8 @@ function whyHeld(held: SweepEntry[]): { working: string[]; reasons: string } {
 function dryRunLine(entry: PruneEntry, now: Date, withFolder: boolean, ports: TeamPorts, discard: boolean | undefined, home?: string): string {
   if (entry.state === 'running') return `${entry.run.run} is running: skipped`;
   if ((entry.run as ReadRun).newer) return `${entry.run.run} was written by a newer rein: skipped`;
-  const kept = discard ? [] : keptWork(sweepRun(entry.run.run, ports, { dryRun: true, leaving: true }));
+  // With `--discard` too: what rein cannot confirm as a member's stays, and the real command says so.
+  const kept = keptWork(sweepRun(entry.run.run, ports, { dryRun: true, leaving: true, discard }));
   if (kept.length) {
     const { working, reasons } = whyHeld(kept);
     const holds = working.length ? `holds work in worktrees: skipped (${working.join(', ')}); rein team prune --discard drops it` : 'is skipped';
@@ -253,15 +254,6 @@ function archiveBoard(run: TeamRun, ports: TeamPorts): string | undefined {
   }
 }
 
-/** The run's folder of worktrees, left empty once its members' worktrees are removed; one that still holds something stays. */
-function removeWorktreesDir(run: string, ports: TeamPorts): void {
-  try {
-    rmdirSync(worktreesDir(run, ports.env));
-  } catch {
-    // Not there, or not empty: a worktree is kept in it.
-  }
-}
-
 /**
  * Deletes what rein made for each run: `<run>.json`, `<run>/` and `<run>.lock` (the store removes
  * them under the run's lock, which goes with it), its board folder in the repository, and its
@@ -303,7 +295,7 @@ export function pruneRuns(runs: TeamRun[], ports: TeamPorts = realPorts(), opts:
           if (keepOrCloseDead(now, ports, closed, notClosed)) return true;
           if (!opts.discard) archived = archiveBoard(now, ports);
           removeWorkDir(now, ports);
-          removeWorktreesDir(run.run, ports);
+          removeRunFolder(now, ports);
           return false;
         },
       });

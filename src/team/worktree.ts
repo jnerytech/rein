@@ -1,5 +1,5 @@
-import { chmodSync, existsSync, lstatSync, mkdirSync, realpathSync } from 'node:fs';
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { copyNewFile } from '../fs-util.js';
 import { runGit, type GitResult } from '../locations.js';
 
@@ -303,13 +303,59 @@ export function reset(git: Git, spec: WorktreeSpec, checked: WorktreeState): Res
   return { ok: true };
 }
 
-/** Whether git lists a worktree at `path`; undefined when git does not answer. A folder is compared by where it really is. */
-export function isListed(git: Git, repo: string, path: string): boolean | undefined {
+/** A folder as it is compared: by where it really is, as far as it exists. */
+export function realFolder(path: string): string {
+  if (existsSync(path)) return realpathSync.native(path);
+  return dirname(path) === path ? resolve(path) : join(realFolder(dirname(path)), basename(path));
+}
+
+/** A worktree as git lists it: its folder (see `realFolder`), the full name of its branch and why it is locked. */
+export interface ListedWorktree {
+  path: string;
+  branch?: string;
+  lock?: string;
+}
+
+/** The worktrees git lists for `repo`; undefined when git does not answer. */
+export function listedWorktrees(git: Git, repo: string): ListedWorktree[] | undefined {
   const list = git(repo, ['worktree', 'list', '--porcelain']);
   if (!list.ok) return undefined;
-  const real = (at: string): string => (existsSync(at) ? realpathSync.native(at) : resolve(at));
-  const wanted = real(path);
-  return list.out.split('\n').some((line) => line.startsWith('worktree ') && real(line.slice('worktree '.length).trim()) === wanted);
+  return list.out
+    .split(/\r?\n\r?\n/)
+    .filter((block) => block.startsWith('worktree '))
+    .map((block) => {
+      const lines = block.split(/\r?\n/);
+      const value = (key: string) => lines.find((line) => line.startsWith(`${key} `))?.slice(key.length + 1).trim();
+      return { path: realFolder(value('worktree')!), branch: value('branch'), lock: value('locked') };
+    });
+}
+
+/** Why the worktree at `path` (see `realFolder`) is locked, read from git's own files: git before 2.31 does not list it. */
+export function lockOnDisk(git: Git, repo: string, path: string): string | undefined {
+  const common = read(git, repo, 'rev-parse', '--git-common-dir');
+  if (common === undefined) return undefined;
+  const entries = resolve(repo, common, 'worktrees');
+  const text = (file: string): string | undefined => {
+    try {
+      return readFileSync(file, 'utf8').trim();
+    } catch {
+      return undefined;
+    }
+  };
+  for (const name of existsSync(entries) ? readdirSync(entries) : []) {
+    // `gitdir` names the worktree's `.git` file.
+    const gitdir = text(join(entries, name, 'gitdir'));
+    if (gitdir !== undefined && realFolder(dirname(resolve(entries, name, gitdir))) === path) return text(join(entries, name, 'locked'));
+  }
+  return undefined;
+}
+
+/** Whether git lists a worktree at `path`; undefined when git does not answer. */
+export function isListed(git: Git, repo: string, path: string): boolean | undefined {
+  const listed = listedWorktrees(git, repo);
+  if (!listed) return undefined;
+  const wanted = realFolder(path);
+  return listed.some((worktree) => worktree.path === wanted);
 }
 
 /**

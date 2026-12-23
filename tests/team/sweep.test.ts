@@ -1,5 +1,4 @@
 import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { worktreesDir } from '../../src/team/workspace.js';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { printStatus, stopRun } from '../../src/team/commands.js';
@@ -58,7 +57,7 @@ function team(names: string[] = ['developer-01', 'developer-02']): Team {
   const wt = (name: string) => join(root, 'worktrees', RUN, name);
   const branch = (name: string) => `rein/${RUN}/${name}`;
   const run: TeamRun = {
-    schemaVersion: 3,
+    schemaVersion: 6,
     run: RUN,
     team: 'dynamic',
     cwd: repo,
@@ -76,7 +75,7 @@ function team(names: string[] = ['developer-01', 'developer-02']): Team {
         worktree: { root: wt(name), cwd: wt(name), branch: branch(name) },
       };
     }),
-    options: { lang: 'en', permission: 'yolo', worktrees: { base: 'main' } },
+    options: { lang: 'en', permission: 'yolo', worktrees: { base: 'main', dir: join(root, 'worktrees', RUN) } },
     stoppedAt: null,
   };
   const ports = fakePorts(undefined, ENV);
@@ -296,7 +295,7 @@ describe('sweep: a member that leaves', () => {
   it('keeps a worktree whose state git could not read when its session is open, and discards it once closed', () => {
     const t = team(['developer-01']);
     // Unreadable: the base branch does not exist.
-    t.run.options.worktrees = { base: 'nowhere' };
+    t.run.options.worktrees = { ...t.run.options.worktrees!, base: 'nowhere' };
     t.ports.runs.put(t.run);
     t.ports.claude.live.set(sessionNameFor(RUN, 'developer-01'), 'idle');
     expect(outcomes(sweepRun(RUN, t.ports, { discard: true }))).toEqual({ 'developer-01': 'kept' });
@@ -520,7 +519,7 @@ describe('sweep and prune: what the review of worktrees found (SP-10)', () => {
     commit(t.wt('developer-01'), 'wip.txt', 'wip');
     sh(t.repo, 'branch', '-m', 'main', 'trunk');
     sh(t.repo, 'branch', '-m', 'trunk', 'other');
-    t.run.options.worktrees = { base: 'main' };
+    t.run.options.worktrees = { ...t.run.options.worktrees!, base: 'main' };
     t.run.stoppedAt = '2026-12-11T02:00:00Z';
     t.ports.runs.put(t.run);
     expect(pruneRuns([t.ports.runs.read(RUN)], t.ports)).toEqual([]);
@@ -557,27 +556,18 @@ describe('sweep and prune: what the review of worktrees found (SP-10)', () => {
   });
 
   it('prune leaves no empty worktrees folder for the run, and keeps one that still holds something', () => {
-    const t = team(['developer-01']);
-    const env = { ...ENV, XDG_STATE_HOME: join(t.root, 'state') };
-    t.ports = fakePorts(undefined, env);
-    t.ports.git = realGit(env);
-    t.run.stoppedAt = '2026-12-11T02:00:00Z';
-    t.ports.runs.put(t.run);
-    mergeIn(t, 'developer-01');
-    mkdirSync(worktreesDir(RUN, env), { recursive: true });
-    expect(pruneRuns([t.ports.runs.read(RUN)], t.ports)).toEqual([RUN]);
-    expect(existsSync(worktreesDir(RUN, env))).toBe(false);
-
-    const u = team(['developer-01']);
-    const other = { ...ENV, XDG_STATE_HOME: join(u.root, 'state') };
-    u.ports = fakePorts(undefined, other);
-    u.ports.git = realGit(other);
-    u.run.stoppedAt = '2026-12-11T02:00:00Z';
-    u.ports.runs.put(u.run);
-    mergeIn(u, 'developer-01');
-    mkdirSync(join(worktreesDir(RUN, other), 'something'), { recursive: true });
-    expect(pruneRuns([u.ports.runs.read(RUN)], u.ports)).toEqual([RUN]);
-    expect(existsSync(join(worktreesDir(RUN, other), 'something'))).toBe(true);
+    const prunedRunFolder = (inIt?: string): string => {
+      const t = team(['developer-01']);
+      const dir = t.run.options.worktrees!.dir!;
+      t.run.stoppedAt = '2026-12-11T02:00:00Z';
+      t.ports.runs.put(t.run);
+      mergeIn(t, 'developer-01');
+      if (inIt) mkdirSync(join(dir, inIt));
+      expect(pruneRuns([t.ports.runs.read(RUN)], t.ports)).toEqual([RUN]);
+      return dir;
+    };
+    expect(existsSync(prunedRunFolder())).toBe(false);
+    expect(existsSync(join(prunedRunFolder('something'), 'something'))).toBe(true);
   });
 
   it("prune deletes the run's board folder before its record, in the same lock", () => {

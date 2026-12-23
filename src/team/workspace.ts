@@ -1,5 +1,5 @@
-import { accessSync, constants, existsSync, rmdirSync } from 'node:fs';
-import { basename, dirname, join, relative } from 'node:path';
+import { accessSync, constants, existsSync, lstatSync, rmdirSync, statSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { RefusedError } from '../args.js';
 import { plain } from '../fs-util.js';
 import { checkoutRoot, contextRoot, realRoot } from '../locations.js';
@@ -7,12 +7,12 @@ import { textsFor } from '../menu-texts.js';
 import { personaWorkspace, type PersonaCatalog, type Workspace } from '../personas.js';
 import type { TeamPorts } from './ports.js';
 import { stateDir, type MemberWorktree, type RunMember, type TeamRun } from './registry.js';
-import { create, isListed, remove, type Git, type WorktreeSpec } from './worktree.js';
+import { create, isListed, listedWorktrees, lockOnDisk, realFolder, remove, type Git, type WorktreeSpec } from './worktree.js';
 
 /**
  * Where each team member works (ADR 0005, step 3): the main checkout, or a git worktree of its own
- * under the state folder. This is the glue between a run and `worktree.ts`: which members get a
- * worktree, where it lives, and how it is made again when it is gone.
+ * in the run's worktrees folder (section 9), under the state folder. This is the glue between a run and
+ * `worktree.ts`: which members get a worktree, where it lives, and how it is made again when it is gone.
  */
 
 /** Where a persona works in a team (its frontmatter `workspace:`); a member of an unknown persona gets a worktree. */
@@ -33,9 +33,29 @@ export type NoWorktrees = 'off' | 'not-git' | 'bare' | 'detached' | 'unborn' | '
 /** What a team's worktrees are based on, or why it has none. */
 export type WorktreeBase = { base: string; repo: string } | { reason: NoWorktrees };
 
-/** The folder holding a run's worktrees: `<stateDir>/worktrees/<run>`. */
+/** Where a new run's worktrees go, and where those of a record without `dir` are: `<stateDir>/worktrees/<run>`. */
 export function worktreesDir(run: string, env: NodeJS.ProcessEnv = process.env): string {
   return join(stateDir(env), 'worktrees', run);
+}
+
+/**
+ * The folder holding the worktrees of `run`: the one its record names (ADR 0005, section 9.3), else, for a
+ * run from before the record named it, the one under the state folder, with its links resolved. A member can
+ * write the record, so a folder that rein would not have recorded for this run is refused, not replaced.
+ */
+export function runWorktreesDir(run: TeamRun, env: NodeJS.ProcessEnv = process.env): string {
+  const dir: unknown = run.options.worktrees?.dir;
+  if (dir === undefined) return physical(worktreesDir(run.run, env));
+  if (typeof dir === 'string' && isAbsolute(dir) && resolve(dir) === dir && basename(dir) === run.run) return dir;
+  throw new WorktreeError(textsFor(run.options.lang).place.badFolder(plain(String(dir))));
+}
+
+/** The folders the members' worktrees of `run` are in: the run's, and any the record names for a member outside it. */
+export function worktreeFolders(run: TeamRun, env: NodeJS.ProcessEnv = process.env): string[] {
+  const dir = run.options.worktrees ? runWorktreesDir(run, env) : undefined;
+  const roots: unknown[] = run.members.map((m) => m.worktree?.root);
+  const outside = roots.filter((root): root is string => typeof root === 'string' && isAbsolute(root) && (dir === undefined || dirname(root) !== dir));
+  return [...(dir === undefined ? [] : [dir]), ...outside];
 }
 
 /** The branch of a member, for its whole life in the run. */
@@ -73,9 +93,34 @@ function physical(path: string): string {
   return existsSync(path) || parent === path ? realRoot(path) : join(physical(parent), basename(path));
 }
 
-/** The record of a member's worktree: its folder, the folder it works in (the same subfolder of it as `cwd` is of `repo`) and its branch. */
-export function memberWorktree(run: string, member: string, cwd: string, repo: string, env: NodeJS.ProcessEnv = process.env): MemberWorktree {
-  const root = join(physical(worktreesDir(run, env)), member);
+/** Whether a part of `path` is a link, one that leads nowhere included, which `physical` does not see. */
+function throughLink(path: string): boolean {
+  for (let at = path; dirname(at) !== at; at = dirname(at)) {
+    try {
+      if (lstatSync(at).isSymbolicLink()) return true;
+    } catch {
+      // Not there, or not to be looked at: nothing can be reached through it.
+    }
+  }
+  return false;
+}
+
+/** Whether nothing is at `path`. Failing to look at it is not that. */
+function isDeleted(path: string): boolean {
+  try {
+    statSync(path);
+    return false;
+  } catch (err) {
+    return codeOf(err) === 'ENOENT';
+  }
+}
+
+/**
+ * The record of a member's worktree in `dir`, the run's worktrees folder: its folder, the folder it works in (the same
+ * subfolder of it as `cwd` is of `repo`) and its branch.
+ */
+export function memberWorktree(dir: string, run: string, member: string, cwd: string, repo: string): MemberWorktree {
+  const root = join(dir, member);
   return { root, cwd: join(root, relative(repo, realRoot(cwd))), branch: branchFor(run, member) };
 }
 
@@ -107,7 +152,7 @@ export class WorktreeError extends RefusedError {}
  * mounted at the run's mount point (`mount`), or looking at the folder fails (`code`).
  */
 export type Place = { state: 'there' | 'gone' } | ({ state: 'unavailable' } & Unavailable);
-export type Unavailable = { mount: string } | { code: string };
+export type Unavailable = { mount: string | null } | { code: string };
 
 const codeOf = (err: unknown): string => (err as NodeJS.ErrnoException).code ?? (err as Error).message;
 
@@ -131,13 +176,17 @@ export function placeState(run: TeamRun, folder: string, ports: TeamPorts): Plac
     // `existsSync` answers false for "permission denied" too, and for a disk that fails.
     if (codeOf(err) !== 'ENOENT') return { state: 'unavailable', code: codeOf(err) };
   }
-  const mount = run.options.worktrees?.mount;
-  return mount === undefined || isMounted(mount, ports) ? { state: 'gone' } : { state: 'unavailable', mount };
+  const mount: unknown = run.options.worktrees?.mount;
+  if (mount === undefined) return { state: 'gone' };
+  // A member can write the record. A mount that is no path cannot be asked about, and read as absent it would pass a missing disk for a deletion.
+  if (typeof mount !== 'string' || !isAbsolute(mount)) return { state: 'unavailable', mount: null };
+  return isMounted(mount, ports) ? { state: 'gone' } : { state: 'unavailable', mount };
 }
 
 /** Why a folder is not available, as the sweep and `status` say it. */
 export function whyUnavailable(why: Unavailable): string {
-  return 'mount' in why ? `nothing is mounted at ${plain(why.mount)}` : `rein cannot look at it (${why.code})`;
+  if (!('mount' in why)) return `rein cannot look at it (${why.code})`;
+  return why.mount === null ? 'the mount point in the run record is not a path' : `nothing is mounted at ${plain(why.mount)}`;
 }
 
 /** Refuses when `folder` is not available, in the run's language. `who`: the member whose worktree it is. */
@@ -146,7 +195,11 @@ export function requireFolder(run: TeamRun, folder: string, ports: TeamPorts, wh
   if (place.state !== 'unavailable') return;
   const texts = textsFor(run.options.lang).place;
   // Both come from the record, which a member can write.
-  const why = 'mount' in place ? texts.unmounted(plain(folder), plain(place.mount)) : texts.unreadable(plain(folder), place.code);
+  const why = !('mount' in place)
+    ? texts.unreadable(plain(folder), place.code)
+    : place.mount === null
+      ? texts.badMount(plain(folder))
+      : texts.unmounted(plain(folder), plain(place.mount));
   throw new WorktreeError(who === undefined ? why : `${who}: ${why}`);
 }
 
@@ -159,13 +212,15 @@ export function requirePlaces(run: TeamRun, members: readonly RunMember[], ports
 }
 
 /**
- * The mount point of the disk where the worktrees of a run that gets them now go: the topmost folder on
- * the same device as that folder, or as the nearest one above it that exists. Refuses a folder rein cannot
- * look at or write to, before anything is made.
+ * The place of the worktrees of a run that gets them now: `dir`, the run's folder, and `mount`, the mount point
+ * of its disk, which is the topmost folder on the same device as that folder, or as the nearest one above it
+ * that exists. Refuses a folder rein cannot look at or write to, before anything is made.
  */
-export function choosePlace(run: string, lang: string, ports: TeamPorts): string {
+export function choosePlace(run: string, lang: string, ports: TeamPorts): { dir: string; mount: string } {
   const folder = physical(worktreesDir(run, ports.env));
   const texts = textsFor(lang).place;
+  // A link at the run's folder would record a folder that `runWorktreesDir` refuses afterwards.
+  if (basename(folder) !== run) throw new WorktreeError(texts.linked(plain(worktreesDir(run, ports.env))));
   const deviceOf = (path: string): number | undefined => {
     try {
       return ports.deviceOf(path);
@@ -186,7 +241,7 @@ export function choosePlace(run: string, lang: string, ports: TeamPorts): string
     throw new WorktreeError(texts.unwritable(folder));
   }
   while (dirname(at) !== at && deviceOf(dirname(at)) === device) at = dirname(at);
-  return at;
+  return { dir: folder, mount: at };
 }
 
 /**
@@ -194,9 +249,78 @@ export function choosePlace(run: string, lang: string, ports: TeamPorts): string
  * or the run's worktrees folder. A run id with leftovers is not used again (ADR 0005, B2).
  */
 export function hasLeftovers(run: string, repo: string, ports: TeamPorts): boolean {
-  if (existsSync(worktreesDir(run, ports.env))) return true;
+  // A link left there takes the folder too, also when it leads nowhere.
+  if (lstatSync(worktreesDir(run, ports.env), { throwIfNoEntry: false })) return true;
   const refs = ports.git(repo, ['for-each-ref', '--count=1', '--format=%(refname)', `refs/heads/rein/${run}/`]);
   return refs.ok && refs.out.trim() !== '';
+}
+
+const lockReasonFor = (run: TeamRun): string => `rein team ${run.run}`;
+
+/** Why what git says does not make `spec` this member's worktree (section 9.5, check 4), or undefined when it does. */
+function deniedByGit(run: TeamRun, spec: WorktreeSpec, git: Git, lang: string): string | undefined {
+  const texts = textsFor(lang).place;
+  const listed = listedWorktrees(git, spec.repo);
+  if (!listed) {
+    // git cannot be asked about a repository that was deleted, and with the worktree gone too there is nothing left to protect.
+    const nothingLeft = isDeleted(spec.path) && isDeleted(run.cwd) && !existsSync(join(spec.repo, '.git'));
+    return nothingLeft ? undefined : texts.notWorktree(plain(spec.path));
+  }
+  const path = realFolder(spec.path);
+  const ref = `refs/heads/${spec.branch}`;
+  // git may delete a branch by `update-ref` while another folder has it checked out.
+  const other = listed.find((worktree) => worktree.branch === ref && worktree.path !== path);
+  if (other) return texts.branchInUse(spec.branch, plain(other.path));
+  const own = listed.find((worktree) => worktree.path === path);
+  const there = existsSync(spec.path);
+  // A folder that is gone and that git no longer lists leaves only the branch to clean.
+  if (!own) return there ? texts.notWorktree(plain(spec.path)) : undefined;
+  if (own.branch !== ref && (own.lock ?? lockOnDisk(git, spec.repo, path)) !== lockReasonFor(run)) return texts.notWorktree(plain(spec.path));
+  if (!there) return undefined;
+  // A worktree without its `.git` file, inside a repository, would take git commands to that repository.
+  const top = git(spec.path, ['rev-parse', '--show-toplevel']);
+  return top.ok && realFolder(top.out.trim()) === path ? undefined : texts.notWorktree(plain(spec.path));
+}
+
+/**
+ * Why `spec` is not the worktree rein made for `member` in `run`, or undefined when it is (ADR 0005, section
+ * 9.5). Asked before a reset, a removal or a discard, and before git's entry is dropped. A member can write
+ * the record, so it is not enough that the record agrees with itself.
+ */
+export function ownWorktree(run: TeamRun, member: string, spec: WorktreeSpec, ports: TeamPorts, git: Git, lang = 'en'): string | undefined {
+  const texts = textsFor(lang).place;
+  let dir: string;
+  try {
+    dir = runWorktreesDir(run, ports.env);
+  } catch (err) {
+    return (err as Error).message;
+  }
+  const notRecorded = texts.notRecorded(plain(spec.path), plain(spec.branch));
+  const onePart = member === basename(member) && member !== '..' && member !== '.';
+  if (!onePart || !isAbsolute(spec.path) || spec.branch !== branchFor(run.run, member)) return notRecorded;
+  // Removing through a link would empty the folder it points to.
+  if (throughLink(spec.path) || physical(spec.path) !== spec.path) return texts.linked(plain(spec.path));
+  if (spec.path !== join(dir, member)) return notRecorded;
+  return deniedByGit(run, spec, git, lang);
+}
+
+/**
+ * Why `member` could not start in its worktree, or undefined when it could: asked before anything stops or
+ * starts for it. A folder that is there is asked what its process asks; one that is gone, what making it again asks.
+ */
+export function startRefusal(run: TeamRun, member: RunMember, ports: TeamPorts): string | undefined {
+  const spec = worktreeSpec(run, member, ports);
+  if (!spec) return undefined;
+  const why = existsSync(spec.path)
+    ? deniedByGit(run, spec, ports.git, run.options.lang)
+    : ownWorktree(run, member.name, spec, ports, ports.git, run.options.lang);
+  return why && `${member.name}: ${why}`;
+}
+
+/** Refuses to start a member in a folder that git does not confirm as its worktree. */
+export function requireOwnFolder(run: TeamRun, member: RunMember, ports: TeamPorts): void {
+  const why = startRefusal(run, member, ports);
+  if (why) throw new WorktreeError(why);
 }
 
 /** `new`: a member's first worktree, which must not exist. `again`: made again from the member's branch, else from the base. */
@@ -217,15 +341,17 @@ export function ensureWorktree(run: TeamRun, member: RunMember, mode: EnsureMode
   }
   // Again, under the lock: the disk may have gone since the command's own check (ADR 0005, section 9.4).
   requireFolder(run, spec.path, ports, member.name);
-  if (mode === 'again') {
+  // A folder that is there is not ours to delete: `create` refuses it.
+  if (mode === 'again' && !existsSync(spec.path)) {
+    const why = ownWorktree(run, member.name, spec, ports, ports.git, run.options.lang);
+    if (why) throw new WorktreeError(`${member.name}: ${why}`);
     // Only this member's entry: `git worktree prune` would drop the user's own worktrees with a missing folder too.
     ports.git(spec.repo, ['worktree', 'unlock', spec.path]); // Fails when it is not locked, which is fine.
-    // A folder that is there is not ours to delete: `create` refuses it.
-    if (!existsSync(spec.path)) ports.git(spec.repo, ['worktree', 'remove', '--force', spec.path]); // Fails when git has no entry for it, which is fine.
+    ports.git(spec.repo, ['worktree', 'remove', '--force', spec.path]); // Fails when git has no entry for it, which is fine.
   }
   const existingBranch = mode === 'again' && ports.git(spec.repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${spec.branch}`]).ok;
   try {
-    create(ports.git, spec, { lockReason: `rein team ${run.run}`, cwd: realRoot(run.cwd), existingBranch });
+    create(ports.git, spec, { lockReason: lockReasonFor(run), cwd: realRoot(run.cwd), existingBranch });
   } catch (err) {
     const why = (err as Error).message;
     throw new WorktreeError(
@@ -235,6 +361,25 @@ export function ensureWorktree(run: TeamRun, member: RunMember, mode: EnsureMode
     );
   }
   return 'created';
+}
+
+/**
+ * Removes the run's worktrees folder once it is empty; one that still holds something stays. So does a link the
+ * user made at it, with the folder it leads to: removing that folder would leave the link broken. Never throws.
+ */
+export function removeRunFolder(run: TeamRun, ports: TeamPorts): void {
+  try {
+    const dir = runWorktreesDir(run, ports.env);
+    const link = [dir, worktreesDir(run.run, ports.env)].find((at) => lstatSync(at, { throwIfNoEntry: false })?.isSymbolicLink());
+    if (link !== undefined) {
+      ports.out.warn(`rein: ${run.run}: ${textsFor(run.options.lang).place.linkKept(plain(link))}`);
+      return;
+    }
+    rmdirSync(dir);
+  } catch (err) {
+    // Not there, or not empty (a worktree is kept in it), there is nothing to say.
+    if (err instanceof WorktreeError) ports.out.warn(`rein: ${run.run}: ${err.message}`);
+  }
 }
 
 /**
@@ -248,16 +393,17 @@ export function undoWorktree(run: TeamRun, member: RunMember, ports: TeamPorts):
     ports.out.warn(`rein: ${member.name}: kept ${spec.path} and branch ${spec.branch}: its folder is not available`);
     return;
   }
+  const why = ownWorktree(run, member.name, spec, ports, ports.git);
+  if (why) {
+    ports.out.warn(`rein: ${member.name}: kept ${spec.path} and branch ${spec.branch}: ${why}`);
+    return;
+  }
   try {
     const result = remove(ports.git, spec);
     if (result.removed) {
       if (result.warning) ports.out.warn(`rein: ${member.name}: ${result.warning}`);
       // The run's worktrees folder goes with its last worktree, so the run id is free again (ADR 0005, B2).
-      try {
-        rmdirSync(dirname(spec.path));
-      } catch {
-        // Not empty: other members' worktrees are in it.
-      }
+      removeRunFolder(run, ports);
     } else if ('error' in result) {
       ports.out.warn(`rein: ${member.name}: kept ${spec.path}: ${result.error}`);
     } else {

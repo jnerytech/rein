@@ -8,7 +8,7 @@ import { inWorkTree } from '../storage.js';
 import { SNAPSHOT_FLAG } from '../claude-cli.js';
 import { hubPluginArgs } from './hub.js';
 import { leadSettings, projectRoots } from './lead-settings.js';
-import { worktreesDir } from './workspace.js';
+import { worktreeFolders } from './workspace.js';
 import {
   leadLaunchOptions,
   memberLaunchOptions,
@@ -160,7 +160,7 @@ export function leadArgs(
   // The guard that keeps a team's lead from editing the project's repository (ADR 0004); a solo `rein --lead` has none.
   const options = { ...leadLaunchOptions(run, id), passthrough: hubPluginArgs(), profile: profile.session ?? sessionOf(run, run.lead, profile.files ?? profileFilesOf(run, ports.env), ports.env, profile.printCmd) };
   const settings = mergeSettings(
-    leadSettings(projectRoots(run.cwd), undefined, undefined, run.options.worktrees ? worktreesDir(run.run, ports.env) : undefined, { dir: reinConfigDir(ports.env), key: lookupProject(run.cwd, ports.env).key }, ports.platform),
+    leadSettings(projectRoots(run.cwd), undefined, undefined, worktreeFolders(run, ports.env), { dir: reinConfigDir(ports.env), key: lookupProject(run.cwd, ports.env).key }, ports.platform),
     mergeSettings(meterSettings(run, 'lead', ports), modelCallsSettings(run, 'lead', ports.env, ports.platform)),
   );
   const personas = complementNames();
