@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, realpathSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -200,5 +200,27 @@ describe('shared/claude-paths', () => {
     expect(imports.filter((spec) => !spec!.startsWith('./'))).toEqual([]);
     expect(text).not.toMatch(/\brequire\(|\bimport\(/);
     expect(text).not.toMatch(/^\s*import\s+['"]/m);
+  });
+});
+
+// Claude Code 2.1.357 on Windows writes a session's folder with the names the disk has and junctions followed.
+describe.skipIf(process.platform !== 'win32')('sessions of a folder on Windows', () => {
+  it('are found when the folder is typed in another case or reached through a junction', () => {
+    const base = realpathSync.native(tmpDir('rein-store-win-'));
+    const folder = join(base, 'shop');
+    mkdirSync(folder);
+    symlinkSync(folder, join(base, 'shop-link'), 'junction');
+    const claudeDir = join(base, 'claude');
+    const project = join(claudeDir, 'projects', encodeProjectDir(folder));
+    mkdirSync(join(claudeDir, 'sessions'), { recursive: true });
+    mkdirSync(project, { recursive: true });
+    writeFileSync(join(claudeDir, 'sessions', `${pid}.json`), JSON.stringify({ pid, sessionId: 'open', cwd: folder, name }));
+    for (const id of ['open', 'closed']) writeFileSync(join(project, `${id}.jsonl`), JSON.stringify({ type: 'custom-title', customTitle: name }));
+    for (const typed of [folder, join(base, 'SHOP'), join(base, 'shop-link')]) {
+      const scan = scanSessions(claudeDir, typed, name, alive);
+      expect([...scan.openIds], typed).toEqual(['open']);
+      expect(scan.saved.map((s) => s.id).sort(), typed).toEqual(['closed', 'open']);
+    }
+    expect([...scanSessions(claudeDir, join(base, 'shop2'), name, alive).openIds]).toEqual([]);
   });
 });

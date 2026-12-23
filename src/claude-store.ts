@@ -1,5 +1,5 @@
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { dirname, join, sep } from 'node:path';
 import { readRegular } from './fs-util.js';
 import { home, realRoot, repositoryRoot } from './locations.js';
 import { customTitles, encodeProjectDir, parseProcStart } from './shared/claude-paths.js';
@@ -71,6 +71,45 @@ export function claudeConfigDir(env: NodeJS.ProcessEnv = process.env): string {
  */
 export function claudeMemoryDir(cwd: string, env: NodeJS.ProcessEnv = process.env): string {
   return join(claudeConfigDir(env), 'projects', encodeProjectDir(repositoryRoot(cwd) ?? realRoot(cwd)), 'memory');
+}
+
+/**
+ * `path` as Claude Code writes a folder on Windows (probed with 2.1.357): a junction followed, each name in the capitals
+ * the disk has, and the rest as the folder was opened: the drive letter (a junction's target's has its own), a short name
+ * (`LONGNA~1`), and a `subst` or mapped drive, which Claude Code does not follow and `realpathSync.native` would.
+ * Elsewhere, and for a folder that cannot be read, `path` as it is.
+ */
+export function claudeFolder(path: string): string {
+  if (process.platform !== 'win32') return path;
+  try {
+    const opened = realpathSync(path);
+    const names = opened.split(sep);
+    const found = realpathSync.native(opened).split(sep);
+    // Another number of names is another place: a drive of the user's own making.
+    if (found.length !== names.length) return opened;
+    return names.map((name, i) => (i > 0 && found[i]!.toLowerCase() === name.toLowerCase() ? found[i]! : name)).join(sep);
+  } catch {
+    return path;
+  }
+}
+
+/** Whether two folders are one, both written as `claudeFolder` does: Windows does not tell capitals apart, the drive letter included. */
+function sameFolder(a: string, b: string): boolean {
+  return process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
+}
+
+/** A repository's root with the drive letter the folder was opened with, when it is on that drive: a worktree's comes from git. */
+function onDriveOf(root: string, opened: string): string {
+  const sameDrive = process.platform === 'win32' && root[1] === ':' && root[0]!.toLowerCase() === opened[0]!.toLowerCase();
+  return sameDrive ? opened[0] + root.slice(1) : root;
+}
+
+/**
+ * The key of a folder's trust in `.claude.json`. On Windows it is written with `/`, and Claude Code (probed with 2.1.357)
+ * reads that key alone: one with `\`, or with another drive letter's case, does not count, whatever it says.
+ */
+function trustKey(folder: string): string {
+  return process.platform === 'win32' ? folder.replaceAll('\\', '/') : folder;
 }
 
 /** Claude Code's global config, where folder trust is recorded. */
@@ -206,7 +245,7 @@ function customTitlesOf(buf: Buffer): string[] {
  * saves a transcript once the first message is sent, so an empty session leaves no trace.
  */
 function readTranscripts(claudeDir: string, cwd: string, needle = '"custom-title"', since?: Date): Transcript[] {
-  const projectDir = join(claudeDir, 'projects', encodeProjectDir(cwd));
+  const projectDir = join(claudeDir, 'projects', encodeProjectDir(claudeFolder(cwd)));
   const needleBytes = Buffer.from(needle);
   const transcripts: Transcript[] = [];
   for (const file of safeList(projectDir)) {
@@ -252,8 +291,9 @@ export function scanSessions(
   const openIds = new Set<string>();
   const saved: SavedSession[] = [];
 
+  const folder = claudeFolder(cwd);
   for (const data of readSessionFiles(claudeDir, needle)) {
-    if (data.cwd !== cwd || typeof data.name !== 'string') continue;
+    if (typeof data.cwd !== 'string' || !sameFolder(data.cwd, folder) || typeof data.name !== 'string') continue;
     if (!alive(data.pid, data.procStart)) continue;
     names.add(data.name);
     if (typeof data.sessionId === 'string') openIds.add(data.sessionId);
@@ -340,9 +380,10 @@ export function fsClaudeStore(env: NodeJS.ProcessEnv = process.env, options: FsC
       // under a trusted parent folder, and trusts a worktree through its repository's root. Only a
       // folder outside git inherits from its parents.
       const root = repositoryRoot(cwd);
-      if (root !== undefined) return projects[root]?.hasTrustDialogAccepted === true;
-      for (let dir = cwd; ; dir = dirname(dir)) {
-        if (projects[dir]?.hasTrustDialogAccepted) return true;
+      const opened = claudeFolder(cwd);
+      if (root !== undefined) return projects[trustKey(onDriveOf(claudeFolder(root), opened))]?.hasTrustDialogAccepted === true;
+      for (let dir = opened; ; dir = dirname(dir)) {
+        if (projects[trustKey(dir)]?.hasTrustDialogAccepted) return true;
         if (dirname(dir) === dir) return false;
       }
     },

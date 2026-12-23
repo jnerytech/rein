@@ -18,6 +18,7 @@ import { describePlan, runPlan } from '../../src/team/plan.js';
 import { TmuxHost } from '../../src/team/tmux-host.js';
 import { isFolderTrusted } from '../../src/team/trust.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
+import { claudeKey } from '../fakes/claude-key.js';
 import { tmpDir } from '../fakes/tmp.js';
 
 // Where a member works is `memberCwd(run, member)`: its worktree's folder when the record has one
@@ -108,7 +109,7 @@ describe("a member's folder", () => {
 describe('trust of a member\'s folder (ADR 0005, S3)', () => {
   /** A real repository with a worktree of it elsewhere, and the store answering from a config that trusts what it is given. */
   function repo() {
-    const base = realpathSync(tmpDir('rein-trust-wt-'));
+    const base = realpathSync.native(tmpDir('rein-trust-wt-'));
     const root = join(base, 'shop');
     mkdirSync(join(root, 'pkg'), { recursive: true });
     const git = (cwd: string, ...args: string[]) =>
@@ -121,7 +122,7 @@ describe('trust of a member\'s folder (ADR 0005, S3)', () => {
     const ports = fakePorts(NOW, ENV);
     const trust = (...folders: string[]) => {
       const config = join(base, '.claude.json');
-      writeFileSync(config, JSON.stringify({ projects: Object.fromEntries(folders.map((f) => [f, { hasTrustDialogAccepted: true }])) }));
+      writeFileSync(config, JSON.stringify({ projects: Object.fromEntries(folders.map((f) => [claudeKey(f), { hasTrustDialogAccepted: true }])) }));
       ports.claude.isTrusted = (cwd) => isFolderTrusted(cwd, config);
     };
     trust(root);
