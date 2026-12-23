@@ -26,5 +26,5 @@ export default function setup(project: TestProject): (() => void) | undefined {
   writeFileSync(join(dir, 'sea.json'), JSON.stringify({ main: 'launcher.js', output: 'fake.exe', disableExperimentalSEAWarning: true }));
   execFileSync(process.execPath, ['--build-sea', 'sea.json'], { cwd: dir, stdio: 'pipe' });
   project.provide('fakeExe', join(dir, 'fake.exe'));
-  return () => rmSync(dir, { recursive: true, force: true });
+  return () => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
