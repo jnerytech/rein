@@ -255,7 +255,7 @@ export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.e
     case 'tell': {
       const [to, ...extra] = rest;
       // Never an argument: a shell could run part of a text on the way to it (ADR 0020, section 6).
-      if (!to || to.startsWith('-') || extra.length) throw new UsageError('Usage: rein team tell <member|lead>, with the text on standard input.');
+      if (!to || to.startsWith('-') || extra.length) throw new UsageError('Usage: rein team tell <member|lead> < <file>. Write the text to a file first: it is never taken from the command line.');
       return { kind: 'tell', to };
     }
     case 'member': {

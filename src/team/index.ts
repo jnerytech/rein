@@ -187,7 +187,7 @@ export async function carryOutChoice(result: MenuResult, catalog: PersonaCatalog
 
 /** What is piped to `rein team tell`; reading stops soon after the most a message holds. */
 async function textFromInput(input: NodeJS.ReadStream = process.stdin): Promise<string> {
-  if (input.isTTY) throw new UsageError('Pipe the text to rein team tell <member|lead>: it is not typed here.');
+  if (input.isTTY) throw new UsageError('There is no text: write it to a file and run rein team tell <member|lead> < <file>.');
   input.setEncoding('utf8');
   let text = '';
   for await (const chunk of input) {

@@ -424,7 +424,7 @@ describe.skipIf(WINDOWS)('messages to an opencode member', () => {
     expect(await t.outcome(t.write('review the branch'))).toEqual({ status: 'delivered' });
     expect(t.given()).toHaveLength(1);
     expect(t.given()[0]).toMatchObject({ session: 'ses_r1', delivery: 'steer' });
-    expect(t.given()[0]!.text).toMatch(/^Message from `lead`, the lead of this team, carried by rein\. Answer with `rein team tell lead`\.\n<team-message-[0-9a-f]+>\nreview the branch\n/);
+    expect(t.given()[0]!.text).toMatch(/^Message from `lead`, the lead of this team, carried by rein\. Answer with `rein team tell lead < <file>`, with your text in that file\.\n<team-message-[0-9a-f]+>\nreview the branch\n/);
   });
 
   it('takes a message of a member added after it started', async () => {
