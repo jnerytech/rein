@@ -13,7 +13,7 @@ import { frameForProgram, isMailId, isMailName, lastHour, MAIL_PER_HOUR, mailFil
 import { runDir, type TeamRun } from './registry.js';
 
 /** Who a member on another program is, in the environment its supervisor gives it, so `rein team tell` knows who speaks. */
-export const MEMBER_ENV = 'REIN_TEAM_MEMBER';
+export const MEMBER_NAME_ENV = 'REIN_TEAM_MEMBER';
 
 const MAX_SENT_BYTES = 1024 * 1024;
 

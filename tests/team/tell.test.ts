@@ -8,7 +8,7 @@ import { parseTeamArgs } from '../../src/team/args.js';
 import { removeMember } from '../../src/team/commands.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { startTeam } from '../../src/team/launch.js';
-import { finishMail, MEMBER_ENV, nextForProgram, takeMail, waitingMail, writeMail, writeNotice } from '../../src/team/mail.js';
+import { finishMail, MEMBER_NAME_ENV, nextForProgram, takeMail, waitingMail, writeMail, writeNotice } from '../../src/team/mail.js';
 import { realPorts, type TeamPorts } from '../../src/team/ports.js';
 import { runDir } from '../../src/team/registry.js';
 import { tell } from '../../src/team/tell.js';
@@ -41,7 +41,7 @@ function team() {
   const inside = (name: string): TeamPorts => {
     const session = name === 'lead' ? run().lead.session : run().members.find((m) => m.name === name)!.session;
     const claude = fake.claude.liveSessions().find((s) => s.name === session)?.id;
-    const own = name === 'reviewer-01' ? { [MEMBER_ENV]: name } : { CLAUDE_CODE_SESSION_ID: claude };
+    const own = name === 'reviewer-01' ? { [MEMBER_NAME_ENV]: name } : { CLAUDE_CODE_SESSION_ID: claude };
     return { ...ports, env: { ...env, REIN_TEAM_RUN: RUN, ...own } };
   };
   /** A deliverer that takes what waits for `receiver` when the command first waits, and finishes it unless it is killed. */
@@ -101,7 +101,7 @@ describe('rein team tell', () => {
     expect(() => tell('lead', 'hi', outside)).toThrow(RefusedError);
     expect(() => tell('lead', 'hi', { ...outside, env: { ...outside.env, CLAUDE_CODE_SESSION_ID: 'another' } })).toThrow(RefusedError);
     // A member on Claude Code cannot pass for one on another program by naming itself.
-    expect(() => tell('lead', 'hi', { ...outside, env: { ...outside.env, [MEMBER_ENV]: 'devops-01' } })).toThrow(RefusedError);
+    expect(() => tell('lead', 'hi', { ...outside, env: { ...outside.env, [MEMBER_NAME_ENV]: 'devops-01' } })).toThrow(RefusedError);
     expect(() => tell('lead', 'hi', t.ports)).toThrow(/this one is in none/);
   });
 

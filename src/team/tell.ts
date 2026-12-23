@@ -6,7 +6,7 @@
 import { RefusedError, UsageError } from '../args.js';
 import { MAIL_PER_HOUR, MAX_MAIL_TEXT, type MailSender } from '../shared/mail.js';
 import { findMember } from './commands.js';
-import { countSent, mailState, MEMBER_ENV, newMailId, sentLastHour, writeMail } from './mail.js';
+import { countSent, mailState, MEMBER_NAME_ENV, newMailId, sentLastHour, writeMail } from './mail.js';
 import { memberHost, type TeamPorts } from './ports.js';
 import { hostOf, refuseOlder, type RunMember, type TeamRun } from './registry.js';
 import { RUN_ENV } from './session-args.js';
@@ -28,7 +28,7 @@ export interface Told {
 
 /** Who runs this command: the member on another program the environment names, else the Claude session of the team. */
 function senderOf(run: TeamRun, ports: TeamPorts): Party {
-  const named = run.members.find((m) => m.name === ports.env[MEMBER_ENV] && m.program !== undefined && !m.removedAt);
+  const named = run.members.find((m) => m.name === ports.env[MEMBER_NAME_ENV] && m.program !== undefined && !m.removedAt);
   if (named) return { name: named.name, member: named };
   const own = ports.env.CLAUDE_CODE_SESSION_ID;
   const session = own ? ports.claude.liveSessions().find((s) => s.id === own)?.name : undefined;
