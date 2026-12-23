@@ -187,9 +187,10 @@ export function judgePlace(question: PlaceQuestion): Judgement {
 
 /**
  * Makes every missing part of `folder` for the user alone, mode 700 whatever the umask. Returns the part that is
- * not the user's own plain folder, when one is in the way, and then makes nothing below it.
+ * not the user's own plain folder, when one is in the way, and then makes nothing below it. A Windows drive
+ * (`drive`) keeps no owners to ask about, and may refuse the mode.
  */
-export function makeOwnFolder(folder: string, uid: number | undefined): string | undefined {
+export function makeOwnFolder(folder: string, uid: number | undefined, drive = false): string | undefined {
   const missing: string[] = [];
   for (let at = folder; !entry(at) && dirname(at) !== at; at = dirname(at)) missing.unshift(at);
   for (const part of missing) {
@@ -197,11 +198,12 @@ export function makeOwnFolder(folder: string, uid: number | undefined): string |
       mkdirSync(part, { mode: 0o700 });
       chmodSync(part, 0o700);
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+      const { code } = err as NodeJS.ErrnoException;
+      if (code !== 'EEXIST' && !(drive && code === 'EPERM' && entry(part))) throw err;
     }
   }
   const stat = lstatSync(folder);
-  return stat.isDirectory() && (uid === undefined || stat.uid === uid) ? undefined : folder;
+  return stat.isDirectory() && (drive || uid === undefined || stat.uid === uid) ? undefined : folder;
 }
 
 /** `.rein/worktrees` of `repo`, the place `repo` chooses. */

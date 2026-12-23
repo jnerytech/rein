@@ -123,7 +123,7 @@ function withServer(start: () => void): void {
   try {
     const dir = reinStateDir();
     mkdirSync(dir, { recursive: true });
-    execTmux(newSessionArgs(keeper, ['/bin/sh', '-c', 'read x']), dir);
+    createSession(newSessionArgs(keeper, ['/bin/sh', '-c', 'read x']), dir);
   } catch {
     // The server then starts with the session, from its folder.
   }

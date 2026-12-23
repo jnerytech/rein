@@ -506,6 +506,19 @@ describe('Project settings (ADR 0007, step 3)', () => {
     expect(notes.join('\n')).toContain('This counts from the next team');
   });
 
+  it.skipIf(WINDOWS)('Worktrees shows that ignored files are copied, and confirming the same folder keeps that', async () => {
+    execFileSync('git', ['init', '-q'], { cwd });
+    project();
+    const folder = realpathSync(tmpDir('rein-wt-'));
+    const { setWorktrees } = await import('../src/project.js');
+    setWorktrees(cwd, { value: folder, copyIgnored: true });
+    answers = around('worktrees', 'folder', folder);
+    await runInteractive(catalog, 'claude', cwd);
+    const items = asked.filter((a) => a.message === 'Project settings').map((a) => a.options!.at(-1)!.label);
+    const shown = `Worktrees: ${folder} (this project's choice, ignored files copied there)`;
+    expect(items.slice(0, 2)).toEqual([shown, shown]);
+  });
+
   it.skipIf(WINDOWS)('Worktrees refuses a folder that will not do, and changes nothing', async () => {
     project();
     answers = around('worktrees', 'folder', 'relative/folder', 'worktrees', 'folder', 'default', 'worktrees', 'folder', ESC);

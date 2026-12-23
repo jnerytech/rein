@@ -200,7 +200,7 @@ describe('rein team prune', () => {
     const ports = machine();
     ports.folderExists = (path) => path !== CWD;
     await prune({ runs: ['imgx-old-01'], all: false, yes: false, dryRun: true }, { cwd: CWD, interactive: false, ports });
-    expect(ports.info).toEqual([`imgx-old-01 is skipped: the project folder ${CWD} is not found, and its disk may only be away; rein team prune --discard imgx-old-01 deletes it`]);
+    expect(ports.info).toEqual([`imgx-old-01 is skipped: the project folder ${CWD} is not found, and its disk may only be away; rein team prune --discard imgx-old-01 deletes it, with work that is not merged`]);
     expect(ports.runs.removed).toEqual([]);
   });
 
@@ -688,7 +688,7 @@ describe('rein team prune: the board is archived', () => {
     rmSync(root, { recursive: true });
     expect(go()).toEqual([]);
     expect(ports.warnings).toEqual([
-      `rein: ${run.run} kept: the project folder ${root} is not found, and its disk may only be away; rein team prune --discard ${run.run} deletes it`,
+      `rein: ${run.run} kept: the project folder ${root} is not found, and its disk may only be away; rein team prune --discard ${run.run} deletes it, with work that is not merged`,
     ]);
     expect(go(true)).toEqual([run.run]);
     expect(existsSync(join(keyDir, 'boards'))).toBe(false);

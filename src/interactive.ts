@@ -301,7 +301,7 @@ async function settingsMenu(cwd: string, t: MenuTexts): Promise<void> {
   };
   /** Changes this project's place for worktrees. Esc on either question changes nothing. */
   const changeWorktrees = async (): Promise<void> => {
-    const { choice, source } = worktreesChoice(cwd);
+    const { choice, source, copyIgnored } = worktreesChoice(cwd);
     const own = source === 'project' ? choice : undefined;
     const where = await askStep(
       select<'default' | 'repo' | 'folder'>({
@@ -320,7 +320,9 @@ async function settingsMenu(cwd: string, t: MenuTexts): Promise<void> {
       // The command takes these two words as choices, not as folders.
       if (value === 'repo' || value === 'default') throw new RefusedError(`${t.storage.worktreesNotFull(value)} ${t.storage.nothingChanged}`);
     }
-    note(setWorktrees(cwd, { value }, { texts: t.storage, place: t.place }).join('\n'), t.settings.done);
+    // Confirming the place there is keeps what the user allowed for it.
+    const same = own !== undefined && (own === 'repo' ? value === 'repo' : value === own.dir);
+    note(setWorktrees(cwd, { value, copyIgnored: same && copyIgnored === true }, { texts: t.storage, place: t.place }).join('\n'), t.settings.done);
   };
   type Item = 'files' | 'ignore' | 'specs' | 'board' | 'worktrees';
   let at: Item = 'files';

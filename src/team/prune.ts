@@ -18,7 +18,7 @@ import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import { resolveRunName } from './run-name.js';
 import { boardPath, hostOf, RunBusyError, runDir, runWorkDir, sameProject, type ReadRun, type RunMember, type TeamRun } from './registry.js';
 import { confirmDiscard, keptWork, sweepRun, type SweepEntry } from './sweep.js';
-import { removeRunFolder } from './workspace.js';
+import { removeRunFolder, repoRootOf } from './workspace.js';
 
 export type PruneState = 'stopped' | 'resumable' | 'running';
 
@@ -146,12 +146,25 @@ function whyHeld(held: SweepEntry[]): { working: string[]; reasons: string } {
 }
 
 /**
+ * What to do by hand for a run whose project is gone for good: with no repository to confirm a member's
+ * worktree, `--discard` keeps the run while the folder is there.
+ */
+function byHand(run: TeamRun, ports: TeamPorts): string {
+  const left = run.members.flatMap((m) => (m.worktree && ports.folderExists(m.worktree.root) ? [plain(m.worktree.root)] : []));
+  return left.length ? `. If the project is gone for good, delete ${left.join(' and ')} by hand first` : '';
+}
+
+/**
  * A project folder that is not found may be on a disk that is only away, so without `--discard` its
- * runs stay (ADR 0005, section 9.4).
+ * runs stay (ADR 0005, section 9.4). The run's folder can be gone with the repository still there, a
+ * subfolder of it that was deleted: while the run's branches can be read, the sweep decides as always.
  */
 function projectAway(run: TeamRun, ports: TeamPorts, discard: boolean | undefined): string | undefined {
   if (discard || ports.folderExists(run.cwd)) return undefined;
-  return `the project folder ${plain(run.cwd)} is not found, and its disk may only be away; rein team prune --discard ${run.run} deletes it`;
+  const branches = ports.git(repoRootOf(run.cwd, ports), ['for-each-ref', '--count=1', '--format=%(refname)', `refs/heads/rein/${run.run}/`]);
+  if (branches.ok && branches.out.trim() !== '') return undefined;
+  const deletes = `rein team prune --discard ${run.run} deletes it, with work that is not merged`;
+  return `the project folder ${plain(run.cwd)} is not found, and its disk may only be away; ${deletes}${byHand(run, ports)}`;
 }
 
 /** What `--dry-run` says of a run: it would be deleted (and which sessions closed), or it is running or holds work and is skipped. */
@@ -303,7 +316,8 @@ export function pruneRuns(runs: TeamRun[], ports: TeamPorts = realPorts(), opts:
       if (held.length) {
         const { working, reasons } = whyHeld(held);
         const holds = working.length ? `its worktrees hold work (${working.join(', ')}); merge it, or run rein team prune --discard ${run.run}` : '';
-        ports.out.warn(`rein: ${run.run} kept: ${[holds, reasons].filter(Boolean).join('; ')}`);
+        const hand = opts.discard && !ports.folderExists(run.cwd) ? byHand(run, ports) : '';
+        ports.out.warn(`rein: ${run.run} kept: ${[holds, reasons].filter(Boolean).join('; ')}${hand}`);
         continue;
       }
       // The board folder goes in the same lock as the record, so a new run cannot take the id in between (N9).

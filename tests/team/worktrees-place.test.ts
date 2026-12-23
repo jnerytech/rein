@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
@@ -203,6 +203,49 @@ describe.skipIf(WINDOWS)('where worktrees go', () => {
     expect(hasLeftovers('shop-team-01', f.repo, f.ports)).toBe(true);
     start(f);
     expect(theRun(f).run).toBe('shop-team-02');
+  });
+});
+
+describe.skipIf(WINDOWS)('prune when the folder the team ran in is not found', () => {
+  /** A stopped team of `shop/packages/a`, with a commit of its member that is not merged. */
+  function stoppedInSubfolder(f: Fixture): { run: string; wt: string } {
+    const cwd = join(f.repo, 'packages', 'a');
+    write(join(cwd, 'b.txt'), 'b');
+    sh(f.repo, 'add', '.');
+    sh(f.repo, 'commit', '-q', '-m', 'b');
+    startTeam(teamFromPersonas(['developer']), 'team', catalog, { cwd }, f.ports);
+    const wt = worktreeOf(f);
+    write(join(wt, 'work.txt'), 'work');
+    sh(wt, 'add', '.');
+    sh(wt, 'commit', '-q', '-m', 'work');
+    stopRun(theRun(f), f.ports);
+    f.ports.folderExists = existsSync;
+    f.warnings.length = 0;
+    return { run: theRun(f).run, wt };
+  }
+
+  it('keeps unmerged work as always while the repository is there, and does not send to --discard as for a disk away', () => {
+    const f = fixture();
+    const { run, wt } = stoppedInSubfolder(f);
+    rmSync(join(f.repo, 'packages'), { recursive: true });
+    expect(pruneRuns([theRun(f)], f.ports)).toEqual([]);
+    expect(f.warnings.join('\n')).toContain(`rein: ${run} kept: its worktrees hold work (developer-01); merge it, or run rein team prune --discard ${run}`);
+    expect(f.warnings.join('\n')).not.toContain('may only be away');
+    expect(existsSync(join(wt, 'work.txt'))).toBe(true);
+  });
+
+  it('says what --discard deletes, and what to delete by hand, when the repository is not found either', () => {
+    const f = fixture();
+    const { run, wt } = stoppedInSubfolder(f);
+    rmSync(f.repo, { recursive: true });
+    const hand = `. If the project is gone for good, delete ${wt} by hand first`;
+    expect(pruneRuns([theRun(f)], f.ports)).toEqual([]);
+    expect(f.warnings.join('\n')).toContain(`rein team prune --discard ${run} deletes it, with work that is not merged${hand}`);
+    f.warnings.length = 0;
+    expect(pruneRuns([theRun(f)], f.ports, { discard: true })).toEqual([]);
+    expect(f.warnings.join('\n')).toContain(hand);
+    rmSync(wt, { recursive: true });
+    expect(pruneRuns([theRun(f)], f.ports, { discard: true })).toEqual([run]);
   });
 });
 
@@ -486,6 +529,14 @@ describe.skipIf(WINDOWS)('ignored files', () => {
     start(f);
     expect(copied(f)).toBe(false);
     expect(f.warnings).toContain(said(f, 'not copied', why));
+  });
+
+  it('start on a Windows drive whose files show as another owner, who cannot be asked there', () => {
+    const f = fixture();
+    choose(f, f.chosen);
+    f.ports.machine = { ...windowsDrive(f.base), uid: process.getuid!() + 1 };
+    start(f);
+    expect(existsSync(join(worktreeOf(f), 'a.txt'))).toBe(true);
   });
 
   it('are copied to the default place, in the Linux home, when the repository is on a Windows drive', () => {

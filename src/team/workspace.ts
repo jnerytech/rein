@@ -419,20 +419,20 @@ function makeRunFolder(run: TeamRun, member: RunMember, spec: WorktreeSpec, port
   const machine = machineOf(ports.machine);
   const folder = dirname(spec.path);
   const repo = physical(spec.repo);
+  const windowsDrive = isWindowsDrive(folder, machine.mounts());
   let notOwn: string | undefined;
   try {
     if (folder.startsWith(`${repoPlace(repo)}${sep}`)) {
       // `.rein` as the project has it; what is below it is rein's. git leaves it out before anything is in it.
       mkdirSync(dirname(repoPlace(repo)), { recursive: true });
-      notOwn = makeOwnFolder(repoPlace(repo), machine.uid);
+      notOwn = makeOwnFolder(repoPlace(repo), machine.uid, windowsDrive);
       if (!notOwn) ignoreWorktrees(repoPlace(repo));
     }
-    notOwn ??= makeOwnFolder(folder, machine.uid);
+    notOwn ??= makeOwnFolder(folder, machine.uid, windowsDrive);
   } catch (err) {
     throw new WorktreeError(`${member.name}: ${texts.cannotMake(plain(folder), (err as Error).message)}`);
   }
   if (notOwn) throw new WorktreeError(`${member.name}: ${texts.notOwnFolder(plain(notOwn))}`);
-  const windowsDrive = isWindowsDrive(folder, machine.mounts());
   return { exposed: windowsDrive || !machine.keepsMode(folder), windowsDrive };
 }
 

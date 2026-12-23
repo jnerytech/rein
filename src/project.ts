@@ -1066,13 +1066,17 @@ export function worktreesChoice(cwd: string, env: NodeJS.ProcessEnv = process.en
   return all ? { choice: all, source: 'all', ...(all.copyIgnored ? { copyIgnored: true } : {}) } : { source: 'default' };
 }
 
+/** Whose choice it is, and that ignored files are copied to it when the user allowed that. */
+const sourceShown = (t: StorageTexts, source: ChoiceSource, copyIgnored?: boolean): string =>
+  copyIgnored ? t.worktreesCopies(t.worktreesSources[source]) : t.worktreesSources[source];
+
 /** Where the worktrees of new teams go, as `rein project store` and, with its own `line`, the menu say it. */
 export function worktreesLine(cwd: string, env: NodeJS.ProcessEnv = process.env, t: StorageTexts = EN, line = t.worktreesLine): string {
   try {
-    const { choice, source } = worktreesChoice(cwd, env);
+    const { choice, source, copyIgnored } = worktreesChoice(cwd, env);
     const root = realRoot(contextRoot(cwd));
     const place = choice === 'repo' ? repoPlace(root) : dirname(chosenRunFolder(choice, source, 'run', root));
-    return line(plain(place), t.worktreesSources[source]);
+    return line(plain(place), sourceShown(t, source, copyIgnored));
   } catch (err) {
     if (!(err instanceof RefusedError)) throw err;
     return err.message;
@@ -1175,7 +1179,7 @@ export function setWorktrees(cwd: string, request: WorktreesRequest, opts: Workt
   }
   save(choice);
   return [
-    t.worktreesLine(plain(choice === 'repo' ? repoPlace(root) : dirname(runFolder(choice))), t.worktreesSources[source]),
+    t.worktreesLine(plain(choice === 'repo' ? repoPlace(root) : dirname(runFolder(choice))), sourceShown(t, source, copyIgnored)),
     ...judged.warnings,
     ...(choice === 'repo' ? [t.worktreesRepoWarning] : []),
     ...after(),
