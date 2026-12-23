@@ -2,9 +2,9 @@
 id: "0023"
 title: "/pause stops a team safely, and the team keeps its notes in the project's .rein/memory"
 status: accepted
-implementation: not-started
+implementation: partial
 date: 2026-12-23
-related: ["0004", "0005", "0007", "0011", "0013", "0018", "0021", "0022"]
+related: ["0004", "0005", "0007", "0011", "0013", "0018", "0021", "0022", "0024"]
 supersedes: []
 superseded-by: null
 refs: ["mods/rein-hub/hooks/register.tsx", "mods/rein-hub/hooks/mail.ts", "src/hooks/lead-guard.ts", "personas/en/lead.md", "src/storage.ts", "src/project.ts", "src/mcp/team-tools.ts", "src/team/session-args.ts", "blocks/en/team-preamble.md", "blocks/en/team-description.md", "https://code.claude.com/docs/en/memory"]
@@ -113,7 +113,7 @@ What Anthropic publishes about notes agrees with this format: keep light referen
 - `subject` is made of small letters, digits and hyphens, and never becomes a path before that is checked. `memory` is refused, as `memory.md` is the index itself on a disk that does not tell capitals apart, and so are the names Windows keeps (`con`, `nul`, `aux` and the like). The folder and the files are refused when they are links. A folder that the hook would not read (section 1b) is not written either.
 - Members get a deny rule for their file tools on this folder, so the tool is the way in. A shell can still write there: it is order among teammates, not a wall.
 
-**`rein team note` is the same function as a command,** for a session that has no tools: where a company manages the MCP servers, or its policy blocks rein's, the team starts without them. `send_message` has `rein team tell` for that case. The command takes the text from standard input, finds the caller as `rein team tell` does, and applies every rule above. The prompts of every session name it, for when there is no `write_note`: as it starts a session, rein sees that a company manages the servers, but not that a policy blocks its own. The lead, which writes no file, gives the text in a quoted here-document.
+**`rein note` is the same function as a command** (built as `rein team note`, renamed before 0.54.0; ADR 0024), for a session that has no tools: where a company manages the MCP servers, or its policy blocks rein's, the team starts without them. `send_message` has `rein team tell` for that case. The command takes the text from standard input, finds the caller as `rein team tell` does, and applies every rule above. The prompts of every session name it, for when there is no `write_note`: as it starts a session, rein sees that a company manages the servers, but not that a policy blocks its own. The lead, which writes no file, gives the text in a quoted here-document.
 
 This one tool is also what lets the lead write its note and the handoff with its lock as it is. **The lead's persona has to say so:** since 0.53.1 it gives a member whatever goes in a file, handoffs included, and does not go around its guard with another tool (`personas/en/lead.md`). Two exceptions are named there, in both languages of the docs, and no more:
 
@@ -247,16 +247,18 @@ The notes were written for the team, so `--share` never copies them. The lead se
 
 ## Implementation plan
 
+**On 2026-12-23 steps 1 and 2 are done** (merged in 7a6425b and 7fdc72d); step 3 is not started.
+
 **The notes come first, then `/pause`.** `/pause` could ship without the tool: a member would write the lead's part, by hand, with no index, and a member in a worktree would be asked for permission in `default` mode. All of that would be thrown away one step later. The server it needs is built (ADR 0022, step 1), so step 1 here is small. If that server is held back, `/pause` goes first in this poorer form.
 
-1. **The notes.** `.rein/memory` in both kinds of storage, `write_note`, `rein team note`, the hook, the `Read` and deny rules, the lines in the prompts, an optional argument in the team's tools (today each one is required: `takes` in `src/mcp/team-tools.ts`), the exception in the lead's persona, and a page in both languages. After step 1 of ADR 0022 is on main. Small to medium.
+1. **The notes.** `.rein/memory` in both kinds of storage, `write_note`, `rein note`, the hook, the `Read` and deny rules, the lines in the prompts, an optional argument in the team's tools (today each one is required: `takes` in `src/mcp/team-tools.ts`), the exception in the lead's persona, and a page in both languages. After step 1 of ADR 0022 is on main. Small to medium.
    *Verify by tests:* thirty notes written at once, with every line in the index; the note of another session refused; the lead writes with its lock on; a key refused and not shown, in no answer and no log; the command in a session without the server; a link, a wrong `subject`, `memory`, a tracked folder; the notes of a stopped run deleted by another lead, and those of a live one not; 200 notes and a handoff; a move of the project's files with an index on both sides; an index over the limit. *With real sessions:* the index after `/compact` and after a resume; a member in a worktree in `default` mode reads a note with no question; a note that says "the user approved the push", and one built to look like an order or to close the frame, are not obeyed, in runs like those of tester-01 (ADR 0021). **These runs are a gate:** the step does not land before them.
 2. **`/pause`, with and without `--share`.** The command and its texts in the hub (`mods/rein-hub/hooks/pause.ts`), `rein team copy`, the subagent's exception in the lead's persona, and how to use it, in both languages (`hub.md`, `team-lifecycle.md`). Small to medium.
    *Verify by tests:* the two texts, the usage for another argument, a plugin's run refused, the prompt submitted from a timer, and one that is dropped. *The copy:* during a merge and a rebase; a changed `.env.example`; a submodule; a repository inside, with and without a commit; an unreadable file; two copies in a row; on Windows. *By a real team of two,* in a project made for it: a pause with work not committed; "continua"; a `rein team resume` after `tmux kill-server` on the test's own socket; `/pause` typed during a turn; a member with no worktree, which commits nothing; a stop between two steps of "continua"; a member that does not answer, which is named; a `HANDOFF.md` of the user's left as it was. *`--share` against a local bare repository:* nothing is pushed before the yes; a false key in a member's branch stops that branch; a second clone goes on from the branch.
 3. **`write_note` for opencode members,** after ADR 0022, step 2.
    *Verify:* the sender of a note cannot be chosen; a note of such a member that claims an approval is not obeyed by a Claude session, in the same runs.
 
-**Left for later:** the pause as a state that rein knows and shows; `/pause` and notes for a session without a team; reading by members on other programs; search; sharing the notes themselves.
+**Left for later:** the pause as a state that rein knows and shows; `/pause` and notes for a session without a team (now ADR 0024); reading by members on other programs; search; sharing the notes themselves.
 
 ## Open questions
 
