@@ -59,9 +59,12 @@ logins.
 
 - It can still read a password that is inside the project, a `.env` included, and send it over the network,
   which stays open for the model.
-- **It can use the services of this computer.** What listens on `127.0.0.1` or on your local network answers it
-  as it answers you. A development database with no password is open to it: it can read it, change it and
-  delete from it. Before you add the member, stop such services or give them a password.
+- **It reaches the internet, but not this computer or your local network.** A program that ignores the proxy
+  settings has no network. To let it use one address, such as a test database, run
+  `rein opencode allow 127.0.0.1:5432` in a terminal outside any session. It counts from the member's next
+  start. A local model needs no such step: your yes to the provider opens its address.
+- **An address that you open answers the member as it answers you.** In a database with no password it can
+  read, change and delete.
 - It can read one login of yours: the one you typed into opencode for this project, which opencode needs.
 - rein treats only the known publishing files of npm, Yarn, Python and Rust.
 - It has no Docker, no `sudo`, and no private repository or package.

@@ -60,9 +60,12 @@ publicar com os seus logins.
 
 - Ele ainda pode ler uma senha que esteja dentro do projeto, um `.env` incluído, e enviá-la pela rede, que
   fica aberta para o modelo.
-- **Ele pode usar os serviços deste computador.** O que escuta em `127.0.0.1` ou na sua rede local responde a ele
-  como responde a você. Um banco de desenvolvimento sem senha fica aberto: ele pode ler, mudar e apagar os
-  dados. Antes de adicionar o membro, pare esses serviços ou ponha uma senha neles.
+- **Ele alcança a internet, mas não este computador nem a sua rede local.** Um programa que ignora as
+  configurações de proxy fica sem rede. Para liberar um endereço, como um banco de testes, rode
+  `rein opencode allow 127.0.0.1:5432` num terminal fora de qualquer sessão. Vale a partir do próximo início do
+  membro. Um modelo local não precisa disso: o seu sim ao provedor já libera o endereço dele.
+- **Um endereço que você libera responde ao membro como responde a você.** Num banco sem senha, ele pode ler,
+  mudar e apagar os dados.
 - Ele pode ler um login seu: o que você digitou no opencode para este projeto, porque o opencode precisa dele.
 - O rein trata só os arquivos de publicação conhecidos de npm, Yarn, Python e Rust.
 - Ele não tem Docker, `sudo`, nem repositório ou pacote privado.
