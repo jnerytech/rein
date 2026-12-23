@@ -14,11 +14,11 @@ import {
   newSessionArgs,
   remainOnExitArgs,
   requireEnterable,
-  requirePassable,
   requireTmux,
   startFolder,
 } from './tmux.js';
 import { sendText, type SendRefusal } from './tmux-send.js';
+import { requirePassable } from './tmux-text.js';
 
 /** Member sessions in detached tmux sessions; the tmux session name is the id. */
 export class TmuxHost implements SessionHost {

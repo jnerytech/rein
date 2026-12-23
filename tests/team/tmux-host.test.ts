@@ -22,6 +22,7 @@ const { TmuxHost } = await import('../../src/team/tmux-host.js');
 const { hasTmux, keeperCommand } = await import('../../src/team/tmux.js');
 const { reinStateDir } = await import('../../src/locations.js');
 const { enterMemberFolder } = await import('../../src/team/launch.js');
+const { memberCommand } = await import('../../src/team/session-args.js');
 
 const exec = vi.mocked(execFileSync);
 const spawn = vi.mocked(spawnSync);
@@ -443,6 +444,12 @@ describe('on Windows, what tmux would garble (accented and other non-ASCII lette
     expect(() => new TmuxHost().check()).not.toThrow();
     vi.stubEnv('XDG_STATE_HOME', folder);
     expect(() => new TmuxHost().check()).toThrow(/garbles/);
+  });
+
+  it('a member whose profile files would arrive changed is refused while its command is built, before anything is made', () => {
+    const command = (gateway?: string) => memberCommand({ run: 'run-01', cwd: folder } as never, { name: 'tester-01', gateway } as never, {});
+    expect(() => command('mine')).toThrow(/garbles/);
+    expect(command().at(-1)).toBe('tester-01');
   });
 
   it('the member process enters the folder its session could not open in', () => {

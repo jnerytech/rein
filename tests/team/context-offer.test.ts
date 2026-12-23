@@ -152,6 +152,8 @@ describe('rein team resume --context', () => {
     const terminal = answers([]);
     const ports: TeamPorts = { ...fake, runs, sessions, ask: terminal.ask };
     startTeam(teamFromPersonas(['developer', 'reviewer']), 'team', catalog, { cwd }, ports);
+    // What the start said is not what the offer says.
+    fake.warnings.length = 0;
     const run = () => ports.runs.read('shop-team-01');
     for (const m of run().members) {
       fake.claude.live.set(m.session, 'idle');

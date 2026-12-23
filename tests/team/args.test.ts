@@ -32,6 +32,11 @@ describe('rein team arguments', () => {
     expect(parseTeamArgs(typed, {})).toMatchObject({ members: ['developer', 'reviewer'], allow: ['tester', 'architect'], profile: { members: { developer: 'a', reviewer: 'b' } } });
     // A space after `=` belongs to its value, as before; two numbers are still not one.
     expect(parseTeamArgs(['--members', 'developer', '--quota', '5h= 80'], {})).toEqual(parseTeamArgs(['--members', 'developer', '--quota', '5h=80'], {}));
+    // Blanks around the whole value are no separator.
+    for (const flag of ['--quota', '--max-model-calls']) {
+      const value = flag === '--quota' ? '5h=80' : 'warn=100';
+      expect(parseTeamArgs(['--members', 'developer', flag, ` ${value} `], {})).toEqual(parseTeamArgs(['--members', 'developer', flag, value], {}));
+    }
     expect(() => parseTeamArgs(['--members', 'developer', '--quota', '80 90'], {})).toThrow();
   });
 

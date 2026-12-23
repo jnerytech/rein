@@ -179,7 +179,7 @@ export function parseLimits(text: string, allowRemoval = false): Partial<Record<
     return out;
   }
   // Commas, or spaces between windows: PowerShell hands on an unquoted `5h=80,7d=60` as `5h=80 7d=60`.
-  for (const part of text.split(/\s*,\s*|\s+(?=[\w-]+=)/)) {
+  for (const part of text.trim().split(/\s*,\s*|\s+(?=[\w-]+=)/)) {
     const [name = '', value, ...extra] = part.trim().split('=');
     if (!isWindow(name) || value === undefined || extra.length) {
       throw new QuotaError(`"${part.trim()}" is not <window>=<percent>; the windows are ${QUOTA_WINDOWS.join(' and ')}, for example 5h=80,7d=60.`);

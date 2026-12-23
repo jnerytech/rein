@@ -2,7 +2,7 @@ import { existsSync, lstatSync, mkdirSync, rmdirSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { RefusedError } from '../args.js';
 import { plain } from '../fs-util.js';
-import { checkoutRoot, contextRoot, physical, realRoot } from '../locations.js';
+import { checkoutRoot, contextRoot, physical, realRoot, sameFolder, onDiskName } from '../locations.js';
 import { textsFor } from '../menu-texts.js';
 import { personaWorkspace, type PersonaCatalog, type Workspace } from '../personas.js';
 import { worktreesChoice } from '../project.js';
@@ -85,7 +85,7 @@ export function worktreeBase(cwd: string, enabled: boolean, git: Git): WorktreeB
   // A repository without a commit has no branch to start a worktree from.
   if (!git(cwd, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}']).ok) return { reason: 'unborn' };
   const repo = contextRoot(cwd);
-  if (realRoot(checkoutRoot(cwd)) !== realRoot(repo)) return { reason: 'linked' };
+  if (!sameFolder(checkoutRoot(cwd), repo)) return { reason: 'linked' };
   return { base: branch, repo };
 }
 
@@ -117,7 +117,7 @@ function isDeleted(path: string): boolean {
  */
 export function memberWorktree(dir: string, run: string, member: string, cwd: string, repo: string): MemberWorktree {
   const root = join(dir, member);
-  return { root, cwd: join(root, relative(repo, realRoot(cwd))), branch: branchFor(run, member) };
+  return { root, cwd: join(root, relative(onDiskName(repo), onDiskName(cwd))), branch: branchFor(run, member) };
 }
 
 /** The repository roots a command has asked git for, by its ports (one set of ports serves one command). */

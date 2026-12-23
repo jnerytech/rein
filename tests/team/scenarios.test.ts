@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { LocalizedError, UsageError } from '../../src/args.js';
@@ -147,6 +147,30 @@ describe('scenarios', () => {
     startTeam({ members: [], dynamic: { max: 3 }, lang: 'pt-BR' }, 'dynamic', catalog, { cwd: CWD }, ports);
     expect(ports.warnings).toContain(`rein: ${textsFor('pt-BR').place.garbled('C:\\Users\\Jose')}`);
     expect(ports.execs).toHaveLength(1);
+  });
+
+  it.each(['en', 'pt-BR'])('a team that would have worktrees and cannot says why, before the lead opens (%s)', (lang) => {
+    const texts = textsFor(lang);
+    const started = (cwd: string, branch: boolean) => {
+      const ports = fakePorts(NOW);
+      ports.git = (_cwd, args) => ({ ok: branch || args[0] !== 'symbolic-ref', out: args[0] === 'rev-parse' ? 'true\n' : '', err: '' });
+      startTeam({ ...teamFromPersonas(['developer']), lang }, 'team', catalog, { cwd }, ports);
+      return ports.warnings.filter((line) => line.includes(texts.place.shared(cwd)));
+    };
+    const repo = tmpDir('rein-detached-');
+    mkdirSync(join(repo, '.git'));
+    expect(started(repo, false)).toEqual([`rein: ${texts.change.noWorktrees.detached(repo)} ${texts.place.shared(repo)}`]);
+    // git says nothing of a repository that is there, as for one of another user.
+    const refused = fakePorts(NOW);
+    refused.git = () => ({ ok: false, out: '', err: 'detected dubious ownership' });
+    startTeam({ ...teamFromPersonas(['developer']), lang }, 'team', catalog, { cwd: repo }, refused);
+    expect(refused.warnings).toContain(`rein: ${texts.place.gitRefused(repo)} ${texts.place.shared(repo)}`);
+    // No repository, nothing to miss.
+    const plainFolder = tmpDir('rein-nogit-');
+    const none = fakePorts(NOW);
+    none.git = () => ({ ok: false, out: '', err: '' });
+    startTeam({ ...teamFromPersonas(['developer']), lang }, 'team', catalog, { cwd: plainFolder }, none);
+    expect(none.warnings.filter((line) => line.includes(texts.place.shared(plainFolder)))).toEqual([]);
   });
 
   it('a team with tmux, or one that does not recruit, is not warned about it', () => {

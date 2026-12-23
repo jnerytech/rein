@@ -1,13 +1,14 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { accessSync, constants, mkdirSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { FolderError, LocalizedError, UsageError } from '../args.js';
+import { FolderError, UsageError } from '../args.js';
 import { ended, isOutOfTime, timeLeft } from '../deadline.js';
 import { insideSession, isAccountVar, NETWORK_ENV } from '../connection.js';
 import { plain } from '../fs-util.js';
 import { reinStateDir } from '../locations.js';
 import { terminalProfileNames } from '../profile-session.js';
 import { programPath } from '../program-path.js';
+import { garbled, requirePassable } from './tmux-text.js';
 
 /**
  * The environment tmux runs with. A tmux server keeps the environment of the command that opened it, and
@@ -29,23 +30,9 @@ export function tmuxProgram(env: NodeJS.ProcessEnv = process.env): string {
   return program;
 }
 
-/**
- * tmux on Windows garbles what is not plain ASCII (measured with arndawg.tmux-windows 3.6a): it cannot open a
- * session in such a folder, and the command and the environment of a session arrive changed.
- */
-const garbled = (text: string): boolean => process.platform === 'win32' && /[^\x00-\x7f]/.test(text);
-
 /** Where the tmux client of a session in `cwd` runs: rein's state folder when tmux cannot open `cwd`, which `rein team member` then enters itself. */
 export function startFolder(cwd: string): string {
   return garbled(cwd) ? reinStateDir() : cwd;
-}
-
-/** Refuses what a member's session would not receive whole. */
-export function requirePassable(values: readonly (string | undefined)[]): void {
-  const value = values.find((v) => v !== undefined && garbled(v));
-  if (value === undefined) return;
-  const shown = plain(value);
-  throw new LocalizedError(`tmux on Windows garbles accented and other non-ASCII letters, so a member cannot start with ${shown}.`, (t) => t.place.garbled(shown));
 }
 
 /** Whether `tmux <args>` ends well. No tmux is a no: asking about a session, or ending one, never stops a command of rein. */
