@@ -354,6 +354,11 @@ export function attachMember(run: TeamRun, memberName: string, ports: TeamPorts 
   return host.attach(id);
 }
 
+/** A removed member whose session runs all the same: its removal died, or failed, before it stopped it. */
+function isLeftRunning(member: RunMember, ports: TeamPorts): boolean {
+  return member.removedAt !== undefined && availableHost(member, ports)?.probe(hostOf(member).id) === 'running';
+}
+
 /**
  * `rein team remove`: drops a member from the team. The record is written before its session is
  * killed, since a member removing itself dies with its session. A member brought back in between keeps
@@ -372,7 +377,11 @@ export function removeMember(
   const removedAt = (now ?? ports.now()).toISOString();
   const { result: member } = runs.update(run.run, (latest) => {
     const found = findMember(latest, memberName);
-    if (found.removedAt) throw new UsageError(`${found.name} was already removed from team ${run.run}.`);
+    if (found.removedAt) {
+      if (!isLeftRunning(found, ports)) throw new UsageError(`${found.name} was already removed from team ${run.run}.`);
+      // This one finishes that removal: what the record says of it stays.
+      return found;
+    }
     found.removedAt = removedAt;
     // Listed with the removal, in one write: whoever delivers sends a removed member's message only if it is on the list.
     const kept = withMail(ports, () => keptMail(run.run, found.name, ports.env)) ?? [];
@@ -390,7 +399,7 @@ export function removeMember(
       else ports.out.warn(`rein: ${member.name} was not stopped: ${hostMissing(hostOf(member).kind)}`);
     });
   // The record is read again right before the kill: a member brought back since is no longer the one removed here.
-  if (runs.read(run.run).members.find((m) => m.name === member.name)?.removedAt !== removedAt) {
+  if (runs.read(run.run).members.find((m) => m.name === member.name)?.removedAt !== member.removedAt) {
     ports.out.warn(`rein: ${member.name} was brought back meanwhile, so its session was not stopped.`);
     return member;
   }
@@ -427,13 +436,14 @@ function withMail<T>(ports: TeamPorts, work: () => T): T | undefined {
  * was kept goes straight to the sweep: that is the way out the kept worktree was told.
  */
 export function removeCommand(run: TeamRun, memberName: string, discard: boolean | undefined, ports: TeamPorts = realPorts()): void {
-  const found = discard ? findMember(ports.runs.read(run.run), memberName) : undefined;
+  const found = findMember(ports.runs.read(run.run), memberName);
+  const leftRunning = isLeftRunning(found, ports);
   // Asked before anything changes.
-  const confirmed = found ? confirmDiscard(run.run, ports, [found.name]) : undefined;
-  let member = found?.removedAt && found.worktree ? found : undefined;
+  const confirmed = discard ? confirmDiscard(run.run, ports, [found.name]) : undefined;
+  let member = discard && !leftRunning && found.removedAt && found.worktree ? found : undefined;
   if (!member) {
     member = removeMember(run, memberName, undefined, {}, undefined, ports);
-    ports.out.info(`Removed ${member.name} from team ${run.run}.`);
+    ports.out.info(leftRunning ? `${member.name} had been removed from team ${run.run}, and its session was still running: stopped.` : `Removed ${member.name} from team ${run.run}.`);
   }
   sweepRun(run.run, ports, { members: [member.name], leaving: true, discard, confirmed });
 }

@@ -143,6 +143,8 @@ O membro continua no registro da equipe como removido:
 - O nome dele nunca é dado a um novo membro: depois de remover `reviewer-01`, um novo reviewer
   (`rein team add reviewer --new`) é o `reviewer-02`, uma conversa nova. Para ter o `reviewer-01` de volta
   em vez disso, veja [abaixo](#trazer-de-volta-um-membro-removido).
+- Se uma remoção foi interrompida e a sessão do membro continua rodando, rode `rein team remove <member>`
+  de novo, com o nome completo: ele para a sessão.
 
 Para encerrar a equipe inteira, líder incluída, use `rein team stop` (o `rein team remove lead` avisa:
 `The lead is not a member; stop the whole team with rein team stop <run>.`). A sessão de um membro removido
