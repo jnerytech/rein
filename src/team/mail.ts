@@ -71,6 +71,19 @@ export function writeNotice(run: string, member: string, notice: Notice, reason:
   writeMail(run, 'lead', { id: newMailId(now), at: now, notice, member, reason }, env);
 }
 
+/**
+ * The notices to the lead that the hub gave up sending, and the folder they stay in; undefined when there are none. A
+ * member can write there: only regular files with a message's name count, and nothing of them is read.
+ */
+export function failedNotices(run: string, env: NodeJS.ProcessEnv): { count: number; folder: string } | undefined {
+  const dir = receiverFolder(run, 'lead', env, false);
+  if (dir === undefined) return undefined;
+  const count = readdirSync(dir, { withFileTypes: true }).filter(
+    (entry) => entry.isFile() && entry.name.endsWith('.failed') && isMailId(entry.name.slice(0, -'.failed'.length)),
+  ).length;
+  return count > 0 ? { count, folder: dir } : undefined;
+}
+
 /** The ids of the messages to `receiver` that nobody took, oldest first. */
 export function waitingMail(run: string, receiver: string, env: NodeJS.ProcessEnv): string[] {
   const dir = receiverFolder(run, receiver, env, false);

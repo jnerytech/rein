@@ -15,7 +15,8 @@ import { profileLabel } from '../shared/run-record.js';
 import { findTeam, listTeams } from './definition.js';
 import { hostMissing, type SessionHost } from './host.js';
 import { attachLine } from './member.js';
-import { dropMail, keptMail, MEMBER_NAME_ENV } from './mail.js';
+import { dropMail, failedNotices, keptMail, MEMBER_NAME_ENV } from './mail.js';
+import { textsFor as opencodeTexts } from './opencode/texts.js';
 import { quotaStatus } from './quota.js';
 import { modelCallsLines } from './model-calls.js';
 import { silentWatchers } from './quota-watch.js';
@@ -254,6 +255,8 @@ export function printStatus(run: TeamRun, ports: TeamPorts = realPorts()): void 
     ports.out.info(`  ${quota}`);
     for (const { who, seconds } of silentWatchers(run.run, ports.env, ports.now().getTime())) ports.out.info(textsFor(run.options.lang).quota.watcherSilent(who, seconds));
   }
+  const failed = withMail(ports, () => failedNotices(run.run, ports.env));
+  if (failed) ports.out.info(`  ${opencodeTexts(run.options.lang).failedNotices(failed.count, plain(failed.folder))}`);
   const width = Math.max('lead'.length, ...run.members.map((m) => m.name.length));
   const sessionWidth = Math.max(run.lead.session.length, ...run.members.map((m) => m.session.length));
   // Read once for each member on another program: its column, its account, its model and its state all come from one file.

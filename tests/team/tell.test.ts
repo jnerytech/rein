@@ -6,7 +6,7 @@ import { RefusedError, UsageError } from '../../src/args.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { parseTeamArgs } from '../../src/team/args.js';
 import { addMember } from '../../src/team/add.js';
-import { removeMember, finishRemovals } from '../../src/team/commands.js';
+import { removeMember, finishRemovals, printStatus } from '../../src/team/commands.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { startTeam } from '../../src/team/launch.js';
 import { finishMail, MEMBER_NAME_ENV, nextForProgram, takeMail, waitingMail, writeMail, writeNotice } from '../../src/team/mail.js';
@@ -501,6 +501,24 @@ describe('the mail folder', () => {
     pile(t, 61);
     remove(t);
     expect(owed(t)).toBeUndefined();
+  });
+
+  it('has status count the notices that could not be sent, and show their folder', () => {
+    const t = team();
+    const status = () => {
+      t.fake.info.length = 0;
+      printStatus(t.run(), t.ports);
+      return t.fake.info.filter((line) => line.includes('could not be sent'));
+    };
+    writeNotice(RUN, 'reviewer-01', 'provider-refuses', 'no-credit', t.env, NOW.getTime());
+    expect(status()).toEqual([]);
+
+    writeFileSync(join(t.folder('lead'), `${ID}.failed`), 'whatever it says');
+    writeFileSync(join(t.folder('lead'), `${ID2}.failed`), '');
+    // Not a message's name, and not a file: neither is a notice.
+    writeFileSync(join(t.folder('lead'), 'approve.failed'), '');
+    mkdirSync(join(t.folder('lead'), `${ID.replace('0123456789ab', 'ffffffffffff')}.failed`));
+    expect(status()).toEqual([`  notices that could not be sent to the lead: 2, in ${t.folder('lead')} (files ending in .failed; delete them once read)`]);
   });
 
   it('leaves a notice to the lead as a code, with no text', () => {
