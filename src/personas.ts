@@ -5,6 +5,7 @@ import { configPathProblem, describeProblem, type FileProblem, layerPathProblem,
 import { builtinBlockDir, readBlock } from './blocks.js';
 import { projectReinDir, reinConfigDir } from './locations.js';
 import { DEFAULT_LANG, DEFAULT_TIER, EFFORT_LEVELS, isEffort, TIERS, type Tier } from './options.js';
+import { readPlain } from './fs-util.js';
 import { MAX_CONTEXT_FILE_BYTES } from './shared/context-digest.js';
 import { builtinTemplate } from './templates.js';
 import { truncate } from './terminal.js';
@@ -277,7 +278,8 @@ function addVariants(catalog: PersonaCatalog, refused: string[], unreadable: str
           refused.push(`${path}: ${describeProblem(problem)}; not loading it`);
           continue;
         }
-        text = readFileSync(path, 'utf8');
+        // A built-in one is rein's own installation; the others are never read through a link put there since the look.
+        text = source === 'built-in' ? readFileSync(path, 'utf8') : readPlain(path, MAX_CONTEXT_FILE_BYTES).toString('utf8');
       } catch (err) {
         // A complement is not a persona: it is named, and not counted as one.
         leaveOut(err, path, 'it', !(builtinNames && (builtinNames.has(name) || name === ALL_COMPLEMENT)));
