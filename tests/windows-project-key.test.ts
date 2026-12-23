@@ -102,6 +102,20 @@ describe.skipIf(real === 'win32')('the key of a project on Windows', () => {
     expect(goneProjectKey(child, env)).toBe(projectKey(child));
   });
 
+  it('finds what was saved through a drive the disk names otherwise, as a subst or mapped one', () => {
+    const { base, env, save, record } = world();
+    const [through, held] = [join(base, 'R', 'shop'), join(base, 'C', 'shop')];
+    mkdirSync(through, { recursive: true });
+    mkdirSync(held, { recursive: true });
+    onDisk.mockImplementation((path: string) => path.replace('/R/', '/C/'));
+    save('shop-subst', { path: through });
+    expect(lookupProject(through, env)).toMatchObject({ root: held, key: 'shop-subst', recorded: true, warnings: [] });
+    // Linked through the same drive: the owner is this folder, and the record takes the disk's name.
+    linkProject(through, 'shop-subst', env);
+    expect(record('shop-subst').path).toBe(held);
+    expect(lookupProject(through, env).key).toBe('shop-subst');
+  });
+
   it('asks the disk about no record the text rules out, so one on a share that is gone costs nothing', () => {
     const { typed, env, save } = world();
     const share = '\\\\server\\share\\proj';

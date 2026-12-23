@@ -265,17 +265,19 @@ function writeRecord(env: NodeJS.ProcessEnv, key: string, fields: ProjectRecord)
 }
 
 /**
- * Whether `recorded` names the folder `root`, which is as the disk names it. Windows writes one folder many ways
- * (`c:\…` and `C:\…`, the capitals typed), and a record keeps the way it was written in. The text decides which
- * records the disk is asked about: one may name a share that is not there, and asking for it waits on the network.
+ * Whether `recorded` names the folder `root`, which is as the disk names it, and `typed` as it was opened: the two
+ * differ for a `subst` or mapped drive. Windows writes one folder many ways (`c:\…` and `C:\…`, the capitals typed),
+ * and a record keeps the way it was written in. The text decides which records the disk is asked about: one may name
+ * a share that is not there, and asking for it waits on the network.
  */
-function namesFolder(recorded: string, root: string): boolean {
+function namesFolder(recorded: string, root: string, typed: string = root): boolean {
   if (recorded === root) return true;
   if (process.platform !== 'win32') return false;
-  // A short name (`LONGNA~1`) is the other spelling the text does not show, and only on the drive `root` is on.
-  const shortName = recorded.includes('~') && /^[A-Za-z]:/.test(recorded) && comparable(recorded.slice(0, 2)) === comparable(root.slice(0, 2));
+  const here = [root, typed];
+  // A short name (`LONGNA~1`) is the other spelling the text does not show, and only on a drive this folder is on.
+  const shortName = recorded.includes('~') && /^[A-Za-z]:/.test(recorded) && here.some((path) => comparable(recorded.slice(0, 2)) === comparable(path.slice(0, 2)));
   // Then the disk's own names: a folder that tells capitals apart holds two projects that differ in capitals alone.
-  return (comparable(recorded) === comparable(root) || shortName) && onDiskName(recorded) === root;
+  return (shortName || here.some((path) => comparable(recorded) === comparable(path))) && onDiskName(recorded) === root;
 }
 
 /**
@@ -336,7 +338,7 @@ export function lookupProject(cwd: string, env: NodeJS.ProcessEnv = process.env)
   const written = (key: string) => statSync(recordFile(env, key)).mtimeMs;
   // Saved under this spelling first, then the one written last.
   const own = [...records]
-    .filter(([, record]) => record.path !== undefined && namesFolder(record.path, root))
+    .filter(([, record]) => record.path !== undefined && namesFolder(record.path, root, typed))
     .sort(([a, x], [b, y]) => Number(y.path === root) - Number(x.path === root) || written(b) - written(a));
   const keys = [...own.map(([key]) => key), ...unrecordedKeys([root, typed], env)];
   if (keys.length > 1) {
@@ -365,12 +367,12 @@ export function linkProject(cwd: string, key: string, env: NodeJS.ProcessEnv = p
   const typed = realRoot(contextRoot(cwd));
   const root = onDiskName(typed);
   const owner = readRecord(recordFile(env, key))?.path;
-  if (owner !== undefined && !namesFolder(owner, root) && existsSync(owner)) {
+  if (owner !== undefined && !namesFolder(owner, root, typed) && existsSync(owner)) {
     throw new UsageError(`${key} belongs to ${owner}, which still exists; run it there, or move that folder first`);
   }
   writeRecord(env, key, { name: projectName(root), path: root, remote: originRemote(root) });
   for (const [other, record] of readRecords(env)) {
-    if (other !== key && record.path !== undefined && namesFolder(record.path, root)) writeRecord(env, other, { path: undefined });
+    if (other !== key && record.path !== undefined && namesFolder(record.path, root, typed)) writeRecord(env, other, { path: undefined });
   }
   // A folder without a record is given one with no path: it keeps its files, and is no longer taken for this project.
   for (const other of unrecordedKeys([root, typed], env)) writeRecord(env, other, { path: undefined });
