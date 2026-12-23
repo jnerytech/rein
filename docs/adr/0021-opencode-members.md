@@ -287,7 +287,19 @@ careful with instructions, and rein has not measured it; and the code goes to an
    reads `~/.profile`, and through the tmux server the user has open. So the server, the screen and the login of opencode each run inside an isolation made with `unshare` (util-linux), with no root and nothing to install: a mount, a process, an IPC
    and a user namespace, and a second user namespace on top, which gives back the plain user and locks the mounts.
 
-   **State on 2026-12-23: nobody independent has attacked the isolation yet.** security-01 reviewed this design, and the build was tested by its author; neither is an attack from inside on the build. The user chose on that day to have it done. Until its result is written here, nothing below is proved.
+   **Independent attack, part one (security-01, 2026-12-23, on 484d81d, WSL with Ubuntu 24.04): no way through was found in what was tried.** An isolation made for real, with a home made for the test:
+   - No planted secret could be read: the known login files, others that are on no list, and the marker. The processes outside, and their environment, were not seen. The keys planted in the environment are dropped.
+   - A Windows program that the member brings into its own folder does not run. Nothing was written outside its folders. Sockets that are files do not reach out.
+
+   **Not attacked yet:** a real member opened by rein from start to end, and its own repository, the sync and the channel (step 1g, part 2). The gate of step 1f stays closed until they are.
+
+   **What the member can read:** the login of its own provider, in the project's opencode database, as opencode needs it. So no text of rein's says "no secret".
+
+   **Open by design,** and said to the user in the guide:
+   1. **Services of this machine.** The network is the user's, so the member reaches what listens on `127.0.0.1`, and on the local network. One without a password, such as a development database, is open to it: it can read it, change it, or use it to act outside. "A network of its own" below is a limit for this, not decided yet.
+   2. **What it leaves in its work.** A script, a hook of a package or a test that it writes runs with the user's logins once somebody runs it outside. No isolation of the member changes that. Another member reads the branch before anything runs it.
+
+   **It changes one thing in the design:** the variables of a proxy pass to the member as they are, and one may hold a user and a password. Today a team does not start from a terminal with such a proxy (`src/team/account.ts`), so nothing leaks. But that check is in another place, and a new way to start a member could miss it. So `memberEnvironment` checks it, too, and refuses to start the member. It does not cut the login out: the proxy would then refuse the model with an error that says nothing of the cause.
 
    **Only what is listed is there.** The isolation starts from an empty, read-only root and mounts a list into it; it does not hide known places, since a list of those is never complete.
 
@@ -304,6 +316,13 @@ careful with instructions, and rein has not measured it; and the code goes to an
    | The project's opencode database | writable: opencode needs it, so the member can read that login |
    | Tools | the folders of the PATH, rein's `node` and `rein`, read-only. The user adds others for the project; a folder that is the home, holds it, or holds a known login, npm's `etc/npmrc` among them, is refused. Of Node's own folder only `bin` and `lib` are shown. A folder that holds the project or a `.git` is not |
    | `$HOME` | a folder of rein's, kept for the project so that caches last. What is shown of the real home keeps its real path, and a link made from inside leads there, so tools that look under `$HOME` find it |
+
+   **A network of its own (evaluated 2026-12-23, proposed as step 1h, not decided).** The isolation also gets a network namespace, which has nothing in it but its own `127.0.0.1`. One way out is left: a relay inside, which leads by a socket file to a proxy in the supervisor. The proxy looks up the name itself, connects to the address it checked, and refuses this machine, the local network and link-local addresses. The user can allow one address, such as a local model. The supervisor reaches the opencode server by a second socket file.
+   - **Tried with opencode 2.6.7 and a fake model,** with node alone and nothing to install: the model answered, a tool ran and the events arrived; `git` over HTTPS, `npm`, `curl` and Python reached the internet; a service on the user's `127.0.0.1` was not reached directly, by the proxy, or by a public name that points to it. No abstract socket of the user was seen, so that weak point (below) closes, too.
+   - **What it costs:** the calls to the server, and the screen, go by a socket file and no longer by a port; the relay is one more small process for each member. Programs that do not use a proxy lose the network: `fetch` of Node needs `NODE_USE_ENV_PROXY=1`, which rein sets. Tests that need the user's own database or service fail, unless its address is allowed. Where the user has a proxy, rein's goes through it. Medium in size.
+   - **What it does not do:** the internet stays open, so the member can still send away what it reads.
+   - **Not tried:** the screen, a proxy of a company, a local model that is allowed, a long stream of a real provider, and other Linux systems.
+   - **Put aside:** `pasta` and `slirp4netns` (one more program to install, not on this machine), and firewall rules (they need root).
 
    **Its own complete repository.** An isolated member does not get a git worktree of the project. It gets a folder of its own, with a repository that shares nothing with the project's: no hard link, no `alternates`. The project's `.git` is not shown at all.
    - **Where it is:** rein keeps the repository outside the member's folder, and mounts it at `/rein-git`, a path that exists only inside. The folder's `.git` is a file that names that path, and the member cannot change it. So git run by anybody else in that folder stops with "not a git repository", and never reads what the member wrote there.
