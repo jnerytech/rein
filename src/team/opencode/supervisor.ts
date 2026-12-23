@@ -11,8 +11,8 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { RefusedError, UsageError } from '../../args.js';
 import { safeRead, writeJsonAtomic } from '../../fs-util.js';
 import { reinStateDir } from '../../locations.js';
-import { AGENT_STATE_BEAT_MS, AGENT_STATE_VERSION, agentStatePath, MAX_AGENT_STATE_BYTES, parseAgentState, type AgentProcess, type AgentState } from '../../shared/agent-state.js';
-import { MEMBER_NAME, MODEL_NAME } from '../../shared/hub-status.js';
+import { AGENT_STATE_BEAT_MS, AGENT_STATE_VERSION, agentStatePath, MAX_AGENT_STATE_BYTES, parseAgentState, type AgentProcess, type AgentState, PROGRAM_MODEL_NAME } from '../../shared/agent-state.js';
+import { MEMBER_NAME } from '../../shared/hub-status.js';
 import { MEMBER_NAME_ENV, writeNotice } from '../mail.js';
 import type { GuardedSettings, MemberLaunch, MemberProgram } from '../program.js';
 import { stateDir, takeLock, type RunMember, type TeamRun } from '../registry.js';
@@ -62,7 +62,7 @@ function memberSettings(member: RunMember): { session: string; model: { provider
   const session = member.program?.session;
   if (!MEMBER_NAME.test(member.name)) throw new UsageError(`The record names a member rein cannot use.`);
   if (typeof session !== 'string' || !SESSION_ID.test(session)) throw new UsageError(`${member.name} has no usable opencode session in the record.`);
-  const model = typeof member.model === 'string' && MODEL_NAME.test(member.model) ? /^([^/]+)\/(.+)$/.exec(member.model) : null;
+  const model = typeof member.model === 'string' && PROGRAM_MODEL_NAME.test(member.model) ? /^([^/]+)\/(.+)$/.exec(member.model) : null;
   // Without a model opencode picks a hosted one and sends it the prompt (ADR 0021, section 6).
   if (!model) throw new UsageError(`${member.name} has no model. An opencode member needs one, as provider/model.`);
   const variant = typeof member.effort === 'string' && member.effort !== 'default' ? member.effort : undefined;

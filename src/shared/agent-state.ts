@@ -5,7 +5,7 @@
  * only `./x.js` siblings, so the rein hub uses a copy (ADR 0001).
  */
 
-import { EFFORT_NAME, MEMBER_NAME, MODEL_NAME, RUN_NAME } from './hub-status.js';
+import { EFFORT_NAME, MEMBER_NAME, RUN_NAME } from './hub-status.js';
 
 /** Raised only for a change an older reader would misread. */
 export const AGENT_STATE_VERSION = 1;
@@ -98,6 +98,12 @@ function parseProcess(input: unknown): AgentProcess | undefined {
   return { pid: input.pid, ...(named(input.start, PROCESS_START) ? { start: input.start } : {}) };
 }
 
+/**
+ * A model of another program, as `provider/model`, up to four parts. Like `MODEL_NAME` it takes no dot in the provider
+ * and a dot elsewhere only as a version's, so no host name or IP address passes, and no run of nine digits.
+ */
+export const PROGRAM_MODEL_NAME = /^(?!.{101})(?!.*\d{9})[a-z0-9][a-z0-9_-]{0,40}(?:\/[a-z0-9]+(?:\.\d{1,2}(?!\d))?(?:[-_:][a-z0-9]+(?:\.\d{1,2}(?!\d))?)*){1,3}$/i;
+
 function parseServer(input: unknown): AgentState['server'] {
   const process = parseProcess(input);
   if (!process || !isObject(input) || !count(input.port, 65_535) || input.port === 0) return undefined;
@@ -124,7 +130,7 @@ export function parseAgentState(input: unknown): AgentState | undefined {
     ...(within(input.stateSince, MAX_TIME) ? { stateSince: input.stateSince } : {}),
     ...(waitingFor ? { waitingFor } : {}),
     ...(waitingFor !== undefined && waitingFor !== 'person' && within(input.retryAt, MAX_TIME) ? { retryAt: input.retryAt } : {}),
-    ...(named(input.model, MODEL_NAME) ? { model: input.model } : {}),
+    ...(named(input.model, PROGRAM_MODEL_NAME) ? { model: input.model } : {}),
     ...(named(input.effort, EFFORT_NAME) ? { effort: input.effort } : {}),
     ...(within(input.sessionStartedAt, MAX_TIME) ? { sessionStartedAt: input.sessionStartedAt } : {}),
     ...(count(input.contextTokens, MAX_TOKENS) ? { contextTokens: input.contextTokens } : {}),

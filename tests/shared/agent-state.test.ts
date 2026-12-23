@@ -60,6 +60,9 @@ describe('parseAgentState', () => {
 
   it('leaves out a name outside its pattern', () => {
     expect(read({ model: 'a b' })).not.toHaveProperty('model');
+    // A model of another program, but nothing that could be an address, a path or an account number.
+    for (const model of ['fake/m1', 'openai/gpt-5.5', 'openrouter/meta-llama/llama-3.3-70b-instruct:free', 'ollama/llama3.1:8b']) expect(read({ model })).toHaveProperty('model', model);
+    for (const model of ['m1', 'host.invalid/m1', 'local/10.0.0.1', '/etc/passwd', 'a/../b', 'aws/arn:123456789012', 'a/b/c/d/e']) expect(read({ model })).not.toHaveProperty('model');
     expect(read({ effort: 'HIGH' })).not.toHaveProperty('effort');
     expect(read({ lastTool: 'rm -rf\n' })).not.toHaveProperty('lastTool');
   });
