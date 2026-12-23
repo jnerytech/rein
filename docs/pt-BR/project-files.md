@@ -150,7 +150,7 @@ item abaixo num repositório git novo e confere que o `git status` fica vazio e 
 | Suas personas privadas do projeto | `rein persona new --project` (ou sem flag no modo `external`) | `~/.config/rein/projects/<chave>/personas/<idioma>/` | Não está no repositório |
 | Equipes salvas do projeto | `rein team ... --save --project` | `.rein/teams/` | Não |
 | ADRs do arquiteto | a persona architect | `.rein/adr/` (modo `repo`) | Não |
-| [Notas da equipe](team-notes.md) e o índice delas | `write_note`, `rein team note` | `.rein/memory/`, com o próprio `.gitignore` (modo `repo`) | Não |
+| [Notas da equipe](team-notes.md) e o índice delas | `write_note`, `rein note` | `.rein/memory/`, com o próprio `.gitignore` (modo `repo`) | Não |
 | Specs, board do projeto, boards arquivados | a líder de uma equipe, `rein team prune` | `.rein/specs/`, `.rein/board/`, `.rein/boards/`: cada uma também tem um `.gitignore` próprio | Não |
 | O board de uma run | `rein team` | `.rein/runs/<run>/` (modo `repo`), com `.gitignore` próprio | Não |
 | Modelos de board e de spec | você | `.rein/templates/` nos dois modos | Não |

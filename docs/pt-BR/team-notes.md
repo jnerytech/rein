@@ -40,7 +40,7 @@ Uma sessão sem ferramentas, porque uma empresa administra os servidores MCP, es
 arquivo é a descrição e o resto é o texto; um arquivo vazio apaga a nota:
 
 ```sh
-rein team note [<subject>] < <file>
+rein note [<subject>] < <file>
 ```
 
 Os dois aplicam as mesmas regras. Há no máximo 200 notas, sem contar os handoffs. Nada é cortado: o que é longo demais é
@@ -64,7 +64,7 @@ Um membro em outro programa que não o Claude Code ainda não lê nem escreve no
 Para apagar a nota de uma sessão, o nome dela é o `subject`, com o texto vazio.
 
 **A trava da líder continua.** A líder [não edita arquivos](teams.md#a-líder-só-coordena). Com a `write_note`, ou o
-`rein team note`, ela escreve a própria nota e o handoff, e apaga notas antigas, só nesta pasta. A outra exceção é
+`rein note`, ela escreve a própria nota e o handoff, e apaga notas antigas, só nesta pasta. A outra exceção é
 numa [pausa](team-lifecycle.md#pausar-uma-equipe): um subagente novo, que só lê, confere o handoff.
 
 ## O que uma sessão lê
