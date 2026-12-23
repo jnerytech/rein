@@ -218,8 +218,11 @@ const RUNS_GITIGNORE = `${REIN_MARK}\n# Boards change all the time, so git never
 /** `.rein/specs/.gitignore`: ignored whatever the rest of `.rein/` does (ADR 0011, section 1). */
 const SPECS_GITIGNORE = `${REIN_MARK}\n# git does not see the specs.\n*\n`;
 
+/** `.rein/memory/.gitignore`: the team's notes stay on this machine (ADR 0023). */
+const MEMORY_GITIGNORE = `${REIN_MARK}\n# git does not see the team's notes.\n*\n`;
+
 /** The folders of `.rein/` that git never sees, whatever it does with the rest (ADR 0011, section 1). */
-const SELF_IGNORED = { specs: SPECS_GITIGNORE, boards: RUNS_GITIGNORE, board: RUNS_GITIGNORE } as const;
+const SELF_IGNORED = { specs: SPECS_GITIGNORE, boards: RUNS_GITIGNORE, board: RUNS_GITIGNORE, memory: MEMORY_GITIGNORE } as const;
 
 export type SelfIgnored = keyof typeof SELF_IGNORED;
 
@@ -286,6 +289,11 @@ function listTracked(root: string, ...paths: string[]): string[] {
 /** The files of `.rein/specs` that git tracks, from `root`. */
 export function trackedSpecs(root: string): string[] {
   return listTracked(root, `${REIN_DIR}/specs`);
+}
+
+/** The files of `.rein/memory` that git tracks: the repository's, not this user's notes. */
+export function trackedNotes(root: string): string[] {
+  return listTracked(root, `${REIN_DIR}/memory`);
 }
 
 /** Writes `text` in `file` unless something is there: the user may have written it differently. */

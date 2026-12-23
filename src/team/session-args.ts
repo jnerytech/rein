@@ -6,11 +6,12 @@ import { TEAM_SERVER, TEAM_TOOLS } from '../mcp/team-tools.js';
 import { reinManual } from '../manual.js';
 import { complementNames, type PersonaCatalog } from '../personas.js';
 import { contextRoot, reinConfigDir } from '../locations.js';
-import { contextInUse, lookupProject, pendingSetup, projectStorage, specsTracked } from '../project.js';
+import { notesProblem } from '../notes.js';
+import { contextInUse, lookupProject, notesFolder, pendingSetup, projectStorage, specsTracked } from '../project.js';
 import { inWorkTree } from '../storage.js';
 import { SNAPSHOT_FLAG } from '../claude-cli.js';
 import { hubPluginArgs } from './hub.js';
-import { leadSettings, projectRoots } from './lead-settings.js';
+import { absoluteRulePath, leadSettings, projectRoots, scriptHook } from './lead-settings.js';
 import { worktreeFolders } from './workspace.js';
 import {
   leadLaunchOptions,
@@ -156,6 +157,25 @@ function toolsOfSession(run: TeamRun, ports: TeamPorts): { mcpConfig?: string; s
   return existsSync(ports.managedMcp ?? managedMcpFile(ports.platform)) ? {} : teamTools(run);
 }
 
+/**
+ * What a session of a team gets of the team's notes (ADR 0023, section 1b): the index as it starts and the files to read
+ * with no question; a member also gets no file tool to write them, and the lead has its own lock. For a folder rein would
+ * not read, only the hook's line saying why, and no `folder` for the prompt.
+ */
+export function teamNotes(
+  run: Pick<TeamRun, 'cwd' | 'options'>,
+  ports: Pick<TeamPorts, 'env' | 'platform'>,
+  who: 'lead' | 'member',
+  node: string = process.execPath,
+  hook: string = fileURLToPath(new URL('../hooks/notes-index.js', import.meta.url)),
+): { folder?: string; settings: object } {
+  const folder = notesFolder(run, ports.env);
+  const hooks = { SessionStart: [{ hooks: [scriptHook([hook, folder], { node, platform: ports.platform })] }] };
+  if (notesProblem(folder)) return { settings: { hooks } };
+  const rule = `${absoluteRulePath(folder)}/**`;
+  return { folder, settings: { hooks, permissions: { allow: [`Read(${rule})`], ...(who === 'member' ? { deny: [`Edit(${rule})`] } : {}) } } };
+}
+
 /** A member's `claude` arguments; without `resumeId`, it resumes its saved conversation if any. */
 export function memberArgs(
   run: TeamRun,
@@ -177,8 +197,9 @@ export function memberArgs(
       ? (files: string[]) => memberLaunchOptions(run, member, id, { ...event, files }).passthrough
       : undefined;
   const board = boardPath(run, ports.env);
+  const notes = teamNotes(run, ports, 'member');
   return prepare(catalog, { ...options, refreshPrompt: id !== undefined && canRefreshPrompt(ports) }, {
-    appendix: memberPreamble(run, member, catalog, board, specsTracked(contextRoot(run.cwd), ports.env)),
+    appendix: memberPreamble(run, member, catalog, board, specsTracked(contextRoot(run.cwd), ports.env), notes.folder),
     passthrough,
     board,
     specs: specsPath(run, board),
@@ -187,7 +208,7 @@ export function memberArgs(
     cwd: memberCwd(run, member),
     env: ports.env,
     // The quota meter, only while the team has a limit: without one the session gets no status line of ours.
-    settings: mergeSettings(tools.settings, mergeSettings(meterSettings(run, member.name, ports), modelCallsSettings(run, member.name, ports.env, ports.platform))),
+    settings: mergeSettings(mergeSettings(tools.settings, notes.settings), mergeSettings(meterSettings(run, member.name, ports), modelCallsSettings(run, member.name, ports.env, ports.platform))),
     connection: { team: true, network: run.options.network },
   });
 }
@@ -205,15 +226,16 @@ export function leadArgs(
   // The guard that keeps a team's lead from editing the project's repository (ADR 0004); a solo `rein --lead` has none.
   const tools = toolsOfSession(run, ports);
   const options = { ...leadLaunchOptions(run, id), passthrough: hubPluginArgs(), mcpConfig: tools.mcpConfig, profile: profile.session ?? sessionOf(run, run.lead, profile.files ?? profileFilesOf(run, ports.env), ports.env, profile.printCmd) };
+  const notes = teamNotes(run, ports, 'lead');
   const settings = mergeSettings(
-    mergeSettings(leadSettings(projectRoots(run.cwd), undefined, undefined, worktreeFolders(run, ports.env), { dir: reinConfigDir(ports.env), key: lookupProject(run.cwd, ports.env).key }, ports.platform), tools.settings),
+    mergeSettings(leadSettings(projectRoots(run.cwd), undefined, undefined, worktreeFolders(run, ports.env), { dir: reinConfigDir(ports.env), key: lookupProject(run.cwd, ports.env).key }, ports.platform), mergeSettings(tools.settings, notes.settings)),
     mergeSettings(meterSettings(run, 'lead', ports), modelCallsSettings(run, 'lead', ports.env, ports.platform)),
   );
   const personas = complementNames();
   const setup = pendingSetup(run.cwd, personas, ports.env);
   const inUse = setup ? undefined : contextInUse(run.cwd, personas, ports.env);
   const board = boardPath(run, ports.env);
-  const team = [teamDescription(run, catalog, board, note, ports.host)];
+  const team = [teamDescription(run, catalog, board, note, ports.host, notes.folder)];
   if (setup) team.push(projectSetup());
   if (inUse !== undefined) team.push(projectContext());
   return prepare(catalog, { ...options, refreshPrompt: id !== undefined && canRefreshPrompt(ports) }, {

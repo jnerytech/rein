@@ -1273,6 +1273,39 @@ describe('rein project store: specs, board archives and the project board', () =
     expect(existsSync(join(repoDir, 'specs', '.gitignore'))).toBe(true);
   });
 
+  // ADR 0023, section 1d: the notes go with the other files; each place may have an index of its own.
+  it('moves the team notes, writing the index again from what is in each place', () => {
+    const { keyDir, repoDir, set } = storeSandbox();
+    const note = (dir: string, name: string) => {
+      write(join(dir, 'memory', `${name}.md`), `---\nname: ${name}\ndescription: about ${name}\n---\ntext\n`);
+      write(join(dir, 'memory', 'MEMORY.md'), `- [${name}](${name}.md) — about ${name}\n`);
+    };
+    const index = (dir: string) => readFileSync(join(dir, 'memory', 'MEMORY.md'), 'utf8');
+    set('external');
+    note(keyDir, 'private');
+    // Left here by a team that ran while the files moved.
+    write(join(repoDir, 'memory', '.gitignore'), '*\n');
+    note(repoDir, 'left');
+    set('repo');
+    expect(index(repoDir)).toBe('# Team notes\n\n- [left](left.md) — about left\n- [private](private.md) — about private\n');
+    expect(existsSync(join(keyDir, 'memory', 'private.md'))).toBe(false);
+    expect(existsSync(join(keyDir, 'memory', 'MEMORY.md'))).toBe(false);
+    set('external');
+    expect(index(keyDir)).toContain('- [private](private.md)');
+    expect(existsSync(join(repoDir, 'memory', 'MEMORY.md'))).toBe(false);
+  });
+
+  it('takes out of the repository no note that git tracks', () => {
+    const { root, keyDir, repoDir, set } = storeSandbox();
+    write(join(repoDir, 'memory', '.gitignore'), '*\n');
+    write(join(repoDir, 'memory', 'theirs.md'), 'theirs');
+    execFileSync('git', ['-C', root, 'add', '-f', '.rein/memory/theirs.md']);
+    set('external');
+    expect(existsSync(join(repoDir, 'memory', 'theirs.md'))).toBe(true);
+    expect(existsSync(join(keyDir, 'memory', 'theirs.md'))).toBe(false);
+    expect(existsSync(join(repoDir, 'memory', 'MEMORY.md'))).toBe(false);
+  });
+
   it('leaves what is in a folder the repository lets through: it is not rein\'s', () => {
     const { keyDir, repoDir, set } = storeSandbox();
     write(join(repoDir, 'specs', '.gitignore'), '*.tmp\n');

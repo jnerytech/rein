@@ -40,13 +40,14 @@ const BUILTIN_TUNING: Record<string, Row> = {
 // Longest a persona's prompt may be, in words. The pm keeps the rules of the team's board and short
 // specs beside the spec mode, so its cap is higher.
 // The architect's is a little higher too: its ADR folder rules take words.
+// The lead also names its one way to write past its lock, the team's notes (ADR 0023).
 // The lead and the devops carry the worktree rules of ADR 0005 (merge, sweep, --discard). The lead also carries the fixed block
 // it reports a member's message in. The devops and the persona-creator also carry the team
 // workflow of ADR 0006 (the integrate message, asking through the lead); the persona-creator also has a second mode,
 // the project's instructions for an existing persona, or a new persona with its place chosen. Each cap is just above the
 // longest of the personas that share it.
 const WORD_CAP = 1000;
-const WORD_CAPS: Record<string, number> = { pm: 1200, architect: 1050, lead: 1400, devops: 1115, 'persona-creator': 1540 };
+const WORD_CAPS: Record<string, number> = { pm: 1200, architect: 1050, lead: 1430, devops: 1115, 'persona-creator': 1540 };
 
 const dir = builtinPersonaDir();
 const files = LANGS.flatMap((lang) =>

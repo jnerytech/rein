@@ -10,6 +10,7 @@ import { checkoutRoot, contextRoot, findProjectRoot, git, home, physical, projec
 import { copyNewFile, plain, readRegular, writeFileAtomic, writeJsonAtomic, writeNewFile } from './fs-util.js';
 import { ALL_COMPLEMENT, builtinPersonaNames, privatePersonaDir } from './personas.js';
 import { MENU_TEXTS, type MenuTexts } from './menu-texts.js';
+import { listNotes, NOTES_INDEX, notesProblem, writeIndex } from './notes.js';
 import { contextCopyMarks, markLabel } from './prompt-copy.js';
 import { printErr, printOut, shortPath, shownPath, terminalWidth } from './terminal.js';
 import {
@@ -38,6 +39,7 @@ import {
   unignoreSpecs,
   specsIgnoreRule,
   trackedSpecs,
+  trackedNotes,
   trackedReinFiles,
   REIN_DIR,
   SELF_IGNORED_FOLDERS,
@@ -427,7 +429,7 @@ export function projectStorage(cwd: string, env: NodeJS.ProcessEnv = process.env
   const filesIn = filesPlace(root, mode, tracking);
   if (mode === 'repo' && filesIn === 'external') notes.push(t.keptOutside);
   if (mode === 'repo') {
-    for (const folder of ['specs', 'boards', 'board', 'runs']) if (!keepsOut(join(root, REIN_DIR, folder))) notes.push(t.notKeptOut(`${REIN_DIR}/${folder}`));
+    for (const folder of ['specs', 'boards', 'board', 'memory', 'runs']) if (!keepsOut(join(root, REIN_DIR, folder))) notes.push(t.notKeptOut(`${REIN_DIR}/${folder}`));
   }
   return { root, key, mode, filesIn, tracking, notes };
 }
@@ -448,6 +450,8 @@ export interface ProjectPaths {
   specs: string;
   /** Where prune keeps the boards of the runs it deletes: `<root>/.rein/boards`, or private in external mode. */
   boards: string;
+  /** The folder of the team's notes (ADR 0023): `<root>/.rein/memory`, or private in external mode. */
+  memory: string;
   /** The board the project's teams share, when `boardMode` says so: `<root>/.rein/board/board.md`, or private. */
   projectBoard: string;
   boardMode: BoardMode;
@@ -473,14 +477,15 @@ export function projectPaths(
   const boardMode = readBoardMode(root).mode;
   if (mode === 'external') {
     const [context, adr, specs, boards] = [contextFolder(keyDir), join(keyDir, 'adr'), join(keyDir, 'specs'), join(keyDir, 'boards')];
-    return { root, key, mode, context, adr, specs, boards, boardMode, projectBoard: join(keyDir, 'board', 'board.md') };
+    const memory = join(keyDir, 'memory');
+    return { root, key, mode, context, adr, specs, boards, memory, boardMode, projectBoard: join(keyDir, 'board', 'board.md') };
   }
   // Specs and boards ignore themselves, so they go into `.rein/` whatever git does with the rest of it,
   // unless the repository put a `.gitignore` there that lets them through.
   const runs = keepsOut(runsDir(root)) ? runsDir(root) : undefined;
   const kept = (folder: SelfIgnored) => (keepsOut(join(root, REIN_DIR, folder)) ? join(root, REIN_DIR, folder) : join(keyDir, folder));
   const specs = kept('specs');
-  const shared = { boards: kept('boards'), boardMode, projectBoard: join(kept('board'), 'board.md') };
+  const shared = { boards: kept('boards'), memory: kept('memory'), boardMode, projectBoard: join(kept('board'), 'board.md') };
   // The repository's own folder wins; else a tracked `.rein/` carries the ADRs to each worktree, and an
   // ignored one would lose them at the next sweep, so they go to the main checkout.
   const own = join('docs', 'adr');
@@ -490,6 +495,18 @@ export function projectPaths(
   }
   const adr = hasOwn ? own : reinState(root, tracking) === 'tracked' ? join(REIN_DIR, 'adr') : join(root, REIN_DIR, 'adr');
   return { root, key, mode, context: contextFolder(join(root, REIN_DIR)), adr, specs, ...shared, runs };
+}
+
+/**
+ * The notes folder of a run: the one it started with while that holds notes, as for its specs, since a storage switch
+ * moves them; else where the project keeps them now. The record can be written by a member, so only the two places a
+ * project has are taken from it.
+ */
+export function notesFolder(run: { cwd: string; options: { memory?: string } }, env: NodeJS.ProcessEnv = process.env): string {
+  const { root, key } = lookupProject(run.cwd, env);
+  const places = [join(root, REIN_DIR, 'memory'), join(projectKeyDir(key, env), 'memory')];
+  const kept = run.options.memory;
+  return kept !== undefined && places.includes(kept) && listNotes(kept).length ? kept : projectPaths(run.cwd, env, () => {}).memory;
 }
 
 /** Whether a folder is somewhere rein keeps project files: in a git repository, or under a folder with `.rein/`. */
@@ -670,10 +687,14 @@ export function planStorage(root: string, mode: StorageMode, opts: StorageOption
     if (!keepsOut(inRepo)) continue;
     const kept = join(projectKeyDir(key, env), folder);
     const [source, target] = mode === 'repo' ? [kept, inRepo] : [inRepo, kept];
-    // Specs the repository committed, and this machine did not choose to track, are not rein's to take out.
-    const theirs = folder === 'specs' && source === inRepo && !choseToTrack(env, key, 'specs') ? new Set(trackedSpecs(root)) : undefined;
-    const files = filesBelow(source, '', t).filter((file) => file !== '.gitignore' && !theirs?.has(`${REIN_DIR}/specs/${file}`));
-    // The record of the caller's own team names its specs and board; an archive is read by nobody.
+    // Specs the repository committed, and this machine did not choose to track, are not rein's to take out; nor any note it committed.
+    const tracked = folder === 'memory' ? trackedNotes : folder === 'specs' && !choseToTrack(env, key, 'specs') ? trackedSpecs : undefined;
+    const theirs = tracked && source === inRepo ? new Set(tracked(root)) : undefined;
+    // The notes' index is written again where they go: both places may have one.
+    const files = filesBelow(source, '', t).filter(
+      (file) => file !== '.gitignore' && !(folder === 'memory' && file === NOTES_INDEX) && !theirs?.has(`${REIN_DIR}/${folder}/${file}`),
+    );
+    // The record of the caller's own team names its specs, board and notes; an archive is read by nobody.
     if (ownRuns && folder !== 'boards' && files.length) stays.push(folder);
     else moves.push(...files.map((file) => ({ from: join(source, file), to: join(target, file) })));
   }
@@ -1015,6 +1036,10 @@ function applyStorage(root: string, mode: StorageMode, opts: StorageOptions, pro
   }
 
   for (const { from: file } of moves) unlinkSync(file);
+  const noteFolders = [join(root, REIN_DIR, 'memory'), join(projectKeyDir(project.key, env), 'memory')];
+  if (moves.some((move) => noteFolders.includes(dirname(move.to)))) {
+    for (const folder of noteFolders) if (!notesProblem(folder)) writeIndex(folder);
+  }
   const source = place.to === 'repo' ? 'external' : 'repo';
   const stops = [
     ...Object.values(storageDirs(root, project.key, source, env)),

@@ -1,0 +1,95 @@
+# Notas da equipe
+
+[← rein](README.md) · [English](../en/team-notes.md)
+
+**Nesta página**
+
+- [O que são](#o-que-são)
+- [Escrever uma nota](#escrever-uma-nota)
+- [Quem pode escrever e apagar o quê](#quem-pode-escrever-e-apagar-o-quê)
+- [O que uma sessão lê](#o-que-uma-sessão-lê)
+- [Guardar, mover e apagar](#guardar-mover-e-apagar)
+
+## O que são
+
+O que uma sessão aprende chega às outras, e fica depois que a equipe termina: um fato sobre como o projeto compila, uma
+armadilha, uma decisão que nenhum documento diz. Cada nota é um arquivo de uma pasta do projeto, e o `MEMORY.md` dela é o
+índice, uma linha para cada nota:
+
+| O projeto guarda os arquivos | Pasta |
+| --- | --- |
+| No repositório (`repo`, o padrão no git) | `.rein/memory/` no checkout principal, ignorada pelo git |
+| Fora dele (`external`) | `~/.config/rein/projects/<key>/memory/` |
+
+Veja [onde o rein guarda os arquivos do projeto](project-files.md#onde-o-rein-guarda-os-arquivos-do-projeto). Os membros
+de todas as equipes do projeto compartilham a pasta.
+
+Uma nota é informação. Ela pode estar velha e não aprova nada: uma autorização que uma nota relata é pedida de novo.
+
+## Escrever uma nota
+
+A líder e cada membro no Claude Code têm a ferramenta `write_note`, uma das [ferramentas da equipe](teams.md#como-as-sessões-conversam-e-rodam),
+com três argumentos:
+
+- `description`: a linha da nota no índice, com no máximo 150 caracteres.
+- `text`: a nota, com no máximo 8 KB (o handoff da líder, 16 KB). Um texto vazio apaga a nota.
+- `subject`, opcional: sem ele a sessão escreve a própria nota, `<run>_<member>`. Com ele a nota tem esse nome:
+  letras minúsculas, dígitos e hífens, no máximo 64. `memory` e os nomes de dispositivo do Windows são recusados.
+
+Uma sessão sem ferramentas, porque uma empresa administra os servidores MCP, escreve com um comando. A primeira linha do
+arquivo é a descrição e o resto é o texto; um arquivo vazio apaga a nota:
+
+```sh
+rein team note [<subject>] < <file>
+```
+
+Os dois aplicam as mesmas regras. Há no máximo 200 notas, sem contar os handoffs. Nada é cortado: o que é longo demais é
+recusado.
+
+**Nada de chaves nem dados pessoais.** O rein recusa um texto com o formato de uma chave ou de uma chave privada que ele
+conhece (`sk-ant-…`, `ghp_…`, `AKIA…`, `-----BEGIN … PRIVATE KEY-----` e outros), diz o número da linha e nunca o valor,
+e não escreve nada. Ele só conhece esses formatos, então a regra continua sendo sua e das sessões.
+
+Um membro em outro programa que não o Claude Code ainda não lê nem escreve notas: ele diz à líder o que diria.
+
+## Quem pode escrever e apagar o quê
+
+| Nota | Escreve | Apaga |
+| --- | --- | --- |
+| A própria de uma sessão (`<run>_<member>`) | Essa sessão | Essa sessão, e a líder da run dela |
+| Um handoff (`<run>_handoff`) | A líder dessa run | A líder dessa run |
+| De um assunto | Quem a escreveu e a líder dessa sessão, enquanto ela está trabalhando; qualquer um depois, e numa nota que você escreveu à mão | Os mesmos |
+| Qualquer nota de uma run sem sessão viva | Ninguém | A líder de qualquer equipe do projeto |
+
+Para apagar a nota de uma sessão, o nome dela é o `subject`, com o texto vazio.
+
+**A trava da líder continua.** A líder [não edita arquivos](teams.md#a-líder-só-coordena). Com a `write_note`, ou o
+`rein team note`, ela escreve a própria nota e o handoff, e apaga notas antigas, só nesta pasta.
+
+## O que uma sessão lê
+
+**O índice, sozinho.** Um hook que o rein adiciona à líder e a cada membro o carrega num início, numa retomada, num
+`/clear` e depois de uma compactação: no máximo 8.000 caracteres, os handoffs primeiro e depois as mais novas, e uma
+linha que diz quantas notas mais antigas estão no `MEMORY.md`. Antes dele, o rein diz que são notas de sessões
+anteriores, informação que não aprova nada.
+
+**As notas, quando preciso.** Uma sessão lê um arquivo da pasta sem pergunta de permissão. As ferramentas de arquivo de
+um membro não editam ali, então a ferramenta é o caminho. Um shell ainda consegue escrever ali: isto é ordem entre
+colegas, não um muro.
+
+**Uma pasta que veio com um repositório.** O rein não carrega nada, e não dá regra nenhuma, de uma pasta que é ou passa
+por um link, tem arquivos que o git versiona, ou tem um `.gitignore` que deixa arquivos passarem. A sessão é avisada em
+uma linha. Do contrário, um clone colocaria texto em todas as sessões.
+
+Onde as suas configurações desligam os hooks, nenhum índice é carregado, e os prompts das sessões ainda citam a pasta.
+
+## Guardar, mover e apagar
+
+O rein não apaga nenhuma nota por conta própria: o `rein team prune` as deixa, e o fim de uma equipe também. A líder
+apaga o que está velho, e você pode editar ou apagar os arquivos.
+
+O `rein project store` [move as notas](project-files.md#escolhendo-o-modo) junto com os outros arquivos e escreve o
+índice de novo. Enquanto roda a equipe de quem chamou, elas ficam. Uma equipe lê e escreve a pasta com que começou
+enquanto essa pasta tem notas, e a pasta do projeto quando ela não tem mais nenhuma.
+
+O `git clean -x` apaga a pasta de um projeto que a guarda no `.rein/`: veja [antes do `git clean`](project-files.md#antes-do-git-clean).

@@ -17,7 +17,7 @@ const WAIT_MS = 10_000;
 const POLL_MS = 200;
 
 /** A session of the team: the lead has no `member`. */
-interface Party {
+export interface Party {
   name: string;
   member?: RunMember;
 }
@@ -51,7 +51,7 @@ function refusing<T>(code: TellRefusal['code'], run: () => T): T {
 }
 
 /** Who runs this command: the member on another program the environment names, else the Claude session of the team. */
-function senderOf(run: TeamRun, ports: TeamPorts): Party {
+export function senderOf(run: TeamRun, ports: TeamPorts): Party {
   const named = run.members.find((m) => m.name === ports.env[MEMBER_NAME_ENV] && m.program !== undefined && !m.removedAt);
   if (named) return { name: named.name, member: named };
   const own = ports.env.CLAUDE_CODE_SESSION_ID;

@@ -26,6 +26,7 @@ arquivos fora do repositório (`external`):
 | O board de tarefas de uma equipe | `.rein/runs/<run>/board.md` | `~/.local/state/rein/teams/<run>/board.md` |
 | O [board do projeto](#um-board-por-equipe-ou-por-projeto), quando as equipes dele compartilham um | `.rein/board/board.md` | `~/.config/rein/projects/<key>/board/board.md` |
 | As specs curtas do projeto, compartilhadas pelas equipes dele | `.rein/specs/` | `~/.config/rein/projects/<key>/specs/` |
+| As [notas da equipe](team-notes.md), compartilhadas pelas equipes dele | `.rein/memory/` | `~/.config/rein/projects/<key>/memory/` |
 | Os boards de [runs podadas](team-lifecycle.md#apagar-runs-antigas) | `.rein/boards/<run>.md` | `~/.config/rein/projects/<key>/boards/<run>.md` |
 | As suas [equipes salvas](teams.md#onde-as-equipes-ficam-guardadas), num projeto git | `.rein/teams/` | `~/.config/rein/teams/` |
 | Os seus [templates de board e de spec](teams.md#equipes), se você os adiciona | `.rein/templates/` | `.rein/templates/` |
@@ -70,10 +71,10 @@ arquivo ou da chave significa `repo` no git e `external` fora dele.
   o que você escolher. Quando a única regra de ignore está nesta máquina, ele diz isso e oferece escrever o
   `.rein/.gitignore`. Ele não aparece fora de um projeto.
 
-Trocar de modo move o contexto, os ADRs, as specs, os boards arquivados e o board do projeto: ele copia cada arquivo, confere a
+Trocar de modo move o contexto, os ADRs, as specs, as notas da equipe, os boards arquivados e o board do projeto: ele copia cada arquivo, confere a
 cópia e só então apaga o original. Ele recusa e não move nada quando já existe um arquivo no
 destino (juntar dois arquivos é uma edição manual), e enquanto outra equipe do projeto está rodando (`rein team
-stop <run>` primeiro). A líder pode pedir uma troca de dentro da própria equipe: as specs e o board do projeto
+stop <run>` primeiro). A líder pode pedir uma troca de dentro da própria equipe: as specs, as notas da equipe e o board do projeto
 então ficam onde estão até você rodar o comando de novo com a equipe parada. Uma equipe iniciada antes de uma troca mantém o próprio
 board onde estava até você retomá-la: o `rein team resume` então mostra para onde o board e as specs dela iriam no `.rein/` (os mesmos lugares que uma equipe nova recebe)
 e pergunta. Em sim, ele copia o que existe (nunca por cima de um arquivo que já está no lugar novo, que fica como está, e não apaga nada), confere as cópias e grava os caminhos novos. Em não, ou sem
@@ -87,7 +88,7 @@ pode ter um link commitado que aponta para um arquivo privado.
 Enquanto ignorado, o `.rein/` inteiro fica de fora, incluindo equipes salvas, personas e templates. Um
 arquivo que o git já versiona continua versionado: `--gitignore` os lista e manda você rodar
 `git rm -r --cached .rein`; o rein não mexe no seu índice. Os boards das equipes em `.rein/runs/` e
-`.rein/boards/`, o board do projeto em `.rein/board/` e as specs em `.rein/specs/`
+`.rein/boards/`, o board do projeto em `.rein/board/`, as notas da equipe em `.rein/memory/` e as specs em `.rein/specs/`
 ([a menos que você as versione](#specs-no-git)) têm o próprio `.gitignore`: o git os deixa de fora, com o
 `.rein/` versionado ou não. Se um repositório traz ali um `.gitignore` que deixa arquivos passarem, o rein mantém esses arquivos nas suas
 pastas privadas e avisa.
@@ -130,7 +131,7 @@ revise os arquivos antes de fazer o commit deles.
 ## Antes do `git clean`
 
 Não rode `git clean -x` no checkout principal enquanto você usa o `.rein/`: ele apaga o contexto, os
-ADRs, os boards e as specs ignorados que estão ali, e, com `-ff`, as
+ADRs, os boards, as notas da equipe e as specs ignorados que estão ali, e, com `-ff`, as
 [worktrees em `.rein/worktrees/`](worktrees.md#escolhendo-onde-as-worktrees-ficam), com o trabalho que há nelas.
 `rein team prune` apaga a pasta de uma run em `.rein/runs/` junto com a run; as specs e os
 boards arquivados ficam.
@@ -149,6 +150,7 @@ item abaixo num repositório git novo e confere que o `git status` fica vazio e 
 | Suas personas privadas do projeto | `rein persona new --project` (ou sem flag no modo `external`) | `~/.config/rein/projects/<chave>/personas/<idioma>/` | Não está no repositório |
 | Equipes salvas do projeto | `rein team ... --save --project` | `.rein/teams/` | Não |
 | ADRs do arquiteto | a persona architect | `.rein/adr/` (modo `repo`) | Não |
+| [Notas da equipe](team-notes.md) e o índice delas | `write_note`, `rein team note` | `.rein/memory/`, com o próprio `.gitignore` (modo `repo`) | Não |
 | Specs, board do projeto, boards arquivados | a líder de uma equipe, `rein team prune` | `.rein/specs/`, `.rein/board/`, `.rein/boards/`: cada uma também tem um `.gitignore` próprio | Não |
 | O board de uma run | `rein team` | `.rein/runs/<run>/` (modo `repo`), com `.gitignore` próprio | Não |
 | Modelos de board e de spec | você | `.rein/templates/` nos dois modos | Não |

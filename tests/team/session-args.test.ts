@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { isAccountVar } from '../../src/connection.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
+import { absoluteRulePath } from '../../src/team/lead-settings.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { startTeam } from '../../src/team/launch.js';
 import { realPorts, type TeamPorts } from '../../src/team/ports.js';
@@ -12,6 +13,8 @@ import { TmuxHost } from '../../src/team/tmux-host.js';
 import { hasTmux, tmuxEnv } from '../../src/team/tmux.js';
 import { TMUX } from '../fakes/machine.js';
 import { fakePorts } from '../fakes/ports.js';
+import { systemPrompt } from '../fakes/prompt.js';
+import { sh, write } from '../fakes/repo.js';
 import { tmpDir } from '../fakes/tmp.js';
 
 const KEY = 'sk-fake-key-1234';
@@ -60,7 +63,7 @@ describe('the tools of the team in a session', () => {
     return { lead: leadArgs(run, catalog, undefined, undefined, ports), member: memberArgs(run, run.members[0]!, catalog, undefined, undefined, ports) };
   };
 
-  it("gives each the server beside the user's own, a flag after it, and allows its three tools by name", () => {
+  it("gives each the server beside the user's own, a flag after it, and allows its tools by name", () => {
     for (const argv of Object.values(args())) {
       expect(argv.filter((arg) => arg === '--mcp-config')).toHaveLength(1);
       const at = argv.indexOf('--mcp-config');
@@ -72,7 +75,7 @@ describe('the tools of the team in a session', () => {
       expect(argv[at + 2]).toBe('--settings');
       expect(argv).not.toContain('--strict-mcp-config');
       const { permissions } = JSON.parse(argv[argv.indexOf('--settings') + 1]!) as { permissions: { allow: string[]; deny?: string[] } };
-      expect(permissions.allow).toEqual(['send_message', 'team_status', 'read_board'].map((tool) => `mcp__${name}__${tool}`));
+      expect(permissions.allow.filter((rule) => rule.startsWith('mcp__'))).toEqual(['send_message', 'team_status', 'read_board', 'write_note'].map((tool) => `mcp__${name}__${tool}`));
     }
   });
 
@@ -101,6 +104,77 @@ describe('the tools of the team in a session', () => {
     expect(managedMcpFile('linux')).toBe('/etc/claude-code/managed-mcp.json');
     expect(managedMcpFile('darwin')).toBe('/Library/Application Support/ClaudeCode/managed-mcp.json');
     expect(managedMcpFile('win32')).toBe('C:\\Program Files\\ClaudeCode\\managed-mcp.json');
+  });
+});
+
+// ADR 0023, section 1b: every session of a team loads the index, reads the notes unasked and, a member, edits none.
+describe("the team's notes in a session", () => {
+  const sessions = (prepare: (cwd: string) => void = () => {}, more: Partial<TeamPorts> = {}) => {
+    const base = realpathSync(tmpDir('rein-team-notes-args-'));
+    const cwd = join(base, 'shop');
+    mkdirSync(cwd);
+    sh(cwd, 'init', '--quiet');
+    const env: NodeJS.ProcessEnv = { XDG_CONFIG_HOME: join(base, 'config'), XDG_STATE_HOME: join(base, 'state'), HOME: base };
+    const { runs, sessions } = realPorts(env);
+    const ports: TeamPorts = { ...fakePorts(new Date('2026-12-23T12:00:00Z'), env), runs, sessions, ...more };
+    const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
+    startTeam({ ...teamFromPersonas(['developer']), lang: 'en' }, 'team', catalog, { cwd }, ports);
+    prepare(cwd);
+    const run = runs.read('shop-team-01');
+    const read = (argv: string[]) => {
+      const settings = JSON.parse(argv[argv.indexOf('--settings') + 1]!) as {
+        hooks: { SessionStart: { hooks: unknown[] }[] };
+        permissions?: { allow?: string[]; deny?: string[] };
+      };
+      return {
+        hooks: settings.hooks.SessionStart.flatMap((entry) => entry.hooks).filter((hook) => JSON.stringify(hook).includes('notes-index')),
+        allow: (settings.permissions?.allow ?? []).filter((rule) => rule.includes('memory')),
+        deny: (settings.permissions?.deny ?? []).filter((rule) => rule.includes('memory')),
+        prompt: systemPrompt(argv)!,
+      };
+    };
+    return {
+      folder: join(cwd, '.rein', 'memory'),
+      lead: read(leadArgs(run, catalog, undefined, undefined, ports)),
+      member: read(memberArgs(run, run.members[0]!, catalog, undefined, undefined, ports)),
+    };
+  };
+
+  it('loads the index by a hook, lets all read the folder and no member edit it, and names it in the prompt', () => {
+    const { folder, lead, member } = sessions();
+    const rule = `${absoluteRulePath(folder)}/**`;
+    for (const session of [lead, member]) {
+      expect(session.hooks).toHaveLength(1);
+      expect(JSON.stringify(session.hooks)).toContain(JSON.stringify(folder).slice(1, -1));
+      expect(session.allow).toEqual([`Read(${rule})`]);
+      expect(session.prompt).toContain('## Team notes');
+      expect(session.prompt).toContain(join(folder, 'MEMORY.md'));
+      expect(session.prompt).toContain('rein team note');
+    }
+    expect(member.deny).toEqual([`Edit(${rule})`]);
+    expect(lead.deny).toEqual([]);
+    expect(lead.prompt).toContain('shop-team-01_<member>');
+    expect(member.prompt).not.toContain('shop-team-01_<member>');
+  });
+
+  it('keeps the notes where a company manages the MCP servers, with the command to write them', () => {
+    const managedMcp = join(tmpDir('rein-managed-'), 'managed-mcp.json');
+    writeFileSync(managedMcp, '{"mcpServers":{}}');
+    const { member } = sessions(() => {}, { managedMcp });
+    expect(member.hooks).toHaveLength(1);
+    expect(member.prompt).toContain('rein team note');
+  });
+
+  it('gives no rule and no line of a folder rein does not read, only the hook that says why', () => {
+    const { lead, member } = sessions((cwd) => {
+      write(join(cwd, '.rein', 'memory', 'shared.md'), 'x');
+      sh(cwd, 'add', '-f', '.rein/memory/shared.md');
+    });
+    for (const session of [lead, member]) {
+      expect(session.hooks).toHaveLength(1);
+      expect([...session.allow, ...session.deny]).toEqual([]);
+      expect(session.prompt).not.toContain('## Team notes');
+    }
   });
 });
 

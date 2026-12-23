@@ -184,7 +184,8 @@ Numa equipe, o rein faz valer isso quando abre a líder, com configurações do 
 A guarda transforma um hábito ou um acidente numa recusa visível; ela não é um sandbox. Comandos como
 `bash -c '…'`, `git -c user.name=x commit` ou um redirecionamento do shell ainda passam, e a persona
 da líder manda não contornar a recusa. Tudo o que a líder quer escrito, um plano ou um `HANDOFF.md`
-incluídos, ela pede a um membro com a persona adequada, e informa a você o caminho do arquivo. Um `lead.md` numa pasta `personas/en/` é um
+incluídos, ela pede a um membro com a persona adequada, e informa a você o caminho do arquivo. A única exceção é a
+própria [nota da equipe](team-notes.md#quem-pode-escrever-e-apagar-o-quê), que a `write_note` escreve na pasta das notas. Um `lead.md` numa pasta `personas/en/` é um
 [complemento](project-context.md#contexto-do-projeto) da líder, não uma substituição: a líder continua sendo a do rein e recebe a mesma guarda.
 
 No Windows nativo:
@@ -210,20 +211,20 @@ contexto e o custo de cada sessão enquanto elas trabalham, use o [hub do rein](
 líder. Os membros recebem um preâmbulo com os colegas e as regras da equipe, e se apresentam
 à líder quando começam.
 
-**As ferramentas da equipe.** A líder e cada membro no Claude Code também recebem três ferramentas do rein, por um
+**As ferramentas da equipe.** A líder e cada membro no Claude Code também recebem quatro ferramentas do rein, por um
 pequeno servidor MCP da sessão: a `send_message` escreve para uma sessão que o `SendMessage` não alcança, um membro em
 outro programa que não o Claude Code, e o texto chega como foi escrito; entre duas sessões do Claude Code ela responde
 com a sessão a usar no `SendMessage`. A `team_status` e a `read_board` mostram a equipe da própria sessão e o quadro
-dela.
+dela, e a `write_note` escreve uma das [notas da equipe](team-notes.md).
 
 Não há nada a configurar: o rein dá o servidor só às sessões da equipe, e os seus servidores MCP continuam valendo. O
 servidor se chama `rein-team-` mais oito caracteres próprios da run, para que um servidor seu ou de um projeto não tome o
-lugar dele. O Claude Code não pede permissão para essas três ferramentas. Por isso, também no modo de permissão `default`,
+lugar dele. O Claude Code não pede permissão para essas quatro ferramentas. Por isso, também no modo de permissão `default`,
 uma sessão do Claude pode mandar texto a um membro no modelo de outra empresa sem perguntar a você. O mesmo texto pelo
 `rein team tell`, um comando de shell, é perguntado.
 
 Onde uma empresa administra os servidores MCP com um arquivo `managed-mcp.json`, o Claude Code não aceita nenhum outro,
-por isso o rein deixa o servidor dele de fora e as sessões escrevem com `rein team tell`. Cada sessão tem um processo a
+por isso o rein deixa o servidor dele de fora e as sessões escrevem com `rein team tell` e `rein team note`. Cada sessão tem um processo a
 mais, de cerca de 11 MB de memória; uma chamada de ferramenta inicia um segundo por uma fração de segundo. Isto não é o
 [`rein mcp`](mcp.md), que dá as suas equipes a um programa de fora delas.
 
@@ -519,6 +520,7 @@ acompanhadas na sua pasta de estado:
 | Equipe em execução | `~/.local/state/rein/teams/<run>.json` (`$XDG_STATE_HOME`) |
 | O board de tarefas de uma equipe | `.rein/runs/<run>/` (o padrão num projeto git), ou `~/.local/state/rein/teams/<run>/` quando o projeto [guarda os arquivos fora do repositório](project-files.md#onde-o-rein-guarda-os-arquivos-do-projeto) |
 | As specs curtas de um projeto | `.rein/specs/` ([no git, se você escolher](project-files.md#specs-no-git)), ou `~/.config/rein/projects/<key>/specs/` quando ele guarda os arquivos fora |
+| As [notas da equipe](team-notes.md) de um projeto | `.rein/memory/`, ou `~/.config/rein/projects/<key>/memory/` quando ele guarda os arquivos fora |
 | As worktrees dos membros | `~/rein/<project>/worktrees/<run>/`, ou [o lugar que você escolher](worktrees.md#escolhendo-onde-as-worktrees-ficam) |
 | A janela de compactação e o [contexto](project-context.md#contexto-do-projeto) de cada sessão, para o `status` e o hub | `~/.local/state/rein/teams/<run>/sessions/<session>.json` |
 

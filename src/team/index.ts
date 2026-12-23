@@ -45,6 +45,7 @@ import { guidedContextSession } from '../context-session.js';
 import type { ProfileSession } from '../profile-session.js';
 import { guidedProfile, type ProfileFlags } from './profiles.js';
 import { MAX_MAIL_TEXT } from '../shared/mail.js';
+import { writeNote } from './notes.js';
 import { tell } from './tell.js';
 import { dropTypedInput } from '../context-review.js';
 import { offerSetup, offerUpdate, type OfferDeps } from './context-offer.js';
@@ -185,9 +186,9 @@ export async function carryOutChoice(result: MenuResult, catalog: PersonaCatalog
   }
 }
 
-/** What is piped to `rein team tell`; reading stops soon after the most a message holds. */
-async function textFromInput(input: NodeJS.ReadStream = process.stdin): Promise<string> {
-  if (input.isTTY) throw new UsageError('There is no text: write it to a file and run rein team tell <member|lead> < <file>.');
+/** What is piped to `rein team tell` or `rein team note`; reading stops soon after the most a message or a note holds. */
+async function textFromInput(command: string, input: NodeJS.ReadStream = process.stdin): Promise<string> {
+  if (input.isTTY) throw new UsageError(`There is no text: write it to a file and run ${command} < <file>.`);
   input.setEncoding('utf8');
   let text = '';
   for await (const chunk of input) {
@@ -335,9 +336,20 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
       await prune(args);
       return;
     case 'tell': {
-      const told = tell(args.to, await textFromInput(), realPorts());
+      const told = tell(args.to, await textFromInput('rein team tell <member|lead>'), realPorts());
       printOut(told.line);
       if (!told.isOnItsWay) process.exitCode = 1;
+      return;
+    }
+    case 'note': {
+      const input = await textFromInput('rein team note [<subject>]');
+      // Reading stopped there: what is left would be cut off.
+      if (input.length > MAX_MAIL_TEXT) throw new UsageError('That text is too long for a note. Nothing was written: make it shorter.');
+      const [description = '', ...body] = input.replace(/\r\n?/g, '\n').split('\n');
+      const text = body.join('\n').trim();
+      // An empty file deletes the note; one with a first line alone is more likely a mistake than a wish to delete.
+      if (!text && input.trim()) throw new UsageError('There is no text after the first line, which is the description. An empty file deletes the note.');
+      printOut(writeNote({ description: description.trim(), text, subject: args.subject }));
       return;
     }
     case 'member': {

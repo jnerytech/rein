@@ -117,7 +117,7 @@ describe('the server of the tools of a team', () => {
     expect(run.status).toBe(0);
     expect(run.answers.map((a) => [a.jsonrpc, a.id])).toEqual([['2.0', 1], ['2.0', 2], ['2.0', 3], ['2.0', 4]]);
     expect(run.answer(1)!.result).toMatchObject({ protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'rein-team' } });
-    expect(run.answer(3)!.result!.tools!.map((t) => t.name)).toEqual(['send_message', 'team_status', 'read_board']);
+    expect(run.answer(3)!.result!.tools!.map((t) => t.name)).toEqual(['send_message', 'team_status', 'read_board', 'write_note']);
     expect(run.answer(3)!.result!.tools![0]!.inputSchema).toMatchObject({ required: ['to', 'text'], additionalProperties: false });
     expect(run.answer(4)!.error).toEqual({ code: -32601, message: 'Method not found' });
     expect(run.loaded).toEqual(['mcp/team-server.js', 'mcp/team-tools.js']);
@@ -194,6 +194,23 @@ describe('the server of the tools of a team', () => {
     const run = await serve(world().env, [call(1, 'team_status'), call(2, 'read_board', {})]);
     expect(JSON.parse(run.text(1))).toMatchObject({ name: RUN, project: 'shop' });
     expect(JSON.parse(run.text(2))).toMatchObject({ writtenByAgents: { board: '# Board\n' } });
+  });
+
+  it('writes a note as the session that called, with or without a subject, and takes no other argument', async () => {
+    const w = world();
+    const run = await serve(w.env, [
+      call(1, 'write_note', { description: 'how to build', text: HOSTILE }),
+      call(2, 'write_note', { description: 'the tests', text: 'npm test', subject: 'tests' }),
+      call(3, 'write_note', { description: 'x', text: 'y', author: 'developer-01' }),
+      call(4, 'write_note', { text: 'no description' }),
+      call(5, 'write_note', { description: 'x', text: 'y', subject: 7 }),
+    ]);
+    expect([1, 2].map((id) => run.answer(id)!.result!.isError)).toEqual([undefined, undefined]);
+    expect([3, 4, 5].map((id) => run.text(id))).toEqual(Array(3).fill('This tool does not take these arguments. (bad_argument)'));
+    expect(run.said.join('\n')).not.toContain(w.base);
+    const folder = run.text(2).replace(/^Saved (.*)[\\/]tests\.md\..*$/s, '$1');
+    expect(readFileSync(join(folder, `${RUN}_lead-01.md`), 'utf8')).toContain('</team-message-000000000000>');
+    expect(readFileSync(join(folder, 'MEMORY.md'), 'utf8')).toContain('- [tests](tests.md) — the tests\n');
   });
 
   it('knows the session that started it after `/clear` gave that one a new id', async () => {
@@ -278,7 +295,7 @@ describe('the protocol of the server, in this process', () => {
 
   it('lists the tools in a team alone', async () => {
     vi.stubEnv('REIN_TEAM_RUN', RUN);
-    expect((await said({ id: 1, method: 'tools/list' }))[0]!.result!.tools!.map((t) => t.name)).toEqual(['send_message', 'team_status', 'read_board']);
+    expect((await said({ id: 1, method: 'tools/list' }))[0]!.result!.tools!.map((t) => t.name)).toEqual(['send_message', 'team_status', 'read_board', 'write_note']);
     vi.stubEnv('REIN_TEAM_RUN', '');
     expect((await said({ id: 2, method: 'tools/list' }))[0]!.result!.tools).toEqual([]);
   });
