@@ -19,6 +19,9 @@ Usage:
   rein team remove <member> [--discard] [--run <run>]
                                          Stop one member and drop it from the team; its worktree and
                                          branch go too when merged, else they are kept (--discard: dropped)
+  rein team tell <member|lead>           Inside a session of a team: send the text on standard input to a member that runs on
+                                         another program, or from it. Prints delivered, queued, not delivered or unknown.
+                                         Between Claude sessions, SendMessage is used
   rein team sweep [<member>...] [--run <run>]
                                          After a merge: reset an idle member's branch to the base, remove
                                          the worktree of a member that left, and list the work it kept

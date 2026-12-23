@@ -80,7 +80,9 @@ export type TeamArgs =
    * Internal. `revived`: brought back by `rein team add`; `removedAt` is when it had been removed.
    * `refreshed`: restarted by `rein team refresh`.
    */
-  | { kind: 'member'; run: string; member: string; revived: boolean; removedAt?: string; refreshed?: boolean; files?: ProfileFiles };
+  | { kind: 'member'; run: string; member: string; revived: boolean; removedAt?: string; refreshed?: boolean; files?: ProfileFiles }
+  /** The text is not an argument: it comes from standard input (ADR 0021). */
+  | { kind: 'tell'; to: string };
 
 /**
  * Reads `--run <id>`, `--name <n>`, the boolean `switches` and the `valued` options allowed and at
@@ -249,6 +251,12 @@ export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.e
       const runs = run ? [...positionals, run] : positionals;
       if (runs.length && on.has('--all')) throw new UsageError(`Name runs or pass --all, not both. Usage: ${usage}`);
       return { kind: 'prune', runs, all: on.has('--all'), yes: on.has('--yes'), dryRun: on.has('--dry-run'), discard: on.has('--discard') };
+    }
+    case 'tell': {
+      const [to, ...extra] = rest;
+      // Never an argument: a shell could run part of a text on the way to it (ADR 0020, section 6).
+      if (!to || to.startsWith('-') || extra.length) throw new UsageError('Usage: rein team tell <member|lead>, with the text on standard input.');
+      return { kind: 'tell', to };
     }
     case 'member': {
       const [run, member, ...tail] = rest;

@@ -44,6 +44,8 @@ import { endLike } from '../launch.js';
 import { guidedContextSession } from '../context-session.js';
 import type { ProfileSession } from '../profile-session.js';
 import { guidedProfile, type ProfileFlags } from './profiles.js';
+import { MAX_MAIL_TEXT } from '../shared/mail.js';
+import { tell } from './tell.js';
 import { dropTypedInput } from '../context-review.js';
 import { offerSetup, offerUpdate, type OfferDeps } from './context-offer.js';
 
@@ -183,6 +185,18 @@ export async function carryOutChoice(result: MenuResult, catalog: PersonaCatalog
   }
 }
 
+/** What is piped to `rein team tell`; reading stops soon after the most a message holds. */
+async function textFromInput(input: NodeJS.ReadStream = process.stdin): Promise<string> {
+  if (input.isTTY) throw new UsageError('Pipe the text to rein team tell <member|lead>: it is not typed here.');
+  input.setEncoding('utf8');
+  let text = '';
+  for await (const chunk of input) {
+    text += chunk as string;
+    if (text.length > MAX_MAIL_TEXT) break;
+  }
+  return text;
+}
+
 /** Entry point for `rein team ...`. */
 export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: string): Promise<void> {
   const args = parseTeamArgs(argv, process.env, lang);
@@ -320,6 +334,12 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
     case 'prune':
       await prune(args);
       return;
+    case 'tell': {
+      const told = tell(args.to, await textFromInput(), realPorts());
+      printOut(told.line);
+      if (!told.isOnItsWay) process.exitCode = 1;
+      return;
+    }
     case 'member': {
       const event = args.refreshed ? { refreshed: true as const } : args.revived ? { removedAt: args.removedAt } : undefined;
       runMemberSession(args.run, args.member, catalog, event, undefined, args.files);

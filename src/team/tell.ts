@@ -1,0 +1,95 @@
+/**
+ * `rein team tell <member|lead>` (ADR 0021, section 2): a session of the team writes to another one when one of the two
+ * runs on another program. The text comes from standard input, never from an argument. The sender is a claim: the
+ * members run as the same user, so a message is information, as with SendMessage.
+ */
+import { RefusedError, UsageError } from '../args.js';
+import { MAIL_PER_HOUR, MAX_MAIL_TEXT, type MailSender } from '../shared/mail.js';
+import { findMember } from './commands.js';
+import { countSent, mailState, MEMBER_ENV, newMailId, sentLastHour, writeMail } from './mail.js';
+import { memberHost, type TeamPorts } from './ports.js';
+import { hostOf, refuseOlder, type RunMember, type TeamRun } from './registry.js';
+import { RUN_ENV } from './session-args.js';
+
+const WAIT_MS = 10_000;
+const POLL_MS = 200;
+
+/** A session of the team: the lead has no `member`. */
+interface Party {
+  name: string;
+  member?: RunMember;
+}
+
+/** What `rein team tell` prints, and whether the message is on its way. */
+export interface Told {
+  line: string;
+  isOnItsWay: boolean;
+}
+
+/** Who runs this command: the member on another program the environment names, else the Claude session of the team. */
+function senderOf(run: TeamRun, ports: TeamPorts): Party {
+  const named = run.members.find((m) => m.name === ports.env[MEMBER_ENV] && m.program !== undefined && !m.removedAt);
+  if (named) return { name: named.name, member: named };
+  const own = ports.env.CLAUDE_CODE_SESSION_ID;
+  const session = own ? ports.claude.liveSessions().find((s) => s.id === own)?.name : undefined;
+  if (session !== undefined && session === run.lead.session) return { name: 'lead' };
+  const member = run.members.find((m) => m.session === session && !m.removedAt);
+  if (member) return { name: member.name, member };
+  throw new RefusedError(`rein team tell is run by a session of team ${run.run}: this one is not.`);
+}
+
+function receiverOf(run: TeamRun, to: string): Party {
+  if (to === run.lead.session || (to === 'lead' && !run.members.some((m) => m.name === to))) return { name: 'lead' };
+  const member = run.members.find((m) => m.session === to) ?? findMember(run, to);
+  return { name: member.name, member };
+}
+
+/** Why the message cannot reach `receiver` now or later, or undefined. A closed lead is not that: its message waits. */
+function unreachable(run: TeamRun, sender: Party, receiver: Party, ports: TeamPorts): string | undefined {
+  if (run.stoppedAt) return 'the team is stopped';
+  const { member } = receiver;
+  if (!member) return undefined;
+  if (member.removedAt) return `${member.name} was removed from the team`;
+  const probe = (who: RunMember) => memberHost(who, ports).probe(hostOf(who).id);
+  // A program's environment may not reach tmux: then it does not see itself there, and it cannot tell about another.
+  if (sender.member?.program !== undefined && probe(sender.member) === 'absent') return undefined;
+  return probe(member) === 'running' ? undefined : `${member.name} is not running`;
+}
+
+export function tell(to: string, text: string, ports: TeamPorts): Told {
+  const id = ports.env[RUN_ENV];
+  if (!id) throw new RefusedError('rein team tell is run by a session of a team: this one is in none.');
+  if (!text.trim()) throw new UsageError('There is no text: pipe it to rein team tell <member|lead>.');
+  if (text.length > MAX_MAIL_TEXT) throw new UsageError(`A message has at most ${MAX_MAIL_TEXT} characters; this one has ${text.length}.`);
+  const run = ports.runs.read(id);
+  refuseOlder(run);
+  const sender = senderOf(run, ports);
+  const receiver = receiverOf(run, to);
+  if (sender.name === receiver.name) throw new UsageError(`You are ${sender.name}: write to another session of the team.`);
+  if (sender.member?.program === undefined && receiver.member?.program === undefined) {
+    const session = receiver.member?.session ?? run.lead.session;
+    throw new RefusedError(`${receiver.name} runs on Claude Code, as you do: use SendMessage (session ${session}).`);
+  }
+  const refused = (reason: string): Told => ({ line: `not delivered: ${reason}`, isOnItsWay: false });
+  const why = unreachable(run, sender, receiver, ports);
+  if (why !== undefined) return refused(why);
+  const from: MailSender = { member: sender.name };
+  const now = ports.now().getTime();
+  if (sentLastHour(run.run, from, ports.env, now) >= MAIL_PER_HOUR) return refused(`you sent ${MAIL_PER_HOUR} messages in the last hour, which is the limit`);
+  const mail = { id: newMailId(now), at: now, from, text };
+  writeMail(run.run, receiver.name, mail, ports.env);
+  countSent(run.run, from, ports.env, now);
+  return waitFor(run.run, receiver.name, mail.id, ports);
+}
+
+function waitFor(run: string, receiver: string, id: string, ports: TeamPorts): Told {
+  for (let waited = 0; ; waited += POLL_MS) {
+    const state = mailState(run, receiver, id, ports.env);
+    if (typeof state === 'object') {
+      if (state.status === 'delivered') return { line: 'delivered', isOnItsWay: true };
+      return { line: `not delivered: ${state.reason}`, isOnItsWay: false };
+    }
+    if (waited >= WAIT_MS) return state === 'waiting' ? { line: 'queued', isOnItsWay: true } : { line: 'unknown', isOnItsWay: false };
+    ports.sleep(POLL_MS);
+  }
+}

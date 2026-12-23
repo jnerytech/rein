@@ -10,11 +10,15 @@ import type { Segment } from './table'
 import { registerSolo, soloBandRow, soloStart, soloTurnComplete } from './solo'
 import { callsLine } from './calls'
 import { quotaLine } from './quota'
+import { deliverMail, newMailroom } from './mail'
+import type { Mailroom } from './mail'
 import { writeStatus } from './status'
 
 const REFRESH_MS = 5000
 /** Relative times ("idle 52s") move this often: a redraw from stored timestamps, no reading. */
 const TICK_MS = 1000
+/** How often the messages of `rein team tell` are looked for: the sender waits 10 seconds. */
+const MAIL_MS = 1000
 /** The smallest terminal the table opens in by itself: narrower or lower, the hub starts on its one line. */
 const OPEN_COLUMNS = 80
 const OPEN_ROWS = 30
@@ -54,6 +58,8 @@ type Ctx = {
   isRefreshing: boolean
   tick?: Timer
   second?: Timer
+  post?: Timer
+  mail: Mailroom
   self?: { state: 'busy' | 'idle'; since: number }
   selfLimit?: number
   selfCompact?: 'on' | 'off'
@@ -165,8 +171,19 @@ async function refresh($: EngineInterface, ctx: Ctx): Promise<void> {
   }
 }
 
+/** Delivers the waiting messages, when this is the lead's session. */
+async function post($: EngineInterface, ctx: Ctx): Promise<void> {
+  try {
+    const run = await teamRun($)
+    const s = await read($, snapshot)
+    if (run && ctx.hub && s && !s.error) await deliverMail($, ctx.hub.paths.stateDir, run, s.rows, ctx.mail)
+  } catch (err) {
+    $.ui.log(`rein-hub: ${String(err)}`)
+  }
+}
+
 export const register: Register = on => {
-  const ctx: Ctx = { isRefreshing: false, tableUp: new Map() }
+  const ctx: Ctx = { isRefreshing: false, tableUp: new Map(), mail: newMailroom() }
   // A session with no team has its own, smaller hub (solo.tsx).
   registerSolo(on)
 
@@ -175,9 +192,11 @@ export const register: Register = on => {
     await $.command.register({ name: 'team', description: 'Show the rein team table above the prompt, or its one line' })
     ctx.tick?.cancel()
     ctx.second?.cancel()
+    ctx.post?.cancel()
     if (await teamRun($)) {
       ctx.tick = $.clock.every(REFRESH_MS, () => refresh($, ctx))
       ctx.second = $.clock.every(TICK_MS, () => second($, ctx))
+      ctx.post = $.clock.every(MAIL_MS, () => post($, ctx))
       await readSelfLimit($, ctx)
       await refresh($, ctx)
     } else {
@@ -188,6 +207,7 @@ export const register: Register = on => {
 
   on('turn.start', async ($, e, next) => {
     if (e.agentId === undefined) {
+      ctx.mail.isHeld = false
       ctx.self = { state: 'busy', since: await $.clock.now() }
       if (await teamRun($)) await patchSelf($, ctx)
     }
@@ -196,6 +216,7 @@ export const register: Register = on => {
 
   on('turn.complete', async ($, e, next) => {
     const result = await next(e)
+    if (e.agentId === undefined && e.reason === 'aborted') ctx.mail.isHeld = true
     if (e.agentId === undefined && (await teamRun($))) {
       ctx.self = { state: 'idle', since: await $.clock.now() }
       await readSelfLimit($, ctx)
