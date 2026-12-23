@@ -47,7 +47,8 @@ export function parseModelCalls(text: string, base: ModelCallsLimits | undefined
   const now: ModelCallsLimits = base ?? { ...DEFAULT_MODEL_CALLS };
   let { warn, stop } = now;
   const seen = new Set<string>();
-  for (const part of body.split(',')) {
+  // Commas, or spaces between the two: PowerShell hands on an unquoted `warn=1,stop=2` as `warn=1 stop=2`.
+  for (const part of body.split(/\s*,\s*|\s+(?=[\w-]+=)/)) {
     const [key, number, ...extra] = part.split('=').map((s) => s.trim());
     if ((key !== 'warn' && key !== 'stop') || number === undefined || extra.length > 0 || seen.has(key)) {
       throw new ModelCallsError(`The model-call limit is "warn=100,stop=200" (one or both) or "off", not "${text}".`);

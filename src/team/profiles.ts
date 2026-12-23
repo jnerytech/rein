@@ -57,7 +57,8 @@ export function addMemberProfile(run: TeamRun, persona: string, name: string | u
 /** `persona=profile,member=profile`, as a map; throws when an entry is not of that form. */
 export function parseProfiles(text: string, texts: MenuTexts): Record<string, string> {
   const map: Record<string, string> = {};
-  for (const entry of text.split(',').map((part) => part.trim()).filter(Boolean)) {
+  // Commas, or spaces between entries: PowerShell hands on an unquoted `a=x,b=y` as `a=x b=y`.
+  for (const entry of text.split(/\s*,\s*|\s+(?=[\w-]+=)/).map((part) => part.trim()).filter(Boolean)) {
     const [key, name, ...more] = entry.split('=');
     if (!key || !name || more.length) throw new UsageError(texts.profileSession.badProfiles(entry));
     map[key] = name;

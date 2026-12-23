@@ -566,6 +566,8 @@ its leader: the lead always leads. Keep only lead: { model, effort, autocompact 
 - A tmux built for native Windows garbles accented letters and other alphabets. The project's folder and the
   members' worktrees may have them. A member cannot start when your Windows user folder, the folders of rein or
   Node, or a profile file of a member has them in its path: rein says which path, and starts nothing.
+- In PowerShell, write a list in quotes: `rein team --members 'developer,reviewer' --quota '5h=80,7d=60'`.
+  Without them PowerShell hands rein `developer reviewer`, with a space, which rein reads as the same list.
 - Claude Code must already trust the folder, because background members cannot answer the trust prompt.
   In a git repository it is the repository's root that counts (worktrees and subfolders follow it; a
   trusted parent folder does not); outside git, the folder or a parent. If it isn't trusted, run

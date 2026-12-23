@@ -22,6 +22,19 @@ describe('rein team arguments', () => {
     expect(parseTeamArgs(['--members', 'developer', '--no-worktrees'], {})).toMatchObject({ kind: 'start', noWorktrees: true });
   });
 
+  it('takes a list as PowerShell hands on an unquoted one, separated by spaces', () => {
+    // `--members developer,reviewer --quota 5h=80,7d=60` typed there reaches node as these.
+    const typed = ['--dynamic', '--members', 'developer reviewer', '--allow=tester architect', '--quota', '5h=80 7d=60', '--quota-margins', '5h=15 8 3',
+      '--max-model-calls', 'warn=100 stop=200', '--profiles', 'developer=a reviewer=b'];
+    const quoted = ['--dynamic', '--members', 'developer,reviewer', '--allow=tester, architect', '--quota', '5h=80, 7d=60', '--quota-margins', '5h=15,8,3',
+      '--max-model-calls', 'warn=100,stop=200', '--profiles', 'developer=a,reviewer=b'];
+    expect(parseTeamArgs(typed, {})).toEqual(parseTeamArgs(quoted, {}));
+    expect(parseTeamArgs(typed, {})).toMatchObject({ members: ['developer', 'reviewer'], allow: ['tester', 'architect'], profile: { members: { developer: 'a', reviewer: 'b' } } });
+    // A space after `=` belongs to its value, as before; two numbers are still not one.
+    expect(parseTeamArgs(['--members', 'developer', '--quota', '5h= 80'], {})).toEqual(parseTeamArgs(['--members', 'developer', '--quota', '5h=80'], {}));
+    expect(() => parseTeamArgs(['--members', 'developer', '--quota', '80 90'], {})).toThrow();
+  });
+
   it('parses the subcommands', () => {
     expect(parseTeamArgs([], {})).toEqual({ kind: 'menu' });
     // A language alone opens the menu in it; REIN_LANG is the menu's to read.
