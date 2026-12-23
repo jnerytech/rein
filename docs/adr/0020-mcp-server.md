@@ -4,7 +4,7 @@ title: "An MCP server in rein, to consult and steer teams from another AI progra
 status: accepted
 implementation: partial
 date: 2026-12-22
-related: ["0001", "0004", "0009", "0011", "0013", "0018"]
+related: ["0001", "0004", "0009", "0011", "0013", "0018", "0022"]
 supersedes: []
 superseded-by: null
 refs: ["src/team/commands.ts", "src/team/resume.ts", "src/team/hub.ts", "src/personas.ts", "mods/rein-hub/hooks/register.tsx", "mods/rein-hub/hooks/data.ts", "https://modelcontextprotocol.io/specification/2026-07-28", "https://code.claude.com/docs/en/mcp"]
