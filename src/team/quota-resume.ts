@@ -67,6 +67,7 @@ export function reviveMembers(runId: string, ports: TeamPorts, tell: (message: s
     const ids = new Map(down.map((p) => [p.member.name, sessionResumeId(run, p.member, ports)]));
     const result = runPlan(planResumeSteps(run, decision, catalog, ports.now().toISOString(), ids, ports), ports);
     if (result.started.length > 0) tell(t.revived(result.started.join(', ')));
+    if (result.unentered.length > 0) tell(t.reviveFailed(result.unentered.map((u) => u.name).join(', ')));
     return result.started;
   } catch {
     tell(t.reviveFailed(names));

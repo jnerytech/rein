@@ -4,6 +4,9 @@ import { DEFAULT_LANG, isPermissionMode, PERMISSION_MODES, type LaunchOptions } 
 
 export class UsageError extends Error {}
 
+/** A session could not start because its folder cannot be entered: nothing was started. */
+export class FolderError extends UsageError {}
+
 /** A usage error the menu's catalog also words: the CLI shows it in the chosen language. */
 export class LocalizedError extends UsageError {
   constructor(

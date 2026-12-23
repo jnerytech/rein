@@ -285,8 +285,8 @@ rein team set --max 12                    # a dynamic team's member limit
 `rein team resume`. It prints exactly what rein would run, from the same plan it would follow, and
 records nothing. The one file it may write is `.rein/.gitignore`, so that the
 [paths it names](project-files.md#where-rein-keeps-project-files) stay out of git. For each member, in a git repository: the `git worktree add` and `git worktree lock` commands that
-give it a [worktree](worktrees.md#where-members-work-git-worktrees); then the `tmux new-session` command with the variables it passes
-(`-c` is the worktree, or your folder without one), the
+give it a [worktree](worktrees.md#where-members-work-git-worktrees); then the `tmux new-session` command with the variables it passes, run in a
+subshell that first `cd`s to the folder the session starts in (the worktree, or your folder without one), the
 `tmux set-option` that keeps an exited pane visible, and a `#   which runs:` line with the member's
 `claude` command; then the lead's command, with the guard. Lines starting with `#` describe what rein would record.
 The `-e` variables are the ones rein forwards, empty when not set in your shell: `XDG_STATE_HOME`, `XDG_CONFIG_HOME`,
@@ -302,7 +302,7 @@ $ rein team --members developer --print-cmd
 git -C ~/rein worktree add -b rein/rein-team-01/developer-01 ~/.local/state/rein/teams/worktrees/rein-team-01/developer-01 main
 git -C ~/rein worktree lock --reason 'rein team rein-team-01' ~/.local/state/rein/teams/worktrees/rein-team-01/developer-01
 # developer-01: tmux session rein-rein-team-01-developer-01
-tmux new-session -d -s rein-rein-team-01-developer-01 -c ~/.local/state/rein/teams/worktrees/rein-team-01/developer-01 -x 200 -y 50 -e 'PATH=…' -- node …/dist/cli.js team member rein-team-01 developer-01
+(cd ~/.local/state/rein/teams/worktrees/rein-team-01/developer-01 && tmux new-session -d -s rein-rein-team-01-developer-01 -x 200 -y 50 -e 'PATH=…' -- node …/dist/cli.js team member rein-team-01 developer-01)
 tmux set-option -t =rein-rein-team-01-developer-01: remain-on-exit on
 #   which runs: claude --dangerously-skip-permissions --append-system-prompt-file <developer persona + team preamble> --model sonnet --effort high --autocompact 400000 --name rein-team-01-developer-01 'Introduce yourself to the lead (rein-team-01-lead-01) in one line with SendMessage, then wait for work.'
 # make ~/.config/rein/projects/rein-3fa9c1e2
@@ -315,7 +315,8 @@ REIN_TEAM_RUN=rein-team-01 REIN_LEAD_MEMORY=~/.claude/projects/-home-me-rein/mem
 ```
 
 Outside a git repository (or with `--no-worktrees`) the `git` lines are not there,
-and `tmux -c` is your folder.
+and the `cd` goes to your folder. Pasted in a shell, the lines leave you in the folder you were in, so the lead's
+command, last, runs there; a member whose folder is missing gets no session.
 
 **Language.** The prompts of a team (the personas, the members' preamble, the lead's team prompt and the first message
 each member gets) are English, which is what a model reads best. `--lang` sets the language the members answer in and

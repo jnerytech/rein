@@ -182,7 +182,7 @@ export function planResumeSteps(
       shows: () => ({ bin, args: memberArgs(run, member, catalog, id, undefined, ports, { printCmd }), label: `${member.persona} persona + team preamble` }),
     });
   }
-  return { steps, endedByStop: run.run };
+  return { steps, endedByStop: run.run, goesOnWithout: true };
 }
 
 /** Whether a specs folder holds anything but the `.gitignore` rein puts there. */
@@ -324,6 +324,7 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
   // Before any session starts: merged branches go back to the base, work in progress stays (ADR 0005, section 4).
   if (run.options.worktrees) sweepRun(run.run, ports);
   const result = runPlan(plan, ports);
+  for (const { name, why } of result.unentered) out.warn(`rein: ${name}: ${why}`);
   if (result.stopped) {
     const started = result.started.length ? ` Started before that: ${result.started.join(', ')}.` : '';
     throw new RefusedError(`Team ${run.run} was stopped while it was resuming: no further member was started.${started}`);

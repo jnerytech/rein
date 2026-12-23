@@ -227,6 +227,9 @@ A team that began before its project kept its files in `.rein/` also gets the qu
 With worktrees, `resume` sweeps the team's worktrees first, and a member it starts gets its worktree again
 when it is gone (`rein team stop` removes merged ones), on the member's own branch.
 
+A member whose folder cannot be opened (a subfolder its branch deleted, say) is not started: `resume` names it
+and goes on with the others and the lead. `rein team refresh` leaves such a member running.
+
 rein finds each conversation by its exact session name, among the transcripts saved in the team's
 folder since the team started and not open right now. A session counts as open only while its
 Claude Code process runs: after a crash or reboot, the session file Claude Code leaves behind does not

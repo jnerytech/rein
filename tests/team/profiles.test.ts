@@ -451,7 +451,7 @@ describe('a real tmux server', () => {
     const env = { PATH: process.env.PATH!, TMUX_TMPDIR: dir };
     const tmux = (...args: string[]) => spawnSync('tmux', ['-L', 'rein-profiles-test', ...args], { env, encoding: 'utf8' });
     try {
-      const made = tmux(...newSessionArgs('probe', w.cwd, ['sleep', '30'], spec.env));
+      const made = tmux(...newSessionArgs('probe', ['sleep', '30'], spec.env));
       expect(made.status).toBe(0);
       const shown = [tmux('show-environment', '-g'), tmux('show-environment', '-t', 'probe'), tmux('list-sessions'), tmux('list-panes', '-a', '-F', '#{pane_start_command}')].map((r) => r.stdout + r.stderr).join('\n');
       expect(shown).toContain('REIN_LANG');

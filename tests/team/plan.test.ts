@@ -27,7 +27,7 @@ const ENV = { REIN_LANG: 'en', PATH: '/usr/bin:/bin' };
 
 /** The lines --print-cmd shows for the sessions the host was asked to start, one per host command. */
 function startLines(ports: FakePorts): string[] {
-  return ports.host.starts.flatMap(({ id, spec }) => ports.host.describeStart(id, spec).map(([bin, ...args]) => formatCommand(bin!, args)));
+  return ports.host.starts.flatMap(({ id, spec }) => ports.host.describeStart(id, spec).map(({ argv: [bin, ...args] }) => formatCommand(bin!, args)));
 }
 
 /** The lines of a description that a host start would run (the fake host's commands begin with `fake start`). */
@@ -180,14 +180,14 @@ describe('--print-cmd with tmux', () => {
     startTeam(teamFromPersonas(['tester']), 'team', catalog, { cwd: CWD }, ran);
 
     const [{ id, spec }] = ran.host.started as [{ id: string; spec: HostSpec }];
-    const expected = new TmuxHost().describeStart(id, spec).map(([bin, ...args]) => formatCommand(bin!, args));
-    expect(expected).toHaveLength(2);
-    for (const line of expected) expect(shown.info).toContain(line);
+    const [start, keep] = new TmuxHost().describeStart(id, spec).map(({ argv: [bin, ...args] }) => formatCommand(bin!, args));
+    expect(shown.info).toContain(`(cd ${spec.cwd} && ${start})`);
+    expect(shown.info).toContain(keep);
     // Unset variables go empty: tmux would give a session the server's own value for them. No account variable is in it:
     // the member reads the folder its team recorded (ADR 0012).
-    expect(expected[0]).toContain(' -e XDG_STATE_HOME= -e XDG_CONFIG_HOME= -e REIN_CLAUDE_BIN= -e REIN_LANG=en -e REIN_AUTOCOMPACT= -e CLAUDE_CODE_AUTO_COMPACT_WINDOW= -e PATH=/usr/bin:/bin -- ');
-    expect(expected[0]).not.toMatch(/ANTHROPIC|CLAUDE_CODE_OAUTH|REIN_CONNECTION|CLAUDE_CONFIG_DIR/);
-    expect(expected[1]).toBe('tmux set-option -t =rein-imgx-team-01-tester-01: remain-on-exit on');
+    expect(start).toContain(' -e XDG_STATE_HOME= -e XDG_CONFIG_HOME= -e REIN_CLAUDE_BIN= -e REIN_LANG=en -e REIN_AUTOCOMPACT= -e CLAUDE_CODE_AUTO_COMPACT_WINDOW= -e PATH=/usr/bin:/bin -- ');
+    expect(start).not.toMatch(/ANTHROPIC|CLAUDE_CODE_OAUTH|REIN_CONNECTION|CLAUDE_CONFIG_DIR/);
+    expect(keep).toBe('tmux set-option -t =rein-imgx-team-01-tester-01: remain-on-exit on');
   });
 });
 

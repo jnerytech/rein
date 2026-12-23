@@ -1,20 +1,20 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { UsageError } from '../../src/args.js';
-import { formatCommand } from '../../src/command.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { addMember } from '../../src/team/add.js';
 import { removeMember } from '../../src/team/commands.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { runMemberSession } from '../../src/team/launch.js';
-import type { HostSpec } from '../../src/team/host.js';
+import type { HostSpec, SessionHost } from '../../src/team/host.js';
+import { refreshMembers } from '../../src/team/refresh.js';
 import { type TeamRun } from '../../src/team/registry.js';
 import { resumeTeam } from '../../src/team/resume.js';
 import { claimNewRun } from '../../src/team/run-factory.js';
 import { planStart, requireTrusted, startTeam } from '../../src/team/start.js';
-import { runPlan } from '../../src/team/plan.js';
+import { describePlan, runPlan } from '../../src/team/plan.js';
 import { TmuxHost } from '../../src/team/tmux-host.js';
 import { isFolderTrusted } from '../../src/team/trust.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
@@ -63,11 +63,9 @@ describe("a member's folder", () => {
   it('start: --print-cmd shows the member\'s folder', () => {
     const ports = fakePorts(NOW, ENV);
     const run = withWorktree(fakePorts(NOW, ENV));
-    const shown = { ...ports, host: new RecordingTmux() };
-    runPlan(planStart(run, catalog, shown), shown);
-    const lines = shown.host.started.flatMap(({ id, spec }) => new TmuxHost().describeStart(id, spec).map(([bin, ...args]) => formatCommand(bin!, args)));
-    expect(lines.filter((l) => l.includes(` -c ${WORKTREE.cwd} `))).toHaveLength(1);
-    expect(lines.filter((l) => l.includes(` -c ${CWD} `))).toHaveLength(1);
+    const lines = describePlan(planStart(run, catalog, ports), { ...ports, host: new TmuxHost() });
+    expect(lines.filter((l) => l.startsWith(`(cd ${WORKTREE.cwd} && tmux new-session `))).toHaveLength(1);
+    expect(lines.filter((l) => l.startsWith(`(cd ${CWD} && tmux new-session `))).toHaveLength(1);
   });
 
   it('the member\'s own process chdirs into it, and resumes the conversation saved there', () => {
@@ -160,5 +158,69 @@ describe('trust of a member\'s folder (ADR 0005, S3)', () => {
         expect(() => requireTrusted(cwd, ports)).toThrow(`Run "claude" in ${root} once, accept`);
       }
     }
+  });
+});
+
+describe("a member's folder that is gone", () => {
+  /** A run whose reviewer works in `pkg` of a worktree, all in real folders; the folder is deleted by the caller. */
+  function real() {
+    const base = realpathSync(tmpDir('rein-gone-'));
+    const cwd = join(base, 'project');
+    const root = join(base, "a b'c", 'reviewer-01');
+    const worktree = { root, cwd: join(root, 'pkg'), branch: WORKTREE.branch };
+    mkdirSync(cwd, { recursive: true });
+    mkdirSync(worktree.cwd, { recursive: true });
+    const ports = fakePorts(NOW, ENV);
+    const claimed = claimNewRun(teamFromPersonas(['reviewer', 'tester']), 'team', cwd, { now: NOW }, ports);
+    const run = ports.runs.update(claimed.run, (r) => {
+      r.members.find((m) => m.name === 'reviewer-01')!.worktree = worktree;
+    }).run;
+    return { base, cwd, ports, run, worktree };
+  }
+
+  // A shell runs what is printed; tmux is a script that writes down the folder it was started in.
+  it.skipIf(process.platform === 'win32')('--print-cmd pasted starts each member in its folder and leaves the shell in yours', () => {
+    const { base, cwd, ports, run, worktree } = real();
+    const bin = join(base, 'bin');
+    const log = join(base, 'started');
+    mkdirSync(bin);
+    writeFileSync(join(bin, 'tmux'), '#!/bin/sh\nif [ "$1" = new-session ]; then pwd >> "$LOG"; fi\n', { mode: 0o755 });
+    const lines = describePlan(planStart(run, catalog, ports), { ...ports, host: new TmuxHost() });
+    const pasted = [...lines.filter((l) => l.startsWith('(cd ') || l.startsWith('tmux ')), 'pwd'].join('\n');
+    const paste = () => execFileSync('sh', ['-c', pasted], { cwd, env: { PATH: `${bin}:/usr/bin:/bin`, LOG: log }, encoding: 'utf8', stdio: 'pipe' });
+    const startedInFolders = () => readFileSync(log, 'utf8').trim().split('\n').sort();
+
+    expect(paste().trim()).toBe(cwd); // Where the lead's line, the last one, runs.
+    expect(startedInFolders()).toEqual([worktree.cwd, cwd].sort());
+
+    rmSync(worktree.cwd, { recursive: true });
+    rmSync(log);
+    expect(paste().trim()).toBe(cwd);
+    expect(startedInFolders()).toEqual([cwd]); // Nothing starts for the folder that is gone.
+  });
+
+  it('resume: starts the others, names that member and opens the lead', () => {
+    const { ports, run, worktree } = real();
+    rmSync(worktree.cwd, { recursive: true });
+    const start = ports.host.start.bind(ports.host);
+    ports.host.start = (id, spec) => {
+      new TmuxHost().requireFolder(spec.cwd);
+      return start(id, spec);
+    };
+    resumeTeam(run, catalog, { interactive: true }, ports);
+    expect([...ports.host.sessions.keys()]).toEqual([run.members.find((m) => m.name === 'tester-01')!.tmux]);
+    expect(ports.warnings).toContain(`rein: reviewer-01: the folder ${worktree.cwd} cannot be opened`);
+    expect(ports.execs).toHaveLength(1);
+  });
+
+  it('refresh: does not stop a member that could not start again', () => {
+    const { ports, run, worktree } = real();
+    const member = run.members.find((m) => m.name === 'reviewer-01')!;
+    ports.host.start(member.tmux, { cwd: worktree.cwd, argv: ['claude'], env: {} });
+    ports.claude.live.set(member.session, 'idle');
+    (ports.host as SessionHost).requireFolder = (cwd) => new TmuxHost().requireFolder(cwd);
+    rmSync(worktree.cwd, { recursive: true });
+    expect(() => refreshMembers(run, [member.name], {}, catalog, ports)).toThrow(`reviewer-01 was not stopped: the folder ${worktree.cwd} cannot be opened.`);
+    expect(ports.host.probe(member.tmux)).toBe('running');
   });
 });

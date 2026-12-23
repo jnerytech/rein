@@ -15,14 +15,23 @@ export interface HostSpec {
   env: Record<string, string>;
 }
 
+/** One command `start` runs; `cwd` when it takes the session's folder from the one it runs in. */
+export interface HostCommand {
+  argv: string[];
+  cwd?: string;
+}
+
 /** Where member sessions run (ADR 0002). `TmuxHost` is the only one today. */
 export interface SessionHost {
   readonly kind: string;
   /** Fails with a clear message when the host cannot run here (e.g. tmux is not installed). */
   check?(): void;
+  /** Throws `FolderError` when `start` could not enter `cwd`: asked before a running session is stopped. */
+  requireFolder?(cwd: string): void;
   /**
    * Starts argv detached. 'exists' when a session with this id is already there: never a second one.
-   * Must be atomic per id; concurrent `add` and `resume` rely on it.
+   * Must be atomic per id; concurrent `add` and `resume` rely on it. Throws `FolderError` when
+   * `spec.cwd` cannot be entered.
    */
   start(id: string, spec: HostSpec): 'started' | 'exists';
   /**
@@ -49,8 +58,8 @@ export interface SessionHost {
   attach(id: string): number;
   /** One line telling a person (or the lead) how to open it, e.g. `tmux attach -t rein-x`. */
   attachHint(id: string): string;
-  /** The commands `start` runs, one argv per command, for --print-cmd. Must be exactly what start executes. */
-  describeStart(id: string, spec: HostSpec): string[][];
+  /** The commands `start` runs, for --print-cmd. Must be exactly what start executes. */
+  describeStart(id: string, spec: HostSpec): HostCommand[];
   /** The commands `stop` runs, likewise: for --print-cmd and for telling a person how to end a session. */
   describeStop(id: string): string[][];
 }

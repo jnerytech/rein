@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { textsFor } from '../menu-texts.js';
-import { UsageError } from '../args.js';
+import { FolderError, UsageError } from '../args.js';
 import { claudeMemoryDir } from '../claude-store.js';
 import { formatCommand, shellQuote } from '../command.js';
 import { contextRoot } from '../locations.js';
@@ -98,6 +98,8 @@ export interface Plan {
   steps: Step[];
   /** A run whose stop ends the plan: once it is marked stopped, no worktree is made and no session starts. */
   endedByStop?: string;
+  /** A member whose folder cannot be entered is left out, and told in `unentered`: the others start. Without it, the plan fails. */
+  goesOnWithout?: true;
 }
 
 export interface PlanResult {
@@ -107,6 +109,8 @@ export interface PlanResult {
   existed: string[];
   /** Members left alone: their session was not exited when a stop `onlyIfExited` came. */
   running: string[];
+  /** Members not started because their folder cannot be entered (`goesOnWithout`), and why. */
+  unentered: { name: string; why: string }[];
   /** The plan ended early: its run was stopped meanwhile (`endedByStop`). */
   stopped?: true;
   /** The record as the last `update-run` left it. */
@@ -197,7 +201,7 @@ function runningCount(members: readonly RunMember[], ports: TeamPorts): number |
  * lead of a team with no member never runs, the claimed record is removed too: nothing is left to resume.
  */
 export function runPlan(plan: Plan, ports: TeamPorts): PlanResult {
-  const result: PlanResult = { started: [], existed: [], running: [] };
+  const result: PlanResult = { started: [], existed: [], running: [], unentered: [] };
   const startedIds: { host: SessionHost; id: string }[] = [];
   let claimed: string | undefined;
   const skip = new Set<string>();
@@ -279,6 +283,10 @@ export function runPlan(plan: Plan, ports: TeamPorts): PlanResult {
           outcome = host.start(step.hostId, step.spec);
           if (outcome === 'exists' && step.ifExists !== undefined) throw existsError(host, step.hostId, step.ifExists);
         } catch (err) {
+          if (plan.goesOnWithout && err instanceof FolderError) {
+            result.unentered.push({ name: step.member.name, why: err.message });
+            break;
+          }
           undo();
           throw err;
         }
@@ -376,7 +384,11 @@ export function describePlan(plan: Plan, ports: TeamPorts): string[] {
         lines.push(`# ${step.note ?? `${step.member.name}: ${host.kind} session ${step.hostId}`}`);
         const check = describeConnection(ports, step.spec.cwd, step.network);
         if (check) lines.push(`# ${check}`);
-        commands(host.describeStart(step.hostId, step.spec));
+        for (const { argv: [bin, ...args], cwd } of host.describeStart(step.hostId, step.spec)) {
+          const line = formatCommand(bin!, args);
+          // In a subshell: what follows, the lead's command last, runs in the folder you are in, and a folder that is gone starts nothing.
+          lines.push(cwd === undefined ? line : `(${formatCommand('cd', [cwd])} && ${line})`);
+        }
         const shown = step.shows?.();
         if (shown) lines.push(`#   which runs: ${formatCommand(shown.bin, shown.args, shown.label)}`);
         break;

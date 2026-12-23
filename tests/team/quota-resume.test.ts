@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FolderError } from '../../src/args.js';
 import { cleanState } from '../../src/shared/quota.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { teamFromPersonas, type TeamDef } from '../../src/team/definition.js';
@@ -254,6 +255,17 @@ describe('bringing members back', () => {
     expect(t.run().quotaState?.level).toBe('resuming');
     expect(t.fake.host.sessions.has(member.tmux)).toBe(true);
     expect(t.shown.some((s) => new RegExp(`started the members that were closed: ${member.name}`).test(s))).toBe(true);
+  });
+
+  it('tells the user about a member whose folder cannot be opened', () => {
+    const t = stoppedBy('5h', 1);
+    const member = t.run().members[0]!;
+    t.fake.host.sessions.delete(member.tmux);
+    t.fake.host.failNextStart(new FolderError('the folder /gone cannot be opened'));
+    t.at(t.resetsAt + 1000);
+    t.meter('5h', 1, t.resetsAt + 5 * HOUR);
+    t.tick();
+    expect(t.shown.some((s) => s.includes(`could not start ${member.name} by itself`))).toBe(true);
   });
 
   it('starts nobody when resume would ask a question, and tells the user to run rein team resume', () => {

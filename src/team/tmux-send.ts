@@ -8,7 +8,7 @@ import { realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { claudeConfigDir } from '../claude-store.js';
 import { safeRead } from '../fs-util.js';
-import { execTmux, paneTarget } from './tmux.js';
+import { execTmux, literalArg, paneTarget } from './tmux.js';
 
 /** Why nothing was typed. */
 export type SendRefusal = 'text' | 'dead' | 'screen' | 'draft' | 'editor-mode' | 'failed';
@@ -76,14 +76,6 @@ export function editorModeIsVim(projectDir: string | undefined, env: NodeJS.Proc
   if (env.HOME) files.push(join(env.HOME, '.claude.json'));
   if (projectDir !== undefined && projectDir.startsWith('/')) files.push(join(projectDir, '.claude', 'settings.json'), join(projectDir, '.claude', 'settings.local.json'));
   return files.some(vimIn);
-}
-
-/**
- * `text` as an argument of `send-keys -l --` in a command line tmux splits itself: an argument that ends in a
- * semicolon is where one tmux command ends and the next begins, and `\;` is a literal one.
- */
-function literalArg(text: string): string {
-  return text.endsWith(';') ? `${text.slice(0, -1)}\\;` : text;
 }
 
 /** The tmux arguments that type `text` and press Enter, in one call (one command, `;`, the next). */

@@ -1,8 +1,8 @@
 import { once } from 'node:events';
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { join, relative } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SessionHost } from '../../src/team/host.js';
 import { FakeHost } from '../fakes/fake-host.js';
 import { tmpDir } from '../fakes/tmp.js';
@@ -15,7 +15,7 @@ vi.mock('node:child_process', async (original) => {
 });
 
 const { execFileSync, spawn: spawnProcess, spawnSync } = await import('node:child_process');
-const { UsageError } = await import('../../src/args.js');
+const { FolderError, UsageError } = await import('../../src/args.js');
 const { hostFor } = await import('../../src/team/host.js');
 const { existsError } = await import('../../src/team/plan.js');
 const { TmuxHost } = await import('../../src/team/tmux-host.js');
@@ -36,9 +36,12 @@ describe('TmuxHost', () => {
     exec.mockImplementation(() => '');
     expect(new TmuxHost().start('rein-x', spec)).toBe('started');
     const ran = exec.mock.calls.map(([file, args]) => [file, ...(args as string[])]);
-    expect(ran).toEqual(new TmuxHost().describeStart('rein-x', spec));
+    const shown = new TmuxHost().describeStart('rein-x', spec);
+    expect(shown.map((c) => c.cwd)).toEqual(['/repos/imgx', undefined]);
+    expect(exec.mock.calls[0]![2]).toMatchObject({ cwd: '/repos/imgx', env: { PWD: '/repos/imgx' } });
+    expect(ran).toEqual(shown.map((c) => c.argv));
     expect(ran).toEqual([
-      ['tmux', 'new-session', '-d', '-s', 'rein-x', '-c', '/repos/imgx', '-x', '200', '-y', '50',
+      ['tmux', 'new-session', '-d', '-s', 'rein-x', '-x', '200', '-y', '50',
         '-e', 'REIN_RUN=imgx-team-01', '-e', 'EMPTY=', '--', 'claude', '--name', 'a b'],
       ['tmux', 'set-option', '-t', '=rein-x:', 'remain-on-exit', 'on'],
     ]);
@@ -211,5 +214,150 @@ describe('SessionHost contract', () => {
     expect(() => host.check()).not.toThrow();
     host.checkError = new UsageError('no host');
     expect(() => host.check()).toThrow(UsageError);
+  });
+});
+
+/**
+ * tmux reads `#(…)` as a shell command in the values it expands as formats, and `;` at the end of an argument as
+ * the end of a command. A folder's name comes from outside rein: a real tmux must take it as a folder's name.
+ */
+describe.skipIf(!TMUX || !hasTmux())('TmuxHost with a real tmux server: names stay names', () => {
+  const saved = { ...process.env };
+  let base: string;
+  let socket: string;
+  /** What a command that tmux ran would create. */
+  let marker: string;
+
+  beforeEach(() => {
+    base = realpathSync(tmpDir('rein-tmux-'));
+    socket = join(base, `tmux-${process.getuid!()}`, 'default');
+    marker = join(base, 'RAN');
+    // A socket of its own, also when the tests run inside tmux.
+    process.env.TMUX_TMPDIR = base;
+    delete process.env.TMUX;
+    delete process.env.TMUX_PANE;
+    process.env.REIN_TEST_MARKER = marker;
+  });
+
+  afterEach(() => {
+    // By socket path: never the server the tests run in.
+    spawnSync('tmux', ['-S', socket, 'kill-server']);
+    process.env = { ...saved };
+  });
+
+  const folder = (name: string): string => {
+    const path = join(base, 'folders', name);
+    mkdirSync(path, { recursive: true });
+    return path;
+  };
+
+  /** What the session's command wrote to `file`, once it has. */
+  const written = (file: string): string => {
+    const until = Date.now() + 5000;
+    while (!(existsSync(file) && readFileSync(file, 'utf8').endsWith('\n')) && Date.now() < until) sleep(20);
+    return readFileSync(file, 'utf8').slice(0, -1);
+  };
+  const sleep = (ms: number): void => void Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+  /** Starts a session in `cwd` and returns the folder its command found itself in. */
+  const startIn = (id: string, cwd: string): string => {
+    const out = join(base, `${id}.pwd`);
+    expect(new TmuxHost().start(id, { cwd, argv: ['sh', '-c', 'pwd -P > "$0"; sleep 30', out], env: {} })).toBe('started');
+    return written(out);
+  };
+
+  const NAMES = ['#(touch $REIN_TEST_MARKER)', '#{session_name}', '#[x]', 'a##b', '#,x', '100%H', 'with space', `q'uo"te`, 'ends;', 'back\\slash'];
+
+  it('starts in the folder itself and runs nothing, with a new server and with one already up', () => {
+    NAMES.forEach((name, i) => expect(startIn(`rein-new-${i}`, folder(name)), name).toBe(folder(name)));
+    NAMES.forEach((name, i) => expect(startIn(`rein-again-${i}`, folder(name)), name).toBe(folder(name)));
+    sleep(300); // A `#(…)` job runs apart from the command that asked for it.
+    expect(existsSync(marker)).toBe(false);
+  });
+
+  it('does the same when asked from inside tmux, and through a PWD that is a link', () => {
+    expect(startIn('rein-first', folder('first'))).toBe(folder('first'));
+    process.env.TMUX = `${socket},1,0`;
+    process.env.TMUX_PANE = '%0';
+    const target = folder(NAMES[0]!);
+    symlinkSync(target, join(base, 'link'));
+    process.env.PWD = join(base, 'link');
+    expect(startIn('rein-inside', target)).toBe(target);
+    sleep(300);
+    expect(existsSync(marker)).toBe(false);
+  });
+
+  it('gives the program its arguments and variables as they are, semicolons included', () => {
+    const out = join(base, 'argv');
+    const argv = ['sh', '-c', 'printf "%s|" "$V" "$@" > "$0"; echo >> "$0"; sleep 30', out, 'a;', 'set-buffer', 'INJECTED', 'b\\;', ';'];
+    expect(new TmuxHost().start('rein-x', { cwd: folder('x'), argv, env: { V: 'one;' } })).toBe('started');
+    expect(written(out)).toBe('one;|a;|set-buffer|INJECTED|b\\;|;|');
+    expect(spawnSync('tmux', ['-S', socket, 'show-buffer'], { stdio: 'ignore' }).status).not.toBe(0);
+  });
+
+  it('refuses a session name that tmux would read as more than a name, also for --print-cmd', () => {
+    for (const id of ['rein-#(touch $REIN_TEST_MARKER)', 'rein-x;']) {
+      const spec = { cwd: folder('x'), argv: ['sleep', '30'], env: {} };
+      expect(() => new TmuxHost().start(id, spec)).toThrow(UsageError);
+      expect(() => new TmuxHost().describeStart(id, spec)).toThrow(UsageError);
+    }
+    sleep(300);
+    expect(existsSync(marker)).toBe(false);
+  });
+
+  it('says which folder cannot be opened, not that tmux is missing', () => {
+    const gone = join(base, 'gone');
+    expect(() => new TmuxHost().start('rein-x', { cwd: gone, argv: ['sleep', '30'], env: {} })).toThrow(`the folder ${gone} cannot be opened (ENOENT)`);
+    expect(() => new TmuxHost().requireFolder(gone)).toThrow(FolderError);
+  });
+
+  it('prints no control character a name or a folder from the record holds', () => {
+    const spec = { cwd: join(base, 'gone\u001b[2J'), argv: ['sleep', '30'], env: {} };
+    for (const id of ['rein-x', 'rein-\u001b[31m#']) {
+      expect(() => new TmuxHost().start(id, spec)).toThrow(expect.objectContaining({ message: expect.not.stringContaining('\u001b') }));
+    }
+  });
+
+  it('does not run a tmux that the folder holds when PATH has a relative entry', () => {
+    const cwd = folder('planted');
+    writeFileSync(join(cwd, 'tmux'), '#!/bin/sh\ntouch "$REIN_TEST_MARKER"\n', { mode: 0o755 });
+    process.env.PATH = `.::${process.env.PATH}`;
+    expect(startIn('rein-x', cwd)).toBe(cwd);
+    expect(existsSync(marker)).toBe(false);
+  });
+
+  it('asks about and ends sessions with that same tmux, not one that the folder rein runs in holds', () => {
+    const planted = folder('planted');
+    writeFileSync(join(planted, 'tmux'), '#!/bin/sh\ntouch "$REIN_TEST_MARKER"\n', { mode: 0o755 });
+    process.env.PATH = `${relative(process.cwd(), planted)}:${process.env.PATH}`;
+    const host = new TmuxHost();
+    host.check();
+    startIn('rein-x', folder('x'));
+    expect(host.probe('rein-x')).toBe('running');
+    expect(host.stopIfExited('rein-x')).toBe(false);
+    expect(host.stop('rein-x')).toBe(true);
+    expect(existsSync(marker)).toBe(false);
+  });
+
+  it('passes over a folder named tmux in PATH', () => {
+    const bin = folder('bin');
+    mkdirSync(join(bin, 'tmux'));
+    process.env.PATH = `.:${bin}:${process.env.PATH}`;
+    expect(startIn('rein-x', folder('x'))).toBe(folder('x'));
+  });
+
+  it('keeps one socket folder when TMUX_TMPDIR is relative', () => {
+    process.env.TMUX_TMPDIR = relative(process.cwd(), base);
+    startIn('rein-x', folder('x'));
+    expect(new TmuxHost().probe('rein-x')).toBe('running');
+  });
+
+  it('leaves a folder that held a session free to be removed, and the server working', () => {
+    const first = folder('first');
+    startIn('rein-first', first); // This call opens the server, in that folder.
+    new TmuxHost().stop('rein-first');
+    startIn('rein-keep', folder('keep'));
+    rmSync(first, { recursive: true });
+    expect(startIn('rein-next', folder('next'))).toBe(folder('next'));
   });
 });

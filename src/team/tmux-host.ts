@@ -1,5 +1,5 @@
 import type { HostProbe } from '../shared/host-probe.js';
-import type { HostSpec, SessionHost } from './host.js';
+import type { HostCommand, HostSpec, SessionHost } from './host.js';
 import {
   attachCommand,
   attachSession,
@@ -11,6 +11,7 @@ import {
   newDetachedSession,
   newSessionArgs,
   remainOnExitArgs,
+  requireEnterable,
   requireTmux,
 } from './tmux.js';
 import { sendText, type SendRefusal } from './tmux-send.js';
@@ -21,6 +22,10 @@ export class TmuxHost implements SessionHost {
 
   check(): void {
     requireTmux();
+  }
+
+  requireFolder(cwd: string): void {
+    requireEnterable(cwd);
   }
 
   /** tmux refuses a second session with the same name ("duplicate session"): that is the lock. */
@@ -55,11 +60,11 @@ export class TmuxHost implements SessionHost {
     return attachCommand(id);
   }
 
-  /** The two commands `newDetachedSession` runs: new-session, then remain-on-exit. */
-  describeStart(id: string, spec: HostSpec): string[][] {
+  /** The two commands of `newDetachedSession`: new-session, run in the session's folder, then remain-on-exit. */
+  describeStart(id: string, spec: HostSpec): HostCommand[] {
     return [
-      ['tmux', ...newSessionArgs(id, spec.cwd, spec.argv, spec.env)],
-      ['tmux', ...remainOnExitArgs(id)],
+      { argv: ['tmux', ...newSessionArgs(id, spec.argv, spec.env)], cwd: spec.cwd },
+      { argv: ['tmux', ...remainOnExitArgs(id)] },
     ];
   }
 

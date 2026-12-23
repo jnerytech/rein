@@ -1,4 +1,5 @@
-import { LocalizedError, RefusedError } from '../args.js';
+import { existsSync } from 'node:fs';
+import { FolderError, LocalizedError, RefusedError } from '../args.js';
 import { SNAPSHOT_FLAG } from '../claude-cli.js';
 import { claudeBin } from '../launch.js';
 import type { PersonaCatalog } from '../personas.js';
@@ -105,6 +106,15 @@ function refreshMember(runId: string, name: string, force: boolean, catalog: Per
   }
   const elsewhere: RestartOutcome = { kind: 'restarted', done: `${name} was started by another rein meanwhile, so it was not restarted again.` };
   if (probe === 'absent') return { kind: 'down', done: `${name} is not running: rein team resume starts it with the current context.` };
+  // Before the stop: it could not start again. A worktree that is gone is made again after it; a folder missing from one that is there is not.
+  if (!member.worktree || existsSync(member.worktree.root)) {
+    try {
+      host.requireFolder?.(memberCwd(run, member));
+    } catch (err) {
+      if (!(err instanceof FolderError)) throw err;
+      return { kind: 'failed', refused: `${name} was not stopped: ${err.message}.` };
+    }
+  }
   if (probe === 'exited') {
     if (host.stopIfExited) {
       if (!host.stopIfExited(id)) return elsewhere;

@@ -227,6 +227,10 @@ Uma equipe que começou antes de o projeto guardar os arquivos no `.rein/` receb
 Com worktrees, o `resume` faz primeiro a varredura das worktrees da equipe, e um membro que ele inicia ganha a worktree de volta
 quando ela não existe mais (o `rein team stop` remove as já integradas), na branch do próprio membro.
 
+Um membro cuja pasta não pode ser aberta (uma subpasta que a branch dele apagou, por exemplo) não é iniciado:
+o `resume` diz qual é e segue com os outros e com a líder. O `rein team refresh` deixa rodando um membro
+assim.
+
 O rein encontra cada conversa pelo nome exato da sessão, entre as transcrições salvas na pasta da
 equipe desde que a equipe começou e que não estão abertas agora. Uma sessão conta como aberta só enquanto o processo do
 Claude Code roda: depois de uma queda ou de uma reinicialização, o arquivo de sessão que o Claude Code deixa para trás não

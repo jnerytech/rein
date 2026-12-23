@@ -286,8 +286,8 @@ rein team set --max 12                    # o limite de membros de uma equipe di
 `rein team resume`. Ele mostra exatamente o que o rein rodaria, a partir do mesmo plano que seguiria, e
 não registra nada. O único arquivo que ele pode escrever é `.rein/.gitignore`, para que os
 [caminhos que ele nomeia](project-files.md#onde-o-rein-guarda-os-arquivos-do-projeto) fiquem fora do git. Para cada membro, num repositório git: os comandos `git worktree add` e `git worktree lock` que
-dão a ele um [worktree](worktrees.md#onde-os-membros-trabalham-git-worktrees); depois o comando `tmux new-session` com as variáveis que ele passa
-(`-c` é a worktree, ou a sua pasta sem um), o
+dão a ele um [worktree](worktrees.md#onde-os-membros-trabalham-git-worktrees); depois o comando `tmux new-session` com as variáveis que ele passa, rodado num
+subshell que antes faz `cd` para a pasta em que a sessão começa (a worktree, ou a sua pasta sem uma), o
 `tmux set-option` que mantém visível um painel encerrado, e uma linha `#   which runs:` com o comando
 `claude` do membro; depois o comando da líder, com a guarda. As linhas que começam com `#` descrevem o que o rein registraria.
 As variáveis `-e` são as que o rein repassa, vazias quando não definidas no seu shell: `XDG_STATE_HOME`, `XDG_CONFIG_HOME`,
@@ -304,7 +304,7 @@ $ rein team --members developer --print-cmd
 git -C ~/rein worktree add -b rein/rein-team-01/developer-01 ~/.local/state/rein/teams/worktrees/rein-team-01/developer-01 main
 git -C ~/rein worktree lock --reason 'rein team rein-team-01' ~/.local/state/rein/teams/worktrees/rein-team-01/developer-01
 # developer-01: tmux session rein-rein-team-01-developer-01
-tmux new-session -d -s rein-rein-team-01-developer-01 -c ~/.local/state/rein/teams/worktrees/rein-team-01/developer-01 -x 200 -y 50 -e 'PATH=…' -- node …/dist/cli.js team member rein-team-01 developer-01
+(cd ~/.local/state/rein/teams/worktrees/rein-team-01/developer-01 && tmux new-session -d -s rein-rein-team-01-developer-01 -x 200 -y 50 -e 'PATH=…' -- node …/dist/cli.js team member rein-team-01 developer-01)
 tmux set-option -t =rein-rein-team-01-developer-01: remain-on-exit on
 #   which runs: claude --dangerously-skip-permissions --append-system-prompt-file <developer persona + team preamble> --model sonnet --effort high --autocompact 400000 --name rein-team-01-developer-01 'Introduce yourself to the lead (rein-team-01-lead-01) in one line with SendMessage, then wait for work.'
 # make ~/.config/rein/projects/rein-3fa9c1e2
@@ -317,7 +317,8 @@ REIN_TEAM_RUN=rein-team-01 REIN_LEAD_MEMORY=~/.claude/projects/-home-me-rein/mem
 ```
 
 Fora de um repositório git (ou com `--no-worktrees`), as linhas `git` não aparecem,
-e o `tmux -c` é a sua pasta.
+e o `cd` vai para a sua pasta. Coladas num shell, as linhas deixam você na pasta em que estava, e o comando
+da líder, o último, roda ali; um membro cuja pasta não existe não ganha sessão.
 
 **Idioma.** Os prompts de uma equipe (as personas, o preâmbulo dos membros, o prompt de equipe da líder e a primeira mensagem
 que cada membro recebe) são em inglês, que é o que um modelo lê melhor. `--lang` define o idioma em que os membros respondem e

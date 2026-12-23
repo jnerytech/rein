@@ -1,5 +1,5 @@
 import type { SendRefusal } from '../../src/team/tmux-send.js';
-import type { HostProbe, HostSpec, SessionHost } from '../../src/team/host.js';
+import type { HostCommand, HostProbe, HostSpec, SessionHost } from '../../src/team/host.js';
 
 /**
  * In-memory `SessionHost` for tests: keeps the same exclusivity contract as tmux. Its kind is 'tmux'
@@ -68,8 +68,8 @@ export class FakeHost implements SessionHost {
     return `fake attach ${id}`;
   }
 
-  describeStart(id: string, spec: HostSpec): string[][] {
-    return [['fake', 'start', id, '--', ...spec.argv]];
+  describeStart(id: string, spec: HostSpec): HostCommand[] {
+    return [{ argv: ['fake', 'start', id, '--', ...spec.argv] }];
   }
 
   describeStop(id: string): string[][] {
