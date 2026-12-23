@@ -386,6 +386,8 @@ Each line shows the run, its state (`stopped`, `resumable` or `running`) and the
 started, resumed or stopped; with `--all`, the folder comes after the run
 (`other-team-01 · ~/other · stopped · 20 d ago`). Then rein lists the chosen runs and asks
 `Delete these team runs?`, saying `Deletes rein's records. Task boards are archived; specs and Claude Code conversations are kept.`
+A second line says that team notes and safe copies stay, how to get a file of a copy back, and that `rein team resume`
+no longer works for a deleted run; with `--yes`, rein prints it after deleting.
 `--yes` skips this question. Picking needs an interactive terminal; elsewhere, name the runs and add
 `--yes`.
 
@@ -404,7 +406,7 @@ What it deletes and what it keeps:
   resumed.
 - **Archived:** the run's `board.md`, copied to `.rein/boards/<run>.md`, or to your private folder for the
   project in `external` mode. rein prints `Archived the board of <run> in
-  <path>.` It never writes over an archive: a run name used again gets `<run>.2.md`. A board nobody changed
+  <path>.` It never writes over an archive: if that file is there, it writes `<run>.2.md`. A board nobody changed
   is not kept, and `--discard` keeps none. When the board cannot be archived, the run is kept and rein says
   why.
 - **Kept:** the project's specs and archived boards, and everything of Claude Code: the conversations (you can still open one with `claude

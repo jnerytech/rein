@@ -1,13 +1,15 @@
+import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { UsageError } from '../args.js';
 import { parseWindow, resolveWindow } from '../command.js';
 import { DEFAULT_LANG, type Tier } from '../options.js';
 import { personaTuning, pickTuning, type PersonaCatalog, type Tuning } from '../personas.js';
 import { contextRoot } from '../locations.js';
-import { projectPaths } from '../project.js';
-import { assertReinPath, keepsOut } from '../storage.js';
+import { lookupProject, projectKeyDir, projectPaths } from '../project.js';
+import { assertReinPath, keepsOut, REIN_DIR } from '../storage.js';
 import { nextSessionName } from '../session-name.js';
 import { teamFolder, terminalNetwork } from './account.js';
+import { copiedRuns } from './copy.js';
 import { LEAD_NAME, LEAD_PERSONA, DEFAULT_DYNAMIC_MAX, isValidName, memberNameFor, numberMembers, type TeamDef } from './definition.js';
 import { realPorts, type RunStore, type TeamPorts } from './ports.js';
 import { boardHolder, boardUser } from './project-board.js';
@@ -22,6 +24,33 @@ import type { PinnedTuning } from '../shared/run-record.js';
 export type TuningOf = (persona: string, lang: string, tier?: Tier) => Tuning;
 
 export const NO_TUNING: TuningOf = () => ({});
+
+/** The names in `folder`; none when rein cannot list it. */
+function namesIn(folder: string): string[] {
+  try {
+    return readdirSync(folder);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Whether a run of this project left work that a new run of the same name would take for its own, overwrite or delete:
+ * a safe copy (ADR 0023, section 3a), a note or an archived board, with or without git and worktrees. Both places the
+ * project may keep its files are looked at. In small letters on both sides: some disks do not tell capitals apart.
+ */
+function leftWork(cwd: string, env: NodeJS.ProcessEnv): (run: string) => boolean {
+  const { root, key } = lookupProject(cwd, env);
+  const files = [join(root, REIN_DIR), projectKeyDir(key, env)]
+    .flatMap((dir) => [...namesIn(join(dir, 'memory')), ...namesIn(join(dir, 'boards'))])
+    .map((name) => name.toLowerCase());
+  const copies = copiedRuns(cwd);
+  return (run) => {
+    const id = run.toLowerCase();
+    // `<run>_<name>.md` is a note, `<run>.md` and `<run>.<n>.md` are boards.
+    return copies.has(id) || files.some((name) => name.startsWith(`${id}_`) || name.startsWith(`${id}.`));
+  };
+}
 
 /**
  * Persona tuning from `catalog`, with its frontmatter warnings printed once each: the variant is
@@ -103,8 +132,9 @@ export function createRun(def: TeamDef, team: string, cwd: string, opts: CreateR
   const members = numberMembers(def.members);
   const base = worktreeBase(cwd, def.worktrees !== false, ports.git);
   let id = runIdAfter(cwd, team, [...runsFor(opts.dir, ports).list().map((r) => r.run), ...taken]);
-  // A leftover host session, or a branch or worktree folder, from an older run with the same id: move on to the next number.
-  while (members.some((m) => ports.host.probe(tmuxNameFor(id, m.name)) !== 'absent') || ('base' in base && hasLeftovers(id, base.repo, ports, cwd))) {
+  // What an older run of the same id left, a host session, a branch, a worktree folder or work: move on to the next number.
+  const kept = leftWork(cwd, ports.env);
+  while (kept(id) || members.some((m) => ports.host.probe(tmuxNameFor(id, m.name)) !== 'absent') || ('base' in base && hasLeftovers(id, base.repo, ports, cwd))) {
     const n = Number(/-(\d+)$/.exec(id)?.[1] ?? '0') + 1;
     id = id.replace(/-\d+$/, `-${String(n).padStart(2, '0')}`);
   }

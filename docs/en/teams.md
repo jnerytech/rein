@@ -109,7 +109,9 @@ once whether to save them in the team's file.
 **Names.** A run is `<folder>-<team>-NN` and members are numbered per persona, so session names look
 like `imgx-design-review-01-architect-01`, `imgx-design-review-01-reviewer-02` and
 `imgx-design-review-01-lead-01`. The team name comes from the menu, the saved team or `--name`
-(default `team`, or `dynamic` with `--dynamic`).
+(default `team`, or `dynamic` with `--dynamic`). A number is not used again while something of an older run of that
+name is left in the project: a branch or worktrees folder, a [safe copy](team-lifecycle.md#a-copy-of-what-is-in-no-commit), a team
+note or an archived board. So a new team never reads, overwrites or deletes an older team's work.
 
 **Several teams in one project** each get their own run number and sessions. Commands run inside a
 team's session (the lead's `rein team add`, for example) act on that team, through

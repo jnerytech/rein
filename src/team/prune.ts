@@ -31,6 +31,10 @@ export interface PruneEntry {
   dead: string[];
 }
 
+/** What outlives a run that is deleted, said before it goes, or after it with `--yes`. */
+export const STAYS_NOTE =
+  "Team notes and safe copies stay: `git for-each-ref refs/rein/paused/<run>` lists a run's copies, and `git restore --source=<reference> -- <file>` brings a file back. `rein team resume` no longer works for a deleted run.";
+
 /** What the confirmation says goes and what stays. */
 export function confirmNote(entries: PruneEntry[], discard = false): string {
   const n = entries.reduce((sum, e) => sum + e.dead.length, 0);
@@ -39,7 +43,7 @@ export function confirmNote(entries: PruneEntry[], discard = false): string {
   const what = discard
     ? `Deletes rein's records and task boards${closes}. Specs and Claude Code conversations are kept.`
     : `Deletes rein's records${closes}. Task boards are archived; specs and Claude Code conversations are kept.`;
-  return `${what}${worktrees}`;
+  return `${what}${worktrees}\n${STAYS_NOTE}`;
 }
 
 /** Why a run with something up cannot be pruned: prune never kills a live program. */
@@ -438,5 +442,8 @@ export async function prune(
       return [];
     }
   }
-  return pruneRuns(chosen.map((e) => e.run), ports, { discard: args.discard });
+  const pruned = pruneRuns(chosen.map((e) => e.run), ports, { discard: args.discard });
+  // Unless the confirmation already said it.
+  if (pruned.length && !(interactive && !args.yes)) ports.out.info(STAYS_NOTE);
+  return pruned;
 }

@@ -309,6 +309,20 @@ export function deleteCopies(cwd: string, run: string, which: { time?: string; a
   return { found, deleted };
 }
 
+/** The runs with a copy in the repository `cwd` is in or in a submodule of it, in small letters; none outside git. */
+export function copiedRuns(cwd: string): Set<string> {
+  let folders = [cwd];
+  try {
+    folders = repositories(cwd)
+      .filter((repository) => !repository.broken)
+      .map((repository) => repository.folder);
+  } catch {
+    // Outside git there is none to find; a repository whose files git cannot list still answers for its references.
+  }
+  const refs = folders.flatMap((folder) => git(folder, ['for-each-ref', '--format=%(refname)', `${COPY_REFS}/`]).out.split('\n'));
+  return new Set(refs.filter(Boolean).map((ref) => ref.slice(COPY_REFS.length + 1).split('/')[0]!.toLowerCase()));
+}
+
 export function deleteLines({ found, deleted }: Deletion, run: string): string[] {
   if (!found.length) return [`There is no copy of team ${run} in this folder.`];
   if (!deleted.length) {

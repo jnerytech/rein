@@ -386,6 +386,8 @@ Cada linha mostra a run, o estado dela (`stopped`, `resumable` ou `running`) e o
 foi iniciada, retomada ou parada pela última vez; com `--all`, a pasta vem depois da run
 (`other-team-01 · ~/other · stopped · 20 d ago`). Depois o rein lista as runs escolhidas e pergunta
 `Delete these team runs?`, dizendo `Deletes rein's records. Task boards are archived; specs and Claude Code conversations are kept.`
+Uma segunda linha diz que as notas da equipe e as cópias de segurança ficam, como trazer de volta um arquivo de uma
+cópia, e que o `rein team resume` deixa de valer para uma run apagada; com `--yes`, o rein a imprime depois de apagar.
 O `--yes` pula essa pergunta. Escolher exige um terminal interativo; fora dele, nomeie as runs e adicione
 `--yes`.
 
@@ -404,7 +406,7 @@ O que ele apaga e o que mantém:
   retomada.
 - **Arquivado:** o `board.md` da run, copiado para `.rein/boards/<run>.md`, ou para a sua pasta privada do
   projeto no modo `external`. O rein imprime `Archived the board of <run> in
-  <path>.` Ele nunca escreve por cima de um board já arquivado: o nome de uma run usado de novo recebe `<run>.2.md`. Um board que ninguém mudou
+  <path>.` Ele nunca escreve por cima de um board já arquivado: se o arquivo já existe, escreve `<run>.2.md`. Um board que ninguém mudou
   não é mantido, e o `--discard` não mantém nenhum. Quando o board não pode ser arquivado, a run é mantida e o rein diz
   por quê.
 - **Mantido:** as specs e os boards arquivados do projeto, e tudo do Claude Code: as conversas (você ainda pode abrir uma com `claude

@@ -98,6 +98,7 @@ describe('rein team arguments', () => {
     expect(parseTeamArgs(['prune', '--discard', 'a-team-01'], {})).toMatchObject({ kind: 'prune', runs: ['a-team-01'], discard: true });
     expect(() => parseTeamArgs(['remove'], {})).toThrow(/Which member/);
     expect(() => parseTeamArgs(['--members', 'a', '--name', 'remove'], {})).toThrow(/Invalid team name/);
+    expect(() => parseTeamArgs(['--members', 'a', '--name', 'copy'], {})).toThrow(/Invalid team name/);
   });
 
   it('parses dynamic teams', () => {
