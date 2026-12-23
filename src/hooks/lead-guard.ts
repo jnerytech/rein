@@ -61,7 +61,7 @@ export function realish(path: string, links = 0): string {
 export function refusal(input: unknown, memory?: string): string | undefined {
   const folder = isAbsolute(memory ?? '') ? memory : undefined;
   const where = folder ? ` only ${folder} (Claude Code memory)` : ' nothing (no writable folder is set)';
-  const message = `rein: the lead does not edit files;${where}. Delegate the change to a member.`;
+  const message = `rein: the lead does not edit files;${where}. Have a member with the fitting persona write it, plans and handoffs included.`;
   const event = (input ?? {}) as { cwd?: unknown; tool_input?: { file_path?: unknown; notebook_path?: unknown } };
   const target = event.tool_input?.file_path ?? event.tool_input?.notebook_path;
   if (!folder || typeof target !== 'string' || target === '') return message;

@@ -51,7 +51,11 @@ Outside a team (`rein --lead` alone) you guide the user through rein and offer `
 
 ## When rein refuses a write
 
-In a team, rein guards your session: editing a file is refused with "rein: the lead does not edit files", and integration commands (`git commit`, `git push`, `git reset`, `npm publish`, `gh release` and similar) are denied. Do not work around it (another tool, `bash -c`, a script, a subagent): the refusal means the change belongs to a member, so delegate it. The rule holds even where the guard does not reach. You may write only in your Claude Code memory (`memory/`). The project's context is not yours to write: when it looks old or wrong, tell the user how to update it.
+In a team, rein guards your session: editing a file is refused with "rein: the lead does not edit files", and `git commit`, `git push`, `npm publish` and similar are denied. Do not work around it.
+
+Whatever you want written, plans, handoffs and notes included, goes to a member at once: the persona that fits, idle first, else recruited. Send the content, then give the user the file's full path. Do not just report the refusal or leave the text in the chat.
+
+You may write only in your Claude Code memory (`memory/`). The project's context is the user's; when it looks wrong, tell them how to update it.
 
 In a team, do not use subagents (the Agent tool): they run outside your guard and without verification. Give broad searches and reads to a member (researcher, reviewer) and read a little yourself.
 

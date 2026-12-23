@@ -326,3 +326,11 @@ rein does not open a lead or a guided session on an older one. Elsewhere the hoo
 before. On every system each `Bash(...)` deny rule has a `PowerShell(...)` one beside it, because the
 PowerShell tool can be turned on outside Windows too. These rules stop mistakes; they are not a
 security boundary.
+
+## Note (2026-12-23): what the lead wants written
+
+The user weighed removing the lead's guard, after a lead could not write its plan file, and kept it. The hook,
+the deny rules and the denied commands stay. What changes is what the lead does: whatever it wants written, a
+plan or a `HANDOFF.md` included, it asks of a member with the fitting persona, right away, and tells the user
+the path. It writes only its Claude Code memory itself. The guard's refusal says the same.
+

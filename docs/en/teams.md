@@ -170,8 +170,8 @@ In a team, rein enforces this when it opens the lead, with Claude Code settings 
 - **File edits are refused** outside one folder of this project: Claude Code's persistent memory,
   `~/.claude/projects/<repository path>/memory/` (`$CLAUDE_CONFIG_DIR`). Not another project's, nor your context
   (the lead [never writes it](project-context.md#setting-a-project-up-in-a-team)), nor anything else under `~/.claude`. A hook on Edit, Write and NotebookEdit stops them with `rein: the lead does not
-  edit files; only <folder> (Claude Code memory). Delegate the change to a
-  member.`, and a deny rule on the project's files backs it up if your settings turn hooks off. The rule
+  edit files; only <folder> (Claude Code memory). Have a member with the
+  fitting persona write it, plans and handoffs included.`, and a deny rule on the project's files backs it up if your settings turn hooks off. The rule
   covers the whole repository: the checkout the lead runs in and, when that is a linked worktree, the
   main checkout too. rein sets `REIN_LEAD_MEMORY` to that folder for the hook.
   It does not follow Claude Code's `autoMemoryDirectory` setting or `CLAUDE_CODE_PROJECT_DIR_NAME`: with
@@ -182,7 +182,8 @@ In a team, rein enforces this when it opens the lead, with Claude Code settings 
 
 The guard turns a habit or an accident into a visible refusal; it is not a sandbox. Commands such as
 `bash -c '…'`, `git -c user.name=x commit` or a shell redirection still get through, and the lead
-persona tells it not to work around the refusal. A `lead.md` in a `personas/en/` folder is a
+persona tells it not to work around the refusal. Whatever the lead wants written, a plan or a
+`HANDOFF.md` included, it asks of a member with the fitting persona, and gives you the file's path. A `lead.md` in a `personas/en/` folder is a
 [complement](project-context.md#project-context) of the lead, not a replacement: the lead stays rein's own and gets the same guard.
 
 On native Windows:

@@ -30,7 +30,7 @@ describe('lead guard', () => {
 
   it('refuses the project, with a message that says what to do', () => {
     expect(refusal(edit(join(project, 'src', 'a.ts')), writable)).toBe(
-      `rein: the lead does not edit files; only ${writable} (Claude Code memory). Delegate the change to a member.`,
+      `rein: the lead does not edit files; only ${writable} (Claude Code memory). Have a member with the fitting persona write it, plans and handoffs included.`,
     );
     // A relative path is the project's (the session's cwd).
     expect(refusal(edit('README.md'), writable)).toBeDefined();
@@ -190,7 +190,7 @@ describe("lead guard and Claude Code's memory", () => {
       join(project, 'a.ts'),
     ]) {
       expect(check(path), path).toBe(
-        `rein: the lead does not edit files; only ${memory} (Claude Code memory). Delegate the change to a member.`,
+        `rein: the lead does not edit files; only ${memory} (Claude Code memory). Have a member with the fitting persona write it, plans and handoffs included.`,
       );
     }
   });

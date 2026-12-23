@@ -170,8 +170,8 @@ Numa equipe, o rein faz valer isso quando abre a líder, com configurações do 
 - **Edições de arquivo são recusadas** fora de uma pasta deste projeto: a memória persistente do Claude Code,
   `~/.claude/projects/<repository path>/memory/` (`$CLAUDE_CONFIG_DIR`). Não a de outro projeto, nem o seu contexto
   (a líder [nunca o escreve](project-context.md#preparação-do-projeto-numa-equipe)), nem qualquer outra coisa em `~/.claude`. Um hook em Edit, Write e NotebookEdit as impede com `rein: the lead does not
-  edit files; only <folder> (Claude Code memory). Delegate the change to a
-  member.`, e uma regra de negação sobre os arquivos do projeto reforça isso, caso as suas configurações desliguem os hooks. A regra
+  edit files; only <folder> (Claude Code memory). Have a member with the
+  fitting persona write it, plans and handoffs included.`, e uma regra de negação sobre os arquivos do projeto reforça isso, caso as suas configurações desliguem os hooks. A regra
   cobre o repositório inteiro: o checkout em que a líder roda e, quando ele é uma worktree ligada, o
   checkout principal também. O rein define `REIN_LEAD_MEMORY` com essa pasta para o hook.
   Ele não segue a configuração `autoMemoryDirectory` do Claude Code nem `CLAUDE_CODE_PROJECT_DIR_NAME`: com
@@ -182,7 +182,8 @@ Numa equipe, o rein faz valer isso quando abre a líder, com configurações do 
 
 A guarda transforma um hábito ou um acidente numa recusa visível; ela não é um sandbox. Comandos como
 `bash -c '…'`, `git -c user.name=x commit` ou um redirecionamento do shell ainda passam, e a persona
-da líder manda não contornar a recusa. Um `lead.md` numa pasta `personas/en/` é um
+da líder manda não contornar a recusa. Tudo o que a líder quer escrito, um plano ou um `HANDOFF.md`
+incluídos, ela pede a um membro com a persona adequada, e informa a você o caminho do arquivo. Um `lead.md` numa pasta `personas/en/` é um
 [complemento](project-context.md#contexto-do-projeto) da líder, não uma substituição: a líder continua sendo a do rein e recebe a mesma guarda.
 
 No Windows nativo:
