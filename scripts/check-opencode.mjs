@@ -101,18 +101,19 @@ function fakeModel(requests) {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** The processes of this check's opencode, by their arguments. */
-const processes = () =>
+/** Every process there is, with its arguments. */
+const commandLines = () =>
   readdirSync('/proc')
     .filter((pid) => /^\d+$/.test(pid))
     .flatMap((pid) => {
       try {
-        const args = readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0').join(' ').trim();
-        return /(^|\/)opencode(\.exe)? /.test(args) ? [{ pid: Number(pid), args }] : [];
+        return [{ pid: Number(pid), args: readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0').join(' ').trim() }];
       } catch {
         return [];
       }
     });
+/** The processes of this check's opencode. */
+const processes = () => commandLines().filter(({ args }) => /(^|\/)opencode(\.exe)? /.test(args));
 const servers = () => processes().filter((p) => p.args.includes(' serve '));
 
 async function check(opencode) {
@@ -131,7 +132,11 @@ async function check(opencode) {
   const model = fakeModel(requests);
   await new Promise((resolve) => model.listen(MODEL_PORT, '127.0.0.1', resolve));
 
-  const tmux = (...args) => spawnSync('tmux', ['-L', `rein-check-${process.pid}`, ...args], { encoding: 'utf8', env: { ...process.env, TMUX: '', TMUX_TMPDIR: base } });
+  // The full path: a plain name could start a file of whatever folder the PATH names.
+  const { programPath } = await import('../dist/program-path.js');
+  const tmuxBin = programPath('tmux');
+  if (!tmuxBin) throw new Error('tmux is not installed');
+  const tmux = (...args) => spawnSync(tmuxBin, ['-L', `rein-check-${process.pid}`, ...args], { encoding: 'utf8', env: { ...process.env, TMUX: '', TMUX_TMPDIR: base } });
   const start = (name, kickoff) => {
     tmux('new-session', '-d', '-s', name, '-x', '160', '-y', '40', '--', process.execPath, process.argv[1], '--member', base, name, kickoff);
     tmux('set-option', '-t', `=${name}:`, 'remain-on-exit', 'on');
@@ -172,7 +177,7 @@ async function check(opencode) {
     report(JSON.stringify(requests.map((sent) => sent.messages)).includes('from-the-tool check-01/one'), "the tool's commands know which member they run in");
     report(requests.some((sent) => sent.tools?.length && JSON.stringify(sent.messages?.[0]).includes('PERSONA-OF-THE-CHECK')), 'the model is given the system text');
     report(pane('one').includes('FAKE-ANSWER'), 'the screen shows the answer', pane('one'));
-    const password = spawnSync('ps', ['-eo', 'args'], { encoding: 'utf8' }).stdout.split('\n').filter((line) => /OPENCODE_PASSWORD|authorization/i.test(line));
+    const password = commandLines().filter(({ args }) => /OPENCODE_PASSWORD|authorization/i.test(args));
     report(password.length === 0 && servers().length === 1, 'one server, and no password in the process list', JSON.stringify(processes()));
     const send = (name, text) => {
       const id = newMailId(Date.now());
