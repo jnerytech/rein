@@ -103,6 +103,13 @@ describe('the status of a team', () => {
     expect(t.view().sessions[1]).toMatchObject({ model: 'claude-sonnet-5-6', branch: `rein/${RUN}/developer-01` });
   });
 
+  it('names no model when the hub saw one it does not show, unless its figures are old', () => {
+    const written = { ...record, lead: { ...record.lead, model: 'sonnet' } };
+    const hidden = { sessions: [{ name: 'lead', state: 'idle', model: 'mimo-v2' }] };
+    expect(team(written, hubStatus(hidden)).view().sessions[0]).not.toHaveProperty('model');
+    expect(team(written, hubStatus({ ...hidden, at: NOW.getTime() - 3_600_000 })).view().sessions[0]).toMatchObject({ model: 'sonnet' });
+  });
+
   it('has no quota without a limit', () => {
     expect(team({ ...record, options: { lang: 'en' } }).view()).not.toHaveProperty('quota');
   });

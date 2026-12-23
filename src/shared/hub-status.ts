@@ -48,6 +48,8 @@ export interface HubStatusSession {
   /** Epoch milliseconds the state began. */
   stateSince?: number;
   model?: string;
+  /** The session runs a model in no form that is shown. */
+  modelHidden?: true;
   effort?: string;
   branch?: string;
   /** Tokens in the context window, and its size. */
@@ -85,6 +87,7 @@ function parseSession(input: unknown): HubStatusSession | undefined {
     state,
     ...(within(input.stateSince, MAX_TIME) ? { stateSince: input.stateSince } : {}),
     ...(named(input.model, MODEL_NAME) ? { model: input.model } : {}),
+    ...((typeof input.model === 'string' && input.model !== '' && !MODEL_NAME.test(input.model)) || input.modelHidden === true ? { modelHidden: true as const } : {}),
     ...(named(input.effort, EFFORT_NAME) ? { effort: input.effort } : {}),
     ...(named(input.branch, BRANCH_NAME) ? { branch: input.branch } : {}),
     ...(count(input.contextTokens, MAX_TOKENS) ? { contextTokens: input.contextTokens } : {}),

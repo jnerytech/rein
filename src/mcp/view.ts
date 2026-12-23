@@ -107,8 +107,9 @@ function sessionView(run: TeamRun, session: TeamRun['lead'] | RunMember, name: u
   const tuning = effectiveTuning(run, session);
   // What the hub saw lately comes first; old figures only fill what the record does not hold.
   const pick = (seen: string | undefined, kept: string | undefined) => (isFresh ? (seen ?? kept) : (kept ?? seen));
-  // A model in no known form is left out: it may be an address, a path or an account number.
-  const model = pick(figures?.model, typeof tuning.model === 'string' && MODEL_NAME.test(tuning.model) ? tuning.model : undefined);
+  // A model in no known form is left out: it may be an address, a path or an account number. When that is what the hub saw
+  // lately, the record's would name another model than the one that runs.
+  const model = isFresh && figures?.modelHidden ? undefined : pick(figures?.model, typeof tuning.model === 'string' && MODEL_NAME.test(tuning.model) ? tuning.model : undefined);
   const effort = pick(figures?.effort, recorded(tuning.effort, EFFORT_NAME));
   const branch = pick(figures?.branch, recorded('worktree' in session ? session.worktree?.branch : undefined, BRANCH_NAME));
   // Since when the hub saw this state: not said of another one.

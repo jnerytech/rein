@@ -30,6 +30,8 @@ describe('the status file of the hub', () => {
   ])('leaves out %s: %j', (field, value) => {
     const kept = { ...session } as Record<string, unknown>;
     delete kept[field as string];
+    // Of a model, only that there is one: never its text.
+    if (field === 'model' && typeof value === 'string') kept.modelHidden = true;
     expect(only({ [field as string]: value })).toEqual(kept);
   });
 
@@ -44,6 +46,14 @@ describe('the status file of the hub', () => {
     ['no time', { ...status(), at: 'now' }], ['no sessions', { ...status(), sessions: {} }],
   ])('is nothing when it is %s', (_what, input) => {
     expect(parseHubStatus(input)).toBeUndefined();
+  });
+
+  it('says there is a model it does not show, so no reader names another in its place', () => {
+    expect(only({ model: 'mimo-v2' })).toMatchObject({ modelHidden: true });
+    expect(only({ model: 'mimo-v2' })).not.toHaveProperty('model');
+    // Read again, as a reader of the file the hub wrote.
+    expect(only({ model: undefined, modelHidden: true })).toMatchObject({ modelHidden: true });
+    for (const fields of [{ model: 'claude-opus-5-6' }, { model: '' }, { model: undefined }, { model: undefined, modelHidden: 'yes' }]) expect(only(fields)).not.toHaveProperty('modelHidden');
   });
 
   it('takes a few hundred sessions at most', () => {
