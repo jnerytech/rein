@@ -59,6 +59,10 @@ logins.
 
 - It can still read a password that is inside the project, a `.env` included, and send it over the network,
   which stays open for the model.
+- **It can use the services of this computer.** What listens on `127.0.0.1` or on your local network answers it
+  as it answers you. A development database with no password is open to it: it can read it, change it and
+  delete from it. Before you add the member, stop such services or give them a password.
+- It can read one login of yours: the one you typed into opencode for this project, which opencode needs.
 - rein treats only the known publishing files of npm, Yarn, Python and Rust.
 - It has no Docker, no `sudo`, and no private repository or package.
 - It cannot change its worktree's `.git` file.
@@ -69,8 +73,9 @@ logins.
 **On macOS, native Windows, or a Linux that does not allow the isolation, rein only stops mistakes.** It says
 why, and the member joins only after you accept that.
 
-**Its code runs with your logins when somebody tests it.** Have a Claude member review its branch before
-anything runs it.
+**What it leaves in its work runs with your logins once somebody runs it.** A script, a test, a git hook or an
+install step of a package can hold anything, and outside its isolation nothing holds it back. Have a Claude
+member read its branch before anybody installs, builds or tests it.
 
 **It never pushes, tags, publishes, releases or merges.** A `devops` on opencode builds and runs checks: keep
 a Claude member, or yourself, to integrate.

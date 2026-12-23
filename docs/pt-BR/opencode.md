@@ -60,6 +60,10 @@ publicar com os seus logins.
 
 - Ele ainda pode ler uma senha que esteja dentro do projeto, um `.env` incluído, e enviá-la pela rede, que
   fica aberta para o modelo.
+- **Ele pode usar os serviços deste computador.** O que escuta em `127.0.0.1` ou na sua rede local responde a ele
+  como responde a você. Um banco de desenvolvimento sem senha fica aberto: ele pode ler, mudar e apagar os
+  dados. Antes de adicionar o membro, pare esses serviços ou ponha uma senha neles.
+- Ele pode ler um login seu: o que você digitou no opencode para este projeto, porque o opencode precisa dele.
 - O rein trata só os arquivos de publicação conhecidos de npm, Yarn, Python e Rust.
 - Ele não tem Docker, `sudo`, nem repositório ou pacote privado.
 - Ele não consegue alterar o arquivo `.git` do seu worktree.
@@ -71,8 +75,9 @@ publicar com os seus logins.
 **No macOS, no Windows nativo ou num Linux que não permite o isolamento, o rein só evita enganos.** Ele diz o
 motivo, e o membro só entra depois que você aceitar.
 
-**O código dele roda com os seus logins quando alguém o testa.** Peça a um membro Claude que revise o branch
-antes de qualquer coisa rodá-lo.
+**O que ele deixa no trabalho roda com os seus logins quando alguém executa.** Um script, um teste, um hook do git
+ou uma etapa de instalação de um pacote pode conter qualquer coisa, e fora do isolamento nada o segura. Peça a
+um membro Claude que leia o branch dele antes que alguém instale, compile ou teste.
 
 **Ele nunca faz push, tag, publicação, release nem merge.** Um `devops` no opencode compila e roda as
 checagens: deixe um membro Claude, ou você, para integrar.
