@@ -9,7 +9,14 @@ if (process.platform === 'win32') process.env.TEMP = process.env.TMP = temp;
 
 // No test reads or writes the developer's own ~/.config/rein.
 const home = mkdtempSync(join(temp, 'rein-tests-home-'));
-process.on('exit', () => rmSync(home, { recursive: true, force: true }));
+process.on('exit', () => {
+  try {
+    // Windows refuses to remove what a process that is just ending still holds: tried again for a moment.
+    rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  } catch {
+    // A temporary folder left behind does not fail a suite that passed.
+  }
+});
 
 export default defineConfig({
   test: {
