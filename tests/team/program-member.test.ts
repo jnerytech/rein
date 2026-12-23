@@ -50,9 +50,13 @@ describe('a member that runs on another program', () => {
   beforeEach(() => vi.spyOn(console, 'error').mockImplementation(() => {}));
   afterEach(() => vi.restoreAllMocks());
 
-  it('has a process that starts no claude, and nothing at all without guards', async () => {
+  it('has a process that starts no claude, whatever keeps it from starting', async () => {
     const { fake, ports } = team();
-    await expect(runMemberSession(RUN, 'developer-01', catalog, undefined, ports)).rejects.toThrow(new RefusedError('developer-01 is not started: rein has no guards for an opencode member yet.'));
+    ports.runs.update(RUN, (latest) => {
+      latest.members[0]!.model = 'nvidia/nemotron';
+    });
+    // Its guards are asked first: the environment of the test finds no git, so a push cannot be shown to be blocked.
+    await expect(runMemberSession(RUN, 'developer-01', catalog, undefined, ports)).rejects.toThrow('rein cannot tell where git would push');
     expect(fake.execs).toEqual([]);
   });
 
@@ -124,7 +128,7 @@ describe('a member that runs on another program', () => {
     ports.runs.update(RUN, (latest) => {
       (latest.members[0] as { program?: unknown }).program = null;
     });
-    await expect(runMemberSession(RUN, 'developer-01', catalog, undefined, ports)).rejects.toThrow('rein has no guards for an opencode member yet');
+    await expect(runMemberSession(RUN, 'developer-01', catalog, undefined, ports)).rejects.toThrow('developer-01 has no usable opencode session in the record.');
     expect(fake.execs).toEqual([]);
   });
 });

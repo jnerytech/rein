@@ -12,6 +12,9 @@ Usage:
                                          Start one more member, or bring back a removed one
                                          (--autocompact: that member's own window; --profile: the gateway
                                          profile of a new member, else the team's; a brought-back one keeps its own, and --profile with it is refused)
+  rein team add <persona> --program opencode --model <provider/model> [--effort <variant>]
+                                         Add a new member that runs on opencode, on that model. The first time for a
+                                         provider you are asked, in a terminal of your own (rein opencode login first)
   rein team attach <member> [--run <run>]
                                          Open a member in this terminal (tmux; detach with Ctrl+B then D)
   rein team status [<run>]               Members, session names, state and attach commands

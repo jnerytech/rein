@@ -34,16 +34,31 @@ type Integration = { id?: unknown; connections?: { type?: unknown; id?: unknown 
 /** The ids of the logins the server's database holds for the provider, a key in the environment not among them. Nothing else is read. */
 const saved = (one: Integration | undefined): string[] => (one?.connections ?? []).filter((connection) => connection.type === 'credential').map((connection) => String(connection.id));
 
-export async function loginOpencode(options: LoginOptions): Promise<void> {
-  const { cwd, provider, env: seen, lang } = options;
-  const say = options.say ?? ((line: string) => console.error(line));
+/** What a server for a project's members is started with: a member's settings, and nothing of the repository's. */
+export interface SettingsOptions {
+  cwd: string;
+  provider: string;
+  env: NodeJS.ProcessEnv;
+  lang?: string;
+}
+
+/** The environment and program of such a server, checked: the login and the consent each start one. */
+export function memberProgramHere({ cwd, provider, env: seen, lang }: SettingsOptions): { bin: string; env: NodeJS.ProcessEnv; lockDir: string } {
   const t = textsFor(lang);
-  if (!options.terminal || insideSession(seen)) throw new RefusedError(t.loginNeedsTerminal(`rein opencode login ${plain(provider)}`));
   if (!PROVIDER.test(provider)) throw new RefusedError(t.badProvider(plain(provider)));
   checkSettingsFolder(settingsDir(seen), t);
   const env = { ...memberEnvironment({ cwd, env: seen, lang, provider, folders: [] }), OPENCODE_CONFIG_CONTENT: JSON.stringify(memberPolicies(provider)) };
   const bin = findOpencode(env);
   checkVersion(bin, env);
+  return { bin, env, lockDir: join(reinStateDir(seen), 'opencode') };
+}
+
+export async function loginOpencode(options: LoginOptions): Promise<void> {
+  const { cwd, provider, env: seen, lang } = options;
+  const say = options.say ?? ((line: string) => console.error(line));
+  const t = textsFor(lang);
+  if (!options.terminal || insideSession(seen)) throw new RefusedError(t.loginNeedsTerminal(`rein opencode login ${plain(provider)}`));
+  const { bin, env, lockDir } = memberProgramHere({ cwd, provider, env: seen, lang });
 
   let server: OpencodeServer | undefined;
   let login: ChildProcess | undefined;
@@ -59,7 +74,7 @@ export async function loginOpencode(options: LoginOptions): Promise<void> {
   process.on('SIGINT', stay);
   for (const signal of ['SIGTERM', 'SIGHUP'] as const) process.on(signal, end);
   try {
-    server = await startServer({ bin, cwd, env, lockDir: join(reinStateDir(seen), 'opencode'), startMs: options.startMs });
+    server = await startServer({ bin, cwd, env, lockDir, startMs: options.startMs });
     const [known] = await listed<Integration>(server.api, '/api/integration', cwd, (one) => one.id === provider);
     const before = saved(known);
     if (cancelled) throw new RefusedError(t.loginFailed(provider));

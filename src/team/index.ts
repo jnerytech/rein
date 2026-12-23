@@ -7,6 +7,8 @@ import { MENU_TEXTS, textsFor, type MenuTexts } from '../menu-texts.js';
 import { dropGitRepositoryEnv } from '../locations.js';
 import { DEFAULT_LANG } from '../options.js';
 import { isIgnored } from '../storage.js';
+import { prepareOpencodeMember } from './add-opencode.js';
+import { textsFor as opencodeTexts } from './opencode/texts.js';
 import { attachMember, findMember, printList, printStatus, removeCommand, resolveActiveRun, type RunNaming, resolveResumable, resumeHint, runLabels, stopRun, endLeftoverServers, finishRemovals } from './commands.js';
 import { AmbiguousRunError, type TeamRun } from './registry.js';
 import { defaultTeamSource, findTeam, saveTeam, teamFromPersonas, validateTeam, type TeamDef } from './definition.js';
@@ -302,9 +304,9 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
       return;
     case 'add': {
       const run = await pickRun(args.run, `rein team add ${args.target}`);
-      const opts = { fresh: args.fresh, name: args.name, autocompact: args.autocompact, profile: args.profile };
+      const opts = { fresh: args.fresh, name: args.name, autocompact: args.autocompact, profile: args.profile, program: args.program };
       // In a terminal, a new member of a team with a profile is asked which profile it uses, starting on the team's (ADR 0018, item 11).
-      if (!args.printCmd && opts.profile === undefined && process.stdin.isTTY && process.stdout.isTTY && addsNewMember(run, args.target, opts, catalog, realPorts())) {
+      if (!args.printCmd && !opts.program && opts.profile === undefined && process.stdin.isTTY && process.stdout.isTTY && addsNewMember(run, args.target, opts, catalog, realPorts())) {
         const texts = menuLanguage().texts;
         const picked = await askNewMemberProfile({ cwd: process.cwd(), env: process.env, texts, screen: clackScreen(texts) }, run.options.gateway, args.target);
         if (picked === BACK) return;
@@ -314,10 +316,12 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
         for (const line of describeAdd(run, args.target, opts, catalog)) printOut(line);
         return;
       }
+      if (opts.program) await prepareOpencodeMember(run, args.target, { ...opts, program: opts.program }, catalog, realPorts());
       const { member, revived, removedAt, resumes } = addMember(run, args.target, opts, catalog);
       if (!revived) {
         printOut(`Added ${member.name} (${member.persona}) to team ${run.run}.`);
-        printOut(`  session: ${member.session}  (message it with SendMessage; it will introduce itself to ${run.lead.session})`);
+        const how = member.program === undefined ? `message it with SendMessage; it will introduce itself to ${run.lead.session}` : opencodeTexts(run.options.lang).added(run.lead.session, member.name);
+        printOut(`  session: ${member.session}  (${how})`);
       } else {
         const how = resumes
           ? `resuming its conversation${removedAt ? ` (removed ${timeAgo(new Date(removedAt))})` : ''}`

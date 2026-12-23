@@ -1,5 +1,9 @@
 import { languageOnly, LocalizedError, takeValue, UsageError } from '../args.js';
 import { parseWindow } from '../command.js';
+import { plain } from '../fs-util.js';
+import { programModelProblem } from '../shared/agent-state.js';
+import { EFFORT_NAME } from '../shared/hub-status.js';
+import type { ProgramChoice } from './program.js';
 import { isValidName, RESERVED_TEAM_NAMES } from './definition.js';
 import { MENU_TEXTS } from '../menu-texts.js';
 import { parseModelCalls, ModelCallsError, type ModelCallsOptions } from '../shared/model-calls.js';
@@ -53,7 +57,7 @@ export type TeamArgs =
   | { kind: 'list' }
   | StartArgs
   /** `target` is a persona, or the exact name of a member to bring back; `fresh` is `--new`. */
-  | { kind: 'add'; target: string; name?: string; run?: string; autocompact?: string; profile?: string; fresh: boolean; printCmd: boolean }
+  | { kind: 'add'; target: string; name?: string; run?: string; autocompact?: string; profile?: string; program?: ProgramChoice; fresh: boolean; printCmd: boolean }
   | { kind: 'attach'; member: string; run?: string }
   /** `json`: the view of ADR 0020, for scripts. */
   | { kind: 'status'; run?: string; json?: boolean }
@@ -88,6 +92,22 @@ export type TeamArgs =
  * Reads `--run <id>`, `--name <n>`, the boolean `switches` and the `valued` options allowed and at
  * most `max` positionals; rejects anything else.
  */
+/** `add --program`: the model is rein's to ask for, since without one opencode picks a hosted model and sends it the prompt. */
+function readProgram(values: ReadonlyMap<string, string>, usage: string): ProgramChoice | undefined {
+  const [program, model, effort] = [values.get('--program'), values.get('--model'), values.get('--effort')];
+  if (program === undefined) {
+    if (model === undefined && effort === undefined) return undefined;
+    throw new UsageError(`--model and --effort go with --program; a Claude member takes its persona's. Usage: ${usage}`);
+  }
+  if (program !== 'opencode') throw new UsageError(`--program takes opencode. Usage: ${usage}`);
+  if (model === undefined) throw new UsageError(`A member on opencode needs a model: --model <provider/model>. Usage: ${usage}`);
+  const problem = programModelProblem(model);
+  if (problem) throw new UsageError(`rein does not take the model "${plain(model)}": ${problem}.`);
+  if (effort !== undefined && !EFFORT_NAME.test(effort)) throw new UsageError(`--effort takes a variant of the model, in lowercase letters, such as low or high.`);
+  for (const flag of ['--profile', '--autocompact']) if (values.has(flag)) throw new UsageError(`${flag} is Claude Code's and does not go with --program.`);
+  return { model, ...(effort !== undefined ? { effort } : {}) };
+}
+
 function readSimple(
   argv: string[],
   max: number,
@@ -159,13 +179,14 @@ export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.e
       readSimple(rest, 0, 'rein team list');
       return { kind: 'list' };
     case 'add': {
-      const usage = 'rein team add <persona|member> [--new] [--name <member>] [--profile <name>] [--autocompact <window>] [--run <run>] [--print-cmd]';
-      const { positionals, run, name, on, values } = readSimple(rest, 1, usage, ['--new', '--print-cmd'], ['--autocompact', '--profile']);
+      const usage = 'rein team add <persona|member> [--new] [--name <member>] [--profile <name>] [--autocompact <window>] [--program opencode --model <provider/model> [--effort <variant>]] [--run <run>] [--print-cmd]';
+      const { positionals, run, name, on, values } = readSimple(rest, 1, usage, ['--new', '--print-cmd'], ['--autocompact', '--profile', '--program', '--model', '--effort']);
       if (!positionals[0]) throw new UsageError(`Which persona? Usage: ${usage}`);
       const window = values.get('--autocompact');
       const autocompact = window === undefined ? undefined : parseWindow(window, 'for --autocompact');
       const profile = values.get('--profile');
-      return { kind: 'add', target: positionals[0], name, run, autocompact, ...(profile !== undefined ? { profile } : {}), fresh: on.has('--new'), printCmd: on.has('--print-cmd') };
+      const program = readProgram(values, usage);
+      return { kind: 'add', target: positionals[0], name, run, autocompact, ...(profile !== undefined ? { profile } : {}), ...(program ? { program } : {}), fresh: on.has('--new'), printCmd: on.has('--print-cmd') };
     }
     case 'attach': {
       const usage = 'rein team attach <member> [--run <run>]';

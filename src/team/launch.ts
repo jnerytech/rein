@@ -1,6 +1,7 @@
 // The team use cases, split by module (start, add, resume, run-factory, session-args), each over
 // the ports in ports.ts. This module keeps the names callers import, and what a member process runs.
 
+import { dirname } from 'node:path';
 import { LocalizedError, UsageError } from '../args.js';
 import { claudeBin } from '../launch.js';
 import { textsFor } from '../menu-texts.js';
@@ -13,7 +14,9 @@ import { profileEnv, type ProfileSession } from '../profile-session.js';
 import { translatorBefore } from './profiles.js';
 import { sessionOf, type ProfileFiles } from './profiles.js';
 import { quotaWatcher } from './quota-watch.js';
-import { memberCwd, readRun, refuseOlder, stateDir, type LockOptions, type RunMember, type TeamRun } from './registry.js';
+import { programMemberPrompt } from './member-prompt.js';
+import { opencodeGuards } from './opencode/guards.js';
+import { boardPath, memberCwd, readRun, refuseOlder, specsPath, stateDir, type LockOptions, type RunMember, type TeamRun } from './registry.js';
 import { opencodeProgram } from './opencode/supervisor.js';
 import { emptyForwarded, memberArgs, RUN_ENV, sessionResumeId, takesNewPrompt } from './session-args.js';
 import { requireOwnFolder, requirePlaces } from './workspace.js';
@@ -54,14 +57,20 @@ export function recordSessionAutocompact(runId: string, member: string | null, o
   if (session) fsSessionRecords(dir, env).record(runId, session);
 }
 
-/** Keeps a member on another program. No guards and no prompt are written yet (ADR 0021, steps 1c and 1d), so it refuses to start. */
-async function runProgramMember(run: TeamRun, member: RunMember, ports: TeamPorts): Promise<void> {
+/** Keeps a member on another program, with its prompt and its guards (ADR 0021, sections 5 and 6). */
+async function runProgramMember(run: TeamRun, member: RunMember, catalog: PersonaCatalog, ports: TeamPorts): Promise<void> {
   // Before this process changes folder, as for a member on Claude Code.
   requirePlaces(run, [member], ports);
   requireOwnFolder(run, member, ports);
   const cwd = memberCwd(run, member);
   ports.chdir(cwd);
-  process.exitCode = await opencodeProgram().run({ run, member, cwd, env: ports.env });
+  const { env } = ports;
+  const board = boardPath(run, env);
+  // Without a model the supervisor refuses, before the guards' provider is ever used.
+  const provider = String(member.model ?? '').split('/')[0]!;
+  const prompt = programMemberPrompt(run, member, catalog, env);
+  const guards = opencodeGuards({ cwd, folders: [dirname(board), specsPath(run, board)], provider, env, lang: run.options.lang });
+  process.exitCode = await opencodeProgram().run({ run, member, cwd, env, prompt, guards });
 }
 
 /**
@@ -85,7 +94,7 @@ export function runMemberSession(
   if (!member) throw new UsageError(`Team ${runId} has no member "${memberName}".`);
   if (member.removedAt) throw new UsageError(`${memberName} was removed from team ${runId}.`);
   // A member on another program is kept by rein's own process, and never starts `claude` (ADR 0021, section 1).
-  if (member.program !== undefined) return runProgramMember(run, member, given ?? first);
+  if (member.program !== undefined) return runProgramMember(run, member, catalog, given ?? first);
   const folder = run.options.profile;
   if (folder === undefined) throw new LocalizedError(`Team ${runId} has no recorded Claude Code folder.`, (t) => t.connection.memberNoFolder(runId));
   // `default` is `~/.claude` of whoever runs this: the path the record has must be the one this process sees.

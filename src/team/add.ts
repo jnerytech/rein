@@ -1,10 +1,14 @@
+import { randomBytes } from 'node:crypto';
 import { UsageError } from '../args.js';
 import { claudeBin } from '../launch.js';
 import type { PersonaCatalog } from '../personas.js';
 import { timeAgo } from '../session-name.js';
 import { checkTeamAccount, describeTeamAccount } from './account.js';
 import { memberState } from './commands.js';
+import { requireProgramPersona } from './member-prompt.js';
+import { requireSessionsForOtherPrograms } from './other-programs.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
+import type { ProgramChoice } from './program.js';
 import { teamProfileChoice } from '../project.js';
 import { activeMembers, hostOf, memberCwd, refuseOlder, refuseProgram, stoppedMessage, type RunGateway, type RunMember, type TeamRun } from './registry.js';
 import { addMemberProfile, checkTeamProfiles, profileNames, recordHosts } from './profiles.js';
@@ -27,6 +31,8 @@ export interface AddOptions {
   autocompact?: string;
   /** `--profile`: the `.env` profile of a new member (ADR 0018, item 8); one brought back keeps its own. */
   profile?: string;
+  /** `--program`: a new member on opencode (ADR 0021), which is never one brought back. */
+  program?: ProgramChoice;
 }
 
 /**
@@ -44,6 +50,9 @@ export function resolveAddTarget(
 ): AddTarget {
   const exact = run.members.find((m) => m.name === target);
   if (exact) {
+    if (opts.program) {
+      throw new UsageError(`--program starts a new member; pass a persona (rein team add ${exact.persona} --program opencode), not the member ${target}.`);
+    }
     if (opts.fresh) {
       throw new UsageError(`--new starts a new member; pass a persona (rein team add ${exact.persona} --new), not the member ${target}.`);
     }
@@ -56,8 +65,9 @@ export function resolveAddTarget(
   if (!personas.has(target)) {
     throw new UsageError(`Unknown persona or member "${target}". Personas: ${[...personas].join(', ')}.`);
   }
-  if (opts.fresh || opts.name) return { kind: 'new', persona: target };
-  const removed = run.members.filter((m) => m.persona === target && m.removedAt);
+  if (opts.fresh || opts.name || opts.program) return { kind: 'new', persona: target };
+  // One on another program is not brought back yet.
+  const removed = run.members.filter((m) => m.persona === target && m.removedAt && m.program === undefined);
   if (removed.length === 0) return { kind: 'new', persona: target };
   if (removed.length === 1) return { kind: 'revive', member: removed[0]! };
   const list = removed.map((m) => `${m.name} (removed ${timeAgo(new Date(m.removedAt!), now)})`).join(', ');
@@ -108,6 +118,17 @@ function worktreeOnReturn(run: TeamRun, member: RunMember, ports: TeamPorts): Ru
   return memberWorktree(runWorktreesDir(run, ports.env), run.run, member.name, run.cwd, repoRootOf(run.cwd, ports));
 }
 
+/** Makes a new member one on opencode: its own model and session there, and nothing that is Claude Code's (ADR 0021, section 6). */
+function onOpencode(member: RunMember, choice: ProgramChoice): void {
+  member.program = { name: 'opencode', session: `ses_${randomBytes(12).toString('hex')}` };
+  member.model = choice.model;
+  if (choice.effort === undefined) delete member.effort;
+  else member.effort = choice.effort as RunMember['effort'];
+  delete member.pinned;
+  delete member.autocompact;
+  delete member.gateway;
+}
+
 /**
  * Resolves `rein team add` against `run` and records the result in it: a new member pushed, or a
  * removed one active again. Bringing back ignores the allowed personas (it joined legitimately)
@@ -134,6 +155,7 @@ export function recordAdd(
     // the same profile between the check and this lock is overwritten: a rare race, and the next start compares with this one.)
     if (profile.hosts && Object.keys(profile.hosts).length) run.options.gateways = { ...run.options.gateways, ...profile.hosts };
     const added = newMember(run, resolved.persona, opts.name, now, tuningOf, ports.host.kind, ports.env, opts.autocompact, workspaceOf, repoOf, profile.gateway);
+    if (opts.program) onOpencode(added, opts.program);
     run.members.push(added);
     return { member: added, revived: false };
   }
@@ -174,6 +196,8 @@ function addProfile(run: TeamRun, target: string, opts: AddOptions, personas: Re
     recordHosts(run, checkTeamProfiles(run, profileNames(run, [resolved.member]), ports, printCmd), ports, printCmd);
     return {};
   }
+  // A gateway profile is Claude Code's.
+  if (opts.program) return {};
   const gateway = addMemberProfile(run, resolved.persona, opts.name, opts.profile, teamProfileChoice(run.cwd, run.team, ports.env));
   const hosts = checkTeamProfiles(run, gateway === undefined ? [] : [gateway], ports, printCmd);
   return { gateway, hosts };
@@ -203,11 +227,10 @@ export function planAdd(run: TeamRun, added: Omit<AddResult, 'resumes'>, catalog
     hostId,
     spec: { cwd: memberCwd(run, member), argv: memberCommand(run, member, ports.env, revived ? (removedAt ?? '') : undefined), env: forwardedEnv(ports.env) },
     note: `${member.name} (${member.persona}): ${revived ? 'brought back' : 'new member'}, ${host.kind} session ${hostId}`,
-    shows: () => ({
-      bin: claudeBin(ports.env),
-      args: memberArgs(run, member, catalog, undefined, revival, ports),
-      label: `${member.persona} persona + team preamble`,
-    }),
+    shows: () =>
+      member.program !== undefined
+        ? { bin: 'opencode', args: ['--model', member.model!], label: `${member.persona} persona on opencode` }
+        : { bin: claudeBin(ports.env), args: memberArgs(run, member, catalog, undefined, revival, ports), label: `${member.persona} persona + team preamble` },
   });
   return { steps };
 }
@@ -231,6 +254,14 @@ export function describeAdd(
   return [...(account ? [`# ${account}`] : []), `# record: ${added.revived ? `${added.member.name} active again` : `new member ${added.member.name}`} in team run ${run.run}`, ...describePlan(planAdd(latest, added, catalog, ports), ports)];
 }
 
+/** What a new member on opencode needs of the team and the persona, before anything is recorded. */
+export function requireOpencodeMember(run: TeamRun, persona: string, ports: TeamPorts): void {
+  if (run.stoppedAt) throw new UsageError(stoppedMessage(run.run));
+  // A member's name instead of a persona is refused when it is resolved.
+  requireProgramPersona(persona);
+  requireSessionsForOtherPrograms(run, ports);
+}
+
 /**
  * `rein team add`: a new member, or a removed one brought back with its conversation. Resolved,
  * checked and recorded under the run's lock against the record on disk, so concurrent adds cannot
@@ -250,9 +281,13 @@ export function addMember(
   checkTeamAccount(ports, { kind: 'other', cwd: run.cwd, lang: run.options.lang, run });
   ports.host.check?.();
   const tuningOf = catalogTuning(catalog, ports);
+  // Before anything changes.
+  if (opts.program) requireOpencodeMember(ports.runs.read(run.run), target, ports);
   const profile = addProfile(ports.runs.read(run.run), target, opts, new Set(catalog.keys()), ports);
   const { result } = ports.runs.update(run.run, (latest) => {
     if (latest.stoppedAt) throw new UsageError(stoppedMessage(latest.run));
+    // Again, under the lock: a session may have opened or closed since.
+    if (opts.program) requireSessionsForOtherPrograms(latest, ports);
     const added = recordAdd(latest, target, opts, new Set(catalog.keys()), at, tuningOf, ports, catalogWorkspace(catalog), profile);
     // Before the record is written: a member that could not start is not recorded.
     requirePlaces(latest, [added.member], ports);
