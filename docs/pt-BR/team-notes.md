@@ -64,7 +64,8 @@ Um membro em outro programa que não o Claude Code ainda não lê nem escreve no
 Para apagar a nota de uma sessão, o nome dela é o `subject`, com o texto vazio.
 
 **A trava da líder continua.** A líder [não edita arquivos](teams.md#a-líder-só-coordena). Com a `write_note`, ou o
-`rein team note`, ela escreve a própria nota e o handoff, e apaga notas antigas, só nesta pasta.
+`rein team note`, ela escreve a própria nota e o handoff, e apaga notas antigas, só nesta pasta. A outra exceção é
+numa [pausa](team-lifecycle.md#pausar-uma-equipe): um subagente novo, que só lê, confere o handoff.
 
 ## O que uma sessão lê
 
@@ -79,7 +80,9 @@ colegas, não um muro.
 
 **Uma pasta que veio com um repositório.** O rein não carrega nada, e não dá regra nenhuma, de uma pasta que é ou passa
 por um link, tem arquivos que o git versiona (um submódulo ali incluído), ou tem um `.gitignore` que deixa arquivos
-passarem. A sessão é avisada em uma linha. Do contrário, um clone colocaria texto em todas as sessões.
+passarem. A sessão é avisada em uma linha. Do contrário, um clone colocaria texto em todas as sessões. Por
+isso, um projeto que versiona a pasta, como um em que o `.rein/` é um submódulo, só tem notas com os arquivos do rein
+fora do repositório: rode `rein project store external` sem equipe rodando.
 
 O rein sabe disso pelo git. Uma pasta que veio de outro jeito, como num arquivo compactado que você extraiu, é lida como
 se fosse sua. Num projeto que não foi você que escreveu, olhe o `.rein/` como você olha o `CLAUDE.md` dele.

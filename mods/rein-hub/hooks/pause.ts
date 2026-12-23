@@ -1,0 +1,102 @@
+// `/pause` (ADR 0023, section 2): answers one line and hands the lead one of two fixed texts, which hold the flow. What
+// the user typed only chooses between them and is never part of a prompt. The text goes in from a timer: submitted inside
+// the command's own hook, it never enters.
+
+import type { EngineInterface, On } from 'claude-code'
+
+import { migrateRun } from '../shared/run-record.js'
+import { resolvePaths } from './data'
+import { W } from './format'
+
+const SUBMIT_AFTER_MS = 100
+
+/** Where a command typed by a person comes from: the terminal, a phone or web client, or the program that drives `claude -p`. */
+const BY_A_PERSON = ['composer', 'bridge', 'sdk']
+
+const TEXTS = {
+  en: {
+    pause: (run: string) => `The user typed /pause: stop the team where it can go on later. Nothing is pushed or published. The members stay open and idle.
+
+1. Send every member one short message at once: finish or undo the step at hand and start nothing new; end the processes you started, yours only; write your note with \`write_note\`; answer in one line.
+   - With a worktree: commit on your own branch (\`WIP:\` when it is not finished; no push), and answer with the commit and what still runs.
+   - Without one: commit nothing, as the branch and what is staged belong to others. Answer with the files you changed and what still runs.
+   - On another program: it may have no \`write_note\`. Its answer says what a note would, and you put that in the handoff.
+2. Check it: for each worktree, read \`git status\` and \`git log\` yourself.
+3. Copy what is in no commit: have devops, or any member when there is none, run \`rein team copy\` in the main folder, and in each other folder that members share (a worktree has its commit). Keep what it lists as in no copy.
+4. Write your own note and the handoff with \`write_note\` (subject \`handoff\`), described as "Paused on <date>: read this to go on", at most 80 lines: the goal; what the user decided; what is done; for each member the branch, the commit, the next step and a link to its note; the copies, and what is in none; who did not confirm; what waits for the user; the first concrete step; and how to go on, as below.
+5. Start one new subagent that only reads, give it the path of the handoff alone, and ask it for the goal, the state, the first step and what is not clear. Fix the handoff once. This is the one exception to your rule of no subagents.
+6. Answer the user: whether the computer can be turned off, what is in no commit and no copy, and how to come back: "continua" in this session; after a shutdown, \`rein team resume ${run}\`.
+
+A member that does not answer: look at \`rein team status\` when the others are done. Wait for one still at work, without interrupting it. For one that is stuck, waits for a permission or is held by the quota, read its branch, its \`git status\` and its checkpoint (\`rein team quota\` prints it) without changing anything, and write "not confirmed" in the handoff. Tell the user who did not confirm and what could be lost, and let them choose: wait, or turn it off. With one or two members the steps are the same, and a member stands in for devops.
+
+To go on ("continua", or after a resume): read the handoff, check that branches and commits are as written, and send each member its next step. Only when every member confirmed its step, delete the handoff. Then, when the content is back in the folder or the user says that it is not needed, have a member run \`rein team copy --delete\`.`,
+    share: (run: string) => `The user asked for \`--share\`: before step 6, prepare a handoff for another machine. Typing it is not a yes to push.
+- Have devops, or a member when there is none, write \`docs/handoff/${run}.md\` on a branch of its own, \`rein/${run}/handoff\`, never merged, in a temporary worktree: \`git worktree add -b rein/${run}/handoff <folder> <base>\` (a new folder in the temporary directory, the scratchpad serves; the base branch), write and commit the file there, check that the commit changes that file alone, then \`git worktree remove <folder>\`. For this, nobody switches branch or commits in a folder that others use. Send them the whole text: the handoff and what matters from each note, written to be read by others. No user name, e-mail, home path, machine name, address of an internal server or key; name branches, not worktree folders. When that file is already on the base branch, use \`${run}-2.md\`. A \`HANDOFF.md\` stays as it is.
+- Before the commit, they look for keys and personal data in the file and in what each branch to be sent adds (\`git log -p <base>..<branch>\`), with \`gitleaks\` when it is there. A finding stops the sharing of that branch: tell the user which file, never the value.
+- Ask the user one question (AskUserQuestion) with the whole file, the repository and whether it is public, and each branch with its commit. Say first what will not be on the other machine: conversations, notes, board, settings and what is in no commit. A yes covers exactly those commits, this once.
+- With the yes, devops pushes those branches by name, never with \`--all\` or \`--mirror\`. Without it the commit stays local: say that the members' branches and the handoff are not on the other machine.
+- Say how to go on there: \`git fetch\`, start a team, and tell the lead "go on from the branch \`rein/${run}/handoff\`". When the work goes on, the handoff branch is deleted; a pushed one only with the user's yes.`,
+  },
+  'pt-BR': {
+    pause: (run: string) => `O usuário digitou /pause: pare a equipe num ponto de onde dê para continuar depois. Nada é enviado nem publicado. Os membros ficam abertos e parados.
+
+1. Mande a todos os membros, de uma vez, uma mensagem curta: termine ou desfaça o passo atual e não comece nada novo; encerre os processos que você iniciou, só os seus; escreva sua nota com \`write_note\`; responda em uma linha.
+   - Com worktree: faça commit no seu próprio branch (\`WIP:\` quando não estiver pronto; sem push) e responda com o commit e o que ainda está rodando.
+   - Sem worktree: não faça commit, porque o branch e o que está no stage são de outros. Responda com os arquivos que você mudou e o que ainda está rodando.
+   - Em outro programa: ele pode não ter \`write_note\`. A resposta dele diz o que uma nota diria, e você põe isso no handoff.
+2. Confira: em cada worktree, leia você mesmo \`git status\` e \`git log\`.
+3. Copie o que não está em commit: peça ao devops, ou a qualquer membro se não houver devops, que rode \`rein team copy\` na pasta principal e em cada outra pasta que os membros dividem (um worktree já tem o commit). Guarde o que o comando listar como fora da cópia.
+4. Escreva sua própria nota e o handoff com \`write_note\` (assunto \`handoff\`), com a descrição "Pausado em <data>: leia para continuar", em no máximo 80 linhas: o objetivo; o que o usuário decidiu; o que está feito; para cada membro o branch, o commit, o próximo passo e um link para a nota dele; as cópias, e o que não está em nenhuma; quem não confirmou; o que espera o usuário; o primeiro passo concreto; e como continuar, como abaixo.
+5. Inicie um subagente novo, que só lê, dê a ele apenas o caminho do handoff e peça o objetivo, o estado, o primeiro passo e o que não está claro. Corrija o handoff uma vez. Esta é a única exceção à sua regra de não usar subagentes.
+6. Responda ao usuário: se o computador já pode ser desligado, o que não está em commit nem em cópia, e como voltar: "continua" nesta sessão; depois de desligar, \`rein team resume ${run}\`.
+
+Um membro que não responde: olhe \`rein team status\` quando os outros terminarem. Espere quem ainda está trabalhando, sem interromper. De quem travou, espera uma permissão ou está parado pela cota, leia o branch, o \`git status\` e o ponto de salvamento (\`rein team quota\` mostra) sem mudar nada, e escreva "não confirmado" no handoff. Diga ao usuário quem não confirmou e o que pode se perder, e deixe a escolha: esperar ou desligar. Com um ou dois membros os passos são os mesmos, e um membro faz o papel do devops.
+
+Para continuar ("continua", ou depois de um resume): leia o handoff, confira que os branches e os commits estão como escrito e mande a cada membro o próximo passo. Só quando todos confirmarem, apague o handoff. Depois, quando o conteúdo tiver voltado à pasta ou o usuário disser que não precisa dele, peça a um membro que rode \`rein team copy --delete\`.`,
+    share: (run: string) => `O usuário pediu \`--share\`: antes do passo 6, prepare um handoff para outra máquina. Digitar isso não autoriza o push.
+- Peça ao devops, ou a um membro se não houver devops, que escreva \`docs/handoff/${run}.md\` num branch próprio, \`rein/${run}/handoff\`, nunca integrado, num worktree temporário: \`git worktree add -b rein/${run}/handoff <folder> <base>\` (uma pasta nova no diretório temporário, e o scratchpad serve; o branch base), escrever e fazer o commit do arquivo ali, conferir que o commit muda só esse arquivo e então \`git worktree remove <folder>\`. Para isso, ninguém troca de branch nem faz commit numa pasta que outros usam. Mande o texto inteiro: o handoff e o que importa de cada nota, escrito para outros lerem. Sem nome de usuário, e-mail, caminho da pasta pessoal, nome da máquina, endereço de servidor interno nem chave; cite branches, não pastas de worktree. Se esse arquivo já existir no branch base, use \`${run}-2.md\`. Um \`HANDOFF.md\` fica como está.
+- Antes do commit, ele procura chaves e dados pessoais no arquivo e no que cada branch a enviar acrescenta (\`git log -p <base>..<branch>\`), com \`gitleaks\` se houver. Um achado impede o envio daquele branch: diga ao usuário qual arquivo, nunca o valor.
+- Faça ao usuário uma única pergunta (AskUserQuestion) com o arquivo inteiro, o repositório e se ele é público, e cada branch com seu commit. Diga antes o que não estará na outra máquina: conversas, notas, quadro, configurações e o que não está em commit. Um sim vale para exatamente esses commits, desta vez.
+- Com o sim, o devops envia esses branches pelo nome, nunca com \`--all\` nem \`--mirror\`. Sem o sim, o commit fica local: diga que os branches dos membros e o handoff não estão na outra máquina.
+- Diga como continuar lá: \`git fetch\`, iniciar uma equipe e dizer ao lead "continue a partir do branch \`rein/${run}/handoff\`". Quando o trabalho continuar, o branch do handoff é apagado; um já enviado, só com o sim do usuário.`,
+  },
+} as const
+
+/** The fixed text of a pause, in the team's language. */
+export function pauseText(lang: string, run: string, share: boolean): string {
+  const texts = TEXTS[lang === 'pt-BR' ? 'pt-BR' : 'en']
+  return share ? `${texts.pause(run)}\n\n${texts.share(run)}` : texts.pause(run)
+}
+
+/** The team's language; English when its record cannot be read, so that a pause is never lost over it. */
+async function langOf($: EngineInterface, run: string): Promise<string> {
+  try {
+    const { stateDir } = await resolvePaths($)
+    return migrateRun(JSON.parse(await $.fs.read(`${stateDir}/${run}.json`))).options.lang
+  } catch {
+    return 'en'
+  }
+}
+
+async function submit($: EngineInterface, text: string): Promise<void> {
+  try {
+    if ((await $.prompt.submit({ text })).drop === undefined) return
+  } catch (err) {
+    $.ui.log(`rein-hub: ${String(err)}`)
+  }
+  // Said, or the user would wait for a pause that never began.
+  $.ui.toast('rein: the pause did not begin. Type /pause again.')
+}
+
+export function registerPause(on: On): void {
+  on('command.run', { command: 'pause' }, async ($, e) => {
+    const run = (await $.env.get('REIN_TEAM_RUN')) || undefined
+    if (!run) return { text: W.noTeam }
+    if (!BY_A_PERSON.includes(e.origin.kind)) return { text: 'rein: /pause is for the person to type. Nothing was done.' }
+    const option = e.args.trim()
+    if (option !== '' && option !== '--share') return { text: 'Usage: /pause [--share]. Nothing was done.' }
+    const text = pauseText(await langOf($, run), run, option === '--share')
+    $.clock.after(SUBMIT_AFTER_MS, () => submit($, text))
+    return { text: option ? 'rein: pausing the team, with a handoff to share. The lead asks before anything is pushed.' : 'rein: pausing the team.' }
+  })
+}

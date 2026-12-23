@@ -7,11 +7,12 @@
 - [Equipes dinâmicas](#equipes-dinâmicas)
 - [Remover um membro](#remover-um-membro)
 - [Trazer de volta um membro removido](#trazer-de-volta-um-membro-removido)
+- [Pausar uma equipe](#pausar-uma-equipe)
 - [Retomar uma equipe](#retomar-uma-equipe)
 - [Nomear uma run pela equipe](#nomear-uma-run-pela-equipe)
 - [Apagar runs antigas](#apagar-runs-antigas)
 
-Como uma equipe muda depois que começa: recrutar, remover, trazer de volta, retomar e apagar. Para iniciar uma, veja [Equipes](teams.md#equipes).
+Como uma equipe muda depois que começa: recrutar, remover, trazer de volta, pausar, retomar e apagar. Para iniciar uma, veja [Equipes](teams.md#equipes).
 
 ## Equipes dinâmicas
 
@@ -192,6 +193,64 @@ membro. Um `rein team resume` posterior não repete o aviso.
 Numa equipe dinâmica, um membro trazido de volta conta de novo para o `--max` (o `add` o recusa no limite),
 mas não é conferido contra o `--allow`. Ele mantém o modelo, o effort e a janela de compactação que tinha. Se a persona dele não
 existe mais, o `add` o recusa.
+
+## Pausar uma equipe
+
+Antes de desligar o computador, ou para continuar em outro lugar, digite `/pause` na sessão da líder, ou peça uma pausa
+em palavras. Nada é enviado nem publicado, e os membros ficam abertos e parados.
+
+1. A líder pede a todos os membros de uma vez que terminem ou desfaçam o passo atual, encerrem os processos que
+   iniciaram e escrevam sua [nota](team-notes.md). Um membro com worktree faz commit no próprio branch (`WIP:` quando o
+   trabalho não está pronto); um sem worktree não faz commit.
+2. A líder confere cada worktree com `git status` e `git log`.
+3. Um membro guarda uma [cópia do que não está em commit](#uma-cópia-do-que-não-está-em-commit) de cada pasta
+   compartilhada.
+4. A líder escreve a nota `handoff`: o objetivo, o que você decidiu, o que está feito, o próximo passo de cada membro,
+   as cópias e o que espera por você. Um subagente novo, que só lê, a lê uma vez, para achar o que não está claro.
+5. A líder diz se você pode desligar o computador, o que não está em commit nem em cópia, e como voltar: `continua` na
+   mesma sessão, ou `rein team resume <run>` depois de desligar.
+
+No `continua`, a líder confere os branches com o handoff e manda a cada membro o próximo passo. Ela só apaga o handoff
+quando todos confirmam. Um membro que não responde à pausa é informado a você, e você escolhe esperar ou desligar.
+
+### Uma cópia do que não está em commit
+
+```sh
+rein team copy [--run <run>]                              # na pasta a copiar
+rein team copy --delete [<date-time> | --all] [--run <run>]
+```
+
+O comando faz um commit do que está na pasta e o guarda em `refs/rein/paused/<run>/<data-hora>`. Os arquivos, o branch
+e o que está no stage ficam como estão, também no meio de um merge ou de um rebase. Um submódulo com mudanças ganha a
+própria cópia, no próprio repositório. Uma cópia posterior nunca substitui uma anterior, e o rein nunca as envia; o
+`git push --mirror` as levaria junto.
+
+Ele lista o que não está em nenhuma cópia:
+
+- arquivos cujo nome parece de segredo (`.env*`, `*.pem`, `*.key`, `id_*`), novos ou alterados. Isso vai só pelo nome,
+  então uma cópia ainda pode conter um segredo;
+- repositórios dentro da pasta que não são submódulos, e um submódulo em que o git não consegue trabalhar;
+- o que está no stage, quando difere do último commit e também do arquivo. A cópia guarda o arquivo;
+- o que não dá para ler. Arquivos ignorados não são copiados, e não são listados um a um.
+
+Para trazer um arquivo de volta: `git restore --source=<a referência> -- <arquivo>`. O `--delete` remove a cópia e
+mostra a linha que a traz de volta até o git remover o que nada aponta. Com cópias de mais de uma pausa, informe a data
+e hora de uma, ou passe `--all`. Uma sessão de equipe apaga só as cópias da própria equipe.
+
+O [`rein team prune`](#apagar-runs-antigas) deixa as cópias no repositório, e o `rein team copy` não aceita mais
+uma run que ele removeu. Aí use o git: `git for-each-ref refs/rein/paused/<run>` lista as cópias, o `git restore`
+acima traz um arquivo de volta e `git update-ref -d <a referência>` apaga uma.
+
+### Um handoff para outra máquina
+
+O `/pause --share` também prepara um arquivo, `docs/handoff/<run>.md`, num branch próprio, `rein/<run>/handoff`, que
+nunca é integrado. O commit é feito num worktree temporário, então a sua pasta continua no mesmo branch e com o que
+você pôs no stage. Um membro procura nele, e no que cada branch a enviar acrescenta, chaves e dados pessoais. Depois a
+líder mostra o arquivo inteiro, o repositório e cada branch com seu commit, e pergunta. **Nada é enviado sem esse sim**,
+e digitar `--share` não é esse sim.
+
+Na outra máquina: `git fetch`, inicie uma equipe e diga à líder `continue a partir do branch rein/<run>/handoff`.
+Conversas, notas, quadro, configurações e o que não estava em commit ficam na primeira máquina.
 
 ## Retomar uma equipe
 

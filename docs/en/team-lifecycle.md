@@ -7,11 +7,12 @@
 - [Dynamic teams](#dynamic-teams)
 - [Removing a member](#removing-a-member)
 - [Bringing back a removed member](#bringing-back-a-removed-member)
+- [Pausing a team](#pausing-a-team)
 - [Resuming a team](#resuming-a-team)
 - [Naming a run by its team](#naming-a-run-by-its-team)
 - [Deleting old runs](#deleting-old-runs)
 
-How a team changes after it starts: recruit, remove, bring back, resume and delete. To start one, see [Teams](teams.md).
+How a team changes after it starts: recruit, remove, bring back, pause, resume and delete. To start one, see [Teams](teams.md).
 
 ## Dynamic teams
 
@@ -192,6 +193,63 @@ member. A later `rein team resume` does not repeat the notice.
 In a dynamic team, a member brought back counts toward `--max` again (`add` refuses it at the limit)
 but is not checked against `--allow`. It keeps the model, effort and compaction window it had. If its persona no longer
 exists, `add` refuses it.
+
+## Pausing a team
+
+Before you turn the computer off, or to go on elsewhere, type `/pause` in the lead's session, or ask for a pause in
+words. Nothing is pushed or published, and the members stay open and idle.
+
+1. The lead asks every member at once to finish or undo the step at hand, end the processes it started and write its
+   [note](team-notes.md). A member with a worktree commits on its own branch (`WIP:` when the work is not finished);
+   one without a worktree commits nothing.
+2. The lead checks each worktree with `git status` and `git log`.
+3. A member keeps a [copy of what is in no commit](#a-copy-of-what-is-in-no-commit) of each folder that is shared.
+4. The lead writes the note `handoff`: the goal, what you decided, what is done, the next step of each member, the
+   copies and what waits for you. A new read-only subagent reads it once, to find what is not clear.
+5. The lead tells you whether you can turn the computer off, what is in no commit and no copy, and how to come back:
+   `continua` in the same session, or `rein team resume <run>` after a shutdown.
+
+On `continua` the lead checks the branches against the handoff and sends each member its next step. It deletes the
+handoff only when every member confirmed. A member that does not answer the pause is named to you, and you choose to
+wait or to turn the computer off.
+
+### A copy of what is in no commit
+
+```sh
+rein team copy [--run <run>]                              # in the folder to copy
+rein team copy --delete [<date-time> | --all] [--run <run>]
+```
+
+It makes a commit of what is in the folder and keeps it at `refs/rein/paused/<run>/<date-time>`. The files, the branch
+and what is staged stay as they are, also in the middle of a merge or a rebase. A submodule with changes gets its own
+copy, in its own repository. A later copy never replaces an earlier one, and rein never pushes them; `git push
+--mirror` would take them along.
+
+It lists what is in no copy:
+
+- files whose name looks like a secret (`.env*`, `*.pem`, `*.key`, `id_*`), new or changed. This goes by the name
+  only, so a copy can still hold a secret;
+- repositories inside the folder that are not submodules, and a submodule that git cannot work in;
+- what is staged, when it differs from both the last commit and the file. The copy holds the file;
+- what cannot be read. Ignored files are not copied, and are not listed one by one.
+
+To bring a file back: `git restore --source=<the reference> -- <file>`. `--delete` removes the copy, and prints the
+line that brings it back until git removes what nothing points to. With copies from more than one pause, name the date
+and time of one, or pass `--all`. A session of a team deletes only its own team's copies.
+
+[`rein team prune`](#deleting-old-runs) leaves the copies in the repository, and `rein team copy` no longer takes a run
+it removed. Then use git: `git for-each-ref refs/rein/paused/<run>` lists them, `git restore` as above brings a file
+back, and `git update-ref -d <the reference>` deletes one.
+
+### A handoff for another machine
+
+`/pause --share` also prepares one file, `docs/handoff/<run>.md`, on a branch of its own, `rein/<run>/handoff`, which
+is never merged. It is committed in a temporary worktree, so your folder keeps its branch and what you staged. A member checks it, and what each branch to be sent adds, for keys and personal data. The lead then
+shows you the whole file, the repository and each branch with its commit, and asks. **Nothing is pushed without that
+yes**, and typing `--share` is not it.
+
+On the other machine: `git fetch`, start a team, and tell the lead `go on from the branch rein/<run>/handoff`.
+Conversations, notes, board, settings and what was in no commit stay on the first machine.
 
 ## Resuming a team
 

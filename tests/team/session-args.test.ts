@@ -155,9 +155,11 @@ describe("the team's notes in a session", () => {
     expect(lead.deny).toEqual([]);
     expect(lead.prompt).toContain('shop-team-01_<member>');
     expect(member.prompt).not.toContain('shop-team-01_<member>');
-    // With no tool, the lead writes no file for a note.
-    expect(lead.prompt).toContain("<<'NOTE'");
-    expect(member.prompt).not.toContain("<<'NOTE'");
+    // With no tool, nobody writes a file for a note: it would be in a worktree, and not yet checked for keys.
+    for (const session of [lead, member]) {
+      expect(session.prompt).toContain("<<'NOTE'");
+      expect(session.prompt).not.toContain('rein team note [<subject>] < <file>');
+    }
   });
 
   it('keeps the notes where a company manages the MCP servers, with the command to write them', () => {

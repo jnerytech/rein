@@ -1,0 +1,291 @@
+/**
+ * `rein team copy` (ADR 0023, section 3a): what is in a folder and in no commit, kept as a commit at a reference of its
+ * own. git takes the files through an index of this command's, so the files, the branch and what is staged stay as they
+ * are. A submodule gets a copy of its own, in its repository, under the same date and time.
+ */
+import { copyFileSync, existsSync, lstatSync, mkdtempSync, readdirSync, rmSync, statSync, utimesSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, join, resolve } from 'node:path';
+import { RefusedError } from '../args.js';
+import { runGit, type GitResult } from '../locations.js';
+
+export const COPY_REFS = 'refs/rein/paused';
+
+/**
+ * What rein switches off in every git it runs here: the programs that git's settings name for it to run. Clean filters
+ * stay on by design, as for any `git add`: without them a copy would hold, say, the files git-lfs stores elsewhere.
+ */
+const SWITCHED_OFF = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'submodule.recurse=false'];
+
+/** A file that by its name may hold a secret. */
+const SECRET_NAME = /^(\.env.*|.*\.pem|.*\.key|id_.*)$/i;
+
+/** What a folder of one repository has in no copy. */
+export interface Left {
+  path: string;
+  why: string;
+}
+
+export interface RepositoryCopy {
+  folder: string;
+  /** The reference that holds the copy; none when the commits already hold what it would. */
+  ref?: string;
+  left: Left[];
+  /** Why this submodule has no copy. */
+  failed?: string;
+}
+
+interface GitOptions {
+  input?: string;
+  index?: string;
+}
+
+function git(folder: string, args: readonly string[], options: GitOptions = {}): GitResult {
+  // The warnings are read, so git writes them in English.
+  return runGit(folder, [...SWITCHED_OFF, ...args], { env: { ...process.env, LC_ALL: 'C' }, ...options });
+}
+
+/** `git`, whose failure ends the command. */
+function must(folder: string, what: string, args: readonly string[], options: GitOptions = {}): string {
+  const run = git(folder, args, options);
+  if (!run.ok) throw new RefusedError(`git could not ${what} in ${folder}: ${run.err}`);
+  return run.out;
+}
+
+/** The pieces of output that git ends with a NUL. */
+const pieces = (out: string): string[] => out.split('\0').filter(Boolean);
+const nulls = (paths: readonly string[]): string => paths.map((path) => `${path}\0`).join('');
+const FROM_INPUT = ['--pathspec-from-file=-', '--pathspec-file-nul'];
+
+interface Repository {
+  folder: string;
+  /** Submodules of it whose folder has files and is no repository of its own. */
+  unopened: string[];
+  /** Why git cannot work in this submodule. */
+  broken?: string;
+  /** The submodules of it where git cannot work. */
+  brokenInside: string[];
+}
+
+/** The repository `cwd` is in, and every submodule checked out below it, outermost first. */
+function repositories(cwd: string): Repository[] {
+  const top = git(cwd, ['rev-parse', '--show-toplevel']);
+  if (!top.ok) throw new RefusedError(`${cwd} is in no git repository, or in one with no files of its own.`);
+  return below(resolve(top.out.replace(/\r?\n$/, '')));
+}
+
+function below(folder: string): Repository[] {
+  const unopened: string[] = [];
+  const brokenInside: string[] = [];
+  const inner: Repository[] = [];
+  const links = pieces(must(folder, 'list the files', ['ls-files', '-s', '-z'])).filter((entry) => entry.startsWith('160000 '));
+  for (const path of new Set(links.map((entry) => entry.slice(entry.indexOf('\t') + 1)))) {
+    const full = join(folder, path);
+    if (!lstatSync(full, { throwIfNoEntry: false })?.isDirectory()) continue;
+    // git alone makes `.git`, never a clone's files: without it, git would work on whatever the folder holds.
+    if (existsSync(join(full, '.git'))) {
+      try {
+        inner.push(...below(full));
+      } catch (err) {
+        inner.push({ folder: full, unopened: [], brokenInside: [], broken: (err as Error).message });
+        brokenInside.push(path);
+      }
+    } else if (readdirSync(full).length) unopened.push(path);
+  }
+  return [{ folder, unopened, brokenInside }, ...inner];
+}
+
+/** A copy of the index, for git to work on in place of the repository's. */
+function ownIndex(folder: string, dir: string): string {
+  const index = join(dir, 'index');
+  const real = resolve(folder, must(folder, 'find the index', ['rev-parse', '--git-path', 'index']).replace(/\r?\n$/, ''));
+  if (existsSync(real)) {
+    copyFileSync(real, index);
+    // An earlier time than the original's: git then reads again every file changed as the index was written.
+    const at = new Date(statSync(real).mtimeMs - 1000);
+    utimesSync(index, at, at);
+  }
+  return index;
+}
+
+/** Whether the folder has something at `path` that can be looked at. One that is there and cannot be is named. */
+function present(folder: string, path: string, left: Left[]): boolean {
+  try {
+    lstatSync(join(folder, path));
+    return true;
+  } catch (err) {
+    if (!['ENOENT', 'ENOTDIR'].includes((err as NodeJS.ErrnoException).code ?? '')) left.push({ path, why: 'rein could not read it' });
+    return false;
+  }
+}
+
+/**
+ * Makes git look again, in the copy's index, at the files it was told not to look at: they may hold changes. And names
+ * each tracked file that cannot be looked at, as git takes some of those for unchanged without a word.
+ */
+function lookAtEveryFile(folder: string, index: string, left: Left[]): void {
+  // `ls-files -v` writes a small letter for assume-unchanged, and `S` for skip-worktree.
+  const entries = pieces(must(folder, 'list the files', ['ls-files', '-v', '-z'], { index })).map((entry) => ({ tag: entry[0]!, path: entry.slice(2) }));
+  const assumed = entries.filter((e) => /[a-z]/.test(e.tag)).map((e) => e.path);
+  const there = new Set([...new Set(entries.map((e) => e.path))].filter((path) => present(folder, path, left)));
+  // Not the ones that are absent: a sparse checkout leaves files out, and those are not deletions.
+  const skipped = entries.filter((e) => /s/i.test(e.tag) && there.has(e.path)).map((e) => e.path);
+  for (const [bit, paths] of [['--no-assume-unchanged', assumed], ['--no-skip-worktree', skipped]] as const) {
+    if (paths.length) must(folder, 'prepare the copy', ['update-index', bit, '-z', '--stdin'], { index, input: nulls(paths) });
+  }
+}
+
+/** Where git cannot work below the folder asked for: with any, it must not look into submodules. */
+interface Broken {
+  any: boolean;
+  /** The paths, in this repository, of such submodules. */
+  inside: string[];
+}
+
+/** Makes the commit of one repository's folder; undefined when the commits already hold it all. */
+function commitFolder(folder: string, index: string, run: string, broken: Broken): { commit?: string; left: Left[] } {
+  const left: Left[] = [];
+  const head = git(folder, ['rev-parse', '-q', '--verify', 'HEAD^{commit}']).out.trim();
+  lookAtEveryFile(folder, index, left);
+
+  const ignored = broken.any ? ['--ignore-submodules=all'] : [];
+  const status = git(folder, ['status', '--porcelain', '-z', '--untracked-files=all', '--no-renames', ...ignored], { index });
+  if (!status.ok) throw new RefusedError(`git could not read the state of ${folder}: ${status.err}`);
+  const changed = pieces(status.out).map((entry) => ({ state: entry.slice(0, 2), path: entry.slice(3) }));
+  for (const [, path] of status.err.matchAll(/^warning: could not open directory '(.*)':/gm)) left.push({ path: path!, why: 'rein could not read it' });
+  // With every untracked file listed, a folder is listed only when it is a repository.
+  const nested = changed.filter((c) => c.state === '??' && c.path.endsWith('/')).map((c) => c.path);
+  for (const path of nested) left.push({ path, why: 'a repository of its own' });
+  // `git add` ends at a new file it cannot look at, so such a file is named here and left out of it.
+  const unseen = changed.filter((c) => c.state === '??' && !c.path.endsWith('/') && !present(folder, c.path, left)).map((c) => c.path);
+  const secrets = changed.map((c) => c.path).filter((path) => !path.endsWith('/') && SECRET_NAME.test(basename(path)));
+  for (const path of secrets) left.push({ path, why: 'its name looks like a secret' });
+  // The copy takes the file: what is staged and is neither the last commit's nor the file's is in no copy.
+  for (const { state, path } of changed) {
+    if (/^[MAT][MTD]$/.test(state) && !secrets.includes(path)) left.push({ path, why: 'what is staged differs from the file, and the staged version is not copied' });
+  }
+
+  const out = [...nested.map((path) => path.slice(0, -1)), ...secrets, ...unseen, ...broken.inside];
+  // In a sparse checkout git passes over a file outside what is checked out, unless told otherwise (git 2.34).
+  const sparse = git(folder, ['config', '--bool', 'core.sparseCheckout']).out.trim() === 'true' ? ['--sparse'] : [];
+  // `core.safecrlf` would end the whole copy over one file's line endings.
+  const add = ['-c', 'core.safecrlf=false', 'add', '-A', '--ignore-errors', ...sparse, ...FROM_INPUT];
+  const added = git(folder, add, { index, input: nulls(['.', ...out.map((path) => `:(exclude,literal)${path}`)]) });
+  // 1: some file was not added, which is listed below. Anything else: nothing can be said to be copied.
+  if (added.status !== 0 && added.status !== 1) throw new RefusedError(`git could not copy ${folder}: ${added.err}`);
+  // What is staged of a secret goes back to what the last commit has.
+  if (secrets.length) {
+    const back = head ? ['reset', '-q', head] : ['rm', '--cached', '-q', '-f', '--ignore-unmatch'];
+    must(folder, 'leave the secrets out', ['--literal-pathspecs', ...back, ...FROM_INPUT], { index, input: nulls(secrets) });
+  }
+  const differs = [
+    ...pieces(must(folder, 'compare the copy', ['diff', '--name-only', '-z', '--no-renames', `--ignore-submodules=${broken.any ? 'all' : 'dirty'}`], { index })),
+    ...pieces(must(folder, 'compare the copy', ['ls-files', '-o', '--exclude-standard', '-z'], { index })),
+  ];
+  const named = new Set([...secrets, ...nested, ...unseen]);
+  for (const path of differs) if (!named.has(path)) left.push({ path, why: 'rein could not add it' });
+
+  const tree = must(folder, 'write the copy', ['write-tree'], { index }).trim();
+  const same = head ? tree === must(folder, 'read the last commit', ['rev-parse', `${head}^{tree}`]).trim() : !must(folder, 'list the copy', ['ls-files'], { index }).trim();
+  if (same) return { left };
+  const commit = must(folder, 'commit the copy', ['-c', 'user.name=rein', '-c', 'user.email=rein@localhost', 'commit-tree', tree, ...(head ? ['-p', head] : []), '-m', `rein team copy: ${run}`]).trim();
+  return { commit, left };
+}
+
+const exists = (folder: string, ref: string): boolean => git(folder, ['rev-parse', '-q', '--verify', ref]).ok;
+
+function copyRepository(folder: string, run: string, ref: string, broken: Broken): RepositoryCopy {
+  const dir = mkdtempSync(join(tmpdir(), 'rein-copy-'));
+  try {
+    const { commit, left } = commitFolder(folder, ownIndex(folder, dir), run, broken);
+    if (!commit) return { folder, left };
+    // An empty old value: the reference must not be there, so no copy is ever replaced.
+    must(folder, `keep the copy at ${ref}`, ['update-ref', ref, commit, '']);
+    if (must(folder, `read ${ref}`, ['rev-parse', '--verify', ref]).trim() !== commit) throw new RefusedError(`git could not keep the copy at ${ref} in ${folder}.`);
+    return { folder, ref, left };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** Copies the repository `cwd` is in, and each submodule with something in no commit. */
+export function copyFolder(cwd: string, run: string, now: Date): RepositoryCopy[] {
+  const all = repositories(cwd);
+  const time = now.toISOString().replace(/[-:]|\.\d+/g, '');
+  let ref = `${COPY_REFS}/${run}/${time}`;
+  // One name for every repository, so that the date and time name the whole of one pause's copy.
+  for (let n = 2; all.some((r) => exists(r.folder, ref)); n++) ref = `${COPY_REFS}/${run}/${time}-${n}`;
+
+  const any = all.some((r) => r.broken);
+  return all.flatMap(({ folder, unopened, broken, brokenInside }, i) => {
+    if (broken) return [{ folder, left: [], failed: broken }];
+    let made: RepositoryCopy;
+    try {
+      made = copyRepository(folder, run, ref, { any, inside: brokenInside });
+    } catch (err) {
+      if (i === 0) throw err;
+      return [{ folder, left: [], failed: (err as Error).message }];
+    }
+    made.left.push(...unopened.map((path) => ({ path, why: 'a submodule that is not checked out' })));
+    return i === 0 || made.ref || made.left.length ? [made] : [];
+  });
+}
+
+/** What `copyFolder` did, in lines. Paths are quoted: a file's name is not rein's text. */
+export function copyLines(copies: readonly RepositoryCopy[]): string[] {
+  const lines: string[] = [];
+  for (const { folder, ref, left, failed } of copies) {
+    if (failed) lines.push(`NOT copied: ${folder}. ${failed}`);
+    else if (ref) lines.push(`Copied ${folder} to ${ref}. Its files, branch and what is staged are as they were.`);
+    else lines.push(`Nothing to copy in ${folder}: ${left.length ? 'apart from what is named below, ' : ''}it is all in commits.`);
+    if (left.length) lines.push(`In no copy, in ${folder}:`, ...left.map(({ path, why }) => `  - ${JSON.stringify(path)}: ${why}`));
+  }
+  lines.push('Files git ignores are in no copy either.');
+  if (copies.some((c) => c.ref)) lines.push('A copy stays on this machine: rein sends none, and `git push --all` and `--tags` leave it out; `--mirror` would not.');
+  return lines;
+}
+
+export interface StoredCopy {
+  folder: string;
+  ref: string;
+  commit: string;
+  /** Its date and time, the last part of the reference. */
+  time: string;
+}
+
+export interface Deletion {
+  found: StoredCopy[];
+  deleted: StoredCopy[];
+}
+
+/** Deletes the copies of run `run`: the one there is, the one of `time`, or all. With several and neither, none. */
+export function deleteCopies(cwd: string, run: string, which: { time?: string; all?: boolean }): Deletion {
+  const prefix = `${COPY_REFS}/${run}/`;
+  const found = repositories(cwd).filter((r) => !r.broken).flatMap(({ folder }) =>
+    must(folder, 'list the copies', ['for-each-ref', '--format=%(objectname) %(refname)', prefix])
+      .split('\n')
+      .filter(Boolean)
+      .map((line): StoredCopy => {
+        const [commit = '', ref = ''] = line.trim().split(' ');
+        return { folder, ref, commit, time: ref.slice(prefix.length) };
+      }),
+  );
+  const only = new Set(found.map((c) => c.time)).size === 1;
+  const deleted = found.filter((c) => (which.time ? c.time === which.time : which.all || only));
+  for (const { folder, ref, commit } of deleted) must(folder, `delete ${ref}`, ['update-ref', '-d', ref, commit]);
+  return { found, deleted };
+}
+
+export function deleteLines({ found, deleted }: Deletion, run: string): string[] {
+  if (!found.length) return [`There is no copy of team ${run} in this folder.`];
+  if (!deleted.length) {
+    return [
+      `Nothing was deleted. Team ${run} has these copies; name the date and time of one, or pass --all:`,
+      ...found.map((c) => `  - ${c.time}  in ${c.folder}`),
+    ];
+  }
+  return [
+    ...deleted.map((c) => `Deleted ${c.ref} in ${c.folder} (commit ${c.commit}). To bring it back: git -C "${c.folder}" update-ref ${c.ref} ${c.commit}`),
+    'That works until git removes what nothing points to.',
+  ];
+}

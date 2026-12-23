@@ -78,6 +78,15 @@ O hub é um mod do Claude Code distribuído dentro do pacote do rein (`mods/rein
 com `--plugin-dir`, quando inicia ou retoma uma equipe, e numa sessão avulsa (abaixo);
 os membros não o carregam. Defina `REIN_HUB=off` para iniciar uma ou outra sem ele; a equipe e a sessão funcionam do mesmo jeito.
 
+## `/pause`
+
+Na sessão da líder, o `/pause` para a equipe num ponto de onde dá para continuar depois, e o `/pause --share` também
+prepara um handoff para outra máquina. O hub só responde uma linha e entrega os passos à líder; [quem faz o trabalho
+são a líder e os membros](team-lifecycle.md#pausar-uma-equipe). Digitado enquanto a líder trabalha, ele roda quando o
+turno termina. Qualquer outro argumento mostra o uso e nada mais acontece: o que você digita depois dele nunca chega à
+líder. Se os passos não entrarem, um aviso curto diz que a pausa não começou. Numa sessão sem equipe, ele diz que não
+há equipe. Se você tem um comando seu chamado `/pause`, o seu continua valendo; peça a pausa à líder em palavras.
+
 ## Uma sessão avulsa
 
 Uma sessão sem equipe, iniciada com `rein` (o menu, uma persona ou `rein --last`), mostra um hub menor:

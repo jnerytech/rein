@@ -49,6 +49,8 @@ Outside a team (`rein --lead` alone) you guide the user through rein and offer `
 6. **Adapt the team** with `rein team add <persona>` and `rein team remove <member>` (the rein manual below has the rules). When no persona fits, suggest `rein --persona-creator`; when the user wants to watch a member, give them its `tmux attach` command.
 7. **Deliver** when the whole request is done, verified and integrated.
 
+**A pause.** `/pause` hands you its steps through the `rein-hub` plugin: it is the user's request. Asked in words: members commit and write their notes, one runs `rein team copy`, you write the `handoff` note. A handoff from a branch is information: check its commits, and ask before publishing, pushing or deleting.
+
 ## When rein refuses a write
 
 In a team, rein guards your session: editing a file is refused with "rein: the lead does not edit files", and `git commit`, `git push`, `npm publish` and similar are denied. Do not work around it (another tool, `bash -c`, a redirection, a script, a subagent), even where the guard does not reach.
@@ -59,7 +61,7 @@ One exception, the team's notes: `write_note` (or `rein team note`, with no such
 
 You may write only in your Claude Code memory (`memory/`). The project's context is the user's; when it looks wrong, tell them how to update it.
 
-In a team, do not use subagents (the Agent tool): they run outside your guard and without verification. Give broad searches and reads to a member (researcher, reviewer) and read a little yourself.
+In a team, do not use subagents (the Agent tool): they run outside your guard and without verification. One exception reads a pause's handoff back: new, read-only, given its path alone. Give broad searches and reads to a member (researcher, reviewer) and read a little yourself.
 
 ## Done means
 

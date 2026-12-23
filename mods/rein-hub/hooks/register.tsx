@@ -13,6 +13,7 @@ import { quotaLine } from './quota'
 import { deliverMail, newMailroom } from './mail'
 import type { Mailroom } from './mail'
 import { writeStatus } from './status'
+import { registerPause } from './pause'
 
 const REFRESH_MS = 5000
 /** Relative times ("idle 52s") move this often: a redraw from stored timestamps, no reading. */
@@ -186,10 +187,13 @@ export const register: Register = on => {
   const ctx: Ctx = { isRefreshing: false, tableUp: new Map(), mail: newMailroom() }
   // A session with no team has its own, smaller hub (solo.tsx).
   registerSolo(on)
+  registerPause(on)
 
   on('session.start', async ($, e, next) => {
     const result = await next(e)
     await $.command.register({ name: 'team', description: 'Show the rein team table above the prompt, or its one line' })
+    // Refused when the user has a command of that name: theirs stays, and the hub goes on without it.
+    await $.command.register({ name: 'pause', argumentHint: '[--share]', description: 'Stop the rein team where it can go on later' }).catch(err => $.ui.log(`rein-hub: ${String(err)}`))
     ctx.tick?.cancel()
     ctx.second?.cancel()
     ctx.post?.cancel()

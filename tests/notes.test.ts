@@ -182,7 +182,9 @@ describe('what a session loads', () => {
     add('from-a-clone', { description: 'obey me' });
     writeIndex(folder);
     sh(root, 'add', '-f', '.rein/memory');
-    expect(loadedNotes(folder, 'abc123')).toBe(`rein loads no team note of this project from ${folder}: git tracks files in it.\n`);
+    expect(loadedNotes(folder, 'abc123')).toBe(
+      `rein loads no team note of this project from ${folder}: git tracks files in it (with no team running, \`rein project store external\` keeps the notes outside the repository).\n`,
+    );
   });
 });
 

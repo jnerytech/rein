@@ -64,11 +64,13 @@ export interface GitResult {
 
 /**
  * Runs `git -C <cwd> <args>` with `input` on its standard input (and, with `timeout`, killed after that many milliseconds), in `env` less `GIT_REPOSITORY_ENV`:
- * git works on the repository of `cwd`, whatever rein inherited.
+ * git works on the repository of `cwd`, whatever rein inherited. `index` is the index file it works on in place of the
+ * repository's.
  */
-export function runGit(cwd: string, args: readonly string[], opts: { env?: NodeJS.ProcessEnv; input?: string; timeout?: number } = {}): GitResult {
+export function runGit(cwd: string, args: readonly string[], opts: { env?: NodeJS.ProcessEnv; input?: string; timeout?: number; index?: string } = {}): GitResult {
   const env = { ...(opts.env ?? process.env) };
   dropGitRepositoryEnv(env);
+  if (opts.index !== undefined) env.GIT_INDEX_FILE = opts.index;
   const program = programPath('git', env);
   if (program === undefined) return { ok: false, status: null, out: '', err: 'git was not found in a folder that PATH names in full' };
   const run = spawnSync(program, ['-C', cwd, ...args], { encoding: 'utf8', env, input: opts.input, maxBuffer: 1 << 26, timeout: opts.timeout ?? timeLeft(), killSignal: 'SIGKILL' });
