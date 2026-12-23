@@ -1,8 +1,9 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { chmodSync, copyFileSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { delimiter, join, resolve } from 'node:path';
+import { PassThrough } from 'node:stream';
 import { pathToFileURL } from 'node:url';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { finishMail, takeMail, waitingMail } from '../../src/team/mail.js';
 import { runDir } from '../../src/team/registry.js';
 import { tmpDir } from '../fakes/tmp.js';
@@ -234,5 +235,68 @@ describe('the server of the tools of a team', () => {
     expect(run.text(1)).toBe('rein could not answer. (internal)');
     expect(run.stdout + run.said.join('\n')).not.toContain('MARKED');
     expect(run.said.join('\n')).not.toContain(w.base);
+  });
+});
+
+// The same protocol with the server imported here, where what it runs is counted: the tests above start it as a process.
+describe('the protocol of the server, in this process', () => {
+  const methods = ['log', 'info', 'debug', 'warn', 'error'] as const;
+  const own = Object.fromEntries(methods.map((method) => [method, console[method]]));
+  const input = new PassThrough();
+  const answers: Answer[] = [];
+  const toolCall = vi.fn();
+
+  beforeAll(async () => {
+    vi.spyOn(process, 'stdin', 'get').mockReturnValue(input as unknown as typeof process.stdin);
+    vi.doMock('../../src/mcp/team-tools.js', async (original) => ({ ...(await original<object>()), callTeamTool: toolCall }));
+    await import('../../src/mcp/team-server.js');
+  });
+  afterAll(() => {
+    input.end();
+    Object.assign(console, own);
+    vi.doUnmock('../../src/mcp/team-tools.js');
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  });
+
+  /** Writes a line to the server, and gives what it answered. */
+  async function said(line: object | string): Promise<Answer[]> {
+    answers.length = 0;
+    const write = vi.spyOn(process.stdout, 'write').mockImplementation((text) => (answers.push(JSON.parse(String(text)) as Answer), true));
+    input.write(`${typeof line === 'string' ? line : JSON.stringify({ jsonrpc: '2.0', ...line })}\n`);
+    await new Promise((done) => setImmediate(done));
+    write.mockRestore();
+    return [...answers];
+  }
+
+  it.each([
+    ['2025-06-18', '2025-06-18'],
+    ['2099-01-01', '2025-11-25'],
+  ])('answers a client that asks for %s with %s', async (asked, given) => {
+    expect((await said(initialize(asked)))[0]!.result).toMatchObject({ protocolVersion: given, serverInfo: { name: 'rein-team' } });
+  });
+
+  it('lists the tools in a team alone', async () => {
+    vi.stubEnv('REIN_TEAM_RUN', RUN);
+    expect((await said({ id: 1, method: 'tools/list' }))[0]!.result!.tools!.map((t) => t.name)).toEqual(['send_message', 'team_status', 'read_board']);
+    vi.stubEnv('REIN_TEAM_RUN', '');
+    expect((await said({ id: 2, method: 'tools/list' }))[0]!.result!.tools).toEqual([]);
+  });
+
+  it('gives what a tool answers, and marks a refusal', async () => {
+    toolCall.mockResolvedValueOnce({ text: 'delivered' }).mockResolvedValueOnce({ text: 'no', isError: true, code: 'no_tool' });
+    expect((await said(call(1, 'send_message', { to: 'lead', text: 'hi' })))[0]!.result).toEqual({ content: [{ type: 'text', text: 'delivered' }] });
+    expect(toolCall).toHaveBeenLastCalledWith('send_message', { to: 'lead', text: 'hi' });
+    expect((await said(call(2, 'list_teams')))[0]!.result).toEqual({ content: [{ type: 'text', text: 'no' }], isError: true });
+  });
+
+  it('answers a ping and what it cannot read, and neither a notification nor an empty line', async () => {
+    expect(await said({ id: 1, method: 'ping' })).toEqual([{ jsonrpc: '2.0', id: 1, result: {} }]);
+    expect((await said({ id: 2, method: 'resources/list' }))[0]!.error).toMatchObject({ code: -32601 });
+    expect((await said('{"broken'))[0]!.error).toMatchObject({ code: -32700 });
+    expect((await said('null'))[0]!.error).toMatchObject({ code: -32600 });
+    expect((await said({ id: 3 }))[0]!.error).toMatchObject({ code: -32600 });
+    expect(await said({ method: 'notifications/initialized' })).toEqual([]);
+    expect(await said('  ')).toEqual([]);
   });
 });
