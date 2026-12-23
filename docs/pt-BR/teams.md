@@ -35,6 +35,7 @@ rein team refresh developer                # reinicia um membro para ele pegar o
 rein team edit review --tier low           # muda o tier de custo, as worktrees ou o limite de membros de uma equipe salva
 rein team set --tier low                   # o mesmo, para uma equipe em execução
 rein team sweep                            # depois de um merge: volta a worktree de cada membro à base
+rein team copy                             # guarda o que não está em commit nesta pasta (uma pausa)
 rein team stop                             # para os membros em segundo plano
 rein team resume                           # traz uma equipe de volta depois que o terminal fechou ou o computador reiniciou
 rein team list                             # equipes salvas, em execução e retomáveis
