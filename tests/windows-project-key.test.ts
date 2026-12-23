@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, utimesSync, writeFil
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { projectKey } from '../src/context.js';
-import { linkProject, lookupProject } from '../src/project.js';
+import { goneProjectKey, linkProject, lookupProject } from '../src/project.js';
 import { tmpDir } from './fakes/tmp.js';
 
 vi.mock('node:fs', async (original) => {
@@ -45,7 +45,7 @@ function world() {
   const [typed, disk] = [join(base, 'SHOP'), join(base, 'shop')];
   mkdirSync(typed);
   onPlatform('win32');
-  onDisk.mockImplementation((path: string) => path.replace(/\/SHOP$/, '/shop'));
+  onDisk.mockImplementation((path: string) => path.replace(/\/shop$/i, '/shop'));
   return { base, typed, disk, ...config(base) };
 }
 
@@ -80,6 +80,67 @@ describe.skipIf(real === 'win32')('the key of a project on Windows', () => {
     save('shop-a', { path: typed.replace('SHOP', 'Shop') });
     save('shop-b', { path: typed.replace('SHOP', 'sHop') }, new Date('2026-06-01'));
     expect(lookupProject(typed, env).key).toBe('shop-b');
+  });
+
+  it('links a key whose folder is this one under another spelling', () => {
+    const { base, typed, disk, env, save, record } = world();
+    mkdirSync(join(base, 'Shop'));
+    save('shop-other', { path: join(base, 'Shop') });
+    linkProject(typed, 'shop-other', env);
+    expect(record('shop-other').path).toBe(disk);
+  });
+
+  it('gives a folder that is gone its own key, recorded under any capitals, never that of a folder above', () => {
+    const { base, env, save } = world();
+    mkdirSync(join(base, 'parent', '.git'), { recursive: true });
+    const child = join(base, 'parent', 'child');
+    save('parent-key', { path: join(base, 'parent') });
+    expect(goneProjectKey(child, env)).toBe(projectKey(child));
+    save('child-key', { path: join(base, 'parent', 'Child') });
+    expect(goneProjectKey(child, env)).toBe('child-key');
+    onPlatform('linux');
+    expect(goneProjectKey(child, env)).toBe(projectKey(child));
+  });
+
+  it('asks the disk about no record the text rules out, so one on a share that is gone costs nothing', () => {
+    const { typed, env, save } = world();
+    const share = '\\\\server\\share\\proj';
+    save('proj-share', { path: share });
+    save('other-short', { path: 'D:/code/LONGNA~1' });
+    save('mine', {});
+    lookupProject(typed, env);
+    linkProject(typed, 'mine', env);
+    const asked = onDisk.mock.calls.map(([path]) => path);
+    expect(asked).not.toContain(share);
+    expect(asked).not.toContain('D:/code/LONGNA~1');
+  });
+
+  it('finds a record with a short name on the drive of the folder', () => {
+    const { typed, env, save } = world();
+    onDisk.mockImplementation((path: string) => path.replace(/\/SHOP$/, '').replace(/^.*(LONGNA~1|SHOP)?$/, 'C:/code/LongName'));
+    save('long-short', { path: 'c:/code/LONGNA~1' });
+    expect(lookupProject(typed, env)).toMatchObject({ root: 'C:/code/LongName', key: 'long-short', recorded: true });
+  });
+
+  it('keeps apart two folders that differ in capitals alone, where the disk tells them apart', () => {
+    const { base, env, save, record } = world();
+    onDisk.mockImplementation((path: string) => path);
+    mkdirSync(join(base, 'App'));
+    mkdirSync(join(base, 'app'));
+    save('app-upper', { path: join(base, 'App') });
+    expect(lookupProject(join(base, 'app'), env)).toMatchObject({ recorded: false, warnings: [] });
+    expect(() => linkProject(join(base, 'app'), 'app-upper', env)).toThrow(/belongs to/);
+    expect(record('app-upper').path).toBe(join(base, 'App'));
+  });
+
+  it('links although a record under another spelling cannot be read, and leaves that one', () => {
+    const { typed, env, save, projects } = world();
+    save(projectKey(typed), undefined);
+    writeFileSync(join(projects, projectKey(typed), 'project.json'), 'not json');
+    save('mine', {});
+    linkProject(typed, 'mine', env);
+    expect(lookupProject(typed, env).key).toBe('mine');
+    expect(readFileSync(join(projects, projectKey(typed), 'project.json'), 'utf8')).toBe('not json');
   });
 
   it('finds a folder without a record under the key of another spelling, and says so when there are two', () => {

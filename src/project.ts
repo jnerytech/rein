@@ -6,7 +6,7 @@ import { insideSession } from './connection.js';
 import { editorCommand } from './editor-command.js';
 import { LocalizedError, RefusedError, unknownPersona, UsageError } from './args.js';
 import { type ContextLayer, CONTEXT_SEGMENTS, configPathProblem, contextBase, contextDirs, contextFolder, lineCount, linesLabel, MAX_CONTEXT_LINES, projectKey, projectName, readContextFile, reinPathProblem } from './context.js';
-import { checkoutRoot, comparable, contextRoot, findProjectRoot, git, home, onDiskName, physical, projectReinDir, realRoot, reinConfigDir, reinStateDir, repositoryRoot, sameFolder } from './locations.js';
+import { checkoutRoot, comparable, contextRoot, findProjectRoot, git, home, onDiskName, physical, projectReinDir, realRoot, reinConfigDir, reinStateDir, repositoryRoot } from './locations.js';
 import { copyNewFile, plain, readRegular, writeFileAtomic, writeJsonAtomic, writeNewFile } from './fs-util.js';
 import { ALL_COMPLEMENT, builtinPersonaNames, privatePersonaDir } from './personas.js';
 import { MENU_TEXTS, type MenuTexts } from './menu-texts.js';
@@ -265,16 +265,24 @@ function writeRecord(env: NodeJS.ProcessEnv, key: string, fields: ProjectRecord)
 }
 
 /**
- * Whether `recorded` names the folder `root`. Windows writes one folder many ways (`c:\…` and `C:\…`, the capitals
- * typed), and a record keeps the way it was written in.
+ * Whether `recorded` names the folder `root`, which is as the disk names it. Windows writes one folder many ways
+ * (`c:\…` and `C:\…`, the capitals typed), and a record keeps the way it was written in. The text decides which
+ * records the disk is asked about: one may name a share that is not there, and asking for it waits on the network.
  */
-const namesFolder = (recorded: string, root: string): boolean => recorded === root || (process.platform === 'win32' && sameFolder(recorded, root));
+function namesFolder(recorded: string, root: string): boolean {
+  if (recorded === root) return true;
+  if (process.platform !== 'win32') return false;
+  // A short name (`LONGNA~1`) is the other spelling the text does not show, and only on the drive `root` is on.
+  const shortName = recorded.includes('~') && /^[A-Za-z]:/.test(recorded) && comparable(recorded.slice(0, 2)) === comparable(root.slice(0, 2));
+  // Then the disk's own names: a folder that tells capitals apart holds two projects that differ in capitals alone.
+  return (comparable(recorded) === comparable(root) || shortName) && onDiskName(recorded) === root;
+}
 
 /**
  * The keys of folders with something in them and no record, which only the key finds: on Windows the key of a folder
  * was taken from the path as it was spelled, so one is looked for under each spelling at hand.
  */
-function unrecordedKeys(spellings: readonly string[], records: Map<string, ProjectRecord>, env: NodeJS.ProcessEnv): string[] {
+function unrecordedKeys(spellings: readonly string[], env: NodeJS.ProcessEnv): string[] {
   if (process.platform !== 'win32') return [];
   const drives = spellings.flatMap((path) => [path, path.replace(/^[A-Za-z]:/, (drive) => drive.toLowerCase()), path.replace(/^[A-Za-z]:/, (drive) => drive.toUpperCase())]);
   const holds = (key: string): boolean => {
@@ -284,7 +292,8 @@ function unrecordedKeys(spellings: readonly string[], records: Map<string, Proje
       return false;
     }
   };
-  return [...new Set(drives.map((path) => projectKey(path)))].filter((key) => !records.has(key) && holds(key));
+  // A record that cannot be read is a record still: `lookupProject` names it, and nothing is written over it.
+  return [...new Set(drives.map((path) => projectKey(path)))].filter((key) => !existsSync(recordFile(env, key)) && holds(key));
 }
 
 /**
@@ -308,6 +317,15 @@ export function privatePersonasOf(cwd: string, env: NodeJS.ProcessEnv = process.
   }
 }
 
+/**
+ * The key of a project folder that is gone: the one recorded for it, else its computed one, never that of a folder
+ * above, which `lookupProject` would reach. The text is all there is to compare.
+ */
+export function goneProjectKey(folder: string, env: NodeJS.ProcessEnv = process.env): string {
+  const recorded = [...readRecords(env)].find(([, record]) => record.path !== undefined && comparable(record.path) === comparable(folder));
+  return recorded?.[0] ?? projectKey(folder);
+}
+
 /** Which key a session in `cwd` uses: the one recorded for its project root, else a new one. Writes nothing. */
 export function lookupProject(cwd: string, env: NodeJS.ProcessEnv = process.env): ProjectLookup {
   const typed = realRoot(contextRoot(cwd));
@@ -320,7 +338,7 @@ export function lookupProject(cwd: string, env: NodeJS.ProcessEnv = process.env)
   const own = [...records]
     .filter(([, record]) => record.path !== undefined && namesFolder(record.path, root))
     .sort(([a, x], [b, y]) => Number(y.path === root) - Number(x.path === root) || written(b) - written(a));
-  const keys = [...own.map(([key]) => key), ...unrecordedKeys([root, typed], records, env)];
+  const keys = [...own.map(([key]) => key), ...unrecordedKeys([root, typed], env)];
   if (keys.length > 1) {
     warnings.push(`rein: this project has saved data under more than one key in ${projectsDir(env)}: ${keys.join(', ')}. rein uses ${keys[0]} and merges nothing; to use another one: rein context link <key>`);
   }
@@ -351,12 +369,11 @@ export function linkProject(cwd: string, key: string, env: NodeJS.ProcessEnv = p
     throw new UsageError(`${key} belongs to ${owner}, which still exists; run it there, or move that folder first`);
   }
   writeRecord(env, key, { name: projectName(root), path: root, remote: originRemote(root) });
-  const records = readRecords(env);
-  for (const [other, record] of records) {
+  for (const [other, record] of readRecords(env)) {
     if (other !== key && record.path !== undefined && namesFolder(record.path, root)) writeRecord(env, other, { path: undefined });
   }
   // A folder without a record is given one with no path: it keeps its files, and is no longer taken for this project.
-  for (const other of unrecordedKeys([root, typed], records, env)) writeRecord(env, other, { path: undefined });
+  for (const other of unrecordedKeys([root, typed], env)) writeRecord(env, other, { path: undefined });
   return root;
 }
 

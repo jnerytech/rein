@@ -7,6 +7,7 @@ describe('a list of name=value', () => {
     expect(pairs(' 5h=80 7d=60 ')).toEqual(['5h=80', '7d=60']);
     expect(pairs('5h= 80, 7d=60')).toEqual(['5h= 80', '7d=60']);
     expect(pairs('80 90')).toEqual(['80 90']);
+    expect(pairs('warn = 50,stop =90')).toEqual(['warn = 50', 'stop =90']);
     // What is missing stays to be refused.
     expect(pairs('5h=80,,')).toEqual(['5h=80', '', '']);
   });
