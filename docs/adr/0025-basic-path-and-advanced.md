@@ -1,7 +1,7 @@
 ---
 id: "0025"
 title: "The basic path of rein, and what is advanced"
-status: proposed
+status: accepted
 implementation: not-started
 date: 2026-12-23
 related: ["0018", "0020", "0021", "0022", "0023", "0024"]
@@ -14,6 +14,8 @@ refs: ["src/interactive.ts", "src/help.ts", "src/team/help.ts", "src/manual.ts",
 ## Context
 
 The user's direction (2026-12-23): the basic way to use rein is "started the team and began to use it". Members on opencode, talking through MCP, messages from outside the team and the like are advanced. They are off until someone turns them on, and a user meets them little by little.
+
+**Who decided what (2026-12-23).** The direction is the user's. The lead accepted the details below, among them the place of "Profiles"; the user has not read them, and can change them.
 
 **What a basic user meets today** (read in the code of `main`, 6467a0b; the sizes are measured):
 
@@ -122,4 +124,4 @@ After 0.54.0, each step alone:
 
 ## Open questions
 
-- Do messages from outside the team wait until the user asks? Proposed answer: yes. Nothing else depends on them.
+- None. Messages from outside the team wait until the user asks for them (the lead, from what the user said).
