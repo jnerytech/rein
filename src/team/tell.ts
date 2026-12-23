@@ -77,8 +77,13 @@ export function tell(to: string, text: string, ports: TeamPorts): Told {
   const now = ports.now().getTime();
   if (sentLastHour(run.run, from, ports.env, now) >= MAIL_PER_HOUR) return refused(`you sent ${MAIL_PER_HOUR} messages in the last hour, which is the limit`);
   const mail = { id: newMailId(now), at: now, from, text };
+  // Counted first: a count that fails after the message is written would read as a message not sent, and it would be sent twice.
+  try {
+    countSent(run.run, from, ports.env, now);
+  } catch (err) {
+    return refused(`rein cannot keep the count of your messages (${(err as NodeJS.ErrnoException).code ?? (err as Error).message})`);
+  }
   writeMail(run.run, receiver.name, mail, ports.env);
-  countSent(run.run, from, ports.env, now);
   return waitFor(run.run, receiver.name, mail.id, ports);
 }
 

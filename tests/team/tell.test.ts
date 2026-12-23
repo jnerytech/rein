@@ -145,6 +145,13 @@ describe('rein team tell', () => {
     expect(waitingMail(RUN, 'devops-01', t.env)).toEqual([]);
   });
 
+  it('leaves no message when it cannot count it, so it is not sent twice', () => {
+    const t = team();
+    mkdirSync(join(runDir(RUN, t.env), 'mail', 'sent-reviewer-01'), { recursive: true });
+    expect(tell('lead', 'hi', t.inside('reviewer-01'))).toEqual({ line: expect.stringMatching(/^not delivered: rein cannot keep the count/), isOnItsWay: false });
+    expect(waitingMail(RUN, 'lead', t.env)).toEqual([]);
+  });
+
   it('lets a session write 60 messages an hour', () => {
     const t = team();
     const send = (now: number) => tell('lead', 'hi', { ...t.inside('reviewer-01'), now: () => new Date(now) });
