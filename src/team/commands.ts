@@ -323,7 +323,9 @@ export function removeMember(
     found.removedAt = removedAt;
     // Listed with the removal, in one write: whoever delivers sends a removed member's message only if it is on the list.
     const kept = withMail(ports, () => keptMail(run.run, found.name, ports.env)) ?? [];
+    // Whatever the record held, a list that was not made here lets nothing through.
     if (kept.length > 0) found.lastMail = kept;
+    else delete found.lastMail;
     return found;
   });
   const drop = (): void => void withMail(ports, () => dropMail(run.run, member.name, member.lastMail ?? [], ports.env));

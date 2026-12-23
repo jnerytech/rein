@@ -390,6 +390,35 @@ describe('the mail folder', () => {
     expect(listed(t)).toHaveLength(3);
   });
 
+  it('says at once that a message to a Claude session waits while the quota limit has the team stopped', () => {
+    const t = team();
+    t.ports.runs.update(RUN, (latest) => {
+      latest.options.quota = { limits: { '5h': 80 } };
+      latest.quotaState = { level: 'stopped', windows: {} };
+    });
+    const sleeps = t.fake.sleeps.length;
+    for (const to of ['lead', 'devops-01']) {
+      expect(tell(to, 'a', t.inside('reviewer-01'))).toEqual({ line: "queued: the team's quota limit has stopped it, so this goes in when the team continues", isOnItsWay: true });
+      expect(readdirSync(t.folder(to)).filter((f) => f.endsWith('.queued'))).toHaveLength(1);
+    }
+    expect(t.fake.sleeps).toHaveLength(sleeps);
+    // A member on another program spends nothing of the Claude quota: it is written to as ever.
+    expect(tell('reviewer-01', 'b', t.deliver('devops-01', 'reviewer-01', { status: 'delivered' })).line).toBe('delivered');
+    t.ports.runs.update(RUN, (latest) => {
+      latest.quotaState = { level: 'ok', windows: {} };
+    });
+    expect(tell('lead', 'c', t.inside('reviewer-01')).line).toBe('queued');
+  });
+
+  it('keeps no list the record already held when a member with nothing waiting is removed', () => {
+    const t = team();
+    t.ports.runs.update(RUN, (latest) => {
+      latest.members[0]!.lastMail = [ID];
+    });
+    remove(t);
+    expect(listed(t)).toBeUndefined();
+  });
+
   it('leaves a notice to the lead as a code, with no text', () => {
     const t = team();
     writeNotice(RUN, 'reviewer-01', 'provider-refuses', 'no-credit', t.env, NOW.getTime());
