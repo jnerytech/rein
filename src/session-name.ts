@@ -38,14 +38,16 @@ export function nextSessionName(base: string, existingNames: Iterable<string>): 
   return `${base}-${String(highest + 1).padStart(2, '0')}`;
 }
 
+/** The name a new session of `persona` takes in `cwd`; `taken` are names that something else of rein's holds. */
 export function suggestSessionName(
   cwd: string,
   persona: string,
   claudeDir: string = claudeConfigDir(),
   alive?: SessionAlive,
+  taken: readonly string[] = [],
 ): string {
   const base = sessionBase(cwd, persona);
-  return nextSessionName(base, scanSessions(claudeDir, cwd, base, alive).names);
+  return nextSessionName(base, [...scanSessions(claudeDir, cwd, base, alive).names, ...taken]);
 }
 
 /** Saved `<folder>-<persona>-NN` sessions of this folder that are not open, newest first. */
@@ -72,6 +74,7 @@ export function latestOrNewSession(
   persona: string,
   claudeDir: string = claudeConfigDir(),
   alive?: SessionAlive,
+  taken: readonly string[] = [],
 ): { latest?: SavedSession; nextName: string } {
   const base = sessionBase(cwd, persona);
   const pattern = basePattern(base);
@@ -79,7 +82,7 @@ export function latestOrNewSession(
   const [latest] = saved
     .filter((s) => pattern.test(s.name) && !openIds.has(s.id))
     .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
-  return { latest, nextName: nextSessionName(base, names) };
+  return { latest, nextName: nextSessionName(base, [...names, ...taken]) };
 }
 
 /**

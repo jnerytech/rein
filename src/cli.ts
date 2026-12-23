@@ -9,6 +9,7 @@ import { formatCommand, PROMPT_FILE_PREFIX, shouldNameSession } from './command.
 import { helpText } from './help.js';
 import { claudeBin, endLike, launch, prepare } from './launch.js';
 import { exportEffort, withSoloHub } from './solo-hub.js';
+import { notedNames, soloSettings } from './solo-notes.js';
 import { menuLanguage, MenuCancelled, openSessionProject, runInteractive } from './interactive.js';
 import { terminalAsk } from './ask-sync.js';
 import { MENU_TEXTS, textsFor, type MenuTexts } from './menu-texts.js';
@@ -126,7 +127,7 @@ function printList(catalog: PersonaCatalog, lang: string, context: ReadonlyMap<s
 
 /** For --last: switch to resuming the newest saved session of the persona, if there is one. */
 function resumeLast(options: LaunchOptions): void {
-  const { latest, nextName } = latestOrNewSession(process.cwd(), options.persona!);
+  const { latest, nextName } = latestOrNewSession(process.cwd(), options.persona!, undefined, undefined, notedNames(process.cwd(), options.persona!));
   if (!latest) {
     printErr(`rein: no saved ${options.persona} session in this folder; starting a new one.`);
     // Named here, from the same scan, so the launch does not read the folder again to pick the name.
@@ -277,7 +278,7 @@ async function main(): Promise<void> {
       checkSoloProject(options.passthrough, language.texts);
       if (options.persona) await openSessionProject(process.cwd(), catalog, options.lang);
       const guard = creatorGuard({ context: contextNew, persona: personaNew }, catalog, bin, language.texts, options.permission);
-      const args = prepare(catalog, withSoloHub(withNotices(options, guard)), guard ? { settings: guard.settings } : {});
+      const args = prepare(catalog, withSoloHub(withNotices(options, guard)), guard ? { settings: guard.settings } : { solo: soloSettings(options.persona) });
       exportEffort(args);
       const hooks = soloHooks(profile, guard?.env, options.passthrough);
       if (contextNew) endLike((await runReviewed(bin, args, hooks, contextNew, language.texts, [], maintainerOffer(process.cwd(), catalog, options.permission))).end);
@@ -295,7 +296,7 @@ async function main(): Promise<void> {
       if (note) console.log(`# ${note}`);
       // Only a session with a persona has project context; --print-cmd records nothing about the project.
       if (parsed.options.persona && !parsed.printCmd) await openSessionProject(process.cwd(), catalog, parsed.options.lang);
-      const args = prepare(catalog, withPromptRefresh(withSoloHub(parsed.options), bin));
+      const args = prepare(catalog, withPromptRefresh(withSoloHub(parsed.options), bin), { solo: soloSettings(parsed.options.persona) });
       if (parsed.printCmd) printCommand(bin, args);
       else {
         exportEffort(args);

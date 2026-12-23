@@ -1,0 +1,69 @@
+/**
+ * The notes of a single session, one with a persona and no team (ADR 0024): how rein knows such a session, and the name
+ * its own note has. What a session may change is in src/team/notes.ts.
+ */
+import { createHash } from 'node:crypto';
+import { join } from 'node:path';
+import type { LiveSession } from './claude-store.js';
+import { comparable, contextRoot, onDiskName } from './locations.js';
+import { listNotes } from './notes.js';
+import { isProject, lookupProject, projectKeyDir } from './project.js';
+import { sessionBase } from './session-name.js';
+import { REIN_DIR } from './storage.js';
+
+/** The persona rein started a single session with: without it, a session outside a team writes no note. */
+export const SOLO_PERSONA_ENV = 'REIN_SOLO_PERSONA';
+/** The folder rein started it in: the session may change folder later. */
+export const SOLO_FOLDER_ENV = 'REIN_SOLO_FOLDER';
+/** What stands for the run in the name of a single session's note; no run is called so, as a run's name ends in a number. */
+export const SOLO = 'solo';
+
+const slug = (name: string): string => name.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).join('-');
+const named = (folder: string): string => comparable(onDiskName(folder));
+
+/** 4 characters that tell `folder` from the project's own, for sessions started in two folders with the same last part. */
+export function folderMark(folder: string): string {
+  const at = named(folder);
+  return at === named(contextRoot(folder)) ? '' : `-${createHash('sha256').update(at).digest('hex').slice(0, 4)}`;
+}
+
+/**
+ * The note of the single session `session`, started in `folder`. It goes by the session's name, which stays after
+ * `/clear` and `--resume`; a name Claude Code made up may change, so such a session, and one that says nothing of its
+ * name, goes by its id.
+ */
+export function soloNoteName(session: Pick<LiveSession, 'id' | 'name' | 'nameSource'>, folder: string): string {
+  const own = session.nameSource === 'user' ? slug(session.name ?? '') : '';
+  return `${SOLO}_${own || slug(session.id.slice(0, 8))}${folderMark(folder)}`;
+}
+
+/**
+ * Whether `note` may be `session`'s own: it goes by the session's name or id, with any folder's mark or none. The folder
+ * of another session is not surely known, so this errs to yes: a note is then only kept longer.
+ */
+export function maySoloNoteBe(note: string, session: Pick<LiveSession, 'id' | 'name'>): boolean {
+  const rest = note.slice(SOLO.length + 1);
+  return [slug(session.name ?? ''), slug(session.id.slice(0, 8))].some((own) => own !== '' && (rest === own || (rest.startsWith(`${own}-`) && /^[0-9a-f]{4}$/.test(rest.slice(own.length + 1)))));
+}
+
+/**
+ * The settings of a single session started in `cwd` with `persona`, so that rein knows it later; none without a persona
+ * or outside a project (`rein --plain` and the guided sessions get none, ADR 0024, section 1).
+ */
+export function soloSettings(persona: string | undefined, cwd: string = process.cwd()): object | undefined {
+  if (!persona || !isProject(cwd)) return undefined;
+  return { env: { [SOLO_PERSONA_ENV]: persona, [SOLO_FOLDER_ENV]: cwd } };
+}
+
+/** The session names `<folder>-<persona>-NN` that a note of the folder `cwd` has taken: a new session passes them over. */
+export function notedNames(cwd: string, persona: string, env: NodeJS.ProcessEnv = process.env): string[] {
+  const base = sessionBase(cwd, persona);
+  const { root, key } = lookupProject(cwd, env);
+  const own = new RegExp(String.raw`^${SOLO}_${slug(base)}-(\d+)${folderMark(cwd)}$`);
+  return [join(root, REIN_DIR, 'memory'), join(projectKeyDir(key, env), 'memory')]
+    .flatMap((folder) => listNotes(folder))
+    .flatMap(({ name }) => {
+      const number = own.exec(name)?.[1];
+      return number ? [`${base}-${number}`] : [];
+    });
+}

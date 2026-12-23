@@ -1,6 +1,7 @@
 /**
  * Writing the team's notes (ADR 0023, section 1a): who calls, what that session may change, the limits and the index.
- * `write_note` of the team's tools and `rein note` are both this one function. The sender is a claim, as for `tell`.
+ * `write_note` of the team's tools and `rein note` are both this one function, and `rein note` is also a single session's
+ * (ADR 0024). The sender is a claim, as for `tell`.
  */
 import { lstatSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -27,9 +28,10 @@ import {
 } from '../notes.js';
 import { ignoreReinDir, lookupProject, notesFolder, withProjectLock } from '../project.js';
 import { clean } from '../shared/clean-text.js';
+import { maySoloNoteBe, SOLO, SOLO_FOLDER_ENV, SOLO_PERSONA_ENV, soloNoteName } from '../solo-notes.js';
 import { prepareSelfIgnored, REIN_DIR } from '../storage.js';
 import { isRunActive } from './commands.js';
-import { LEAD_NAME } from './definition.js';
+import { LEAD_NAME, LEAD_PERSONA } from './definition.js';
 import { realPorts, type TeamPorts } from './ports.js';
 import type { TeamRun } from './registry.js';
 import { RUN_ENV } from './session-args.js';
@@ -54,6 +56,7 @@ export type NoteCode =
   | 'not_yours'
   | 'lead_only'
   | 'no_note'
+  | 'reads_only'
   | 'unsafe_folder'
   | 'busy';
 
@@ -77,15 +80,30 @@ export interface NoteRequest {
 }
 
 interface Writer {
-  run: TeamRun;
+  /** The project's folder and the notes folder the session started with, as a team's record has them. */
+  project: { cwd: string; options: { memory?: string } };
+  /** The run of the team, or `solo` for a single session. */
+  run: string;
   /** `<run>_<member>`, the name of its own note. */
   id: string;
   lead: boolean;
 }
 
+/** A single session (ADR 0024): the live one `CLAUDE_CODE_SESSION_ID` names, which rein started with a persona. */
+function soloWriter(ports: TeamPorts): Writer {
+  // rein sets both together. The folder of the session's record is not taken for its own note: a session changes folder.
+  const persona = ports.env[SOLO_PERSONA_ENV];
+  const folder = ports.env[SOLO_FOLDER_ENV];
+  if (!persona || !folder) throw new NoteRefusal('no_team_session', 'rein note works in a session of a team, or in one rein started with a persona. This is neither, and nothing was written.');
+  if (persona === LEAD_PERSONA) throw new NoteRefusal('reads_only', "Outside a team, the lead's persona reads the notes and writes none.");
+  const session = ports.claude.liveSessions().find((live) => live.id === ports.env.CLAUDE_CODE_SESSION_ID);
+  if (!session) throw new NoteRefusal('not_a_session', 'rein finds no open Claude Code session that this command is run from.');
+  return { project: { cwd: folder, options: {} }, run: SOLO, id: soloNoteName(session, folder), lead: false };
+}
+
 function writerOf(ports: TeamPorts): Writer {
   const id = ports.env[RUN_ENV];
-  if (!id) throw new NoteRefusal('no_team_session', 'This session is not in a team.');
+  if (!id) return soloWriter(ports);
   const run = ports.runs.read(id);
   let sender;
   try {
@@ -95,13 +113,16 @@ function writerOf(ports: TeamPorts): Writer {
     throw err;
   }
   if (sender.member?.program) throw new NoteRefusal('another_program', 'A member on another program cannot write notes yet: tell the lead what it would say.');
-  return { run, id: `${run.run}_${sender.member?.name ?? LEAD_NAME}`, lead: !sender.member };
+  return { project: run, run: run.run, id: `${run.run}_${sender.member?.name ?? LEAD_NAME}`, lead: !sender.member };
 }
 
 /** The note a request is about. The name is checked before it becomes a path. */
 function targetOf(writer: Writer, subject: string | undefined, deleting: boolean): string {
   if (subject === undefined) return writer.id;
-  if (subject === HANDOFF) return `${writer.run.run}_${HANDOFF}`;
+  if (subject === HANDOFF) {
+    if (writer.run === SOLO) throw new NoteRefusal('lead_only', 'The handoff is the note of a team\'s lead.');
+    return `${writer.run}_${HANDOFF}`;
+  }
   // `<run>_<name>` names a session's note, to delete it.
   const fits = subject.length <= (deleting ? 2 : 1) * MAX_SUBJECT && NOTE_NAME.test(subject) && !RESERVED.test(subject) && (deleting || !subject.includes('_'));
   if (!fits) {
@@ -124,9 +145,13 @@ function recordOf(id: string, ports: TeamPorts): TeamRun | 'unreadable' | undefi
 /** Whether a run has a live session. Only one with no record is surely over. */
 const isLive = (run: TeamRun | 'unreadable' | undefined, ports: TeamPorts): boolean => run === 'unreadable' || (run !== undefined && isRunActive(run, ports));
 
-/** Whether the author of a note may still be a member of a team at work. */
+/** Whether a single session whose note `note` may be is open. */
+const soloOpen = (note: string, ports: TeamPorts): boolean => ports.claude.liveSessions().some((session) => maySoloNoteBe(note, session));
+
+/** Whether the author of a note may still be at work: a member of a team, or an open single session. */
 function isActive(author: string, ports: TeamPorts): boolean {
   const [id = '', name = ''] = author.split('_');
+  if (id === SOLO) return soloOpen(author, ports);
   const run = recordOf(id, ports);
   if (run === undefined || !isLive(run, ports)) return false;
   return run === 'unreadable' || name === LEAD_NAME || run.members.some((member) => member.name === name && !member.removedAt);
@@ -135,7 +160,14 @@ function isActive(author: string, ports: TeamPorts): boolean {
 /** Refuses what `writer` may not do with `target`, a note of a session or a handoff. */
 function refuseSessionNote(writer: Writer, target: string, deleting: boolean, ports: TeamPorts): void {
   const [run = ''] = target.split('_');
-  if (run === writer.run.run) {
+  if (run === SOLO) {
+    if (target === writer.id) return;
+    // A single session that is closed leaves its note to any single session, or to a team's lead.
+    if (deleting && (writer.lead || writer.run === SOLO) && !soloOpen(target, ports)) return;
+    throw new NoteRefusal('not_yours', `${target} is another session's note: only that session writes it. Once it is closed, a single session or a lead may delete it.`);
+  }
+  if (writer.run === SOLO) throw new NoteRefusal('not_yours', `${target} is a team's note: a session outside a team does not change it.`);
+  if (run === writer.run) {
     if (isHandoff(target)) {
       if (!writer.lead) throw new NoteRefusal('lead_only', 'The handoff is the lead\'s note.');
       return;
@@ -156,7 +188,7 @@ function refuseRights(writer: Writer, target: string, existing: Note | undefined
   }
   const author = existing?.author;
   if (!author || author === writer.id) return;
-  if (writer.lead && author.startsWith(`${writer.run.run}_`)) return;
+  if (writer.lead && author.startsWith(`${writer.run}_`)) return;
   if (!isActive(author, ports)) return;
   throw new NoteRefusal('not_yours', `The note ${target} is ${author}'s. Write one with another subject, or send them a message.`);
 }
@@ -205,8 +237,8 @@ export function writeNote(request: NoteRequest, ports: TeamPorts = realPorts()):
   const writer = writerOf(ports);
   const deleting = request.text.trim() === '';
   const target = targetOf(writer, request.subject, deleting);
-  const folder = notesFolder(writer.run, ports.env);
-  const { root, key } = lookupProject(writer.run.cwd, ports.env);
+  const folder = notesFolder(writer.project, ports.env);
+  const { root, key } = lookupProject(writer.project.cwd, ports.env);
   const note = deleting ? undefined : checked(target, request);
 
   const change = (): string => {
@@ -227,7 +259,9 @@ export function writeNote(request: NoteRequest, ports: TeamPorts = realPorts()):
     }
     writeFileAtomic(file, noteText({ name: target, description: note.description, author: writer.id, modified: ports.now().toISOString() }, note.text));
     writeIndex(folder);
-    return `Saved ${file}. The index has its line.${stat && existing?.author !== writer.id ? replaced(existing) : ''}`;
+    // A single session's name can be typed again, or given again: its own note may be another session's work.
+    const over = stat && (existing?.author !== writer.id || (writer.run === SOLO && target === writer.id));
+    return `Saved ${file}. The index has its line.${over ? replaced(existing) : ''}`;
   };
 
   try {
