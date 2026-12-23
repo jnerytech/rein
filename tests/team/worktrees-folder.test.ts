@@ -81,7 +81,8 @@ function asVersion5(f: Fixture): void {
 
 /** A team started when the worktrees were under the state folder: its folder is there, and its record names none. */
 function startAsBefore(f: Fixture): void {
-  const at = { env: f.env, machine: f.ports.machine };
+  // The choice is refused on Windows, where these tests run with the platform of a team's ports.
+  const at = { env: f.env, machine: f.ports.machine, platform: 'linux' as const };
   setWorktrees(f.repo, { value: f.old }, at);
   start(f);
   setWorktrees(f.repo, { value: 'default' }, at);
