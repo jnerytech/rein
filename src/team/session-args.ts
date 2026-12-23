@@ -24,7 +24,7 @@ import { meterSettings, mergeSettings } from './quota.js';
 import { modelCallsSettings } from './model-calls.js';
 import type { ProfileSession } from '../profile-session.js';
 import { fileArgs, profileFilesOf, sessionOf, type ProfileFiles } from './profiles.js';
-import { boardPath, memberCwd, specsPath, type RunMember, type TeamRun } from './registry.js';
+import { boardPath, memberCwd, refuseProgram, specsPath, type RunMember, type TeamRun } from './registry.js';
 
 /**
  * Set in every session of a team (lead and members), so `rein team add/status/...` run from
@@ -124,6 +124,8 @@ export function memberArgs(
   ports: TeamPorts = realPorts(),
   profile: ProfileUse = {},
 ): string[] {
+  // The last guard of any path added later: no `claude` command line is built for a member on another program (ADR 0021).
+  refuseProgram(member);
   const id = resumeId ?? sessionResumeId(run, member, ports);
   const options = { ...memberLaunchOptions(run, member, id, event), profile: profile.session ?? sessionOf(run, member, profile.files ?? profileFilesOf(run, ports.env), ports.env, profile.printCmd) };
   // A refreshed member is told which context files its new prompt took.

@@ -6,7 +6,7 @@ import { RefusedError } from '../../src/args.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { removeMember } from '../../src/team/commands.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
-import { addMember, refreshMembers, resumeTeam, runMemberSession, startTeam } from '../../src/team/launch.js';
+import { addMember, memberArgs, refreshMembers, resumeTeam, runMemberSession, startTeam } from '../../src/team/launch.js';
 import { realPorts, type TeamPorts } from '../../src/team/ports.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
@@ -78,6 +78,20 @@ describe('a member that runs on another program', () => {
     expect(() => addMember(run(), 'developer-01', {}, catalog, NOW, ports)).toThrow(REFUSED);
     expect(run().members[0]!.removedAt).toBeDefined();
     expect(fake.host.starts).toEqual([]);
+  });
+
+  it('has no claude command line at all', () => {
+    const { ports, run } = team();
+    expect(() => memberArgs(run(), run().members[0]!, catalog, undefined, undefined, ports)).toThrow(REFUSED);
+  });
+
+  it('is refused before its profile is read or recorded, when add would bring it back', () => {
+    const { ports, run } = team();
+    removeMember(run(), 'developer-01', undefined, {}, NOW, ports);
+    ports.runs.update(RUN, (latest) => {
+      latest.members[0]!.gateway = 'no-such-profile';
+    });
+    expect(() => addMember(run(), 'developer-01', {}, catalog, NOW, ports)).toThrow(REFUSED);
   });
 
   it('is refused whatever the record says about the program', () => {

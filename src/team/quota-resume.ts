@@ -53,7 +53,11 @@ export function resumeVerdict(state: QuotaState, quota: QuotaOptions, at: number
 export function reviveMembers(runId: string, ports: TeamPorts, tell: (message: string) => void): string[] {
   const run = ports.runs.read(runId);
   const t = textsFor(run.options.lang).quota.notice;
-  const decision = planResume(run, undefined, ports);
+  const whole = planResume(run, undefined, ports);
+  // A member on another program is not started yet (ADR 0021): it is left out of the plan, and the lead is told that.
+  const other = whole.members.filter((p) => p.action !== 'keep' && p.member.program !== undefined);
+  const decision = { ...whole, members: whole.members.filter((p) => !other.includes(p)) };
+  if (other.length > 0) tell(t.reviveOtherProgram(other.map((p) => p.member.name).join(', ')));
   const down = decision.members.filter((p) => p.action !== 'keep');
   if (down.length === 0) return [];
   const names = down.map((p) => p.member.name).join(', ');

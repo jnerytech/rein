@@ -162,6 +162,8 @@ export function recordAdd(
 function addProfile(run: TeamRun, target: string, opts: AddOptions, personas: ReadonlySet<string>, ports: TeamPorts, printCmd = false): AddProfile {
   const resolved = resolveAddTarget(run, target, opts, personas, (m) => memberState(m, ports), ports.now());
   if (resolved.kind === 'revive') {
+    // Before its profile is read: a refusal asks nothing and changes nothing.
+    refuseProgram(resolved.member);
     if (opts.profile !== undefined) throw new UsageError(`${resolved.member.name} keeps its profile: --profile is for a new member.`);
     // Before the profile's address is recorded: a refusal changes nothing (ADR 0005, section 9.4).
     const worktree = worktreeOnReturn(run, resolved.member, ports);

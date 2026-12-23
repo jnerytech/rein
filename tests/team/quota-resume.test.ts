@@ -28,7 +28,7 @@ const changeOf = (line: string) => {
 };
 const pane = { socket: '/tmp/sock', pane: '%3' };
 
-function team(quota: object = { limits: { '5h': 80, '7d': 60 } }) {
+function team(quota: object = { limits: { '5h': 80, '7d': 60 } }, personas = ['developer']) {
   const base = realpathSync(tmpDir('rein-resume-'));
   const cwd = join(base, 'shop');
   mkdirSync(cwd);
@@ -37,7 +37,7 @@ function team(quota: object = { limits: { '5h': 80, '7d': 60 } }) {
   const { runs, sessions } = realPorts(env);
   let clock = NOW.getTime();
   const ports: TeamPorts = { ...fake, runs, sessions, ask: () => true, now: () => new Date(clock) };
-  const def: TeamDef = { ...teamFromPersonas(['developer']), quota } as TeamDef;
+  const def: TeamDef = { ...teamFromPersonas(personas), quota } as TeamDef;
   startTeam(def, 'team', catalog, { cwd }, ports);
   const shown: string[] = [];
   const display = (_pane: unknown, text: string) => void shown.push(text);
@@ -54,8 +54,8 @@ function team(quota: object = { limits: { '5h': 80, '7d': 60 } }) {
 }
 
 /** A team stopped by `window` at NOW, whose reset is `hours` away. */
-function stoppedBy(window: '5h' | '7d', hours: number, quota?: object) {
-  const t = team(quota);
+function stoppedBy(window: '5h' | '7d', hours: number, quota?: object, personas?: string[]) {
+  const t = team(quota, personas);
   const resetsAt = NOW.getTime() + hours * HOUR;
   t.meter(window, window === '5h' ? 79 : 59, resetsAt);
   t.tick();
@@ -266,6 +266,20 @@ describe('bringing members back', () => {
     t.meter('5h', 1, t.resetsAt + 5 * HOUR);
     t.tick();
     expect(t.shown.some((s) => s.includes(`could not start ${member.name} by itself`))).toBe(true);
+  });
+
+  it('leaves a member on another program closed, says so, and starts the others', () => {
+    const t = stoppedBy('5h', 1, undefined, ['developer', 'devops']);
+    const [other, ...rest] = t.run().members;
+    for (const member of t.run().members) t.fake.host.sessions.delete(member.tmux);
+    t.ports.runs.update(RUN, (r) => void (r.members[0]!.program = { name: 'opencode', session: 'ses_1' }));
+    t.at(t.resetsAt + 1000);
+    t.meter('5h', 1, t.resetsAt + 5 * HOUR);
+    t.tick();
+    expect(t.fake.host.sessions.has(other!.tmux)).toBe(false);
+    expect(rest.every((m) => t.fake.host.sessions.has(m.tmux))).toBe(true);
+    expect(t.shown.filter((s) => s.includes(`${other!.name} not started: it runs on another program`))).toHaveLength(1);
+    expect(t.shown.some((s) => s.includes(`started the members that were closed: ${rest.map((m) => m.name).join(', ')}.`))).toBe(true);
   });
 
   it('starts nobody when resume would ask a question, and tells the user to run rein team resume', () => {
