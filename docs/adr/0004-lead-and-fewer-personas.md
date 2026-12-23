@@ -333,4 +333,3 @@ The user weighed removing the lead's guard, after a lead could not write its pla
 the deny rules and the denied commands stay. What changes is what the lead does: whatever it wants written, a
 plan or a `HANDOFF.md` included, it asks of a member with the fitting persona, right away, and tells the user
 the path. It writes only its Claude Code memory itself. The guard's refusal says the same.
-

@@ -21,7 +21,7 @@ describe.each(['en'])('roles in %s', (lang) => {
     // The guard's own message, so the lead recognises a refusal.
     expect(lead).toContain('rein: the lead does not edit files');
     // What the guard keeps it from writing has a way out: a member, not the chat (ADR 0004, note of 2026-12-23).
-    expect(lead).toContain('Whatever you want written');
+    expect(lead).toContain('Whatever you want in a file');
     for (const cmd of ['git commit', 'git push', 'npm publish']) {
       expect(LEAD_DENIED_COMMANDS).toContain(cmd);
       expect(lead).toContain(cmd);

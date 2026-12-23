@@ -133,7 +133,7 @@ function main(): void {
     }
     why = FILES_ENV in process.env ? filesRefusal(input, process.env[FILES_ENV], process.env[DIRS_ENV], process.env[KEEP_ENV]) : refusal(input, process.env[MEMORY_ENV]);
   } catch (err) {
-    why = `rein: the lead guard could not check this edit (${err instanceof Error ? err.message : String(err)}), so it is blocked. Delegate the change to a member.`;
+    why = `rein: the lead guard could not check this edit (${err instanceof Error ? err.message : String(err)}), so it is blocked. Have a member with the fitting persona write it.`;
   }
   if (why) {
     process.stderr.write(`${why}\n`);
