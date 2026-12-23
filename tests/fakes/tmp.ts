@@ -7,7 +7,8 @@ import { afterAll, onTestFinished } from 'vitest';
 const perFile: string[] = [];
 
 function remove(dir: string): void {
-  rmSync(dir, { recursive: true, force: true });
+  // Windows refuses to remove what a process that is just ending still holds: tried again for a few seconds.
+  rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 
 afterAll(() => {

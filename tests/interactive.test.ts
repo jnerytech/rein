@@ -678,7 +678,7 @@ describe('Project settings (ADR 0007, step 3)', () => {
     writeFileSync(join(cwd, '.rein', 'config.json'), '{"storage":"external"}');
     answers = around('ignore', 'ignore', 'files', true);
     await runInteractive(catalog, 'claude', cwd, { language: menuLanguage('pt-BR') });
-    expect(notes).toContain('rein: escrevi .rein/.gitignore: o git ignora o .rein/ agora.');
+    expect(notes).toContain(`rein: escrevi ${join('.rein', '.gitignore')}: o git ignora o .rein/ agora.`);
     expect(notes).toContain('rein: o git rastreia o .rein/ nesta máquina agora.');
     expect(notes).toContain('rein: os arquivos deste projeto agora ficam no repositório (.rein/); não havia o que mover.');
     expect(notes.join('\n')).not.toMatch(/\b(wrote|deleted|kept|Nothing)\b/);
