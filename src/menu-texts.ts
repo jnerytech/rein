@@ -280,7 +280,6 @@ const en = {
       `Claude Code ${installed} is too old for this on Windows: the guard that keeps the session from editing your files needs ${required} or later. Run claude update (for an npm install: npm install -g @anthropic-ai/claude-code@latest), then run the command again.`,
     versionUnread: (required: string): string => `rein: the version of Claude Code could not be read. On Windows the guard of this session needs ${required} or later; with an older one, it does not hold edits back.`,
   },
-  /** Why there is no `claude` that rein may start on native Windows (`claude-bin.ts`). */
   /** `rein mcp config` (ADR 0020, section 2): everything it says besides what is pasted. */
   mcpConfig: {
     windows: 'rein mcp config does not support native Windows yet. Run it inside WSL, with rein installed there.',
@@ -289,7 +288,9 @@ const en = {
     notFullPath: (name: string): string => `${name} is not a full path. The client starts the server in another folder.`,
     controlCharacter: 'A path or a variable has a control character, so rein prints no configuration with it.',
     equalsInNode: (node: string): string => `Node is at ${node}, and a path with "=" cannot be printed in this command.`,
-    notInPath: (name: string): string => `"${name}" is in no folder of PATH that rein keeps. See what was left out, or install it, and run this again.`,
+    notInPath: (name: string): string => `"${name}" is in no folder of PATH. Install it, or add its folder to PATH, and run this again.`,
+    leftOut: (name: string, path: string, why: string): string => `"${name}" is at ${path}, in a folder rein leaves out of PATH: ${why}.`,
+    notAProgram: (path: string): string => `REIN_CLAUDE_BIN (${path}) is not a program that can be run.`,
     unsafeClaude: (path: string, why: string): string => `REIN_CLAUDE_BIN (${path}) is not one to start without a person: ${why}.`,
     why: {
       relative: 'not a full path',
@@ -298,8 +299,11 @@ const en = {
       project: 'inside a project or a team, which its agents write',
       writable: 'other users can change it',
     },
+    tmuxFolder: 'Warning: TMUX_TMPDIR does not go into the configuration, so the server does not find your tmux sessions and shows the members of a team as stopped.',
     seesAll: 'Without --only, the other program sees every team on this machine, new projects included.',
     dropped: (folder: string, why: string): string => `Left out of PATH: ${folder} (${why})`,
+    droppedMany: (count: number, folder: string, why: string): string => `Left out of PATH: ${count} folders in ${folder} (${why})`,
+    droppedMissing: (count: number): string => `Left out of PATH: ${count} ${count === 1 ? 'folder that does' : 'folders that do'} not exist`,
     uses: (name: string, path: string): string => `Will use ${name}: ${path}`,
     noTmux: 'Warning: tmux is in no folder of PATH that rein keeps, so the members of a team show as stopped.',
     unsafeFile: (file: string): string => `Warning: ${file} is in a project or can be changed by others: whoever writes there decides what the client runs.`,
@@ -307,6 +311,7 @@ const en = {
       `Paste it in Claude Desktop: Settings, Developer, Edit Config${file ? ` (${file})` : ''}. If the file has "mcpServers" already, add only the "rein" entry. Then quit the app completely and open it again.`,
     pasteCode: 'Run this line in your shell: it adds rein to Claude Code, in every folder.',
   },
+  /** Why there is no `claude` that rein may start on native Windows (`claude-bin.ts`). */
   claudeBin: {
     notFound: (name: string): string => `"${name}" not found. Install Claude Code or set REIN_CLAUDE_BIN.`,
     noProgram: (cmd: string): string => `${cmd} is the launcher npm writes, and the claude.exe it starts is not where npm puts it. Set REIN_CLAUDE_BIN to the full path of a claude.exe.`,
@@ -1365,7 +1370,9 @@ const ptBR: MenuTexts = {
     notFullPath: (name: string): string => `${name} não é um caminho completo. O programa abre o servidor em outra pasta.`,
     controlCharacter: 'um caminho ou uma variável tem um caractere de controle, então o rein não imprime a configuração com ele.',
     equalsInNode: (node: string): string => `o Node está em ${node}, e um caminho com "=" não pode ser impresso neste comando.`,
-    notInPath: (name: string): string => `"${name}" não está em nenhuma pasta do PATH que o rein mantém. Veja o que ficou de fora, ou instale, e rode de novo.`,
+    notInPath: (name: string): string => `"${name}" não está em nenhuma pasta do PATH. Instale, ou acrescente a pasta ao PATH, e rode de novo.`,
+    leftOut: (name: string, path: string, why: string): string => `"${name}" está em ${path}, numa pasta que o rein deixa fora do PATH: ${why}.`,
+    notAProgram: (path: string): string => `REIN_CLAUDE_BIN (${path}) não é um programa que se possa executar.`,
     unsafeClaude: (path: string, why: string): string => `REIN_CLAUDE_BIN (${path}) não serve para iniciar sem uma pessoa: ${why}.`,
     why: {
       relative: 'não é um caminho completo',
@@ -1374,8 +1381,11 @@ const ptBR: MenuTexts = {
       project: 'fica em um projeto ou em uma equipe, onde os agentes escrevem',
       writable: 'outros usuários podem alterar',
     },
+    tmuxFolder: 'Aviso: TMUX_TMPDIR não vai para a configuração, então o servidor não acha as suas sessões do tmux e mostra os membros de uma equipe como parados.',
     seesAll: 'Sem --only, o outro programa vê todas as equipes desta máquina, inclusive as de projetos novos.',
     dropped: (folder: string, why: string): string => `Fora do PATH: ${folder} (${why})`,
+    droppedMany: (count: number, folder: string, why: string): string => `Fora do PATH: ${count} pastas em ${folder} (${why})`,
+    droppedMissing: (count: number): string => `Fora do PATH: ${count} ${count === 1 ? 'pasta que não existe' : 'pastas que não existem'}`,
     uses: (name: string, path: string): string => `O ${name} usado: ${path}`,
     noTmux: 'Aviso: o tmux não está em nenhuma pasta do PATH que o rein mantém, então os membros de uma equipe aparecem como parados.',
     unsafeFile: (file: string): string => `Aviso: ${file} fica em um projeto ou pode ser alterado por outros: quem escreve ali decide o que o programa executa.`,

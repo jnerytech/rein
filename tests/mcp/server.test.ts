@@ -234,6 +234,26 @@ describe.skipIf(process.platform === 'win32')('rein mcp config', () => {
     expect(run.stderr).not.toBe('');
   });
 
+  // A `git` planted in the project, ahead in PATH, answers nothing: the project is told from its files, and dropped.
+  it.each([
+    ['the project', (shop: string) => shop],
+    ['a linked worktree of it', (shop: string, tree: string) => tree],
+  ])('drops the folder of a planted git when it runs in %s', (_what, where) => {
+    const w = configWorld();
+    const shop = join(w.base, 'shop');
+    const tree = join(w.base, 'tree');
+    const git = (...args: string[]) => execFileSync('git', ['-C', shop, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { stdio: 'pipe' });
+    git('init', '-q');
+    git('commit', '-q', '--allow-empty', '-m', 's');
+    git('worktree', 'add', '-q', '--detach', tree);
+    mkdirSync(join(shop, 'bin'));
+    writeFileSync(join(shop, 'bin', 'git'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+    const run = spawnSync(process.execPath, [cli, 'mcp', 'config'], { cwd: where(shop, tree), env: { ...w.env, PATH: `${join(shop, 'bin')}:${w.env.PATH}` }, encoding: 'utf8', timeout: 30_000 });
+    expect(run.status).toBe(0);
+    expect(run.stderr).toContain(`Left out of PATH: ${join(shop, 'bin')} (inside a project`);
+    expect(run.stderr).toContain('Will use git: /usr/bin/git');
+  });
+
   it('speaks Portuguese with --pt and REIN_LANG, leaving usage errors in English', () => {
     const w = configWorld();
     expect(w.config(['--pt']).stderr).toContain('Sem --only');

@@ -7,7 +7,7 @@ import { accessSync, constants, realpathSync, statSync } from 'node:fs';
 import { homedir, release } from 'node:os';
 import { posix } from 'node:path';
 import type { McpClient } from '../args.js';
-import { plain } from '../fs-util.js';
+import { plain, readRegular } from '../fs-util.js';
 import { git, reinStateDir, repositoryRoot } from '../locations.js';
 import type { MenuTexts } from '../menu-texts.js';
 import { recordedFolders } from '../project.js';
@@ -69,17 +69,17 @@ const forms = (path: string, disk: Disk): string[] => {
 };
 
 /**
- * Whether another user can change what `path` names: it or a parent is someone else's, or can be written by everyone, or by
- * a group that is not root's, the user's own private one or, on macOS, `admin`. The sticky bit (`/tmp`) does not save it.
+ * Where another user can change what `path` names: the topmost of it and its parents that is someone else's, or can be
+ * written by everyone, or by a group that is not root's, the user's own private one or, on macOS, `admin`; undefined when
+ * none is. The sticky bit (`/tmp`) does not save a folder.
  */
-function isWritableByOthers(path: string, inputs: ConfigInputs): boolean {
+function writableAt(path: string, inputs: ConfigInputs): string | undefined {
+  let found: string | undefined;
   for (let at = path; ; at = posix.dirname(at)) {
     const facts = inputs.disk.facts(at);
-    if (!facts || (facts.uid !== inputs.uid && facts.uid !== 0)) return true;
-    if (facts.mode & 0o002) return true;
-    const trusted = facts.gid === 0 || facts.gid === inputs.uid || (inputs.platform === 'darwin' && facts.gid === MACOS_ADMIN_GID);
-    if (facts.mode & 0o020 && !trusted) return true;
-    if (posix.dirname(at) === at) return false;
+    const trusted = facts && (facts.gid === 0 || facts.gid === inputs.uid || (inputs.platform === 'darwin' && facts.gid === MACOS_ADMIN_GID));
+    if (!facts || (facts.uid !== inputs.uid && facts.uid !== 0) || facts.mode & 0o002 || (facts.mode & 0o020 && !trusted)) found = at;
+    if (posix.dirname(at) === at) return found;
   }
 }
 
@@ -94,13 +94,37 @@ function projectRoots(inputs: ConfigInputs): string[] {
 }
 
 /** The first rule a folder fails, as written and as its real path; undefined when it passes them all. */
-function folderProblem(folder: string, inputs: ConfigInputs, roots: readonly string[]): Unsafe | undefined {
-  if (!posix.isAbsolute(folder)) return 'relative';
-  if (!inputs.disk.facts(folder)?.isDirectory) return 'missing';
+function folderProblem(folder: string, inputs: ConfigInputs, roots: readonly string[]): { why: Unsafe; at?: string } | undefined {
+  if (!posix.isAbsolute(folder)) return { why: 'relative' };
+  if (!inputs.disk.facts(folder)?.isDirectory) return { why: 'missing' };
   const both = forms(folder, inputs.disk);
-  if (both.some((path) => path.split('/').includes('node_modules'))) return 'node-modules';
-  if (both.some((path) => roots.some((root) => inside(posix.resolve(path), root)))) return 'project';
-  return both.some((path) => isWritableByOthers(path, inputs)) ? 'writable' : undefined;
+  if (both.some((path) => path.split('/').includes('node_modules'))) return { why: 'node-modules' };
+  if (both.some((path) => roots.some((root) => inside(posix.resolve(path), root)))) return { why: 'project' };
+  const at = both.map((path) => writableAt(path, inputs)).find((found) => found !== undefined);
+  return at === undefined ? undefined : { why: 'writable', at };
+}
+
+interface Dropped {
+  folder: string;
+  why: Unsafe;
+  /** The topmost folder that others can change. */
+  at?: string;
+}
+
+/**
+ * What was left out of `PATH`, short enough to leave the warnings on the screen: one line for each topmost folder that
+ * others can change, one for all that are not there, and one for each of the others, which a person may want to act on.
+ */
+function report(dropped: readonly Dropped[], t: MenuTexts): string[] {
+  const say = t.mcpConfig;
+  const under = new Map<string, string[]>();
+  for (const { folder, at } of dropped) if (at !== undefined) under.set(at, [...(under.get(at) ?? []), folder]);
+  const missing = dropped.filter((one) => one.why === 'missing').length;
+  return [
+    ...dropped.filter((one) => one.why !== 'missing' && one.at === undefined).map(({ folder, why }) => say.dropped(plain(folder), say.why[why])),
+    ...[...under].map(([at, folders]) => (folders.length === 1 ? say.dropped(plain(folders[0]!), say.why.writable) : say.droppedMany(folders.length, plain(at), say.why.writable))),
+    ...(missing ? [say.droppedMissing(missing)] : []),
+  ];
 }
 
 /** `value` as one word of a POSIX shell. */
@@ -121,14 +145,14 @@ export function buildConfig(inputs: ConfigInputs): ConfigResult {
 
   const roots = projectRoots(inputs);
   const folders: string[] = [];
-  const dropped: { folder: string; why: Unsafe }[] = [];
+  const dropped: Dropped[] = [];
   const seen = new Set<string>();
   for (const entry of (env.PATH ?? '').split(':')) {
     const folder = entry.replace(/(?<=.)\/+$/, '') || '.';
     if (seen.has(folder)) continue;
     seen.add(folder);
-    const why = folderProblem(folder, inputs, roots);
-    if (why) dropped.push({ folder, why });
+    const problem = folderProblem(folder, inputs, roots);
+    if (problem) dropped.push({ folder, ...problem });
     else folders.push(folder);
   }
 
@@ -137,16 +161,22 @@ export function buildConfig(inputs: ConfigInputs): ConfigResult {
     return facts?.isFile === true && facts.isExecutable;
   };
   const find = (name: string) => folders.map((folder) => posix.join(folder, name)).find(isProgram);
+  // A refusal says nothing else, so it names the program that a folder left out holds.
+  const absent = (name: string): ConfigResult => {
+    const held = dropped.find(({ folder }) => isProgram(posix.join(folder, name)));
+    return { refusal: (t) => (held ? t.mcpConfig.leftOut(plain(name), plain(posix.join(held.folder, name)), t.mcpConfig.why[held.why]) : t.mcpConfig.notInPath(plain(name))) };
+  };
   const git = find('git');
-  if (!git) return { refusal: (t) => t.mcpConfig.notInPath('git') };
+  if (!git) return absent('git');
   const asked = env.REIN_CLAUDE_BIN || 'claude';
   let claude: string | undefined;
   if (asked.includes('/')) {
-    const why = posix.isAbsolute(asked) ? folderProblem(posix.dirname(asked), inputs, roots) : 'relative';
+    const why = posix.isAbsolute(asked) ? folderProblem(posix.dirname(asked), inputs, roots)?.why : 'relative';
     if (why) return { refusal: (t) => t.mcpConfig.unsafeClaude(plain(asked), t.mcpConfig.why[why]) };
-    claude = isProgram(asked) ? asked : undefined;
+    if (!isProgram(asked)) return { refusal: (t) => t.mcpConfig.notAProgram(plain(asked)) };
+    claude = asked;
   } else claude = find(asked);
-  if (!claude) return { refusal: (t) => t.mcpConfig.notInPath(plain(asked)) };
+  if (!claude) return absent(asked);
   const tmux = find('tmux');
 
   const assignments = [`PATH=${folders.join(':')}`, ...variables.map(([name, value]) => `${name}=${value}`)];
@@ -165,20 +195,24 @@ export function buildConfig(inputs: ConfigInputs): ConfigResult {
     text = JSON.stringify({ mcpServers: { rein: { command: program, args } } }, null, 2);
   }
 
-  // rein's own files are printed as they are, and said when another could change what the client runs: a clone with
-  // `npm link` is a documented way to work. `node_modules` is where npm installs rein, so it is not a problem here.
-  const unsafeFiles = [inputs.node, inputs.cli].filter(
-    (file) => roots.some((root) => inside(file, root)) || isWritableByOthers(file, inputs),
+  // rein's own files, and the programs found in the kept folders, are used as they are, and said when another could
+  // change what they are: a link leads anywhere, and a clone with `npm link` is a documented way to work. `node_modules` is
+  // where npm installs rein and claude, so it is not a problem here.
+  const unsafeFiles = [...new Set([inputs.node, inputs.cli, git, claude, ...(tmux ? [tmux] : [])].map((file) => disk.realpath(file) ?? file))].filter(
+    (file) => roots.some((root) => inside(file, root)) || writableAt(file, inputs) !== undefined,
   );
   const notes = (t: MenuTexts): string[] => {
     const say = t.mcpConfig;
     return [
-      ...(inputs.only.length ? [] : [say.seesAll]),
-      ...dropped.map(({ folder, why }) => say.dropped(plain(folder), say.why[why])),
+      ...report(dropped, t),
       say.uses('git', plain(git)),
       say.uses('claude', plain(claude)),
       tmux ? say.uses('tmux', plain(tmux)) : say.noTmux,
       ...unsafeFiles.map((file) => say.unsafeFile(plain(file))),
+      // The list of variables is closed, and tmux's socket is in that folder.
+      ...(env.TMUX_TMPDIR ? [say.tmuxFolder] : []),
+      // Last but the paste: the one a person has to see.
+      ...(inputs.only.length ? [] : [say.seesAll]),
       client === 'claude-code' ? say.pasteCode : say.pasteDesktop(inputs.isWsl ? '%APPDATA%\\Claude\\claude_desktop_config.json' : platform === 'darwin' ? '~/Library/Application Support/Claude/claude_desktop_config.json' : undefined),
     ];
   };
@@ -209,9 +243,30 @@ const machine: Disk = {
   },
 };
 
+/**
+ * The repository `folder` is in, as its files say it and without running anything: the folder of the nearest `.git` and,
+ * when that is a file (a linked worktree), the main checkout. The `git` of a PATH not filtered yet may be a planted one.
+ */
+function repositoryFolders(folder: string): string[] {
+  for (let at = folder; ; at = posix.dirname(at)) {
+    const dot = posix.join(at, '.git');
+    if (machine.facts(dot)) {
+      try {
+        const gitDir = posix.resolve(at, readRegular(dot).toString('utf8').replace(/^gitdir:/, '').trim());
+        const common = posix.resolve(gitDir, readRegular(posix.join(gitDir, 'commondir')).toString('utf8').trim());
+        return [at, posix.basename(common) === '.git' ? posix.dirname(common) : common];
+      } catch {
+        return [at]; // `.git` is the folder itself, or the file of a submodule.
+      }
+    }
+    if (posix.dirname(at) === at) return [];
+  }
+}
+
 /** The inputs of `buildConfig` for this machine, this folder and `cli`, rein's own `cli.js`. */
 export function configInputs(client: McpClient, only: readonly string[], cli: string, env: NodeJS.ProcessEnv = process.env, cwd: string = process.cwd(), warnings: string[] = []): ConfigInputs {
-  const current = [git(cwd, 'rev-parse', '--show-toplevel'), repositoryRoot(cwd)];
+  // git's answers add what only it knows, such as a `core.worktree`.
+  const current = [...repositoryFolders(machine.realpath(cwd) ?? cwd), git(cwd, 'rev-parse', '--show-toplevel'), repositoryRoot(cwd)];
   const teams = listRuns(stateDir(env)).map((run) => run.cwd);
   return {
     client,

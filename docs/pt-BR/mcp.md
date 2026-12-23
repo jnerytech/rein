@@ -87,9 +87,11 @@ O rein nunca devolve chaves ou tokens, endereços de gateway, nomes de perfil, p
 projeto, nomes de tmux ou de sessão, ids de processo ou caminhos completos. O texto de um board é a única coisa que ele
 entrega como foi escrita.
 
-Dois limites do que ele consegue ver:
+Limites do que ele consegue ver:
 
 - Uma equipe cuja pasta do Claude Code (`CLAUDE_CONFIG_DIR`) não é a da configuração impressa aparece como parada.
+- `TMUX_TMPDIR` não vai para a configuração. Se você a define, o servidor não acha as suas sessões do tmux, e os membros
+  de uma equipe aparecem como parados.
 - O board é lido no lugar que o rein usa hoje para o projeto. Uma equipe que ficou com o board num lugar anterior, porque
   você moveu os arquivos do projeto e não a equipe, não tem board aqui.
 
@@ -97,8 +99,9 @@ Dois limites do que ele consegue ver:
 
 A configuração impressa guarda caminhos completos, e o rein nunca edita o arquivo do outro programa. Rode `rein mcp config`
 de novo e cole o resultado depois de atualizar o Node, mover ou reinstalar o rein, instalar `git`, `claude` ou `tmux` em
-outro lugar, ou mudar uma das variáveis acima. Com `npm link` para um clone, quem pode alterar o clone decide o que o
-programa executa, e o `rein mcp config` avisa.
+outro lugar, ou mudar uma das variáveis acima. O `rein mcp config` avisa quando o rein, o `node`, o `git`, o `claude` ou o
+`tmux` é, ou aponta para, um arquivo de um projeto ou que outros usuários podem alterar: quem o escreve decide o que o
+programa executa. Com `npm link` para um clone, é quem pode alterar o clone.
 
 ## Se não iniciar
 

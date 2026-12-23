@@ -85,9 +85,11 @@ takes it away.
 rein never returns keys or tokens, gateway addresses, profile names, proxies, transcripts, prompts, project context, tmux
 or session names, process ids or full paths. The text of a board is the one thing it gives as written.
 
-Two limits of what it can see:
+Limits of what it can see:
 
 - A team whose Claude Code folder (`CLAUDE_CONFIG_DIR`) is not the one of the printed configuration shows as not running.
+- `TMUX_TMPDIR` does not go into the configuration. If you set it, the server does not find your tmux sessions, and the
+  members of a team show as stopped.
 - A board is read from the place rein uses for the project now. A team left with a board in an earlier place, because you
   moved the project's files and not the team, has no board here.
 
@@ -95,8 +97,9 @@ Two limits of what it can see:
 
 The printed configuration holds full paths, and rein never edits the other program's file. Run `rein mcp config` again and
 paste the result after you update Node, move or reinstall rein, install `git`, `claude` or `tmux` somewhere else, or change
-one of the variables above. With `npm link` to a clone, whoever can change the clone decides what the program runs, and
-`rein mcp config` warns you.
+one of the variables above. `rein mcp config` warns you when rein, `node`, `git`, `claude` or `tmux` is, or links to, a
+file in a project or one that other users can change: whoever writes it decides what the program runs. With `npm link`
+to a clone, that is whoever can change the clone.
 
 ## If it does not start
 

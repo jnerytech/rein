@@ -113,6 +113,13 @@ describe('the variables', () => {
     expect(PRINTED_VARIABLES).toHaveLength(7);
   });
 
+  it('warns that TMUX_TMPDIR does not go with the configuration', () => {
+    const { text, notes } = printed(buildConfig(inputs({}, { TMUX_TMPDIR: '/run/sockets' })));
+    expect(text).not.toContain('TMUX_TMPDIR');
+    expect(notes).toContain(say.mcpConfig.tmuxFolder);
+    expect(printed(buildConfig(inputs())).notes).not.toContain('TMUX_TMPDIR');
+  });
+
   it.each(['XDG_STATE_HOME', 'XDG_CONFIG_HOME', 'CLAUDE_CONFIG_DIR'])('stops when %s is not a full path', (name) => {
     expect(refusal(buildConfig(inputs({}, { [name]: 'state' })))).toBe(say.mcpConfig.notFullPath(name));
   });
@@ -132,7 +139,7 @@ describe('the variables', () => {
     const over = { '/tmp/x/claude': file(), '/tmp/x': dir(), '/tmp': dir(0o1777, 0, 0) };
     expect(refusal(buildConfig(inputs({}, { REIN_CLAUDE_BIN: 'bin/claude' })))).toContain(say.mcpConfig.why.relative);
     expect(refusal(buildConfig(inputs({ disk: disk(over) }, { REIN_CLAUDE_BIN: '/tmp/x/claude' })))).toContain(say.mcpConfig.why.writable);
-    expect(refusal(buildConfig(inputs({}, { REIN_CLAUDE_BIN: '/usr/bin/claude' })))).toBe(say.mcpConfig.notInPath('/usr/bin/claude'));
+    expect(refusal(buildConfig(inputs({}, { REIN_CLAUDE_BIN: '/usr/bin/claude' })))).toBe(say.mcpConfig.notAProgram('/usr/bin/claude'));
     expect(refusal(buildConfig(inputs({}, { REIN_CLAUDE_BIN: 'claude-next' })))).toBe(say.mcpConfig.notInPath('claude-next'));
   });
 });
@@ -144,7 +151,23 @@ describe('the filtered PATH', () => {
 
   it('keeps the order, and drops repeats and folders that are not there', () => {
     expect(pathOf(filtered(`/usr/bin/:/nowhere:/usr/bin`))).toEqual(['/usr/bin', ...kept.slice(0, 2)]);
-    expect(printed(filtered('/nowhere')).notes).toContain(say.mcpConfig.dropped('/nowhere', say.mcpConfig.why.missing));
+  });
+
+  it('reports the folders others can change by the topmost one that fails, and counts those that are not there', () => {
+    const open = { '/mnt/c': dir(0o777, 0, 0), '/mnt': dir(0o755, 0, 0), '/mnt/c/a': dir(0o777, 0, 0), '/mnt/c/b/bin': dir(0o777, 0, 0), '/opt/x': dir(0o777, 0, 0), '/opt': dir(0o755, 0, 0) };
+    const { notes } = printed(filtered('/mnt/c/a:/nowhere:/mnt/c/b/bin:/opt/x:/gone', { disk: disk(open) }));
+    expect(notes.split('\n').filter((line) => line.startsWith('Left out'))).toEqual([
+      say.mcpConfig.droppedMany(2, '/mnt/c', say.mcpConfig.why.writable),
+      say.mcpConfig.dropped('/opt/x', say.mcpConfig.why.writable),
+      say.mcpConfig.droppedMissing(2),
+    ]);
+  });
+
+  it('says what was left out first, then the programs, the warnings, and last where to paste', () => {
+    const { notes } = printed(filtered('.', { disk: disk({ '/usr/bin/tmux': null }) }));
+    const lines = notes.split('\n');
+    expect(lines.slice(0, 3)).toEqual([say.mcpConfig.dropped('.', say.mcpConfig.why.relative), say.mcpConfig.uses('git', '/usr/bin/git'), say.mcpConfig.uses('claude', `${HOME}/.local/bin/claude`)]);
+    expect(lines.slice(3)).toEqual([say.mcpConfig.noTmux, say.mcpConfig.seesAll, say.mcpConfig.pasteDesktop('%APPDATA%\\Claude\\claude_desktop_config.json')]);
   });
 
   it('drops a folder that is not a full path, the empty entry included', () => {
@@ -207,9 +230,16 @@ describe('the filtered PATH', () => {
 });
 
 describe('the programs', () => {
-  it.each(['git', 'claude'])('stops without %s', (name) => {
+  it.each(['git', 'claude'])('stops without %s, saying only that it is not in PATH', (name) => {
     const at = name === 'git' ? '/usr/bin/git' : `${HOME}/.local/bin/claude`;
     expect(refusal(buildConfig(inputs({ disk: disk({ [at]: null, [`${HOME}/.local/bin`]: dir(), '/usr/bin': dir(0o755, 0, 0) }) })))).toBe(say.mcpConfig.notInPath(name));
+  });
+
+  it.each(['git', 'claude'])('names the %s it found in a folder that is left out, and why', (name) => {
+    const over = { '/usr/bin/git': null, [`${HOME}/.local/bin/claude`]: null, [`${HOME}/.local/bin`]: dir(), '/usr/bin': dir(0o755, 0, 0), [`/home/ana/shop/bin/${name}`]: file() };
+    const kept = name === 'git' ? {} : { '/usr/bin/git': file(0o755, 0, 0) };
+    const result = buildConfig(inputs({ projects: ['/home/ana/shop'], disk: disk({ ...over, ...kept }) }, { PATH: `/home/ana/shop/bin:${PATH}` }));
+    expect(refusal(result)).toBe(say.mcpConfig.leftOut(name, `/home/ana/shop/bin/${name}`, say.mcpConfig.why.project));
   });
 
   it('passes over a file that cannot be run', () => {
@@ -226,6 +256,16 @@ describe('the programs', () => {
   it('warns without --only, and not with it', () => {
     expect(printed(buildConfig(inputs())).notes).toContain(say.mcpConfig.seesAll);
     expect(printed(buildConfig(inputs({ only: ['/home/ana/shop'] }))).notes).not.toContain(say.mcpConfig.seesAll);
+  });
+
+  it('warns of a program that a kept folder links into a project, or that others can change', () => {
+    const planted = '/home/ana/shop/claude';
+    const linked = buildConfig(inputs({ projects: ['/home/ana/shop'], disk: disk({ [planted]: file(), [`${HOME}/.local/bin/claude`]: null, [`${HOME}/.local/bin`]: dir() }, { [`${HOME}/.local/bin/claude`]: planted }) }));
+    expect(printed(linked).notes).toContain(say.mcpConfig.unsafeFile(planted));
+    const open = buildConfig(inputs({ disk: disk({ '/usr/bin/git': file(0o777, 0, 0), '/usr/bin/tmux': file(0o757, 0, 0) }) }));
+    for (const path of ['/usr/bin/git', '/usr/bin/tmux']) expect(printed(open).notes).toContain(say.mcpConfig.unsafeFile(path));
+    const asked = buildConfig(inputs({ projects: ['/home/ana/shop'], disk: disk({ [planted]: file(), '/opt': dir(0o755, 0, 0) }, { '/opt/claude': planted }) }, { REIN_CLAUDE_BIN: '/opt/claude' }));
+    expect(printed(asked).notes).toContain(say.mcpConfig.unsafeFile(planted));
   });
 
   it('prints rein’s own path with a warning when a project or another user can change it', () => {
