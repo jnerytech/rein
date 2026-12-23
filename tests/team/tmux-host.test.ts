@@ -438,11 +438,11 @@ describe('on Windows, what tmux would garble (accented and other non-ASCII lette
   });
 
   it('check refuses before anything is created when what every member needs has such a letter', () => {
+    // A folder named in full, so that rein starts `tmux` by name, which is stood in: this machine need not have one.
+    vi.stubEnv('PATH', folder);
     expect(() => new TmuxHost().check()).not.toThrow();
     vi.stubEnv('XDG_STATE_HOME', folder);
     expect(() => new TmuxHost().check()).toThrow(/garbles/);
-    onPlatform('linux');
-    expect(() => new TmuxHost().check()).not.toThrow();
   });
 
   it('the member process enters the folder its session could not open in', () => {

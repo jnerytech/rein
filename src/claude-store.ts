@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { dirname, join, sep } from 'node:path';
 import { readRegular } from './fs-util.js';
-import { home, realRoot, repositoryRoot } from './locations.js';
+import { home, realRoot, repositoryRoot, comparable } from './locations.js';
 import { customTitles, encodeProjectDir, parseProcStart } from './shared/claude-paths.js';
 
 // The one place that reads Claude Code's internal files. If Claude Code changes a format, the fix goes here.
@@ -91,11 +91,6 @@ export function claudeFolder(path: string): string {
   } catch {
     return path;
   }
-}
-
-/** Whether two folders are one, both written as `claudeFolder` does: Windows does not tell capitals apart, the drive letter included. */
-function sameFolder(a: string, b: string): boolean {
-  return process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
 }
 
 /** A repository's root with the drive letter the folder was opened with, when it is on that drive: a worktree's comes from git. */
@@ -293,7 +288,7 @@ export function scanSessions(
 
   const folder = claudeFolder(cwd);
   for (const data of readSessionFiles(claudeDir, needle)) {
-    if (typeof data.cwd !== 'string' || !sameFolder(data.cwd, folder) || typeof data.name !== 'string') continue;
+    if (typeof data.cwd !== 'string' || comparable(data.cwd) !== comparable(folder) || typeof data.name !== 'string') continue;
     if (!alive(data.pid, data.procStart)) continue;
     names.add(data.name);
     if (typeof data.sessionId === 'string') openIds.add(data.sessionId);

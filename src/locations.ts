@@ -82,6 +82,14 @@ export function git(cwd: string, ...args: string[]): string {
   return run.ok ? run.out.trim() : '';
 }
 
+/**
+ * `path` in the one form two folders are compared in. Windows does not tell capitals apart, the drive letter's
+ * included (a terminal opens `c:\…` or `C:\…`), nor `\` from `/`; elsewhere the path is as it is.
+ */
+export function comparable(path: string): string {
+  return process.platform === 'win32' ? path.replaceAll('\\', '/').toLowerCase() : path;
+}
+
 /** `root` with links resolved, as project keys and records have it. */
 export function realRoot(root: string): string {
   try {
