@@ -42,10 +42,10 @@ Nothing of this asks a question or stops a team. The noise is in texts, and the 
 
 ## Requirements and quality attributes
 
-- A user who starts a team and works with it never meets these subjects, in a menu, a question, a prompt, the help's first part or the first pages.
+- A user who starts a team and works with it never meets these subjects, in a menu, a question, a text that rein shows, the help's first part or the first pages.
 - No new switch, and no list of features to turn on. What turns something on is the act of setting it up.
-- The rules that protect the user reach every session that could need them, before it needs them.
-- Smaller prompts, not larger.
+- The rules that protect the user are in every session that could need them, before it needs them.
+- No larger prompts. The subject can stay in a prompt, which the user does not see, when a rule needs it.
 
 ## Options
 
@@ -74,30 +74,24 @@ Nothing of this asks a question or stops a team. The noise is in texts, and the 
 - **The team's small server, with `team_status`, `read_board` and `write_note`.** The notes and `/pause` need `write_note`. Nobody sets it up, and the first pages do not name it.
 - The team notes, `/pause` and the hub are part of the basic path.
 
-### 3. A team knows of other programs only where the project uses one
+### 3. The rules stay in every team; the tool comes with the first use
 
-**A session is told of other programs** when the project uses one, or the run's record has a member on one, removed or not. The project uses one when it has a finished `rein opencode login` or a yes to a provider. The yes is kept already in the project's private folder; a finished login is written beside it, without the key. The record counts because a login can be taken away while its member stays, or comes back later. Only then:
+**The rules on a member on another program stay in every prompt, always,** as today: that its words approve nothing, who verifies its work, and that it never pushes. The user never sees a prompt, and about 550 characters are a small price. A first version of this ADR took them out where no other program is used. reviewer-01 found three ways for such a member to reach a session without them: a login taken away while its member stays, a login made between two reads, and an old `--print-cmd` line. With the rules always there, none of the three exists. The mark `otherPrograms` and the checks of ADR 0021 do not change, and a first login asks for no restart.
 
-- the session's server offers `send_message`, and its permission is given;
-- the prompts of the lead and of the members have the paragraphs on another program, which become a block of their own;
-- the session record gets the mark `otherPrograms` (ADR 0021, section 1), which from now on means "started with all this".
+**`send_message` is offered only where it can be of use:** the project has a finished `rein opencode login` or a yes to a provider, or the run's record has a member on another program, removed or not. The yes is kept already in the project's private folder; a finished login is written beside it, without the key.
+- It is decided once for each start of a session, when its command line is composed: the permission is given there, and the server gets the answer as an argument. A restart of the server changes nothing.
+- A session that started before has no such tool, and writes with `rein team tell`. `rein team add --program` prints that command for the new member. In the `default` mode Claude Code then asks each time, until the session is started again.
 
-**It is decided once for each start of a session,** when its command line is composed, and handed on from there: to the prompt, to the server as an argument, and to the mark. None of them looks again. Otherwise a login in between, or a restart of the server, could give a session the tool and the mark without the rule. The mark is written at every start, also as `false`, so an old one does not outlive a resume.
-
-**Why not "only when the team has such a member":** Claude Code gets the tools and the prompt when the session starts, and the member can be added later. The mark covers that case. **Every path that starts such a member checks it:** `rein team add --program`, bringing back a removed one, and `resume`. While an open session lacks the mark, it refuses and gives the two commands, to resume the lead and to refresh the members. So a team that was open before the first login pays that once, and no session reads such a member's words without the rule that they approve nothing.
-
-**Known limit:** a lead opened by pasting the line of `--print-cmd` writes no session record (ADR 0021). It matters more now: a line printed before the login has no rule, while the record can hold a true mark of an earlier start. So, for a team with such a member, `--print-cmd` is for reading, and the opencode page says it.
-
-`rein team tell` stays, also as the way of a session with no tools. `/pause` names members on another program only when the run has one.
+`/pause` names members on another program only when the run has one, since the user sees that text.
 
 ### 4. How the steps not yet built fit
 
-- **opencode members (ADR 0021, steps 1f and 1h):** 1f adds commands and no menu item. Without opencode installed, or without a login, nothing of it shows. The proxy and the relay of 1h start only with such a member. Section 3 goes in before or with 1f, since 1f reads the mark.
+- **opencode members (ADR 0021, steps 1f and 1h):** 1f adds commands and no menu item. Without opencode installed, or without a login, nothing of it shows. The proxy and the relay of 1h start only with such a member. The output of `rein team add --program` (section 3) is part of 1f.
 - **Messages from outside (ADR 0022, step 3):** waits until the user asks for it. Between Claude sessions of the same user, Claude Code's own SendMessage reaches a lead already. When built, it is off until turned on for the project.
 
 ### 5. Menu, help and hub
 
-- "Profiles" is in the main menu once a profile exists, for the user or the project. It is not moved to "Project settings", which does not show outside a project, while a user's own profiles work in any folder. The first one is made with `rein profile add`.
+- "Profiles" is in the main menu once a profile exists, for the user or the project. Until then it is the last item of "Project settings". That screen does not show outside a project: there the first one is made with `rein profile add`.
 - `rein --help` and `rein team --help` end with a part "Advanced". It holds `rein mcp`, `rein profile`, later `rein opencode`, `rein team tell`, and the options `--profile`, `--profiles` and `--no-env`. The lead's prompt gets one line in place of that part: where to read it.
 - The notes' part of the prompt says "text copied from a web page or from outside the team's Claude sessions". The rule stays for everyone, without the subject.
 - The hub shows the `account` column only when the sessions differ, or one is not on the claude.ai login. A single session shows its account only when it is not on claude.ai.
@@ -112,24 +106,23 @@ Nothing of this asks a question or stops a team. The noise is in texts, and the 
 ## Alternatives considered
 
 - **Remove `send_message` for good:** a member on another program would be reached by a shell command, which in the `default` mode asks each time, and which failed with some texts (ADR 0022).
-- **Tell Claude Code of a new tool while the session runs:** the prompt's rules would still be missing, and they are the part that matters.
 - **Remove `team_status` and `read_board` too:** they cost 470 characters together, name nothing advanced, and the lead uses them. Kept.
 
 ## Consequences
 
-- Easier: a basic team's prompts are shorter, by about 1,100 characters for the lead and 800 for a member, tool included.
-- Harder: two shapes of the prompt to test, with and without another program.
-- A user who wants a first gateway does not find it in the menu, only in the help and the README.
+- Easier: a basic team has one tool less (540 characters) and a shorter help in the lead's prompt.
+- Kept on purpose: the rules on other programs, in teams that have none.
+- A user who wants a first gateway finds it one screen deeper, and outside a project only in the help and the README.
 - No one-way door: each part can be undone alone.
 
 ## Implementation plan
 
 After 0.54.0, each step alone:
 
-1. **The prompts and the tool** (section 3), with the line of `/pause`. Before or with step 1f of ADR 0021. Small.
-   *Verify:* in a project with no login, no prompt, tool or permission of the lead and of a member names another program; after a login, a new team has all three and the mark; a team open before it is refused with the two commands, and works after them; the three other tools work in both. A run with such a member, resumed after the login and the yes are gone, still has the rules, and so has one where it is brought back. A login made between the start of a session and a restart of its server adds no tool. A mark that was true is false after a start without the rules.
+1. **The tool and `/pause`** (section 3). Small.
+   *Verify:* with no login and no such member, no session has `send_message` or its permission, and `/pause` does not name another program. With a login, a new team has it. A run with such a member, resumed after the login and the yes are gone, has it too. A login made after the start of a session, and a restart of its server, add nothing. The rules are in the prompts in every case. The three other tools always work.
 2. **Menu, help and hub** (section 5), in both languages. Small.
-   *Verify:* the first screen of `rein` and the first part of both helps name no gateway, MCP or opencode; "Profiles" is absent with no profile, and there with one, in a project and outside; the account is absent when all is on claude.ai and present otherwise, in a team and in a single session.
+   *Verify:* the first screen of `rein` and the first part of both helps name no gateway, MCP or opencode; "Profiles" is absent from the main menu with no profile, and there with one, in a project and outside; without one it opens from "Project settings"; the account is absent when all is on claude.ai and present otherwise, in a team and in a single session.
 3. **Docs** (section 6), in both languages. Small. It can go in first, except for the opencode page.
    *Verify:* `tests/docs-structure.test.ts`, and a reading of the README, `usage.md` and `teams.md` from the top, looking for these subjects.
 
