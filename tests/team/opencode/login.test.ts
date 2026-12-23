@@ -39,13 +39,13 @@ describe.skipIf(WINDOWS)("the login of a project's opencode members", () => {
 
   it('says so when nothing was saved, whatever opencode ended with, and ends the server', async () => {
     const s = setup();
-    await expect(loginOpencode(s.options)).rejects.toThrow('nvidia is not logged in: opencode saved nothing.');
+    await expect(loginOpencode(s.options)).rejects.toThrow('opencode saved no new login for nvidia.');
     expect(isProcessAlive(s.logged('start')[0]!.pid as number)).toBe(false);
   });
 
   it('takes only a login that was not there before', async () => {
     const s = setup({ FAKE_LOGGED_IN: 'nvidia' });
-    await expect(loginOpencode(s.options)).rejects.toThrow('opencode saved nothing');
+    await expect(loginOpencode(s.options)).rejects.toThrow('opencode saved no new login');
     await expect(loginOpencode(setup({ FAKE_LOGGED_IN: 'nvidia', FAKE_LOGIN_SAVES: '1' }).options)).resolves.toBeUndefined();
   });
 
@@ -53,7 +53,7 @@ describe.skipIf(WINDOWS)("the login of a project's opencode members", () => {
     const s = setup({ FAKE_LOGIN_SAVES: '1' });
     const logging = loginOpencode(s.options);
     process.emit(signal, signal);
-    await expect(logging).rejects.toThrow('nvidia is not logged in');
+    await expect(logging).rejects.toThrow('opencode saved no new login for nvidia');
     expect(s.logged('login')).toEqual([]);
     expect(isProcessAlive(s.logged('start')[0]!.pid as number)).toBe(false);
     expect(process.listenerCount(signal)).toBeLessThanOrEqual(1);

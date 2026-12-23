@@ -51,6 +51,9 @@ Usage:
                               Have Claude write a copy of built-in personas in your language to read. rein
                               never sends it to a model; it is a translation and may differ from the English
   rein team [...]             Start or manage a team of personas (rein team --help)
+  rein opencode login <provider>
+                              Log in to a model provider for the opencode members of this project's
+                              teams; run it in the project, in a terminal of your own
   rein mcp [--only <folder>]...
                               Serve your teams and personas to another AI program (MCP, over standard
                               input and output): the teams, their status and boards, and the text of a

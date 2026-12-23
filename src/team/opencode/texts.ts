@@ -30,7 +30,7 @@ const en = {
   badName: (name: string) => `"${name}" is not the name of an environment variable.`,
   loginNeedsTerminal: (command: string) => `A login is typed by a person: run \`${command}\` in a terminal outside any session.`,
   badProvider: (provider: string) => `"${provider}" is not the name of a provider.`,
-  loginFailed: (provider: string) => `${provider} is not logged in: opencode saved nothing.`,
+  loginFailed: (provider: string) => `opencode saved no new login for ${provider}.`,
 };
 
 export type OpencodeTexts = typeof en;
@@ -62,7 +62,7 @@ const ptBR: OpencodeTexts = {
   badName: (name) => `"${name}" não é o nome de uma variável de ambiente.`,
   loginNeedsTerminal: (command) => `O login é digitado por uma pessoa: rode \`${command}\` num terminal fora de qualquer sessão.`,
   badProvider: (provider) => `"${provider}" não é o nome de um provedor.`,
-  loginFailed: (provider) => `${provider} não está conectado: o opencode não gravou nada.`,
+  loginFailed: (provider) => `o opencode não gravou um login novo para ${provider}.`,
 };
 
 export const textsFor = (lang: string | undefined): OpencodeTexts => (lang === 'pt-BR' ? ptBR : en);

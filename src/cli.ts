@@ -31,6 +31,7 @@ import { latestOrNewSession, timeAgo } from './session-name.js';
 import { activeMemberCount, activeRuns } from './team/active-runs.js';
 import { carryOutChoice, runTeam } from './team/index.js';
 import { runTeamMenu } from './team/menu.js';
+import { runOpencode } from './team/opencode/command.js';
 
 
 
@@ -193,6 +194,9 @@ async function main(): Promise<void> {
     }
     case 'team':
       await runTeam(parsed.argv, catalog, parsed.lang);
+      return;
+    case 'opencode':
+      await runOpencode(parsed.argv, parsed.lang ?? (process.env.REIN_LANG || undefined), { cwd: process.cwd(), env: process.env, terminal: Boolean(process.stdin.isTTY && process.stdout.isTTY) });
       return;
     case 'context':
       if (parsed.argv[0] === 'review') {
