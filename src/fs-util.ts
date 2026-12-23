@@ -252,13 +252,14 @@ const MAX_REGULAR_BYTES = 16 * 1024 * 1024;
 /**
  * As `readFileSync`, for a regular file alone, through links as before. A plain read of a named pipe put in a file's place
  * waits for a writer for ever, so the file is opened with `O_NONBLOCK` and checked on its descriptor. Throws as
- * `readFileSync` does (`ENOENT`...), and `EFTYPE` for what is not a regular file or is far too large.
+ * `readFileSync` does (`ENOENT`...), and `EFTYPE` for what is not a regular file or is larger than `max` (pass `Infinity`
+ * for a file that grows without end, as a conversation).
  */
-export function readRegular(file: string): Buffer {
+export function readRegular(file: string, max: number = MAX_REGULAR_BYTES): Buffer {
   const fd = openSync(file, constants.O_RDONLY | constants.O_NONBLOCK);
   try {
     const stat = fstatSync(fd);
-    if (!stat.isFile() || stat.size > MAX_REGULAR_BYTES) throw Object.assign(new Error(`${file} is not a file that rein reads`), { code: stat.isDirectory() ? 'EISDIR' : 'EFTYPE' });
+    if (!stat.isFile() || stat.size > max) throw Object.assign(new Error(`${file} is not a file that rein reads`), { code: stat.isDirectory() ? 'EISDIR' : 'EFTYPE' });
     return readFileSync(fd);
   } finally {
     closeSync(fd);

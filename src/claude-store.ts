@@ -86,9 +86,10 @@ function safeRead(path: string): string | undefined {
   }
 }
 
+/** A conversation: regular files only, of any size, since one grows without end. */
 function safeReadBytes(path: string): Buffer | undefined {
   try {
-    return readRegular(path);
+    return readRegular(path, Infinity);
   } catch {
     return undefined;
   }

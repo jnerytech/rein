@@ -65,6 +65,14 @@ describe('fsClaudeStore', () => {
     expect(store.savedSessions('/elsewhere')).toEqual([]);
   });
 
+  // A conversation grows without end: the limit of what rein reads elsewhere does not hold for it.
+  it('finds a conversation larger than any other file it reads', () => {
+    const { claudeDir, transcript, title, store } = setup();
+    transcript('long', [title(name), { type: 'user', message: 'x'.repeat(17 * 1024 * 1024) }]);
+    expect(store.findSaved(cwd, name)?.id).toBe('long');
+    expect([...scanSessions(claudeDir, cwd, 'imgx-team').names]).toContain(name);
+  });
+
   it('excludes transcripts older than since, and open ones', () => {
     const { session, transcript, title, store } = setup();
     transcript('old-run', [title(name)], '2026-01-01');
