@@ -11,7 +11,7 @@ import { activeMembers, hostOf, memberCwd, refuseOlder, stoppedMessage, type Run
 import { checkTeamProfiles, profileNames, recordHosts } from './profiles.js';
 import { forwardedEnv, memberCommand, sessionResumeId } from './session-args.js';
 import { requireTrustedMembers } from './start.js';
-import { ensureWorktree, requirePlaces, WorktreeError } from './workspace.js';
+import { ensureWorktree, requireOwnFolder, requirePlaces, WorktreeError } from './workspace.js';
 
 /** How long a stopped member's Claude Code may take to leave the live sessions. */
 const CLOSE_TIMEOUT_MS = 4000;
@@ -90,6 +90,7 @@ function refreshMember(runId: string, name: string, force: boolean, catalog: Per
   // Before the stop too: a member that cannot start again must not be stopped. Its disk may have gone since the first member.
   try {
     requirePlaces(run, [member], ports);
+    requireOwnFolder(run, member, ports);
     checkConnection(ports, memberCwd(run, member), run.options.lang, run.options.network);
   } catch (err) {
     if (err instanceof WorktreeError) return { kind: 'failed', refused: err.message };

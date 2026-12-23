@@ -1,4 +1,4 @@
-import { accessSync, constants, existsSync, lstatSync, rmdirSync } from 'node:fs';
+import { accessSync, constants, existsSync, lstatSync, rmdirSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { RefusedError } from '../args.js';
 import { plain } from '../fs-util.js';
@@ -7,7 +7,7 @@ import { textsFor } from '../menu-texts.js';
 import { personaWorkspace, type PersonaCatalog, type Workspace } from '../personas.js';
 import type { TeamPorts } from './ports.js';
 import { stateDir, type MemberWorktree, type RunMember, type TeamRun } from './registry.js';
-import { create, isListed, listedWorktrees, realFolder, remove, type Git, type WorktreeSpec } from './worktree.js';
+import { create, isListed, listedWorktrees, lockOnDisk, realFolder, remove, type Git, type WorktreeSpec } from './worktree.js';
 
 /**
  * Where each team member works (ADR 0005, step 3): the main checkout, or a git worktree of its own
@@ -91,6 +91,28 @@ export function worktreeBase(cwd: string, enabled: boolean, git: Git): WorktreeB
 function physical(path: string): string {
   const parent = dirname(path);
   return existsSync(path) || parent === path ? realRoot(path) : join(physical(parent), basename(path));
+}
+
+/** Whether a part of `path` is a link, one that leads nowhere included, which `physical` does not see. */
+function throughLink(path: string): boolean {
+  for (let at = path; dirname(at) !== at; at = dirname(at)) {
+    try {
+      if (lstatSync(at).isSymbolicLink()) return true;
+    } catch {
+      // Not there, or not to be looked at: nothing can be reached through it.
+    }
+  }
+  return false;
+}
+
+/** Whether nothing is at `path`. Failing to look at it is not that. */
+function isDeleted(path: string): boolean {
+  try {
+    statSync(path);
+    return false;
+  } catch (err) {
+    return codeOf(err) === 'ENOENT';
+  }
 }
 
 /**
@@ -197,6 +219,8 @@ export function requirePlaces(run: TeamRun, members: readonly RunMember[], ports
 export function choosePlace(run: string, lang: string, ports: TeamPorts): { dir: string; mount: string } {
   const folder = physical(worktreesDir(run, ports.env));
   const texts = textsFor(lang).place;
+  // A link at the run's folder would record a folder that `runWorktreesDir` refuses afterwards.
+  if (basename(folder) !== run) throw new WorktreeError(texts.linked(plain(worktreesDir(run, ports.env))));
   const deviceOf = (path: string): number | undefined => {
     try {
       return ports.deviceOf(path);
@@ -237,7 +261,11 @@ const lockReasonFor = (run: TeamRun): string => `rein team ${run.run}`;
 function deniedByGit(run: TeamRun, spec: WorktreeSpec, git: Git, lang: string): string | undefined {
   const texts = textsFor(lang).place;
   const listed = listedWorktrees(git, spec.repo);
-  if (!listed) return texts.notWorktree(plain(spec.path));
+  if (!listed) {
+    // git cannot be asked about a repository that was deleted, and with the worktree gone too there is nothing left to protect.
+    const nothingLeft = isDeleted(spec.path) && isDeleted(run.cwd) && !existsSync(join(spec.repo, '.git'));
+    return nothingLeft ? undefined : texts.notWorktree(plain(spec.path));
+  }
   const path = realFolder(spec.path);
   const ref = `refs/heads/${spec.branch}`;
   // git may delete a branch by `update-ref` while another folder has it checked out.
@@ -247,7 +275,7 @@ function deniedByGit(run: TeamRun, spec: WorktreeSpec, git: Git, lang: string): 
   const there = existsSync(spec.path);
   // A folder that is gone and that git no longer lists leaves only the branch to clean.
   if (!own) return there ? texts.notWorktree(plain(spec.path)) : undefined;
-  if (own.lock !== lockReasonFor(run) && own.branch !== ref) return texts.notWorktree(plain(spec.path));
+  if (own.branch !== ref && (own.lock ?? lockOnDisk(git, spec.repo, path)) !== lockReasonFor(run)) return texts.notWorktree(plain(spec.path));
   if (!there) return undefined;
   // A worktree without its `.git` file, inside a repository, would take git commands to that repository.
   const top = git(spec.path, ['rev-parse', '--show-toplevel']);
@@ -271,16 +299,28 @@ export function ownWorktree(run: TeamRun, member: string, spec: WorktreeSpec, po
   const onePart = member === basename(member) && member !== '..' && member !== '.';
   if (!onePart || !isAbsolute(spec.path) || spec.branch !== branchFor(run.run, member)) return notRecorded;
   // Removing through a link would empty the folder it points to.
-  if (physical(spec.path) !== spec.path) return texts.linked(plain(spec.path));
+  if (throughLink(spec.path) || physical(spec.path) !== spec.path) return texts.linked(plain(spec.path));
   if (spec.path !== join(dir, member)) return notRecorded;
   return deniedByGit(run, spec, git, lang);
 }
 
+/**
+ * Why `member` could not start in its worktree, or undefined when it could: asked before anything stops or
+ * starts for it. A folder that is there is asked what its process asks; one that is gone, what making it again asks.
+ */
+export function startRefusal(run: TeamRun, member: RunMember, ports: TeamPorts): string | undefined {
+  const spec = worktreeSpec(run, member, ports);
+  if (!spec) return undefined;
+  const why = existsSync(spec.path)
+    ? deniedByGit(run, spec, ports.git, run.options.lang)
+    : ownWorktree(run, member.name, spec, ports, ports.git, run.options.lang);
+  return why && `${member.name}: ${why}`;
+}
+
 /** Refuses to start a member in a folder that git does not confirm as its worktree. */
 export function requireOwnFolder(run: TeamRun, member: RunMember, ports: TeamPorts): void {
-  const spec = worktreeSpec(run, member, ports);
-  const why = spec && deniedByGit(run, spec, ports.git, run.options.lang);
-  if (why) throw new WorktreeError(`${member.name}: ${why}`);
+  const why = startRefusal(run, member, ports);
+  if (why) throw new WorktreeError(why);
 }
 
 /** `new`: a member's first worktree, which must not exist. `again`: made again from the member's branch, else from the base. */

@@ -24,7 +24,7 @@ import { leadArgs, forwardedEnv, memberArgs, memberCommand, sessionResumeId, war
 import { checkTeamProfiles, profileFilesOf, profileNames, sessionOf, withHosts } from './profiles.js';
 import { launchLead, printMembers, requireTrustedMembers, warnNoHost } from './start.js';
 import { sweepRun } from './sweep.js';
-import { requirePlaces } from './workspace.js';
+import { requirePlaces, runWorktreesDir, startRefusal } from './workspace.js';
 
 /** What `rein team resume` does with a member: leave it, start it, or kill its dead pane and start it. */
 export type MemberAction = 'keep' | 'start' | 'restart';
@@ -265,7 +265,19 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
   }
   const words = textsFor(run.options.lang).change;
   refuseTakenBoard(run, ports);
-  const decision = planResume(run, undefined, ports);
+  // The lead's deny rules need the run's worktrees folder: a record that names a wrong one refuses here, before a member starts.
+  if (run.options.worktrees) runWorktreesDir(run, ports.env);
+  const planned = planResume(run, undefined, ports);
+  // A member that could not start in its worktree is left out and said, and the others resume.
+  const refusals = new Map(planned.members.flatMap(({ member, action }) => {
+    const why = action === 'keep' ? undefined : startRefusal(run, member, ports);
+    return why ? [[member.name, why] as const] : [];
+  }));
+  const decision = { ...planned, members: planned.members.filter(({ member }) => !refusals.has(member.name)) };
+  for (const why of refusals.values()) {
+    if (opts.printCmd) out.info(`# ${why}`);
+    else out.warn(`rein: ${why}`);
+  }
   // The lead's guard on Windows needs a newer Claude Code (ADR 0004).
   const checkGuard = (): void => {
     const unread = checkGuardVersion(claudeBin(ports.env), textsFor(run.options.lang), ports.platform);

@@ -148,7 +148,8 @@ function whyHeld(held: SweepEntry[]): { working: string[]; reasons: string } {
 function dryRunLine(entry: PruneEntry, now: Date, withFolder: boolean, ports: TeamPorts, discard: boolean | undefined, home?: string): string {
   if (entry.state === 'running') return `${entry.run.run} is running: skipped`;
   if ((entry.run as ReadRun).newer) return `${entry.run.run} was written by a newer rein: skipped`;
-  const kept = discard ? [] : keptWork(sweepRun(entry.run.run, ports, { dryRun: true, leaving: true }));
+  // With `--discard` too: what rein cannot confirm as a member's stays, and the real command says so.
+  const kept = keptWork(sweepRun(entry.run.run, ports, { dryRun: true, leaving: true, discard }));
   if (kept.length) {
     const { working, reasons } = whyHeld(kept);
     const holds = working.length ? `holds work in worktrees: skipped (${working.join(', ')}); rein team prune --discard drops it` : 'is skipped';

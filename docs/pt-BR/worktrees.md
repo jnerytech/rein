@@ -89,9 +89,11 @@ Antes de um reset, de uma remoção ou de um descarte, mesmo com `--discard`, el
 - o git lista essa pasta como a worktree deste membro, e não mostra a branch em nenhuma outra pasta.
 
 Quando uma dessas falha, o rein mantém a worktree e a branch e diz por quê. Um membro não inicia numa pasta
-que o git não confirma como a worktree dele. O `prune` remove só as worktrees que o rein criou e depois a
-pasta da run, quando ela fica vazia: os seus arquivos ficam, assim como um link que você tenha feito nessa
-pasta e a pasta para onde ele aponta.
+que o git não confirma como a worktree dele: o `resume` deixa esse membro de fora e traz os outros de volta, e
+o `refresh` não o para. O `resume` não inicia nada quando o registro aponta uma pasta de worktrees errada. O
+`prune` remove só as worktrees que o rein criou e depois a pasta da run, quando ela fica vazia: os seus
+arquivos ficam, assim como um link que você tenha feito nessa pasta e a pasta para onde ele aponta. Quando a
+pasta do projeto e a worktree de um membro não existem mais, não sobra nada a proteger, e o `prune` remove a run.
 
 ## Um disco que não está montado
 

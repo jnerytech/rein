@@ -5,7 +5,8 @@ import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { removeMember, stopRun } from '../../src/team/commands.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { addMember, refreshMembers, resumeTeam, runMemberSession, startTeam } from '../../src/team/launch.js';
-import { pruneRuns } from '../../src/team/prune.js';
+import { absoluteRulePath } from '../../src/team/lead-settings.js';
+import { prune, pruneRuns } from '../../src/team/prune.js';
 import { fsRunStore, stateDir, type TeamRun } from '../../src/team/registry.js';
 import { leadArgs, sessionResumeId } from '../../src/team/session-args.js';
 import { setTeam } from '../../src/team/set.js';
@@ -148,7 +149,7 @@ describe('the folder of a run', () => {
     expect(denyRules(f).some((rule) => rule.includes('/elsewhere/'))).toBe(true);
     // A member can write the record: the folders it names for the members stay denied, wherever `dir` points.
     const old = memberNamed(f, 'developer-01').worktree!.root;
-    expect(denyRules(f)).toContainEqual(expect.stringContaining(`${old.slice(old.indexOf('state-real'))}/**`));
+    expect(denyRules(f)).toContain(`Edit(${absoluteRulePath(old)}/**)`);
   });
 
   it('refuses a folder not named for the run: no new member, no lead, and prune keeps the run', () => {
@@ -257,6 +258,111 @@ describe('safe removal', () => {
   const discard = (f: Fixture, id = theRun(f).run) => sweepRun(id, f.ports, { leaving: true, discard: true });
   const said = (f: Fixture) => f.ports.warnings.join('\n');
 
+  it.each(['member', 'run'])('keeps a worktree whose %s folder is a link that leads nowhere', (which) => {
+    const { f, folder, wt, branch } = merged();
+    write(join(wt, 'wip.txt'), 'wip');
+    const at = which === 'member' ? wt : folder;
+    const moved = join(f.base, 'moved');
+    renameSync(at, moved);
+    symlinkSync(moved, at, 'junction');
+    renameSync(moved, join(f.base, 'unplugged'));
+    for (const opts of [{ leaving: true }, { leaving: true, discard: true }]) {
+      expect(sweepRun(theRun(f).run, f.ports, opts)).toMatchObject([{ outcome: 'kept', refused: true }]);
+    }
+    expect(said(f)).toContain('goes through a link');
+    expect(branches(f)).toContain(branch);
+    expect(sh(f.repo, 'worktree', 'list')).toContain('developer-01');
+  });
+
+  it.each([false, true])('prunes a run whose project folder and worktree are both gone (discard %s)', (discard) => {
+    const { f, run } = merged();
+    sweepRun(run, f.ports, { leaving: true });
+    rmSync(f.repo, { recursive: true, force: true });
+    expect(pruneRuns([theRun(f)], f.ports, { discard })).toEqual([run]);
+  });
+
+  it('keeps a run whose worktree is gone while the project is there and git fails', () => {
+    const { f, run } = merged();
+    sweepRun(run, f.ports, { leaving: true });
+    f.ports.git = () => ({ ok: false, out: '', err: 'broken for the test' });
+    expect(pruneRuns([theRun(f)], f.ports, { discard: true })).toEqual([]);
+    expect(said(f)).toContain('git does not confirm');
+  });
+
+  it('reads the lock from git\'s files when git does not list it, as before 2.31', () => {
+    const { f, wt } = merged();
+    sh(wt, 'checkout', '-q', '--detach');
+    const git = f.ports.git;
+    f.ports.git = (cwd, args, input) => {
+      const result = git(cwd, args, input);
+      return args.includes('--porcelain') && args[0] === 'worktree' ? { ...result, out: result.out.replace(/^locked.*\n/gm, '') } : result;
+    };
+    expect(discard(f)).toMatchObject([{ outcome: 'discarded' }]);
+    expect(existsSync(wt)).toBe(false);
+  });
+
+  it('says in a dry run with --discard what the real one keeps', async () => {
+    const { f, run, wt } = merged();
+    rmSync(join(wt, '.git'));
+    await prune({ runs: [run], all: false, yes: true, dryRun: true, discard: true }, { ports: f.ports, cwd: f.repo, interactive: false });
+    const lines = f.ports.info.join('\n');
+    expect(lines).not.toContain('Would delete');
+    expect(lines).toContain(`${run} is skipped`);
+  });
+
+  /** A second checkout of the member's branch, which git itself only makes when forced. */
+  const useBranchElsewhere = (f: Fixture, branch: string) => sh(f.repo, 'worktree', 'add', '-q', '--force', join(f.base, 'other'), branch);
+
+  it('does not stop a member that could not start again when it is refreshed', () => {
+    const f = fixture();
+    start(f);
+    useBranchElsewhere(f, memberNamed(f, 'developer-01').worktree!.branch);
+    idle(f, 'developer-01');
+    expect(() => refreshMembers(theRun(f), ['developer-01'], {}, catalog, f.ports)).toThrow('in use in');
+    expect(f.ports.claude.live.size).toBe(1);
+    expect(f.ports.host.starts).toEqual([]);
+  });
+
+  it('leaves out of a resume the member that could not start, and brings back the others', () => {
+    const f = fixture();
+    start(f);
+    addMember(theRun(f), 'developer', {}, catalog, NOW, f.ports);
+    // git fails for the stop, so it leaves the worktrees where they are.
+    stopRun(theRun(f), { ...f.ports, git: () => ({ ok: false, out: '', err: 'kept for the test' }) });
+    useBranchElsewhere(f, memberNamed(f, 'developer-01').worktree!.branch);
+    f.ports.host.starts.length = 0;
+    f.ports.warnings.length = 0;
+    resumeTeam(theRun(f), catalog, { interactive: false, now: NOW }, f.ports);
+    expect(f.ports.host.starts).toHaveLength(1);
+    expect(said(f)).toMatch(/developer-01: git shows the branch .* in use in/);
+  });
+
+  it('starts nothing on a resume when the record names a folder not named for the run', () => {
+    const f = fixture();
+    start(f);
+    stopRun(theRun(f), f.ports);
+    f.ports.host.starts.length = 0;
+    change(f, (r) => {
+      r.options.worktrees!.dir = join(f.base, 'elsewhere');
+    });
+    const before = readFileSync(recordFile(f), 'utf8');
+    expect(() => resumeTeam(theRun(f), catalog, { interactive: false, now: NOW }, f.ports)).toThrow('is not one rein makes for this run');
+    expect(f.ports.host.starts).toEqual([]);
+    expect(readFileSync(recordFile(f), 'utf8')).toBe(before);
+  });
+
+  it('does not turn worktrees on in a run folder that is a link to another name', () => {
+    const f = fixture();
+    start(f, false);
+    const data = join(f.base, 'data');
+    mkdirSync(data);
+    mkdirSync(f.place, { recursive: true });
+    symlinkSync(data, join(f.place, theRun(f).run), 'junction');
+    const before = readFileSync(recordFile(f), 'utf8');
+    expect(() => setTeam(theRun(f), { worktrees: true }, catalog, f.ports)).toThrow('goes through a link');
+    expect(readFileSync(recordFile(f), 'utf8')).toBe(before);
+  });
+
   it('keeps a member folder that became a link, and what it leads to', () => {
     const { f, wt, branch } = merged();
     const moved = join(f.base, 'moved');
@@ -358,7 +464,10 @@ describe('safe removal', () => {
     expect(discard(f)).toMatchObject([{ outcome: 'kept', refused: true }]);
     expect(said(f)).toContain(`git shows the branch ${branch} in use`);
     expect(branches(f)).toContain(branch);
-    expect(() => resumeTeam(theRun(f), catalog, { interactive: false, now: NOW }, f.ports)).toThrow('in use');
+    f.ports.warnings.length = 0;
+    resumeTeam(theRun(f), catalog, { interactive: false, now: NOW }, f.ports);
+    expect(f.ports.host.starts).toEqual([]);
+    expect(said(f)).toContain(`developer-01: git shows the branch ${branch} in use`);
     expect(existsSync(join(f.base, 'mine', 'a.txt'))).toBe(true);
   });
 

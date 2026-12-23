@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, lstatSync, mkdirSync, realpathSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { copyNewFile } from '../fs-util.js';
 import { runGit, type GitResult } from '../locations.js';
@@ -328,6 +328,26 @@ export function listedWorktrees(git: Git, repo: string): ListedWorktree[] | unde
       const value = (key: string) => lines.find((line) => line.startsWith(`${key} `))?.slice(key.length + 1).trim();
       return { path: realFolder(value('worktree')!), branch: value('branch'), lock: value('locked') };
     });
+}
+
+/** Why the worktree at `path` (see `realFolder`) is locked, read from git's own files: git before 2.31 does not list it. */
+export function lockOnDisk(git: Git, repo: string, path: string): string | undefined {
+  const common = read(git, repo, 'rev-parse', '--git-common-dir');
+  if (common === undefined) return undefined;
+  const entries = resolve(repo, common, 'worktrees');
+  const text = (file: string): string | undefined => {
+    try {
+      return readFileSync(file, 'utf8').trim();
+    } catch {
+      return undefined;
+    }
+  };
+  for (const name of existsSync(entries) ? readdirSync(entries) : []) {
+    // `gitdir` names the worktree's `.git` file.
+    const gitdir = text(join(entries, name, 'gitdir'));
+    if (gitdir !== undefined && realFolder(dirname(resolve(entries, name, gitdir))) === path) return text(join(entries, name, 'locked'));
+  }
+  return undefined;
 }
 
 /** Whether git lists a worktree at `path`; undefined when git does not answer. */
