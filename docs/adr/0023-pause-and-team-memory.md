@@ -2,7 +2,7 @@
 id: "0023"
 title: "/pause stops a team safely, and the team keeps its notes in the project's .rein/memory"
 status: accepted
-implementation: not-started
+implementation: partial
 date: 2026-12-23
 related: ["0004", "0005", "0007", "0011", "0013", "0018", "0021", "0022"]
 supersedes: []
@@ -246,6 +246,8 @@ The notes were written for the team, so `--share` never copies them. The lead se
 - **One-way doors:** none that is hard. The folder and the frontmatter are plain files; the tool's name goes in prompts.
 
 ## Implementation plan
+
+**On 2026-12-23 steps 1 and 2 are done** (merged in 7a6425b and 7fdc72d); step 3 is not started.
 
 **The notes come first, then `/pause`.** `/pause` could ship without the tool: a member would write the lead's part, by hand, with no index, and a member in a worktree would be asked for permission in `default` mode. All of that would be thrown away one step later. The server it needs is built (ADR 0022, step 1), so step 1 here is small. If that server is held back, `/pause` goes first in this poorer form.
 
