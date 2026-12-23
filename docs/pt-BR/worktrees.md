@@ -55,8 +55,9 @@ para os membros adicionados depois, então as conversas deles continuam.
 **Equipes que já existem.** Uma equipe iniciada antes de o rein ter essa escolha mantém as worktrees na pasta de estado
 do rein, `<state>/teams/worktrees/<run>/<member>` (`$XDG_STATE_HOME/rein`, por padrão `~/.local/state/rein`). Nada é
 movido: você a retoma, adiciona membros, varre e apaga como antes, e ela continua recebendo as cópias dos arquivos
-ignorados. Isso vale também quando você liga as worktrees dela depois. Das regras abaixo, só a de dono e permissão de
-escrita pode parar uma equipe dessas; as outras avisam.
+ignorados. Isso vale também quando você liga as worktrees dela depois. Para uma equipe dessas, o rein só avisa sobre onde a
+pasta fica e como é o caminho dela. Ele continua recusando uma pasta que outro usuário consiga alterar, em que o rein
+não consiga escrever, ou cujo disco não está montado.
 
 ### Pastas que o rein aceita
 

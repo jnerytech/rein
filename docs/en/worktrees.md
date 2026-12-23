@@ -55,8 +55,9 @@ added later, so their conversations resume.
 **Teams that already exist.** A team started before rein had this choice keeps its worktrees in rein's state folder,
 `<state>/teams/worktrees/<run>/<member>` (`$XDG_STATE_HOME/rein`, by default `~/.local/state/rein`). Nothing is moved:
 you resume it, add members to it, sweep and prune it as before, and it keeps getting its copies of ignored files.
-This counts too when you turn worktrees on for it later. Of the rules below, only the one about owners and write
-access can stop such a team; the others warn.
+This counts too when you turn worktrees on for it later. For such a team, rein only warns about where the folder is
+and how its path reads. It still refuses a folder that another user could change, that rein cannot write to, or whose
+disk is not mounted.
 
 ### Folders rein accepts
 
