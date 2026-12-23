@@ -6,7 +6,7 @@ import { insideSession } from './connection.js';
 import { editorCommand } from './editor-command.js';
 import { LocalizedError, RefusedError, unknownPersona, UsageError } from './args.js';
 import { type ContextLayer, CONTEXT_SEGMENTS, configPathProblem, contextBase, contextDirs, contextFolder, lineCount, linesLabel, MAX_CONTEXT_LINES, projectKey, projectName, readContextFile, reinPathProblem } from './context.js';
-import { checkoutRoot, contextRoot, findProjectRoot, git, home, onDiskName, physical, projectReinDir, realRoot, reinConfigDir, reinStateDir, repositoryRoot, sameFolder } from './locations.js';
+import { checkoutRoot, comparable, contextRoot, findProjectRoot, git, home, onDiskName, physical, projectReinDir, realRoot, reinConfigDir, reinStateDir, repositoryRoot, sameFolder } from './locations.js';
 import { copyNewFile, plain, readRegular, writeFileAtomic, writeJsonAtomic, writeNewFile } from './fs-util.js';
 import { ALL_COMPLEMENT, builtinPersonaNames, privatePersonaDir } from './personas.js';
 import { MENU_TEXTS, type MenuTexts } from './menu-texts.js';
@@ -726,12 +726,12 @@ export function planStorage(root: string, mode: StorageMode, opts: StorageOption
     const [source, target] = mode === 'repo' ? [kept, inRepo] : [inRepo, kept];
     // Specs the repository committed, and this machine did not choose to track, are not rein's to take out; nor any note it committed.
     const tracked = folder === 'memory' ? trackedNotes : folder === 'specs' && !choseToTrack(env, key, 'specs') ? trackedSpecs : undefined;
-    const theirs = tracked && source === inRepo ? new Set(tracked(root)) : undefined;
+    const theirs = tracked && source === inRepo ? new Set(tracked(root).map(comparable)) : undefined;
     // The notes' index is written again where they go: both places may have one.
-    const files = theirs?.has(`${REIN_DIR}/${folder}`)
+    const files = theirs?.has(comparable(`${REIN_DIR}/${folder}`))
       ? []
       : filesBelow(source, '', t).filter(
-          (file) => file !== '.gitignore' && !(folder === 'memory' && file === NOTES_INDEX) && !theirs?.has(`${REIN_DIR}/${folder}/${file}`),
+          (file) => file !== '.gitignore' && !(folder === 'memory' && file === NOTES_INDEX) && !theirs?.has(comparable(`${REIN_DIR}/${folder}/${file}`)),
         );
     // The record of the caller's own team names its specs, board and notes; an archive is read by nobody.
     if (ownRuns && folder !== 'boards' && files.length) stays.push(folder);

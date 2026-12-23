@@ -1332,6 +1332,23 @@ describe('rein project store: specs, board archives and the project board', () =
     expect(existsSync(join(keyDir, 'specs', 'SP-01-a.md'))).toBe(true);
   });
 
+  it('on Windows leaves a spec the repository committed, whatever capitals git has it under', () => {
+    const real = process.platform;
+    const { root, keyDir, repoDir, set } = storeSandbox();
+    write(join(repoDir, 'specs', 'theirs.md'), 'theirs');
+    // As after a folder and a file were renamed in capitals alone: git keeps the old ones.
+    const blob = execFileSync('git', ['hash-object', '-w', join(repoDir, 'specs', 'theirs.md')], { cwd: root, encoding: 'utf8' }).trim();
+    execFileSync('git', ['update-index', '--add', '--cacheinfo', `100644,${blob},.rein/Specs/Theirs.md`], { cwd: root });
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
+    try {
+      set('external');
+    } finally {
+      Object.defineProperty(process, 'platform', { value: real, configurable: true });
+    }
+    expect(readFileSync(join(repoDir, 'specs', 'theirs.md'), 'utf8')).toBe('theirs');
+    expect(existsSync(join(keyDir, 'specs', 'theirs.md'))).toBe(false);
+  });
+
   it('leaves the specs and the project board while the caller\'s own team runs, and says so', () => {
     const { root, keyDir, repoDir, env, set } = storeSandbox();
     set('external');
