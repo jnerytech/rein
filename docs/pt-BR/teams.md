@@ -208,6 +208,8 @@ contexto e o custo de cada sessão enquanto elas trabalham, use o [hub do rein](
 líder. Os membros recebem um preâmbulo com os colegas e as regras da equipe, e se apresentam
 à líder quando começam.
 
+Um membro também pode rodar em outro agente de programação: veja [Membros no opencode](opencode.md).
+
 **Padrões das sessões.** A líder e cada membro começam com
 [compactação em 400K](usage.md#janela-de-contexto-compactação-em-400k) (uma equipe pode escolher
 outras [janelas](#janela-de-compactação-por-sessão)). Só a líder começa com

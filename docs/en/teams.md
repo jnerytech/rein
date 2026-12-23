@@ -208,6 +208,8 @@ context and cost while they work, use the [rein hub](hub.md#watching-the-team-th
 lead's prompt. Members get a preamble with their teammates and the team's rules, and introduce
 themselves to the lead when they start.
 
+A member can also run on another coding agent: see [Members on opencode](opencode.md).
+
 **Session defaults.** The lead and every member start with
 [compaction at 400K](usage.md#context-window-compaction-at-400k) (a team can choose
 other [windows](#compaction-window-per-session)). Only the lead starts with

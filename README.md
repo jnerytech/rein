@@ -93,6 +93,7 @@ Models, efforts, your own personas and the method behind them are in [Personas](
 | [Project context](docs/en/project-context.md) | Context files that tell every persona about your project |
 | [Project files](docs/en/project-files.md) | Where rein keeps its files, `.rein/` in git, specs and the task board |
 | [Teams](docs/en/teams.md) | Start a team, the lead, how work flows, team options and files |
+| [Members on opencode](docs/en/opencode.md) | A team member on another coding agent and provider: how to add one, what it receives, what it cannot do |
 | [Worktrees](docs/en/worktrees.md) | Where team members work, and how rein sweeps their branches |
 | [Team lifecycle](docs/en/team-lifecycle.md) | Dynamic teams, add, remove, bring back, resume and delete runs |
 | [The rein hub](docs/en/hub.md) | The table above the prompt with each session's state, context and cost |
