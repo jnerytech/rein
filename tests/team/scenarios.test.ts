@@ -165,6 +165,12 @@ describe('scenarios', () => {
     refused.git = () => ({ ok: false, out: '', err: 'detected dubious ownership' });
     startTeam({ ...teamFromPersonas(['developer']), lang }, 'team', catalog, { cwd: repo }, refused);
     expect(refused.warnings).toContain(`rein: ${texts.place.gitRefused(repo)} ${texts.place.shared(repo)}`);
+    // A dry run says it too: its commands leave the worktrees out.
+    const printed = fakePorts(NOW);
+    printed.git = () => ({ ok: false, out: '', err: '' });
+    startTeam({ ...teamFromPersonas(['developer']), lang }, 'team', catalog, { cwd: repo, printCmd: true }, printed);
+    expect(printed.warnings).toContain(`rein: ${texts.place.gitRefused(repo)} ${texts.place.shared(repo)}`);
+    expect(printed.info.some((line) => line.includes('worktree add'))).toBe(false);
     // No repository, nothing to miss.
     const plainFolder = tmpDir('rein-nogit-');
     const none = fakePorts(NOW);

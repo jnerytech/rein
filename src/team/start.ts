@@ -178,6 +178,8 @@ export function startTeam(def: TeamDef, team: string, catalog: PersonaCatalog, o
     const account = describeTeamAccount(ports, { kind: 'new', cwd, lang });
     if (account) out.info(`# ${account}`);
     for (const line of profiles.lines) out.info(`# ${line}`);
+    // Or the commands would leave the worktrees out with no word of why.
+    warnNoWorktrees(run, def, catalog, ports);
     for (const line of describePlan(planStart(run, catalog, ports, true), ports)) out.info(line);
     return;
   }
