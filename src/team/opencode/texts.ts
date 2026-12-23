@@ -48,6 +48,8 @@ const en = {
   gitMissing: 'git was not found in a folder that PATH names in full',
   partialProject: 'rein cannot give a member on opencode a repository of its own from a shallow or partial clone. Fetch the whole history (git fetch --unshallow) or use a full clone.',
   folderTaken: (path: string) => `${path} is there already: rein does not write over it`,
+  noCopyOfOwnFolder: (path: string, branch: string) =>
+    `${path} holds a member's own repository, which git does not open from outside, so there is no copy of it. What the member committed is on the branch ${branch}; the rest stays in the folder.`,
   notOwnFolder: (path: string) => `${path} is not the folder rein made for a member with a repository of its own, so nothing was done with it`,
   offBranch: (branch: string) => `you are not on your branch ${branch}: go back to it (finish or abort a rebase that stopped) and send again`,
   movedOutside: (branch: string) => `the branch ${branch} was moved outside since your work was last brought over, so rein does not move it: ask the lead`,
@@ -106,6 +108,8 @@ const ptBR: OpencodeTexts = {
   gitMissing: 'o git não foi encontrado numa pasta que o PATH nomeia por completo',
   partialProject: 'O rein não consegue dar a um membro opencode um repositório próprio a partir de um clone raso ou parcial. Busque o histórico inteiro (git fetch --unshallow) ou use um clone completo.',
   folderTaken: (path) => `${path} já existe: o rein não escreve por cima`,
+  noCopyOfOwnFolder: (path, branch) =>
+    `${path} tem o repositório próprio de um membro, que o git não abre por fora, então não há cópia dele. O que o membro colocou em commit está na branch ${branch}; o resto fica na pasta.`,
   notOwnFolder: (path) => `${path} não é a pasta que o rein fez para um membro com repositório próprio, então nada foi feito com ela`,
   offBranch: (branch) => `você não está no seu branch ${branch}: volte para ele (termine ou aborte um rebase que parou) e envie de novo`,
   movedOutside: (branch) => `o branch ${branch} foi movido do lado de fora desde a última vez que o seu trabalho veio, então o rein não o move: pergunte à liderança`,

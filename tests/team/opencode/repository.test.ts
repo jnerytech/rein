@@ -11,7 +11,7 @@ import { memberEnvironment, screenFolder, settingsDir } from '../../../src/team/
 import { canIsolate, isolationReasons } from '../../../src/team/opencode/isolation.js';
 import { isolate } from '../../../src/team/opencode/member-view.js';
 import { sweepRun } from '../../../src/team/sweep.js';
-import { ensureWorktree, worktreesDir, worktreeSpec } from '../../../src/team/workspace.js';
+import { copyStart, ensureWorktree, worktreesDir, worktreeSpec } from '../../../src/team/workspace.js';
 import { fakePorts } from '../../fakes/ports.js';
 import { bring, createOwn, isOwnRepository, LIMITS, repositoryOf, sync, syncedTip, type OwnSpec } from '../../../src/team/opencode/repository.js';
 import type { RunMember, TeamRun } from '../../../src/team/registry.js';
@@ -228,6 +228,12 @@ describe.skipIf(!CAN)('the sweep of a member with a repository of its own', () =
     const [entry] = sweepRun(RUN, ports, options);
     return { entry: entry!, ports };
   }
+
+  it('gives rein team copy nothing to start from in its folder, and says where the work is', () => {
+    const s = setup();
+    s.make();
+    expect(() => copyStart(join(s.folder), s.ports())).toThrow(`holds a member's own repository, which git does not open from outside, so there is no copy of it. What the member committed is on the branch ${s.spec.branch}`);
+  });
 
   it('brings the work over and keeps it while it is not merged, then moves the member to the base', () => {
     const s = setup();

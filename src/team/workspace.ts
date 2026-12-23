@@ -14,6 +14,7 @@ import { diskOf, isMounted, isWindowsDrive, judgePlace, machineOf, makeOwnFolder
 import type { TeamPorts } from './ports.js';
 import { stateDir, type MemberWorktree, type RunMember, type TeamRun } from './registry.js';
 import { ownFolder, ownSpecOf } from './opencode/repository.js';
+import { textsFor as opencodeTextsFor } from './opencode/texts.js';
 import { create, gitRefusal, inWorktree, isListed, listedWorktrees, lockOnDisk, realFolder, remove, type Git, type WorktreeSpec } from './worktree.js';
 
 /**
@@ -470,6 +471,8 @@ export function copyStart(cwd: string, ports: TeamPorts): string {
     for (const member of run.members) {
       if (!member.worktree || !isUnder(realFolder(member.worktree.root), at)) continue;
       const spec = worktreeSpec(run, member, ports);
+      // Its repository opens only inside its isolation, so there is nothing for git to take here.
+      if (spec?.own) throw new WorktreeError(opencodeTextsFor(run.options.lang).noCopyOfOwnFolder(plain(member.worktree.root), spec.branch));
       const refused = spec && gitRefusal(ports.git, spec);
       if (refused) {
         const texts = textsFor(run.options.lang).place;
