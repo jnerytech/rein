@@ -66,7 +66,7 @@ describe('host in the run record', () => {
     const ports = fakePorts(NOW);
     ports.host = new FakeHost('termix');
     expect(() => claimNewRun(teamFromPersonas(['tester']), 'team', CWD, {}, ports)).toThrow(
-      'session host kind termix needs a newer run record (a schema version above 6)',
+      'session host kind termix needs a newer run record (a schema version above 7)',
     );
     expect(ports.runs.records.size).toBe(0);
   });

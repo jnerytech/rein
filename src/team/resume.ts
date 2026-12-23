@@ -15,7 +15,7 @@ import { isDown, memberState } from './commands.js';
 import type { SessionHost } from './host.js';
 import type { ResumeNote } from './member.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
-import { activeMembers, hostOf, memberCwd, refuseOlder, type RunMember, type TeamRun } from './registry.js';
+import { activeMembers, hostOf, memberCwd, refuseOlder, refuseProgram, type RunMember, type TeamRun } from './registry.js';
 import { cleanState } from '../shared/quota.js';
 import { refuseHooksOff } from './hooks-check.js';
 import { meterSettings, nodeMissing, quotaOf } from './quota.js';
@@ -286,6 +286,8 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
   // Before any session starts or the record changes, when the lead is to be opened.
   if (!opts.printCmd && decision.lead.action === 'open') checkGuard();
   const revive = decision.members.filter((p) => p.action !== 'keep');
+  // Before the record changes or any session starts: no member is brought back when one of them cannot be.
+  for (const { member } of revive) refuseProgram(member);
   const resumeIds = new Map(revive.map((p) => [p.member.name, sessionResumeId(run, p.member, ports)]));
   const leadId = decision.lead.action === 'open' ? sessionResumeId(run, run.lead, ports) : undefined;
   const resumedAt = (opts.now ?? ports.now()).toISOString();

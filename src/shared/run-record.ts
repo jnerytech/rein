@@ -22,8 +22,13 @@ import type { ModelCallsOptions, ModelCallsOver } from './model-calls.js';
  * Version 6 records the folder of the run's worktrees (`options.worktrees.dir`, ADR 0005 section 9.3): an older rein would put a new member in the
  * state folder, and would read a missing disk as a deletion. A record keeps the version it was made with: a version 5 team lives on at 5, so its
  * lead, which runs the code it started with, can still write it. Only versions 2 to 4 are written at 5.
+ * Version 7 added members that run on another program (`RunMember.program`, ADR 0021): an older rein would start `claude` in such a
+ * member's place. A record that has such a member is written at 7 at least, whatever version it was made with.
  */
-export const RUN_SCHEMA_VERSION = 6;
+export const RUN_SCHEMA_VERSION = 7;
+
+/** The least version a record with a member on another program is written at. */
+export const PROGRAM_VERSION = 7;
 
 /** The version a record of versions 2 to 4 is written at: none of what it lacks makes an older rein misread it. */
 export const MIN_WRITTEN_VERSION = 5;
@@ -77,6 +82,8 @@ export interface RunMember {
   autocompact?: string;
   /** The `.env` profile it runs with (ADR 0018): fixed when it joins the team, never changed after. Absent: none. */
   gateway?: string;
+  /** The program it runs on in place of Claude Code, and its session there (ADR 0021). Absent: Claude Code. */
+  program?: { name: 'opencode'; session: string };
   /**
    * Its own git worktree (ADR 0005). Absent for a member in the main checkout, which works in
    * `run.cwd`; read the folder through `memberCwd`.
@@ -244,7 +251,7 @@ function isObject(value: unknown): value is Fields {
 const KNOWN = {
   run: ['schemaVersion', 'run', 'team', 'cwd', 'startedAt', 'lead', 'members', 'options', 'stoppedAt', 'resumedAt', 'quotaState', 'modelCallsOver'],
   lead: ['persona', 'session', 'model', 'effort', 'pinned', 'autocompact', 'gateway'],
-  member: ['name', 'persona', 'session', 'tmux', 'host', 'model', 'effort', 'pinned', 'addedAt', 'removedAt', 'revivedAt', 'autocompact', 'gateway', 'worktree', 'workedIn'],
+  member: ['name', 'persona', 'session', 'tmux', 'host', 'model', 'effort', 'pinned', 'addedAt', 'removedAt', 'revivedAt', 'autocompact', 'gateway', 'program', 'worktree', 'workedIn'],
   options: ['lang', 'permission', 'model', 'effort', 'tier', 'dynamic', 'autocompact', 'worktrees', 'workDir', 'board', 'specs', 'boardHolder', 'profile', 'network', 'gateway', 'gateways', 'account', 'quota', 'modelCalls'],
   dynamic: ['max', 'allow', 'model', 'effort', 'autocompact'],
 } as const;

@@ -102,19 +102,19 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe('a new run', () => {
-  it('records its worktrees folder, with links resolved, and version 6', () => {
+  it('records its worktrees folder, with links resolved, and version 7', () => {
     const f = fixture();
     start(f);
     const { run, options } = onDisk(f);
-    expect(onDisk(f).schemaVersion).toBe(6);
+    expect(onDisk(f).schemaVersion).toBe(7);
     expect(options.worktrees!.dir).toBe(join(f.place, run));
     expect(memberNamed(f, 'developer-01').worktree!.root).toBe(join(f.place, run, 'developer-01'));
   });
 
-  it('is version 6 without worktrees too, and gets its folder when they are turned on', () => {
+  it('is version 7 without worktrees too, and gets its folder when they are turned on', () => {
     const f = fixture();
     start(f, false);
-    expect(onDisk(f).schemaVersion).toBe(6);
+    expect(onDisk(f).schemaVersion).toBe(7);
     expect(onDisk(f).options.worktrees).toBeUndefined();
     setTeam(theRun(f), { worktrees: true }, catalog, f.ports);
     expect(onDisk(f).options.worktrees!.dir).toBe(join(f.place, theRun(f).run));

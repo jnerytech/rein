@@ -13,7 +13,7 @@ import { profileEnv, type ProfileSession } from '../profile-session.js';
 import { translatorBefore } from './profiles.js';
 import { sessionOf, type ProfileFiles } from './profiles.js';
 import { quotaWatcher } from './quota-watch.js';
-import { memberCwd, readRun, refuseOlder, stateDir, type LockOptions } from './registry.js';
+import { memberCwd, readRun, refuseOlder, refuseProgram, stateDir, type LockOptions } from './registry.js';
 import { emptyForwarded, memberArgs, RUN_ENV } from './session-args.js';
 import { requireOwnFolder, requirePlaces } from './workspace.js';
 
@@ -73,6 +73,7 @@ export function runMemberSession(
   const member = run.members.find((m) => m.name === memberName);
   if (!member) throw new UsageError(`Team ${runId} has no member "${memberName}".`);
   if (member.removedAt) throw new UsageError(`${memberName} was removed from team ${runId}.`);
+  refuseProgram(member);
   const folder = run.options.profile;
   if (folder === undefined) throw new LocalizedError(`Team ${runId} has no recorded Claude Code folder.`, (t) => t.connection.memberNoFolder(runId));
   // `default` is `~/.claude` of whoever runs this: the path the record has must be the one this process sees.

@@ -6,7 +6,7 @@ import { checkTeamAccount, describeTeamAccount } from './account.js';
 import { memberState } from './commands.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import { teamProfileChoice } from '../project.js';
-import { activeMembers, hostOf, memberCwd, refuseOlder, stoppedMessage, type RunGateway, type RunMember, type TeamRun } from './registry.js';
+import { activeMembers, hostOf, memberCwd, refuseOlder, refuseProgram, stoppedMessage, type RunGateway, type RunMember, type TeamRun } from './registry.js';
 import { addMemberProfile, checkTeamProfiles, profileNames, recordHosts } from './profiles.js';
 import { alreadyUp } from './resume.js';
 import { catalogTuning, limitError, newMember, NO_TUNING, type TuningOf } from './run-factory.js';
@@ -136,6 +136,7 @@ export function recordAdd(
     return { member: added, revived: false };
   }
   const member = resolved.member;
+  refuseProgram(member);
   if (!personas.has(member.persona)) {
     throw new UsageError(`${member.name} uses the persona "${member.persona}", which no longer exists.`);
   }

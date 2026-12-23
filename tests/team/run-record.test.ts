@@ -51,7 +51,7 @@ describe('run record versions', () => {
   });
 
   it('lists a record before version 2 under the new name, marked older: no migration (ADR 0004)', () => {
-    expect(RUN_SCHEMA_VERSION).toBe(6);
+    expect(RUN_SCHEMA_VERSION).toBe(7);
     for (const file of V0) {
       const { coordinator, ...rest } = raw(file);
       const run = migrateRun(raw(file));
@@ -147,6 +147,24 @@ describe('run record versions', () => {
     expect(newer.newer).toBe(true);
     expect(newer.members.every((m) => m.worktree?.cwd === '/w/pkg')).toBe(true);
     expect(newer.options.worktrees).toEqual({ base: 'main' });
+  });
+
+  it('writes a record with a member on another program at version 7, whatever it was made with', () => {
+    const { dir, id, path } = stateHolding(versioned('v0-0.13-dynamic.json', 5));
+    updateRun(id, () => {}, { dir });
+    expect(JSON.parse(readFileSync(path, 'utf8')).schemaVersion).toBe(5);
+    updateRun(id, (run) => {
+      run.members[0]!.program = { name: 'opencode', session: 'ses_1' };
+    }, { dir });
+    expect(JSON.parse(readFileSync(path, 'utf8')).schemaVersion).toBe(7);
+  });
+
+  it('keeps the program of a member in a record from a newer rein: it is known', () => {
+    const base = versioned('v0-0.12-static.json', 7);
+    const program = { name: 'opencode', session: 'ses_1' };
+    const members = (base.members as Record<string, unknown>[]).map((m) => ({ ...m, program }));
+    const newer = migrateRun({ ...base, schemaVersion: 99, members });
+    expect(newer.members.every((m) => m.program?.session === 'ses_1')).toBe(true);
   });
 
   it('refuses what is not a run record', () => {

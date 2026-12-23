@@ -7,7 +7,7 @@ import { checkTeamAccount } from './account.js';
 import { findMember } from './commands.js';
 import { checkConnection } from './connection-check.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
-import { activeMembers, hostOf, memberCwd, refuseOlder, stoppedMessage, type RunMember, type TeamRun } from './registry.js';
+import { activeMembers, hostOf, memberCwd, programRefusal, refuseOlder, stoppedMessage, type RunMember, type TeamRun } from './registry.js';
 import { checkTeamProfiles, profileNames, recordHosts } from './profiles.js';
 import { forwardedEnv, memberCommand, sessionResumeId } from './session-args.js';
 import { requireTrustedMembers } from './start.js';
@@ -86,6 +86,7 @@ function refreshMember(runId: string, name: string, force: boolean, catalog: Per
   const member = run.members.find((m) => m.name === name)!;
   if (member.removedAt) return { kind: 'gone', refused: removedMessage(run, member) };
   // Checked before the stop: the member's process could not start again.
+  if (member.program !== undefined) return { kind: 'failed', refused: programRefusal(name) };
   if (!catalog.has(member.persona)) return { kind: 'failed', refused: `${name} uses the persona "${member.persona}", which no longer exists.` };
   // Before the stop too: a member that cannot start again must not be stopped. Its disk may have gone since the first member.
   try {

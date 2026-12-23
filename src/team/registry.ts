@@ -5,7 +5,7 @@ import { reinStateDir } from '../locations.js';
 import type { PermissionMode, Tier } from '../options.js';
 import { isSessionAlive, nextSessionName, procStartTime } from '../session-name.js';
 import { heldByWindows, openPlain, readPlain, removeFile, sleepSync, tempPathOf, writeJsonAtomic, writeNewFile, type OpenPorts } from '../fs-util.js';
-import { migrateRun, NewerRunError, olderRunMessage, MIN_WRITTEN_VERSION, RUN_SCHEMA_VERSION, type ReadRun, type RunPermission, type RunTier, type TeamRun } from '../shared/run-record.js';
+import { migrateRun, NewerRunError, olderRunMessage, MIN_WRITTEN_VERSION, PROGRAM_VERSION, RUN_SCHEMA_VERSION, type ReadRun, type RunMember, type RunPermission, type RunTier, type TeamRun } from '../shared/run-record.js';
 import type { RunStore } from './ports.js';
 
 export { activeMembers, hostOf, memberCwd, NewerRunError, RUN_SCHEMA_VERSION } from '../shared/run-record.js';
@@ -75,13 +75,23 @@ function recordToWrite(run: TeamRun): TeamRun {
   const { newer, older, ...fields } = run as ReadRun;
   if (newer) throw new NewerRunError(run.run, run.schemaVersion ?? 0);
   if (older) throw new UsageError(olderRunMessage(run.run));
-  run.schemaVersion = Math.max(run.schemaVersion ?? RUN_SCHEMA_VERSION, MIN_WRITTEN_VERSION);
+  // Raised for a member on another program: a rein that does not know the field would start `claude` in its place.
+  const least = run.members.some((m) => m.program !== undefined) ? PROGRAM_VERSION : MIN_WRITTEN_VERSION;
+  run.schemaVersion = Math.max(run.schemaVersion ?? RUN_SCHEMA_VERSION, least);
   return { ...fields, schemaVersion: run.schemaVersion };
 }
 
 /** Refuses a run from before record version 2 (ADR 0004): resume, add and attach start a new team instead. */
 export function refuseOlder(run: TeamRun): void {
   if ((run as ReadRun).older) throw new UsageError(olderRunMessage(run.run));
+}
+
+/** Why a member that runs on another program is not started (ADR 0021): this rein would start `claude` in its place. */
+export const programRefusal = (name: string): string => `${name} runs on another program than Claude Code, which this rein cannot start yet.`;
+
+/** Refuses to start such a member, whatever `program` holds. */
+export function refuseProgram(member: RunMember): void {
+  if (member.program !== undefined) throw new RefusedError(programRefusal(member.name));
 }
 
 /** Writes a run record. */
