@@ -47,7 +47,7 @@ function read(git: Git, cwd: string, ...args: string[]): string | undefined {
  */
 const SWITCHED_OFF = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'submodule.recurse=false'];
 
-/** The keys a worktree's own settings file may have: the ones `git sparse-checkout` writes there. */
+/** The keys a worktree's own settings file may always have: the ones `git sparse-checkout` writes there. */
 const SPARSE_KEYS = new Set(['core.sparsecheckout', 'core.sparsecheckoutcone', 'index.sparse']);
 
 /** The text of one of git's pointer files without its line ends; undefined when it is not a small plain file. */
@@ -80,8 +80,36 @@ function adminFolder(git: Git, repo: string, path: string): string | undefined {
 }
 
 /**
+ * The values of each key of one of git's settings files, as `repo`'s git reads it, without its includes.
+ * Undefined when git cannot read it, a file that is not there included.
+ */
+function settings(git: Git, repo: string, file: string): Map<string, string[]> | undefined {
+  const listed = git(repo, ['config', '--file', file, '--no-includes', '-z', '--list']);
+  if (!listed.ok) return undefined;
+  const found = new Map<string, string[]>();
+  for (const item of listed.out.split('\0').filter(Boolean)) {
+    // The key, then a line end and the value; a key written without `=` has neither.
+    const end = item.indexOf('\n');
+    const [key, value] = end < 0 ? [item, ''] : [item.slice(0, end), item.slice(end)];
+    found.set(key, [...(found.get(key) ?? []), value]);
+  }
+  return found;
+}
+
+/**
+ * Whether a worktree's settings may have `key` with `values` because the user's checkout has the same
+ * (`own`): git copies the checkout's settings into each new worktree.
+ */
+function copiedFromCheckout(key: string, values: string[], own: Map<string, string[]> | undefined): boolean {
+  if (key === 'core.worktree') return false; // git does not copy it.
+  // git reads a relative include from the folder of the file that names it: not the checkout's file there.
+  if (/^include(if\..*)?\.path$/s.test(key) && !values.every((value) => isAbsolute(value.slice(1)) || value.startsWith('\n~/'))) return false;
+  return JSON.stringify(own?.get(key)) === JSON.stringify(values);
+}
+
+/**
  * Why rein runs no git in a member's worktree: `files`, its git files are not as rein made them; `settings`,
- * its own settings file (`file`) has keys that are not a sparse checkout's.
+ * its own settings file (`file`) has keys (`keys`) that are neither a sparse checkout's nor the user's checkout's.
  */
 export type GitRefusal = { kind: 'files' } | { kind: 'settings'; file: string; keys: string[] };
 
@@ -94,9 +122,14 @@ export function gitRefusal(git: Git, { repo, path }: Pick<WorktreeSpec, 'repo' |
   const stat = lstatSync(file, { throwIfNoEntry: false });
   if (!stat) return undefined;
   if (!stat.isFile()) return { kind: 'files' };
-  const listed = git(repo, ['config', '--file', file, '--no-includes', '--name-only', '-z', '--list']);
-  if (!listed.ok) return { kind: 'files' };
-  const keys = [...new Set(listed.out.split('\0').filter((key) => key && !SPARSE_KEYS.has(key)))];
+  const there = settings(git, repo, file);
+  if (!there) return { kind: 'files' };
+  const others = [...there].filter(([key]) => !SPARSE_KEYS.has(key));
+  if (!others.length) return undefined;
+  // The checkout's file as it is now, where `git worktree add` run in `repo` copies it from.
+  const source = read(git, repo, 'rev-parse', '--git-path', 'config.worktree');
+  const own = source === undefined ? undefined : settings(git, repo, source);
+  const keys = others.filter(([key, values]) => !copiedFromCheckout(key, values, own)).map(([key]) => key);
   return keys.length ? { kind: 'settings', file, keys } : undefined;
 }
 
@@ -461,8 +494,8 @@ export type RemoveResult =
   | { removed: true; warning?: string; kept?: string }
   /** Kept, because it holds work (`state.kind` is not `merged`). */
   | { removed: false; state: WorktreeState }
-  /** Kept, because git failed. */
-  | { removed: false; error: string };
+  /** Kept, because git failed. `submodule`: git refused for a submodule, or for the git folder one left. */
+  | { removed: false; error: string; submodule?: true };
 
 /**
  * Removes the worktree and its branch, only when `state` finds it merged and clean right now, since a
@@ -495,10 +528,9 @@ export function remove(git: Git, spec: WorktreeSpec): RemoveResult {
     const removed = git(repo, [...SWITCHED_OFF, 'worktree', 'remove', path]);
     if (!removed.ok) {
       relock();
-      const why = /submodule/i.test(removed.err)
-        ? 'it has a submodule, or the git folder one left behind, and commits in it would go with it: push what you want to keep, then discard the worktree'
-        : `git worktree remove ${path}: ${removed.err}`;
-      return { removed: false, error: why };
+      return /submodule/i.test(removed.err)
+        ? { removed: false, error: 'it has a submodule, or the git folder one left behind, and commits in it would go with it', submodule: true }
+        : { removed: false, error: `git worktree remove ${path}: ${removed.err}` };
     }
   }
   const ref = `refs/heads/${branch}`;

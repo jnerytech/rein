@@ -4,10 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { removeCommand, stopRun } from '../../src/team/commands.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
-import { addMember, refreshMembers, resumeTeam, startTeam } from '../../src/team/launch.js';
+import { addMember, refreshMembers, resumeTeam, runMemberSession, startTeam } from '../../src/team/launch.js';
 import { prune } from '../../src/team/prune.js';
 import { fsRunStore, stateDir, type TeamRun } from '../../src/team/registry.js';
-import { sweepRun } from '../../src/team/sweep.js';
+import { describeEntry, sweepRun } from '../../src/team/sweep.js';
 import { inWorktree, realGit } from '../../src/team/worktree.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { FILE_LINKS, stubHome } from '../fakes/machine.js';
@@ -196,6 +196,32 @@ describe('a repository inside a worktree', () => {
     expect(existsSync(join(f.wt, 'inner', 'f'))).toBe(true);
   });
 
+  it('says how to clean it by hand: reset again once the submodule is taken out, and removed with --discard', () => {
+    const f = fixture((repo) => {
+      const source = join(repo, '..', 'source');
+      sh(repo, 'init', '-q', '-b', 'main', source);
+      write(join(source, 's'), 's');
+      sh(source, 'add', 's');
+      sh(source, 'commit', '-q', '-m', 's');
+      sh(repo, 'submodule', 'add', '-q', source, 'sub');
+    });
+    const line = (): string => describeEntry(sweepRun(f.run, f.ports)[0]!, 'main');
+    sh(f.wt, 'submodule', 'update', '--init', '-q');
+    expect(line()).toMatch(/kept in progress .*ask developer-01 to push .*git submodule deinit --all.*rein team remove developer-01 --discard/);
+
+    sh(f.wt, 'submodule', 'deinit', '-q', '--all');
+    write(join(f.repo, 'b.txt'), 'b');
+    sh(f.repo, 'add', 'b.txt');
+    sh(f.repo, 'commit', '-q', '-m', 'b');
+    expect(line()).toBe('developer-01: reset to main (merged); its worktree stays');
+
+    removeCommand(theRun(f), MEMBER, false, f.ports);
+    expect(existsSync(f.wt)).toBe(true);
+    expect(f.warnings.join('\n')).toMatch(/git folder one left behind.*once what it holds is pushed, rein team remove developer-01 --discard/);
+    removeCommand(theRun(f), MEMBER, true, f.ports);
+    expect(existsSync(f.wt)).toBe(false);
+  });
+
   it('is named by the sweep, and goes with --discard', () => {
     const f = fixture();
     inner(f);
@@ -224,9 +250,57 @@ describe("a worktree's own settings file", () => {
   });
 
   it('names the key, not its value', () => {
-    const [entry] = sweepRun(...((f) => [f.run, f.ports] as const)(withOwnSettings()));
+    const f = withOwnSettings();
+    const [entry] = sweepRun(f.run, f.ports);
     expect(entry).toMatchObject({ outcome: 'kept', refused: true, note: expect.stringContaining('filter.z.clean') });
     expect(entry!.note).not.toContain('touch');
+  });
+});
+
+describe('settings that git copied from your checkout', () => {
+  /** A team whose user has settings of their own in the checkout, which git copies into each new worktree. */
+  const copied = (...settings: [string, string][]): Fixture => {
+    const f = fixture((repo) => {
+      sh(repo, 'config', 'extensions.worktreeConfig', 'true');
+      for (const [key, value] of settings) sh(repo, 'config', '--worktree', '--add', key, value);
+    });
+    expect(readFileSync(join(f.admin, 'config.worktree'), 'utf8')).toContain('=');
+    return f;
+  };
+  const swept = (f: Fixture) => sweepRun(f.run, f.ports)[0];
+  const refused = (key: string) => ({ outcome: 'kept', refused: true, note: expect.stringContaining(key) });
+
+  it('are accepted: the member starts, and its worktree is swept and removed', async () => {
+    const f = copied(['user.email', 'work@b.invalid'], ['rein.list', 'one'], ['rein.list', 'two']);
+    await runMemberSession(f.run, MEMBER, catalog, undefined, f.ports);
+    expect(f.ports.execs).toHaveLength(2); // The lead's own start, then this one.
+    expect(swept(f)).toMatchObject({ outcome: 'unchanged' });
+    removeCommand(theRun(f), MEMBER, false, f.ports);
+    expect(existsSync(f.wt)).toBe(false);
+  });
+
+  it.each([
+    ['another value', (f: Fixture) => config(join(f.admin, 'config.worktree'), 'user.email', 'other@b.invalid')],
+    ['one value more', (f: Fixture) => void sh(f.repo, 'config', '--file', join(f.admin, 'config.worktree'), '--add', 'user.email', 'work@b.invalid')],
+    ['a value your checkout has no longer', (f: Fixture) => void sh(f.repo, 'config', '--worktree', 'user.email', 'new@b.invalid')],
+  ])('are compared with your checkout as it is now: %s is refused', (_what, change) => {
+    const f = copied(['user.email', 'work@b.invalid']);
+    change(f);
+    expect(swept(f)).toMatchObject(refused('user.email'));
+  });
+
+  it('never count for core.worktree, which git does not copy', () => {
+    const f = copied(['user.email', 'work@b.invalid']);
+    sh(f.repo, 'config', '--worktree', 'core.worktree', f.repo);
+    config(join(f.admin, 'config.worktree'), 'core.worktree', f.repo);
+    expect(swept(f)).toMatchObject(refused('core.worktree'));
+  });
+
+  it('count for an include with a full path, and not for one read from the folder of each file', () => {
+    const full = tmpDir('rein-include-');
+    write(join(full, 'extra'), '[user]\n\tname = w\n');
+    expect(swept(copied(['include.path', join(full, 'extra')]))).toMatchObject({ outcome: 'unchanged' });
+    expect(swept(copied(['include.path', 'extra']))).toMatchObject(refused('include.path'));
   });
 });
 

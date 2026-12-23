@@ -571,7 +571,9 @@ and another disk mounted at the same point. git's entry is dropped then, but no 
   - `.git` is a plain file naming a folder directly under `<common git dir>/worktrees` of the user's
     repository, whose `gitdir` names that file and whose `commondir` is `../..`;
   - its `config.worktree`, when there is one, is a plain file with no key but those `git sparse-checkout`
-    writes;
+    writes and those the user's checkout has in its own `config.worktree` with the same values, read at
+    that moment (`git worktree add` copies that file). `core.worktree` never counts, and an include only
+    with a full path;
   - git runs there with `core.fsmonitor`, `core.hooksPath` and `submodule.recurse` switched off. Creating a
     worktree keeps the user's `post-checkout` hook;
   - rein does not look into a repository inside the worktree (`--ignore-submodules=dirty`). A checked-out

@@ -63,6 +63,8 @@ export interface SweepEntry {
   refused?: true;
   /** Kept by `discard` for want of a yes: the branch it is on, empty for none (see `discardDoubt`). */
   unconfirmed?: string;
+  /** A submodule, or the git folder one left behind, is why it was kept: the line says how to clean it by hand. */
+  submodule?: true;
 }
 
 type Action = 'reset' | 'unchanged' | 'remove' | 'discard' | 'busy' | 'keep';
@@ -80,6 +82,7 @@ interface Decision {
   away?: true;
   refused?: true;
   unconfirmed?: string;
+  submodule?: true;
 }
 
 /** One yes is for one folder as it was shown: on another branch since, it is asked again. */
@@ -186,7 +189,7 @@ function decide(run: TeamRun, member: RunMember, spec: WorktreeSpec, ports: Team
     return opts.discard ? drop({ ...base, note }) : { ...base, note };
   }
   const work = describeWork(git, spec, found);
-  const read = { ...base, checked: found, work };
+  const read = { ...base, checked: found, work, ...(found.submodules.length ? { submodule: true as const } : {}) };
   if (opts.discard) return drop(read);
   if (found.kind !== 'merged') return { ...read, action: 'keep' };
   if (leaving) return goes(read, 'remove');
@@ -208,6 +211,7 @@ function entry(d: Decision, outcome: SweepOutcome, note?: string): SweepEntry {
     ...(d.away ? { away: d.away } : {}),
     ...(d.refused ? { refused: d.refused } : {}),
     ...(d.unconfirmed !== undefined ? { unconfirmed: d.unconfirmed } : {}),
+    ...(d.submodule ? { submodule: d.submodule } : {}),
   };
 }
 
@@ -269,7 +273,7 @@ function apply(d: Decision, latest: TeamRun, ports: TeamPorts, git: Git, confirm
         return entry(d, 'removed', done.warning);
       }
       if ('state' in done) return entry({ ...d, work: describeWork(git, d.spec, done.state) }, 'kept', 'it changed while the sweep ran');
-      return entry(d, 'kept', done.error);
+      return entry({ ...d, submodule: done.submodule }, 'kept', done.error);
     }
     case 'discard': {
       // Again, under the lock: the member may have changed branch since the question.
@@ -294,6 +298,14 @@ function apply(d: Decision, latest: TeamRun, ports: TeamPorts, git: Git, confirm
   }
 }
 
+/** How to clean by hand a worktree that is kept because of a submodule. The member runs git in it: rein does not. */
+function submoduleHint({ member, leaving }: SweepEntry): string {
+  const discard = `rein team remove ${member} --discard`;
+  return leaving
+    ? `once what it holds is pushed, ${discard} deletes it`
+    : `to free it, ask ${member} to push what it holds and run git submodule deinit --all there; ${discard} deletes it all`;
+}
+
 /** One line per worktree, for the lead to read. */
 export function describeEntry(e: SweepEntry, base: string): string {
   const where = `${e.path} on ${e.branch}`;
@@ -313,7 +325,8 @@ export function describeEntry(e: SweepEntry, base: string): string {
       if (e.away || e.refused || e.unconfirmed !== undefined) return `${e.member}: kept (${e.note}) in ${where}`;
       const what = e.work ? `${e.work}` : e.note ?? 'not changed';
       const why = e.work && e.note ? `; ${e.note}` : '';
-      return `${e.member}: kept ${e.leaving ? 'unmerged work' : 'in progress'} (${what}${why}) in ${where}`;
+      const how = e.submodule ? `; ${submoduleHint(e)}` : '';
+      return `${e.member}: kept ${e.leaving ? 'unmerged work' : 'in progress'} (${what}${why}) in ${where}${how}`;
     }
   }
 }

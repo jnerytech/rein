@@ -122,9 +122,10 @@ When a worktree is created, removed or swept, rein also looks after what could g
 - **A failed create leaves nothing.** If git, the lock or the copy of a `.worktreeinclude` file fails, rein
   removes the worktree and the branch it had made, so the member's name is free again.
 - **Submodules.** rein does not look into a submodule. A worktree with one checked out counts as work: it is
-  not reset or removed by itself, and the sweep names the submodule. A worktree where a submodule left its git
-  folder behind is not removed either, since commits in it would go with it. Push what you want to keep, then
-  use `--discard`.
+  not reset or removed by itself, and the sweep names the submodule. To clean it by hand, have the member push
+  what it wants to keep. A member that stays then runs `git submodule deinit --all` there, and the next sweep
+  resets the worktree. To delete the worktree, use `rein team remove <member> --discard`: a plain removal keeps
+  refusing while the git folder of a submodule is left, since commits in it would go with it.
 - **Ignored files** that git does not keep (build output, say) go with a removed worktree. They do not hold the
   removal back; the sweep names the first five in a warning. Files that `.worktreeinclude` copied are not named,
   because the project still has them.
@@ -173,8 +174,10 @@ hand.
 
 rein runs git in a member's worktree only when it is the one rein created: its `.git` file and git's own folder
 for it, in your repository, name each other as `git worktree add` wrote them. If that worktree has a settings
-file of its own (`config.worktree`), it may set only what `git sparse-checkout` writes there. Otherwise rein
-keeps the worktree and says why, and does not start the member there. When you moved the repository or the
+file of its own (`config.worktree`), it may set only what `git sparse-checkout` writes there, and what your
+checkout's own `config.worktree` has with the same value, which git copies into a new worktree. An include
+there must name a full path. Otherwise rein keeps the worktree and says why, and does not start the member
+there. After you change such a value in your checkout, change it in the worktree's file too. When you moved the repository or the
 folder, `git worktree repair` fixes it.
 
 When rein reads or updates a member's worktree, git hooks and the file system monitor are off there. Creating a

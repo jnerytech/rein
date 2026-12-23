@@ -515,7 +515,7 @@ const en = {
     changed: (folder: string): string =>
       `${folder}: its git files are not as rein made them, so rein runs no git there and keeps it. git worktree repair fixes a repository or a folder that moved; else move the folder away, then run the command again.`,
     ownSettings: (folder: string, file: string, keys: string): string =>
-      `${folder}: its own settings file ${file} sets ${keys}, so rein runs no git there and keeps it. Take that out of the file, or move the folder away, then run the command again.`,
+      `${folder}: its own settings file ${file} sets ${keys}, so rein runs no git there and keeps it. rein accepts there what git sparse-checkout writes, and what your checkout's own settings have with the same value. Make the file match that, or move the folder away, then run the command again.`,
     badFolder: (folder: string): string => `the run record names ${folder} as the folder of the worktrees, which is not one rein makes for this run`,
     linkKept: (folder: string): string => `${folder} is a link, so rein keeps it and the folder it leads to`,
     notFolder: (path: string): string => `${path} is not a folder.`,
@@ -1634,7 +1634,7 @@ const ptBR: MenuTexts = {
     changed: (folder) =>
       `${folder}: os arquivos do git dessa pasta não estão como o rein os criou, então o rein não roda git ali e mantém a pasta. git worktree repair conserta um repositório ou uma pasta que mudou de lugar; senão, mova a pasta para outro lugar e rode o comando de novo.`,
     ownSettings: (folder, file, keys) =>
-      `${folder}: o arquivo de configuração próprio ${file} define ${keys}, então o rein não roda git ali e mantém a pasta. Tire isso do arquivo, ou mova a pasta para outro lugar, e rode o comando de novo.`,
+      `${folder}: o arquivo de configuração próprio ${file} define ${keys}, então o rein não roda git ali e mantém a pasta. O rein aceita ali o que o git sparse-checkout grava e o que a configuração própria do seu checkout tem com o mesmo valor. Deixe o arquivo assim, ou mova a pasta para outro lugar, e rode o comando de novo.`,
     badFolder: (folder) => `o registro da run aponta ${folder} como a pasta das worktrees, e o rein não cria essa pasta para esta run`,
     linkKept: (folder) => `${folder} é um link, então o rein mantém o link e a pasta para onde ele aponta`,
     notFolder: (path) => `${path} não é uma pasta.`,

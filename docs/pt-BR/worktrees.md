@@ -123,9 +123,11 @@ Quando uma worktree é criada, removida ou varrida, o rein também cuida do que 
 - **Uma criação que falha não deixa nada.** Se o git, a trava ou a cópia de um arquivo do `.worktreeinclude` falha, o rein
   remove a worktree e a branch que tinha feito, e o nome do membro fica livre de novo.
 - **Submódulos.** O rein não entra num submódulo. Uma worktree com um submódulo baixado conta como trabalho:
-  ela não é reposicionada nem removida sozinha, e a varredura cita o submódulo. Uma worktree onde um submódulo
-  deixou a pasta git dele também não é removida, porque os commits que estão nela iriam junto. Envie com push o
-  que quer guardar e depois use `--discard`.
+  ela não é reposicionada nem removida sozinha, e a varredura cita o submódulo. Para limpar à mão, faça o
+  membro enviar com push o que quer guardar. Um membro que fica roda então `git submodule deinit --all` ali, e
+  a próxima varredura reposiciona a worktree. Para apagar a worktree, use `rein team remove <member> --discard`:
+  uma remoção sem a opção continua recusando enquanto sobrar a pasta git de um submódulo, porque os commits que
+  estão nela iriam junto.
 - **Arquivos ignorados** que o git não guarda (saída de build, por exemplo) vão embora com uma worktree removida. Eles não seguram a
   remoção; a varredura cita os cinco primeiros num aviso. Os arquivos que o `.worktreeinclude` copiou não são citados,
   porque o projeto ainda os tem.
@@ -176,8 +178,10 @@ que apagar à mão.
 O rein só roda git na worktree de um membro quando ela é a que o rein criou: o arquivo `.git` dela e a pasta
 que o git mantém para ela, no seu repositório, apontam um para o outro como o `git worktree add` os escreveu.
 Se essa worktree tem um arquivo de configuração próprio (`config.worktree`), ele só pode definir o que o
-`git sparse-checkout` grava ali. Caso contrário, o rein mantém a worktree, diz por quê, e não inicia o membro
-ali. Quando você mudou o repositório ou a pasta de lugar, o `git worktree repair` conserta.
+`git sparse-checkout` grava ali e o que o `config.worktree` do seu checkout tem com o mesmo valor, que o git
+copia para uma worktree nova. Um include ali precisa apontar um caminho completo. Caso contrário, o rein mantém
+a worktree, diz por quê, e não inicia o membro ali. Depois de mudar um valor desses no seu checkout, mude
+também no arquivo da worktree. Quando você mudou o repositório ou a pasta de lugar, o `git worktree repair` conserta.
 
 Quando o rein lê ou atualiza a worktree de um membro, os hooks do git e o monitor do sistema de arquivos ficam
 desligados ali. Criar uma worktree roda o seu hook `post-checkout` como de costume.

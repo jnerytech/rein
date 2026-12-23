@@ -519,7 +519,7 @@ describe('remove', () => {
     sh(f.spec.path, 'submodule', 'deinit', '-q', '-f', 'libs/sub');
     expect(state(git, f.spec)).toMatchObject({ kind: 'merged', submodules: [] });
 
-    expect(remove(git, f.spec)).toMatchObject({ removed: false, error: expect.stringMatching(/git folder one left behind.*discard the worktree/) });
+    expect(remove(git, f.spec)).toMatchObject({ removed: false, submodule: true, error: expect.stringContaining('git folder one left behind') });
     expect(existsSync(f.spec.path)).toBe(true);
     expect(worktrees(f.repo)).toContain('locked rein team run');
     expect(branches(f.repo)).toContain(f.spec.branch);
