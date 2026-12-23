@@ -74,6 +74,11 @@ describe('the row of a member on another program', () => {
     expect(row({ file: file({ effort: undefined }), member: member({ effort: 'high' }) })).not.toHaveProperty('effort');
   });
 
+  it('takes the model asked for in the form of another program, with the provider as the account', () => {
+    const member = { name: 'developer-01', program: { name: 'opencode', session: 's' }, model: 'nvidia/nvidia/nemotron-3-ultra-550b-a55b' };
+    expect(row({ file: undefined, member })).toMatchObject({ account: 'opencode: nvidia', model: 'nvidia/nvidia/nemotron-3-ultra-550b-a55b' });
+  });
+
   it('takes a cost of zero with tokens used for no cost, which leaves the total without it', () => {
     expect(row({ file: file({ costUsd: 0 }) })).toMatchObject({ costLeftOut: true });
     expect(row({ file: file({ costUsd: 0 }) })).not.toHaveProperty('costUsd');

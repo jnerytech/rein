@@ -9,6 +9,7 @@ import { atom, read, update, type EngineInterface } from 'claude-code'
 
 import { frameForClaude, isMailId, isMailName, isReportOfTeam, lastHour, LOOK_AGAIN_MS, MAIL_PER_HOUR, mailFile, mailId, mailRoot, MAX_MAIL_BYTES, maySend, noticeText, NOTICE_EVERY_MS, parseMail, reportOf, reportsOf, type Mail, type MailResult } from '../shared/mail.js'
 import { isStopped } from '../shared/quota.js'
+import { programName } from '../shared/program-row.js'
 import { migrateRun, type RunMember, type TeamRun } from '../shared/run-record.js'
 import type { HubRow } from '../types'
 
@@ -71,7 +72,6 @@ function target(run: TeamRun, receiver: string): { member?: RunMember } | { why:
 
 /** The words to send for `mail`, why it is not sent, or `wait` for one over the hourly limit. */
 function words(run: TeamRun, mail: Mail, receiver: string, toLead: boolean, room: Mailroom, now: number): { text: string; count: () => void } | { why: string } | 'wait' {
-  const programOf = (m: RunMember) => (m.program?.name === 'opencode' ? 'opencode' : 'another program')
   // 60 an hour under `key`, and the rest wait.
   const limited = (key: string, text: () => string) => {
     const times = () => lastHour(room.sent.get(key) ?? [], now)
@@ -92,7 +92,7 @@ function words(run: TeamRun, mail: Mail, receiver: string, toLead: boolean, room
     if (!toLead || !about) return { why: 'the notice is about no member on another program' }
     const key = `${mail.member}/${mail.notice}`
     if (now - (room.notices.get(key) ?? -Infinity) < NOTICE_EVERY_MS) return { why: 'the same notice went out a short while ago' }
-    return { text: noticeText(mail, receiver, run.options.lang, programOf(about)), count: () => room.notices.set(key, now) }
+    return { text: noticeText(mail, receiver, run.options.lang, programName(about.program)), count: () => room.notices.set(key, now) }
   }
   // Claude sessions write to each other with SendMessage, so only a member on another program writes through rein to one.
   const sender = run.members.find(m => 'member' in mail.from && m.name === mail.from.member && m.program !== undefined)
@@ -100,7 +100,7 @@ function words(run: TeamRun, mail: Mail, receiver: string, toLead: boolean, room
   // Of a removed member, only what waited as it was removed goes in. The removal takes the rest and tells the lead.
   if (!maySend(sender, mail.id)) return 'wait'
   const tag = crypto.randomUUID().replace(/-/g, '').slice(0, 12)
-  return limited(sender.name, () => frameForClaude(sender.name, programOf(sender), mail.text, tag))
+  return limited(sender.name, () => frameForClaude(sender.name, programName(sender.program), mail.text, tag))
 }
 
 /**
