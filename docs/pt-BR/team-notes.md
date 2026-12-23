@@ -79,7 +79,9 @@ colegas, não um muro.
 
 **Uma pasta que veio com um repositório.** O rein não carrega nada, e não dá regra nenhuma, de uma pasta que é ou passa
 por um link, tem arquivos que o git versiona (um submódulo ali incluído), ou tem um `.gitignore` que deixa arquivos
-passarem. A sessão é avisada em uma linha. Do contrário, um clone colocaria texto em todas as sessões.
+passarem. A sessão é avisada em uma linha. Do contrário, um clone colocaria texto em todas as sessões. Por
+isso, um projeto que versiona a pasta, como um em que o `.rein/` é um submódulo, só tem notas com os arquivos do rein
+fora do repositório: rode `rein project store external` sem equipe rodando.
 
 O rein sabe disso pelo git. Uma pasta que veio de outro jeito, como num arquivo compactado que você extraiu, é lida como
 se fosse sua. Num projeto que não foi você que escreveu, olhe o `.rein/` como você olha o `CLAUDE.md` dele.

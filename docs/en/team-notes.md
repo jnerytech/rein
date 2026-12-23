@@ -78,7 +78,9 @@ cannot edit there, so the tool is the way in. A shell can still write there: thi
 
 **A folder that came with a repository.** rein loads nothing, and gives no rule, from a folder that is or goes through a
 link, has files that git tracks (a submodule there included), or has a `.gitignore` that lets files through. A session is told so in one line.
-Otherwise a clone would put text in every session.
+Otherwise a clone would put text in every session. So
+a project that tracks the folder, as one whose `.rein/` is a submodule, has notes only with rein's files outside the
+repository: run `rein project store external` with no team running.
 
 rein knows this from git. A folder that came another way, such as in an archive you unpacked, is read like your own. In
 a project you did not write, look at `.rein/` as you look at its `CLAUDE.md`.

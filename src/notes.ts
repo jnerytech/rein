@@ -47,7 +47,7 @@ export type NotesProblem = 'link' | 'tracked' | 'open';
 
 export const NOTES_PROBLEMS: Record<NotesProblem, string> = {
   link: 'it is, or goes through, a link, or it is not a folder',
-  tracked: 'git tracks files in it',
+  tracked: 'git tracks files in it (with no team running, `rein project store external` keeps the notes outside the repository)',
   open: 'its .gitignore lets files into git',
 };
 
