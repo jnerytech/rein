@@ -14,9 +14,10 @@ export const isFull = (path: string): boolean => /^(?:[A-Za-z]:[\\/]|\\\\[^\\/]+
 export function pathFolders(env: NodeJS.ProcessEnv, full: (path: string) => boolean = isFull): string[] {
   const name = Object.keys(env)
     .filter((key) => key.toUpperCase() === 'PATH')
-    .sort()[0];
+    // By code unit, as Node orders them: the order must not follow the machine's language.
+    .sort((a, b) => (a < b ? -1 : 1))[0];
   const entries = (name === undefined ? '' : (env[name] ?? '')).match(/(?:"[^"]*"|[^;"])+/g) ?? [];
-  return entries.map((entry) => entry.replace(/"/g, '')).filter(full);
+  return entries.map((entry) => entry.replaceAll('"', '')).filter(full);
 }
 
 const runs = (file: string): boolean => {

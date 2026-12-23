@@ -63,6 +63,9 @@ describe('programPath', () => {
     expect(programPath('git', { Path: 'C:\\bin;D:\\tools;' }, 'win32')).toBe('git');
     expect(programPath('git', { Path: '.;C:\\nowhere-rein' }, 'win32')).toBeUndefined();
     expect(programPath('git', { Path: 'tools' }, 'win32')).toBeUndefined();
+    // Of two spellings of the variable Node gives the program the first by code unit, however they are listed.
+    expect(programPath('git', { Path: '.', PATH: 'C:\\bin' }, 'win32')).toBe('git');
+    expect(programPath('git', { path: 'C:\\bin', Path: '.' }, 'win32')).toBeUndefined();
   });
 
   it.runIf(WINDOWS)('gives the full path on Windows when PATH has a relative entry', () => {
@@ -83,6 +86,8 @@ describe('programPath', () => {
       [{ Path: 'C:\\x;D:\\y' }, 'win32'],
       [{ Path: '.;C:\\x' }, 'win32'],
       [{ path: '"C:\\a b";tools' }, 'win32'],
+      [{ Path: '.', PATH: 'C:\\x' }, 'win32'],
+      [{ path: 'C:\\x', Path: '.' }, 'win32'],
     ];
     for (const [env, platform] of cases) expect(gitProgram(env, platform), JSON.stringify([env, platform])).toBe(programPath('git', env, platform));
   });

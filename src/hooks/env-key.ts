@@ -152,8 +152,8 @@ export function gitProgram(env: NodeJS.ProcessEnv, platform: NodeJS.Platform = p
   if (platform === 'win32') {
     const variable = Object.keys(env)
       .filter((key) => key.toUpperCase() === 'PATH')
-      .sort()[0];
-    const entries = ((variable === undefined ? '' : (env[variable] ?? '')).match(/(?:"[^"]*"|[^;"])+/g) ?? []).map((entry) => entry.replace(/"/g, ''));
+      .sort((a, b) => (a < b ? -1 : 1))[0];
+    const entries = ((variable === undefined ? '' : (env[variable] ?? '')).match(/(?:"[^"]*"|[^;"])+/g) ?? []).map((entry) => entry.replaceAll('"', ''));
     if (entries.every((entry) => win32.isAbsolute(entry))) return 'git';
     const full = entries.filter((entry) => /^(?:[A-Za-z]:[\\/]|\\\\[^\\/]+[\\/]+[^\\/])/.test(entry));
     return full.flatMap((folder) => [win32.join(folder, 'git.com'), win32.join(folder, 'git.exe')]).find(runs);
