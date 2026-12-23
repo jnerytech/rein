@@ -4,10 +4,9 @@ import { basename, dirname, isAbsolute, join } from 'node:path';
 import { UsageError } from '../args.js';
 import { plain } from '../fs-util.js';
 import { ask, wordKeyHints } from '../interactive.js';
-import { projectKey } from '../context.js';
 import { contextRoot, home as userHome } from '../locations.js';
 import { MENU_TEXTS, textsFor } from '../menu-texts.js';
-import { projectKeyDir, projectPaths } from '../project.js';
+import { lookupProject, projectKeyDir, projectPaths } from '../project.js';
 import { formatCommand } from '../command.js';
 import { timeAgo } from '../session-name.js';
 import { assertReinPath, isRepoRunDir, REIN_DIR, prepareSelfIgnored, writeNew } from '../storage.js';
@@ -271,7 +270,7 @@ function archiveBoard(run: TeamRun, ports: TeamPorts): string | undefined {
   // A project folder that is gone gets nothing new in it: the board goes to the private folder.
   const archive = existsSync(run.cwd)
     ? projectPaths(run.cwd, ports.env, (line) => ports.out.warn(line)).boards
-    : join(projectKeyDir(projectKey(run.cwd), ports.env), 'boards');
+    : join(projectKeyDir(lookupProject(run.cwd, ports.env).key, ports.env), 'boards');
   const root = basename(dirname(archive)) === REIN_DIR ? dirname(dirname(archive)) : undefined;
   if (root !== undefined) prepareSelfIgnored(root, 'boards');
   else mkdirSync(archive, { recursive: true });
