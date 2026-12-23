@@ -246,20 +246,17 @@ function takeOver(path: string, holder: { pid?: number; start?: string }, staleA
 }
 
 /**
- * Runs `fn` holding `<run>.lock` next to the run record, so commands that read, change and write
- * the record (add, remove, resume, stop) never overwrite each other's changes. A lock left by a
- * process that died, or whose pid another process has since got (after a reboot, say), is taken over;
- * a live holder is waited for, up to `timeoutMs`. So is Windows refusing the creation while processes
- * compete for the lock; after that time, its error is thrown.
+ * Takes the lock file `path`, waiting for a live holder up to `timeoutMs` (then `busy` makes the error), and returns what
+ * releases it. A lock left by a process that died, or whose pid another process has since got (after a reboot, say), is
+ * taken over. So is Windows refusing the creation while processes compete for the lock; after that time, its error is
+ * thrown. The caller releases it, also when what it guards fails. `staleMs` is how old a lock with no pid in it must be
+ * to be left over; absent, `timeoutMs`.
  */
-export function withRunLock<T>(id: string, fn: () => T, opts: LockOptions = {}): T {
-  const dir = opts.dir ?? stateDir();
+export function takeLock(path: string, busy: (holder: number | undefined) => Error, opts: Omit<LockOptions, 'dir'> & { staleMs?: number } = {}): () => void {
   const timeoutMs = opts.timeoutMs ?? 5000;
+  const staleMs = opts.staleMs ?? timeoutMs;
   const startOf = opts.startOf ?? procStartTime;
   const alive = opts.alive ?? ((pid: number, start?: string) => isSessionAlive(pid, start, startOf));
-  assertSafeRunId(id, dir);
-  const path = join(dir, `${id}.lock`);
-  mkdirSync(dir, { recursive: true });
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     try {
@@ -272,24 +269,32 @@ export function withRunLock<T>(id: string, fn: () => T, opts: LockOptions = {}):
     }
     const holder = lockHolder(path);
     // A dead holder, or one that never wrote its pid and is long gone, leaves a stale lock.
-    const stale = holder && (holder.pid !== undefined ? !alive(holder.pid, holder.start) : holder.ageMs > timeoutMs);
-    if (stale && takeOver(path, holder, timeoutMs, deadline, opts.ports)) continue;
-    if (Date.now() >= deadline) {
-      throw new RunBusyError(
-        `Team ${id} is busy: another rein team command (pid ${holder?.pid ?? '?'}) holds ${path}. Try again in a moment.`,
-      );
-    }
+    const stale = holder && (holder.pid !== undefined ? !alive(holder.pid, holder.start) : holder.ageMs > staleMs);
+    if (stale && takeOver(path, holder, staleMs, deadline, opts.ports)) continue;
+    if (Date.now() >= deadline) throw busy(holder?.pid);
     sleepSync(LOCK_RETRY_MS);
   }
-  try {
-    return fn();
-  } finally {
+  return () => {
     try {
       // Left behind, the lock of a process that goes on running would never be taken over.
       removeFile(path, opts.ports);
     } catch {
       // Already gone; nothing to release.
     }
+  };
+}
+
+/** Runs `fn` holding `<run>.lock` next to the run record, so commands that read, change and write the record (add, remove, resume, stop) never overwrite each other's changes (see `takeLock`). */
+export function withRunLock<T>(id: string, fn: () => T, opts: LockOptions = {}): T {
+  const dir = opts.dir ?? stateDir();
+  assertSafeRunId(id, dir);
+  const path = join(dir, `${id}.lock`);
+  mkdirSync(dir, { recursive: true });
+  const release = takeLock(path, (pid) => new RunBusyError(`Team ${id} is busy: another rein team command (pid ${pid ?? '?'}) holds ${path}. Try again in a moment.`), opts);
+  try {
+    return fn();
+  } finally {
+    release();
   }
 }
 

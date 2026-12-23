@@ -1,0 +1,176 @@
+/**
+ * The opencode server of one member (ADR 0021, sections 1 and 7): started on a free port of `127.0.0.1` with a password
+ * that is kept in memory and given by environment, one server at a time under a lock of rein's, since two on a new or
+ * just upgraded database crash. It is not detached: it stays in the pane's process group, so closing the tmux session
+ * ends it even when the supervisor cannot. A supervisor killed with KILL still leaves it running, which `endServer`
+ * clears at the next start.
+ */
+import { spawn, type ChildProcess } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { RefusedError } from '../../args.js';
+import { plain } from '../../fs-util.js';
+import { takeLock } from '../registry.js';
+import { opencodeApi, ROUTES, type Api } from './api.js';
+
+export interface ServerOptions {
+  bin: string;
+  cwd: string;
+  /** What the guards give, and the member's settings in `OPENCODE_CONFIG_CONTENT`; the password is added here. */
+  env: NodeJS.ProcessEnv;
+  /** The folder of the lock that lets one server start at a time. */
+  lockDir: string;
+  /** How long the server has to answer. */
+  startMs?: number;
+}
+
+export interface OpencodeServer {
+  api: Api;
+  port: number;
+  /** The server's own pid, as it says it: a launcher in between would have another. */
+  pid: number;
+  /** The environment of the server and its screen. */
+  env: NodeJS.ProcessEnv;
+  url: string;
+  /** Settles when the server's process ends. */
+  exited: Promise<void>;
+  /** The last lines the server printed, safe to show. */
+  output(): string;
+  /** Ends the server: asked first, killed if it stays. */
+  stop(): Promise<void>;
+}
+
+const START_MS = 90_000;
+const STOP_MS = 5_000;
+const KEPT_OUTPUT = 4_000;
+
+const delay = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** The loopback addresses added to the proxies' exceptions: the password of the server never goes to a proxy. */
+function withoutProxy(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const listed = (env.NO_PROXY ?? env.no_proxy ?? '').split(',').filter(Boolean);
+  const all = [...new Set([...listed, '127.0.0.1', 'localhost'])].join(',');
+  return { ...env, NO_PROXY: all, no_proxy: all };
+}
+
+async function stopChild(child: ChildProcess, exited: Promise<void>): Promise<void> {
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  child.kill('SIGTERM');
+  const killer = setTimeout(() => child.kill('SIGKILL'), STOP_MS);
+  try {
+    await exited;
+  } finally {
+    clearTimeout(killer);
+  }
+}
+
+/** The route paths the server describes, as `METHOD /path`. */
+function describedRoutes(spec: unknown): Set<string> {
+  const paths = (spec as { paths?: Record<string, Record<string, unknown>> } | null)?.paths ?? {};
+  return new Set(Object.entries(paths).flatMap(([path, methods]) => Object.keys(methods).map((method) => `${method.toUpperCase()} ${path}`)));
+}
+
+/** Throws when a route rein uses is gone from this version of opencode. */
+export async function checkRoutes(api: Api): Promise<void> {
+  const served = describedRoutes(await api.call('GET', '/openapi.json'));
+  const gone = ROUTES.map(([method, path]) => `${method} ${path}`).filter((route) => !served.has(route));
+  if (gone.length) throw new RefusedError(`This opencode does not serve what rein uses: ${gone.join(', ')}. Update rein, or install the opencode version 2 that rein knows.`);
+}
+
+/** A start lock with no pid in it this long after it was made is left over. */
+const LOCK_STALE_MS = 5_000;
+
+/** Waits for the start lock. `takeLock` waits without giving up the thread, so here it only tries, and the wait is this one. */
+async function startLock(lock: string, waitMs: number): Promise<() => void> {
+  const busy = new RefusedError(`Another opencode member is still starting (${lock} is held). Try again in a moment.`);
+  for (const deadline = Date.now() + waitMs; ; await delay(200)) {
+    try {
+      return takeLock(lock, () => busy, { timeoutMs: 0, staleMs: LOCK_STALE_MS });
+    } catch (err) {
+      if (err !== busy || Date.now() >= deadline) throw err;
+    }
+  }
+}
+
+export async function startServer(opts: ServerOptions): Promise<OpencodeServer> {
+  mkdirSync(opts.lockDir, { recursive: true, mode: 0o700 });
+  const startMs = opts.startMs ?? START_MS;
+  // Others may be starting before this one: each takes at most `startMs`.
+  const release = await startLock(join(opts.lockDir, 'start.lock'), startMs * 4);
+  try {
+    return await bringUp(opts, startMs);
+  } finally {
+    release();
+  }
+}
+
+async function bringUp(opts: ServerOptions, startMs: number): Promise<OpencodeServer> {
+  const password = randomBytes(32).toString('base64url');
+  const env = { ...withoutProxy(opts.env), OPENCODE_PASSWORD: password };
+  // Port 0: the server takes a free one and says which.
+  const child = spawn(opts.bin, ['serve', '--hostname', '127.0.0.1', '--port', '0'], { cwd: opts.cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  let printed = '';
+  let listening: (port: number) => void;
+  const port = new Promise<number>((resolve) => (listening = resolve));
+  const keep = (chunk: Buffer): void => {
+    printed = (printed + chunk.toString('utf8')).slice(-KEPT_OUTPUT);
+    const found = /listening on http:\/\/127\.0\.0\.1:(\d+)/.exec(printed);
+    if (found) listening(Number(found[1]));
+  };
+  // Read for as long as it runs: a full pipe would stop the server.
+  child.stdout!.on('data', keep);
+  child.stderr!.on('data', keep);
+  const exited = new Promise<void>((resolve) => {
+    child.once('exit', () => resolve());
+    child.once('error', (err) => {
+      printed += `\n${err.message}`;
+      resolve();
+    });
+  });
+  const output = (): string =>
+    printed
+      .trim()
+      .split('\n')
+      .slice(-15)
+      .map((line) => plain(line))
+      .join('\n');
+  const failed = (why: string): RefusedError => new RefusedError(`opencode's server ${why}.${output() ? `\n${output()}` : ''}`);
+
+  try {
+    const deadline = Date.now() + startMs;
+    const ended = exited.then(() => {
+      throw failed('ended while starting');
+    });
+    ended.catch(() => {});
+    const within = async <T>(work: Promise<T>): Promise<T> => {
+      let timer: NodeJS.Timeout | undefined;
+      const late = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(failed('did not answer in time')), Math.max(0, deadline - Date.now()));
+      });
+      try {
+        return await Promise.race([work, ended, late]);
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+    const at = await within(port);
+    const api = opencodeApi(at, password);
+    // It listens before it can answer (503 while it makes its database).
+    let info: { pid?: unknown } | undefined;
+    while (!info) {
+      try {
+        info = (await within(api.call('GET', '/api/info'))) as { pid?: unknown };
+      } catch (err) {
+        if (err instanceof RefusedError) throw err;
+        await within(delay(200));
+      }
+    }
+    await within(checkRoutes(api));
+    const pid = typeof info.pid === 'number' && Number.isInteger(info.pid) && info.pid > 1 ? info.pid : child.pid!;
+    return { api, port: at, pid, env, url: `http://127.0.0.1:${at}`, exited, output, stop: () => stopChild(child, exited) };
+  } catch (err) {
+    await stopChild(child, exited);
+    throw err;
+  }
+}
