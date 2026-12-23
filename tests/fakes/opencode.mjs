@@ -54,7 +54,7 @@ function serve() {
         for (const [method, path] of ROUTES) if (path !== env.FAKE_NO_ROUTE) (paths[path] ??= {})[method] = {};
         return send(200, { openapi: '3.1.0', paths });
       }
-      if (url.pathname === '/api/info') return send(200, { version: '2.6.7', pid: process.pid, urls: [], paths: {} });
+      if (url.pathname === '/api/info') return send(200, { version: '2.6.7', pid: Number(env.FAKE_INFO_PID) || process.pid, urls: [], paths: {} });
       if (url.pathname === '/api/event') {
         res.writeHead(200, { 'content-type': 'text/event-stream' });
         res.write(`data: ${JSON.stringify({ type: 'server.connected', data: {} })}\n\n`);

@@ -24,8 +24,21 @@ describe.skipIf(WINDOWS)('the opencode server of a member', () => {
   it('ends the server itself when what rein started only launched it', async () => {
     const server = await start(fakeOpencode({}, { wrapped: true }));
     expect(isProcessAlive(server.pid)).toBe(true);
-    await server.stop();
+    expect(await server.stop()).toBeUndefined();
     expect(isProcessAlive(server.pid)).toBe(false);
+  });
+
+  it('ends no process it cannot tell for its server, whatever pid the server gives for itself', async () => {
+    const other = spawn('sleep', ['60']);
+    try {
+      const fake = fakeOpencode({ FAKE_INFO_PID: String(other.pid) });
+      const server = await start(fake);
+      expect(await server.stop()).toContain(`process ${other.pid} was not ended: it is not opencode serve`);
+      expect(isProcessAlive(other.pid!)).toBe(true);
+      expect(isProcessAlive(started(fake)[0]!)).toBe(false);
+    } finally {
+      other.kill('SIGKILL');
+    }
   });
 
   it('answers on a free port of 127.0.0.1 with a password that is in no command line', async () => {

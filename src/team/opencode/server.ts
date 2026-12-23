@@ -10,10 +10,10 @@ import { randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { RefusedError } from '../../args.js';
-import { isProcessAlive } from '../../claude-store.js';
 import { plain } from '../../fs-util.js';
 import { takeLock } from '../registry.js';
 import { opencodeApi, ROUTES, type Api } from './api.js';
+import { endServer, systemProcesses, type ProcessPorts } from './process.js';
 
 export interface ServerOptions {
   bin: string;
@@ -24,6 +24,7 @@ export interface ServerOptions {
   lockDir: string;
   /** How long the server has to answer. */
   startMs?: number;
+  processes?: ProcessPorts;
 }
 
 export interface OpencodeServer {
@@ -38,8 +39,8 @@ export interface OpencodeServer {
   exited: Promise<void>;
   /** The last lines the server printed, safe to show. */
   output(): string;
-  /** Ends the server: asked first, killed if it stays. */
-  stop(): Promise<void>;
+  /** Ends the server: asked first, killed if it stays. Says which process was left alone, when one was. */
+  stop(): Promise<string | undefined>;
 }
 
 const START_MS = 90_000;
@@ -80,21 +81,6 @@ export async function checkRoutes(api: Api): Promise<void> {
 }
 
 /** A start lock with no pid in it this long after it was made is left over. */
-/** Ends a process that is not rein's child, by the pid the server gave for itself. */
-async function endPid(pid: number): Promise<void> {
-  for (const signal of ['SIGTERM', 'SIGKILL'] as const) {
-    try {
-      process.kill(pid, signal);
-    } catch {
-      return;
-    }
-    for (let waited = 0; waited < STOP_MS; waited += GONE_POLL_MS) {
-      if (!isProcessAlive(pid)) return;
-      await delay(GONE_POLL_MS);
-    }
-  }
-}
-const GONE_POLL_MS = 100;
 const LOCK_STALE_MS = 5_000;
 
 /** Waits for the start lock. `takeLock` waits without giving up the thread, so here it only tries, and the wait is this one. */
@@ -184,11 +170,16 @@ async function bringUp(opts: ServerOptions, startMs: number): Promise<OpencodeSe
     }
     await within(checkRoutes(api));
     const pid = typeof info.pid === 'number' && Number.isInteger(info.pid) && info.pid > 1 ? info.pid : child.pid!;
-    return { api, port: at, pid, env, url: `http://127.0.0.1:${at}`, exited, output, stop: async () => {
+    const processes = opts.processes ?? systemProcesses();
+    const start = pid === child.pid ? undefined : processes.startOf(pid);
+    const stop = async (): Promise<string | undefined> => {
+      // A launcher that does not become the server leaves it running under another pid. That number is only what the
+      // server says of itself, so it is checked like a server left behind, while it still listens.
+      const left = pid === child.pid ? undefined : await endServer({ pid, start, port: at }, processes);
       await stopChild(child, exited);
-      // A launcher that does not become the server leaves it running under its own pid.
-      if (pid !== child.pid) await endPid(pid);
-    } };
+      return left?.kept;
+    };
+    return { api, port: at, pid, env, url: `http://127.0.0.1:${at}`, exited, output, stop };
   } catch (err) {
     await stopChild(child, exited);
     throw err;

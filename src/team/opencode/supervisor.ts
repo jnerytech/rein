@@ -383,6 +383,7 @@ async function keep(launch: MemberLaunch, ports: SupervisorPorts): Promise<numbe
       env: { ...guarded.env, [RUN_ENV]: run.run, [MEMBER_NAME_ENV]: settings.name, OPENCODE_CONFIG_CONTENT: memberConfig(guarded, prompt.system, member.model!) },
       lockDir: join(reinStateDir(env), 'opencode'),
       startMs: ports.startMs,
+      processes,
     });
     const start = processes.startOf(server.pid);
     named = { pid: server.pid, ...(start === undefined ? {} : { start }), port: server.port };
@@ -418,7 +419,8 @@ async function keep(launch: MemberLaunch, ports: SupervisorPorts): Promise<numbe
     await delivery?.stop();
     await following?.stop();
     if (screen && screenExit) await stopProcess(screen, screenExit);
-    await server?.stop();
+    const left = await server?.stop();
+    if (left) say(`rein: ${left}`);
     // With its server ended there is nothing left to say: with no file the member reads as its session does.
     if (readAgentState(run, settings.name, env)?.supervisor.pid === process.pid) removeState(path);
     for (const name of ['SIGHUP', 'SIGINT', 'SIGTERM'] as const) process.off(name, onSignal);

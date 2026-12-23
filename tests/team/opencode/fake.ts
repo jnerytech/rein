@@ -21,7 +21,7 @@ export interface FakeOpencode {
  */
 export function fakeOpencode(vars: Record<string, string> = {}, { wrapped = false } = {}): FakeOpencode {
   const dir = tmpDir('rein-opencode-');
-  const bin = fakeProgram(join(dir, 'opencode'), wrapped ? `#!/bin/bash\n"${process.execPath}" "${SCRIPT}" "$@" &\nwait\n` : `#!/bin/bash\nexec -a "$0" "${process.execPath}" "${SCRIPT}" "$@"\n`);
+  const bin = fakeProgram(join(dir, 'opencode'), wrapped ? `#!/bin/bash\n(exec -a "$0" "${process.execPath}" "${SCRIPT}" "$@") &\nwait\n` : `#!/bin/bash\nexec -a "$0" "${process.execPath}" "${SCRIPT}" "$@"\n`);
   const log = join(dir, 'fake.log');
   return {
     bin,
