@@ -166,8 +166,8 @@ o `refresh` não o para. O `resume` não inicia nada quando o registro aponta um
 `prune` remove só as worktrees que o rein criou e depois a pasta da run, quando ela fica vazia: os seus
 arquivos ficam, assim como um link que você tenha feito nessa pasta e a pasta para onde ele aponta. Quando a
 pasta do projeto e as worktrees dos membros não existem mais, não sobra nada a proteger, e o `prune --discard` remove
-a run. Enquanto uma worktree de um projeto que sumiu ainda está lá, o rein mantém a run, mesmo com `--discard`, e cita
-a pasta a apagar à mão.
+a run. Enquanto uma worktree de um projeto que sumiu ainda está lá, o rein mantém a run, mesmo com `--discard`, e diz o
+que apagar à mão.
 
 ## Um disco que não está montado
 

@@ -249,6 +249,24 @@ describe.skipIf(WINDOWS)('prune when the folder the team ran in is not found', (
   });
 });
 
+describe.skipIf(WINDOWS)('prune of a run whose record names a folder rein did not make', () => {
+  it('does not tell the user to delete it', () => {
+    const f = fixture();
+    startTeam(teamFromPersonas(['developer']), 'team', catalog, { cwd: f.repo }, f.ports);
+    stopRun(theRun(f), f.ports);
+    f.ports.folderExists = existsSync;
+    const own = join(f.base, 'documents');
+    mkdirSync(own);
+    const run = theRun(f);
+    run.members[0]!.worktree!.root = own;
+    rmSync(f.repo, { recursive: true });
+    f.warnings.length = 0;
+    pruneRuns([run], f.ports);
+    expect(f.warnings.join('\n')).toContain('delete the worktrees of developer-01 by hand first');
+    expect(f.warnings.join('\n')).not.toContain(own);
+  });
+});
+
 describe.skipIf(WINDOWS)('the default place, ~/rein/<project>/worktrees', () => {
   it('is shared by two projects with one name, each run with its own id and folder', () => {
     const f = fixture();

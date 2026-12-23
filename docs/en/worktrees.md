@@ -164,8 +164,8 @@ others, and `refresh` does not stop it. `resume` starts nothing when the record 
 folder. `prune` removes only the worktrees rein made and then the run's folder once it is empty: files of
 yours stay, and so does a link you made at that folder, with the folder it leads to. When the project folder
 and the members' worktrees are gone, there is nothing left to protect, and `prune --discard` removes the run. While a
-worktree of a project that is gone is still there, rein keeps the run, with `--discard` too, and names the folder to
-delete by hand.
+worktree of a project that is gone is still there, rein keeps the run, with `--discard` too, and says what to delete by
+hand.
 
 ## A disk that is not mounted
 

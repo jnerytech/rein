@@ -347,7 +347,7 @@ O que ele apaga e o que mantém:
 - **Uma pasta de projeto que não é encontrada mantém as suas runs**, já que o disco dela pode estar só ausente:
   `rein: <run> kept: the project folder <path> is not found, …`. Quando o projeto realmente não existe mais,
   `rein team prune --discard <run>` apaga a run, com o trabalho não integrado. Uma worktree de membro que ainda está lá
-  mantém a run, porque nenhum repositório confirma que ela é do rein: apague essa pasta à mão (o rein cita qual) e rode
+  mantém a run, porque nenhum repositório confirma que ela é do rein: apague essa pasta à mão (o rein a cita, ou o membro dela quando a pasta não é uma que o rein escolhe) e rode
   o comando de novo. Quando só a pasta em que a equipe rodava sumiu e o repositório continua lá, o `prune` funciona
   como sempre.
 - **Runs em execução são recusadas.** Uma run está em execução enquanto o processo do Claude Code de um membro está vivo, a

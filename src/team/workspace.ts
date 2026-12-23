@@ -347,6 +347,12 @@ function ownRunFolders(run: TeamRun, repo: string, env: NodeJS.ProcessEnv): stri
   return folders.map(physical);
 }
 
+/** Whether `path` is where rein itself puts `member` of this run: `<one of the folders above>/<member>`. */
+export function inOwnFolder(run: TeamRun, member: string, path: string, repo: string, env: NodeJS.ProcessEnv): boolean {
+  // The name is the record's too: one with `..` in it would name a folder above.
+  return basename(path) === member && ownRunFolders(run, repo, env).some((folder) => path === join(folder, member));
+}
+
 /**
  * Whether `--discard` asks before it deletes `spec`: undefined when it is at `<folder>/<run>/<member>` of one of
  * the folders above and on `rein/<run>/<member>`, or when there is no folder to lose files from. Else the branch

@@ -18,7 +18,7 @@ import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import { resolveRunName } from './run-name.js';
 import { boardPath, hostOf, RunBusyError, runDir, runWorkDir, sameProject, type ReadRun, type RunMember, type TeamRun } from './registry.js';
 import { confirmDiscard, keptWork, sweepRun, type SweepEntry } from './sweep.js';
-import { removeRunFolder, repoRootOf } from './workspace.js';
+import { inOwnFolder, removeRunFolder, repoRootOf } from './workspace.js';
 
 export type PruneState = 'stopped' | 'resumable' | 'running';
 
@@ -147,11 +147,16 @@ function whyHeld(held: SweepEntry[]): { working: string[]; reasons: string } {
 
 /**
  * What to do by hand for a run whose project is gone for good: with no repository to confirm a member's
- * worktree, `--discard` keeps the run while the folder is there.
+ * worktree, `--discard` keeps the run while the folder is there. A folder is named only where rein puts one,
+ * since a member can write the record and the user would delete what it says.
  */
 function byHand(run: TeamRun, ports: TeamPorts): string {
-  const left = run.members.flatMap((m) => (m.worktree && ports.folderExists(m.worktree.root) ? [plain(m.worktree.root)] : []));
-  return left.length ? `. If the project is gone for good, delete ${left.join(' and ')} by hand first` : '';
+  const left = run.members.flatMap((m) => (m.worktree && ports.folderExists(m.worktree.root) ? [{ name: m.name, root: m.worktree.root }] : []));
+  if (!left.length) return '';
+  const repo = repoRootOf(run.cwd, ports);
+  const named = left.every((m) => inOwnFolder(run, m.name, m.root, repo, ports.env));
+  const what = named ? left.map((m) => plain(m.root)).join(' and ') : `the worktrees of ${left.map((m) => plain(m.name)).join(', ')}`;
+  return `. If the project is gone for good, delete ${what} by hand first`;
 }
 
 /**
