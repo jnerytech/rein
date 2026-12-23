@@ -161,6 +161,32 @@ describe('rein team copy', () => {
     expect(deleteCopies(root, RUN, {}).deleted).toHaveLength(1);
   });
 
+  it('copies the rest when git cannot work two submodules down, and takes the commit the one between is at', () => {
+    const root = repo();
+    const mid = join(root, 'mid');
+    const deep = join(mid, 'deep');
+    sh(root, 'init', '--quiet', mid);
+    sh(mid, 'init', '--quiet', deep);
+    write(join(deep, 'x.txt'), 'x\n');
+    commit(deep);
+    commit(mid);
+    commit(root);
+    sh(mid, 'commit', '--quiet', '--allow-empty', '-m', 'moved');
+    rmSync(join(deep, '.git'), { recursive: true });
+    write(join(deep, '.git'), 'gitdir: ../nowhere\n');
+    write(join(root, 'new.txt'), 'new\n');
+    const made = copyFolder(root, RUN, NOW);
+    expect(made.filter((m) => m.failed).map((m) => m.folder)).toEqual([deep]);
+    expect(made[0]).toMatchObject({ folder: root, ref: REF });
+    expect(sh(root, 'rev-parse', `${REF}:mid`)).toBe(sh(mid, 'rev-parse', 'HEAD'));
+  });
+
+  it.runIf(POSIX_MODES)('names a staged file mode that the file does not have, and not as other content', () => {
+    const root = repo();
+    sh(root, 'update-index', '--chmod=+x', 'a.txt');
+    expect(copyFolder(root, RUN, NOW)).toEqual([{ folder: root, left: [{ path: 'a.txt', why: "the file mode that is staged, 100755, is not the file's and is not copied; the content is" }] }]);
+  });
+
   it('never replaces an earlier copy', () => {
     const root = repo();
     write(join(root, 'new.txt'), 'one\n');

@@ -45,6 +45,7 @@ import { guidedContextSession } from '../context-session.js';
 import type { ProfileSession } from '../profile-session.js';
 import { guidedProfile, type ProfileFlags } from './profiles.js';
 import { MAX_MAIL_TEXT } from '../shared/mail.js';
+import { copyStart } from './workspace.js';
 import { copyFolder, copyLines, deleteCopies, deleteLines } from './copy.js';
 import { writeNote } from './notes.js';
 import { tell } from './tell.js';
@@ -357,13 +358,14 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
       const run = await pickRun(args.run, 'rein team copy', true);
       const own = process.env[RUN_ENV];
       if (args.delete && own && run.run !== own) throw new RefusedError(`A session of a team deletes the copies of its own team, ${own}. Nothing was deleted.`);
+      const folder = copyStart(process.cwd(), realPorts());
       if (args.delete) {
-        const done = deleteCopies(process.cwd(), run.run, args);
+        const done = deleteCopies(folder, run.run, args);
         for (const line of deleteLines(done, run.run)) printOut(line);
         if (done.found.length && !done.deleted.length) process.exitCode = 1;
         return;
       }
-      const copies = copyFolder(process.cwd(), run.run, new Date());
+      const copies = copyFolder(folder, run.run, new Date());
       for (const line of copyLines(copies)) printOut(line);
       if (copies.some((copy) => copy.failed)) process.exitCode = 1;
       return;

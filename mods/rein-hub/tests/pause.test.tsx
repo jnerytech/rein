@@ -56,9 +56,20 @@ test("/pause --share hands the other text, in the team's language", async ($, on
 
 test('a handoff to share is committed in a temporary worktree, never in a folder that others use', () => {
   for (const lang of ['en', 'pt-BR']) {
-    expect(pauseText(lang, RUN, true)).toContain(`git worktree add -b rein/${RUN}/handoff <folder> <base>`)
+    expect(pauseText(lang, RUN, true)).toContain(`git worktree add -b <branch> <folder> <base>`)
     expect(pauseText(lang, RUN, true)).toContain('git worktree remove <folder>')
   }
+})
+
+test('a later handoff takes a new branch, so an earlier one is never written over', () => {
+  for (const lang of ['en', 'pt-BR']) {
+    const text = pauseText(lang, RUN, true)
+    for (const part of [`rein/${RUN}/handoff-2`, 'git branch --list', 'git ls-remote --heads <remote>', '--force']) expect(text).toContain(part)
+  }
+})
+
+test('a member that did not confirm has its worktree copied too', () => {
+  for (const lang of ['en', 'pt-BR']) expect(pauseText(lang, RUN, false).match(/`rein team copy`/g)).toHaveLength(2)
 })
 
 test('any other argument gets the usage, and what was typed is in no prompt', async ($, on) => {
