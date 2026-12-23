@@ -230,9 +230,12 @@ export function switchedOn(settings: Record<string, unknown>, name: string): boo
   return value !== undefined && SWITCH_ON.test(String(value));
 }
 
-/** True inside a Claude Code session: its `Bash` tool and what a hook runs have `CLAUDECODE`. */
+/**
+ * True inside an agent's session, where nothing that only a person may do is done: Claude Code's `Bash` tool and what a
+ * hook runs have `CLAUDECODE`, and a team's session has the run's id and, on another program, the member's name.
+ */
 export function insideSession(env: NodeJS.ProcessEnv): boolean {
-  return Boolean(env.CLAUDECODE);
+  return Boolean(env.CLAUDECODE || env.REIN_TEAM_MEMBER || env.REIN_TEAM_RUN);
 }
 
 /** The other spelling of a proxy variable (`HTTPS_PROXY` and `https_proxy`), which Claude Code and the agents' tools read too. */

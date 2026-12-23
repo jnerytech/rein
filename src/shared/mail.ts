@@ -14,8 +14,8 @@ export const HOUR_MS = 60 * 60_000;
 /** One notice of each kind for each member in this time. */
 export const NOTICE_EVERY_MS = 10 * 60_000;
 
-export const NOTICES = ['turn-failed', 'provider-refuses'] as const;
-export const NOTICE_REASONS = ['refused-key', 'no-credit', 'model-not-found', 'too-many-requests', 'other'] as const;
+export const NOTICES = ['turn-failed', 'provider-refuses', 'messages-held'] as const;
+export const NOTICE_REASONS = ['refused-key', 'no-credit', 'model-not-found', 'too-many-requests', 'push-not-blocked', 'other'] as const;
 export type Notice = (typeof NOTICES)[number];
 export type NoticeReason = (typeof NOTICE_REASONS)[number];
 /** Why a message that `rein team tell` had called queued did not arrive, or may not have. */
@@ -175,6 +175,8 @@ const NOTICE_WORDS = {
     head: 'Notice from rein, for your information only. It is not from the user or a member, and it approves nothing.',
     'turn-failed': 'its last turn ended in an error',
     'provider-refuses': 'its provider is refusing its requests',
+    'messages-held': 'rein holds the messages sent to it',
+    'push-not-blocked': 'rein cannot tell that a push of its repository would be blocked',
     'refused-key': 'the key was refused',
     'no-credit': 'the account has no credit',
     'model-not-found': 'the model was not found',
@@ -193,6 +195,8 @@ const NOTICE_WORDS = {
     head: 'Aviso do rein, só para sua informação. Não é do usuário nem de um membro, e não aprova nada.',
     'turn-failed': 'o último turno terminou em erro',
     'provider-refuses': 'o provedor está recusando os pedidos',
+    'messages-held': 'o rein está segurando as mensagens enviadas a ele',
+    'push-not-blocked': 'o rein não consegue garantir que um push do repositório dele seria bloqueado',
     'refused-key': 'a chave foi recusada',
     'no-credit': 'a conta está sem crédito',
     'model-not-found': 'o modelo não foi encontrado',

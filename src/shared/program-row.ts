@@ -4,7 +4,7 @@
  * imports, only `./x.js` siblings, so the rein hub uses a copy (ADR 0001).
  */
 
-import { isAgentStateCurrent, PROGRAM_MODEL_NAME, type AgentProcess, type AgentState, type AgentStateName, type WaitingReason } from './agent-state.js';
+import { isAgentStateCurrent, isShownProgramModel, type AgentProcess, type AgentState, type AgentStateName, type WaitingReason } from './agent-state.js';
 import { EFFORT_NAME } from './hub-status.js';
 import type { HostProbe } from './host-probe.js';
 import { deriveMemberState } from './member-state.js';
@@ -66,7 +66,7 @@ export function programRow(input: ProgramRowInput): ProgramRow {
     : (current?.state ?? (probe === 'absent' ? 'stopped' : told ? 'exited' : (deriveMemberState({ removed, probe }) as 'starting' | 'exited')));
   const live = removed ? undefined : current;
 
-  const model = file?.model ?? (typeof member.model === 'string' && PROGRAM_MODEL_NAME.test(member.model) ? member.model : undefined);
+  const model = file?.model ?? (isShownProgramModel(member.model) ? member.model : undefined);
   // A file that names its model and no effort runs without one.
   const asked = !file?.model && typeof member.effort === 'string' && member.effort !== 'default' && EFFORT_NAME.test(member.effort) ? member.effort : undefined;
   const effort = file?.effort ?? asked;

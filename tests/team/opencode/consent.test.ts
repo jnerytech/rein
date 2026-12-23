@@ -1,0 +1,198 @@
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { linkProject } from '../../../src/project.js';
+import { acceptedNames, addName, askConsent, isAccepted, listed, projectStateDir, providerHosts, requireConsent, type ConsentQuestion } from '../../../src/team/opencode/consent.js';
+import { textsFor } from '../../../src/team/opencode/texts.js';
+import { tmpDir } from '../../fakes/tmp.js';
+
+function setup(answer = true) {
+  const cwd = tmpDir('rein-project-');
+  const env: NodeJS.ProcessEnv = { XDG_STATE_HOME: tmpDir('rein-state-') };
+  const asked: string[] = [];
+  const question: ConsentQuestion = {
+    cwd,
+    env,
+    provider: 'nvidia',
+    hosts: ['integrate.api.nvidia.com'],
+    command: 'rein team add reviewer --program opencode',
+    ask: (text, hint, yes) => {
+      asked.push(`${text} [${hint}]`);
+      return answer && yes.length > 0;
+    },
+  };
+  return { cwd, env, asked, question, file: join(projectStateDir(cwd, env), 'allowed.json') };
+}
+
+describe('the consent for a provider', () => {
+  it('asks once for a project, provider and host, and keeps the answer in the state folder', () => {
+    const s = setup();
+    askConsent(s.question);
+    askConsent(s.question);
+    expect(s.asked).toHaveLength(1);
+    expect(s.asked[0]).toContain('will send to nvidia (integrate.api.nvidia.com)');
+    expect(s.asked[0]).toContain('private notes included');
+    expect(s.asked[0]).toContain('Read them first: https://assets.ngc.nvidia.com/products/api-catalog/legal/NVIDIA%20API%20Trial%20Terms%20of%20Service.pdf.');
+    expect(s.asked[0]).toContain('[y/N]');
+    expect(s.file.startsWith(s.env.XDG_STATE_HOME!)).toBe(true);
+    expect(JSON.parse(readFileSync(s.file, 'utf8')).providers).toMatchObject([{ provider: 'nvidia', host: 'integrate.api.nvidia.com' }]);
+    // Another address, or another project, asks again.
+    askConsent({ ...s.question, hosts: ['elsewhere.invalid'] });
+    askConsent({ ...s.question, cwd: tmpDir('rein-project-') });
+    expect(s.asked).toHaveLength(3);
+  });
+
+  it('asks in the language of the team, and says to read the terms where rein has no link', () => {
+    const s = setup();
+    askConsent({ ...s.question, provider: 'openai', hosts: ['api.openai.com'], lang: 'pt-BR' });
+    expect(s.asked[0]).toContain('vão enviar para openai (api.openai.com)');
+    expect(s.asked[0]).toContain('Leia os termos dele antes.');
+    expect(s.asked[0]).toContain('[s/N]');
+    expect(s.asked[0]).not.toContain('http');
+  });
+
+  it('keeps nothing when the answer is no', () => {
+    const s = setup(false);
+    expect(() => askConsent(s.question)).toThrow('nvidia was not allowed');
+    expect(isAccepted(s.cwd, 'nvidia', 'integrate.api.nvidia.com', s.env)).toBe(false);
+  });
+
+  it.each([
+    ['inside a session', { inside: true }],
+    ['with no terminal', { inside: false }],
+  ])('is not asked %s, and says what to run', (_name, { inside }) => {
+    const s = setup();
+    const question = inside ? { ...s.question, env: { ...s.env, CLAUDECODE: '1' } } : { ...s.question, ask: undefined };
+    expect(() => askConsent(question)).toThrow('only a person can allow it: run `rein team add reviewer --program opencode` in a terminal outside any session');
+    expect(s.asked).toEqual([]);
+  });
+
+  it('takes nothing from a file that is not one of its own', () => {
+    const s = setup();
+    mkdirSync(projectStateDir(s.cwd, s.env), { recursive: true });
+    for (const text of ['nope', '[]', '{"providers":[{"provider":"nvidia","host":"integrate.api.nvidia.com"}]}']) {
+      writeFileSync(s.file, text);
+      expect(isAccepted(s.cwd, 'nvidia', 'integrate.api.nvidia.com', s.env)).toBe(false);
+    }
+  });
+
+  it('is not given by a file of the repository', () => {
+    const s = setup();
+    mkdirSync(join(s.cwd, '.rein'));
+    writeFileSync(join(s.cwd, '.rein', 'allowed.json'), '{"version":1,"providers":[{"provider":"nvidia","host":"integrate.api.nvidia.com"}],"env":["AWS_SECRET_ACCESS_KEY"]}');
+    expect(isAccepted(s.cwd, 'nvidia', 'integrate.api.nvidia.com', s.env)).toBe(false);
+    expect(acceptedNames(s.cwd, s.env)).toEqual([]);
+  });
+});
+
+describe('the variables the user adds for a project', () => {
+  it('are added by a person in a terminal, each once', () => {
+    const s = setup();
+    addName(s.cwd, 'SHOP_DB_URL', s.env, true);
+    addName(s.cwd, 'SHOP_DB_URL', s.env, true);
+    expect(acceptedNames(s.cwd, s.env)).toEqual(['SHOP_DB_URL']);
+    expect(() => addName(s.cwd, 'OTHER', s.env, false)).toThrow('Only a person');
+    for (const session of ['CLAUDECODE', 'REIN_TEAM_MEMBER', 'REIN_TEAM_RUN']) expect(() => addName(s.cwd, 'OTHER', { ...s.env, [session]: '1' }, true)).toThrow('Only a person');
+    expect(() => addName(s.cwd, 'A=B', s.env, true)).toThrow('is not the name of an environment variable');
+    expect(acceptedNames(s.cwd, s.env)).toEqual(['SHOP_DB_URL']);
+  });
+});
+
+describe('the folder of a project', () => {
+  it('follows a project that was moved and linked, and gives another at its old folder nothing', () => {
+    const s = setup();
+    s.env.XDG_CONFIG_HOME = tmpDir('rein-config-');
+    const key = basename(projectStateDir(s.cwd, s.env));
+    mkdirSync(join(s.env.XDG_CONFIG_HOME, 'rein', 'projects', key), { recursive: true });
+    askConsent(s.question);
+    const moved = `${s.cwd}-moved`;
+    renameSync(s.cwd, moved);
+    linkProject(moved, key, s.env);
+    mkdirSync(s.cwd);
+    expect(isAccepted(moved, 'nvidia', 'integrate.api.nvidia.com', s.env)).toBe(true);
+    expect(isAccepted(s.cwd, 'nvidia', 'integrate.api.nvidia.com', s.env)).toBe(false);
+  });
+});
+
+describe("where a provider sends, from the server's lists", () => {
+  type Sends = { settings?: { baseURL?: string; apiKey?: string } };
+  const nvidia = { id: 'nvidia', settings: { baseURL: 'https://integrate.api.nvidia.com/v1', apiKey: 'sk-secret' } };
+  const model = (more: Sends & { variants?: Sends[] } = {}) => ({ id: 'm1', providerID: 'nvidia', ...more });
+  /** A server that answers each route with its lists in turn, the last one again from then on. */
+  const api = (providers: unknown[][], models: unknown[][] = [[model()]]) => {
+    const asked: string[] = [];
+    return {
+      asked,
+      call: async (_method: string, path: string) => {
+        asked.push(path);
+        const route = path.split('?')[0]!;
+        const lists = route === '/api/model' ? models : providers;
+        return { data: lists[Math.min(asked.filter((one) => one.startsWith(route)).length, lists.length) - 1] };
+      },
+    };
+  };
+  const at = (baseURL: string): Sends => ({ settings: { baseURL } });
+
+  it('is the host of the address, waited for while the project loads', async () => {
+    const server = api([[], [nvidia]], [[], [model({ settings: nvidia.settings })]]);
+    expect(await providerHosts(server, '/work/shop', 'nvidia')).toEqual(['integrate.api.nvidia.com']);
+    expect(server.asked[0]).toBe('/api/provider?location%5Bdirectory%5D=%2Fwork%2Fshop');
+    expect(server.asked).toHaveLength(4);
+  });
+
+  it('counts the address of every model of the provider and of their variants', async () => {
+    const models = [model(at('https://model.invalid:81/v1')), model({ variants: [{}, at('https://variant.invalid/v1')] }), { providerID: 'another', ...at('http://unused.invalid/v1') }];
+    expect(await providerHosts(api([[nvidia]], [models]), '/work/shop', 'nvidia')).toEqual(['integrate.api.nvidia.com', 'model.invalid:81', 'variant.invalid']);
+  });
+
+  it.each([
+    ['the provider has no address', [{ id: 'nvidia', settings: {} }], [model()]],
+    ['the address is not one', [{ id: 'nvidia', settings: { baseURL: 'somewhere' } }], [model()]],
+    ["a model's address is not one", [nvidia], [model(at('somewhere'))]],
+    ["a variant's address is not one", [nvidia], [model({ variants: [at('')] })]],
+    ['no model is listed', [nvidia], []],
+  ])('is unknown when %s', async (_name, providers, models) => {
+    expect(await providerHosts(api([providers], [models]), '/work/shop', 'nvidia')).toBeUndefined();
+  });
+
+  it('is waited for until it is ready, such as a login the server has yet to read', async () => {
+    const server = api([[{ id: 'nvidia', connections: [] }], [{ id: 'nvidia', connections: [{}] }]]);
+    const found = await listed<{ id?: unknown; connections?: unknown[] }>(server, '/api/integration', '/work/shop', (one) => (one.connections?.length ?? 0) > 0);
+    expect(found).toEqual([{ id: 'nvidia', connections: [{}] }]);
+    expect(server.asked).toHaveLength(2);
+  });
+
+  it('lets a member go on only when the user allowed that host', async () => {
+    const s = setup();
+    const server = api([[{ id: 'nvidia', settings: { baseURL: 'https://user:pw@other.invalid:9000/v1' } }]]);
+    const t = textsFor(undefined);
+    await expect(requireConsent(server, s.cwd, 'nvidia', s.env, t)).rejects.toThrow('Nobody has allowed nvidia (other.invalid:9000) in this project.');
+    askConsent({ ...s.question, hosts: ['other.invalid:9000'] });
+    await expect(requireConsent(server, s.cwd, 'nvidia', s.env, t)).resolves.toBeUndefined();
+  });
+
+  it.each([
+    ['a model', model(at('https://model.invalid/v1')), 'model.invalid'],
+    ['a variant', model({ variants: [at('https://variant.invalid/v1')] }), 'variant.invalid'],
+  ])('does not let a member go on when %s sends somewhere the user has not allowed', async (_name, listedModel, host) => {
+    const s = setup();
+    const server = api([[nvidia]], [[model(), listedModel]]);
+    askConsent(s.question);
+    await expect(requireConsent(server, s.cwd, 'nvidia', s.env, textsFor(undefined))).rejects.toThrow(`Nobody has allowed nvidia (${host}) in this project.`);
+    askConsent({ ...s.question, hosts: (await providerHosts(server, s.cwd, 'nvidia'))! });
+    expect(s.asked.at(-1)).toContain(`nvidia (integrate.api.nvidia.com, ${host})`);
+    await expect(requireConsent(server, s.cwd, 'nvidia', s.env, textsFor(undefined))).resolves.toBeUndefined();
+  });
+
+  it('names the scheme when it is not https, so a change to plain http is asked', async () => {
+    const s = setup();
+    askConsent(s.question);
+    const server = api([[{ id: 'nvidia', settings: { baseURL: 'http://integrate.api.nvidia.com/v1' } }]]);
+    await expect(requireConsent(server, s.cwd, 'nvidia', s.env, textsFor(undefined))).rejects.toThrow('Nobody has allowed nvidia (http://integrate.api.nvidia.com) in this project.');
+  });
+
+  it('says to log in when the provider is not listed', async () => {
+    const s = setup();
+    await expect(requireConsent(api([[]]), s.cwd, 'nvidia', s.env, textsFor(undefined))).rejects.toThrow('rein opencode login nvidia');
+  });
+});

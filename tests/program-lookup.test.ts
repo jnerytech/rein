@@ -58,6 +58,7 @@ describe('looking programs up on PATH only', () => {
       'project.ts',
       'team/names.ts',
       'team/opencode/binary.ts',
+      'team/opencode/login.ts',
       'team/opencode/process.ts',
       'team/opencode/server.ts',
       'team/opencode/supervisor.ts',

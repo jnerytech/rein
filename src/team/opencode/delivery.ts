@@ -7,7 +7,7 @@ import { nextForProgram, finishMail, waitingMail } from '../mail.js';
 import type { MemberGuards } from '../program.js';
 import { readRun, stateDir } from '../registry.js';
 import { ApiError, type Api } from './api.js';
-import type { SessionWatch } from './watch.js';
+import type { LeadNotice, SessionWatch } from './watch.js';
 
 export interface DeliveryOptions {
   api: Api;
@@ -17,6 +17,8 @@ export interface DeliveryOptions {
   env: NodeJS.ProcessEnv;
   watch: SessionWatch;
   guards: Pick<MemberGuards, 'check'>;
+  /** Tells the lead that the guards hold the messages. */
+  notify: (notice: LeadNotice) => void;
   /** Where rein says why a message is held. */
   say: (line: string) => void;
   everyMs: number;
@@ -24,12 +26,15 @@ export interface DeliveryOptions {
 
 /** Delivers what waits, again every `everyMs`, until `stop`. */
 export function startDelivery(options: DeliveryOptions): { stop: () => Promise<void> } {
-  const { api, session, member, env, watch, guards, say } = options;
+  const { api, session, member, env, watch, guards, notify, say } = options;
   /** When each sender wrote, for the limit by the hour: kept for as long as this process lives. */
   const sent = new Map<string, number[]>();
   let stopped = false;
   let timer: NodeJS.Timeout | undefined;
   let said: string | undefined;
+  /** Whether the lead was told of the hold that is on now, and why telling failed, when it was said. */
+  let toldLead = false;
+  let untold: string | undefined;
 
   /** Once for each reason: it is written over opencode's screen. */
   const held = (why: string): void => {
@@ -40,7 +45,22 @@ export function startDelivery(options: DeliveryOptions): { stop: () => Promise<v
   const pass = async (): Promise<void> => {
     while (!stopped && watch.takesMessages() && waitingMail(options.run, member, env).length > 0) {
       const why = guards.check();
-      if (why !== undefined) return held(why);
+      if (why !== undefined) {
+        held(why);
+        // A notice that could not be written is tried again with the next look.
+        if (!toldLead) {
+          try {
+            notify({ notice: 'messages-held', reason: 'push-not-blocked' });
+            toldLead = true;
+          } catch (err) {
+            const failed = (err as Error).message;
+            if (failed !== untold) say(`rein: the lead could not be told: ${failed}`);
+            untold = failed;
+          }
+        }
+        return;
+      }
+      toldLead = false;
       // Read for each message: a member added after this process started is a sender too.
       const run = readRun(options.run, stateDir(env));
       const message = nextForProgram(run, member, env, sent);

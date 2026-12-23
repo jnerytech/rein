@@ -259,20 +259,25 @@ careful with instructions, and rein has not measured it; and the code goes to an
    - in git's environment variables;
    - in a settings file of rein's (`GIT_CONFIG_GLOBAL`), which includes the user's. It holds when a tool sets its own `GIT_CONFIG_COUNT`, which erases the first.
    - Tried with local remotes: `git push`, `--no-verify`, `git -C .`, the full path, a script, Python, an address typed by hand, submodules, and `GIT_CONFIG_COUNT=1` all fail; `fetch` works.
-   - **Known ways through:** a remote with its own `pushurl`, which is also what `git remote set-url --push` writes; a `pushInsteadOf` for the same address already in the user's or the
-     repository's settings; removing the variables; `git.exe`. For the first two, rein asks git where each remote would push (`git remote get-url --push --all`, in the member's own environment: in the supervisor's every address looks plain) at start and before each message it
+   - **Known ways through:** a remote with its own `pushurl`, which is also what `git remote set-url --push` writes; a longer `pushInsteadOf` already in the user's or the
+     repository's settings (for a remote rein adds its whole address, which only a system-wide setting of the same length beats); removing the variables; `git.exe`. For the first two, rein asks git where each remote would push (`git remote get-url --push --all`, in the member's own environment: in the supervisor's every address looks plain) at start and before each message it
      delivers: if one is not blocked, the member does not start, or the message is held and the lead is told. The repository's settings are shared by all worktrees, so a user who needs `pushurl`
      cannot have an opencode member there. The check does not see the remotes of submodules, nor an address typed by hand that a rewrite of the user's matches.
+   - rein puts first in the path a `git-remote-rein-blocked` that says the push is blocked on purpose and who
+     pushes, so that no model tries to repair it: git itself only says it knows no such helper.
 2. **No credentials handed over.** The member's environment is built from a **list of what is allowed**, not of what is removed: path, home, user, language, terminal, time zone, temporary folder, proxy and
    certificates, what rein and opencode need, and names the user adds for the project (kept as the consent is, section 6). So tokens, the SSH agent and tmux's variables do not pass.
    - The Windows folders leave the path.
    - Git's credential helpers are reset and its SSH command is disabled.
-   - `gh`, `docker`, `aws` and `kubectl` are pointed at empty settings.
-   - **npm gets a copy of the user's settings without the credential lines** (tokens, passwords, user names, certificates and keys). Empty settings would be worse: the company's registry and
+   - `gh`, `docker`, `aws` and `kubectl` are pointed at empty settings, and the desktop's keyring is out of reach (on macOS the keychain cannot be closed, so `gh` gets a token that is none).
+   - Commands run in `bash` with no startup file: another shell can read one that sets the tokens again.
+   - opencode's data folder is the project's: from the user's it would copy the logins of an older version into the member's database.
+   - **npm gets a copy of the user's settings, and of the global ones, without the credential lines** (tokens, passwords, user names, certificates and keys). Empty settings would be worse: the company's registry and
      `ignore-scripts` would vanish, and a private name would be asked of the public registry, where anyone can own it. A private package then fails as not authorised.
    - The files in the home folder stay readable: this hands nothing over, it does not hide.
 3. **Refusals with a reason.** opencode's rules allow everything but: `git push`, `npm publish` and `gh`; its file tools outside the worktree, except the board and specs folders; asking the person; its
-   scheduler; its tools that read, message or interrupt other sessions; skills; and web search, which goes through other companies. These can be dodged in a shell: they explain, and 1 and 2 stop.
+   scheduler; its tools that read, message or interrupt other sessions; skills (those in `~/.agents` would reach the provider); its browser; and web search, which goes through other companies. These can be dodged
+   in a shell: they explain, and 1 and 2 stop. A rule does not take away the tool that removes a worktree, so opencode's plugin with the tools for sessions and worktrees is turned off.
 4. **The call limit of ADR 0014,** counted by the supervisor from the server's events: a warning at 100 in one turn; at 200 it interrupts the turn and
    tells the lead. The pause after three stops in a row is not ported.
 5. **Nothing enters `main` without the team's checks.** Its work is a branch, merged at a verified hash (ADR 0006). The lead's text gains one
@@ -280,6 +285,13 @@ careful with instructions, and rein has not measured it; and the code goes to an
 
 **What this does not stop:**
 
+- **a push or a publish, by a command that drops rein's variables** (`env -i`, `env -u`, a setting on its command line such as `npm --userconfig ~/.npmrc publish`) where a login is in the home folder: an SSH key with no
+  passphrase, a stored git credential, `~/.netrc`, a token in `~/.npmrc`. A session that gives itself every permission changes nothing: the block is in the environment, not in opencode's rules (measured);
+- a publish with a login the project's own `.npmrc` holds, which npm reads whatever rein sets;
+- a token a command reads for itself: `bash -lc` runs `~/.profile`, where `gh` can find a `GH_TOKEN`;
+- a job started in the user's own running `tmux` server, which has the user's whole environment;
+- a login another tool keeps in the project, such as `.yarnrc.yml` (rein looks at `.npmrc` only);
+- a push to a remote given its own push address while a turn runs: rein looks before each message it delivers, not during a turn;
 - reading `~/.ssh`, opencode's logins or another project, and sending something over the network;
 - writing outside the worktree with a shell command;
 - a credential inside git's settings (in a remote's address or `http.extraHeader`) or in the proxy's address, which the member can read;
@@ -314,7 +326,9 @@ It stops mistakes. A real wall needs a container or another system user, for eve
   only among what the user allowed.
 - **Only the accepted provider is usable,** in every agent and helper call: `provider.use` denies `*` and allows that one. Tried: with the title set to another company, that company received nothing, also when a session asked for it by name.
 - **The user's global opencode settings are not loaded.** They can hold plugins, tool servers and other models. `OPENCODE_CONFIG_DIR` points to a folder for rein's members (`opencode/` in rein's settings folder); plugins, tool servers and skills are denied besides. **The user writes there, in
-  opencode's own format, the providers that opencode does not know,** such as a local model. rein does not copy them from the user's own file, which can hold keys.
+  opencode's own format, the providers that opencode does not know,** such as a local model. rein does not copy them from the user's own file, which can hold keys. A member can write that folder too, so anything there but providers
+  (and the screen's own settings, without plugins) stops the start.
+- **opencode's screen runs the plugins of the folder it starts in,** with project settings off too (measured). It starts in an empty folder of rein's.
 - **Logins:** `rein opencode login <provider>`, run in the project outside any session, starts a private server for a moment and opens opencode's own login against it (`opencode auth login <provider> --server …`),
   so the user types the key into opencode, not into rein. It goes to that project's database (`<state folder>/opencode/<project key>/`), used by its opencode members. **rein never reads, copies or exports a credential.**
   - **Every server rein starts, and the login program, get the settings a member gets:** the repository's opencode settings off, rein's settings folder, plugins denied, the password by environment. Otherwise a

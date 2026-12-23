@@ -9,9 +9,9 @@ import { lstatSync, mkdirSync, realpathSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { RefusedError, UsageError } from '../../args.js';
-import { safeRead, writeJsonAtomic } from '../../fs-util.js';
+import { plain, safeRead, writeJsonAtomic } from '../../fs-util.js';
 import { reinStateDir } from '../../locations.js';
-import { AGENT_STATE_BEAT_MS, AGENT_STATE_VERSION, agentStatePath, MAX_AGENT_STATE_BYTES, parseAgentState, type AgentProcess, type AgentState, PROGRAM_MODEL_NAME } from '../../shared/agent-state.js';
+import { AGENT_STATE_BEAT_MS, AGENT_STATE_VERSION, agentStatePath, MAX_AGENT_STATE_BYTES, parseAgentState, programModelProblem, type AgentProcess, type AgentState } from '../../shared/agent-state.js';
 import { MEMBER_NAME } from '../../shared/hub-status.js';
 import { MEMBER_NAME_ENV, writeNotice } from '../mail.js';
 import type { GuardedSettings, MemberLaunch, MemberProgram } from '../program.js';
@@ -62,12 +62,17 @@ function memberSettings(member: RunMember): { session: string; model: { provider
   const session = member.program?.session;
   if (!MEMBER_NAME.test(member.name)) throw new UsageError(`The record names a member rein cannot use.`);
   if (typeof session !== 'string' || !SESSION_ID.test(session)) throw new UsageError(`${member.name} has no usable opencode session in the record.`);
-  const model = typeof member.model === 'string' && PROGRAM_MODEL_NAME.test(member.model) ? /^([^/]+)\/(.+)$/.exec(member.model) : null;
   // Without a model opencode picks a hosted one and sends it the prompt (ADR 0021, section 6).
-  if (!model) throw new UsageError(`${member.name} has no model. An opencode member needs one, as provider/model.`);
+  if (typeof member.model !== 'string' || !member.model) throw new UsageError(`${member.name} has no model. An opencode member needs one, as provider/model.`);
+  const problem = programModelProblem(member.model);
+  if (problem) throw new UsageError(`${member.name}: rein does not take the model "${plain(member.model)}": ${problem}.`);
+  const model = /^([^/]+)\/(.+)$/.exec(member.model)!;
   const variant = typeof member.effort === 'string' && member.effort !== 'default' ? member.effort : undefined;
   return { name: member.name, session, model: { providerID: model[1]!, id: model[2]!, ...(variant ? { variant } : {}) } };
 }
+
+/** The longest value of an environment variable on Linux (`MAX_ARG_STRLEN`), less its name. */
+const MAX_CONFIG_BYTES = 128 * 1024 - 64;
 
 /**
  * `OPENCODE_CONFIG_CONTENT`: what the guards give, and the member's agent with its system text. The permissions go at the
@@ -335,6 +340,9 @@ async function keep(launch: MemberLaunch, ports: SupervisorPorts): Promise<numbe
   const beatMs = ports.beatMs ?? AGENT_STATE_BEAT_MS;
 
   const guarded = guards.prepare();
+  const config = memberConfig(guarded, prompt.system, member.model!);
+  // Linux takes no longer variable: spawning would fail with a bare E2BIG.
+  if (Buffer.byteLength(config) > MAX_CONFIG_BYTES) throw new RefusedError(`${member.name} is not started: its system text is too long for opencode (${Buffer.byteLength(config)} of ${MAX_CONFIG_BYTES} bytes). Shorten the persona or the project's instructions.`);
   const bin = findOpencode(guarded.env);
   checkVersion(bin, guarded.env);
 
@@ -380,7 +388,7 @@ async function keep(launch: MemberLaunch, ports: SupervisorPorts): Promise<numbe
     server = await startServer({
       bin,
       cwd,
-      env: { ...guarded.env, [RUN_ENV]: run.run, [MEMBER_NAME_ENV]: settings.name, OPENCODE_CONFIG_CONTENT: memberConfig(guarded, prompt.system, member.model!) },
+      env: { ...guarded.env, [RUN_ENV]: run.run, [MEMBER_NAME_ENV]: settings.name, OPENCODE_CONFIG_CONTENT: config },
       lockDir: join(reinStateDir(env), 'opencode'),
       startMs: ports.startMs,
       processes,
@@ -389,13 +397,15 @@ async function keep(launch: MemberLaunch, ports: SupervisorPorts): Promise<numbe
     named = { pid: server.pid, ...(start === undefined ? {} : { start }), port: server.port };
     // Written at once: from here on a killed supervisor leaves a server that the file must name.
     write();
+    await guards.ready(server.api);
     await openSession(server.api, settings.session, settings.model, cwd);
     watch.first(await messages(server.api, settings.session), await ask(server.api, settings.session));
     write();
     following = follow(server, settings.session, watch, write, { notify, say, beatMs });
     // Stopped while it was starting: the pane may be gone, so no screen is opened.
     if (stopping) return 0;
-    screen = spawn(bin, ['--server', server.url, '-s', settings.session], { cwd, env: server.env, stdio: 'inherit' });
+    // Not in the member's folder: the screen would run the plugins the project holds.
+    screen = spawn(bin, ['--server', server.url, '-s', settings.session], { cwd: guarded.screenCwd, env: server.env, stdio: 'inherit' });
     screenExit = new Promise<End>((resolve) => {
       screen!.once('exit', (code) => resolve({ why: 'screen', code: code ?? 1 }));
       screen!.once('error', (err) => {
@@ -407,7 +417,7 @@ async function keep(launch: MemberLaunch, ports: SupervisorPorts): Promise<numbe
     await following.listening;
     await kickOff(server.api, settings.session, prompt.kickoff);
     // After the first message, so nothing gets in before it.
-    delivery = startDelivery({ api: server.api, session: settings.session, run: run.run, member: settings.name, env, watch, guards, say, everyMs: ports.mailMs ?? MAIL_MS });
+    delivery = startDelivery({ api: server.api, session: settings.session, run: run.run, member: settings.name, env, watch, guards, notify, say, everyMs: ports.mailMs ?? MAIL_MS });
 
     const end = await Promise.race([screenExit, server.exited.then((): End => ({ why: 'server' })), signal]);
     if (end.why === 'server') return await serverEnded();

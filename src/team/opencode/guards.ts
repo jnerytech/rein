@@ -1,0 +1,355 @@
+/**
+ * The guards of a member on opencode (ADR 0021, sections 5 and 6): a push that fails with the reason, an environment made
+ * from a list of what is allowed, empty settings for the tools that keep a login, opencode's rules, and a database and
+ * settings folder that are not the user's. They stop mistakes, not a model that sets out to get around them: a member can
+ * remove the variables.
+ *
+ * The push and the logins are stopped by the environment, which every command of the member has whatever permissions a
+ * session of opencode gives itself. The rules only refuse with a reason.
+ */
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { delimiter, dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { RefusedError } from '../../args.js';
+import { PROXY_ENV } from '../../connection.js';
+import { plain, writeFileAtomic } from '../../fs-util.js';
+import { home, reinConfigDir, runGit } from '../../locations.js';
+import type { GuardedSettings, MemberGuards, PermissionRule } from '../program.js';
+import type { Api } from './api.js';
+import { onWindowsDrive } from './binary.js';
+import { acceptedNames, projectStateDir, requireConsent } from './consent.js';
+import { textsFor, type OpencodeTexts } from './texts.js';
+
+export const BLOCKED_PUSH = 'rein-blocked://ask-a-claude-member-to-push/';
+/** What a push that fails prints: a model that reads only git's complaint about the address may try to repair it. */
+export const PUSH_REFUSAL =
+  'rein: this push is blocked on purpose, and nothing is broken: a member on opencode does not push. Do not change the remote or git settings. Commit, and ask a Claude member or the user to push your branch.';
+
+/** What passes from the environment rein saw. `LC_*` passes too, and the names the user added for the project. */
+const ALLOWED = [
+  'PATH',
+  'HOME',
+  'USER',
+  'LOGNAME',
+  'LANG',
+  'LANGUAGE',
+  'TERM',
+  'COLORTERM',
+  'TZ',
+  'TMPDIR',
+  'TMP',
+  'TEMP',
+  ...PROXY_ENV,
+  'NO_PROXY',
+  'no_proxy',
+  'NODE_TLS_REJECT_UNAUTHORIZED',
+  'NODE_EXTRA_CA_CERTS',
+  'SSL_CERT_FILE',
+  'SSL_CERT_DIR',
+  'REQUESTS_CA_BUNDLE',
+  'CURL_CA_BUNDLE',
+  'GIT_SSL_CAINFO',
+  // Where rein keeps its state and settings: `rein team tell` inside the member must find the same.
+  'XDG_STATE_HOME',
+  'XDG_CONFIG_HOME',
+  'REIN_LANG',
+];
+
+export interface GuardOptions {
+  /** The folder the member works in. */
+  cwd: string;
+  /** Folders outside it that its file tools may use: the board's and the specs'. */
+  folders: readonly string[];
+  /** The provider the member's model is on: the only one opencode may use. */
+  provider: string;
+  /** What rein saw. */
+  env: NodeJS.ProcessEnv;
+  lang?: string;
+  platform?: NodeJS.Platform;
+  /** The text of `/proc/mounts`, which says which folders are Windows'. */
+  mounts?: string;
+}
+
+/** rein's settings folder for opencode members, in place of the user's: the user writes their own providers there. */
+export function settingsDir(env: NodeJS.ProcessEnv): string {
+  return join(reinConfigDir(env), 'opencode');
+}
+
+const SERVER_FILES = ['opencode.json', 'opencode.jsonc'];
+const SERVER_KEYS = ['$schema', 'providers'];
+/** The settings of opencode's screen, which it writes there itself: taken without the plugins it would run. */
+const SCREEN_FILE = 'cli.json';
+const SCREEN_REFUSED = ['plugin', 'plugins'];
+
+/** opencode runs what a provider's or a model's `package` names, a path or a file's address too. These are its own. */
+const OWN_PACKAGE = /^@opencode\/ai(?:\/[a-z0-9-]+)+$/;
+
+/** The first `package` anywhere in `value` that is not one of opencode's own. */
+function otherPackage(value: unknown): string | undefined {
+  if (typeof value !== 'object' || value === null) return undefined;
+  for (const [key, inner] of Object.entries(value)) {
+    if (key === 'package' && !(typeof inner === 'string' && OWN_PACKAGE.test(inner))) return String(inner);
+    const found = otherPackage(inner);
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
+
+/** JSON with the comments and trailing commas opencode takes. */
+export function parseJsonc(text: string): unknown {
+  const bare = text.replace(/("(?:\\.|[^"\\])*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (_, string: string | undefined) => string ?? ' ');
+  return JSON.parse(bare.replace(/("(?:\\.|[^"\\])*")|,(?=\s*[}\]])/g, (_, string: string | undefined) => string ?? ''));
+}
+
+/**
+ * opencode loads plugins, tool servers and a provider's own code from this folder, and a member can write it. Only
+ * providers that run opencode's code are taken from it, so anything else there stops the start.
+ */
+export function checkSettingsFolder(dir: string, t: OpencodeTexts): void {
+  if (!existsSync(dir)) return;
+  for (const name of readdirSync(dir)) {
+    const path = join(dir, name);
+    if (!SERVER_FILES.includes(name) && name !== SCREEN_FILE) throw new RefusedError(t.settingsOther(path));
+    let settings: unknown;
+    try {
+      settings = parseJsonc(readFileSync(path, 'utf8'));
+    } catch (err) {
+      throw new RefusedError(t.settingsUnreadable(path, (err as Error).message));
+    }
+    if (typeof settings !== 'object' || settings === null || Array.isArray(settings)) throw new RefusedError(t.settingsUnreadable(path, 'not an object'));
+    const other = Object.keys(settings).find((key) => (name === SCREEN_FILE ? SCREEN_REFUSED.includes(key) : !SERVER_KEYS.includes(key)));
+    if (other !== undefined) throw new RefusedError(t.settingsKey(path, plain(other)));
+    const code = SERVER_FILES.includes(name) ? otherPackage(settings) : undefined;
+    if (code !== undefined) throw new RefusedError(t.settingsPackage(path, plain(code)));
+  }
+}
+
+/** The path, without the folders that depend on the project and without Windows' own. */
+function memberPath(path: string, mounts: string): string[] {
+  return path.split(delimiter).filter((dir) => {
+    // One on a Windows drive by its name is not looked at: that is slow there, and a WSL path often holds dozens.
+    if (!dir.startsWith('/') || onWindowsDrive(dir, mounts)) return false;
+    try {
+      return !onWindowsDrive(realpathSync(dir), mounts);
+    } catch {
+      return true; // A folder that is not there holds nothing to run.
+    }
+  });
+}
+
+const CREDENTIAL_KEY = /^_|token|^(username|password|email|cert|key|certfile|keyfile|otp)$/i;
+/** The setting a line of npm's names, without the registry it is for. */
+const npmKey = (line: string): string => line.split('=')[0]!.trim().replace(/^["']|["']$/g, '').replace(/^\/\/.*:/, '').replace(/\[\]$/, '');
+
+/** npm's settings some give by variable instead of a file. None is a credential; without them a private name is asked of the public registry. */
+const NPM_VARIABLE = /^npm_config_(?:registry|@[a-z0-9._-]+:registry|ignore_scripts|strict_ssl|cafile)$/i;
+
+/** A user and password written into an address go; the address stays. */
+const withoutUser = (text: string): string => text.replace(/([a-z][a-z0-9+.-]*:\/\/)[^/\s"']*@/gi, '$1');
+
+/** The user's npm settings without tokens, passwords, user names, certificates and keys: the rest, the registry among it, stays. */
+export function withoutNpmCredentials(text: string): string {
+  const kept = text.split(/\r?\n/).filter((line) => {
+    const trimmed = line.trim();
+    // A comment can hold an old token.
+    if (!trimmed || trimmed.startsWith(';') || trimmed.startsWith('#')) return false;
+    return !CREDENTIAL_KEY.test(npmKey(trimmed));
+  });
+  return kept.map((line) => `${withoutUser(line)}\n`).join('');
+}
+
+const quoted = (word: string): string => `'${word.replaceAll("'", "'\\''")}'`;
+const script = (path: string, body: string): void => {
+  writeFileAtomic(path, `#!/bin/sh\n${body}\n`);
+  chmodSync(path, 0o700);
+};
+
+/** The addresses of the project's remotes as they are written, each to be rewritten by name. */
+function remoteUrls(cwd: string, env: NodeJS.ProcessEnv): string[] {
+  const found = runGit(cwd, ['config', '-z', '--get-regexp', '^remote\\..*\\.url$'], { env });
+  return found.out.split('\0').flatMap((entry) => {
+    const url = entry.slice(entry.indexOf('\n') + 1);
+    return entry.includes('\n') && url ? [url] : [];
+  });
+}
+
+/** git's settings for a member: every push rewritten, and no credential helper. */
+function gitSettings(cwd: string, env: NodeJS.ProcessEnv): [string, string][] {
+  // The empty prefix takes every address; a remote's own address wins over a shorter rewrite of the user's.
+  const addresses = [...new Set(['', ...remoteUrls(cwd, env)])];
+  return [...addresses.map((address): [string, string] => [`url.${BLOCKED_PUSH}.pushInsteadOf`, address]), ['credential.helper', '']];
+}
+
+const gitQuoted = (value: string): string => `"${value.replaceAll('\\', '\\\\').replaceAll('"', '\\"').replaceAll('\n', '\\n')}"`;
+
+/** A settings file of rein's, which includes the user's. It holds when a tool sets its own `GIT_CONFIG_COUNT`. */
+function gitConfigFile(seen: NodeJS.ProcessEnv, settings: readonly [string, string][]): string {
+  const userHome = seen.HOME || home();
+  const users = seen.GIT_CONFIG_GLOBAL ? [seen.GIT_CONFIG_GLOBAL] : [join(seen.XDG_CONFIG_HOME || join(userHome, '.config'), 'git', 'config'), join(userHome, '.gitconfig')];
+  const include = `[include]\n${users.map((path) => `\tpath = ${gitQuoted(path)}\n`).join('')}`;
+  const rewrites = settings.filter(([name]) => name.startsWith('url.')).map(([, address]) => `\tpushInsteadOf = ${gitQuoted(address)}\n`);
+  // Of two rewrites of one length git takes the first it reads, so rein's come before the user's. The helpers are reset
+  // after them.
+  return `[url ${gitQuoted(BLOCKED_PUSH)}]\n${rewrites.join('')}${include}[credential]\n\thelper =\n`;
+}
+
+/**
+ * An empty folder of rein's for the screen and the login to start in: there they find no plugin. The `.git` in it stops
+ * the search for folders above, which in a home folder under git would reach the user's own.
+ */
+export function screenFolder(cwd: string, env: NodeJS.ProcessEnv): string {
+  const dir = join(projectStateDir(cwd, env), 'screen');
+  mkdirSync(join(dir, '.git'), { recursive: true, mode: 0o700 });
+  rmSync(join(dir, '.opencode'), { recursive: true, force: true });
+  return dir;
+}
+
+/**
+ * The whole environment of a member's opencode, and so of every command it runs. Writes what it points to into the
+ * project's private folder.
+ */
+export function memberEnvironment(options: GuardOptions): NodeJS.ProcessEnv {
+  const { cwd, env: seen } = options;
+  const platform = options.platform ?? process.platform;
+  const dir = projectStateDir(cwd, seen);
+  const added = acceptedNames(cwd, seen);
+  const env: NodeJS.ProcessEnv = {};
+  for (const [name, value] of Object.entries(seen)) {
+    if (value === undefined) continue;
+    if (ALLOWED.includes(name) || added.includes(name) || name.startsWith('LC_')) env[name] = value;
+    else if (NPM_VARIABLE.test(name)) env[name] = withoutUser(value);
+  }
+  const at = (...parts: string[]): string => join(dir, ...parts);
+  for (const folder of [dir, at('bin'), at('data'), at('tools'), at('tools', 'gh'), at('tools', 'docker'), settingsDir(seen)]) mkdirSync(folder, { recursive: true, mode: 0o700 });
+  // Emptied at each start: what a member wrote there does not stay.
+  for (const file of ['gh/hosts.yml', 'gh/config.yml', 'docker/config.json']) if (existsSync(at('tools', file))) writeFileAtomic(at('tools', file), '', 0o600);
+  for (const file of ['aws-config', 'aws-credentials', 'kubeconfig']) writeFileAtomic(at('tools', file), '', 0o600);
+
+  // `rein`, whatever the path holds, and what git runs for a blocked push, which says why.
+  script(at('bin', 'rein'), `exec ${quoted(process.execPath)} ${quoted(fileURLToPath(new URL('../../cli.js', import.meta.url)))} "$@"`);
+  script(at('bin', 'git-remote-rein-blocked'), `echo ${quoted(PUSH_REFUSAL)} >&2\nexit 1`);
+  const mounts = options.mounts ?? (platform === 'linux' && existsSync('/proc/mounts') ? readFileSync('/proc/mounts', 'utf8') : '');
+  env.PATH = [at('bin'), ...memberPath(env.PATH ?? '', mounts), dirname(process.execPath)].join(delimiter);
+
+  // Both of npm's files that are not the project's: the user's, and the one beside node.
+  for (const [copy, file] of [
+    ['npmrc', seen.npm_config_userconfig || seen.NPM_CONFIG_USERCONFIG || join(seen.HOME || home(), '.npmrc')],
+    ['npmrc-global', seen.npm_config_globalconfig || seen.NPM_CONFIG_GLOBALCONFIG || join(dirname(dirname(process.execPath)), 'etc', 'npmrc')],
+  ] as const) {
+    writeFileAtomic(at('tools', copy), existsSync(file) ? withoutNpmCredentials(readFileSync(file, 'utf8')) : '', 0o600);
+  }
+
+  const git = gitSettings(cwd, seen);
+  writeFileAtomic(at('tools', 'gitconfig'), gitConfigFile(seen, git), 0o600);
+  env.GIT_CONFIG_GLOBAL = at('tools', 'gitconfig');
+  env.GIT_CONFIG_COUNT = String(git.length);
+  git.forEach(([key, value], i) => {
+    env[`GIT_CONFIG_KEY_${i}`] = key;
+    env[`GIT_CONFIG_VALUE_${i}`] = value;
+  });
+  Object.assign(env, {
+    GIT_TERMINAL_PROMPT: '0',
+    GIT_ASKPASS: 'false',
+    GIT_SSH_COMMAND: "sh -c 'echo \"rein: SSH is off for a member on opencode.\" >&2; exit 1' --",
+    GIT_SSH_VARIANT: 'simple',
+    NPM_CONFIG_USERCONFIG: at('tools', 'npmrc'),
+    NPM_CONFIG_GLOBALCONFIG: at('tools', 'npmrc-global'),
+    GH_CONFIG_DIR: at('tools', 'gh'),
+    DOCKER_CONFIG: at('tools', 'docker'),
+    AWS_CONFIG_FILE: at('tools', 'aws-config'),
+    AWS_SHARED_CREDENTIALS_FILE: at('tools', 'aws-credentials'),
+    AWS_EC2_METADATA_DISABLED: 'true',
+    KUBECONFIG: at('tools', 'kubeconfig'),
+    // gh and others also look for a login in the desktop's keyring.
+    DBUS_SESSION_BUS_ADDRESS: 'unix:path=/dev/null',
+    // The keychain of macOS cannot be closed by a variable; a token that is not one is used instead of what it holds.
+    ...(platform === 'darwin' && !env.GH_TOKEN && !env.GITHUB_TOKEN ? { GH_TOKEN: 'rein-gives-no-token' } : {}),
+    // Not the user's shell: zsh reads the user's startup file for every command, which may set the tokens again.
+    SHELL: '/bin/bash',
+    // Not the user's database, nor their data folder: opencode copies the logins of an older version from there.
+    XDG_DATA_HOME: at('data'),
+    OPENCODE_DB: at('opencode.db'),
+    OPENCODE_CONFIG_DIR: settingsDir(seen),
+    OPENCODE_DISABLE_PROJECT_CONFIG: '1',
+    OPENCODE_DISABLE_CLAUDE_CODE: '1',
+    OPENCODE_DISABLE_AUTOUPDATE: '1',
+    OPENCODE_DISABLE_MODELS_FETCH: '1',
+    OPENCODE_DISABLE_FREE_MODELS: '1',
+  });
+  return env;
+}
+
+/** opencode's settings for a member: only the accepted provider, and nothing that runs by itself or goes through a third company. */
+export function memberPolicies(provider: string): Record<string, unknown> {
+  return {
+    update: 'disable',
+    share: 'disabled',
+    automations: false,
+    websearch: false,
+    // Its tools for other sessions and worktrees. A rule alone leaves the one that removes a worktree, which opencode files under editing.
+    plugins: ['-opencode.tools'],
+    policies: [
+      { action: 'provider.use', resource: '*', effect: 'deny' },
+      { action: 'provider.use', resource: provider, effect: 'allow' },
+    ],
+  };
+}
+
+/** opencode's rules for a member: everything but what is listed. A shell gets around the first ones; they give the reason. */
+export function memberPermissions(folders: readonly string[]): PermissionRule[] {
+  const deny = (action: string, resource = '*'): PermissionRule => ({ action, resource, effect: 'deny' });
+  return [
+    { action: '*', resource: '*', effect: 'allow' },
+    ...['git push', 'git push *', 'npm publish', 'npm publish *', 'gh', 'gh *'].map((command) => deny('shell', command)),
+    deny('external_directory'),
+    ...folders.map((folder): PermissionRule => ({ action: 'external_directory', resource: `${folder}/*`, effect: 'allow' })),
+    // Asking the person, the scheduler, the tools that reach other sessions, skills, web search and a browser.
+    ...['question', 'automation_*', 'opencode_*', 'skill', 'websearch', 'browser'].map((action) => deny(action)),
+  ];
+}
+
+/**
+ * A push address that reaches no other machine: rein's, or a plain word, as the `no_push` many projects set, which can
+ * only be a folder here.
+ */
+const goesNowhere = (url: string): boolean => url.startsWith(BLOCKED_PUSH) || !/[:/\\]/.test(url);
+
+/** Why a push of the project would not be blocked for a command with `env`; undefined when every remote's is. */
+export function unblockedPush(cwd: string, env: NodeJS.ProcessEnv, t: OpencodeTexts): string | undefined {
+  const git = (...args: string[]) => runGit(cwd, args, { env: { ...env, LC_ALL: 'C' } });
+  const remotes = git('remote');
+  // Outside git there is nothing to push.
+  if (!remotes.ok) return remotes.err.includes('not a git repository') ? undefined : t.remotesUnread(plain(remotes.err));
+  for (const remote of remotes.out.split('\n').filter(Boolean)) {
+    const urls = git('remote', 'get-url', '--push', '--all', remote);
+    if (!urls.ok) {
+      if (!urls.err.includes('No such remote')) return t.remotesUnread(plain(urls.err));
+      // One that only the user's own settings name. Without a push address, what it pushes to is rewritten as any address
+      // is; an explicit one is not.
+      if (git('config', '--get-all', `remote.${remote}.pushurl`).out.split('\n').some((url) => url && !goesNowhere(url))) return t.pushOpen(plain(remote));
+      continue;
+    }
+    // The address is not said: it may hold a password.
+    if (urls.out.split('\n').some((url) => url && !goesNowhere(url))) return t.pushOpen(plain(remote));
+  }
+  return undefined;
+}
+
+/** The guards of one member, for its supervisor. */
+export function opencodeGuards(options: GuardOptions): MemberGuards {
+  const t = textsFor(options.lang);
+  let env: NodeJS.ProcessEnv | undefined;
+  return {
+    prepare(): GuardedSettings {
+      checkSettingsFolder(settingsDir(options.env), t);
+      env = memberEnvironment(options);
+      const open = unblockedPush(options.cwd, env, t);
+      if (open !== undefined) throw new RefusedError(open);
+      return { env, screenCwd: screenFolder(options.cwd, options.env), config: { ...memberPolicies(options.provider), shell: '/bin/bash' }, permissions: memberPermissions(options.folders) };
+    },
+    async ready(api: Api): Promise<void> {
+      await requireConsent(api, options.cwd, options.provider, options.env, t);
+    },
+    check: () => unblockedPush(options.cwd, env ?? memberEnvironment(options), t),
+  };
+}

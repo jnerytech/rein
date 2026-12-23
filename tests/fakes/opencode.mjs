@@ -1,6 +1,6 @@
 /**
- * A stand-in for `opencode` in tests (ADR 0021): `--version`, `serve` with the routes rein uses, and the screen
- * (`--server <url> -s <id>`). No model and no network but 127.0.0.1. `FAKE_*` variables set how it misbehaves, and
+ * A stand-in for `opencode` in tests (ADR 0021): `--version`, `serve` with the routes rein uses, the screen
+ * (`--server <url> -s <id>`) and `auth login <provider> --server <url>`. No model and no network but 127.0.0.1. `FAKE_*` variables set how it misbehaves, and
  * `/test/*` lets a test drive what the server says.
  */
 import { appendFileSync } from 'node:fs';
@@ -14,6 +14,8 @@ const ROUTES = [
   ['get', '/api/info'],
   ['get', '/api/event'],
   ['get', '/api/model'],
+  ['get', '/api/provider'],
+  ['get', '/api/integration'],
   ['post', '/api/session'],
   ['get', '/api/session/active'],
   ['get', '/api/session/{sessionID}'],
@@ -30,6 +32,11 @@ const ROUTES = [
 
 function serve() {
   const state = { sessions: {}, active: {}, messages: {}, inbox: {}, permissions: [], forms: [], models: [{ id: 'm1', providerID: 'fake', limit: { context: 128000 } }] };
+  // The real list holds the key too: rein takes the address only.
+  state.providers = [{ id: 'fake', settings: { baseURL: env.FAKE_BASE_URL ?? 'https://api.fake.example/v1', apiKey: 'sk-fake-never-shown' } }];
+  // A login saved before, when a test sets the provider it is for.
+  state.integrations = [{ id: 'fake', connections: [] }];
+  if (env.FAKE_LOGGED_IN) state.integrations.push({ id: env.FAKE_LOGGED_IN, connections: [{ type: 'credential', id: 'cred_old' }] });
   const streams = new Set();
   // A session the server already has, as after a restart.
   if (env.FAKE_SESSION) state.sessions[JSON.parse(env.FAKE_SESSION).id] = JSON.parse(env.FAKE_SESSION);
@@ -70,6 +77,8 @@ function serve() {
         return send(200, {});
       }
       if (url.pathname === '/api/model') return state.noModels ? send(500, {}) : send(200, { data: state.models });
+      if (url.pathname === '/api/provider') return send(200, { data: state.providers });
+      if (url.pathname === '/api/integration') return send(200, { data: state.integrations });
       if (api !== 'api' || kind !== 'session') return send(404, {});
       if (id === undefined && req.method === 'POST') {
         const now = Date.now();
@@ -128,7 +137,7 @@ async function screen() {
   const reply = await fetch(`${url}/api/info`, { headers: { authorization: `Basic ${Buffer.from(`opencode:${env.OPENCODE_PASSWORD}`).toString('base64')}` } });
   if (!reply.ok) process.exit(1);
   // The password comes by environment; a test takes it from here to drive the server.
-  log(`screen ${process.pid} ${JSON.stringify({ args: process.argv.slice(2), password: env.OPENCODE_PASSWORD })}`);
+  log(`screen ${process.pid} ${JSON.stringify({ args: process.argv.slice(2), password: env.OPENCODE_PASSWORD, cwd: process.cwd() })}`);
   // It stays until a test says it was closed.
   setInterval(async () => {
     const { existsSync } = await import('node:fs');
@@ -136,6 +145,15 @@ async function screen() {
   }, 20);
 }
 
+/** `auth login`: says what it was run with and, as a test sets it, saves a login in the server. It ends with 0 either way. */
+async function login() {
+  const [, provider, , url] = rest;
+  const authorization = `Basic ${Buffer.from(`opencode:${env.OPENCODE_PASSWORD}`).toString('base64')}`;
+  log(`login ${process.pid} ${JSON.stringify({ args: process.argv.slice(2), cwd: process.cwd(), db: env.OPENCODE_DB, data: env.XDG_DATA_HOME, settings: env.OPENCODE_CONFIG_DIR, noProject: env.OPENCODE_DISABLE_PROJECT_CONFIG, token: env.GH_TOKEN ?? env.NPM_TOKEN })}`);
+  if (env.FAKE_LOGIN_SAVES) await fetch(`${url}/test/do`, { method: 'POST', headers: { authorization }, body: JSON.stringify({ state: { integrations: [{ id: provider, connections: [{ type: 'credential', id: 'cred_new' }, { type: 'credential', id: 'cred_old' }] }] } }) });
+}
+
 if (mode === '--version') console.log(`opencode v${env.FAKE_VERSION ?? '2.6.7'}`);
 else if (mode === 'serve') serve();
+else if (mode === 'auth') await login();
 else await screen();

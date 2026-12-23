@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AGENT_STATE_FRESH_MS, AGENT_STATE_VERSION, agentStatePath, isAgentStateCurrent, parseAgentState, type AgentState } from '../../src/shared/agent-state.js';
+import { AGENT_STATE_FRESH_MS, AGENT_STATE_VERSION, agentStatePath, isAgentStateCurrent, parseAgentState, programModelProblem, type AgentState } from '../../src/shared/agent-state.js';
 
 const full: AgentState = {
   version: AGENT_STATE_VERSION,
@@ -60,9 +60,6 @@ describe('parseAgentState', () => {
 
   it('leaves out a name outside its pattern', () => {
     expect(read({ model: 'a b' })).not.toHaveProperty('model');
-    // A model of another program, but nothing that could be an address, a path or an account number.
-    for (const model of ['fake/m1', 'openai/gpt-5.5', 'openrouter/meta-llama/llama-3.3-70b-instruct:free', 'ollama/llama3.1:8b']) expect(read({ model })).toHaveProperty('model', model);
-    for (const model of ['m1', 'host.invalid/m1', 'local/10.0.0.1', '/etc/passwd', 'a/../b', 'aws/arn:123456789012', 'a/b/c/d/e']) expect(read({ model })).not.toHaveProperty('model');
     expect(read({ effort: 'HIGH' })).not.toHaveProperty('effort');
     expect(read({ lastTool: 'rm -rf\n' })).not.toHaveProperty('lastTool');
   });
@@ -106,4 +103,53 @@ describe('isAgentStateCurrent', () => {
 
 it('keeps the state file in the run folder', () => {
   expect(agentStatePath('/s', 'r', 'm')).toBe('/s/r/agents/m.json');
+});
+
+describe('the model of a member on another program', () => {
+  it.each([
+    'fake/m1',
+    'openai/gpt-5.5',
+    'anthropic/claude-sonnet-4-5-20250929',
+    'google/gemini-2.5-pro-preview-05-06',
+    'google-vertex/gemini-2.5-flash',
+    'google-vertex-anthropic/claude-sonnet-4-5@20250929',
+    'amazon-bedrock/anthropic.claude-sonnet-4-5-20250929-v1:0',
+    'amazon-bedrock/us.meta.llama3-3-70b-instruct-v1:0',
+    'cloudflare-workers-ai/@cf/meta/llama-3.1-8b-instruct',
+    'openrouter/meta-llama/llama-3.3-70b-instruct:free',
+    'nvidia/nvidia/nemotron-3-ultra-550b-a55b',
+    'groq/openai/gpt-oss-120b',
+    'llama.cpp/qwen3',
+    'llama.cpp/Qwen2.5-Coder-7B-Instruct-Q4_K_M.gguf',
+    'ollama/llama3.1:8b',
+    'ollama/hf.co/bartowski/Llama-3.2-1B-Instruct-GGUF:Q4_K_M',
+    'lmstudio/qwen/qwen3-30b-a3b',
+  ])('takes and shows %s', (model) => {
+    expect(programModelProblem(model)).toBeUndefined();
+    expect(read({ model })).toHaveProperty('model', model);
+  });
+
+  it.each([
+    ['m1', 'names no provider'],
+    ['-provider/m1', 'starts with a dash'],
+    ['openai/--flag', 'starts with a dash'],
+    ['openai/gpt 5', 'space or a control character'],
+    ['openai/gpt\u001b[2J', 'space or a control character'],
+    ['openai/gpt\u202e', 'space or a control character'],
+    ['openai/../../etc/passwd', '"." or ".."'],
+    ['openai//m1', 'empty'],
+    ['/etc/passwd', 'empty'],
+    ['*/m1', 'a character rein does not take'],
+    ['openai/a;rm', 'a character rein does not take'],
+    [`openai/${'m'.repeat(200)}`, 'longer than 200'],
+  ])('refuses %j, saying why', (model, why) => {
+    expect(programModelProblem(model)).toContain(why);
+    expect(read({ model })).not.toHaveProperty('model');
+  });
+
+  it('takes a name with an account number and does not show it', () => {
+    const model = 'amazon-bedrock/arn:aws:bedrock:us-east-1:123456789012:inference-profile/us.anthropic.claude-sonnet-4-5';
+    expect(programModelProblem(model)).toBeUndefined();
+    expect(read({ model })).not.toHaveProperty('model');
+  });
 });

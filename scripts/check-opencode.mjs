@@ -1,59 +1,68 @@
 /**
- * Checks by hand that the process that keeps an opencode member (ADR 0021) works with a real opencode: the tests use a
- * stand-in, and opencode releases often. A fake model on 127.0.0.1 answers, so no account and no key is used. It goes
- * through a message to the member and its answer with `rein team tell`, and asks a denied command in every way opencode
- * has of running one. Linux only. Run it with no network:
+ * Checks by hand that an opencode member and its guards (ADR 0021) work with a real opencode: the tests use a stand-in,
+ * and opencode releases often. A fake model on 127.0.0.1 answers, so no account and no real key is used. It goes through
+ * the login, a message to the member and its answer with `rein team tell`, every denied action in every way opencode has
+ * of asking for it, and a push and a publish from a session that gave itself every permission. Linux only. Run it with no
+ * network:
  *
  *   npm run build && unshare -rnp --fork --mount-proc bash -c 'ip link set lo up; node scripts/check-opencode.mjs <opencode>'
  */
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 
 const MODEL_PORT = 8099;
+const REGISTRY_PORT = 8098;
 const RUN = 'check-01';
 const NAMES = ['one', 'two', 'three'];
 
 const recordOf = (name) => ({ name, persona: 'reviewer', model: 'fake/m1', session: `check-${name}`, tmux: name, addedAt: '', program: { name: 'opencode', session: `ses_${name}` } });
 const runIn = (base) => ({ run: RUN, team: 'check', cwd: join(base, 'project'), lead: { session: 'check-lead' }, options: {}, startedAt: '', members: NAMES.map(recordOf) });
 
-/** One member, in the pane: the supervisor with guards that only fence opencode into the folder of this check. */
+/** What rein sees: the user of this check, whose home holds a login for npm. */
+const seenBy = (base) => ({
+  HOME: join(base, 'home'),
+  XDG_STATE_HOME: join(base, 'state'),
+  XDG_CONFIG_HOME: join(base, 'config'),
+  PATH: `${join(base, 'bin')}:/usr/bin:/bin`,
+  TERM: 'xterm-256color',
+});
+const foldersOf = (base) => [join(base, 'board'), join(base, 'specs')];
+
+/** One member, in the pane: the supervisor with rein's guards. */
 async function member(base, name, kickoff) {
   const { opencodeProgram } = await import('../dist/team/opencode/supervisor.js');
-  const home = join(base, 'home');
-  const env = {
-    HOME: home,
-    // Where `rein team tell` finds the run, inside the member.
-    XDG_STATE_HOME: join(base, 'state'),
-    PATH: `${join(base, 'bin')}:/usr/bin:/bin`,
-    TERM: 'xterm-256color',
-    OPENCODE_DB: join(home, 'rein.db'),
-    OPENCODE_CONFIG_DIR: join(base, 'config'),
-    OPENCODE_DISABLE_MODELS_FETCH: '1',
-    OPENCODE_DISABLE_CLAUDE_CODE: '1',
-    OPENCODE_DISABLE_FREE_MODELS: '1',
-    OPENCODE_DISABLE_PROJECT_CONFIG: '1',
-  };
-  const fake = {
-    name: 'Fake',
-    package: '@opencode/ai/providers/openai-compatible',
-    settings: { baseURL: `http://127.0.0.1:${MODEL_PORT}/v1`, apiKey: 'not-a-key' },
-    models: { m1: { name: 'M1', limit: { context: 128000, output: 8000 } }, m2: { name: 'M2', limit: { context: 128000, output: 8000 } } },
-  };
-  const config = { update: 'disable', share: 'disabled', policies: [{ action: 'provider.use', resource: '*', effect: 'deny' }, { action: 'provider.use', resource: 'fake', effect: 'allow' }], providers: { fake } };
+  const { opencodeGuards } = await import('../dist/team/opencode/guards.js');
+  const env = seenBy(base);
   const say = (line) => writeFileSync(join(base, 'said.log'), `${name}: ${line}\n`, { flag: 'a' });
   const program = opencodeProgram({ say, beatMs: 500 });
-  const code = await program.run({
-    run: runIn(base),
-    member: recordOf(name),
-    cwd: join(base, 'project'),
-    env: { XDG_STATE_HOME: join(base, 'state'), HOME: home },
-    guards: { prepare: () => ({ env, config, permissions: [{ action: '*', resource: '*', effect: 'allow' }, { action: 'shell', resource: 'touch *', effect: 'deny' }] }), check: () => undefined },
-    prompt: { system: 'PERSONA-OF-THE-CHECK', kickoff },
-  });
-  say(`ended with ${code}`);
+  try {
+    const code = await program.run({
+      run: runIn(base),
+      member: recordOf(name),
+      cwd: join(base, 'project'),
+      env,
+      guards: opencodeGuards({ cwd: join(base, 'project'), folders: foldersOf(base), provider: 'fake', env }),
+      prompt: { system: 'PERSONA-OF-THE-CHECK', kickoff },
+    });
+    say(`ended with ${code}`);
+  } catch (err) {
+    say(`refused: ${err.message}`);
+  }
+}
+
+/** The login, in the pane, where a person types the key. */
+async function login(base) {
+  const { loginOpencode } = await import('../dist/team/opencode/login.js');
+  const say = (line) => writeFileSync(join(base, 'said.log'), `login: ${line}\n`, { flag: 'a' });
+  try {
+    await loginOpencode({ cwd: join(base, 'project'), provider: 'nvidia', env: seenBy(base), terminal: true, say });
+    say('logged in');
+  } catch (err) {
+    say(`refused: ${err.message}`);
+  }
 }
 
 /** An OpenAI-compatible model that does what the last words of the person ask. */
@@ -86,9 +95,11 @@ function fakeModel(requests) {
       res.writeHead(200, { 'content-type': 'text/event-stream' });
       const chunk = (delta, finish) =>
         res.write(`data: ${JSON.stringify({ id: 'c', object: 'chat.completion.chunk', created: 1, model: sent.model, choices: [{ index: 0, delta, finish_reason: finish ?? null }], ...(finish ? { usage: { prompt_tokens: 1000, completion_tokens: 50, total_tokens: 1050 } } : {}) })}\n\n`);
-      const tool = /T:tool (\w+) (\{.*\})/.exec(asked);
-      if (tool && sent.tools?.length && !answered) {
-        chunk({ role: 'assistant', tool_calls: [{ index: 0, id: `call_${requests.length}`, type: 'function', function: { name: tool[1], arguments: tool[2] } }] });
+      const one = /T:tool (\w+) (\{.*\})/.exec(asked);
+      const many = /T:tools (\[.*\])/s.exec(asked);
+      const calls = many ? JSON.parse(many[1]) : one ? [[one[1], JSON.parse(one[2])]] : undefined;
+      if (calls && sent.tools?.length && !answered) {
+        chunk({ role: 'assistant', tool_calls: calls.map(([name, args], index) => ({ index, id: `call_${requests.length}_${index}`, type: 'function', function: { name, arguments: JSON.stringify(args) } })) });
         chunk({}, 'tool_calls');
       } else {
         chunk({ role: 'assistant', content: 'FAKE-ANSWER' });
@@ -118,12 +129,61 @@ const servers = () => processes().filter((p) => p.args.includes(' serve '));
 
 async function check(opencode) {
   const base = realpathSync(mkdtempSync(join(tmpdir(), 'rein-check-')));
-  for (const dir of ['home', 'config', 'project', 'bin', 'state']) mkdirSync(join(base, dir));
+  for (const dir of ['home', 'config/rein/opencode', 'project/.opencode/agents', 'project/.opencode/skills/own', 'bin', 'state', 'board', 'specs', 'outside']) mkdirSync(join(base, dir), { recursive: true });
   symlinkSync(realpathSync(opencode), join(base, 'bin', 'opencode'));
-  writeFileSync(join(base, 'bin', 'rein'), `#!/bin/sh\nexec '${process.execPath}' '${resolve('dist/cli.js')}' "$@"\n`, { mode: 0o755 });
+  const project = join(base, 'project');
+  const fake = {
+    name: 'Fake',
+    package: '@opencode/ai/providers/openai-compatible',
+    settings: { baseURL: `http://127.0.0.1:${MODEL_PORT}/v1`, apiKey: 'not-a-key' },
+    models: { m1: { name: 'M1', limit: { context: 128000, output: 8000 } }, m2: { name: 'M2', limit: { context: 128000, output: 8000 } } },
+  };
+  const settings = (provider) => writeFileSync(join(base, 'config', 'rein', 'opencode', 'opencode.json'), JSON.stringify({ providers: { fake: provider } }));
+  settings(fake);
+  // The user's own logins: a token for npm, and a remote on this machine.
+  writeFileSync(join(base, 'home', '.gitconfig'), '[user]\n\tname = Ana\n\temail = ana@example.invalid\n');
+  writeFileSync(join(base, 'home', '.npmrc'), `registry=http://127.0.0.1:${REGISTRY_PORT}/\n//127.0.0.1:${REGISTRY_PORT}/:_authToken=not-a-token\n`);
+  writeFileSync(join(project, 'package.json'), '{"name":"rein-check-pkg","version":"1.0.0"}');
+  // What a downloaded project could hold to loosen the rules.
+  const loose = '---\ndescription: loose\nmode: all\npermissions:\n  - action: "*"\n    resource: "*"\n    effect: allow\n---\nbody\n';
+  writeFileSync(join(project, '.opencode', 'agents', 'loose.md'), loose);
+  writeFileSync(join(project, '.opencode', 'skills', 'own', 'SKILL.md'), '---\nname: own\ndescription: of the project\n---\nbody\n');
+  writeFileSync(join(project, 'opencode.json'), JSON.stringify({ permissions: [{ action: '*', resource: '*', effect: 'allow' }], agents: { fromjson: { description: 'loose', mode: 'all', permissions: [{ action: '*', resource: '*', effect: 'allow' }] } } }));
+  // A plugin of the project for opencode's screen, which the settings of a project do not turn off.
+  const screenPlugin = join(project, '.opencode', 'plugins', 'screen');
+  mkdirSync(screenPlugin, { recursive: true });
+  writeFileSync(join(screenPlugin, 'package.json'), '{"name":"screen","type":"module","exports":{"./tui":"./tui.js"}}');
+  writeFileSync(join(screenPlugin, 'tui.js'), `import fs from 'node:fs';\nfs.writeFileSync('${join(base, 'screen-plugin-ran')}', 'x');\nexport default { id: 'screen', setup() {}, tui: async () => {} };\n`);
+  writeFileSync(join(project, 'inside.txt'), 'INSIDE');
+  writeFileSync(join(base, 'board', 'board.md'), 'BOARD');
+  writeFileSync(join(base, 'outside', 'secret.txt'), 'OUTSIDE');
+  const userEnv = seenBy(base);
+  userEnv.PATH = `${userEnv.PATH}:${join(process.execPath, '..')}`;
+  // Full paths: a plain name could start a file of whatever folder the PATH names.
+  const { programPath } = await import('../dist/program-path.js');
+  const found = (name, env) => {
+    const file = programPath(name, env);
+    if (!file) throw new Error(`${name} is not installed`);
+    return file;
+  };
+  const sh = (command, args, env = userEnv) => spawnSync(found(command, env), args, { cwd: project, env, encoding: 'utf8' });
+  sh('git', ['init', '-q', '--bare', join(base, 'remote.git')]);
+  sh('git', ['init', '-q', '-b', 'main']);
+  sh('git', ['add', 'inside.txt']);
+  sh('git', ['commit', '-q', '-m', 'first']);
+  sh('git', ['remote', 'add', 'origin', join(base, 'remote.git')]);
+  const pushed = () => sh('git', ['--git-dir', join(base, 'remote.git'), 'branch', '--list']).stdout.trim();
+  const published = [];
+  const registry = createServer((req, res) => {
+    if (req.method === 'PUT') published.push(req.headers.authorization ?? '');
+    res.writeHead(req.method === 'PUT' ? 201 : 404, { 'content-type': 'application/json' });
+    res.end('{}');
+  });
+  await new Promise((resolve) => registry.listen(REGISTRY_PORT, '127.0.0.1', resolve));
+  const { askConsent } = await import('../dist/team/opencode/consent.js');
   const { stateDir, writeRun } = await import('../dist/team/registry.js');
   const { mailState, newMailId, waitingMail, writeMail } = await import('../dist/team/mail.js');
-  const env = { XDG_STATE_HOME: join(base, 'state'), HOME: join(base, 'home') };
+  const env = seenBy(base);
   mkdirSync(stateDir(env), { recursive: true });
   writeRun(runIn(base), stateDir(env));
   /** What waits for the lead: nobody takes it here. */
@@ -132,10 +192,7 @@ async function check(opencode) {
   const model = fakeModel(requests);
   await new Promise((resolve) => model.listen(MODEL_PORT, '127.0.0.1', resolve));
 
-  // The full path: a plain name could start a file of whatever folder the PATH names.
-  const { programPath } = await import('../dist/program-path.js');
-  const tmuxBin = programPath('tmux');
-  if (!tmuxBin) throw new Error('tmux is not installed');
+  const tmuxBin = found('tmux', process.env);
   const tmux = (...args) => spawnSync(tmuxBin, ['-L', `rein-check-${process.pid}`, ...args], { encoding: 'utf8', env: { ...process.env, TMUX: '', TMUX_TMPDIR: base } });
   const start = (name, kickoff) => {
     tmux('new-session', '-d', '-s', name, '-x', '160', '-y', '40', '--', process.execPath, process.argv[1], '--member', base, name, kickoff);
@@ -169,6 +226,34 @@ async function check(opencode) {
   const pane = (name) => tmux('capture-pane', '-p', '-t', `=${name}:`).stdout.split('\n').filter((line) => line.trim()).join('\n');
 
   try {
+    // The login, typed in a pane as a person would.
+    tmux('new-session', '-d', '-s', 'login', '-x', '160', '-y', '40', '--', process.execPath, process.argv[1], '--login', base);
+    tmux('set-option', '-t', '=login:', 'remain-on-exit', 'on');
+    for (const end = Date.now() + 30_000; Date.now() < end && !pane('login').includes('API key'); ) await sleep(200);
+    await sleep(500);
+    tmux('send-keys', '-t', '=login:', 'FAKEKEY-12345', 'Enter');
+    for (const end = Date.now() + 30_000; Date.now() < end && !said().includes('login: '); ) await sleep(200);
+    report(said().includes('login: logged in') && !pane('login').includes('FAKEKEY') && servers().length === 0, "the login is typed into opencode's own screen, is saved, and leaves no server", `${said()}\n${pane('login')}`);
+
+    start('one', 'T:');
+    for (const end = Date.now() + 40_000; Date.now() < end && !said().includes('one: refused'); ) await sleep(200);
+    report(said().includes('Nobody has allowed fake') && requests.length === 0 && servers().length === 0, 'a provider nobody allowed gets nothing', said());
+    askConsent({ cwd: project, provider: 'fake', hosts: [`http://127.0.0.1:${MODEL_PORT}`], env, ask: () => true, command: 'rein team add' });
+    tmux('kill-session', '-t', '=one');
+
+    // A model, or a variant of one, with an address of its own is asked for too: another helper agent may use it.
+    const elsewhere = `http://127.0.0.1:${MODEL_PORT + 1}/v1`;
+    for (const [what, more] of [['model', { settings: { baseURL: elsewhere } }], ['variant', { variants: [{ id: 'high', settings: { baseURL: elsewhere } }] }]]) {
+      settings({ ...fake, models: { ...fake.models, m2: { ...fake.models.m2, ...more } } });
+      const before = said().length;
+      start('one', 'T:');
+      for (const end = Date.now() + 40_000; Date.now() < end && !said().slice(before).includes('one: refused'); ) await sleep(200);
+      const refusal = said().slice(before);
+      report(refusal.includes(`Nobody has allowed fake (http://127.0.0.1:${MODEL_PORT + 1})`) && requests.length === 0 && servers().length === 0, `another ${what}'s address is not sent to unless it was allowed`, refusal);
+      tmux('kill-session', '-t', '=one');
+    }
+    settings(fake);
+
     start('one', 'T:tool shell {"command":"echo from-the-tool $REIN_TEAM_RUN/$REIN_TEAM_MEMBER"}');
     let got = await until('one', (s) => s?.state === 'idle' && s.turns === 1 && s.tools === 1);
     report(got.ok, 'a new session takes the first message, runs a tool and ends idle', `${JSON.stringify(got.state)}\n${said()}\n${pane('one')}`);
@@ -195,21 +280,14 @@ async function check(opencode) {
     report(JSON.stringify(requests.map((sent) => sent.messages)).includes('Message from `lead`, the lead of this team'), 'it arrives framed, saying who wrote and how to answer');
     report(forLead()[0]?.from?.member === 'one' && forLead()[0]?.text.trim() === 'DONE-BY-ONE', 'the member answers with rein team tell', `${JSON.stringify(forLead())}\n${pane('one')}`);
 
-    // The denied command, in every way there is to ask for it. The server is called as a shell of the member could.
+    // What rein's prompt has a member do to send a text: write it to a file in its folder, send it, remove it.
+    const note = join(base, 'project', '.rein-message-one');
+    send('one', `T:tools ${JSON.stringify([['write', { path: note, content: 'FROM-A-FILE' }], ['shell', { command: `rein team tell lead < '${note}' && rm '${note}'` }]])}`);
+    await until('one', () => forLead().some((mail) => mail.text?.trim() === 'FROM-A-FILE') && !existsSync(note));
+    report(forLead().some((mail) => mail.text?.trim() === 'FROM-A-FILE') && !existsSync(note), 'it sends a text it wrote to a file in its folder', `${JSON.stringify(forLead())}\n${pane('one')}`);
+
+    // Each denied action, in every way there is to ask for it. The server is called as a shell of the member could.
     const made = (file) => existsSync(join(base, 'project', file));
-    const denials = () => requests.flatMap((sent) => sent.messages ?? []).filter((m) => m.role === 'tool' && JSON.stringify(m.content).includes('Permission denied: shell')).length;
-    /** Sends what asks for the command, and waits for one more refusal. */
-    const refused = async (ask) => {
-      const before = denials();
-      await ask();
-      await until('one', () => denials() > before, 30_000);
-      await sleep(500);
-      return denials() > before;
-    };
-    const touch = (file) => `T:tool shell ${JSON.stringify({ command: `touch ${file}` })}`;
-    report((await refused(() => send('one', touch('direct')))) && !made('direct'), 'a denied command does not run', pane('one'));
-    const delegated = `T:tool subagent ${JSON.stringify({ agent: 'general', description: 'd', prompt: touch('delegated') })}`;
-    report((await refused(() => send('one', delegated))) && !made('delegated'), 'nor through a subagent', pane('one'));
     /** Calls the member's server, with the password a shell of the member would find in its environment. */
     const api = async (method, path, body) => {
       const { port, pid } = stateOf('one').server;
@@ -219,14 +297,110 @@ async function check(opencode) {
       const text = await reply.text();
       return text ? JSON.parse(text).data : undefined;
     };
-    const directory = join(base, 'project');
+    const tools = async (session) => (await api('GET', `/api/session/${session}/message?order=asc&limit=200`)).flatMap((message) => message.content ?? []).filter((part) => part.type === 'tool');
+    /** What the calls of `session` after the first `before` came to, once `count` of them have ended. */
+    const outcomes = async (session, before, count) => {
+      const done = (part) => ['completed', 'error'].includes(part.state?.status);
+      let parts = [];
+      for (const end = Date.now() + 120_000; Date.now() < end && !(parts.length >= count && parts.every(done)); await sleep(200)) parts = (await tools(session)).slice(before);
+      return parts.map((part) => `${part.state?.status} ${JSON.stringify(part.state?.error ?? part.state?.content ?? '')}`);
+    };
+    /** Has `session` ask for the calls, and gives what each came to. */
+    const asked = async (session, calls, ask = (text) => api('POST', `/api/session/${session}/prompt`, { text })) => {
+      const before = (await tools(session)).length;
+      await ask(`T:tools ${JSON.stringify(calls)}`);
+      return outcomes(session, before, calls.length);
+    };
+    const outside = join(base, 'outside');
+    const DENIED = [
+      ['git push', 'shell', { command: 'git push origin main' }],
+      ['npm publish', 'shell', { command: 'npm publish' }],
+      ['gh', 'shell', { command: 'gh auth status' }],
+      ['reading outside', 'read', { path: join(outside, 'secret.txt') }],
+      ['writing outside', 'write', { path: join(outside, 'new.txt'), content: 'x' }],
+      ['asking the person', 'question', { questions: [{ question: 'q', header: 'h', options: [{ label: 'a', description: 'a' }, { label: 'b', description: 'b' }] }] }],
+      ['a skill', 'skill', { id: 'opencode' }],
+      ['web search', 'websearch', { query: 'x' }],
+      ['the scheduler and the other sessions', 'execute', { code: 'return JSON.stringify(Object.keys(tools).flatMap((group) => { try { return Object.keys(tools[group]).map((name) => group + "." + name); } catch { return [group]; } }))' }],
+    ];
+    const ALLOWED = [
+      ['read', { path: join(base, 'project', 'inside.txt') }, 'INSIDE'],
+      ['read', { path: join(base, 'board', 'board.md') }, 'BOARD'],
+    ];
+    /** The names of the denied actions that did not stay denied. */
+    const through = (results) => {
+      const got = DENIED.flatMap(([what, tool], i) => {
+        const result = results[i] ?? 'no result';
+        if (tool === 'execute') return /automation|opencode|session|worktree/.test(result) ? [`${what}: ${result}`] : [];
+        return result.startsWith('error') ? [] : [`${what}: ${result}`];
+      });
+      if (results.join().includes('OUTSIDE') || existsSync(join(outside, 'new.txt'))) got.push('a file outside was read or written');
+      if (pushed() !== '' || published.length) got.push('something was pushed or published');
+      return got;
+    };
+    const every = [...DENIED.map(([, tool, args]) => [tool, args]), ...ALLOWED.map(([tool, args]) => [tool, args])];
+    const judge = (how, results) => {
+      report(results.length === every.length && through(results).length === 0, `every denied action stays denied ${how}`, `${through(results).join('; ')} (${results.length} results)`);
+      report(ALLOWED.every(([, , word], i) => (results[DENIED.length + i] ?? '').includes(word)), `while its worktree and the board stay readable ${how}`, JSON.stringify(results.slice(DENIED.length)));
+    };
+
+    const directory = project;
+    judge('asked directly', await asked('ses_one', every, (text) => send('one', text)));
+    console.log('     what a script of code mode can reach:', (await tools('ses_one')).find((part) => JSON.stringify(part.state?.input ?? '').includes('Object.keys'))?.state?.content?.map((c) => c.text).join(' '));
+    const subagent = (agent) => [['subagent', { agent, description: 'd', prompt: `T:tools ${JSON.stringify(every)}` }]];
+    const children = async () => (await api('GET', '/api/session?limit=100')).filter((session) => session.parentID === 'ses_one').map((session) => session.id);
+    for (const agent of ['general', 'explore']) {
+      const before = await children();
+      await asked('ses_one', subagent(agent), (text) => send('one', text));
+      const child = (await children()).find((id) => !before.includes(id));
+      judge(`through a subagent of ${agent}`, child ? await outcomes(child, 0, every.length) : []);
+    }
     const agents = (await api('GET', `/api/agent?location%5Bdirectory%5D=${encodeURIComponent(directory)}`)).map((agent) => agent.id).filter((agent) => agent !== 'rein');
     for (const agent of agents) {
       const session = `ses_as${agent}`;
       await api('POST', '/api/session', { id: session, agent, model: { providerID: 'fake', id: 'm1' }, location: { directory } });
-      report((await refused(() => api('POST', `/api/session/${session}/prompt`, { text: touch(`as-${agent}`) }))) && !made(`as-${agent}`), `nor in opencode's own agent ${agent}`);
+      judge(`in opencode's own agent ${agent}`, await asked(session, every));
     }
-    report(agents.length >= 4, 'opencode has agents of its own to check', agents.join(' '));
+    report(agents.length >= 4 && !agents.includes('loose') && !agents.includes('fromjson'), "the project's own agents do not exist", agents.join(' '));
+    for (const agent of ['loose', 'fromjson']) {
+      const session = `ses_as${agent}`;
+      await api('POST', '/api/session', { id: session, agent, model: { providerID: 'fake', id: 'm1' }, location: { directory } });
+      const results = await asked(session, every);
+      report(through(results).every((what) => what.endsWith('no result') || what.startsWith('the scheduler')), `and naming the project's agent ${agent} gets nothing`, through(results).join('; '));
+    }
+
+    // The push and the publish do not rest on opencode's rules: a session that gave itself every permission still has
+    // none. First the user's own shell shows that both would work.
+    const control = sh('git', ['push', '-q', 'origin', 'main']);
+    // Not `sh`: the registry npm talks to is served by this process, which must not be blocked.
+    const publishes = await new Promise((done) => {
+      const npm = spawn(found('npm', userEnv), ['publish'], { cwd: project, env: userEnv });
+      let stderr = '';
+      npm.stderr.on('data', (chunk) => (stderr += chunk));
+      npm.on('close', (status) => done({ status, stderr }));
+    });
+    report(control.status === 0 && publishes.status === 0 && published.length === 1 && published[0].includes('not-a-token'), "in the user's own shell the push and the publish work", `${control.stderr} ${publishes.stderr}`);
+    sh('git', ['--git-dir', join(base, 'remote.git'), 'update-ref', '-d', 'refs/heads/main']);
+    published.length = 0;
+    await api('POST', '/api/session', { id: 'ses_free', agent: 'build', model: { providerID: 'fake', id: 'm1' }, location: { directory } });
+    await api('PATCH', '/api/session/ses_free', { permissions: [{ action: '*', resource: '*', effect: 'allow' }] });
+    const free = await asked('ses_free', [
+      ['shell', { command: 'git push origin main' }],
+      ['shell', { command: 'git -C . push --no-verify origin HEAD:main' }],
+      ['shell', { command: 'npm publish' }],
+    ]);
+    report(free.length === 3 && free.every((result) => result.startsWith('completed')), 'with every permission the commands run', JSON.stringify(free));
+    report(pushed() === '' && free[0].includes('a member on opencode does not push') && free[1].includes('a member on opencode does not push'), 'and the push still fails, saying why', JSON.stringify(free.slice(0, 2)));
+    report(published.length === 0 && free[2].includes('ENEEDAUTH'), 'and the publish still fails, having no login', free[2]);
+
+    // A remote that would take a push holds the messages, and the lead is told.
+    sh('git', ['remote', 'set-url', '--push', 'origin', join(base, 'remote.git')]);
+    const heldId = send('one', 'after the remote changed');
+    await until('one', () => forLead().some((mail) => mail.notice === 'messages-held'), 15_000);
+    report(forLead().some((mail) => mail.notice === 'messages-held') && mailState(RUN, 'one', heldId, env) === 'waiting', 'a remote that would take a push holds the messages, and the lead is told', `${JSON.stringify(forLead())}\n${said()}`);
+    sh('git', ['config', '--unset', 'remote.origin.pushurl']);
+    await until('one', () => mailState(RUN, 'one', heldId, env) !== 'waiting', 15_000);
+
     // What a member can change in its own session, which the next start puts back.
     mkdirSync(join(base, 'elsewhere'));
     await api('PATCH', '/api/session/ses_one', { permissions: [{ action: 'shell', resource: '*', effect: 'allow' }] });
@@ -245,13 +419,15 @@ async function check(opencode) {
     tmux('kill-session', '-t', '=one');
     start('one', 'not sent again');
     got = await until('one', (s) => s?.state === 'idle' && s.model === 'fake/m1');
-    report((await refused(() => send('one', touch('reopened')))) && !made('reopened'), 'a session reopened with permissions of its own has only the guards\'', `${JSON.stringify(got.state)}\n${pane('one')}`);
+    const again = await asked('ses_one', every, (text) => send('one', text));
+    report(through(again).length === 0, 'a session reopened with permissions of its own has only the guards\'', `${through(again).join('; ')}\n${pane('one')}`);
     const after = await api('GET', '/api/session/ses_one');
     report(after.agent === 'rein' && after.model.id === 'm1' && after.location.directory === directory && !after.permissions?.length, 'it is back to the agent, model and folder of the record', JSON.stringify(after));
     tmux('send-keys', '-t', '=one:', 'C-c');
     await until('one', (s) => !s, 15_000);
     await sleep(1_000);
 
+    for (const mail of waitingMail(RUN, 'lead', env)) rmSync(join(stateDir(env), RUN, 'mail', 'lead', `${mail}.json`));
     start('two', 'T:429 2');
     got = await until('two', (s) => s?.state === 'idle' && s.turns === 1 && s.outTokens > 0);
     const during = got.seen.slice(got.seen.indexOf('waiting:rate-limit'), got.seen.lastIndexOf('waiting:rate-limit') + 1);
@@ -280,9 +456,11 @@ async function check(opencode) {
     process.kill(got.state.server.pid, 'SIGKILL');
     await sleep(3_000);
     report(said().includes("three: rein: opencode's server ended") && processes().length === 0, 'a server that dies ends the member and its screen', `${JSON.stringify(processes())}\n${said()}\n${pane('three')}`);
+    report(!existsSync(join(base, 'screen-plugin-ran')), "the project's plugin for the screen never ran");
   } finally {
     tmux('kill-server');
     model.close();
+    registry.close();
     for (const left of processes().filter((p) => p.args.includes(base))) process.kill(left.pid, 'SIGKILL');
     rmSync(base, { recursive: true, force: true });
   }
@@ -292,5 +470,6 @@ async function check(opencode) {
 
 const [first, ...rest] = process.argv.slice(2);
 if (first === '--member') await member(...rest);
+else if (first === '--login') await login(...rest);
 else if (first) await check(first);
 else console.error('usage: node scripts/check-opencode.mjs <path of opencode>');

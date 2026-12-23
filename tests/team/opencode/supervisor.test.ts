@@ -28,6 +28,7 @@ function setup(vars: Record<string, string> = {}) {
   const fake = fakeOpencode(vars);
   const close = join(fake.dir, 'close');
   fake.env.FAKE_CLOSE = close;
+  mkdirSync(join(fake.dir, 'screen'));
   const env: NodeJS.ProcessEnv = { XDG_STATE_HOME: join(fake.dir, 'state'), HOME: fake.dir };
   const member = { name: 'reviewer-01', persona: 'reviewer', session: 's', tmux: 't', addedAt: '', model: 'fake/m1', program: { name: 'opencode', session: 'ses_r1' } } as RunMember;
   const run = { run: 'shop-01', members: [member], cwd: fake.dir, lead: { session: 'shop-lead' }, options: {}, startedAt: '' } as unknown as TeamRun;
@@ -36,7 +37,7 @@ function setup(vars: Record<string, string> = {}) {
     mkdirSync(stateDir(env), { recursive: true });
     writeRun({ ...run, members }, stateDir(env));
   };
-  const guards: MemberGuards = { prepare: () => ({ env: fake.env, config: { share: 'disabled' }, permissions: [...RULES] }), check: () => undefined };
+  const guards: MemberGuards = { prepare: () => ({ env: fake.env, screenCwd: join(fake.dir, 'screen'), config: { share: 'disabled' }, permissions: [...RULES] }), ready: async () => {}, check: () => undefined };
   const launch: MemberLaunch = { run, member, cwd: fake.dir, env, guards, prompt: PROMPT };
   const path = agentStatePath(stateDir(env), run.run, member.name);
   const said: string[] = [];
@@ -88,7 +89,7 @@ describe("the settings of a member's opencode", () => {
     const own = [{ action: '*', resource: '*', effect: 'allow' }];
     const config = { permissions: own, default_agent: 'build', agents: { other: { mode: 'subagent' }, rein: { permissions: own } } };
     const rules = [{ action: 'shell', resource: 'git push*', effect: 'deny' as const }];
-    const made = JSON.parse(memberConfig({ env: {}, config, permissions: rules }, 'S', 'fake/m1'));
+    const made = JSON.parse(memberConfig({ env: {}, screenCwd: '/s', config, permissions: rules }, 'S', 'fake/m1'));
     expect(made.permissions).toEqual(rules);
     expect(made.default_agent).toBe('rein');
     expect(made.agents).toMatchObject({ other: { mode: 'subagent' }, rein: { permissions: rules, system: 'S' } });
@@ -106,9 +107,47 @@ describe.skipIf(WINDOWS)('the process that keeps an opencode member', () => {
     expect(s.state()).toBeUndefined();
   });
 
+  it('refuses, before any process, a system text too long for one variable', async () => {
+    const s = setup();
+    // Quotes and new lines take two bytes each as JSON.
+    await expect(opencodeProgram(s.ports).run({ ...s.launch, prompt: { ...PROMPT, system: '"\n'.repeat(40_000) } })).rejects.toThrow('its system text is too long for opencode');
+    expect(s.logged('start')).toEqual([]);
+    expect(process.listenerCount('SIGHUP')).toBe(0);
+  });
+
+  it('sends nothing when the guards find, with the server up, that it may not go on', async () => {
+    const s = setup();
+    s.record();
+    const guards = { ...s.guards, ready: async () => Promise.reject(new Error('nobody allowed it')) };
+    await expect(opencodeProgram(s.ports).run({ ...s.launch, guards })).rejects.toThrow('nobody allowed it');
+    expect(s.logged('start')).toHaveLength(1);
+    expect(s.logged('screen')).toEqual([]);
+    expect(s.logged('prompt')).toEqual([]);
+    expect(isProcessAlive(s.logged('start')[0]!.pid as number)).toBe(false);
+  });
+
+  it('holds a message the guards stop, tells the lead once, and delivers it when they let go', async () => {
+    const s = setup();
+    s.record();
+    let held: string | undefined = 'a push would not be blocked';
+    s.start({ guards: { ...s.guards, check: () => held } });
+    await s.ready();
+    const id = newMailId(Date.now());
+    writeMail(s.run.run, s.member.name, { id, at: Date.now(), from: { member: 'lead' }, text: 'x' }, s.env);
+    await vi.waitFor(() => expect(s.told).toEqual([{ notice: 'messages-held', reason: 'push-not-blocked' }]), WAIT);
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(s.told).toHaveLength(1);
+    expect(s.said.filter((line) => line.includes('are held'))).toHaveLength(1);
+    expect(mailState(s.run.run, s.member.name, id, s.env)).toBe('waiting');
+    expect(s.logged('prompt')).toHaveLength(1);
+    held = undefined;
+    await vi.waitFor(() => expect(mailState(s.run.run, s.member.name, id, s.env)).toEqual({ status: 'delivered' }), WAIT);
+  });
+
   it.each([
     ['no model', { model: undefined }, 'has no model'],
-    ['a model with no provider', { model: 'm1' }, 'has no model'],
+    ['a model with no provider', { model: 'm1' }, 'rein does not take the model "m1": it names no provider'],
+    ['a model that would be read as a flag', { model: 'openai/--x' }, 'rein does not take the model "openai/--x": a part of it starts with a dash'],
     ['no session', { program: { name: 'opencode', session: '' } }, 'no usable opencode session'],
     ['a session that is a path', { program: { name: 'opencode', session: 'ses_1/../../x' } }, 'no usable opencode session'],
   ])('refuses a record with %s', async (_name, change, why) => {

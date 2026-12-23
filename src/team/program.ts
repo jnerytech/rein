@@ -3,6 +3,7 @@
  * the process that keeps the member is given. The rest of rein reads only the member's state file and message folders, so
  * another program later is another `MemberProgram`. No plugin system.
  */
+import type { Api } from './opencode/api.js';
 import type { RunMember, TeamRun } from './registry.js';
 
 /** One rule of the program's permissions: the last one that matches wins. */
@@ -20,6 +21,8 @@ export interface GuardedSettings {
    * the server's password and the settings below.
    */
   env: NodeJS.ProcessEnv;
+  /** The folder the program's screen starts in: opencode's screen runs the plugins of that folder and of those above it. */
+  screenCwd: string;
   /** The program's settings, without the member's agent: providers, policies, sharing, updates. */
   config: Record<string, unknown>;
   /** The permissions of the member's agent. */
@@ -30,6 +33,8 @@ export interface GuardedSettings {
 export interface MemberGuards {
   /** Called before anything of the program runs. Throws when the member may not start, saying why. */
   prepare(): GuardedSettings;
+  /** Called once its server answers, before anything is sent to a model. Throws when the member may not go on. */
+  ready(api: Pick<Api, 'call'>): Promise<void>;
   /** Called before each message is delivered: why it is held, or undefined to deliver it. */
   check(): string | undefined;
 }
