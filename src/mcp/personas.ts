@@ -76,7 +76,7 @@ export function listPersonas(env: NodeJS.ProcessEnv): { personas: PersonaSummary
     name: persona.name,
     description: oneLine(described(persona).description),
     source: sourceOf(persona),
-    languages: [...persona.variants.keys()].filter((lang) => LANGUAGE_FOLDER.test(lang)).sort(),
+    languages: [...persona.variants.keys()].filter((lang) => LANGUAGE_FOLDER.test(lang)).sort((a, b) => a.localeCompare(b)),
   }));
   return { personas, ...(catalog.unreadable ? { unreadable: catalog.unreadable } : {}) };
 }

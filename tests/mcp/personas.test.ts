@@ -104,7 +104,7 @@ describe('the text', () => {
   });
 
   it('comes out clean: tag characters, direction marks and terminal codes', () => {
-    const { env } = world({ 'en/poet.md': persona('poet', 'a\u{E0041}b‮c\u001b[31md') });
+    const { env } = world({ 'en/poet.md': persona('poet', 'a\u{E0041}b\u202ec\u001b[31md') });
     expect(read('poet', env).text).toBe('abcd');
   });
 

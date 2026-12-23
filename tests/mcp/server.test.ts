@@ -3,6 +3,8 @@ import { copyFileSync, cpSync, mkdirSync, readFileSync, realpathSync, rmSync, sy
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+// @ts-expect-error: a plain .mjs script, without types.
+import { bundleSdk } from '../../scripts/bundle-sdk.mjs';
 import { tmpDir } from '../fakes/tmp.js';
 
 // ADR 0020: the built `rein mcp` as a child process, as a client starts it, with the SDK bundled.
@@ -13,13 +15,13 @@ const built = join(root, 'node_modules', '.cache', `rein-mcp-test-${process.pid}
 const cli = join(built, 'dist', 'cli.js');
 const hook = join(built, 'loaded.mjs');
 
-beforeAll(() => {
+beforeAll(async () => {
   mkdirSync(built, { recursive: true });
   copyFileSync(join(root, 'package.json'), join(built, 'package.json'));
   // What rein reads beside `dist/` to give a persona.
   for (const folder of ['personas', 'blocks']) cpSync(join(root, folder), join(built, folder), { recursive: true });
   execFileSync(process.execPath, [join(root, 'node_modules', 'typescript', 'bin', 'tsc'), '-p', join(root, 'tsconfig.build.json'), '--outDir', join(built, 'dist')]);
-  execFileSync(process.execPath, [join(root, 'scripts', 'bundle-sdk.mjs'), join(built, 'dist')]);
+  await bundleSdk(join(built, 'dist'));
   // Says which of rein's MCP modules a command loads.
   writeFileSync(hook, "import { registerHooks } from 'node:module';\nregisterHooks({ load(url, context, next) { if (url.includes('/mcp/')) process.stderr.write(`loaded ${url}\\n`); return next(url, context); } });\n");
 }, 120_000);
