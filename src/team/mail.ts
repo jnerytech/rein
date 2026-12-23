@@ -161,16 +161,15 @@ function isHeld(run: TeamRun, mail: Mail, id: string, isFull: (key: string) => b
   return (sender !== undefined && !maySend(sender, id)) || isFull(name);
 }
 
-/** The messages `member` wrote that wait or are being delivered, whoever they are for, oldest first. */
-function mailOf(run: string, member: string, env: NodeJS.ProcessEnv, taken: boolean): { receiver: string; id: string }[] {
+/** The messages `member` wrote whose file ends in one of `endings`, whoever they are for, oldest first. */
+function mailOf(run: string, member: string, env: NodeJS.ProcessEnv, endings: readonly string[]): { receiver: string; id: string }[] {
   const root = mailRoot(runDir(run, env));
   if (!folder(root, false)) return [];
-  const names = taken ? ['.json', '.taken'] : ['.json'];
   return readdirSync(root, { withFileTypes: true })
     .filter((receiver) => receiver.isDirectory() && isMailName(receiver.name))
     .flatMap(({ name: receiver }) =>
       readdirSync(join(root, receiver), { withFileTypes: true }).flatMap((entry) => {
-        const ending = names.find((end) => entry.name.endsWith(end));
+        const ending = endings.find((end) => entry.name.endsWith(end));
         const id = ending ? entry.name.slice(0, -ending.length) : '';
         if (!entry.isFile() || !isMailId(id)) return [];
         const mail = readMail(join(root, receiver, entry.name), id);
@@ -182,28 +181,39 @@ function mailOf(run: string, member: string, env: NodeJS.ProcessEnv, taken: bool
 
 /** The ids that still go in when `member` is removed: the oldest 60 of what it has waiting, for all receivers together. */
 export function keptMail(run: string, member: string, env: NodeJS.ProcessEnv): string[] {
-  return mailOf(run, member, env, true).slice(0, MAIL_PER_HOUR).map((m) => m.id);
+  return mailOf(run, member, env, ['.json', '.taken']).slice(0, MAIL_PER_HOUR).map((m) => m.id);
 }
 
 /**
  * Takes what the removed `member` left waiting beyond `kept`, also what arrived while it was being stopped, and tells the
- * lead in one notice how many are not delivered.
+ * lead in one notice how many are not delivered. What it takes is `.dropped` until the lead is told, so a call that died
+ * is finished by the next one. The caller holds the run's lock.
  */
 export function dropMail(run: string, member: string, kept: readonly string[], env: NodeJS.ProcessEnv, now = Date.now()): void {
-  let count = 0;
-  for (const { receiver, id } of mailOf(run, member, env, false)) {
-    if (kept.includes(id) || !takeMail(run, receiver, id, env)) continue;
+  for (const { receiver, id } of mailOf(run, member, env, ['.json'])) {
+    if (kept.includes(id)) continue;
     const dir = receiverFolder(run, receiver, env, true)!;
-    // No report of its own: the one notice below counts it. A sender still waiting reads the result.
-    removeIfThere(join(dir, `${id}.queued`));
-    count++;
     try {
-      finishMail(run, receiver, id, { status: 'not-delivered', reason: `${member} was removed from the team` }, env);
-    } catch {
-      // It stays taken, and it is in the count: the others are still taken and the lead is still told.
+      replaceFile(join(dir, `${id}.json`), join(dir, `${id}.dropped`));
+    } catch (err) {
+      // Its deliverer took it a moment ago.
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
     }
   }
-  if (count > 0) tellDropped(run, member, count, env, now);
+  const dropped = mailOf(run, member, env, ['.dropped']);
+  if (dropped.length === 0) return;
+  tellDropped(run, member, dropped.length, env, now);
+  for (const { receiver, id } of dropped) {
+    const dir = receiverFolder(run, receiver, env, true)!;
+    // No report of its own: the notice above counts it. A sender still waiting reads the result.
+    removeIfThere(join(dir, `${id}.queued`));
+    try {
+      replaceFile(join(dir, `${id}.dropped`), join(dir, `${id}.taken`));
+      finishMail(run, receiver, id, { status: 'not-delivered', reason: `${member} was removed from the team` }, env);
+    } catch {
+      // It stays where it is, and it is in the count.
+    }
+  }
 }
 
 /** rein's notice to the lead that `count` messages of the removed `member` are not delivered. */

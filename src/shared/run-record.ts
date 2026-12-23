@@ -89,6 +89,8 @@ export interface RunMember {
    * oldest 60. Nothing else it wrote is delivered.
    */
   lastMail?: string[];
+  /** Of a removed member, set until the lead is told what of its mail is not delivered: a removal that died is finished later. */
+  mailCountOwed?: true;
   /**
    * Its own git worktree (ADR 0005). Absent for a member in the main checkout, which works in
    * `run.cwd`; read the folder through `memberCwd`.
@@ -257,7 +259,7 @@ function isObject(value: unknown): value is Fields {
 const KNOWN = {
   run: ['schemaVersion', 'run', 'team', 'cwd', 'startedAt', 'lead', 'members', 'options', 'stoppedAt', 'resumedAt', 'quotaState', 'modelCallsOver'],
   lead: ['persona', 'session', 'model', 'effort', 'pinned', 'autocompact', 'gateway'],
-  member: ['name', 'persona', 'session', 'tmux', 'host', 'model', 'effort', 'pinned', 'addedAt', 'removedAt', 'revivedAt', 'autocompact', 'gateway', 'program', 'lastMail', 'worktree', 'workedIn'],
+  member: ['name', 'persona', 'session', 'tmux', 'host', 'model', 'effort', 'pinned', 'addedAt', 'removedAt', 'revivedAt', 'autocompact', 'gateway', 'program', 'lastMail', 'mailCountOwed', 'worktree', 'workedIn'],
   options: ['lang', 'permission', 'model', 'effort', 'tier', 'dynamic', 'autocompact', 'worktrees', 'workDir', 'board', 'specs', 'boardHolder', 'profile', 'network', 'gateway', 'gateways', 'account', 'quota', 'modelCalls'],
   dynamic: ['max', 'allow', 'model', 'effort', 'autocompact'],
 } as const;

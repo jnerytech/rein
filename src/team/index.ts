@@ -7,7 +7,7 @@ import { MENU_TEXTS, textsFor, type MenuTexts } from '../menu-texts.js';
 import { dropGitRepositoryEnv } from '../locations.js';
 import { DEFAULT_LANG } from '../options.js';
 import { isIgnored } from '../storage.js';
-import { attachMember, findMember, printList, printStatus, removeCommand, resolveActiveRun, type RunNaming, resolveResumable, resumeHint, runLabels, stopRun, endLeftoverServers } from './commands.js';
+import { attachMember, findMember, printList, printStatus, removeCommand, resolveActiveRun, type RunNaming, resolveResumable, resumeHint, runLabels, stopRun, endLeftoverServers, finishRemovals } from './commands.js';
 import { AmbiguousRunError, type TeamRun } from './registry.js';
 import { defaultTeamSource, findTeam, saveTeam, teamFromPersonas, validateTeam, type TeamDef } from './definition.js';
 import { teamHelpText } from './help.js';
@@ -194,6 +194,7 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
   // Claude, and a tmux server rein starts, inherit this environment: with the GIT_DIR a git hook or `git rebase -x` leaves,
   // every member's git would work on that one repository, whatever its worktree.
   dropGitRepositoryEnv();
+  if (args.kind !== 'help' && !(args.kind === 'resume' && args.printCmd)) finishRemovals();
   switch (args.kind) {
     case 'help':
       printOut(teamHelpText());

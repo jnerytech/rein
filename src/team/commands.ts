@@ -403,6 +403,7 @@ export function removeMember(
     const found = findMember(latest, memberName);
     if (found.removedAt) throw new UsageError(`${found.name} was already removed from team ${run.run}.`);
     found.removedAt = removedAt;
+    found.mailCountOwed = true;
     // Listed with the removal, in one write: whoever delivers sends a removed member's message only if it is on the list.
     const kept = withMail(ports, () => keptMail(run.run, found.name, ports.env)) ?? [];
     // Whatever the record held, a list that was not made here lets nothing through.
@@ -410,7 +411,7 @@ export function removeMember(
     else delete found.lastMail;
     return found;
   });
-  const drop = (): void => void withMail(ports, () => dropMail(run.run, member.name, member.lastMail ?? [], ports.env));
+  const drop = (): void => countRemovedMail(runs, run.run, member.name, ports);
   const stop =
     kill ??
     ((id: string) => {
@@ -438,6 +439,34 @@ export function removeMember(
 function isSessionOf(member: RunMember, ports: TeamPorts): boolean {
   const own = ports.env.CLAUDE_CODE_SESSION_ID;
   return own !== undefined && ports.claude.liveSessions().some((s) => s.id === own && s.name === member.session);
+}
+
+/**
+ * Tells the lead what of a removed member's mail is not delivered, under the run's lock, so that no two tell the same.
+ * The record stops saying the count is owed only once it is made.
+ */
+function countRemovedMail(runs: RunStore, runId: string, memberName: string, ports: TeamPorts): void {
+  runs.update(runId, (latest) => {
+    const member = latest.members.find((m) => m.name === memberName);
+    if (!member?.removedAt) return;
+    withMail(ports, () => {
+      dropMail(runId, member.name, member.lastMail ?? [], ports.env);
+      delete member.mailCountOwed;
+    });
+  });
+}
+
+/** Makes the counts that a `rein team remove` which died still owes. Every `rein team` command does this first. */
+export function finishRemovals(ports: TeamPorts = realPorts()): void {
+  for (const run of ports.runs.list()) {
+    for (const member of run.members.filter((m) => m.removedAt && m.mailCountOwed)) {
+      try {
+        countRemovedMail(ports.runs, run.run, member.name, ports);
+      } catch {
+        // A run that is busy, gone or of another rein: it is looked at again next time.
+      }
+    }
+  }
 }
 
 /** A mail folder that cannot be used does not stop a removal: it is said, and the step is left out. */
