@@ -1,9 +1,12 @@
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync, lstatSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { tempPathOf, writeFileAtomic, writeJsonAtomic } from '../src/fs-util.js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { REPLACE_WAIT_MS, replaceFile, tempPathOf, writeFileAtomic, writeJsonAtomic } from '../src/fs-util.js';
 import { FILE_LINKS, POSIX_MODES } from './fakes/machine.js';
+import { tmpDir } from './fakes/tmp.js';
 
 describe('atomic writes', () => {
   let dir: string;
@@ -63,4 +66,62 @@ describe('atomic writes', () => {
     expect(() => writeFileAtomic(file, 'x')).toThrow();
     expect(readdirSync(dir)).toEqual(['folder']);
   });
+});
+
+describe('replacing a file another process has open', () => {
+  const refusal = (code: string) => Object.assign(new Error(code), { code });
+
+  it.each(['EPERM', 'EACCES', 'EBUSY'])('is tried again on Windows while it answers %s', (code) => {
+    const rename = vi.fn().mockImplementationOnce(() => {
+      throw refusal(code);
+    }).mockImplementationOnce(() => {
+      throw refusal(code);
+    });
+    replaceFile('a.tmp', 'a', { platform: 'win32', rename });
+    expect(rename.mock.calls).toEqual([['a.tmp', 'a'], ['a.tmp', 'a'], ['a.tmp', 'a']]);
+  });
+
+  it('gives up after a bounded time, with the last error', () => {
+    const rename = vi.fn(() => {
+      throw refusal('EPERM');
+    });
+    const from = performance.now();
+    expect(() => replaceFile('a.tmp', 'a', { platform: 'win32', rename })).toThrow(refusal('EPERM'));
+    const took = performance.now() - from;
+    expect(took).toBeGreaterThanOrEqual(REPLACE_WAIT_MS);
+    expect(took).toBeLessThan(REPLACE_WAIT_MS * 3);
+    expect(rename.mock.calls.length).toBeGreaterThan(2);
+  });
+
+  it.each([
+    ['win32', 'ENOENT'],
+    ['linux', 'EPERM'],
+    ['darwin', 'EBUSY'],
+  ] as const)('is tried once on %s for %s', (platform, code) => {
+    const rename = vi.fn(() => {
+      throw refusal(code);
+    });
+    expect(() => replaceFile('a.tmp', 'a', { platform, rename })).toThrow(refusal(code));
+    expect(rename).toHaveBeenCalledTimes(1);
+  });
+
+  // On Windows a rename over a file that is being read is refused; elsewhere it never is.
+  it('succeeds while another process keeps reading the file', async () => {
+    const dir = tmpDir('rein-replace-');
+    const file = join(dir, 'a.json');
+    writeFileSync(file, 'start');
+    // It ends by itself too, if this test does not get to end it.
+    const loop = `const fs = require('node:fs'); const until = Date.now() + 60000; process.stdout.write('reading');
+      while (Date.now() < until) { try { fs.readFileSync(process.argv[1]); } catch {} }`;
+    const reader = spawn(process.execPath, ['-e', loop, file], { stdio: ['ignore', 'pipe', 'inherit'] });
+    try {
+      await once(reader.stdout!, 'data');
+      for (let i = 0; i < 300; i++) writeFileAtomic(file, String(i));
+    } finally {
+      reader.kill();
+      await once(reader, 'exit');
+    }
+    expect(readFileSync(file, 'utf8')).toBe('299');
+    expect(readdirSync(dir)).toEqual(['a.json']);
+  }, 60_000);
 });

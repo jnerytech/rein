@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SessionHost } from '../../src/team/host.js';
 import { FakeHost } from '../fakes/fake-host.js';
 import { tmpDir } from '../fakes/tmp.js';
+import { TMUX } from '../fakes/machine.js';
 
 // Pass-through spies on the process calls, so a test can see (or replace) what tmux gets.
 vi.mock('node:child_process', async (original) => {
@@ -115,7 +116,7 @@ describe('TmuxHost with a real tmux server that is exiting', () => {
     process.env = { ...saved };
   });
 
-  it.skipIf(!hasTmux())('start gets past it', async () => {
+  it.skipIf(!TMUX || !hasTmux())('start gets past it', async () => {
     const dir = tmpDir('rein-tmux-');
     const socket = join(dir, `tmux-${process.getuid!()}`, 'default');
     mkdirSync(join(socket, '..'), { mode: 0o700 });
@@ -188,7 +189,7 @@ function hostContract(name: string, make: () => SessionHost, skip = false, end?:
 
 describe('SessionHost contract', () => {
   hostContract('FakeHost', () => new FakeHost(), false, (host, id) => (host as FakeHost).exit(id));
-  hostContract('TmuxHost', () => new TmuxHost(), !hasTmux());
+  hostContract('TmuxHost', () => new TmuxHost(), !TMUX || !hasTmux());
 
   it('FakeHost: an ended command is exited until stopped', () => {
     const host = new FakeHost();

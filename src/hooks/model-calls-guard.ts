@@ -15,10 +15,10 @@
  * with the folder and the member's name on the command line, which a project's settings cannot change. It
  * fails open (a damaged file never stops a team) and prints only its own text.
  */
-import { closeSync, fstatSync, lstatSync, mkdirSync, readSync, renameSync, rmSync } from 'node:fs';
+import { closeSync, fstatSync, lstatSync, mkdirSync, readSync, rmSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { openPlain, writeNewFile } from '../fs-util.js';
+import { openPlain, replaceFile, writeNewFile } from '../fs-util.js';
 import { cleanCounter, isMemberName, limitsOf, PAUSE_AFTER, TURN_ID, type TurnCounter } from '../shared/model-calls.js';
 
 /** The counter and the limits are a few dozen bytes; anything bigger is not ours. */
@@ -91,7 +91,7 @@ export function writeCounter(dir: string, member: string, counter: TurnCounter):
     const tmp = join(dir, `.${member}.${process.pid}.tmp`);
     rmSync(tmp, { force: true });
     writeNewFile(tmp, JSON.stringify(counter), 0o600);
-    renameSync(tmp, file);
+    replaceFile(tmp, file);
     return true;
   } catch {
     return false;

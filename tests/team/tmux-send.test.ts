@@ -180,7 +180,7 @@ describe('FakeHost.send', () => {
  * With a real tmux on a socket of its own: a program that draws a Claude-like box (its prompt line is
  * what `inputBoxEmpty` reads) and logs every line it receives.
  */
-const REAL = hasTmux();
+const REAL = TMUX && hasTmux();
 describe.skipIf(!REAL)('typing into a real tmux session', () => {
   const dir = tmpDir('rein-send-');
   const log = join(dir, 'typed.log');

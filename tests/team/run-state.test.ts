@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, utimesSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdirSync, openSync, readFileSync, utimesSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
@@ -205,6 +205,46 @@ describe('the run lock', () => {
     utimesSync(guard, old, old);
     expect(withRunLock('x-team-01', () => 'ran', { dir: folder, timeoutMs: 100, alive: () => false })).toBe('ran');
     expect(existsSync(guard)).toBe(false);
+  });
+});
+
+// Windows refuses to create a lock another process has just released, so the refusal is faked here.
+describe('a team lock that Windows refuses for a moment', () => {
+  const refusing = (code: string, times: number, platform: NodeJS.Platform = 'win32') => {
+    let refused = 0;
+    const open = ((...args: Parameters<typeof openSync>) => {
+      if (refused++ < times) throw Object.assign(new Error(code), { code });
+      return openSync(...args);
+    }) as typeof openSync;
+    return { platform, open };
+  };
+
+  it.each(['EPERM', 'EACCES', 'EBUSY'])('is tried again after %s', (code) => {
+    const folder = tmpDir('rein-lock-');
+    expect(withRunLock('x-team-01', () => 'ran', { dir: folder, ports: refusing(code, 3) })).toBe('ran');
+    expect(existsSync(join(folder, 'x-team-01.lock'))).toBe(false);
+  });
+
+  it('gives that error once the lock was not to be had in its time limit', () => {
+    const started = Date.now();
+    expect(() => withRunLock('x-team-01', () => 1, { dir: tmpDir('rein-lock-'), timeoutMs: 100, ports: refusing('EPERM', Infinity) })).toThrow(expect.objectContaining({ code: 'EPERM' }));
+    expect(Date.now() - started).toBeGreaterThanOrEqual(100);
+  });
+
+  it('takes a stale lock over when the takeover file is refused for a moment', () => {
+    const folder = tmpDir('rein-lock-');
+    writeFileSync(join(folder, 'x-team-01.lock'), '2147483646');
+    let calls = 0;
+    // The second creation is the takeover file's: the first finds the lock there, without opening.
+    const open = ((...args: Parameters<typeof openSync>) => {
+      if (calls++ === 0) throw Object.assign(new Error('EPERM'), { code: 'EPERM' });
+      return openSync(...args);
+    }) as typeof openSync;
+    expect(withRunLock('x-team-01', () => 'ran', { dir: folder, alive: () => false, ports: { platform: 'win32', open } })).toBe('ran');
+  });
+
+  it('is not tried again elsewhere', () => {
+    expect(() => withRunLock('x-team-01', () => 1, { dir: tmpDir('rein-lock-'), ports: refusing('EPERM', 1, 'linux') })).toThrow(expect.objectContaining({ code: 'EPERM' }));
   });
 });
 

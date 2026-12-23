@@ -14,6 +14,7 @@ import { absoluteRulePath } from '../src/team/lead-settings.js';
 import { hasTmux } from '../src/team/tmux.js';
 import { sh, write } from './fakes/repo.js';
 import { tmpDir } from './fakes/tmp.js';
+import { TMUX } from './fakes/machine.js';
 
 // ADR 0018, step 2: a solo or guided session that uses a profile from `.env` files. Every key is a fake one; the claude of these
 // tests is a fake that writes what it got, and nothing reaches a network.
@@ -515,7 +516,7 @@ describe('the environment claude starts with', () => {
     expect(Object.keys(token).filter((name) => name.startsWith('REIN_'))).toEqual(['REIN_TEST']);
   });
 
-  it.skipIf(!hasTmux())('a tmux server started under the session holds no REIN_*_GATEWAY_KEY and, in helper mode, no token', async () => {
+  it.skipIf(!TMUX || !hasTmux())('a tmux server started under the session holds no REIN_*_GATEWAY_KEY and, in helper mode, no token', async () => {
     const w = world();
     w.user(profile());
     const socket = `rein-profile-${process.pid}`;

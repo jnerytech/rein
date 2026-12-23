@@ -424,7 +424,8 @@ a pergunta sobre um projeto que mudou de lugar está no da sessão. A pergunta *
 e os relatórios dos subcomandos de `rein team` ficam em inglês.
 
 As suas últimas escolhas, inclusive Persona ou Equipe na etapa Começar, são guardadas em `~/.config/rein/last.json`
-(`$XDG_CONFIG_HOME` é respeitado) e oferecidas como padrão na próxima vez (o idioma não é uma delas). Um `last.json` que não seja um objeto
+(`$XDG_CONFIG_HOME` é respeitado) e oferecidas como padrão na próxima vez (o idioma não é uma delas). Se o `last.json` for um link
+simbólico, o rein o lê, não escreve nele e avisa. Um `last.json` que não seja um objeto
 JSON simples é ignorado, como se não existisse.
 
 ## Nomes de sessão

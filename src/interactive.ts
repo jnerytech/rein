@@ -13,14 +13,15 @@ import {
   text,
   unicodeOr,
 } from '@clack/prompts';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { lstatSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { emitKeypressEvents } from 'node:readline';
 import { styleText } from 'node:util';
 import { withPromptRefresh } from './claude-cli.js';
 import { buildClaudeArgs, formatCommand } from './command.js';
 import { withPersonaTuning } from './launch.js';
 import { withSoloHub } from './solo-hub.js';
+import { writeFileAtomic } from './fs-util.js';
 import { reinConfigDir } from './locations.js';
 import { MENU_TEXTS, textsFor, type MenuTexts } from './menu-texts.js';
 import {
@@ -229,10 +230,11 @@ function readLastChoices(path: string): LastChoices {
   }
 }
 
-function saveLastChoices(path: string, choices: LastChoices): void {
+/** Saves the choices for the next menu. A `last.json` that is a link is neither written through nor replaced, and the user is told. */
+function saveLastChoices(path: string, choices: LastChoices, t: MenuTexts): void {
   try {
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, `${JSON.stringify(choices, null, 2)}\n`);
+    if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) return note(t.session.choicesLinked(path));
+    writeFileAtomic(path, `${JSON.stringify(choices, null, 2)}\n`);
   } catch {
     // Remembering choices is a convenience; never block a launch on it.
   }
@@ -808,7 +810,7 @@ export async function runInteractive(
     }
     at = start = picked;
     if (start === 'team') {
-      saveLastChoices(lastPath, { ...last, start });
+      saveLastChoices(lastPath, { ...last, start }, t);
       return { options: { lang: DEFAULT_LANG, permission: 'yolo', session: 'new', passthrough: [] }, confirmed: false, startTeam: true };
     }
     wordKeyHints(t, true);
@@ -828,7 +830,6 @@ export async function runInteractive(
 
   // The steps set it; the compiler cannot see through them.
   const chosen = guided as { target?: ContextTarget[]; persona?: PersonaTarget } | undefined;
-  outro(confirmed ? t.session.starting : t.session.notLaunched);
   if (confirmed) {
     saveLastChoices(lastPath, {
       start,
@@ -839,8 +840,9 @@ export async function runInteractive(
       effort,
       // Resuming one specific session is a one-off; remember a plain new session instead.
       session: resumeIdOf() ? 'new' : sessionOf(),
-    });
+    }, t);
   }
+  outro(confirmed ? t.session.starting : t.session.notLaunched);
   const profile = profileFlags();
   return { options, confirmed, ...(profile ? { profile } : {}), ...(chosen?.target ? { contextNew: chosen.target } : {}), ...(chosen?.persona ? { personaNew: chosen.persona } : {}) };
 }

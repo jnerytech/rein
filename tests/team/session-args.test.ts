@@ -6,6 +6,7 @@ import { isAccountVar } from '../../src/connection.js';
 import { emptyForwarded, FORWARDED_ENV, forwardedEnv } from '../../src/team/session-args.js';
 import { TmuxHost } from '../../src/team/tmux-host.js';
 import { hasTmux, tmuxEnv } from '../../src/team/tmux.js';
+import { TMUX } from '../fakes/machine.js';
 import { tmpDir } from '../fakes/tmp.js';
 
 const KEY = 'sk-fake-key-1234';
@@ -57,7 +58,7 @@ function held(name: string): string | undefined {
 
 // ADR 0012, section 10: a server that rein starts holds no key, no address and no mark of a session, wherever the
 // terminal that runs rein got them. Every key here is fake, and the server is one of the test's own.
-describe.skipIf(!hasTmux())('the tmux server rein opens', () => {
+describe.skipIf(!TMUX || !hasTmux())('the tmux server rein opens', () => {
   const saved = { ...process.env };
   afterEach(() => {
     process.env = { ...saved };

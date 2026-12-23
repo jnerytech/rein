@@ -424,7 +424,8 @@ invalid `REIN_AUTOCOMPACT` pick their language as the menu does. `--help`, the o
 and the reports of `rein team` subcommands stay in English.
 
 Your last choices, including Persona or Team at the Start step, are saved in `~/.config/rein/last.json`
-(`$XDG_CONFIG_HOME` is respected) and offered as defaults next time (the language is not one of them). A `last.json` that is not a plain
+(`$XDG_CONFIG_HOME` is respected) and offered as defaults next time (the language is not one of them). If `last.json` is a symbolic
+link, rein reads it, does not write it, and says so. A `last.json` that is not a plain
 JSON object is ignored, as if it were missing.
 
 ## Session names

@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync, unlinkSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve, sep, toNamespacedPath } from 'node:path';
 import { insideSession } from './connection.js';
 import { editorCommand } from './editor-command.js';
@@ -793,7 +793,7 @@ function trackSpecs(root: string, t: StorageTexts): void {
   unignoreSpecs(root);
   const rule = specsIgnoreRule(root);
   if (!rule) return;
-  files.forEach((file, i) => before[i] !== undefined && writeFileSync(file, before[i]));
+  files.forEach((file, i) => before[i] !== undefined && writeFileAtomic(file, before[i]));
   throw new RefusedError(`${t.specsIgnoredBy(rule)} ${t.nothingChanged}`);
 }
 

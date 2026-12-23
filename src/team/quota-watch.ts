@@ -6,10 +6,10 @@
  * tells; it stops nothing.
  */
 import { execFileSync } from 'node:child_process';
-import { lstatSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs';
+import { lstatSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { DEFAULT_MAX_RESUMES, notWokenNow, type NotWoken, type NotWokenReason, type ResumeBlock, CLIMB_SPAN_MS, MAX_READING_AGE_MS, cleanState, freshPct, isHeld, levelRank, quotaLevel, QUOTA_WINDOWS, type QuotaLevel, type QuotaState, type QuotaWindow } from '../shared/quota.js';
-import { plain, safeRead, writeNewFile } from '../fs-util.js';
+import { plain, replaceFile, safeRead, writeNewFile } from '../fs-util.js';
 import { textsFor } from '../menu-texts.js';
 import type { TeamPorts } from './ports.js';
 import { quotaOf } from './quota.js';
@@ -46,7 +46,7 @@ function markWatching(run: string, who: string, now: number, env: NodeJS.Process
   try {
     rmSync(tmp, { force: true });
     writeNewFile(tmp, String(now), 0o600);
-    renameSync(tmp, join(dir, who));
+    replaceFile(tmp, join(dir, who));
   } catch {
     rmSync(tmp, { force: true });
   }

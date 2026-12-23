@@ -4,7 +4,7 @@ import { RefusedError, UsageError } from '../args.js';
 import { reinStateDir } from '../locations.js';
 import type { PermissionMode, Tier } from '../options.js';
 import { isSessionAlive, nextSessionName, procStartTime } from '../session-name.js';
-import { openPlain, tempPathOf, writeJsonAtomic, writeNewFile } from '../fs-util.js';
+import { isHeld, openPlain, sleepSync, tempPathOf, writeJsonAtomic, writeNewFile, type OpenPorts } from '../fs-util.js';
 import { migrateRun, NewerRunError, olderRunMessage, RUN_SCHEMA_VERSION, type ReadRun, type RunPermission, type RunTier, type TeamRun } from '../shared/run-record.js';
 import type { RunStore } from './ports.js';
 
@@ -168,13 +168,11 @@ export interface LockOptions {
   alive?: (pid: number, start?: string) => boolean;
   /** When a process started (default: from /proc, where there is one); tells a lock's holder from a process that later got its pid. */
   startOf?: (pid: number) => string | undefined;
+  /** The platform and the `open` that create the lock files (tests). */
+  ports?: OpenPorts;
 }
 
 const LOCK_RETRY_MS = 50;
-
-export function sleepSync(ms: number): void {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-}
 
 /** The pid in a lock file and when that process started, or no pid while its writer has not written it yet. */
 function lockHolder(path: string): { pid?: number; start?: string; ageMs: number } | undefined {
@@ -193,12 +191,12 @@ function lockHolder(path: string): { pid?: number; start?: string; ageMs: number
  * first of them has just created. A takeover file left by a process that died is removed once it is old.
  * False when another rein is taking it over.
  */
-function takeOver(path: string, holder: { pid?: number; start?: string }, staleAfterMs: number): boolean {
+function takeOver(path: string, holder: { pid?: number; start?: string }, staleAfterMs: number, deadline: number, ports?: OpenPorts): boolean {
   const guard = `${path}.takeover`;
   try {
-    closeSync(openPlain(guard, 'create'));
+    closeSync(openPlain(guard, 'create', undefined, ports));
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+    if ((err as NodeJS.ErrnoException).code !== 'EEXIST' && !(isHeld(err, ports?.platform) && Date.now() < deadline)) throw err;
     try {
       if (Date.now() - statSync(guard).mtimeMs > staleAfterMs) unlinkSync(guard);
     } catch {
@@ -221,7 +219,8 @@ function takeOver(path: string, holder: { pid?: number; start?: string }, staleA
  * Runs `fn` holding `<run>.lock` next to the run record, so commands that read, change and write
  * the record (add, remove, resume, stop) never overwrite each other's changes. A lock left by a
  * process that died, or whose pid another process has since got (after a reboot, say), is taken over;
- * a live holder is waited for, up to `timeoutMs`.
+ * a live holder is waited for, up to `timeoutMs`. So is Windows refusing the creation while processes
+ * compete for the lock; after that time, its error is thrown.
  */
 export function withRunLock<T>(id: string, fn: () => T, opts: LockOptions = {}): T {
   const dir = opts.dir ?? stateDir();
@@ -234,17 +233,17 @@ export function withRunLock<T>(id: string, fn: () => T, opts: LockOptions = {}):
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     try {
-      const fd = openPlain(path, 'create');
+      const fd = openPlain(path, 'create', undefined, opts.ports);
       writeSync(fd, [process.pid, startOf(process.pid)].filter((v) => v !== undefined).join(' '));
       closeSync(fd);
       break;
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+      if ((err as NodeJS.ErrnoException).code !== 'EEXIST' && !(isHeld(err, opts.ports?.platform) && Date.now() < deadline)) throw err;
     }
     const holder = lockHolder(path);
     // A dead holder, or one that never wrote its pid and is long gone, leaves a stale lock.
     const stale = holder && (holder.pid !== undefined ? !alive(holder.pid, holder.start) : holder.ageMs > timeoutMs);
-    if (stale && takeOver(path, holder, timeoutMs)) continue;
+    if (stale && takeOver(path, holder, timeoutMs, deadline, opts.ports)) continue;
     if (Date.now() >= deadline) {
       throw new RunBusyError(
         `Team ${id} is busy: another rein team command (pid ${holder?.pid ?? '?'}) holds ${path}. Try again in a moment.`,

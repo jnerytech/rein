@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { guard, LIMITS_FILE, readCounter, readInput, modelCallsText, writeCounter, type BatchInput } from '../../src/hooks/model-calls-guard.js';
@@ -120,6 +120,23 @@ describe('model-call guard', () => {
     const file = join(dir, 'afile');
     writeFileSync(file, 'x');
     expect(guard({ dir: file, member: 'a' }, batch('t', 999), 1)).toEqual(tell('member', 999, 200));
+  });
+
+  // Root writes whatever the modes say. Elsewhere a folder without write access stops the temporary file; on Windows a
+  // read-only counter stops the rename, which is tried again for a while first.
+  it.skipIf(process.getuid?.() === 0)('still blocks, soon, when it cannot write its counter', () => {
+    writeCounter(dir, 'lead', { turn: 't1', calls: 5 });
+    chmodSync(join(dir, 'member-lead.json'), 0o400);
+    chmodSync(dir, 0o500);
+    try {
+      const from = performance.now();
+      expect(guard(args('lead'), batch('t1'), 1)).toEqual(block('lead', 6));
+      expect(performance.now() - from).toBeLessThan(5000);
+      expect(readCounter(dir, 'lead')!.calls).toBe(5);
+    } finally {
+      chmodSync(dir, 0o700);
+      chmodSync(join(dir, 'member-lead.json'), 0o600);
+    }
   });
 
   it('a batch with no turn id is not counted and never blocks; the stop does not outlive its turn', () => {

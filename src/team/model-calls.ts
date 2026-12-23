@@ -4,12 +4,12 @@
  * a Claude Code session, or a command with no terminal, is refused when it would loosen the limit), the lines of
  * `rein team status`, and the lead's process, which copies who went over the stop into the record and says so once in its pane.
  */
-import { lstatSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs';
+import { lstatSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { RefusedError, UsageError } from '../args.js';
 import { insideSession } from '../connection.js';
-import { safeRead, writeNewFile } from '../fs-util.js';
+import { replaceFile, safeRead, writeNewFile } from '../fs-util.js';
 import { textsFor } from '../menu-texts.js';
 import {
   cleanOver,
@@ -48,7 +48,7 @@ export function writeLimits(run: string, env: NodeJS.ProcessEnv, limits: ModelCa
     const tmp = join(dir, `.${LIMITS_FILE}.${process.pid}.tmp`);
     rmSync(tmp, { force: true });
     writeNewFile(tmp, want, 0o600);
-    renameSync(tmp, join(dir, LIMITS_FILE));
+    replaceFile(tmp, join(dir, LIMITS_FILE));
   } catch {
     // The hook goes on with the file it has, or with the defaults.
   }

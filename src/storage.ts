@@ -5,12 +5,12 @@
  * rein writes there. Where the context and the ADRs go also depends on what this machine's user
  * chose to track (`projectStorage`, src/project.ts).
  */
-import { mkdirSync, readFileSync, writeFileSync, unlinkSync } from 'node:fs';
+import { mkdirSync, readFileSync, unlinkSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { RefusedError } from './args.js';
 import { reinPathProblem } from './context.js';
 import { git, runGit } from './locations.js';
-import { writeJsonAtomic, writeNewFile } from './fs-util.js';
+import { writeFileAtomic, writeJsonAtomic, writeNewFile } from './fs-util.js';
 
 /** `external`: rein's project files are in the user's folders (today's way); `repo`: in `.rein/` of the repository. */
 export const STORAGE_MODES = ['external', 'repo'] as const;
@@ -246,7 +246,7 @@ export function writeReinIgnore(root: string, specs = false): boolean {
 /** Has rein's own `.rein/.gitignore`, when there is one, leave the specs out or let git see them. */
 export function syncReinIgnore(root: string, specs: boolean): void {
   assertReinPath(root, '.gitignore');
-  if (ignoreFileOf(root) === 'rein') writeFileSync(join(root, REIN_DIR, '.gitignore'), specs ? REIN_GITIGNORE_SPECS : REIN_GITIGNORE);
+  if (ignoreFileOf(root) === 'rein') writeFileAtomic(join(root, REIN_DIR, '.gitignore'), specs ? REIN_GITIGNORE_SPECS : REIN_GITIGNORE);
 }
 
 /** Deletes rein's `.rein/specs/.gitignore`, so git sees the specs; one the user wrote stays. */

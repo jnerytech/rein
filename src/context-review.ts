@@ -9,12 +9,12 @@
  * show what a session changed beyond these folders (ADR 0017, step 4).
  */
 import { createHash } from 'node:crypto';
-import { lstatSync, mkdirSync, readdirSync, readlinkSync, renameSync, rmSync, symlinkSync } from 'node:fs';
+import { lstatSync, mkdirSync, readdirSync, readlinkSync, rmSync, symlinkSync } from 'node:fs';
 import { basename, dirname, join, normalize, relative, resolve, sep } from 'node:path';
 import { createInterface } from 'node:readline';
 import { RefusedError } from './args.js';
 import { type ContextLayer, CONTEXT_SEGMENTS, configPathProblem, contextDirs, MAX_CONTEXT_LINES, readContextFile } from './context.js';
-import { safeRead, tempPathOf, writeFileAtomic } from './fs-util.js';
+import { replaceFile, safeRead, tempPathOf, writeFileAtomic } from './fs-util.js';
 import { checkoutRoot, runGit } from './locations.js';
 import type { MenuTexts } from './menu-texts.js';
 import { ALL_COMPLEMENT, complementNames, parsePersonaFile, projectPersonaDir, userPersonaDir } from './personas.js';
@@ -410,7 +410,7 @@ function restore(path: string, before: Entry | undefined): void {
     const tmp = tempPathOf(path);
     try {
       symlinkSync(before.to, tmp);
-      renameSync(tmp, path);
+      replaceFile(tmp, path);
     } finally {
       rmSync(tmp, { force: true });
     }

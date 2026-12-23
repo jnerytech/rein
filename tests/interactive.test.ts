@@ -1,4 +1,4 @@
-import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { basename, dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -154,6 +154,22 @@ describe('runInteractive start step', () => {
     await runInteractive(catalog, 'claude', cwd);
     expect(asked[0]!.initialValue).toBe('persona');
     expect(JSON.parse(readFileSync(lastChoicesPath(), 'utf8')).start).toBe('team');
+  });
+
+  it.skipIf(!FILE_LINKS)('neither writes through nor replaces a last.json that is a link, and says so', async () => {
+    const kept = join(cwd, 'dotfiles.json');
+    writeFileSync(kept, '{"start":"team"}');
+    mkdirSync(dirname(lastChoicesPath()), { recursive: true });
+    rmSync(lastChoicesPath(), { force: true });
+    symlinkSync(kept, lastChoicesPath());
+    answers = ['team'];
+    await runInteractive(catalog, 'claude', cwd);
+    // Read through the link, as before.
+    expect(asked[0]!.initialValue).toBe('team');
+    expect(notes).toContain(`${lastChoicesPath()} is a symbolic link, and rein does not write through one, so these choices were not saved.`);
+    expect(lstatSync(lastChoicesPath()).isSymbolicLink()).toBe(true);
+    expect(readFileSync(kept, 'utf8')).toBe('{"start":"team"}');
+    rmSync(lastChoicesPath());
   });
 
   it('words the menu in English whatever last.json holds: a language is not remembered', () => {

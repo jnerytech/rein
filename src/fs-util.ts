@@ -123,6 +123,42 @@ export function tempPathOf(path: string): string {
   return `${path}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`;
 }
 
+/** Blocks this thread for `ms`: rein's commands and hooks are synchronous. */
+export function sleepSync(ms: number): void {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+const HELD = new Set(['EPERM', 'EACCES', 'EBUSY']);
+
+/**
+ * Whether `err` is what Windows answers while another process has the file open, or while a file just removed
+ * is still going away. It passes, so the caller may try again. Never elsewhere.
+ */
+export function isHeld(err: unknown, platform: NodeJS.Platform = process.platform): boolean {
+  return platform === 'win32' && HELD.has((err as NodeJS.ErrnoException).code ?? '');
+}
+/** How long a replacement is tried again on Windows: far under the time limit of a hook. */
+export const REPLACE_WAIT_MS = 1000;
+
+/**
+ * Renames `from` over `to`. Windows refuses while another process (a reader such as the hub, a virus scanner)
+ * has `to` open, so there the rename is tried again, with longer waits, for up to `REPLACE_WAIT_MS`. Any other
+ * error, and the last one after that time, is thrown, with `to` as it was.
+ */
+export function replaceFile(from: string, to: string, ports: { platform?: NodeJS.Platform; rename?: typeof renameSync } = {}): void {
+  const { platform = process.platform, rename = renameSync } = ports;
+  const until = performance.now() + REPLACE_WAIT_MS;
+  for (let wait = 1; ; wait = Math.min(wait * 2, 50)) {
+    try {
+      rename(from, to);
+      return;
+    } catch (err) {
+      if (!isHeld(err, platform) || performance.now() >= until) throw err;
+      sleepSync(wait);
+    }
+  }
+}
+
 /**
  * Writes `data` through a temporary file and a rename, so readers never see half a file. The temporary file is
  * created exclusively (`writeNewFile`: never through a link) under a random name, and goes away when anything fails. The
@@ -134,7 +170,7 @@ export function writeFileAtomic(path: string, data: string | Buffer, mode?: numb
   const tmp = tempPathOf(path);
   try {
     writeNewFile(tmp, data, mode);
-    renameSync(tmp, path);
+    replaceFile(tmp, path);
   } finally {
     rmSync(tmp, { force: true });
   }

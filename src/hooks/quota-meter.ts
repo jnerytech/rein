@@ -10,10 +10,10 @@
  * set). It never prints its input or an error: the text it prints is its own.
  */
 import { spawn } from 'node:child_process';
-import { closeSync, lstatSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeSync } from 'node:fs';
+import { closeSync, lstatSync, mkdirSync, readdirSync, rmSync, statSync, writeSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { openPlain, safeRead, writeNewFile } from '../fs-util.js';
+import { openPlain, replaceFile, safeRead, writeNewFile } from '../fs-util.js';
 import { MAX_READING_AGE_MS, parseLimits, parseReading, QUOTA_WINDOWS, readingFromStatusLine, type QuotaOptions, type QuotaReading, type QuotaWindow } from '../shared/quota.js';
 
 /** How long the user's own status line command may take. */
@@ -61,7 +61,7 @@ export function writeReading(dir: string, member: string, reading: QuotaReading)
     // A link put at the temporary name is removed first, and `writeNewFile` refuses to follow one made since.
     rmSync(tmp, { force: true });
     writeNewFile(tmp, JSON.stringify(reading), 0o600);
-    renameSync(tmp, join(dir, `${member}.json`));
+    replaceFile(tmp, join(dir, `${member}.json`));
     return true;
   } catch {
     rmSync(tmp, { force: true });

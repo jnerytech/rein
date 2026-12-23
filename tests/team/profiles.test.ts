@@ -16,7 +16,7 @@ import { saveProfile, saveTeamProfileChoice } from '../../src/project.js';
 import { sh } from '../fakes/repo.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
-import { CONTROL_CHARACTER_NAMES } from '../fakes/machine.js';
+import { CONTROL_CHARACTER_NAMES, TMUX } from '../fakes/machine.js';
 
 // ADR 0018, step 3a: a team whose lead and members each have a profile from the `.env` files. Every key is a fake one, the claude is a fake,
 // and the run record, the hosts and the commands are searched for it.
@@ -441,7 +441,7 @@ describe('a terminal key of a profile no one asked for', () => {
 });
 
 describe('a real tmux server', () => {
-  it.skipIf(!hasTmux())('holds no key after a member of a token profile starts, in the server or in the session', () => {
+  it.skipIf(!TMUX || !hasTmux())('holds no key after a member of a token profile starts, in the server or in the session', () => {
     const w = world();
     w.user(`REIN_A_GATEWAY_URL=${URL_A}\nREIN_A_GATEWAY_KEY=${KEY_A}\nREIN_A_KEY_MODE=token\n`);
     startTeam(teamFromPersonas(['tester']), 'team', catalog, { cwd: w.cwd, profile: { name: 'a' } }, w.ports);

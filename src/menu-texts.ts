@@ -414,6 +414,7 @@ const en = {
     cancelHint: 'nothing starts',
     starting: 'Starting Claude Code…',
     notLaunched: 'Not launched.',
+    choicesLinked: (path: string): string => `${path} is a symbolic link, and rein does not write through one, so these choices were not saved.`,
   },
   /** What `rein team edit` and `rein team set` say, about a team that already exists (ADR 0010). */
   change: {
@@ -1454,6 +1455,7 @@ const ptBR: MenuTexts = {
     cancelHint: 'nada é iniciado',
     starting: 'Iniciando o Claude Code…',
     notLaunched: 'Nada foi iniciado.',
+    choicesLinked: (path) => `${path} é um link simbólico, e o rein não escreve através de um: estas escolhas não foram salvas.`,
   },
   change: {
     nothing: (usage) => `Nada para mudar. Uso: ${usage}`,
