@@ -57,9 +57,17 @@ export function reviveMembers(runId: string, ports: TeamPorts, tell: (message: s
   // A member on another program is not started yet (ADR 0021): it is left out of the plan, and the lead is told that.
   const other = whole.members.filter((p) => p.action !== 'keep' && p.member.program !== undefined);
   const decision = { ...whole, members: whole.members.filter((p) => !other.includes(p)) };
-  if (other.length > 0) tell(t.reviveOtherProgram(other.map((p) => p.member.name).join(', ')));
+  const note = other.length > 0 ? t.reviveOtherProgram(other.map((p) => p.member.name).join(', ')) : undefined;
+  // One message: tmux shows one at a time, and a second would cover the first.
+  const say = (...messages: (string | undefined)[]): void => {
+    const lines = [...messages, note].filter((line) => line !== undefined);
+    if (lines.length > 0) tell(lines.join(' '));
+  };
   const down = decision.members.filter((p) => p.action !== 'keep');
-  if (down.length === 0) return [];
+  if (down.length === 0) {
+    say();
+    return [];
+  }
   const names = down.map((p) => p.member.name).join(', ');
   try {
     const catalog = loadPersonas(undefined, undefined, projectPersonaDir(), privatePersonasOf(process.cwd()));
@@ -70,11 +78,13 @@ export function reviveMembers(runId: string, ports: TeamPorts, tell: (message: s
     requireTrustedMembers(run, down.map((p) => p.member), ports);
     const ids = new Map(down.map((p) => [p.member.name, sessionResumeId(run, p.member, ports)]));
     const result = runPlan(planResumeSteps(run, decision, catalog, ports.now().toISOString(), ids, ports), ports);
-    if (result.started.length > 0) tell(t.revived(result.started.join(', ')));
-    if (result.unentered.length > 0) tell(t.reviveFailed(result.unentered.map((u) => u.name).join(', ')));
+    say(
+      result.started.length > 0 ? t.revived(result.started.join(', ')) : undefined,
+      result.unentered.length > 0 ? t.reviveFailed(result.unentered.map((u) => u.name).join(', ')) : undefined,
+    );
     return result.started;
   } catch {
-    tell(t.reviveFailed(names));
+    say(t.reviveFailed(names));
     return [];
   }
 }

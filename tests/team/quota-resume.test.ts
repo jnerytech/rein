@@ -278,8 +278,10 @@ describe('bringing members back', () => {
     t.tick();
     expect(t.fake.host.sessions.has(other!.tmux)).toBe(false);
     expect(rest.every((m) => t.fake.host.sessions.has(m.tmux))).toBe(true);
-    expect(t.shown.filter((s) => s.includes(`${other!.name} not started: it runs on another program`))).toHaveLength(1);
-    expect(t.shown.some((s) => s.includes(`started the members that were closed: ${rest.map((m) => m.name).join(', ')}.`))).toBe(true);
+    // Both in one message: tmux shows one at a time.
+    const told = t.shown.filter((s) => s.includes(`${other!.name} not started: it runs on another program`));
+    expect(told).toHaveLength(1);
+    expect(told[0]).toContain(`started the members that were closed: ${rest.map((m) => m.name).join(', ')}.`);
   });
 
   it('starts nobody when resume would ask a question, and tells the user to run rein team resume', () => {
