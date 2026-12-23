@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { startServer, type OpencodeServer, type ServerOptions } from '../../../src/team/opencode/server.js';
 import { isProcessAlive } from '../../../src/claude-store.js';
 import { WINDOWS } from '../../fakes/machine.js';
@@ -25,7 +25,8 @@ describe.skipIf(WINDOWS)('the opencode server of a member', () => {
     const server = await start(fakeOpencode({}, { wrapped: true }));
     expect(isProcessAlive(server.pid)).toBe(true);
     expect(await server.stop()).toBeUndefined();
-    expect(isProcessAlive(server.pid)).toBe(false);
+    // What the launcher left is a child of nobody for a moment: its pid answers until it is reaped.
+    await vi.waitFor(() => expect(isProcessAlive(server.pid)).toBe(false));
   });
 
   it('ends no process it cannot tell for its server, whatever pid the server gives for itself', async () => {
