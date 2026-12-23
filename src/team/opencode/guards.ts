@@ -11,7 +11,7 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSy
 import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { RefusedError } from '../../args.js';
-import { PROXY_ENV } from '../../connection.js';
+import { hasSecret, PROXY_ENV } from '../../connection.js';
 import { plain, writeFileAtomic } from '../../fs-util.js';
 import { home, reinConfigDir, runGit } from '../../locations.js';
 import type { GuardedSettings, MemberGuards, PermissionRule } from '../program.js';
@@ -179,7 +179,10 @@ export function withoutNpmCredentials(text: string): string {
     const trimmed = line.trim();
     // A comment can hold an old token.
     if (!trimmed || trimmed.startsWith(';') || trimmed.startsWith('#')) return false;
-    return !CREDENTIAL_KEY.test(npmKey(trimmed));
+    const key = npmKey(trimmed);
+    // `withoutUser` needs a scheme to find the login of an address, and a proxy is also written without one.
+    if (/proxy$/i.test(key) && trimmed.includes('@') && !trimmed.includes('://')) return false;
+    return !CREDENTIAL_KEY.test(key);
   });
   return kept.map((line) => `${withoutUser(line)}\n`).join('');
 }
@@ -246,7 +249,11 @@ export function memberEnvironment(options: GuardOptions): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const [name, value] of Object.entries(seen)) {
     if (value === undefined) continue;
-    if (ALLOWED.includes(name) || added.includes(name) || name.startsWith('LC_')) env[name] = value;
+    if (ALLOWED.includes(name) || added.includes(name) || name.startsWith('LC_')) {
+      // Every command of the member would read it. Not cut out: the proxy would then refuse the model, and nothing would say why.
+      if (hasSecret(name, value)) throw new RefusedError(textsFor(options.lang).variableHoldsSecret(name));
+      env[name] = value;
+    }
     else if (NPM_VARIABLE.test(name)) env[name] = withoutUser(value);
   }
   const at = (...parts: string[]): string => join(dir, ...parts);

@@ -7,7 +7,8 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSyn
 import { dirname, join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { askConsent, projectStateDir } from '../../../src/team/opencode/consent.js';
-import { memberEnvironment, opencodeGuards, screenFolder, settingsDir, unblockedPush } from '../../../src/team/opencode/guards.js';
+import { RefusedError } from '../../../src/args.js';
+import { memberEnvironment, opencodeGuards, screenFolder, settingsDir, unblockedPush, withoutNpmCredentials } from '../../../src/team/opencode/guards.js';
 import { textsFor } from '../../../src/team/opencode/texts.js';
 import { acceptUnisolated, canIsolate, isolationReasons, type Reason } from '../../../src/team/opencode/isolation.js';
 import { isolate, type IsolationRequest } from '../../../src/team/opencode/member-view.js';
@@ -60,6 +61,34 @@ function setup() {
   };
   return { base, at, project, folder, seen, git, member, run, teams, request };
 }
+
+describe('a proxy whose address holds a login', () => {
+  it.each(['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'http_proxy', 'https_proxy', 'all_proxy'])('in %s, no member starts, and the message names the variable and not its value', (name) => {
+    const s = setup();
+    for (const value of ['http://ana:hunter2@proxy.invalid:8080', 'ana:hunter2@proxy.invalid:8080']) {
+      let refused: Error | undefined;
+      try {
+        memberEnvironment({ cwd: s.folder, env: { ...s.seen, [name]: value }, provider: 'fake', folders: [] });
+      } catch (err) {
+        refused = err as Error;
+      }
+      expect(refused).toBeInstanceOf(RefusedError);
+      expect(refused!.message).toContain(name);
+      expect(refused!.message).not.toMatch(/ana:|hunter2|proxy\.invalid/);
+    }
+  });
+
+  it("leaves npm's proxy out of the member's copy when its login has no scheme to be cut at", () => {
+    const text = 'proxy=ana:hunter2@proxy.invalid:8080\nhttps-proxy = "ana:hunter2@proxy.invalid:8080"\nhttp-proxy=http://ana:hunter2@proxy.invalid:8080\nnoproxy=localhost\n';
+    expect(withoutNpmCredentials(text)).toBe('http-proxy=http://proxy.invalid:8080\nnoproxy=localhost\n');
+  });
+
+  it('passes a proxy without one as it is', () => {
+    const s = setup();
+    const env = memberEnvironment({ cwd: s.folder, env: { ...s.seen, HTTPS_PROXY: 'http://proxy.invalid:8080' }, provider: 'fake', folders: [] });
+    expect(env.HTTPS_PROXY).toBe('http://proxy.invalid:8080');
+  });
+});
 
 describe('a line that gives a login for publishing', () => {
   it.each([
