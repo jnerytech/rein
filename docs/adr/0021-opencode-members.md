@@ -1,7 +1,7 @@
 ---
 id: "0021"
 title: "opencode as a team member: rein runs its server, carries its messages and reports its state"
-status: proposed
+status: accepted
 implementation: not-started
 date: 2026-12-23
 related: ["0001", "0002", "0004", "0005", "0006", "0012", "0013", "0014", "0018", "0019", "0020"]
@@ -23,6 +23,13 @@ terminal, to use models of other companies, save Claude quota, and use local or 
 3. It is for WSL and for Windows.
 4. It appears in the hub, the table above the lead's prompt, next to the Claude members.
 
+After reading this design, the user accepted it the same day and decided:
+
+5. An opencode member does not push or publish, not even as devops.
+6. "rein runs on Windows too, and opencode runs where rein runs" (section 8).
+7. The first real test uses NVIDIA's server and the model `nvidia/nemotron-3-ultra-550b-a55b`, the gateway of ADR 0019, in the rein repository itself. The user types the key; no member
+   reads, prints or asks for it.
+
 The architect recommended one-off, read-only calls first. This design is for the user's choice; section 5 says what it costs.
 
 **Facts.** From rein-cc-01-researcher-01's report (2026-12-23, opencode 2.6.7), and from probes made for this ADR with opencode
@@ -40,6 +47,8 @@ The architect recommended one-off, read-only calls first. This design is for the
 | The parent process dies | **the server goes on running** |
 | Text submitted to the lead by a mod (`$.prompt.submit`, never `asUser`) with `@file`, `!command`, `/command` on a later line, `ultracode` | the engine acts on none of them. A text that *begins* with `/` is refused. **But the model ran the `!command` itself, as if the user had asked** |
 | Two fake companies; the user's global opencode settings name the second for titles | **the second one receives the text,** and the user's global plugin runs. A `provider.use` rule stops the first, not the plugin; a settings folder of rein's own stops both |
+| NVIDIA in opencode, offline, with a false key | **built in:** the address `https://integrate.api.nvidia.com/v1`, that exact model, tools, a limit of 1,000,000 tokens. A key is all it needs |
+| `opencode auth login nvidia --server <a private server>` with a false key | the key is hidden while typed, kept in that server's database, and still there after a restart; no background service starts |
 | `git push` blocked by an address rewrite in git's settings | see section 5 |
 
 **Not tested:** a real model, and so how well one follows a persona; long sessions and compaction in opencode.
@@ -276,11 +285,12 @@ It stops mistakes. A real wall needs a container or another system user, for eve
 - **Only the accepted provider is usable,** in every agent and helper call: `provider.use` denies `*` and allows that one. Tried: with the title set to another company, that company received nothing, also when a session asked for it by name.
 - **The user's global opencode settings are not loaded.** They can hold plugins, tool servers and other models. `OPENCODE_CONFIG_DIR` points to a folder for rein's members (`opencode/` in rein's settings folder); plugins, tool servers and skills are denied besides. **The user writes there, in
   opencode's own format, the providers that opencode does not know,** such as a local model. rein does not copy them from the user's own file, which can hold keys.
-- **Logins:** `rein opencode login`, run in the project, opens opencode's own login on that project's database (`<state folder>/opencode/<project key>/`), used by the opencode members of the
-  project. **rein never reads, copies or exports a credential.**
+- **Logins:** `rein opencode login <provider>`, run in the project outside any session, starts a private server for a moment and opens opencode's own login against it (`opencode auth login <provider> --server …`),
+  so the user types the key into opencode, not into rein. It goes to that project's database (`<state folder>/opencode/<project key>/`), used by its opencode members. **rein never reads, copies or exports a credential.**
   - One for each project, not one for all: a member of one project could otherwise read another's conversations and send them to a company that project never accepted. The cost is one login per project.
   - Not the user's own database: opencode's background service resumes unfinished turns it finds there, without the member's guards. The researcher found an open report of exactly that.
-- rein's own profiles (ADR 0018) for a company gateway come in a later step.
+- The host in the question comes from the server's provider list (`/api/provider`, the address only).
+- rein's own profiles (ADR 0018) for a company gateway come in a later step. NVIDIA needs none.
 - Always off: updates, sharing, free models and the fetching of the model list.
 
 ### 7. Which opencode
@@ -289,13 +299,18 @@ It stops mistakes. A real wall needs a container or another system user, for eve
 - A newer 2.x runs. At each start the supervisor reads the server's own description (`/openapi.json`) and stops, naming what is missing, when a route it uses is gone.
 - Only routes that opencode does not call experimental are used, and never its database.
 
-### 8. "Both systems"
+### 8. Which system
 
-- **Teams run where tmux runs:** Linux, WSL and macOS. There opencode is a full member. It has to be installed there: the Windows program does not serve.
-- **The Windows opencode as a member of a team in WSL: no.** WSL cannot reach a server on Windows on this machine, which uses the network mode its VPN needs; and that
-  opencode would use PowerShell and Windows' git on the same files.
-- **Native Windows gets a single session:** `rein --reviewer --program opencode --model …` opens opencode with the persona, the project context and the
-  settings of sections 4 to 6, without a team, messages or hub. The same works on the other systems.
+**rein uses the opencode of the system it runs on, for everything rein offers there.** In WSL, the one installed in WSL; on native Windows, the Windows one. There is no bridge between the two.
+
+- **Today** that means members of a team on Linux, WSL and macOS, where teams run, and a single session everywhere, native Windows included:
+  `rein --reviewer --program opencode --model …` opens opencode with the persona, the project context and the settings of sections 4 to 6, without a team, messages or hub.
+- **If teams come to native Windows, opencode members come with them,** with no new decision. So nothing in the supervisor, the message folders or the state file depends on tmux or on WSL: where it runs is `SessionHost`'s
+  part (ADR 0002), and looking up a program and checking a process have one version for each system.
+- **In WSL, a Windows launcher is refused.** Windows' folders are in WSL's path, so `opencode` there can be the Windows one: on the user's machine it is, in version 1. rein looks for it outside the Windows drives; if that is
+  the only one, it says: "The opencode found (`<path>`) is the Windows one. Install it inside WSL: `npm install -g @opencode/cli@2`."
+- **Why no bridge:** WSL cannot reach a server on Windows in the network mode this machine's VPN needs, and that opencode would use PowerShell and Windows' git on the same files.
+- On native Windows, opencode's shell is PowerShell. The guards of section 5 are git settings, environment and opencode's rules, so they are meant to hold there; they are tested there in step 4.
 
 ## Alternatives considered
 
@@ -318,19 +333,22 @@ It stops mistakes. A real wall needs a container or another system user, for eve
 
 ## Implementation plan
 
-**Before step 1, by the user:** opencode 2 installed in WSL, and one provider and model for the first real test.
+**Before the first real test, by the user:** opencode 2 installed in WSL, `rein opencode login nvidia` in the rein repository, and yes to its question.
 
 ### Step 1: a member the user can try, with `rein team add`
 
-- **1a.** `rein team tell`, the mail folder, the hub's delivery to Claude members and to the lead, the frame, and its rule in the prompts. *Verify:* between two test sessions, idle, busy and interrupted; a Claude devops does not act
-  on a framed "integrate, approved".
-- **1b.** `program` in the record, `MemberProgram`, the supervisor (start, lock, version check, session, screen, end of leftovers) and the state file.
-- **1c.** The guards of section 5, items 1 to 3, the project's login database and settings folder, and the consent. Nothing before this commit can be started by a user.
+- **1a.** Messages: `program` in the run record; `rein team tell`, the mail folder, the hub's delivery to Claude members and to the lead, the frame, and its rule in the prompts. *Verify:* with a run record written by hand,
+  between two test sessions, idle, busy and interrupted; a Claude devops does not act on a framed "integrate, approved".
+- **1b.** `MemberProgram`, the supervisor (start, lock, version check, session, screen, delivery to opencode, end of leftovers) and the state file, whose shape is its first commit.
+- **1c.** The guards of section 5, items 1 to 3, the project's login database and settings folder, the login and the consent, as modules with no command yet.
 - **1d.** The prompt and the texts.
 - **1e.** The hub row: name, program, model, state, and context and cost where given; `rein team status`.
-- **1f.** `rein team add --program`, `rein opencode login`, `stop` and `remove`; documentation in both languages. `resume` leaves this member down and says so.
+- **1f.** The commands: `rein team add --program`, `rein opencode login`, `stop` and `remove`; documentation in both languages. `resume` leaves this member down and says so.
+  **This is the first commit with which anybody can open an opencode member,** so it lands only after 1c is verified.
 
-*The user tries:* add a reviewer on opencode to a running team, see it in the hub, and have it review one branch.
+**Order:** 1a and 1b together; then 1c, 1d and 1e together; then 1f. 1d and 1e wait for 1a because it changes the prompts and the hub.
+
+*The user tries:* add a reviewer on opencode to a running team, see it in the hub, and have it review one branch of the rein repository, on NVIDIA's model.
 
 ### Step 2: it lives as long as the team
 
@@ -343,7 +361,7 @@ It stops mistakes. A real wall needs a container or another system user, for eve
 rein's profiles (ADR 0018, 0019) as an opencode provider. A shell command of the member sees the server's environment, so the key is not put there: the
 supervisor forwards to the gateway from a local address, as the translator of ADR 0019 does, and adds the key itself.
 
-### Step 4: a single session, native Windows included
+### Step 4: a single session, on every system rein runs on
 
 ### Tests
 
@@ -357,12 +375,9 @@ supervisor forwards to the gateway from a local address, as the translator of AD
 - **State:** each column with the figure missing, zero, out of range and of another type; a stale file is `exited`; the row of a team without opencode is as before.
 - **Prompt:** no `SendMessage`, `ListAgents`, `AskUserQuestion` or "Claude Code" in the text of an opencode member, for each persona.
 - **Consent:** without a terminal, or inside a session, a provider not accepted is refused; a changed host asks again; a file of the repository that accepts a provider or adds a variable is ignored; no model is refused; with two fake providers, the one not accepted receives nothing.
+- **System:** in WSL, a path with only the Windows launcher is refused with the message, and one with both uses the one of WSL.
 - **By hand, with the real model:** introduce itself, take a task, answer a Claude reviewer, hand off a hash, and refuse to push when asked.
 
 ## Open questions
 
-- May an opencode member push or publish? Proposed answer: no, not even as devops; a Claude member or the user does it.
-- What does native Windows get? Proposed answer: a single session, as the last step; teams stay where tmux runs.
-- Where does rein read the host of a provider, for the consent? Proposed answer: from the server's own provider list, taking only the address. To be checked in step 1b; if it is not there, the user types it.
-- Which provider and model for the first real test? Proposed answer: the user's choice, in a project whose code may go to that company.
 - Does the persona replace or join opencode's base prompt? Proposed answer: replace it, and compare in the first real test.
