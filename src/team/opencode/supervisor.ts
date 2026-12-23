@@ -202,9 +202,10 @@ async function kickOff(api: Api, id: string, kickoff: string): Promise<void> {
   await api.call('POST', `/api/session/${id}/prompt`, { text: kickoff });
 }
 
-async function stopProcess(child: ChildProcess, exited: Promise<unknown>): Promise<void> {
+/** `outer`: the child keeps an isolation, which ignores a request to end and takes all inside with it when killed. */
+async function stopProcess(child: ChildProcess, exited: Promise<unknown>, outer: boolean): Promise<void> {
   if (child.exitCode !== null || child.signalCode !== null) return;
-  child.kill('SIGTERM');
+  child.kill(outer ? 'SIGKILL' : 'SIGTERM');
   const killer = setTimeout(() => child.kill('SIGKILL'), SCREEN_MS);
   try {
     await exited;
@@ -340,7 +341,7 @@ async function keep(launch: MemberLaunch, ports: SupervisorPorts): Promise<numbe
   const beatMs = ports.beatMs ?? AGENT_STATE_BEAT_MS;
 
   const guarded = guards.prepare();
-  const config = memberConfig(guarded, prompt.system, member.model!);
+  const config = memberConfig(guarded, guarded.note === undefined ? prompt.system : `${prompt.system}\n\n${guarded.note}`, member.model!);
   // Linux takes no longer variable: spawning would fail with a bare E2BIG.
   if (Buffer.byteLength(config) > MAX_CONFIG_BYTES) throw new RefusedError(`${member.name} is not started: its system text is too long for opencode (${Buffer.byteLength(config)} of ${MAX_CONFIG_BYTES} bytes). Shorten the persona or the project's instructions.`);
   const bin = findOpencode(guarded.env);
@@ -377,14 +378,17 @@ async function keep(launch: MemberLaunch, ports: SupervisorPorts): Promise<numbe
   let screenExit: Promise<End> | undefined;
   let following: ReturnType<typeof follow> | undefined;
   let delivery: ReturnType<typeof startDelivery> | undefined;
+  const { isolation } = guarded;
+  let stopKeeping: (() => void) | undefined;
   const serverEnded = async (): Promise<number> => {
-    if (screen && screenExit) await stopProcess(screen, screenExit);
+    if (screen && screenExit) await stopProcess(screen, screenExit, isolation !== undefined);
     // The screen is gone in the middle of a frame: back to the pane's own screen and cursor, to read why.
     if (screen && process.stdout.isTTY) process.stdout.write('\x1b[?1049l\x1b[?25h\x1b[?1000l\x1b[?1006l\x1b[0m\n');
     say(`rein: opencode's server ended, so ${settings.name} stops.${server?.output() ? `\n${server.output()}` : ''}`);
     return 1;
   };
   try {
+    stopKeeping = isolation?.keep();
     server = await startServer({
       bin,
       cwd,
@@ -392,6 +396,7 @@ async function keep(launch: MemberLaunch, ports: SupervisorPorts): Promise<numbe
       lockDir: join(reinStateDir(env), 'opencode'),
       startMs: ports.startMs,
       processes,
+      ...(isolation ? { wrap: (file: string, args: readonly string[]) => isolation.wrap(file, args, { cwd, detached: true }) } : {}),
     });
     const start = processes.startOf(server.pid);
     named = { pid: server.pid, ...(start === undefined ? {} : { start }), port: server.port };
@@ -405,7 +410,9 @@ async function keep(launch: MemberLaunch, ports: SupervisorPorts): Promise<numbe
     // Stopped while it was starting: the pane may be gone, so no screen is opened.
     if (stopping) return 0;
     // Not in the member's folder: the screen would run the plugins the project holds.
-    screen = spawn(bin, ['--server', server.url, '-s', settings.session], { cwd: guarded.screenCwd, env: server.env, stdio: 'inherit' });
+    const shown = ['--server', server.url, '-s', settings.session];
+    const screened = isolation?.wrap(bin, shown, { cwd: guarded.screenCwd, detached: false }) ?? { file: bin, args: shown };
+    screen = spawn(screened.file, screened.args, { cwd: guarded.screenCwd, env: server.env, stdio: 'inherit' });
     screenExit = new Promise<End>((resolve) => {
       screen!.once('exit', (code) => resolve({ why: 'screen', code: code ?? 1 }));
       screen!.once('error', (err) => {
@@ -428,8 +435,9 @@ async function keep(launch: MemberLaunch, ports: SupervisorPorts): Promise<numbe
   } finally {
     await delivery?.stop();
     await following?.stop();
-    if (screen && screenExit) await stopProcess(screen, screenExit);
+    if (screen && screenExit) await stopProcess(screen, screenExit, isolation !== undefined);
     const left = await server?.stop();
+    stopKeeping?.();
     if (left) say(`rein: ${left}`);
     // With its server ended there is nothing left to say: with no file the member reads as its session does.
     if (readAgentState(run, settings.name, env)?.supervisor.pid === process.pid) removeState(path);

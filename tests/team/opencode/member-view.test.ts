@@ -1,0 +1,253 @@
+/**
+ * The view of one member of a run (ADR 0021, section 5, item 6): its folder, what it sees of the run, and the logins for
+ * publishing that the project's files hold.
+ */
+import { spawnSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
+import { projectStateDir } from '../../../src/team/opencode/consent.js';
+import { memberEnvironment, opencodeGuards, screenFolder, settingsDir, unblockedPush } from '../../../src/team/opencode/guards.js';
+import { textsFor } from '../../../src/team/opencode/texts.js';
+import { acceptUnisolated, canIsolate, isolationReasons, type Reason } from '../../../src/team/opencode/isolation.js';
+import { isolate, type IsolationRequest } from '../../../src/team/opencode/member-view.js';
+import { givesLogin, removeProjectLogins } from '../../../src/team/opencode/project-logins.js';
+import type { RunMember, TeamRun } from '../../../src/team/registry.js';
+import { WINDOWS } from '../../fakes/machine.js';
+import { tmpDir } from '../../fakes/tmp.js';
+
+const RUN = 'shop-team-01';
+
+/** A project under git with the worktree of a member, and the record of its run and of another. */
+function setup() {
+  const base = realpathSync(tmpDir('rein-member-'));
+  const at = (...parts: string[]): string => join(base, ...parts);
+  const project = at('project');
+  const folder = at('worktree');
+  mkdirSync(at('home'), { recursive: true });
+  mkdirSync(project);
+  writeFileSync(at('home', '.gitconfig'), '[user]\n\tname = Ana\n\temail = ana@example.invalid\n[credential]\n\thelper = store\n[url "https://ana:FALSE-TOKEN@example.invalid/"]\n\tinsteadOf = shop:\n');
+  const seen: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: at('home'), XDG_STATE_HOME: at('home', 'state'), XDG_CONFIG_HOME: at('home', 'config') };
+  const git = (cwd: string, ...args: string[]) => {
+    const done = spawnSync('git', args, { cwd, env: seen, encoding: 'utf8' });
+    if (done.status !== 0) throw new Error(done.stderr);
+    return done.stdout;
+  };
+  git(project, 'init', '-q', '-b', 'main');
+  writeFileSync(join(project, '.npmrc'), 'registry=https://registry.invalid/\n//registry.invalid/:_authToken=${NPM_TOKEN}\n');
+  writeFileSync(join(project, '.gitignore'), 'local/\n');
+  git(project, 'add', '.');
+  git(project, 'commit', '-q', '-m', 'first');
+  git(project, 'worktree', 'add', '-q', '-b', `rein/${RUN}/reviewer-01`, folder);
+
+  const member = { name: 'reviewer-01', worktree: { root: folder, cwd: folder, branch: `rein/${RUN}/reviewer-01` } } as RunMember;
+  const run = { run: RUN, cwd: project, options: {}, members: [member] } as unknown as TeamRun;
+  const teams = at('home', 'state', 'rein', 'teams');
+  mkdirSync(join(teams, RUN), { recursive: true });
+  mkdirSync(join(teams, 'other-team-01'), { recursive: true });
+  writeFileSync(join(teams, `${RUN}.json`), '{"first":true}');
+  writeFileSync(join(teams, 'other-team-01.json'), '{"other":true}');
+  writeFileSync(join(teams, RUN, 'board.md'), 'BOARD\n');
+
+  const request = (): IsolationRequest => {
+    const env = memberEnvironment({ cwd: folder, env: seen, provider: 'fake', folders: [] });
+    return { env, seen, state: projectStateDir(folder, seen), settings: settingsDir(seen), screen: screenFolder(folder, seen), bin: process.execPath, member: { run, member } };
+  };
+  return { base, at, project, folder, seen, git, member, run, teams, request };
+}
+
+describe('a line that gives a login for publishing', () => {
+  it.each([
+    '//registry.invalid/:_authToken=abc',
+    '_auth=YWJj',
+    'registry=https://ana:secret@registry.invalid/',
+    'npmAuthToken: "abc"',
+    'password = abc',
+    'token = "abc"',
+  ])('is %s', (line) => expect(givesLogin(line)).toBe(true));
+
+  it.each(['//registry.invalid/:_authToken=${NPM_TOKEN}', 'npmAuthToken: "${NPM_TOKEN}"', 'registry=https://registry.invalid/', 'username = ana', '# password = abc', '; _auth=abc', 'password =', ''])('is not %s', (line) =>
+    expect(givesLogin(line)).toBe(false),
+  );
+});
+
+describe.skipIf(WINDOWS)("the project's own files", () => {
+  const remove = (s: ReturnType<typeof setup>) => removeProjectLogins({ folder: s.folder, repository: s.project, branch: s.member.worktree!.branch });
+
+  it('keeps what only names a variable, and takes the login out of a file git does not track', () => {
+    const s = setup();
+    mkdirSync(join(s.folder, 'local', '.cargo'), { recursive: true });
+    mkdirSync(join(s.folder, 'local', 'node_modules', 'pkg'), { recursive: true });
+    writeFileSync(join(s.folder, 'local', '.pypirc'), '[pypi]\nusername = ana\npassword = FALSE\n');
+    writeFileSync(join(s.folder, 'local', '.cargo', 'credentials.toml'), '[registry]\ntoken = "FALSE"\n');
+    writeFileSync(join(s.folder, 'local', 'node_modules', 'pkg', '.npmrc'), '_auth=KEPT\n');
+    symlinkSync(join(s.project, '.gitignore'), join(s.folder, 'local', '.npmrc'));
+    remove(s);
+    expect(readFileSync(join(s.folder, 'local', '.pypirc'), 'utf8')).toBe('[pypi]\nusername = ana\n');
+    expect(readFileSync(join(s.folder, 'local', '.cargo', 'credentials.toml'), 'utf8')).toBe('[registry]\n');
+    expect(readFileSync(join(s.folder, 'local', 'node_modules', 'pkg', '.npmrc'), 'utf8')).toContain('KEPT');
+    expect(readFileSync(join(s.folder, '.npmrc'), 'utf8')).toContain('${NPM_TOKEN}');
+  });
+
+  it('refuses a login in a file git tracks, naming the file and the line', () => {
+    const s = setup();
+    writeFileSync(join(s.folder, '.npmrc'), 'registry=https://registry.invalid/\n_authToken=FALSE\n');
+    expect(() => remove(s)).toThrow('.npmrc holds a login for publishing on line 2');
+    expect(readFileSync(join(s.folder, '.npmrc'), 'utf8')).toContain('FALSE');
+    s.git(s.folder, 'commit', '-qam', 'token');
+    writeFileSync(join(s.folder, '.npmrc'), '');
+    expect(() => remove(s)).toThrow('on line 2');
+  });
+});
+
+describe.skipIf(WINDOWS)('the view of a member', () => {
+  it.skipIf(process.getuid?.() === 0)('refuses, saying where, when it cannot look for publishing logins', () => {
+    const s = setup();
+    mkdirSync(join(s.folder, 'closed'), { mode: 0o000 });
+    try {
+      expect(() => isolate(s.request())).toThrow(`rein cannot read ${join(s.folder, 'closed')}`);
+    } finally {
+      chmodSync(join(s.folder, 'closed'), 0o700);
+    }
+  });
+
+  it('keeps the login of a remote address out of what the member reads', () => {
+    const s = setup();
+    s.git(s.project, 'remote', 'add', 'origin', 'https://ana:FALSE-TOKEN@example.invalid/shop.git');
+    s.git(s.project, 'remote', 'add', 'other', 'https://FALSE-TOKEN@example.invalid/shop.git');
+    const env = memberEnvironment({ cwd: s.folder, env: s.seen, provider: 'fake', folders: [] });
+    expect(JSON.stringify(env)).not.toContain('FALSE-TOKEN');
+    expect(readFileSync(env.GIT_CONFIG_GLOBAL!, 'utf8')).not.toContain('FALSE-TOKEN');
+    expect(unblockedPush(s.folder, env, textsFor('en'))).toBeUndefined();
+  });
+
+  it('needs a worktree of its own', () => {
+    const s = setup();
+    delete (s.member as { worktree?: unknown }).worktree;
+    expect(() => isolate(s.request())).toThrow('needs a team with worktrees');
+    s.member.worktree = { root: s.project, cwd: s.project, branch: 'main' };
+    expect(() => isolate(s.request())).toThrow('needs a team with worktrees');
+  });
+
+  it('keeps a copy of the record as it is now', () => {
+    vi.useFakeTimers();
+    try {
+      const s = setup();
+      const stop = isolate(s.request()).keep();
+      const copy = join(projectStateDir(s.folder, s.seen), 'isolation', RUN, 'reviewer-01', 'teams', `${RUN}.json`);
+      expect(readFileSync(copy, 'utf8')).toBe('{"first":true}');
+      writeFileSync(join(s.teams, `${RUN}.json`), '{"first":false,"more":1}');
+      vi.advanceTimersByTime(1_100);
+      expect(readFileSync(copy, 'utf8')).toBe('{"first":false,"more":1}');
+      stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  const CAN = canIsolate(isolationReasons({ sockets: () => [] }));
+
+  it.skipIf(!CAN).each([[['home/state', 'home/config']], [['home']]])('works where %j are links, as dotfiles make them', (links) => {
+    const s = setup();
+    for (const name of links) {
+      const real = s.at(`real-${name.replaceAll('/', '-')}`);
+      mkdirSync(s.at(name), { recursive: true });
+      renameSync(s.at(name), real);
+      symlinkSync(real, s.at(name));
+    }
+    const request = s.request();
+    const view = isolate(request);
+    const script = `cat ${s.teams}/${RUN}/board.md; test -w "$OPENCODE_DB_FOLDER" && echo db; test -r "$GIT_CONFIG_GLOBAL" && echo git; test -d "$OPENCODE_CONFIG_DIR" && echo settings`;
+    for (const cwd of [s.folder, request.screen]) {
+      const command = view.wrap('/bin/sh', ['-c', script], { cwd, detached: true });
+      const done = spawnSync(command.file, command.args, { env: { ...view.env, OPENCODE_DB_FOLDER: dirname(view.env.OPENCODE_DB!) }, encoding: 'utf8', timeout: 30_000 });
+      expect(done.stderr).toBe('');
+      expect(done.stdout.split('\n').filter(Boolean)).toEqual(['BOARD', 'db', 'git', 'settings']);
+    }
+  });
+
+  describe('what the guards give', () => {
+    const guards = (s: ReturnType<typeof setup>, reasons: () => Reason[]) => {
+      mkdirSync(s.at('bin'));
+      writeFileSync(s.at('bin', 'opencode'), '#!/bin/sh\n', { mode: 0o755 });
+      const env = { ...s.seen, PATH: `${s.at('bin')}:${process.env.PATH}` };
+      return opencodeGuards({ cwd: s.folder, folders: [], provider: 'fake', env, member: { run: s.run, member: s.member }, command: 'rein team add reviewer', reasons });
+    };
+
+    it('refuse to start with less protection than a person accepted', () => {
+      expect(() => guards(setup(), () => ['namespaces']).prepare()).toThrow('this Linux does not let a user make namespaces). It could push or publish with them if it tried. Only a person can accept that: run `rein team add reviewer`');
+    });
+
+    it('run a member without the isolation where it cannot be had and a person accepted that', () => {
+      const s = setup();
+      acceptUnisolated({ cwd: s.project, env: s.seen, ask: () => true, command: '' }, ['namespaces']);
+      const settings = guards(s, () => ['namespaces']).prepare();
+      expect(settings.isolation).toBeUndefined();
+      expect(settings.note).toBeUndefined();
+    });
+
+    it.skipIf(!CAN)('isolate it where the system can', () => {
+      const s = setup();
+      const settings = guards(s, () => []).prepare();
+      expect(settings.isolation).toBeDefined();
+      expect(settings.env).toBe(settings.isolation!.env);
+      expect(settings.env.HOME).toBe(join(projectStateDir(s.folder, s.seen), 'home'));
+      expect(settings.note).toContain('no Docker');
+    });
+  });
+
+  it.skipIf(!CAN)('shows the folder and its run: what the member writes there, and nothing of another run or of the project', () => {
+    const s = setup();
+    // A user who signs what they commit, with no key inside.
+    writeFileSync(s.at('home', '.gitconfig'), '[commit]\n\tgpgsign = true\n', { flag: 'a' });
+    // Settings that hold a password or a token, under names git itself does not know as logins.
+    writeFileSync(s.at('home', '.gitconfig'), '[sendemail]\n\tsmtpPass = FALSE-1\n[github]\n\ttoken = FALSE-2\n[alias]\n\tco = checkout\n\tup = "!curl -H \'Authorization: token FALSE-3\'"\n[http]\n\tcookiefile = /FALSE-4\n', { flag: 'a' });
+    mkdirSync(s.at('system'));
+    writeFileSync(s.at('system', 'npmrc'), 'registry=https://registry.invalid/\n//registry.invalid/:_authToken=FALSE-TOKEN\n');
+    writeFileSync(s.at('system', 'gitconfig'), '[core]\n\tautocrlf = false\n[credential]\n\thelper = store\n[url "https://ana:FALSE@example.invalid/"]\n\tinsteadOf = x:\n');
+    const view = isolate({ ...s.request(), system: { npmrc: [s.at('system', 'npmrc'), s.at('system', 'absent')], git: [s.at('system', 'gitconfig')] } });
+    const script = `
+      cat ${s.teams}/${RUN}.json; echo
+      echo ${s.teams}/*
+      cat ${s.teams}/${RUN}/board.md
+      echo m > ${s.teams}/${RUN}/mail/note && echo mail
+      echo s > ${s.teams}/${RUN}/specs/spec && echo specs
+      echo x > ${s.teams}/${RUN}.json || echo refused-record
+      echo x > ${s.teams}/${RUN}/other || echo refused-run
+      echo x > .git || echo refused-git-file
+      echo w > made && echo wrote
+      [ -e ${s.project} ] || echo no-project
+      git config user.name
+      git config --global --includes --list | grep -c FALSE
+      git config --global --includes alias.co
+      grep -c rein-blocked "$GIT_CONFIG_GLOBAL"
+      unset GIT_DIR
+      git init -q /tmp/own && cd /tmp/own && git config commit.gpgsign true && git config tag.gpgsign true && git commit -q --allow-empty -m x && git tag -m t t1 && echo unsigned
+      cat ${s.at('system', 'npmrc')}
+      git config --file ${s.at('system', 'gitconfig')} --list
+    `;
+    const command = view.wrap('/bin/sh', ['-c', script], { cwd: s.folder, detached: true });
+    const done = spawnSync(command.file, command.args, { env: { ...view.env, GIT_DIR: '/nonexistent' }, encoding: 'utf8', timeout: 30_000 });
+    expect(done.stdout.split('\n').filter(Boolean)).toEqual([
+      '{"first":true}',
+      `${s.teams}/${RUN} ${s.teams}/${RUN}.json`,
+      'BOARD',
+      'mail',
+      'specs',
+      'refused-record',
+      'refused-run',
+      'refused-git-file',
+      'wrote',
+      'no-project',
+      'Ana',
+      '0',
+      'checkout',
+      '1',
+      'unsigned',
+      'registry=https://registry.invalid/',
+      'core.autocrlf=false',
+    ]);
+    expect(existsSync(join(s.teams, RUN, 'mail', 'note'))).toBe(true);
+    expect(existsSync(join(s.folder, 'made'))).toBe(true);
+  });
+});

@@ -25,6 +25,27 @@ const en = {
   loginNeedsTerminal: (command: string) => `A login is typed by a person: run \`${command}\` in a terminal outside any session.`,
   badProvider: (provider: string) => `"${provider}" is not the name of a provider.`,
   loginFailed: (provider: string) => `${provider} is not logged in: opencode saved nothing.`,
+  folderNeedsTerminal: 'Only a person can show the members another folder, from a terminal outside any session.',
+  folderMissing: (folder: string) => `${folder} is not a folder.`,
+  folderGivesAway: (folder: string, holds: string) => `${folder} is not shown to a member: it would give away ${holds}.`,
+  folderWindows: (folder: string) => `${folder} is on a Windows drive, which a member on opencode does not see.`,
+  reason: {
+    platform: 'this system is not Linux',
+    unshare: 'unshare of util-linux 2.39 or later is not installed',
+    namespaces: 'this Linux does not let a user make namespaces',
+    x11: 'the desktop lets any program of yours in',
+    dbus: 'a D-Bus of yours listens outside the file system',
+    agent: 'an agent for your keys listens outside the file system',
+  },
+  unisolated: (why: string) => `rein cannot hide your logins from this member here (${why}). It could push or publish with them if it tried. Work like that in this project?`,
+  unisolatedNeedsTerminal: (why: string, command: string) =>
+    `rein cannot hide your logins from this member here (${why}). It could push or publish with them if it tried. Only a person can accept that: run \`${command}\` in a terminal outside any session.`,
+  unisolatedDeclined: 'Not accepted. Nothing was changed.',
+  needsWorktree: (member: string) => `${member} is not started: a member on opencode needs a team with worktrees, in a project under git.`,
+  trackedLogin: (file: string, line: number) => `${file} holds a login for publishing on line ${line}, and git tracks the file: a member on opencode would read it. Take the login out of the file.`,
+  pathUnread: (path: string) => `rein cannot read ${path}, so it cannot tell that no login for publishing is there. Give yourself access to it, or remove it.`,
+  branchUnread: (branch: string, why: string) => `rein cannot read the files of the branch ${branch}: ${why}`,
+  limits: 'You work where the user\'s logins and files cannot be seen: there is no Docker, no sudo, and no private repository or package. Git does not open your folder, so you cannot commit: leave your changes in it and say so.',
 };
 
 export type OpencodeTexts = typeof en;
@@ -51,6 +72,27 @@ const ptBR: OpencodeTexts = {
   loginNeedsTerminal: (command) => `O login é digitado por uma pessoa: rode \`${command}\` num terminal fora de qualquer sessão.`,
   badProvider: (provider) => `"${provider}" não é o nome de um provedor.`,
   loginFailed: (provider) => `${provider} não está conectado: o opencode não gravou nada.`,
+  folderNeedsTerminal: 'Só uma pessoa pode mostrar outra pasta aos membros, por um terminal fora de qualquer sessão.',
+  folderMissing: (folder) => `${folder} não é uma pasta.`,
+  folderGivesAway: (folder, holds) => `${folder} não é mostrada a um membro: ela entregaria ${holds}.`,
+  folderWindows: (folder) => `${folder} está num disco do Windows, que um membro no opencode não vê.`,
+  reason: {
+    platform: 'este sistema não é Linux',
+    unshare: 'o unshare do util-linux 2.39 ou mais novo não está instalado',
+    namespaces: 'este Linux não deixa um usuário criar namespaces',
+    x11: 'o ambiente gráfico aceita qualquer programa seu',
+    dbus: 'um D-Bus seu escuta fora do sistema de arquivos',
+    agent: 'um agente das suas chaves escuta fora do sistema de arquivos',
+  },
+  unisolated: (why) => `o rein não consegue esconder seus logins deste membro aqui (${why}). Ele poderia fazer push ou publicar com eles, se tentasse. Trabalhar assim neste projeto?`,
+  unisolatedNeedsTerminal: (why, command) =>
+    `o rein não consegue esconder seus logins deste membro aqui (${why}). Ele poderia fazer push ou publicar com eles, se tentasse. Só uma pessoa pode aceitar isso: rode \`${command}\` num terminal fora de qualquer sessão.`,
+  unisolatedDeclined: 'Não aceito. Nada mudou.',
+  needsWorktree: (member) => `${member} não foi iniciado: um membro no opencode precisa de uma equipe com worktrees, num projeto com git.`,
+  trackedLogin: (file, line) => `${file} tem um login de publicação na linha ${line}, e o git acompanha o arquivo: um membro no opencode o leria. Tire o login do arquivo.`,
+  pathUnread: (path) => `O rein não consegue ler ${path}, então não pode afirmar que ali não há login de publicação. Dê a você acesso de leitura, ou apague.`,
+  branchUnread: (branch, why) => `o rein não consegue ler os arquivos do branch ${branch}: ${why}`,
+  limits: 'Você trabalha num lugar onde os logins e os arquivos do usuário não aparecem: não há Docker, sudo, nem repositório ou pacote privado. O git não abre a sua pasta, então você não consegue fazer commit: deixe as alterações nela e avise.',
 };
 
 export const textsFor = (lang: string | undefined): OpencodeTexts => (lang === 'pt-BR' ? ptBR : en);

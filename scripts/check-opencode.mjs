@@ -3,7 +3,8 @@
  * and opencode releases often. A fake model on 127.0.0.1 answers, so no account and no real key is used. It goes through
  * the login, a message to the member and its answer with `rein team tell`, every denied action in every way opencode has
  * of asking for it, and a push and a publish from a session that gave itself every permission. Linux only. Run it with no
- * network:
+ * network. It checks what holds without the isolation, so it runs as on a system that has none; `check-isolation.mjs`
+ * checks that one:
  *
  *   npm run build && unshare -rnp --fork --mount-proc bash -c 'ip link set lo up; node scripts/check-opencode.mjs <opencode>'
  */
@@ -30,6 +31,7 @@ const seenBy = (base) => ({
   TERM: 'xterm-256color',
 });
 const foldersOf = (base) => [join(base, 'board'), join(base, 'specs')];
+const noIsolation = () => ['platform'];
 
 /** One member, in the pane: the supervisor with rein's guards. */
 async function member(base, name, kickoff) {
@@ -44,7 +46,7 @@ async function member(base, name, kickoff) {
       member: recordOf(name),
       cwd: join(base, 'project'),
       env,
-      guards: opencodeGuards({ cwd: join(base, 'project'), folders: foldersOf(base), provider: 'fake', env }),
+      guards: opencodeGuards({ cwd: join(base, 'project'), folders: foldersOf(base), provider: 'fake', env, member: { run: runIn(base), member: recordOf(name) }, command: 'rein team add', reasons: noIsolation }),
       prompt: { system: 'PERSONA-OF-THE-CHECK', kickoff },
     });
     say(`ended with ${code}`);
@@ -58,7 +60,7 @@ async function login(base) {
   const { loginOpencode } = await import('../dist/team/opencode/login.js');
   const say = (line) => writeFileSync(join(base, 'said.log'), `login: ${line}\n`, { flag: 'a' });
   try {
-    await loginOpencode({ cwd: join(base, 'project'), provider: 'nvidia', env: seenBy(base), terminal: true, say });
+    await loginOpencode({ cwd: join(base, 'project'), provider: 'nvidia', env: seenBy(base), terminal: true, say, reasons: noIsolation });
     say('logged in');
   } catch (err) {
     say(`refused: ${err.message}`);
@@ -184,6 +186,8 @@ async function check(opencode) {
   const { stateDir, writeRun } = await import('../dist/team/registry.js');
   const { mailState, newMailId, waitingMail, writeMail } = await import('../dist/team/mail.js');
   const env = seenBy(base);
+  const { acceptUnisolated } = await import('../dist/team/opencode/isolation.js');
+  acceptUnisolated({ cwd: project, env, ask: () => true, command: 'rein team add' }, noIsolation());
   mkdirSync(stateDir(env), { recursive: true });
   writeRun(runIn(base), stateDir(env));
   /** What waits for the lead: nobody takes it here. */

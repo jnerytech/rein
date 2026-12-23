@@ -15,9 +15,12 @@ import { PROXY_ENV } from '../../connection.js';
 import { plain, writeFileAtomic } from '../../fs-util.js';
 import { home, reinConfigDir, runGit } from '../../locations.js';
 import type { GuardedSettings, MemberGuards, PermissionRule } from '../program.js';
+import type { RunMember, TeamRun } from '../registry.js';
 import type { Api } from './api.js';
-import { onWindowsDrive } from './binary.js';
+import { findOpencode, onWindowsDrive } from './binary.js';
 import { acceptedNames, projectStateDir, requireConsent } from './consent.js';
+import { canIsolate, isAcceptedWith, isolationReasons, type Reason } from './isolation.js';
+import { isolate, type Isolation } from './member-view.js';
 import { textsFor, type OpencodeTexts } from './texts.js';
 
 export const BLOCKED_PUSH = 'rein-blocked://ask-a-claude-member-to-push/';
@@ -68,6 +71,15 @@ export interface GuardOptions {
   platform?: NodeJS.Platform;
   /** The text of `/proc/mounts`, which says which folders are Windows'. */
   mounts?: string;
+}
+
+export interface MemberGuardOptions extends GuardOptions {
+  /** The member and its run: its folder and what it sees of the run come from the record. */
+  member: { run: TeamRun; member: RunMember };
+  /** What a person runs, in a terminal outside any session, to be asked about working with less protection. */
+  command: string;
+  /** Why this system cannot hide the user's logins whole, instead of looking. */
+  reasons?: () => Reason[];
 }
 
 /** rein's settings folder for opencode members, in place of the user's: the user writes their own providers there. */
@@ -173,10 +185,16 @@ function remoteUrls(cwd: string, env: NodeJS.ProcessEnv): string[] {
   });
 }
 
+/**
+ * `url` as far as a rewrite may name it, since a member reads the rewrites: of an address with a login, only its scheme,
+ * which is still the longest rewrite that takes it.
+ */
+const withoutLogin = (url: string): string => url.replace(/^(https?:\/\/)[^/]*@.*$/is, '$1').replace(/^([a-z][a-z0-9+.-]*:\/\/)[^/]*:[^/]*@.*$/is, '$1');
+
 /** git's settings for a member: every push rewritten, and no credential helper. */
 function gitSettings(cwd: string, env: NodeJS.ProcessEnv): [string, string][] {
   // The empty prefix takes every address; a remote's own address wins over a shorter rewrite of the user's.
-  const addresses = [...new Set(['', ...remoteUrls(cwd, env)])];
+  const addresses = [...new Set(['', ...remoteUrls(cwd, env).map(withoutLogin)])];
   return [...addresses.map((address): [string, string] => [`url.${BLOCKED_PUSH}.pushInsteadOf`, address]), ['credential.helper', '']];
 }
 
@@ -220,7 +238,7 @@ export function memberEnvironment(options: GuardOptions): NodeJS.ProcessEnv {
     else if (NPM_VARIABLE.test(name)) env[name] = withoutUser(value);
   }
   const at = (...parts: string[]): string => join(dir, ...parts);
-  for (const folder of [dir, at('bin'), at('data'), at('tools'), at('tools', 'gh'), at('tools', 'docker'), settingsDir(seen)]) mkdirSync(folder, { recursive: true, mode: 0o700 });
+  for (const folder of [dir, at('bin'), at('data'), at('db'), at('tools'), at('tools', 'gh'), at('tools', 'docker'), settingsDir(seen)]) mkdirSync(folder, { recursive: true, mode: 0o700 });
   // Emptied at each start: what a member wrote there does not stay.
   for (const file of ['gh/hosts.yml', 'gh/config.yml', 'docker/config.json']) if (existsSync(at('tools', file))) writeFileAtomic(at('tools', file), '', 0o600);
   for (const file of ['aws-config', 'aws-credentials', 'kubeconfig']) writeFileAtomic(at('tools', file), '', 0o600);
@@ -268,7 +286,8 @@ export function memberEnvironment(options: GuardOptions): NodeJS.ProcessEnv {
     SHELL: '/bin/bash',
     // Not the user's database, nor their data folder: opencode copies the logins of an older version from there.
     XDG_DATA_HOME: at('data'),
-    OPENCODE_DB: at('opencode.db'),
+    // In a folder of its own: opencode writes beside it, and the project's folder also holds what only a person decides.
+    OPENCODE_DB: at('db', 'opencode.db'),
     OPENCODE_CONFIG_DIR: settingsDir(seen),
     OPENCODE_DISABLE_PROJECT_CONFIG: '1',
     OPENCODE_DISABLE_CLAUDE_CODE: '1',
@@ -335,8 +354,11 @@ export function unblockedPush(cwd: string, env: NodeJS.ProcessEnv, t: OpencodeTe
   return undefined;
 }
 
-/** The guards of one member, for its supervisor. */
-export function opencodeGuards(options: GuardOptions): MemberGuards {
+/**
+ * The guards of one member, for its supervisor. It works where the user's logins cannot be seen; where the system cannot
+ * do that, or only in part, it starts after a person accepted it for the project.
+ */
+export function opencodeGuards(options: MemberGuardOptions): MemberGuards {
   const t = textsFor(options.lang);
   let env: NodeJS.ProcessEnv | undefined;
   return {
@@ -345,7 +367,25 @@ export function opencodeGuards(options: GuardOptions): MemberGuards {
       env = memberEnvironment(options);
       const open = unblockedPush(options.cwd, env, t);
       if (open !== undefined) throw new RefusedError(open);
-      return { env, screenCwd: screenFolder(options.cwd, options.env), config: { ...memberPolicies(options.provider), shell: '/bin/bash' }, permissions: memberPermissions(options.folders) };
+      const { run } = options.member;
+      const reasons = (options.reasons ?? isolationReasons)();
+      if (!isAcceptedWith(run.cwd, reasons, options.env)) {
+        throw new RefusedError(t.unisolatedNeedsTerminal(reasons.map((one) => t.reason[one]).join('; '), options.command));
+      }
+      const screenCwd = screenFolder(options.cwd, options.env);
+      let isolation: Isolation | undefined;
+      if (canIsolate(reasons)) {
+        const state = projectStateDir(options.cwd, options.env);
+        const mounts = options.mounts ?? (existsSync('/proc/mounts') ? readFileSync('/proc/mounts', 'utf8') : '');
+        isolation = isolate({ env, seen: options.env, state, settings: settingsDir(options.env), screen: screenCwd, bin: findOpencode(env), member: options.member, mounts, lang: options.lang });
+      }
+      return {
+        env: isolation?.env ?? env,
+        screenCwd,
+        config: { ...memberPolicies(options.provider), shell: '/bin/bash' },
+        permissions: memberPermissions(options.folders),
+        ...(isolation ? { isolation, note: t.limits } : {}),
+      };
     },
     async ready(api: Api): Promise<void> {
       await requireConsent(api, options.cwd, options.provider, options.env, t);

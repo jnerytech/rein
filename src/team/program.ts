@@ -4,6 +4,7 @@
  * another program later is another `MemberProgram`. No plugin system.
  */
 import type { Api } from './opencode/api.js';
+import type { Isolation } from './opencode/member-view.js';
 import type { RunMember, TeamRun } from './registry.js';
 
 /** One rule of the program's permissions: the last one that matches wins. */
@@ -27,6 +28,10 @@ export interface GuardedSettings {
   config: Record<string, unknown>;
   /** The permissions of the member's agent. */
   permissions: PermissionRule[];
+  /** How the server and the screen are run where the user's logins cannot be seen; `env` is then the environment of that. */
+  isolation?: Isolation;
+  /** Words added to the member's system text: what the place it works in does not have. */
+  note?: string;
 }
 
 /** The guards of one member (ADR 0021, step 1c). A supervisor given none does not start. */

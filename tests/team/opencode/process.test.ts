@@ -38,6 +38,11 @@ describe('ending a leftover server', () => {
     expect(await endServer(SERVER, ports)).toEqual({ ended: true });
   });
 
+  it('knows the outer process of an isolation that runs opencode serve', async () => {
+    const { ports } = system({ args: ['/usr/bin/unshare', '--user', '--', '/bin/sh', '-c', 'script', 'rein-jail', '/x/bin/opencode', 'serve'] });
+    expect(await endServer(SERVER, ports)).toEqual({ ended: true });
+  });
+
   it('kills one that stays', async () => {
     const { ports, sent } = system({ dies: 'SIGKILL' });
     expect(await endServer(SERVER, ports)).toEqual({ ended: true });
@@ -51,6 +56,8 @@ describe('ending a leftover server', () => {
     ['there is no user to compare with', { uid: undefined }, 'another user', true],
     ['it is another program', { args: ['/usr/bin/tmux', 'serve'] }, 'not opencode serve', false],
     ['it is opencode\'s screen', { args: ['opencode', '--server', 'u'] }, 'not opencode serve', false],
+    ['it is another unshare', { args: ['unshare', '--user', 'opencode', 'serve'] }, 'not opencode serve', false],
+    ['it is an isolation that runs something else', { args: ['unshare', 'rein-jail', '/bin/sh', 'serve'] }, 'not opencode serve', false],
     ['it listens elsewhere', { listens: () => false }, 'does not listen on port 4100', true],
   ])('ends nothing when %s', async (_name, change, why, mayRun) => {
     const { ports, sent } = system(change);
@@ -127,5 +134,24 @@ describe.skipIf(process.platform !== 'linux')('ending a leftover server, with re
     const server = { pid: other.pid!, start: systemProcesses().startOf(other.pid!)!, port: 4100 };
     expect((await endServer(server)).kept).toContain('not opencode serve');
     expect(isProcessAlive(other.pid!)).toBe(true);
+  });
+});
+
+describe.skipIf(process.platform !== 'linux')('what a process listens on', () => {
+  it('includes what a process under it listens on', async () => {
+    const script = "require('node:net').createServer().listen(0, '127.0.0.1', function () { console.log(this.address().port) }); setInterval(() => {}, 1000)";
+    // The shell stays, so the server is one process under it.
+    const shell = spawn('/bin/sh', ['-c', '"$0" -e "$1"; true', process.execPath, script], { detached: true, stdio: ['ignore', 'pipe', 'ignore'] });
+    try {
+      const port = await new Promise<number>((resolve) => shell.stdout.once('data', (chunk) => resolve(Number(String(chunk).trim()))));
+      expect(systemProcesses().listens(shell.pid!, port)).toBe(true);
+      expect(systemProcesses().listens(process.pid, port)).toBe(true);
+      // Not one beside it.
+      const beside = spawn('sleep', ['60']);
+      expect(systemProcesses().listens(beside.pid!, port)).toBe(false);
+      beside.kill('SIGKILL');
+    } finally {
+      process.kill(-shell.pid!, 'SIGKILL');
+    }
   });
 });

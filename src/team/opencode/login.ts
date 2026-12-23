@@ -11,8 +11,10 @@ import { plain } from '../../fs-util.js';
 import { reinStateDir } from '../../locations.js';
 import type { Api } from './api.js';
 import { checkVersion, findOpencode } from './binary.js';
-import { listed, recordLogin } from './consent.js';
+import { listed, projectStateDir, recordLogin } from './consent.js';
 import { checkSettingsFolder, memberEnvironment, memberPolicies, screenFolder, settingsDir } from './guards.js';
+import { canIsolate, isolationReasons, type Reason } from './isolation.js';
+import { isolate } from './member-view.js';
 import { startServer, type OpencodeServer } from './server.js';
 import { textsFor } from './texts.js';
 
@@ -27,6 +29,8 @@ export interface LoginOptions {
   lang?: string;
   say?: (line: string) => void;
   startMs?: number;
+  /** Why this system cannot hide the user's logins whole, instead of looking. */
+  reasons?: () => Reason[];
 }
 
 type Integration = { id?: unknown; connections?: { type?: unknown; id?: unknown }[] };
@@ -41,9 +45,17 @@ export async function loginOpencode(options: LoginOptions): Promise<void> {
   if (!options.terminal || insideSession(seen)) throw new RefusedError(t.loginNeedsTerminal(`rein opencode login ${plain(provider)}`));
   if (!PROVIDER.test(provider)) throw new RefusedError(t.badProvider(plain(provider)));
   checkSettingsFolder(settingsDir(seen), t);
-  const env = { ...memberEnvironment({ cwd, env: seen, lang, provider, folders: [] }), OPENCODE_CONFIG_CONTENT: JSON.stringify(memberPolicies(provider)) };
-  const bin = findOpencode(env);
-  checkVersion(bin, env);
+  const guarded = memberEnvironment({ cwd, env: seen, lang, provider, folders: [] });
+  const bin = findOpencode(guarded);
+  checkVersion(bin, guarded);
+  // Where this system can hide the user's logins, the login runs there too, and sees no project. Nothing of a model runs
+  // here, so a system that cannot asks nothing.
+  const screen = screenFolder(cwd, seen);
+  const isolation = canIsolate((options.reasons ?? isolationReasons)())
+    ? isolate({ env: guarded, seen, state: projectStateDir(cwd, seen), settings: settingsDir(seen), screen, bin, lang })
+    : undefined;
+  const env = { ...(isolation?.env ?? guarded), OPENCODE_CONFIG_CONTENT: JSON.stringify(memberPolicies(provider)) };
+  const from = isolation ? screen : cwd;
 
   let server: OpencodeServer | undefined;
   let login: ChildProcess | undefined;
@@ -54,22 +66,32 @@ export async function loginOpencode(options: LoginOptions): Promise<void> {
   };
   const end = (): void => {
     cancelled = true;
-    login?.kill('SIGTERM');
+    // An isolation ignores the request to end, and takes what is inside with it when killed.
+    login?.kill(isolation ? 'SIGKILL' : 'SIGTERM');
   };
   process.on('SIGINT', stay);
   for (const signal of ['SIGTERM', 'SIGHUP'] as const) process.on(signal, end);
   try {
-    server = await startServer({ bin, cwd, env, lockDir: join(reinStateDir(seen), 'opencode'), startMs: options.startMs });
-    const [known] = await listed<Integration>(server.api, '/api/integration', cwd, (one) => one.id === provider);
+    server = await startServer({
+      bin,
+      cwd: from,
+      env,
+      lockDir: join(reinStateDir(seen), 'opencode'),
+      startMs: options.startMs,
+      ...(isolation ? { wrap: (file: string, args: readonly string[]) => isolation.wrap(file, args, { cwd: from, detached: true }) } : {}),
+    });
+    const [known] = await listed<Integration>(server.api, '/api/integration', from, (one) => one.id === provider);
     const before = saved(known);
     if (cancelled) throw new RefusedError(t.loginFailed(provider));
-    login = spawn(bin, ['auth', 'login', provider, '--server', server.url], { cwd: screenFolder(cwd, seen), env: server.env, stdio: 'inherit' });
+    const typed = ['auth', 'login', provider, '--server', server.url];
+    const command = isolation?.wrap(bin, typed, { cwd: screen, detached: false }) ?? { file: bin, args: typed };
+    login = spawn(command.file, command.args, { cwd: screen, env: server.env, stdio: 'inherit' });
     await new Promise<void>((resolve, reject) => {
       login!.once('exit', () => resolve());
       login!.once('error', reject);
     });
     // opencode ends with 0 whether it saved a login or not, and one saved before is still there.
-    const added = await listed<Integration>(server.api, '/api/integration', cwd, (one) => one.id === provider && saved(one).some((id) => !before.includes(id)));
+    const added = await listed<Integration>(server.api, '/api/integration', from, (one) => one.id === provider && saved(one).some((id) => !before.includes(id)));
     if (added.length === 0) throw new RefusedError(t.loginFailed(provider));
     recordLogin(cwd, provider, seen);
   } finally {
