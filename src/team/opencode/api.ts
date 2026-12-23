@@ -5,7 +5,7 @@
  */
 import { Agent, request, type IncomingMessage } from 'node:http';
 
-export type Method = 'GET' | 'POST';
+export type Method = 'GET' | 'POST' | 'PATCH';
 
 /** Every route rein uses, as the server's `/openapi.json` names them: one that is gone stops the start (ADR 0021, section 7). */
 export const ROUTES: readonly (readonly [Method, string])[] = [
@@ -15,6 +15,10 @@ export const ROUTES: readonly (readonly [Method, string])[] = [
   ['POST', '/api/session'],
   ['GET', '/api/session/active'],
   ['GET', '/api/session/{sessionID}'],
+  ['PATCH', '/api/session/{sessionID}'],
+  ['POST', '/api/session/{sessionID}/agent'],
+  ['POST', '/api/session/{sessionID}/model'],
+  ['POST', '/api/session/{sessionID}/move'],
   ['GET', '/api/session/{sessionID}/message'],
   ['GET', '/api/session/{sessionID}/inbox'],
   ['GET', '/api/session/{sessionID}/permission'],
@@ -76,6 +80,8 @@ export function opencodeApi(port: number, password: string, timeoutMs = CALL_MS)
         throw new ApiError(`${method} ${path}: ${(err as Error).message}`, status);
       }
       if (status < 200 || status >= 300) throw new ApiError(`${method} ${path} answered ${status}`, status);
+      // What changes a session answers with no body.
+      if (status === 204) return undefined;
       try {
         return JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown;
       } catch {

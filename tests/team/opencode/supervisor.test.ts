@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isProcessAlive } from '../../../src/claude-store.js';
 import { agentStatePath, parseAgentState, type AgentState } from '../../../src/shared/agent-state.js';
-import { opencodeProgram, type SupervisorPorts } from '../../../src/team/opencode/supervisor.js';
+import { memberConfig, opencodeProgram, type SupervisorPorts } from '../../../src/team/opencode/supervisor.js';
 import { systemProcesses } from '../../../src/team/opencode/process.js';
 import type { LeadNotice } from '../../../src/team/opencode/watch.js';
 import { mailState, newMailId, waitingMail, writeMail } from '../../../src/team/mail.js';
@@ -83,6 +83,18 @@ const sessionNow = (change: Record<string, unknown> = {}) => ({
   ...change,
 });
 
+describe("the settings of a member's opencode", () => {
+  it('puts the permissions over every agent, and nothing the guards put in the settings replaces them', () => {
+    const own = [{ action: '*', resource: '*', effect: 'allow' }];
+    const config = { permissions: own, default_agent: 'build', agents: { other: { mode: 'subagent' }, rein: { permissions: own } } };
+    const rules = [{ action: 'shell', resource: 'git push*', effect: 'deny' as const }];
+    const made = JSON.parse(memberConfig({ env: {}, config, permissions: rules }, 'S', 'fake/m1'));
+    expect(made.permissions).toEqual(rules);
+    expect(made.default_agent).toBe('rein');
+    expect(made.agents).toMatchObject({ other: { mode: 'subagent' }, rein: { permissions: rules, system: 'S' } });
+  });
+});
+
 describe.skipIf(WINDOWS)('the process that keeps an opencode member', () => {
   it.each([
     ['guards', { guards: undefined }],
@@ -112,6 +124,7 @@ describe.skipIf(WINDOWS)('the process that keeps an opencode member', () => {
     const [server] = s.logged('start') as { pid: number; config: string }[];
     expect(JSON.parse(server!.config)).toEqual({
       share: 'disabled',
+      permissions: RULES,
       model: 'fake/m1',
       default_agent: 'rein',
       agents: { rein: { description: 'A member of a rein team', mode: 'primary', system: PROMPT.system, permissions: RULES } },
@@ -172,6 +185,35 @@ describe.skipIf(WINDOWS)('the process that keeps an opencode member', () => {
     await vi.waitFor(() => expect(s.told).toEqual([{ notice: 'turn-failed', reason: 'refused-key' }]), WAIT);
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(s.told).toHaveLength(1);
+  });
+
+  const kept = (s: ReturnType<typeof setup>, change: Record<string, unknown> = {}) =>
+    JSON.stringify(sessionNow({ agent: 'rein', location: { directory: s.fake.dir }, ...change }));
+
+  it('brings a session that is there back to what the record says, and removes permissions of its own', async () => {
+    const s = setup();
+    s.fake.env.FAKE_SESSION = kept(s, {
+      agent: 'build',
+      model: { providerID: 'fake', id: 'm2' },
+      location: { directory: '/' },
+      permissions: [{ action: 'shell', resource: '*', effect: 'allow' }],
+    });
+    s.start();
+    await s.ready();
+    expect(s.logged('change').map(({ pid: _pid, ...one }) => one)).toEqual([
+      { session: 'ses_r1', what: 'patch', permissions: [] },
+      { session: 'ses_r1', what: 'agent', agent: 'rein' },
+      { session: 'ses_r1', what: 'model', model: { providerID: 'fake', id: 'm1' } },
+      { session: 'ses_r1', what: 'move', directory: s.fake.dir },
+    ]);
+  });
+
+  it('changes nothing in a session that is as the record says', async () => {
+    const s = setup();
+    s.fake.env.FAKE_SESSION = kept(s, { model: { providerID: 'fake', id: 'm1', variant: 'default' } });
+    s.start();
+    await s.ready();
+    expect(s.logged('change')).toEqual([]);
   });
 
   it('goes on after the events are cut, and counts again from the messages', async () => {

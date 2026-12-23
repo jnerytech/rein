@@ -17,6 +17,10 @@ const ROUTES = [
   ['post', '/api/session'],
   ['get', '/api/session/active'],
   ['get', '/api/session/{sessionID}'],
+  ['patch', '/api/session/{sessionID}'],
+  ['post', '/api/session/{sessionID}/agent'],
+  ['post', '/api/session/{sessionID}/model'],
+  ['post', '/api/session/{sessionID}/move'],
   ['get', '/api/session/{sessionID}/message'],
   ['get', '/api/session/{sessionID}/inbox'],
   ['get', '/api/session/{sessionID}/permission'],
@@ -27,6 +31,8 @@ const ROUTES = [
 function serve() {
   const state = { sessions: {}, active: {}, messages: {}, inbox: {}, permissions: [], forms: [], models: [{ id: 'm1', providerID: 'fake', limit: { context: 128000 } }] };
   const streams = new Set();
+  // A session the server already has, as after a restart.
+  if (env.FAKE_SESSION) state.sessions[JSON.parse(env.FAKE_SESSION).id] = JSON.parse(env.FAKE_SESSION);
   const emit = (event) => {
     for (const stream of streams) stream.write(`data: ${JSON.stringify(event)}\n\n`);
   };
@@ -72,6 +78,13 @@ function serve() {
       }
       if (id === 'active') return send(200, { data: state.active });
       if (!state.sessions[id]) return send(404, { _tag: 'SessionNotFoundError' });
+      // A change to a session, as the member or rein makes it: kept, and logged.
+      if (req.method === 'PATCH' || ['agent', 'model', 'move'].includes(sub)) {
+        log(`change ${JSON.stringify({ session: id, what: sub ?? 'patch', ...json })}`);
+        Object.assign(state.sessions[id], sub === 'move' ? { location: json } : json);
+        res.writeHead(204);
+        return res.end();
+      }
       if (sub === undefined) return send(200, { data: state.sessions[id] });
       if (sub === 'message') return send(200, { data: [...(state.messages[id] ?? [])].reverse(), cursor: {} });
       if (sub === 'inbox') return send(200, { data: state.inbox[id] ?? [] });

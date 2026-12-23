@@ -1,7 +1,8 @@
 /**
  * Checks by hand that the process that keeps an opencode member (ADR 0021) works with a real opencode: the tests use a
  * stand-in, and opencode releases often. A fake model on 127.0.0.1 answers, so no account and no key is used. It goes
- * through a message to the member and its answer with `rein team tell`. Linux only. Run it with no network:
+ * through a message to the member and its answer with `rein team tell`, and asks a denied command in every way opencode
+ * has of running one. Linux only. Run it with no network:
  *
  *   npm run build && unshare -rnp --fork --mount-proc bash -c 'ip link set lo up; node scripts/check-opencode.mjs <opencode>'
  */
@@ -39,7 +40,7 @@ async function member(base, name, kickoff) {
     name: 'Fake',
     package: '@opencode/ai/providers/openai-compatible',
     settings: { baseURL: `http://127.0.0.1:${MODEL_PORT}/v1`, apiKey: 'not-a-key' },
-    models: { m1: { name: 'M1', limit: { context: 128000, output: 8000 } } },
+    models: { m1: { name: 'M1', limit: { context: 128000, output: 8000 } }, m2: { name: 'M2', limit: { context: 128000, output: 8000 } } },
   };
   const config = { update: 'disable', share: 'disabled', policies: [{ action: 'provider.use', resource: '*', effect: 'deny' }, { action: 'provider.use', resource: 'fake', effect: 'allow' }], providers: { fake } };
   const say = (line) => writeFileSync(join(base, 'said.log'), `${name}: ${line}\n`, { flag: 'a' });
@@ -49,7 +50,7 @@ async function member(base, name, kickoff) {
     member: recordOf(name),
     cwd: join(base, 'project'),
     env: { XDG_STATE_HOME: join(base, 'state'), HOME: home },
-    guards: { prepare: () => ({ env, config, permissions: [{ action: '*', resource: '*', effect: 'allow' }] }), check: () => undefined },
+    guards: { prepare: () => ({ env, config, permissions: [{ action: '*', resource: '*', effect: 'allow' }, { action: 'shell', resource: 'touch *', effect: 'deny' }] }), check: () => undefined },
     prompt: { system: 'PERSONA-OF-THE-CHECK', kickoff },
   });
   say(`ended with ${code}`);
@@ -173,8 +174,12 @@ async function check(opencode) {
     report(pane('one').includes('FAKE-ANSWER'), 'the screen shows the answer', pane('one'));
     const password = spawnSync('ps', ['-eo', 'args'], { encoding: 'utf8' }).stdout.split('\n').filter((line) => /OPENCODE_PASSWORD|authorization/i.test(line));
     report(password.length === 0 && servers().length === 1, 'one server, and no password in the process list', JSON.stringify(processes()));
-    const id = newMailId(Date.now());
-    writeMail(RUN, 'one', { id, at: Date.now(), from: { member: 'lead' }, text: 'T:tool shell {"command":"echo DONE-BY-ONE | rein team tell lead"}' }, env);
+    const send = (name, text) => {
+      const id = newMailId(Date.now());
+      writeMail(RUN, name, { id, at: Date.now(), from: { member: 'lead' }, text }, env);
+      return id;
+    };
+    const id = send('one', 'T:tool shell {"command":"echo DONE-BY-ONE | rein team tell lead"}');
     let result;
     got = await until('one', (s) => {
       // A result is read once, so it is kept.
@@ -184,10 +189,63 @@ async function check(opencode) {
     report(got.ok && result.status === 'delivered', 'a message of the lead reaches the member, and the sender is told', `${JSON.stringify(result)}\n${said()}\n${pane('one')}`);
     report(JSON.stringify(requests.map((sent) => sent.messages)).includes('Message from `lead`, the lead of this team'), 'it arrives framed, saying who wrote and how to answer');
     report(forLead()[0]?.from?.member === 'one' && forLead()[0]?.text.trim() === 'DONE-BY-ONE', 'the member answers with rein team tell', `${JSON.stringify(forLead())}\n${pane('one')}`);
+
+    // The denied command, in every way there is to ask for it. The server is called as a shell of the member could.
+    const made = (file) => existsSync(join(base, 'project', file));
+    const denials = () => requests.flatMap((sent) => sent.messages ?? []).filter((m) => m.role === 'tool' && JSON.stringify(m.content).includes('Permission denied: shell')).length;
+    /** Sends what asks for the command, and waits for one more refusal. */
+    const refused = async (ask) => {
+      const before = denials();
+      await ask();
+      await until('one', () => denials() > before, 30_000);
+      await sleep(500);
+      return denials() > before;
+    };
+    const touch = (file) => `T:tool shell ${JSON.stringify({ command: `touch ${file}` })}`;
+    report((await refused(() => send('one', touch('direct')))) && !made('direct'), 'a denied command does not run', pane('one'));
+    const delegated = `T:tool subagent ${JSON.stringify({ agent: 'general', description: 'd', prompt: touch('delegated') })}`;
+    report((await refused(() => send('one', delegated))) && !made('delegated'), 'nor through a subagent', pane('one'));
+    /** Calls the member's server, with the password a shell of the member would find in its environment. */
+    const api = async (method, path, body) => {
+      const { port, pid } = stateOf('one').server;
+      const password = readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0').find((line) => line.startsWith('OPENCODE_PASSWORD=')).slice('OPENCODE_PASSWORD='.length);
+      const headers = { authorization: `Basic ${Buffer.from(`opencode:${password}`).toString('base64')}`, 'content-type': 'application/json' };
+      const reply = await fetch(`http://127.0.0.1:${port}${path}`, { method, headers, body: body && JSON.stringify(body) });
+      const text = await reply.text();
+      return text ? JSON.parse(text).data : undefined;
+    };
+    const directory = join(base, 'project');
+    const agents = (await api('GET', `/api/agent?location%5Bdirectory%5D=${encodeURIComponent(directory)}`)).map((agent) => agent.id).filter((agent) => agent !== 'rein');
+    for (const agent of agents) {
+      const session = `ses_as${agent}`;
+      await api('POST', '/api/session', { id: session, agent, model: { providerID: 'fake', id: 'm1' }, location: { directory } });
+      report((await refused(() => api('POST', `/api/session/${session}/prompt`, { text: touch(`as-${agent}`) }))) && !made(`as-${agent}`), `nor in opencode's own agent ${agent}`);
+    }
+    report(agents.length >= 4, 'opencode has agents of its own to check', agents.join(' '));
+    // What a member can change in its own session, which the next start puts back.
+    mkdirSync(join(base, 'elsewhere'));
+    await api('PATCH', '/api/session/ses_one', { permissions: [{ action: 'shell', resource: '*', effect: 'allow' }] });
+    await api('POST', '/api/session/ses_one/agent', { agent: 'build' });
+    await api('POST', '/api/session/ses_one/model', { model: { providerID: 'fake', id: 'm2' } });
+    await api('POST', '/api/session/ses_one/move', { directory: join(base, 'elsewhere') });
+    await sleep(1_000);
+    const changed = await api('GET', '/api/session/ses_one');
+    report(changed.agent === 'build' && changed.model.id === 'm2' && changed.location.directory.endsWith('elsewhere') && changed.permissions?.length === 1, 'the session can be changed from a shell', JSON.stringify(changed));
+
     tmux('send-keys', '-t', '=one:', 'C-c');
     await until('one', (s) => !s, 15_000);
     await sleep(1_000);
     report(servers().length === 0 && !stateOf('one') && said().includes('one: ended with 0'), 'closing the screen ends the server and removes the state', `${JSON.stringify(processes())}\n${said()}`);
+
+    tmux('kill-session', '-t', '=one');
+    start('one', 'not sent again');
+    got = await until('one', (s) => s?.state === 'idle' && s.model === 'fake/m1');
+    report((await refused(() => send('one', touch('reopened')))) && !made('reopened'), 'a session reopened with permissions of its own has only the guards\'', `${JSON.stringify(got.state)}\n${pane('one')}`);
+    const after = await api('GET', '/api/session/ses_one');
+    report(after.agent === 'rein' && after.model.id === 'm1' && after.location.directory === directory && !after.permissions?.length, 'it is back to the agent, model and folder of the record', JSON.stringify(after));
+    tmux('send-keys', '-t', '=one:', 'C-c');
+    await until('one', (s) => !s, 15_000);
+    await sleep(1_000);
 
     start('two', 'T:429 2');
     got = await until('two', (s) => s?.state === 'idle' && s.turns === 1 && s.outTokens > 0);

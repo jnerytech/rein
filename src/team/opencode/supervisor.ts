@@ -5,7 +5,7 @@
  * with it. With no guards or no prompt it starts nothing: a record written by hand opens nothing.
  */
 import { spawn, type ChildProcess } from 'node:child_process';
-import { lstatSync, rmSync } from 'node:fs';
+import { lstatSync, realpathSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { RefusedError, UsageError } from '../../args.js';
@@ -24,7 +24,7 @@ import { endServer, isSameProcess, ownProcess, systemProcesses, type ProcessPort
 import { startServer, type OpencodeServer } from './server.js';
 import { SessionWatch, type LeadNotice, type SessionAnswers } from './watch.js';
 
-/** The one agent of a member's opencode. */
+/** The agent a member's session runs as. opencode has others of its own, which its subagents and a person can use. */
 export const AGENT_ID = 'rein';
 
 const SESSION_ID = /^ses[A-Za-z0-9_-]{0,64}$/;
@@ -67,11 +67,15 @@ function memberSettings(member: RunMember): { session: string; model: { provider
   return { name: member.name, session, model: { providerID: model[1]!, id: model[2]!, ...(variant ? { variant } : {}) } };
 }
 
-/** `OPENCODE_CONFIG_CONTENT`: what the guards give, and the member's one agent with its system text and permissions. */
+/**
+ * `OPENCODE_CONFIG_CONTENT`: what the guards give, and the member's agent with its system text. The permissions go at the
+ * top as well as in the agent: an agent's rules are its own, so a subagent would not have them.
+ */
 export function memberConfig(guarded: GuardedSettings, system: string, model: string): string {
   const agents = typeof guarded.config.agents === 'object' && guarded.config.agents !== null ? guarded.config.agents : {};
   return JSON.stringify({
     ...guarded.config,
+    permissions: guarded.permissions,
     model,
     default_agent: AGENT_ID,
     agents: { ...agents, [AGENT_ID]: { description: 'A member of a rein team', mode: 'primary', system, permissions: guarded.permissions } },
@@ -145,14 +149,36 @@ async function messages(api: Api, session: string): Promise<unknown[]> {
   return all;
 }
 
-/** Creates the session when the server has none of that id. */
-async function openSession(api: Api, id: string, model: { providerID: string; id: string; variant?: string }, cwd: string): Promise<void> {
+/** A folder as the system names it, links followed, so two spellings of one folder are one. */
+function folderOf(path: unknown): unknown {
   try {
-    await api.call('GET', `/api/session/${id}`);
+    return typeof path === 'string' ? realpathSync(path) : path;
+  } catch {
+    return path;
+  }
+}
+
+/**
+ * Creates the session when the server has none of that id. One that is there was in the member's hands, so it is brought
+ * back to what the record says: its agent, its model and its folder. Permissions of its own, which would win over the
+ * guards', are removed.
+ */
+async function openSession(api: Api, id: string, model: { providerID: string; id: string; variant?: string }, cwd: string): Promise<void> {
+  const path = `/api/session/${id}`;
+  let found: unknown;
+  try {
+    found = data(await api.call('GET', path));
   } catch (err) {
     if (!(err instanceof ApiError) || err.status !== 404) throw err;
     await api.call('POST', '/api/session', { id, agent: AGENT_ID, model, location: { directory: cwd } });
+    return;
   }
+  const session = (found ?? {}) as { agent?: unknown; model?: { providerID?: unknown; id?: unknown; variant?: unknown }; location?: { directory?: unknown }; permissions?: unknown };
+  if (array(session.permissions).length) await api.call('PATCH', path, { permissions: [] });
+  if (session.agent !== AGENT_ID) await api.call('POST', `${path}/agent`, { agent: AGENT_ID });
+  const { providerID, id: modelId, variant } = session.model ?? {};
+  if (providerID !== model.providerID || modelId !== model.id || (variant ?? 'default') !== (model.variant ?? 'default')) await api.call('POST', `${path}/model`, { model });
+  if (folderOf(session.location?.directory) !== folderOf(cwd)) await api.call('POST', `${path}/move`, { directory: cwd });
 }
 
 /** Sends the first message to a session that has none. */
