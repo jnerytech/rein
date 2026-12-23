@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { prepare } from '../launch.js';
 import { TEAM_SERVER, TEAM_TOOLS } from '../mcp/team-tools.js';
@@ -126,6 +127,24 @@ export function teamTools(node: string = process.execPath, server: string = file
   };
 }
 
+/**
+ * A company's file of MCP servers, at the path Claude Code's docs give for each system ("Managed MCP configuration").
+ * Where it is deployed, Claude Code exits at startup on `--mcp-config`.
+ */
+export function managedMcpFile(platform: NodeJS.Platform = process.platform): string {
+  if (platform === 'darwin') return '/Library/Application Support/ClaudeCode/managed-mcp.json';
+  if (platform === 'win32') return 'C:\\Program Files\\ClaudeCode\\managed-mcp.json';
+  return '/etc/claude-code/managed-mcp.json';
+}
+
+/**
+ * `teamTools`, or nothing where Claude Code would not start with them: there the session writes with `rein team tell`.
+ * A file that is there counts, readable or not: a session without the tools still works, one that exits does not.
+ */
+function toolsOfSession(ports: TeamPorts): { mcpConfig?: string; settings?: object } {
+  return existsSync(ports.managedMcp ?? managedMcpFile(ports.platform)) ? {} : teamTools();
+}
+
 /** A member's `claude` arguments; without `resumeId`, it resumes its saved conversation if any. */
 export function memberArgs(
   run: TeamRun,
@@ -139,7 +158,7 @@ export function memberArgs(
   // The last guard of any path added later: no `claude` command line is built for a member on another program (ADR 0021).
   refuseProgram(member);
   const id = resumeId ?? sessionResumeId(run, member, ports);
-  const tools = teamTools();
+  const tools = toolsOfSession(ports);
   const options = { ...memberLaunchOptions(run, member, id, event), mcpConfig: tools.mcpConfig, profile: profile.session ?? sessionOf(run, member, profile.files ?? profileFilesOf(run, ports.env), ports.env, profile.printCmd) };
   // A refreshed member is told which context files its new prompt took.
   const passthrough =
@@ -173,7 +192,7 @@ export function leadArgs(
 ): string[] {
   const id = resumeId ?? sessionResumeId(run, run.lead, ports);
   // The guard that keeps a team's lead from editing the project's repository (ADR 0004); a solo `rein --lead` has none.
-  const tools = teamTools();
+  const tools = toolsOfSession(ports);
   const options = { ...leadLaunchOptions(run, id), passthrough: hubPluginArgs(), mcpConfig: tools.mcpConfig, profile: profile.session ?? sessionOf(run, run.lead, profile.files ?? profileFilesOf(run, ports.env), ports.env, profile.printCmd) };
   const settings = mergeSettings(
     mergeSettings(leadSettings(projectRoots(run.cwd), undefined, undefined, worktreeFolders(run, ports.env), { dir: reinConfigDir(ports.env), key: lookupProject(run.cwd, ports.env).key }, ports.platform), tools.settings),

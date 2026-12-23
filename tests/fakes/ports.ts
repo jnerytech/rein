@@ -58,6 +58,8 @@ export function fakePorts(now: Date = new Date('2026-12-10T12:00:00Z'), env: Nod
     host: new FakeHost(),
     // The host is tmux's, so the team runs on a system that has it. A test of native Windows sets its own.
     platform: 'linux',
+    // The machine's own file of a company's MCP servers is not the test's.
+    managedMcp: '/nonexistent/managed-mcp.json',
     // And such a system's folders keep the mode they are given, which NTFS does not: without this, no ignored file is copied there.
     ...(process.platform === 'win32' ? { machine: { keepsMode: () => true } } : {}),
     sessions: {

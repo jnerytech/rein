@@ -215,7 +215,8 @@ server of the session: `send_message` writes to a session that `SendMessage` can
 than Claude Code, and the text arrives as written; between two Claude Code sessions it answers with the session to use
 with `SendMessage`. `team_status` and `read_board` show the session's own team and its board. There is nothing to set
 up: rein gives the server to the team's sessions alone, Claude Code asks no permission for these three tools, and your
-own MCP servers stay. Each session has one more process, of about 11 MB of memory; a tool call starts a second one for
+own MCP servers stay. Where a company manages the MCP servers with a `managed-mcp.json` file, Claude Code takes no
+other, so rein leaves its server out and the sessions write with `rein team tell`. Each session has one more process, of about 11 MB of memory; a tool call starts a second one for
 a fraction of a second. This is not [`rein mcp`](mcp.md), which gives your teams to a program outside them.
 
 **Session defaults.** The lead and every member start with

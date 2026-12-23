@@ -215,7 +215,9 @@ pequeno servidor MCP da sessão: a `send_message` escreve para uma sessão que o
 outro programa que não o Claude Code, e o texto chega como foi escrito; entre duas sessões do Claude Code ela responde
 com a sessão a usar no `SendMessage`. A `team_status` e a `read_board` mostram a equipe da própria sessão e o quadro
 dela. Não há nada a configurar: o rein dá o servidor só às sessões da equipe, o Claude Code não pede permissão para
-essas três ferramentas, e os seus servidores MCP continuam valendo. Cada sessão tem um processo a mais, de cerca de
+essas três ferramentas, e os seus servidores MCP continuam valendo. Onde uma empresa administra os servidores MCP com um
+arquivo `managed-mcp.json`, o Claude Code não aceita nenhum outro, por isso o rein deixa o servidor dele de fora e as sessões
+escrevem com `rein team tell`. Cada sessão tem um processo a mais, de cerca de
 11 MB de memória; uma chamada de ferramenta inicia um segundo por uma fração de segundo. Isto não é o
 [`rein mcp`](mcp.md), que dá as suas equipes a um programa de fora delas.
 
