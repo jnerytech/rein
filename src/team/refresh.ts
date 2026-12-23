@@ -123,6 +123,7 @@ function refreshMember(runId: string, name: string, force: boolean, catalog: Per
     } else host.stop(id);
   } else {
     if (isOwnSession(member, ports)) return { kind: 'busy', refused: `${name} cannot refresh itself: ask the lead to.` };
+    if (live === 'stuck' && !force) return { kind: 'busy', refused: `${name} is stuck (rein team status says how to let it go on): try again once it is idle.` };
     if (live !== 'idle' && !force) return { kind: 'busy', refused: `${name} is busy: try again when it is idle.` };
     host.stop(id);
   }

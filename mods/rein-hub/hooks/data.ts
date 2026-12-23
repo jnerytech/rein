@@ -4,7 +4,7 @@
 import type { EngineInterface } from 'claude-code'
 
 import { agentStatePath, MAX_AGENT_STATE_BYTES, parseAgentState, type AgentState } from '../shared/agent-state.js'
-import { encodeProjectDir, parseProcStart } from '../shared/claude-paths.js'
+import { encodeProjectDir, isStoppedStat, parseProcStart } from '../shared/claude-paths.js'
 import { contextDigest, contextText, MAX_CONTEXT_FILE_BYTES, type SessionContext } from '../shared/context-digest.js'
 import { MEMBER_NAME, RUN_NAME } from '../shared/hub-status.js'
 import { effectiveTuning, probeWithoutHost } from '../shared/member-state.js'
@@ -52,7 +52,7 @@ export async function resolvePaths($: EngineInterface): Promise<Paths> {
 export { encodeProjectDir }
 
 /** A session file, and whether its process is gone. */
-type Seen = SessionFile & { isDead: boolean; mtimeMs?: number; size?: number }
+type Seen = SessionFile & { isDead: boolean; isStopped: boolean; mtimeMs?: number; size?: number }
 
 /**
  * One transcript being followed: how far it was read and what it added up to. `isSkipping` is set
@@ -186,8 +186,9 @@ export async function takeSnapshot(
     const other = run.members.find(m => m.name === w.name && m.program !== undefined)
     if (other) {
       const file = await agentState($, hub, run.run, other.name)
-      // Without /proc to ask, only a fresh file is believed.
-      const isAlive = file !== undefined && hub.hasProc === true && !(await isGone($, { pid: file.supervisor.pid, procStart: file.supervisor.start }))
+      // Without /proc to ask, only a fresh file is believed, and no process is known to be stopped.
+      const asked = file && hub.hasProc === true ? [file.supervisor, ...(file.server ? [file.server] : [])] : []
+      const found = new Map(await Promise.all(asked.map(async one => [one.pid, await processOf($, { pid: one.pid, procStart: one.start })] as const)))
       const { costLeftOut, ...figures } = programRow({
         run: run.run,
         member: other,
@@ -195,9 +196,10 @@ export async function takeSnapshot(
         probe: probeWithoutHost({ stopped: run.stoppedAt !== null, startedAt: w.startedAt, now }),
         startedAt: w.startedAt,
         now,
-        isAlive: () => isAlive,
+        isAlive: one => (found.get(one.pid) ?? 'gone') !== 'gone',
+        isStopped: one => found.get(one.pid) === 'stopped',
       })
-      const { account, ...shown } = figures
+      const { account, stuckPid: _, ...shown } = figures
       rows.push({
         name: w.name,
         persona: w.persona,
@@ -278,11 +280,12 @@ export async function takeSnapshot(
       state: stateOf({
         removed: w.removed,
         stopped: run.stoppedAt !== null,
-        liveStatus: live ? (live.status ?? 'unknown') : undefined,
+        liveStatus: live ? (live.isStopped ? 'stuck' : (live.status ?? 'unknown')) : undefined,
         startedAt: w.startedAt,
         now,
       }),
-      stateSince: live?.statusUpdatedAt,
+      // Since when it is stopped is not known: the file's time is of what it did before.
+      stateSince: live?.isStopped ? undefined : live?.statusUpdatedAt,
       model: tally?.model ?? w.model,
       effort: w.effort,
       ...(w.branch ? { branch: w.branch } : {}),
@@ -426,7 +429,7 @@ async function sessionFiles($: EngineInterface, hub: Hub): Promise<Seen[]> {
     try {
       const data = JSON.parse(await $.fs.read(`${dir}/${name}`)) as SessionFile
       if (typeof data.pid !== 'number') data.pid = Number.parseInt(name, 10)
-      const file: Seen = { ...data, isDead: hub.hasProc ? await isGone($, data) : false, mtimeMs, size }
+      const file: Seen = { ...data, ...(await seenOf($, hub, data)), mtimeMs, size }
       if (file.isDead) hub.dead.set(name, file)
       else hub.dead.delete(name)
       hub.readings.set(name, file)
@@ -434,27 +437,35 @@ async function sessionFiles($: EngineInterface, hub: Hub): Promise<Seen[]> {
     } catch {
       // Half-written or foreign. The last good reading stands in for it, unless its process is gone by now.
       const last = hub.readings.get(name)
-      if (last) files.push({ ...last, isDead: hub.hasProc ? await isGone($, last) : false })
+      if (last) files.push({ ...last, ...(await seenOf($, hub, last)) })
     }
   }
   return files
 }
 
-/** Whether the file's process is gone, by pid and start time where /proc exists: the file was left by a crash. */
-async function isGone($: EngineInterface, f: SessionFile): Promise<boolean> {
+/** What `/proc` says of a process: gone (by pid and start time: its file was left by a crash), stopped by a signal, or running. */
+async function processOf($: EngineInterface, f: SessionFile): Promise<'gone' | 'stopped' | 'running'> {
   let stat: string
   try {
     stat = await $.fs.read(`/proc/${f.pid}/stat`)
   } catch {
-    return true
+    return 'gone'
   }
   const start = parseProcStart(stat)
-  return !(f.procStart === undefined || start === undefined || start === String(f.procStart))
+  if (f.procStart !== undefined && start !== undefined && start !== String(f.procStart)) return 'gone'
+  return isStoppedStat(stat) ? 'stopped' : 'running'
 }
 
-/** The newest file whose process still runs. Where there is no /proc to tell (macOS), the newest file. */
+/** A session file's process, where /proc exists to tell; else every file counts as of a running one. */
+async function seenOf($: EngineInterface, hub: Hub, f: SessionFile): Promise<{ isDead: boolean; isStopped: boolean }> {
+  const found = hub.hasProc ? await processOf($, f) : 'running'
+  return { isDead: found === 'gone', isStopped: found === 'stopped' }
+}
+
+/** The newest file whose process runs, a stopped one only when none does. Where there is no /proc to tell (macOS), the newest file. */
 function liveOf(files: Seen[]): Seen | undefined {
-  return [...files].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0)).find(f => !f.isDead)
+  const open = [...files].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0)).filter(f => !f.isDead)
+  return open.find(f => !f.isStopped) ?? open[0]
 }
 
 /** How much of a transcript's start is read to find its name. */

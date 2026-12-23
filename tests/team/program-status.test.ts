@@ -10,6 +10,7 @@ import { teamFromPersonas } from '../../src/team/definition.js';
 import { startTeam } from '../../src/team/launch.js';
 import { realPorts, type TeamPorts } from '../../src/team/ports.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
+import { HAS_PROC, sleeper } from '../fakes/stopped.js';
 import { tmpDir } from '../fakes/tmp.js';
 
 const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
@@ -115,5 +116,43 @@ describe('the status of a team with a member on another program', () => {
     const t = team();
     expect(t.lines().join('\n')).not.toMatch(/claude +\S+ +–|opencode/);
     expect(t.view().sessions.every((session) => !('program' in session))).toBe(true);
+  });
+});
+
+describe.skipIf(!HAS_PROC)('the status of a member whose process is frozen', () => {
+  it('says stuck and how to let it go on, for a member on another program too', () => {
+    const t = team();
+    t.onOpencode();
+    const supervisor = sleeper();
+    try {
+      t.state({ state: 'idle', stateSince: NOW.getTime() - 90_000, supervisor: { pid: supervisor.pid, start: supervisor.start } });
+      expect(t.row('developer-01')).toContain('  idle');
+      expect(t.lines().join('\n')).not.toContain('stuck');
+      supervisor.freeze();
+      expect(t.row('developer-01')).toContain('  stuck');
+      expect(t.lines()).toContain(`  developer-01 is stuck: its process is stopped and does nothing. kill -CONT ${supervisor.pid} lets it go on.`);
+      expect(t.view().sessions[1]).toMatchObject({ state: 'stuck' });
+      expect(t.view().sessions[1]).not.toHaveProperty('since');
+      expect(t.view().stateMeanings.stuck).toContain('SIGCONT');
+      supervisor.goOn();
+      expect(t.row('developer-01')).toContain('  idle');
+    } finally {
+      supervisor.end();
+    }
+  });
+
+  it('gives the pid of a stuck Claude member and lead, in the language of the team', () => {
+    const t = team();
+    const member = t.runs.read(RUN).members[1]!;
+    t.fake.claude.live.set(t.runs.read(RUN).lead.session, 'idle');
+    t.fake.claude.live.set(member.session, 'stuck');
+    const pid = t.fake.claude.liveSessions().find((s) => s.name === member.session)!.pid;
+    t.runs.update(RUN, (latest) => {
+      latest.options.lang = 'pt-BR';
+    });
+    expect(t.row(member.name)).toContain('  stuck');
+    expect(t.lines()).toContain(`  ${member.name} está travado: o processo está parado e não faz nada. kill -CONT ${pid} deixa ele continuar.`);
+    // Up, so nothing to resume.
+    expect(t.lines().join('\n')).not.toContain('rein team resume');
   });
 });

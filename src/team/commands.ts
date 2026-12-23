@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { UsageError } from '../args.js';
-import { isSessionAlive } from '../claude-store.js';
+import { isProcessStopped, isSessionAlive } from '../claude-store.js';
 import { heldByWindows, plain, safeRead } from '../fs-util.js';
 import { MENU_TEXTS, textsFor, type MenuTexts } from '../menu-texts.js';
 import { timeAgo } from '../session-name.js';
@@ -88,6 +88,7 @@ export function programMemberRow(run: TeamRun, member: RunMember, ports: TeamPor
     startedAt: Math.max(Date.parse(member.revivedAt ?? member.addedAt), run.resumedAt ? Date.parse(run.resumedAt) : 0),
     now: ports.now().getTime(),
     isAlive: (process) => isSessionAlive(process.pid, process.start),
+    isStopped: (process) => isSessionAlive(process.pid, process.start) && isProcessStopped(process.pid),
   });
 }
 
@@ -280,8 +281,21 @@ export function printStatus(run: TeamRun, ports: TeamPorts = realPorts()): void 
     const note = outOfDate(m.session, !m.removedAt && !other && !isDown(state));
     ports.out.info(`${cells(m.name, m)}  ${state.padEnd(stateWidth)}${attach}${note}`.trimEnd());
   }
+  for (const line of stuckLines(run, ports, states, others)) ports.out.info(line);
   if (isOlder(run)) ports.out.info(OLDER_NOTE);
   else if (run.stoppedAt || isResumable(run, ports, states)) ports.out.info(`Resume with: rein team resume ${run.run}`);
+}
+
+/** How to let each stuck session go on: a session host runs no shell to type `fg` in, so it takes a signal. */
+function stuckLines(run: TeamRun, ports: TeamPorts, states: LiveStates, others: ReadonlyMap<TeamRun['lead'], ProgramRow>): string[] {
+  const texts = textsFor(run.options.lang);
+  const claude = [{ name: 'lead', session: run.lead.session }, ...activeMembers(run).filter((m) => m.program === undefined)].filter((s) => states.get(s.session) === 'stuck');
+  const open = claude.length > 0 ? ports.claude.liveSessions() : [];
+  const stuck = [
+    ...claude.flatMap((s) => open.filter((one) => one.name === s.session).map((one) => ({ name: s.name, pid: one.pid }))),
+    ...[...others].flatMap(([m, row]) => (row.stuckPid !== undefined ? [{ name: (m as RunMember).name, pid: row.stuckPid }] : [])),
+  ];
+  return stuck.map(({ name, pid }) => texts.teamStuck(name, pid));
 }
 
 /**

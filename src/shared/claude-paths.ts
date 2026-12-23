@@ -16,6 +16,15 @@ export function parseProcStart(stat: string): string | undefined {
   return stat.slice(close + 2).split(' ')[19];
 }
 
+/**
+ * Whether `/proc/<pid>/stat` says the process is stopped by a signal (state `T`: `kill -STOP`, Ctrl+Z): it runs nothing
+ * until it gets `SIGCONT`. A process that only waits, a debugger's stop (`t`) included, is not one.
+ */
+export function isStoppedStat(stat: string): boolean {
+  const close = stat.lastIndexOf(')');
+  return close !== -1 && stat.slice(close + 2).startsWith('T ');
+}
+
 /** Every `custom-title` of a transcript, in order. Partial or foreign lines are skipped. */
 export function customTitles(jsonlText: string): string[] {
   const titles: string[] = [];

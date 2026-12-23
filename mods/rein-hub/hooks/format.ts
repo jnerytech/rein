@@ -295,10 +295,12 @@ export function addLine(t: Tally, line: string, isMain = true): void {
  * background shell it started still runs (Bash with run_in_background, a Monitor): it waits, as
  * idle, to be woken when that ends.
  */
-const LIVE_STATES = new Map<string, 'busy' | 'idle'>([
+const LIVE_STATES = new Map<string, 'busy' | 'idle' | 'stuck'>([
   ['busy', 'busy'],
   ['idle', 'idle'],
   ['shell', 'idle'],
+  // Not one of Claude Code's: the hub found the session's process stopped.
+  ['stuck', 'stuck'],
 ])
 
 /**
@@ -374,6 +376,7 @@ export const W = {
   idle: 'idle',
   starting: 'starting',
   error: 'error',
+  stuck: 'stuck',
   exited: 'exited',
   stopped: 'stopped',
   removed: 'removed',
@@ -434,6 +437,7 @@ export function stateTone(state: MemberState): string | undefined {
       return 'warning'
     case 'exited':
     case 'error':
+    case 'stuck':
       return 'error'
     default:
       return undefined
@@ -449,6 +453,7 @@ export const STATE_MARK: Record<MemberState, string> = {
   starting: '◐',
   waiting: '◔',
   error: '▲',
+  stuck: '‖',
   exited: '✕',
   stopped: '■',
   removed: '–',
@@ -479,7 +484,7 @@ export function removedCount(rows: readonly HubRow[]): number {
 }
 
 export function liveCount(rows: readonly HubRow[]): number {
-  return rows.filter(r => !r.isLead && ['busy', 'idle', 'waiting', 'error', 'unknown'].includes(r.state)).length
+  return rows.filter(r => !r.isLead && ['busy', 'idle', 'waiting', 'error', 'stuck', 'unknown'].includes(r.state)).length
 }
 
 export function totalCost(rows: readonly HubRow[]): number {

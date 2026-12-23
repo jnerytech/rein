@@ -25,7 +25,7 @@ Then come the columns:
 | `persona` | The member's persona. |
 | `branch` | The member's git branch, when it works in its own worktree. The column shows only when some member has one; a long branch loses its start, not its end. |
 | `account` | What the session runs in: its [gateway profile](profiles.md#profiles-in-a-team), as `name (host)`, or, with no profile, `claude.ai`, `gateway <host>`, `Anthropic API key`, `Anthropic token` or `cloud provider`. The column shows only when some session is on something other than your claude.ai login, as far as the record knows (teams started before it was recorded show none). A session with no team shows its account beside the model, unless it is your claude.ai login. |
-| `state` | `busy`, `idle`, `starting`, `exited` or `stopped`; for busy and idle, for how long. |
+| `state` | `busy`, `idle`, `starting`, `stuck`, `exited` or `stopped`; for busy and idle, for how long. `stuck` is a [stopped process](teams.md#a-stuck-session). |
 | `ctx` | Context used, as a bar and a percentage of where the session auto-compacts when the compact column shows a figure (capped at the model's window), else of the model's window; stops at 100%. |
 | `tokens` | Context used and the model's context window, in tokens (for example `270.8k/1.0M`). |
 | `compact` | `on · @367k · ~Nk left` (threshold and tokens left before auto-compact), `off`, or `auto` (nothing recorded; teams started before 0.13.0). The lead's own line shows Claude Code's actual threshold, without `~`. A member's carries a `~`: Claude Code compacts below the window a session is set to (the lead set to 400k compacts at 367k), so the hub takes that gap from the lead and subtracts it from the member's window. Without a measure from the lead (set to `auto`, or with auto-compact off), it shows the window as recorded. `ctx` uses the same figure. |
@@ -59,7 +59,7 @@ in yellow when its context is out of date; `ctx` in
 yellow from 50% and red above 80%; `compact` in yellow with less than 10% left; and a
 usage limit in yellow from 80% and red from 95%.
 
-The one-line summary shows the team, the active and busy members, the exited ones, the estimated cost,
+The one-line summary shows the team, the active and busy members, the stuck and exited ones, the estimated cost,
 the usage percentages and `/team`. It stands in the table's place, never beside it.
 
 The hub starts on the table in a terminal of 80 columns and 30 rows or more, and on the summary line in a

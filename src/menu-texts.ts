@@ -337,6 +337,9 @@ const en = {
     unfinished: (program: string): string => `${program} is not a program yet: the npm installation of Claude Code did not finish. Run npm install -g @anthropic-ai/claude-code again, or set REIN_CLAUDE_BIN to the full path of a claude.exe.`,
     unusable: (value: string): string => `rein cannot start REIN_CLAUDE_BIN (${value}) on Windows: give the full path of a claude.exe, or a name to look up in PATH.`,
   },
+  /** Under `rein team status`, for each session whose process is stopped. */
+  teamStuck: (name: string, pid: number): string =>
+    `  ${name} is stuck: its process is stopped and does nothing. kill -CONT ${pid} lets it go on.`,
   /** The profile of a team's sessions in `rein team status` and `rein team list` (ADR 0018, item 9): the label is the name and the host. */
   teamProfile: {
     teamLine: (label: string): string => `  profile ${label}`,
@@ -1468,6 +1471,8 @@ const ptBR: MenuTexts = {
     unfinished: (program: string): string => `${program} ainda não é um programa: a instalação do Claude Code pelo npm não terminou. Rode npm install -g @anthropic-ai/claude-code de novo, ou defina REIN_CLAUDE_BIN com o caminho completo de um claude.exe.`,
     unusable: (value: string): string => `o rein não consegue iniciar REIN_CLAUDE_BIN (${value}) no Windows: informe o caminho completo de um claude.exe, ou um nome para procurar no PATH.`,
   },
+  teamStuck: (name: string, pid: number): string =>
+    `  ${name} está travado: o processo está parado e não faz nada. kill -CONT ${pid} deixa ele continuar.`,
   teamProfile: {
     teamLine: (label: string): string => `  perfil ${label}`,
     listed: (label: string): string => `  perfil: ${label}`,

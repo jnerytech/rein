@@ -3,8 +3,9 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { claudeMemoryDir, fsClaudeStore, isSessionAlive, scanSessions } from '../src/claude-store.js';
-import { encodeProjectDir, lastCustomTitle, parseProcStart } from '../src/shared/claude-paths.js';
+import { encodeProjectDir, isStoppedStat, lastCustomTitle, parseProcStart } from '../src/shared/claude-paths.js';
 import { sh } from './fakes/repo.js';
+import { HAS_PROC, sleeper } from './fakes/stopped.js';
 import { tmpDir } from './fakes/tmp.js';
 
 const cwd = '/home/dev/repos/imgx';
@@ -164,6 +165,46 @@ describe('fsClaudeStore', () => {
   });
 });
 
+describe.skipIf(!HAS_PROC)('a session whose process is stopped', () => {
+  it('is stuck whatever its file says, and as the file says once it goes on', () => {
+    const { claudeDir, session } = setup();
+    const claude = sleeper();
+    try {
+      // The store's own readers of /proc: the process is real.
+      const store = fsClaudeStore({}, { claudeDir, configPath: join(claudeDir, '.claude.json') });
+      session(`${claude.pid}.json`, { pid: claude.pid, procStart: claude.start, sessionId: 's1', cwd, name, status: 'idle' });
+      // A quiet session is not a stopped one.
+      expect(store.liveState(name)).toBe('idle');
+      claude.freeze();
+      expect(store.liveState(name)).toBe('stuck');
+      expect(store.liveStates().get(name)).toBe('stuck');
+      claude.goOn();
+      expect(store.liveState(name)).toBe('idle');
+    } finally {
+      claude.end();
+    }
+  });
+
+  it('does not hide a session of the same name that runs, whichever file is read first', () => {
+    const { claudeDir, session } = setup();
+    const frozen = sleeper();
+    const running = sleeper();
+    try {
+      const store = fsClaudeStore({}, { claudeDir, configPath: join(claudeDir, '.claude.json') });
+      frozen.freeze();
+      for (const [stoppedFile, runningFile] of [['1.json', '2.json'], ['2.json', '1.json']]) {
+        session(stoppedFile!, { pid: frozen.pid, procStart: frozen.start, sessionId: 's1', cwd, name, status: 'busy' });
+        session(runningFile!, { pid: running.pid, procStart: running.start, sessionId: 's2', cwd, name, status: 'idle' });
+        expect(store.liveState(name)).toBe('idle');
+        expect(store.liveStates().get(name)).toBe('idle');
+      }
+    } finally {
+      frozen.end();
+      running.end();
+    }
+  });
+});
+
 describe('claudeMemoryDir', () => {
   const env = { CLAUDE_CONFIG_DIR: '/claude' };
   const memory = (root: string) => join('/claude', 'projects', encodeProjectDir(root), 'memory');
@@ -192,6 +233,14 @@ describe('shared/claude-paths', () => {
     expect(lastCustomTitle('{"type":"user"}')).toBeUndefined();
     const rest = Array.from({ length: 50 }, (_, i) => String(i + 3)).join(' ');
     expect(parseProcStart(`1 (a) b) ${rest}`)).toBe('22');
+  });
+
+  it('calls a process stopped only for the stop by a signal, whatever its name holds', () => {
+    expect(isStoppedStat('1 (claude) T 0')).toBe(true);
+    // Sleeping, running, waiting on the disk, dead and not yet reaped, held by a debugger.
+    for (const state of ['S', 'R', 'D', 'Z', 't']) expect(isStoppedStat(`1 (claude) ${state} 0`)).toBe(false);
+    expect(isStoppedStat('1 (a) T b) S 0')).toBe(false);
+    expect(isStoppedStat('no stat line')).toBe(false);
   });
 
   it('imports nothing outside its folder (it is copied into the hub plugin)', () => {

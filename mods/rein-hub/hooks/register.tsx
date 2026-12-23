@@ -261,6 +261,7 @@ export const register: Register = on => {
     if (!isOpen) {
       const busy = s.rows.filter(r => r.state === 'busy').length
       const exited = s.rows.filter(r => !r.isLead && r.state === 'exited').length
+      const stuck = s.rows.filter(r => !r.isLead && r.state === 'stuck').length
       const max = s.max !== undefined ? `/${s.max}` : ''
       const limits = limitParts(s.rateLimits, await $.clock.now(), false)
       return (
@@ -269,6 +270,7 @@ export const register: Register = on => {
           <Text dimColor> │ </Text>
           <Text>{`${activeCount(s.rows)}${max} ${w.active}`}</Text>
           <Text dimColor>{` · ${busy} ${w.busy}`}</Text>
+          {stuck > 0 && <Text color="error">{` · ${stuck} ${w.stuck}`}</Text>}
           {exited > 0 && <Text color="error">{` · ${exited} ${w.exited}`}</Text>}
           <Text dimColor> │ </Text>
           <Text>{`${totalCostText(s.rows)} ${w.est}`}</Text>
