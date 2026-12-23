@@ -203,7 +203,8 @@ words. Nothing is pushed or published, and the members stay open and idle.
    [note](team-notes.md). A member with a worktree commits on its own branch (`WIP:` when the work is not finished);
    one without a worktree commits nothing.
 2. The lead checks each worktree with `git status` and `git log`.
-3. A member keeps a [copy of what is in no commit](#a-copy-of-what-is-in-no-commit) of each folder that is shared.
+3. A member keeps a [copy of what is in no commit](#a-copy-of-what-is-in-no-commit) of each folder that is shared, and
+   of the worktree of a member that did not confirm.
 4. The lead writes the note `handoff`: the goal, what you decided, what is done, the next step of each member, the
    copies and what waits for you. A new read-only subagent reads it once, to find what is not clear.
 5. The lead tells you whether you can turn the computer off, what is in no commit and no copy, and how to come back:
@@ -230,8 +231,12 @@ It lists what is in no copy:
 - files whose name looks like a secret (`.env*`, `*.pem`, `*.key`, `id_*`), new or changed. This goes by the name
   only, so a copy can still hold a secret;
 - repositories inside the folder that are not submodules, and a submodule that git cannot work in;
-- what is staged, when it differs from both the last commit and the file. The copy holds the file;
+- what is staged, when it differs from both the last commit and the file, and a staged file mode that the file does
+  not have. The copy holds the file;
 - what cannot be read. Ignored files are not copied, and are not listed one by one.
+
+In a member's worktree it copies the whole worktree, from any folder of it, and runs no git there when rein cannot
+tell that the worktree is as it made it.
 
 To bring a file back: `git restore --source=<the reference> -- <file>`. `--delete` removes the copy, and prints the
 line that brings it back until git removes what nothing points to. With copies from more than one pause, name the date
@@ -244,11 +249,14 @@ back, and `git update-ref -d <the reference>` deletes one.
 ### A handoff for another machine
 
 `/pause --share` also prepares one file, `docs/handoff/<run>.md`, on a branch of its own, `rein/<run>/handoff`, which
-is never merged. It is committed in a temporary worktree, so your folder keeps its branch and what you staged. A member checks it, and what each branch to be sent adds, for keys and personal data. The lead then
-shows you the whole file, the repository and each branch with its commit, and asks. **Nothing is pushed without that
-yes**, and typing `--share` is not it.
+is never merged. It is committed in a temporary worktree, so your folder keeps its branch and what you staged. A later
+`--share` takes a new branch, `rein/<run>/handoff-2`, then `-3`, and the earlier handoff stays. A member checks the
+file, and what each branch to be sent adds, for keys and personal data. The lead then shows you the whole file in its
+reply, and asks in one short question, with the repository and each branch with its commit. **Nothing is pushed without
+that yes**, and typing `--share` is not it.
 
-On the other machine: `git fetch`, start a team, and tell the lead `go on from the branch rein/<run>/handoff`.
+On the other machine: `git fetch`, start a team, and tell the lead `go on from the branch rein/<run>/handoff`, or the
+numbered branch that the lead named.
 Conversations, notes, board, settings and what was in no commit stay on the first machine.
 
 ## Resuming a team

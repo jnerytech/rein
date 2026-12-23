@@ -149,7 +149,7 @@ of these in a new git repository and checks that `git status` is empty and that 
 | Your private personas for the project | `rein persona new --project` (or without a flag in `external` mode) | `~/.config/rein/projects/<key>/personas/<lang>/` | Not in the repository |
 | Saved teams of the project | `rein team ... --save --project` | `.rein/teams/` | No |
 | ADRs of the architect | the architect persona | `.rein/adr/` (`repo` mode) | No |
-| [Team notes](team-notes.md) and their index | `write_note`, `rein team note` | `.rein/memory/`, with its own `.gitignore` (`repo` mode) | No |
+| [Team notes](team-notes.md) and their index | `write_note`, `rein note` | `.rein/memory/`, with its own `.gitignore` (`repo` mode) | No |
 | Specs, project board, archived boards | a team's lead, `rein team prune` | `.rein/specs/`, `.rein/board/`, `.rein/boards/`: each also has a `.gitignore` of its own | No |
 | A run's task board | `rein team` | `.rein/runs/<run>/` (`repo` mode), with its own `.gitignore` | No |
 | Board and spec templates | you | `.rein/templates/` in both modes | No |

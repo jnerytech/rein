@@ -135,21 +135,55 @@ function lookAtEveryFile(folder: string, index: string, left: Left[]): void {
   }
 }
 
-/** Where git cannot work below the folder asked for: with any, it must not look into submodules. */
-interface Broken {
-  any: boolean;
-  /** The paths, in this repository, of such submodules. */
-  inside: string[];
+/**
+ * git is told not to look at the files inside a submodule, which has its own copy: it then does not fail at a broken
+ * submodule further down, and still takes the commit each submodule is at.
+ */
+const NOT_INSIDE = 'dirty';
+
+/** One file as git has it: its mode and the name of its content. */
+interface Version {
+  mode: string;
+  sha: string;
+}
+
+/** What is staged of each file, next to what the last commit has. */
+function stagedChanges(folder: string, index: string): Map<string, { committed: Version; staged: Version }> {
+  const raw = pieces(must(folder, 'read what is staged', ['diff', '--cached', '--raw', '-z', '--no-renames', '--no-abbrev', `--ignore-submodules=${NOT_INSIDE}`], { index }));
+  const found = new Map<string, { committed: Version; staged: Version }>();
+  // Two pieces for each file: `:<mode> <mode> <sha> <sha> <letter>`, then its path.
+  for (let i = 0; i + 1 < raw.length; i += 2) {
+    const [from = '', to = '', was = '', is = ''] = raw[i]!.slice(1).split(' ');
+    found.set(raw[i + 1]!, { committed: { mode: from, sha: was }, staged: { mode: to, sha: is } });
+  }
+  return found;
+}
+
+/** What is staged of `paths` that the copy, made of the files, does not hold. */
+function stagedOnly(folder: string, index: string, paths: readonly string[], before: ReturnType<typeof stagedChanges>): Left[] {
+  const copied = new Map<string, Version>();
+  for (const entry of pieces(must(folder, 'list the copy', ['ls-files', '-s', '-z'], { index }))) {
+    const [mode = '', sha = ''] = entry.split(' ');
+    copied.set(entry.slice(entry.indexOf('\t') + 1), { mode, sha });
+  }
+  return paths.flatMap((path) => {
+    const change = before.get(path);
+    if (!change) return [];
+    const { committed, staged } = change;
+    const file = copied.get(path);
+    if (staged.sha !== committed.sha && staged.sha !== file?.sha) return [{ path, why: 'what is staged differs from the file, and the staged version is not copied' }];
+    if (staged.mode !== committed.mode && staged.mode !== file?.mode) return [{ path, why: `the file mode that is staged, ${staged.mode}, is not the file's and is not copied; the content is` }];
+    return [];
+  });
 }
 
 /** Makes the commit of one repository's folder; undefined when the commits already hold it all. */
-function commitFolder(folder: string, index: string, run: string, broken: Broken): { commit?: string; left: Left[] } {
+function commitFolder(folder: string, index: string, run: string, broken: readonly string[]): { commit?: string; left: Left[] } {
   const left: Left[] = [];
   const head = git(folder, ['rev-parse', '-q', '--verify', 'HEAD^{commit}']).out.trim();
   lookAtEveryFile(folder, index, left);
 
-  const ignored = broken.any ? ['--ignore-submodules=all'] : [];
-  const status = git(folder, ['status', '--porcelain', '-z', '--untracked-files=all', '--no-renames', ...ignored], { index });
+  const status = git(folder, ['status', '--porcelain', '-z', '--untracked-files=all', '--no-renames', `--ignore-submodules=${NOT_INSIDE}`], { index });
   if (!status.ok) throw new RefusedError(`git could not read the state of ${folder}: ${status.err}`);
   const changed = pieces(status.out).map((entry) => ({ state: entry.slice(0, 2), path: entry.slice(3) }));
   for (const [, path] of status.err.matchAll(/^warning: could not open directory '(.*)':/gm)) left.push({ path: path!, why: 'rein could not read it' });
@@ -160,16 +194,15 @@ function commitFolder(folder: string, index: string, run: string, broken: Broken
   const unseen = changed.filter((c) => c.state === '??' && !c.path.endsWith('/') && !present(folder, c.path, left)).map((c) => c.path);
   const secrets = changed.map((c) => c.path).filter((path) => !path.endsWith('/') && SECRET_NAME.test(basename(path)));
   for (const path of secrets) left.push({ path, why: 'its name looks like a secret' });
-  // The copy takes the file: what is staged and is neither the last commit's nor the file's is in no copy.
-  for (const { state, path } of changed) {
-    if (/^[MAT][MTD]$/.test(state) && !secrets.includes(path)) left.push({ path, why: 'what is staged differs from the file, and the staged version is not copied' });
-  }
+  // The copy takes the file, so what was staged and then changed again is looked at before it is replaced.
+  const twice = changed.filter((c) => /^[MAT][MTD]$/.test(c.state) && !secrets.includes(c.path)).map((c) => c.path);
+  const before = twice.length ? stagedChanges(folder, index) : undefined;
 
-  const out = [...nested.map((path) => path.slice(0, -1)), ...secrets, ...unseen, ...broken.inside];
+  const out = [...nested.map((path) => path.slice(0, -1)), ...secrets, ...unseen, ...broken];
   // In a sparse checkout git passes over a file outside what is checked out, unless told otherwise (git 2.34).
   const sparse = git(folder, ['config', '--bool', 'core.sparseCheckout']).out.trim() === 'true' ? ['--sparse'] : [];
   // `core.safecrlf` would end the whole copy over one file's line endings.
-  const add = ['-c', 'core.safecrlf=false', 'add', '-A', '--ignore-errors', ...sparse, ...FROM_INPUT];
+  const add = ['-c', 'core.safecrlf=false', '-c', `diff.ignoreSubmodules=${NOT_INSIDE}`, 'add', '-A', '--ignore-errors', ...sparse, ...FROM_INPUT];
   const added = git(folder, add, { index, input: nulls(['.', ...out.map((path) => `:(exclude,literal)${path}`)]) });
   // 1: some file was not added, which is listed below. Anything else: nothing can be said to be copied.
   if (added.status !== 0 && added.status !== 1) throw new RefusedError(`git could not copy ${folder}: ${added.err}`);
@@ -178,8 +211,9 @@ function commitFolder(folder: string, index: string, run: string, broken: Broken
     const back = head ? ['reset', '-q', head] : ['rm', '--cached', '-q', '-f', '--ignore-unmatch'];
     must(folder, 'leave the secrets out', ['--literal-pathspecs', ...back, ...FROM_INPUT], { index, input: nulls(secrets) });
   }
+  if (before) left.push(...stagedOnly(folder, index, twice, before));
   const differs = [
-    ...pieces(must(folder, 'compare the copy', ['diff', '--name-only', '-z', '--no-renames', `--ignore-submodules=${broken.any ? 'all' : 'dirty'}`], { index })),
+    ...pieces(must(folder, 'compare the copy', ['diff', '--name-only', '-z', '--no-renames', `--ignore-submodules=${NOT_INSIDE}`], { index })),
     ...pieces(must(folder, 'compare the copy', ['ls-files', '-o', '--exclude-standard', '-z'], { index })),
   ];
   const named = new Set([...secrets, ...nested, ...unseen]);
@@ -194,7 +228,7 @@ function commitFolder(folder: string, index: string, run: string, broken: Broken
 
 const exists = (folder: string, ref: string): boolean => git(folder, ['rev-parse', '-q', '--verify', ref]).ok;
 
-function copyRepository(folder: string, run: string, ref: string, broken: Broken): RepositoryCopy {
+function copyRepository(folder: string, run: string, ref: string, broken: readonly string[]): RepositoryCopy {
   const dir = mkdtempSync(join(tmpdir(), 'rein-copy-'));
   try {
     const { commit, left } = commitFolder(folder, ownIndex(folder, dir), run, broken);
@@ -216,12 +250,11 @@ export function copyFolder(cwd: string, run: string, now: Date): RepositoryCopy[
   // One name for every repository, so that the date and time name the whole of one pause's copy.
   for (let n = 2; all.some((r) => exists(r.folder, ref)); n++) ref = `${COPY_REFS}/${run}/${time}-${n}`;
 
-  const any = all.some((r) => r.broken);
   return all.flatMap(({ folder, unopened, broken, brokenInside }, i) => {
     if (broken) return [{ folder, left: [], failed: broken }];
     let made: RepositoryCopy;
     try {
-      made = copyRepository(folder, run, ref, { any, inside: brokenInside });
+      made = copyRepository(folder, run, ref, brokenInside);
     } catch (err) {
       if (i === 0) throw err;
       return [{ folder, left: [], failed: (err as Error).message }];

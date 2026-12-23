@@ -225,8 +225,8 @@ uma sessão do Claude pode mandar texto a um membro no modelo de outra empresa s
 `rein team tell`, um comando de shell, é perguntado.
 
 Onde uma empresa administra os servidores MCP com um arquivo `managed-mcp.json`, o Claude Code não aceita nenhum outro,
-por isso o rein deixa o servidor dele de fora e as sessões escrevem com `rein team tell` e `rein team note`. Cada sessão tem um processo a
-mais, de cerca de 11 MB de memória; uma chamada de ferramenta inicia um segundo por uma fração de segundo. Isto não é o
+por isso o rein deixa o servidor dele de fora e as sessões escrevem com `rein team tell` e `rein note`. Cada sessão tem um processo a
+mais, de cerca de 11 MB de memória no início e 13 MB depois do uso; uma chamada de ferramenta inicia um segundo por uma fração de segundo. Isto não é o
 [`rein mcp`](mcp.md), que dá as suas equipes a um programa de fora delas.
 
 **Padrões das sessões.** A líder e cada membro começam com

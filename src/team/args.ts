@@ -83,8 +83,6 @@ export type TeamArgs =
   | { kind: 'member'; run: string; member: string; revived: boolean; removedAt?: string; refreshed?: boolean; files?: ProfileFiles }
   /** The text is not an argument: it comes from standard input (ADR 0021). */
   | { kind: 'tell'; to: string }
-  /** `subject` left out: the caller's own session note. */
-  | { kind: 'note'; subject?: string }
   /** A copy of what is in no commit of the folder (ADR 0023, section 3a); with `delete`, its copies. */
   | { kind: 'copy'; delete: boolean; time?: string; all?: boolean; run?: string };
 
@@ -264,12 +262,6 @@ export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.e
       // Never an argument: a shell could run part of a text on the way to it (ADR 0020, section 6).
       if (!to || to.startsWith('-') || extra.length) throw new UsageError('Usage: rein team tell <member|lead> < <file>. Write the text to a file first: it is never taken from the command line.');
       return { kind: 'tell', to };
-    }
-    case 'note': {
-      const [subject, ...extra] = rest;
-      // Never an argument, as for `tell`: the description and the text come from a file.
-      if (subject?.startsWith('-') || extra.length) throw new UsageError('Usage: rein team note [<subject>] < <file>. The first line of the file is the description; an empty file deletes the note.');
-      return { kind: 'note', ...(subject ? { subject } : {}) };
     }
     case 'copy': {
       const usage = 'rein team copy [--delete [<date-time> | --all]] [--run <run>]';

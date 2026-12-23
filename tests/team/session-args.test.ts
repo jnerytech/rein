@@ -149,7 +149,7 @@ describe("the team's notes in a session", () => {
       expect(session.allow).toEqual([`Read(${rule})`]);
       expect(session.prompt).toContain('## Team notes');
       expect(session.prompt).toContain(join(folder, 'MEMORY.md'));
-      expect(session.prompt).toContain('rein team note');
+      expect(session.prompt).toContain('rein note');
     }
     expect(member.deny).toEqual([`Edit(${rule})`]);
     expect(lead.deny).toEqual([]);
@@ -158,7 +158,7 @@ describe("the team's notes in a session", () => {
     // With no tool, nobody writes a file for a note: it would be in a worktree, and not yet checked for keys.
     for (const session of [lead, member]) {
       expect(session.prompt).toContain("<<'NOTE'");
-      expect(session.prompt).not.toContain('rein team note [<subject>] < <file>');
+      expect(session.prompt).not.toContain('rein note [<subject>] < <file>');
     }
   });
 
@@ -167,7 +167,7 @@ describe("the team's notes in a session", () => {
     writeFileSync(managedMcp, '{"mcpServers":{}}');
     const { member } = sessions(() => {}, { managedMcp });
     expect(member.hooks).toHaveLength(1);
-    expect(member.prompt).toContain('rein team note');
+    expect(member.prompt).toContain('rein note');
   });
 
   it('gives no rule and no line of a folder rein does not read, only the hook that says why', () => {

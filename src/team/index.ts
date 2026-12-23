@@ -45,6 +45,7 @@ import { guidedContextSession } from '../context-session.js';
 import type { ProfileSession } from '../profile-session.js';
 import { guidedProfile, type ProfileFlags } from './profiles.js';
 import { MAX_MAIL_TEXT } from '../shared/mail.js';
+import { copyStart } from './workspace.js';
 import { copyFolder, copyLines, deleteCopies, deleteLines } from './copy.js';
 import { writeNote } from './notes.js';
 import { tell } from './tell.js';
@@ -187,7 +188,7 @@ export async function carryOutChoice(result: MenuResult, catalog: PersonaCatalog
   }
 }
 
-/** What is piped to `rein team tell` or `rein team note`; reading stops soon after the most a message or a note holds. */
+/** What is piped to `rein team tell` or `rein note`; reading stops soon after the most a message or a note holds. */
 async function textFromInput(command: string, input: NodeJS.ReadStream = process.stdin): Promise<string> {
   if (input.isTTY) throw new UsageError(`There is no text: write it to a file and run ${command} < <file>.`);
   input.setEncoding('utf8');
@@ -197,6 +198,24 @@ async function textFromInput(command: string, input: NodeJS.ReadStream = process
     if (text.length > MAX_MAIL_TEXT) break;
   }
   return text;
+}
+
+/** `rein note [<subject>]`: writes a note of the project from standard input. Only a session of a team has notes yet. */
+export async function runNote(argv: readonly string[]): Promise<void> {
+  dropGitRepositoryEnv();
+  const [subject, ...extra] = argv;
+  // Never an argument, as for `rein team tell`: the description and the text come from a file.
+  if (subject?.startsWith('-') || extra.length) throw new UsageError('Usage: rein note [<subject>] < <file>. The first line of the file is the description; an empty file deletes the note.');
+  // Said before the text is read, so that nobody writes one for nothing.
+  if (!process.env[RUN_ENV]) throw new RefusedError('rein note works only in a session of a team for now. This session is not in a team, and nothing was written.');
+  const input = await textFromInput('rein note [<subject>]');
+  // Reading stopped there: what is left would be cut off.
+  if (input.length > MAX_MAIL_TEXT) throw new UsageError('That text is too long for a note. Nothing was written: make it shorter.');
+  const [description = '', ...body] = input.replace(/\r\n?/g, '\n').split('\n');
+  const text = body.join('\n').trim();
+  // An empty file deletes the note; one with a first line alone is more likely a mistake than a wish to delete.
+  if (!text && input.trim()) throw new UsageError('There is no text after the first line, which is the description. An empty file deletes the note.');
+  printOut(writeNote({ description: description.trim(), text, subject: subject || undefined }));
 }
 
 /** Entry point for `rein team ...`. */
@@ -342,28 +361,18 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
       if (!told.isOnItsWay) process.exitCode = 1;
       return;
     }
-    case 'note': {
-      const input = await textFromInput('rein team note [<subject>]');
-      // Reading stopped there: what is left would be cut off.
-      if (input.length > MAX_MAIL_TEXT) throw new UsageError('That text is too long for a note. Nothing was written: make it shorter.');
-      const [description = '', ...body] = input.replace(/\r\n?/g, '\n').split('\n');
-      const text = body.join('\n').trim();
-      // An empty file deletes the note; one with a first line alone is more likely a mistake than a wish to delete.
-      if (!text && input.trim()) throw new UsageError('There is no text after the first line, which is the description. An empty file deletes the note.');
-      printOut(writeNote({ description: description.trim(), text, subject: args.subject }));
-      return;
-    }
     case 'copy': {
       const run = await pickRun(args.run, 'rein team copy', true);
       const own = process.env[RUN_ENV];
       if (args.delete && own && run.run !== own) throw new RefusedError(`A session of a team deletes the copies of its own team, ${own}. Nothing was deleted.`);
+      const folder = copyStart(process.cwd(), realPorts());
       if (args.delete) {
-        const done = deleteCopies(process.cwd(), run.run, args);
+        const done = deleteCopies(folder, run.run, args);
         for (const line of deleteLines(done, run.run)) printOut(line);
         if (done.found.length && !done.deleted.length) process.exitCode = 1;
         return;
       }
-      const copies = copyFolder(process.cwd(), run.run, new Date());
+      const copies = copyFolder(folder, run.run, new Date());
       for (const line of copyLines(copies)) printOut(line);
       if (copies.some((copy) => copy.failed)) process.exitCode = 1;
       return;

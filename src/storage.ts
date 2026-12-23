@@ -314,7 +314,10 @@ export function trackedNotes(root: string): string[] {
   const seen = new Map<string, boolean>();
   const isRein = (name: string): boolean => {
     let is = seen.get(name);
-    if (is === undefined) seen.set(name, (is = identity(join(root, name)) === rein));
+    if (is === undefined) {
+      is = identity(join(root, name)) === rein;
+      seen.set(name, is);
+    }
     return is;
   };
   const whole = `${REIN_DIR}/memory`;

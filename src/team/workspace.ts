@@ -1,6 +1,7 @@
 import { existsSync, lstatSync, mkdirSync, rmdirSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { RefusedError } from '../args.js';
+import { isUnder } from '../file-place.js';
 import { plain } from '../fs-util.js';
 import { checkoutRoot, contextRoot, physical, realRoot, sameFolder, onDiskName } from '../locations.js';
 import { textsFor } from '../menu-texts.js';
@@ -450,6 +451,28 @@ function makeRunFolder(run: TeamRun, member: RunMember, spec: WorktreeSpec, port
 export function mayReadFolder(run: TeamRun, member: RunMember, ports: TeamPorts): boolean {
   const spec = worktreeSpec(run, member, ports);
   return !spec || !existsSync(spec.path) || !gitRefusal(ports.git, spec);
+}
+
+/**
+ * The folder `rein team copy` starts from when run in `cwd`. Inside a member's worktree it is that worktree,
+ * and only when rein may run git there: not a repository the member made below it.
+ */
+export function copyStart(cwd: string, ports: TeamPorts): string {
+  const at = realFolder(cwd);
+  for (const run of ports.runs.list()) {
+    for (const member of run.members) {
+      if (!member.worktree || !isUnder(realFolder(member.worktree.root), at)) continue;
+      const spec = worktreeSpec(run, member, ports);
+      const refused = spec && gitRefusal(ports.git, spec);
+      if (refused) {
+        const texts = textsFor(run.options.lang).place;
+        const folder = plain(member.worktree.root);
+        throw new WorktreeError(refused.kind === 'files' ? texts.changed(folder) : texts.ownSettings(folder, plain(refused.file), refused.keys.map(plain).join(', ')));
+      }
+      return member.worktree.root;
+    }
+  }
+  return cwd;
 }
 
 /** Refuses to start a member in a folder that git does not confirm as its worktree. */

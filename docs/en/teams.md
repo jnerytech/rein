@@ -225,7 +225,7 @@ can send text to a member on another company's model without asking you. The sam
 shell command, is asked about.
 
 Where a company manages the MCP servers with a `managed-mcp.json` file, Claude Code takes no other, so rein leaves its
-server out and the sessions write with `rein team tell` and `rein team note`. Each session has one more process, of about 11 MB of memory; a
+server out and the sessions write with `rein team tell` and `rein note`. Each session has one more process, of about 11 MB of memory at the start and 13 MB after use; a
 tool call starts a second one for a fraction of a second. This is not [`rein mcp`](mcp.md), which gives your teams to a
 program outside them.
 

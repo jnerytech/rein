@@ -8,7 +8,7 @@ import { reinManual } from '../manual.js';
 import { complementNames, type PersonaCatalog } from '../personas.js';
 import { contextRoot, reinConfigDir } from '../locations.js';
 import { notesProblem } from '../notes.js';
-import { contextInUse, lookupProject, notesFolder, pendingSetup, projectStorage, specsTracked } from '../project.js';
+import { contextInUse, lookupProject, notesFolder, pendingSetup, specsTracked } from '../project.js';
 import { inWorkTree } from '../storage.js';
 import { SNAPSHOT_FLAG } from '../claude-cli.js';
 import { hubPluginArgs } from './hub.js';

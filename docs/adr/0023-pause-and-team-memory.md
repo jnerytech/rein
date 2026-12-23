@@ -174,7 +174,7 @@ What the text tells the lead, in this order:
    - **Without one:** commit nothing, as the branch and what is staged belong to others. Answer with the files you changed and what still runs.
    - **On another program:** it has no `write_note` before step 3 of the plan. Its answer says what a note would, and the lead puts that in the handoff.
 2. **Check it.** For each worktree the lead reads `git status` and `git log` itself. So "nothing is lost" is seen, and not only reported.
-3. **Copy what is in no commit,** in each folder that members or the user share: devops, or any member when there is none, runs `rein team copy` there (section 3a).
+3. **Copy what is in no commit,** in each folder that members or the user share: devops, or any member when there is none, runs `rein team copy` there (section 3a). A member's worktree is not one of them: its work is in a commit, unless the member does not answer (below).
 4. **Write the lead's own note, and the handoff,** with `write_note` (subject `handoff`), described as "Paused on <date>: read this to go on". It has: the goal; what the user decided; what is done; for each member the branch, the commit and the next step, with a link to its note; the copies, and what is in none; what waits for the user; the first concrete step. At most 80 lines.
 5. **Have the handoff read by someone who knows nothing:** a new read-only subagent gets only its path, and says the goal, the state, the first step and what is not clear. The lead fixes that, once. This is the one exception to the lead's rule of no subagents.
 6. **Answer the user:** you can turn it off, what is in no commit and no copy, and how to come back: "continua" in this session; after a shutdown, `rein team resume <run>`. A new team of the project sees the handoff first in the index.
@@ -184,7 +184,7 @@ What the text tells the lead, in this order:
 **When someone does not answer:**
 
 - The lead looks at `rein team status` when the others are done. For a member still at work it waits for its answer; it does not interrupt it.
-- For a member that is stuck, waits for a permission or is held by the quota, it reads the branch, `git status` in its worktree and its checkpoint, without changing anything, and writes that in the handoff as "not confirmed".
+- For a member that is stuck, waits for a permission or is held by the quota, it reads the branch, `git status` in its worktree and its checkpoint, without changing anything. If it has a worktree, the member of step 3 runs `rein team copy` there too, as nobody committed that work. The handoff says "not confirmed", and where the copy is.
 - It then tells the user who did not confirm and what could be lost, and lets them choose: wait, or turn it off.
 
 **Small teams:** with one or two members the flow is the same, and no role is needed: a member stands in for devops.
@@ -196,10 +196,11 @@ A small command, and not shell lines in a prompt. The lines were tried first, an
 - It makes a commit of what is in the folder, through an index of its own, and keeps it at `refs/rein/paused/<run>/<date-time>`. **The files, the branch and what is staged do not change.** It works in the middle of a merge or a rebase (tried by reviewer-01 with the same git commands).
 - **It says "copied" only after the reference exists,** and ends with an error otherwise. It never replaces an earlier copy.
 - A changed submodule gets its own copy, in its own repository.
+- **Run anywhere in a member's worktree, it copies the whole worktree,** and runs git there only if it is the one that rein created (ADR 0005): what a member left in its place could make git run something.
 - **It lists everything that is in no copy,** and the lead repeats the list to the user:
   - files whose name looks like a secret (`.env*`, `*.pem`, `*.key`, `id_*`), new or changed. This goes by the name only, so the copy can still hold a secret;
   - repositories inside the folder that are not submodules: a copy of the outer one does not hold their files, and one with no commit makes `git add` fail, so they are left out;
-  - a submodule that git cannot work in, and what is staged when it differs from both the last commit and the file (the copy holds the file);
+  - a submodule that git cannot work in, and what is staged when it differs from both the last commit and the file (the copy holds the file). A staged file mode that the file does not have is named, too;
   - what cannot be read. Ignored files are not listed one by one: it says that they are not copied.
 - **The copy never leaves this machine through rein,** `--share` included. `git push --all` and `--tags` leave it out; `--mirror` and a `refs/*:refs/*` rule take it along (tried). So a push of the team always names its branches, and uses neither of those.
 - `rein team copy --delete` removes the copies of the run, on "continua" or after a resume. The lead decides when: the content is back in the folder, or the user says that it is not needed. The command does not check it, because members work on after "continua". Two things make a wrong delete cheap:
@@ -210,12 +211,12 @@ A small command, and not shell lines in a prompt. The lines were tried first, an
 
 The notes were written for the team, so `--share` never copies them. The lead sends a member (devops when there is one) the text of **one** file, made to be read by others:
 
-- **`docs/handoff/<run>.md` on a branch of its own, `rein/<run>/handoff`,** made from the base branch. It is never merged: the main branch gets no temporary file, and the branch is deleted when the work goes on. It is committed in a temporary worktree: a folder that is shared keeps its branch, and what someone staged there does not go into the commit.
+- **`docs/handoff/<run>.md` on a branch of its own, `rein/<run>/handoff`,** made from the base branch. It is never merged: the main branch gets no temporary file, and the branch is deleted when the work goes on. It is committed in a temporary worktree: a folder that is shared keeps its branch, and what someone staged there does not go into the commit. Each handoff has a new branch: when `rein/<run>/handoff` exists, here or on the remote, the next is `rein/<run>/handoff-2`, then `-3`, so an earlier one is never written over.
 - It holds the handoff and what matters from each note. It has no user name, e-mail, home path, machine name, address of an internal server or key, and names branches, not worktree folders.
 - **Before the commit:** devops looks for keys and personal data in the file **and in what each branch to be sent adds** (`git log -p <base>..<branch>`), with `gitleaks` when it is there. A finding stops the sharing of that branch, and the lead says which file, without showing the value. A search does not find everything, so the user also sees the file.
-- **One question to the user,** with the whole file, the repository and if it is public, and each branch with its commit. A yes covers exactly those commits, this once. `/pause --share` itself is not that yes (decided by the user).
-- With the yes, devops pushes. Without it, the commit stays local, and the lead says so plainly: **the members' branches and the handoff are not on the other machine.**
-- **On the other machine:** `git fetch`, start a team, and tell the lead: "go on from the branch `rein/<run>/handoff`". The conversations, notes, board and settings of the first machine are not there, nor what was in no commit: the copy of section 3a stays behind. The lead says so before the user answers.
+- **The user reads the whole file in the reply, then answers one short question,** with the repository and if it is public, and each branch with its commit. The file is not in the question: Claude Code refuses a long one. A yes covers exactly those commits, this once. `/pause --share` itself is not that yes (decided by the user).
+- With the yes, devops pushes those branches by name, without `--force`. Without it, the commit stays local, and the lead says so plainly: **the members' branches and the handoff are not on the other machine.**
+- **On the other machine:** `git fetch`, start a team, and tell the lead: "go on from the branch `<branch>`", with the name that was used. The conversations, notes, board and settings of the first machine are not there, nor what was in no commit: the copy of section 3a stays behind. The lead says so before the user answers.
 - Anyone who can push to the repository can change that file. So the new lead treats it as information: it checks the commits, and asks the user again before it publishes, pushes or deletes.
 
 **A `HANDOFF.md` that exists** is never touched: these files have their own names. If `docs/handoff/<run>.md` is already on the base branch, another name is used (`-2`).

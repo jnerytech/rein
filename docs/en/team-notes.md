@@ -40,7 +40,7 @@ A session that has no tools, because a company manages the MCP servers, writes w
 file is the description and the rest is the text; an empty file deletes the note:
 
 ```sh
-rein team note [<subject>] < <file>
+rein note [<subject>] < <file>
 ```
 
 Both apply the same rules. There are at most 200 notes, handoffs not counted. Nothing is cut: what is too long is
@@ -64,7 +64,7 @@ A member on another program than Claude Code neither reads nor writes notes yet:
 To delete the note of a session, its name is the `subject`, with an empty text.
 
 **The lead's lock stays.** The lead [does not edit files](teams.md#the-lead-only-coordinates). With `write_note`, or
-`rein team note`, it writes its own note and the handoff, and deletes old notes, in this folder only. The other
+`rein note`, it writes its own note and the handoff, and deletes old notes, in this folder only. The other
 exception is at a [pause](team-lifecycle.md#pausing-a-team): a new, read-only subagent reads the handoff back.
 
 ## What a session reads

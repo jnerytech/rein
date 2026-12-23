@@ -40,7 +40,7 @@ export const isHandoff = (name: string): boolean => name.endsWith(`_${HANDOFF}`)
 export const noteFile = (folder: string, name: string): string => join(folder, `${name}.md`);
 
 /** One line, with no control or invisible character and nothing that could open or close a frame. */
-export const oneLine = (text: string): string => clean(text).replace(/\s+/g, ' ').replace(/</g, '‹').replace(/>/g, '›').trim();
+export const oneLine = (text: string): string => clean(text).replace(/\s+/g, ' ').replaceAll('<', '‹').replaceAll('>', '›').trim();
 
 /** Why rein neither reads nor writes notes in a folder. */
 export type NotesProblem = 'link' | 'tracked' | 'open';
@@ -66,7 +66,7 @@ export function notesProblem(folder: string): NotesProblem | undefined {
 
 /** A value of the frontmatter, quoted as rein writes it or as a person may. */
 function field(head: string, key: string): string {
-  const value = new RegExp(`^[ \\t]*${key}:[ \\t]*(.*?)[ \\t]*$`, 'm').exec(head)?.[1] ?? '';
+  const value = new RegExp(String.raw`^[ \t]*${key}:[ \t]*(.*?)[ \t]*$`, 'm').exec(head)?.[1] ?? '';
   if (value.startsWith('"')) {
     try {
       return String(JSON.parse(value));
@@ -162,7 +162,7 @@ const KEYS = [
   /\bsk-ant-[A-Za-z0-9_-]{8}/,
   /\bsk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{32}/,
   /\bgh[pousr]_[A-Za-z0-9]{20}/,
-  /\bgithub_pat_[A-Za-z0-9_]{20}/,
+  /\bgithub_pat_\w{20}/,
   /\bglpat-[A-Za-z0-9_-]{20}/,
   /\bnpm_[A-Za-z0-9]{36}/,
   /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/,

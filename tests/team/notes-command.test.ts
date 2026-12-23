@@ -1,10 +1,10 @@
-/** `rein team note` (ADR 0023, section 1a): what it reads, and thirty built commands writing at once. */
+/** `rein note` (ADR 0023, section 1a): what it reads, and thirty built commands writing at once. */
 import { execFileSync, spawn } from 'node:child_process';
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { Readable } from 'node:stream';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { runTeam } from '../../src/team/index.js';
+import { runNote } from '../../src/team/index.js';
 import { sh } from '../fakes/repo.js';
 import { tmpDir } from '../fakes/tmp.js';
 
@@ -48,7 +48,7 @@ function world() {
   return { base, env, folder: join(cwd, '.rein', 'memory') };
 }
 
-describe('rein team note', () => {
+describe('rein note', () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
@@ -62,7 +62,7 @@ describe('rein team note', () => {
     const lines: string[] = [];
     vi.spyOn(console, 'log').mockImplementation((line: string) => void lines.push(line));
     try {
-      await runTeam(['note', ...args], new Map());
+      await runNote(args);
     } finally {
       Object.defineProperty(process, 'stdin', stdin);
     }
@@ -83,9 +83,21 @@ describe('rein team note', () => {
     expect(() => readdirSync(w.folder)).toThrow();
   });
 
+  it('takes a subject alone as an argument', async () => {
+    const w = world();
+    for (const args of [['a', 'b'], ['--force']]) await expect(note(w, 'd\ntext', ...args)).rejects.toThrow('rein note [<subject>]');
+  });
+
+  it('says outside a team that it works only in one, before it reads anything', async () => {
+    const w = world();
+    w.env.REIN_TEAM_RUN = '';
+    await expect(note(w, '', 'build')).rejects.toThrow('rein note works only in a session of a team for now.');
+    expect(() => readdirSync(w.folder)).toThrow();
+  });
+
   const run = (w: ReturnType<typeof world>, input: string, subject: string) =>
     new Promise<{ status: number | null; said: string }>((done, failed) => {
-      const child = spawn(process.execPath, [cli, 'team', 'note', subject], { cwd: w.base, env: w.env });
+      const child = spawn(process.execPath, [cli, 'note', subject], { cwd: w.base, env: w.env });
       let said = '';
       child.stdout.on('data', (data) => (said += data));
       child.stderr.on('data', (data) => (said += data));

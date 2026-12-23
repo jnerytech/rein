@@ -29,7 +29,7 @@ describe('rein team copy', () => {
   });
 
   /** A repository with two teams on record; the command runs in it, in a session of `RUN` when `inSession`. */
-  function world(inSession = true) {
+  function world(inSession = true, members: (cwd: string) => unknown[] = () => []) {
     const base = realpathSync(tmpDir('rein-team-copy-'));
     const cwd = join(base, 'shop');
     mkdirSync(cwd);
@@ -43,7 +43,7 @@ describe('rein team copy', () => {
     for (const run of [RUN, OTHER]) {
       writeFileSync(
         join(teams, `${run}.json`),
-        JSON.stringify({ schemaVersion: 5, run, team: 'team', cwd, startedAt: '2026-12-22T09:00:00.000Z', lead: { persona: 'lead', session: `${run}-lead-01` }, members: [], options: { lang: 'en' }, stoppedAt: '2026-12-22T10:00:00.000Z' }),
+        JSON.stringify({ schemaVersion: 5, run, team: 'team', cwd, startedAt: '2026-12-22T09:00:00.000Z', lead: { persona: 'lead', session: `${run}-lead-01` }, members: run === RUN ? members(cwd) : [], options: { lang: 'en', ...(run === RUN && members(cwd).length ? { worktrees: { base: 'main', integrator: 'lead' } } : {}) }, stoppedAt: '2026-12-22T10:00:00.000Z' }),
       );
     }
     for (const [name, value] of Object.entries({ HOME: base, USERPROFILE: base, XDG_STATE_HOME: join(base, 'state'), XDG_CONFIG_HOME: join(base, 'config'), REIN_TEAM_RUN: inSession ? RUN : '' })) vi.stubEnv(name, value);
@@ -79,6 +79,37 @@ describe('rein team copy', () => {
     const w = world(false);
     await w.run('--run', OTHER);
     await w.run('--delete', '--run', OTHER);
+    expect(w.refs()).toEqual([]);
+  });
+
+  /** `world` with a member `dev-01` in a worktree of its own, where the command then runs. */
+  function memberWorld() {
+    const at = (cwd: string) => join(cwd, '..', 'wt', 'dev-01');
+    const w = world(true, (cwd) => [{ name: 'dev-01', persona: 'developer', session: `${RUN}-dev-01`, worktree: { root: at(cwd), cwd: at(cwd), branch: `rein/${RUN}/dev-01` } }]);
+    const root = join(w.cwd, '..', 'wt', 'dev-01');
+    sh(w.cwd, 'worktree', 'add', '--quiet', '-b', `rein/${RUN}/dev-01`, root);
+    write(join(root, 'wip.txt'), 'wip\n');
+    vi.spyOn(process, 'cwd').mockReturnValue(realpathSync(root));
+    return { ...w, root: realpathSync(root) };
+  }
+
+  it('copies the whole worktree of a member from a folder below it, not a repository made there', async () => {
+    const w = memberWorld();
+    const below = join(w.root, 'sub');
+    mkdirSync(below);
+    sh(below, 'init', '--quiet');
+    write(join(below, 'x.txt'), 'x\n');
+    vi.spyOn(process, 'cwd').mockReturnValue(below);
+    expect(await w.run()).toContain(`Copied ${w.root} to refs/rein/paused/${RUN}/`);
+  });
+
+  it('runs no git in a member\'s worktree whose git files are not as rein made them', async () => {
+    const w = memberWorld();
+    // git hides this file on Windows, where a hidden file is not written over.
+    rmSync(join(w.root, '.git'));
+    write(join(w.root, '.git'), `gitdir: ${join(w.cwd, '.git')}\n`);
+    await expect(w.run()).rejects.toThrow(/its git files are not as rein made them/);
+    await expect(w.run('--delete')).rejects.toThrow(/its git files are not as rein made them/);
     expect(w.refs()).toEqual([]);
   });
 

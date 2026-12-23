@@ -57,7 +57,7 @@ In a team, rein guards your session: editing a file is refused with "rein: the l
 
 Whatever you want in a file, plans and handoffs included, goes to a member at once: the persona that fits, idle first, else recruited. Send the content and give the user the full path, instead of reporting the refusal or pasting the text.
 
-One exception, the team's notes: `write_note` (or `rein team note`, with no such tool) writes your own note and the handoff of a pause, and deletes old notes, only in the notes folder.
+One exception, the team's notes: `write_note` (or `rein note`, with no such tool) writes your own note and the handoff of a pause, and deletes old notes, only in the notes folder.
 
 You may write only in your Claude Code memory (`memory/`). The project's context is the user's; when it looks wrong, tell them how to update it.
 
