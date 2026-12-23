@@ -279,7 +279,7 @@ export function endLike(end: SessionEnd): void {
 }
 
 /** The longest system prompt rein builds: what one argument can carry on Linux, where the text still is one beside a user's file. */
-const MAX_PROMPT_BYTES = 128 * 1024 - 1;
+export const MAX_PROMPT_BYTES = 128 * 1024 - 1;
 
 /**
  * `prompt`, then the project context of `persona`, then `appendix`: the system prompt, and the

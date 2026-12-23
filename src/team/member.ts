@@ -17,12 +17,19 @@ function describe(catalog: PersonaCatalog, persona: string, lang: string): strin
   return variant.source === 'built-in' ? resolveVariant(entry, DEFAULT_LANG).variant.description : variant.description;
 }
 
-function teammateLines(run: TeamRun, catalog: PersonaCatalog, except?: string): string[] {
+/** How a Claude session is told that a member is on another program, and so not reached with SendMessage; '' for one on Claude Code. */
+function programMark(member: RunMember): string {
+  return member.program ? ` ${teamText('team-teammate-program', { PROGRAM: member.program.name, NAME: member.name })}` : '';
+}
+
+/** The teammates of `reader`: a Claude member addresses them by session, one on another program by name. */
+function teammateLines(run: TeamRun, catalog: PersonaCatalog, reader: RunMember): string[] {
   return activeMembers(run)
-    .filter((m) => m.name !== except)
+    .filter((m) => m.name !== reader.name)
     .map((m) => {
       const description = describe(catalog, m.persona, run.options.lang);
-      return `- ${m.session} — ${m.name} (${m.persona})${description ? `: ${description}` : ''}`;
+      const about = `${m.name} (${m.persona})${description ? `: ${description}` : ''}`;
+      return reader.program ? `- ${about}` : `- ${m.session} — ${about}${programMark(m)}`;
     });
 }
 
@@ -70,8 +77,9 @@ function workspaceLine(run: TeamRun, member: RunMember, catalog: PersonaCatalog)
 /** Appended to a member's persona: who it is, who its teammates are and how the team works. */
 export function memberPreamble(run: TeamRun, member: RunMember, catalog: PersonaCatalog, board: string, specsTracked = false): string {
   const lang = run.options.lang;
-  const others = teammateLines(run, catalog, member.name);
-  const preamble = teamText('team-preamble', {
+  const others = teammateLines(run, catalog, member);
+  const onAnother = member.program !== undefined;
+  const preamble = teamText(onAnother ? 'team-preamble-opencode' : 'team-preamble', {
     NAME: member.name,
     RUN: run.run,
     SESSION: member.session,
@@ -80,7 +88,7 @@ export function memberPreamble(run: TeamRun, member: RunMember, catalog: Persona
     SPECS: specsPath(run, board),
     WORKSPACE: workspaceLine(run, member, catalog),
     TEAMMATES: others.length
-      ? teamText('team-preamble-teammates', { LIST: others.join('\n') })
+      ? teamText(onAnother ? 'team-preamble-teammates-opencode' : 'team-preamble-teammates', { LIST: others.join('\n') })
       : teamText('team-preamble-alone'),
   });
   // The pm writes the specs, so it commits them where git tracks them (ADR 0011, section 3).
@@ -171,6 +179,7 @@ export function teamDescription(run: TeamRun, catalog: PersonaCatalog, board: st
       DESCRIPTION: description ? `: ${description}` : '',
       SESSION: m.session,
       ATTACH: attachLine(m, host, lang),
+      MARK: programMark(m),
     });
     return m.worktree ? `${line}\n  ${teamText('team-description-member-worktree', { BRANCH: m.worktree.branch })}` : line;
   });
@@ -205,6 +214,7 @@ export function projectSetup(): string {
  */
 export function memberKickoff(run: TeamRun, member: RunMember): string {
   const late = member.addedAt > run.startedAt;
+  if (member.program) return teamText(late ? 'team-kickoff-late-opencode' : 'team-kickoff-opencode');
   return teamText(late ? 'team-kickoff-late' : 'team-kickoff', { LEAD: run.lead.session });
 }
 

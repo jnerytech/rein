@@ -544,6 +544,8 @@ export interface PersonaContext {
   tier?: Tier;
   /** Where the shared blocks are read from (default: the built-in ones). */
   blockDir?: string;
+  /** The program a member runs on in place of Claude Code (ADR 0021): `{{CLAUDE_CODE}}` then speaks of that one. */
+  program?: string;
   /** Where the guides are found (default: the built-in ones). */
   guideDir?: string;
 }
@@ -571,7 +573,7 @@ export function renderPersona(body: string, context: PersonaContext): string {
     })
     .join('\n');
   return body
-    .replaceAll('{{CLAUDE_CODE}}', () => readBlock('claude-code', DEFAULT_LANG, context.blockDir))
+    .replaceAll('{{CLAUDE_CODE}}', () => readBlock(context.program === 'opencode' ? 'opencode' : 'claude-code', DEFAULT_LANG, context.blockDir))
     .replaceAll('{{EARS_GUIDE}}', () => guidePath('ears-specs', context.guideDir))
     .replaceAll('{{MAINTAINER_GUIDE}}', () => guidePath('maintainer-outline', context.guideDir))
     .replaceAll('{{ADR_DIR}}', () => context.adrDir ?? NO_ADR_DIR)

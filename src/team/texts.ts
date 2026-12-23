@@ -4,7 +4,10 @@ import { DEFAULT_LANG } from '../options.js';
 /** Every text of a team's sessions, one `blocks/en/<name>.md`: what is sent to a model is English (ADR 0016). */
 export const TEAM_TEXT_NAMES = [
   'team-preamble',
+  'team-preamble-opencode',
   'team-preamble-teammates',
+  'team-preamble-teammates-opencode',
+  'team-teammate-program',
   'team-preamble-alone',
   'team-preamble-shared',
   'team-preamble-worktree',
@@ -36,6 +39,9 @@ export const TEAM_TEXT_NAMES = [
   'team-resume-fresh',
   'team-kickoff',
   'team-kickoff-late',
+  'team-kickoff-opencode',
+  'team-kickoff-late-opencode',
+  'team-repo-instructions',
   'team-revival',
   'team-revival-removed',
   'team-refresh',
