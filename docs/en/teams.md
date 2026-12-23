@@ -119,7 +119,8 @@ off: keep teams on separate parts of the code.
 
 **Status as data.** `rein team status --json` prints the same teams as JSON, for scripts: each team's name, project folder
 name, state, number of members, start time and quota level, and for the lead and each member the persona, state, model,
-effort, branch, context use and estimated cost, as the [hub](hub.md) last wrote them. It leaves out full paths, tmux and
+effort, branch, context use and estimated cost, as the [hub](hub.md) last wrote them. Times are in the local time of this
+machine, with the offset, and `stateMeanings` says what each state found means. It leaves out full paths, tmux and
 session names, process ids, the account, the gateway, network options and the board. The [MCP server](mcp.md) gives the same
 data to another AI program.
 
@@ -208,6 +209,22 @@ session names and attach commands, plus a manual of rein's commands. To see ever
 context and cost while they work, use the [rein hub](hub.md#watching-the-team-the-rein-hub) above the
 lead's prompt. Members get a preamble with their teammates and the team's rules, and introduce
 themselves to the lead when they start.
+
+**The team's tools.** The lead and every member on Claude Code also get three tools from rein, through a small MCP
+server of the session: `send_message` writes to a session that `SendMessage` cannot reach, a member on another program
+than Claude Code, and the text arrives as written; between two Claude Code sessions it answers with the session to use
+with `SendMessage`. `team_status` and `read_board` show the session's own team and its board.
+
+There is nothing to set up: rein gives the server to the team's sessions alone, and your own MCP servers stay. The server
+is named `rein-team-` and eight characters of the run's own, so that a server of yours or of a project does not take its
+place. Claude Code asks no permission for these three tools. So in the `default` permission mode too, a Claude session
+can send text to a member on another company's model without asking you. The same text through `rein team tell`, a
+shell command, is asked about.
+
+Where a company manages the MCP servers with a `managed-mcp.json` file, Claude Code takes no other, so rein leaves its
+server out and the sessions write with `rein team tell`. Each session has one more process, of about 11 MB of memory; a
+tool call starts a second one for a fraction of a second. This is not [`rein mcp`](mcp.md), which gives your teams to a
+program outside them.
 
 **Session defaults.** The lead and every member start with
 [compaction at 400K](usage.md#context-window-compaction-at-400k) (a team can choose
@@ -311,14 +328,14 @@ git -C ~/code/rein worktree lock --reason 'rein team rein-team-01' ~/rein/rein/w
 # developer-01: tmux session rein-rein-team-01-developer-01
 (cd ~/rein/rein/worktrees/rein-team-01/developer-01 && tmux new-session -d -s rein-rein-team-01-developer-01 -x 200 -y 50 -e 'PATH=…' -- node …/dist/cli.js team member rein-team-01 developer-01)
 tmux set-option -t =rein-rein-team-01-developer-01: remain-on-exit on
-#   which runs: claude --dangerously-skip-permissions --append-system-prompt-file <developer persona + team preamble> --model sonnet --effort high --autocompact 400000 --name rein-team-01-developer-01 'Introduce yourself to the lead (rein-team-01-lead-01) in one line with SendMessage, then wait for work.'
+#   which runs: claude --dangerously-skip-permissions --append-system-prompt-file <developer persona + team preamble> --model sonnet --effort high --autocompact 400000 --name rein-team-01-developer-01 --mcp-config '{"mcpServers":{"rein-team-…":…}}' --settings '{…}' 'Introduce yourself to the lead (rein-team-01-lead-01) in one line with SendMessage, then wait for work.'
 # make ~/.config/rein/projects/rein-3fa9c1e2
 # make ~/.local/state/rein/teams/rein-team-01
 # make ~/code/rein/.rein/runs/rein-team-01
 # make ~/code/rein/.rein/specs
 # write ~/code/rein/.rein/runs/rein-team-01/board.md, the task board, from …/templates/en/board.md
 # lead, in this terminal:
-REIN_TEAM_RUN=rein-team-01 REIN_LEAD_MEMORY=~/.claude/projects/-home-me-code-rein/memory claude --remote-control --dangerously-skip-permissions --append-system-prompt-file <lead persona + team> --model opus --effort medium --autocompact 400000 --name rein-team-01-lead-01 --plugin-dir …/mods/rein-hub --settings <lead guard>
+REIN_TEAM_RUN=rein-team-01 REIN_LEAD_MEMORY=~/.claude/projects/-home-me-code-rein/memory claude --remote-control --dangerously-skip-permissions --append-system-prompt-file <lead persona + team> --model opus --effort medium --autocompact 400000 --name rein-team-01-lead-01 --mcp-config '{"mcpServers":{"rein-team-…":…}}' --settings <lead guard> --plugin-dir …/mods/rein-hub
 ```
 
 Outside a git repository (or with `--no-worktrees`) the `git` lines are not there,

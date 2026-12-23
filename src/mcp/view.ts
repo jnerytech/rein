@@ -61,6 +61,8 @@ export interface TeamView extends TeamSummary {
   /** When the figures were taken, and why they are old or absent. */
   figures: { at?: string; note?: string };
   sessions: SessionView[];
+  /** What each state found in `sessions` means. */
+  stateMeanings: Record<string, string>;
   note?: string;
 }
 
@@ -68,9 +70,34 @@ export interface TeamView extends TeamSummary {
 const STATES = new Set(['busy', 'idle', 'waiting', 'error', 'running', 'starting', 'exited', 'stopped', 'removed']);
 const shownState = (state: unknown): string => (state === 'shell' ? 'idle' : typeof state === 'string' && STATES.has(state) ? state : 'unknown');
 
-function isoTime(value: unknown): string | undefined {
+/** Said with each answer, for the states in it: an agent does not know by the word that a `waiting` session is often the user's turn. */
+const STATE_MEANINGS: Readonly<Record<string, string>> = {
+  busy: 'It is working.',
+  idle: 'It is not working: it waits for its next message.',
+  waiting: 'It cannot go on by itself. With waitingFor "person" it waits for the user, to answer a permission prompt or a question in its session. With "rate-limit" or "provider" its model provider refuses for now, and is tried again at retryAt.',
+  error: 'Its last turn failed.',
+  running: 'Its session is open and does not say what it is doing.',
+  starting: 'It has just started and is not up yet.',
+  exited: 'Its program ended. `rein team resume` brings it back.',
+  stopped: 'Its terminal session is closed. `rein team resume` brings it back.',
+  removed: 'It was removed from the team.',
+  'not running': 'Its session is not open.',
+  unknown: 'rein cannot tell.',
+};
+
+/**
+ * A time as ISO 8601 with the offset of this machine's zone, which is the user's: an agent repeats a time as it reads it,
+ * and the user does not count in UTC.
+ */
+function localTime(value: unknown): string | undefined {
   const time = typeof value === 'string' ? Date.parse(value) : typeof value === 'number' ? value : Number.NaN;
-  return Number.isNaN(time) ? undefined : new Date(time).toISOString();
+  const offset = -new Date(time).getTimezoneOffset();
+  // The time on the local clock, written by the one formatter that keeps to it: the UTC one, of a moved time.
+  const clock = new Date(time + offset * 60_000);
+  if (Number.isNaN(clock.getTime())) return undefined;
+  const two = (n: number) => String(n).padStart(2, '0');
+  const zone = `${offset < 0 ? '-' : '+'}${two(Math.floor(Math.abs(offset) / 60))}:${two(Math.abs(offset) % 60)}`;
+  return `${clock.toISOString().slice(0, -5)}${zone}`;
 }
 
 /** What a record that a member wrote may make a reader throw: the answer goes on without it. */
@@ -83,7 +110,7 @@ function attempt<T>(read: () => T, otherwise: T): T {
 }
 
 export function teamSummary(run: TeamRun, ports: TeamPorts, live: LiveStates): TeamSummary {
-  const startedAt = isoTime(run.startedAt);
+  const startedAt = localTime(run.startedAt);
   return {
     name: shownName(run.run, RUN_NAME),
     project: projectName(run.cwd),
@@ -120,12 +147,14 @@ function sessionView(run: TeamRun, session: TeamRun['lead'] | RunMember, name: u
   const effort = pick(figures?.effort, recorded(tuning.effort, EFFORT_NAME));
   const branch = pick(figures?.branch, recorded('worktree' in session ? session.worktree?.branch : undefined, BRANCH_NAME));
   // Since when the hub saw this state: not said of another one.
-  const since = figures?.state === state ? isoTime(figures.stateSince) : undefined;
+  const since = figures?.state === state ? localTime(figures.stateSince) : undefined;
   return {
     name: shownName(name, MEMBER_NAME),
     persona: shownName(session.persona, MEMBER_NAME),
     state,
     ...(since ? { since } : {}),
+    // Claude Code says `waiting` of a permission prompt and of a question it has open: both wait for the user.
+    ...(state === 'waiting' ? { waitingFor: 'person' as const } : {}),
     ...(model ? { model } : {}),
     ...(effort ? { effort } : {}),
     ...(branch ? { branch } : {}),
@@ -141,8 +170,8 @@ function sessionView(run: TeamRun, session: TeamRun['lead'] | RunMember, name: u
 function programView(run: TeamRun, member: RunMember, ports: TeamPorts): SessionView {
   const row = programMemberRow(run, member, ports);
   const branch = recorded(member.worktree?.branch, BRANCH_NAME);
-  const since = isoTime(row.stateSince);
-  const retry = isoTime(row.retryAt);
+  const since = localTime(row.stateSince);
+  const retry = localTime(row.retryAt);
   return {
     name: shownName(member.name, MEMBER_NAME),
     persona: shownName(member.persona, MEMBER_NAME),
@@ -164,7 +193,7 @@ function programView(run: TeamRun, member: RunMember, ports: TeamPorts): Session
 export function teamView(run: ReadRun | TeamRun, ports: TeamPorts, live: LiveStates = ports.claude.liveStates()): TeamView {
   const status = hubStatus(run, ports);
   const read = typeof status === 'object' ? status : undefined;
-  const at = read ? isoTime(read.at) : undefined;
+  const at = read ? localTime(read.at) : undefined;
   const isFresh = read !== undefined && ports.now().getTime() - read.at <= STALE_MS;
   const note = status === 'none' ? NO_FIGURES : status === 'bad' ? BAD_FIGURES : isFresh ? undefined : OLD_FIGURES;
   const figuresOf = (name: unknown) => read?.sessions.find((one) => one.name === name);
@@ -185,6 +214,7 @@ export function teamView(run: ReadRun | TeamRun, ports: TeamPorts, live: LiveSta
     ...(quota ? { quota } : {}),
     figures: { ...(at ? { at } : {}), ...(note ? { note } : {}) },
     sessions,
+    stateMeanings: Object.fromEntries(sessions.map((session) => [session.state, STATE_MEANINGS[session.state]!])),
     ...(newer ? { note: NEWER_NOTE } : older ? { note: OLDER_NOTE } : {}),
   };
 }

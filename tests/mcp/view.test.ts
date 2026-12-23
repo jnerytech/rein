@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { listTeams, teamView } from '../../src/mcp/view.js';
 import { realPorts, type TeamPorts } from '../../src/team/ports.js';
 import { FILE_LINKS } from '../fakes/machine.js';
@@ -9,6 +9,10 @@ import { fakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
 
 // ADR 0020, sections 3 and 8: each answer is built field by field, from a record and a status file that a member can write.
+
+// Times are answered in the zone of the machine: one that is not UTC, so that the difference shows.
+beforeEach(() => void vi.stubEnv('TZ', 'America/Sao_Paulo'));
+afterEach(() => void vi.unstubAllEnvs());
 
 const NOW = new Date('2026-12-22T12:00:00Z');
 const RUN = 'shop-team-01';
@@ -59,7 +63,7 @@ function team(run: object = record, status?: object | string) {
 
 describe('the list of teams', () => {
   it('gives the name, the folder of the project, the state, the active members and the start', () => {
-    expect(listTeams(team().ports)).toEqual([{ name: RUN, project: 'shop', state: 'active', members: 1, startedAt: '2026-12-22T09:00:00.000Z' }]);
+    expect(listTeams(team().ports)).toEqual([{ name: RUN, project: 'shop', state: 'active', members: 1, startedAt: '2026-12-22T06:00:00-03:00' }]);
     expect(listTeams(team({ ...record, stoppedAt: '2026-12-22T11:00:00.000Z' }).ports)[0]!.state).toBe('stopped');
     const down = team();
     down.ports.claude.live.clear();
@@ -74,14 +78,15 @@ describe('the status of a team', () => {
       project: 'shop',
       state: 'active',
       members: 1,
-      startedAt: '2026-12-22T09:00:00.000Z',
+      startedAt: '2026-12-22T06:00:00-03:00',
       quota: 'warn',
-      figures: { at: '2026-12-22T11:59:56.000Z' },
+      figures: { at: '2026-12-22T08:59:56-03:00' },
       sessions: [
-        { name: 'lead', persona: 'lead', state: 'idle', since: '2026-12-22T11:59:00.000Z', model: 'claude-opus-5-6', effort: 'high', contextTokens: 50_000, contextLimit: 1_000_000, estimatedCostUsd: 1.5 },
-        { name: 'developer-01', persona: 'developer', state: 'busy', since: '2026-12-22T11:59:51.000Z', branch: `rein/${RUN}/developer-01`, contextTokens: 84_000, contextLimit: 200_000, costUnknown: true },
+        { name: 'lead', persona: 'lead', state: 'idle', since: '2026-12-22T08:59:00-03:00', model: 'claude-opus-5-6', effort: 'high', contextTokens: 50_000, contextLimit: 1_000_000, estimatedCostUsd: 1.5 },
+        { name: 'developer-01', persona: 'developer', state: 'busy', since: '2026-12-22T08:59:51-03:00', branch: `rein/${RUN}/developer-01`, contextTokens: 84_000, contextLimit: 200_000, costUnknown: true },
         { name: 'qa-01', persona: 'qa', state: 'removed' },
       ],
+      stateMeanings: { idle: expect.any(String), busy: expect.any(String), removed: expect.any(String) },
     });
   });
 
@@ -94,7 +99,36 @@ describe('the status of a team', () => {
   it('takes the effort and branch the hub saw, and says since when a session waits', () => {
     const t = team(record, hubStatus({ sessions: [{ name: 'developer-01', state: 'waiting', stateSince: NOW.getTime() - 9000, effort: 'max', branch: 'other' }] }));
     t.ports.claude.live.set(`${RUN}-developer-01`, 'waiting');
-    expect(t.view().sessions[1]).toMatchObject({ state: 'waiting', since: '2026-12-22T11:59:51.000Z', effort: 'max', branch: 'other' });
+    expect(t.view().sessions[1]).toMatchObject({ state: 'waiting', since: '2026-12-22T08:59:51-03:00', effort: 'max', branch: 'other' });
+  });
+
+  it('says that a waiting Claude session waits for the user, the lead too, and what each state in the answer means', () => {
+    const t = team();
+    t.ports.claude.live.set(`${RUN}-lead-01`, 'waiting');
+    t.ports.claude.live.set(`${RUN}-developer-01`, 'waiting');
+    const view = t.view();
+    expect(view.sessions.map((s) => [s.state, s.waitingFor])).toEqual([['waiting', 'person'], ['waiting', 'person'], ['removed', undefined]]);
+    expect(Object.keys(view.stateMeanings)).toEqual(['waiting', 'removed']);
+    expect(view.stateMeanings.waiting).toMatch(/waits for the user, to answer a permission prompt or a question/);
+  });
+
+  it("means something by every state a session can be shown with", () => {
+    for (const state of ['busy', 'idle', 'waiting', 'error', 'running', 'starting', 'exited', 'stopped', 'removed', 'no such state']) {
+      const t = team();
+      t.ports.claude.live.set(`${RUN}-lead-01`, state);
+      const view = t.view();
+      expect(view.stateMeanings[view.sessions[0]!.state]).toEqual(expect.any(String));
+    }
+    const down = team();
+    down.ports.claude.live.clear();
+    expect(down.view().stateMeanings['not running']).toEqual(expect.any(String));
+  });
+
+  it('writes a time with the offset of the zone, of half an hour too, and leaves out one that is none', () => {
+    vi.stubEnv('TZ', 'Asia/Kolkata');
+    expect(listTeams(team().ports)[0]!.startedAt).toBe('2026-12-22T14:30:00+05:30');
+    // The last moment a date can hold has none on a clock east of UTC: a member can write it into the record.
+    expect(listTeams(team({ ...record, startedAt: '+275760-09-13T00:00:00.000Z' }).ports)[0]).not.toHaveProperty('startedAt');
   });
 
   it('prefers the record to figures that are old, which fill what the record does not hold', () => {
@@ -156,7 +190,7 @@ describe('the status of a team', () => {
 
   it('says the figures are old, with their time, when the hub stopped writing', () => {
     const view = team(record, hubStatus({ at: NOW.getTime() - 31_000 })).view();
-    expect(view.figures).toEqual({ at: '2026-12-22T11:59:29.000Z', note: expect.stringMatching(/^Old figures/) });
+    expect(view.figures).toEqual({ at: '2026-12-22T08:59:29-03:00', note: expect.stringMatching(/^Old figures/) });
     expect(view.sessions[0]!.contextTokens).toBe(50_000);
   });
 

@@ -28,6 +28,28 @@ export interface Told {
   isOnItsWay: boolean;
 }
 
+/** A refusal of `tell`, with a code: the team's tools have a sentence of their own for each (ADR 0022). */
+export class TellRefusal extends RefusedError {
+  constructor(
+    readonly code: 'no_team_session' | 'bad_text' | 'not_a_session' | 'no_receiver' | 'yourself' | 'older_team',
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+/** Both sessions run on Claude Code, which has a way of its own: the message names the session to use. */
+export class UseSendMessage extends RefusedError {}
+
+/** `run`, whose refusal gets a code. */
+function refusing<T>(code: TellRefusal['code'], run: () => T): T {
+  try {
+    return run();
+  } catch (err) {
+    throw err instanceof UsageError ? new TellRefusal(code, err.message) : err;
+  }
+}
+
 /** Who runs this command: the member on another program the environment names, else the Claude session of the team. */
 function senderOf(run: TeamRun, ports: TeamPorts): Party {
   const named = run.members.find((m) => m.name === ports.env[MEMBER_NAME_ENV] && m.program !== undefined && !m.removedAt);
@@ -37,12 +59,12 @@ function senderOf(run: TeamRun, ports: TeamPorts): Party {
   if (session !== undefined && session === run.lead.session) return { name: 'lead' };
   const member = run.members.find((m) => m.session === session && !m.removedAt);
   if (member) return { name: member.name, member };
-  throw new RefusedError(`rein team tell is run by a session of team ${run.run}: this one is not.`);
+  throw new TellRefusal('not_a_session', `rein team tell is run by a session of team ${run.run}: this one is not.`);
 }
 
 function receiverOf(run: TeamRun, to: string): Party {
   if (to === run.lead.session || (to === 'lead' && !run.members.some((m) => m.name === to))) return { name: 'lead' };
-  const member = run.members.find((m) => m.session === to) ?? findMember(run, to);
+  const member = run.members.find((m) => m.session === to) ?? refusing('no_receiver', () => findMember(run, to));
   return { name: member.name, member };
 }
 
@@ -60,17 +82,17 @@ function unreachable(run: TeamRun, sender: Party, receiver: Party, ports: TeamPo
 
 export function tell(to: string, text: string, ports: TeamPorts): Told {
   const id = ports.env[RUN_ENV];
-  if (!id) throw new RefusedError('rein team tell is run by a session of a team: this one is in none.');
-  if (!clean(text).trim()) throw new UsageError('There is no text: write it to a file and run rein team tell <member|lead> < <file>.');
-  if (text.length > MAX_MAIL_TEXT) throw new UsageError(`A message has at most ${MAX_MAIL_TEXT} characters; this one has ${text.length}.`);
+  if (!id) throw new TellRefusal('no_team_session', 'rein team tell is run by a session of a team: this one is in none.');
+  if (!clean(text).trim()) throw new TellRefusal('bad_text', 'There is no text: write it to a file and run rein team tell <member|lead> < <file>.');
+  if (text.length > MAX_MAIL_TEXT) throw new TellRefusal('bad_text', `A message has at most ${MAX_MAIL_TEXT} characters; this one has ${text.length}.`);
   const run = ports.runs.read(id);
-  refuseOlder(run);
+  refusing('older_team', () => refuseOlder(run));
   const sender = senderOf(run, ports);
   const receiver = receiverOf(run, to);
-  if (sender.name === receiver.name) throw new UsageError(`You are ${sender.name}: write to another session of the team.`);
+  if (sender.name === receiver.name) throw new TellRefusal('yourself', `You are ${sender.name}: write to another session of the team.`);
   if (sender.member?.program === undefined && receiver.member?.program === undefined) {
     const session = receiver.member?.session ?? run.lead.session;
-    throw new RefusedError(`${receiver.name} runs on Claude Code, as you do: use SendMessage (session ${session}).`);
+    throw new UseSendMessage(`${receiver.name} runs on Claude Code, as you do: use SendMessage (session ${session}).`);
   }
   const refused = (reason: string): Told => ({ line: `not delivered: ${reason}`, isOnItsWay: false });
   const why = unreachable(run, sender, receiver, ports);

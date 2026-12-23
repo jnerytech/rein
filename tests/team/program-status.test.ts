@@ -1,7 +1,7 @@
 /** `rein team status`, with and without `--json`, for a member on another program: its state file (ADR 0021, section 3). */
 import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { teamView } from '../../src/mcp/view.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { AGENT_STATE_VERSION } from '../../src/shared/agent-state.js';
@@ -70,6 +70,7 @@ describe('the status of a team with a member on another program', () => {
   });
 
   it('gives the same as data, with no figure the file does not give', () => {
+    vi.stubEnv('TZ', 'UTC');
     const t = team();
     t.onOpencode();
     t.state({ ...WAITING, contextTokens: 12_000, outTokens: 50, costUsd: 0 });
@@ -80,14 +81,17 @@ describe('the status of a team with a member on another program', () => {
       persona: 'developer',
       program: 'opencode',
       state: 'waiting',
-      since: new Date(NOW.getTime() - 90_000).toISOString(),
+      since: '2026-12-23T11:58:30+00:00',
       waitingFor: 'rate-limit',
-      retryAt: new Date(NOW.getTime() + 40_000).toISOString(),
+      retryAt: '2026-12-23T12:00:40+00:00',
       model: 'openai/gpt-5.1',
       effort: 'high',
       contextTokens: 12_000,
       costUnknown: true,
     });
+    // A provider's refusal is no wait for the user, and keeps its own reason.
+    expect(t.view().stateMeanings).toHaveProperty('waiting');
+    vi.unstubAllEnvs();
   });
 
   it('shows a member whose file is stale as exited, and one with a broken file as starting', () => {

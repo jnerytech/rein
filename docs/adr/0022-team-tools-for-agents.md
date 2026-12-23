@@ -84,7 +84,7 @@ Not tried: the server inside the isolation of ADR 0021, and a real model of open
 
 ### 4. How it is connected
 
-- **Claude sessions of a team:** rein adds `--mcp-config` with one server, `rein-team`, and allows its three tools in the session's `--settings`, so that no permission is asked. The user's own servers stay. The name is not `rein`, which the user may have added by hand from ADR 0020.
+- **Claude sessions of a team:** rein adds `--mcp-config` with one server, `rein-team-<8 characters>`, and allows its three tools in the session's `--settings`, so that no permission is asked. The user's own servers stay. The characters come from the run and its start time (a part of their SHA-256), so a project cannot have a server of that name ready. It matters because Claude Code gives a permission to a server's name, and where a policy blocks rein's server, one of the same name from the project or the user loads in its place (measured). A company's policy that names servers by `serverName` does not match it; one by command does.
 - **opencode member:** in the settings rein already gives it, with `codemode: false`. The repository's and the user's servers stay out, as in ADR 0021.
 - **A session outside a team:** `rein` adds it when it opens the session, limited to the current project (`--only`). For a session opened with plain `claude`, `rein mcp config` prints the command to add it.
 - An open session gets it at its next `rein team refresh` or `resume`.
@@ -125,7 +125,7 @@ Not tried: the server inside the isolation of ADR 0021, and a real model of open
 - Easier: writing between Claude and opencode; reading the state with no shell; and the sender of an isolated member is a fact.
 - Harder: one process for each session, about 13 MB: 120 MB in a team of nine, whose Claude sessions take some 350 MB each. The documentation says it.
 - **Nobody is asked before a message goes.** So a text that a Claude session reads, on the board or in a page, can make it send one: up to 60 an hour, inside the team, in a frame that approves nothing. With an opencode member in the team, that text goes to another company's model.
-- **One-way doors:** the names of the tools and of the server, which go in prompts.
+- **One-way doors:** the names of the three tools, which go in prompts. The server's name does not: prompts say `send_message` alone.
 
 ## Implementation plan
 

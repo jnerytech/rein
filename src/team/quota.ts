@@ -131,12 +131,13 @@ export function mergeSettings(a: object | undefined, b: object | undefined): obj
   const hooks: Record<string, unknown[]> = { ...x.hooks };
   for (const [event, list] of Object.entries(y.hooks ?? {})) hooks[event] = [...(hooks[event] ?? []), ...list];
   const deny = [...(x.permissions?.deny ?? []), ...(y.permissions?.deny ?? [])];
+  const allow = [...(x.permissions?.allow ?? []), ...(y.permissions?.allow ?? [])];
   return {
     ...a,
     ...b,
     hooks,
     env: { ...x.env, ...y.env },
-    ...(deny.length > 0 || a.hasOwnProperty('permissions') || b.hasOwnProperty('permissions') ? { permissions: { ...x.permissions, ...y.permissions, deny } } : {}),
+    ...(deny.length > 0 || a.hasOwnProperty('permissions') || b.hasOwnProperty('permissions') ? { permissions: { ...x.permissions, ...y.permissions, deny, ...(allow.length > 0 ? { allow } : {}) } } : {}),
   };
 }
 

@@ -53,6 +53,18 @@ release. Pull requests from forks and from Dependabot get no token, so they are 
 
 Releasing to npm: do not run `npm publish` yourself. Push a version tag, and GitHub Actions publishes it.
 
+Before `npm version`, check the server of a team's tools against the Claude Code and the opencode of today:
+
+```sh
+npm run build
+node scripts/check-team-tools.mjs --opencode <path to opencode>
+```
+
+The Claude Code part makes one short call with a cheap model on **your account**, so a person starts it: it is not part
+of `npm test` or of GitHub Actions. The opencode part uses a fake model and costs nothing. It prints the version of each
+program and what passed. A program that is not installed is said, and the script then ends with an error: it has not
+passed.
+
 ```sh
 npm version 0.35.0 -m "Release %s: <summary>"   # package.json, package-lock.json, the commit and the tag
 git push origin main

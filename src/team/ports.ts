@@ -78,6 +78,8 @@ export interface TeamPorts {
   env: NodeJS.ProcessEnv;
   /** The system the sessions run on, when it is not this one (tests). */
   platform?: NodeJS.Platform;
+  /** Where to look for a company's file of MCP servers; absent: where Claude Code has it on this system. */
+  managedMcp?: string;
 }
 
 /** The host a member's session runs in (see `hostForMember`); a host this rein lacks is a UsageError. */

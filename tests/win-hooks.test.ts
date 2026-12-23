@@ -123,6 +123,10 @@ describe('the hooks of a batch', () => {
     expect(hooksOf(merged, 'PreToolUse')).toEqual(hooksOf(guard as Settings, 'PreToolUse'));
     expect(hooksOf(merged, 'PostToolBatch')).toEqual(hooksOf(batch as Settings, 'PostToolBatch'));
   });
+
+  it('keep the tools each of two settings allows', () => {
+    expect(mergeSettings({ permissions: { allow: ['a'] } }, { permissions: { allow: ['b'], deny: ['c'] } })).toMatchObject({ permissions: { allow: ['a', 'b'], deny: ['c'] } });
+  });
 });
 
 describe('the deny rules', () => {

@@ -1,6 +1,9 @@
+import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { requirePassable } from './tmux-text.js';
 import { prepare } from '../launch.js';
+import { TEAM_SERVER, TEAM_TOOLS } from '../mcp/team-tools.js';
 import { reinManual } from '../manual.js';
 import { complementNames, type PersonaCatalog } from '../personas.js';
 import { contextRoot, reinConfigDir } from '../locations.js';
@@ -117,6 +120,45 @@ export interface ProfileUse {
   session?: ProfileSession;
 }
 
+/**
+ * The name of a run's tool server. Claude Code gives a permission to a server's name, and where a policy blocks rein's
+ * server, one of the same name from the project or the user is loaded in its place (probed, Claude Code 2.1.357). So the
+ * name ends in a part that no file written beforehand can know, taken from the moment the run began.
+ */
+export function teamServerName(run: Pick<TeamRun, 'run' | 'startedAt'>): string {
+  return `${TEAM_SERVER}-${createHash('sha256').update(`${run.run} ${run.startedAt}`).digest('hex').slice(0, 8)}`;
+}
+
+/**
+ * What gives a session of a team the tools of its team (ADR 0022, section 4): the server as a `--mcp-config`, beside the
+ * user's own servers, and its tools by name in the permissions, so that none of them asks and nothing else is allowed.
+ */
+export function teamTools(run: Pick<TeamRun, 'run' | 'startedAt'>, node: string = process.execPath, server: string = fileURLToPath(new URL('../mcp/team-server.js', import.meta.url))): { mcpConfig: string; settings: object } {
+  const name = teamServerName(run);
+  return {
+    mcpConfig: JSON.stringify({ mcpServers: { [name]: { command: node, args: [server] } } }),
+    settings: { permissions: { allow: TEAM_TOOLS.map((tool) => `mcp__${name}__${tool.name}`) } },
+  };
+}
+
+/**
+ * A company's file of MCP servers, at the path Claude Code's docs give for each system ("Managed MCP configuration").
+ * Where it is deployed, Claude Code exits at startup on `--mcp-config`.
+ */
+export function managedMcpFile(platform: NodeJS.Platform = process.platform): string {
+  if (platform === 'darwin') return '/Library/Application Support/ClaudeCode/managed-mcp.json';
+  if (platform === 'win32') return 'C:\\Program Files\\ClaudeCode\\managed-mcp.json';
+  return '/etc/claude-code/managed-mcp.json';
+}
+
+/**
+ * `teamTools`, or nothing where Claude Code would not start with them: there the session writes with `rein team tell`.
+ * A file that is there counts, readable or not: a session without the tools still works, one that exits does not.
+ */
+function toolsOfSession(run: TeamRun, ports: TeamPorts): { mcpConfig?: string; settings?: object } {
+  return existsSync(ports.managedMcp ?? managedMcpFile(ports.platform)) ? {} : teamTools(run);
+}
+
 /** A member's `claude` arguments; without `resumeId`, it resumes its saved conversation if any. */
 export function memberArgs(
   run: TeamRun,
@@ -130,7 +172,8 @@ export function memberArgs(
   // The last guard of any path added later: no `claude` command line is built for a member on another program (ADR 0021).
   refuseProgram(member);
   const id = resumeId ?? sessionResumeId(run, member, ports);
-  const options = { ...memberLaunchOptions(run, member, id, event), profile: profile.session ?? sessionOf(run, member, profile.files ?? profileFilesOf(run, ports.env), ports.env, profile.printCmd) };
+  const tools = toolsOfSession(run, ports);
+  const options = { ...memberLaunchOptions(run, member, id, event), mcpConfig: tools.mcpConfig, profile: profile.session ?? sessionOf(run, member, profile.files ?? profileFilesOf(run, ports.env), ports.env, profile.printCmd) };
   // A refreshed member is told which context files its new prompt took.
   const passthrough =
     event && 'refreshed' in event
@@ -147,7 +190,7 @@ export function memberArgs(
     cwd: memberCwd(run, member),
     env: ports.env,
     // The quota meter, only while the team has a limit: without one the session gets no status line of ours.
-    settings: mergeSettings(meterSettings(run, member.name, ports), modelCallsSettings(run, member.name, ports.env, ports.platform)),
+    settings: mergeSettings(tools.settings, mergeSettings(meterSettings(run, member.name, ports), modelCallsSettings(run, member.name, ports.env, ports.platform))),
     connection: { team: true, network: run.options.network },
   });
 }
@@ -163,9 +206,10 @@ export function leadArgs(
 ): string[] {
   const id = resumeId ?? sessionResumeId(run, run.lead, ports);
   // The guard that keeps a team's lead from editing the project's repository (ADR 0004); a solo `rein --lead` has none.
-  const options = { ...leadLaunchOptions(run, id), passthrough: hubPluginArgs(), profile: profile.session ?? sessionOf(run, run.lead, profile.files ?? profileFilesOf(run, ports.env), ports.env, profile.printCmd) };
+  const tools = toolsOfSession(run, ports);
+  const options = { ...leadLaunchOptions(run, id), passthrough: hubPluginArgs(), mcpConfig: tools.mcpConfig, profile: profile.session ?? sessionOf(run, run.lead, profile.files ?? profileFilesOf(run, ports.env), ports.env, profile.printCmd) };
   const settings = mergeSettings(
-    leadSettings(projectRoots(run.cwd), undefined, undefined, worktreeFolders(run, ports.env), { dir: reinConfigDir(ports.env), key: lookupProject(run.cwd, ports.env).key }, ports.platform),
+    mergeSettings(leadSettings(projectRoots(run.cwd), undefined, undefined, worktreeFolders(run, ports.env), { dir: reinConfigDir(ports.env), key: lookupProject(run.cwd, ports.env).key }, ports.platform), tools.settings),
     mergeSettings(meterSettings(run, 'lead', ports), modelCallsSettings(run, 'lead', ports.env, ports.platform)),
   );
   const personas = complementNames();

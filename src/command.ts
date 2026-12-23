@@ -190,7 +190,11 @@ export function buildClaudeArgs(
   const name = options.name ?? sessionName;
   if (name) args.push('--name', name);
 
-  if (settings !== undefined) args.push('--settings', settings);
+  if (settings !== undefined) {
+    // `--mcp-config` takes several values: a flag follows it, so a message after it is not read as one more.
+    if (options.mcpConfig) args.push('--mcp-config', options.mcpConfig);
+    args.push('--settings', settings);
+  }
 
   args.push(...options.passthrough);
 
