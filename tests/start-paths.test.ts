@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 // ADR 0012, section 10: a new path that starts a session and skips the rule fails here. Every file of src/ that
@@ -33,7 +33,7 @@ function sources(dir: string): string[] {
 
 describe('every path that starts a session checks the account first', () => {
   const calling = sources(SRC)
-    .map((file) => ({ file: relative(SRC, file), text: readFileSync(file, 'utf8') }))
+    .map((file) => ({ file: relative(SRC, file).replaceAll(sep, '/'), text: readFileSync(file, 'utf8') }))
     .filter(({ text }) => text.split('\n').some((line) => STARTS.test(line) && !/^\s*(export )?(async )?function |^\s*(override )?start\(|^\s*\*|^\s*\/\//.test(line)));
 
   it('knows each file that calls them, and no other', () => {

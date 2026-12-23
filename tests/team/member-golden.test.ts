@@ -1,9 +1,13 @@
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { Persona, PersonaCatalog } from '../../src/personas.js';
 import { memberKickoff, memberPreamble, memberRevivalNotice, teamDescription, type ResumeNote } from '../../src/team/member.js';
 import type { RunMember, TeamRun } from '../../src/team/registry.js';
 
 const BOARD = '/state/rein/teams/golden-01/board.md';
+/** rein joins the specs folder with the system's separator; the snapshots have one form. */
+const SPECS = '/state/rein/teams/golden-01/specs';
+const posix = (text: string) => text.replaceAll(join(SPECS), SPECS);
 
 /**
  * Golden texts (invariant I3): what rein sends to Claude must stay byte for byte the same while the
@@ -65,18 +69,18 @@ const AT = new Date('2026-12-10T14:05:33Z');
 describe.each(LANGS)('golden team texts in %s', (lang) => {
   it('memberPreamble', () => {
     const run = makeRun(lang);
-    expect(memberPreamble(run, run.members[0]!, catalog, BOARD)).toMatchSnapshot('with teammates');
+    expect(posix(memberPreamble(run, run.members[0]!, catalog, BOARD))).toMatchSnapshot('with teammates');
     const solo = makeRun(lang, {}, [member('reviewer', 'reviewer')]);
-    expect(memberPreamble(solo, solo.members[0]!, catalog, BOARD)).toMatchSnapshot('alone');
+    expect(posix(memberPreamble(solo, solo.members[0]!, catalog, BOARD))).toMatchSnapshot('alone');
     const worktrees = worktreeRun(lang);
-    expect(memberPreamble(worktrees, worktrees.members[0]!, catalog, BOARD)).toMatchSnapshot('main checkout beside worktrees');
-    expect(memberPreamble(worktrees, worktrees.members[2]!, catalog, BOARD)).toMatchSnapshot('with a worktree');
+    expect(posix(memberPreamble(worktrees, worktrees.members[0]!, catalog, BOARD))).toMatchSnapshot('main checkout beside worktrees');
+    expect(posix(memberPreamble(worktrees, worktrees.members[2]!, catalog, BOARD))).toMatchSnapshot('with a worktree');
   });
 
   it('teamDescription, static', () => {
-    expect(teamDescription(makeRun(lang), catalog, BOARD)).toMatchSnapshot('static');
-    expect(teamDescription(makeRun(lang, {}, []), catalog, BOARD)).toMatchSnapshot('no members');
-    expect(teamDescription(worktreeRun(lang), catalog, BOARD)).toMatchSnapshot('with worktrees');
+    expect(posix(teamDescription(makeRun(lang), catalog, BOARD))).toMatchSnapshot('static');
+    expect(posix(teamDescription(makeRun(lang, {}, []), catalog, BOARD))).toMatchSnapshot('no members');
+    expect(posix(teamDescription(worktreeRun(lang), catalog, BOARD))).toMatchSnapshot('with worktrees');
   });
 
   it('teamDescription, dynamic', () => {
@@ -87,7 +91,7 @@ describe.each(LANGS)('golden team texts in %s', (lang) => {
       ['effort only', { model: undefined, effort: 'medium', dynamic: { max: 4 } }],
       ['no tuning', { model: undefined, effort: undefined, dynamic: { max: 6 } }],
     ];
-    for (const [name, options] of variants) expect(teamDescription(makeRun(lang, options), catalog, BOARD)).toMatchSnapshot(name);
+    for (const [name, options] of variants) expect(posix(teamDescription(makeRun(lang, options), catalog, BOARD))).toMatchSnapshot(name);
   });
 
   it('teamDescription with a ResumeNote', () => {
@@ -97,8 +101,8 @@ describe.each(LANGS)('golden team texts in %s', (lang) => {
       ['fresh', { at: AT, restarted: [], fresh: ['developer'] }],
       ['both', { at: AT, restarted: ['reviewer'], fresh: ['developer'] }],
     ];
-    for (const [name, note] of notes) expect(teamDescription(makeRun(lang), catalog, BOARD, note)).toMatchSnapshot(`static, resume ${name}`);
-    expect(teamDescription(makeRun(lang, { dynamic: { max: 5 } }), catalog, BOARD, notes[3]![1])).toMatchSnapshot('dynamic, resume both');
+    for (const [name, note] of notes) expect(posix(teamDescription(makeRun(lang), catalog, BOARD, note))).toMatchSnapshot(`static, resume ${name}`);
+    expect(posix(teamDescription(makeRun(lang, { dynamic: { max: 5 } }), catalog, BOARD, notes[3]![1]))).toMatchSnapshot('dynamic, resume both');
   });
 
   it('memberKickoff', () => {

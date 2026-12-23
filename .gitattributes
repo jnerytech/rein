@@ -1,0 +1,2 @@
+# The tests compare file contents byte by byte, and hooks are shell commands: LF on every system.
+* text=auto eol=lf

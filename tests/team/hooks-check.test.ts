@@ -9,6 +9,7 @@ import { resumeTeam, startTeam } from '../../src/team/launch.js';
 import { realPorts, type TeamPorts } from '../../src/team/ports.js';
 import { fakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
+import { FILE_LINKS } from '../fakes/machine.js';
 
 // ADR 0013, decision 5: a setting that turns hooks off stops a team that has a quota limit; a team without one is not looked at.
 
@@ -104,7 +105,7 @@ describe('hooksBlock', () => {
     expect(hooksBlock(w.claude, w.cwd, w.managed)).toBeUndefined();
   });
 
-  it('follows a settings file that is a link, as Claude Code does, and ignores one that leads nowhere', () => {
+  it.skipIf(!FILE_LINKS)('follows a settings file that is a link, as Claude Code does, and ignores one that leads nowhere', () => {
     const w = world();
     const target = join(w.base, 'dotfiles.json');
     w.set(target, { disableAllHooks: true });

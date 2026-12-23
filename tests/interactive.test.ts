@@ -1,9 +1,14 @@
-import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { basename, dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { encodeProjectDir } from '../src/shared/claude-paths.js';
 import { tmpDir } from './fakes/tmp.js';
+import { FILE_LINKS } from './fakes/machine.js';
+import { fakeProgram } from './fakes/program.js';
+
+/** As rein's messages write it: with the system's separator. */
+const IGNORE = join('.rein', '.gitignore');
 
 interface Asked {
   message: string;
@@ -205,9 +210,7 @@ describe('main menu into the team menu', () => {
 
 describe('resuming from the menu', () => {
   it.each(['continue', 'resume'])('"%s" asks for this launch\'s system prompt, and shows it in the command', async (session) => {
-    const claude = join(cwd, 'claude');
-    writeFileSync(claude, "#!/bin/sh\necho '  --system-prompt-snapshot <on|off>'\n");
-    chmodSync(claude, 0o755);
+    const claude = fakeProgram(join(cwd, 'claude'), `#!${process.execPath}\nconsole.log('  --system-prompt-snapshot <on|off>');\n`);
     // Start, Persona, Language, Permissions, Model, Effort, Session, Launch?
     answers = ['persona', 'architect', 'en', 'yolo', NONE, NONE, session, false];
     const { options } = await runInteractive(catalog, claude, cwd);
@@ -535,7 +538,7 @@ describe('Project settings (ADR 0007, step 3)', () => {
     await runInteractive(catalog, 'claude', cwd);
     // The label is what git does (this file ignores nothing); Enter still acts on the file, and says why it will not.
     expect(asked[1]!.options![1]).toMatchObject({ label: 'Git ignores .rein/: no' });
-    expect(notes.join('\n')).toContain('.rein/.gitignore is not the file rein wrote');
+    expect(notes.join('\n')).toContain(`${IGNORE} is not the file rein wrote`);
     expect(readFileSync(file, 'utf8')).toBe('mine\n');
     expect(asked.map((a) => a.message)).toEqual(['Start', 'Project settings', 'Project settings', 'Start']);
   });
@@ -602,7 +605,7 @@ describe('Project settings (ADR 0007, step 3)', () => {
     answers = around('ignore');
     await runInteractive(catalog, 'claude', cwd);
     expect(asked[1]!.options![1]).toMatchObject({ label: 'Git ignores .rein/: yes' });
-    expect(notes.join('\n')).toContain('rein: deleted .rein/.gitignore, but git still ignores .rein/ by another rule (.gitignore:1)');
+    expect(notes.join('\n')).toContain(`rein: deleted ${IGNORE}, but git still ignores .rein/ by another rule (.gitignore:1)`);
     expect(asked[2]!.options![1]).toMatchObject({ label: 'Git ignores .rein/: yes (by another rule)' });
   });
 
@@ -639,7 +642,7 @@ describe('Project settings (ADR 0007, step 3)', () => {
     expect(notes).toContain('No files to move.');
   });
 
-  it('prints what the command prints, and a refusal changes nothing and returns to the settings', async () => {
+  it.skipIf(!FILE_LINKS)('prints what the command prints, and a refusal changes nothing and returns to the settings', async () => {
     project();
     const target = join(cwd, 'elsewhere.json');
     writeFileSync(target, '{}');
@@ -669,13 +672,13 @@ describe('Project settings (ADR 0007, step 3)', () => {
     ]);
   });
 
-  it('shows the results in pt-BR: the toggle, the switch and a refusal', async () => {
+  it.skipIf(!FILE_LINKS)('shows the results in pt-BR: the toggle, the switch and a refusal', async () => {
     execFileSync('git', ['init', '-q'], { cwd });
     project();
     writeFileSync(join(cwd, '.rein', 'config.json'), '{"storage":"external"}');
     answers = around('ignore', 'ignore', 'files', true);
     await runInteractive(catalog, 'claude', cwd, { language: menuLanguage('pt-BR') });
-    expect(notes).toContain('rein: escrevi .rein/.gitignore: o git ignora o .rein/ agora.');
+    expect(notes).toContain(`rein: escrevi ${join('.rein', '.gitignore')}: o git ignora o .rein/ agora.`);
     expect(notes).toContain('rein: o git rastreia o .rein/ nesta máquina agora.');
     expect(notes).toContain('rein: os arquivos deste projeto agora ficam no repositório (.rein/); não havia o que mover.');
     expect(notes.join('\n')).not.toMatch(/\b(wrote|deleted|kept|Nothing)\b/);

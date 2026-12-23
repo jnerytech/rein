@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { apiKeyCommand } from '../../src/connection.js';
 import { write } from '../fakes/repo.js';
 import { tmpDir } from '../fakes/tmp.js';
+import { WINDOWS } from '../fakes/machine.js';
 
 // The apiKeyHelper rein passes for a user whose settings.json has one (ADR 0012, section 10): a script that
 // reads the helper from that file, so the helper's text, which may hold a key, is never in an argument.
@@ -13,15 +14,20 @@ import { tmpDir } from '../fakes/tmp.js';
 // By its path, not the current folder's: a test starts in a folder of its own (tests/setup-env.ts).
 const script = fileURLToPath(new URL('../../src/hooks/api-key.ts', import.meta.url));
 
-const run = (file: string, address = '') =>
-  spawnSync(process.execPath, ['--experimental-strip-types', '--no-warnings', script, file, address], { encoding: 'utf8' });
+const run = (file: string, address = '') => {
+  const out = spawnSync(process.execPath, ['--experimental-strip-types', '--no-warnings', script, file, address], { encoding: 'utf8' });
+  return { ...out, stdout: out.stdout.replace(/\r\n/g, '\n') };
+};
+
+// The helper runs in the system's shell, as Claude Code runs it: `cmd.exe` on Windows.
+const FAILS = WINDOWS ? 'echo partial& exit 3' : 'echo partial; exit 3';
 
 describe('the apiKeyHelper script', () => {
   it("prints what the user's helper prints, and exits with its code", () => {
     const dir = tmpDir('rein-helper-');
     write(join(dir, 'ok.json'), JSON.stringify({ apiKeyHelper: 'echo sk-fake-from-helper' }));
     expect(run(join(dir, 'ok.json'))).toMatchObject({ status: 0, stdout: 'sk-fake-from-helper\n' });
-    write(join(dir, 'fails.json'), JSON.stringify({ apiKeyHelper: 'echo partial; exit 3' }));
+    write(join(dir, 'fails.json'), JSON.stringify({ apiKeyHelper: FAILS }));
     expect(run(join(dir, 'fails.json'))).toMatchObject({ status: 3, stdout: 'partial\n' });
   });
 
@@ -59,7 +65,7 @@ describe('the apiKeyHelper script', () => {
   });
 
   it('is named by a command that has the path of the file and not the helper', () => {
-    const command = apiKeyCommand("/home/me/it's here/settings.json", 'https://gw.example.com', '/usr/bin/node', '/opt/rein/dist/hooks/api-key.js');
+    const command = apiKeyCommand("/home/me/it's here/settings.json", 'https://gw.example.com', '/usr/bin/node', '/opt/rein/dist/hooks/api-key.js', 'linux');
     expect(command).toBe(`/usr/bin/node /opt/rein/dist/hooks/api-key.js '/home/me/it'\\''s here/settings.json' https://gw.example.com`);
   });
 });

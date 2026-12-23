@@ -55,6 +55,8 @@ export function fakePorts(now: Date = new Date('2026-12-10T12:00:00Z'), env: Nod
     runs: new FakeRunStore(),
     claude: new FakeClaudeStore(),
     host: new FakeHost(),
+    // The host is tmux's, so the team runs on a system that has it. A test of native Windows sets its own.
+    platform: 'linux',
     sessions: {
       record: (run, session) => records.push(`${run} ${session}`),
       isContextOutOfDate: (_run, session) => outdated.has(session),

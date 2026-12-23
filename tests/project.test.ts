@@ -47,6 +47,11 @@ import {
 } from '../src/project.js';
 import { tmpDir } from './fakes/tmp.js';
 import { systemPrompt } from './fakes/prompt.js';
+import { FILE_LINKS, POSIX_MODES } from './fakes/machine.js';
+
+/** As rein's messages write them: with the system's separator. */
+const IGNORE = join('.rein', '.gitignore');
+const SPECS = join('.rein', 'specs');
 
 const URL = 'https://github.com/acme/shop.git';
 const PERSONAS = new Set(['developer', 'lead', 'reviewer']);
@@ -754,7 +759,7 @@ describe('rein context promote', () => {
     expect(readFileSync(to, 'utf8')).toBe('Theirs.\n');
   });
 
-  it('does not write through a link left at the target', () => {
+  it.skipIf(!FILE_LINKS)('does not write through a link left at the target', () => {
     const { base, run, dirs } = contextSandbox();
     const from = join(dirs.project, 'all.md');
     const to = join(dirs.repo, 'all.md');
@@ -801,10 +806,10 @@ describe('rein context promote', () => {
     write(to, 'Old.\n');
     chmodSync(from, 0o600);
     run(['promote', 'all', '--replace']);
-    expect(statSync(to).mode & 0o777).toBe(0o600);
+    if (POSIX_MODES) expect(statSync(to).mode & 0o777).toBe(0o600);
   });
 
-  it('--replace does not write through a link put where the temporary file used to be', () => {
+  it.skipIf(!FILE_LINKS)('--replace does not write through a link put where the temporary file used to be', () => {
     const { root, run, dirs } = contextSandbox();
     const from = join(dirs.project, 'all.md');
     const to = join(dirs.repo, 'all.md');
@@ -849,7 +854,7 @@ describe('rein context promote', () => {
     const elsewhere = join(base, 'elsewhere');
     mkdirSync(elsewhere);
     rmSync(dirs.repo, { recursive: true });
-    symlinkSync(elsewhere, dirs.repo);
+    symlinkSync(elsewhere, dirs.repo, 'junction');
     expect(() => run(['promote', 'developer', '--replace'])).toThrow(RefusedError);
     expect(readdirSync(elsewhere)).toEqual([]);
     expect(existsSync(join(dirs.project, 'developer.md'))).toBe(true);
@@ -858,7 +863,7 @@ describe('rein context promote', () => {
 });
 
 describe('rein context through links in the user\'s layers', () => {
-  it.each(['global', 'project'] as const)('refuses to edit the %s file through a link at personas, en or the file, writing and opening nothing', (layer) => {
+  it.skipIf(!FILE_LINKS).each(['global', 'project'] as const)('refuses to edit the %s file through a link at personas, en or the file, writing and opening nothing', (layer) => {
     for (const via of ['personas', 'en', 'file'] as const) {
       const { base, run, fake, edited, dirs } = contextSandbox();
       const elsewhere = join(base, 'elsewhere');
@@ -867,10 +872,10 @@ describe('rein context through links in the user\'s layers', () => {
       const en = dirs[layer];
       if (via === 'personas') {
         mkdirSync(join(en, '..', '..'), { recursive: true });
-        symlinkSync(join(elsewhere, 'personas'), join(en, '..'));
+        symlinkSync(join(elsewhere, 'personas'), join(en, '..'), 'junction');
       } else if (via === 'en') {
         mkdirSync(join(en, '..'), { recursive: true });
-        symlinkSync(join(elsewhere, 'personas', 'en'), en);
+        symlinkSync(join(elsewhere, 'personas', 'en'), en, 'junction');
       } else {
         mkdirSync(en, { recursive: true });
         symlinkSync(join(elsewhere, 'target.md'), join(en, 'developer.md'));
@@ -888,7 +893,7 @@ describe('rein context through links in the user\'s layers', () => {
     mkdirSync(dotfiles);
     const root = join(dirs.global, '..', '..');
     mkdirSync(join(root, '..'), { recursive: true });
-    symlinkSync(dotfiles, root);
+    symlinkSync(dotfiles, root, 'junction');
     run(['edit', 'developer', '--global'], { EDITOR: fake('ed', 'echo Rule. >> "$1"') });
     expect(readFileSync(join(dotfiles, 'personas', 'en', 'developer.md'), 'utf8')).toBe('Rule.\n');
   });
@@ -901,13 +906,13 @@ describe('rein context through links in .rein', () => {
     const elsewhere = join(box.base, 'elsewhere');
     mkdirSync(join(elsewhere, 'personas', 'en'), { recursive: true });
     const rein = join(box.root, '.rein');
-    if (via === 'rein') symlinkSync(elsewhere, rein);
+    if (via === 'rein') symlinkSync(elsewhere, rein, 'junction');
     else if (via === 'personas') {
       mkdirSync(rein, { recursive: true });
-      symlinkSync(join(elsewhere, 'personas'), join(rein, 'personas'));
+      symlinkSync(join(elsewhere, 'personas'), join(rein, 'personas'), 'junction');
     } else {
       mkdirSync(join(rein, 'personas'), { recursive: true });
-      symlinkSync(join(elsewhere, 'personas', 'en'), box.dirs.repo);
+      symlinkSync(join(elsewhere, 'personas', 'en'), box.dirs.repo, 'junction');
     }
     return { ...box, elsewhere };
   };
@@ -928,7 +933,7 @@ describe('rein context through links in .rein', () => {
     expect(readFileSync(join(dirs.project, 'all.md'), 'utf8')).toBe('Mine.\n');
   });
 
-  it('does not announce a repository file that is a link', async () => {
+  it.skipIf(!FILE_LINKS)('does not announce a repository file that is a link', async () => {
     const { base, repo, open, said } = sandbox();
     const root = repo('shop');
     write(join(base, 'secret.md'), 'PRIVATE KEY');
@@ -1299,7 +1304,7 @@ describe('rein project store: specs, board archives and the project board', () =
 
     rmSync(join(repoDir, 'specs'), { recursive: true });
     mkdirSync(join(base, 'elsewhere'));
-    symlinkSync(join(base, 'elsewhere'), join(repoDir, 'boards'));
+    symlinkSync(join(base, 'elsewhere'), join(repoDir, 'boards'), 'junction');
     expect(() => set('repo')).toThrow('is a symbolic link');
     expect(there(keyDir)).toEqual(files);
   });
@@ -1498,7 +1503,7 @@ describe('setStorage', () => {
     expect(() => set('external')).toThrow(join(keyDir, 'personas', 'en', 'all.md'));
   });
 
-  it('removes the copies it made when one fails, leaving the old mode whole', () => {
+  it.skipIf(!POSIX_MODES)('removes the copies it made when one fails, leaving the old mode whole', () => {
     if (process.getuid?.() === 0) return; // root reads anything
     const { keyDir, repoDir, set, seed, mode } = storeSandbox();
     seed();
@@ -1513,7 +1518,7 @@ describe('setStorage', () => {
     expect(mode()).toBe('external');
   });
 
-  it('removes the copies when the choice cannot be written', () => {
+  it.skipIf(!POSIX_MODES)('removes the copies when the choice cannot be written', () => {
     if (process.getuid?.() === 0) return;
     const { keyDir, repoDir, set, seed, mode } = storeSandbox();
     seed();
@@ -1587,18 +1592,18 @@ describe('setStorage', () => {
     expect(existsSync(join(keyDir, 'store.lock'))).toBe(false);
   });
 
-  it('refuses a .rein folder or file that is a link, and a link among the files it would move', () => {
+  it.skipIf(!FILE_LINKS)('refuses a .rein folder or file that is a link, and a link among the files it would move', () => {
     const { base, root, keyDir, repoDir, set, seed } = storeSandbox();
     seed();
     const elsewhere = join(base, 'elsewhere');
     mkdirSync(elsewhere);
-    symlinkSync(elsewhere, join(root, '.rein'));
+    symlinkSync(elsewhere, join(root, '.rein'), 'junction');
     expect(() => set('repo')).toThrow('is a symbolic link');
     expect(readdirSync(elsewhere)).toEqual([]);
     rmSync(repoDir);
 
     mkdirSync(repoDir);
-    symlinkSync(elsewhere, join(repoDir, 'adr'));
+    symlinkSync(elsewhere, join(repoDir, 'adr'), 'junction');
     expect(() => set('repo')).toThrow('is a symbolic link');
     expect(readdirSync(elsewhere)).toEqual([]);
     rmSync(join(repoDir, 'adr'));
@@ -1636,24 +1641,24 @@ describe('setStorage', () => {
     expect(lines.filter((l) => l.includes('leave git too'))).toHaveLength(1);
     expect(storageState(root, process.env).ignoreFile).toBe('rein');
 
-    expect(set('external', { gitignore: true })).toContain('rein: .rein/.gitignore is there already; left as it is.');
+    expect(set('external', { gitignore: true })).toContain(`rein: ${IGNORE} is there already; left as it is.`);
   });
 
   it('--gitignore with nothing tracked or shared says only that it wrote the file', () => {
     const { root, repoDir, set, env } = storeSandbox();
-    expect(set('external', { gitignore: true })).toEqual(["rein: this project's files are kept outside the repository now; there was nothing to move.", 'rein: wrote .rein/.gitignore: git ignores .rein/ now.']);
+    expect(set('external', { gitignore: true })).toEqual(["rein: this project's files are kept outside the repository now; there was nothing to move.", `rein: wrote ${IGNORE}: git ignores .rein/ now.`]);
     expect(storageState(root, env).ignore).toBe('ignored');
   });
 
   it('--no-gitignore deletes the file only when its first line is rein\'s, else refuses naming it', () => {
     const { root, repoDir, set, env } = storeSandbox();
     set('external', { gitignore: true });
-    expect(set('external', { gitignore: false })).toContain('rein: deleted .rein/.gitignore: git tracks .rein/ now.');
+    expect(set('external', { gitignore: false })).toContain(`rein: deleted ${IGNORE}: git tracks .rein/ now.`);
     expect(existsSync(join(repoDir, '.gitignore'))).toBe(false);
     expect(storageState(root, env).ignore).toBe('tracked');
 
     write(join(repoDir, '.gitignore'), '*\n# mine\n');
-    expect(() => set('external', { gitignore: false })).toThrow('.rein/.gitignore is not the file rein wrote');
+    expect(() => set('external', { gitignore: false })).toThrow(`${IGNORE} is not the file rein wrote`);
     expect(readFileSync(join(repoDir, '.gitignore'), 'utf8')).toBe('*\n# mine\n');
   });
 
@@ -1670,9 +1675,9 @@ describe('setGitignore', () => {
     const { root, env, repoDir } = storeSandbox();
     write(join(repoDir, 'config.json'), '{"storage":"repo"}');
     const lines = setGitignore(root, true, { env });
-    expect(lines[0]).toBe('rein: wrote .rein/.gitignore: git ignores .rein/ now.');
+    expect(lines[0]).toBe(`rein: wrote ${IGNORE}: git ignores .rein/ now.`);
     expect(JSON.parse(readFileSync(join(repoDir, 'config.json'), 'utf8'))).toEqual({ storage: 'repo' });
-    expect(setGitignore(root, false, { env })).toEqual(['rein: deleted .rein/.gitignore: git tracks .rein/ now.']);
+    expect(setGitignore(root, false, { env })).toEqual([`rein: deleted ${IGNORE}: git tracks .rein/ now.`]);
     write(join(repoDir, '.gitignore'), 'mine\n');
     expect(() => setGitignore(root, false, { env })).toThrow('is not the file rein wrote');
     expect(JSON.parse(readFileSync(join(repoDir, 'config.json'), 'utf8'))).toEqual({ storage: 'repo' });
@@ -1691,11 +1696,11 @@ describe('setGitignore', () => {
     setGitignore(root, true, { env });
     expect(storageState(root, env)).toMatchObject({ ignore: 'ignored', ignoreFile: 'rein' });
     expect(storageState(root, env).otherRule).toBeUndefined();
-    expect(setGitignore(root, false, { env })).toEqual(['rein: deleted .rein/.gitignore, but git still ignores .rein/ by another rule (.gitignore:2); rein does not edit it.']);
+    expect(setGitignore(root, false, { env })).toEqual([`rein: deleted ${IGNORE}, but git still ignores .rein/ by another rule (.gitignore:2); rein does not edit it.`]);
     expect(existsSync(join(repoDir, '.gitignore'))).toBe(false);
     expect(setGitignore(root, true, { env, texts: textsFor('pt-BR').storage }).length).toBeGreaterThan(0);
     expect(setGitignore(root, false, { env, texts: textsFor('pt-BR').storage })).toEqual([
-      'rein: apaguei .rein/.gitignore, mas o git ainda ignora o .rein/ por outra regra (.gitignore:2); o rein não mexe nela.',
+      `rein: apaguei ${IGNORE}, mas o git ainda ignora o .rein/ por outra regra (.gitignore:2); o rein não mexe nela.`,
     ]);
   });
 
@@ -1759,12 +1764,12 @@ describe('rein project store in pt-BR', () => {
     const lines = setStorage(root, 'repo', opts({ texts, gitignore: true }));
     expect(lines[0]).toBe('rein: 4 arquivos movidos no repositório (.rein/):');
     expect(lines).toContain(`  ${join(keyDir, 'personas', 'en', 'all.md')} -> ${join('.rein', 'personas', 'en', 'all.md')}`);
-    expect(lines).toContain('rein: escrevi .rein/.gitignore: o git ignora o .rein/ agora.');
-    expect(setGitignore(root, false, { env, texts })).toEqual(['rein: apaguei .rein/.gitignore: o git rastreia o .rein/ agora.']);
+    expect(lines).toContain(`rein: escrevi ${IGNORE}: o git ignora o .rein/ agora.`);
+    expect(setGitignore(root, false, { env, texts })).toEqual([`rein: apaguei ${IGNORE}: o git rastreia o .rein/ agora.`]);
     expect(setStorage(root, 'repo', opts({ texts }))).toEqual(['rein: os arquivos deste projeto já ficam no repositório (.rein/).']);
 
     write(join(repoDir, '.gitignore'), 'mine\n');
-    expect(() => setGitignore(root, false, { env, texts })).toThrow('.rein/.gitignore não é o arquivo que o rein escreveu');
+    expect(() => setGitignore(root, false, { env, texts })).toThrow(`${IGNORE} não é o arquivo que o rein escreveu`);
     expect(() => setStorage(root, 'external', opts({ texts, activeRuns: () => ['shop-a-01', 'shop-b-01'] }))).toThrow(
       'Estão rodando: shop-a-01, shop-b-01. Rode rein team stop shop-a-01 e rein team stop shop-b-01 primeiro. Nada mudou.',
     );
@@ -1782,7 +1787,7 @@ describe('rein project store in pt-BR', () => {
     expect(() => setStorage(root, 'repo', opts({ texts }))).toThrow('JSON inválido');
     rmSync(join(repoDir, 'config.json'));
     mkdirSync(join(base, 'out'));
-    symlinkSync(join(base, 'out'), join(repoDir, 'adr'));
+    symlinkSync(join(base, 'out'), join(repoDir, 'adr'), 'junction');
     expect(() => setStorage(root, 'repo', opts({ texts }))).toThrow('é um link simbólico, e o rein não escreve através de um. Nada mudou.');
     // The ADR folder is a link, so the files stay outside, and the status says so.
     expect(storageStatus(root, env, texts).slice(0, 2)).toEqual([
@@ -1820,9 +1825,9 @@ describe('rein project store', () => {
     expect(out).toEqual([
       "rein: this project's files are kept in the repository (.rein/).",
       '.rein/ is ignored by git.',
-      'Specs: ignored in git, in .rein/specs.',
+      `Specs: ignored in git, in ${SPECS}.`,
       'Board: one per team',
-      'Saved teams in the project (.rein/teams): build, review.',
+      `Saved teams in the project (${join('.rein', 'teams')}): build, review.`,
       `Saved teams of yours (${join(reinConfigDir(env), 'teams')}): mine.`,
       `  external: context and ADRs: 2 in ${join(keyDir, 'personas', 'en')}, 2 in ${join(keyDir, 'adr')}`,
       `  repo: context and ADRs: 1 in ${join('.rein', 'personas', 'en')}, 0 in ${join('.rein', 'adr')}`,

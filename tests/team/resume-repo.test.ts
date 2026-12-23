@@ -67,6 +67,10 @@ function team(after: 'repo' | 'external' | 'tracked' = 'repo', up = false) {
 /** The record as a string, without `resumedAt`, which every resume writes. */
 const record = (run: object): string => JSON.stringify({ ...run, resumedAt: undefined });
 
+/** As rein's messages write them: with the system's separator. */
+const boardInRein = () => join('.rein', 'runs', RUN, 'board.md');
+const SPECS_IN_REIN = join('.rein', 'specs');
+
 beforeEach(() => vi.spyOn(console, 'error').mockImplementation(() => {}));
 afterEach(() => vi.restoreAllMocks());
 
@@ -78,8 +82,8 @@ describe('rein team resume, a run from before the project kept its files in .rei
 
     expect(t.asked.filter((q) => /board and specs/.test(q))).toHaveLength(1);
     // The board is listed once: as the file that moves, not again as a line of its own.
-    expect(t.asked[0]!.split(`${t.old.board} -> .rein/runs/${RUN}/board.md`)).toHaveLength(2);
-    expect(t.asked[0]).toContain(`specs: ${t.old.specs} -> .rein/specs`);
+    expect(t.asked[0]!.split(`${t.old.board} -> ${boardInRein()}`)).toHaveLength(2);
+    expect(t.asked[0]).toContain(`specs: ${t.old.specs} -> ${SPECS_IN_REIN}`);
     const { options } = t.run();
     expect(options.workDir).toBe(t.inRein('runs', RUN));
     expect(options.board).toBe(t.inRein('runs', RUN, 'board.md'));
@@ -118,7 +122,7 @@ describe('rein team resume, a run from before the project kept its files in .rei
     t.answer(true);
     t.resume();
 
-    expect(t.asked[0]).toContain(`already there, kept as it is: .rein/runs/${RUN}/board.md`);
+    expect(t.asked[0]).toContain(`already there, kept as it is: ${boardInRein()}`);
     expect(readFileSync(t.inRein('runs', RUN, 'board.md'), 'utf8')).toBe('NEW BOARD');
     expect(readFileSync(t.inRein('specs', 'spec.md'), 'utf8')).toBe('OLD SPEC');
     expect(t.run().options.board).toBe(t.inRein('runs', RUN, 'board.md'));
@@ -145,7 +149,7 @@ describe('rein team resume, a run from before the project kept its files in .rei
 
     expect(t.asked).toEqual([]);
     const printed = t.fake.info.join('\n');
-    expect(printed).toContain(`#   ${t.old.board} -> .rein/runs/${RUN}/board.md`);
+    expect(printed).toContain(`#   ${t.old.board} -> ${boardInRein()}`);
     expect(record(t.run())).toBe(before);
     expect(existsSync(t.inRein('runs'))).toBe(false);
   });

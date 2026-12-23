@@ -36,9 +36,12 @@ o `npm run test:hub`, o `npm run build` e o `npm pack` a escrevem primeiro (o `n
 
 ## Integração contínua
 
-O GitHub Actions roda `typecheck`, `test` e `build` a cada push na `main` e em todo pull request
-(`.github/workflows/ci.yml`), no Node 26.15, a versão mais antiga que o `engines` permite. Com o nvm, o `nvm use` escolhe
-a linha do Node a partir do `.nvmrc`.
+O GitHub Actions roda `typecheck`, `build` e `test` a cada push na `main` e em todo pull request
+(`.github/workflows/ci.yml`), no Linux e no Windows, com o Node 26.15, a versão mais antiga que o `engines` permite. Com
+o nvm, o `nvm use` escolhe a linha do Node a partir do `.nvmrc`.
+
+No Windows a suíte pula o que não funciona lá; o `tests/fakes/machine.ts` diz o quê e por quê. Um link para arquivo
+exige o Modo de Desenvolvedor ou um administrador, e sem isso esses testes também são pulados.
 
 Todo push na `main` e todo pull request contra ela também é analisado pelo
 [SonarCloud](https://sonarcloud.io/project/overview?id=jnerytech_rein), com a cobertura do `src/`

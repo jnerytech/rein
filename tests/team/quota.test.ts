@@ -18,6 +18,8 @@ import { realPorts } from '../../src/team/ports.js';
 import { turnsDir } from '../../src/team/model-calls.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
+import { FILE_LINKS, NAMED_PIPES, SH, hookLine } from '../fakes/machine.js';
+import { absoluteRulePath, shWord } from '../../src/team/lead-settings.js';
 
 // ADR 0013, delivery 1a: measuring and showing the quota limit, and the one place that writes it.
 // The host and Claude Code are fakes; the run files and the meter folder are real.
@@ -94,14 +96,15 @@ describe('the meter in the sessions', () => {
     const member = settingsOf(memberArgs(t.run(), t.run().members[0]!, catalog, undefined, undefined, t.ports)) as Record<string, any>;
     for (const [settings, name] of [[lead, 'lead'], [member, 'developer-01']] as const) {
       const [{ hooks }] = settings.hooks.PostToolBatch;
-      expect(hooks[0].command).toContain(`quota-guard.js ${flag} ${name} `);
+      expect(hookLine(hooks[0])).toMatch(/quota-guard\.js'? /);
+      expect(`${hookLine(hooks[0])} `).toContain(` ${shWord(flag)} ${name} `);
       expect(settings.env).toMatchObject({ REIN_QUOTA_FLAG: flag, REIN_QUOTA_MEMBER: name });
     }
     // The lead keeps its own guard next to ours, and its deny rules.
     expect(lead.hooks.PreToolUse).toHaveLength(1);
     expect(lead.permissions.deny).toContain('Bash(git push:*)');
-    const dir = quotaDir(RUN, t.env).replace(/^\//, '');
-    expect(member.permissions.deny).toEqual([`Edit(//${dir}/state.json)`, `Edit(//${dir}/*.json)`, `Edit(//${dir}/watch/**)`, `Edit(//${dir}/seen/**)`, 'Bash(rein team quota*)', 'PowerShell(rein team quota*)', `Edit(//${turnsDir(RUN, t.env).replace(/^\//, '')}/**)`, 'Bash(rein team calls*)', 'PowerShell(rein team calls*)']);
+    const dir = absoluteRulePath(quotaDir(RUN, t.env));
+    expect(member.permissions.deny).toEqual([`Edit(${dir}/state.json)`, `Edit(${dir}/*.json)`, `Edit(${dir}/watch/**)`, `Edit(${dir}/seen/**)`, 'Bash(rein team quota*)', 'PowerShell(rein team quota*)', `Edit(${absoluteRulePath(turnsDir(RUN, t.env))}/**)`, 'Bash(rein team calls*)', 'PowerShell(rein team calls*)']);
     expect(member.permissions.deny.join()).not.toContain('checkpoints');
     expect(JSON.stringify(lead.permissions.deny)).not.toContain('rein team quota');
   });
@@ -110,9 +113,9 @@ describe('the meter in the sessions', () => {
     for (const odd of ['with space', "it's", '$(touch pwned)']) {
       const t = team(withLimit({ limits: { '5h': 80 } }), { env: { XDG_STATE_HOME: undefined } });
       const env = { ...t.env, XDG_STATE_HOME: join(t.base, odd) };
-      const settings = meterSettings(t.run(), 'developer-01', { env }) as { hooks: { PostToolBatch: [{ hooks: [{ command: string }] }] } };
+      const settings = meterSettings(t.run(), 'developer-01', { env, platform: 'linux' }) as { hooks: { PostToolBatch: [{ hooks: [{ command: string }] }] } };
       const command = settings.hooks.PostToolBatch[0].hooks[0].command;
-      const out = execFileSync('sh', ['-c', `printf '%s\\n' ${command.slice(command.indexOf('quota-guard.js') + 'quota-guard.js'.length)}`], { cwd: t.base, encoding: 'utf8' }).split('\n');
+      const out = execFileSync(SH, ['-c', `printf '%s\\n' ${command.slice(command.indexOf('quota-guard.js') + 'quota-guard.js'.length).replace(/^'/, '')}`], { cwd: t.base, encoding: 'utf8' }).split('\n');
       expect(out[0]).toContain(odd);
       expect(out[1]).toBe('developer-01');
     }
@@ -292,7 +295,7 @@ describe('showing the quota', () => {
 });
 
 describe('reading the meter files', () => {
-  it('reads only regular files of a few bytes, and says what it ignored', () => {
+  it.skipIf(!FILE_LINKS)('reads only regular files of a few bytes, and says what it ignored', () => {
     const t = team(withLimit({ limits: { '5h': 80 } }));
     t.meter('good', { at: NOW.getTime(), fiveHour: { pct: 10, resetsAt: LATER } });
     const dir = quotaDir(RUN, t.env);
@@ -301,8 +304,10 @@ describe('reading the meter files', () => {
     writeFileSync(join(t.base, 'target.json'), JSON.stringify({ at: NOW.getTime(), fiveHour: { pct: 99, resetsAt: LATER } }));
     symlinkSync(join(t.base, 'target.json'), join(dir, 'link.json'));
     mkdirSync(join(dir, 'folder.json'));
-    execFileSync('mkfifo', [join(dir, 'pipe.json')]);
-    execFileSync('mkfifo', [join(dir, 'evil‮name.json')]);
+    if (NAMED_PIPES) {
+      execFileSync('mkfifo', [join(dir, 'pipe.json')]);
+      execFileSync('mkfifo', [join(dir, 'evil‮name.json')]);
+    }
 
     const { readings, problems } = readMeters(dir);
     expect(readings).toHaveLength(1);
@@ -311,8 +316,7 @@ describe('reading the meter files', () => {
       'junk.json': 'invalid',
       'link.json': 'link',
       'folder.json': 'not-a-file',
-      'pipe.json': 'not-a-file',
-      'evil?name.json': 'not-a-file',
+      ...(NAMED_PIPES ? { 'pipe.json': 'not-a-file', 'evil?name.json': 'not-a-file' } : {}),
     });
   });
 
@@ -322,18 +326,20 @@ describe('reading the meter files', () => {
     mkdirSync(elsewhere);
     writeFileSync(join(elsewhere, 'a.json'), JSON.stringify({ at: NOW.getTime() }));
     const link = join(t.base, 'quota-link');
-    symlinkSync(elsewhere, link);
+    symlinkSync(elsewhere, link, 'junction');
     expect(readMeters(link).readings).toEqual([]);
   });
 
-  it('safeRead refuses a link, a folder and a named pipe without waiting on it', () => {
+  it.skipIf(!FILE_LINKS)('safeRead refuses a link, a folder and a named pipe without waiting on it', () => {
     const base = mkdtempSync(join(realpathSync(tmpDir('rein-safe-')), 'x'));
     writeFileSync(join(base, 'f'), 'hi');
     symlinkSync(join(base, 'f'), join(base, 'l'));
-    execFileSync('mkfifo', [join(base, 'p')]);
     expect(safeRead(join(base, 'f'))).toEqual({ text: 'hi' });
     expect(safeRead(join(base, 'l'))).toEqual({ unreadable: 'link' });
-    expect(safeRead(join(base, 'p'))).toEqual({ unreadable: 'not-a-file' });
+    if (NAMED_PIPES) {
+      execFileSync('mkfifo', [join(base, 'p')]);
+      expect(safeRead(join(base, 'p'))).toEqual({ unreadable: 'not-a-file' });
+    }
     expect(safeRead(base)).toEqual({ unreadable: 'not-a-file' });
     expect(safeRead(join(base, 'none'))).toEqual({ unreadable: 'missing' });
   });

@@ -1,39 +1,41 @@
 import { existsSync, mkdirSync, realpathSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { checkoutRoot, contextRoot, findProjectRoot, git, home, projectReinDir, realRoot, reinConfigDir, reinStateDir, repositoryRoot, runGit } from '../src/locations.js';
+import { projectRoots } from '../src/team/lead-settings.js';
 import { GIT_ENV, sh, write } from './fakes/repo.js';
 import { tmpDir } from './fakes/tmp.js';
+import { stubHome } from './fakes/machine.js';
 
 afterEach(() => vi.unstubAllEnvs());
 
 describe('rein folders in the configuration and the state', () => {
   it('follow XDG_CONFIG_HOME and XDG_STATE_HOME when they are set', () => {
-    vi.stubEnv('HOME', '/home/other');
-    expect(reinConfigDir({ XDG_CONFIG_HOME: '/x/config' })).toBe('/x/config/rein');
-    expect(reinStateDir({ XDG_STATE_HOME: '/x/state' })).toBe('/x/state/rein');
+    stubHome('/home/other');
+    expect(reinConfigDir({ XDG_CONFIG_HOME: '/x/config' })).toBe(join('/x/config/rein'));
+    expect(reinStateDir({ XDG_STATE_HOME: '/x/state' })).toBe(join('/x/state/rein'));
   });
 
   it('sit under the home folder when they are not, or are empty', () => {
-    vi.stubEnv('HOME', '/home/u');
+    stubHome('/home/u');
     expect(home()).toBe('/home/u');
-    expect(reinConfigDir({})).toBe('/home/u/.config/rein');
-    expect(reinStateDir({})).toBe('/home/u/.local/state/rein');
-    expect(reinConfigDir({ XDG_CONFIG_HOME: '' })).toBe('/home/u/.config/rein');
-    expect(reinStateDir({ XDG_STATE_HOME: '' })).toBe('/home/u/.local/state/rein');
+    expect(reinConfigDir({})).toBe(join('/home/u/.config/rein'));
+    expect(reinStateDir({})).toBe(join('/home/u/.local/state/rein'));
+    expect(reinConfigDir({ XDG_CONFIG_HOME: '' })).toBe(join('/home/u/.config/rein'));
+    expect(reinStateDir({ XDG_STATE_HOME: '' })).toBe(join('/home/u/.local/state/rein'));
   });
 
   it('take the home from the process, not from a HOME in the env they are given', () => {
-    vi.stubEnv('HOME', '/home/u');
-    expect(reinConfigDir({ HOME: '/home/elsewhere' })).toBe('/home/u/.config/rein');
-    expect(reinStateDir({ HOME: '/home/elsewhere' })).toBe('/home/u/.local/state/rein');
+    stubHome('/home/u');
+    expect(reinConfigDir({ HOME: '/home/elsewhere' })).toBe(join('/home/u/.config/rein'));
+    expect(reinStateDir({ HOME: '/home/elsewhere' })).toBe(join('/home/u/.local/state/rein'));
   });
 
   it('read process.env when called without one', () => {
     vi.stubEnv('XDG_CONFIG_HOME', '/c');
     vi.stubEnv('XDG_STATE_HOME', '/s');
-    expect(reinConfigDir()).toBe('/c/rein');
-    expect(reinStateDir()).toBe('/s/rein');
+    expect(reinConfigDir()).toBe(join('/c/rein'));
+    expect(reinStateDir()).toBe(join('/s/rein'));
   });
 });
 
@@ -53,12 +55,20 @@ describe('git about the repository', () => {
     return { base, mine: make('mine'), other: make('other') };
   }
 
+  it('gives each root as this system writes paths, not as git prints it', () => {
+    const { mine } = repos();
+    const pkg = join(mine, 'pkg');
+    mkdirSync(pkg);
+    expect(checkoutRoot(pkg)).toBe(mine);
+    expect(projectRoots(pkg)).toEqual([mine]);
+  });
+
   it('ignores a GIT_DIR and a GIT_WORK_TREE it inherits', () => {
     const { mine, other } = repos();
     vi.stubEnv('GIT_DIR', join(other, '.git'));
     vi.stubEnv('GIT_WORK_TREE', other);
-    expect(git(mine, 'rev-parse', '--show-toplevel')).toBe(mine);
-    expect(runGit(mine, ['rev-parse', '--show-toplevel'], { env: { ...GIT_ENV, GIT_DIR: join(other, '.git') } }).out.trim()).toBe(mine);
+    expect(resolve(git(mine, 'rev-parse', '--show-toplevel'))).toBe(mine);
+    expect(resolve(runGit(mine, ['rev-parse', '--show-toplevel'], { env: { ...GIT_ENV, GIT_DIR: join(other, '.git') } }).out.trim())).toBe(mine);
     expect(checkoutRoot(mine)).toBe(mine);
   });
 

@@ -13,6 +13,7 @@ import { fakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
 import { write } from '../fakes/repo.js';
 import { systemPrompt } from '../fakes/prompt.js';
+import { absoluteRulePath } from '../../src/team/lead-settings.js';
 
 const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
 const personas = new Set(catalog.keys());
@@ -49,10 +50,10 @@ describe("the lead's settings hold the persona folders (ADR 0017, section 5)", (
     const { env, leadArgv, root } = sandbox();
     const args = leadArgv();
     const settings = JSON.parse(args[args.indexOf('--settings') + 1]!) as { permissions: { deny: string[] } };
-    const config = join(env.XDG_CONFIG_HOME, 'rein').replace(/^\/+/, '');
+    const config = absoluteRulePath(join(env.XDG_CONFIG_HOME, 'rein'));
     const key = projectKey(root);
     for (const rule of [`personas/**`, `projects/*/personas/**`, `projects/${key}/personas/**`, `context/**`, `projects/${key}/context/**`]) {
-      expect(settings.permissions.deny).toContain(`Edit(//${config}/${rule})`);
+      expect(settings.permissions.deny).toContain(`Edit(${config}/${rule})`);
     }
   });
 });

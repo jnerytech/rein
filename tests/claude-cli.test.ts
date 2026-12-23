@@ -1,4 +1,4 @@
-import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseArgs } from '../src/args.js';
@@ -6,13 +6,12 @@ import { claudeSignedIn, claudeVersion, claudeSupports, withPromptRefresh } from
 import { buildClaudeArgs } from '../src/command.js';
 import type { LaunchOptions } from '../src/options.js';
 import { tmpDir } from './fakes/tmp.js';
+import { fakeProgram } from './fakes/program.js';
 
 /** A fake `claude` whose `--help` prints `help`, counting its runs in `<dir>/runs`. */
 function fakeClaude(help: string): { bin: string; runs: () => number } {
   const dir = tmpDir('rein-cli-');
-  const bin = join(dir, 'claude');
-  writeFileSync(bin, `#!/bin/sh\necho x >> "${dir}/runs"\ncat <<'HELP'\n${help}\nHELP\n`);
-  chmodSync(bin, 0o755);
+  const bin = fakeProgram(join(dir, 'claude'), `#!${process.execPath}\nrequire('node:fs').appendFileSync(${JSON.stringify(join(dir, 'runs'))}, 'x\\n');\nconsole.log(${JSON.stringify(help)});\n`);
   return { bin, runs: () => readFileSync(join(dir, 'runs'), 'utf8').split('\n').filter(Boolean).length };
 }
 
@@ -83,9 +82,7 @@ describe('claudeSignedIn', () => {
   /** A fake `claude` whose `auth status` prints `out` and exits with `code`. */
   function authClaude(out: string, code = 0): string {
     const bin = join(tmpDir('rein-auth-'), 'claude');
-    writeFileSync(bin, `#!/bin/sh\nprintf '%s' '${out}'\nexit ${code}\n`);
-    chmodSync(bin, 0o755);
-    return bin;
+    return fakeProgram(bin, `#!${process.execPath}\nprocess.stdout.write(${JSON.stringify(out)});\nprocess.exitCode = ${code};\n`);
   }
   const dir = tmpDir('rein-auth-dir-');
 
@@ -96,7 +93,7 @@ describe('claudeSignedIn', () => {
   });
 
   it('is undefined when claude did not run or did not answer, which says nothing about the sign-in', () => {
-    expect(claudeSignedIn(join(dir, 'no-such-claude'), dir, {})).toBeUndefined();
+    expect(claudeSignedIn(join(dir, 'no-such-claude.exe'), dir, {})).toBeUndefined();
     expect(claudeSignedIn(authClaude('', 1), dir, {})).toBeUndefined();
     expect(claudeSignedIn(authClaude('not json'), dir, {})).toBeUndefined();
   });
@@ -107,9 +104,7 @@ describe('claudeVersion', () => {
     const fake = (text: string, code = 0) => {
       const dir = tmpDir('rein-claude-version-');
       const bin = join(dir, 'claude');
-      writeFileSync(bin, `#!/bin/sh\necho '${text}'\nexit ${code}\n`);
-      chmodSync(bin, 0o755);
-      return bin;
+      return fakeProgram(bin, `#!${process.execPath}\nconsole.log(${JSON.stringify(text)});\nprocess.exitCode = ${code};\n`);
     };
     expect(claudeVersion(fake('2.1.349 (Claude Code)'))).toBe('2.1.349');
     expect(claudeVersion(fake('no version here'))).toBeUndefined();

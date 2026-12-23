@@ -22,6 +22,7 @@ import { fakePorts } from './fakes/ports.js';
 import { tmpDir } from './fakes/tmp.js';
 import { write } from './fakes/repo.js';
 import { systemPrompt } from './fakes/prompt.js';
+import { FILE_LINKS } from './fakes/machine.js';
 
 // ADR 0007, step 1: the storage mode in `.rein/config.json`, and the paths each mode gives.
 
@@ -119,7 +120,7 @@ describe('writeStorage', () => {
   it('refuses when .rein is a symbolic link, and writes nothing through it', () => {
     const { base, root } = project();
     mkdirSync(join(base, 'elsewhere'));
-    symlinkSync(join(base, 'elsewhere'), join(root, '.rein'));
+    symlinkSync(join(base, 'elsewhere'), join(root, '.rein'), 'junction');
     expect(() => writeStorage(root, 'repo')).toThrow(`${join(root, '.rein')} is a symbolic link`);
     expect(existsSync(join(base, 'elsewhere', 'config.json'))).toBe(false);
   });
@@ -137,7 +138,7 @@ describe('assertReinPath', () => {
     const { base, root } = project();
     mkdirSync(join(base, 'ssh'));
     mkdirSync(join(root, '.rein'));
-    symlinkSync(join(base, 'ssh'), join(root, '.rein', name));
+    symlinkSync(join(base, 'ssh'), join(root, '.rein', name), 'junction');
     expect(() => assertReinPath(root, name, 'x')).toThrow(`${join(root, '.rein', name)} is a symbolic link`);
   });
 });
@@ -182,7 +183,7 @@ describe('prepareRunDir', () => {
     const { base, root } = project();
     mkdirSync(join(base, 'tmp-x'));
     mkdirSync(join(root, '.rein'));
-    symlinkSync(join(base, 'tmp-x'), join(root, '.rein', 'runs'));
+    symlinkSync(join(base, 'tmp-x'), join(root, '.rein', 'runs'), 'junction');
     expect(() => prepareRunDir(join(root, '.rein', 'runs', 'shop-team-01'))).toThrow('is a symbolic link');
     expect(existsSync(join(base, 'tmp-x', 'shop-team-01'))).toBe(false);
   });
@@ -229,7 +230,7 @@ describe('projectStorage', () => {
     const { base, root, env, track } = project();
     mkdirSync(join(base, 'ssh'));
     mkdirSync(join(root, '.rein'));
-    symlinkSync(join(base, 'ssh'), join(root, '.rein', 'adr'));
+    symlinkSync(join(base, 'ssh'), join(root, '.rein', 'adr'), 'junction');
     expect(projectStorage(root, env).filesIn).toBe('external');
     track();
     expect(projectStorage(root, env).filesIn).toBe('external');
@@ -493,7 +494,7 @@ describe('a team, by the storage mode', () => {
     expect(ports.writes).toEqual([{ file: boardPath(run, env), text: `${run.run} on ${new Date(run.startedAt).toLocaleDateString('sv')}, ${run.run}` }]);
   });
 
-  it('refuses a linked board template, uses rein\'s and says which file and why', () => {
+  it.skipIf(!FILE_LINKS)('refuses a linked board template, uses rein\'s and says which file and why', () => {
     const { root, env, base } = project();
     write(join(base, 'secret.md'), 'secret');
     const template = join(root, '.rein', 'templates', 'board.md');
@@ -598,7 +599,7 @@ describe('a team, by the storage mode', () => {
     expect(git(root, 'status', '--porcelain', '--untracked-files=all')).toBe('');
   });
 
-  it('refuses to build that prompt when .rein/.gitignore is a symbolic link', () => {
+  it.skipIf(!FILE_LINKS)('refuses to build that prompt when .rein/.gitignore is a symbolic link', () => {
     const { root, env, base } = project();
     mkdirSync(join(root, '.rein'));
     symlinkSync(join(base, 'elsewhere'), join(root, '.rein', '.gitignore'));
@@ -629,7 +630,7 @@ describe('a team, by the storage mode', () => {
     const { root, env, base } = project();
     mkdirSync(join(root, '.rein'));
     mkdirSync(join(base, 'ssh'));
-    symlinkSync(join(base, 'ssh'), join(root, '.rein', folder));
+    symlinkSync(join(base, 'ssh'), join(root, '.rein', folder), 'junction');
     const ports = fakePorts(undefined, env);
     expect(() => claimNewRun(teamFromPersonas(['developer']), 'team', root, {}, ports)).toThrow(`${join(root, '.rein', folder)} is a symbolic link`);
     expect(ports.runs.list()).toEqual([]);

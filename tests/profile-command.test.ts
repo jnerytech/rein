@@ -12,6 +12,7 @@ import { acceptedProfiles, projectRecordPath, savedProfile } from '../src/projec
 import { parseDotenv } from '../src/shared/dotenv.js';
 import { sh } from './fakes/repo.js';
 import { profileSetup, scripted } from './fakes/profile-io.js';
+import { FILE_LINKS, POSIX_MODES } from './fakes/machine.js';
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -58,8 +59,8 @@ describe('rein profile add', () => {
     await addProfile(w.io({ terminal: true, prompter }), 'acme', flags({ url: URL }));
     const t = MENU_TEXTS.en.profileCmd;
     expect(prompter.asked).toEqual([t.qApi, t.qModel('opus'), t.qModel('sonnet'), t.qModel('haiku'), t.qModel('fable'), t.qDefault, t.qToolSearch, t.qKeyMode, t.qWhere, t.qKey, t.qSave, t.qTest]);
-    expect(statSync(w.userFile).mode & 0o777).toBe(0o600);
-    expect(statSync(join(w.userFile, '..')).mode & 0o777).toBe(0o700);
+    if (POSIX_MODES) expect(statSync(w.userFile).mode & 0o777).toBe(0o600);
+    if (POSIX_MODES) expect(statSync(join(w.userFile, '..')).mode & 0o777).toBe(0o700);
     const read = readEnvProfiles({ root: w.root, userFile: w.userFile });
     expect(read.profiles).toMatchObject([{ name: 'acme', hasKey: true, models: { opus: 'gw-opus', sonnet: 'gw-sonnet' }, defaultFamily: 'opus', toolSearch: 'on', keyMode: 'helper' }]);
     const output = w.lines.join('\n');
@@ -145,7 +146,7 @@ describe('equivalentCommand', () => {
 });
 
 describe('writing the file', () => {
-  it('refuses a file that git tracks, a link and a file others can write', () => {
+  it.skipIf(!FILE_LINKS)('refuses a file that git tracks, a link and a file others can write', () => {
     const w = profileSetup();
     const file = join(w.root, '.env.local');
     w.put(file, "FOO=1\n");
@@ -154,6 +155,7 @@ describe('writing the file', () => {
     const link = join(w.base, 'link.env');
     symlinkSync(file, link);
     expect(() => writeProfile({ file: link, where: 'user', root: w.root }, 'a', { url: URL })).toThrow(ProfileWriteRefused);
+    if (!POSIX_MODES) return;
     w.put(w.userFile, 'FOO=1\n', 0o666);
     expect(() => writeProfile({ file: w.userFile, where: 'user', root: w.root }, 'a', { url: URL })).toThrow(ProfileWriteRefused);
   });

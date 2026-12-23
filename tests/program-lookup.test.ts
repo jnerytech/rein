@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { lookUpOnPathOnly } from '../src/program-lookup.js';
 import { folderEnv } from '../src/team/account.js';
 import { tmuxEnv } from '../src/team/tmux.js';
+import { POSIX_MODES } from './fakes/machine.js';
 import { GIT_ENV, sh, write } from './fakes/repo.js';
 import { tmpDir } from './fakes/tmp.js';
 
@@ -121,7 +122,8 @@ describe('the hooks that run alone', () => {
     const expected = platform === 'win32' ? '1' : 'unset';
     const meter = statusLine();
     const starts = {
-      'env-key.ts': switchAtEachStart('env-key.ts', projectKey(), platform),
+      // Windows reports every file as writable by others: a hook that takes itself for Linux there refuses the key file and starts nothing.
+      ...(platform === 'linux' && !POSIX_MODES ? {} : { 'env-key.ts': switchAtEachStart('env-key.ts', projectKey(), platform) }),
       'api-key.ts': switchAtEachStart('api-key.ts', ownHelper(), platform),
       'quota-meter.ts': switchAtEachStart('quota-meter.ts', meter.args, platform, meter.input),
     };

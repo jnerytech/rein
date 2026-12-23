@@ -101,11 +101,20 @@ export function findProjectRoot(cwd: string): string {
 }
 
 /**
+ * The top folder of the checkout `cwd` is in, or '' outside git. Git writes it with `/` on Windows too;
+ * this is the system's form, so it compares with the paths rein builds.
+ */
+export function worktreeTop(cwd: string): string {
+  const top = git(cwd, 'rev-parse', '--show-toplevel');
+  return top && resolve(top);
+}
+
+/**
  * The folder whose `.rein/personas/en` a session in `cwd` reads: the current checkout, so a worktree
  * gets its own branch's files; outside git, `findProjectRoot`.
  */
 export function checkoutRoot(cwd: string): string {
-  return git(cwd, 'rev-parse', '--show-toplevel') || findProjectRoot(cwd);
+  return worktreeTop(cwd) || findProjectRoot(cwd);
 }
 
 /**
@@ -123,7 +132,7 @@ export function repositoryRoot(cwd: string): string | undefined {
   // A bare repository has no main worktree, so it stands for itself.
   if (git(cwd, 'config', '--get', 'core.bare') === 'true') return common;
   // With --separate-git-dir git records the main worktree nowhere: each checkout has its own key.
-  return git(cwd, 'rev-parse', '--show-toplevel') || undefined;
+  return worktreeTop(cwd) || undefined;
 }
 
 /**

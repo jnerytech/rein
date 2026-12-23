@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import { git, repositoryRoot } from '../locations.js';
+import { repositoryRoot, worktreeTop } from '../locations.js';
 import { MEMORY_ENV } from '../hooks/lead-guard.js';
 
 /** Commands a team's lead may not run: integration and destructive git (ADR 0004, section 2). */
@@ -28,7 +28,7 @@ export const EDIT_TOOLS = ['Edit', 'Write', 'NotebookEdit'];
  * would point it.
  */
 export function projectRoots(cwd: string): string[] {
-  const roots = [git(cwd, 'rev-parse', '--show-toplevel'), repositoryRoot(cwd) ?? ''].filter(Boolean);
+  const roots = [worktreeTop(cwd), repositoryRoot(cwd) ?? ''].filter(Boolean);
   return roots.length ? [...new Set(roots)] : [cwd];
 }
 

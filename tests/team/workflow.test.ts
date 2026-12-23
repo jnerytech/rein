@@ -8,6 +8,7 @@ import { handoffRule, memberPreamble, teamDescription, teamWorkflow } from '../.
 import type { RunMember, TeamRun } from '../../src/team/registry.js';
 import { tmpDir } from '../fakes/tmp.js';
 import { GIT_ENV } from '../fakes/repo.js';
+import { SH } from '../fakes/machine.js';
 
 // ADR 0006, step 1: the workflow block every team session carries, and the handoff id it renders.
 
@@ -105,7 +106,7 @@ describe('the diff fingerprint command', () => {
     expect(template).toContain("'<changed file>' …");
     expect(template).toContain("'<new file>' …");
     const command = template.replace("'<changed file>' …", quote(changed)).replace("'<new file>' …", quote(added));
-    return execFileSync('sh', ['-c', command], { cwd, env, encoding: 'utf8' }).trim();
+    return execFileSync(SH, ['-c', command], { cwd, env, encoding: 'utf8' }).trim();
   }
 
   /** A repository with `a.txt` and `my file.txt` committed, then `a.txt` changed and `new file.txt` added. */

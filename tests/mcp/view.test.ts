@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { listTeams, teamView } from '../../src/mcp/view.js';
 import { realPorts, type TeamPorts } from '../../src/team/ports.js';
+import { FILE_LINKS } from '../fakes/machine.js';
 import { fakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
 
@@ -137,16 +138,18 @@ describe('the status of a team', () => {
     expect(view.sessions[0]).toEqual({ name: 'lead', persona: 'lead', state: 'idle', model: 'opus', effort: 'high' });
   });
 
-  it.each([
+  it.each<[string, (t: ReturnType<typeof team>) => unknown]>([
     ['a cut file', (t: ReturnType<typeof team>) => writeFileSync(t.file, JSON.stringify(hubStatus()).slice(0, 40))],
     ['a huge file', (t: ReturnType<typeof team>) => writeFileSync(t.file, JSON.stringify(hubStatus({ pad: 'x'.repeat(300_000) })))],
     ['the file of another team', (t: ReturnType<typeof team>) => writeFileSync(t.file, JSON.stringify(hubStatus({ run: 'other-team-01' })))],
     ['a time yet to come', (t: ReturnType<typeof team>) => writeFileSync(t.file, JSON.stringify(hubStatus({ at: NOW.getTime() + 3_600_000 })))],
     ['a folder', (t: ReturnType<typeof team>) => mkdirSync(t.file)],
-    ['a link', (t: ReturnType<typeof team>) => {
-      writeFileSync(join(t.base, 'elsewhere.json'), JSON.stringify(hubStatus()));
-      symlinkSync(join(t.base, 'elsewhere.json'), t.file);
-    }],
+    ...(FILE_LINKS
+      ? [['a link', (t: ReturnType<typeof team>) => {
+          writeFileSync(join(t.base, 'elsewhere.json'), JSON.stringify(hubStatus()));
+          symlinkSync(join(t.base, 'elsewhere.json'), t.file);
+        }] satisfies [string, (t: ReturnType<typeof team>) => unknown]]
+      : []),
   ])('takes no figure from %s', (_what, put) => {
     const t = team();
     rmSync(t.file, { force: true });

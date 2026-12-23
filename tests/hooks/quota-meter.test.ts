@@ -1,8 +1,9 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { delimiter, dirname, join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { chain, meter, meterArgs, NO_READING, shortLine, userStatusLine, writeReading } from '../../src/hooks/quota-meter.js';
 import { tmpDir } from '../fakes/tmp.js';
+import { FILE_LINKS, POSIX_MODES, SH, WINDOWS } from '../fakes/machine.js';
 
 // ADR 0013, decision 2: the status line that measures. Its file holds numbers only, and it never prints its input.
 
@@ -32,13 +33,15 @@ const input = (extra: object = {}) =>
 
 const run = (stdin: string, args: string[] = [dir, 'developer-01', '5h=80,7d=60', profile, samples]) => meter(args, stdin);
 
+afterEach(() => vi.unstubAllEnvs());
+
 describe('quota meter', () => {
   it('keeps numbers only in the member file and returns the short line', async () => {
     expect(await run(input())).toBe('quota 5h 62/80 · 7d 31/60');
     const text = readFileSync(join(dir, 'developer-01.json'), 'utf8');
     expect(JSON.parse(text)).toMatchObject({ session: 'sess-1', fiveHour: { pct: 62, resetsAt: resetsAt * 1000 }, sevenDay: { pct: 31 }, costUsd: 2.5 });
     expect(text).not.toMatch(/someone|secret|transcript/);
-    expect(statSync(join(dir, 'developer-01.json')).mode & 0o777).toBe(0o600);
+    if (POSIX_MODES) expect(statSync(join(dir, 'developer-01.json')).mode & 0o777).toBe(0o600);
     expect(readdirSync(dir)).toEqual(['developer-01.json']);
   });
 
@@ -53,7 +56,7 @@ describe('quota meter', () => {
     expect(await run(input(), [dir, '../escape', '5h=80', profile, samples])).toBe(NO_READING);
     const real = join(home, 'elsewhere');
     mkdirSync(real);
-    symlinkSync(real, join(home, 'linked'));
+    symlinkSync(real, join(home, 'linked'), 'junction');
     expect(writeReading(join(home, 'linked'), 'a', { at: 1 })).toBe(false);
     expect(readdirSync(real)).toEqual([]);
   });
@@ -88,7 +91,7 @@ describe('quota meter', () => {
     }
   });
 
-  it('does not follow a link at the temporary name or at the samples file', async () => {
+  it.skipIf(!FILE_LINKS)('does not follow a link at the temporary name or at the samples file', async () => {
     mkdirSync(dir, { recursive: true });
     const target = join(home, 'target');
     writeFileSync(target, 'keep');
@@ -100,6 +103,8 @@ describe('quota meter', () => {
   });
 
   it("shows the output of the user's own status line, read from the team's profile only", async () => {
+    // The meter runs it in `sh`, which is on the PATH of the Git Bash that Claude Code runs a status line in.
+    if (WINDOWS) vi.stubEnv('PATH', `${dirname(SH)}${delimiter}${process.env.PATH}`);
     writeFileSync(join(profile, 'settings.json'), JSON.stringify({ statusLine: { type: 'command', command: 'echo mine' } }));
     expect(userStatusLine(profile)).toBe('echo mine');
     expect(await run(input())).toBe('mine');
