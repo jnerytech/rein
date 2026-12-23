@@ -1,7 +1,7 @@
 ---
 id: "0023"
 title: "/pause stops a team safely, and the team keeps its notes in the project's .rein/memory"
-status: proposed
+status: accepted
 implementation: not-started
 date: 2026-12-23
 related: ["0004", "0005", "0007", "0011", "0013", "0018", "0021", "0022"]
@@ -22,6 +22,8 @@ A user who wants to turn the computer off, or go on elsewhere, has to ask the le
 - A memory of the team, with a file for each open session, in Claude's own format, with an index.
 - **It is a folder in `.rein/`, apart from the user's own memories,** with a way for agents to consult it. The first version of this ADR put the notes in Claude Code's memory folder; the user decided against it.
 - `--share` does not authorize the push: the user confirms once.
+
+**Who decided what (2026-12-23), relayed by the lead.** The user asked for `/pause` and for the memory of the team. They decided that the notes live in `.rein/`, with their own way to consult them, that sharing is chosen each time, with a yes before each push, and that the members stay open. The lead accepted the rest of this design. The user has not read it as a whole.
 
 ### What Claude Code already has
 
