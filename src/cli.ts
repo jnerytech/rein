@@ -29,7 +29,7 @@ import { personaContextLines, prepareContextFile, privatePersonasOf, refuseConte
 import { printErr, printOut, terminalWidth } from './terminal.js';
 import { latestOrNewSession, timeAgo } from './session-name.js';
 import { activeMemberCount, activeRuns } from './team/active-runs.js';
-import { carryOutChoice, runTeam } from './team/index.js';
+import { carryOutChoice, runNote, runTeam } from './team/index.js';
 import { enterMemberFolder } from './team/launch.js';
 import { runTeamMenu } from './team/menu.js';
 
@@ -195,6 +195,9 @@ async function main(): Promise<void> {
     }
     case 'team':
       await runTeam(parsed.argv, catalog, parsed.lang);
+      return;
+    case 'note':
+      await runNote(parsed.argv);
       return;
     case 'context':
       if (parsed.argv[0] === 'review') {

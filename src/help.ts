@@ -51,6 +51,9 @@ Usage:
                               Have Claude write a copy of built-in personas in your language to read. rein
                               never sends it to a model; it is a translation and may differ from the English
   rein team [...]             Start or manage a team of personas (rein team --help)
+  rein note [<subject>]       Inside a session of a team: write a note of the project from standard input (first
+                              line: its description). Without <subject>, the session's own; an empty input deletes.
+                              For a session without the write_note tool
   rein mcp [--only <folder>]...
                               Serve your teams and personas to another AI program (MCP, over standard
                               input and output): the teams, their status and boards, and the text of a

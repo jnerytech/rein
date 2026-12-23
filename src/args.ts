@@ -28,6 +28,7 @@ export type ParsedArgs =
   | { action: 'interactive'; lang?: string; profile?: ProfileFlags }
   /** `lang` is what `--lang`/`--pt` asked for before `team`; the arguments after it may ask again. */
   | { action: 'team'; argv: string[]; lang?: string }
+  | { action: 'note'; argv: string[] }
   | { action: 'context'; argv: string[]; lang?: string; profile?: ProfileFlags }
   | { action: 'persona'; argv: string[]; lang?: string; profile?: ProfileFlags }
   /** `rein profile ...`: the commands that keep the profiles of `.env` files (ADR 0018). `lang` is taken out of `argv`. */
@@ -161,8 +162,8 @@ export function parseMcpArgs(argv: readonly string[]): { help: true } | { help?:
  */
 export function parseArgs(argv: string[], personaNames: ReadonlySet<string>, env: NodeJS.ProcessEnv = process.env): ParsedArgs {
   const command = leadingLanguage(argv).rest[0];
-  // `rein team` reads `--profile`, `--no-env` and `--profiles` itself; `project` has no use for them.
-  if (command === 'team' || command === 'project' || command === 'profile') return parseCommand(argv, personaNames, env);
+  // `rein team` reads `--profile`, `--no-env` and `--profiles` itself; `note` and `project` have no use for them.
+  if (command === 'team' || command === 'note' || command === 'project' || command === 'profile') return parseCommand(argv, personaNames, env);
   const { argv: rest, flags } = takeProfileFlags(argv);
   const parsed = parseCommand(rest, personaNames, env);
   const asked = flags.name !== undefined || flags.noEnv === true;
@@ -180,6 +181,9 @@ function parseCommand(
   const leading = leadingLanguage(argv);
   const [command, ...after] = leading.rest;
   if (command === 'team') return { action: 'team', argv: after, ...(leading.lang !== undefined ? { lang: leading.lang } : {}) };
+  if (command === 'note') {
+    return after.includes('-h') || after.includes('--help') ? { action: 'help' } : { action: 'note', argv: after };
+  }
   if (command === 'persona') {
     if (argv.includes('-h') || argv.includes('--help')) return { action: 'help' };
     return { action: 'persona', argv: after, ...(leading.lang !== undefined ? { lang: leading.lang } : {}) };

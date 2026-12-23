@@ -137,6 +137,13 @@ describe('a language before a subcommand', () => {
     expect(parseArgs(['team', 'list'], personas, env)).toEqual({ action: 'team', argv: ['list'] });
   });
 
+  it('reads note as a command of its own, with what follows as its arguments', () => {
+    expect(parseArgs(['note'], personas, env)).toEqual({ action: 'note', argv: [] });
+    expect(parseArgs(['--pt', 'note', 'how-to-build'], personas, env)).toEqual({ action: 'note', argv: ['how-to-build'] });
+    expect(parseArgs(['note', '--profile', 'x'], personas, env)).toEqual({ action: 'note', argv: ['--profile', 'x'] });
+    expect(parseArgs(['note', '--help'], personas, env)).toEqual({ action: 'help' });
+  });
+
   it('runs context and project in the subcommand, not as a launch', () => {
     expect(parseArgs(['--pt', 'context'], personas, env)).toMatchObject({ action: 'context', argv: [] });
     expect(parseArgs(['--pt', 'project', 'store'], personas, env)).toMatchObject({ action: 'project', lang: 'pt-BR' });

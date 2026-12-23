@@ -1,6 +1,6 @@
 /**
  * Writing the team's notes (ADR 0023, section 1a): who calls, what that session may change, the limits and the index.
- * `write_note` of the team's tools and `rein team note` are both this one function. The sender is a claim, as for `tell`.
+ * `write_note` of the team's tools and `rein note` are both this one function. The sender is a claim, as for `tell`.
  */
 import { lstatSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';

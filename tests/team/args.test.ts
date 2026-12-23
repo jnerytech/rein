@@ -89,13 +89,6 @@ describe('rein team arguments', () => {
     expect(() => parseTeamArgs(['refresh', 'tester', '--all'], {})).toThrow(/not both/);
   });
 
-  it('parses note, with or without its subject', () => {
-    expect(parseTeamArgs(['note'], {})).toEqual({ kind: 'note', subject: undefined });
-    expect(parseTeamArgs(['note', 'how-to-build'], {})).toEqual({ kind: 'note', subject: 'how-to-build' });
-    expect(() => parseTeamArgs(['note', 'a', 'b'], {})).toThrow(/rein team note \[<subject>\]/);
-    expect(() => parseTeamArgs(['note', '--force'], {})).toThrow();
-  });
-
   it('parses remove', () => {
     expect(parseTeamArgs(['remove', 'tester-01'], {})).toEqual({ kind: 'remove', member: 'tester-01', run: undefined, discard: false });
     expect(parseTeamArgs(['remove', 'tester', '--run', 'r1'], {})).toEqual({ kind: 'remove', member: 'tester', run: 'r1', discard: false });
