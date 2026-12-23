@@ -89,6 +89,22 @@ describe('the state of an opencode session', () => {
     expect(watch.figures().state).toBe('busy');
   });
 
+  it('takes no message before the server answers, nor in a turn that follows an interruption', () => {
+    expect(new SessionWatch(SESSION).takesMessages()).toBe(false);
+    const { watch } = watching();
+    expect(watch.takesMessages()).toBe(true);
+    watch.answers(answers({ running: true }));
+    expect(watch.takesMessages()).toBe(true);
+    watch.answers(answers({ session: session({ outcome: 'interrupted' }) }));
+    expect(watch.takesMessages()).toBe(true);
+    watch.answers(answers({ session: session({ outcome: 'interrupted' }), running: true }));
+    expect(watch.takesMessages()).toBe(false);
+    watch.event(event('session.execution.succeeded'));
+    expect(watch.takesMessages()).toBe(true);
+    watch.answers(undefined);
+    expect(watch.takesMessages()).toBe(false);
+  });
+
   it('counts turns, tools and the last tool from the messages and then from the events', () => {
     const { watch } = watching();
     watch.history([

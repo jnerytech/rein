@@ -5,13 +5,11 @@
  * tried again, the tools called and the tokens of the last step. Nothing is counted or priced that opencode does not say.
  */
 import type { AgentState, AgentStateName, WaitingReason } from '../../shared/agent-state.js';
+import type { Notice, NoticeReason } from '../../shared/mail.js';
 
 /** What rein tells the lead by itself: codes from closed lists, never the provider's own words. */
-export type TurnNotice = 'turn-failed' | 'provider-refuses';
-export type NoticeReason = 'refused-key' | 'no-credit' | 'model-not-found' | 'too-many-requests' | 'other';
-
-export interface Notice {
-  notice: TurnNotice;
+export interface LeadNotice {
+  notice: Notice;
   reason: NoticeReason;
 }
 
@@ -186,8 +184,8 @@ export class SessionWatch {
    * What there is to tell the lead now, each thing once: a turn that ended in an error, and a provider that has only refused
    * for `REFUSALS_MS`. `lastError` is asked for the error of a failed turn, which the session itself does not hold.
    */
-  async notices(lastError: () => Promise<unknown>): Promise<Notice[]> {
-    const found: Notice[] = [];
+  async notices(lastError: () => Promise<unknown>): Promise<LeadNotice[]> {
+    const found: LeadNotice[] = [];
     const failed = this.failure();
     if (failed !== undefined && failed !== this.failedAt) {
       this.failedAt = failed;
@@ -208,9 +206,16 @@ export class SessionWatch {
     return { state: (this.heard?.outcome ?? this.session.outcome) === 'failed' ? 'error' : 'idle' };
   }
 
-  /** Whether a message can be given to it: a session that runs takes one between two steps of its work. */
-  isRunning(): boolean {
+  private isRunning(): boolean {
     return this.heard?.running ?? this.running;
+  }
+
+  /**
+   * Whether a message can be given to it now. A session that runs takes one between two steps of its work, except after a
+   * person interrupted it: opencode then holds its queue, and the outcome stays `interrupted` until that turn ends.
+   */
+  takesMessages(): boolean {
+    return this.reachable === true && !(this.isRunning() && (this.heard?.outcome ?? this.session.outcome) === 'interrupted');
   }
 
   figures(): Figures {

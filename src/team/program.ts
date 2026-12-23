@@ -5,9 +5,6 @@
  */
 import type { RunMember, TeamRun } from './registry.js';
 
-/** Who the member is, in the environment of its program, so `rein team tell` knows who speaks. The run is in `RUN_ENV`. */
-export const MEMBER_ENV = 'REIN_TEAM_MEMBER';
-
 /** One rule of the program's permissions: the last one that matches wins. */
 export interface PermissionRule {
   action: string;

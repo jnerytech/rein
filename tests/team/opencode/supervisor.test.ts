@@ -6,9 +6,10 @@ import { isProcessAlive } from '../../../src/claude-store.js';
 import { agentStatePath, parseAgentState, type AgentState } from '../../../src/shared/agent-state.js';
 import { opencodeProgram, type SupervisorPorts } from '../../../src/team/opencode/supervisor.js';
 import { systemProcesses } from '../../../src/team/opencode/process.js';
-import type { Notice } from '../../../src/team/opencode/watch.js';
+import type { LeadNotice } from '../../../src/team/opencode/watch.js';
+import { mailState, newMailId, waitingMail, writeMail } from '../../../src/team/mail.js';
 import type { MemberGuards, MemberLaunch } from '../../../src/team/program.js';
-import { stateDir, type RunMember, type TeamRun } from '../../../src/team/registry.js';
+import { stateDir, writeRun, type RunMember, type TeamRun } from '../../../src/team/registry.js';
 import { WINDOWS } from '../../fakes/machine.js';
 import { fakeOpencode } from './fake.js';
 
@@ -29,13 +30,18 @@ function setup(vars: Record<string, string> = {}) {
   fake.env.FAKE_CLOSE = close;
   const env: NodeJS.ProcessEnv = { XDG_STATE_HOME: join(fake.dir, 'state'), HOME: fake.dir };
   const member = { name: 'reviewer-01', persona: 'reviewer', session: 's', tmux: 't', addedAt: '', model: 'fake/m1', program: { name: 'opencode', session: 'ses_r1' } } as RunMember;
-  const run = { run: 'shop-01', members: [member], cwd: fake.dir } as unknown as TeamRun;
+  const run = { run: 'shop-01', members: [member], cwd: fake.dir, lead: { session: 'shop-lead' }, options: {}, startedAt: '' } as unknown as TeamRun;
+  /** The record on disk, which delivery reads to know who writes. */
+  const record = (members: RunMember[] = [member]) => {
+    mkdirSync(stateDir(env), { recursive: true });
+    writeRun({ ...run, members }, stateDir(env));
+  };
   const guards: MemberGuards = { prepare: () => ({ env: fake.env, config: { share: 'disabled' }, permissions: [...RULES] }), check: () => undefined };
   const launch: MemberLaunch = { run, member, cwd: fake.dir, env, guards, prompt: PROMPT };
   const path = agentStatePath(stateDir(env), run.run, member.name);
   const said: string[] = [];
-  const told: Notice[] = [];
-  const ports: SupervisorPorts = { say: (line) => said.push(line), notify: (notice) => told.push(notice), beatMs: 100 };
+  const told: LeadNotice[] = [];
+  const ports: SupervisorPorts = { say: (line) => said.push(line), notify: (notice) => told.push(notice), beatMs: 100, mailMs: 30 };
 
   const state = (): AgentState | undefined => (existsSync(path) ? parseAgentState(JSON.parse(readFileSync(path, 'utf8'))) : undefined);
   const logged = (kind: string): Record<string, unknown>[] =>
@@ -65,7 +71,7 @@ function setup(vars: Record<string, string> = {}) {
 
   const ready = () => vi.waitFor(() => expect(logged('prompt').length + logged('screen').length).toBeGreaterThan(1), WAIT);
 
-  return { fake, env, member, run, launch, path, said, told, ports, state, logged, start, server, ready };
+  return { fake, env, member, run, launch, path, said, told, ports, state, logged, start, server, ready, record, guards };
 }
 
 const sessionNow = (change: Record<string, unknown> = {}) => ({
@@ -269,5 +275,109 @@ describe.skipIf(WINDOWS)('the process that keeps an opencode member', () => {
     expect(readFileSync(join(elsewhere, 'reviewer-01.json'), 'utf8')).toBe('not mine to remove');
     expect(readdirSync(elsewhere)).toEqual(['reviewer-01.json']);
     expect(s.fake.lines()).toEqual([]);
+  });
+});
+
+describe.skipIf(WINDOWS)('messages to an opencode member', () => {
+  /** A started member with its record on disk, and a way to write to it. */
+  async function started() {
+    const s = setup();
+    s.record();
+    const member = s.start();
+    await s.ready();
+    const write = (text: string, from = 'lead') => {
+      const id = newMailId(Date.now());
+      writeMail(s.run.run, s.member.name, { id, at: Date.now(), from: { member: from }, text }, s.env);
+      return id;
+    };
+    const waiting = () => waitingMail(s.run.run, s.member.name, s.env);
+    const outcome = async (id: string) => {
+      let result: ReturnType<typeof mailState> = 'waiting';
+      await vi.waitFor(() => {
+        // A result is read once, so it is kept.
+        if (typeof result !== 'object') result = mailState(s.run.run, s.member.name, id, s.env);
+        expect(result).toBeTypeOf('object');
+      }, WAIT);
+      return result;
+    };
+    const given = () => s.logged('prompt').slice(1) as { text: string; delivery: string }[];
+    return { ...s, ...member, write, waiting, outcome, given };
+  }
+
+  it('gives a message framed, between two steps of its work, and tells the sender', async () => {
+    const t = await started();
+    expect(await t.outcome(t.write('review the branch'))).toEqual({ status: 'delivered' });
+    expect(t.given()).toHaveLength(1);
+    expect(t.given()[0]).toMatchObject({ session: 'ses_r1', delivery: 'steer' });
+    expect(t.given()[0]!.text).toMatch(/^Message from `lead`, the lead of this team, carried by rein\. Answer with `rein team tell lead`\.\n<team-message-[0-9a-f]+>\nreview the branch\n/);
+  });
+
+  it('takes a message of a member added after it started', async () => {
+    const t = await started();
+    t.record([t.member, { name: 'developer-01', persona: 'developer', session: 'shop-developer-01', tmux: 'x', addedAt: '' } as RunMember]);
+    expect(await t.outcome(t.write('hello', 'developer-01'))).toEqual({ status: 'delivered' });
+    expect(t.given()[0]!.text).toContain('`developer-01`, developer, a member of this team');
+  });
+
+  it('holds a message while the guards say so, saying why once, and takes it after', async () => {
+    const s = setup();
+    s.record();
+    let why: string | undefined = 'your opencode settings changed';
+    s.start({ guards: { ...s.guards, check: () => why } });
+    await s.ready();
+    const id = newMailId(Date.now());
+    writeMail(s.run.run, s.member.name, { id, at: Date.now(), from: { member: 'lead' }, text: 'x' }, s.env);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(waitingMail(s.run.run, s.member.name, s.env)).toEqual([id]);
+    expect(s.said).toEqual(['rein: messages for reviewer-01 are held: your opencode settings changed']);
+    why = undefined;
+    await vi.waitFor(() => expect(s.logged('prompt')).toHaveLength(2), WAIT);
+  });
+
+  it('holds messages while a turn runs after a person interrupted, until it is idle', async () => {
+    const t = await started();
+    await t.server({ state: { sessions: { ses_r1: sessionNow({ outcome: 'interrupted' }) }, active: { ses_r1: { type: 'running' } } } });
+    await vi.waitFor(() => expect(t.state()?.state).toBe('busy'), WAIT);
+    const id = t.write('later');
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(t.waiting()).toEqual([id]);
+    await t.server({ state: { active: {} } });
+    expect(await t.outcome(id)).toEqual({ status: 'delivered' });
+  });
+
+  it('tells the sender when opencode refuses the message, without its words', async () => {
+    const t = await started();
+    await t.server({ state: { refusePrompt: 400 } });
+    expect(await t.outcome(t.write('x'))).toEqual({ status: 'not-delivered', reason: 'opencode refused it (HTTP 400)' });
+  });
+
+  it('never sends twice a message whose sending got no answer', async () => {
+    const t = await started();
+    await t.server({ state: { dropPrompt: true } });
+    const id = t.write('x');
+    await vi.waitFor(() => expect(t.said.join()).toContain('may not have reached reviewer-01: POST /api/session/ses_r1/prompt'), WAIT);
+    await t.server({ state: { dropPrompt: false } });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(t.given()).toHaveLength(1);
+    expect(mailState(t.run.run, t.member.name, id, t.env)).toBe('taken');
+  });
+
+  it("writes rein's notice to the lead as a code in the mail folder", async () => {
+    const s = setup();
+    delete s.ports.notify;
+    s.start();
+    await s.ready();
+    await s.server({
+      state: {
+        sessions: { ses_r1: sessionNow({ outcome: 'failed', time: { created: 1, idle: 2 } }) },
+        messages: { ses_r1: [{ type: 'idle', outcome: 'failed', error: { type: 'provider.quota', message: 'account of jane' } }] },
+      },
+      events: [{ type: 'session.execution.failed', data: { sessionID: 'ses_r1' } }],
+    });
+    await vi.waitFor(() => expect(waitingMail(s.run.run, 'lead', s.env)).toHaveLength(1), WAIT);
+    const [id] = waitingMail(s.run.run, 'lead', s.env);
+    const file = readFileSync(join(stateDir(s.env), s.run.run, 'mail', 'lead', `${id}.json`), 'utf8');
+    expect(JSON.parse(file)).toMatchObject({ notice: 'turn-failed', reason: 'no-credit', member: 'reviewer-01' });
+    expect(file).not.toContain('jane');
   });
 });

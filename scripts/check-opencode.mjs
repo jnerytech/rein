@@ -1,7 +1,7 @@
 /**
  * Checks by hand that the process that keeps an opencode member (ADR 0021) works with a real opencode: the tests use a
- * stand-in, and opencode releases often. A fake model on 127.0.0.1 answers, so no account and no key is used. Linux only.
- * Run it with no network:
+ * stand-in, and opencode releases often. A fake model on 127.0.0.1 answers, so no account and no key is used. It goes
+ * through a message to the member and its answer with `rein team tell`. Linux only. Run it with no network:
  *
  *   npm run build && unshare -rnp --fork --mount-proc bash -c 'ip link set lo up; node scripts/check-opencode.mjs <opencode>'
  */
@@ -9,9 +9,14 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
 const MODEL_PORT = 8099;
+const RUN = 'check-01';
+const NAMES = ['one', 'two', 'three'];
+
+const recordOf = (name) => ({ name, persona: 'reviewer', model: 'fake/m1', session: `check-${name}`, tmux: name, addedAt: '', program: { name: 'opencode', session: `ses_${name}` } });
+const runIn = (base) => ({ run: RUN, team: 'check', cwd: join(base, 'project'), lead: { session: 'check-lead' }, options: {}, startedAt: '', members: NAMES.map(recordOf) });
 
 /** One member, in the pane: the supervisor with guards that only fence opencode into the folder of this check. */
 async function member(base, name, kickoff) {
@@ -19,6 +24,8 @@ async function member(base, name, kickoff) {
   const home = join(base, 'home');
   const env = {
     HOME: home,
+    // Where `rein team tell` finds the run, inside the member.
+    XDG_STATE_HOME: join(base, 'state'),
     PATH: `${join(base, 'bin')}:/usr/bin:/bin`,
     TERM: 'xterm-256color',
     OPENCODE_DB: join(home, 'rein.db'),
@@ -35,12 +42,11 @@ async function member(base, name, kickoff) {
     models: { m1: { name: 'M1', limit: { context: 128000, output: 8000 } } },
   };
   const config = { update: 'disable', share: 'disabled', policies: [{ action: 'provider.use', resource: '*', effect: 'deny' }, { action: 'provider.use', resource: 'fake', effect: 'allow' }], providers: { fake } };
-  const record = { name, persona: 'reviewer', model: 'fake/m1', program: { name: 'opencode', session: `ses_${name.replaceAll('-', '')}` } };
   const say = (line) => writeFileSync(join(base, 'said.log'), `${name}: ${line}\n`, { flag: 'a' });
-  const program = opencodeProgram({ say, notify: (notice) => say(`notice ${notice.notice} ${notice.reason}`), beatMs: 500 });
+  const program = opencodeProgram({ say, beatMs: 500 });
   const code = await program.run({
-    run: { run: 'check-01', cwd: join(base, 'project'), members: [record] },
-    member: record,
+    run: runIn(base),
+    member: recordOf(name),
     cwd: join(base, 'project'),
     env: { XDG_STATE_HOME: join(base, 'state'), HOME: home },
     guards: { prepare: () => ({ env, config, permissions: [{ action: '*', resource: '*', effect: 'allow' }] }), check: () => undefined },
@@ -112,6 +118,14 @@ async function check(opencode) {
   const base = realpathSync(mkdtempSync(join(tmpdir(), 'rein-check-')));
   for (const dir of ['home', 'config', 'project', 'bin', 'state']) mkdirSync(join(base, dir));
   symlinkSync(realpathSync(opencode), join(base, 'bin', 'opencode'));
+  writeFileSync(join(base, 'bin', 'rein'), `#!/bin/sh\nexec '${process.execPath}' '${resolve('dist/cli.js')}' "$@"\n`, { mode: 0o755 });
+  const { stateDir, writeRun } = await import('../dist/team/registry.js');
+  const { mailState, newMailId, waitingMail, writeMail } = await import('../dist/team/mail.js');
+  const env = { XDG_STATE_HOME: join(base, 'state'), HOME: join(base, 'home') };
+  mkdirSync(stateDir(env), { recursive: true });
+  writeRun(runIn(base), stateDir(env));
+  /** What waits for the lead: nobody takes it here. */
+  const forLead = () => waitingMail(RUN, 'lead', env).map((id) => JSON.parse(readFileSync(join(stateDir(env), RUN, 'mail', 'lead', `${id}.json`), 'utf8')));
   const requests = [];
   const model = fakeModel(requests);
   await new Promise((resolve) => model.listen(MODEL_PORT, '127.0.0.1', resolve));
@@ -122,7 +136,7 @@ async function check(opencode) {
     tmux('set-option', '-t', `=${name}:`, 'remain-on-exit', 'on');
   };
   const stateOf = (name) => {
-    const file = join(base, 'state', 'rein', 'teams', 'check-01', 'agents', `${name}.json`);
+    const file = join(stateDir(env), RUN, 'agents', `${name}.json`);
     try {
       return JSON.parse(readFileSync(file, 'utf8'));
     } catch {
@@ -159,6 +173,17 @@ async function check(opencode) {
     report(pane('one').includes('FAKE-ANSWER'), 'the screen shows the answer', pane('one'));
     const password = spawnSync('ps', ['-eo', 'args'], { encoding: 'utf8' }).stdout.split('\n').filter((line) => /OPENCODE_PASSWORD|authorization/i.test(line));
     report(password.length === 0 && servers().length === 1, 'one server, and no password in the process list', JSON.stringify(processes()));
+    const id = newMailId(Date.now());
+    writeMail(RUN, 'one', { id, at: Date.now(), from: { member: 'lead' }, text: 'T:tool shell {"command":"echo DONE-BY-ONE | rein team tell lead"}' }, env);
+    let result;
+    got = await until('one', (s) => {
+      // A result is read once, so it is kept.
+      if (typeof result !== 'object') result = mailState(RUN, 'one', id, env);
+      return typeof result === 'object' && s?.state === 'idle' && forLead().length > 0;
+    });
+    report(got.ok && result.status === 'delivered', 'a message of the lead reaches the member, and the sender is told', `${JSON.stringify(result)}\n${said()}\n${pane('one')}`);
+    report(JSON.stringify(requests.map((sent) => sent.messages)).includes('Message from `lead`, the lead of this team'), 'it arrives framed, saying who wrote and how to answer');
+    report(forLead()[0]?.from?.member === 'one' && forLead()[0]?.text.trim() === 'DONE-BY-ONE', 'the member answers with rein team tell', `${JSON.stringify(forLead())}\n${pane('one')}`);
     tmux('send-keys', '-t', '=one:', 'C-c');
     await until('one', (s) => !s, 15_000);
     await sleep(1_000);
@@ -176,7 +201,8 @@ async function check(opencode) {
     start('three', 'T:401');
     got = await until('three', (s) => s?.state === 'error');
     await sleep(1_500);
-    report(got.ok && said().split('notice turn-failed refused-key').length === 2, 'a refused key is an error, told to the lead once', `${JSON.stringify(got.state)}\n${said()}`);
+    const notices = () => forLead().filter((mail) => mail.notice);
+    report(got.ok && notices().length === 1 && notices()[0].notice === 'turn-failed' && notices()[0].reason === 'refused-key', 'a refused key is an error, told to the lead once, as a code', `${JSON.stringify(got.state)}\n${JSON.stringify(notices())}\n${said()}`);
 
     const orphan = got.state?.server.pid;
     process.kill(got.state.supervisor.pid, 'SIGKILL');
@@ -185,7 +211,8 @@ async function check(opencode) {
     tmux('kill-session', '-t', '=three');
     start('three', 'T:401');
     got = await until('three', (s) => s?.state === 'error' && s.server.pid !== orphan);
-    report(got.ok && servers().length === 1 && said().split('notice turn-failed').length === 2, 'the next start opens the same session and does not tell the old failure again', `${JSON.stringify(processes())}\n${said()}`);
+    await sleep(1_500);
+    report(got.ok && servers().length === 1 && notices().length === 1, 'the next start opens the same session and does not tell the old failure again', `${JSON.stringify(processes())}\n${said()}`);
 
     process.kill(got.state.server.pid, 'SIGKILL');
     await sleep(3_000);

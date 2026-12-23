@@ -13,14 +13,16 @@ import { safeRead, writeJsonAtomic } from '../../fs-util.js';
 import { reinStateDir } from '../../locations.js';
 import { AGENT_STATE_BEAT_MS, AGENT_STATE_VERSION, agentStatePath, MAX_AGENT_STATE_BYTES, parseAgentState, type AgentProcess, type AgentState } from '../../shared/agent-state.js';
 import { MEMBER_NAME, MODEL_NAME } from '../../shared/hub-status.js';
-import { MEMBER_ENV, type GuardedSettings, type MemberLaunch, type MemberProgram } from '../program.js';
+import { MEMBER_ENV, writeNotice } from '../mail.js';
+import type { GuardedSettings, MemberLaunch, MemberProgram } from '../program.js';
 import { stateDir, type RunMember, type TeamRun } from '../registry.js';
 import { RUN_ENV } from '../session-args.js';
 import { ApiError, type Api } from './api.js';
 import { checkVersion, findOpencode } from './binary.js';
+import { startDelivery } from './delivery.js';
 import { endServer, isSameProcess, ownProcess, systemProcesses, type ProcessPorts } from './process.js';
 import { startServer, type OpencodeServer } from './server.js';
-import { SessionWatch, type Notice, type SessionAnswers } from './watch.js';
+import { SessionWatch, type LeadNotice, type SessionAnswers } from './watch.js';
 
 /** The one agent of a member's opencode. */
 export const AGENT_ID = 'rein';
@@ -29,6 +31,8 @@ const SESSION_ID = /^ses[A-Za-z0-9_-]{0,64}$/;
 
 /** How long events are gathered before the server is asked again. */
 const GATHER_MS = 100;
+/** How often the mail folder is looked at. */
+const MAIL_MS = 1_000;
 /** Before the events are followed again, when the stream ended and the server did not. */
 const AGAIN_MS = 1_000;
 const SCREEN_MS = 2_000;
@@ -42,11 +46,12 @@ const PAGES = 500;
 
 export interface SupervisorPorts {
   processes?: ProcessPorts;
-  /** Tells the lead one of rein's notices. */
-  notify?: (notice: Notice) => void;
+  /** Tells the lead one of rein's notices; by default, through the mail folder. */
+  notify?: (notice: LeadNotice) => void;
   /** Where rein says what a person at the pane should read. */
   say?: (line: string) => void;
   beatMs?: number;
+  mailMs?: number;
   startMs?: number;
 }
 
@@ -279,7 +284,7 @@ async function keep(launch: MemberLaunch, ports: SupervisorPorts): Promise<numbe
   const settings = memberSettings(member);
   const processes = ports.processes ?? systemProcesses();
   const say = ports.say ?? ((line: string) => console.error(line));
-  const notify = ports.notify ?? (() => {});
+  const notify = ports.notify ?? (({ notice, reason }: LeadNotice) => writeNotice(run.run, settings.name, notice, reason, env));
   const beatMs = ports.beatMs ?? AGENT_STATE_BEAT_MS;
 
   const left = await opencodeProgram(ports).endLeftover(run, member, env);
@@ -313,6 +318,7 @@ async function keep(launch: MemberLaunch, ports: SupervisorPorts): Promise<numbe
   let screen: ChildProcess | undefined;
   let screenExit: Promise<End> | undefined;
   let following: ReturnType<typeof follow> | undefined;
+  let delivery: ReturnType<typeof startDelivery> | undefined;
   const serverEnded = async (): Promise<number> => {
     if (screen && screenExit) await stopProcess(screen, screenExit);
     // The screen is gone in the middle of a frame: back to the pane's own screen and cursor, to read why.
@@ -351,6 +357,8 @@ async function keep(launch: MemberLaunch, ports: SupervisorPorts): Promise<numbe
     // Sent once the events are followed, so its turn is seen from the start.
     await following.listening;
     await kickOff(server.api, settings.session, prompt.kickoff);
+    // After the first message, so nothing gets in before it.
+    delivery = startDelivery({ api: server.api, session: settings.session, run: run.run, member: settings.name, env, watch, guards, say, everyMs: ports.mailMs ?? MAIL_MS });
 
     const end = await Promise.race([screenExit, server.exited.then((): End => ({ why: 'server' })), signal]);
     if (end.why === 'server') return await serverEnded();
@@ -359,6 +367,7 @@ async function keep(launch: MemberLaunch, ports: SupervisorPorts): Promise<numbe
     if (server && (await Promise.race([server.exited.then(() => true), sleep(GONE_MS, false, { ref: false })]))) return await serverEnded();
     throw err;
   } finally {
+    await delivery?.stop();
     await following?.stop();
     if (screen && screenExit) await stopProcess(screen, screenExit);
     await server?.stop();

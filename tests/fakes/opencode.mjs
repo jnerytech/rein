@@ -80,6 +80,9 @@ function serve() {
       if (sub === 'prompt') {
         if (env.FAKE_DIE_AT_PROMPT) process.exit(1);
         log(`prompt ${JSON.stringify({ session: id, ...json })}`);
+        // A test sets these: the server says no, or goes without a word.
+        if (state.dropPrompt) return req.socket.destroy();
+        if (state.refusePrompt) return send(state.refusePrompt, {});
         (state.messages[id] ??= []).push({ type: 'user', text: json.text });
         return send(200, { data: { id: `msg_${Date.now()}`, sessionID: id, type: 'user', payload: { text: json.text }, delivery: json.delivery ?? 'steer' } });
       }
