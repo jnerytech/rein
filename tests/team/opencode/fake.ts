@@ -15,10 +15,13 @@ export interface FakeOpencode {
   lines(): string[];
 }
 
-/** The fake opencode installed in a folder of its own. `exec -a` gives the process the name `opencode`, as the real one has. */
-export function fakeOpencode(vars: Record<string, string> = {}): FakeOpencode {
+/**
+ * The fake opencode installed in a folder of its own. `exec -a` gives the process the name `opencode`, as the real one has.
+ * `wrapped`: the server is a child of what rein starts, as with a launcher script.
+ */
+export function fakeOpencode(vars: Record<string, string> = {}, { wrapped = false } = {}): FakeOpencode {
   const dir = tmpDir('rein-opencode-');
-  const bin = fakeProgram(join(dir, 'opencode'), `#!/bin/bash\nexec -a "$0" "${process.execPath}" "${SCRIPT}" "$@"\n`);
+  const bin = fakeProgram(join(dir, 'opencode'), wrapped ? `#!/bin/bash\n"${process.execPath}" "${SCRIPT}" "$@" &\nwait\n` : `#!/bin/bash\nexec -a "$0" "${process.execPath}" "${SCRIPT}" "$@"\n`);
   const log = join(dir, 'fake.log');
   return {
     bin,

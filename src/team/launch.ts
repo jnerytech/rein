@@ -58,6 +58,7 @@ export function recordSessionAutocompact(runId: string, member: string | null, o
 async function runProgramMember(run: TeamRun, member: RunMember, ports: TeamPorts): Promise<void> {
   // Before this process changes folder, as for a member on Claude Code.
   requirePlaces(run, [member], ports);
+  requireOwnFolder(run, member, ports);
   const cwd = memberCwd(run, member);
   ports.chdir(cwd);
   process.exitCode = await opencodeProgram().run({ run, member, cwd, env: ports.env });

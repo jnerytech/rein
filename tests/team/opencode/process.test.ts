@@ -45,19 +45,20 @@ describe('ending a leftover server', () => {
   });
 
   it.each([
-    ['its pid went to another process', { startOf: () => '999' }, 'did not start when'],
-    ['the system does not tell when it started', { startOf: () => undefined }, 'did not start when'],
-    ['it is another user\'s', { owner: 0 }, 'another user'],
-    ['there is no user to compare with', { uid: undefined }, 'another user'],
-    ['it is another program', { args: ['/usr/bin/tmux', 'serve'] }, 'not opencode serve'],
-    ['it is opencode\'s screen', { args: ['opencode', '--server', 'u'] }, 'not opencode serve'],
-    ['it listens elsewhere', { listens: () => false }, 'does not listen on port 4100'],
-  ])('ends nothing when %s', async (_name, change, why) => {
+    ['its pid went to another process', { startOf: () => '999' }, 'did not start when', false],
+    ['the system does not tell when it started', { startOf: () => undefined }, 'did not start when', true],
+    ['it is another user\'s', { owner: 0 }, 'another user', false],
+    ['there is no user to compare with', { uid: undefined }, 'another user', true],
+    ['it is another program', { args: ['/usr/bin/tmux', 'serve'] }, 'not opencode serve', false],
+    ['it is opencode\'s screen', { args: ['opencode', '--server', 'u'] }, 'not opencode serve', false],
+    ['it listens elsewhere', { listens: () => false }, 'does not listen on port 4100', true],
+  ])('ends nothing when %s', async (_name, change, why, mayRun) => {
     const { ports, sent } = system(change);
     const done = await endServer(SERVER, ports);
     expect(done).toMatchObject({ ended: false });
     expect(done.kept).toContain('process 500 was not ended');
     expect(done.kept).toContain(why);
+    expect(done.running).toBe(mayRun);
     expect(sent).toEqual([]);
   });
 

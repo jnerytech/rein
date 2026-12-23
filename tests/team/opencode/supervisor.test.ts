@@ -177,7 +177,7 @@ describe.skipIf(WINDOWS)('the process that keeps an opencode member', () => {
         permissions: [],
         active: {},
         sessions: { ses_r1: sessionNow({ outcome: 'failed', time: { created: 1, idle: 2 } }) },
-        messages: { ses_r1: [{ type: 'idle', outcome: 'failed', error: { type: 'provider.auth', message: 'sk-secret' } }] },
+        messages: { ses_r1: [{ id: 'msg_1', type: 'idle', outcome: 'failed', error: { type: 'provider.auth', message: 'sk-secret' } }] },
       },
       events: [event('session.execution.failed')],
     });
@@ -275,6 +275,38 @@ describe.skipIf(WINDOWS)('the process that keeps an opencode member', () => {
     expect(s.said).toEqual([]);
   });
 
+  it.skipIf(process.platform !== 'linux')('starts nothing beside a server it cannot end that may be the one recorded', async () => {
+    const s = setup();
+    const left = spawn(s.fake.bin, ['serve', '--hostname', '127.0.0.1', '--port', '0'], { env: { ...s.fake.env, OPENCODE_PASSWORD: 'x' }, stdio: ['ignore', 'pipe', 'ignore'] });
+    children.push(left);
+    const port = await new Promise<number>((resolve) => left.stdout.on('data', (chunk) => resolve(Number(/:(\d+)/.exec(String(chunk))![1]))));
+    const file = { version: 1, run: 'shop-01', member: 'reviewer-01', at: 1, state: 'busy', supervisor: { pid: 999_999 }, server: { pid: left.pid!, start: systemProcesses().startOf(left.pid!), port: port === 1 ? 2 : 1 } };
+    mkdirSync(dirname(s.path), { recursive: true });
+    writeFileSync(s.path, JSON.stringify(file));
+    await expect(opencodeProgram(s.ports).run(s.launch)).rejects.toThrow(`reviewer-01 is not started: process ${left.pid} was not ended`);
+    expect(isProcessAlive(left.pid!)).toBe(true);
+    expect(JSON.parse(readFileSync(s.path, 'utf8'))).toEqual(file);
+  });
+
+  it('starts one process when two are asked for the same member at once', async () => {
+    const s = setup();
+    s.start();
+    await expect(opencodeProgram(s.ports).run(s.launch)).rejects.toThrow('reviewer-01 is not started: another process is starting it.');
+    await s.ready();
+    expect(s.logged('start')).toHaveLength(1);
+    expect(s.logged('prompt')).toHaveLength(1);
+  });
+
+  it('keeps the state of the session when only the models cannot be read', async () => {
+    const s = setup();
+    s.start();
+    await s.ready();
+    await s.server({ state: { noModels: true, active: { ses_r1: { type: 'running' } } } });
+    await vi.waitFor(() => expect(s.state()?.state).toBe('busy'), WAIT);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(s.state()).toMatchObject({ state: 'busy', contextLimit: 128_000 });
+  });
+
   it('ends no process that a state file names and that is not its server, and says so', async () => {
     const s = setup();
     const other = spawn('sleep', ['30']);
@@ -287,7 +319,9 @@ describe.skipIf(WINDOWS)('the process that keeps an opencode member', () => {
     expect(done).toMatchObject({ ended: false });
     expect(done.kept).toContain(`process ${other.pid} was not ended`);
     expect(isProcessAlive(other.pid!)).toBe(true);
-    expect(existsSync(s.path)).toBe(true);
+    // It is not the member's server, so there is nothing to remember and nothing in the way of a start.
+    expect(done.running).toBeFalsy();
+    expect(existsSync(s.path)).toBe(false);
   });
 
   it.skipIf(process.platform !== 'linux')('starts no second process for a member that one keeps, and leaves its server alone', async () => {
@@ -300,8 +334,8 @@ describe.skipIf(WINDOWS)('the process that keeps an opencode member', () => {
     writeFileSync(s.path, JSON.stringify(file));
     // No time passes while it is waited for.
     const ports = { ...s.ports, processes: { ...systemProcesses(), wait: async () => {} } };
-    await expect(opencodeProgram(ports).run(s.launch)).rejects.toThrow(`reviewer-01 is not started: process ${keeper.pid} already keeps it.`);
-    expect(await opencodeProgram(ports).endLeftover(s.run, s.member, s.env)).toEqual({ ended: false, kept: `reviewer-01 still runs: process ${keeper.pid} keeps it` });
+    await expect(opencodeProgram(ports).run(s.launch)).rejects.toThrow(`reviewer-01 is not started: process ${keeper.pid} already keeps it. If that process is not rein's, delete`);
+    expect(await opencodeProgram(ports).endLeftover(s.run, s.member, s.env)).toEqual({ ended: false, kept: `process ${keeper.pid} already keeps it`, running: true });
     expect(s.fake.lines()).toEqual([]);
     expect(existsSync(s.path)).toBe(true);
   });
@@ -389,8 +423,22 @@ describe.skipIf(WINDOWS)('messages to an opencode member', () => {
 
   it('tells the sender when opencode refuses the message, without its words', async () => {
     const t = await started();
-    await t.server({ state: { refusePrompt: 400 } });
+    await t.server({ state: { promptReply: { status: 400 } } });
     expect(await t.outcome(t.write('x'))).toEqual({ status: 'not-delivered', reason: 'opencode refused it (HTTP 400)' });
+  });
+
+  it.each([
+    ['an empty body', { status: 200 }],
+    ['a body that is cut', { status: 200, body: '{"data":' }],
+    ['a gateway error', { status: 502 }],
+  ])('leaves a message unknown, not refused, on %s', async (_name, promptReply) => {
+    const t = await started();
+    await t.server({ state: { promptReply } });
+    const id = t.write('x');
+    await vi.waitFor(() => expect(t.said.join()).toContain('may not have reached reviewer-01'), WAIT);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(mailState(t.run.run, t.member.name, id, t.env)).toBe('taken');
+    expect(t.given()).toHaveLength(1);
   });
 
   it('never sends twice a message whose sending got no answer', async () => {
@@ -412,7 +460,7 @@ describe.skipIf(WINDOWS)('messages to an opencode member', () => {
     await s.server({
       state: {
         sessions: { ses_r1: sessionNow({ outcome: 'failed', time: { created: 1, idle: 2 } }) },
-        messages: { ses_r1: [{ type: 'idle', outcome: 'failed', error: { type: 'provider.quota', message: 'account of jane' } }] },
+        messages: { ses_r1: [{ id: 'msg_1', type: 'idle', outcome: 'failed', error: { type: 'provider.quota', message: 'account of jane' } }] },
       },
       events: [{ type: 'session.execution.failed', data: { sessionID: 'ses_r1' } }],
     });

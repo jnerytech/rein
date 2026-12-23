@@ -61,7 +61,8 @@ export interface MemberProgram {
   run(launch: MemberLaunch): Promise<number>;
   /**
    * Ends a server that an earlier process of this member left behind, when the process can be shown to be that server.
-   * Says what it found: nothing, ended it, or a process it did not end and why.
+   * Says what it found: nothing, ended it, or a process it did not end and why, with `running` when that may still be the
+   * member's: then no other is started beside it.
    */
-  endLeftover(run: TeamRun, member: RunMember, env: NodeJS.ProcessEnv): Promise<{ ended: boolean; kept?: string }>;
+  endLeftover(run: TeamRun, member: RunMember, env: NodeJS.ProcessEnv): Promise<{ ended: boolean; kept?: string; running?: boolean }>;
 }

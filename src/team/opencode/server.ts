@@ -10,6 +10,7 @@ import { randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { RefusedError } from '../../args.js';
+import { isProcessAlive } from '../../claude-store.js';
 import { plain } from '../../fs-util.js';
 import { takeLock } from '../registry.js';
 import { opencodeApi, ROUTES, type Api } from './api.js';
@@ -79,6 +80,21 @@ export async function checkRoutes(api: Api): Promise<void> {
 }
 
 /** A start lock with no pid in it this long after it was made is left over. */
+/** Ends a process that is not rein's child, by the pid the server gave for itself. */
+async function endPid(pid: number): Promise<void> {
+  for (const signal of ['SIGTERM', 'SIGKILL'] as const) {
+    try {
+      process.kill(pid, signal);
+    } catch {
+      return;
+    }
+    for (let waited = 0; waited < STOP_MS; waited += GONE_POLL_MS) {
+      if (!isProcessAlive(pid)) return;
+      await delay(GONE_POLL_MS);
+    }
+  }
+}
+const GONE_POLL_MS = 100;
 const LOCK_STALE_MS = 5_000;
 
 /** Waits for the start lock. `takeLock` waits without giving up the thread, so here it only tries, and the wait is this one. */
@@ -168,7 +184,11 @@ async function bringUp(opts: ServerOptions, startMs: number): Promise<OpencodeSe
     }
     await within(checkRoutes(api));
     const pid = typeof info.pid === 'number' && Number.isInteger(info.pid) && info.pid > 1 ? info.pid : child.pid!;
-    return { api, port: at, pid, env, url: `http://127.0.0.1:${at}`, exited, output, stop: () => stopChild(child, exited) };
+    return { api, port: at, pid, env, url: `http://127.0.0.1:${at}`, exited, output, stop: async () => {
+      await stopChild(child, exited);
+      // A launcher that does not become the server leaves it running under its own pid.
+      if (pid !== child.pid) await endPid(pid);
+    } };
   } catch (err) {
     await stopChild(child, exited);
     throw err;

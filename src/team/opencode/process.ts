@@ -118,13 +118,14 @@ export function isSameProcess(named: AgentProcess, ports: ProcessPorts = systemP
 
 const OPENCODE = /^opencode2?(\.exe)?$/;
 
-/** Why the process is not the recorded server, or undefined when it is. */
-function notTheServer(server: NonNullable<AgentState['server']>, info: ProcessInfo, ports: ProcessPorts): string | undefined {
+/** Why the process is not ended, and whether it may be the recorded server all the same. */
+function notTheServer(server: NonNullable<AgentState['server']>, info: ProcessInfo, ports: ProcessPorts): { why: string; running: boolean } | undefined {
+  const start = ports.startOf(server.pid);
   // Without a start time a pid may be anyone's by now.
-  if (server.start === undefined || ports.startOf(server.pid) !== server.start) return 'it did not start when the recorded server did';
-  if (ports.uid === undefined || info.uid !== ports.uid) return 'it belongs to another user';
-  if (!OPENCODE.test(basename(info.args[0] ?? '')) || !info.args.includes('serve')) return 'it is not opencode serve';
-  if (!ports.listens(server.pid, server.port)) return `it does not listen on port ${server.port}`;
+  if (server.start === undefined || start !== server.start) return { why: 'it did not start when the recorded server did', running: server.start === undefined || start === undefined };
+  if (ports.uid === undefined || info.uid !== ports.uid) return { why: 'it belongs to another user', running: ports.uid === undefined };
+  if (!OPENCODE.test(basename(info.args[0] ?? '')) || !info.args.includes('serve')) return { why: 'it is not opencode serve', running: false };
+  if (!ports.listens(server.pid, server.port)) return { why: `it does not listen on port ${server.port}`, running: true };
   return undefined;
 }
 
@@ -144,21 +145,21 @@ async function endedWithin(server: AgentProcess, ms: number, ports: ProcessPorts
  * Ends the recorded server when the process can be shown to be it: asked first, killed if it stays. `kept` says which
  * process was left alone and why; with neither, there was nothing to end.
  */
-export async function endServer(server: NonNullable<AgentState['server']>, ports: ProcessPorts = systemProcesses()): Promise<{ ended: boolean; kept?: string }> {
+export async function endServer(server: NonNullable<AgentState['server']>, ports: ProcessPorts = systemProcesses()): Promise<{ ended: boolean; kept?: string; running?: boolean }> {
   for (const signal of ['SIGTERM', 'SIGKILL'] as const) {
     const info = ports.inspect(server.pid);
     if (info === 'gone') return { ended: signal === 'SIGKILL' };
     // Where rein cannot look, the process is said, not passed over.
-    if (info === 'unknown') return { ended: false, kept: `process ${server.pid} was not ended: rein cannot tell what it is` };
+    if (info === 'unknown') return { ended: false, kept: `process ${server.pid} was not ended: rein cannot tell what it is`, running: true };
     // Looked at again before the kill: the pid can have changed hands while rein waited.
-    const why = notTheServer(server, info, ports);
-    if (why) return { ended: false, kept: `process ${server.pid} was not ended: ${why}` };
+    const other = notTheServer(server, info, ports);
+    if (other) return { ended: false, kept: `process ${server.pid} was not ended: ${other.why}`, running: other.running };
     try {
       ports.signal(server.pid, signal);
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== 'ESRCH') return { ended: false, kept: `process ${server.pid} could not be ended: ${(err as Error).message}` };
+      if ((err as NodeJS.ErrnoException).code !== 'ESRCH') return { ended: false, kept: `process ${server.pid} could not be ended: ${(err as Error).message}`, running: true };
     }
     if (await endedWithin(server, END_MS, ports)) return { ended: true };
   }
-  return { ended: false, kept: `process ${server.pid} did not end` };
+  return { ended: false, kept: `process ${server.pid} did not end`, running: true };
 }

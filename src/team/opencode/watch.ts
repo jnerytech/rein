@@ -72,8 +72,12 @@ export class SessionWatch {
   private refusal?: { reason: WaitingReason; at?: number };
   private refusingSince?: number;
   private refusalTold = false;
-  /** When the failure that was last told, or that was there at the start, ended. */
-  private failedAt?: number;
+  /** The newest end of a turn that needs no telling: told, or there at the start. */
+  private seenEnd?: string;
+  /** How many events were heard, and which one last set each thing an older answer must not erase. */
+  private count = 0;
+  private heardAt = 0;
+  private refusalAt = 0;
   private running = false;
   /** What an event said after the last answer: shown at once, and dropped when the server answers. */
   private heard?: { running: boolean; outcome?: string };
@@ -133,11 +137,14 @@ export class SessionWatch {
     if ((data.sessionID ?? form.sessionID) !== this.sessionId) return false;
     // The state follows at once: the answer asked for lands later, and until then the last one is out of date.
     const ended = ENDS.exec(type)?.[1];
+    this.count++;
     if (ended) this.heard = { running: false, outcome: ended };
     else if (RUNS.test(type) && type !== STEP_FAILED) this.heard = { running: true };
+    if (ended || RUNS.test(type)) this.heardAt = this.count;
     if (type === 'session.retry.scheduled') {
       const reason = errorReason(data.error) === 'too-many-requests' ? 'rate-limit' : 'provider';
       this.refusal = { reason, at: number(data.at) };
+      this.refusalAt = this.count;
       this.refusingSince ??= this.now();
       return true;
     }
@@ -158,44 +165,48 @@ export class SessionWatch {
     this.refusalTold = false;
   }
 
-  /** What the server answers now; undefined when it does not. */
-  answers(answers: SessionAnswers | undefined): void {
-    this.reachable = answers !== undefined;
-    if (!answers) return;
-    this.heard = undefined;
-    this.session = fields(answers.session);
-    this.running = answers.running;
-    this.asked = answers.asked;
-    if (!answers.running) this.answered();
-  }
-
-  /** The state found at the start: a failure that is already there is not told again. */
-  first(answers: SessionAnswers): void {
-    this.answers(answers);
-    this.failedAt = this.failure();
-  }
-
-  /** When the last turn ended in an error, while none runs; only as the server answered it, with the time that goes with it. */
-  private failure(): number | undefined {
-    return this.reachable && !this.running && this.session.outcome === 'failed' ? number(fields(this.session.time).idle) : undefined;
+  /** How far the events are: taken before the server is asked, and given back with its answer. */
+  seq(): number {
+    return this.count;
   }
 
   /**
-   * What there is to tell the lead now, each thing once: a turn that ended in an error, and a provider that has only refused
-   * for `REFUSALS_MS`. `lastError` is asked for the error of a failed turn, which the session itself does not hold.
+   * What the server answers now; undefined when it does not. `since` is `seq()` from before it was asked: an event heard
+   * after that is newer than the answer, which then does not take its place.
    */
-  async notices(lastError: () => Promise<unknown>): Promise<LeadNotice[]> {
-    const found: LeadNotice[] = [];
-    const failed = this.failure();
-    if (failed !== undefined && failed !== this.failedAt) {
-      this.failedAt = failed;
-      found.push({ notice: 'turn-failed', reason: errorReason(await lastError()) });
-    }
+  answers(answers: SessionAnswers | undefined, since: number = this.count): void {
+    this.reachable = answers !== undefined;
+    if (!answers) return;
+    if (this.heardAt <= since) this.heard = undefined;
+    this.session = fields(answers.session);
+    this.running = answers.running;
+    this.asked = answers.asked;
+    if (!answers.running && this.refusalAt <= since) this.answered();
+  }
+
+  /** The session as it is found at the start: a turn that already ended is not told. */
+  first(messages: readonly unknown[], answers: SessionAnswers): void {
+    this.answers(answers);
+    this.history(messages);
+    this.seenEnd = text(messages.map(fields).findLast((message) => message.type === 'idle')?.id);
+  }
+
+  /**
+   * Tells the lead what there is to tell, each thing once: a turn that ended in an error, and a provider that has only
+   * refused for `REFUSALS_MS`. `ends` gives the last ends of turns, newest first: the server keeps them, so a failure is
+   * found however late it is looked for. A thing counts as told only once `notify` has returned.
+   */
+  async tell(ends: () => Promise<unknown[]>, notify: (notice: LeadNotice) => void): Promise<void> {
     if (this.refusingSince !== undefined && !this.refusalTold && this.now() - this.refusingSince >= REFUSALS_MS) {
+      notify({ notice: 'provider-refuses', reason: this.refusal?.reason === 'rate-limit' ? 'too-many-requests' : 'other' });
       this.refusalTold = true;
-      found.push({ notice: 'provider-refuses', reason: this.refusal?.reason === 'rate-limit' ? 'too-many-requests' : 'other' });
     }
-    return found;
+    const latest = (await ends()).map(fields);
+    const seen = this.seenEnd === undefined ? -1 : latest.findIndex((end) => end.id === this.seenEnd);
+    const fresh = seen < 0 ? latest : latest.slice(0, seen);
+    const failed = fresh.find((end) => end.outcome === 'failed');
+    if (failed) notify({ notice: 'turn-failed', reason: errorReason(failed.error) });
+    this.seenEnd = text(fresh[0]?.id) ?? this.seenEnd;
   }
 
   private stateNow(): { state: AgentStateName; waitingFor?: WaitingReason } {

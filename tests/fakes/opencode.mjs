@@ -69,7 +69,7 @@ function serve() {
         if (json.drop) for (const stream of streams) stream.destroy();
         return send(200, {});
       }
-      if (url.pathname === '/api/model') return send(200, { data: state.models });
+      if (url.pathname === '/api/model') return state.noModels ? send(500, {}) : send(200, { data: state.models });
       if (api !== 'api' || kind !== 'session') return send(404, {});
       if (id === undefined && req.method === 'POST') {
         const now = Date.now();
@@ -86,7 +86,12 @@ function serve() {
         return res.end();
       }
       if (sub === undefined) return send(200, { data: state.sessions[id] });
-      if (sub === 'message') return send(200, { data: [...(state.messages[id] ?? [])].reverse(), cursor: {} });
+      if (sub === 'message') {
+        const type = url.searchParams.get('type');
+        const found = (state.messages[id] ?? []).filter((message) => !type || message.type === type);
+        if (url.searchParams.get('order') !== 'asc') found.reverse();
+        return send(200, { data: found.slice(0, Number(url.searchParams.get('limit') ?? found.length)), cursor: {} });
+      }
       if (sub === 'inbox') return send(200, { data: state.inbox[id] ?? [] });
       if (sub === 'permission') return send(200, { data: state.permissions });
       if (sub === 'form') return send(200, { data: state.forms });
@@ -95,7 +100,10 @@ function serve() {
         log(`prompt ${JSON.stringify({ session: id, ...json })}`);
         // A test sets these: the server says no, or goes without a word.
         if (state.dropPrompt) return req.socket.destroy();
-        if (state.refusePrompt) return send(state.refusePrompt, {});
+        if (state.promptReply) {
+          res.writeHead(state.promptReply.status);
+          return res.end(state.promptReply.body ?? '');
+        }
         (state.messages[id] ??= []).push({ type: 'user', text: json.text });
         return send(200, { data: { id: `msg_${Date.now()}`, sessionID: id, type: 'user', payload: { text: json.text }, delivery: json.delivery ?? 'steer' } });
       }

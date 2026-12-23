@@ -48,8 +48,9 @@ export function startDelivery(options: DeliveryOptions): { stop: () => Promise<v
       try {
         await api.call('POST', `/api/session/${session}/prompt`, { text: message.text, delivery: 'steer' });
       } catch (err) {
-        // With no answer it may or may not have arrived: it stays taken, which its sender reads as unknown.
-        if (!(err instanceof ApiError) || err.status === undefined) {
+        // Only a 4xx says it was not accepted. With anything else it may or may not have arrived: it stays taken, which its
+        // sender reads as unknown.
+        if (!(err instanceof ApiError) || err.status === undefined || err.status < 400 || err.status >= 500) {
           say(`rein: a message may not have reached ${member}: ${(err as Error).message}`);
           return;
         }

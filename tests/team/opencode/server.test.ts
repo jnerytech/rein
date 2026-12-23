@@ -21,6 +21,13 @@ async function start(fake: FakeOpencode, extra: Partial<ServerOptions> = {}): Pr
 const started = (fake: FakeOpencode): number[] => fake.lines().flatMap((line) => (line.startsWith('start ') ? [Number(line.split(' ')[1])] : []));
 
 describe.skipIf(WINDOWS)('the opencode server of a member', () => {
+  it('ends the server itself when what rein started only launched it', async () => {
+    const server = await start(fakeOpencode({}, { wrapped: true }));
+    expect(isProcessAlive(server.pid)).toBe(true);
+    await server.stop();
+    expect(isProcessAlive(server.pid)).toBe(false);
+  });
+
   it('answers on a free port of 127.0.0.1 with a password that is in no command line', async () => {
     const fake = fakeOpencode({ NO_PROXY: 'example.com' });
     const server = await start(fake);

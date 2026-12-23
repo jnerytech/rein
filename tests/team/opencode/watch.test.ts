@@ -12,13 +12,24 @@ const session = (change: Record<string, unknown> = {}) => ({
 });
 const answers = (change: Partial<SessionAnswers> = {}): SessionAnswers => ({ session: session(), running: false, asked: false, ...change });
 const event = (type: string, data: Record<string, unknown> = {}) => ({ type, created: 700, data: { sessionID: SESSION, ...data } });
-const noError = async () => undefined;
+/** One end of a turn, as the session's messages hold it; a list of them is newest first. */
+const end = (id: string, outcome = 'succeeded', error?: unknown) => ({ id, type: 'idle', outcome, error });
+
+/** What the watch tells the lead now, given the last ends of turns. */
+async function told(watch: SessionWatch, ...ends: unknown[]) {
+  const notices: unknown[] = [];
+  await watch.tell(
+    async () => ends,
+    (notice) => notices.push(notice),
+  );
+  return notices;
+}
 
 /** A watch and the clock it reads. */
-function watching(first = answers()) {
+function watching(first = answers(), messages: unknown[] = []) {
   const clock = { now: 1_000 };
   const watch = new SessionWatch(SESSION, () => clock.now);
-  watch.first(first);
+  watch.first(messages, first);
   return { watch, clock };
 }
 
@@ -105,6 +116,18 @@ describe('the state of an opencode session', () => {
     expect(watch.takesMessages()).toBe(false);
   });
 
+  it('does not let an answer asked before an event take its place', async () => {
+    const { watch, clock } = watching(answers({ running: true }));
+    const since = watch.seq();
+    watch.event(REFUSED);
+    watch.answers(answers(), since);
+    expect(watch.figures().state).toBe('waiting');
+    clock.now += REFUSALS_MS;
+    expect(await told(watch)).toHaveLength(1);
+    watch.answers(answers(), watch.seq());
+    expect(watch.figures().state).toBe('idle');
+  });
+
   it('counts turns, tools and the last tool from the messages and then from the events', () => {
     const { watch } = watching();
     watch.history([
@@ -162,27 +185,30 @@ describe('what rein tells the lead', () => {
     expect(errorReason(error)).toBe(reason);
   });
 
-  const failed = (idle: number) => answers({ session: session({ outcome: 'failed', time: { idle } }) });
-
   it('tells a failed turn once, and not one that was already there at the start', async () => {
-    const { watch } = watching(failed(10));
-    expect(await watch.notices(noError)).toEqual([]);
-    watch.answers(failed(20));
-    expect(await watch.notices(async () => ({ type: 'provider.auth' }))).toEqual([{ notice: 'turn-failed', reason: 'refused-key' }]);
-    expect(await watch.notices(noError)).toEqual([]);
-    watch.answers(failed(30));
-    expect(await watch.notices(noError)).toEqual([{ notice: 'turn-failed', reason: 'other' }]);
+    const old = end('msg_1', 'failed');
+    const { watch } = watching(answers(), [old]);
+    expect(await told(watch, old)).toEqual([]);
+    const next = end('msg_2', 'failed', { type: 'provider.auth' });
+    expect(await told(watch, next, old)).toEqual([{ notice: 'turn-failed', reason: 'refused-key' }]);
+    expect(await told(watch, next, old)).toEqual([]);
+    expect(await told(watch, end('msg_3', 'interrupted'), next)).toEqual([]);
   });
 
-  it('waits for the server to say when a turn failed, so it is told once', async () => {
-    const { watch } = watching(answers({ session: session({ outcome: 'succeeded', time: { idle: 10 } }) }));
+  it('tells a failure that other turns came after before it was looked for', async () => {
+    const { watch } = watching(answers(), [end('msg_1')]);
     watch.event(event('session.execution.failed'));
-    expect(watch.figures().state).toBe('error');
-    expect(await watch.notices(noError)).toEqual([]);
-    watch.answers(undefined);
-    expect(await watch.notices(noError)).toEqual([]);
-    watch.answers(failed(20));
-    expect(await watch.notices(noError)).toEqual([{ notice: 'turn-failed', reason: 'other' }]);
+    watch.event(event('session.execution.started'));
+    expect(await told(watch, end('msg_3'), end('msg_2', 'failed', { status: 402 }), end('msg_1'))).toEqual([{ notice: 'turn-failed', reason: 'no-credit' }]);
+    expect(await told(watch, end('msg_3'), end('msg_2', 'failed'))).toEqual([]);
+  });
+
+  it('counts a thing as told only once it was', async () => {
+    const { watch } = watching();
+    const ends = async () => [end('msg_1', 'failed')];
+    await expect(watch.tell(ends, () => { throw new Error('disk full'); })).rejects.toThrow('disk full');
+    await expect(watch.tell(async () => { throw new Error('no server'); }, () => {})).rejects.toThrow('no server');
+    expect(await told(watch, end('msg_1', 'failed'))).toEqual([{ notice: 'turn-failed', reason: 'other' }]);
   });
 
   it('tells once that the provider has only refused for 10 minutes, and again for a later run of refusals', async () => {
@@ -190,15 +216,16 @@ describe('what rein tells the lead', () => {
     watch.event(REFUSED);
     clock.now += REFUSALS_MS - 1;
     watch.event(REFUSED);
-    expect(await watch.notices(noError)).toEqual([]);
+    expect(await told(watch)).toEqual([]);
     clock.now += 1;
-    expect(await watch.notices(noError)).toEqual([{ notice: 'provider-refuses', reason: 'too-many-requests' }]);
+    await expect(watch.tell(async () => [], () => { throw new Error('disk full'); })).rejects.toThrow('disk full');
+    expect(await told(watch)).toEqual([{ notice: 'provider-refuses', reason: 'too-many-requests' }]);
     clock.now += REFUSALS_MS;
-    expect(await watch.notices(noError)).toEqual([]);
+    expect(await told(watch)).toEqual([]);
     watch.event(event('session.text.delta'));
     watch.event(event('session.retry.scheduled', { at: 1, error: { status: 500 } }));
     clock.now += REFUSALS_MS;
-    expect(await watch.notices(noError)).toEqual([{ notice: 'provider-refuses', reason: 'other' }]);
+    expect(await told(watch)).toEqual([{ notice: 'provider-refuses', reason: 'other' }]);
   });
 
   it('says nothing of refusals that an answer ended before the 10 minutes', async () => {
@@ -208,6 +235,6 @@ describe('what rein tells the lead', () => {
     watch.event(event('session.step.first-token'));
     watch.event(REFUSED);
     clock.now += REFUSALS_MS / 2;
-    expect(await watch.notices(noError)).toEqual([]);
+    expect(await told(watch)).toEqual([]);
   });
 });

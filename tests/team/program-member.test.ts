@@ -8,6 +8,7 @@ import { removeMember } from '../../src/team/commands.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { addMember, memberArgs, refreshMembers, resumeTeam, runMemberSession, startTeam } from '../../src/team/launch.js';
 import { realPorts, type TeamPorts } from '../../src/team/ports.js';
+import { WorktreeError } from '../../src/team/workspace.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
 
@@ -78,6 +79,16 @@ describe('a member that runs on another program', () => {
     expect(() => addMember(run(), 'developer-01', {}, catalog, NOW, ports)).toThrow(REFUSED);
     expect(run().members[0]!.removedAt).toBeDefined();
     expect(fake.host.starts).toEqual([]);
+  });
+
+  it('is not started in a folder that is not its worktree', async () => {
+    const { fake, ports, run } = team();
+    ports.runs.update(RUN, (latest) => {
+      latest.options.worktrees = { base: 'main' };
+      latest.members[0]!.worktree = { root: run().cwd, cwd: run().cwd, branch: 'rein/x' };
+    });
+    await expect(runMemberSession(RUN, 'developer-01', catalog, undefined, ports)).rejects.toThrow(WorktreeError);
+    expect(fake.execs).toEqual([]);
   });
 
   it('has no claude command line at all', () => {
