@@ -54,11 +54,18 @@ versão. Pull requests de forks e do Dependabot não recebem token, então não 
 Para publicar no npm: não rode `npm publish` você mesmo. Envie uma tag de versão, e o GitHub Actions publica.
 
 ```sh
-npm version 0.35.0 --no-git-tag-version   # atualiza o package.json e o package-lock.json
-git commit -am "Release 0.35.0: <summary>"
-git tag -a v0.35.0 -m v0.35.0
-git push origin main v0.35.0
+npm version 0.35.0 -m "Release %s: <summary>"   # package.json, package-lock.json, o commit e a tag
+git push origin main
+git push origin v0.35.0   # depois que as verificações desse commit passarem no GitHub
 ```
+
+O `npm version` faz o commit e a tag num passo só, então a tag não aponta para um commit com outra versão. Ele para
+quando um arquivo rastreado tem mudança sem commit.
+
+Se uma verificação falhar por acaso, rode-a de novo e mantenha a tag. Se falhar por causa do código, a tag ainda
+existe só na sua máquina. Apague-a com `git tag -d v0.35.0`, faça o commit da
+correção e marque esse commit com `git tag -a v0.35.0 -m v0.35.0`: agora ele é o commit de release. Envie a `main`,
+espere as verificações e então envie a tag. Uma tag já enviada só é apagada com a aprovação de quem mantém o projeto.
 
 O `.github/workflows/release.yml` confere que a tag está na `main` e bate com o `package.json`. Ele testa,
 compila e empacota o pacote num job, publica esse pacote com provenance em outro, e

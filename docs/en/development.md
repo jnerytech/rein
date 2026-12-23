@@ -54,11 +54,18 @@ release. Pull requests from forks and from Dependabot get no token, so they are 
 Releasing to npm: do not run `npm publish` yourself. Push a version tag, and GitHub Actions publishes it.
 
 ```sh
-npm version 0.35.0 --no-git-tag-version   # updates package.json and package-lock.json
-git commit -am "Release 0.35.0: <summary>"
-git tag -a v0.35.0 -m v0.35.0
-git push origin main v0.35.0
+npm version 0.35.0 -m "Release %s: <summary>"   # package.json, package-lock.json, the commit and the tag
+git push origin main
+git push origin v0.35.0   # once the checks of that commit pass on GitHub
 ```
+
+`npm version` makes the commit and the tag in one step, so the tag does not name a commit with another
+version. It stops when a tracked file has uncommitted changes.
+
+If a check fails by chance, run it again and keep the tag. If it fails because of the code, the tag still exists only
+on your machine. Delete it with `git tag -d v0.35.0`, commit the fix, and
+tag that commit with `git tag -a v0.35.0 -m v0.35.0`: it is the release commit now. Push `main`, wait for the checks,
+then push the tag. A tag already pushed is deleted only with the maintainer's approval.
 
 `.github/workflows/release.yml` checks that the tag is on `main` and matches `package.json`. It tests,
 builds and packs the package in one job, publishes that package with provenance from another, and
