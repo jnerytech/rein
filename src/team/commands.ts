@@ -6,8 +6,7 @@ import { MENU_TEXTS, textsFor, type MenuTexts } from '../menu-texts.js';
 import { timeAgo } from '../session-name.js';
 import { DEFAULT_TIER } from '../options.js';
 import { tuningCell } from '../personas.js';
-import { MAX_AGENT_STATE_BYTES, parseAgentState, type AgentState } from '../shared/agent-state.js';
-import { programName, programRow, waitingWords, type ProgramRow } from '../shared/program-row.js';
+import { programName, waitingWords, type ProgramRow } from '../shared/program-row.js';
 import { opencodeProgram } from './opencode/supervisor.js';
 import type { MemberProgram } from './program.js';
 import { deriveMemberState, effectiveTuning } from '../shared/member-state.js';
@@ -15,6 +14,7 @@ import { profileLabel } from '../shared/run-record.js';
 import { findTeam, listTeams } from './definition.js';
 import { hostMissing, type SessionHost } from './host.js';
 import { attachLine } from './member.js';
+import { availableHost, programMemberRow } from './member-row.js';
 import { dropMail, failedNotices, keptMail, MEMBER_NAME_ENV } from './mail.js';
 import { textsFor as opencodeTexts } from './opencode/texts.js';
 import { quotaStatus } from './quota.js';
@@ -42,16 +42,6 @@ import {
   type TeamRun,
 } from './registry.js';
 
-/** The member's host, or undefined when it runs in a host this rein does not have (from a newer rein). */
-function availableHost(member: RunMember, ports: TeamPorts): SessionHost | undefined {
-  try {
-    return memberHost(member, ports);
-  } catch (err) {
-    if (err instanceof UsageError) return undefined;
-    throw err;
-  }
-}
-
 /** What a command that asks about many sessions read once (`ClaudeStore.liveStates`): session name to Claude's status. */
 export type LiveStates = ReadonlyMap<string, string>;
 
@@ -75,26 +65,6 @@ export function memberState(member: RunMember, ports: TeamPorts = realPorts(), s
 }
 
 const LEFTOVER_POLL_MS = 200;
-
-/** A member on another program, as its state file and its host tell it (ADR 0021, section 3): Claude Code knows nothing of it. */
-export function programMemberRow(run: TeamRun, member: RunMember, ports: TeamPorts = realPorts()): ProgramRow {
-  const read = safeRead(join(runDir(run.run, ports.env), 'agents', `${member.name}.json`), MAX_AGENT_STATE_BYTES);
-  let file: AgentState | undefined;
-  try {
-    file = 'text' in read ? parseAgentState(JSON.parse(read.text)) : undefined;
-  } catch {
-    // Not JSON: the member can write this file.
-  }
-  return programRow({
-    run: run.run,
-    member,
-    file,
-    probe: member.removedAt ? 'absent' : (availableHost(member, ports)?.probe(hostOf(member).id) ?? 'running'),
-    startedAt: Math.max(Date.parse(member.revivedAt ?? member.addedAt), run.resumedAt ? Date.parse(run.resumedAt) : 0),
-    now: ports.now().getTime(),
-    isAlive: (process) => isSessionAlive(process.pid, process.start),
-  });
-}
 
 /** `waiting (rate limit · 40s)`: the state as a listing shows it. */
 function programState(row: ProgramRow, now: number): string {
