@@ -106,6 +106,8 @@ describe.each([
       tool(6, 'read_persona', { persona: 'poet' }),
       get(7, 'poet'),
       get(8, 'developer', {}),
+      get(12, 'developer', { language: '' }),
+      get(13, 'persona-creator'),
       get(9, 'developer', { language: 'xx-nothing' }),
       get(10, 'lead'),
       tool(11, 'list_personas'),
@@ -114,6 +116,7 @@ describe.each([
     const prompts = answer(2).result!.prompts!;
     expect(prompts.map((p) => p.name)).toContain('poet');
     expect(prompts.map((p) => p.name)).not.toContain('lead');
+    expect(prompts.map((p) => p.name)).not.toContain('persona-creator');
     expect(prompts.find((p) => p.name === 'poet')!.arguments).toEqual([expect.objectContaining({ name: 'language', required: false })]);
     expect(JSON.stringify([answer(2), answer(3)])).not.toContain('MARKED');
     for (const id of [5, 7, 8]) expect([id, answer(id)?.error]).toEqual([id, undefined]);
@@ -123,6 +126,8 @@ describe.each([
     expect(answer(8).result!.messages![0]!.content.text).not.toContain('Reply to the user');
     expect(answer(9).error!.message).toContain('bad_language');
     expect(answer(10).error).toBeDefined();
+    expect(answer(13).error).toBeDefined();
+    expect(answer(12).result).toEqual(answer(8).result);
     expect(run.text(11)).toContain('MARKED description');
     expect(run.stdout).not.toContain(w.base);
   });
@@ -138,6 +143,7 @@ describe.skipIf(process.platform === 'win32')('a persona folder that a member co
     // A name that an object has already: the SDK keeps its prompts in one.
     writeFileSync(join(folder, 'constructor.md'), own('constructor'));
     writeFileSync(join(folder, 'bare.md'), 'SECRET no header');
+    mkdirSync(join(folder, 'old.md'));
     writeFileSync(join(w.base, 'elsewhere.md'), own('linked'));
     symlinkSync(join(w.base, 'elsewhere.md'), join(folder, 'linked.md'));
     execFileSync('mkfifo', [join(folder, 'piped.md')]);
@@ -151,7 +157,7 @@ describe.skipIf(process.platform === 'win32')('a persona folder that a member co
     expect(run.text(4)).toContain('shop-team-01');
     expect(`${run.stdout}${run.stderr}`).not.toContain('SECRET');
     expect(run.stderr).not.toContain(w.base);
-    expect([...new Set(run.stderr.split('\n').filter(Boolean))].sort()).toEqual(['rein mcp: personas: no_prompt', 'rein mcp: personas: refused']);
+    expect([...new Set(run.stderr.split('\n').filter(Boolean))].sort()).toEqual(['rein mcp: personas: no_prompt', 'rein mcp: personas: refused', 'rein mcp: personas: unreadable']);
   });
 });
 

@@ -815,3 +815,24 @@ describe('in a terminal of a given width', () => {
     });
   });
 });
+
+describe('loadPersonas past a file it cannot read', () => {
+  it('leaves out a folder named like a persona file alone, and counts it', () => {
+    const user = tmpDir('rein-user-');
+    write(user, 'en', 'poet', 'a poet');
+    mkdirSync(join(user, 'en', 'old.md'));
+    const catalog = loadPersonas(builtinPersonaDir(), user);
+    expect(catalog.has('poet')).toBe(true);
+    expect(catalog.has('old')).toBe(false);
+    expect(catalog.refused).toEqual([`${join(user, 'en', 'old.md')}: cannot be read; not loading it`]);
+    expect(catalog.unreadable).toBe(1);
+  });
+
+  it('names one that would be a complement, and does not count it as a persona', () => {
+    const user = tmpDir('rein-user-');
+    mkdirSync(join(user, 'en', 'developer.md'), { recursive: true });
+    const catalog = loadPersonas(builtinPersonaDir(), user);
+    expect(catalog.refused).toHaveLength(1);
+    expect(catalog.unreadable).toBe(0);
+  });
+});

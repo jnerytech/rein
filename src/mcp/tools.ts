@@ -14,7 +14,7 @@ import { runsDir } from '../storage.js';
 import type { TeamPorts } from '../team/ports.js';
 import { boardPath, runDir, runWorkDir, stateDir, type TeamRun } from '../team/registry.js';
 import { listPersonas, personaText } from './personas.js';
-import { clean } from './text.js';
+import { clean, INVALID_NAME } from './text.js';
 import { listTeams, teamView } from './view.js';
 
 /** The limit of one answer, in characters (ADR 0020, section 8). */
@@ -191,11 +191,14 @@ function readPersona(args: Record<string, unknown>, context: ToolContext): objec
   const found = personaText(args.persona, args.language, context.ports.env);
   if (typeof found === 'string') throw new ToolError(found);
   const { ending, text: persona, ...about } = found;
-  return fitText(persona, (text) => ({ ...about, text: [text, ending].filter(Boolean).join('\n\n') }));
+  // Said in the text, which is all a prompt gives. Only a persona of the user's is long enough.
+  const file = `${about.language === INVALID_NAME ? '' : `${about.language}/`}${about.name}.md`;
+  const note = `[rein cut this persona here: it is longer than one answer holds. To read the rest, open \`${file}\` in your rein personas folder.]`;
+  return fitText(persona, (text) => ({ ...about, text: [text, text === persona ? '' : note, ending].filter(Boolean).join('\n\n') }));
 }
 
 const NO_ARGUMENTS = { type: 'object', properties: {}, additionalProperties: false } as const;
-const LANGUAGE = { type: 'string', description: 'A language tag, such as pt-BR, to have the answers in that language.' } as const;
+const LANGUAGE = { type: 'string', description: 'A language tag, such as pt-BR, to have the answers in that language. Without it, REIN_LANG, else English.' } as const;
 const ONE_PERSONA = { type: 'object', properties: { persona: { type: 'string', description: 'The name of the persona, as list_personas gives it.' }, language: LANGUAGE }, required: ['persona'], additionalProperties: false } as const;
 /** The arguments of a persona's prompt. */
 export const PROMPT_INPUT = { type: 'object', properties: { language: LANGUAGE }, additionalProperties: false } as const;
@@ -236,8 +239,8 @@ export const TOOLS: readonly Tool[] = [
     description: "rein's personas and your own: name, description, where each comes from and its languages.",
     input: NO_ARGUMENTS,
     run: (_args, context) => {
-      const personas = listPersonas(context.ports.env);
-      return fitList({ personas }, personas);
+      const answer = listPersonas(context.ports.env);
+      return fitList(answer, answer.personas);
     },
   },
   {

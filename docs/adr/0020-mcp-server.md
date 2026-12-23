@@ -189,9 +189,11 @@ rein mcp config [--client claude-desktop|claude-code] [--allow message,stop,revi
   MCP *prompt*, which Claude Desktop shows in its menu. The tool is the main route: not every client has prompts.
 - **Only built-in personas and the user's own.** A persona of a repository is text from someone else, and here it
   would arrive as instructions. The user's private personas of one project (`projects/<key>/personas`) are left out too:
-  they would pass around `--only`. So is the lead, which makes no sense without a team.
-- The text is rendered for use alone: the team, board and folder placeholders get neutral words, and the block about
-  Claude Code's subagents is left out. No absolute path appears in it.
+  they would pass around `--only`. So are the lead, which makes no sense without a team, and persona-creator, whose result
+  is a file in a folder that only rein reads: here it can neither find that folder nor say where it is.
+- The text is rendered for use alone: the team and board placeholders get neutral words, those of folders and files say
+  they are not available here, in words that cannot be taken for a path, and the block about Claude Code's subagents is
+  left out. The guide to writing specs goes at the end of a text that asked for it. No absolute path appears in it.
 
 ### 5. Confirmation by a person
 
@@ -443,8 +445,9 @@ smallest action, so it proves the confirmation without the hub.
 
 ### Step 2: personas
 
-*Tests:* no placeholder and no absolute path is left in any built-in persona, in each language; the lead and a
-repository's and a project's private personas are absent; the tool and the prompt give the same text.
+*Tests:* no placeholder and no absolute path is left in any built-in persona, in each language; the lead,
+persona-creator and a repository's and a project's private personas are absent; the tool and the prompt give the same
+text.
 
 ### Step 3: actions, after the first test
 

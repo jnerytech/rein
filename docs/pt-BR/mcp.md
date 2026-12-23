@@ -80,17 +80,22 @@ Ele imprime uma linha `claude mcp add`. Rode a linha: o servidor passa a existir
 
 Com as duas consultas de personas você trabalha com uma persona do rein no outro programa, sem equipe e sem terminal. Cada
 persona também é um prompt do servidor: escolha onde o programa lista os prompts dos servidores dele (no Claude Code,
-digite `/mcp__rein__developer`). Ele aceita um `language` opcional, como `pt-BR`.
+digite `/mcp__rein__developer`). Ele aceita um `language` opcional, como `pt-BR`; sem ele, vale o `REIN_LANG`, como nos
+outros comandos do rein, e senão o inglês.
 
-- O texto é a persona escrita para uso sozinho: sem equipe, e com palavras comuns onde as sessões do rein dão o nome de uma
-  pasta sua. Como no rein, ele termina com a regra de escrita e, com `language`, a linha que pede respostas naquele idioma.
-  As personas do rein são escritas em inglês.
+- O texto é a persona escrita para uso sozinho: sem equipe, e onde ele daria o nome de uma pasta ou de um arquivo do rein,
+  diz que aquilo não está disponível ali. O guia de como escrever specs, que a `pm` lê, vai no fim do texto dela.
+- Como no rein, o texto termina com a regra de escrita e, em outro idioma que não o inglês, a linha que pede respostas
+  naquele idioma. As personas do rein são escritas em inglês.
 - Algumas delas, a researcher mais que todas, ainda falam em subagentes.
-- Uma persona sua muito longa é cortada antes dessas linhas finais, para caber numa resposta de 40.000 caracteres.
+- Uma persona sua muito longa é cortada antes do que o rein acrescenta, para caber numa resposta de 40.000 caracteres. O
+  texto avisa e diz o arquivo que tem o resto.
 
 Ficam de fora:
 
 - A `lead`, que só faz sentido com uma equipe.
+- A `persona-creator`, que grava um arquivo onde o rein lê personas, um lugar que o outro programa talvez não alcance. Use
+  `rein persona new`.
 - As personas de um projeto, tanto as do repositório quanto as suas privadas para ele: o servidor não sabe em qual projeto
   você está trabalhando.
 - Os seus complementos (um arquivo com o nome de uma persona do rein, ou `all`), que são contexto pessoal.
@@ -101,7 +106,9 @@ são suas, não de um projeto.
 
 Uma persona editada ou nova é lida na consulta seguinte. O menu de prompts é montado quando o programa se conecta, então uma
 persona nova aparece ali na conexão seguinte. Um arquivo que o rein não carrega, como um link ou um sem cabeçalho, fica de
-fora, e o servidor escreve `rein mcp: personas: refused` na saída de erro. O `rein --list` diz qual arquivo e por quê.
+fora, e o servidor escreve `rein mcp: personas: refused` na saída de erro. Um arquivo ou uma pasta que ele não consegue ler,
+por falta de permissão por exemplo, fica de fora sozinho: o servidor escreve `unreadable` no lugar de `refused`, e o
+`list_personas` diz quantos são. O `rein --list` diz qual arquivo e por quê.
 
 ## O que o outro programa vê
 

@@ -57,6 +57,8 @@ export interface Persona {
 export type PersonaCatalog = Map<string, Persona> & {
   /** Persona files rein did not load, one line each: `<path>: <why>; not loading it`. */
   refused?: string[];
+  /** How many of them the system would not let rein read: persona files, and folders of them. */
+  unreadable?: number;
 };
 
 /** Persona names become CLI flags, so keep them flag-friendly. */
@@ -227,32 +229,60 @@ function refusal(stem: string, declared: string | undefined): string | undefined
   return undefined;
 }
 
-function addVariants(catalog: PersonaCatalog, refused: string[], rootDir: string, source: PersonaSource, builtinNames?: ReadonlySet<string>): void {
+function addVariants(catalog: PersonaCatalog, refused: string[], unreadable: string[], rootDir: string, source: PersonaSource, builtinNames?: ReadonlySet<string>): void {
+  /** A file or folder the system refuses (no permission, a folder where a file should be) is left out alone. */
+  const leaveOut = (err: unknown, path: string, what: string, counted = true): void => {
+    // Only what the system says of the path, which carries a code; and a broken installation is not gone past.
+    if (source === 'built-in' || !(err as NodeJS.ErrnoException).code) throw err;
+    refused.push(`${path}: cannot be read; not loading ${what}`);
+    if (counted) unreadable.push(path);
+  };
   // Said only when there is a personas folder to refuse: a link to a folder without one has nothing to warn about.
   const rootProblem = existsSync(rootDir) ? layerProblem(rootDir, source) : undefined;
   if (rootProblem) {
     refused.push(`${rootDir}: ${describeProblem(rootProblem)}; not loading its personas`);
     return;
   }
-  for (const lang of listDirs(rootDir)) {
+  let langs: string[];
+  try {
+    langs = listDirs(rootDir);
+  } catch (err) {
+    leaveOut(err, rootDir, 'its personas');
+    return;
+  }
+  for (const lang of langs) {
     const langDir = join(rootDir, lang);
-    const langProblem = layerProblem(rootDir, source, lang);
-    if (langProblem) {
-      refused.push(`${langDir}: ${describeProblem(langProblem)}; not loading its personas`);
+    let files: string[];
+    try {
+      const langProblem = layerProblem(rootDir, source, lang);
+      if (langProblem) {
+        refused.push(`${langDir}: ${describeProblem(langProblem)}; not loading its personas`);
+        continue;
+      }
+      // A link that leads nowhere has nothing to read (a built-in layer follows none, and has none).
+      if (!statSync(langDir, { throwIfNoEntry: false })?.isDirectory()) continue;
+      files = readdirSync(langDir);
+    } catch (err) {
+      leaveOut(err, langDir, 'its personas');
       continue;
     }
-    // A link that leads nowhere has nothing to read (a built-in layer follows none, and has none).
-    if (!statSync(langDir, { throwIfNoEntry: false })?.isDirectory()) continue;
-    for (const file of readdirSync(langDir)) {
+    for (const file of files) {
       if (!file.endsWith('.md')) continue;
       const name = file.slice(0, -3);
       const path = join(langDir, file);
-      const problem = layerProblem(rootDir, source, lang, file);
-      if (problem) {
-        refused.push(`${path}: ${describeProblem(problem)}; not loading it`);
+      let text: string;
+      try {
+        const problem = layerProblem(rootDir, source, lang, file);
+        if (problem) {
+          refused.push(`${path}: ${describeProblem(problem)}; not loading it`);
+          continue;
+        }
+        text = readFileSync(path, 'utf8');
+      } catch (err) {
+        // A complement is not a persona: it is named, and not counted as one.
+        leaveOut(err, path, 'it', !(builtinNames && (builtinNames.has(name) || name === ALL_COMPLEMENT)));
         continue;
       }
-      const text = readFileSync(path, 'utf8');
       // Past the built-in layer, the name says what a file is (ADR 0017): a built-in's name or `all` is a complement.
       if (builtinNames && (builtinNames.has(name) || name === ALL_COMPLEMENT)) {
         const why = complementRefusal(name, lang, hasHeader(text));
@@ -305,14 +335,15 @@ export function loadPersonas(
 ): PersonaCatalog {
   const catalog: PersonaCatalog = new Map();
   const refused: string[] = [];
-  addVariants(catalog, refused, builtinDir, 'built-in');
+  const unreadable: string[] = [];
+  addVariants(catalog, refused, unreadable, builtinDir, 'built-in');
   const builtinNames = new Set(catalog.keys());
-  addVariants(catalog, refused, userDir, 'user', builtinNames);
-  if (privateDir) addVariants(catalog, refused, privateDir, 'private', builtinNames);
-  if (projectDir) addVariants(catalog, refused, projectDir, 'project', builtinNames);
+  addVariants(catalog, refused, unreadable, userDir, 'user', builtinNames);
+  if (privateDir) addVariants(catalog, refused, unreadable, privateDir, 'private', builtinNames);
+  if (projectDir) addVariants(catalog, refused, unreadable, projectDir, 'project', builtinNames);
   // A file or folder name is chosen by whoever wrote the layer, a repository included: no control character reaches the terminal.
   const printable = refused.map((line) => line.replace(/[\u0000-\u001f\u007f-\u009f]/g, (char) => `\\x${char.charCodeAt(0).toString(16).padStart(2, '0')}`));
-  return Object.assign(new Map([...catalog.entries()].sort(([a], [b]) => a.localeCompare(b))), { refused: printable });
+  return Object.assign(new Map([...catalog.entries()].sort(([a], [b]) => a.localeCompare(b))), { refused: printable, unreadable: unreadable.length });
 }
 
 /**

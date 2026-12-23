@@ -78,17 +78,22 @@ takes it away.
 
 With the two persona queries you can work with a rein persona in the other program, with no team and no terminal. Each
 persona is also a prompt of the server: pick it where the program lists the prompts of its servers (in Claude Code, type
-`/mcp__rein__developer`). It takes an optional `language`, such as `pt-BR`.
+`/mcp__rein__developer`). It takes an optional `language`, such as `pt-BR`; without one, `REIN_LANG` counts, as in rein's
+other commands, and else English.
 
-- The text is the persona written out for use alone: no team, and plain words where rein's own sessions name a folder of
-  yours. As in rein, it ends with the writing rule and, with `language`, the line that asks for answers in that language.
-  rein's personas are written in English.
+- The text is the persona written out for use alone: no team, and where it would name a folder or a file of rein's, it says
+  that it is not available here. The guide to writing specs, which the `pm` reads, goes at the end of its text.
+- As in rein, the text ends with the writing rule and, in another language than English, the line that asks for answers in
+  that language. rein's personas are written in English.
 - A few of them, the researcher most of all, still speak of subagents.
-- A very long persona of yours is cut before those closing lines, to fit one answer of 40,000 characters.
+- A very long persona of yours is cut before what rein adds, to fit one answer of 40,000 characters. The text says so and
+  names the file that holds the rest.
 
 Left out:
 
 - `lead`, which makes sense only with a team.
+- `persona-creator`, which writes a file where rein reads personas, a place the other program may not reach. Use
+  `rein persona new`.
 - The personas of a project, both its repository's and your private ones for it: the server does not know which project you
   are working on.
 - Your complements (a file named like a rein persona, or `all`), which are personal context.
@@ -99,7 +104,9 @@ you, not to a project.
 
 An edited or new persona is read at the next query. The menu of prompts is filled when the program connects, so a new
 persona shows there at the next connection. A file rein does not load, such as a link or one with no header, is left out,
-and the server writes `rein mcp: personas: refused` to standard error. `rein --list` says which file and why.
+and the server writes `rein mcp: personas: refused` to standard error. A file or folder it cannot read, for lack of
+permission for one, is left out alone: the server writes `unreadable` in place of `refused`, and `list_personas` says how
+many there are. `rein --list` says which file and why.
 
 ## What the other program sees
 
