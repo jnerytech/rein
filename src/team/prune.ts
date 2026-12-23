@@ -1,5 +1,5 @@
 import { confirm, multiselect } from '@clack/prompts';
-import { existsSync, lstatSync, mkdirSync, readFileSync, rmdirSync, rmSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { UsageError } from '../args.js';
 import { ask, wordKeyHints } from '../interactive.js';
@@ -17,7 +17,7 @@ import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import { resolveRunName } from './run-name.js';
 import { boardPath, hostOf, RunBusyError, runDir, runWorkDir, sameProject, type ReadRun, type RunMember, type TeamRun } from './registry.js';
 import { keptWork, sweepRun, type SweepEntry } from './sweep.js';
-import { runWorktreesDir } from './workspace.js';
+import { removeRunFolder } from './workspace.js';
 
 export type PruneState = 'stopped' | 'resumable' | 'running';
 
@@ -253,15 +253,6 @@ function archiveBoard(run: TeamRun, ports: TeamPorts): string | undefined {
   }
 }
 
-/** The run's folder of worktrees, left empty once its members' worktrees are removed; one that still holds something stays. */
-function removeWorktreesDir(run: TeamRun, ports: TeamPorts): void {
-  try {
-    rmdirSync(runWorktreesDir(run, ports.env));
-  } catch {
-    // Not there, or not empty: a worktree is kept in it.
-  }
-}
-
 /**
  * Deletes what rein made for each run: `<run>.json`, `<run>/` and `<run>.lock` (the store removes
  * them under the run's lock, which goes with it), its board folder in the repository, and its
@@ -303,7 +294,7 @@ export function pruneRuns(runs: TeamRun[], ports: TeamPorts = realPorts(), opts:
           if (keepOrCloseDead(now, ports, closed, notClosed)) return true;
           if (!opts.discard) archived = archiveBoard(now, ports);
           removeWorkDir(now, ports);
-          removeWorktreesDir(now, ports);
+          removeRunFolder(now, ports);
           return false;
         },
       });

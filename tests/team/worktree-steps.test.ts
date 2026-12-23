@@ -235,7 +235,7 @@ describe('the lead guard', () => {
   it("denies edits in the run's worktrees only when the run has them", () => {
     const f = fixture();
     const without = leadSettings('/repo', 'node', '/guard.js') as { permissions: { deny: string[] } };
-    const withWt = leadSettings('/repo', 'node', '/guard.js', '/state/rein/teams/worktrees/t-01') as typeof without;
+    const withWt = leadSettings('/repo', 'node', '/guard.js', ['/state/rein/teams/worktrees/t-01']) as typeof without;
     expect(withWt.permissions.deny.slice(0, 2)).toEqual(['Edit(//repo/**)', 'Edit(//state/rein/teams/worktrees/t-01/**)']);
     expect(withWt.permissions.deny.slice(2)).toEqual(without.permissions.deny.slice(1));
     start(f, teamFromPersonas(['developer']));

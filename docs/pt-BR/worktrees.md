@@ -78,6 +78,21 @@ e `rein team prune --discard` removem a worktree e a branch com tudo que há nel
 descartaram. Sem ele, o rein mantém o trabalho e avisa; a líder pergunta a você antes de usar `--discard`. Uma
 run cujas worktrees ainda têm trabalho é mantida pelo `prune`, e `prune --dry-run` avisa isso.
 
+## O que o rein confere antes de apagar
+
+O registro da run é um arquivo que um membro pode escrever, então o rein não apaga só porque o registro diz.
+Antes de um reset, de uma remoção ou de um descarte, mesmo com `--discard`, ele confirma que:
+
+- o registro é o da run que você citou, e a pasta de worktrees dele tem o nome dessa run;
+- a pasta é `<pasta das worktrees>/<membro>` e a branch é `rein/<run>/<membro>`;
+- nenhuma parte do caminho é um link;
+- o git lista essa pasta como a worktree deste membro, e não mostra a branch em nenhuma outra pasta.
+
+Quando uma dessas falha, o rein mantém a worktree e a branch e diz por quê. Um membro não inicia numa pasta
+que o git não confirma como a worktree dele. O `prune` remove só as worktrees que o rein criou e depois a
+pasta da run, quando ela fica vazia: os seus arquivos ficam, assim como um link que você tenha feito nessa
+pasta e a pasta para onde ele aponta.
+
 ## Um disco que não está montado
 
 A pasta de estado, e as worktrees com ela, podem ficar num disco próprio. Quando esse disco não está

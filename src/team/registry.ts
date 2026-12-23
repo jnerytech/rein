@@ -267,7 +267,7 @@ export function withRunLock<T>(id: string, fn: () => T, opts: LockOptions = {}):
 
 /**
  * Changes a run record safely: under the run's lock, rereads it from disk, applies `change` and
- * writes it back, at the current version. Checks belong inside `change`, against the fresh record;
+ * writes it back, keeping its version (one below 5 is written as 5). Checks belong inside `change`, against the fresh record;
  * if it throws, nothing is written. Returns the fresh record and what `change` returned. A record
  * written by a newer rein, or one from before version 2, is refused before `change` runs, as a `UsageError`.
  */

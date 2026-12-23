@@ -333,7 +333,7 @@ describe('a mount in the record that is not a path', () => {
       (r.options.worktrees as { mount: unknown }).mount = mount;
     });
 
-  it.each([7, null, { a: 1 }])('is unavailable to every command and breaks none, with the disk away: %j', (mount) => {
+  it.each([7, null, { a: 1 }, '.', 'mnt/disk'])('is unavailable to every command and breaks none, with the disk away: %j', (mount) => {
     const f = down();
     tamper(f, mount);
     f.unmount();

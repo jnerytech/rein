@@ -1,23 +1,23 @@
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { removeMember, stopRun } from '../../src/team/commands.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
-import { addMember, refreshMembers, resumeTeam, startTeam } from '../../src/team/launch.js';
+import { addMember, refreshMembers, resumeTeam, runMemberSession, startTeam } from '../../src/team/launch.js';
 import { pruneRuns } from '../../src/team/prune.js';
 import { fsRunStore, stateDir, type TeamRun } from '../../src/team/registry.js';
 import { leadArgs, sessionResumeId } from '../../src/team/session-args.js';
 import { setTeam } from '../../src/team/set.js';
 import { sweepRun } from '../../src/team/sweep.js';
-import { runWorktreesDir } from '../../src/team/workspace.js';
+import { hasLeftovers, runWorktreesDir } from '../../src/team/workspace.js';
 import { realGit } from '../../src/team/worktree.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { GIT_ENV, sh, write } from '../fakes/repo.js';
 import { tmpDir } from '../fakes/tmp.js';
 
-// ADR 0005, section 9.3: a run records its own worktrees folder, and a team with a version 5 record keeps
-// the folder under the state folder. Real git and real record files; the state folder is reached through a link.
+// ADR 0005, sections 9.3 and 9.5: a run records its own worktrees folder, a team with a version 5 record keeps
+// the folder under the state folder, and rein deletes only what it can tell it made. Real git and real record files; the state folder is reached through a link.
 
 const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
 const NOW = new Date('2026-12-22T12:00:00Z');
@@ -126,11 +126,12 @@ describe('the folder of a run', () => {
     expect(runWorktreesDir(run, { XDG_STATE_HOME: '/elsewhere' })).toBe(run.options.worktrees!.dir);
   });
 
-  it('is the one under the state folder when the record names no path', () => {
+  it('is the one under the state folder when the record names none, and no other that rein would not record', () => {
     const f = fixture();
-    for (const dir of [undefined, 7, null, 'relative/a-01']) {
-      const run = { run: 'a-01', options: { worktrees: { base: 'main', dir } } } as unknown as TeamRun;
-      expect(runWorktreesDir(run, f.env)).toBe(join(f.place, 'a-01'));
+    const named = (dir: unknown) => ({ run: 'a-01', options: { lang: 'en', worktrees: { base: 'main', dir } } }) as unknown as TeamRun;
+    expect(runWorktreesDir(named(undefined), f.env)).toBe(join(f.place, 'a-01'));
+    for (const dir of [7, null, '', 'relative/a-01', f.place, join(f.place, 'b-01'), `${f.place}/x/../a-01`, `${join(f.place, 'a-01')}/`, '/']) {
+      expect(() => runWorktreesDir(named(dir), f.env), String(dir)).toThrow('is not one rein makes for this run');
     }
   });
 
@@ -145,7 +146,26 @@ describe('the folder of a run', () => {
     expect(member.worktree!.root).toBe(join(elsewhere, 'developer-02'));
     expect(existsSync(join(elsewhere, 'developer-02', 'a.txt'))).toBe(true);
     expect(denyRules(f).some((rule) => rule.includes('/elsewhere/'))).toBe(true);
-    expect(denyRules(f).some((rule) => rule.includes('state-real/rein/teams/worktrees'))).toBe(false);
+    // A member can write the record: the folders it names for the members stay denied, wherever `dir` points.
+    const old = memberNamed(f, 'developer-01').worktree!.root;
+    expect(denyRules(f)).toContainEqual(expect.stringContaining(`${old.slice(old.indexOf('state-real'))}/**`));
+  });
+
+  it('refuses a folder not named for the run: no new member, no lead, and prune keeps the run', () => {
+    const f = fixture();
+    start(f);
+    const { run } = theRun(f);
+    f.ports.runs.update(run, (r) => {
+      r.options.worktrees!.dir = join(f.base, 'elsewhere');
+    });
+    const before = readFileSync(recordFile(f), 'utf8');
+    expect(() => addMember(theRun(f), 'developer', {}, catalog, NOW, f.ports)).toThrow('is not one rein makes for this run');
+    expect(() => denyRules(f)).toThrow('is not one rein makes for this run');
+    expect(readFileSync(recordFile(f), 'utf8')).toBe(before);
+    expect(existsSync(join(f.base, 'elsewhere'))).toBe(false);
+    stopRun(theRun(f), f.ports);
+    expect(pruneRuns([theRun(f)], f.ports, { discard: true })).toEqual([]);
+    expect(existsSync(join(f.place, run, 'developer-01', 'a.txt'))).toBe(true);
   });
 });
 
@@ -218,5 +238,149 @@ describe('a team with a version 5 record', () => {
     setTeam(theRun(f), { worktrees: true }, catalog, f.ports);
     expect(onDisk(f).schemaVersion).toBe(5);
     expect(onDisk(f).options.worktrees).not.toHaveProperty('dir');
+  });
+});
+
+// ADR 0005, section 9.5: what rein deletes. The record is a file a member can write, so it is checked against git and the disk.
+describe('safe removal', () => {
+  /** A run of one developer, stopped, with everything in its worktree merged: nothing but the checks keeps it. */
+  function merged(f = fixture()) {
+    start(f);
+    stopRun(theRun(f), { ...f.ports, git: () => ({ ok: false, out: '', err: 'kept for the test' }) });
+    f.ports.warnings.length = 0;
+    const { run } = theRun(f);
+    const member = memberNamed(f, 'developer-01').worktree!;
+    return { f, run, folder: join(f.place, run), wt: member.root, branch: member.branch };
+  }
+  const change = (f: Fixture, edit: (run: TeamRun) => void) => f.ports.runs.update(theRun(f).run, edit);
+  const branches = (f: Fixture) => sh(f.repo, 'branch', '--format=%(refname:short)').split('\n');
+  const discard = (f: Fixture, id = theRun(f).run) => sweepRun(id, f.ports, { leaving: true, discard: true });
+  const said = (f: Fixture) => f.ports.warnings.join('\n');
+
+  it('keeps a member folder that became a link, and what it leads to', () => {
+    const { f, wt, branch } = merged();
+    const moved = join(f.base, 'moved');
+    renameSync(wt, moved);
+    symlinkSync(moved, wt, 'junction');
+    expect(discard(f)).toMatchObject([{ outcome: 'kept', refused: true }]);
+    expect(said(f)).toContain('goes through a link');
+    expect(existsSync(join(moved, 'a.txt'))).toBe(true);
+    expect(branches(f)).toContain(branch);
+    expect(pruneRuns([theRun(f)], f.ports, { discard: true })).toEqual([]);
+    expect(existsSync(join(moved, 'a.txt'))).toBe(true);
+  });
+
+  it.each([6, 5])('keeps the run folder that became a link, and what it leads to (record version %i)', (version) => {
+    const { f, folder, branch } = merged();
+    if (version === 5) asVersion5(f);
+    const moved = join(f.base, 'moved');
+    renameSync(folder, moved);
+    symlinkSync(moved, folder, 'junction');
+    expect(pruneRuns([theRun(f)], f.ports, { discard: true })).toEqual([]);
+    expect(said(f)).toContain('goes through a link');
+    expect(existsSync(join(moved, 'developer-01', 'a.txt'))).toBe(true);
+    expect(branches(f)).toContain(branch);
+  });
+
+  it.each([6, 5])('leaves an empty run folder that is a link, and says so, when the run is pruned (record version %i)', (version) => {
+    const { f, run, folder } = merged();
+    // Removed and swept: the record names no worktree any more, so only the folder is left to prune.
+    removeMember(theRun(f), 'developer-01', () => undefined, {}, NOW, f.ports);
+    sweepRun(run, f.ports, { members: ['developer-01'], leaving: true });
+    expect(memberNamed(f, 'developer-01').worktree).toBeUndefined();
+    if (version === 5) asVersion5(f);
+    const moved = join(f.base, 'moved');
+    renameSync(folder, moved);
+    symlinkSync(moved, folder, 'junction');
+    expect(pruneRuns([theRun(f)], f.ports)).toEqual([run]);
+    expect(said(f)).toContain('is a link, so rein keeps it and the folder it leads to');
+    expect(lstatSync(folder).isSymbolicLink()).toBe(true);
+    expect(existsSync(moved)).toBe(true);
+    // A link takes the run's id, also one that leads nowhere.
+    rmSync(moved, { recursive: true });
+    expect(hasLeftovers(run, f.repo, f.ports)).toBe(true);
+  });
+
+  it('keeps the run, and says why, while a recorded worktree would be under a link', () => {
+    const { f, folder } = merged();
+    expect(discard(f)).toMatchObject([{ outcome: expect.stringMatching(/removed|discarded/) }]);
+    const moved = join(f.base, 'moved');
+    renameSync(folder, moved);
+    symlinkSync(moved, folder, 'junction');
+    expect(pruneRuns([theRun(f)], f.ports)).toEqual([]);
+    expect(said(f)).toContain('goes through a link');
+    expect(existsSync(moved)).toBe(true);
+    expect(lstatSync(folder).isSymbolicLink()).toBe(true);
+  });
+
+  it('keeps everything of a run that another record names', () => {
+    const a = merged();
+    const f = a.f;
+    const fileA = recordFile(f);
+    startTeam(teamFromPersonas(['developer']), 'team', catalog, { cwd: f.repo }, f.ports);
+    const b = f.ports.runs.list().find((r) => r.run !== a.run)!;
+    const rootB = b.members[0]!.worktree!.root;
+    const recordA = readFileSync(fileA, 'utf8');
+    // A's record rewritten as B's.
+    writeFileSync(fileA, JSON.stringify({ ...b, stoppedAt: NOW.toISOString() }));
+    expect(discard(f, a.run)).toEqual([]);
+    // A's record that keeps its id, with B's folder and members.
+    writeFileSync(fileA, JSON.stringify({ ...(JSON.parse(recordA) as TeamRun), members: b.members, options: b.options }));
+    expect(discard(f, a.run)).toMatchObject([{ outcome: 'kept', refused: true }]);
+    expect(pruneRuns([f.ports.runs.read(a.run)], f.ports, { discard: true })).toEqual([]);
+    expect(existsSync(join(rootB, 'a.txt'))).toBe(true);
+    expect(branches(f)).toContain(b.members[0]!.worktree!.branch);
+  });
+
+  it.each([
+    ['the branch main', (f: Fixture, run: TeamRun) => void (run.members[0]!.worktree!.branch = 'main')],
+    ['another path', (f: Fixture, run: TeamRun) => void (run.members[0]!.worktree!.root = f.repo)],
+    ['a member ".."', (f: Fixture, run: TeamRun) => {
+      run.members[0]!.name = '..';
+      run.members[0]!.worktree!.root = f.place;
+      run.members[0]!.worktree!.branch = `rein/${run.run}/..`;
+    }],
+  ])('deletes nothing for a record that names %s', (_, edit) => {
+    const { f, wt, branch } = merged();
+    change(f, (run) => edit(f, run));
+    expect(discard(f)).toMatchObject([{ outcome: 'kept', refused: true }]);
+    expect(said(f)).toContain('does not name');
+    expect(existsSync(join(wt, 'a.txt'))).toBe(true);
+    expect(existsSync(join(f.repo, 'a.txt'))).toBe(true);
+    expect(branches(f)).toEqual(expect.arrayContaining(['main', branch]));
+  });
+
+  it('keeps a branch that git shows in use in another folder, and starts no member over it', () => {
+    const { f, wt, branch } = merged();
+    sh(f.repo, 'worktree', 'unlock', wt);
+    sh(f.repo, 'worktree', 'remove', wt);
+    sh(f.repo, 'worktree', 'add', join(f.base, 'mine'), branch);
+    expect(discard(f)).toMatchObject([{ outcome: 'kept', refused: true }]);
+    expect(said(f)).toContain(`git shows the branch ${branch} in use`);
+    expect(branches(f)).toContain(branch);
+    expect(() => resumeTeam(theRun(f), catalog, { interactive: false, now: NOW }, f.ports)).toThrow('in use');
+    expect(existsSync(join(f.base, 'mine', 'a.txt'))).toBe(true);
+  });
+
+  it('keeps a worktree without its .git file, and does not start its member', () => {
+    const { f, run, wt, branch } = merged();
+    rmSync(join(wt, '.git'));
+    expect(discard(f)).toMatchObject([{ outcome: 'kept', refused: true }]);
+    expect(said(f)).toContain('git does not confirm');
+    expect(existsSync(join(wt, 'a.txt'))).toBe(true);
+    expect(branches(f)).toContain(branch);
+    f.ports.execs.length = 0; // The lead's own start.
+    expect(() => runMemberSession(run, 'developer-01', catalog, undefined, f.ports)).toThrow('git does not confirm');
+    expect(f.ports.execs).toEqual([]);
+  });
+
+  it("leaves the user's own files in the place when the run is pruned", () => {
+    const { f, run, folder, wt } = merged();
+    write(join(f.place, 'mine.txt'), 'mine');
+    write(join(folder, 'notes.txt'), 'mine');
+    expect(pruneRuns([theRun(f)], f.ports)).toEqual([run]);
+    expect(existsSync(wt)).toBe(false);
+    expect(readFileSync(join(f.place, 'mine.txt'), 'utf8')).toBe('mine');
+    expect(readFileSync(join(folder, 'notes.txt'), 'utf8')).toBe('mine');
   });
 });
