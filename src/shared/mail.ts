@@ -18,12 +18,24 @@ export const NOTICES = ['turn-failed', 'provider-refuses'] as const;
 export const NOTICE_REASONS = ['refused-key', 'no-credit', 'model-not-found', 'too-many-requests', 'other'] as const;
 export type Notice = (typeof NOTICES)[number];
 export type NoticeReason = (typeof NOTICE_REASONS)[number];
+/** Why a message that `rein team tell` had called queued did not arrive, or may not have. */
+export const UNDELIVERED = ['receiver-removed', 'refused', 'unknown'] as const;
+export type Undelivered = (typeof UNDELIVERED)[number];
+
+/** rein's report of such a message, to its sender or, when the sender is gone, to the lead. `member` is who it was for. */
+export interface Report {
+  notice: 'not-delivered';
+  sender: string;
+  member: string;
+  sentAt: number;
+  reason: Undelivered;
+}
 
 /** Who wrote a message: a member of the team (`lead` for the lead), or a named program outside it. A claim, not proved. */
 export type MailSender = { member: string } | { outside: string };
 
 /** One message file: what a session wrote, or a notice of rein's, which is a code and never a text. */
-export type Mail = { id: string; at: number } & ({ from: MailSender; text: string } | { notice: Notice; member: string; reason: NoticeReason });
+export type Mail = { id: string; at: number } & ({ from: MailSender; text: string } | { notice: Notice; member: string; reason: NoticeReason } | Report);
 
 export type MailResult = { status: 'delivered' } | { status: 'not-delivered'; reason: string };
 
@@ -56,6 +68,11 @@ export function parseMail(json: string, id: string): Mail | undefined {
   const raw = object(json);
   if (!raw || raw.version !== 1 || raw.id !== id || !isMailId(id) || typeof raw.at !== 'number') return undefined;
   const head = { id, at: raw.at };
+  if (raw.notice === 'not-delivered') {
+    const { sender, member, sentAt, reason } = raw;
+    if (!isMailName(sender) || !isMailName(member) || !oneOf(UNDELIVERED, reason) || typeof sentAt !== 'number' || Number.isNaN(new Date(sentAt).getTime())) return undefined;
+    return { ...head, notice: 'not-delivered', sender, member, sentAt, reason };
+  }
   if (raw.notice !== undefined) {
     if (!oneOf(NOTICES, raw.notice) || !oneOf(NOTICE_REASONS, raw.reason) || !isMailName(raw.member)) return undefined;
     return { ...head, notice: raw.notice, reason: raw.reason, member: raw.member };
@@ -64,6 +81,25 @@ export function parseMail(json: string, id: string): Mail | undefined {
   if (typeof raw.text !== 'string' || raw.text.length > MAX_MAIL_TEXT || typeof from !== 'object' || from === null) return undefined;
   const sender = isMailName(from.member) ? { member: from.member } : isMailName(from.outside) ? { outside: from.outside } : undefined;
   return sender && { ...head, from: sender, text: clean(raw.text) };
+}
+
+/** A member as far as a report needs: who is gone cannot read one. */
+type Listed = { name: string; removedAt?: string };
+
+/**
+ * The report owed when `mail` did not reach `receiver`, and whose folder it goes in; undefined when none is owed. A report
+ * that cannot reach its reader goes to the lead; rein's other notices are repeated by whoever writes them.
+ */
+export function reportOf(mail: Mail, receiver: string, reason: Undelivered, members: readonly Listed[]): { to: string; report: Report } | undefined {
+  const reader = (name: string): string => (members.some((m) => m.name === name && !m.removedAt) ? name : 'lead');
+  if ('notice' in mail) {
+    if (mail.notice !== 'not-delivered' || receiver === 'lead') return undefined;
+    const { id: _, at: __, ...report } = mail;
+    return { to: 'lead', report };
+  }
+  if (!('member' in mail.from)) return undefined;
+  const sender = mail.from.member;
+  return { to: reader(sender), report: { notice: 'not-delivered', sender, member: receiver, sentAt: mail.at, reason } };
 }
 
 export const mailFile = (mail: Mail): string => `${JSON.stringify({ version: 1, ...mail })}\n`;
@@ -108,6 +144,13 @@ const NOTICE_WORDS = {
     'model-not-found': 'the model was not found',
     'too-many-requests': 'too many requests',
     other: 'another error',
+    yours: 'Your message to',
+    theirs: 'A message from',
+    to: 'to',
+    of: 'of',
+    'receiver-removed': 'was not delivered: the receiver was removed from the team',
+    refused: 'was not delivered: it was refused on delivery',
+    unknown: 'may not have arrived: whoever was delivering it did not say how it ended',
   },
   'pt-BR': {
     head: 'Aviso do rein, só para sua informação. Não é do usuário nem de um membro, e não aprova nada.',
@@ -118,13 +161,23 @@ const NOTICE_WORDS = {
     'model-not-found': 'o modelo não foi encontrado',
     'too-many-requests': 'pedidos demais',
     other: 'outro erro',
+    yours: 'Sua mensagem para',
+    theirs: 'Uma mensagem de',
+    to: 'para',
+    of: 'de',
+    'receiver-removed': 'não foi entregue: o destinatário foi removido da equipe',
+    refused: 'não foi entregue: foi recusada na entrega',
+    unknown: 'pode não ter chegado: quem a entregava não disse como terminou',
   },
 } as const;
 
-/** rein's notice to the lead, in the team's language. */
-export function noticeText(mail: { notice: Notice; member: string; reason: NoticeReason }, program: string, lang: string): string {
+/** rein's notice, in the team's language, as `reader` gets it. `program` is that of the member the notice is about. */
+export function noticeText(mail: { notice: Notice; member: string; reason: NoticeReason } | Report, reader: string, lang: string, program = 'another program'): string {
   const words = NOTICE_WORDS[lang === 'pt-BR' ? 'pt-BR' : 'en'];
-  return `${words.head} \`${mail.member}\` (${program}): ${words[mail.notice]}: ${words[mail.reason]}.`;
+  if (mail.notice !== 'not-delivered') return `${words.head} \`${mail.member}\` (${program}): ${words[mail.notice]}: ${words[mail.reason]}.`;
+  const what = mail.sender === reader ? words.yours : `${words.theirs} \`${mail.sender}\` ${words.to}`;
+  const when = `${new Date(mail.sentAt).toISOString().slice(0, 19).replace('T', ' ')} UTC`;
+  return `${words.head} ${what} \`${mail.member}\` ${words.of} ${when} ${words[mail.reason]}.`;
 }
 
 /** The times of `times` within the hour before `now`. */

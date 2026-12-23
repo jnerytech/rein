@@ -4,9 +4,10 @@
  * members run as the same user, so a message is information, as with SendMessage.
  */
 import { RefusedError, UsageError } from '../args.js';
-import { MAIL_PER_HOUR, MAX_MAIL_TEXT, type MailSender } from '../shared/mail.js';
+import { clean } from '../shared/clean-text.js';
+import { MAIL_PER_HOUR, MAX_MAIL_TEXT, type MailResult, type MailSender } from '../shared/mail.js';
 import { findMember } from './commands.js';
-import { countSent, mailState, MEMBER_NAME_ENV, newMailId, sentLastHour, writeMail } from './mail.js';
+import { countSent, mailState, markQueued, MEMBER_NAME_ENV, newMailId, sentLastHour, writeMail } from './mail.js';
 import { memberHost, type TeamPorts } from './ports.js';
 import { hostOf, refuseOlder, type RunMember, type TeamRun } from './registry.js';
 import { RUN_ENV } from './session-args.js';
@@ -59,7 +60,7 @@ function unreachable(run: TeamRun, sender: Party, receiver: Party, ports: TeamPo
 export function tell(to: string, text: string, ports: TeamPorts): Told {
   const id = ports.env[RUN_ENV];
   if (!id) throw new RefusedError('rein team tell is run by a session of a team: this one is in none.');
-  if (!text.trim()) throw new UsageError('There is no text: pipe it to rein team tell <member|lead>.');
+  if (!clean(text).trim()) throw new UsageError('There is no text: pipe it to rein team tell <member|lead>.');
   if (text.length > MAX_MAIL_TEXT) throw new UsageError(`A message has at most ${MAX_MAIL_TEXT} characters; this one has ${text.length}.`);
   const run = ports.runs.read(id);
   refuseOlder(run);
@@ -87,14 +88,20 @@ export function tell(to: string, text: string, ports: TeamPorts): Told {
   return waitFor(run.run, receiver.name, mail.id, ports);
 }
 
+const toldOf = (result: MailResult): Told =>
+  result.status === 'delivered' ? { line: 'delivered', isOnItsWay: true } : { line: `not delivered: ${result.reason}`, isOnItsWay: false };
+
 function waitFor(run: string, receiver: string, id: string, ports: TeamPorts): Told {
   for (let waited = 0; ; waited += POLL_MS) {
     const state = mailState(run, receiver, id, ports.env);
-    if (typeof state === 'object') {
-      if (state.status === 'delivered') return { line: 'delivered', isOnItsWay: true };
-      return { line: `not delivered: ${state.reason}`, isOnItsWay: false };
+    if (typeof state === 'object') return toldOf(state);
+    if (waited >= WAIT_MS) {
+      // Marked, then read once more: a deliverer that ended in between saw no mark.
+      markQueued(run, receiver, id, ports.env);
+      const last = mailState(run, receiver, id, ports.env);
+      if (typeof last === 'object') return toldOf(last);
+      return state === 'waiting' ? { line: 'queued', isOnItsWay: true } : { line: 'unknown', isOnItsWay: false };
     }
-    if (waited >= WAIT_MS) return state === 'waiting' ? { line: 'queued', isOnItsWay: true } : { line: 'unknown', isOnItsWay: false };
     ports.sleep(POLL_MS);
   }
 }

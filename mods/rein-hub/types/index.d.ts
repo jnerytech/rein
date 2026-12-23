@@ -11,6 +11,8 @@ export type HubRow = {
   profile?: string
   /** True for the row of the session this mod runs in. */
   isSelf: boolean
+  /** Set on the lead's row when this session's own file carries the lead's name: the hub that delivers mail (ADR 0021). */
+  isLeadHere?: true
   state: MemberState
   /** Raw status from `sessions/*.json` when it is neither busy nor idle (e.g. `waiting`). */
   rawStatus?: string

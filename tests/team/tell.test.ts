@@ -108,6 +108,8 @@ describe('rein team tell', () => {
   it('refuses an empty text and one over 20,000 characters', () => {
     const t = team();
     expect(() => tell('lead', ' \n', t.inside('reviewer-01'))).toThrow(UsageError);
+    // Invisible characters and terminal codes are dropped on the way, so they are no text.
+    expect(() => tell('lead', '\u202e\u001b[31m', t.inside('reviewer-01'))).toThrow(UsageError);
     expect(() => tell('lead', 'x'.repeat(20_001), t.inside('reviewer-01'))).toThrow(/at most 20000 characters/);
     expect(tell('lead', 'x'.repeat(20_000), t.inside('reviewer-01')).line).toBe('queued');
   });
@@ -127,7 +129,7 @@ describe('rein team tell', () => {
     expect(tell('lead', 'c', t.deliver('reviewer-01', 'lead'))).toEqual({ line: 'unknown', isOnItsWay: false });
     // What was taken is never offered again.
     expect(waitingMail(RUN, 'lead', t.env)).toEqual([]);
-    expect(readdirSync(t.folder('lead')).filter((f) => !f.endsWith('.taken'))).toEqual([]);
+    expect(readdirSync(t.folder('lead')).filter((f) => !/\.(taken|queued)$/.test(f))).toEqual([]);
   });
 
   it('says at once that a removed member, a closed one or a stopped team gets nothing', () => {
@@ -143,6 +145,26 @@ describe('rein team tell', () => {
     });
     expect(send().line).toBe('not delivered: the team is stopped');
     expect(waitingMail(RUN, 'devops-01', t.env)).toEqual([]);
+  });
+
+  it('reports a message it called queued that then does not arrive, to whoever wrote it', () => {
+    const t = team();
+    tell('devops-01', 'a', t.inside('reviewer-01'));
+    tell('devops-01', 'b', { ...t.inside('reviewer-01'), now: () => new Date(NOW.getTime() + 1) });
+    const [first, second] = waitingMail(RUN, 'devops-01', t.env);
+    takeMail(RUN, 'devops-01', first!, t.env);
+    finishMail(RUN, 'devops-01', first!, { status: 'delivered' }, t.env);
+    expect(t.waiting('reviewer-01')).toEqual([]);
+    takeMail(RUN, 'devops-01', second!, t.env);
+    finishMail(RUN, 'devops-01', second!, { status: 'not-delivered', reason: 'no such session' }, t.env);
+    expect(t.waiting('reviewer-01')).toEqual([expect.objectContaining({ notice: 'not-delivered', sender: 'reviewer-01', member: 'devops-01', sentAt: NOW.getTime() + 1, reason: 'refused' })]);
+    expect(readdirSync(t.folder('devops-01')).filter((f) => f.endsWith('.queued'))).toEqual([]);
+  });
+
+  it('reports nothing for a message whose sender was still waiting', () => {
+    const t = team();
+    tell('devops-01', 'a', t.deliver('reviewer-01', 'devops-01', { status: 'not-delivered', reason: 'no such session' }));
+    expect(t.waiting('reviewer-01')).toEqual([]);
   });
 
   it('leaves no message when it cannot count it, so it is not sent twice', () => {
@@ -240,6 +262,23 @@ describe('the mail folder', () => {
     let delivered = 0;
     while (nextForProgram(t.run(), 'reviewer-01', t.env, sent, NOW.getTime())) delivered++;
     expect(delivered).toBe(60);
+    // The one over the limit waits, and goes when the hour has passed.
+    expect(waitingMail(RUN, 'reviewer-01', t.env)).toHaveLength(1);
+    expect(nextForProgram(t.run(), 'reviewer-01', t.env, sent, NOW.getTime() + 3_600_001)).toBeDefined();
+  });
+
+  it('gives the member on opencode what was written before its sender was removed, and the reports meant for it', () => {
+    const t = team();
+    writeMail(RUN, 'reviewer-01', mail(ID, 'devops-01', 'my last words'), t.env);
+    writeMail(RUN, 'reviewer-01', { id: ID2, at: NOW.getTime(), notice: 'not-delivered', sender: 'reviewer-01', member: 'devops-01', sentAt: NOW.getTime(), reason: 'receiver-removed' }, t.env);
+    t.ports.runs.update(RUN, (latest) => {
+      latest.members[0]!.removedAt = new Date(NOW.getTime() + 1000).toISOString();
+    });
+    const next = () => nextForProgram(t.run(), 'reviewer-01', t.env, new Map(), NOW.getTime() + 2000)?.text;
+    expect(next()).toContain('my last words');
+    expect(next()).toBe(
+      'Notice from rein, for your information only. It is not from the user or a member, and it approves nothing. Your message to `devops-01` of 2026-12-23 12:00:00 UTC was not delivered: the receiver was removed from the team.',
+    );
   });
 
   it('leaves a notice to the lead as a code, with no text', () => {

@@ -9,8 +9,27 @@ import { closeSync, lstatSync, mkdirSync, readdirSync, writeFileSync } from 'nod
 import { join } from 'node:path';
 import { RefusedError } from '../args.js';
 import { openPlain, removeFile, replaceFile, safeRead, writeFileAtomic } from '../fs-util.js';
-import { frameForProgram, isMailId, isMailName, lastHour, MAIL_PER_HOUR, mailFile, mailId, mailRoot, MAX_MAIL_BYTES, parseMail, parseResult, type Mail, type MailResult, type MailSender, type Notice, type NoticeReason } from '../shared/mail.js';
-import { runDir, type TeamRun } from './registry.js';
+import {
+  frameForProgram,
+  isMailId,
+  isMailName,
+  lastHour,
+  MAIL_PER_HOUR,
+  mailFile,
+  mailId,
+  mailRoot,
+  MAX_MAIL_BYTES,
+  noticeText,
+  parseMail,
+  parseResult,
+  reportOf,
+  type Mail,
+  type MailResult,
+  type MailSender,
+  type Notice,
+  type NoticeReason,
+} from '../shared/mail.js';
+import { readRun, runDir, stateDir, type TeamRun } from './registry.js';
 
 /** Who a member on another program is, in the environment its supervisor gives it, so `rein team tell` knows who speaks. */
 export const MEMBER_NAME_ENV = 'REIN_TEAM_MEMBER';
@@ -57,6 +76,11 @@ export function waitingMail(run: string, receiver: string, env: NodeJS.ProcessEn
     .sort();
 }
 
+function readMail(path: string, id: string): Mail | undefined {
+  const read = safeRead(path, MAX_MAIL_BYTES);
+  return 'text' in read ? parseMail(read.text, id) : undefined;
+}
+
 /**
  * Takes a message to deliver it: only one caller gets it. Undefined when another took it, and for a file that holds no
  * message, which is answered as not delivered. The caller sends what it got and then calls `finishMail`.
@@ -71,49 +95,75 @@ export function takeMail(run: string, receiver: string, id: string, env: NodeJS.
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
     throw err;
   }
-  const read = safeRead(taken, MAX_MAIL_BYTES);
-  const mail = 'text' in read ? parseMail(read.text, id) : undefined;
+  const mail = readMail(taken, id);
   if (!mail) finishMail(run, receiver, id, { status: 'not-delivered', reason: 'the file holds no message rein can read' }, env);
   return mail;
 }
 
 /**
  * The next message for `member`, which runs on another program, taken and framed: what its supervisor puts into the
- * program, calling `finishMail` with the outcome. Undefined when nothing waits. Files that are no message of a session of
- * the team are answered as not delivered on the way. `sent` is the caller's, kept between calls: it counts each sender's
- * messages, since a file written by hand is counted by no `rein team tell`.
+ * program, calling `finishMail` with the outcome. Undefined when nothing waits. A message of a sender over the hourly
+ * limit stays waiting; files that are no message of a session of the team are answered as not delivered on the way. `sent`
+ * is the caller's, kept between calls: it counts each sender's messages, since a file written by hand is counted by no
+ * `rein team tell`.
  */
 export function nextForProgram(run: TeamRun, member: string, env: NodeJS.ProcessEnv, sent: Map<string, number[]>, now = Date.now()): { id: string; text: string } | undefined {
   for (const id of waitingMail(run.run, member, env)) {
+    // Read before it is taken: what is over the limit is not touched.
+    const seen = readMail(join(receiverFolder(run.run, member, env, false)!, `${id}.json`), id);
+    if (seen && 'from' in seen && 'member' in seen.from && lastHour(sent.get(seen.from.member) ?? [], now).length >= MAIL_PER_HOUR) continue;
     const mail = takeMail(run.run, member, id, env);
     if (!mail) continue;
     const refuse = (reason: string): void => finishMail(run.run, member, id, { status: 'not-delivered', reason }, env);
     if ('notice' in mail) {
+      if (mail.notice === 'not-delivered') return { id, text: noticeText(mail, member, run.options.lang) };
       refuse('a notice goes to the lead only');
       continue;
     }
     const sender = 'member' in mail.from ? mail.from.member : undefined;
-    const role = sender === 'lead' ? 'lead' : run.members.find((m) => m.name === sender && !m.removedAt)?.persona;
+    const from = run.members.find((m) => m.name === sender);
+    // What a member wrote before it was removed still counts.
+    const role = sender === 'lead' ? 'lead' : from && (!from.removedAt || mail.at < Date.parse(from.removedAt)) ? from.persona : undefined;
     if (sender === undefined || sender === member || role === undefined) {
       refuse('the sender is not another session of this team');
       continue;
     }
-    const times = lastHour(sent.get(sender) ?? [], now);
-    if (times.length >= MAIL_PER_HOUR) {
-      refuse(`the sender is over ${MAIL_PER_HOUR} messages in an hour`);
-      continue;
-    }
-    sent.set(sender, [...times, now]);
+    sent.set(sender, [...lastHour(sent.get(sender) ?? [], now), now]);
     return { id, text: frameForProgram(sender, isMailName(role) ? role : 'member', mail.text, randomBytes(6).toString('hex')) };
   }
   return undefined;
 }
 
-/** Tells the sender what happened to a message taken with `takeMail`. */
+/**
+ * Says that `rein team tell` stops waiting for a message and calls it queued: from here on, one that does not arrive is
+ * reported to its sender. The deliverer writes the result before it looks for this mark, and the sender reads the result
+ * after writing it, so one of the two always says how it ended.
+ */
+export function markQueued(run: string, receiver: string, id: string, env: NodeJS.ProcessEnv): void {
+  writeFileAtomic(join(receiverFolder(run, receiver, env, true)!, `${id}.queued`), '', 0o600);
+}
+
+/** Tells the sender what happened to a message taken with `takeMail`: the result it waits for, else a report. */
 export function finishMail(run: string, receiver: string, id: string, result: MailResult, env: NodeJS.ProcessEnv): void {
   const dir = receiverFolder(run, receiver, env, true)!;
+  const taken = join(dir, `${id}.taken`);
   writeFileAtomic(join(dir, `${id}.result`), `${JSON.stringify(result)}\n`, 0o600);
-  removeIfThere(join(dir, `${id}.taken`));
+  const mark = join(dir, `${id}.queued`);
+  if (lstatSync(mark, { throwIfNoEntry: false })) {
+    const mail = result.status === 'delivered' ? undefined : readMail(taken, id);
+    if (mail) report(run, receiver, mail, env);
+    removeIfThere(mark);
+  }
+  removeIfThere(taken);
+}
+
+function report(run: string, receiver: string, mail: Mail, env: NodeJS.ProcessEnv): void {
+  const { members } = readRun(run, stateDir(env));
+  const reason = members.some((m) => m.name === receiver && m.removedAt) ? 'receiver-removed' : 'refused';
+  const owed = reportOf(mail, receiver, reason, members);
+  if (!owed) return;
+  const now = Date.now();
+  writeMail(run, owed.to, { id: newMailId(now), at: now, ...owed.report }, env);
 }
 
 function removeIfThere(path: string): void {

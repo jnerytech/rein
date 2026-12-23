@@ -239,8 +239,9 @@ export async function takeSnapshot(
       persona: w.persona,
       session: w.session,
       isLead: w.isLead,
-      // Two sessions open under the lead's name are each the lead: the row shows one of them, and both deliver mail.
-      isSelf: (sessionId !== undefined && sessionId === selfId) || (w.isLead && mine.some(s => s.sessionId === selfId)),
+      isSelf: sessionId !== undefined && sessionId === selfId,
+      // This session's own file carries the lead's name. Two sessions open as the lead are each it; a member never is.
+      ...(w.isLead && selfId !== undefined && mine.some(s => s.sessionId === selfId) ? { isLeadHere: true as const } : {}),
       state: stateOf({
         removed: w.removed,
         stopped: run.stoppedAt !== null,
