@@ -78,7 +78,7 @@ export function waitingMail(run: string, receiver: string, env: NodeJS.ProcessEn
   return readdirSync(dir, { withFileTypes: true })
     .filter((entry) => entry.isFile() && entry.name.endsWith('.json') && isMailId(entry.name.slice(0, -5)))
     .map((entry) => entry.name.slice(0, -5))
-    .sort();
+    .sort((a, b) => (a < b ? -1 : 1));
 }
 
 function readMail(path: string, id: string): Mail | undefined {
