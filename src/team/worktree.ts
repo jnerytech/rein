@@ -1,5 +1,6 @@
-import { chmodSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync, realpathSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, realpathSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { copyNewFile } from '../fs-util.js';
 import { runGit, type GitResult } from '../locations.js';
 
 /**
@@ -133,7 +134,7 @@ function copyIncluded(repo: string, path: string, files: string[]): string[] {
     const stat = lstatSync(from, { throwIfNoEntry: false });
     if (!stat?.isFile()) continue;
     mkdirSync(dirname(to), { recursive: true });
-    copyFileSync(from, to, constants.COPYFILE_EXCL);
+    copyNewFile(from, to);
     chmodSync(to, stat.mode & 0o7777);
     copied.push(file);
   }

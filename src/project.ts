@@ -1,13 +1,13 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve, sep, toNamespacedPath } from 'node:path';
 import { insideSession } from './connection.js';
 import { editorCommand } from './editor-command.js';
 import { LocalizedError, RefusedError, unknownPersona, UsageError } from './args.js';
 import { type ContextLayer, CONTEXT_SEGMENTS, configPathProblem, contextBase, contextDirs, contextFolder, lineCount, linesLabel, MAX_CONTEXT_LINES, projectKey, projectName, readContextFile, reinPathProblem } from './context.js';
 import { checkoutRoot, contextRoot, findProjectRoot, git, projectReinDir, realRoot, reinConfigDir, repositoryRoot } from './locations.js';
-import { writeFileAtomic, writeJsonAtomic } from './fs-util.js';
+import { copyNewFile, writeFileAtomic, writeJsonAtomic, writeNewFile } from './fs-util.js';
 import { ALL_COMPLEMENT, builtinPersonaNames, privatePersonaDir } from './personas.js';
 import { MENU_TEXTS, type MenuTexts } from './menu-texts.js';
 import { contextCopyMarks, markLabel } from './prompt-copy.js';
@@ -699,7 +699,7 @@ export function copyMoves(root: string, moves: StorageMove[], t: StorageTexts): 
       if (!inRepo.startsWith('..')) inRein(t, root, ...inRepo.split(sep));
       mkdirSync(dirname(to), { recursive: true });
       try {
-        copyFileSync(from, to, constants.COPYFILE_EXCL);
+        copyNewFile(from, to);
       } catch (err) {
         // A copy that stopped halfway is ours to remove; an existing file is someone else's.
         if ((err as NodeJS.ErrnoException).code !== 'EEXIST') rmSync(to, { force: true });
@@ -1110,7 +1110,7 @@ function recordProject({ root, key, recorded }: ProjectLookup, env: NodeJS.Proce
 /** Creates `path` empty; false when something is already there. */
 function createFile(path: string): boolean {
   try {
-    writeFileSync(path, '', { flag: 'wx' });
+    writeNewFile(path, '');
     return true;
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'EEXIST') return false;
@@ -1304,7 +1304,7 @@ function promoteContext(cwd: string, name: string, replace: boolean, env: NodeJS
   mkdirSync(dirname(to), { recursive: true });
   try {
     // Fails when anything is there, even a broken link. A rename would replace it, and cannot cross filesystems.
-    copyFileSync(from, to, constants.COPYFILE_EXCL);
+    copyNewFile(from, to);
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
     throw new RefusedError(`${to} already exists: merge ${from} into it by hand. Nothing changed.`);

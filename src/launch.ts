@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { LocalizedError, unknownPersona } from './args.js';
 import { readBlock, replyLanguage } from './blocks.js';
@@ -19,6 +19,7 @@ import {
 import { contextBlock, contextFolder, linesLabel, loadContext, MAX_CONTEXT_LINES, type ContextFile } from './context.js';
 import { checkoutRoot, reinStateDir } from './locations.js';
 import { textsFor } from './menu-texts.js';
+import { writeNewFile } from './fs-util.js';
 import { DEFAULT_LANG, type LaunchOptions, type Tier } from './options.js';
 import {
   personaTuning,
@@ -113,7 +114,7 @@ function intoFile(args: string[], dir: string, flag: string, prefix: string, ext
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const file = join(dir, `${process.pid}-${Date.now()}.${extension}`);
   try {
-    writeFileSync(file, args[at]!.slice(prefix.length), { mode: 0o600, flag: 'wx' });
+    writeNewFile(file, args[at]!.slice(prefix.length), 0o600);
   } catch (err) {
     // A full disk leaves part of the text in the file; a file that was already there is not this write's to delete.
     if ((err as NodeJS.ErrnoException).code !== 'EEXIST') rmSync(file, { force: true });

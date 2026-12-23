@@ -3,9 +3,9 @@
  * line writes and every rein process reads. A member can write there, so a file is read only as a regular
  * file of a few bytes: never through a link, never a named pipe (opening one for reading would block).
  */
-import { lstatSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { lstatSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { plain, safeRead, type Unreadable } from '../fs-util.js';
+import { plain, safeRead, writeNewFile, type Unreadable } from '../fs-util.js';
 import { parseReading, type QuotaReading, type QuotaState } from '../shared/quota.js';
 import { runDir } from './registry.js';
 
@@ -105,7 +105,7 @@ export function writeFlag(run: string, env: NodeJS.ProcessEnv, state: QuotaState
   const tmp = join(dir, `.${FLAG}.${process.pid}.tmp`);
   try {
     rmSync(tmp, { force: true });
-    writeFileSync(tmp, want, { mode: 0o600, flag: 'wx' });
+    writeNewFile(tmp, want, 0o600);
     renameSync(tmp, file);
   } catch {
     rmSync(tmp, { force: true });

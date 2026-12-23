@@ -15,9 +15,10 @@
  * with the folder and the member's name on the command line, which a project's settings cannot change. It
  * fails open (a damaged file never stops a team) and prints only its own text.
  */
-import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, fstatSync, lstatSync, mkdirSync, readSync, renameSync, rmSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { openPlain, writeNewFile } from '../fs-util.js';
 import { cleanCounter, isMemberName, limitsOf, PAUSE_AFTER, TURN_ID, type TurnCounter } from '../shared/model-calls.js';
 
 /** The counter and the limits are a few dozen bytes; anything bigger is not ours. */
@@ -57,7 +58,7 @@ export function modelCallsText(kind: ModelCallsKind, calls: number, limit: numbe
 function readJson(path: string): unknown {
   let fd: number;
   try {
-    fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    fd = openPlain(path, 'read');
   } catch {
     return undefined;
   }
@@ -89,7 +90,7 @@ export function writeCounter(dir: string, member: string, counter: TurnCounter):
     const file = counterFile(dir, member);
     const tmp = join(dir, `.${member}.${process.pid}.tmp`);
     rmSync(tmp, { force: true });
-    writeFileSync(tmp, JSON.stringify(counter), { mode: 0o600, flag: 'wx' });
+    writeNewFile(tmp, JSON.stringify(counter), 0o600);
     renameSync(tmp, file);
     return true;
   } catch {

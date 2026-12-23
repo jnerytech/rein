@@ -10,10 +10,10 @@
  * set). It never prints its input or an error: the text it prints is its own.
  */
 import { spawn } from 'node:child_process';
-import { closeSync, constants, lstatSync, mkdirSync, openSync, readdirSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
+import { closeSync, lstatSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { safeRead } from '../fs-util.js';
+import { openPlain, safeRead, writeNewFile } from '../fs-util.js';
 import { MAX_READING_AGE_MS, parseLimits, parseReading, QUOTA_WINDOWS, readingFromStatusLine, type QuotaOptions, type QuotaReading, type QuotaWindow } from '../shared/quota.js';
 
 /** How long the user's own status line command may take. */
@@ -58,9 +58,9 @@ export function writeReading(dir: string, member: string, reading: QuotaReading)
   else if (!stat.isDirectory()) return false;
   const tmp = join(dir, `.${member}.${process.pid}.tmp`);
   try {
-    // A link put at the temporary name is removed first, and `wx` refuses to follow one made since.
+    // A link put at the temporary name is removed first, and `writeNewFile` refuses to follow one made since.
     rmSync(tmp, { force: true });
-    writeFileSync(tmp, JSON.stringify(reading), { mode: 0o600, flag: 'wx' });
+    writeNewFile(tmp, JSON.stringify(reading), 0o600);
     renameSync(tmp, join(dir, `${member}.json`));
     return true;
   } catch {
@@ -111,7 +111,7 @@ export function recordSamples(samples: string, dir: string, member: string, befo
       lines.push(JSON.stringify({ t: now.at, window, pct: seen.pct, resetsAt: seen.resetsAt, usd: Math.round(teamCost(dir, now, member) * 100) / 100 }));
     }
     if (lines.length) {
-      const fd = openSync(samples, constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | constants.O_NOFOLLOW, 0o600);
+      const fd = openPlain(samples, 'append', 0o600);
       try {
         writeSync(fd, `${lines.join('\n')}\n`);
       } finally {

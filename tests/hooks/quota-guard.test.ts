@@ -105,7 +105,8 @@ describe('quota guard', () => {
   it('as a process prints one JSON line of its own text and nothing of the batch it was given', () => {
     write('stopped');
     const script = fileURLToPath(new URL('../../src/hooks/quota-guard.ts', import.meta.url));
-    const run = (input: string) => spawnSync(process.execPath, ['--experimental-strip-types', script, flag, 'developer-01', 'c.md'], { input, encoding: 'utf8' });
+    const resolve = new URL('../fakes/ts-register.mjs', import.meta.url).href;
+    const run = (input: string) => spawnSync(process.execPath, ['--import', resolve, '--experimental-strip-types', script, flag, 'developer-01', 'c.md'], { input, encoding: 'utf8' });
     const out = run(JSON.stringify({ tool_calls: [{ tool_response: 'SECRET-TOKEN-123' }] }));
     expect(out.status).toBe(0);
     expect(out.stdout).not.toContain('SECRET');

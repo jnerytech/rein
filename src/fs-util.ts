@@ -1,6 +1,104 @@
 import { randomBytes } from 'node:crypto';
-import { closeSync, constants, fstatSync, mkdirSync, openSync, readSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, copyFileSync, fstatSync, lstatSync, mkdirSync, openSync, readSync, renameSync, rmSync, writeFileSync, type BigIntStats } from 'node:fs';
 import { dirname } from 'node:path';
+
+/** What a test replaces: the platform, and the open itself, to change the file between the look and the open. */
+export interface OpenPorts {
+  platform?: NodeJS.Platform;
+  open?: typeof openSync;
+}
+
+/**
+ * How `openPlain` opens: `read` an existing file; `append` to one, creating it when there is none; `create` a new one,
+ * refusing whatever is there.
+ */
+export type OpenMode = 'read' | 'append' | 'create';
+
+const FLAGS: Record<OpenMode, number> = {
+  read: constants.O_RDONLY,
+  append: constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT,
+  create: constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL,
+};
+
+/** How many times `openPlain` looks again when the file is replaced between the look and the open. */
+const LOOKS = 5;
+
+/** An error as `openSync` throws it, so a caller reads one code whatever refused the file. */
+function refused(code: string, file: string): NodeJS.ErrnoException {
+  return Object.assign(new Error(`${code}: rein does not open ${file}`), { code, path: file });
+}
+
+/** The entry at `file` itself (a link is not followed), or undefined when there is none. */
+const entryAt = (file: string): BigIntStats | undefined => lstatSync(file, { bigint: true, throwIfNoEntry: false });
+
+/**
+ * Opens `file` without following a link and without waiting on a named pipe. Throws as `openSync` does: `ELOOP` for a
+ * link, `ENOENT`, `EEXIST` for `create` over anything, and on Windows also `EISDIR` (not a regular file) and `ECHANGED`.
+ * The descriptor of `read` and `append` may still be a folder or a pipe elsewhere: callers check it with `fstat`.
+ *
+ * Linux and macOS: `O_NOFOLLOW` and `O_NONBLOCK`, and `O_EXCL` refuses a link. Native Windows has neither of the first
+ * two, and its exclusive creation follows a link to nothing and creates the target. So the name is looked at before
+ * the open, and what opened must still be what the name holds: then nothing is read from or written to a link's target,
+ * though a creation that loses that race leaves an empty file there. Junctions are links to `lstat`.
+ */
+export function openPlain(file: string, mode: OpenMode, permissions?: number, ports: OpenPorts = {}): number {
+  const { platform = process.platform, open = openSync } = ports;
+  if (platform !== 'win32') return open(file, mode === 'create' ? FLAGS.create : FLAGS[mode] | constants.O_NOFOLLOW | constants.O_NONBLOCK, permissions);
+  for (let look = 1; ; look++) {
+    const seen = entryAt(file);
+    if (seen && mode === 'create') throw refused('EEXIST', file);
+    if (seen?.isSymbolicLink()) throw refused('ELOOP', file);
+    if (seen && !seen.isFile()) throw refused('EISDIR', file);
+    if (!seen && mode === 'read') throw refused('ENOENT', file);
+    // Without O_CREAT when the file is there, so that a link put in its place creates nothing at its target.
+    const flags = seen ? FLAGS[mode] & ~constants.O_CREAT : FLAGS[mode] | constants.O_EXCL;
+    let fd: number;
+    try {
+      fd = open(file, flags, permissions);
+    } catch (err) {
+      // It appeared or went away since the look: an appender looks again.
+      const code = (err as NodeJS.ErrnoException).code;
+      if (mode === 'append' && look < LOOKS && (code === 'EEXIST' || code === 'ENOENT')) continue;
+      throw err;
+    }
+    // As big integers: a file's number on NTFS does not fit a double. With no number there is nothing to compare.
+    const opened = fstatSync(fd, { bigint: true });
+    const now = seen ?? entryAt(file);
+    if (opened.isFile() && opened.ino !== 0n && now?.isFile() && now.dev === opened.dev && now.ino === opened.ino) return fd;
+    closeSync(fd);
+    if (mode === 'create') throw refused('EEXIST', file);
+    // Another writer renamed a new file into place: look again. A link put there is refused by that look.
+    if (look >= LOOKS) throw refused('ECHANGED', file);
+  }
+}
+
+/** Writes `data` to a new file: whatever is at `path`, a link included, is refused with `EEXIST`, as the flag `wx` does on Linux. */
+export function writeNewFile(path: string, data: string | Buffer, permissions?: number, ports?: OpenPorts): void {
+  const fd = openPlain(path, 'create', permissions, ports);
+  try {
+    writeFileSync(fd, data);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** Copies the file `from` to a new file `to`, refusing whatever is at `to`, a link included (`EEXIST`). */
+export function copyNewFile(from: string, to: string, ports: OpenPorts = {}): void {
+  if ((ports.platform ?? process.platform) !== 'win32') return copyFileSync(from, to, constants.COPYFILE_EXCL);
+  // `copyFileSync` cannot be kept from following a link on Windows, so the bytes are moved here.
+  const source = openSync(from, 'r');
+  try {
+    const target = openPlain(to, 'create', undefined, ports);
+    try {
+      const chunk = Buffer.alloc(64 * 1024);
+      for (let n = readSync(source, chunk); n > 0; n = readSync(source, chunk)) writeFileSync(target, chunk.subarray(0, n));
+    } finally {
+      closeSync(target);
+    }
+  } finally {
+    closeSync(source);
+  }
+}
 
 /** A temporary name beside `path` that nobody can predict, so a link put there beforehand is never the file written. */
 export function tempPathOf(path: string): string {
@@ -9,7 +107,7 @@ export function tempPathOf(path: string): string {
 
 /**
  * Writes `data` through a temporary file and a rename, so readers never see half a file. The temporary file is
- * created exclusively (`wx`: never through a link) under a random name, and goes away when anything fails. The
+ * created exclusively (`writeNewFile`: never through a link) under a random name, and goes away when anything fails. The
  * rename replaces what is at `path`, even a link, and does not follow it. `mode` is the file's permissions (the umask
  * still applies); absent, the default.
  */
@@ -17,7 +115,7 @@ export function writeFileAtomic(path: string, data: string | Buffer, mode?: numb
   mkdirSync(dirname(path), { recursive: true });
   const tmp = tempPathOf(path);
   try {
-    writeFileSync(tmp, data, { flag: 'wx', ...(mode !== undefined ? { mode } : {}) });
+    writeNewFile(tmp, data, mode);
     renameSync(tmp, path);
   } finally {
     rmSync(tmp, { force: true });
@@ -36,17 +134,17 @@ export const MAX_SAFE_READ_BYTES = 4096;
 export type Unreadable = 'missing' | 'link' | 'not-a-file' | 'too-big';
 
 /**
- * The text of a regular file of at most `max` bytes. Opened with `O_NOFOLLOW` and `O_NONBLOCK` and checked
- * with `fstat` on the descriptor, so a link or a named pipe put in its place is refused, not followed or waited on.
+ * The text of a regular file of at most `max` bytes. Opened by `openPlain` and checked with `fstat` on the
+ * descriptor, so a link or a named pipe put in its place is refused, not followed or waited on.
  */
-export function safeRead(file: string, max: number = MAX_SAFE_READ_BYTES): { text: string } | { unreadable: Unreadable } {
+export function safeRead(file: string, max: number = MAX_SAFE_READ_BYTES, ports?: OpenPorts): { text: string } | { unreadable: Unreadable } {
   let fd: number;
   try {
-    fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    fd = openPlain(file, 'read', undefined, ports);
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code;
     if (code === 'ENOENT') return { unreadable: 'missing' };
-    // O_NOFOLLOW on a link: ELOOP (ENOTDIR on some systems, for a link to a folder).
+    // A link: ELOOP (ENOTDIR on some systems, for a link to a folder).
     return { unreadable: code === 'ELOOP' ? 'link' : 'not-a-file' };
   }
   try {
