@@ -2,7 +2,7 @@
 id: "0022"
 title: "Agents talk to their team through rein's own tools"
 status: accepted
-implementation: not-started
+implementation: partial
 date: 2026-12-23
 related: ["0004", "0011", "0020", "0021"]
 supersedes: []
@@ -123,15 +123,15 @@ Not tried: the server inside the isolation of ADR 0021, and a real model of open
 ## Consequences
 
 - Easier: writing between Claude and opencode; reading the state with no shell; and the sender of an isolated member is a fact.
-- Harder: one process for each session, about 13 MB: 120 MB in a team of nine, whose Claude sessions take some 350 MB each. The documentation says it.
+- Harder: one process for each session, 11 MB at the start and 13 MB after use (measured): some 120 MB in a team of nine, whose Claude sessions take some 350 MB each. The documentation says it.
 - **Nobody is asked before a message goes.** So a text that a Claude session reads, on the board or in a page, can make it send one: up to 60 an hour, inside the team, in a frame that approves nothing. With an opencode member in the team, that text goes to another company's model.
 - **One-way doors:** the names of the three tools, which go in prompts. The server's name does not: prompts say `send_message` alone.
 
 ## Implementation plan
 
-Nothing here delays ADR 0021. Each step ships alone.
+Nothing here delays ADR 0021. Each step ships alone. **On 2026-12-23 step 1 is done** (merged in b354a9b); steps 2 to 4 are not started.
 
-1. **Sessions of the team on Claude Code.** `send_message`, the small server, `--mcp-config` in the sessions, and one line in the prompts. Small. It starts now, and lands after step 1f of ADR 0021 where they touch the same files.
+1. **Sessions of the team on Claude Code.** `send_message`, the small server, `--mcp-config` in the sessions, and one line in the prompts. Small. Done.
    *Verify:* a text with `$(…)`, quotes and `</team-message>` arrives as written; a field for the sender is refused; another team's name reaches nothing; the user's own servers still work; no permission is asked.
 2. **opencode members.** The tools inside, on the channel of ADR 0021, step 1g, part 2. Small, after 1f.
    *Verify, isolated:* a member cannot send as another one, by the tool, by the command or by writing files; mail of others is not seen; a refused sync sends nothing; a real model finds the tool.

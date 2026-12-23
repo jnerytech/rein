@@ -6,7 +6,7 @@ import { insideSession } from './connection.js';
 import { editorCommand } from './editor-command.js';
 import { LocalizedError, RefusedError, unknownPersona, UsageError } from './args.js';
 import { type ContextLayer, CONTEXT_SEGMENTS, configPathProblem, contextBase, contextDirs, contextFolder, lineCount, linesLabel, MAX_CONTEXT_LINES, projectKey, projectName, readContextFile, reinPathProblem } from './context.js';
-import { checkoutRoot, contextRoot, findProjectRoot, git, home, physical, projectReinDir, realRoot, reinConfigDir, reinStateDir, repositoryRoot } from './locations.js';
+import { checkoutRoot, comparable, contextRoot, findProjectRoot, git, home, onDiskName, physical, projectReinDir, realRoot, reinConfigDir, reinStateDir, repositoryRoot } from './locations.js';
 import { copyNewFile, plain, readRegular, writeFileAtomic, writeJsonAtomic, writeNewFile } from './fs-util.js';
 import { ALL_COMPLEMENT, builtinPersonaNames, privatePersonaDir } from './personas.js';
 import { MENU_TEXTS, type MenuTexts } from './menu-texts.js';
@@ -265,6 +265,40 @@ function writeRecord(env: NodeJS.ProcessEnv, key: string, fields: ProjectRecord)
 }
 
 /**
+ * Whether `recorded` names the folder `root`, which is as the disk names it, and `typed` as it was opened: the two
+ * differ for a `subst` or mapped drive. Windows writes one folder many ways (`c:\…` and `C:\…`, the capitals typed),
+ * and a record keeps the way it was written in. The text decides which records the disk is asked about: one may name
+ * a share that is not there, and asking for it waits on the network.
+ */
+function namesFolder(recorded: string, root: string, typed: string = root): boolean {
+  if (recorded === root) return true;
+  if (process.platform !== 'win32') return false;
+  const here = [root, typed];
+  // A short name (`LONGNA~1`) is the other spelling the text does not show, and only on a drive this folder is on.
+  const shortName = recorded.includes('~') && /^[A-Za-z]:/.test(recorded) && here.some((path) => comparable(recorded.slice(0, 2)) === comparable(path.slice(0, 2)));
+  // Then the disk's own names: a folder that tells capitals apart holds two projects that differ in capitals alone.
+  return (shortName || here.some((path) => comparable(recorded) === comparable(path))) && onDiskName(recorded) === root;
+}
+
+/**
+ * The keys of folders with something in them and no record, which only the key finds: on Windows the key of a folder
+ * was taken from the path as it was spelled, so one is looked for under each spelling at hand.
+ */
+function unrecordedKeys(spellings: readonly string[], env: NodeJS.ProcessEnv): string[] {
+  if (process.platform !== 'win32') return [];
+  const drives = spellings.flatMap((path) => [path, path.replace(/^[A-Za-z]:/, (drive) => drive.toLowerCase()), path.replace(/^[A-Za-z]:/, (drive) => drive.toUpperCase())]);
+  const holds = (key: string): boolean => {
+    try {
+      return readdirSync(projectKeyDir(key, env)).length > 0;
+    } catch {
+      return false;
+    }
+  };
+  // A record that cannot be read is a record still: `lookupProject` names it, and nothing is written over it.
+  return [...new Set(drives.map((path) => projectKey(path)))].filter((key) => !existsSync(recordFile(env, key)) && holds(key));
+}
+
+/**
  * The computed key of `root`, or the next one while that is another folder's: a project that moved
  * away from here kept it, and a second clone must not share its context.
  */
@@ -285,16 +319,35 @@ export function privatePersonasOf(cwd: string, env: NodeJS.ProcessEnv = process.
   }
 }
 
+/**
+ * The key of a project folder that is gone: the one recorded for it, else its computed one, never that of a folder
+ * above, which `lookupProject` would reach. The text is all there is to compare.
+ */
+export function goneProjectKey(folder: string, env: NodeJS.ProcessEnv = process.env): string {
+  const recorded = [...readRecords(env)].find(([, record]) => record.path !== undefined && comparable(record.path) === comparable(folder));
+  return recorded?.[0] ?? projectKey(folder);
+}
+
 /** Which key a session in `cwd` uses: the one recorded for its project root, else a new one. Writes nothing. */
 export function lookupProject(cwd: string, env: NodeJS.ProcessEnv = process.env): ProjectLookup {
-  const root = realRoot(contextRoot(cwd));
+  const typed = realRoot(contextRoot(cwd));
+  // One spelling from here on: the disk's, on Windows.
+  const root = onDiskName(typed);
   const warnings: string[] = [];
   const records = readRecords(env, warnings);
-  for (const [key, record] of records) if (record.path === root) return { root, key, recorded: true, warnings };
-  const found: ProjectLookup = { root, key: freeKey(root, records), recorded: false, warnings };
+  const written = (key: string) => statSync(recordFile(env, key)).mtimeMs;
+  // Saved under this spelling first, then the one written last.
+  const own = [...records]
+    .filter(([, record]) => record.path !== undefined && namesFolder(record.path, root, typed))
+    .sort(([a, x], [b, y]) => Number(y.path === root) - Number(x.path === root) || written(b) - written(a));
+  const keys = [...own.map(([key]) => key), ...unrecordedKeys([root, typed], env)];
+  if (keys.length > 1) {
+    warnings.push(`rein: this project has saved data under more than one key in ${projectsDir(env)}: ${keys.join(', ')}. rein uses ${keys[0]} and merges nothing; to use another one: rein context link <key>`);
+  }
+  if (own.length) return { root, key: keys[0]!, recorded: true, warnings };
+  const found: ProjectLookup = { root, key: keys[0] ?? freeKey(root, records), recorded: false, warnings };
   const remote = originRemote(root);
   if (!remote) return found;
-  const written = (key: string) => statSync(recordFile(env, key)).mtimeMs;
   const [moved] = [...records]
     .filter(([, record]) => record.remote === remote && record.path !== undefined && !existsSync(record.path))
     .sort(([a], [b]) => written(b) - written(a));
@@ -311,15 +364,18 @@ export function linkProject(cwd: string, key: string, env: NodeJS.ProcessEnv = p
   if (!projectKeys(env).includes(key) || !statSync(join(projectsDir(env), key)).isDirectory()) {
     throw new UsageError(`No project "${key}" in ${projectsDir(env)}.`);
   }
-  const root = realRoot(contextRoot(cwd));
+  const typed = realRoot(contextRoot(cwd));
+  const root = onDiskName(typed);
   const owner = readRecord(recordFile(env, key))?.path;
-  if (owner !== undefined && owner !== root && existsSync(owner)) {
+  if (owner !== undefined && !namesFolder(owner, root, typed) && existsSync(owner)) {
     throw new UsageError(`${key} belongs to ${owner}, which still exists; run it there, or move that folder first`);
   }
   writeRecord(env, key, { name: projectName(root), path: root, remote: originRemote(root) });
   for (const [other, record] of readRecords(env)) {
-    if (other !== key && record.path === root) writeRecord(env, other, { path: undefined });
+    if (other !== key && record.path !== undefined && namesFolder(record.path, root, typed)) writeRecord(env, other, { path: undefined });
   }
+  // A folder without a record is given one with no path: it keeps its files, and is no longer taken for this project.
+  for (const other of unrecordedKeys([root, typed], env)) writeRecord(env, other, { path: undefined });
   return root;
 }
 
@@ -689,12 +745,12 @@ export function planStorage(root: string, mode: StorageMode, opts: StorageOption
     const [source, target] = mode === 'repo' ? [kept, inRepo] : [inRepo, kept];
     // Specs the repository committed, and this machine did not choose to track, are not rein's to take out; nor any note it committed.
     const tracked = folder === 'memory' ? trackedNotes : folder === 'specs' && !choseToTrack(env, key, 'specs') ? trackedSpecs : undefined;
-    const theirs = tracked && source === inRepo ? new Set(tracked(root)) : undefined;
+    const theirs = tracked && source === inRepo ? new Set(tracked(root).map(comparable)) : undefined;
     // The notes' index is written again where they go: both places may have one.
-    const files = theirs?.has(`${REIN_DIR}/${folder}`)
+    const files = theirs?.has(comparable(`${REIN_DIR}/${folder}`))
       ? []
       : filesBelow(source, '', t).filter(
-          (file) => file !== '.gitignore' && !(folder === 'memory' && file === NOTES_INDEX) && !theirs?.has(`${REIN_DIR}/${folder}/${file}`),
+          (file) => file !== '.gitignore' && !(folder === 'memory' && file === NOTES_INDEX) && !theirs?.has(comparable(`${REIN_DIR}/${folder}/${file}`)),
         );
     // The record of the caller's own team names its specs, board and notes; an archive is read by nobody.
     if (ownRuns && folder !== 'boards' && files.length) stays.push(folder);

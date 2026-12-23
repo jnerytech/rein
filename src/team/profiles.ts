@@ -4,6 +4,7 @@
  * (`options.gateway`, `options.gateways`, `gateway` of the lead and of each member), never a path or a key; the files are read again at
  * every start, and the member's process gets their paths on its command line.
  */
+import { pairs } from '../shared/pairs.js';
 import { LocalizedError, UsageError } from '../args.js';
 import { chooseProfile, readEnvProfiles } from '../env-profile.js';
 import { checkoutRoot } from '../locations.js';
@@ -57,8 +58,7 @@ export function addMemberProfile(run: TeamRun, persona: string, name: string | u
 /** `persona=profile,member=profile`, as a map; throws when an entry is not of that form. */
 export function parseProfiles(text: string, texts: MenuTexts): Record<string, string> {
   const map: Record<string, string> = {};
-  // Commas, or spaces between entries: PowerShell hands on an unquoted `a=x,b=y` as `a=x b=y`.
-  for (const entry of text.split(/\s*,\s*|\s+(?=[\w-]+=)/).map((part) => part.trim()).filter(Boolean)) {
+  for (const entry of pairs(text).filter(Boolean)) {
     const [key, name, ...more] = entry.split('=');
     if (!key || !name || more.length) throw new UsageError(texts.profileSession.badProfiles(entry));
     map[key] = name;

@@ -138,6 +138,12 @@ No git, a raiz do projeto é a worktree principal (o próprio repositório, quan
 `--separate-git-dir`, cada checkout tem a sua chave. Um repositório bare numa pasta com ponto, como em `shop/.bare`,
 leva o nome da pasta acima (`shop-…`).
 
+No Windows nativo, uma pasta é um só projeto, como quer que ela seja escrita (`c:\…` ou `C:\…`, outras
+maiúsculas): o caminho é tomado como o disco o nomeia, e o que o rein registrou sob outra grafia é achado. Se duas
+chaves guardam dados do projeto, o rein diz isso e qual usa; `rein context link <key>` escolhe a outra, e nada
+é juntado nem apagado. O que foi salvo por uma unidade `subst` ou mapeada é achado quando a pasta é aberta por
+essa unidade; `rein context link <key>`, rodado uma vez, faz valer pelos dois caminhos.
+
 ```sh
 printf %s "$(realpath .)" | sha256sum | cut -c1-8   # rode na raiz do projeto
 ```

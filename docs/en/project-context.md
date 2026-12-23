@@ -137,6 +137,12 @@ In git the project root is the main worktree (the repository itself when it is b
 `--separate-git-dir`, each checkout has its own key. A bare repository in a dot folder, as in `shop/.bare`,
 takes the name of the folder above (`shop-…`).
 
+On native Windows, one folder is one project however it is written (`c:\…` or `C:\…`, other capitals): the
+path is taken as the disk names it, and what rein recorded under another spelling is found. If two keys hold
+data of the project, rein says so and which one it uses; `rein context link <key>` picks the other, and
+nothing is merged or deleted. What was saved through a `subst` or mapped drive is found when the folder is
+opened through that drive; `rein context link <key>`, run once, makes it found by both paths.
+
 ```sh
 printf %s "$(realpath .)" | sha256sum | cut -c1-8   # run in the project root
 ```
