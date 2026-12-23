@@ -386,7 +386,8 @@ async function check(opencode) {
   console.log(failures === 0 ? 'all passed' : `${failures} failed; what it left is in ${base}`);
   // What is mounted in it goes first.
   spawnSync('umount', [join(base, 'bin', 'under')]);
-  if (failures === 0) rmSync(base, { recursive: true, force: true });
+  // A supervisor may still be writing its last line: tried again for a moment.
+  if (failures === 0) rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   process.exit(failures === 0 ? 0 : 1);
 }
 

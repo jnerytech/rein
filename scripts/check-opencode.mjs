@@ -466,7 +466,8 @@ async function check(opencode) {
     model.close();
     registry.close();
     for (const left of processes().filter((p) => p.args.includes(base))) process.kill(left.pid, 'SIGKILL');
-    rmSync(base, { recursive: true, force: true });
+    // A supervisor may still be writing its last line: tried again for a moment.
+    rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
   console.log(failures ? `${failures} failed` : 'all passed');
   process.exit(failures ? 1 : 0);
