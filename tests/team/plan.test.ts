@@ -159,6 +159,17 @@ describe('a plan run and described', () => {
   });
 });
 
+describe('--print-cmd on native Windows', () => {
+  it('prints lines for PowerShell', () => {
+    const ports = { ...fakePorts(NOW, ENV), platform: 'win32' as const };
+    startTeam(teamFromPersonas(['tester']), 'team', catalog, { cwd: CWD, printCmd: true }, ports);
+    const lead = ports.info.at(-1)!;
+    expect(lead.startsWith("$env:REIN_TEAM_RUN = 'imgx-team-01'; $env:REIN_LEAD_MEMORY = '")).toBe(true);
+    expect(lead.endsWith(' } finally { Remove-Item Env:REIN_TEAM_RUN, Env:REIN_LEAD_MEMORY }')).toBe(true);
+    expect(lead).toContain("--append-system-prompt-file '<lead persona + team>'");
+  });
+});
+
 describe('--print-cmd with tmux', () => {
   /** A tmux host that never reaches tmux: what it would run is recorded instead. */
   class RecordingTmux extends TmuxHost {

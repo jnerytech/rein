@@ -210,21 +210,88 @@ export function shellQuote(arg: string): string {
   return `'${arg.replace(/'/g, `'\\''`)}'`;
 }
 
+/** The shell a printed command is pasted in. Git Bash sets MSYSTEM on Windows, and its lines are those of a Unix shell. */
+export type Shell = 'posix' | 'powershell';
+
+export function terminalShell(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): Shell {
+  return platform === 'win32' && !env.MSYSTEM ? 'powershell' : 'posix';
+}
+
+/** A literal string of PowerShell. The typographic single quotes end one as `'` does, so they are doubled as well. */
+function psString(text: string): string {
+  return `'${text.replace(/['\u2018\u2019\u201a\u201b]/g, '$&$&')}'`;
+}
+
 /**
- * Renders the command for display. The system prompt that goes in a file is shown as a
+ * Whether PowerShell changes `arg` on the way to a program, unless the argument brings its own quotes: it drops an empty
+ * one, leaves a double quote unescaped, and before version 7 lets a last backslash escape the quote it adds itself.
+ */
+function needsOwnQuotes(arg: string): boolean {
+  return arg === '' || arg.includes('"') || (/\s/.test(arg) && arg.endsWith('\\'));
+}
+
+/** The same JSON with no backslash before a quote, which PowerShell 7 counts another way than Windows PowerShell. */
+function quoteSafeJson(arg: string): string {
+  if (!arg.startsWith('{')) return arg;
+  return arg.replace(/\\(.)(?=("?))/g, (escape, char: string, quote: string) => (char === '"' ? '\\u0022' : char === '\\' && quote ? '\\u005c' : escape));
+}
+
+/**
+ * One argument of a program, as PowerShell 5.1 and 7 both hand it on (with `$PSNativeCommandArgumentPassing` as 'Legacy',
+ * see `formatCommand`). Its own quotes are read by the program: `""` inside them is one quote.
+ */
+function powershellArg(arg: string): string {
+  // Only plain words go bare: a comma makes a list, `@` and `$` name variables, and `-a.b` is split in two.
+  if (/^-{0,2}[A-Za-z0-9][A-Za-z0-9_-]*$/.test(arg)) return arg;
+  if (!needsOwnQuotes(arg)) return psString(arg);
+  const inner = quoteSafeJson(arg)
+    .replace(/(\\*)"/g, '$1$1""')
+    .replace(/\\+$/, '$&$&');
+  return psString(`"${inner}"`);
+}
+
+/**
+ * Renders the command for display, to paste in `shell`. The system prompt that goes in a file is shown as a
  * placeholder, named by `promptLabel`; with `settingsLabel`, so is the inline `--settings` JSON.
  */
-export function formatCommand(bin: string, args: string[], promptLabel?: string, settingsLabel?: string): string {
+export function formatCommand(bin: string, args: string[], promptLabel?: string, settingsLabel?: string, shell: Shell = 'posix'): string {
+  const quote = shell === 'posix' ? shellQuote : powershellArg;
+  // In PowerShell a bare `<` stops the whole line from being read, with all that was pasted beside it.
+  const placeholder = (label: string) => (shell === 'posix' ? `<${label}>` : psString(`<${label}>`));
   // rein's text is inline only beside a user's `--append-system-prompt-file`.
   const inline = args.includes('--append-system-prompt-file');
+  let ownQuotes = false;
+  const literal = (arg: string) => {
+    ownQuotes ||= needsOwnQuotes(arg);
+    return quote(arg);
+  };
   const shown = args.map((arg, i) =>
     arg.startsWith(PROMPT_FILE_PREFIX) || (promptLabel && inline && args[i - 1] === '--append-system-prompt')
-      ? `<${promptLabel ?? 'system prompt'}>`
+      ? placeholder(promptLabel ?? 'system prompt')
       : settingsLabel && args[i - 1] === '--settings'
-        ? `<${settingsLabel}>`
+        ? placeholder(settingsLabel)
         : args[i - 1] === '--settings'
-          ? shellQuote(shownSettings(arg))
-          : shellQuote(arg),
+          ? literal(shownSettings(arg))
+          : literal(arg),
   );
-  return [shellQuote(bin), ...shown].join(' ');
+  const line = [quote(bin), ...shown].join(' ');
+  if (shell === 'posix') return line;
+  // A quoted name is only a string unless `&` calls it.
+  const call = quote(bin) === bin ? line : `& ${line}`;
+  // PowerShell 7 escapes quotes itself unless told not to; the block keeps the change from the rest of the session.
+  return ownQuotes ? `& { $PSNativeCommandArgumentPassing = 'Legacy'; ${call} }` : call;
+}
+
+/** `line` run with these variables: for that command alone in a Unix shell, until it ends in PowerShell. */
+export function withEnv(env: [string, string][], line: string, shell: Shell): string {
+  if (env.length === 0) return line;
+  if (shell === 'posix') return [...env.map(([key, value]) => `${key}=${shellQuote(value)}`), line].join(' ');
+  const set = env.map(([key, value]) => `$env:${key} = ${psString(value)}`).join('; ');
+  return `${set}; try { ${line} } finally { Remove-Item ${env.map(([key]) => `Env:${key}`).join(', ')} }`;
+}
+
+/** `line` run in `cwd`, after which the shell is where it was; a folder that is gone runs nothing. */
+export function inFolder(cwd: string, line: string, shell: Shell): string {
+  if (shell === 'posix') return `(cd ${shellQuote(cwd)} && ${line})`;
+  return `Push-Location -LiteralPath ${psString(cwd)} -ErrorAction Stop; try { ${line} } finally { Pop-Location }`;
 }

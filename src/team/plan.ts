@@ -3,7 +3,7 @@ import { dirname } from 'node:path';
 import { textsFor } from '../menu-texts.js';
 import { FolderError, UsageError } from '../args.js';
 import { claudeMemoryDir } from '../claude-store.js';
-import { formatCommand, shellQuote } from '../command.js';
+import { formatCommand, inFolder, shellQuote, terminalShell, withEnv } from '../command.js';
 import { contextRoot } from '../locations.js';
 import { specsTracked } from '../project.js';
 import { isRepoBoardDir, isRepoRunDir, isRepoSpecsDir, prepareBoardDir, prepareRunDir, prepareSpecsDir } from '../storage.js';
@@ -352,8 +352,10 @@ export function runPlan(plan: Plan, ports: TeamPorts): PlanResult {
 /** What `runPlan` would do, as shell commands and `#` comments; it runs and writes nothing. */
 export function describePlan(plan: Plan, ports: TeamPorts): string[] {
   const lines: string[] = [];
+  const shell = terminalShell(ports.env, ports.platform ?? process.platform);
+  const show = (bin: string, args: string[], promptLabel?: string, settingsLabel?: string) => formatCommand(bin, args, promptLabel, settingsLabel, shell);
   const commands = (cmds: string[][]) => {
-    for (const [bin, ...args] of cmds) lines.push(formatCommand(bin!, args));
+    for (const [bin, ...args] of cmds) lines.push(show(bin!, args));
   };
   for (const step of plan.steps) {
     switch (step.kind) {
@@ -366,7 +368,7 @@ export function describePlan(plan: Plan, ports: TeamPorts): string[] {
       case 'create-worktree': {
         const spec = worktreeSpec(step.run, step.member, ports);
         if (!spec) break;
-        const git = (args: string[]) => formatCommand('git', ['-C', spec.repo, ...args]);
+        const git = (args: string[]) => show('git', ['-C', spec.repo, ...args]);
         const existing = step.mode === 'again';
         lines.push(`# ${step.member.name}: its own git worktree on branch ${shellQuote(spec.branch)}${existing ? ' (made again if it is gone)' : ` from ${shellQuote(spec.base)}`}`);
         lines.push(git(existing ? ['worktree', 'add', spec.path, spec.branch] : ['worktree', 'add', '-b', spec.branch, spec.path, spec.base]));
@@ -385,12 +387,12 @@ export function describePlan(plan: Plan, ports: TeamPorts): string[] {
         const check = describeConnection(ports, step.spec.cwd, step.network);
         if (check) lines.push(`# ${check}`);
         for (const { argv: [bin, ...args], cwd } of host.describeStart(step.hostId, step.spec)) {
-          const line = formatCommand(bin!, args);
-          // In a subshell: what follows, the lead's command last, runs in the folder you are in, and a folder that is gone starts nothing.
-          lines.push(cwd === undefined ? line : `(${formatCommand('cd', [cwd])} && ${line})`);
+          const line = show(bin!, args);
+          // What follows, the lead's command last, runs in the folder you are in, and a folder that is gone starts nothing.
+          lines.push(cwd === undefined ? line : inFolder(cwd, line, shell));
         }
         const shown = step.shows?.();
-        if (shown) lines.push(`#   which runs: ${formatCommand(shown.bin, shown.args, shown.label)}`);
+        if (shown) lines.push(`#   which runs: ${show(shown.bin, shown.args, shown.label)}`);
         break;
       }
       case 'say':
@@ -404,8 +406,8 @@ export function describePlan(plan: Plan, ports: TeamPorts): string[] {
         // The names of what the lead does not get, never a value.
         const removed = [...Object.entries(step.env).filter(([, value]) => value === undefined).map(([key]) => key), ...(step.profile ? Object.keys(profileEnv(undefined, ports.env)) : [])];
         if (removed.length) lines.push(`# without ${removed.join(', ')}`);
-        const env = Object.entries(step.env).flatMap(([key, value]) => (value === undefined ? [] : [`${key}=${formatCommand(value, [])}`]));
-        lines.push([...env, formatCommand(step.bin, step.args, step.label, 'lead guard')].join(' '));
+        const env = Object.entries(step.env).flatMap(([key, value]): [string, string][] => (value === undefined ? [] : [[key, value]]));
+        lines.push(withEnv(env, show(step.bin, step.args, step.label, 'lead guard'), shell));
         break;
       }
     }
