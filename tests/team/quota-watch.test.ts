@@ -13,7 +13,7 @@ import { flagFile, quotaDir } from '../../src/team/quota-files.js';
 import { BRAKE_MS, climbOf, forTmux, paneOf, paneUsable, quotaTick, quotaWatcher, silentWatchers } from '../../src/team/quota-watch.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
-import { FILE_LINKS, NAMED_PIPES } from '../fakes/machine.js';
+import { FILE_LINKS, NAMED_PIPES, WINDOWS } from '../fakes/machine.js';
 
 // ADR 0013, decision 3: the tick that every rein process of the team runs. The host and Claude Code are fakes.
 
@@ -255,7 +255,8 @@ describe('the watchers', () => {
 });
 
 describe('the message in the pane', () => {
-  it.skipIf(!FILE_LINKS)('reads the socket and pane from tmux variables and checks them', async () => {
+  // Windows listens on a named pipe, not on a path, and has no tmux.
+  it.skipIf(WINDOWS || !FILE_LINKS)('reads the socket and pane from tmux variables and checks them', async () => {
     expect(paneOf({ TMUX: '/tmp/tmux-1000/default,123,0', TMUX_PANE: '%12' })).toEqual({ socket: '/tmp/tmux-1000/default', pane: '%12' });
     for (const env of [{}, { TMUX: 'rel/sock,1,0', TMUX_PANE: '%1' }, { TMUX: '/s,1,0', TMUX_PANE: '%1;touch x' }, { TMUX: '/s,1,0', TMUX_PANE: 'main:0' }]) {
       expect(paneOf(env)).toBeUndefined();
