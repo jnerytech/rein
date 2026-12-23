@@ -248,8 +248,8 @@ The system prompt is what a Claude member gets (persona, writing, project contex
 
 ### 5. Guards: what is lost, and what replaces it
 
-**Said plainly.** Under full permission no member has a wall around it, Claude members included. They can read what the user can read and write
-anywhere through the shell. With opencode, three things get weaker: rein's hooks do not exist there; the model may be less
+**Said plainly.** Under full permission a Claude member has no wall around it: it can read what the user can read and write
+anywhere through the shell. A member on opencode gets one where rein can make it (item 6). With opencode, three things get weaker: rein's hooks do not exist there; the model may be less
 careful with instructions, and rein has not measured it; and the code goes to another company.
 
 **What rein does:**
@@ -283,7 +283,85 @@ careful with instructions, and rein has not measured it; and the code goes to an
 5. **Nothing enters `main` without the team's checks.** Its work is a branch, merged at a verified hash (ADR 0006). The lead's text gains one
    rule: what an opencode member writes is verified by a Claude member, and an opencode review does not stand alone.
 
-**What this does not stop:**
+6. **The member runs where the user's logins cannot be seen** (user's decision, 2026-12-23), on Linux and WSL. Items 1 to 4 can be undone by a model that tries: security-01 pushed past them with `env -i`, with a login shell that
+   reads `~/.profile`, and through the tmux server the user has open. So the server, the screen and the login of opencode each run inside an isolation made with `unshare` (util-linux), with no root and nothing to install: a mount, a process, an IPC
+   and a user namespace, and a second user namespace on top, which gives back the plain user and locks the mounts.
+
+   **State on 2026-12-23: nobody independent has attacked the isolation yet.** security-01 reviewed this design, and the build was tested by its author; neither is an attack from inside on the build. The user chose on that day to have it done. Until its result is written here, nothing below is proved.
+
+   **Only what is listed is there.** The isolation starts from an empty, read-only root and mounts a list into it; it does not hide known places, since a list of those is never complete.
+
+   | Inside | What the member finds |
+   |---|---|
+   | System | `/usr`, `/etc`, `/bin`, `/sbin`, `/lib*` and `/nix` when they exist, read-only, with what is mounted under them |
+   | `/tmp`, `/var/tmp`, `/run`, `/dev/shm` | its own, empty. Names go on resolving: in WSL `/etc/resolv.conf` leads into `/mnt`, so that one file is copied |
+   | `/dev` | null, zero, full, random, urandom, tty, and terminals of its own. The server, where the member's commands run, has no terminal; the screen gets its pane's and no other |
+   | Other processes | none: no environment of theirs, no signal reaches them. No open file of the supervisor passes |
+   | Its folder | writable, but for its `.git` file |
+   | git | a complete repository of its own, see below. The project's is not there |
+   | The run | a `teams` folder with only its own run: a copy of the record, which the supervisor renews every second, read-only; the board and specs folders, writable. The mail folders are not there: it writes through its channel, below |
+   | rein's opencode settings | read-only. The consent and the added names are not there |
+   | The project's opencode database | writable: opencode needs it, so the member can read that login |
+   | Tools | the folders of the PATH, rein's `node` and `rein`, read-only. The user adds others for the project; a folder that is the home, holds it, or holds a known login, npm's `etc/npmrc` among them, is refused. Of Node's own folder only `bin` and `lib` are shown. A folder that holds the project or a `.git` is not |
+   | `$HOME` | a folder of rein's, kept for the project so that caches last. What is shown of the real home keeps its real path, and a link made from inside leads there, so tools that look under `$HOME` find it |
+
+   **Its own complete repository.** An isolated member does not get a git worktree of the project. It gets a folder of its own, with a repository that shares nothing with the project's: no hard link, no `alternates`. The project's `.git` is not shown at all.
+   - **Where it is:** rein keeps the repository outside the member's folder, and mounts it at `/rein-git`, a path that exists only inside. The folder's `.git` is a file that names that path, and the member cannot change it. So git run by anybody else in that folder stops with "not a git repository", and never reads what the member wrote there.
+   - **What the member can do in it:** everything. Commit, stash, tag, any branch, its own settings; if it moves its own `main`, nobody else sees it.
+   - **Bringing its branch over ("sync").** Outside, `git fetch` in the project's repository, with `git upload-pack` on the member's side run inside the isolation. It takes only the member's branch, into a name of rein's, with `fetch.fsckObjects`, no tags, no submodules, and a limit of size on the stream.
+     Then the real branch moves, only if it is still where the last sync left it. git computes every hash again, so content swapped behind a hash stays inside, or the sync is refused (tried, both). Outside, no git command ever runs in the member's folder or repository.
+     Conditions of the sync (security-01):
+     - git gives the `--upload-pack` command to a shell, so it is a script of rein's with a fixed name on a path without special characters, or every part is quoted; the rest goes by environment.
+     - git can end well and bring nothing. The incoming name is deleted before each fetch, has to exist after it, and has to be the commit that the member's side says its branch is.
+     - It has a time limit, which ends the whole inside process.
+     - What git says from inside is cleaned with `plain()` before it is shown or sent.
+     - The size of the new files, unpacked, has a limit too, checked before the real branch moves.
+     - `--negotiation-tip` names the member's branch, so that the fetch offers nothing else of the project's history.
+   - **When:** before `rein team tell` delivers a message, so that "ready at `<hash>`" names a commit that everybody has; when a turn ends; and at stop. If a sync is refused, the message is not sent and the member is told why.
+     The same when the member is on another branch or on none: the sync would find nothing new, and the message would name a commit that nobody has (tried). The error names the branch to be on, since a rebase that stopped halfway ends here too.
+   - **The channel to the supervisor.** The member has one, of its own, in a folder that no other member sees. `rein team tell` inside does not write in the team's mail: it gives the supervisor the receiver and the text, and waits for the answer. The supervisor, outside, does the sync, puts the sender's name and writes the message.
+     - **The name is a fact, not a claim:** the channel belongs to one member, so an isolated member cannot write as another one, nor read what others are sent.
+     - It takes fixed requests only: send, status and board (ADR 0022 uses the last two), for the member's own run. What arrives is not trusted: size first, known fields, one request at a time, a time limit for each. A field for the sender is refused.
+     - **It is a socket,** in a folder of this member alone, which it sees read-only: so nothing is read by a name that the member can replace. If it has to be files, requests and answers have a folder each, and the member only reads the second; a request is opened once, following no link, and measured on what was opened.
+     - **The limits come before the sync,** and count every request, refused ones too: a sync is costly, and a flood must not cause one each.
+     - The record is read again for each request: a removed member or a stopped team is refused. The receiver is looked up among the names of the record before it becomes part of a path.
+     - Status and board go through the view of `read_board` (ADR 0020), which refuses links. The member can write the board's folder, and the supervisor reads it with the user's rights, so there is no second reader.
+     - A member that is not isolated writes in the mail folder, as in section 2, and its name stays a claim.
+   - **A newer `main`:** rein writes the base branch, the branches of this run and the tags to a file that the member can only read (`git bundle`), and a fetch inside takes them, all but the member's own branch. No other branch of the project is there: one never pushed may hold a secret. It happens before a message is delivered to the member, in each sync, and every few seconds while a turn runs if a branch moved.
+     The project's remotes stay as addresses without logins, so a public one can be fetched as well.
+   - **`rein team sweep`, `remove`, `prune`:** the same rules as for a worktree. What today is asked of git in the member's folder is asked inside the isolation, after a sync, and the answer is only data. After a merge, the reset is made inside and then synced.
+     The member has work that would be lost if there is an uncommitted change, a commit of any of its branches that the project does not have, a stash, or a refused sync. Then rein keeps the folder and the repository and says where they are. Only `--discard` deletes them. Deleting waits for the inside to be dead and follows no link.
+     A member killed in the middle of a git command leaves git's lock files, which stop the next one (tried). With no process of the member running, and holding its start lock, rein removes them, from inside, before it asks git anything: only git's own, in `/rein-git`, never a `yarn.lock` of the project.
+   - **Cost:** one copy of the history for each member. For rein, 3.3 MB and under a second. A shallow or partial copy of a project was not tried, so rein refuses it for now. Files of git LFS come as their pointers.
+   - **What was put aside:** the shared `.git` with a short list of writable places. It broke rebase without a word when it was only read-only, and with `objects` writable a member could change what git gives for a commit of `main` (security-01, measured).
+
+   **It needs a team with worktrees,** since its work comes back by its branch. Where the isolation is on and the team has none, or the project no git, rein refuses and says so. **It cannot integrate:** only its own branch comes back, so "Integrate by" names a Claude member. `add` warns when the persona is `devops`, and does not refuse: builds and CI are still work it can do. The team's texts tell the lead the same.
+
+   - **A path is shown only if the member cannot write the folder it is in,** and never through a link: the path is resolved right before the mount, and must be the one asked for. Paths go to the script one by one, not as text to split.
+   - **It checks itself before opencode starts:** a marker in the user's home is not seen, the root holds only the list, no terminal of the user is there, the read-only paths refuse a write. Each mount is made read-only by itself, and checked in the kernel's table: the recursive option of `mount` did nothing on Ubuntu 24.04. One failure and nothing starts, and no acceptance changes that.
+   - **Sockets that are not files** ("abstract" ones, `/proc/net/unix`) belong to the network, which stays open for the model, so no mount hides them. The check looks for a desktop (X) that lets the member in, a D-Bus and an agent for SSH or GPG among them. One that answers counts as less protected (item 7).
+     One that starts later is not seen until the next start.
+   - **The end:** killing the outer process with KILL ends everything inside; TERM is not enough. The pid that opencode gives is of the inside, so rein keeps and checks the outer one.
+   - **A publishing login in the project** (`.npmrc`, `.yarnrc.yml`, `.pypirc`, `.cargo/credentials.toml`, in any folder but `node_modules`): a file git does not track is only in the member's folder when rein copies it there (`.worktreeinclude`), and it is copied without the login lines. In a tracked one, the login is in the
+     history too, and hiding it would show as a change to commit, so rein refuses and names the file and line. A reference such as `${NPM_TOKEN}` is no login and stays.
+   - **git's settings:** the member gets a copy of the user's, of git's own sections only, without logins and addresses rewritten by them. Its commits are not signed, since the key is not there: with `commit.gpgsign` on, every commit would fail (tried).
+   - **Settings of the machine** that can hold a login (`npmrc` in `/etc`, `/usr/etc` and `/usr/local/etc`, and `/etc/gitconfig`) are seen as a copy without it.
+   - **What it costs the member:** no Docker, no `sudo`, no private repository or package, and tools of the home folder only when added.
+
+7. **Where it cannot isolate** (macOS, native Windows, a Linux that forbids user namespaces, as Ubuntu 24.04 does outside WSL, or an old `unshare`), **rein refuses and says why:** "rein cannot hide your logins from this member here (<reason>). It could push or publish with them if it tried."
+   It opens only after the user accepts, typed in a terminal outside any session, once for the project. The answer is kept with the consent, out of a member's reach, and is asked again when less is protected than when it was given: the answer keeps the reasons it was given for, and a new reason asks again. When isolation is possible, it is used, whatever was accepted. Then items 1 to 5 are all there is.
+
+**What this does not stop, isolated:**
+
+- reading what is in the project, a password or a `.env` included, and sending it over the network, which stays open for the model;
+- using opencode's login of this project, and calling its own server;
+- a service on this machine that listens on a port and asks for no login;
+- **code on its branch that runs when somebody else tests it,** with that person's logins. That is what the review by a Claude member is for, before anything runs;
+- reading a password in the proxy's address, or in a variable the user added for the project;
+- reading what every user of the machine can read, such as a token in `/etc/environment` or `/etc/profile.d`;
+- a fault in the Linux kernel. It is a strong fence, not another machine.
+
+**What this does not stop, not isolated** (all of the above, and):
 
 - **a push or a publish, by a command that drops rein's variables** (`env -i`, `env -u`, a setting on its command line such as `npm --userconfig ~/.npmrc publish`) where a login is in the home folder: an SSH key with no
   passphrase, a stored git credential, `~/.netrc`, a token in `~/.npmrc`. A session that gives itself every permission changes nothing: the block is in the environment, not in opencode's rules (measured);
@@ -299,11 +377,12 @@ careful with instructions, and rein has not measured it; and the code goes to an
 - typing in other sessions: plain `tmux` finds the default socket, and `send-keys` in the lead's pane looks like the user;
 - calling its own server, whose password its shell can see;
 - hooks or settings left in the shared `.git`, which later run in another member's git, and code of its branch that runs when somebody tests it. Both are true of Claude members too;
+- `git.exe`, which does not see rein's settings;
 - a model that sets out to get around the guards.
 
-It stops mistakes. A real wall needs a container or another system user, for every member, and is a decision of its own.
+What the user can be told is: isolated, it cannot push or publish **with the user's logins**; not isolated, rein only stops mistakes.
 
-- **A devops on opencode does not push.** It merges and runs the checks; a Claude member or the user pushes. No option turns the push on in the first version.
+- **A devops on opencode does not push,** and isolated it does not merge into `main` either: a Claude member or the user does both. No option turns the push on in the first version.
 - **opencode cannot be the lead.**
 - **The quota limit (ADR 0013) does not apply:** it measures the Claude account. At its stop level opencode members go on, and their messages wait. There
   is no limit in money; the hub shows the cost.
@@ -390,11 +469,12 @@ It stops mistakes. A real wall needs a container or another system user, for eve
 - **1c.** The guards of section 5, items 1 to 3, the project's login database and settings folder, the login and the consent, as modules with no command yet.
 - **1d.** The prompt and the texts.
 - **1e.** The hub row: name, program, model, state, and context and cost where given; `rein team status`.
+- **1g.** The isolation of section 5, items 6 and 7, in two parts that each ship alone: the isolation with its self-check and the acceptance; then the member's own repository, with the channel, sync, sweep and removal. The second waits for `git-file`, since both change the clean-up and the removal of members, and is built on it. It lands **before 1f**. So does the item `git-file`, a fix of its own in how rein and the team use git in worktrees: 1f opens no member until both are on main.
 - **1f.** The commands: `rein team add --program` with the lead's mark (section 1), `rein opencode login`, `stop` and `remove`; documentation in both languages, with the plain line "a trial key is not for private projects"; and the guide
   of the first real test. `resume` leaves this member down and says so.
-  **This is the first commit with which anybody can open an opencode member,** so it lands only after 1c is verified.
+  **This is the first commit with which anybody can open an opencode member,** so it lands only after 1c and 1g are verified, with the independent attack on the isolation done and its findings closed.
 
-**Order:** 1a and 1b together; then 1c, 1d and 1e together; then 1f. 1d and 1e wait for 1a because it changes the prompts and the hub.
+**Order:** 1a and 1b together; then 1c, 1d and 1e together; then the first part of 1g; `git-file`; the second part of 1g; then 1f, which can be written at the same time as 1g. 1d and 1e wait for 1a because it changes the prompts and the hub.
 
 *The user tries:* add a reviewer on opencode to a running team, see it in the hub, and have it review one branch, on NVIDIA's model.
 
@@ -420,10 +500,17 @@ supervisor forwards to the gateway from a local address, as the translator of AD
 - **Guards:** each way of pushing in section 5 fails, against a local remote; `set-url --push` in the middle of the work holds the next message; a variable outside the list does not reach a shell command of the member;
   the npm copy keeps the registry and `ignore-scripts` and has no credential line; `gh` that is logged in on the machine is not logged in there;
   a file tool outside the worktree is refused; a repository's opencode settings and plugin are not loaded.
+- **All the rules at once:** one script, run by hand, opens the real opencode with the fake model through rein's own start, isolated as in item 6, and from the member's shell checks every line of the table, the ways to push and publish, and a whole task (edit, test, commit, rebase, `rein team tell` both ways, stop). It prints each check with its result, and 1g is not done until all pass together.
+- **Isolation, attacked from inside:** a marker in the home folder, another project and another worktree is not read; every push and publish of section 5 and of security-01's review finds no login, against local servers with false logins; tmux, Docker, D-Bus, agents and Windows
+  programs are not reached; the project's `.git` is not there; the `.git` file, the consent and the record cannot be written, moved or covered, also as root of a new namespace; outside processes are not seen or signalled; links made in the worktree before a start change nothing; nothing is left running after the member stops,
+  a `setsid` process included. no terminal, shared memory or socket of the user is reached; a listed folder that is a link is refused. **Work goes on:** commit, amend, stash, tag, rebase and a conflict with nothing left over, and a `main` that others moved meanwhile; tests, `rein team tell` both ways. **Without it:** each reason refuses, the acceptance is asked once, and asked again when less is protected.
 - **Messages:** each state, both directions; a deliverer killed between taking and sending gives `unknown`; two hubs deliver once; `$(…)`, quotes and a closing tag
   arrive as text; a framed approval is not acted on by the lead or by a Claude devops; a link, a pipe and a huge file are not read; the text never appears in a process list.
 - **Life:** a server left behind by a supervisor killed with KILL (one that survives the hang-up of its pane) is found, and the next start and `stop` end it, but not a process that reuses its pid; three members started at once on a
   new database all come up; a state file with the pid of another process ends nothing; the server's password is in no process list; a turn cut is told to the lead once.
+- **Channel:** a request with a sender in it, one too large, a broken one, one that never ends and a flood are refused with no sync, and the supervisor goes on; a board that is a link to a file of the user is not read; a member removed meanwhile is refused; a file written by hand anywhere the member can write reaches nobody; the mail of others is not seen.
+- **Sync:** an object replaced inside, of `main` or of a commit already brought over, changes nothing outside; a commit that holds a replaced object, one over the size limit, a branch file that is a link or no hash, and a repository with settings that run commands are refused or harmless; `git fsck` of the project stays clean;
+  a branch moved outside meanwhile is not overwritten; a project path with `$(…)` in it runs nothing; a fetch that ends well and brings nothing is a failure; a side that never answers is ended; a small pack that unpacks to a huge file is refused; a message whose sync failed, or sent from another branch, is not sent. A member killed while git holds a lock can be cleaned up, removed and started again. `sweep` and `remove` keep uncommitted work, a stash, another branch and a refused sync.
 - **Older lead:** a session record without the mark refuses the member and leaves the record byte for byte as it was, with no worktree and no branch; after `resume` the same command works, the quota limit is still written, and the open members
   were not restarted. A lead with the hub off, or with the hub's folder missing, is refused too. So is an open member without the mark, named in the refusal; a busy one that `refresh --all` left out still refuses; one that is not running does not.
 - **Limits of the provider:** a server that answers 429 a few times, with and without a time to wait, shows `waiting` and then goes on; one that always does tells the lead once; `idle` never shows in between.
