@@ -1,0 +1,132 @@
+/**
+ * The prompt of a member that runs on a program other than Claude Code (ADR 0021, section 4): what a Claude member gets
+ * (persona, writing rules, project context, team text) with that program's words, ready for its process. The program does
+ * not read the project's files by itself, and what is about the person, not the project, is not sent to its company.
+ */
+import { closeSync, existsSync, fstatSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { unknownPersona, UsageError } from '../args.js';
+import { readBlock, replyLanguage } from '../blocks.js';
+import { contextBlock, contextFolder, linesLabel, loadContext, type ContextFile } from '../context.js';
+import { openPlain } from '../fs-util.js';
+import { checkoutRoot, contextRoot } from '../locations.js';
+import { reinManual } from '../manual.js';
+import { textsFor } from '../menu-texts.js';
+import { DEFAULT_LANG } from '../options.js';
+import { privatePersonaDir, projectPersonaDir, renderPersona, resolveVariant, userPersonaDir, type PersonaCatalog } from '../personas.js';
+import { addToExclude } from '../profile-write.js';
+import { ignoreReinDir, projectPaths, specsTracked } from '../project.js';
+import { MAX_CONTEXT_FILE_BYTES } from '../shared/context-digest.js';
+import { REIN_DIR } from '../storage.js';
+import { findTemplate, templateWarning } from '../templates.js';
+import { printErr } from '../terminal.js';
+import { memberKickoff, memberPreamble, messageFile } from './member.js';
+import type { MemberPrompt } from './program.js';
+import { boardPath, memberCwd, specsPath, type RunMember, type TeamRun } from './registry.js';
+import { teamText } from './texts.js';
+
+/** Built-in personas that drive Claude Code sessions and ask the person with its tools. */
+const CLAUDE_CODE_ONLY = new Set(['lead', 'persona-creator']);
+
+/**
+ * The program gets the text in one environment variable of its settings, beside a few KiB of them: Linux takes 131,071
+ * bytes there, counted as the JSON holds the text, escapes and all.
+ */
+const MAX_SYSTEM_BYTES = 120_000;
+
+/** The first of these the repository has is added to the prompt. */
+const INSTRUCTION_FILES = ['AGENTS.md', 'CLAUDE.md'];
+
+/** The repository chose these files: a link, which could lead anywhere, or anything but a small regular file is refused. */
+function readInstructions(path: string): string {
+  const fd = openPlain(path, 'read');
+  try {
+    const stat = fstatSync(fd);
+    if (!stat.isFile() || stat.size > MAX_CONTEXT_FILE_BYTES) throw new Error(`not a regular file of at most ${MAX_CONTEXT_FILE_BYTES} bytes`);
+    const text = readFileSync(fd, 'utf8');
+    if (text.includes('\0')) throw new Error('it is not a text file');
+    return text.trim();
+  } finally {
+    closeSync(fd);
+  }
+}
+
+function projectInstructions(checkout: string, warn: (line: string) => void): string {
+  for (const name of INSTRUCTION_FILES) {
+    const path = join(checkout, name);
+    try {
+      const text = readInstructions(path);
+      if (text) return `${teamText('team-repo-instructions', { FILE: name })}\n\n${text}`;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') warn(`rein: skipping ${path}: ${(err as Error).message}`);
+    }
+  }
+  return '';
+}
+
+/**
+ * The system text and first message of `member`. Left out: the user's own `CLAUDE.md`, which the program is told not to
+ * read, and rein's `global` context layer. Throws a UsageError for a persona that only Claude Code can run.
+ */
+export function programMemberPrompt(
+  run: TeamRun,
+  member: RunMember,
+  catalog: PersonaCatalog,
+  env: NodeJS.ProcessEnv = process.env,
+  warn: (line: string) => void = printErr,
+): MemberPrompt {
+  const persona = catalog.get(member.persona);
+  if (!persona) throw unknownPersona(member.persona, new Set(catalog.keys()));
+  const { lang } = run.options;
+  const { variant } = resolveVariant(persona, lang);
+  // A built-in's name is taken by no other persona.
+  if (CLAUDE_CODE_ONLY.has(persona.name)) {
+    throw new UsageError(
+      `The persona "${persona.name}" runs on Claude Code only: its text is about Claude Code sessions and asks you with that program's tools. Every other persona runs on opencode, your own included.`,
+    );
+  }
+  const cwd = memberCwd(run, member);
+  const paths = projectPaths(cwd, env, warn);
+  const board = boardPath(run, env);
+  // A prompt that names .rein/ is built only once git leaves it out (ADR 0011, section 1).
+  if (paths.context === contextFolder(join(paths.root, REIN_DIR)) || existsSync(join(paths.root, REIN_DIR))) ignoreReinDir(paths.root, env);
+  // The member's message files stay out of its commits.
+  const messages = messageFile('*', '*');
+  if (addToExclude(cwd, `**/${messages}`, env) === 'refused') warn(`rein: ${messages} could not be left out of git: its exclude file is a link`);
+  const spec = variant.body.includes('{{SPEC_TEMPLATE}}') ? findTemplate(paths.root, 'spec', lang) : undefined;
+  const refused = spec && templateWarning(spec, lang);
+  if (refused) warn(`rein: ${refused}`);
+  const rendered = renderPersona(variant.body, {
+    userDir: userPersonaDir(env),
+    projectDir: projectPersonaDir(cwd),
+    privateDir: privatePersonaDir(paths.key, env),
+    catalog,
+    manual: reinManual(cwd),
+    board,
+    specs: specsPath(run, board),
+    specTemplate: spec?.path,
+    adrDir: paths.adr,
+    tier: run.options.tier,
+    lang,
+    program: member.program?.name,
+  });
+  const own = [rendered, readBlock('writing', DEFAULT_LANG)].filter(Boolean).join('\n\n');
+  const team = memberPreamble(run, member, catalog, board, specsTracked(contextRoot(run.cwd), env));
+
+  const loaded = loadContext(checkoutRoot(cwd), paths.key, persona.name, env, textsFor(lang).problems.repoFile);
+  for (const warning of loaded.warnings) warn(`rein: ${warning}`);
+  const files = loaded.files.filter((file) => file.layer !== 'global');
+  const instructions = projectInstructions(checkoutRoot(cwd), warn);
+  const compose = (first: string, taken: ContextFile[]): string => [own, first, contextBlock(taken), team, replyLanguage(lang)].filter(Boolean).join('\n\n');
+  const fits = (text: string): boolean => Buffer.byteLength(JSON.stringify(text)) <= MAX_SYSTEM_BYTES;
+  if (!fits(compose('', []))) throw new UsageError(`The persona "${persona.name}" and the team's text are longer than a member on ${member.program?.name} takes.`);
+  // What does not fit is left out whole: the context files from the last one, then the repository's instructions.
+  let kept = files.length;
+  while (kept > 0 && !fits(compose(instructions, files.slice(0, kept)))) kept--;
+  const first = fits(compose(instructions, files.slice(0, kept))) ? instructions : '';
+  if (instructions && !first) warn('rein: leaving out the repository\'s instructions: the system prompt would pass the longest rein builds');
+  const taken = files.slice(0, kept);
+  for (const file of taken) warn(`rein: context ${file.path} (${file.layer}, ${linesLabel(file.lines)})`);
+  for (const file of files.slice(kept)) warn(`rein: skipping context file ${file.path}: the system prompt would pass the longest rein builds`);
+  return { system: compose(first, taken), kickoff: memberKickoff(run, member) };
+}
