@@ -161,13 +161,15 @@ Between two Claude sessions it is refused with "use SendMessage". Text never goe
 | `delivered` | it entered the receiver's queue. Not "read" |
 | `queued` | nobody has taken it yet: the member is starting, or the lead is working, closed or interrupted by the user. It goes in when that ends. For the lead that is the end of its turn: `$.prompt.submit` answers only when the prompt's own turn starts, so the hub takes the message only then |
 | `not delivered: <reason>` | said at once: a removed, exited or stopped member; a stopped team; over the hourly limit; the engine's own refusal |
-| `unknown` | whoever was delivering died in the middle, or the sending failed with no clear answer. Never sent again by itself |
+| `unknown` | whoever was delivering died in the middle, or the sending failed with no clear answer. Never sent again by itself. Only rein's own notices to the lead are: one whose deliverer died waits again after 10 minutes, since a repeated notice does no harm and a lost one would |
 
 - **After `queued`, nothing is lost in silence** (rule of the lead, 2026-12-23). The message goes in, goes on waiting, or rein reports it to its sender, or to the lead when the sender was removed:
   - it waits while the receiver is not running, while the team is stopped, and while its sender is over the hourly limit;
   - what a member wrote before it was removed is still delivered, **at most 60 messages in total**, the oldest first. The rest is not, and the lead gets one single notice with their number: removing a member does silence it. The 60 are for all
-    receivers together, and closing the lead or reloading the hub does not start them over. A file of its that appears after the removal is not delivered, whatever time it claims;
-  - the report is a notice of rein's, `not-delivered`, with the receiver, the time and one reason: receiver removed, refused on delivery, or unknown.
+    receivers together, and closing the lead or reloading the hub does not start them over. The ids of the 60 are fixed in the run record at the removal, and the rest is counted once the member's session
+    has stopped (before that, when it removes itself), so what it was still writing counts too. A file that appears later is not delivered, whatever time it claims. A `tell` that was waiting at that moment takes its message back, answers "not delivered: you were removed from the team"
+    and tells the lead, who then gets a second notice, of one message;
+  - the report, except the single notice above, is a notice of rein's, `not-delivered`, with the receiver, the time and one reason: receiver removed, refused on delivery, or unknown.
 - **At most once.** The deliverer takes a message by renaming its file, which is one step, and only then sends. Two open leads take it once.
 - **A busy opencode** gets it between two steps of its work. **After a person interrupts opencode,** its queue waits for the next
   message, so the supervisor keeps later ones in rein's folder until the member is idle and then sends.
