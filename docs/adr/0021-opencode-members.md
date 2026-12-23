@@ -137,8 +137,9 @@ The tmux session runs `rein team member <run> <member>`, as for every member. Fo
   - lead open, without it: refused, with the record, the worktree and the branch untouched: "The lead of `<run>` was opened by an older rein, or without the hub, and cannot lead a member on opencode. Close
     the lead, run `rein team resume <run>`, and add the member again." The conversation and the open members stay;
   - lead closed: goes on, since the next `resume` opens it with the installed rein. With the hub off, that `resume` says that messages of this member will wait;
-  - **open Claude members without the mark** do not stop it, but `add` names them and gives the `rein team refresh` line for each: their prompts lack the rule that a framed message approves nothing, so only the frame's own words
-    protect them, and they cannot take over the quota watch from a silent lead.
+  - **an open Claude member without the mark:** refused too, naming each one: "Run `rein team refresh --all`, and add the member again." Their prompts lack the rule that a framed message approves nothing, and that
+    rule stands where there is no lock; they cannot take over the quota watch from a silent lead either. The cost is one command, once for each team: it keeps the conversations, and leaves a busy member for later. A member
+    that is not running does not count: it takes the new prompt when it starts. When the lead and members lack the mark, one refusal gives both steps, the lead's first.
   - Not covered: a lead opened by pasting the line of `--print-cmd` writes no session record, so an older mark stays. That lead has no quota watch either.
 
 ### 2. Messages: `rein team tell`
@@ -396,7 +397,7 @@ supervisor forwards to the gateway from a local address, as the translator of AD
 - **Life:** the supervisor killed with KILL leaves a server, and the next start and `stop` end it, but not a process that reuses its pid; three members started at once on a
   new database all come up; a state file with the pid of another process ends nothing; the server's password is in no process list; a turn cut is told to the lead once.
 - **Older lead:** a session record without the mark refuses the member and leaves the record byte for byte as it was, with no worktree and no branch; after `resume` the same command works, the quota limit is still written, and the open members
-  were not restarted. A lead with the hub off, or with the hub's folder missing, is refused too. An open member without the mark is named, with its refresh line.
+  were not restarted. A lead with the hub off, or with the hub's folder missing, is refused too. So is an open member without the mark, named in the refusal; a busy one that `refresh --all` left out still refuses; one that is not running does not.
 - **Limits of the provider:** a server that answers 429 a few times, with and without a time to wait, shows `waiting` and then goes on; one that always does tells the lead once; `idle` never shows in between.
 - **State:** each column with the figure missing, zero, out of range and of another type; a stale file is `exited`; the row of a team without opencode is as before.
 - **Prompt:** no `SendMessage`, `ListAgents`, `AskUserQuestion` or "Claude Code" in the text of an opencode member, for each persona.
