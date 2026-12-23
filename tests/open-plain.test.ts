@@ -1,10 +1,16 @@
-import { closeSync, existsSync, lstatSync, openSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync, writeSync } from 'node:fs';
+import { closeSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { copyNewFile, openPlain, safeRead, writeFileAtomic, writeNewFile, type OpenMode, type OpenPorts } from '../src/fs-util.js';
 import { tmpDir } from './fakes/tmp.js';
 
 // rein opens no link (CWE-59). The Windows job of the checks is what proves it there, with that system's own links.
+
+// As it is, except where a test says what one call to `fstatSync` gives.
+vi.mock('node:fs', async (original) => {
+  const fs = await original<typeof import('node:fs')>();
+  return { ...fs, fstatSync: vi.fn(fs.fstatSync) };
+});
 
 /** False where this user may not create a link to a file: Windows without Developer Mode. */
 const fileLinks = ((): boolean => {
@@ -73,6 +79,14 @@ describe.each([...new Set<NodeJS.Platform>([process.platform, 'win32'])])('openi
     expect(readFileSync(copy, 'utf8')).toBe('first');
     expect(codeOf(() => copyNewFile(target, copy, ports))).toBe('EEXIST');
     expect(readFileSync(copy, 'utf8')).toBe('first');
+  });
+
+  it('leaves no half of a copy that fails', () => {
+    // A folder opens and cannot be read.
+    mkdirSync(file);
+    const copy = join(dir, 'copy');
+    expect(() => copyNewFile(file, copy, ports)).toThrow();
+    expect(existsSync(copy)).toBe(false);
   });
 
   it('takes a junction, which needs no privilege on Windows, for a link', () => {
@@ -169,5 +183,28 @@ describe.skipIf(!fileLinks)('a file changed between the look and the open, which
     writeFileSync(file, 'mine');
     expect(safeRead(file, 100, after(replace))).toEqual({ text: 'newer' });
     expect(() => openPlain(file, 'read', undefined, after(replace, 100))).toThrow(expect.objectContaining({ code: 'ECHANGED' }));
+  });
+});
+
+describe('when the look after the open fails, on Windows', () => {
+  const ports = { platform: 'win32' } as const;
+  const noNumber = { ino: 0n, isFile: () => true } as unknown as ReturnType<typeof fstatSync>;
+  const failing = () => {
+    throw Object.assign(new Error('EIO'), { code: 'EIO' });
+  };
+
+  it.each([
+    ['the file system gives no file number', 'ENOFILEID', () => vi.mocked(fstatSync).mockReturnValueOnce(noNumber)],
+    ['fstat fails', 'EIO', () => vi.mocked(fstatSync).mockImplementationOnce(failing)],
+  ])('says so when %s, and removes only what it made', (_, code, arrange) => {
+    const file = join(tmpDir('rein-nofile-'), 'a.lock');
+    const thrown = expect.objectContaining({ code });
+    arrange();
+    expect(() => openPlain(file, 'create', 0o600, ports)).toThrow(thrown);
+    expect(existsSync(file)).toBe(false);
+    writeFileSync(file, 'mine');
+    arrange();
+    expect(() => openPlain(file, 'read', undefined, ports)).toThrow(thrown);
+    expect(readFileSync(file, 'utf8')).toBe('mine');
   });
 });
