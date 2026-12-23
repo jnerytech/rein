@@ -174,7 +174,7 @@ What the text tells the lead, in this order:
    - **Without one:** commit nothing, as the branch and what is staged belong to others. Answer with the files you changed and what still runs.
    - **On another program:** it has no `write_note` before step 3 of the plan. Its answer says what a note would, and the lead puts that in the handoff.
 2. **Check it.** For each worktree the lead reads `git status` and `git log` itself. So "nothing is lost" is seen, and not only reported.
-3. **Copy what is in no commit,** in each folder that members or the user share: devops, or any member when there is none, runs `rein team copy` there (section 3a).
+3. **Copy what is in no commit,** in each folder that members or the user share: devops, or any member when there is none, runs `rein team copy` there (section 3a). A member's worktree is not one of them: its work is in a commit, unless the member does not answer (below).
 4. **Write the lead's own note, and the handoff,** with `write_note` (subject `handoff`), described as "Paused on <date>: read this to go on". It has: the goal; what the user decided; what is done; for each member the branch, the commit and the next step, with a link to its note; the copies, and what is in none; what waits for the user; the first concrete step. At most 80 lines.
 5. **Have the handoff read by someone who knows nothing:** a new read-only subagent gets only its path, and says the goal, the state, the first step and what is not clear. The lead fixes that, once. This is the one exception to the lead's rule of no subagents.
 6. **Answer the user:** you can turn it off, what is in no commit and no copy, and how to come back: "continua" in this session; after a shutdown, `rein team resume <run>`. A new team of the project sees the handoff first in the index.
@@ -184,7 +184,7 @@ What the text tells the lead, in this order:
 **When someone does not answer:**
 
 - The lead looks at `rein team status` when the others are done. For a member still at work it waits for its answer; it does not interrupt it.
-- For a member that is stuck, waits for a permission or is held by the quota, it reads the branch, `git status` in its worktree and its checkpoint, without changing anything, and writes that in the handoff as "not confirmed".
+- For a member that is stuck, waits for a permission or is held by the quota, it reads the branch, `git status` in its worktree and its checkpoint, without changing anything. If it has a worktree, the member of step 3 runs `rein team copy` there too, as nobody committed that work. The handoff says "not confirmed", and where the copy is.
 - It then tells the user who did not confirm and what could be lost, and lets them choose: wait, or turn it off.
 
 **Small teams:** with one or two members the flow is the same, and no role is needed: a member stands in for devops.
@@ -196,10 +196,11 @@ A small command, and not shell lines in a prompt. The lines were tried first, an
 - It makes a commit of what is in the folder, through an index of its own, and keeps it at `refs/rein/paused/<run>/<date-time>`. **The files, the branch and what is staged do not change.** It works in the middle of a merge or a rebase (tried by reviewer-01 with the same git commands).
 - **It says "copied" only after the reference exists,** and ends with an error otherwise. It never replaces an earlier copy.
 - A changed submodule gets its own copy, in its own repository.
+- **Run anywhere in a member's worktree, it copies the whole worktree,** and runs git there only if it is the one that rein created (ADR 0005): what a member left in its place could make git run something.
 - **It lists everything that is in no copy,** and the lead repeats the list to the user:
   - files whose name looks like a secret (`.env*`, `*.pem`, `*.key`, `id_*`), new or changed. This goes by the name only, so the copy can still hold a secret;
   - repositories inside the folder that are not submodules: a copy of the outer one does not hold their files, and one with no commit makes `git add` fail, so they are left out;
-  - a submodule that git cannot work in, and what is staged when it differs from both the last commit and the file (the copy holds the file);
+  - a submodule that git cannot work in, and what is staged when it differs from both the last commit and the file (the copy holds the file). A staged file mode that the file does not have is named, too;
   - what cannot be read. Ignored files are not listed one by one: it says that they are not copied.
 - **The copy never leaves this machine through rein,** `--share` included. `git push --all` and `--tags` leave it out; `--mirror` and a `refs/*:refs/*` rule take it along (tried). So a push of the team always names its branches, and uses neither of those.
 - `rein team copy --delete` removes the copies of the run, on "continua" or after a resume. The lead decides when: the content is back in the folder, or the user says that it is not needed. The command does not check it, because members work on after "continua". Two things make a wrong delete cheap:
