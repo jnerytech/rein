@@ -24,8 +24,8 @@ const FLAGS: Record<OpenMode, number> = {
 const LOOKS = 5;
 
 /** An error as `openSync` throws it, so a caller reads one code whatever refused the file. */
-function refused(code: string, file: string): NodeJS.ErrnoException {
-  return Object.assign(new Error(`${code}: rein does not open ${file}`), { code, path: file });
+function refused(code: string, file: string, why = 'rein does not open'): NodeJS.ErrnoException {
+  return Object.assign(new Error(`${code}: ${why} ${file}`), { code, path: file });
 }
 
 /** The entry at `file` itself (a link is not followed), or undefined when there is none. */
@@ -33,7 +33,8 @@ const entryAt = (file: string): BigIntStats | undefined => lstatSync(file, { big
 
 /**
  * Opens `file` without following a link and without waiting on a named pipe. Throws as `openSync` does: `ELOOP` for a
- * link, `ENOENT`, `EEXIST` for `create` over anything, and on Windows also `EISDIR` (not a regular file) and `ECHANGED`.
+ * link, `ENOENT`, `EEXIST` for `create` over anything, and on Windows also `EISDIR` (not a regular file), `ECHANGED`
+ * and `ENOFILEID` (the file system numbers no file).
  * The descriptor of `read` and `append` may still be a folder or a pipe elsewhere: callers check it with `fstat`.
  *
  * Linux and macOS: `O_NOFOLLOW` and `O_NONBLOCK`, and `O_EXCL` refuses a link. Native Windows has neither of the first
@@ -61,10 +62,21 @@ export function openPlain(file: string, mode: OpenMode, permissions?: number, po
       if (mode === 'append' && look < LOOKS && (code === 'EEXIST' || code === 'ENOENT')) continue;
       throw err;
     }
-    // As big integers: a file's number on NTFS does not fit a double. With no number there is nothing to compare.
-    const opened = fstatSync(fd, { bigint: true });
-    const now = seen ?? entryAt(file);
-    if (opened.isFile() && opened.ino !== 0n && now?.isFile() && now.dev === opened.dev && now.ino === opened.ino) return fd;
+    // As big integers: a file's number on NTFS does not fit a double.
+    let opened: BigIntStats;
+    let now: BigIntStats | undefined;
+    try {
+      opened = fstatSync(fd, { bigint: true });
+      // With no number there is nothing to compare, and looking again would not help.
+      if (opened.ino === 0n) throw refused('ENOFILEID', file, 'the file system gives no file number to tell a link by:');
+      now = seen ?? entryAt(file);
+    } catch (err) {
+      closeSync(fd);
+      // What this call made does not stay empty: a lock would be held by nobody.
+      if (!seen) rmSync(file, { force: true });
+      throw err;
+    }
+    if (opened.isFile() && now?.isFile() && now.dev === opened.dev && now.ino === opened.ino) return fd;
     closeSync(fd);
     if (mode === 'create') throw refused('EEXIST', file);
     // Another writer renamed a new file into place: look again. A link put there is refused by that look.
@@ -82,7 +94,7 @@ export function writeNewFile(path: string, data: string | Buffer, permissions?: 
   }
 }
 
-/** Copies the file `from` to a new file `to`, refusing whatever is at `to`, a link included (`EEXIST`). */
+/** Copies the file `from` to a new file `to`, refusing whatever is at `to`, a link included (`EEXIST`). A copy that fails leaves no `to`. */
 export function copyNewFile(from: string, to: string, ports: OpenPorts = {}): void {
   if ((ports.platform ?? process.platform) !== 'win32') return copyFileSync(from, to, constants.COPYFILE_EXCL);
   // `copyFileSync` cannot be kept from following a link on Windows, so the bytes are moved here.
@@ -90,10 +102,16 @@ export function copyNewFile(from: string, to: string, ports: OpenPorts = {}): vo
   try {
     const target = openPlain(to, 'create', undefined, ports);
     try {
-      const chunk = Buffer.alloc(64 * 1024);
-      for (let n = readSync(source, chunk); n > 0; n = readSync(source, chunk)) writeFileSync(target, chunk.subarray(0, n));
-    } finally {
-      closeSync(target);
+      try {
+        const chunk = Buffer.alloc(64 * 1024);
+        for (let n = readSync(source, chunk); n > 0; n = readSync(source, chunk)) writeFileSync(target, chunk.subarray(0, n));
+      } finally {
+        closeSync(target);
+      }
+    } catch (err) {
+      // Half a file would pass for the file; this one is this call's own.
+      rmSync(to, { force: true });
+      throw err;
     }
   } finally {
     closeSync(source);
