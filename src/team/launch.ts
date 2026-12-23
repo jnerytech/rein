@@ -16,6 +16,7 @@ import { quotaWatcher } from './quota-watch.js';
 import { memberCwd, readRun, refuseOlder, stateDir, type LockOptions, type RunMember, type TeamRun } from './registry.js';
 import { opencodeProgram } from './opencode/supervisor.js';
 import { emptyForwarded, memberArgs, RUN_ENV } from './session-args.js';
+import { startFolder } from './tmux.js';
 import { requireOwnFolder, requirePlaces } from './workspace.js';
 
 export { addMember, recordAdd, resolveAddTarget, type AddOptions, type AddResult, type AddTarget } from './add.js';
@@ -62,6 +63,24 @@ async function runProgramMember(run: TeamRun, member: RunMember, ports: TeamPort
   const cwd = memberCwd(run, member);
   ports.chdir(cwd);
   process.exitCode = await opencodeProgram().run({ run, member, cwd, env: ports.env });
+}
+
+/**
+ * A member session whose folder tmux cannot open starts elsewhere (`startFolder`): this process enters the
+ * member's folder before anything reads the project from the folder it is in, its personas first.
+ */
+export function enterMemberFolder(argv: readonly string[], ports: Pick<TeamPorts, 'runs' | 'chdir'> = realPorts()): void {
+  const [command, action, runId, name] = argv;
+  if (command !== 'team' || action !== 'member' || runId === undefined) return;
+  try {
+    const run = ports.runs.read(runId);
+    const member = run.members.find((m) => m.name === name);
+    if (!member) return;
+    const folder = memberCwd(run, member);
+    if (startFolder(folder) !== folder) ports.chdir(folder);
+  } catch {
+    // `runMemberSession` says what is wrong with the record or the folder.
+  }
 }
 
 /**

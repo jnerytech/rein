@@ -19,8 +19,10 @@ const { FolderError, UsageError } = await import('../../src/args.js');
 const { hostFor } = await import('../../src/team/host.js');
 const { existsError } = await import('../../src/team/plan.js');
 const { TmuxHost } = await import('../../src/team/tmux-host.js');
-const { hasTmux } = await import('../../src/team/tmux.js');
+const { hasTmux, keeperCommand } = await import('../../src/team/tmux.js');
 const { reinStateDir } = await import('../../src/locations.js');
+const { enterMemberFolder } = await import('../../src/team/launch.js');
+const { memberCommand } = await import('../../src/team/session-args.js');
 
 const exec = vi.mocked(execFileSync);
 const spawn = vi.mocked(spawnSync);
@@ -65,6 +67,11 @@ describe('TmuxHost', () => {
       ['remain-on-exit', undefined],
     ]);
     expect(spawn.mock.calls.map(([, args]) => args)).toEqual([['list-sessions'], ['kill-session', '-t', `=${keeper}`]]);
+  });
+
+  it('the session that opens the server runs a program the system has: node on Windows, which has no /bin/sh', () => {
+    expect(keeperCommand('linux')).toEqual(['/bin/sh', '-c', 'read x']);
+    expect(keeperCommand('win32')).toEqual([process.execPath, '-e', expect.stringMatching(/^setTimeout\(/)]);
   });
 
   it('start answers exists on a duplicate session', () => {
@@ -387,5 +394,75 @@ describe.skipIf(!TMUX || !hasTmux())('TmuxHost with a real tmux server: names st
     startIn('rein-keep', folder('keep'));
     rmSync(first, { recursive: true });
     expect(startIn('rein-next', folder('next'))).toBe(folder('next'));
+  });
+});
+
+describe('on Windows, what tmux would garble (accented and other non-ASCII letters)', () => {
+  const real = process.platform;
+  const onPlatform = (platform: NodeJS.Platform): void => void Object.defineProperty(process, 'platform', { value: platform, configurable: true });
+  let folder: string;
+  beforeEach(() => {
+    folder = join(tmpDir('rein-garbled-'), 'meu jogo a\u00e7\u00e3o');
+    mkdirSync(folder);
+    onPlatform('win32');
+    exec.mockImplementation(() => '');
+    spawn.mockImplementation(() => ({ status: 0 }) as ReturnType<typeof spawnSync>);
+  });
+  afterEach(() => {
+    onPlatform(real);
+    vi.unstubAllEnvs();
+    exec.mockReset();
+    spawn.mockReset();
+  });
+  const opened = () => (exec.mock.calls[0]![2] as { cwd: string }).cwd;
+
+  it('a session for such a folder opens in rein\'s state folder, and print-cmd says so', () => {
+    expect(new TmuxHost().start('rein-x', { ...spec, cwd: folder })).toBe('started');
+    expect(opened()).toBe(reinStateDir());
+    expect(new TmuxHost().describeStart('rein-x', { ...spec, cwd: folder })[0]!.cwd).toBe(reinStateDir());
+    // Elsewhere the session opens in its own folder, as before.
+    onPlatform('linux');
+    expect(new TmuxHost().describeStart('rein-x', { ...spec, cwd: folder })[0]!.cwd).toBe(folder);
+  });
+
+  it('a folder that is not there is still said as that', () => {
+    expect(() => new TmuxHost().start('rein-x', { ...spec, cwd: join(folder, 'gone') })).toThrow(FolderError);
+    expect(exec).not.toHaveBeenCalled();
+  });
+
+  it('refuses a command or a variable that would arrive changed, but not a folder of PATH', () => {
+    const start = (argv: string[], env: Record<string, string>) => new TmuxHost().start('rein-x', { ...spec, argv, env });
+    expect(() => start(['node', join(folder, 'profile')], {})).toThrow(/garbles/);
+    expect(() => start(['node'], { XDG_STATE_HOME: folder })).toThrow(/garbles/);
+    expect(exec).not.toHaveBeenCalled();
+    expect(start(['node'], { PATH: folder })).toBe('started');
+  });
+
+  it('check refuses before anything is created when what every member needs has such a letter', () => {
+    // A folder named in full, so that rein starts `tmux` by name, which is stood in: this machine need not have one.
+    vi.stubEnv('PATH', folder);
+    expect(() => new TmuxHost().check()).not.toThrow();
+    vi.stubEnv('XDG_STATE_HOME', folder);
+    expect(() => new TmuxHost().check()).toThrow(/garbles/);
+  });
+
+  it('a member whose profile files would arrive changed is refused while its command is built, before anything is made', () => {
+    const command = (gateway?: string) => memberCommand({ run: 'run-01', cwd: folder } as never, { name: 'tester-01', gateway } as never, {});
+    expect(() => command('mine')).toThrow(/garbles/);
+    expect(command().at(-1)).toBe('tester-01');
+  });
+
+  it('the member process enters the folder its session could not open in', () => {
+    const entered = (cwd: string, argv = ['team', 'member', 'run-01', 'tester-01']) => {
+      const went: string[] = [];
+      const run = { cwd, members: [{ name: 'tester-01' }] };
+      enterMemberFolder(argv, { runs: { read: () => run } as never, chdir: (to) => went.push(to) });
+      return went;
+    };
+    expect(entered(folder)).toEqual([folder]);
+    expect(entered(spec.cwd)).toEqual([]);
+    expect(entered(folder, ['team', 'status'])).toEqual([]);
+    onPlatform('linux');
+    expect(entered(folder)).toEqual([]);
   });
 });

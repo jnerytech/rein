@@ -2,6 +2,7 @@
  * The offers of a guided context session around a team's start and resume (ADR 0015, sections 3 and 5): the one for a
  * project with no context, and `resume --context`. The session itself is passed in, so a test runs these without Claude.
  */
+import { comparable } from '../locations.js';
 import { insideSession } from '../connection.js';
 import { existsSync, realpathSync } from 'node:fs';
 import { RefusedError } from '../args.js';
@@ -99,7 +100,7 @@ export async function offerUpdate(run: TeamRun, deps: OfferDeps, ports: TeamPort
   // The session writes the files of this folder, and the members it restarts are this run's.
   const here = deps.cwd ?? process.cwd();
   const real = (path: string): string => (existsSync(path) ? realpathSync(path) : path);
-  if (real(run.cwd) !== real(here)) throw new RefusedError(t.otherFolder(run.run, run.cwd));
+  if (comparable(real(run.cwd)) !== comparable(real(here))) throw new RefusedError(t.otherFolder(run.run, run.cwd));
   const { end, kept } = await deps.session(contextNames([run.lead.persona, ...activeMembers(run).map((m) => m.persona)]));
   if (failed(end)) {
     out.warn(t.sessionEnded);

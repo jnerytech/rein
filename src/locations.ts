@@ -84,6 +84,32 @@ export function git(cwd: string, ...args: string[]): string {
   return run.ok ? run.out.trim() : '';
 }
 
+/**
+ * `path` as the disk names it on Windows, where one folder is written many ways: the drive letter and the capitals as
+ * typed, a short name (`LONGNA~1`). Links resolved, as `realRoot` does, which is what it is elsewhere.
+ */
+export function onDiskName(path: string): string {
+  if (process.platform !== 'win32') return realRoot(path);
+  try {
+    return realpathSync.native(path);
+  } catch {
+    return realRoot(path);
+  }
+}
+
+/** Whether two paths name one folder: git, for one, answers in its own spelling of the folder it was asked from. */
+export function sameFolder(a: string, b: string): boolean {
+  return comparable(onDiskName(a)) === comparable(onDiskName(b));
+}
+
+/**
+ * `path` in the one form two folders are compared in. Windows does not tell capitals apart, the drive letter's
+ * included (a terminal opens `c:\…` or `C:\…`), nor `\` from `/`; elsewhere the path is as it is.
+ */
+export function comparable(path: string): string {
+  return process.platform === 'win32' ? path.replaceAll('\\', '/').toLowerCase() : path;
+}
+
 /** `root` with links resolved, as project keys and records have it. */
 export function realRoot(root: string): string {
   try {

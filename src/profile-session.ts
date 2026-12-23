@@ -16,7 +16,7 @@ import { chooseProfile, describeNote, FAMILIES, parseKeyName, readEnvProfiles, t
 import { readProfileKey } from './hooks/env-key.js';
 import { startTranslator, TranslatorRefused } from './translator/index.js';
 import type { TranslatorOptions } from './translator/types.js';
-import { checkoutRoot, reinConfigDir } from './locations.js';
+import { checkoutRoot, reinConfigDir, comparable } from './locations.js';
 import type { LaunchHooks } from './launch.js';
 import type { MenuTexts } from './menu-texts.js';
 import { acceptedProfiles, acceptProfile, projectRecordPath } from './project.js';
@@ -235,7 +235,7 @@ function sessionOf(request: ProfileRequest, read: EnvProfiles, name: string, via
     if (request.team) throw new LocalizedError(`Profile ${profile.name} has a Claude Code folder of its own.`, (t) => t.profileSession.teamConfigDir(profile.name));
     checkConfigDir(profile.configDir);
     const exported = env.CLAUDE_CONFIG_DIR;
-    if (exported && resolve(exported) !== resolve(profile.configDir)) {
+    if (exported && comparable(resolve(exported)) !== comparable(resolve(profile.configDir))) {
       throw new LocalizedError('CLAUDE_CONFIG_DIR differs from the profile.', (t) => t.profileSession.configDirDiffers(exported, profile.configDir!));
     }
   }

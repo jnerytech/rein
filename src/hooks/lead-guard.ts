@@ -57,6 +57,20 @@ export function realish(path: string, links = 0): string {
   }
 }
 
+/**
+ * `path` with each existing name as the disk has it. Windows opens a folder under any capitals, the drive letter's too,
+ * and `realpathSync` keeps the ones typed: the disk's own decide whether two paths are one, so no other folder is let in.
+ */
+function onDisk(path: string): string {
+  if (process.platform !== 'win32') return path;
+  const missing: string[] = [];
+  for (let at = path; ; at = dirname(at)) {
+    if (lstatSync(at, { throwIfNoEntry: false })) return join(realpathSync.native(at), ...missing);
+    if (dirname(at) === at) return path;
+    missing.unshift(basename(at));
+  }
+}
+
 /** Why the edit is refused, or undefined when it is allowed. `input` is the hook's stdin JSON. */
 export function refusal(input: unknown, memory?: string): string | undefined {
   const folder = isAbsolute(memory ?? '') ? memory : undefined;
@@ -66,8 +80,8 @@ export function refusal(input: unknown, memory?: string): string | undefined {
   const target = event.tool_input?.file_path ?? event.tool_input?.notebook_path;
   if (!folder || typeof target !== 'string' || target === '') return message;
   const cwd = typeof event.cwd === 'string' ? event.cwd : process.cwd();
-  const path = realish(resolve(cwd, target));
-  const root = realish(resolve(folder));
+  const path = onDisk(realish(resolve(cwd, target)));
+  const root = onDisk(realish(resolve(folder)));
   return path === root || path.startsWith(root.endsWith(sep) ? root : root + sep) ? undefined : message;
 }
 

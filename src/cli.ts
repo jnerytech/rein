@@ -30,6 +30,7 @@ import { printErr, printOut, terminalWidth } from './terminal.js';
 import { latestOrNewSession, timeAgo } from './session-name.js';
 import { activeMemberCount, activeRuns } from './team/active-runs.js';
 import { carryOutChoice, runTeam } from './team/index.js';
+import { enterMemberFolder } from './team/launch.js';
 import { runTeamMenu } from './team/menu.js';
 
 
@@ -170,6 +171,7 @@ async function main(): Promise<void> {
   const mcp = mcpArgv(process.argv.slice(2));
   if (mcp) return runMcp(mcp);
   const bin = claudeBin();
+  enterMemberFolder(process.argv.slice(2));
   const catalog = loadPersonas(undefined, undefined, projectPersonaDir(), privatePersonasOf(process.cwd()));
   // Before the arguments are read: to the parser a refused persona is an unknown one, and this says why.
   for (const warning of catalog.refused ?? []) printErr(`rein: ${warning}`);

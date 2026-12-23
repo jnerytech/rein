@@ -5,7 +5,7 @@
 import { accessSync, chmodSync, constants, existsSync, lstatSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import { plain } from '../fs-util.js';
-import { home, physical, realRoot, reinConfigDir, reinStateDir } from '../locations.js';
+import { home, physical, realRoot, reinConfigDir, reinStateDir, comparable, sameFolder } from '../locations.js';
 import type { MenuTexts } from '../menu-texts.js';
 import { assertReinPath, keepsOut, PathRefusal, REIN_DIR } from '../storage.js';
 import type { Git } from './worktree.js';
@@ -44,7 +44,10 @@ export function machineOf(replaced: Partial<Machine> = {}): Machine {
   };
 }
 
-const within = (path: string, folder: string, separator: string = sep): boolean => path === folder || path.startsWith(folder.endsWith(separator) ? folder : `${folder}${separator}`);
+const within = (path: string, folder: string, separator: string = sep): boolean => {
+  const [inner, outer, step] = [comparable(path), comparable(folder), comparable(separator)];
+  return inner === outer || inner.startsWith(outer.endsWith(step) ? outer : `${outer}${step}`);
+};
 
 /**
  * Whether `path` is on a Windows drive seen from WSL: known by its filesystem, since the user can mount one
@@ -164,13 +167,14 @@ export function judgePlace(question: PlaceQuestion): Judgement {
   const at = existing(folder);
   const common = commonDir(git, at);
   if (common !== undefined) {
-    if (repo !== undefined && common === commonDir(git, repo)) {
+    const own = repo === undefined ? undefined : commonDir(git, repo);
+    if (repo !== undefined && own !== undefined && sameFolder(common, own)) {
       // The one place in a repository rein accepts is its own, which git is told to leave out.
       if (!within(folder, repoPlace(physical(repo)))) judged.unfit.push(texts.inRepository(plain(folder)));
     } else {
       const top = git(at, ['rev-parse', '--show-toplevel']);
       // A home folder kept in git already reaches every folder of the user.
-      if (top.ok && realRoot(top.out.trim()) === realRoot(home())) judged.warnings.push(texts.homeRepository(plain(folder)));
+      if (top.ok && sameFolder(top.out.trim(), home())) judged.warnings.push(texts.homeRepository(plain(folder)));
       else judged.unfit.push(texts.otherRepository(plain(folder), plain(top.ok ? top.out.trim() : common)));
     }
   }

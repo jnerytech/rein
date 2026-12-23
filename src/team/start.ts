@@ -1,5 +1,7 @@
-import { UsageError } from '../args.js';
-import { repositoryRoot } from '../locations.js';
+import { LocalizedError, UsageError } from '../args.js';
+import { join } from 'node:path';
+import { existsSync } from 'node:fs';
+import { repositoryRoot, findProjectRoot } from '../locations.js';
 import { checkGuardVersion } from '../claude-cli.js';
 import { claudeBin } from '../launch.js';
 import { plain } from '../fs-util.js';
@@ -19,7 +21,7 @@ import { boardNote, BoardTakenError } from './project-board.js';
 import { activeMembers, hostOf, memberCwd, type RunMember, type TeamRun } from './registry.js';
 import { ClaimTakenError, leadExec, describePlan, runPlan, type Plan, type Step } from './plan.js';
 import { catalogTuning, createRun } from './run-factory.js';
-import { catalogWorkspace, missingWorktrees } from './workspace.js';
+import { catalogWorkspace, missingWorktrees, worktreeBase } from './workspace.js';
 import { leadArgs, forwardedEnv, memberArgs, memberCommand } from './session-args.js';
 
 export interface StartOptions {
@@ -48,6 +50,23 @@ export function requireTrusted(cwd: string, ports: TeamPorts = realPorts()): voi
 /** The trust `members` need before their sessions start: members in a worktree need it as much as the others. */
 export function requireTrustedMembers(run: TeamRun, members: readonly RunMember[], ports: TeamPorts = realPorts()): void {
   if (members.length > 0) requireTrusted(run.cwd, ports);
+}
+
+/**
+ * Says why a team that would have worktrees has none: every member then changes the files of the folder itself.
+ * A folder with no `.git` at all has no worktrees to miss.
+ */
+function warnNoWorktrees(run: TeamRun, def: TeamDef, catalog: PersonaCatalog, ports: TeamPorts): void {
+  const lang = run.options.lang;
+  if (run.options.worktrees || def.worktrees === false) return;
+  const workspaceOf = catalogWorkspace(catalog);
+  if (!run.options.dynamic && !run.members.some((m) => workspaceOf(m.persona, lang) === 'worktree')) return;
+  const base = worktreeBase(run.cwd, true, ports.git);
+  if (!('reason' in base) || base.reason === 'off') return;
+  if (base.reason === 'not-git' && !existsSync(join(findProjectRoot(run.cwd), '.git'))) return;
+  const texts = textsFor(lang);
+  const why = base.reason === 'not-git' ? texts.place.gitRefused(run.cwd) : texts.change.noWorktrees[base.reason](run.cwd);
+  ports.out.warn(`rein: ${why} ${texts.place.shared(run.cwd)}`);
 }
 
 /** Says once that uncommitted work of the main checkout is not in the members' worktrees. */
@@ -127,8 +146,10 @@ export function warnNoHost(run: TeamRun, ports: TeamPorts): void {
   if (!run.options.dynamic) return;
   try {
     ports.host.check?.();
-  } catch {
-    ports.out.warn(`rein: ${textsFor(run.options.lang).launch.noTmux}`);
+  } catch (err) {
+    // A host that says why, in the user's language, is quoted; anything else is a missing tmux.
+    const texts = textsFor(run.options.lang);
+    ports.out.warn(`rein: ${err instanceof LocalizedError ? err.localized(texts) : texts.launch.noTmux}`);
   }
 }
 
@@ -187,6 +208,7 @@ export function startTeam(def: TeamDef, team: string, catalog: PersonaCatalog, o
       meterSettings(run, 'lead', ports);
       const unmeasured = nodeMissing(run, ports);
       if (unmeasured) out.warn(unmeasured);
+      warnNoWorktrees(run, def, catalog, ports);
       warnUncommitted(run, ports);
       // The limits that count, before a session opens: a saved team's file may have set them.
       for (const line of quotaNotes(run)) out.info(line);

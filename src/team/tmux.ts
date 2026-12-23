@@ -8,6 +8,7 @@ import { plain } from '../fs-util.js';
 import { reinStateDir } from '../locations.js';
 import { terminalProfileNames } from '../profile-session.js';
 import { programPath } from '../program-path.js';
+import { garbled, requirePassable } from './tmux-text.js';
 
 /**
  * The environment tmux runs with. A tmux server keeps the environment of the command that opened it, and
@@ -27,6 +28,11 @@ export function tmuxProgram(env: NodeJS.ProcessEnv = process.env): string {
   const program = programPath('tmux', env);
   if (program === undefined) throw new UsageError('rein found no tmux in a folder that PATH names in full; add the folder of tmux to PATH.');
   return program;
+}
+
+/** Where the tmux client of a session in `cwd` runs: rein's state folder when tmux cannot open `cwd`, which `rein team member` then enters itself. */
+export function startFolder(cwd: string): string {
+  return garbled(cwd) ? reinStateDir() : cwd;
 }
 
 /** Whether `tmux <args>` ends well. No tmux is a no: asking about a session, or ending one, never stops a command of rein. */
@@ -112,6 +118,11 @@ export function requireEnterable(cwd: string): void {
   if (!canEnter(cwd)) throw new FolderError(`the folder ${plain(cwd)} cannot be opened`);
 }
 
+/** What the session that opens the server runs until it is ended. Windows has no `/bin/sh`, so node waits there. */
+export function keeperCommand(platform: NodeJS.Platform = process.platform): string[] {
+  return platform === 'win32' ? [process.execPath, '-e', 'setTimeout(()=>{},6e4)'] : ['/bin/sh', '-c', 'read x'];
+}
+
 /**
  * A tmux server keeps the folder of the client that started it until it ends, which keeps that folder's disk
  * busy, also after the team stopped (ADR 0005, section 9). So with no server up, `start` runs with one that was
@@ -123,7 +134,7 @@ function withServer(start: () => void): void {
   try {
     const dir = reinStateDir();
     mkdirSync(dir, { recursive: true });
-    createSession(newSessionArgs(keeper, ['/bin/sh', '-c', 'read x']), dir);
+    createSession(newSessionArgs(keeper, keeperCommand()), dir);
   } catch {
     // The server then starts with the session, from its folder.
   }
@@ -155,9 +166,15 @@ function createSession(args: string[], cwd: string): void {
  * name already exists (e.g. another rein started it a moment ago): the name works as a lock.
  */
 export function newDetachedSession(name: string, cwd: string, command: string[], env: Record<string, string> = {}): boolean {
+  // A folder in PATH that arrives garbled is only not looked into; anything else would be read.
+  requirePassable([...command, ...Object.entries(env).map(([key, value]) => (key === 'PATH' ? '' : value))]);
+  const from = startFolder(cwd);
+  // tmux would not say it: the session does not open there.
+  if (from !== cwd) requireEnterable(cwd);
   try {
     const args = newSessionArgs(name, command, env);
-    withServer(() => createSession(args, cwd));
+    if (from !== cwd) mkdirSync(from, { recursive: true });
+    withServer(() => createSession(args, from));
   } catch (err) {
     if (/duplicate session/.test(stderrOf(err))) return false;
     // A folder that cannot be entered fails as a missing program does.

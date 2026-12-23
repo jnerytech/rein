@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { requirePassable } from './tmux-text.js';
 import { prepare } from '../launch.js';
 import { TEAM_SERVER, TEAM_TOOLS } from '../mcp/team-tools.js';
 import { reinManual } from '../manual.js';
@@ -77,6 +78,8 @@ export function memberCommand(run: TeamRun, member: RunMember, env: NodeJS.Proce
   // A one-off event, passed to this process only, so a later resume does not repeat the notice.
   const revived = revivedFrom === undefined ? [] : ['--revived', revivedFrom];
   const files = member.gateway === undefined ? [] : fileArgs(profileFilesOf(run, env));
+  // Here, while the steps are being planned: nothing is made yet for a member whose files would arrive garbled.
+  requirePassable(files);
   return [process.execPath, cli, 'team', 'member', run.run, member.name, ...files, ...revived];
 }
 

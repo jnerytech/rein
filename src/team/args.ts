@@ -150,6 +150,9 @@ function readChange(on: Set<string>, values: Map<string, string>, usage: string,
   return { ...(tier !== undefined ? { tier } : {}), ...(worktrees !== undefined ? { worktrees } : {}), ...(max !== undefined ? { max } : {}) };
 }
 
+/** The names of a list, separated by commas, or by spaces: PowerShell hands on an unquoted `a,b` as `a b`. */
+const names = (text: string): string[] => text.split(/[\s,]+/).filter(Boolean);
+
 /** Parses the arguments after `rein team`. */
 export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.env, lang?: string): TeamArgs {
   const [first, ...rest] = argv;
@@ -309,7 +312,7 @@ export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.e
     const is = (flag: string): boolean => token === flag || token.startsWith(`${flag}=`);
 
     if (is('--members')) {
-      start.members = value('--members').split(',').map((s) => s.trim()).filter(Boolean);
+      start.members = names(value('--members'));
     } else if (is('--lang')) start.lang = value('--lang');
     else if (token === '--pt') start.lang = 'pt-BR';
     else if (is('--model')) start.model = value('--model');
@@ -339,7 +342,7 @@ export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.e
     else if (token === '--no-worktrees') start.noWorktrees = true;
     else if (token === '--dynamic') start.dynamic = true;
     else if (is('--max')) start.max = parseMax(value('--max'));
-    else if (is('--allow')) start.allow = value('--allow').split(',').map((s) => s.trim()).filter(Boolean);
+    else if (is('--allow')) start.allow = names(value('--allow'));
     else if (is('--recruit-model')) start.recruitModel = value('--recruit-model');
     else if (is('--recruit-effort')) start.recruitEffort = value('--recruit-effort');
     else if (is('--recruit-autocompact')) start.recruitAutocompact = parseWindow(value('--recruit-autocompact'), 'for --recruit-autocompact');
