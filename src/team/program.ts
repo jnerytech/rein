@@ -1,0 +1,67 @@
+/**
+ * A member that runs on a program other than Claude Code (ADR 0021, section 1): what such a program does for rein, and what
+ * the process that keeps the member is given. The rest of rein reads only the member's state file and message folders, so
+ * another program later is another `MemberProgram`. No plugin system.
+ */
+import type { RunMember, TeamRun } from './registry.js';
+
+/** One rule of the program's permissions: the last one that matches wins. */
+export interface PermissionRule {
+  action: string;
+  resource: string;
+  effect: 'allow' | 'deny' | 'ask';
+}
+
+/** What the guards give the program to run with (ADR 0021, sections 5 and 6). */
+export interface GuardedSettings {
+  /**
+   * The whole environment of the program's server and screen, built from a list of what is allowed: nothing of the
+   * supervisor's own environment is added. It holds the program's database and settings folder. The supervisor adds only
+   * the server's password and the settings below.
+   */
+  env: NodeJS.ProcessEnv;
+  /** The program's settings, without the member's agent: providers, policies, sharing, updates. */
+  config: Record<string, unknown>;
+  /** The permissions of the member's agent. */
+  permissions: PermissionRule[];
+}
+
+/** The guards of one member (ADR 0021, step 1c). A supervisor given none does not start. */
+export interface MemberGuards {
+  /** Called before anything of the program runs. Throws when the member may not start, saying why. */
+  prepare(): GuardedSettings;
+  /** Called before each message is delivered: why it is held, or undefined to deliver it. */
+  check(): string | undefined;
+}
+
+/** The prompt of one member (ADR 0021, step 1d), ready made. */
+export interface MemberPrompt {
+  /** The system text of the member's agent. */
+  system: string;
+  /** The first message of a new session: without one the member waits for ever. */
+  kickoff: string;
+}
+
+/** What it takes to run a member on its program. */
+export interface MemberLaunch {
+  run: TeamRun;
+  member: RunMember;
+  /** The folder it works in (`memberCwd`). */
+  cwd: string;
+  prompt?: MemberPrompt;
+  guards?: MemberGuards;
+  env: NodeJS.ProcessEnv;
+}
+
+export interface MemberProgram {
+  readonly name: string;
+  /** Throws a UsageError, with what to do, when the program cannot run here: not installed, or a version rein does not take. */
+  check(env: NodeJS.ProcessEnv): void;
+  /** Keeps the member in this terminal until it ends; resolves with the exit code. */
+  run(launch: MemberLaunch): Promise<number>;
+  /**
+   * Ends a server that an earlier process of this member left behind, when the process can be shown to be that server.
+   * Says what it found: nothing, ended it, or a process it did not end and why.
+   */
+  endLeftover(run: TeamRun, member: RunMember, env: NodeJS.ProcessEnv): Promise<{ ended: boolean; kept?: string }>;
+}
