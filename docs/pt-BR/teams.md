@@ -209,6 +209,15 @@ contexto e o custo de cada sessão enquanto elas trabalham, use o [hub do rein](
 líder. Os membros recebem um preâmbulo com os colegas e as regras da equipe, e se apresentam
 à líder quando começam.
 
+**As ferramentas da equipe.** A líder e cada membro no Claude Code também recebem três ferramentas do rein, por um
+pequeno servidor MCP da sessão: a `send_message` escreve para uma sessão que o `SendMessage` não alcança, um membro em
+outro programa que não o Claude Code, e o texto chega como foi escrito; entre duas sessões do Claude Code ela responde
+com a sessão a usar no `SendMessage`. A `team_status` e a `read_board` mostram a equipe da própria sessão e o quadro
+dela. Não há nada a configurar: o rein dá o servidor só às sessões da equipe, o Claude Code não pede permissão para
+essas três ferramentas, e os seus servidores MCP continuam valendo. Cada sessão tem um processo a mais, de cerca de
+11 MB de memória; uma chamada de ferramenta inicia um segundo por uma fração de segundo. Isto não é o
+[`rein mcp`](mcp.md), que dá as suas equipes a um programa de fora delas.
+
 **Padrões das sessões.** A líder e cada membro começam com
 [compactação em 400K](usage.md#janela-de-contexto-compactação-em-400k) (uma equipe pode escolher
 outras [janelas](#janela-de-compactação-por-sessão)). Só a líder começa com
@@ -313,14 +322,14 @@ git -C ~/code/rein worktree lock --reason 'rein team rein-team-01' ~/rein/rein/w
 # developer-01: tmux session rein-rein-team-01-developer-01
 (cd ~/rein/rein/worktrees/rein-team-01/developer-01 && tmux new-session -d -s rein-rein-team-01-developer-01 -x 200 -y 50 -e 'PATH=…' -- node …/dist/cli.js team member rein-team-01 developer-01)
 tmux set-option -t =rein-rein-team-01-developer-01: remain-on-exit on
-#   which runs: claude --dangerously-skip-permissions --append-system-prompt-file <developer persona + team preamble> --model sonnet --effort high --autocompact 400000 --name rein-team-01-developer-01 'Introduce yourself to the lead (rein-team-01-lead-01) in one line with SendMessage, then wait for work.'
+#   which runs: claude --dangerously-skip-permissions --append-system-prompt-file <developer persona + team preamble> --model sonnet --effort high --autocompact 400000 --name rein-team-01-developer-01 --mcp-config '{"mcpServers":{"rein-team":…}}' --settings '{…}' 'Introduce yourself to the lead (rein-team-01-lead-01) in one line with SendMessage, then wait for work.'
 # make ~/.config/rein/projects/rein-3fa9c1e2
 # make ~/.local/state/rein/teams/rein-team-01
 # make ~/code/rein/.rein/runs/rein-team-01
 # make ~/code/rein/.rein/specs
 # write ~/code/rein/.rein/runs/rein-team-01/board.md, the task board, from …/templates/en/board.md
 # lead, in this terminal:
-REIN_TEAM_RUN=rein-team-01 REIN_LEAD_MEMORY=~/.claude/projects/-home-me-code-rein/memory claude --remote-control --dangerously-skip-permissions --append-system-prompt-file <lead persona + team> --model opus --effort medium --autocompact 400000 --name rein-team-01-lead-01 --plugin-dir …/mods/rein-hub --settings <lead guard>
+REIN_TEAM_RUN=rein-team-01 REIN_LEAD_MEMORY=~/.claude/projects/-home-me-code-rein/memory claude --remote-control --dangerously-skip-permissions --append-system-prompt-file <lead persona + team> --model opus --effort medium --autocompact 400000 --name rein-team-01-lead-01 --mcp-config '{"mcpServers":{"rein-team":…}}' --settings <lead guard> --plugin-dir …/mods/rein-hub
 ```
 
 Fora de um repositório git (ou com `--no-worktrees`), as linhas `git` não aparecem,

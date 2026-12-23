@@ -52,6 +52,8 @@ export interface LaunchOptions {
    * persona and team text of this launch never reach the model.
    */
   refreshPrompt?: boolean;
+  /** A `--mcp-config` of rein's own: a team's sessions get the server of the team's tools (ADR 0022). */
+  mcpConfig?: string;
   /** The profile of `.env` files a solo or guided session uses (ADR 0018); a team's sessions have the one their record names. */
   profile?: ProfileSession;
 }

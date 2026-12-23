@@ -55,6 +55,7 @@ describe('looking programs up on PATH only', () => {
       'hooks/quota-meter.ts',
       'launch.ts',
       'locations.ts',
+      'mcp/team-tools.ts',
       'project.ts',
       'team/names.ts',
       'team/opencode/binary.ts',

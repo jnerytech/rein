@@ -1,12 +1,17 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { isAccountVar } from '../../src/connection.js';
-import { emptyForwarded, FORWARDED_ENV, forwardedEnv } from '../../src/team/session-args.js';
+import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
+import { teamFromPersonas } from '../../src/team/definition.js';
+import { startTeam } from '../../src/team/launch.js';
+import { realPorts, type TeamPorts } from '../../src/team/ports.js';
+import { emptyForwarded, FORWARDED_ENV, forwardedEnv, leadArgs, memberArgs } from '../../src/team/session-args.js';
 import { TmuxHost } from '../../src/team/tmux-host.js';
 import { hasTmux, tmuxEnv } from '../../src/team/tmux.js';
 import { TMUX } from '../fakes/machine.js';
+import { fakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
 
 const KEY = 'sk-fake-key-1234';
@@ -37,6 +42,37 @@ describe('forwardedEnv', () => {
 
   it('names the empty ones for the member to remove', () => {
     expect(Object.keys(emptyForwarded({ REIN_LANG: 'en', PATH: '/bin', XDG_CONFIG_HOME: '' }))).toEqual(FORWARDED_ENV.filter((name) => name !== 'REIN_LANG' && name !== 'PATH'));
+  });
+});
+
+// ADR 0022, section 4: the lead and every Claude member get the server of the team's tools, and ask nothing to use them.
+describe('the tools of the team in a session', () => {
+  const args = () => {
+    const base = realpathSync(tmpDir('rein-team-tools-'));
+    const cwd = join(base, 'shop');
+    mkdirSync(cwd);
+    const env: NodeJS.ProcessEnv = { XDG_CONFIG_HOME: join(base, 'config'), XDG_STATE_HOME: join(base, 'state'), HOME: base };
+    const { runs, sessions } = realPorts(env);
+    const ports: TeamPorts = { ...fakePorts(new Date('2026-12-23T12:00:00Z'), env), runs, sessions };
+    const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
+    startTeam({ ...teamFromPersonas(['developer']), lang: 'en' }, 'team', catalog, { cwd }, ports);
+    const run = runs.read('shop-team-01');
+    return { lead: leadArgs(run, catalog, undefined, undefined, ports), member: memberArgs(run, run.members[0]!, catalog, undefined, undefined, ports) };
+  };
+
+  it("gives each the server beside the user's own, a flag after it, and allows its three tools by name", () => {
+    for (const argv of Object.values(args())) {
+      expect(argv.filter((arg) => arg === '--mcp-config')).toHaveLength(1);
+      const at = argv.indexOf('--mcp-config');
+      const { mcpServers } = JSON.parse(argv[at + 1]!) as { mcpServers: Record<string, { command: string; args: string[] }> };
+      expect(Object.keys(mcpServers)).toEqual(['rein-team']);
+      expect(mcpServers['rein-team']).toEqual({ command: process.execPath, args: [expect.stringMatching(/mcp[\\/]team-server\.js$/)] });
+      // `--mcp-config` takes several values: what follows its one must be a flag, or a message would be read as one.
+      expect(argv[at + 2]).toBe('--settings');
+      expect(argv).not.toContain('--strict-mcp-config');
+      const { permissions } = JSON.parse(argv[argv.indexOf('--settings') + 1]!) as { permissions: { allow: string[]; deny?: string[] } };
+      expect(permissions.allow).toEqual(['mcp__rein-team__send_message', 'mcp__rein-team__team_status', 'mcp__rein-team__read_board']);
+    }
   });
 });
 
