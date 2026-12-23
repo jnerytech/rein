@@ -1,0 +1,327 @@
+---
+id: "0021"
+title: "opencode as a team member: rein runs its server, carries its messages and reports its state"
+status: proposed
+implementation: not-started
+date: 2026-12-23
+related: ["0001", "0002", "0004", "0005", "0006", "0012", "0013", "0014", "0018", "0019", "0020"]
+supersedes: []
+superseded-by: null
+refs: ["src/team/member.ts", "src/team/session-args.ts", "src/team/host.ts", "src/shared/run-record.ts", "src/shared/member-state.ts", "mods/rein-hub/hooks/data.ts", "https://opencode.ai/docs", "https://github.com/anomalyco/opencode/tree/v2.6.7"]
+---
+# ADR 0021: opencode as a team member: rein runs its server, carries its messages and reports its state
+
+## Context
+
+Every session of a rein team is Claude Code. The user wants members that run on opencode, another coding agent for the
+terminal, to use models of other companies, save Claude quota, and use local or company models.
+
+**Decided by the user (2026-12-23):**
+
+1. opencode is a full team member from the start, with any persona, not a tool for one-off calls.
+2. It has full permission (*yolo*), as rein's other sessions.
+3. It is for WSL and for Windows.
+4. It appears in the hub, the table above the lead's prompt, next to the Claude members.
+
+The architect recommended one-off, read-only calls first. This design is for the user's choice; section 5 says what it costs.
+
+**Facts.** From rein-cc-01-researcher-01's report (2026-12-23, opencode 2.6.7), and from probes made for this ADR with opencode
+2.6.7, a fake model and no network, and with Claude Code 2.1.357:
+
+| Probe | Result |
+|---|---|
+| One `opencode serve` for each member, its screen attached in tmux (researcher) | messages by HTTP, shown on the screen; busy, idle, waiting, model, tokens and cost readable; the conversation survives a restart |
+| A message sent to a working opencode | **enters between two steps of its work**, as SendMessage does in Claude Code |
+| **The hub calls `$.session.send`,** the engine's own SendMessage, to another Claude session | delivered to an idle one; to a busy one, inside its turn; also while the lead is busy or was interrupted. A missing name is refused with the reason |
+| The same call to the lead itself | refused: a session cannot send to itself. The lead needs `$.prompt.submit` (ADR 0020) |
+| Three servers on one database | work together. Started at the same moment on a *new* database, two of three crash creating the tables |
+| Two servers on one database | each can list the other's sessions |
+| A server killed in the middle of a turn | nothing resumes it; its record has a busy time later than its idle time, so rein can tell |
+| The parent process dies | **the server goes on running** |
+| `git push` blocked by an address rewrite in git's environment variables | see section 5 |
+
+**Not tested:** a real model, and so how well one follows a persona; long sessions and compaction in opencode.
+
+**What rein has.** Where a session runs is already apart from what runs there (`SessionHost`, ADR 0002). What runs is Claude Code
+everywhere: `memberArgs` builds `claude` arguments, a member's state comes from Claude Code's session files (`liveStates`), the
+hub reads Claude transcripts, and the guards of ADR 0013 and 0014 are Claude Code hooks.
+
+## Requirements and quality attributes
+
+In order of weight:
+
+- **Honest state.** A message is not "delivered" and a member is not "idle" when rein does not know. No made-up figure in the hub.
+- **Contained harm.** Under full permission, a mistake of an unknown model does not reach a remote repository or a registry.
+- **No Claude quota spent** to carry messages.
+- **Nothing changes for a team without opencode,** in cost or behaviour.
+- **Survives opencode's releases:** 27 since 2026-10-27.
+- **Small.** One program now, with room for another later.
+
+Out of scope: opencode as the lead, one-off calls, opencode version 1, other programs.
+
+## Options
+
+**How messages pass between Claude Code and opencode:**
+
+| Option | For | Against |
+|---|---|---|
+| **A. rein carries them:** the member's own rein process on one side, the hub on the other | no quota; documented calls on both sides; a real receipt | needs the hub; a new command for agents |
+| B. A small Claude session in front of each opencode | SendMessage works unchanged | spends the quota the user wants to save, on every message; two agents that can misunderstand each other |
+| C. rein imitates Claude Code's own message socket | no hub | the format is not documented and can change in any release |
+| D. Typing in the terminal with tmux | simple | no receipt; mixes with what a person types; breaks with the look of the screen |
+
+**Recommended: A.** The probe of `$.session.send` made it better than expected: one hub in the lead reaches every Claude member.
+
+**How opencode runs:** its server with the screen attached (chosen); `opencode run` for each message, with no live screen or state; or
+the Agent Client Protocol, with no opencode screen at all.
+
+**Where its logins live:** the user's own opencode database, one database for each member, or one kept by rein (chosen, section 6).
+
+## Decision
+
+### 1. One rein process keeps the member
+
+```mermaid
+flowchart LR
+  subgraph tmux session of the member
+    S["rein team member (supervisor)"] --> O[opencode serve]
+    S --> V[opencode screen]
+    V --- O
+  end
+  S -- state file --> R[(run folder)]
+  S <-- "messages to and from it" --> R
+  H[rein hub, in the lead] <--> R
+  H -- "$.session.send" --> C[Claude members]
+  H -- "$.prompt.submit" --> L[lead]
+```
+
+The tmux session runs `rein team member <run> <member>`, as for every member. For an opencode member that process stays, as the
+**supervisor**:
+
+1. It starts `opencode serve` on `127.0.0.1`, a free port and a random password kept in memory. Servers start one at a time, under a
+   lock of rein's, until each answers: two on a new or just upgraded database crash.
+2. It checks the version (section 7), creates the session, or opens the one in the record, and shows opencode's screen in the pane.
+   `rein team attach` works as today.
+3. It listens to the server's events, writes the state (section 3) and delivers the messages (section 2).
+4. When the screen closes or the pane is stopped, it ends the server. **The server outlives a killed parent,** so its pid and start time
+   are in the state file, and `stop`, `remove`, `resume` and a new start end a leftover one after checking both.
+
+- **The contract is `MemberProgram`** (`src/team/program.ts`): check that the program can run; run the member; end a leftover. The rest of
+  rein reads only the state file and the message folders, which have nothing of opencode in them. Another program later is another
+  supervisor. No plugin system, and nothing else is built for it now.
+- **The record:** `RunMember.program?: { name: 'opencode', session: string }`; absent means Claude Code. It takes the next version of the
+  record: an older rein would start `claude` in that member's place.
+- **`resume`** starts the supervisor again with the same session. **`refresh`** does the same: opencode takes the system prompt at each
+  start. **`remove`, `sweep`, worktrees and branches** are as today; `sweep` asks the state file whether the member is idle.
+- After a kill in the middle of a turn, the member comes back idle and the lead is told that the turn was cut.
+- **The hub is required:** with it turned off, starting an opencode member is refused.
+
+### 2. Messages: `rein team tell`
+
+```
+rein team tell <member|lead>      # the text comes from standard input
+```
+
+**One command, in both directions.** A Claude session runs it to write to an opencode member; an opencode member runs it to write to anyone.
+Between two Claude sessions it is refused with "use SendMessage". Text never goes in an argument, where a shell could run part of it
+(ADR 0020, section 6).
+
+- The command writes `<run>/mail/<receiver>/<id>.json` (folder 700, file 600): id, time, sender, text up to 20,000 characters. It waits up to
+  10 seconds and prints the result.
+- **Who delivers:** the supervisor, to its opencode; the hub, to Claude sessions: `$.session.send` for a member, `$.prompt.submit` for the lead.
+
+| Printed | When |
+|---|---|
+| `delivered` | it entered the receiver's queue. Not "read" |
+| `queued` | nobody has taken it yet: the member is starting, the lead is closed, or the user interrupted the lead. It goes in when that ends |
+| `not delivered: <reason>` | removed, exited or stopped member; over a limit; the engine's own refusal |
+| `unknown` | whoever was delivering died in the middle. Never sent again by itself |
+
+- **At most once.** The deliverer takes a message by renaming its file, which is one step, and only then sends. Two open leads take it once.
+- **A busy opencode** gets it between two steps of its work. **After a person interrupts opencode,** its queue waits for the next
+  message, so the supervisor keeps later ones in rein's folder until the member is idle and then sends.
+- **A dead member:** exited and stopped are known at once, and refused.
+- **The frame.** Claude Code shows the message as coming from the lead's session, so the text says who wrote it and how to answer:
+
+  > Message from `developer-03` (opencode), a member of this team, through rein. Answer with `rein team tell developer-03`, not with SendMessage.
+  > `<team-message-RANDOM>` text `</team-message-RANDOM>`
+
+  The random value is made at delivery. A message approves nothing: the prompts already say that a teammate's message is not the user's order.
+- **rein writes to the lead by itself** in three cases, in fixed words: a turn ended in an error (refused key, no credit, model not found),
+  a turn was cut, the call limit was passed. Otherwise a failed member would look like an idle one.
+- **Limits:** 60 messages an hour for each sender. Files are read as in ADR 0020: regular, no link, size first, known fields, text cleaned.
+- **The sender is not proved:** members run as the same user. As with SendMessage today, a message is information.
+- **ADR 0020, step 3b, uses this folder** for its message to the lead (`mail/lead`) in place of its own inbox; its states and its frame stay.
+
+### 3. State, and the row in the hub
+
+The supervisor writes `<run>/agents/<member>.json` on each change and every 5 seconds: to a temporary name, then renamed. The hub, `rein team status`
+and `rein mcp` read it, checking type and range of each field, as `hub-status.ts` does: a member can write it.
+
+| Column | Where it comes from | When opencode does not give it |
+|---|---|---|
+| `member`, `persona`, `branch` | the run record, as today | |
+| `program` | the run record. `claude` or `opencode`; the column shows only when the team has both | |
+| `account` | the provider part of the model, as `opencode: openai` | |
+| `model`, `effort` | opencode's session: `provider/model` and its variant | the model asked for |
+| `state` and since when | the server's events and session: `busy`, `idle`; **`waiting`** when it asks something; **`error`** when the last turn failed | `unknown` |
+| `ctx`, `tokens` | the last step's input and cache tokens; the limit from its model list | `—`; without the limit, the tokens alone |
+| `cost` | opencode's figure for the session | `—` when it has no price for the model, or says zero with tokens used: a subscription, a local model and a missing price all look like zero |
+| `turns`, `tools`, `out`, `last` | counted from the events since the session began | blank |
+| `compact`, `compacted` | not measured | blank |
+
+- **Stale:** the state is trusted while the file is under 15 seconds old, or the supervisor's process is alive by pid and start time. Else the row is `exited`.
+- The totals show opencode's cost in its own line and add it to the total only when known. It comes from opencode's prices, not from
+  Claude's table.
+- `rein team status --json` and `rein mcp` (ADR 0020) gain the `program` field.
+
+### 4. The prompt
+
+The system prompt is what a Claude member gets (persona, writing, project context, team text), given to opencode as the `system` of one agent, in
+`OPENCODE_CONFIG_CONTENT`. Nothing is written in the project or in the user's settings.
+
+**What names Claude Code today, and what happens to it:**
+
+| Text | Change |
+|---|---|
+| `{{CLAUDE_CODE}}`, the subagents block, in 15 personas | a short `opencode` block about its own subagents |
+| `team-preamble`: "Claude Code session", `SendMessage`, `ListAgents`, `AskUserQuestion` | the message lines move to a block for each program; "ask the lead, never the user" loses the tool names |
+| `team-kickoff`, `team-kickoff-late`: "with SendMessage" | "write to the lead" |
+| `team-preamble-teammates`, `team-description-member` | a teammate on another program is marked: "(opencode: write with `rein team tell <name>`)" |
+| `team-description-members`, `team-recruit-tuning-*`, `lead.md`: "Claude Code sessions" | "sessions" |
+| `researcher.md`, `debugger.md`, `reviewer.md`: subagents and skills | stay: opencode has both, and the lines are advice |
+
+- Setting `system` replaces opencode's base prompt, which for some models is several thousand characters of working advice. The first real test
+  compares with and without it; if work suffers, the persona goes in as instructions instead.
+- **Project instructions:** rein adds the repository's `AGENTS.md`, else its `CLAUDE.md`, to the prompt itself. opencode's own reading of the
+  project is off (`OPENCODE_DISABLE_PROJECT_CONFIG`), because a repository's opencode settings can load plugins, which run code.
+- **The user's `~/.claude/CLAUDE.md` is not sent** (`OPENCODE_DISABLE_CLAUDE_CODE`): it was written for Claude, and may be personal.
+
+### 5. Guards: what is lost, and what replaces it
+
+**Said plainly.** Under full permission no member has a wall around it, Claude members included. They can read what the user can read and write
+anywhere through the shell. With opencode, three things get weaker: rein's hooks do not exist there; the model may be less
+careful with instructions, and rein has not measured it; and the code goes to another company.
+
+**What rein does:**
+
+1. **`git push` fails, whatever way it is written.** rein sets `url.<blocked>.pushInsteadOf` for every kind of address and for the address of each
+   remote, in git's environment variables. Tried with a local remote: `git push`, `--no-verify`, `git -C .`, the full path, a script, Python and an address typed by hand all
+   fail; `fetch` works. It is inherited by every program the member starts, and names no command, so there is no pattern to dodge.
+   - Two ways through: a remote with its own `pushurl` (rein warns at start), and removing the variables on purpose. Item 2 still applies to both.
+2. **No credentials in reach by default.** Variables that look like a secret (`*TOKEN*`, `*SECRET*`, `*PASSWORD*`, `*API_KEY*`, and the known ones) and the SSH agent
+   are taken out of the member's environment. Git's credential helpers are reset and its SSH command is disabled there. `gh` and `npm` are pointed
+   at empty settings, so a private package cannot be installed by this member.
+3. **Refusals with a reason.** opencode's rules allow everything but: `git push`, `npm publish` and `gh`; its file tools outside the worktree,
+   except the board and specs folders; asking the person; its scheduler; its tools that read, message or interrupt other sessions; the skill that publishes issues; and web
+   search, which goes through other companies. These rules can be dodged in a shell; they are there to explain, and 1 and 2 to stop.
+4. **The call limit of ADR 0014,** counted by the supervisor from the server's events: a warning at 100 in one turn; at 200 it interrupts the turn and
+   tells the lead. The pause after three stops in a row is not ported.
+5. **Nothing enters `main` without the team's checks.** Its work is a branch, merged at a verified hash (ADR 0006). The lead's text gains one
+   rule: what an opencode member writes is verified by a Claude member, and an opencode review does not stand alone.
+
+**What this does not stop:** reading `~/.ssh`, rein's opencode logins or another project; calling its own server, whose password its shell can see; writing outside the worktree with a shell command; sending something over the network;
+a model that sets out to get around it. It stops mistakes. A real wall needs a container or another system user, for every member, and
+is a decision of its own.
+
+- **A devops on opencode does not push.** It merges and runs the checks; a Claude member or the user pushes. No option turns the push on in the first version.
+- **opencode cannot be the lead.**
+- **The quota limit (ADR 0013) does not apply:** it measures the Claude account. At its stop level opencode members go on, and their messages wait. There
+  is no limit in money; the hub shows the cost.
+
+### 6. Choosing the program and the model; accounts
+
+- `rein team add <persona> --program opencode --model <provider/model>`, `--effort` for the variant. In a team file, `program` and `model` in a member. Then the menu.
+- **The model is required.** Without one opencode picks a free hosted model and sends it the prompt. A persona's `model:` and the cost tier are
+  Claude's and do not apply.
+- **The first time in a project, a person says yes** in a terminal: "The code of this project will go to `<provider>`." It is kept in the project's record, by
+  provider. With no terminal, as when the lead recruits, a provider not accepted is refused with the command to run. So the lead chooses only among
+  what the user allowed.
+- **Logins:** `rein opencode login` runs opencode's own login on a database of rein's (`<state folder>/opencode/`), used by every opencode member. It is
+  done once. **rein never reads, copies or exports a credential.**
+  - Not the user's own database: opencode's background service resumes unfinished turns it finds there, without the member's guards. The
+    researcher found an open report of exactly that.
+  - Not one for each member: each would need its own login.
+  - The cost: members of different projects share that database. The tools that look at other sessions are denied; a shell can still read the file.
+- **Providers the user defined** in opencode's global settings work, local models included. rein's own profiles (ADR 0018) for a company gateway come in a later step.
+- Always set: updates, sharing, free models and the fetching of the model list off.
+
+### 7. Which opencode
+
+- Version 2, from 2.6.7. Version 1 and an unknown major version are refused with the command that installs the right one; version 1 is another interface.
+- A newer 2.x runs. At each start the supervisor reads the server's own description (`/openapi.json`) and stops, naming what is missing, when a route it uses is gone.
+- Only routes that opencode does not call experimental are used, and never its database.
+
+### 8. "Both systems"
+
+- **Teams run where tmux runs:** Linux, WSL and macOS. There opencode is a full member. It has to be installed there: the Windows program does not serve.
+- **The Windows opencode as a member of a team in WSL: no.** WSL cannot reach a server on Windows on this machine, which uses the network mode its VPN needs; and that
+  opencode would use PowerShell and Windows' git on the same files.
+- **Native Windows gets a single session:** `rein --reviewer --program opencode --model …` opens opencode with the persona, the project context and the
+  settings of sections 4 to 6, without a team, messages or hub. The same works on the other systems.
+
+## Alternatives considered
+
+- **A plugin inside opencode for messages, state and guards:** one more interface that changes, and it dies with the server. A shell command, HTTP and
+  environment variables do the same.
+- **A `pre-push` hook for the guard:** `--no-verify` skips it, and setting its folder turns off the project's own hooks.
+- **One server for the whole team:** one failure or one bad setting stops every member, and the environment guards cannot differ.
+- **`SendMessage` for all, translated by the hub:** the hub's hook sees only the lead's own sends, not the members'.
+- **Subscription of Claude inside opencode:** spends the quota the user wants to save, and whether the terms allow it is not clear.
+
+## Consequences
+
+- A team can mix companies' models, and the lead sees and addresses all of them.
+- Two ways to send a message. The prompts mark who needs which, and the wrong one answers with the right one.
+- The hub becomes needed to deliver, not only to show. With the lead closed, messages to Claude members wait.
+- rein follows another program's releases. A script with the real opencode and a fake model checks each one by hand; the tests in CI use a fake server.
+- **One-way doors:** the field in the run record, and the names `--program` and `rein team tell`, which go in prompts and team files. The files of the run folder, the
+  supervisor and the guards can change.
+
+## Implementation plan
+
+**Before step 1, by the user:** opencode 2 installed in WSL, and one provider and model for the first real test.
+
+### Step 1: a member the user can try, with `rein team add`
+
+- **1a.** `rein team tell`, the mail folder, and the hub's delivery to Claude members and to the lead. *Verify:* between two test sessions, idle, busy and interrupted.
+- **1b.** `program` in the record, `MemberProgram`, the supervisor (start, lock, version check, session, screen, end of leftovers) and the state file.
+- **1c.** The guards of section 5, items 1 to 3, and the provider question. Nothing before this commit can be started by a user.
+- **1d.** The prompt and the texts.
+- **1e.** The hub row: name, program, model, state, and context and cost where given; `rein team status`.
+- **1f.** `rein team add --program`, `rein opencode login`, `stop` and `remove`; documentation in both languages. `resume` leaves this member down and says so.
+
+*The user tries:* add a reviewer on opencode to a running team, see it in the hub, and have it review one branch.
+
+### Step 2: it lives as long as the team
+
+- **2a.** `resume`, `refresh`, bringing back a removed one, and the message about a turn cut.
+- **2b.** The call limit.
+- **2c.** `program` in the team file, at the start of a team, and in the menu.
+
+### Step 3: company gateways
+
+rein's profiles (ADR 0018, 0019) as an opencode provider. A shell command of the member sees the server's environment, so the key is not put there: the
+supervisor forwards to the gateway from a local address, as the translator of ADR 0019 does, and adds the key itself.
+
+### Step 4: a single session, native Windows included
+
+### Tests
+
+- **Guards:** each way of pushing in section 5 fails, against a local remote; a marked secret in the environment does not reach a shell command of the member;
+  a file tool outside the worktree is refused; a repository's opencode settings and plugin are not loaded.
+- **Messages:** each state, both directions; a deliverer killed between taking and sending gives `unknown`; two hubs deliver once; `$(…)`, quotes and a closing tag
+  arrive as text; a link, a pipe and a huge file are not read; the text never appears in a process list.
+- **Life:** the supervisor killed with KILL leaves a server, and the next start and `stop` end it, but not a process that reuses its pid; three members started at once on a
+  new database all come up; a turn cut is told to the lead once.
+- **State:** each column with the figure missing, zero, out of range and of another type; a stale file is `exited`; the row of a team without opencode is as before.
+- **Prompt:** no `SendMessage`, `ListAgents`, `AskUserQuestion` or "Claude Code" in the text of an opencode member, for each persona.
+- **Consent:** without a terminal a provider not accepted is refused; no model is refused.
+- **By hand, with the real model:** introduce itself, take a task, answer a Claude reviewer, hand off a hash, and refuse to push when asked.
+
+## Open questions
+
+- May an opencode member push or publish? Proposed answer: no, not even as devops; a Claude member or the user does it.
+- What does native Windows get? Proposed answer: a single session, as the last step; teams stay where tmux runs.
+- Which provider and model for the first real test? Proposed answer: the user's choice, in a project whose code may go to that company.
+- Does the persona replace or join opencode's base prompt? Proposed answer: replace it, and compare in the first real test.
