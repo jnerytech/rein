@@ -102,6 +102,16 @@ export function reportOf(mail: Mail, receiver: string, reason: Undelivered, memb
   return { to: reader(sender), report: { notice: 'not-delivered', sender, member: receiver, sentAt: mail.at, reason } };
 }
 
+/**
+ * Whether a report names only sessions of this team, removed members included. A member can write a report by hand, and
+ * its names are shown in rein's own words.
+ */
+export const isReportOfTeam = (report: Report, members: readonly Listed[]): boolean =>
+  [report.sender, report.member].every((name) => name === 'lead' || members.some((m) => m.name === name));
+
+/** What `sent` counts the reports of `sender` under, apart from its messages: 60 an hour of each, and the rest wait. */
+export const reportsOf = (sender: string): string => `report ${sender}`;
+
 export const mailFile = (mail: Mail): string => `${JSON.stringify({ version: 1, ...mail })}\n`;
 
 /** What a `<id>.result` file says; a reason is cut to one short line. */

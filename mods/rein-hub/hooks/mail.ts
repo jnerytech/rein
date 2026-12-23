@@ -7,7 +7,7 @@
 
 import type { EngineInterface } from 'claude-code'
 
-import { frameForClaude, isMailId, isMailName, lastHour, MAIL_PER_HOUR, mailFile, mailId, mailRoot, MAX_MAIL_BYTES, noticeText, NOTICE_EVERY_MS, parseMail, reportOf, type Mail, type MailResult } from '../shared/mail.js'
+import { frameForClaude, isMailId, isMailName, isReportOfTeam, lastHour, MAIL_PER_HOUR, mailFile, mailId, mailRoot, MAX_MAIL_BYTES, noticeText, NOTICE_EVERY_MS, parseMail, reportOf, reportsOf, type Mail, type MailResult } from '../shared/mail.js'
 import { migrateRun, type RunMember, type TeamRun } from '../shared/run-record.js'
 import type { HubRow } from '../types'
 
@@ -58,7 +58,13 @@ function target(run: TeamRun, receiver: string): { member?: RunMember } | { why:
 function words(run: TeamRun, mail: Mail, receiver: string, toLead: boolean, room: Mailroom, now: number): { text: string; count: () => void } | { why: string } | 'wait' {
   const programOf = (m: RunMember) => (m.program?.name === 'opencode' ? 'opencode' : 'another program')
   if ('notice' in mail) {
-    if (mail.notice === 'not-delivered') return { text: noticeText(mail, receiver, run.options.lang), count: () => {} }
+    if (mail.notice === 'not-delivered') {
+      if (!isReportOfTeam(mail, run.members)) return { why: 'the notice names no session of this team' }
+      const key = reportsOf(mail.sender)
+      const reported = () => lastHour(room.sent.get(key) ?? [], now)
+      if (reported().length >= MAIL_PER_HOUR) return 'wait'
+      return { text: noticeText(mail, receiver, run.options.lang), count: () => room.sent.set(key, [...reported(), now]) }
+    }
     const about = run.members.find(m => m.name === mail.member && m.program !== undefined && !m.removedAt)
     if (!toLead || !about) return { why: 'the notice is about no member on another program' }
     const key = `${mail.member}/${mail.notice}`

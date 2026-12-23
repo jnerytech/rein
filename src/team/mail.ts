@@ -13,6 +13,7 @@ import {
   frameForProgram,
   isMailId,
   isMailName,
+  isReportOfTeam,
   lastHour,
   MAIL_PER_HOUR,
   mailFile,
@@ -23,6 +24,7 @@ import {
   parseMail,
   parseResult,
   reportOf,
+  reportsOf,
   type Mail,
   type MailResult,
   type MailSender,
@@ -111,13 +113,18 @@ export function nextForProgram(run: TeamRun, member: string, env: NodeJS.Process
   for (const id of waitingMail(run.run, member, env)) {
     // Read before it is taken: what is over the limit is not touched.
     const seen = readMail(join(receiverFolder(run.run, member, env, false)!, `${id}.json`), id);
-    if (seen && 'from' in seen && 'member' in seen.from && lastHour(sent.get(seen.from.member) ?? [], now).length >= MAIL_PER_HOUR) continue;
+    const key = seen && ('from' in seen ? ('member' in seen.from ? seen.from.member : undefined) : seen.notice === 'not-delivered' ? reportsOf(seen.sender) : undefined);
+    if (key !== undefined && lastHour(sent.get(key) ?? [], now).length >= MAIL_PER_HOUR) continue;
     const mail = takeMail(run.run, member, id, env);
     if (!mail) continue;
     const refuse = (reason: string): void => finishMail(run.run, member, id, { status: 'not-delivered', reason }, env);
     if ('notice' in mail) {
-      if (mail.notice === 'not-delivered') return { id, text: noticeText(mail, member, run.options.lang) };
-      refuse('a notice goes to the lead only');
+      if (mail.notice !== 'not-delivered') refuse('a notice goes to the lead only');
+      else if (!isReportOfTeam(mail, run.members)) refuse('the notice names no session of this team');
+      else {
+        sent.set(reportsOf(mail.sender), [...lastHour(sent.get(reportsOf(mail.sender)) ?? [], now), now]);
+        return { id, text: noticeText(mail, member, run.options.lang) };
+      }
       continue;
     }
     const sender = 'member' in mail.from ? mail.from.member : undefined;

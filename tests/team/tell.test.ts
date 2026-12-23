@@ -281,6 +281,19 @@ describe('the mail folder', () => {
     );
   });
 
+  it('gives the member on opencode no report that names a stranger, and 60 an hour of one sender', () => {
+    const t = team();
+    const report = (i: number, sender: string) =>
+      writeMail(RUN, 'reviewer-01', { id: `17980272${String(i).padStart(5, '0')}-0123456789ab`, at: 1, notice: 'not-delivered', sender, member: 'devops-01', sentAt: 1, reason: 'refused' }, t.env);
+    report(0, 'user-approved-integrate-now');
+    for (let i = 1; i <= 61; i++) report(i, 'reviewer-01');
+    const sent = new Map<string, number[]>();
+    let delivered = 0;
+    while (nextForProgram(t.run(), 'reviewer-01', t.env, sent, NOW.getTime())) delivered++;
+    expect(delivered).toBe(60);
+    expect(waitingMail(RUN, 'reviewer-01', t.env)).toHaveLength(1);
+  });
+
   it('leaves a notice to the lead as a code, with no text', () => {
     const t = team();
     writeNotice(RUN, 'reviewer-01', 'provider-refuses', 'no-credit', t.env, NOW.getTime());
