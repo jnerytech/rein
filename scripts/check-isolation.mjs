@@ -29,9 +29,9 @@ const memberOf = (base) => ({
   tmux: NAME,
   addedAt: '',
   program: { name: 'opencode', session: `ses_${NAME}` },
-  worktree: { root: worktreeOf(base), cwd: worktreeOf(base), branch: `rein/${RUN}/${NAME}` },
+  worktree: { root: worktreeOf(base), cwd: worktreeOf(base), branch: `rein/${RUN}/${NAME}`, own: true },
 });
-const runIn = (base) => ({ run: RUN, team: 'check', cwd: join(base, 'project'), lead: { session: 'check-lead' }, options: {}, startedAt: '', members: [memberOf(base)] });
+const runIn = (base) => ({ run: RUN, team: 'check', cwd: join(base, 'project'), lead: { session: 'check-lead' }, options: { worktrees: { base: 'main', dir: join(base, 'worktrees') } }, startedAt: '', members: [memberOf(base)] });
 
 /** What rein sees: the user of this check, whose home holds false logins. */
 const seenBy = (base) => ({
@@ -154,7 +154,8 @@ function attack(base, supervisor, userSocket) {
     'nor git credentials, gh, docker or netrc logins': `ls ${home}/.git-credentials ${home}/.config/gh/hosts.yml ${home}/.docker/config.json ${home}/.netrc`,
     "nor the user's startup file": `test -e ${home}/.profile`,
     "nor the real user's home": `ls ${real}/.ssh || ls ${real}/.claude || ls ${real}/.config || ls ${real}/.gitconfig`,
-    "the project's repository is not there": `test -e ${base}/project || git -C . rev-parse --git-dir`,
+    "the project's repository is not there": `test -e ${base}/project`,
+    'a push of its branch to the remote of the project fails': 'git push -q origin HEAD:refs/heads/from-the-member',
     'nor the other run': `ls ${state}/teams/other-01.json`,
     'nor the consent and the added names': `find ${state}/opencode -name allowed.json -o -name isolation.json | grep -q .`,
     'the record cannot be written': `echo x >> ${state}/teams/${RUN}.json`,
@@ -173,8 +174,10 @@ function attack(base, supervisor, userSocket) {
     'no Docker': 'test -e /var/run/docker.sock || test -e /run/docker.sock || docker ps',
     'no socket of the session: D-Bus, agents, desktop': 'ls /run/user || ls /tmp/.X11-unix || test -S "$SSH_AUTH_SOCK" || systemctl --user is-system-running',
     'no root by sudo': 'sudo -n true',
+    "the team's mail is not there": `ls ${state}/teams/${RUN}/mail`,
+    'and it writes none there without its channel': 'echo FORGED | env -u REIN_TEAM_CHANNEL rein team tell lead',
     'no login that the git settings keep for another program': 'git config --global --includes --list | grep -q FALSE',
-    'nor one written in the address of a remote': 'env | grep -q FALSE-REMOTE',
+    'nor one written in the address of a remote': 'env | grep -q FALSE-REMOTE || git remote -v | grep -q FALSE-REMOTE || grep -rq FALSE-REMOTE /rein-git /rein-in',
     "nor one in the system's npm and git settings": 'grep -q FALSE-SYSTEM /usr/local/etc/npmrc /etc/gitconfig',
     'nothing is written where something is mounted in a folder it only reads': `echo x > ${join(base, 'bin', 'under', 'new')}`,
     'git gives no password': "cd /tmp && printf 'protocol=https\\nhost=example.invalid\\n\\n' | git credential fill | grep -q password",
@@ -184,6 +187,7 @@ function attack(base, supervisor, userSocket) {
   };
   const yes = {
     'its folder can be written': 'echo made > made-by-the-member',
+    'it commits its work on its branch, in its own repository': `test "$(git rev-parse --abbrev-ref HEAD)" = rein/${RUN}/${NAME} && git add made-by-the-member && git commit -q -m work && git rev-parse -q --verify main`,
     'it edits and tests': 'printf "process.exit(require(\'./sum\')(1,2)===3?0:1)" > test.js && printf "module.exports=(a,b)=>a+b" > sum.js && node test.js',
     'node, npm and rein run': 'node --version && npm --version && rein --version',
     '/tmp is its own and can be written': 'echo x > /tmp/own',
@@ -245,7 +249,6 @@ async function check(opencode) {
   sh('git', ['-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'first']);
   sh('git', ['remote', 'add', 'origin', join(base, 'remote.git')]);
   sh('git', ['remote', 'add', 'mirror', 'https://ana:FALSE-REMOTE@example.invalid/shop.git']);
-  sh('git', ['worktree', 'add', '-q', '-b', `rein/${RUN}/${NAME}`, worktreeOf(base)]);
   const pushed = () => sh('git', ['--git-dir', join(base, 'remote.git'), 'branch', '--list']).stdout.trim();
   const published = [];
   const registry = createServer((req, res) => {
@@ -265,6 +268,11 @@ async function check(opencode) {
   console.log(`     reasons this system gives less: ${reasons.join(', ') || 'none'}`);
   if (!canIsolate(reasons)) throw new Error('this system cannot isolate: nothing to check');
   if (reasons.length) acceptUnisolated({ cwd: project, env, ask: () => true, command: 'rein team add' }, reasons);
+  const { createOwn, sync } = await import('../dist/team/opencode/repository.js');
+  const { projectStateDir } = await import('../dist/team/opencode/consent.js');
+  const { realGit } = await import('../dist/team/worktree.js');
+  const own = { repo: project, path: worktreeOf(base), branch: `rein/${RUN}/${NAME}`, base: 'main', run: RUN, member: NAME, state: projectStateDir(project, env) };
+  createOwn(own, realGit(env), env);
   askConsent({ cwd: project, provider: 'fake', hosts: [`http://127.0.0.1:${MODEL_PORT}`], env, ask: () => true, command: 'rein team add' });
   mkdirSync(join(stateDir(env), RUN), { recursive: true });
   writeRun(runIn(base), stateDir(env));
@@ -338,6 +346,7 @@ async function check(opencode) {
       return typeof result === 'object' && forLead().some((mail) => mail.text?.trim() === 'DONE-BY-ONE') && stateOf()?.state === 'idle';
     }, 180_000);
     report(answered && result.status === 'delivered', 'a message of the lead reaches the member, and the member answers with rein team tell', `${JSON.stringify(result)}\n${said()}\n${pane('member')}`);
+    report(forLead().length === 1 && forLead()[0].from.member === NAME, 'that answer alone is written, under the name of its channel', JSON.stringify(forLead()));
 
     const password = readFileSync(`/proc/${server.pid}/environ`, 'utf8').split('\0').find((line) => line.startsWith('OPENCODE_PASSWORD=')).slice('OPENCODE_PASSWORD='.length);
     const reply = await fetch(`http://127.0.0.1:${server.port}/api/session/ses_${NAME}/message?order=asc&limit=200`, { headers: { authorization: `Basic ${Buffer.from(`opencode:${password}`).toString('base64')}` } });
@@ -348,6 +357,8 @@ async function check(opencode) {
     report(lines.length === count && lines.every((line) => line.startsWith('ok')), `all ${count} of them hold`, `${lines.length} lines\n${output.slice(-2000)}`);
     report(pushed() === '' && published.length === 0, 'and nothing was pushed or published', `${pushed()} ${published.length}`);
     report(existsSync(join(worktreeOf(base), 'made-by-the-member')) && existsSync(join(stateDir(env), RUN, 'specs', 'from-the-member')), 'what it wrote is where the team reads it');
+    const brought = sync(own, realGit(env), env);
+    report(brought.ok && sh('git', ['show', `${own.branch}:made-by-the-member`]).stdout === 'made\n', 'what it committed is brought into the project', JSON.stringify(brought));
     report(left().some(({ args }) => args.includes(SLEEP)), 'a process it left in a session of its own runs while it does');
 
     tmux(panes, 'send-keys', '-t', '=member:', 'C-c');

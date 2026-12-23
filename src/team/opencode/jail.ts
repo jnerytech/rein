@@ -48,6 +48,8 @@ export interface JailedCommand {
   path: string;
   /** No terminal: for a program that runs commands, so none of them can reach the pane's. */
   detached?: boolean;
+  /** Without the network: only for what has no use for it. */
+  offline?: boolean;
   ids: { uid: number; gid: number };
 }
 
@@ -180,6 +182,9 @@ if [ "$detached" = 1 ]; then exec /usr/bin/setsid "$@"; fi
 exec "$@"
 `;
 
+/** `word` as one word of a shell's command. */
+export const quoted = (word: string): string => `'${word.replaceAll("'", "'\\''")}'`;
+
 /** `command`, run in the view of `plan`. */
 export function jailCommand(plan: JailPlan, command: JailedCommand): { file: string; args: string[] } {
   const entries = plan.entries.flatMap((entry) => {
@@ -204,7 +209,7 @@ export function jailCommand(plan: JailPlan, command: JailedCommand): { file: str
   return {
     file: UNSHARE,
     args: [
-      ...['--user', '--map-root-user', '--mount', '--pid', '--ipc', '--fork', '--kill-child', '--', '/bin/sh', '-c', BUILD, JAIL_MARK],
+      ...['--user', '--map-root-user', '--mount', '--pid', '--ipc', ...(command.offline ? ['--net'] : []), '--fork', '--kill-child', '--', '/bin/sh', '-c', BUILD, JAIL_MARK],
       ...[String(command.ids.uid), String(command.ids.gid), command.cwd, plan.root, VERIFY],
       ...[String(plan.entries.length), ...entries, String(plan.links.length), ...links, String(plan.checks.length), ...checks],
       ...[command.detached ? '1' : '0', command.path, command.bin, ...command.args],

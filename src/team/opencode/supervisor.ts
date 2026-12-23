@@ -14,7 +14,7 @@ import { reinStateDir } from '../../locations.js';
 import { AGENT_STATE_BEAT_MS, AGENT_STATE_VERSION, agentStatePath, MAX_AGENT_STATE_BYTES, parseAgentState, programModelProblem, type AgentProcess, type AgentState } from '../../shared/agent-state.js';
 import { MEMBER_NAME } from '../../shared/hub-status.js';
 import { MEMBER_NAME_ENV, writeNotice } from '../mail.js';
-import type { GuardedSettings, MemberLaunch, MemberProgram } from '../program.js';
+import type { GuardedSettings, MemberLaunch, MemberProgram, MemberGuards } from '../program.js';
 import { stateDir, takeLock, type RunMember, type TeamRun } from '../registry.js';
 import { RUN_ENV } from '../session-args.js';
 import { ApiError, type Api } from './api.js';
@@ -223,7 +223,7 @@ function follow(
   session: string,
   watch: SessionWatch,
   write: () => void,
-  ports: Required<Pick<SupervisorPorts, 'notify' | 'say' | 'beatMs'>>,
+  ports: Required<Pick<SupervisorPorts, 'notify' | 'say' | 'beatMs'>> & { sync: NonNullable<MemberGuards['sync']> },
 ): { listening: Promise<void>; stop: () => Promise<void> } {
   let stopped = false;
   let gather: NodeJS.Timeout | undefined;
@@ -250,6 +250,13 @@ function follow(
   };
   const ends = async (): Promise<unknown[]> => array(data(await server.api.call('GET', `/api/session/${session}/message?order=desc&limit=${ENDS_LOOKED}&type=idle`)));
   let waiting = false;
+  /** The end of a turn that was last seen, and what was last said of work that could not be brought out. */
+  const end = (): string => {
+    const { state, stateSince, turns } = watch.figures();
+    return state === 'idle' || state === 'error' ? `${turns} ${stateSince}` : '';
+  };
+  let ended = end();
+  let unsynced: string | undefined;
   /** One at a time, so an older answer never lands after a newer one, and at most one more waiting: a server that hangs piles none up. */
   const refresh = (): Promise<void> => {
     if (waiting) return work;
@@ -277,6 +284,13 @@ function follow(
         if (message !== untold) ports.say(`rein: the lead could not be told yet: ${message}`);
         untold = message;
       }
+      const now = end();
+      const out = now !== '' && now !== ended;
+      if (now !== '') ended = now;
+      const why = ports.sync({ out });
+      // Once for each reason: it is written over opencode's screen.
+      if (why !== undefined && why !== unsynced) ports.say(`rein: ${why}`);
+      if (out) unsynced = why;
       if (!stopped) save();
     });
     return work;
@@ -406,7 +420,7 @@ async function keep(launch: MemberLaunch, ports: SupervisorPorts): Promise<numbe
     await openSession(server.api, settings.session, settings.model, cwd);
     watch.first(await messages(server.api, settings.session), await ask(server.api, settings.session));
     write();
-    following = follow(server, settings.session, watch, write, { notify, say, beatMs });
+    following = follow(server, settings.session, watch, write, { notify, say, beatMs, sync: (what) => guards.sync?.(what) });
     // Stopped while it was starting: the pane may be gone, so no screen is opened.
     if (stopping) return 0;
     // Not in the member's folder: the screen would run the plugins the project holds.
@@ -439,6 +453,9 @@ async function keep(launch: MemberLaunch, ports: SupervisorPorts): Promise<numbe
     const left = await server?.stop();
     stopKeeping?.();
     if (left) say(`rein: ${left}`);
+    // What it committed last: with a turn that never ended, and after the pane was closed.
+    const unsynced = server ? guards.sync?.({ out: true, closed: !left }) : undefined;
+    if (unsynced !== undefined) say(`rein: ${unsynced}`);
     // With its server ended there is nothing left to say: with no file the member reads as its session does.
     if (readAgentState(run, settings.name, env)?.supervisor.pid === process.pid) removeState(path);
     for (const name of ['SIGHUP', 'SIGINT', 'SIGTERM'] as const) process.off(name, onSignal);

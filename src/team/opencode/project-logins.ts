@@ -20,6 +20,12 @@ const USER_IN_ADDRESS = /:\/\/[^/\s"']+:[^/\s"']*@/;
 /** A value that only names variables is no login: they are not passed to a member. */
 const REFERENCES = /^(\$\{[^}]*\})+$/;
 
+/**
+ * `url` without a login written in it: of an http address anything before the host, of another one a password. What is
+ * left is its scheme, which as a rewrite of git's is still the longest one that takes the address.
+ */
+export const withoutLogin = (url: string): string => url.replace(/^(https?:\/\/)[^/]*@/is, '$1').replace(/^([a-z][a-z0-9+.-]*:\/\/)[^/]*:[^/]*@/is, '$1');
+
 /** Whether a line of one of these files gives a login. */
 export function givesLogin(line: string): boolean {
   const trimmed = line.trim();

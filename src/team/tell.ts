@@ -3,12 +3,14 @@
  * runs on another program. The text comes from standard input, never from an argument. The sender is a claim: the
  * members run as the same user, so a message is information, as with SendMessage.
  */
+import { setTimeout as delay } from 'node:timers/promises';
 import { RefusedError, UsageError } from '../args.js';
 import { clean } from '../shared/clean-text.js';
 import { MAIL_PER_HOUR, MAX_MAIL_TEXT, maySend, type MailResult, type MailSender } from '../shared/mail.js';
 import { isStopped } from '../shared/quota.js';
 import { findMember } from './commands.js';
 import { countSent, finishMail, mailState, markQueued, MEMBER_NAME_ENV, newMailId, sentLastHour, takeMail, tellDropped, writeMail } from './mail.js';
+import { askChannel, CHANNEL_ENV } from './opencode/channel.js';
 import { memberHost, type TeamPorts } from './ports.js';
 import { hostOf, refuseOlder, type RunMember, type TeamRun } from './registry.js';
 import { RUN_ENV } from './session-args.js';
@@ -80,26 +82,44 @@ function unreachable(run: TeamRun, sender: Party, receiver: Party, ports: TeamPo
   return probe(member) === 'running' ? undefined : `${member.name} is not running`;
 }
 
-export function tell(to: string, text: string, ports: TeamPorts): Told {
-  const id = ports.env[RUN_ENV];
+/** An isolated member whose request its supervisor got over the member's own channel: the name is a fact there. */
+export interface Outside {
+  run: string;
+  member: string;
+  /** Brings the member's commits into the project before the message can speak of them; why not, when it cannot. */
+  bringOver(): string | undefined;
+}
+
+/** A message that is written, and waits to be taken. */
+interface Sent {
+  run: string;
+  sender: string;
+  receiver: string;
+  id: string;
+}
+
+/** Writes the message, or says why not; `sent` when there is a delivery to wait for. */
+function post(to: string, text: string, ports: TeamPorts, outside?: Outside): { told: Told } | { sent: Sent } {
+  const id = outside ? outside.run : ports.env[RUN_ENV];
   if (!id) throw new TellRefusal('no_team_session', 'rein team tell is run by a session of a team: this one is in none.');
-  if (!clean(text).trim()) throw new TellRefusal('bad_text', 'There is no text: write it to a file and run rein team tell <member|lead> < <file>.');
-  if (text.length > MAX_MAIL_TEXT) throw new TellRefusal('bad_text', `A message has at most ${MAX_MAIL_TEXT} characters; this one has ${text.length}.`);
+  checkText(text);
   const run = ports.runs.read(id);
   refusing('older_team', () => refuseOlder(run));
-  const sender = senderOf(run, ports);
+  const sender = outside ? isolatedSender(run, outside.member) : senderOf(run, ports);
   const receiver = receiverOf(run, to);
   if (sender.name === receiver.name) throw new TellRefusal('yourself', `You are ${sender.name}: write to another session of the team.`);
   if (sender.member?.program === undefined && receiver.member?.program === undefined) {
     const session = receiver.member?.session ?? run.lead.session;
     throw new UseSendMessage(`${receiver.name} runs on Claude Code, as you do: use SendMessage (session ${session}).`);
   }
-  const refused = (reason: string): Told => ({ line: `not delivered: ${reason}`, isOnItsWay: false });
+  const refused = (reason: string): { told: Told } => ({ told: { line: `not delivered: ${reason}`, isOnItsWay: false } });
   const why = unreachable(run, sender, receiver, ports);
   if (why !== undefined) return refused(why);
   const from: MailSender = { member: sender.name };
   const now = ports.now().getTime();
   if (sentLastHour(run.run, from, ports.env, now) >= MAIL_PER_HOUR) return refused(`you sent ${MAIL_PER_HOUR} messages in the last hour, which is the limit`);
+  const unsynced = outside?.bringOver();
+  if (unsynced !== undefined) return refused(unsynced);
   const mail = { id: newMailId(now), at: now, from, text };
   // Counted first: a count that fails after the message is written would read as a message not sent, and it would be sent twice.
   try {
@@ -109,8 +129,45 @@ export function tell(to: string, text: string, ports: TeamPorts): Told {
   }
   writeMail(run.run, receiver.name, mail, ports.env);
   // Nobody takes it until the team continues: there is nothing to wait for.
-  if (receiver.member?.program === undefined && isStopped(run.options, run.quotaState)) return held(run.run, sender.name, receiver.name, mail.id, ports);
-  return waitFor(run.run, sender.name, receiver.name, mail.id, ports);
+  if (receiver.member?.program === undefined && isStopped(run.options, run.quotaState)) return { told: held(run.run, sender.name, receiver.name, mail.id, ports) };
+  return { sent: { run: run.run, sender: sender.name, receiver: receiver.name, id: mail.id } };
+}
+
+function isolatedSender(run: TeamRun, name: string): Party {
+  const member = run.members.find((m) => m.name === name && m.program !== undefined && !m.removedAt);
+  if (!member) throw new TellRefusal('not_a_session', `${name} is not a member of team ${run.run} any more.`);
+  return { name, member };
+}
+
+function checkText(text: string): void {
+  if (!clean(text).trim()) throw new TellRefusal('bad_text', 'There is no text: write it to a file and run rein team tell <member|lead> < <file>.');
+  if (text.length > MAX_MAIL_TEXT) throw new TellRefusal('bad_text', `A message has at most ${MAX_MAIL_TEXT} characters; this one has ${text.length}.`);
+}
+
+export function tell(to: string, text: string, ports: TeamPorts): Told {
+  // Isolated, a member has no mail folder: the supervisor, outside, writes for it.
+  if (ports.env[CHANNEL_ENV]) {
+    checkText(text);
+    return askChannel({ send: to, text }, ports.env);
+  }
+  const posted = post(to, text, ports);
+  if ('told' in posted) return posted.told;
+  for (let waited = 0; ; waited += POLL_MS) {
+    const told = outcome(posted.sent, waited, ports);
+    if (told) return told;
+    ports.sleep(POLL_MS);
+  }
+}
+
+/** `tell` as a supervisor runs it for its isolated member: it goes on with its work while the delivery is waited for. */
+export async function tellFor(outside: Outside, to: string, text: string, ports: TeamPorts): Promise<Told> {
+  const posted = post(to, text, ports, outside);
+  if ('told' in posted) return posted.told;
+  for (let waited = 0; ; waited += POLL_MS) {
+    const told = outcome(posted.sent, waited, ports);
+    if (told) return told;
+    await delay(POLL_MS);
+  }
 }
 
 const toldOf = (result: MailResult): Told =>
@@ -142,19 +199,16 @@ function held(run: string, sender: string, receiver: string, id: string, ports: 
   return { line: "queued: the team's quota limit has stopped it, so this goes in when the team continues", isOnItsWay: true };
 }
 
-function waitFor(run: string, sender: string, receiver: string, id: string, ports: TeamPorts): Told {
-  for (let waited = 0; ; waited += POLL_MS) {
-    const state = mailState(run, receiver, id, ports.env);
-    if (typeof state === 'object') return toldOf(state);
-    if (waited >= WAIT_MS) {
-      const taken = takeBack(run, sender, receiver, id, ports);
-      if (taken) return taken;
-      // Marked, then read once more: a deliverer that ended in between saw no mark.
-      markQueued(run, receiver, id, ports.env);
-      const last = mailState(run, receiver, id, ports.env);
-      if (typeof last === 'object') return toldOf(last);
-      return state === 'waiting' ? { line: 'queued', isOnItsWay: true } : { line: 'unknown', isOnItsWay: false };
-    }
-    ports.sleep(POLL_MS);
-  }
+/** What became of a message, after `waited` milliseconds; undefined while there is still something to wait for. */
+function outcome({ run, sender, receiver, id }: Sent, waited: number, ports: TeamPorts): Told | undefined {
+  const state = mailState(run, receiver, id, ports.env);
+  if (typeof state === 'object') return toldOf(state);
+  if (waited < WAIT_MS) return undefined;
+  const taken = takeBack(run, sender, receiver, id, ports);
+  if (taken) return taken;
+  // Marked, then read once more: a deliverer that ended in between saw no mark.
+  markQueued(run, receiver, id, ports.env);
+  const last = mailState(run, receiver, id, ports.env);
+  if (typeof last === 'object') return toldOf(last);
+  return state === 'waiting' ? { line: 'queued', isOnItsWay: true } : { line: 'unknown', isOnItsWay: false };
 }

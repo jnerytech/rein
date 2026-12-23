@@ -6,11 +6,16 @@ import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { projectStateDir } from '../../../src/team/opencode/consent.js';
+import { askConsent, projectStateDir } from '../../../src/team/opencode/consent.js';
 import { memberEnvironment, opencodeGuards, screenFolder, settingsDir, unblockedPush } from '../../../src/team/opencode/guards.js';
 import { textsFor } from '../../../src/team/opencode/texts.js';
 import { acceptUnisolated, canIsolate, isolationReasons, type Reason } from '../../../src/team/opencode/isolation.js';
 import { isolate, type IsolationRequest } from '../../../src/team/opencode/member-view.js';
+import { createOwn } from '../../../src/team/opencode/repository.js';
+import { stateDir } from '../../../src/team/registry.js';
+import { realGit } from '../../../src/team/worktree.js';
+import { gitCopies } from '../../../src/team/opencode/settings-copies.js';
+import { programPath } from '../../../src/program-path.js';
 import { givesLogin, removeProjectLogins } from '../../../src/team/opencode/project-logins.js';
 import type { RunMember, TeamRun } from '../../../src/team/registry.js';
 import { WINDOWS } from '../../fakes/machine.js';
@@ -71,6 +76,74 @@ describe('a line that gives a login for publishing', () => {
   );
 });
 
+describe.skipIf(WINDOWS)("the copy of the user's git settings", () => {
+  const copied = (settings: string) => {
+    const s = setup();
+    writeFileSync(s.at('home', '.gitconfig'), settings);
+    const [copy] = gitCopies(s.seen, s.at('home'));
+    return s.git(s.base, 'config', '--file', copy!.src, '--list').split('\n').filter(Boolean);
+  };
+
+  it('leaves out every setting that holds a password, or that rein cannot tell holds none', () => {
+    const left = copied(`[http]
+\tproxy = ana:FALSE@proxy.invalid:3128
+[http "https://example.invalid/"]
+\tproxy = FALSE@proxy.invalid
+[remote "x"]
+\tproxy = ana:FALSE@proxy.invalid
+[alias]
+\tup = !curl -u ana:FALSE https://example.invalid
+\tsh = !deploy FALSE
+\tfetch-it = -c http.extraHeader=X:FALSE fetch
+[core]
+\tsshCommand = sshpass -p FALSE ssh
+\teditor = env FALSE=1 vim
+[filter "x"]
+\tclean = x --key FALSE
+\trequired = true
+[merge "x"]
+\tdriver = x -k FALSE %O %A %B
+[url "https://example.invalid/"]
+\tinsteadOf = ana:FALSE@old.invalid:
+[alias]
+\tmail = send-email --smtp-pass FALSE
+[filter "lfs"]
+\tclean = git-lfs clean --key FALSE -- %f
+`);
+    expect(left.join('\n')).not.toContain('FALSE');
+    expect(left.filter((line) => line.startsWith('filter.x.'))).toEqual([]);
+  });
+
+  it('keeps the filter of git-lfs only where its program is there for the member', () => {
+    const left = copied('[filter "lfs"]\n\tclean = git-lfs clean -- %f\n\tsmudge = git-lfs smudge -- %f\n\tprocess = git-lfs filter-process\n\trequired = true\n');
+    const there = programPath('git-lfs', { PATH: '/usr/local/bin:/usr/bin:/bin' }) !== undefined;
+    expect(left.filter((line) => line.startsWith('filter.lfs.'))).toHaveLength(there ? 4 : 0);
+  });
+
+  it('keeps how git works', () => {
+    const kept = [
+      'user.name=Ana Silva',
+      'user.email=ana@example.invalid',
+      'http.proxy=http://proxy.invalid:3128',
+      'alias.co=checkout',
+      'alias.lg=log --graph --oneline',
+      'core.editor=code --wait',
+      'core.pager=less -FRX',
+      'core.autocrlf=input',
+      'core.fsmonitor=true',
+      'url.git@github.com:.insteadof=https://github.com/',
+      'pull.rebase=true',
+    ];
+    const s = setup();
+    for (const [i, line] of kept.entries()) {
+      const at = line.indexOf('=');
+      s.git(s.base, 'config', '--file', s.at('home', '.gitconfig'), i === 0 ? '--replace-all' : '--add', line.slice(0, at), line.slice(at + 1));
+    }
+    const [copy] = gitCopies(s.seen, s.at('home'));
+    expect(s.git(s.base, 'config', '--file', copy!.src, '--list').split('\n')).toEqual(expect.arrayContaining(kept));
+  });
+});
+
 describe.skipIf(WINDOWS)("the project's own files", () => {
   const remove = (s: ReturnType<typeof setup>) => removeProjectLogins({ folder: s.folder, repository: s.project, branch: s.member.worktree!.branch });
 
@@ -111,13 +184,25 @@ describe.skipIf(WINDOWS)('the view of a member', () => {
     }
   });
 
-  it('keeps the login of a remote address out of what the member reads', () => {
+  it('names the remotes without their logins to a member with a repository of its own, whose push stays blocked', () => {
     const s = setup();
     s.git(s.project, 'remote', 'add', 'origin', 'https://ana:FALSE-TOKEN@example.invalid/shop.git');
-    s.git(s.project, 'remote', 'add', 'other', 'https://FALSE-TOKEN@example.invalid/shop.git');
-    const env = memberEnvironment({ cwd: s.folder, env: s.seen, provider: 'fake', folders: [] });
+    writeFileSync(s.at('home', '.gitconfig'), '[url "git@example.invalid:"]\n\tpushInsteadOf = https://example.invalid/\n', { flag: 'a' });
+    const env = memberEnvironment({ cwd: s.folder, project: s.project, env: s.seen, provider: 'fake', folders: [] });
     expect(JSON.stringify(env)).not.toContain('FALSE-TOKEN');
     expect(readFileSync(env.GIT_CONFIG_GLOBAL!, 'utf8')).not.toContain('FALSE-TOKEN');
+    // The member's own repository has the remote so.
+    const own = s.at('own-repository');
+    s.git(s.base, 'init', '-q', own);
+    s.git(own, 'remote', 'add', 'origin', 'https://example.invalid/shop.git');
+    expect(unblockedPush(own, env, textsFor('en'))).toBeUndefined();
+  });
+
+  it('blocks the push of a remote whatever longer rewrite the user has, where the member sees the project', () => {
+    const s = setup();
+    s.git(s.project, 'remote', 'add', 'origin', 'https://ana@example.invalid/shop.git');
+    writeFileSync(s.at('home', '.gitconfig'), '[url "git@example.invalid:"]\n\tpushInsteadOf = https://ana@example.invalid/\n', { flag: 'a' });
+    const env = memberEnvironment({ cwd: s.folder, env: s.seen, provider: 'fake', folders: [] });
     expect(unblockedPush(s.folder, env, textsFor('en'))).toBeUndefined();
   });
 
@@ -186,13 +271,57 @@ describe.skipIf(WINDOWS)('the view of a member', () => {
       expect(settings.note).toBeUndefined();
     });
 
-    it.skipIf(!CAN)('isolate it where the system can', () => {
+    it.skipIf(!CAN)('isolate a member with a repository of its own where the system can, and refuse a worktree there', async () => {
       const s = setup();
-      const settings = guards(s, () => []).prepare();
-      expect(settings.isolation).toBeDefined();
+      expect(() => guards(s, () => []).prepare()).toThrow('works in a git worktree');
+      const folder = s.at('own');
+      s.member.worktree = { root: folder, cwd: folder, branch: `rein/${RUN}/dev-01`, own: true };
+      s.member.name = 'dev-01';
+      s.run.options = { ...s.run.options, worktrees: { base: 'main' } };
+      createOwn({ repo: s.project, path: folder, branch: s.member.worktree.branch, base: 'main', run: RUN, member: 'dev-01', state: projectStateDir(s.project, s.seen) }, realGit(s.seen), s.seen);
+      const given = opencodeGuards({ cwd: folder, folders: [], provider: 'fake', env: { ...s.seen, PATH: `${s.at('bin')}:${process.env.PATH}` }, member: { run: s.run, member: s.member }, command: '', reasons: () => [] });
+      const settings = given.prepare();
       expect(settings.env).toBe(settings.isolation!.env);
-      expect(settings.env.HOME).toBe(join(projectStateDir(s.folder, s.seen), 'home'));
+      expect(settings.env.HOME).toBe(join(projectStateDir(s.project, s.seen), 'home'));
       expect(settings.note).toContain('no Docker');
+      expect(given.check()).toBeUndefined();
+      // The server inside is asked of the member's folder, the only one it has; what was allowed is the project's.
+      askConsent({ cwd: s.project, provider: 'fake', hosts: ['api.invalid'], env: s.seen, ask: () => true, command: '' });
+      const asked: string[] = [];
+      const api = {
+        call: async (_method: string, path: string) => {
+          asked.push(path);
+          return { data: [{ id: 'fake', providerID: 'fake', settings: { baseURL: 'https://api.invalid/v1' } }] };
+        },
+      };
+      await expect(given.ready!(api as never)).resolves.toBeUndefined();
+      expect(asked.every((path) => path.endsWith(encodeURIComponent(folder)))).toBe(true);
+      const inside = (script: string) => {
+        const command = settings.isolation!.wrap('/bin/sh', ['-c', script], { cwd: folder, detached: true });
+        return spawnSync(command.file, command.args, { env: settings.env, encoding: 'utf8', timeout: 30_000 }).stdout;
+      };
+      expect(inside('git rev-parse --abbrev-ref HEAD; git status --porcelain')).toBe(`rein/${RUN}/dev-01\n`);
+      // It writes through its channel: of the run it sees no mail, its own or another's.
+      const mail = join(stateDir(s.seen), RUN, 'mail');
+      mkdirSync(join(mail, 'lead'), { recursive: true });
+      expect(inside(`test -e ${mail} || echo "$REIN_TEAM_CHANNEL"`)).toBe('/rein-channel/s\n');
+
+      // Newer work of the project goes in before a message is delivered, and the member's commit comes out at a turn's end.
+      s.git(s.project, 'commit', '-q', '--allow-empty', '-m', 'newer');
+      expect(given.check()).toBeUndefined();
+      expect(inside('git log --format=%s -1 main')).toBe('newer\n');
+      const tip = inside('git commit -q --allow-empty -m mine && git rev-parse HEAD').trim();
+      expect(given.sync!({ out: true })).toBeUndefined();
+      expect(s.git(s.project, 'rev-parse', `rein/${RUN}/dev-01`).trim()).toBe(tip);
+      inside('git checkout -q -b aside');
+      expect(given.sync!({ out: true, closed: true })).toContain('not on your branch');
+    });
+
+    it('refuse a member with a repository of its own where the system can no longer isolate', () => {
+      const s = setup();
+      s.member.worktree!.own = true;
+      acceptUnisolated({ cwd: s.project, env: s.seen, ask: () => true, command: '' }, ['namespaces']);
+      expect(() => guards(s, () => ['namespaces']).prepare()).toThrow('has a repository of its own');
     });
   });
 

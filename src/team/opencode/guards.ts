@@ -21,6 +21,13 @@ import { findOpencode, onWindowsDrive } from './binary.js';
 import { acceptedNames, projectStateDir, requireConsent } from './consent.js';
 import { canIsolate, isAcceptedWith, isolationReasons, type Reason } from './isolation.js';
 import { isolate, type Isolation } from './member-view.js';
+import { quoted } from './jail.js';
+import { channelFolder, serveChannel } from './channel.js';
+import { realPorts, type TeamPorts } from '../ports.js';
+import { tellFor } from '../tell.js';
+import { bring, incoming, ownSpecOf, removeLocks, sync as syncRepository } from './repository.js';
+import { realGit } from '../worktree.js';
+import { withoutLogin } from './project-logins.js';
 import { textsFor, type OpencodeTexts } from './texts.js';
 
 export const BLOCKED_PUSH = 'rein-blocked://ask-a-claude-member-to-push/';
@@ -61,6 +68,11 @@ const ALLOWED = [
 export interface GuardOptions {
   /** The folder the member works in. */
   cwd: string;
+  /**
+   * The project's folder, for a member whose folder has a repository of its own: git outside does not open that one, so
+   * what rein keeps for the project is found from here, and the member sees no repository of the project.
+   */
+  project?: string;
   /** Folders outside it that its file tools may use: the board's and the specs'. */
   folders: readonly string[];
   /** The provider the member's model is on: the only one opencode may use. */
@@ -80,6 +92,8 @@ export interface MemberGuardOptions extends GuardOptions {
   command: string;
   /** Why this system cannot hide the user's logins whole, instead of looking. */
   reasons?: () => Reason[];
+  /** What writes the messages of a member that has a channel. */
+  ports?: TeamPorts;
 }
 
 /** rein's settings folder for opencode members, in place of the user's: the user writes their own providers there. */
@@ -170,7 +184,6 @@ export function withoutNpmCredentials(text: string): string {
   return kept.map((line) => `${withoutUser(line)}\n`).join('');
 }
 
-const quoted = (word: string): string => `'${word.replaceAll("'", "'\\''")}'`;
 const script = (path: string, body: string): void => {
   writeFileAtomic(path, `#!/bin/sh\n${body}\n`);
   chmodSync(path, 0o700);
@@ -186,15 +199,13 @@ function remoteUrls(cwd: string, env: NodeJS.ProcessEnv): string[] {
 }
 
 /**
- * `url` as far as a rewrite may name it, since a member reads the rewrites: of an address with a login, only its scheme,
- * which is still the longest rewrite that takes it.
+ * git's settings for a member: every push rewritten, and no credential helper. `stripped` names the project's remotes as
+ * a member with a repository of its own has them, without their logins, since the member reads these.
  */
-const withoutLogin = (url: string): string => url.replace(/^(https?:\/\/)[^/]*@.*$/is, '$1').replace(/^([a-z][a-z0-9+.-]*:\/\/)[^/]*:[^/]*@.*$/is, '$1');
-
-/** git's settings for a member: every push rewritten, and no credential helper. */
-function gitSettings(cwd: string, env: NodeJS.ProcessEnv): [string, string][] {
+function gitSettings(cwd: string, env: NodeJS.ProcessEnv, stripped: boolean): [string, string][] {
   // The empty prefix takes every address; a remote's own address wins over a shorter rewrite of the user's.
-  const addresses = [...new Set(['', ...remoteUrls(cwd, env).map(withoutLogin)])];
+  const urls = remoteUrls(cwd, env);
+  const addresses = [...new Set(['', ...(stripped ? urls.map(withoutLogin) : urls)])];
   return [...addresses.map((address): [string, string] => [`url.${BLOCKED_PUSH}.pushInsteadOf`, address]), ['credential.helper', '']];
 }
 
@@ -229,8 +240,9 @@ export function screenFolder(cwd: string, env: NodeJS.ProcessEnv): string {
 export function memberEnvironment(options: GuardOptions): NodeJS.ProcessEnv {
   const { cwd, env: seen } = options;
   const platform = options.platform ?? process.platform;
-  const dir = projectStateDir(cwd, seen);
-  const added = acceptedNames(cwd, seen);
+  const project = options.project ?? cwd;
+  const dir = projectStateDir(project, seen);
+  const added = acceptedNames(project, seen);
   const env: NodeJS.ProcessEnv = {};
   for (const [name, value] of Object.entries(seen)) {
     if (value === undefined) continue;
@@ -257,7 +269,7 @@ export function memberEnvironment(options: GuardOptions): NodeJS.ProcessEnv {
     writeFileAtomic(at('tools', copy), existsSync(file) ? withoutNpmCredentials(readFileSync(file, 'utf8')) : '', 0o600);
   }
 
-  const git = gitSettings(cwd, seen);
+  const git = gitSettings(project, seen, options.project !== undefined);
   writeFileAtomic(at('tools', 'gitconfig'), gitConfigFile(seen, git), 0o600);
   env.GIT_CONFIG_GLOBAL = at('tools', 'gitconfig');
   env.GIT_CONFIG_COUNT = String(git.length);
@@ -360,24 +372,66 @@ export function unblockedPush(cwd: string, env: NodeJS.ProcessEnv, t: OpencodeTe
  */
 export function opencodeGuards(options: MemberGuardOptions): MemberGuards {
   const t = textsFor(options.lang);
+  const { run, member } = options.member;
+  // A member with a repository of its own: the project's is not its to push from, and git outside does not open its folder.
+  const own = member.worktree?.own === true;
+  const project = own ? run.cwd : options.cwd;
+  const guarded: GuardOptions = { ...options, ...(own ? { project } : {}) };
+  const open = (env: NodeJS.ProcessEnv): string | undefined => (own ? undefined : unblockedPush(options.cwd, env, t));
   let env: NodeJS.ProcessEnv | undefined;
+  /** The project's refs as the member last took them in. */
+  let brought: string | undefined;
+  const sync = ({ out, closed }: { out: boolean; closed?: boolean }): string | undefined => {
+    try {
+      const spec = ownSpecOf(run, member, options.env)!;
+      const git = realGit(options.env);
+      if (!closed) {
+        const now = incoming(spec, git);
+        // Noted whatever comes of it: a ref the member cannot take is not tried again until one moves.
+        if (now !== brought) {
+          brought = now;
+          bring(spec, git, options.env);
+        }
+      }
+      if (!out) return undefined;
+      if (closed) removeLocks(spec);
+      const done = syncRepository(spec, git, options.env, options.lang);
+      return done.ok ? undefined : done.reason;
+    } catch (err) {
+      // Never ends the process that keeps the member.
+      return plain((err as Error).message);
+    }
+  };
+  /** Writes what the member asks over its channel, under its own name. */
+  const serve = (folder: string): (() => void) => {
+    const ports = options.ports ?? realPorts(options.env);
+    const outside = { run: run.run, member: member.name, bringOver: () => sync({ out: true }) };
+    return serveChannel(folder, {
+      send: ({ send, text }) => tellFor(outside, send, text, ports),
+      say: (line) => console.error(line),
+    });
+  };
   return {
     prepare(): GuardedSettings {
       checkSettingsFolder(settingsDir(options.env), t);
-      env = memberEnvironment(options);
-      const open = unblockedPush(options.cwd, env, t);
-      if (open !== undefined) throw new RefusedError(open);
-      const { run } = options.member;
+      env = memberEnvironment(guarded);
+      const why = open(env);
+      if (why !== undefined) throw new RefusedError(why);
       const reasons = (options.reasons ?? isolationReasons)();
       if (!isAcceptedWith(run.cwd, reasons, options.env)) {
         throw new RefusedError(t.unisolatedNeedsTerminal(reasons.map((one) => t.reason[one]).join('; '), options.command));
       }
-      const screenCwd = screenFolder(options.cwd, options.env);
+      // The folder was made for one of the two: a worktree's git is not there inside, and the other repository is only there.
+      // With no folder of its own at all, building the view says so.
+      if (member.worktree && own !== canIsolate(reasons)) throw new RefusedError(own ? t.repositoryNeedsIsolation(plain(member.name)) : t.needsRepository(plain(member.name)));
+      const screenCwd = screenFolder(project, options.env);
       let isolation: Isolation | undefined;
       if (canIsolate(reasons)) {
-        const state = projectStateDir(options.cwd, options.env);
+        const state = projectStateDir(project, options.env);
         const mounts = options.mounts ?? (existsSync('/proc/mounts') ? readFileSync('/proc/mounts', 'utf8') : '');
-        isolation = isolate({ env, seen: options.env, state, settings: settingsDir(options.env), screen: screenCwd, bin: findOpencode(env), member: options.member, mounts, lang: options.lang });
+        const folder = own ? channelFolder() : undefined;
+        const channel = folder === undefined ? undefined : { folder, serve: () => serve(folder) };
+        isolation = isolate({ env, seen: options.env, state, settings: settingsDir(options.env), screen: screenCwd, bin: findOpencode(env), member: options.member, mounts, lang: options.lang, channel });
       }
       return {
         env: isolation?.env ?? env,
@@ -388,8 +442,13 @@ export function opencodeGuards(options: MemberGuardOptions): MemberGuards {
       };
     },
     async ready(api: Api): Promise<void> {
-      await requireConsent(api, options.cwd, options.provider, options.env, t);
+      await requireConsent(api, options.cwd, options.provider, options.env, t, project);
     },
-    check: () => unblockedPush(options.cwd, env ?? memberEnvironment(options), t),
+    check(): string | undefined {
+      // Before a message, what is new in the project: the message may speak of it.
+      if (own) this.sync!({ out: false });
+      return open(env ?? memberEnvironment(guarded));
+    },
+    ...(own ? { sync } : {}),
   };
 }

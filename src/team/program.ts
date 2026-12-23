@@ -42,6 +42,12 @@ export interface MemberGuards {
   ready(api: Pick<Api, 'call'>): Promise<void>;
   /** Called before each message is delivered: why it is held, or undefined to deliver it. */
   check(): string | undefined;
+  /**
+   * For a member that does not see the project's repository: takes in what is new there and, with `out`, brings the
+   * member's commits out; why they could not be, when they could not. Asked while it runs, with `out` when a turn ended,
+   * and with `closed` once nothing of the member runs any longer.
+   */
+  sync?(what: { out: boolean; closed?: boolean }): string | undefined;
 }
 
 /** The prompt of one member (ADR 0021, step 1d), ready made. */

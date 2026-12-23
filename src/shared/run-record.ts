@@ -115,6 +115,8 @@ export interface MemberWorktree {
   root: string;
   cwd: string;
   branch: string;
+  /** Not a git worktree: a folder with a repository of its own, of an isolated member on opencode (ADR 0021). */
+  own?: true;
 }
 
 /**

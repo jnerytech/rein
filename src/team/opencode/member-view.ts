@@ -7,11 +7,14 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, s
 import { basename, dirname, join, relative } from 'node:path';
 import { RefusedError } from '../../args.js';
 import { plain, writeFileAtomic } from '../../fs-util.js';
-import { home, reinStateDir, runGit } from '../../locations.js';
+import { home, reinStateDir } from '../../locations.js';
 import { boardPath, runDir, specsPath, stateDir, type RunMember, type TeamRun } from '../registry.js';
 import { addedFolders, givesAway, memberView, reinFiles, within, writeMarker, type Shown } from './isolation.js';
 import { jailCommand } from './jail.js';
-import { removeProjectLogins, withoutLogins } from './project-logins.js';
+import { removeProjectLogins } from './project-logins.js';
+import { gitCopies, SYSTEM_SETTINGS, systemCopies, type SystemSettings } from './settings-copies.js';
+import { repositoryShown } from './repository.js';
+import { CHANNEL_ENV, CHANNEL_INSIDE, CHANNEL_SOCKET } from './channel.js';
 import { textsFor } from './texts.js';
 
 /** How a command is run in the view: from `cwd`, with no terminal when `detached`. */
@@ -44,79 +47,9 @@ export interface IsolationRequest {
   mounts?: string;
   /** The system's settings files that can hold a login. */
   system?: SystemSettings;
+  /** The folder of the member's channel to its supervisor, and what answers there while the member runs. */
+  channel?: { folder: string; serve(): () => void };
   lang?: string;
-}
-
-export interface SystemSettings {
-  npmrc: readonly string[];
-  git: readonly string[];
-}
-
-const SYSTEM_SETTINGS: SystemSettings = {
-  npmrc: ['/etc/npmrc', '/usr/etc/npmrc', '/usr/local/etc/npmrc'],
-  git: ['/etc/gitconfig', '/usr/etc/gitconfig', '/usr/local/etc/gitconfig'],
-};
-
-/**
- * The sections of git's settings that say how git works. Others, of git or of other programs, hold passwords and tokens
- * (`credential`, `sendemail`, `github`), and `include` is followed instead of copied.
- */
-const SECTIONS = new Set(
-  'add advice alias am apply blame branch checkout clean color column commit core diff difftool feature fetch filter format gc grep help http i18n index init interactive log merge mergetool notes pack pager protocol pull push rebase rerere safe sequence stash status submodule switch tag trailer transfer url user versionsort'.split(' '),
-);
-/** A setting, by its own name, that holds a secret in one of those sections. */
-const SECRET_NAME = /pass|token|secret|cookie|extraheader/i;
-/** A value or a name that carries one: in an address, or in a command an alias runs. */
-const SECRET_TEXT = /:\/\/[^/\s]*:[^/\s]*@|https?:\/\/[^/\s]+@|authorization:|\bbearer\s|(token|password|secret)=/i;
-
-/** The settings of git that are no login, of what `git config` lists for `source`. */
-function gitSettings(source: string[], seen: NodeJS.ProcessEnv, cwd: string): [string, string][] {
-  const listed = runGit(cwd, ['config', ...source, '--includes', '--list', '-z'], { env: seen });
-  return listed.out.split('\0').flatMap((entry): [string, string][] => {
-    const at = entry.indexOf('\n');
-    if (at < 0) return [];
-    const [key, value] = [entry.slice(0, at), entry.slice(at + 1)];
-    const section = key.slice(0, key.indexOf('.')).toLowerCase();
-    const name = key.slice(key.lastIndexOf('.') + 1);
-    return !SECTIONS.has(section) || SECRET_NAME.test(name) || SECRET_TEXT.test(key) || SECRET_TEXT.test(value) ? [] : [[key, value]];
-  });
-}
-
-function writeGitSettings(file: string, settings: readonly [string, string][]): void {
-  rmSync(file, { force: true });
-  writeFileSync(file, '', { mode: 0o600 });
-  for (const [key, value] of settings) runGit(dirname(file), ['config', '--file', file, '--add', key, value]);
-}
-
-/** Writes a copy of the user's git settings without logins, and says where each file it stands for is seen. */
-function gitCopies(seen: NodeJS.ProcessEnv, folder: string): { src: string; dst: string }[] {
-  const user = seen.HOME || home();
-  const config = join(folder, 'user-gitconfig');
-  const settings = gitSettings(['--global'], seen, folder);
-  writeGitSettings(config, settings);
-  // The file rein's own git settings include: the last of the user's that would be read.
-  const copies = [{ src: config, dst: seen.GIT_CONFIG_GLOBAL || join(user, '.gitconfig') }];
-  const named = settings.find(([key]) => key === 'core.excludesfile')?.[1].replace(/^~(?=\/)/, user);
-  for (const file of [named, join(seen.XDG_CONFIG_HOME || join(user, '.config'), 'git', 'ignore')]) {
-    if (file?.startsWith('/') && existsSync(file) && statSync(file).isFile() && givesAway(file, seen) === undefined) copies.push({ src: realpathSync(file), dst: file });
-  }
-  return copies;
-}
-
-/** Copies without logins of the system's settings, each seen in the place of the file it stands for. */
-function systemCopies(files: SystemSettings, seen: NodeJS.ProcessEnv, folder: string): Shown[] {
-  const present = (paths: readonly string[]): string[] => [...new Set(paths.filter((path) => statSync(path, { throwIfNoEntry: false })?.isFile()).map((path) => realpathSync(path)))];
-  const npmrc = present(files.npmrc).map((dst, i) => {
-    const path = join(folder, `system-npmrc-${i}`);
-    writeFileSync(path, withoutLogins(readFileSync(dst, 'utf8')), { mode: 0o600 });
-    return { path, dst };
-  });
-  const git = present(files.git).map((dst, i) => {
-    const path = join(folder, `system-gitconfig-${i}`);
-    writeGitSettings(path, gitSettings(['--file', dst], seen, folder));
-    return { path, dst };
-  });
-  return [...npmrc, ...git];
 }
 
 /**
@@ -191,16 +124,19 @@ function runView(run: TeamRun, member: string, request: IsolationRequest, own: s
   };
   copy();
 
-  const mail = join(folder, 'mail');
+  // With a channel the supervisor writes the member's messages: of the run it sees the record, the board and the specs
+  // alone. No mail to read, and none to write in another's name.
+  const mail = request.channel ? undefined : join(folder, 'mail');
   const board = boardPath(run, seen);
   const specs = specsPath(run, board);
-  for (const path of [mail, specs]) mkdirSync(path, { recursive: true, mode: 0o700 });
+  const theirs = [specs, ...(mail === undefined ? [] : [mail])];
+  for (const path of theirs) mkdirSync(path, { recursive: true, mode: 0o700 });
   // The board's folder is shown to be written only when it is a folder for the board: never one that holds more than that.
   const around = dirname(board);
   const forTheBoard = around !== folder && !existsSync(join(around, '.git')) && !within(run.cwd, around) && givesAway(around, seen) === undefined;
-  const written = [mail, specs, ...(forTheBoard ? [around] : existsSync(board) ? [board] : [])];
+  const written = [...theirs, ...(forTheBoard ? [around] : existsSync(board) ? [board] : [])];
   return {
-    shown: [{ path: mirror, dst: teams }, { path: folder }, ...written.map((path) => ({ path, write: true }))],
+    shown: [{ path: mirror, dst: teams }, ...(request.channel ? [] : [{ path: folder }]), ...written.map((path) => ({ path, write: true }))],
     keep: () => {
       const timer = setInterval(copy, 1_000);
       timer.unref();
@@ -210,10 +146,10 @@ function runView(run: TeamRun, member: string, request: IsolationRequest, own: s
 }
 
 /** The mount points that the copy of `teams` has to hold, since inside it cannot be written. */
-function mountPoints(shown: readonly Shown[], teams: string, mirror: string, own: string): void {
+function mountPoints(shown: readonly Shown[], teams: string, mirror: string, own: string | undefined): void {
   for (const one of shown) {
     const at = one.dst ?? one.path;
-    if (at === teams || !within(at, teams) || within(at, own)) continue;
+    if (at === teams || !within(at, teams) || (own !== undefined && within(at, own))) continue;
     const point = join(mirror, relative(teams, at));
     if (statSync(one.path).isDirectory()) mkdirSync(point, { recursive: true, mode: 0o700 });
     else {
@@ -254,9 +190,19 @@ export function isolate(request: IsolationRequest): Isolation {
     const view = runView(run, member.member.name, request, own);
     keep = view.keep;
     shown.push({ path: folder.root, write: true }, { path: join(folder.root, '.git') }, ...view.shown);
+    if (member.member.worktree!.own) shown.push(...repositoryShown({ state, run: run.run, member: member.member.name, path: folder.root }, lang));
+    const { channel } = request;
+    if (channel) {
+      shown.push({ path: channel.folder, dst: CHANNEL_INSIDE });
+      keep = () => {
+        const stops = [view.keep(), channel.serve()];
+        return () => stops.forEach((stop) => stop());
+      };
+    }
   }
   const named = reached(reached(shown, reinStateDir(seen)), request.settings);
-  if (member) mountPoints(named, stateDir(seen), join(own, 'teams'), runDir(member.run.run, seen));
+  // What is inside a folder that is itself shown needs no point of its own.
+  if (member) mountPoints(named, stateDir(seen), join(own, 'teams'), request.channel ? undefined : runDir(member.run.run, seen));
 
   const view = memberView({
     env,
@@ -272,7 +218,7 @@ export function isolate(request: IsolationRequest): Isolation {
     mounts: request.mounts,
   });
   const ids = { uid: process.getuid!(), gid: process.getgid!() };
-  const inside = unsigned(view.env);
+  const inside = { ...unsigned(view.env), ...(request.channel ? { [CHANNEL_ENV]: CHANNEL_SOCKET } : {}) };
   return {
     env: inside,
     keep,

@@ -13,6 +13,7 @@ import { chosenRunFolder, type WorktreesChoice, allProjectsChoice } from '../wor
 import { diskOf, isMounted, isWindowsDrive, judgePlace, machineOf, makeOwnFolder, repoPlace, repoPlaceRefusal } from './place-rules.js';
 import type { TeamPorts } from './ports.js';
 import { stateDir, type MemberWorktree, type RunMember, type TeamRun } from './registry.js';
+import { ownFolder, ownSpecOf } from './opencode/repository.js';
 import { create, gitRefusal, inWorktree, isListed, listedWorktrees, lockOnDisk, realFolder, remove, type Git, type WorktreeSpec } from './worktree.js';
 
 /**
@@ -137,7 +138,9 @@ export function repoRootOf(cwd: string, ports: TeamPorts): string {
 export function worktreeSpec(run: TeamRun, member: RunMember, ports: TeamPorts): WorktreeSpec | undefined {
   const { worktrees } = run.options;
   if (!worktrees || !member.worktree) return undefined;
-  return { repo: repoRootOf(run.cwd, ports), path: member.worktree.root, branch: member.worktree.branch, base: worktrees.base };
+  const spec = { repo: repoRootOf(run.cwd, ports), path: member.worktree.root, branch: member.worktree.branch, base: worktrees.base };
+  const own = ownSpecOf(run, member, ports.env);
+  return own ? { ...spec, own: ownFolder(own, ports.env, run.options.lang) } : spec;
 }
 
 /** A worktree rein could not make: refused like a usage error, for the person to fix, with no pointer to the help. */
@@ -366,7 +369,9 @@ export function inOwnFolder(run: TeamRun, member: string, path: string, repo: st
 export function discardDoubt(run: TeamRun, member: string, spec: WorktreeSpec, ports: TeamPorts, git: Git): string | undefined {
   if (!existsSync(spec.path)) return undefined;
   const path = realFolder(spec.path);
-  const on = listedWorktrees(git, spec.repo)?.find((w) => w.path === path)?.branch?.replace(/^refs\/heads\//, '') ?? '';
+  // A folder with a repository of its own is on the member's branch as far as the project knows.
+  const listed = () => listedWorktrees(git, spec.repo)?.find((w) => w.path === path)?.branch?.replace(/^refs\/heads\//, '') ?? '';
+  const on = spec.own ? (spec.own.isOurs() ? branchFor(run.run, member) : '') : listed();
   if (on === branchFor(run.run, member) && ownRunFolders(run, spec.repo, ports.env).some((folder) => path === join(folder, member))) return undefined;
   return on;
 }
@@ -390,6 +395,7 @@ export function ownWorktree(run: TeamRun, member: string, spec: WorktreeSpec, po
   // Removing through a link would empty the folder it points to.
   if (throughLink(spec.path) || physical(spec.path) !== spec.path) return texts.linked(plain(spec.path));
   if (spec.path !== join(dir, member)) return notRecorded;
+  if (spec.own) return spec.own.isOurs() ? undefined : notRecorded;
   return deniedByGit(run, spec, git, lang);
 }
 
@@ -400,7 +406,7 @@ export function ownWorktree(run: TeamRun, member: string, spec: WorktreeSpec, po
 export function startRefusal(run: TeamRun, member: RunMember, ports: TeamPorts): string | undefined {
   const spec = worktreeSpec(run, member, ports);
   if (!spec) return undefined;
-  const why = existsSync(spec.path)
+  const why = existsSync(spec.path) && !spec.own
     ? deniedByGit(run, spec, ports.git, run.options.lang)
     : (ownWorktree(run, member.name, spec, ports, ports.git, run.options.lang) ?? makingRefusal(run, member, spec, ports).refusal);
   return why && `${member.name}: ${why}`;
@@ -450,7 +456,8 @@ function makeRunFolder(run: TeamRun, member: RunMember, spec: WorktreeSpec, port
 /** Whether rein may read the member's folder with git: it has no worktree, its folder is gone, or `gitRefusal` allows it. */
 export function mayReadFolder(run: TeamRun, member: RunMember, ports: TeamPorts): boolean {
   const spec = worktreeSpec(run, member, ports);
-  return !spec || !existsSync(spec.path) || !gitRefusal(ports.git, spec);
+  // git is not run in a folder with a repository of its own.
+  return !spec || (!spec.own && (!existsSync(spec.path) || !gitRefusal(ports.git, spec)));
 }
 
 /**
@@ -489,7 +496,7 @@ export function requireWorktreeStillThere(run: TeamRun, member: RunMember, ports
   const spec = worktreeSpec(run, member, ports);
   if (!spec || !existsSync(join(spec.path, '.git'))) return;
   // Left behind by a worktree discarded while its disk was away: a member started in it could not use git.
-  if (isListed(ports.git, spec.repo, spec.path) === false) throw new WorktreeError(`${member.name}: ${textsFor(run.options.lang).place.stale(plain(spec.path))}`);
+  if (!spec.own && isListed(ports.git, spec.repo, spec.path) === false) throw new WorktreeError(`${member.name}: ${textsFor(run.options.lang).place.stale(plain(spec.path))}`);
   requireOwnFolder(run, member, ports);
 }
 
@@ -514,9 +521,11 @@ export function ensureWorktree(run: TeamRun, member: RunMember, mode: EnsureMode
   if (mode === 'again' && !existsSync(spec.path)) {
     const why = ownWorktree(run, member.name, spec, ports, ports.git, run.options.lang);
     if (why) throw new WorktreeError(`${member.name}: ${why}`);
-    // Only this member's entry: `git worktree prune` would drop the user's own worktrees with a missing folder too.
-    ports.git(spec.repo, ['worktree', 'unlock', spec.path]); // Fails when it is not locked, which is fine.
-    ports.git(spec.repo, ['worktree', 'remove', '--force', spec.path]); // Fails when git has no entry for it, which is fine.
+    if (!spec.own) {
+      // Only this member's entry: `git worktree prune` would drop the user's own worktrees with a missing folder too.
+      ports.git(spec.repo, ['worktree', 'unlock', spec.path]); // Fails when it is not locked, which is fine.
+      ports.git(spec.repo, ['worktree', 'remove', '--force', spec.path]); // Fails when git has no entry for it, which is fine.
+    }
   }
   const existingBranch = mode === 'again' && ports.git(spec.repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${spec.branch}`]).ok;
   const judged = makingRefusal(run, member, spec, ports);
@@ -536,7 +545,8 @@ export function ensureWorktree(run: TeamRun, member: RunMember, mode: EnsureMode
   const where = (): [folder: string, why: string] => [plain(dirname(spec.path)), windowsDrive ? texts.onWindowsDrive : texts.keepsNoModes];
   const named = (files: string[]): string => files.map(plain).join(', ');
   try {
-    const made = create(ports.git, spec, { lockReason: lockReasonFor(run), cwd: realRoot(run.cwd), existingBranch, skipIgnored });
+    const options = { lockReason: lockReasonFor(run), cwd: realRoot(run.cwd), existingBranch, skipIgnored };
+    const made = spec.own ? spec.own.make(ports.git, options) : create(ports.git, spec, options);
     if (made.skipped.length) ports.out.warn(`rein: ${texts.ignoredSkipped(member.name, named(made.skipped), ...where())}`);
     if (exposed && made.copied.length) ports.out.warn(`rein: ${texts.ignoredExposed(member.name, named(made.copied), ...where())}`);
   } catch (err) {

@@ -225,6 +225,30 @@ describe.skipIf(WINDOWS)('the process that keeps an opencode member', () => {
     expect(kept).toBe(0);
   });
 
+  it('has what the member did brought out when a turn ends, and once more when nothing of it runs', async () => {
+    const s = setup();
+    s.record();
+    const asked: { out: boolean; closed?: boolean }[] = [];
+    const sync = (what: { out: boolean; closed?: boolean }) => {
+      asked.push(what);
+      return what.out ? 'your commits could not be brought over' : undefined;
+    };
+    const { closeScreen, done } = s.start({ guards: { ...s.guards, sync } });
+    await s.ready();
+    await vi.waitFor(() => expect(asked).toContainEqual({ out: false }), WAIT);
+    const event = (type: string) => ({ type, created: Date.now(), data: { sessionID: 'ses_r1' } });
+    await s.server({ state: { active: { ses_r1: { type: 'running' } } }, events: [event('session.execution.started')] });
+    await vi.waitFor(() => expect(s.state()).toMatchObject({ state: 'busy' }), WAIT);
+    const before = asked.filter((one) => one.out).length;
+    await s.server({ state: { active: {} }, events: [event('session.execution.succeeded')] });
+    await vi.waitFor(() => expect(asked.filter((one) => one.out).length).toBeGreaterThan(before), WAIT);
+    closeScreen();
+    await done;
+    expect(asked.at(-1)).toEqual({ out: true, closed: true });
+    // Said once while it runs, and once more at its end.
+    expect(s.said.filter((line) => line === 'rein: your commits could not be brought over')).toHaveLength(2);
+  });
+
   it('writes what the session does: busy, waiting for the provider, asking a person, failed', async () => {
     const s = setup();
     s.start();

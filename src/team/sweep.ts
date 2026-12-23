@@ -106,10 +106,12 @@ function describeWork(git: Git, spec: WorktreeSpec, found: WorktreeState): strin
   if (found.ahead) parts.push(`${plural(found.ahead, 'commit')} not in ${spec.base}`);
   else if (found.kind === 'commits') parts.push(`content not in ${spec.base}`);
   if (found.changes.length) parts.push(plural(found.changes.length, 'changed file'));
+  parts.push(...(found.other ?? []));
   if (found.submodules.length) parts.push(`${plural(found.submodules.length, 'submodule')} checked out (${found.submodules.map(plain).join(', ')})`);
   if (found.kind === 'elsewhere') {
-    const head = inWorktree(git, spec, ['rev-parse', '--short', 'HEAD']);
-    parts.push(`HEAD at ${head.ok ? head.out.trim() : 'another commit'}, not on ${spec.branch}`);
+    // git is not run in a folder with a repository of its own.
+    const head = spec.own ? undefined : inWorktree(git, spec, ['rev-parse', '--short', 'HEAD']);
+    parts.push(`HEAD at ${head?.ok ? head.out.trim() : 'another commit'}, not on ${spec.branch}`);
   }
   return parts.length ? parts.join(', ') : undefined;
 }
@@ -369,8 +371,13 @@ export function sweepRun(id: string, ports: TeamPorts, opts: SweepOptions = {}):
     .filter((m) => !wanted || wanted.has(m.name))
     .flatMap((m) => {
       const spec = worktreeSpec(run, m, ports);
-      const decision = spec && decide(run, m, spec, ports, git, live, opts);
-      return decision ? [decision] : [];
+      if (!spec) return [];
+      // Its commits are brought over first, so that the checks see them in the project's branch.
+      const refused = spec.own && !opts.dryRun && spec.own.isOurs() ? spec.own.sync(git, !live.has(m.session)) : undefined;
+      const decision = decide(run, m, spec, ports, git, live, opts);
+      if (!decision) return [];
+      // What was not brought over is kept, and why is said.
+      return [refused && decision.action === 'keep' ? { ...decision, note: decision.note ?? refused } : decision];
     });
   if (opts.dryRun) return decisions.map((d) => entry(d, PLANNED[d.action]));
 

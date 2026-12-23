@@ -370,6 +370,10 @@ export function describePlan(plan: Plan, ports: TeamPorts): string[] {
         if (!spec) break;
         const git = (args: string[]) => show('git', ['-C', spec.repo, ...args]);
         const existing = step.mode === 'again';
+        if (spec.own) {
+          lines.push(`# ${step.member.name}: a folder with a repository of its own, on branch ${shellQuote(spec.branch)}${existing ? ' (made again if it is gone)' : ` from ${shellQuote(spec.base)}`}, at ${shellQuote(spec.path)}`);
+          break;
+        }
         lines.push(`# ${step.member.name}: its own git worktree on branch ${shellQuote(spec.branch)}${existing ? ' (made again if it is gone)' : ` from ${shellQuote(spec.base)}`}`);
         lines.push(git(existing ? ['worktree', 'add', spec.path, spec.branch] : ['worktree', 'add', '-b', spec.branch, spec.path, spec.base]));
         lines.push(git(['worktree', 'lock', '--reason', `rein team ${step.run.run}`, spec.path]));

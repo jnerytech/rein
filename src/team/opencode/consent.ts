@@ -161,10 +161,13 @@ export async function providerHosts(api: Pick<Api, 'call'>, cwd: string, provide
   return [...hosts];
 }
 
-/** Throws unless every address the provider has now is one the user allowed: asked before anything is sent to it. */
-export async function requireConsent(api: Pick<Api, 'call'>, cwd: string, provider: string, env: NodeJS.ProcessEnv, t: OpencodeTexts): Promise<void> {
+/**
+ * Throws unless every address the provider has now is one the user allowed: asked before anything is sent to it. The
+ * addresses are the ones the server has for `cwd`; what was allowed is the project's, which `cwd` need not name.
+ */
+export async function requireConsent(api: Pick<Api, 'call'>, cwd: string, provider: string, env: NodeJS.ProcessEnv, t: OpencodeTexts, project = cwd): Promise<void> {
   const hosts = await providerHosts(api, cwd, provider);
   if (hosts === undefined) throw new RefusedError(t.noAddress(plain(provider)));
-  const other = hosts.filter((host) => !isAccepted(cwd, provider, host, env));
+  const other = hosts.filter((host) => !isAccepted(project, provider, host, env));
   if (other.length > 0) throw new RefusedError(t.notAllowed(plain(provider), plain(other.join(', '))));
 }
