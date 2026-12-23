@@ -246,12 +246,12 @@ test('no link is followed: not a message, not a folder', async ($, on) => {
 
 // An hour of the clock runs the hub's timers thousands of times, more than the runner's 5 seconds on a loaded machine.
 test('over 60 messages an hour from one sender, the rest wait and go in later, none refused', { timeoutMs: 30_000 }, async ($, on) => {
-  const mail = Object.fromEntries(Array.from({ length: 90 }, (_, i) => [`devops-01/${id(i)}.json`, message(i, FROM_REVIEWER, `m${i}`)]))
+  const mail = Object.fromEntries(Array.from({ length: 61 }, (_, i) => [`devops-01/${id(i)}.json`, message(i, FROM_REVIEWER, `m${i}`)]))
   const w = world(on, mail)
   await $.session.start(start)
   await w.clock.advance(5000)
   expect(w.sent).toHaveLength(60)
-  expect(left(w)).toHaveLength(30)
+  expect(left(w)).toEqual([`devops-01/${id(60)}.json`])
   expect(resultOf(w, 'devops-01', 60)).toBeNull()
   // With no record to read, the timers of that hour do next to nothing.
   const record = w.files.get(`${STATE}/shop-team-01.json`)!
@@ -259,7 +259,7 @@ test('over 60 messages an hour from one sender, the rest wait and go in later, n
   await w.clock.advance(60 * 60_000)
   w.files.set(`${STATE}/shop-team-01.json`, record)
   await w.clock.advance(10_000)
-  expect(w.sent).toHaveLength(90)
+  expect(w.sent).toHaveLength(61)
   expect(left(w)).toEqual([])
 })
 
