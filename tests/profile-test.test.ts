@@ -158,6 +158,8 @@ describe('no proxy', () => {
       env: { PATH: process.env.PATH, NODE_USE_ENV_PROXY: '1', HTTP_PROXY: proxyUrl, HTTPS_PROXY: proxyUrl, http_proxy: proxyUrl, https_proxy: proxyUrl, TEST_GATEWAY: url },
       stdio: ['ignore', 'pipe', 'ignore'],
     });
+    // 'close', not 'exit': the child can be gone with part of what it printed still unread.
+    const closed = new Promise<void>((resolve) => child.once('close', () => resolve()));
     try {
       let out = '';
       const afterControl = await new Promise<number>((resolve, reject) => {
@@ -165,11 +167,11 @@ describe('no proxy', () => {
           out += piece.toString('utf8');
           if (out.includes('control\n')) resolve(connections);
         });
-        child.once('exit', () => reject(new Error('the child ended')));
+        child.once('close', () => reject(new Error('the child ended')));
       });
       // The control: the child's own `fetch` did go to the proxy, so the variables were in force.
       expect(afterControl).toBeGreaterThan(0);
-      await new Promise<void>((resolve) => child.once('exit', () => resolve()));
+      await closed;
       expect(JSON.parse(out.split('\n')[1]!)).toEqual({ status: 200, text: '{}' });
       expect(connections).toBe(afterControl);
       expect(seen).toHaveLength(1);

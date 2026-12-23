@@ -15,14 +15,15 @@ import { POSIX_MODES } from './fakes/machine.js';
 const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
 const KEY = 'sk-fake-key-1234';
 
-/** A claude that writes what it sees to `seen` and then exits, or waits to be killed. */
+/** A claude that writes what it sees to `seen` and then exits, or waits to be killed. `seen` appears complete: a test may read it while claude runs. */
 function fakeClaude(seen: string, wait: boolean): string {
   const bin = join(tmpDir('rein-fake-claude-'), 'claude');
   const script = `#!/usr/bin/env node
 const fs = require('node:fs');
 const args = process.argv.slice(2);
 const file = args[args.indexOf('--settings') + 1];
-fs.writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ file, mode: fs.statSync(file).mode & 0o777, text: fs.readFileSync(file, 'utf8'), args, agentViewOff: process.env.CLAUDE_CODE_DISABLE_AGENT_VIEW }));
+fs.writeFileSync(${JSON.stringify(`${seen}.part`)}, JSON.stringify({ file, mode: fs.statSync(file).mode & 0o777, text: fs.readFileSync(file, 'utf8'), args, agentViewOff: process.env.CLAUDE_CODE_DISABLE_AGENT_VIEW }));
+fs.renameSync(${JSON.stringify(`${seen}.part`)}, ${JSON.stringify(seen)});
 ${wait ? 'setInterval(() => {}, 1000);' : ''}
 `;
   return fakeProgram(bin, script);
