@@ -167,6 +167,15 @@ test('what is for a busy lead stays waiting, and goes in as soon as its turn end
   expect(resultOf(w, 'lead', 1)).toEqual({ status: 'delivered' })
 })
 
+test('with two sessions open as the lead, the one that is not on the row delivers too', async ($, on) => {
+  const w = world(on, { [`lead/${id(1)}.json`]: message(1, FROM_REVIEWER, 'hello') })
+  // Newer than this session's file, so the lead's row is read from it.
+  w.files.set(`${HOME}/.claude/sessions/9.json`, JSON.stringify({ pid: 9, sessionId: 'other-id', cwd: CWD, name: LEAD, status: 'idle', procStart: '9', updatedAt: NOW }))
+  await $.session.start(start)
+  await w.clock.advance(1000)
+  expect(w.prompts).toHaveLength(1)
+})
+
 test('a lead that takes long to accept a message holds no member\'s back', async ($, on) => {
   const w = world(on, { [`lead/${id(1)}.json`]: message(1, FROM_REVIEWER, 'hello') }, run(), LEAD, false, true)
   await $.session.start(start)
