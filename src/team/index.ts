@@ -1,4 +1,4 @@
-import { UsageError } from '../args.js';
+import { RefusedError, UsageError } from '../args.js';
 import type { PersonaCatalog } from '../personas.js';
 import { parseTeamArgs, type StartArgs } from './args.js';
 import { intro, select } from '@clack/prompts';
@@ -45,6 +45,7 @@ import { guidedContextSession } from '../context-session.js';
 import type { ProfileSession } from '../profile-session.js';
 import { guidedProfile, type ProfileFlags } from './profiles.js';
 import { MAX_MAIL_TEXT } from '../shared/mail.js';
+import { copyFolder, copyLines, deleteCopies, deleteLines } from './copy.js';
 import { writeNote } from './notes.js';
 import { tell } from './tell.js';
 import { dropTypedInput } from '../context-review.js';
@@ -350,6 +351,21 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
       // An empty file deletes the note; one with a first line alone is more likely a mistake than a wish to delete.
       if (!text && input.trim()) throw new UsageError('There is no text after the first line, which is the description. An empty file deletes the note.');
       printOut(writeNote({ description: description.trim(), text, subject: args.subject }));
+      return;
+    }
+    case 'copy': {
+      const run = await pickRun(args.run, 'rein team copy', true);
+      const own = process.env[RUN_ENV];
+      if (args.delete && own && run.run !== own) throw new RefusedError(`A session of a team deletes the copies of its own team, ${own}. Nothing was deleted.`);
+      if (args.delete) {
+        const done = deleteCopies(process.cwd(), run.run, args);
+        for (const line of deleteLines(done, run.run)) printOut(line);
+        if (done.found.length && !done.deleted.length) process.exitCode = 1;
+        return;
+      }
+      const copies = copyFolder(process.cwd(), run.run, new Date());
+      for (const line of copyLines(copies)) printOut(line);
+      if (copies.some((copy) => copy.failed)) process.exitCode = 1;
       return;
     }
     case 'member': {

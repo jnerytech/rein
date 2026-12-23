@@ -25,6 +25,10 @@ Usage:
   rein team note [<subject>]             Inside a session of a team: write a note of the project from standard input (first
                                          line: its description). Without <subject>, the session's own; an empty input
                                          deletes. For a session without the write_note tool
+  rein team copy [--run <run>]           Keep what is in no commit of the folder it runs in, at refs/rein/paused/<run>/, without
+                                         touching the files, the branch or what is staged; a secret-looking name is left out
+  rein team copy --delete [<date-time> | --all] [--run <run>]
+                                         Delete the run's copy; with more than one, name its date and time, or --all
   rein team sweep [<member>...] [--run <run>]
                                          After a merge: reset an idle member's branch to the base, remove
                                          the worktree of a member that left, and list the work it kept

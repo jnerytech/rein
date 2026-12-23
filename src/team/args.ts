@@ -84,7 +84,9 @@ export type TeamArgs =
   /** The text is not an argument: it comes from standard input (ADR 0021). */
   | { kind: 'tell'; to: string }
   /** `subject` left out: the caller's own session note. */
-  | { kind: 'note'; subject?: string };
+  | { kind: 'note'; subject?: string }
+  /** A copy of what is in no commit of the folder (ADR 0023, section 3a); with `delete`, its copies. */
+  | { kind: 'copy'; delete: boolean; time?: string; all?: boolean; run?: string };
 
 /**
  * Reads `--run <id>`, `--name <n>`, the boolean `switches` and the `valued` options allowed and at
@@ -265,6 +267,14 @@ export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.e
       // Never an argument, as for `tell`: the description and the text come from a file.
       if (subject?.startsWith('-') || extra.length) throw new UsageError('Usage: rein team note [<subject>] < <file>. The first line of the file is the description; an empty file deletes the note.');
       return { kind: 'note', ...(subject ? { subject } : {}) };
+    }
+    case 'copy': {
+      const usage = 'rein team copy [--delete [<date-time> | --all]] [--run <run>]';
+      const { positionals, run, on } = readSimple(rest, 1, usage, ['--delete', '--all']);
+      const [time] = positionals;
+      const all = on.has('--all');
+      if ((!on.has('--delete') && (all || time)) || (all && time)) throw new UsageError(`Usage: ${usage}`);
+      return { kind: 'copy', delete: on.has('--delete'), ...(time ? { time } : {}), ...(all ? { all } : {}), ...(run ? { run } : {}) };
     }
     case 'member': {
       const [run, member, ...tail] = rest;
