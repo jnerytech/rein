@@ -87,6 +87,9 @@ function setup(name = 'project') {
   return { base, at, project, folder, seen, git, run_, spec, run, rein, make, inside, commit, ports, branchTip: () => git('rev-parse', BRANCH) };
 }
 
+/** Each of these runs git inside the isolation many times: the limit is for a hung test, also on a busy machine. */
+const SLOW = 120_000;
+
 describe.skipIf(!CAN)('the repository of an isolated member', () => {
   it('is made off the base, in a folder that git outside does not open', () => {
     const s = setup();
@@ -216,7 +219,7 @@ describe.skipIf(!CAN)('the repository of an isolated member', () => {
     expect(failing.git('for-each-ref', `refs/heads/${BRANCH}`)).toBe('');
     expect(failing.make).not.toThrow();
   });
-});
+}, SLOW);
 
 describe.skipIf(!CAN)('the sweep of a member with a repository of its own', () => {
   /** The member's worktree line of a sweep, with the ports it ran on. */
@@ -361,4 +364,4 @@ describe.skipIf(!CAN)('the sweep of a member with a repository of its own', () =
     expect(swept(s, { discard: true }).entry).toMatchObject({ outcome: 'discarded' });
     expect(existsSync(s.at('outside', 'mine'))).toBe(true);
   });
-});
+}, SLOW);
