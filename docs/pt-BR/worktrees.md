@@ -123,11 +123,12 @@ Quando uma worktree é criada, removida ou varrida, o rein também cuida do que 
 - **Uma criação que falha não deixa nada.** Se o git, a trava ou a cópia de um arquivo do `.worktreeinclude` falha, o rein
   remove a worktree e a branch que tinha feito, e o nome do membro fica livre de novo.
 - **Submódulos.** O rein não entra num submódulo. Uma worktree com um submódulo baixado conta como trabalho:
-  ela não é reposicionada nem removida sozinha, e a varredura cita o submódulo. Para limpar à mão, faça o
-  membro enviar com push o que quer guardar. Um membro que fica roda então `git submodule deinit --all` ali, e
-  a próxima varredura reposiciona a worktree. Para apagar a worktree, use `rein team remove <member> --discard`:
-  uma remoção sem a opção continua recusando enquanto sobrar a pasta git de um submódulo, porque os commits que
-  estão nela iriam junto.
+  ela não é reposicionada nem removida sozinha, e a varredura cita o submódulo. Para limpar à mão, primeiro
+  faça commit e push do que o submódulo tem. Depois, para um membro que fica, esvazie a pasta do submódulo na
+  worktree dele, mantendo a própria pasta: a próxima varredura reposiciona a worktree. Para um membro que saiu,
+  rode `rein team remove <member> --discard` ou `rein team prune --discard`: uma remoção sem a opção continua
+  recusando enquanto sobrar a pasta git de um submódulo, porque os commits que estão nela iriam junto. Os dois
+  caminhos apagam o que não foi enviado com push.
 - **Arquivos ignorados** que o git não guarda (saída de build, por exemplo) vão embora com uma worktree removida. Eles não seguram a
   remoção; a varredura cita os cinco primeiros num aviso. Os arquivos que o `.worktreeinclude` copiou não são citados,
   porque o projeto ainda os tem.

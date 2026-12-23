@@ -300,10 +300,10 @@ function apply(d: Decision, latest: TeamRun, ports: TeamPorts, git: Git, confirm
 
 /** How to clean by hand a worktree that is kept because of a submodule. The member runs git in it: rein does not. */
 function submoduleHint({ member, leaving }: SweepEntry): string {
-  const discard = `rein team remove ${member} --discard`;
+  const first = 'commit and push what the submodule holds';
   return leaving
-    ? `once what it holds is pushed, ${discard} deletes it`
-    : `to free it, ask ${member} to push what it holds and run git submodule deinit --all there; ${discard} deletes it all`;
+    ? `first ${first}; then rein team remove ${member} --discard (or rein team prune --discard) deletes the worktree, and what was not pushed with it`
+    : `to free it, ask ${member} to ${first}, then empty the submodule's folder there, keeping the folder; this deletes what was not pushed`;
 }
 
 /** One line per worktree, for the lead to read. */

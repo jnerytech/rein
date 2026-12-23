@@ -53,7 +53,12 @@ const SPARSE_KEYS = new Set(['core.sparsecheckout', 'core.sparsecheckoutcone', '
 /** The text of one of git's pointer files without its line ends; undefined when it is not a small plain file. */
 function pointer(file: string): string | undefined {
   const stat = lstatSync(file, { throwIfNoEntry: false });
-  return stat?.isFile() && stat.size < 1 << 16 ? readFileSync(file, 'utf8').replace(/[\r\n]+$/, '') : undefined;
+  if (!stat?.isFile() || stat.size >= 1 << 16) return undefined;
+  const text = readFileSync(file, 'utf8');
+  // As git does: every line end at the end goes, and nothing else.
+  let end = text.length;
+  while (text[end - 1] === '\n' || text[end - 1] === '\r') end--;
+  return text.slice(0, end);
 }
 
 /** Where `name`, written in a file of `folder`, leads on the disk, as git resolves it (not by `path.resolve`, which works on the text). */

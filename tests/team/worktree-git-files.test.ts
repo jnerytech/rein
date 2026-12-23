@@ -1,4 +1,4 @@
-import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
@@ -196,7 +196,7 @@ describe('a repository inside a worktree', () => {
     expect(existsSync(join(f.wt, 'inner', 'f'))).toBe(true);
   });
 
-  it('says how to clean it by hand: reset again once the submodule is taken out, and removed with --discard', () => {
+  it('says how to clean it by hand, and neither way touches the submodules of your checkout', () => {
     const f = fixture((repo) => {
       const source = join(repo, '..', 'source');
       sh(repo, 'init', '-q', '-b', 'main', source);
@@ -206,10 +206,13 @@ describe('a repository inside a worktree', () => {
       sh(repo, 'submodule', 'add', '-q', source, 'sub');
     });
     const line = (): string => describeEntry(sweepRun(f.run, f.ports)[0]!, 'main');
+    sh(f.repo, 'config', 'submodule.sub.update', 'rebase');
     sh(f.wt, 'submodule', 'update', '--init', '-q');
-    expect(line()).toMatch(/kept in progress .*ask developer-01 to push .*git submodule deinit --all.*rein team remove developer-01 --discard/);
+    const yours = sh(f.repo, 'config', '--local', '--get-regexp', '^submodule');
+    expect(line()).toMatch(/kept in progress .*ask developer-01 to commit and push .*empty the submodule's folder.*deletes what was not pushed/);
 
-    sh(f.wt, 'submodule', 'deinit', '-q', '--all');
+    const folder = join(f.wt, 'sub');
+    for (const name of readdirSync(folder)) rmSync(join(folder, name), { recursive: true, force: true });
     write(join(f.repo, 'b.txt'), 'b');
     sh(f.repo, 'add', 'b.txt');
     sh(f.repo, 'commit', '-q', '-m', 'b');
@@ -217,9 +220,21 @@ describe('a repository inside a worktree', () => {
 
     removeCommand(theRun(f), MEMBER, false, f.ports);
     expect(existsSync(f.wt)).toBe(true);
-    expect(f.warnings.join('\n')).toMatch(/git folder one left behind.*once what it holds is pushed, rein team remove developer-01 --discard/);
+    expect(f.warnings.join('\n')).toMatch(/git folder one left behind.*commit and push .*rein team remove developer-01 --discard \(or rein team prune --discard\)/);
     removeCommand(theRun(f), MEMBER, true, f.ports);
     expect(existsSync(f.wt)).toBe(false);
+    expect(sh(f.repo, 'config', '--local', '--get-regexp', '^submodule')).toBe(yours);
+
+    // `git submodule update` still moves the submodule in your checkout.
+    const source = join(f.repo, '..', 'source');
+    write(join(source, 't'), 't');
+    sh(source, 'add', 't');
+    sh(source, 'commit', '-q', '-m', 't');
+    const next = sh(source, 'rev-parse', 'HEAD');
+    sh(f.repo, 'update-index', '--cacheinfo', `160000,${next},sub`);
+    sh(join(f.repo, 'sub'), 'fetch', '-q');
+    sh(f.repo, 'submodule', 'update', '-q');
+    expect(sh(join(f.repo, 'sub'), 'rev-parse', 'HEAD')).toBe(next);
   });
 
   it('is named by the sweep, and goes with --discard', () => {

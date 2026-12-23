@@ -122,10 +122,11 @@ When a worktree is created, removed or swept, rein also looks after what could g
 - **A failed create leaves nothing.** If git, the lock or the copy of a `.worktreeinclude` file fails, rein
   removes the worktree and the branch it had made, so the member's name is free again.
 - **Submodules.** rein does not look into a submodule. A worktree with one checked out counts as work: it is
-  not reset or removed by itself, and the sweep names the submodule. To clean it by hand, have the member push
-  what it wants to keep. A member that stays then runs `git submodule deinit --all` there, and the next sweep
-  resets the worktree. To delete the worktree, use `rein team remove <member> --discard`: a plain removal keeps
-  refusing while the git folder of a submodule is left, since commits in it would go with it.
+  not reset or removed by itself, and the sweep names the submodule. To clean it by hand, first commit and push
+  what the submodule holds. Then, for a member that stays, empty the submodule's folder in its worktree and keep
+  the folder itself: the next sweep resets the worktree. For a member that left, run
+  `rein team remove <member> --discard` or `rein team prune --discard`: a plain removal keeps refusing while the
+  git folder of a submodule is left, since commits in it would go with it. Both ways delete what was not pushed.
 - **Ignored files** that git does not keep (build output, say) go with a removed worktree. They do not hold the
   removal back; the sweep names the first five in a warning. Files that `.worktreeinclude` copied are not named,
   because the project still has them.
