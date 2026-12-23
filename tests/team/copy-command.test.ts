@@ -1,5 +1,5 @@
 /** `rein team copy` as a command (ADR 0023, section 3a): its arguments, its run, and what a session may delete. */
-import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseTeamArgs } from '../../src/team/args.js';
@@ -80,6 +80,17 @@ describe('rein team copy', () => {
     await w.run('--run', OTHER);
     await w.run('--delete', '--run', OTHER);
     expect(w.refs()).toEqual([]);
+  });
+
+  it('exits with a failure when a submodule has no copy', async () => {
+    const w = world();
+    sh(w.cwd, 'init', '--quiet', 'lib');
+    sh(join(w.cwd, 'lib'), 'commit', '--quiet', '--allow-empty', '-m', 's');
+    sh(w.cwd, 'add', 'lib');
+    rmSync(join(w.cwd, 'lib', '.git'), { recursive: true });
+    write(join(w.cwd, 'lib', '.git'), 'gitdir: ../nowhere\n');
+    expect(await w.run()).toContain('NOT copied: ');
+    expect(process.exitCode).toBe(1);
   });
 
   it('exits with a failure when it deletes nothing of the copies there are', async () => {

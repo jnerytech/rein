@@ -197,6 +197,7 @@ A small command, and not shell lines in a prompt. The lines were tried first, an
 - **It lists everything that is in no copy,** and the lead repeats the list to the user:
   - files whose name looks like a secret (`.env*`, `*.pem`, `*.key`, `id_*`), new or changed. This goes by the name only, so the copy can still hold a secret;
   - repositories inside the folder that are not submodules: a copy of the outer one does not hold their files, and one with no commit makes `git add` fail, so they are left out;
+  - a submodule that git cannot work in, and what is staged when it differs from both the last commit and the file (the copy holds the file);
   - what cannot be read. Ignored files are not listed one by one: it says that they are not copied.
 - **The copy never leaves this machine through rein,** `--share` included. `git push --all` and `--tags` leave it out; `--mirror` and a `refs/*:refs/*` rule take it along (tried). So a push of the team always names its branches, and uses neither of those.
 - `rein team copy --delete` removes the copies of the run, on "continua" or after a resume. The lead decides when: the content is back in the folder, or the user says that it is not needed. The command does not check it, because members work on after "continua". Two things make a wrong delete cheap:
@@ -207,7 +208,7 @@ A small command, and not shell lines in a prompt. The lines were tried first, an
 
 The notes were written for the team, so `--share` never copies them. The lead sends a member (devops when there is one) the text of **one** file, made to be read by others:
 
-- **`docs/handoff/<run>.md` on a branch of its own, `rein/<run>/handoff`,** made from the base branch. It is never merged: the main branch gets no temporary file, and the branch is deleted when the work goes on.
+- **`docs/handoff/<run>.md` on a branch of its own, `rein/<run>/handoff`,** made from the base branch. It is never merged: the main branch gets no temporary file, and the branch is deleted when the work goes on. It is committed in a temporary worktree: a folder that is shared keeps its branch, and what someone staged there does not go into the commit.
 - It holds the handoff and what matters from each note. It has no user name, e-mail, home path, machine name, address of an internal server or key, and names branches, not worktree folders.
 - **Before the commit:** devops looks for keys and personal data in the file **and in what each branch to be sent adds** (`git log -p <base>..<branch>`), with `gitleaks` when it is there. A finding stops the sharing of that branch, and the lead says which file, without showing the value. A search does not find everything, so the user also sees the file.
 - **One question to the user,** with the whole file, the repository and if it is public, and each branch with its commit. A yes covers exactly those commits, this once. `/pause --share` itself is not that yes (decided by the user).

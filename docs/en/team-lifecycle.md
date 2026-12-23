@@ -227,17 +227,22 @@ It lists what is in no copy:
 
 - files whose name looks like a secret (`.env*`, `*.pem`, `*.key`, `id_*`), new or changed. This goes by the name
   only, so a copy can still hold a secret;
-- repositories inside the folder that are not submodules;
+- repositories inside the folder that are not submodules, and a submodule that git cannot work in;
+- what is staged, when it differs from both the last commit and the file. The copy holds the file;
 - what cannot be read. Ignored files are not copied, and are not listed one by one.
 
 To bring a file back: `git restore --source=<the reference> -- <file>`. `--delete` removes the copy, and prints the
 line that brings it back until git removes what nothing points to. With copies from more than one pause, name the date
 and time of one, or pass `--all`. A session of a team deletes only its own team's copies.
 
+[`rein team prune`](#deleting-old-runs) leaves the copies in the repository, and `rein team copy` no longer takes a run
+it removed. Then use git: `git for-each-ref refs/rein/paused/<run>` lists them, `git restore` as above brings a file
+back, and `git update-ref -d <the reference>` deletes one.
+
 ### A handoff for another machine
 
 `/pause --share` also prepares one file, `docs/handoff/<run>.md`, on a branch of its own, `rein/<run>/handoff`, which
-is never merged. A member checks it, and what each branch to be sent adds, for keys and personal data. The lead then
+is never merged. It is committed in a temporary worktree, so your folder keeps its branch and what you staged. A member checks it, and what each branch to be sent adds, for keys and personal data. The lead then
 shows you the whole file, the repository and each branch with its commit, and asks. **Nothing is pushed without that
 yes**, and typing `--share` is not it.
 

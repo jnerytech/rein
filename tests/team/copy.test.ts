@@ -44,7 +44,8 @@ describe('rein team copy', () => {
     rmSync(join(root, 'dir', 'b.txt'));
     const before = { status: status(root), index: index(root), head: sh(root, 'rev-parse', 'HEAD') };
     const made = copyFolder(root, RUN, NOW);
-    expect(made).toEqual([{ folder: root, ref: REF, left: [] }]);
+    const staged = { path: 'a.txt', why: 'what is staged differs from the file, and the staged version is not copied' };
+    expect(made).toEqual([{ folder: root, ref: REF, left: [staged] }]);
     expect(files(root)).toEqual(['a.txt', 'new dir/new.txt']);
     expect(content(root, 'a.txt')).toContain('then changed');
     expect(sh(root, 'rev-parse', `${REF}^`)).toBe(before.head);
@@ -67,6 +68,97 @@ describe('rein team copy', () => {
     expect(made).toEqual([{ folder: root, left: [] }]);
     expect(refs(root)).toEqual([]);
     expect(copyLines(made).join('\n')).toContain(`Nothing to copy in ${root}`);
+  });
+
+  it.each([
+    ['is no longer in the folder', 'new.txt', (path: string) => rmSync(path)],
+    ['is back to the last commit in the folder', 'a.txt', (path: string) => write(path, 'a\n')],
+  ])('names what is staged and %s, and does not say that all is in commits', (_, name, after) => {
+    const root = repo();
+    write(join(root, name), 'only staged\n');
+    sh(root, 'add', name);
+    after(join(root, name));
+    const made = copyFolder(root, RUN, NOW);
+    expect(made).toEqual([{ folder: root, left: [{ path: name, why: expect.stringContaining('the staged version is not copied') }] }]);
+    expect(copyLines(made).join('\n')).toContain('apart from what is named below');
+  });
+
+  it.each([['--skip-worktree'], ['--skip-worktree', '--assume-unchanged']])('copies a changed file marked %s %s, and leaves the mark', (...bits) => {
+    const root = repo();
+    for (const bit of bits) sh(root, 'update-index', bit, 'a.txt');
+    write(join(root, 'a.txt'), 'kept to this machine\n');
+    const before = sh(root, 'ls-files', '-v');
+    expect(copyFolder(root, RUN, NOW)).toEqual([{ folder: root, ref: REF, left: [] }]);
+    expect(content(root, 'a.txt')).toContain('kept to this machine');
+    expect(sh(root, 'ls-files', '-v')).toBe(before);
+  });
+
+  it('does not take a file that is marked skip-worktree and absent as deleted', () => {
+    const root = repo();
+    sh(root, 'update-index', '--skip-worktree', 'a.txt', 'dir/b.txt');
+    rmSync(join(root, 'a.txt'));
+    // A file in the folder's place: the path below it is as absent.
+    rmSync(join(root, 'dir'), { recursive: true });
+    write(join(root, 'dir'), 'a file\n');
+    copyFolder(root, RUN, NOW);
+    expect(files(root)).toContain('a.txt');
+  });
+
+  it('copies what a sparse checkout has in the folder, and keeps in the copy what it left out', () => {
+    const root = repo();
+    write(join(root, 'out', 'c.txt'), 'c\n');
+    write(join(root, 'out', 'd.txt'), 'd\n');
+    commit(root);
+    sh(root, 'sparse-checkout', 'set', 'dir');
+    write(join(root, 'out', 'c.txt'), 'changed outside\n');
+    write(join(root, 'out', 'new.txt'), 'new outside\n');
+    expect(copyFolder(root, RUN, NOW)).toEqual([{ folder: root, ref: REF, left: [] }]);
+    expect(files(root)).toEqual(['a.txt', 'dir/b.txt', 'out/c.txt', 'out/d.txt', 'out/new.txt']);
+    expect(content(root, 'out/c.txt')).toContain('changed outside');
+    expect(content(root, 'out/d.txt')).toContain('d');
+  });
+
+  it('copies a file whose line endings core.safecrlf refuses', () => {
+    const root = repo();
+    sh(root, 'config', 'core.autocrlf', 'true');
+    sh(root, 'config', 'core.safecrlf', 'true');
+    write(join(root, 'unix.txt'), 'one\n');
+    expect(copyFolder(root, RUN, NOW)).toEqual([{ folder: root, ref: REF, left: [] }]);
+    expect(content(root, 'unix.txt')).toContain('one');
+  });
+
+  it.runIf(POSIX_MODES).each([[[]], [['--skip-worktree']]])('names a changed file it cannot look at, marked %j', (bits: string[]) => {
+    const root = repo();
+    for (const bit of bits) sh(root, 'update-index', bit, 'dir/b.txt');
+    write(join(root, 'dir', 'b.txt'), 'changed\n');
+    write(join(root, 'dir', 'new.txt'), 'new\n');
+    chmodSync(join(root, 'dir'), 0o600);
+    try {
+      const made = copyFolder(root, RUN, NOW);
+      expect(made[0]!.left).toContainEqual({ path: 'dir/b.txt', why: 'rein could not read it' });
+      expect(made[0]!.left.map((l) => l.path)).toContain('dir/new.txt');
+    } finally {
+      chmodSync(join(root, 'dir'), 0o755);
+    }
+  });
+
+  it('copies the rest when git cannot work in a submodule, and names that submodule', () => {
+    const root = repo();
+    const inner = join(root, 'lib');
+    sh(root, 'init', '--quiet', inner);
+    write(join(inner, 'x.txt'), 'x\n');
+    commit(inner);
+    commit(root);
+    rmSync(join(inner, '.git'), { recursive: true });
+    write(join(inner, '.git'), 'gitdir: ../nowhere\n');
+    write(join(root, 'new.txt'), 'new\n');
+    const made = copyFolder(root, RUN, NOW);
+    expect(made.map((m) => [m.folder, m.ref, Boolean(m.failed)])).toEqual([
+      [root, REF, false],
+      [inner, undefined, true],
+    ]);
+    expect(copyLines(made).join('\n')).toContain(`NOT copied: ${inner}`);
+    expect(deleteCopies(root, RUN, {}).deleted).toHaveLength(1);
   });
 
   it('never replaces an earlier copy', () => {
