@@ -1,5 +1,6 @@
 /** Where a member stands right now. */
-export type MemberState = 'busy' | 'idle' | 'starting' | 'exited' | 'stopped' | 'removed' | 'unknown'
+/** `waiting` and `error` are only said of a member on another program (ADR 0021). */
+export type MemberState = 'busy' | 'idle' | 'waiting' | 'error' | 'starting' | 'exited' | 'stopped' | 'removed' | 'unknown'
 
 /** One row of the hub: a member, or the lead (`isLead`). */
 export type HubRow = {
@@ -9,6 +10,11 @@ export type HubRow = {
   isLead: boolean
   /** The session's account: its profile, `empresa-a (gateway.example.com)` (ADR 0018), or the team's login when it has none (`claude.ai`). Name and host only. */
   profile?: string
+  /** The program of a member that does not run on Claude Code: its row comes from its state file (ADR 0021). */
+  program?: 'opencode' | 'another program'
+  /** Why it waits, with the state `waiting`, and when its provider is tried again. */
+  waitingFor?: 'person' | 'rate-limit' | 'provider'
+  retryAt?: number
   /** True for the row of the session this mod runs in. */
   isSelf: boolean
   /** Set on the lead's row when this session's own file carries the lead's name: the hub that delivers mail (ADR 0021). */
@@ -44,7 +50,10 @@ export type HubRow = {
   costUsd?: number
   /** True when some response used a model with no known price. */
   hasUnknownPrice?: boolean
-  /** True for a session on a profile of an OpenAI gateway (ADR 0019, section 9): its cost is not measured, so `costUsd` is left out. */
+  /**
+   * True for a session on a profile of an OpenAI gateway (ADR 0019, section 9), or a member on another program that used
+   * tokens its program has no cost for: its cost is not measured, so `costUsd` is left out.
+   */
   costUnknown?: true
   /** Last tool the main chain called, and when (epoch ms). */
   lastTool?: string
@@ -78,6 +87,8 @@ export type HubModelUse = {
   usd: number
   /** True when the model has no known price: the cost is at a fallback's rates. */
   hasUnknownPrice?: boolean
+  /** The line of another program (ADR 0021): its own figures, with no input or cache counts. `model` is its name. */
+  isProgram?: true
   /** True when every response of this model came from a session whose cost is not measured: `usd` holds only what was measured, here nothing. */
   costUnknown?: true
 }

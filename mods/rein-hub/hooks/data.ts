@@ -3,12 +3,15 @@
 
 import type { EngineInterface } from 'claude-code'
 
+import { agentStatePath, MAX_AGENT_STATE_BYTES, parseAgentState, type AgentState } from '../shared/agent-state.js'
 import { encodeProjectDir, parseProcStart } from '../shared/claude-paths.js'
 import { contextDigest, contextText, MAX_CONTEXT_FILE_BYTES, type SessionContext } from '../shared/context-digest.js'
-import { effectiveTuning } from '../shared/member-state.js'
+import { MEMBER_NAME, RUN_NAME } from '../shared/hub-status.js'
+import { effectiveTuning, probeWithoutHost } from '../shared/member-state.js'
+import { programName, programRow } from '../shared/program-row.js'
 import { memberCwd, migrateRun, sessionAccount, sessionCostKnown, type TeamRun } from '../shared/run-record.js'
 import { parseAutocompact, parseSessionRecord, sessionRecordPath } from '../shared/session-record.js'
-import type { HubRow, HubSnapshot } from '../types'
+import type { HubModelUse, HubRow, HubSnapshot } from '../types'
 import { callsOverOf } from './calls'
 import { quotaOf } from './quota'
 import { addLine, compactOf, emptyTally, modelWindow, stateOf, tallyCost, tallyModels, tallyOut } from './format'
@@ -179,6 +182,36 @@ export async function takeSnapshot(
   }
   const startedAt = Date.parse(run.startedAt)
   for (const w of who) {
+    // A member on another program has no session file and no transcript: its state file is all there is (ADR 0021).
+    const other = run.members.find(m => m.name === w.name && m.program !== undefined)
+    if (other) {
+      const file = await agentState($, hub, run.run, other.name)
+      // Without /proc to ask, only a fresh file is believed.
+      const isAlive = file !== undefined && hub.hasProc === true && !(await isGone($, { pid: file.supervisor.pid, procStart: file.supervisor.start }))
+      const { costLeftOut, ...figures } = programRow({
+        run: run.run,
+        member: other,
+        file,
+        probe: probeWithoutHost({ stopped: run.stoppedAt !== null, startedAt: w.startedAt, now }),
+        startedAt: w.startedAt,
+        now,
+        isAlive: () => isAlive,
+      })
+      const { account, ...shown } = figures
+      rows.push({
+        name: w.name,
+        persona: w.persona,
+        session: w.session,
+        isLead: false,
+        isSelf: false,
+        program: programName(other.program),
+        profile: account,
+        ...(w.branch ? { branch: w.branch } : {}),
+        ...(costLeftOut ? { costUnknown: true as const } : {}),
+        ...shown,
+      })
+      continue
+    }
     const mine = sessions.filter(s => s.name === w.session)
     const live = liveOf(mine)
     // The newest file of that name, live or left behind, names the transcript.
@@ -304,9 +337,41 @@ export async function takeSnapshot(
     quota: quotaOf(run),
     ...(callsOverOf(run).length > 0 ? { callsOver: callsOverOf(run) } : {}),
     rows,
-    models: tallyModels(tallies),
+    models: [...tallyModels(tallies), ...programModels(rows)],
     at: now,
   }
+}
+
+/** A member's state file, if it has one that reads as one. The member can write it: a link or a huge file is not read. */
+async function agentState($: EngineInterface, hub: Hub, run: string, member: string): Promise<AgentState | undefined> {
+  // The names become parts of a path.
+  if (!RUN_NAME.test(run) || !MEMBER_NAME.test(member)) return undefined
+  const path = agentStatePath(hub.paths.stateDir, run, member)
+  try {
+    const folder = await $.fs.stat(path.slice(0, path.lastIndexOf('/')))
+    if (folder.kind !== 'dir' || folder.isLink) return undefined
+    const { kind, isLink, size } = await $.fs.stat(path)
+    if (kind !== 'file' || isLink || size > MAX_AGENT_STATE_BYTES) return undefined
+    return parseAgentState(JSON.parse(await $.fs.read(path)))
+  } catch {
+    return undefined
+  }
+}
+
+/** A line of the totals for each other program, from what its members' rows say: its cost is its own, not the price table's. */
+function programModels(rows: readonly HubRow[]): HubModelUse[] {
+  const lines = new Map<string, HubModelUse>()
+  for (const row of rows) {
+    if (!row.program || (row.costUsd === undefined && !row.outTokens && !row.costUnknown)) continue
+    let line = lines.get(row.program)
+    if (!line) lines.set(row.program, (line = { model: row.program, input: 0, output: 0, cacheWrite: 0, cacheRead: 0, usd: 0, isProgram: true }))
+    line.output += row.outTokens ?? 0
+    line.usd += row.costUsd ?? 0
+    if (row.costUnknown) line.costUnknown = true
+  }
+  // Without one measured figure there is no cost to say, not even zero.
+  for (const line of lines.values()) if (!rows.some(r => r.program === line.model && r.costUsd !== undefined)) line.costUnknown = true
+  return [...lines.values()]
 }
 
 /** What the session's process recorded about itself (`<run>/sessions/<session>.json`), if anything. */

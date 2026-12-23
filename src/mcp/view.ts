@@ -7,8 +7,10 @@ import { join } from 'node:path';
 import { safeRead } from '../fs-util.js';
 import { BRANCH_NAME, EFFORT_NAME, MAX_HUB_STATUS_BYTES, MEMBER_NAME, MODEL_NAME, parseHubStatus, RUN_NAME, type HubStatus, type HubStatusSession } from '../shared/hub-status.js';
 import { effectiveTuning } from '../shared/member-state.js';
+import type { WaitingReason } from '../shared/agent-state.js';
+import { programName } from '../shared/program-row.js';
 import { cleanState, type QuotaLevel } from '../shared/quota.js';
-import { isRunActive, memberState, type LiveStates } from '../team/commands.js';
+import { isRunActive, memberState, programMemberRow, type LiveStates } from '../team/commands.js';
 import type { TeamPorts } from '../team/ports.js';
 import { quotaOf } from '../team/quota.js';
 import { activeMembers, runDir, type ReadRun, type RunMember, type TeamRun } from '../team/registry.js';
@@ -36,8 +38,13 @@ export interface TeamSummary {
 export interface SessionView {
   name: string;
   persona: string;
+  /** What the session runs on, only in a team with more than Claude Code. */
+  program?: 'claude' | 'opencode' | 'another program';
   state: string;
   since?: string;
+  /** Why a `waiting` member waits, and when its provider is tried again. */
+  waitingFor?: WaitingReason;
+  retryAt?: string;
   model?: string;
   effort?: string;
   branch?: string;
@@ -58,7 +65,7 @@ export interface TeamView extends TeamSummary {
 }
 
 /** The statuses a session is shown with; `shell` is a session at its prompt, as the hub draws it. */
-const STATES = new Set(['busy', 'idle', 'waiting', 'running', 'starting', 'exited', 'stopped', 'removed']);
+const STATES = new Set(['busy', 'idle', 'waiting', 'error', 'running', 'starting', 'exited', 'stopped', 'removed']);
 const shownState = (state: unknown): string => (state === 'shell' ? 'idle' : typeof state === 'string' && STATES.has(state) ? state : 'unknown');
 
 function isoTime(value: unknown): string | undefined {
@@ -130,6 +137,30 @@ function sessionView(run: TeamRun, session: TeamRun['lead'] | RunMember, name: u
   };
 }
 
+/** A member on another program: its own state file is read, whatever the hub last saw. */
+function programView(run: TeamRun, member: RunMember, ports: TeamPorts): SessionView {
+  const row = programMemberRow(run, member, ports);
+  const branch = recorded(member.worktree?.branch, BRANCH_NAME);
+  const since = isoTime(row.stateSince);
+  const retry = isoTime(row.retryAt);
+  return {
+    name: shownName(member.name, MEMBER_NAME),
+    persona: shownName(member.persona, MEMBER_NAME),
+    program: programName(member.program),
+    state: row.state,
+    ...(since ? { since } : {}),
+    ...(row.waitingFor ? { waitingFor: row.waitingFor } : {}),
+    ...(retry ? { retryAt: retry } : {}),
+    ...(row.model ? { model: row.model } : {}),
+    ...(row.effort ? { effort: row.effort } : {}),
+    ...(branch ? { branch } : {}),
+    ...(row.contextTokens !== undefined ? { contextTokens: row.contextTokens } : {}),
+    ...(row.contextLimit !== undefined ? { contextLimit: row.contextLimit } : {}),
+    ...(row.costUsd !== undefined ? { estimatedCostUsd: row.costUsd } : {}),
+    ...(row.costLeftOut ? { costUnknown: true as const } : {}),
+  };
+}
+
 export function teamView(run: ReadRun | TeamRun, ports: TeamPorts, live: LiveStates = ports.claude.liveStates()): TeamView {
   const status = hubStatus(run, ports);
   const read = typeof status === 'object' ? status : undefined;
@@ -139,9 +170,13 @@ export function teamView(run: ReadRun | TeamRun, ports: TeamPorts, live: LiveSta
   const figuresOf = (name: unknown) => read?.sessions.find((one) => one.name === name);
   const lead = run.lead;
   const memberStateOf = (member: RunMember): string => (member.removedAt ? 'removed' : shownState(attempt(() => memberState(member, ports, live), 'unknown')));
+  // A team with more than Claude Code says which each session runs on.
+  const claude = run.members.some((member) => member.program !== undefined) ? { program: 'claude' as const } : {};
   const sessions = [
-    sessionView(run, lead, 'lead', live.has(lead.session) ? shownState(live.get(lead.session)) : 'not running', figuresOf('lead'), isFresh),
-    ...run.members.map((member) => sessionView(run, member, member.name, memberStateOf(member), figuresOf(member.name), isFresh)),
+    { ...sessionView(run, lead, 'lead', live.has(lead.session) ? shownState(live.get(lead.session)) : 'not running', figuresOf('lead'), isFresh), ...claude },
+    ...run.members.map((member) =>
+      member.program !== undefined ? programView(run, member, ports) : { ...sessionView(run, member, member.name, memberStateOf(member), figuresOf(member.name), isFresh), ...claude },
+    ),
   ];
   const quota = quotaOf(run) ? (cleanState(run.quotaState)?.level ?? 'ok') : undefined;
   const { newer, older } = run as ReadRun;
