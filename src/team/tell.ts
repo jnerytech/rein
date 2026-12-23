@@ -113,7 +113,10 @@ function takeBack(run: string, sender: string, receiver: string, id: string, por
 function held(run: string, sender: string, receiver: string, id: string, ports: TeamPorts): Told {
   const taken = takeBack(run, sender, receiver, id, ports);
   if (taken) return taken;
+  // Marked, then read once more: a team that continued in between may have ended it before the mark.
   markQueued(run, receiver, id, ports.env);
+  const last = mailState(run, receiver, id, ports.env);
+  if (typeof last === 'object') return toldOf(last);
   return { line: "queued: the team's quota limit has stopped it, so this goes in when the team continues", isOnItsWay: true };
 }
 

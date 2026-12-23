@@ -410,6 +410,24 @@ describe('the mail folder', () => {
     expect(tell('lead', 'c', t.inside('reviewer-01')).line).toBe('queued');
   });
 
+  it.each([
+    [{ status: 'not-delivered', reason: 'no such session' }, { line: 'not delivered: no such session', isOnItsWay: false }],
+    [{ status: 'delivered' }, { line: 'delivered', isOnItsWay: true }],
+  ] as const)('says how a held message ended when the team continued before it was marked: %o', (result, told) => {
+    const t = team();
+    t.ports.runs.update(RUN, (latest) => {
+      latest.options.quota = { limits: { '5h': 80 } };
+      latest.quotaState = { level: 'stopped', windows: {} };
+    });
+    const ports = t.inside('reviewer-01');
+    // A deliverer that runs at the command's first read of the record after it wrote the message: before the mark.
+    const read = (id: string) => {
+      for (const mail of waitingMail(RUN, 'lead', t.env)) if (takeMail(RUN, 'lead', mail, t.env)) finishMail(RUN, 'lead', mail, result, t.env);
+      return ports.runs.read(id);
+    };
+    expect(tell('lead', 'a', { ...ports, runs: { ...ports.runs, read } })).toEqual(told);
+  });
+
   it('keeps no list the record already held when a member with nothing waiting is removed', () => {
     const t = team();
     t.ports.runs.update(RUN, (latest) => {
