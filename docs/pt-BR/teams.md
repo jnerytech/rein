@@ -147,6 +147,10 @@ os arquivos dela continuam dizendo o que ela fazia antes, muitas vezes `idle`. O
 que a faz continuar: `kill -CONT <pid>`. Se você a
 parou com `Ctrl+Z` no seu próprio shell, digite `fg` lá.
 
+O rein não toma um membro travado por um ocioso. O `rein team sweep` mantém a worktree dele, o `rein team refresh` o
+deixa rodando, a menos que você passe `--force`, a parada da [cota](#o-limite-de-cota) o fecha junto com os membros que
+ainda trabalham, e ele não recebe a linha que acorda os membros quando a equipe continua.
+
 É só isso que o rein chama de travada. Uma sessão quieta por muito tempo, rodando um comando demorado ou esperando uma
 resposta mantém o próprio estado. O rein lê o processo em `/proc`, então sabe disso no Linux e no WSL; no macOS e no
 Windows nativo o status mostra o que a sessão disse por último.

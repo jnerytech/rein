@@ -147,6 +147,10 @@ own files still say what it did before, often `idle`. `rein team status` adds th
 `kill -CONT <pid>`. For one you stopped
 with `Ctrl+Z` in your own shell, type `fg` there instead.
 
+rein does not take a stuck member for an idle one. `rein team sweep` keeps its worktree, `rein team refresh` leaves it
+running unless you pass `--force`, the [quota](#the-quota-limit) stop closes it along with the members still at work, and
+it does not get the line that wakes members when the team goes on.
+
 That is the only thing rein calls stuck. A session that is quiet for a long time, runs a long command or waits for an
 answer keeps its own state. rein reads the process in `/proc`, so it tells on Linux and WSL; on macOS and on native
 Windows the status shows what the session last said.
