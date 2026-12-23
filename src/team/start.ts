@@ -20,7 +20,8 @@ import { activeMembers, hostOf, memberCwd, type RunMember, type TeamRun } from '
 import { ClaimTakenError, leadExec, describePlan, runPlan, type Plan, type Step } from './plan.js';
 import { catalogTuning, createRun } from './run-factory.js';
 import { catalogWorkspace, missingWorktrees } from './workspace.js';
-import { leadArgs, forwardedEnv, memberArgs, memberCommand } from './session-args.js';
+import { leadArgs, forwardedEnv, memberArgs, memberCommand, sessionResumeId, takesNewPrompt } from './session-args.js';
+import { hubPluginArgs } from './hub.js';
 
 export interface StartOptions {
   printCmd?: boolean;
@@ -213,8 +214,10 @@ export function leadStep(run: TeamRun, catalog: PersonaCatalog, bin: string, res
   const files = profileFilesOf(run, ports.env);
   const session = sessionOf(run, run.lead, files, ports.env, printCmd);
   const build = (live?: ProfileSession): string[] => leadArgs(run, catalog, resumeId, note, ports, { printCmd, files, session: live });
-  if (session?.translator && !printCmd) return leadExec(run, bin, [], ports.env, label, session, build);
-  return leadExec(run, bin, build(), ports.env, label, session);
+  // Without the hub nobody delivers what a member on another program writes, and it cannot be told.
+  const otherPrograms = hubPluginArgs().length > 0 && takesNewPrompt(resumeId ?? sessionResumeId(run, run.lead, ports), ports);
+  if (session?.translator && !printCmd) return { ...leadExec(run, bin, [], ports.env, label, session, build), otherPrograms };
+  return { ...leadExec(run, bin, build(), ports.env, label, session), otherPrograms };
 }
 
 /** Runs the lead in this terminal, with the team's run id in its environment. */

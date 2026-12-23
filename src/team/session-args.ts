@@ -97,6 +97,11 @@ export function canRefreshPrompt(ports: TeamPorts): boolean {
   return ports.claudeSupports(SNAPSHOT_FLAG) === true;
 }
 
+/** Whether a session that starts now gets the prompt rein writes now: a new one, or one resumed by a Claude Code that can. */
+export function takesNewPrompt(resumeId: string | undefined, ports: TeamPorts): boolean {
+  return resumeId === undefined || canRefreshPrompt(ports);
+}
+
 /**
  * Says once, before sessions resume, that they will keep the prompt they started with: no resume
  * note, no current teammates. Only for a `claude` known to lack the flag: one that does not run

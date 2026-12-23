@@ -4,6 +4,9 @@
  */
 
 const en = {
+  leadWithoutMark: (run: string) => `The lead of ${run} was opened by an older rein, or without the hub, and cannot lead a member on opencode. Close the lead, run \`rein team resume ${run}\`, and add the member again.`,
+  membersWithoutMark: (names: string) => `These members were started before rein could work with opencode: ${names}. Run \`rein team refresh --all\`, and add the member again.`,
+  claudeTooOld: 'This Claude Code cannot give an open session the current prompt, so a member on opencode cannot join this team. Update Claude Code, then add the member again.',
   settingsOther: (path: string) => `rein takes only providers from its opencode settings folder. Move ${path} away.`,
   settingsUnreadable: (path: string, why: string) => `${path} could not be read as opencode settings: ${why}`,
   settingsKey: (path: string, key: string) => `rein takes only providers from ${path}. Remove "${key}" from it.`,
@@ -30,6 +33,9 @@ const en = {
 export type OpencodeTexts = typeof en;
 
 const ptBR: OpencodeTexts = {
+  leadWithoutMark: (run) => `O lead de ${run} foi aberto por um rein mais antigo, ou sem o hub, e não consegue conduzir um membro no opencode. Feche o lead, rode \`rein team resume ${run}\` e adicione o membro de novo.`,
+  membersWithoutMark: (names) => `Estes membros foram iniciados antes de o rein saber trabalhar com o opencode: ${names}. Rode \`rein team refresh --all\` e adicione o membro de novo.`,
+  claudeTooOld: 'Este Claude Code não consegue dar o prompt atual a uma sessão aberta, então um membro no opencode não pode entrar nesta equipe. Atualize o Claude Code e adicione o membro de novo.',
   settingsOther: (path) => `O rein só aceita provedores na pasta de configurações do opencode dele. Tire ${path} de lá.`,
   settingsUnreadable: (path, why) => `Não foi possível ler ${path} como configurações do opencode: ${why}`,
   settingsKey: (path, key) => `O rein só aceita provedores em ${path}. Remova "${key}" desse arquivo.`,

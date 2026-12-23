@@ -22,6 +22,8 @@ export interface FakePorts extends TeamPorts {
   writes: { file: string; text: string }[];
   /** Every `sessions.record`, as `<run> <session>`. */
   records: string[];
+  /** The sessions whose last record says they can work with a member on another program. */
+  marked: Set<string>;
   /** Sessions whose project context changed since they started. */
   outdated: Set<string>;
   info: string[];
@@ -44,6 +46,7 @@ export function fakePorts(now: Date = new Date('2026-12-10T12:00:00Z'), env: Nod
   const mkdirs: string[] = [];
   const writes: { file: string; text: string }[] = [];
   const records: string[] = [];
+  const marked = new Set<string>();
   const outdated = new Set<string>();
   const info: string[] = [];
   const warnings: string[] = [];
@@ -61,7 +64,12 @@ export function fakePorts(now: Date = new Date('2026-12-10T12:00:00Z'), env: Nod
     // And such a system's folders keep the mode they are given, which NTFS does not: without this, no ignored file is copied there.
     ...(process.platform === 'win32' ? { machine: { keepsMode: () => true } } : {}),
     sessions: {
-      record: (run, session) => records.push(`${run} ${session}`),
+      record: (run, session, otherPrograms) => {
+        records.push(`${run} ${session}`);
+        if (otherPrograms) marked.add(`${run} ${session}`);
+        else marked.delete(`${run} ${session}`);
+      },
+      takesOtherPrograms: (run, session) => marked.has(`${run} ${session}`),
       isContextOutOfDate: (_run, session) => outdated.has(session),
     },
     exec: (bin, args, hooks) => execs.push({ bin, args, hooks }),
@@ -90,6 +98,7 @@ export function fakePorts(now: Date = new Date('2026-12-10T12:00:00Z'), env: Nod
     mkdirs,
     writes,
     records,
+    marked,
     outdated,
     info,
     warnings,

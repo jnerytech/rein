@@ -9,7 +9,7 @@ import { checkConnection } from './connection-check.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import { activeMembers, hostOf, memberCwd, programRefusal, refuseOlder, stoppedMessage, type RunMember, type TeamRun } from './registry.js';
 import { checkTeamProfiles, profileNames, recordHosts } from './profiles.js';
-import { forwardedEnv, memberCommand, sessionResumeId } from './session-args.js';
+import { canRefreshPrompt, forwardedEnv, memberCommand, sessionResumeId } from './session-args.js';
 import { requireTrustedMembers } from './start.js';
 import { ensureWorktree, requireOwnFolder, requirePlaces, WorktreeError } from './workspace.js';
 
@@ -156,7 +156,7 @@ function startAgain(run: TeamRun, name: string, resumes: boolean, elsewhere: Res
     return { kind: 'failed', refused, startFailed: true };
   }
   // The member's process records the same when it starts; written here too so `status` is right at once.
-  ports.sessions.record(run.run, member.session);
+  ports.sessions.record(run.run, member.session, !resumes || canRefreshPrompt(ports));
   const how = resumes ? 'its conversation resumes with the current context' : 'as a new session (it had never saved a conversation)';
   return { kind: 'restarted', done: `Refreshed ${name}: ${how}.` };
 }
