@@ -83,7 +83,21 @@ describe('the prompt of a member on opencode', () => {
 
   it('refuses a persona that drives Claude Code sessions', () => {
     const t = setup();
-    for (const persona of CLAUDE_ONLY) expect(() => t.prompt(t.member(`${persona}-x`, persona, { program: { name: 'opencode', session: 's' } }))).toThrow(UsageError);
+    for (const persona of CLAUDE_ONLY) {
+      const prompt = () => t.prompt(t.member(`${persona}-x`, persona, { program: { name: 'opencode', session: 's' } }));
+      expect(prompt).toThrow(UsageError);
+      expect(prompt).toThrow(/asks you with that program's tools\. Every other persona runs on opencode, your own included/);
+    }
+  });
+
+  it("takes a persona of the user's own", () => {
+    const t = setup();
+    const own = join(t.base, 'personas');
+    mkdirSync(join(own, 'en'), { recursive: true });
+    writeFileSync(join(own, 'en', 'helper.md'), '---\nname: helper\ndescription: mine\n---\nMY OWN HELPER\n');
+    const mine = loadPersonas(builtinPersonaDir(), own);
+    const member = t.member('helper-01', 'helper', { program: { name: 'opencode', session: 's' } });
+    expect(programMemberPrompt(t.run, member, mine, t.env, () => {}).system).toContain('MY OWN HELPER');
   });
 
   it('takes the project and repository context layers, and not the global one', () => {

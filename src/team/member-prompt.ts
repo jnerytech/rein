@@ -76,8 +76,11 @@ export function programMemberPrompt(
   if (!persona) throw unknownPersona(member.persona, new Set(catalog.keys()));
   const { lang } = run.options;
   const { variant } = resolveVariant(persona, lang);
-  if (variant.source === 'built-in' && CLAUDE_CODE_ONLY.has(persona.name)) {
-    throw new UsageError(`The persona "${persona.name}" drives Claude Code sessions, so its member runs on Claude Code only.`);
+  // A built-in's name is taken by no other persona.
+  if (CLAUDE_CODE_ONLY.has(persona.name)) {
+    throw new UsageError(
+      `The persona "${persona.name}" runs on Claude Code only: its text is about Claude Code sessions and asks you with that program's tools. Every other persona runs on opencode, your own included.`,
+    );
   }
   const cwd = memberCwd(run, member);
   const paths = projectPaths(cwd, env, warn);
