@@ -13,6 +13,13 @@ import { tmpDir } from '../fakes/tmp.js';
 
 const NOW = new Date('2026-12-22T12:00:00Z');
 
+// A loaded machine, Windows most of all, can need more than a query's 5 s for the programs it starts, and then the board is
+// not shown. The limit has its own tests (deadline.test.ts, server.test.ts), so here it is stretched.
+vi.mock('../../src/deadline.js', async (original) => {
+  const real = await original<typeof import('../../src/deadline.js')>();
+  return { ...real, answerWithin: (ms?: number) => real.answerWithin(ms === undefined ? undefined : ms * 12) };
+});
+
 afterEach(() => vi.restoreAllMocks());
 
 /** Two projects, `shop` and `bank`, each a repository with one team and its board. */
