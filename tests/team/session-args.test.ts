@@ -155,6 +155,9 @@ describe("the team's notes in a session", () => {
     expect(lead.deny).toEqual([]);
     expect(lead.prompt).toContain('shop-team-01_<member>');
     expect(member.prompt).not.toContain('shop-team-01_<member>');
+    // With no tool, the lead writes no file for a note.
+    expect(lead.prompt).toContain("<<'NOTE'");
+    expect(member.prompt).not.toContain("<<'NOTE'");
   });
 
   it('keeps the notes where a company manages the MCP servers, with the command to write them', () => {

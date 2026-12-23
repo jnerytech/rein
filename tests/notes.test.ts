@@ -1,5 +1,5 @@
 /** A project's team notes (ADR 0023, sections 1 and 1b): the folder rein reads, the index and what a session loads of it. */
-import { mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -27,6 +27,13 @@ function project() {
     write(join(folder, `${name}.md`), noteText({ name, description: `about ${name}`, author: 'shop-team-01_developer-01', modified: '2026-12-23T12:00:00.000Z', ...over }, `The text of ${name}.`));
   return { root, folder, add };
 }
+
+/** Whether this disk opens `Memory` where the folder is `memory`, as Windows and macOS do. */
+const CASELESS = (() => {
+  const dir = tmpDir('rein-case-');
+  write(join(dir, 'a'), '');
+  return existsSync(join(dir, 'A'));
+})();
 
 const index = (folder: string) => readFileSync(join(folder, 'MEMORY.md'), 'utf8');
 
@@ -56,6 +63,28 @@ describe('notesProblem', () => {
     sh(folder, 'init', '--quiet');
     sh(folder, 'add', '-f', 'kept.md');
     expect(notesProblem(folder)).toBeUndefined();
+  });
+
+  it.each([['.rein', 'memory'], ['.rein/memory', '.']])('refuses the folder where %s is a submodule, and loads nothing of it', (at, inside) => {
+    const other = tmpDir('rein-notes-sub-');
+    sh(other, 'init', '--quiet');
+    write(join(other, inside, 'MEMORY.md'), '- [x](x.md) — from elsewhere\n');
+    sh(other, 'add', '.');
+    sh(other, 'commit', '--quiet', '-m', 'one');
+    const root = realpathSync(tmpDir('rein-notes-'));
+    sh(root, 'init', '--quiet');
+    sh(root, 'submodule', '--quiet', 'add', other, at);
+    const folder = join(root, '.rein', 'memory');
+    expect(notesProblem(folder)).toBe('tracked');
+    expect(loadedNotes(folder, 'abc123')).not.toContain('from elsewhere');
+  });
+
+  it.runIf(CASELESS)('finds what git tracks under another spelling of the folder', () => {
+    const root = realpathSync(tmpDir('rein-notes-'));
+    sh(root, 'init', '--quiet');
+    write(join(root, '.rein', 'Memory', 'MEMORY.md'), '- [x](x.md) — committed\n');
+    sh(root, 'add', '-f', '.rein/Memory/MEMORY.md');
+    expect(notesProblem(join(root, '.rein', 'memory'))).toBe('tracked');
   });
 
   it('refuses a folder with a file git tracks, or whose .gitignore lets files in', () => {

@@ -56,10 +56,11 @@ export function notesProblem(folder: string): NotesProblem | undefined {
   const rein = dirname(folder);
   if (basename(rein) === REIN_DIR && reinPathProblem(dirname(rein), basename(folder))) return 'link';
   const stat = lstatSync(folder, { throwIfNoEntry: false });
-  if (!stat) return undefined;
-  if (!stat.isDirectory()) return 'link';
+  if (stat && !stat.isDirectory()) return 'link';
   // Only the project's repository says what git tracks there, so git is asked from its root. The private folder has none.
+  // Asked before the folder is there, so that rein makes none inside a submodule.
   if (basename(rein) === REIN_DIR && trackedNotes(dirname(rein)).length) return 'tracked';
+  if (!stat) return undefined;
   return keepsOut(folder) ? undefined : 'open';
 }
 

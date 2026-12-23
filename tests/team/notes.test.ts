@@ -1,5 +1,5 @@
 /** Writing the team's notes (ADR 0023, section 1a): who may write and delete which, the limits and the refusals. */
-import { mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
@@ -153,6 +153,25 @@ describe('writing a note', () => {
     // A run whose record is gone has no live session.
     write(join(w.folder, 'shop-team-09_developer-01.md'), noteText({ name: 'shop-team-09_developer-01', description: 'd', modified: '' }, 't'));
     expect(w.code('lead', { text: '', subject: 'shop-team-09_developer-01' })).toMatch(/^Deleted/);
+  });
+
+  it('takes a run whose record cannot be read for one at work', () => {
+    const w = world();
+    w.as('developer-01', { text: 'x' }, OTHER);
+    w.as('developer-01', { text: 'x', subject: 'build' }, OTHER);
+    w.live(OTHER, false);
+    writeFileSync(join(w.env.XDG_STATE_HOME!, 'rein', 'teams', `${OTHER}.json`), '{');
+    expect(w.code('lead', { text: '', subject: `${OTHER}_developer-01` })).toBe('not_yours');
+    expect(w.code('lead', { text: 'y', subject: 'build' })).toBe('not_yours');
+  });
+
+  it('says whose note it replaced', () => {
+    const w = world();
+    write(join(w.folder, '.gitignore'), '*\n');
+    write(join(w.folder, 'by-hand.md'), 'no head');
+    expect(w.as('developer-01', { text: 'x', subject: 'by-hand' })).toContain('It replaced a note that no session wrote.');
+    expect(w.as('developer-01', { text: 'y', subject: 'by-hand' })).not.toContain('replaced');
+    expect(w.as('lead', { text: 'z', subject: 'by-hand' })).toContain(`It replaced a note that ${RUN}_developer-01 wrote on 2026-12-23.`);
   });
 
   it.each([

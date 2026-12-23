@@ -78,8 +78,11 @@ um membro não editam ali, então a ferramenta é o caminho. Um shell ainda cons
 colegas, não um muro.
 
 **Uma pasta que veio com um repositório.** O rein não carrega nada, e não dá regra nenhuma, de uma pasta que é ou passa
-por um link, tem arquivos que o git versiona, ou tem um `.gitignore` que deixa arquivos passarem. A sessão é avisada em
-uma linha. Do contrário, um clone colocaria texto em todas as sessões.
+por um link, tem arquivos que o git versiona (um submódulo ali incluído), ou tem um `.gitignore` que deixa arquivos
+passarem. A sessão é avisada em uma linha. Do contrário, um clone colocaria texto em todas as sessões.
+
+O rein sabe disso pelo git. Uma pasta que veio de outro jeito, como num arquivo compactado que você extraiu, é lida como
+se fosse sua. Num projeto que não foi você que escreveu, olhe o `.rein/` como você olha o `CLAUDE.md` dele.
 
 Onde as suas configurações desligam os hooks, nenhum índice é carregado, e os prompts das sessões ainda citam a pasta.
 

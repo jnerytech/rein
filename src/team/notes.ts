@@ -4,7 +4,7 @@
  */
 import { lstatSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { RefusedError } from '../args.js';
+import { RefusedError, UsageError } from '../args.js';
 import { removeFile, writeFileAtomic } from '../fs-util.js';
 import {
   HANDOFF,
@@ -111,22 +111,25 @@ function targetOf(writer: Writer, subject: string | undefined, deleting: boolean
   return subject;
 }
 
-/** Whether run `id` has a live session. One whose record is gone has none. */
-function isLive(id: string, ports: TeamPorts): boolean {
-  let run;
+/** The record of run `id`; undefined when there is none, 'unreadable' when it is there and rein cannot read it. */
+function recordOf(id: string, ports: TeamPorts): TeamRun | 'unreadable' | undefined {
   try {
-    run = ports.runs.read(id);
-  } catch {
-    return false;
+    return ports.runs.read(id);
+  } catch (err) {
+    // A RefusedError is a UsageError too, and it is about a record that is there.
+    return err instanceof UsageError && !(err instanceof RefusedError) ? undefined : 'unreadable';
   }
-  return isRunActive(run, ports);
 }
 
-/** Whether the author of a note is still a member of a team at work. */
+/** Whether a run has a live session. Only one with no record is surely over. */
+const isLive = (run: TeamRun | 'unreadable' | undefined, ports: TeamPorts): boolean => run === 'unreadable' || (run !== undefined && isRunActive(run, ports));
+
+/** Whether the author of a note may still be a member of a team at work. */
 function isActive(author: string, ports: TeamPorts): boolean {
   const [id = '', name = ''] = author.split('_');
-  if (!isLive(id, ports)) return false;
-  return name === LEAD_NAME || ports.runs.read(id).members.some((member) => member.name === name && !member.removedAt);
+  const run = recordOf(id, ports);
+  if (run === undefined || !isLive(run, ports)) return false;
+  return run === 'unreadable' || name === LEAD_NAME || run.members.some((member) => member.name === name && !member.removedAt);
 }
 
 /** Refuses what `writer` may not do with the note `target`, `existing` when it is there. */
@@ -142,7 +145,7 @@ function refuseRights(writer: Writer, target: string, existing: Note | undefined
       throw new NoteRefusal('not_yours', `${target} is another session's note: only that session writes it.`);
     }
     // A team that is over leaves its notes to the lead of any team of the project.
-    if (writer.lead && deleting && !isLive(run, ports)) return;
+    if (writer.lead && deleting && !isLive(recordOf(run, ports), ports)) return;
     throw new NoteRefusal('not_yours', `${target} is another team's note: only a lead deletes it, once that team has no live session.`);
   }
   const author = existing?.author;
@@ -183,6 +186,13 @@ function prepare(folder: string, root: string, env: NodeJS.ProcessEnv): void {
   refuse();
 }
 
+/** Said when a note was written over another's: the writer may not have known it was there. */
+function replaced(note: Note | undefined): string {
+  if (!note?.author) return ' It replaced a note that no session wrote.';
+  const day = note.modified.slice(0, 10);
+  return ` It replaced a note that ${note.author} wrote${day ? ` on ${day}` : ''}.`;
+}
+
 /** Writes or deletes a note as the session that calls, rewrites the index, and says what was done. */
 export function writeNote(request: NoteRequest, ports: TeamPorts = realPorts()): string {
   const writer = writerOf(ports);
@@ -210,7 +220,7 @@ export function writeNote(request: NoteRequest, ports: TeamPorts = realPorts()):
     }
     writeFileAtomic(file, noteText({ name: target, description: note.description, author: writer.id, modified: ports.now().toISOString() }, note.text));
     writeIndex(folder);
-    return `Saved ${file}. The index has its line.`;
+    return `Saved ${file}. The index has its line.${stat && existing?.author !== writer.id ? replaced(existing) : ''}`;
   };
 
   try {

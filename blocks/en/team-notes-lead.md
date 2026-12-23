@@ -1,1 +1,2 @@
+- With no `write_note` tool, write no file for a note: give `rein team note` its text through a quoted here-document (`<<'NOTE'`), the first line being the description.
 - When the team's work is over, move what will last to subject notes, and delete your run's session notes: `write_note` with an empty `text` and `subject` `{{RUN}}_<member>`. Delete the notes of a team with no live session the same way; when that team can still be resumed, ask the user first.

@@ -5,7 +5,7 @@
  * rein writes there. Where the context and the ADRs go also depends on what this machine's user
  * chose to track (`projectStorage`, src/project.ts).
  */
-import { mkdirSync, unlinkSync } from 'node:fs';
+import { lstatSync, mkdirSync, unlinkSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { RefusedError } from './args.js';
 import { reinPathProblem } from './context.js';
@@ -291,9 +291,39 @@ export function trackedSpecs(root: string): string[] {
   return listTracked(root, `${REIN_DIR}/specs`);
 }
 
-/** The files of `.rein/memory` that git tracks: the repository's, not this user's notes. */
+/** The file or folder a path names, as the disk has it; undefined when there is none. */
+function identity(path: string): string | undefined {
+  try {
+    const { dev, ino } = lstatSync(path, { bigint: true });
+    return `${dev}:${ino}`;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * What git tracks in `.rein/memory`, as `.rein/memory/<file>`; as `.rein/memory` when it tracks the folder as a whole,
+ * which a submodule at it or at `.rein` does. The disk says what is in the folder, not the spelling git has: some disks
+ * open `.rein/Memory` as `.rein/memory`.
+ */
 export function trackedNotes(root: string): string[] {
-  return listTracked(root, `${REIN_DIR}/memory`);
+  const rein = identity(join(root, REIN_DIR));
+  if (rein === undefined) return [];
+  const folder = identity(join(root, REIN_DIR, 'memory'));
+  const seen = new Map<string, boolean>();
+  const isRein = (name: string): boolean => {
+    let is = seen.get(name);
+    if (is === undefined) seen.set(name, (is = identity(join(root, name)) === rein));
+    return is;
+  };
+  const whole = `${REIN_DIR}/memory`;
+  return listTracked(root).flatMap((path) => {
+    const [first = '', second, ...rest] = path.split('/');
+    if (!isRein(first)) return [];
+    if (second === undefined) return [whole];
+    if (folder === undefined || identity(join(root, first, second)) !== folder) return [];
+    return [[whole, ...rest].join('/')];
+  });
 }
 
 /** Writes `text` in `file` unless something is there: the user may have written it differently. */

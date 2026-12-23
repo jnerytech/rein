@@ -77,8 +77,11 @@ nothing.
 cannot edit there, so the tool is the way in. A shell can still write there: this is order among teammates, not a wall.
 
 **A folder that came with a repository.** rein loads nothing, and gives no rule, from a folder that is or goes through a
-link, has files that git tracks, or has a `.gitignore` that lets files through. A session is told so in one line.
+link, has files that git tracks (a submodule there included), or has a `.gitignore` that lets files through. A session is told so in one line.
 Otherwise a clone would put text in every session.
+
+rein knows this from git. A folder that came another way, such as in an archive you unpacked, is read like your own. In
+a project you did not write, look at `.rein/` as you look at its `CLAUDE.md`.
 
 Where your settings turn hooks off, no index loads, and the sessions' prompts still name the folder.
 

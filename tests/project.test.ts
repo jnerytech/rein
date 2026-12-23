@@ -1306,6 +1306,20 @@ describe('rein project store: specs, board archives and the project board', () =
     expect(existsSync(join(repoDir, 'memory', 'MEMORY.md'))).toBe(false);
   });
 
+  it('takes nothing out of a notes folder that is a submodule', () => {
+    const { root, keyDir, repoDir, set } = storeSandbox();
+    const other = tmpDir('rein-notes-sub-');
+    git(other, 'init', '--quiet');
+    write(join(other, 'theirs.md'), 'theirs');
+    git(other, 'add', '.');
+    git(other, 'commit', '--quiet', '-m', 'one');
+    git(root, '-c', 'protocol.file.allow=always', 'submodule', 'add', '--quiet', other, '.rein/memory');
+    set('external');
+    expect(existsSync(join(repoDir, 'memory', 'theirs.md'))).toBe(true);
+    expect(existsSync(join(repoDir, 'memory', '.git'))).toBe(true);
+    expect(existsSync(join(keyDir, 'memory'))).toBe(false);
+  });
+
   it('leaves what is in a folder the repository lets through: it is not rein\'s', () => {
     const { keyDir, repoDir, set } = storeSandbox();
     write(join(repoDir, 'specs', '.gitignore'), '*.tmp\n');

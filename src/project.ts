@@ -691,9 +691,11 @@ export function planStorage(root: string, mode: StorageMode, opts: StorageOption
     const tracked = folder === 'memory' ? trackedNotes : folder === 'specs' && !choseToTrack(env, key, 'specs') ? trackedSpecs : undefined;
     const theirs = tracked && source === inRepo ? new Set(tracked(root)) : undefined;
     // The notes' index is written again where they go: both places may have one.
-    const files = filesBelow(source, '', t).filter(
-      (file) => file !== '.gitignore' && !(folder === 'memory' && file === NOTES_INDEX) && !theirs?.has(`${REIN_DIR}/${folder}/${file}`),
-    );
+    const files = theirs?.has(`${REIN_DIR}/${folder}`)
+      ? []
+      : filesBelow(source, '', t).filter(
+          (file) => file !== '.gitignore' && !(folder === 'memory' && file === NOTES_INDEX) && !theirs?.has(`${REIN_DIR}/${folder}/${file}`),
+        );
     // The record of the caller's own team names its specs, board and notes; an archive is read by nobody.
     if (ownRuns && folder !== 'boards' && files.length) stays.push(folder);
     else moves.push(...files.map((file) => ({ from: join(source, file), to: join(target, file) })));
