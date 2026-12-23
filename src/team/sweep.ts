@@ -5,7 +5,7 @@ import { textsFor } from '../menu-texts.js';
 import type { TeamPorts } from './ports.js';
 import type { ReadRun, RunMember, TeamRun } from './registry.js';
 import { discardDoubt, ownWorktree, placeState, whyUnavailable, worktreeSpec, type Unavailable } from './workspace.js';
-import { discard, isForgotten, remove, reset, state, type Git, type WorktreeSpec, type WorktreeState } from './worktree.js';
+import { discard, inWorktree, isForgotten, remove, reset, state, type Git, type WorktreeSpec, type WorktreeState } from './worktree.js';
 
 /**
  * The sweep (ADR 0005, section 4 and step 4): looks at each member's worktree and, without losing
@@ -103,8 +103,9 @@ function describeWork(git: Git, spec: WorktreeSpec, found: WorktreeState): strin
   if (found.ahead) parts.push(`${plural(found.ahead, 'commit')} not in ${spec.base}`);
   else if (found.kind === 'commits') parts.push(`content not in ${spec.base}`);
   if (found.changes.length) parts.push(plural(found.changes.length, 'changed file'));
+  if (found.submodules.length) parts.push(`${plural(found.submodules.length, 'submodule')} checked out (${found.submodules.map(plain).join(', ')})`);
   if (found.kind === 'elsewhere') {
-    const head = git(spec.path, ['rev-parse', '--short', 'HEAD']);
+    const head = inWorktree(git, spec, ['rev-parse', '--short', 'HEAD']);
     parts.push(`HEAD at ${head.ok ? head.out.trim() : 'another commit'}, not on ${spec.branch}`);
   }
   return parts.length ? parts.join(', ') : undefined;

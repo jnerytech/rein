@@ -9,6 +9,9 @@ import { runGit, type GitResult } from '../locations.js';
  * on a worktree that `state` found merged and clean, and every git command that moves files or a
  * branch fails instead of overwriting. `discard` is the one exception, and only the lead's `--discard`
  * reaches it. The sweep (`sweep.ts`) and the team commands call this module.
+ *
+ * Git in a member's worktree runs through `inWorktree` alone: only in the worktree rein made (ADR 0005,
+ * section 9.5).
  */
 
 /** Runs `git <args>` in `cwd`, with `input` on its standard input. Tests run real git in temporary repositories. */
@@ -38,6 +41,74 @@ function read(git: Git, cwd: string, ...args: string[]): string | undefined {
   return ok ? out.trim() : undefined;
 }
 
+/**
+ * What rein switches off in every git that reads a member's worktree (ADR 0005, section 9.5): the commands
+ * that git's settings name for it to run, and going into submodules.
+ */
+const SWITCHED_OFF = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'submodule.recurse=false'];
+
+/** The keys a worktree's own settings file may have: the ones `git sparse-checkout` writes there. */
+const SPARSE_KEYS = new Set(['core.sparsecheckout', 'core.sparsecheckoutcone', 'index.sparse']);
+
+/** The text of one of git's pointer files without its line ends; undefined when it is not a small plain file. */
+function pointer(file: string): string | undefined {
+  const stat = lstatSync(file, { throwIfNoEntry: false });
+  return stat?.isFile() && stat.size < 1 << 16 ? readFileSync(file, 'utf8').replace(/[\r\n]+$/, '') : undefined;
+}
+
+/** Where `name`, written in a file of `folder`, leads on the disk, as git resolves it (not by `path.resolve`, which works on the text). */
+const leadsTo = (folder: string, name: string): string => realpathSync.native(isAbsolute(name) ? name : `${folder}/${name}`);
+
+/**
+ * git's folder for the worktree at `path`, inside `repo`; undefined unless the two name each other as
+ * `git worktree add` wrote them. It reads files, and asks git only in `repo`.
+ */
+function adminFolder(git: Git, repo: string, path: string): string | undefined {
+  try {
+    const dotGit = join(path, '.git');
+    const named = pointer(dotGit);
+    if (!named?.startsWith('gitdir: ')) return undefined;
+    const admin = leadsTo(path, named.slice('gitdir: '.length));
+    const common = read(git, repo, 'rev-parse', '--git-common-dir');
+    if (common === undefined || dirname(admin) !== leadsTo(repo, `${common}/worktrees`)) return undefined;
+    const back = pointer(join(admin, 'gitdir'));
+    if (back === undefined || pointer(join(admin, 'commondir')) !== '../..') return undefined;
+    return leadsTo(admin, back) === realpathSync.native(dotGit) ? admin : undefined;
+  } catch {
+    return undefined; // Missing, or not to be read: rein cannot tell that it is the one it made.
+  }
+}
+
+/**
+ * Why rein runs no git in a member's worktree: `files`, its git files are not as rein made them; `settings`,
+ * its own settings file (`file`) has keys that are not a sparse checkout's.
+ */
+export type GitRefusal = { kind: 'files' } | { kind: 'settings'; file: string; keys: string[] };
+
+/** Why git must not run in the worktree at `path` of `repo`, or undefined when it may. */
+export function gitRefusal(git: Git, { repo, path }: Pick<WorktreeSpec, 'repo' | 'path'>): GitRefusal | undefined {
+  const admin = adminFolder(git, repo, path);
+  if (admin === undefined) return { kind: 'files' };
+  // git reads this one too, when the repository has `extensions.worktreeConfig` on.
+  const file = join(admin, 'config.worktree');
+  const stat = lstatSync(file, { throwIfNoEntry: false });
+  if (!stat) return undefined;
+  if (!stat.isFile()) return { kind: 'files' };
+  const listed = git(repo, ['config', '--file', file, '--no-includes', '--name-only', '-z', '--list']);
+  if (!listed.ok) return { kind: 'files' };
+  const keys = [...new Set(listed.out.split('\0').filter((key) => key && !SPARSE_KEYS.has(key)))];
+  return keys.length ? { kind: 'settings', file, keys } : undefined;
+}
+
+/**
+ * `git <args>` in a member's worktree, only when `gitRefusal` allows it, with `SWITCHED_OFF`. Every git rein
+ * runs there goes through this. When it is refused, nothing runs and `status` is null.
+ */
+export function inWorktree(git: Git, spec: Pick<WorktreeSpec, 'repo' | 'path'>, args: readonly string[], input?: string): GitResult {
+  if (gitRefusal(git, spec)) return { ok: false, status: null, out: '', err: `${spec.path} is not the worktree rein made, so git was not run in it` };
+  return git(spec.path, [...SWITCHED_OFF, ...args], input);
+}
+
 /** The full name of the branch `base` (a tag of the same name does not stand for it). */
 function baseRef(base: string): string {
   return base.startsWith('refs/') ? base : `refs/heads/${base}`;
@@ -56,7 +127,7 @@ function worktreeList(git: Git, repo: string): string {
  */
 function dropWorktree(git: Git, repo: string, path: string): GitResult {
   git(repo, ['worktree', 'unlock', path]); // Fails when it is not locked, which is fine.
-  return git(repo, ['worktree', 'remove', '--force', path]);
+  return git(repo, [...SWITCHED_OFF, 'worktree', 'remove', '--force', path]);
 }
 
 /** The tip of a branch that is not a member's and has `tip` in its history, when the base is gone. */
@@ -70,27 +141,21 @@ function standIn(git: Git, repo: string, tip: string): string | undefined {
 }
 
 /**
- * The submodules of a worktree that have commits no remote has: `worktree remove --force` deletes the
- * submodule's git directory with the worktree, so those commits would be lost (ADR 0005, S3).
- * A submodule that was never initialised holds nothing of the member's.
+ * The submodules checked out in the worktree, as its index records them. git keeps their files and commits
+ * apart and rein runs no git in them, so one counts as work. Undefined when git cannot list them.
  */
-function submoduleWork(git: Git, path: string): string[] {
-  const listed = git(path, ['submodule', 'status', '--recursive']);
-  const work: string[] = [];
-  for (const line of listed.out.split('\n')) {
-    const found = /^[ +U]\S+ (.+?)(?: \(.*\))?$/.exec(line);
-    if (!found) continue;
-    const count = git(join(path, found[1]!), ['rev-list', '--count', 'HEAD', '--branches', '--tags', '--not', '--remotes']);
-    if (!count.ok || Number(count.out.trim()) > 0) work.push(found[1]!);
-  }
-  return work;
+function checkedOutSubmodules(git: Git, spec: WorktreeSpec): string[] | undefined {
+  const listed = inWorktree(git, spec, ['ls-files', '-z', '--stage']);
+  if (!listed.ok) return undefined;
+  const names = listed.out.split('\0').filter((line) => line.startsWith('160000 ')).map((line) => line.slice(line.indexOf('\t') + 1));
+  return [...new Set(names)].filter((name) => existsSync(join(spec.path, name, '.git')));
 }
 
 /** The ignored files and folders of a worktree that its own checkout did not copy: git does not keep them, and a removal deletes them (N1). */
-function ignoredNames(git: Git, repo: string, path: string): string[] {
+function ignoredNames(git: Git, spec: WorktreeSpec): string[] {
   // `-z`: the names are compared with those of `ls-files -z`, as they are on disk.
-  const status = git(path, ['status', '--porcelain', '-z', '--ignored=traditional']);
-  const copied = includedFiles(git, repo);
+  const status = inWorktree(git, spec, ['status', '--porcelain', '-z', '--ignored=traditional', '--ignore-submodules=dirty']);
+  const copied = includedFiles(git, spec.repo);
   return status.out
     .split('\0')
     .filter((line) => line.startsWith('!! '))
@@ -179,6 +244,7 @@ export function create(git: Git, spec: WorktreeSpec, options: CreateOptions): Cr
   const branchExisted = read(git, repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}`) !== undefined;
   const registered = (): boolean => worktreeList(git, repo).split('\n').includes(`worktree ${path}`);
   const wasRegistered = registered();
+  // The user's hooks are left on here: this is their repository making a folder of its own.
   const added = git(repo, options.existingBranch ? ['worktree', 'add', path, branch] : ['worktree', 'add', '-b', branch, path, baseRef(base)]);
   // What this call made goes when it fails: nobody has work in a worktree or on a branch that is new, and
   // a member name with leftovers stays taken. A worktree that was there before is not ours to remove.
@@ -205,7 +271,7 @@ export function create(git: Git, spec: WorktreeSpec, options: CreateOptions): Cr
 
 /**
  * What a worktree holds, by the first that applies:
- * - `changes`: uncommitted work (tracked or untracked files, submodules too);
+ * - `changes`: uncommitted work (tracked or untracked files), or a submodule that is checked out;
  * - `elsewhere`: `HEAD` is not on the branch (a tester checked out a commit), so the files are not its tip's;
  * - `commits`: the branch adds content to the base;
  * - `merged`: the branch adds nothing, and the worktree is clean. It is safe to reset or remove.
@@ -224,6 +290,8 @@ export interface WorktreeState {
   ahead: number;
   /** `git status --porcelain` lines: what is uncommitted. */
   changes: string[];
+  /** The submodules that are checked out. rein does not look into them, so the worktree is kept. */
+  submodules: string[];
   /** The folder is gone (deleted by hand): there is nothing uncommitted to see. */
   folderMissing: boolean;
 }
@@ -249,12 +317,18 @@ export function state(git: Git, spec: WorktreeSpec): WorktreeState {
 
   const folderMissing = !existsSync(path);
   let changes: string[] = [];
+  let submodules: string[] = [];
   if (!folderMissing) {
     // `--untracked-files=normal` is explicit, so a user's `status.showUntrackedFiles=no` cannot hide a file.
-    const status = git(path, ['status', '--porcelain', '--ignore-submodules=none', '--untracked-files=normal']);
+    // `--ignore-submodules=dirty` still shows one that is on another commit, without going into it.
+    const status = inWorktree(git, spec, ['status', '--porcelain', '--ignore-submodules=dirty', '--untracked-files=normal']);
     changes = status.ok ? status.out.split('\n').filter(Boolean) : [`git status failed: ${status.err}`];
+    const found = status.ok ? checkedOutSubmodules(git, spec) : [];
+    if (found) submodules = found;
+    else changes.push('git ls-files failed');
   }
-  const onBranch = folderMissing || read(git, path, 'symbolic-ref', '--quiet', 'HEAD') === `refs/heads/${branch}`;
+  const head = folderMissing ? undefined : inWorktree(git, spec, ['symbolic-ref', '--quiet', 'HEAD']);
+  const onBranch = !head || (head.ok && head.out.trim() === `refs/heads/${branch}`);
 
   const ancestor = git(repo, ['merge-base', '--is-ancestor', tip, baseTip]).ok;
   let merged = ancestor;
@@ -265,8 +339,8 @@ export function state(git: Git, spec: WorktreeSpec): WorktreeState {
   }
   const ahead = Number(read(git, repo, 'rev-list', '--count', `${baseTip}..${tip}`) ?? 0);
 
-  const kind: WorktreeKind = changes.length ? 'changes' : !onBranch ? 'elsewhere' : !merged ? 'commits' : 'merged';
-  return { kind, tip, base: baseTip, ancestor, ahead, changes, folderMissing };
+  const kind: WorktreeKind = changes.length || submodules.length ? 'changes' : !onBranch ? 'elsewhere' : !merged ? 'commits' : 'merged';
+  return { kind, tip, base: baseTip, ancestor, ahead, changes, submodules, folderMissing };
 }
 
 export type ResetResult = { ok: true } | { ok: false; reason: string };
@@ -285,24 +359,25 @@ export type ResetResult = { ok: true } | { ok: false; reason: string };
  * A failure leaves the work as it is, and `reason` says why.
  */
 export function reset(git: Git, spec: WorktreeSpec, checked: WorktreeState): ResetResult {
-  const { path, branch } = spec;
+  const { branch } = spec;
   if (checked.kind !== 'merged') return { ok: false, reason: `the worktree is not merged and clean (${checked.kind})` };
   const ref = `refs/heads/${branch}`;
   if (checked.ancestor) {
-    const merge = git(path, ['merge', '--ff-only', checked.base]);
+    const merge = inWorktree(git, spec, ['merge', '--ff-only', checked.base]);
     if (!merge.ok) return { ok: false, reason: `git merge --ff-only ${checked.base}: ${merge.err}` };
   } else {
-    const files = git(path, ['read-tree', '-m', '-u', checked.tip, checked.base]);
+    const files = inWorktree(git, spec, ['read-tree', '-m', '-u', checked.tip, checked.base]);
     if (!files.ok) return { ok: false, reason: `git read-tree ${checked.tip} ${checked.base}: ${files.err}` };
-    const swap = git(path, ['update-ref', ref, checked.base, checked.tip]);
+    const swap = inWorktree(git, spec, ['update-ref', ref, checked.base, checked.tip]);
     if (!swap.ok) {
-      const back = git(path, ['read-tree', '-m', '-u', checked.base, 'HEAD']);
+      const back = inWorktree(git, spec, ['read-tree', '-m', '-u', checked.base, 'HEAD']);
       const restored = back.ok ? '' : `; and its files could not be put back (${back.err})`;
       return { ok: false, reason: `the branch moved during the reset: git update-ref: ${swap.err}${restored}` };
     }
   }
   // A member that switched to another commit in between leaves its branch where it was.
-  if (read(git, path, 'rev-parse', '--verify', '--quiet', ref) !== checked.base) {
+  const at = inWorktree(git, spec, ['rev-parse', '--verify', '--quiet', ref]);
+  if (!at.ok || at.out.trim() !== checked.base) {
     return { ok: false, reason: `the branch ${branch} is not at ${checked.base} after the reset` };
   }
   return { ok: true };
@@ -391,9 +466,9 @@ export type RemoveResult =
 
 /**
  * Removes the worktree and its branch, only when `state` finds it merged and clean right now, since a
- * new commit or file must stop it. Unlocks first. `worktree remove` runs without `--force`; git refuses
- * a worktree with submodules that way, and only then is `--force` used, because the clean check just
- * passed (submodules included, ADR 0005, S4). A folder deleted by hand is dropped from git's list.
+ * new commit or file must stop it. Unlocks first. `worktree remove` runs without `--force`, so git also
+ * refuses a worktree that has a submodule, or the git folder one left: the removal would delete the
+ * commits in it (ADR 0005, S3). A folder deleted by hand is dropped from git's list.
  * The branch goes with it, deleted only while it is still at the checked tip (`update-ref -d` with the
  * old value; `branch -D` would also delete a squashed branch, but not safely), so a commit made after the
  * check stays on its branch.
@@ -412,30 +487,18 @@ export function remove(git: Git, spec: WorktreeSpec): RemoveResult {
   const found = state(git, spec);
   if (found.kind !== 'merged') return { removed: false, state: found };
 
-  const ignored = found.folderMissing ? [] : ignoredNames(git, repo, path);
+  const ignored = found.folderMissing ? [] : ignoredNames(git, spec);
   git(repo, ['worktree', 'unlock', path]); // Fails when it is not locked, which is fine.
   if (found.folderMissing) {
     git(repo, ['worktree', 'remove', '--force', path]); // As above: this entry only.
   } else {
-    let removed = git(repo, ['worktree', 'remove', path]);
-    if (!removed.ok && /submodule/i.test(removed.err)) {
-      // The submodule's git directory goes with the worktree: commits only it has would be lost.
-      const unpushed = submoduleWork(git, path);
-      if (unpushed.length) {
-        relock();
-        return { removed: false, error: `its submodule ${unpushed.join(', ')} has commits that no remote has; push them, or discard the worktree` };
-      }
-      // `--force` ignores local changes, so look again right before it: nothing may have come since the check.
-      const again = state(git, spec);
-      if (again.kind !== 'merged' || again.tip !== found.tip) {
-        relock();
-        return { removed: false, state: again };
-      }
-      removed = git(repo, ['worktree', 'remove', '--force', path]);
-    }
+    const removed = git(repo, [...SWITCHED_OFF, 'worktree', 'remove', path]);
     if (!removed.ok) {
       relock();
-      return { removed: false, error: `git worktree remove ${path}: ${removed.err}` };
+      const why = /submodule/i.test(removed.err)
+        ? 'it has a submodule, or the git folder one left behind, and commits in it would go with it: push what you want to keep, then discard the worktree'
+        : `git worktree remove ${path}: ${removed.err}`;
+      return { removed: false, error: why };
     }
   }
   const ref = `refs/heads/${branch}`;

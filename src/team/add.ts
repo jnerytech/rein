@@ -13,7 +13,7 @@ import { catalogTuning, limitError, newMember, NO_TUNING, type TuningOf } from '
 import { describePlan, existsError, runPlan, type Plan, type Step } from './plan.js';
 import { forwardedEnv, memberArgs, memberCommand, sessionResumeId, warnIfStalePrompt } from './session-args.js';
 import { requireTrustedMembers } from './start.js';
-import { ALL_WORKTREES, catalogWorkspace, memberWorktree, repoRootOf, requirePlaces, runWorktreesDir, undoWorktree, type WorkspaceOf } from './workspace.js';
+import { ALL_WORKTREES, catalogWorkspace, memberWorktree, repoRootOf, requirePlaces, requireWorktreeStillThere, runWorktreesDir, undoWorktree, type WorkspaceOf } from './workspace.js';
 
 /** What `rein team add <target>` means: a new member of a persona, or a removed member brought back. */
 export type AddTarget = { kind: 'new'; persona: string } | { kind: 'revive'; member: RunMember };
@@ -170,7 +170,11 @@ function addProfile(run: TeamRun, target: string, opts: AddOptions, personas: Re
     if (opts.profile !== undefined) throw new UsageError(`${resolved.member.name} keeps its profile: --profile is for a new member.`);
     // Before the profile's address is recorded: a refusal changes nothing (ADR 0005, section 9.4).
     const worktree = worktreeOnReturn(run, resolved.member, ports);
-    if (!printCmd && worktree) requirePlaces(run, [{ ...resolved.member, worktree }], ports);
+    if (!printCmd && worktree) {
+      const returning = { ...resolved.member, worktree };
+      requirePlaces(run, [returning], ports);
+      requireWorktreeStillThere(run, returning, ports);
+    }
     recordHosts(run, checkTeamProfiles(run, profileNames(run, [resolved.member]), ports, printCmd), ports, printCmd);
     return {};
   }

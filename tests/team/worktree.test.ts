@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { create, remove, reset, state, type Git, type WorktreeSpec } from '../../src/team/worktree.js';
 import { tmpDir } from '../fakes/tmp.js';
-import { git, sh, worktrees } from '../fakes/repo.js';
+import { command, git, sh, worktrees } from '../fakes/repo.js';
 import { POSIX_MODES } from '../fakes/machine.js';
 
 // Real git, in temporary repositories (ADR 0005, step 2). No user configuration reaches it.
@@ -66,7 +66,7 @@ const status = (cwd: string) => sh(cwd, 'status', '--porcelain', '--ignore-submo
 function interrupted(first: string, before: () => void): Git {
   let done = false;
   return (cwd, args, input) => {
-    if (!done && args[0] === first) {
+    if (!done && command(args)[0] === first) {
       done = true;
       before();
     }
@@ -242,7 +242,7 @@ describe('state', () => {
     expect(state(git, f.spec).kind).toBe('changes');
   });
 
-  it('finds a dirty submodule, which a plain status would leave out', () => {
+  it('counts a submodule that is checked out as work, and names one that is on another commit', () => {
     const f = fixture();
     const sub = join(f.root, 'sub');
     mkdirSync(sub);
@@ -251,14 +251,13 @@ describe('state', () => {
     sh(f.repo, 'submodule', 'add', '-q', sub, 'libs/sub');
     sh(f.repo, 'commit', '-q', '-m', 'add the submodule');
     create(git, f.spec, { lockReason: 'rein team run' });
+    // Not checked out, it holds nothing of the member's.
+    expect(state(git, f.spec)).toMatchObject({ kind: 'merged', submodules: [] });
     sh(f.spec.path, 'submodule', 'update', '--init', '-q');
-    expect(state(git, f.spec).kind).toBe('merged');
+    expect(state(git, f.spec)).toMatchObject({ kind: 'changes', changes: [], submodules: ['libs/sub'] });
 
-    writeFileSync(join(f.spec.path, 'libs', 'sub', 'untracked.txt'), 'u');
-    expect(state(git, f.spec)).toMatchObject({ kind: 'changes', changes: [' M libs/sub'] });
-    rmSync(join(f.spec.path, 'libs', 'sub', 'untracked.txt'));
     commit(join(f.spec.path, 'libs', 'sub'), 's2.txt', 's2');
-    expect(state(git, f.spec).kind).toBe('changes');
+    expect(state(git, f.spec)).toMatchObject({ kind: 'changes', changes: [' M libs/sub'] });
   });
 
   it('reads a worktree whose folder was deleted by hand from its branch', () => {
@@ -490,35 +489,42 @@ describe('remove', () => {
     expect(remove(git, f.spec)).toEqual({ removed: true });
   });
 
-  it('keeps a worktree whose submodule has commits that no remote has, and removes one whose submodule has none', () => {
+  /** A repository with a submodule at `libs/sub`, and the member's worktree with it checked out. */
+  function withSubmodule(): Fixture {
     const f = fixture();
     const source = join(f.root, 'subsrc');
     mkdirSync(source);
     sh(source, 'init', '-q', '-b', 'main');
     commit(source, 's.txt', 's');
-    sh(f.repo, 'submodule', 'add', '-q', source, 'sub');
-    sh(f.repo, 'commit', '-qm', 'add sub');
+    sh(f.repo, 'submodule', 'add', '-q', source, 'libs/sub');
+    sh(f.repo, 'commit', '-q', '-m', 'add the submodule');
     create(git, f.spec, { lockReason: 'rein team run' });
     sh(f.spec.path, 'submodule', 'update', '--init', '-q');
-    // Nothing of the member's in the submodule yet: removing is safe.
-    const other: WorktreeSpec = { ...f.spec, path: join(f.root, 'worktrees', 'run', 'dev2'), branch: 'rein/run/dev2' };
-    create(git, other, { lockReason: 'rein team run' });
-    sh(other.path, 'submodule', 'update', '--init', '-q');
-    expect(remove(git, other)).toEqual({ removed: true });
-    expect(existsSync(other.path)).toBe(false);
+    return f;
+  }
 
-    const sub = join(f.spec.path, 'sub');
-    sh(sub, 'checkout', '-q', '-b', 'work');
-    const work = commit(sub, 'new.txt', 'member work in the submodule');
-    sh(f.spec.path, 'add', 'sub');
-    sh(f.spec.path, 'commit', '-qm', 'bump sub');
-    sh(f.repo, 'merge', '-q', '--ff-only', f.spec.branch);
-    const kept = remove(git, f.spec);
-    expect(kept).toMatchObject({ removed: false, error: expect.stringMatching(/submodule sub has commits that no remote has/) });
-    expect(existsSync(f.spec.path)).toBe(true);
-    expect(sh(sub, 'rev-parse', 'HEAD')).toBe(work);
+  it('keeps a worktree with a submodule that is checked out, clean as it is (S4)', () => {
+    const f = withSubmodule();
+    expect(remove(git, f.spec)).toMatchObject({ removed: false, state: { kind: 'changes', changes: [], submodules: ['libs/sub'] } });
+    expect(readFileSync(join(f.spec.path, 'libs', 'sub', 's.txt'), 'utf8')).toBe('s');
     expect(worktrees(f.repo)).toContain('locked');
     expect(branches(f.repo)).toContain(f.spec.branch);
+  });
+
+  it('keeps a worktree with the git folder a submodule left behind, and says what to do (S3)', () => {
+    const f = withSubmodule();
+    const sub = join(f.spec.path, 'libs', 'sub');
+    sh(sub, 'checkout', '-q', '-b', 'work');
+    const work = commit(sub, 'new.txt', 'member work in the submodule');
+    sh(f.spec.path, 'submodule', 'deinit', '-q', '-f', 'libs/sub');
+    expect(state(git, f.spec)).toMatchObject({ kind: 'merged', submodules: [] });
+
+    expect(remove(git, f.spec)).toMatchObject({ removed: false, error: expect.stringMatching(/git folder one left behind.*discard the worktree/) });
+    expect(existsSync(f.spec.path)).toBe(true);
+    expect(worktrees(f.repo)).toContain('locked rein team run');
+    expect(branches(f.repo)).toContain(f.spec.branch);
+    sh(f.spec.path, 'submodule', 'update', '--init', '-q');
+    expect(sh(sub, 'rev-parse', 'work')).toBe(work);
   });
 
   it('removes the entry of a worktree whose folder was deleted by hand, and no other: the user\'s own stays listed', () => {
@@ -551,31 +557,6 @@ describe('remove', () => {
     expect(branches(f.repo)).toContain(f.spec.branch);
   });
 
-  it('removes a worktree with a submodule, and keeps one whose submodule is dirty (S4)', () => {
-    const f = fixture();
-    const sub = join(f.root, 'sub');
-    mkdirSync(sub);
-    sh(sub, 'init', '-q', '-b', 'main');
-    commit(sub, 's.txt', 's');
-    sh(f.repo, 'submodule', 'add', '-q', sub, 'libs/sub');
-    sh(f.repo, 'commit', '-q', '-m', 'add the submodule');
-    create(git, f.spec, { lockReason: 'rein team run' });
-    sh(f.spec.path, 'submodule', 'update', '--init', '-q');
-    // Plain git refuses to remove it, which is why the removal falls back to --force once it is clean.
-    sh(f.repo, 'worktree', 'unlock', f.spec.path);
-    expect(git(f.repo, ['worktree', 'remove', f.spec.path]).err).toMatch(/submodule/);
-    sh(f.repo, 'worktree', 'lock', f.spec.path);
-
-    writeFileSync(join(f.spec.path, 'libs', 'sub', 'work.txt'), 'unsaved');
-    expect(remove(git, f.spec)).toMatchObject({ removed: false, state: { kind: 'changes' } });
-    expect(readFileSync(join(f.spec.path, 'libs', 'sub', 'work.txt'), 'utf8')).toBe('unsaved');
-
-    rmSync(join(f.spec.path, 'libs', 'sub', 'work.txt'));
-    expect(remove(git, f.spec)).toEqual({ removed: true });
-    expect(existsSync(f.spec.path)).toBe(false);
-    expect(branches(f.repo)).not.toContain(f.spec.branch);
-  });
-
   it('drops a worktree whose folder was deleted by hand, with its branch when it is merged', () => {
     const f = made();
     rmSync(f.wt, { recursive: true });
@@ -596,7 +577,7 @@ describe('remove', () => {
   it('puts the lock back when git refuses to remove it', () => {
     const f = made();
     const failing: Git = (cwd, args, input) =>
-      args[0] === 'worktree' && args[1] === 'remove' ? { ok: false, out: '', err: 'fatal: nope' } : git(cwd, args, input);
+      command(args)[0] === 'worktree' && command(args)[1] === 'remove' ? { ok: false, out: '', err: 'fatal: nope' } : git(cwd, args, input);
     expect(remove(failing, f.spec)).toEqual({ removed: false, error: `git worktree remove ${f.wt}: fatal: nope` });
     expect(worktrees(f.repo)).toContain('locked rein team run');
     expect(branches(f.repo)).toContain(f.spec.branch);
@@ -605,34 +586,16 @@ describe('remove', () => {
   it('says so when the worktree is gone but its branch could not be deleted', () => {
     const f = made();
     const failing: Git = (cwd, args, input) =>
-      args[0] === 'update-ref' ? { ok: false, out: '', err: 'fatal: nope' } : git(cwd, args, input);
+      command(args)[0] === 'update-ref' ? { ok: false, out: '', err: 'fatal: nope' } : git(cwd, args, input);
     expect(remove(failing, f.spec)).toEqual({ removed: true, warning: expect.stringContaining('git update-ref -d refs/heads/rein/run/dev failed: fatal: nope') });
     expect(existsSync(f.wt)).toBe(false);
-  });
-
-  it('looks again before it retries with --force for a submodule, and keeps what came in between', () => {
-    const f = made();
-    let forced = false;
-    const racing: Git = (cwd, args, input) => {
-      if (args[0] === 'worktree' && args[1] === 'remove' && !args.includes('--force')) {
-        writeFileSync(join(f.wt, 'late.txt'), 'late');
-        return { ok: false, out: '', err: 'fatal: working trees containing submodules cannot be moved or removed' };
-      }
-      if (args.includes('--force')) forced = true;
-      return git(cwd, args, input);
-    };
-    const result = remove(racing, f.spec);
-    expect(result).toMatchObject({ removed: false, state: { kind: 'changes' } });
-    expect(forced).toBe(false);
-    expect(readFileSync(join(f.wt, 'late.txt'), 'utf8')).toBe('late');
-    expect(worktrees(f.repo)).toContain('locked rein team run');
   });
 
   it('keeps the branch when a commit landed on it after the check', () => {
     const f = made();
     let late = '';
     const racing: Git = (cwd, args, input) => {
-      if (!late && args[0] === 'worktree' && args[1] === 'unlock') late = commit(f.wt, 'late.txt', 'late');
+      if (!late && command(args)[0] === 'worktree' && command(args)[1] === 'unlock') late = commit(f.wt, 'late.txt', 'late');
       return git(cwd, args, input);
     };
     expect(remove(racing, f.spec)).toEqual({ removed: true, kept: late });

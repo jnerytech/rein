@@ -32,6 +32,13 @@ export function worktrees(repo: string): string {
   return sh(repo, 'worktree', 'list', '--porcelain').replace(/^worktree (.+)$/gm, (_, path: string) => `worktree ${resolve(path)}`);
 }
 
+/** The arguments of a git command without the `-c name=value` pairs that come before it. */
+export function command(args: readonly string[]): readonly string[] {
+  let at = 0;
+  while (args[at] === '-c') at += 2;
+  return args.slice(at);
+}
+
 /** `git <args>` in `cwd`, its output trimmed; a failure fails the test. */
 export function sh(cwd: string, ...args: string[]): string {
   const result = git(cwd, args);

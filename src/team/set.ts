@@ -19,7 +19,7 @@ import { realPorts, type TeamPorts } from './ports.js';
 import { restartMembers, type RestartOutcome } from './refresh.js';
 import { activeMembers, memberCwd, refuseOlder, stoppedMessage, type RunMember, type TeamRun } from './registry.js';
 import { catalogTuning, type TuningOf } from './run-factory.js';
-import { choosePlace, requireFolder, requirePlaces, runWorktreesDir, worktreeBase, type NoWorktrees } from './workspace.js';
+import { choosePlace, mayReadFolder, requireFolder, requirePlaces, runWorktreesDir, worktreeBase, type NoWorktrees } from './workspace.js';
 
 export interface TeamChange {
   tier?: Tier;
@@ -170,7 +170,8 @@ export function setTeam(run: TeamRun, change: TeamSetting, catalog: PersonaCatal
   if (change.tier !== undefined) {
     checkTeamAccount(ports, { kind: 'other', cwd: run.cwd, lang: run.options.lang, run });
     // The files of each member's folder too: a stop there must leave the record as it was.
-    for (const member of activeMembers(run)) checkConnection(ports, memberCwd(run, member), run.options.lang, run.options.network);
+    // One whose worktree rein runs no git in is left out: the restart refuses it, and says why.
+    for (const member of activeMembers(run)) if (mayReadFolder(run, member, ports)) checkConnection(ports, memberCwd(run, member), run.options.lang, run.options.network);
   }
   const tuningOf = catalogTuning(catalog, ports);
   let maxBefore: number | undefined;

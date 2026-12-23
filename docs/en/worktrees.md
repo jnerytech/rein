@@ -121,8 +121,10 @@ When a worktree is created, removed or swept, rein also looks after what could g
 
 - **A failed create leaves nothing.** If git, the lock or the copy of a `.worktreeinclude` file fails, rein
   removes the worktree and the branch it had made, so the member's name is free again.
-- **Submodules.** A worktree whose submodule has commits that no remote has is kept, and the sweep names the
-  submodule: push the commits, or use `--discard`.
+- **Submodules.** rein does not look into a submodule. A worktree with one checked out counts as work: it is
+  not reset or removed by itself, and the sweep names the submodule. A worktree where a submodule left its git
+  folder behind is not removed either, since commits in it would go with it. Push what you want to keep, then
+  use `--discard`.
 - **Ignored files** that git does not keep (build output, say) go with a removed worktree. They do not hold the
   removal back; the sweep names the first five in a warning. Files that `.worktreeinclude` copied are not named,
   because the project still has them.
@@ -166,6 +168,17 @@ yours stay, and so does a link you made at that folder, with the folder it leads
 and the members' worktrees are gone, there is nothing left to protect, and `prune --discard` removes the run. While a
 worktree of a project that is gone is still there, rein keeps the run, with `--discard` too, and says what to delete by
 hand.
+
+### Git in a member's worktree
+
+rein runs git in a member's worktree only when it is the one rein created: its `.git` file and git's own folder
+for it, in your repository, name each other as `git worktree add` wrote them. If that worktree has a settings
+file of its own (`config.worktree`), it may set only what `git sparse-checkout` writes there. Otherwise rein
+keeps the worktree and says why, and does not start the member there. When you moved the repository or the
+folder, `git worktree repair` fixes it.
+
+When rein reads or updates a member's worktree, git hooks and the file system monitor are off there. Creating a
+worktree runs your `post-checkout` hook as usual.
 
 ## A disk that is not mounted
 

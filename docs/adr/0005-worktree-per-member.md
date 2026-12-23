@@ -187,9 +187,9 @@ looks at each member's worktree and finds it in one of these states:
 
 | State | How it is decided | Member active | Member removed, or team stopping |
 |---|---|---|---|
-| **merged and clean** | the worktree has no changes (tracked or untracked, ignored files excepted, submodules included: `git status --porcelain --ignore-submodules=none` is empty), and the checked tip `T` adds nothing to the base. That means `T` is an ancestor of the base, **or** `git merge-tree --write-tree <base> T` gives the base's own tree, which also catches squash and rebase merges | **reset**, only while the member is **idle** (below). The worktree stays, because it is the member's cwd and holds its installed dependencies | **removed:** `git worktree unlock`, then `git worktree remove` without `--force`. Only if git refuses because of a submodule, and only after rein's own clean check passed, does it retry with `--force`. Then `git branch -D <branch>` (the content is in the base, checked just before) |
+| **merged and clean** | the worktree has no changes (tracked or untracked, ignored files excepted: `git status --porcelain --ignore-submodules=dirty` is empty) and no submodule checked out (section 9.5), and the checked tip `T` adds nothing to the base. That means `T` is an ancestor of the base, **or** `git merge-tree --write-tree <base> T` gives the base's own tree, which also catches squash and rebase merges | **reset**, only while the member is **idle** (below). The worktree stays, because it is the member's cwd and holds its installed dependencies | **removed:** `git worktree unlock`, then `git worktree remove` without `--force`; what git refuses is kept (section 9.5). Then `git branch -D <branch>` (the content is in the base, checked just before) |
 | **has new commits** | the branch adds content to the base | kept as it is: work in progress | **kept**, reported as unmerged work |
-| **has uncommitted changes** | the `git status` above is not empty | kept: work in progress | **kept**, reported as uncommitted work |
+| **has uncommitted changes** | the `git status` above is not empty, or a submodule is checked out | kept: work in progress | **kept**, reported as uncommitted work |
 | **elsewhere** | the worktree is clean, but its `HEAD` is not on the member's branch (for example a tester's `git switch --detach <hash>`). Checked after the changes and before the commits | kept: work in progress (`HEAD` off the branch) | **kept**, reported as in progress, with where `HEAD` is |
 
 Note: ignored files such as `node_modules` or a copied `.env` do not count as changes. They are
@@ -566,6 +566,20 @@ and another disk mounted at the same point. git's entry is dropped then, but no 
   a member does not start in a folder that fails 4.
 - **Not a boundary against the user's own processes:** a member with a shell can delete folders without
   rein. The check keeps rein from doing it by mistake, or through a changed record.
+- **Git in a member's worktree (2026-12-23):** rein runs git there only when it is the one rein created, and
+  every such call goes through `inWorktree` (`src/team/worktree.ts`), which checks again each time:
+  - `.git` is a plain file naming a folder directly under `<common git dir>/worktrees` of the user's
+    repository, whose `gitdir` names that file and whose `commondir` is `../..`;
+  - its `config.worktree`, when there is one, is a plain file with no key but those `git sparse-checkout`
+    writes;
+  - git runs there with `core.fsmonitor`, `core.hooksPath` and `submodule.recurse` switched off. Creating a
+    worktree keeps the user's `post-checkout` hook;
+  - rein does not look into a repository inside the worktree (`--ignore-submodules=dirty`). A checked-out
+    submodule counts as work, so the worktree is not reset or removed by itself, and `git worktree remove`
+    runs without `--force`.
+
+  When a check fails, the worktree is kept, with the reason, `--discard` included, and the member does not
+  start there.
 
 #### 9.6 Which folders are accepted
 
@@ -778,13 +792,12 @@ persona step of ADR 0006 (its step 3). The hub's branch column (section 6) is bu
     - `state`: merged and clean, has new commits, or has uncommitted changes, by ancestry or by
       `merge-tree --write-tree` (falling back to ancestry before git 2.38);
     - `state` reads the tip `T`, and checks cleanliness with
-      `status --porcelain --ignore-submodules=none`. Its order: changes, then `elsewhere` (`HEAD` not on
+      `status --porcelain --ignore-submodules=dirty`. Its order: changes, then `elsewhere` (`HEAD` not on
       the member's branch), then commits, then merged;
     - `reset(T)`: `merge --ff-only <base>` when `T` is an ancestor. Otherwise `read-tree -m -u T <base>`
       with `HEAD` still at `T`, then `update-ref refs/heads/<branch> <base> T`, and on a failed swap
       `read-tree -m -u <base> HEAD` (B1, N1). Never `switch -C`;
-    - `remove`, which unlocks first, runs `worktree remove` without `--force`, and retries with
-      `--force` only when git refuses because of a submodule, after its own clean check (S4). It
+    - `remove`, which unlocks first, runs `worktree remove` without `--force` (S4, section 9.5). It
       handles a folder that was deleted by hand.
 
     It runs git through the ports.
@@ -795,7 +808,7 @@ persona step of ADR 0006 (its step 3). The hub's branch column (section 6) is bu
     - each row of section 4's table;
     - squash and rebase merges counted as merged;
     - a commit made between `state` and `reset` survives, for both reset paths (B1);
-    - a dirty submodule keeps its worktree (S4);
+    - a checked-out submodule keeps its worktree (S4, section 9.5);
     - a run started in a subfolder;
     - a folder deleted by hand.
   - `rein --list` shows each persona's workspace.
@@ -936,8 +949,8 @@ Gaps found in the design review, now part of the sections and steps cited. D1 to
 - **S2:** the sweep's resets and removals run under the run's lock (section 4, step 4).
 - **S3:** trust is `isTrusted(run.cwd) || isTrusted(mainRoot)`, with a probe for a trusted subfolder
   (section 6, steps 1 and 3). Replaced after the probe by T13: the repository root's own entry only.
-- **S4:** submodules are counted in the clean check, and `remove --force` is only a retry for a submodule after it
-  (section 4, step 2).
+- **S4:** submodules are counted in the clean check (section 4, step 2). The `remove --force` retry is gone:
+  section 9.5.
 - **S5:** remove and stop end the session before sweeping (section 4, step 4).
 - **S6:** refresh recreates a missing worktree, or fails clearly (section 4, step 3).
 - **Notes:**
@@ -960,7 +973,8 @@ From the step 2 implementation (developer-02, 2026-12-11):
 - **`elsewhere`:** a clean worktree whose `HEAD` is off the member's branch is kept and reported as in
   progress, with the member active and on remove and stop (section 4 table, step 2).
 - **`remove` without `--force` first:** `--force` is only a retry for a submodule, after the clean
-  check, which narrows the window between the check and the removal (section 4, step 2).
+  check, which narrows the window between the check and the removal (section 4, step 2). Replaced by
+  section 9.5: there is no retry.
 
 From steps 3 and 4 (lead, 2026-12-11):
 

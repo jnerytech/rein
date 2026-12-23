@@ -12,7 +12,7 @@ import { chosenRunFolder, type WorktreesChoice, allProjectsChoice } from '../wor
 import { diskOf, isMounted, isWindowsDrive, judgePlace, machineOf, makeOwnFolder, repoPlace, repoPlaceRefusal } from './place-rules.js';
 import type { TeamPorts } from './ports.js';
 import { stateDir, type MemberWorktree, type RunMember, type TeamRun } from './registry.js';
-import { create, isListed, listedWorktrees, lockOnDisk, realFolder, remove, type Git, type WorktreeSpec } from './worktree.js';
+import { create, gitRefusal, inWorktree, isListed, listedWorktrees, lockOnDisk, realFolder, remove, type Git, type WorktreeSpec } from './worktree.js';
 
 /**
  * Where each team member works (ADR 0005, step 3): the main checkout, or a git worktree of its own
@@ -325,8 +325,12 @@ function deniedByGit(run: TeamRun, spec: WorktreeSpec, git: Git, lang: string): 
   if (!own) return there ? texts.notWorktree(plain(spec.path)) : undefined;
   if (own.branch !== ref && (own.lock ?? lockOnDisk(git, spec.repo, path)) !== lockReasonFor(run)) return texts.notWorktree(plain(spec.path));
   if (!there) return undefined;
-  // A worktree without its `.git` file, inside a repository, would take git commands to that repository.
-  const top = git(spec.path, ['rev-parse', '--show-toplevel']);
+  // Before any git there. Without its `.git` file a worktree inside a repository would take git to that repository.
+  const refused = gitRefusal(git, spec);
+  // With no `.git` at all the folder is not a worktree any more: the message for that says so.
+  if (refused?.kind === 'files') return existsSync(join(spec.path, '.git')) ? texts.changed(plain(spec.path)) : texts.notWorktree(plain(spec.path));
+  if (refused) return texts.ownSettings(plain(spec.path), plain(refused.file), refused.keys.map(plain).join(', '));
+  const top = inWorktree(git, spec, ['rev-parse', '--show-toplevel']);
   return top.ok && realFolder(top.out.trim()) === path ? undefined : texts.notWorktree(plain(spec.path));
 }
 
@@ -442,10 +446,28 @@ function makeRunFolder(run: TeamRun, member: RunMember, spec: WorktreeSpec, port
   return { exposed: windowsDrive || !machine.keepsMode(folder), windowsDrive };
 }
 
+/** Whether rein may read the member's folder with git: it has no worktree, its folder is gone, or `gitRefusal` allows it. */
+export function mayReadFolder(run: TeamRun, member: RunMember, ports: TeamPorts): boolean {
+  const spec = worktreeSpec(run, member, ports);
+  return !spec || !existsSync(spec.path) || !gitRefusal(ports.git, spec);
+}
+
 /** Refuses to start a member in a folder that git does not confirm as its worktree. */
 export function requireOwnFolder(run: TeamRun, member: RunMember, ports: TeamPorts): void {
   const why = startRefusal(run, member, ports);
   if (why) throw new WorktreeError(why);
+}
+
+/**
+ * Refuses a worktree that is still there and that rein will not start `member` in. Asked before anything is read
+ * from it with git. A folder that is gone, or has no `.git`, is left to `ensureWorktree`.
+ */
+export function requireWorktreeStillThere(run: TeamRun, member: RunMember, ports: TeamPorts): void {
+  const spec = worktreeSpec(run, member, ports);
+  if (!spec || !existsSync(join(spec.path, '.git'))) return;
+  // Left behind by a worktree discarded while its disk was away: a member started in it could not use git.
+  if (isListed(ports.git, spec.repo, spec.path) === false) throw new WorktreeError(`${member.name}: ${textsFor(run.options.lang).place.stale(plain(spec.path))}`);
+  requireOwnFolder(run, member, ports);
 }
 
 /** `new`: a member's first worktree, which must not exist. `again`: made again from the member's branch, else from the base. */
@@ -460,8 +482,7 @@ export function ensureWorktree(run: TeamRun, member: RunMember, mode: EnsureMode
   const spec = worktreeSpec(run, member, ports);
   if (!spec) return 'present';
   if (mode === 'again' && existsSync(join(spec.path, '.git'))) {
-    // Left behind by a worktree discarded while its disk was away: a member started in it could not use git.
-    if (isListed(ports.git, spec.repo, spec.path) === false) throw new WorktreeError(`${member.name}: ${textsFor(run.options.lang).place.stale(plain(spec.path))}`);
+    requireWorktreeStillThere(run, member, ports);
     return 'present';
   }
   // Again, under the lock: the disk may have gone since the command's own check (ADR 0005, section 9.4).

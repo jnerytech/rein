@@ -122,8 +122,10 @@ Quando uma worktree é criada, removida ou varrida, o rein também cuida do que 
 
 - **Uma criação que falha não deixa nada.** Se o git, a trava ou a cópia de um arquivo do `.worktreeinclude` falha, o rein
   remove a worktree e a branch que tinha feito, e o nome do membro fica livre de novo.
-- **Submódulos.** Uma worktree cujo submódulo tem commits que nenhum remoto tem é mantida, e a varredura cita o
-  submódulo: envie os commits com push, ou use `--discard`.
+- **Submódulos.** O rein não entra num submódulo. Uma worktree com um submódulo baixado conta como trabalho:
+  ela não é reposicionada nem removida sozinha, e a varredura cita o submódulo. Uma worktree onde um submódulo
+  deixou a pasta git dele também não é removida, porque os commits que estão nela iriam junto. Envie com push o
+  que quer guardar e depois use `--discard`.
 - **Arquivos ignorados** que o git não guarda (saída de build, por exemplo) vão embora com uma worktree removida. Eles não seguram a
   remoção; a varredura cita os cinco primeiros num aviso. Os arquivos que o `.worktreeinclude` copiou não são citados,
   porque o projeto ainda os tem.
@@ -168,6 +170,17 @@ arquivos ficam, assim como um link que você tenha feito nessa pasta e a pasta p
 pasta do projeto e as worktrees dos membros não existem mais, não sobra nada a proteger, e o `prune --discard` remove
 a run. Enquanto uma worktree de um projeto que sumiu ainda está lá, o rein mantém a run, mesmo com `--discard`, e diz o
 que apagar à mão.
+
+### O git na worktree de um membro
+
+O rein só roda git na worktree de um membro quando ela é a que o rein criou: o arquivo `.git` dela e a pasta
+que o git mantém para ela, no seu repositório, apontam um para o outro como o `git worktree add` os escreveu.
+Se essa worktree tem um arquivo de configuração próprio (`config.worktree`), ele só pode definir o que o
+`git sparse-checkout` grava ali. Caso contrário, o rein mantém a worktree, diz por quê, e não inicia o membro
+ali. Quando você mudou o repositório ou a pasta de lugar, o `git worktree repair` conserta.
+
+Quando o rein lê ou atualiza a worktree de um membro, os hooks do git e o monitor do sistema de arquivos ficam
+desligados ali. Criar uma worktree roda o seu hook `post-checkout` como de costume.
 
 ## Um disco que não está montado
 

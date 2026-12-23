@@ -8,6 +8,7 @@ import { worktreesDir } from '../../src/team/workspace.js';
 import { keptWork, sweepRun, type SweepEntry } from '../../src/team/sweep.js';
 import { create, realGit, type Git, type WorktreeSpec } from '../../src/team/worktree.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
+import { command } from '../fakes/repo.js';
 import { tmpDir } from '../fakes/tmp.js';
 
 // Real git, in temporary repositories (ADR 0005, step 4). No user configuration reaches it.
@@ -180,7 +181,7 @@ describe('sweep: a member that stays', () => {
     mergeIn(t, 'developer-01');
     let late = '';
     const racing: Git = (cwd, args, input) => {
-      if (!late && args[0] === 'merge' && args.includes('--ff-only')) late = commit(t.wt('developer-01'), 'late.txt', 'late');
+      if (!late && command(args)[0] === 'merge' && args.includes('--ff-only')) late = commit(t.wt('developer-01'), 'late.txt', 'late');
       return git(cwd, args, input);
     };
     const [entry] = sweepRun(RUN, t.ports, { git: racing });
@@ -271,7 +272,7 @@ describe('sweep: a member that leaves', () => {
     mergeIn(t, 'developer-01');
     let late = '';
     const racing: Git = (cwd, args, input) => {
-      if (!late && args[0] === 'worktree' && args[1] === 'unlock') late = commit(t.wt('developer-01'), 'late.txt', 'late');
+      if (!late && command(args)[0] === 'worktree' && command(args)[1] === 'unlock') late = commit(t.wt('developer-01'), 'late.txt', 'late');
       return git(cwd, args, input);
     };
     const [entry] = sweepRun(RUN, t.ports, { leaving: true, git: racing });
