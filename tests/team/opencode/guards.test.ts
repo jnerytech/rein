@@ -142,6 +142,12 @@ describe.skipIf(WINDOWS)("an opencode member's git", () => {
     expect(guards.check()).toBeUndefined();
   });
 
+  it("reads a push address of the user's settings as git does", () => {
+    const s = setup();
+    writeFileSync(join(s.home, '.gitconfig'), `[remote "mine"]\n\tpushurl = zz\n[url "${s.remote}"]\n\tinsteadOf = zz\n`, { flag: 'a' });
+    expect(() => opencodeGuards(s.options).prepare()).toThrow('a push to the remote "mine" would not be blocked');
+  });
+
   it('has nothing to check outside git', () => {
     const s = setup();
     const folder = tmpDir('rein-plain-');
