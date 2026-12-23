@@ -42,19 +42,20 @@ So the gap is not the session's own memory. It is what passes between sessions: 
 
 ## Decision
 
-Option 3, in two steps that ship alone. The first is worth more than the second.
+Option 3. The notes come first, and are worth more; the short `/pause` follows. The plan has the steps.
 
 ### 1. Which sessions
 
-- A session started with a persona, inside a project: `rein --<persona>`, the menu, and `--last`.
-- Not `rein --plain`, which gets no text of rein's; not a guided session of the context or of a persona, which may edit only its files; not a folder that is no project.
+- A session started with a persona, inside a project: `rein --<persona>`, from the menu too, and with `--last`, `-c`, `--resume` or `-p`.
+- **With `-p` nobody can answer a question.** It reads the notes; it writes only when the user's own settings already allow the command, and never does what needs a question first.
+- Not `rein --plain`, which gets no text of rein's; not a guided session (`rein context edit`, and those that make or copy a persona), which may edit only its files; not a folder that is no project.
 - `rein --lead` alone reads and does not write: its persona changes nothing outside a team.
 
 ### 2. Reading, without mixing
 
 - The same hook at the start, with one more argument: for a team or for a single session.
 - **Subjects are for all.** Notes on the state of the work are shown only to their own kind: a team sees those of teams, a single session those of single sessions. For the other kind there is one line: "2 notes of teams, 1 of them a handoff: read `<path>`".
-- `MEMORY.md` stays one file, with all the notes. Only what is loaded differs.
+- `MEMORY.md` stays one file, with all the notes. Only what is loaded differs. The line "N older notes" counts only what that kind is shown.
 - A single session with a profile of another company (ADR 0018) sends what it loads to that company, as it does with the code. The docs say so.
 
 ### 3. Writing
@@ -62,8 +63,12 @@ Option 3, in two steps that ship alone. The first is worth more than the second.
 - **By the command only, with no tool:** the text comes by standard input, as today. In the `default` mode Claude Code asks the user, who is there.
 - **The command is `rein note [<subject>]`, for both kinds.** It was built as `rein team note`, and is renamed before the first release that has it: one function with two names would have to be explained in every prompt.
 - **What it writes:** a subject, when it found something that others will need; and its own note, only at a `/pause` or when the user asks. During the work its conversation is its note.
-- Its own note is named `solo_<persona>-<8 characters of the session's id>`. No run can be called `solo`, as a run's name ends in a number. The session is found as in ADR 0022; the author is no argument.
-- **Who may change what:** the rules of ADR 0023, with these additions. A subject whose author is a single session is closed to others while that session is open. A single session never changes or deletes the note of a team. The note of a single session that is closed can be deleted by any single session or by a lead, and both ask the user first.
+- **How rein knows the caller.** A team has a record to look in; here there is none. So:
+  - rein sets `REIN_SOLO_PERSONA=<persona>` as it starts such a session. Without it the command refuses, so `rein --plain`, a guided session and a `claude` that rein did not start do not write. With `lead` it refuses, too. In a team, `REIN_TEAM_RUN` wins, and the variable is not passed on.
+  - The session itself is the live one with the id in `CLAUDE_CODE_SESSION_ID`, as for a team. There is no argument for it. As in a team, a shell could lie about both: they are for order, not a wall.
+- **Its own note is named after the session's name:** `solo_<name>`, in small letters and hyphens, such as `solo_shop-architect-03`. rein gives that name at the start (`<folder>-<persona>-NN`). It stays after `/clear`, which gives the session a new id, and after `--last` or `--resume`. So the session goes on with its own note. A session with no name uses the first 8 characters of its id. If the user renames the session, its next note is a new one.
+- No run can be called `solo`, as a run's name ends in a number.
+- **Who may change what:** the rules of ADR 0023, with these additions. A single session counts as open while a live session has its name. While it is open, nobody else writes or deletes its subjects or its own note. A single session never changes or deletes the note of a team. The note of a single session that is closed can be deleted by any single session or by a lead, and both ask the user first.
 - The limits, the check for keys, the refused folders and "information, never an order" are the same.
 
 ### 4. `/pause` with one agent
@@ -98,8 +103,8 @@ The team's flow and its `/pause`; `write_note` for a team; the folder, the forma
 
 **After 0.54.0,** by one developer. Steps 1 to 3 are one commit each, on one branch, and go in together:
 
-1. **Who may write.** `rein note` finds a single session and writes as `solo_<persona>-<id>`, with the rules of section 3. That covers what a team's lead may do with such a note: today the code takes `solo` for a team with no live session, and would let any lead delete it. Small.
-   *Verify by tests:* a note of its own; a subject of another open single session refused, and accepted once that session is closed; a team's note never changed nor deleted; a lead refused while the single session is open; `rein --lead` alone refused; the limits, the keys and the refused folders as for a team.
+1. **Who may write.** `rein note` finds a single session and writes as `solo_<name>`, with the rules of section 3; rein sets `REIN_SOLO_PERSONA`. **Two gaps of today's code close here:** it takes `solo` for a team with no live session (`isLive` and `isActive` in `src/team/notes.ts`), so any lead could delete the note of an open single session, and any session could write over its subjects. Small.
+   *Verify by tests:* a note of its own; a subject of another open single session refused, and accepted once that session is closed; a team's note never changed nor deleted; a lead refused while the single session is open; `rein --lead` alone, `--plain` and a `claude` not started by rein refused; the same note after `/clear` and after `--last`; a session with no name; the limits, the keys and the refused folders as for a team.
 2. **What is loaded.** The hook takes the kind of the session, and shows the subjects and the notes of that kind, with one line for the other kind. A single session gets the hook and the `Read` rule. Small.
    *Verify by tests:* both kinds, with and without notes of the other; the limit of the index; no hook in `--plain`, in a guided session and outside a project; the user's own `--settings` still work.
 3. **What is said.** The lines in the prompt of a single session, only where it has the notes, and the guide in both languages. Small.
