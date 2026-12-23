@@ -1,9 +1,13 @@
+import { join } from 'node:path';
 import { UsageError } from '../args.js';
-import { heldByWindows } from '../fs-util.js';
+import { isSessionAlive } from '../claude-store.js';
+import { heldByWindows, safeRead } from '../fs-util.js';
 import { MENU_TEXTS, textsFor, type MenuTexts } from '../menu-texts.js';
 import { timeAgo } from '../session-name.js';
 import { DEFAULT_TIER } from '../options.js';
 import { tuningCell } from '../personas.js';
+import { MAX_AGENT_STATE_BYTES, parseAgentState, type AgentState } from '../shared/agent-state.js';
+import { programName, programRow, waitingWords, type ProgramRow } from '../shared/program-row.js';
 import { deriveMemberState, effectiveTuning } from '../shared/member-state.js';
 import { profileLabel } from '../shared/run-record.js';
 import { findTeam, listTeams } from './definition.js';
@@ -25,6 +29,7 @@ import {
   refuseOlder,
   resolveResumableRun,
   resolveRun,
+  runDir,
   runFolderName,
   runsHere,
   RunBusyError,
@@ -64,6 +69,34 @@ export function memberState(member: RunMember, ports: TeamPorts = realPorts(), s
   const host = availableHost(member, ports);
   if (!host) return 'unknown';
   return deriveMemberState({ removed: false, probe: host.probe(hostOf(member).id) });
+}
+
+/** A member on another program, as its state file and its host tell it (ADR 0021, section 3): Claude Code knows nothing of it. */
+export function programMemberRow(run: TeamRun, member: RunMember, ports: TeamPorts = realPorts()): ProgramRow {
+  const read = safeRead(join(runDir(run.run, ports.env), 'agents', `${member.name}.json`), MAX_AGENT_STATE_BYTES);
+  let file: AgentState | undefined;
+  try {
+    file = 'text' in read ? parseAgentState(JSON.parse(read.text)) : undefined;
+  } catch {
+    // Not JSON: the member can write this file.
+  }
+  return programRow({
+    run: run.run,
+    member,
+    file,
+    probe: member.removedAt ? 'absent' : (availableHost(member, ports)?.probe(hostOf(member).id) ?? 'running'),
+    startedAt: Math.max(Date.parse(member.revivedAt ?? member.addedAt), run.resumedAt ? Date.parse(run.resumedAt) : 0),
+    now: ports.now().getTime(),
+    isAlive: (process) => isSessionAlive(process.pid, process.start),
+  });
+}
+
+/** `waiting (rate limit · 40s)`: the state as a listing shows it. */
+function programState(row: ProgramRow, now: number): string {
+  if (row.state !== 'waiting') return row.state;
+  const seconds = row.retryAt !== undefined ? Math.ceil((row.retryAt - now) / 1000) : 0;
+  const next = seconds > 0 ? ` · ${seconds < 60 ? `${seconds}s` : `${Math.ceil(seconds / 60)}m`}` : '';
+  return `waiting (${waitingWords(row.waitingFor)}${next})`;
 }
 
 /** A run from before record version 2 (ADR 0004): listed and stopped, never resumed. */
@@ -209,23 +242,33 @@ export function printStatus(run: TeamRun, ports: TeamPorts = realPorts()): void 
   }
   const width = Math.max('lead'.length, ...run.members.map((m) => m.name.length));
   const sessionWidth = Math.max(run.lead.session.length, ...run.members.map((m) => m.session.length));
-  const tuning = (s: TeamRun['lead']) => tuningCell(effectiveTuning(run, s));
+  // Read once for each member on another program: its column, its account, its model and its state all come from one file.
+  const others = new Map<TeamRun['lead'], ProgramRow>(run.members.filter((m) => m.program !== undefined).map((m) => [m, programMemberRow(run, m, ports)]));
+  const tuning = (s: TeamRun['lead']) => tuningCell(others.get(s) ?? effectiveTuning(run, s));
   const tuningWidth = Math.max(tuning(run.lead).length, ...run.members.map((m) => tuning(m).length));
   // The profile column exists only while some session has one; a session without shows a dash.
-  const profile = (s: TeamRun['lead']) => profileLabel(run, s.gateway) ?? '–';
-  const anyProfile = [run.lead, ...run.members].some((s) => s.gateway !== undefined);
+  const profile = (s: TeamRun['lead']) => others.get(s)?.account ?? profileLabel(run, s.gateway) ?? '–';
+  const anyProfile = others.size > 0 || [run.lead, ...run.members].some((s) => s.gateway !== undefined);
+  // The program column exists only in a team with more than Claude Code.
+  const programs = [run.lead, ...run.members].map((s) => ('program' in s && s.program !== undefined ? programName(s.program) : 'claude'));
+  const programWidth = others.size > 0 ? Math.max(...programs.map((p) => p.length)) : 0;
+  const program = (s: TeamRun['lead']) => (programWidth ? `  ${('program' in s && s.program !== undefined ? programName(s.program) : 'claude').padEnd(programWidth)}` : '');
   const profileWidth = anyProfile ? Math.max(...[run.lead, ...run.members].map((s) => profile(s).length)) : 0;
   const cells = (name: string, s: TeamRun['lead']) =>
-    `  ${name.padEnd(width)}  ${s.session.padEnd(sessionWidth)}  ${tuning(s).padEnd(tuningWidth)}${anyProfile ? `  ${profile(s).padEnd(profileWidth)}` : ''}`;
+    `  ${name.padEnd(width)}  ${s.session.padEnd(sessionWidth)}${program(s)}  ${tuning(s).padEnd(tuningWidth)}${anyProfile ? `  ${profile(s).padEnd(profileWidth)}` : ''}`;
   // Only a session that is up: one that is down takes the current files when it comes back.
   const outOfDate = (session: string, isUp: boolean) =>
     isUp && ports.sessions.isContextOutOfDate(run.run, session) ? '  (context out of date)' : '';
   ports.out.info(`${cells('lead', run.lead)}  ${lead}${outOfDate(run.lead.session, lead !== 'not running')}`);
+  // Another program's state can say why it waits: the column grows to the longest, so what follows stays in line.
+  const stateWidth = Math.max(8, ...[...others].filter(([m]) => !(m as RunMember).removedAt).map(([, row]) => programState(row, ports.now().getTime()).length));
   for (const m of run.members) {
-    const state = m.removedAt ? `removed ${timeAgo(new Date(m.removedAt))}` : memberState(m, ports, states);
+    const other = others.get(m);
+    const state = m.removedAt ? `removed ${timeAgo(new Date(m.removedAt))}` : other ? programState(other, ports.now().getTime()) : memberState(m, ports, states);
     const attach = m.removedAt ? '' : `  ${attachLine(m, ports.host)}`;
-    const note = outOfDate(m.session, !m.removedAt && !isDown(state));
-    ports.out.info(`${cells(m.name, m)}  ${state.padEnd(8)}${attach}${note}`.trimEnd());
+    // The context a member on another program started with is not tracked.
+    const note = outOfDate(m.session, !m.removedAt && !other && !isDown(state));
+    ports.out.info(`${cells(m.name, m)}  ${state.padEnd(stateWidth)}${attach}${note}`.trimEnd());
   }
   if (isOlder(run)) ports.out.info(OLDER_NOTE);
   else if (run.stoppedAt || isResumable(run, ports, states)) ports.out.info(`Resume with: rein team resume ${run.run}`);
@@ -323,7 +366,9 @@ export function removeMember(
     found.removedAt = removedAt;
     // Listed with the removal, in one write: whoever delivers sends a removed member's message only if it is on the list.
     const kept = withMail(ports, () => keptMail(run.run, found.name, ports.env)) ?? [];
+    // Whatever the record held, a list that was not made here lets nothing through.
     if (kept.length > 0) found.lastMail = kept;
+    else delete found.lastMail;
     return found;
   });
   const drop = (): void => void withMail(ports, () => dropMail(run.run, member.name, member.lastMail ?? [], ports.env));

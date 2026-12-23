@@ -118,6 +118,8 @@ function world(on: On, env: Record<string, string>, opts: World = {}) {
   })
   on('fs.stat', (_, e) => {
     const text = FILES[e.path]
+    // A folder is there while some file is under it.
+    if (text === undefined && Object.keys(FILES).some(p => p.startsWith(`${e.path}/`))) return { value: { kind: 'dir', size: 0, mtimeMs: NOW, isLink: LINKS.has(e.path), version: 1 } }
     if (text === undefined) throw missing(e.path)
     // As the engine answers for a link: the kind and size of what it leads to; `other` when to nothing.
     return { value: { kind: LINKS.get(e.path) ?? 'file', size: measure(text).bytes.length, mtimeMs: NOW, isLink: LINKS.has(e.path), version: 1 } }
@@ -1889,5 +1891,56 @@ test('the status file says that a session waits, which the hub draws as unknown'
     expect(typeof developer.stateSince).toBe('number')
   } finally {
     FILES[live] = before
+  }
+})
+
+// ------------------------------------------------------------------ a member on another program (ADR 0021)
+
+const OP = { name: 'op-01', persona: 'developer', session: 'rein-forge-01-op-01', tmux: 't4', addedAt: '2026-12-10T13:00:00.000Z', program: { name: 'opencode', session: 'ses_1' }, model: 'openai/gpt-5.1' }
+const MIXED = { ...RUN, schemaVersion: 7, members: [...RUN.members, OP] }
+const OP_STATE = `${STATE}/rein-forge-01/agents/op-01.json`
+
+const opState = (more: object = {}) =>
+  JSON.stringify({ version: 1, run: 'rein-forge-01', member: 'op-01', at: NOW - 1000, state: 'busy', supervisor: { pid: 999 }, model: 'openai/gpt-5.1', contextTokens: 12_000, outTokens: 900, turns: 2, tools: 3, costUsd: 0.5, lastTool: 'bash', lastToolAt: NOW - 120_000, ...more })
+
+/** The top line, the header, the member's line, the totals' line and a Claude member's, with every column shown. */
+async function mixed($: Parameters<TestBody>[0], on: On, state: string): Promise<(string | undefined)[]> {
+  return withFiles({ [`${STATE}/rein-forge-01.json`]: JSON.stringify(MIXED), [OP_STATE]: state }, async () => {
+    world(on, TEAM_ENV)
+    await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+    const ui = await $.ui.mount({ ...TABLE, props: { ...TABLE.props, bodyColumns: 220 }, surface: 'terminal' })
+    const found = await texts(ui, [/^team forge/, /^ +member/, /op-01/, /^opencode +/, /developer-01/])
+    await ui.unmount()
+    return found
+  })
+}
+
+test('a member on opencode has its row from its state file: why it waits, the account, and nothing guessed', async ($, on) => {
+  const [top, head, op, totals, dev] = await mixed($, on, opState({ state: 'waiting', waitingFor: 'rate-limit', retryAt: NOW + 40_000, stateSince: NOW - 30_000 }))
+  expect(top).toContain(`total $${(DEV_COST + 1.5 + 0.5).toFixed(2)} est.`)
+  expect(head).toContain(' program ')
+  expect(dev).toContain(' claude ')
+  // No window in the file: the tokens alone, no percentage, and nothing about compaction.
+  expect(op).toMatch(/^◔ +op-01 +developer +opencode +opencode: openai +rate limit · 40s +— +12\.0k +gpt-5\.1 +— +\$0\.50 +2 +3 +900 +— +bash +2m ago$/)
+  expect(totals).toMatch(/^opencode +— +900 +— +— +\$0\.50$/)
+})
+
+test('a member on opencode with a stale file is exited, and a cost it does not have is in no total', async ($, on) => {
+  const [top, , op, totals] = await mixed($, on, opState({ at: NOW - 60_000, costUsd: 0 }))
+  expect(op).toMatch(/^✕ +op-01 .* exited +/)
+  expect(op).not.toContain('$')
+  expect(top).toContain(`total $${(DEV_COST + 1.5).toFixed(2)}+ est.`)
+  expect(totals).toMatch(/^opencode +— +900 +— +— +—$/)
+})
+
+test('a state file that is a link is not read', async ($, on) => {
+  LINKS.set(OP_STATE, 'file')
+  try {
+    const [, , op, totals] = await mixed($, on, opState())
+    expect(op).toMatch(/^✕ +op-01 .* exited +/)
+    expect(op).not.toContain('12.0k')
+    expect(totals).toBeUndefined()
+  } finally {
+    LINKS.delete(OP_STATE)
   }
 })

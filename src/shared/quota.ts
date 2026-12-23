@@ -58,6 +58,9 @@ export interface QuotaReading {
 export type QuotaLevel = 'ok' | 'resuming' | 'warn' | 'checkpoint' | 'checkpointed' | 'stopped';
 const LEVELS: readonly QuotaLevel[] = ['ok', 'resuming', 'warn', 'checkpoint', 'checkpointed', 'stopped'];
 
+/** Whether the run's quota limit has stopped the team: nothing then starts a turn in a Claude session. Read as a stranger's. */
+export const isStopped = (options: { quota?: unknown }, state: unknown): boolean => options.quota !== undefined && cleanState(state)?.level === 'stopped';
+
 /** From these levels up a level is held: it does not go down by itself, not at a reset and not by a reading. */
 export const isHeld = (level: QuotaLevel): boolean => level === 'checkpoint' || level === 'checkpointed' || level === 'stopped';
 

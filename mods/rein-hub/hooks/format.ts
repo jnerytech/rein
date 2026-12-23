@@ -2,6 +2,7 @@
 // so tests call them directly.
 
 import { deriveMemberState, probeWithoutHost } from '../shared/member-state.js'
+import { waitingWords } from '../shared/program-row.js'
 import type { HubModelUse, HubRow, MemberState } from '../types'
 
 // Shared with rein (src/shared, copied by npm run sync:hub).
@@ -372,6 +373,7 @@ export const W = {
   busy: 'busy',
   idle: 'idle',
   starting: 'starting',
+  error: 'error',
   exited: 'exited',
   stopped: 'stopped',
   removed: 'removed',
@@ -397,6 +399,7 @@ export const W = {
   hModel: 'model',
   hEffort: 'effort',
   hCost: 'cost',
+  hProgram: 'program',
   hBranch: 'branch',
   hProfile: 'account',
   hIn: 'in',
@@ -424,8 +427,10 @@ export function stateTone(state: MemberState): string | undefined {
     case 'idle':
       return 'success'
     case 'starting':
+    case 'waiting':
       return 'warning'
     case 'exited':
+    case 'error':
       return 'error'
     default:
       return undefined
@@ -439,6 +444,8 @@ export const STATE_MARK: Record<MemberState, string> = {
   busy: '●',
   idle: '○',
   starting: '◐',
+  waiting: '◔',
+  error: '▲',
   exited: '✕',
   stopped: '■',
   removed: '–',
@@ -449,8 +456,10 @@ export const STATE_MARK: Record<MemberState, string> = {
 
 /** The state in a table cell: ["idle", "6m"], without the "for"; just the word when its start is unknown. */
 export function stateCell(row: HubRow, now: number, w: Words): [string] | [string, string] {
-  const label = row.state === 'unknown' ? (row.rawStatus ?? w.unknown) : w[row.state]
-  if ((row.state === 'busy' || row.state === 'idle' || row.state === 'unknown') && row.stateSince !== undefined) {
+  // With a next try, the time left says more than the time waited.
+  if (row.state === 'waiting' && row.retryAt !== undefined && row.retryAt > now) return [`${waitingWords(row.waitingFor)} · ${fmtDuration(row.retryAt - now)}`]
+  const label = row.state === 'unknown' ? (row.rawStatus ?? w.unknown) : row.state === 'waiting' ? waitingWords(row.waitingFor) : w[row.state]
+  if (['busy', 'idle', 'waiting', 'error', 'unknown'].includes(row.state) && row.stateSince !== undefined) {
     return [label, fmtDuration(Math.max(0, now - row.stateSince))]
   }
   return [label]
@@ -467,7 +476,7 @@ export function removedCount(rows: readonly HubRow[]): number {
 }
 
 export function liveCount(rows: readonly HubRow[]): number {
-  return rows.filter(r => !r.isLead && (r.state === 'busy' || r.state === 'idle' || r.state === 'unknown')).length
+  return rows.filter(r => !r.isLead && ['busy', 'idle', 'waiting', 'error', 'unknown'].includes(r.state)).length
 }
 
 export function totalCost(rows: readonly HubRow[]): number {

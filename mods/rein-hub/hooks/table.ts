@@ -39,6 +39,7 @@ type ColumnId =
   | 'member'
   | 'persona'
   | 'branch'
+  | 'program'
   | 'profile'
   | 'state'
   | 'ctx'
@@ -83,6 +84,7 @@ const DROP_ORDER: readonly ColumnId[] = [
   'effort',
   'persona',
   'branch',
+  'program',
   'profile',
   'tokens',
   'model',
@@ -106,6 +108,8 @@ function partsCell(parts: readonly string[], seg: Omit<Segment, 'text'>, sep: st
  */
 function ratioOf(row: HubRow): number | undefined {
   if (row.contextTokens === undefined) return undefined
+  // Another program's window is what it says, never one guessed from the model's name.
+  if (row.program && row.contextLimit === undefined) return undefined
   const window = row.contextLimit ?? modelWindow(row.model)
   const limit = row.compact === 'on' && row.compactAt !== undefined ? Math.min(row.compactAt, window) : window
   return Math.min(1, row.contextTokens / limit)
@@ -154,13 +158,16 @@ function columns(now: number, w: Words): Column[] {
     { id: 'persona', header: w.hPersona, align: 'left', cap: 12, cell: row => ({ text: row.persona, dim: true }) },
     // The member's worktree branch (ADR 0005); the column exists only while some member has one.
     { id: 'branch', header: w.hBranch, align: 'left', cap: 34, isCutAtStart: true, cell: row => ({ text: row.branch ?? '', dim: true }) },
+    // What the session runs on (ADR 0021); the column exists only in a team with more than Claude Code.
+    { id: 'program', header: w.hProgram, align: 'left', cap: 15, cell: row => ({ text: row.program ?? 'claude', dim: true }) },
     // The profile the session runs with (ADR 0018): name and host; the column exists only while some session has one.
     { id: 'profile', header: w.hProfile, align: 'left', cap: 36, cell: row => ({ text: row.profile ?? '', dim: true }) },
     {
       id: 'state',
       header: w.hState,
       align: 'left',
-      cap: 14,
+      // Wide enough for why a member on another program waits and for how long: "rate limit · 40s".
+      cap: 18,
       // The word, then how long, right-aligned: "busy 12s" over "idle  1m".
       parts: { align: ['left', 'right'], sep: ' ', shrink: 0 },
       cell: row => {
@@ -190,7 +197,9 @@ function columns(now: number, w: Words): Column[] {
       cell: row =>
         row.contextTokens === undefined
           ? { text: '—', dim: true }
-          : partsCell([fmtTokens(row.contextTokens), fmtTokens(row.contextLimit ?? modelWindow(row.model))], { dim: true }, '/'),
+          : row.program && row.contextLimit === undefined
+            ? { text: fmtTokens(row.contextTokens), dim: true }
+            : partsCell([fmtTokens(row.contextTokens), fmtTokens(row.contextLimit ?? modelWindow(row.model))], { dim: true }, '/'),
     },
     {
       id: 'compact',
@@ -200,6 +209,8 @@ function columns(now: number, w: Words): Column[] {
       // Where it compacts, then how far off, right-aligned: "@1M ·  900k left" over "@256k · ~153k left".
       parts: { align: ['left', 'right'], sep: ' · ' },
       cell: row => {
+        // Not measured for another program.
+        if (row.program) return { text: '' }
         if (row.compact === 'off') return { text: w.off, color: 'warning' }
         if (row.compact !== 'on' || row.compactAt === undefined) return { text: w.auto, dim: true }
         const at = `on · @${fmtK(row.compactAt)}`
@@ -219,7 +230,8 @@ function columns(now: number, w: Words): Column[] {
       // Blank for none, so the sessions that lost context stand out.
       cell: row => ({ text: row.compactions ? `${row.compactions}×` : '' }),
     },
-    { id: 'model', header: w.hModel, align: 'left', cap: 12, cell: row => ({ text: row.model ? shortModel(row.model) : '—' }) },
+    // Of another program's `provider/model` the model alone: the account column has the provider.
+    { id: 'model', header: w.hModel, align: 'left', cap: 12, cell: row => ({ text: row.model ? shortModel(row.program ? row.model.slice(row.model.indexOf('/') + 1) : row.model) : '—' }) },
     { id: 'effort', header: w.hEffort, align: 'left', cap: 6, cell: row => ({ text: row.effort ?? '—', dim: true }) },
     {
       id: 'cost',
@@ -228,14 +240,14 @@ function columns(now: number, w: Words): Column[] {
       cap: 8,
       cell: row => ({ text: row.costUsd === undefined ? '—' : fmtUsd(row.costUsd) + (row.hasUnknownPrice ? '*' : '') }),
     },
-    { id: 'turns', header: w.hTurns, align: 'right', cap: 6, cell: row => count(row.turns) },
-    { id: 'tools', header: w.hTools, align: 'right', cap: 6, cell: row => count(row.tools) },
+    { id: 'turns', header: w.hTurns, align: 'right', cap: 6, cell: row => count(row.turns, row) },
+    { id: 'tools', header: w.hTools, align: 'right', cap: 6, cell: row => count(row.tools, row) },
     {
       id: 'out',
       header: w.hOut,
       align: 'right',
       cap: 7,
-      cell: row => (row.outTokens === undefined ? { text: '—', dim: true } : { text: fmtTokens(row.outTokens), dim: true }),
+      cell: row => (row.outTokens === undefined ? missing(row) : { text: fmtTokens(row.outTokens), dim: true }),
     },
     {
       id: 'age',
@@ -255,7 +267,7 @@ function columns(now: number, w: Words): Column[] {
       // The tool, padded to the widest, then its age right-aligned; short of room, the tool is cut, never the age.
       parts: { align: ['left', 'right'], sep: ' ', shrink: 0 },
       cell: row => {
-        if (row.lastTool === undefined) return { text: '—', dim: true }
+        if (row.lastTool === undefined) return missing(row)
         // Without a time the age part stays, empty: the tool still lines up, and is cut, as the others.
         const ago = row.lastToolAt !== undefined ? `${fmtDuration(Math.max(0, now - row.lastToolAt))} ${w.ago}` : ''
         return { text: `${row.lastTool} ${ago}`.trimEnd(), parts: [row.lastTool, ago], dim: true }
@@ -264,8 +276,13 @@ function columns(now: number, w: Words): Column[] {
   ]
 }
 
-function count(n: number | undefined): Segment {
-  return n === undefined ? { text: '—', dim: true } : { text: String(n), dim: true }
+/** A figure counted from the session: blank for another program that gives none (ADR 0021), else a dash. */
+function missing(row: HubRow): Segment {
+  return { text: row.program ? '' : '—', dim: true }
+}
+
+function count(n: number | undefined, row: HubRow): Segment {
+  return n === undefined ? missing(row) : { text: String(n), dim: true }
 }
 
 /** Over this share of a window used, the limit asks for attention; over the second, it is critical. */
@@ -317,7 +334,11 @@ export type Table = {
 export function table(rows: readonly HubRow[], now: number, width: number, w: Words): Table {
   // The count takes no room until a session has compacted.
   const all = columns(now, w).filter(
-    c => (c.id !== 'compactions' || rows.some(r => r.compactions)) && (c.id !== 'branch' || rows.some(r => r.branch)) && (c.id !== 'profile' || rows.some(r => r.profile)),
+    c =>
+      (c.id !== 'compactions' || rows.some(r => r.compactions)) &&
+      (c.id !== 'branch' || rows.some(r => r.branch)) &&
+      (c.id !== 'program' || rows.some(r => r.program)) &&
+      (c.id !== 'profile' || rows.some(r => r.profile)),
   )
   // So whoever works shows at a glance, a busy row has nothing grey. The other rows are as the columns say.
   const cells = rows.map(row => all.map(c => (row.state === 'busy' ? { ...c.cell(row), dim: false } : c.cell(row))))
@@ -427,11 +448,11 @@ export function bandRows(members: number, models = 0): number {
 }
 
 /** Where a state's group stands in the table: working on top, then coming up, waiting, gone. */
-const STATE_RANK: Record<HubRow['state'], number> = { busy: 0, starting: 1, idle: 2, exited: 3, stopped: 4, removed: 5, unknown: 6 }
+const STATE_RANK: Record<HubRow['state'], number> = { busy: 0, starting: 1, waiting: 2, error: 3, idle: 4, exited: 5, stopped: 6, removed: 7, unknown: 8 }
 
 /**
  * The table's order, so whoever works shows at a glance: the lead first, always; then busy,
- * starting, idle, exited, stopped, removed and unknown. Within a group the latest change comes first
+ * starting, waiting, error, idle, exited, stopped, removed and unknown. Within a group the latest change comes first
  * (the one that just started working, the one idle 13m before the one idle 1h05m); a row whose
  * change is unknown goes after those of its group. Ties keep the team's order.
  *
@@ -500,19 +521,23 @@ export function modelTable(models: readonly HubModelUse[], width: number, w: Wor
     if (m.hasUnknownPrice) sum.hasUnknownPrice = true
     if (m.costUnknown) sum.costUnknown = true
   }
-  // The sum is a dash only when no line has a measured cost; with some, it is what was measured and a `+`.
+  // The sum is a dash only when no line has a measured cost; with some, it is what was measured and a `+`. So is another
+  // program's line, which sums several members.
+  const measured = (m: HubModelUse) => !m.costUnknown || (m.isProgram === true && m.usd > 0)
   const costOfLine = (m: HubModelUse, isSum: boolean): string => {
     if (!m.costUnknown) return fmtUsd(m.usd) + (m.hasUnknownPrice ? '*' : '')
-    return isSum && models.some(x => !x.costUnknown) ? `${fmtUsd(m.usd)}+` : '—'
+    return (isSum ? models.some(measured) : measured(m)) ? `${fmtUsd(m.usd)}+` : '—'
   }
   const shown = models.length > 1 ? [...models, sum] : [...models]
   const heads = [w.hModel, w.hIn, w.hOut, w.hCacheWrite, w.hCacheRead, w.hCost]
+  // Another program says what was written and what it cost, not what went in.
+  const counted = (m: HubModelUse, tokens: number) => (m.isProgram ? '—' : fmtTokens(tokens))
   const cells = shown.map((m, k) => [
     m.model,
-    fmtTokens(m.input),
+    counted(m, m.input),
     fmtTokens(m.output),
-    fmtTokens(m.cacheWrite),
-    fmtTokens(m.cacheRead),
+    counted(m, m.cacheWrite),
+    counted(m, m.cacheRead),
     costOfLine(m, models.length > 1 && k === shown.length - 1),
   ])
   const widths = heads.map((h, i) => Math.max([...h].length, ...cells.map(c => [...c[i]!].length)))

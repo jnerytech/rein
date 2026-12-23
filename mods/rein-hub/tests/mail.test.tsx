@@ -32,7 +32,7 @@ const FROM_REVIEWER = { member: 'reviewer-01' }
 type World = { files: Map<string, string>; links: Set<string>; sent: { to: unknown; text: string }[]; prompts: { text: string; asUser?: true }[] }
 
 /** How the fake engine misbehaves. `drops`: the lead's next prompts that do not enter, as when the person interrupts. */
-type Engine = { isTakenByAnother?: boolean; isSubmitSlow?: boolean; drops?: number; send?: 'refuses' | 'throws' }
+type Engine = { isTakenByAnother?: boolean; isSubmitSlow?: boolean; isSubmitFailing?: boolean; drops?: number; send?: 'refuses' | 'throws' }
 
 /** The team on a fake disk: its record, the sessions of the lead and of devops-01 (tester-01 is closed) and `mail`. */
 function world(on: On, mail: Record<string, string>, record: object = run(), selfName = LEAD, engine: Engine = {}): World & { clock: ReturnType<typeof mock.clock> } {
@@ -104,6 +104,7 @@ function world(on: On, mail: Record<string, string>, record: object = run(), sel
       return { drop: 'interrupted' }
     }
     w.prompts.push({ text: e.text })
+    if (engine.isSubmitFailing) throw new Error('the engine went away')
     return engine.isSubmitSlow ? new Promise<never>(() => {}) : { text: e.text }
   })
   on('command.register', () => ({ value: { command: 'team' } }))
@@ -245,12 +246,12 @@ test('no link is followed: not a message, not a folder', async ($, on) => {
 
 // An hour of the clock runs the hub's timers thousands of times, more than the runner's 5 seconds on a loaded machine.
 test('over 60 messages an hour from one sender, the rest wait and go in later, none refused', { timeoutMs: 30_000 }, async ($, on) => {
-  const mail = Object.fromEntries(Array.from({ length: 90 }, (_, i) => [`devops-01/${id(i)}.json`, message(i, FROM_REVIEWER, `m${i}`)]))
+  const mail = Object.fromEntries(Array.from({ length: 61 }, (_, i) => [`devops-01/${id(i)}.json`, message(i, FROM_REVIEWER, `m${i}`)]))
   const w = world(on, mail)
   await $.session.start(start)
   await w.clock.advance(5000)
   expect(w.sent).toHaveLength(60)
-  expect(left(w)).toHaveLength(30)
+  expect(left(w)).toEqual([`devops-01/${id(60)}.json`])
   expect(resultOf(w, 'devops-01', 60)).toBeNull()
   // With no record to read, the timers of that hour do next to nothing.
   const record = w.files.get(`${STATE}/shop-team-01.json`)!
@@ -258,7 +259,7 @@ test('over 60 messages an hour from one sender, the rest wait and go in later, n
   await w.clock.advance(60 * 60_000)
   w.files.set(`${STATE}/shop-team-01.json`, record)
   await w.clock.advance(10_000)
-  expect(w.sent).toHaveLength(90)
+  expect(w.sent).toHaveLength(61)
   expect(left(w)).toEqual([])
 })
 
@@ -513,4 +514,67 @@ test('a file another hub took first is left to it', async ($, on) => {
   await w.clock.advance(2000)
   expect(w.prompts).toEqual([])
   expect(w.files.has(`${MAIL}/lead/${id(1)}.result`)).toBe(false)
+})
+
+const limited = (level: string, options: object = { quota: { limits: { '5h': 80 } } }) =>
+  run({ options: { lang: 'en', permission: 'yolo', ...options }, quotaState: { level, windows: {} } })
+
+test('while the quota limit has the team stopped, nothing goes to a Claude session, and it goes in when the team continues', async ($, on) => {
+  const w = world(on, { [`lead/${id(1)}.json`]: message(1, FROM_REVIEWER, 'for the lead'), [`devops-01/${id(2)}.json`]: message(2, FROM_REVIEWER, 'for devops'), [`lead/${id(3)}.json`]: notice(3, 'reviewer-01') }, limited('stopped'))
+  await $.session.start(start)
+  await w.clock.advance(3000)
+  expect(w.prompts).toEqual([])
+  expect(w.sent).toEqual([])
+  expect(left(w)).toEqual([`lead/${id(1)}.json`, `devops-01/${id(2)}.json`, `lead/${id(3)}.json`])
+  w.files.set(`${STATE}/shop-team-01.json`, JSON.stringify(limited('ok')))
+  await w.clock.advance(5000)
+  expect(w.prompts).toHaveLength(2)
+  expect(w.sent).toHaveLength(1)
+})
+
+test('a level left over from a limit the user took away holds nothing', async ($, on) => {
+  const w = world(on, { [`devops-01/${id(1)}.json`]: message(1, FROM_REVIEWER, 'a') }, limited('stopped', {}))
+  await $.session.start(start)
+  await w.clock.advance(2000)
+  expect(w.sent).toHaveLength(1)
+})
+
+test('a report whose sending to a member fails reaches the lead once', { timeoutMs: 30_000 }, async ($, on) => {
+  const report = JSON.stringify({ version: 1, id: id(1), at: NOW, notice: 'not-delivered', sender: 'devops-01', member: 'reviewer-01', sentAt: NOW, reason: 'refused' })
+  const w = world(on, { [`devops-01/${id(1)}.json`]: report }, run(), LEAD, { send: 'throws' })
+  await $.session.start(start)
+  await w.clock.advance(3000)
+  await passQuietly(w, 11 * 60_000)
+  await w.clock.advance(3000)
+  await passQuietly(w, 11 * 60_000)
+  await w.clock.advance(3000)
+  expect(w.prompts).toHaveLength(1)
+  expect(left(w)).toEqual([])
+})
+
+test('a notice to the lead whose sending keeps failing is tried three times, then set aside, and the person told once', { timeoutMs: 30_000 }, async ($, on) => {
+  const toasts: string[] = []
+  on('ui.toast', (_, e) => {
+    toasts.push(e.text)
+    return { value: undefined }
+  })
+  const w = world(on, { [`lead/${id(1)}.json`]: notice(1, 'reviewer-01') }, run(), LEAD, { isSubmitFailing: true })
+  await $.session.start(start)
+  for (let round = 0; round < 5; round++) {
+    await w.clock.advance(3000)
+    await passQuietly(w, 11 * 60_000)
+    await w.clock.advance(3000)
+  }
+  expect(w.prompts).toHaveLength(3)
+  expect(left(w)).toEqual([`lead/${id(1)}.failed`])
+  expect(toasts).toEqual([expect.stringContaining(`${id(1)}.failed`)])
+})
+
+test('a send that fails counts in the hourly limit', { timeoutMs: 30_000 }, async ($, on) => {
+  const mail = Object.fromEntries(Array.from({ length: 61 }, (_, i) => [`lead/${id(i)}.json`, forgedReport(i, 'devops-01', 'reviewer-01')]))
+  const w = world(on, mail, run(), LEAD, { isSubmitFailing: true })
+  await $.session.start(start)
+  await w.clock.advance(3000)
+  expect(w.prompts).toHaveLength(60)
+  expect(left(w).filter(path => path.endsWith('.json'))).toEqual([`lead/${id(60)}.json`])
 })

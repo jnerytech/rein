@@ -8,6 +8,8 @@
 import { atom, read, update, type EngineInterface } from 'claude-code'
 
 import { frameForClaude, isMailId, isMailName, isReportOfTeam, lastHour, LOOK_AGAIN_MS, MAIL_PER_HOUR, mailFile, mailId, mailRoot, MAX_MAIL_BYTES, maySend, noticeText, NOTICE_EVERY_MS, parseMail, reportOf, reportsOf, type Mail, type MailResult } from '../shared/mail.js'
+import { isStopped } from '../shared/quota.js'
+import { programName } from '../shared/program-row.js'
 import { migrateRun, type RunMember, type TeamRun } from '../shared/run-record.js'
 import type { HubRow } from '../types'
 
@@ -16,6 +18,9 @@ const wasLead = atom({ plugin: 'rein-hub', key: 'isLead' } as const, false)
 
 /** A file still taken after this long has no deliverer any more. */
 const STALE_MS = 10 * 60_000
+
+/** How often a notice to the lead is sent when sending it fails: then it is given up, and the person told. */
+const NOTICE_TRIES = 3
 
 /** What delivery keeps between turns of the timer. A reload starts it over. */
 export type Mailroom = {
@@ -35,9 +40,13 @@ export type Mailroom = {
   taken: Map<string, number>
   /** When to look again at each file left as it is. */
   later: Map<string, number>
+  /** How often sending each notice to the lead failed. */
+  tries: Map<string, number>
+  /** The person was told that a notice was given up. */
+  isToldOfFailure: boolean
 }
 
-export const newMailroom = (): Mailroom => ({ delivering: new Set(), isLead: false, isBusy: false, isHeld: false, sent: new Map(), notices: new Map(), taken: new Map(), later: new Map() })
+export const newMailroom = (): Mailroom => ({ delivering: new Set(), isLead: false, isBusy: false, isHeld: false, sent: new Map(), notices: new Map(), taken: new Map(), later: new Map(), tries: new Map(), isToldOfFailure: false })
 
 const refused = (reason: string): MailResult => ({ status: 'not-delivered', reason })
 
@@ -54,14 +63,15 @@ async function entries($: EngineInterface, dir: string) {
 function target(run: TeamRun, receiver: string): { member?: RunMember } | { why: string } | 'leave' {
   const member = run.members.find(m => m.name === receiver)
   if (run.stoppedAt !== null) return 'leave'
-  if (!member) return receiver === 'lead' ? {} : { why: 'there is no such member' }
+  // A message starts a turn, and the user set the limit to stop spending: it waits for the team to continue.
+  const toClaude = <T>(to: T) => (isStopped(run.options, run.quotaState) ? 'leave' : to)
+  if (!member) return receiver === 'lead' ? toClaude({}) : { why: 'there is no such member' }
   if (member.removedAt) return { why: `${member.name} was removed from the team` }
-  return member.program !== undefined ? 'leave' : { member }
+  return member.program !== undefined ? 'leave' : toClaude({ member })
 }
 
 /** The words to send for `mail`, why it is not sent, or `wait` for one over the hourly limit. */
 function words(run: TeamRun, mail: Mail, receiver: string, toLead: boolean, room: Mailroom, now: number): { text: string; count: () => void } | { why: string } | 'wait' {
-  const programOf = (m: RunMember) => (m.program?.name === 'opencode' ? 'opencode' : 'another program')
   // 60 an hour under `key`, and the rest wait.
   const limited = (key: string, text: () => string) => {
     const times = () => lastHour(room.sent.get(key) ?? [], now)
@@ -82,7 +92,7 @@ function words(run: TeamRun, mail: Mail, receiver: string, toLead: boolean, room
     if (!toLead || !about) return { why: 'the notice is about no member on another program' }
     const key = `${mail.member}/${mail.notice}`
     if (now - (room.notices.get(key) ?? -Infinity) < NOTICE_EVERY_MS) return { why: 'the same notice went out a short while ago' }
-    return { text: noticeText(mail, receiver, run.options.lang, programOf(about)), count: () => room.notices.set(key, now) }
+    return { text: noticeText(mail, receiver, run.options.lang, programName(about.program)), count: () => room.notices.set(key, now) }
   }
   // Claude sessions write to each other with SendMessage, so only a member on another program writes through rein to one.
   const sender = run.members.find(m => 'member' in mail.from && m.name === mail.from.member && m.program !== undefined)
@@ -90,7 +100,7 @@ function words(run: TeamRun, mail: Mail, receiver: string, toLead: boolean, room
   // Of a removed member, only what waited as it was removed goes in. The removal takes the rest and tells the lead.
   if (!maySend(sender, mail.id)) return 'wait'
   const tag = crypto.randomUUID().replace(/-/g, '').slice(0, 12)
-  return limited(sender.name, () => frameForClaude(sender.name, programOf(sender), mail.text, tag))
+  return limited(sender.name, () => frameForClaude(sender.name, programName(sender.program), mail.text, tag))
 }
 
 /**
@@ -159,7 +169,22 @@ async function ended($: EngineInterface, root: string, run: TeamRun, receiver: s
   const isMarked = await isThere($, `${dir}/${id}.queued`)
   if (mail && (isMarked || isReport(mail)) && (result === 'unclear' || result.status !== 'delivered')) await report($, root, run, receiver, mail, result === 'unclear' ? 'unknown' : 'refused')
   if (isMarked) await $.fs.remove(`${dir}/${id}.queued`)
-  if (result !== 'unclear') await $.fs.remove(`${dir}/${id}.taken`)
+  // A report that was passed on to the lead is done with, however it ended.
+  if (result !== 'unclear' || (receiver !== 'lead' && isReport(mail))) await $.fs.remove(`${dir}/${id}.taken`)
+}
+
+/**
+ * A notice to the lead whose sending failed stays taken, so that `sweep` sends it again, and after a few failures it is
+ * set aside as `.failed` and the person told once.
+ */
+async function failed($: EngineInterface, dir: string, id: string, room: Mailroom): Promise<void> {
+  const tries = (room.tries.get(`${dir}/${id}`) ?? 0) + 1
+  room.tries.set(`${dir}/${id}`, tries)
+  if (tries < NOTICE_TRIES) return
+  await $.fs.rename(`${dir}/${id}.taken`, `${dir}/${id}.failed`)
+  if (room.isToldOfFailure) return
+  room.isToldOfFailure = true
+  $.ui.toast(`rein: a notice for the lead could not be sent and was given up: ${dir}/${id}.failed`)
 }
 
 /**
@@ -256,8 +281,10 @@ export async function deliverMail($: EngineInterface, stateDir: string, runId: s
             await $.fs.rename(taken, `${dir}/${id}.json`)
             break
           }
-          if (result !== 'unclear' && result.status === 'delivered') out.count()
+          // What may have gone in counts too.
+          if (result === 'unclear' || result.status === 'delivered') out.count()
           await end(result)
+          if (result === 'unclear' && !member && mail && 'notice' in mail) await failed($, dir, id, room)
         }
       }
     } finally {

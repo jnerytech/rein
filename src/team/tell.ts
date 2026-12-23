@@ -6,6 +6,7 @@
 import { RefusedError, UsageError } from '../args.js';
 import { clean } from '../shared/clean-text.js';
 import { MAIL_PER_HOUR, MAX_MAIL_TEXT, maySend, type MailResult, type MailSender } from '../shared/mail.js';
+import { isStopped } from '../shared/quota.js';
 import { findMember } from './commands.js';
 import { countSent, finishMail, mailState, markQueued, MEMBER_NAME_ENV, newMailId, sentLastHour, takeMail, tellDropped, writeMail } from './mail.js';
 import { memberHost, type TeamPorts } from './ports.js';
@@ -85,6 +86,8 @@ export function tell(to: string, text: string, ports: TeamPorts): Told {
     return refused(`rein cannot keep the count of your messages (${(err as NodeJS.ErrnoException).code ?? (err as Error).message})`);
   }
   writeMail(run.run, receiver.name, mail, ports.env);
+  // Nobody takes it until the team continues: there is nothing to wait for.
+  if (receiver.member?.program === undefined && isStopped(run.options, run.quotaState)) return held(run.run, sender.name, receiver.name, mail.id, ports);
   return waitFor(run.run, sender.name, receiver.name, mail.id, ports);
 }
 
@@ -104,6 +107,17 @@ function takeBack(run: string, sender: string, receiver: string, id: string, por
   // The removal's own count did not have it.
   tellDropped(run, sender, 1, ports.env);
   return { line: `not delivered: ${reason}`, isOnItsWay: false };
+}
+
+/** A message for a Claude session while the quota limit has the team stopped. */
+function held(run: string, sender: string, receiver: string, id: string, ports: TeamPorts): Told {
+  const taken = takeBack(run, sender, receiver, id, ports);
+  if (taken) return taken;
+  // Marked, then read once more: a team that continued in between may have ended it before the mark.
+  markQueued(run, receiver, id, ports.env);
+  const last = mailState(run, receiver, id, ports.env);
+  if (typeof last === 'object') return toldOf(last);
+  return { line: "queued: the team's quota limit has stopped it, so this goes in when the team continues", isOnItsWay: true };
 }
 
 function waitFor(run: string, sender: string, receiver: string, id: string, ports: TeamPorts): Told {
