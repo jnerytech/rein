@@ -7,6 +7,7 @@
 - [O que é](#o-que-é)
 - [Claude Desktop, com o rein no WSL](#claude-desktop-com-o-rein-no-wsl)
 - [Claude Code](#claude-code)
+- [Personas](#personas)
 - [O que o outro programa vê](#o-que-o-outro-programa-vê)
 - [Quando rodar de novo](#quando-rodar-de-novo)
 - [Se não iniciar](#se-não-iniciar)
@@ -14,15 +15,18 @@
 ## O que é
 
 O `rein mcp` é um servidor do Model Context Protocol (MCP). Outro programa de IA, como o Claude Desktop ou o Claude Code,
-inicia esse servidor e pergunta a ele sobre as suas [equipes](teams.md). Você não precisa rodá-lo.
+inicia esse servidor, pergunta a ele sobre as suas [equipes](teams.md) e recebe dele as suas personas. Você não precisa
+rodá-lo.
 
-Ele responde a três consultas:
+Ele responde a cinco consultas:
 
 | Consulta | O que devolve |
 | --- | --- |
 | `list_teams` | O nome de cada equipe, o nome da pasta do projeto, o estado, o número de membros e quando começou |
 | `team_status` | A líder e cada membro: persona, estado, modelo, effort, branch, uso de contexto, custo estimado, o nível de cota e quando os números foram medidos |
 | `read_board` | O board de tarefas da equipe |
+| `list_personas` | O nome e a descrição de cada persona, se é do rein ou sua, e os idiomas |
+| `read_persona` | O texto de uma persona |
 
 Ele só lê. Ainda não tem ações: não manda mensagem a uma equipe, não a encerra e não a inicia.
 
@@ -72,6 +76,33 @@ rein mcp config --client claude-code
 Ele imprime uma linha `claude mcp add`. Rode a linha: o servidor passa a existir em todas as pastas.
 `claude mcp remove --scope user rein` o retira.
 
+## Personas
+
+Com as duas consultas de personas você trabalha com uma persona do rein no outro programa, sem equipe e sem terminal. Cada
+persona também é um prompt do servidor: escolha onde o programa lista os prompts dos servidores dele (no Claude Code,
+digite `/mcp__rein__developer`). Ele aceita um `language` opcional, como `pt-BR`.
+
+- O texto é a persona escrita para uso sozinho: sem equipe, e com palavras comuns onde as sessões do rein dão o nome de uma
+  pasta sua. Como no rein, ele termina com a regra de escrita e, com `language`, a linha que pede respostas naquele idioma.
+  As personas do rein são escritas em inglês.
+- Algumas delas, a researcher mais que todas, ainda falam em subagentes.
+- Uma persona sua muito longa é cortada antes dessas linhas finais, para caber numa resposta de 40.000 caracteres.
+
+Ficam de fora:
+
+- A `lead`, que só faz sentido com uma equipe.
+- As personas de um projeto, tanto as do repositório quanto as suas privadas para ele: o servidor não sabe em qual projeto
+  você está trabalhando.
+- Os seus complementos (um arquivo com o nome de uma persona do rein, ou `all`), que são contexto pessoal.
+
+**As suas personas também vão para o outro programa,** com o texto, e portanto para a empresa da conta que você usa nele. Um
+caminho, ou qualquer outra coisa que você escreveu numa delas, vai como você escreveu. `--only` não vale para personas: elas
+são suas, não de um projeto.
+
+Uma persona editada ou nova é lida na consulta seguinte. O menu de prompts é montado quando o programa se conecta, então uma
+persona nova aparece ali na conexão seguinte. Um arquivo que o rein não carrega, como um link ou um sem cabeçalho, fica de
+fora, e o servidor escreve `rein mcp: personas: refused` na saída de erro. O `rein --list` diz qual arquivo e por quê.
+
 ## O que o outro programa vê
 
 - **Todas as equipes desta máquina,** e também as de projetos novos.
@@ -83,9 +114,9 @@ Ele imprime uma linha `claude mcp add`. Rode a linha: o servidor passa a existir
   rein mcp config --only ~/shop --only ~/bank
   ```
 
-O rein nunca devolve chaves ou tokens, endereços de gateway, nomes de perfil, proxies, transcrições, prompts, contexto do
-projeto, nomes de tmux ou de sessão, ids de processo ou caminhos completos. O texto de um board é a única coisa que ele
-entrega como foi escrita.
+O rein nunca devolve chaves ou tokens, endereços de gateway, nomes de perfil, proxies, transcrições, os prompts das suas
+sessões, contexto do projeto, nomes de tmux ou de sessão, ids de processo ou caminhos completos. O texto de um board e o
+das suas personas é o que ele entrega como foi escrito, fora os caracteres que não aparecem.
 
 Dois limites do que ele consegue ver:
 

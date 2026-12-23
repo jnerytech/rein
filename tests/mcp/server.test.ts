@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -16,6 +16,8 @@ const hook = join(built, 'loaded.mjs');
 beforeAll(() => {
   mkdirSync(built, { recursive: true });
   copyFileSync(join(root, 'package.json'), join(built, 'package.json'));
+  // What rein reads beside `dist/` to give a persona.
+  for (const folder of ['personas', 'blocks']) cpSync(join(root, folder), join(built, folder), { recursive: true });
   execFileSync(process.execPath, [join(root, 'node_modules', 'typescript', 'bin', 'tsc'), '-p', join(root, 'tsconfig.build.json'), '--outDir', join(built, 'dist')]);
   execFileSync(process.execPath, [join(root, 'scripts', 'bundle-sdk.mjs'), join(built, 'dist')]);
   // Says which of rein's MCP modules a command loads.
@@ -64,12 +66,12 @@ describe.each([
   ['the protocol of 2025', (requests: Request[]) => [...LEGACY, ...requests]],
   ['the protocol of 2026', modern],
 ])('rein mcp with %s', (_what, speak) => {
-  it('answers its three tools with protocol alone, and ends when its input closes', () => {
+  it('answers its tools with protocol alone, and ends when its input closes', () => {
     const w = world();
     const run = serve(w.env, speak([{ id: 2, method: 'tools/list' }, tool(3, 'list_teams'), tool(4, 'team_status', { team: 'shop-team-01' }), tool(5, 'read_board', { team: 'shop-team-01' })]));
     expect(run.status).toBe(0);
     expect(run.answers.map((a) => a.jsonrpc)).toEqual(Array(run.answers.length).fill('2.0'));
-    expect(run.answers.find((a) => a.id === 2)?.result?.tools?.map((t) => t.name)).toEqual(['list_teams', 'team_status', 'read_board']);
+    expect(run.answers.find((a) => a.id === 2)?.result?.tools?.map((t) => t.name)).toEqual(['list_teams', 'team_status', 'read_board', 'list_personas', 'read_persona']);
     expect(JSON.parse(run.text(3)).teams.map((t: { name: string }) => t.name).sort()).toEqual(['bank-team-01', 'shop-team-01']);
     expect(JSON.parse(run.text(4))).toMatchObject({ name: 'shop-team-01', project: 'shop' });
     expect(run.text(5)).toBe('This team has no board that rein can show. (board_unavailable)');
@@ -82,6 +84,74 @@ describe.each([
     expect(JSON.parse(run.text(2)).teams.map((t: { name: string }) => t.name)).toEqual(['shop-team-01']);
     expect(run.text(3)).toBe(run.text(4));
     expect(run.text(3)).toBe('No team with that name. (no_team)');
+  });
+});
+
+describe.each([
+  ['the protocol of 2025', (requests: Request[]) => [...LEGACY, ...requests]],
+  ['the protocol of 2026', modern],
+])('the personas with %s', (_what, speak) => {
+  const get = (id: number, name: string, args?: object): Request => ({ id, method: 'prompts/get', params: { name, ...(args ? { arguments: args } : {}) } });
+
+  it('gives each as a prompt with the text of read_persona, and no description of a file', () => {
+    const w = world();
+    const folder = join(w.env.XDG_CONFIG_HOME, 'rein', 'personas', 'en');
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, 'poet.md'), '---\nname: poet\ndescription: MARKED description\n---\nYou are the poet.\n');
+    const run = serve(w.env, speak([
+      { id: 2, method: 'prompts/list' },
+      { id: 3, method: 'tools/list' },
+      tool(4, 'read_persona', { persona: 'developer', language: 'pt-BR' }),
+      get(5, 'developer', { language: 'pt-BR' }),
+      tool(6, 'read_persona', { persona: 'poet' }),
+      get(7, 'poet'),
+      get(8, 'developer', {}),
+      get(9, 'developer', { language: 'xx-nothing' }),
+      get(10, 'lead'),
+      tool(11, 'list_personas'),
+    ]));
+    const answer = (id: number) => run.answers.find((a) => a.id === id) as unknown as { result?: { prompts?: { name: string; description: string; arguments?: { name: string; required: boolean }[] }[]; messages?: { role: string; content: { type: string; text: string } }[] }; error?: { message: string } };
+    const prompts = answer(2).result!.prompts!;
+    expect(prompts.map((p) => p.name)).toContain('poet');
+    expect(prompts.map((p) => p.name)).not.toContain('lead');
+    expect(prompts.find((p) => p.name === 'poet')!.arguments).toEqual([expect.objectContaining({ name: 'language', required: false })]);
+    expect(JSON.stringify([answer(2), answer(3)])).not.toContain('MARKED');
+    for (const id of [5, 7, 8]) expect([id, answer(id)?.error]).toEqual([id, undefined]);
+    for (const [fromTool, fromPrompt] of [[4, 5], [6, 7]] as const) {
+      expect(answer(fromPrompt).result!.messages).toEqual([{ role: 'user', content: { type: 'text', text: (JSON.parse(run.text(fromTool)) as { text: string }).text } }]);
+    }
+    expect(answer(8).result!.messages![0]!.content.text).not.toContain('Reply to the user');
+    expect(answer(9).error!.message).toContain('bad_language');
+    expect(answer(10).error).toBeDefined();
+    expect(run.text(11)).toContain('MARKED description');
+    expect(run.stdout).not.toContain(w.base);
+  });
+});
+
+describe.skipIf(process.platform === 'win32')('a persona folder that a member could fill', () => {
+  it('leaves the server and the other personas working, and writes a code alone', () => {
+    const w = world();
+    const folder = join(w.env.XDG_CONFIG_HOME, 'rein', 'personas', 'en');
+    mkdirSync(folder, { recursive: true });
+    const own = (name: string) => `---\nname: ${name}\ndescription: d\n---\nYou are ${name}.\n`;
+    writeFileSync(join(folder, 'poet.md'), own('poet'));
+    // A name that an object has already: the SDK keeps its prompts in one.
+    writeFileSync(join(folder, 'constructor.md'), own('constructor'));
+    writeFileSync(join(folder, 'bare.md'), 'SECRET no header');
+    writeFileSync(join(w.base, 'elsewhere.md'), own('linked'));
+    symlinkSync(join(w.base, 'elsewhere.md'), join(folder, 'linked.md'));
+    execFileSync('mkfifo', [join(folder, 'piped.md')]);
+    const run = serve(w.env, [...LEGACY, { id: 2, method: 'prompts/list' }, tool(3, 'read_persona', { persona: 'constructor' }), tool(4, 'list_teams')]);
+    expect(run.status).toBe(0);
+    const names = (run.answers.find((a) => a.id === 2) as unknown as { result: { prompts: { name: string }[] } }).result.prompts.map((p) => p.name);
+    expect(names).toContain('poet');
+    expect(names).toContain('developer');
+    for (const name of ['linked', 'piped', 'bare', 'constructor']) expect(names).not.toContain(name);
+    expect(run.text(3)).toContain('You are constructor.');
+    expect(run.text(4)).toContain('shop-team-01');
+    expect(`${run.stdout}${run.stderr}`).not.toContain('SECRET');
+    expect(run.stderr).not.toContain(w.base);
+    expect([...new Set(run.stderr.split('\n').filter(Boolean))].sort()).toEqual(['rein mcp: personas: no_prompt', 'rein mcp: personas: refused']);
   });
 });
 

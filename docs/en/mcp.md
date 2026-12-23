@@ -7,6 +7,7 @@
 - [What it is](#what-it-is)
 - [Claude Desktop, with rein in WSL](#claude-desktop-with-rein-in-wsl)
 - [Claude Code](#claude-code)
+- [Personas](#personas)
 - [What the other program sees](#what-the-other-program-sees)
 - [When to run it again](#when-to-run-it-again)
 - [If it does not start](#if-it-does-not-start)
@@ -14,15 +15,17 @@
 ## What it is
 
 `rein mcp` is a server of the Model Context Protocol (MCP). Another AI program, such as Claude Desktop or Claude Code,
-starts it and asks it about your [teams](teams.md). You do not run it yourself.
+starts it, asks it about your [teams](teams.md) and gets your personas from it. You do not run it yourself.
 
-It answers three queries:
+It answers five queries:
 
 | Query | What it returns |
 | --- | --- |
 | `list_teams` | Each team's name, project folder name, state, number of members and start time |
 | `team_status` | The lead and each member: persona, state, model, effort, branch, context use, estimated cost, the quota level, and when the figures were taken |
 | `read_board` | The team's task board |
+| `list_personas` | Each persona's name, description, whether it is rein's or yours, and its languages |
+| `read_persona` | The text of one persona |
 
 It only reads. It has no actions yet: it cannot send a message to a team, stop it or start it.
 
@@ -71,6 +74,33 @@ rein mcp config --client claude-code
 It prints one `claude mcp add` line. Run it: the server is then there in every folder. `claude mcp remove --scope user rein`
 takes it away.
 
+## Personas
+
+With the two persona queries you can work with a rein persona in the other program, with no team and no terminal. Each
+persona is also a prompt of the server: pick it where the program lists the prompts of its servers (in Claude Code, type
+`/mcp__rein__developer`). It takes an optional `language`, such as `pt-BR`.
+
+- The text is the persona written out for use alone: no team, and plain words where rein's own sessions name a folder of
+  yours. As in rein, it ends with the writing rule and, with `language`, the line that asks for answers in that language.
+  rein's personas are written in English.
+- A few of them, the researcher most of all, still speak of subagents.
+- A very long persona of yours is cut before those closing lines, to fit one answer of 40,000 characters.
+
+Left out:
+
+- `lead`, which makes sense only with a team.
+- The personas of a project, both its repository's and your private ones for it: the server does not know which project you
+  are working on.
+- Your complements (a file named like a rein persona, or `all`), which are personal context.
+
+**Your own personas go to the other program too,** with their text, so also to the company behind the account you use
+there. A path, or anything else you wrote in one, goes as you wrote it. `--only` does not apply to personas: they belong to
+you, not to a project.
+
+An edited or new persona is read at the next query. The menu of prompts is filled when the program connects, so a new
+persona shows there at the next connection. A file rein does not load, such as a link or one with no header, is left out,
+and the server writes `rein mcp: personas: refused` to standard error. `rein --list` says which file and why.
+
 ## What the other program sees
 
 - **Every team on this machine,** and the teams of new projects too.
@@ -82,8 +112,9 @@ takes it away.
   rein mcp config --only ~/shop --only ~/bank
   ```
 
-rein never returns keys or tokens, gateway addresses, profile names, proxies, transcripts, prompts, project context, tmux
-or session names, process ids or full paths. The text of a board is the one thing it gives as written.
+rein never returns keys or tokens, gateway addresses, profile names, proxies, transcripts, the prompts of your sessions,
+project context, tmux or session names, process ids or full paths. The text of a board and of your own personas is what it
+gives as written, apart from characters that do not show.
 
 Two limits of what it can see:
 

@@ -52,8 +52,8 @@ function world() {
 const names = (answer: { result?: unknown }) => (answer.result as { teams: { name: string }[] }).teams.map((t) => t.name).sort();
 
 describe('the queries', () => {
-  it('are three, each only reading', () => {
-    expect(TOOLS.map((t) => t.name)).toEqual(['list_teams', 'team_status', 'read_board']);
+  it('are these five, each only reading', () => {
+    expect(TOOLS.map((t) => t.name)).toEqual(['list_teams', 'team_status', 'read_board', 'list_personas', 'read_persona']);
   });
 
   it('list every team, give one team, and read its board as text of agents', () => {

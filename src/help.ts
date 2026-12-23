@@ -47,9 +47,9 @@ Usage:
                               never sends it to a model; it is a translation and may differ from the English
   rein team [...]             Start or manage a team of personas (rein team --help)
   rein mcp [--only <folder>]...
-                              Serve queries about your teams to another AI program (MCP, over standard
-                              input and output): the teams, their status and their boards. Without
-                              --only, the program sees every team
+                              Serve your teams and personas to another AI program (MCP, over standard
+                              input and output): the teams, their status and boards, and the text of a
+                              persona. Without --only, the program sees every team
   rein mcp config [--client claude-desktop|claude-code] [--only <folder>]...
                               Print the configuration that has Claude Desktop or Claude Code start it
   rein profile <list|add|edit|key|remove|use|import|test>

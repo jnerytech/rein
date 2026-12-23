@@ -96,7 +96,7 @@ Models, efforts, your own personas and the method behind them are in [Personas](
 | [Worktrees](docs/en/worktrees.md) | Where team members work, and how rein sweeps their branches |
 | [Team lifecycle](docs/en/team-lifecycle.md) | Dynamic teams, add, remove, bring back, resume and delete runs |
 | [The rein hub](docs/en/hub.md) | The table above the prompt with each session's state, context and cost |
-| [rein from another AI program](docs/en/mcp.md) | The MCP server: Claude Desktop or Claude Code asks about your teams |
+| [rein from another AI program](docs/en/mcp.md) | The MCP server: Claude Desktop or Claude Code asks about your teams and uses your personas |
 | [Development](docs/en/development.md) | Clone, check, CI and release |
 | [Persona method](docs/persona-methodology.md) | How the built-in personas are written (English only) |
 | [Decisions](docs/adr) | Architecture decision records (English only) |
