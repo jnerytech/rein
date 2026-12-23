@@ -368,10 +368,16 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
     out.info(t.openWith(`rein team resume ${run.run}`));
     return;
   }
-  // Open when the resume was planned and closed since: not checked yet.
-  if (decision.lead.action !== 'open') checkGuard();
-  out.info(`\n└  ${leadId ? t.resumingLead : t.startingLead}\n`);
+  // Open when the resume was planned and closed since: its guard and its conversation are not looked at yet.
+  let conversation = leadId;
+  if (decision.lead.action !== 'open') {
+    checkGuard();
+    conversation = sessionResumeId(run, run.lead, ports);
+    // Said already when a member resumed.
+    if (conversation !== undefined && [...resumeIds.values()].every((id) => id === undefined)) warnIfStalePrompt(ports);
+  }
+  out.info(`\n└  ${conversation ? t.resumingLead : t.startingLead}\n`);
   ports.chdir(run.cwd);
   const note: ResumeNote = { at: new Date(resumedAt), restarted: resumed, fresh };
-  launchLead(run, catalog, leadId, note, ports);
+  launchLead(run, catalog, conversation, note, ports);
 }
