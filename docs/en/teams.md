@@ -353,7 +353,8 @@ REIN_TEAM_RUN=rein-team-01 REIN_LEAD_MEMORY=~/.claude/projects/-home-me-code-rei
 
 Outside a git repository (or with `--no-worktrees`) the `git` lines are not there,
 and the `cd` goes to your folder. Pasted in a shell, the lines leave you in the folder you were in, so the lead's
-command, last, runs there; a member whose folder is missing gets no session.
+command, last, runs there; a member whose folder is missing gets no session. On native Windows the lines are for
+PowerShell instead: see [the printed commands](usage.md#options).
 
 **Language.** The prompts of a team (the personas, the members' preamble, the lead's team prompt and the first message
 each member gets) are English, which is what a model reads best. `--lang` sets the language the members answer in and

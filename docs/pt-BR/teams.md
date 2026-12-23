@@ -355,7 +355,8 @@ REIN_TEAM_RUN=rein-team-01 REIN_LEAD_MEMORY=~/.claude/projects/-home-me-code-rei
 
 Fora de um repositório git (ou com `--no-worktrees`), as linhas `git` não aparecem,
 e o `cd` vai para a sua pasta. Coladas num shell, as linhas deixam você na pasta em que estava, e o comando
-da líder, o último, roda ali; um membro cuja pasta não existe não ganha sessão.
+da líder, o último, roda ali; um membro cuja pasta não existe não ganha sessão. No Windows nativo as linhas são para o
+PowerShell: veja [os comandos impressos](usage.md#opções).
 
 **Idioma.** Os prompts de uma equipe (as personas, o preâmbulo dos membros, o prompt de equipe da líder e a primeira mensagem
 que cada membro recebe) são em inglês, que é o que um modelo lê melhor. `--lang` define o idioma em que os membros respondem e
