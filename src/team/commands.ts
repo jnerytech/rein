@@ -1,4 +1,5 @@
 import { UsageError } from '../args.js';
+import { heldByWindows } from '../fs-util.js';
 import { MENU_TEXTS, textsFor, type MenuTexts } from '../menu-texts.js';
 import { timeAgo } from '../session-name.js';
 import { DEFAULT_TIER } from '../options.js';
@@ -244,9 +245,9 @@ export function stopRun(run: TeamRun & { readonly newer?: true; readonly older?:
         r.stoppedAt = ports.now().toISOString();
       }).run;
     } catch (err) {
-      // A stop must work: with the lock stuck, the sessions still end and the record stays as it is.
-      if (!(err instanceof RunBusyError)) throw err;
-      ports.out.warn(`rein: ${err.message} The sessions are stopped, but ${run.run} is not marked stopped.`);
+      // A stop must work: with the lock stuck, or Windows still refusing it or the record, the sessions end and the record stays as it is.
+      if (!(err instanceof RunBusyError) && !heldByWindows(err, ports.platform)) throw err;
+      ports.out.warn(`rein: ${(err as Error).message.replace(/\.?$/, '.')} The sessions are stopped, but ${run.run} is not marked stopped.`);
     }
   }
   let stopped = 0;

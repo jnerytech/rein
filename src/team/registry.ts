@@ -4,7 +4,7 @@ import { RefusedError, UsageError } from '../args.js';
 import { reinStateDir } from '../locations.js';
 import type { PermissionMode, Tier } from '../options.js';
 import { isSessionAlive, nextSessionName, procStartTime } from '../session-name.js';
-import { isHeld, openPlain, removeFile, sleepSync, tempPathOf, writeJsonAtomic, writeNewFile, type OpenPorts } from '../fs-util.js';
+import { heldByWindows, openPlain, removeFile, sleepSync, tempPathOf, writeJsonAtomic, writeNewFile, type OpenPorts } from '../fs-util.js';
 import { migrateRun, NewerRunError, olderRunMessage, RUN_SCHEMA_VERSION, type ReadRun, type RunPermission, type RunTier, type TeamRun } from '../shared/run-record.js';
 import type { RunStore } from './ports.js';
 
@@ -198,7 +198,7 @@ function takeOver(path: string, holder: { pid?: number; start?: string }, staleA
   try {
     closeSync(openPlain(guard, 'create', undefined, ports));
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== 'EEXIST' && !(isHeld(err, ports?.platform) && Date.now() < deadline)) throw err;
+    if ((err as NodeJS.ErrnoException).code !== 'EEXIST' && !(heldByWindows(err, ports?.platform) && Date.now() < deadline)) throw err;
     try {
       if (Date.now() - statSync(guard).mtimeMs > staleAfterMs) unlinkSync(guard);
     } catch {
@@ -240,7 +240,7 @@ export function withRunLock<T>(id: string, fn: () => T, opts: LockOptions = {}):
       closeSync(fd);
       break;
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== 'EEXIST' && !(isHeld(err, opts.ports?.platform) && Date.now() < deadline)) throw err;
+      if ((err as NodeJS.ErrnoException).code !== 'EEXIST' && !(heldByWindows(err, opts.ports?.platform) && Date.now() < deadline)) throw err;
     }
     const holder = lockHolder(path);
     // A dead holder, or one that never wrote its pid and is long gone, leaves a stale lock.

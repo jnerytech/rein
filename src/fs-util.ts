@@ -134,9 +134,10 @@ const HELD = new Set(['EPERM', 'EACCES', 'EBUSY']);
  * Whether `err` is what Windows answers while another process has the file open, or while a file just removed
  * is still going away. It passes, so the caller may try again. Never elsewhere.
  */
-export function isHeld(err: unknown, platform: NodeJS.Platform = process.platform): boolean {
+export function heldByWindows(err: unknown, platform: NodeJS.Platform = process.platform): boolean {
   return platform === 'win32' && HELD.has((err as NodeJS.ErrnoException).code ?? '');
 }
+
 /** How long a replacement or a removal is tried again on Windows: far under the time limit of a hook. */
 export const REPLACE_WAIT_MS = 1000;
 
@@ -148,7 +149,7 @@ function whenFree(op: () => void, platform: NodeJS.Platform): void {
       op();
       return;
     } catch (err) {
-      if (!isHeld(err, platform) || performance.now() >= until) throw err;
+      if (!heldByWindows(err, platform) || performance.now() >= until) throw err;
       sleepSync(wait);
     }
   }

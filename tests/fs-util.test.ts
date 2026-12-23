@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, sy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { REPLACE_WAIT_MS, removeFile, replaceFile, tempPathOf, writeFileAtomic, writeJsonAtomic } from '../src/fs-util.js';
+import { heldByWindows, REPLACE_WAIT_MS, removeFile, replaceFile, tempPathOf, writeFileAtomic, writeJsonAtomic } from '../src/fs-util.js';
 import { FILE_LINKS, POSIX_MODES } from './fakes/machine.js';
 import { tmpDir } from './fakes/tmp.js';
 
@@ -127,14 +127,27 @@ describe('replacing a file another process has open', () => {
     const loop = `const fs = require('node:fs'); const until = Date.now() + 60000; process.stdout.write('reading');
       while (Date.now() < until) { try { fs.readFileSync(process.argv[1]); } catch {} }`;
     const reader = spawn(process.execPath, ['-e', loop, file], { stdio: ['ignore', 'pipe', 'inherit'] });
+    let last = 'start';
+    let gaveUp = 0;
     try {
       await once(reader.stdout!, 'data');
-      for (let i = 0; i < 300; i++) writeFileAtomic(file, String(i));
+      for (let i = 0; i < 300; i++) {
+        const from = performance.now();
+        try {
+          writeFileAtomic(file, String(i));
+          last = String(i);
+        } catch (err) {
+          // Against a reader that never stops, Windows may refuse for the whole wait. Anything else is a failure.
+          if (!heldByWindows(err) || performance.now() - from < REPLACE_WAIT_MS) throw err;
+          gaveUp++;
+        }
+      }
     } finally {
       reader.kill();
       await once(reader, 'exit');
     }
-    expect(readFileSync(file, 'utf8')).toBe('299');
+    expect(gaveUp).toBeLessThan(10);
+    expect(readFileSync(file, 'utf8')).toBe(last);
     expect(readdirSync(dir)).toEqual(['a.json']);
   }, 60_000);
 });
