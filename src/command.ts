@@ -230,9 +230,19 @@ function needsOwnQuotes(arg: string): boolean {
   return arg === '' || arg.includes('"') || (/\s/.test(arg) && arg.endsWith('\\'));
 }
 
+function isJson(text: string): boolean {
+  if (!text.startsWith('{')) return false;
+  try {
+    JSON.parse(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** The same JSON with no backslash before a quote, which PowerShell 7 counts another way than Windows PowerShell. */
 function quoteSafeJson(arg: string): string {
-  if (!arg.startsWith('{')) return arg;
+  if (!isJson(arg)) return arg;
   return arg.replace(/\\(.)(?=("?))/g, (escape, char: string, quote: string) => (char === '"' ? '\\u0022' : char === '\\' && quote ? '\\u005c' : escape));
 }
 

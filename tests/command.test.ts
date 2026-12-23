@@ -243,6 +243,10 @@ describe('printed commands in PowerShell', () => {
     expect(JSON.parse(printed)).toEqual(JSON.parse(json));
   });
 
+  it('rewrites only JSON: a text of the user that looks like it stays as typed', () => {
+    expect(ps(['-p', '{say \\"x\\"}'])).toBe(legacy(`claude -p '"{say \\\\""x\\\\""}"'`));
+  });
+
   it('quotes a placeholder, which bare would stop PowerShell from reading the line', () => {
     const built = buildClaudeArgs(opts({ permission: 'default' }), 'PROMPT', 'a b');
     expect(formatCommand('claude', built, 'architect persona', undefined, 'powershell')).toBe(`claude --append-system-prompt-file '<architect persona>' --name 'a b'`);
