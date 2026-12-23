@@ -2,6 +2,7 @@ import { confirm, multiselect } from '@clack/prompts';
 import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { UsageError } from '../args.js';
+import { plain } from '../fs-util.js';
 import { ask, wordKeyHints } from '../interactive.js';
 import { projectKey } from '../context.js';
 import { contextRoot, home as userHome } from '../locations.js';
@@ -16,7 +17,7 @@ import { findTeam } from './definition.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import { resolveRunName } from './run-name.js';
 import { boardPath, hostOf, RunBusyError, runDir, runWorkDir, sameProject, type ReadRun, type RunMember, type TeamRun } from './registry.js';
-import { keptWork, sweepRun, type SweepEntry } from './sweep.js';
+import { confirmDiscard, keptWork, sweepRun, type SweepEntry } from './sweep.js';
 import { removeRunFolder } from './workspace.js';
 
 export type PruneState = 'stopped' | 'resumable' | 'running';
@@ -137,17 +138,28 @@ function describeRun(entry: PruneEntry, now: Date, withFolder: boolean, home?: s
  * could not be read, their disk is not mounted), for which `--discard` is not the first way out.
  */
 function whyHeld(held: SweepEntry[]): { working: string[]; reasons: string } {
-  const unread = held.filter((e) => !e.work && e.note);
+  const unread = held.filter((e) => e.unconfirmed !== undefined || (!e.work && e.note));
   return {
     working: held.filter((e) => !unread.includes(e)).map((e) => e.member),
     reasons: unread.map((e) => `${e.member}: ${e.note}`).join('; '),
   };
 }
 
+/**
+ * A project folder that is not found may be on a disk that is only away, so without `--discard` its
+ * runs stay (ADR 0005, section 9.4).
+ */
+function projectAway(run: TeamRun, ports: TeamPorts, discard: boolean | undefined): string | undefined {
+  if (discard || ports.folderExists(run.cwd)) return undefined;
+  return `the project folder ${plain(run.cwd)} is not found, and its disk may only be away; rein team prune --discard ${run.run} deletes it`;
+}
+
 /** What `--dry-run` says of a run: it would be deleted (and which sessions closed), or it is running or holds work and is skipped. */
 function dryRunLine(entry: PruneEntry, now: Date, withFolder: boolean, ports: TeamPorts, discard: boolean | undefined, home?: string): string {
   if (entry.state === 'running') return `${entry.run.run} is running: skipped`;
   if ((entry.run as ReadRun).newer) return `${entry.run.run} was written by a newer rein: skipped`;
+  const away = projectAway(entry.run, ports, discard);
+  if (away) return `${entry.run.run} is skipped: ${away}`;
   // With `--discard` too: what rein cannot confirm as a member's stays, and the real command says so.
   const kept = keptWork(sweepRun(entry.run.run, ports, { dryRun: true, leaving: true, discard }));
   if (kept.length) {
@@ -281,7 +293,13 @@ export function pruneRuns(runs: TeamRun[], ports: TeamPorts = realPorts(), opts:
         ports.out.warn(`rein: ${run.run} was written by a newer rein, so it is kept; upgrade rein to prune it`);
         continue;
       }
-      const held = keptWork(sweepRun(run.run, ports, { leaving: true, discard: opts.discard }));
+      const away = projectAway(run, ports, opts.discard);
+      if (away) {
+        ports.out.warn(`rein: ${run.run} kept: ${away}`);
+        continue;
+      }
+      const confirmed = opts.discard ? confirmDiscard(run.run, ports) : undefined;
+      const held = keptWork(sweepRun(run.run, ports, { leaving: true, discard: opts.discard, confirmed }));
       if (held.length) {
         const { working, reasons } = whyHeld(held);
         const holds = working.length ? `its worktrees hold work (${working.join(', ')}); merge it, or run rein team prune --discard ${run.run}` : '';

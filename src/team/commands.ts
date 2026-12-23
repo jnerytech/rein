@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { UsageError } from '../args.js';
 import { isSessionAlive } from '../claude-store.js';
-import { heldByWindows, safeRead } from '../fs-util.js';
+import { heldByWindows, plain, safeRead } from '../fs-util.js';
 import { MENU_TEXTS, textsFor, type MenuTexts } from '../menu-texts.js';
 import { timeAgo } from '../session-name.js';
 import { DEFAULT_TIER } from '../options.js';
@@ -19,8 +19,8 @@ import { modelCallsLines } from './model-calls.js';
 import { silentWatchers } from './quota-watch.js';
 import { resolveRunName } from './run-name.js';
 import { memberHost, realPorts, type RunStore, type TeamPorts } from './ports.js';
-import { sweepRun } from './sweep.js';
-import { placeState, whyUnavailable } from './workspace.js';
+import { confirmDiscard, sweepRun } from './sweep.js';
+import { placeState, runWorktreesDir, whyUnavailable } from './workspace.js';
 import {
   activeMembers,
   fsRunStore,
@@ -218,6 +218,15 @@ export function resolveActiveRun(id: string | undefined, orLatest = false, cwd: 
   return resolveRun(fullRunName(id, cwd, naming, (r) => naming.stopped || isRunActive(r)), cwd, (r) => isRunActive(r), undefined, orLatest);
 }
 
+/** The run's folder of worktrees as `status` shows it, or why its record names none rein would use. */
+function folderShown(run: TeamRun, ports: TeamPorts): string {
+  try {
+    return plain(runWorktreesDir(run, ports.env));
+  } catch (err) {
+    return (err as Error).message;
+  }
+}
+
 export function printStatus(run: TeamRun, ports: TeamPorts = realPorts()): void {
   const states = ports.claude.liveStates(); // One scan of the sessions for the whole command.
   const lead = states.get(run.lead.session) ?? 'not running';
@@ -233,6 +242,7 @@ export function printStatus(run: TeamRun, ports: TeamPorts = realPorts()): void 
     const shared = run.options.worktrees.newMembers === false ? ' · new members share the folder' : '';
     const away = places.flatMap((p) => (p.state === 'unavailable' ? [`${p.name} (${whyUnavailable(p)})`] : []));
     ports.out.info(`  worktrees: ${worktrees} (base ${run.options.worktrees.base})${shared}${away.length ? ` · not available: ${away.join(', ')}` : ''}`);
+    ports.out.info(`  worktrees folder: ${folderShown(run, ports)}`);
   }
   ports.out.info(`  ${modelCallsLines(run, ports).join('\n  ')}`);
   const quota = quotaStatus(run, ports);
@@ -418,12 +428,14 @@ function withMail<T>(ports: TeamPorts, work: () => T): T | undefined {
  */
 export function removeCommand(run: TeamRun, memberName: string, discard: boolean | undefined, ports: TeamPorts = realPorts()): void {
   const found = discard ? findMember(ports.runs.read(run.run), memberName) : undefined;
+  // Asked before anything changes.
+  const confirmed = found ? confirmDiscard(run.run, ports, [found.name]) : undefined;
   let member = found?.removedAt && found.worktree ? found : undefined;
   if (!member) {
     member = removeMember(run, memberName, undefined, {}, undefined, ports);
     ports.out.info(`Removed ${member.name} from team ${run.run}.`);
   }
-  sweepRun(run.run, ports, { members: [member.name], leaving: true, discard });
+  sweepRun(run.run, ports, { members: [member.name], leaving: true, discard, confirmed });
 }
 
 /** The team's default profile at the end of its line in `rein team list`; nothing for a team with none. */

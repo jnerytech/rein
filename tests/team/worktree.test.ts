@@ -78,7 +78,7 @@ describe('create', () => {
   it('adds a locked worktree on a new branch off the base', () => {
     const f = fixture();
     const created = create(git, f.spec, { lockReason: 'rein team run' });
-    expect(created).toEqual({ cwd: f.spec.path, copied: [] });
+    expect(created).toEqual({ cwd: f.spec.path, copied: [], skipped: [] });
     expect(sh(f.spec.path, 'branch', '--show-current')).toBe('rein/run/dev');
     expect(sh(f.spec.path, 'rev-parse', 'HEAD')).toBe(sh(f.repo, 'rev-parse', 'main'));
     expect(readFileSync(join(f.spec.path, 'a.txt'), 'utf8')).toBe('a');

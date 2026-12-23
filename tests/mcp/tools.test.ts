@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { callTool, parseOnly, TOOLS, type ToolContext } from '../../src/mcp/tools.js';
@@ -90,6 +90,14 @@ describe('the queries', () => {
 
   it.each([{}, { team: 7 }, { team: '../shop-team-01' }, { team: 'no-team-01' }])('say there is no such team for %j', (args) => {
     for (const tool of ['team_status', 'read_board']) expect(world().call(tool, args).error).toEqual({ code: 'no_team', message: 'No team with that name.' });
+  });
+
+  it('say a record that names another run cannot be read', () => {
+    const w = world();
+    vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    w.record('a-team-01', w.shop);
+    copyFileSync(join(w.teams, 'a-team-01.json'), join(w.teams, 'shop-team-01.json'));
+    for (const tool of ['team_status', 'read_board']) expect(w.call(tool, { team: 'shop-team-01' }).error?.code).toBe('record_unreadable');
   });
 
   it('say a broken record cannot be read, without its content', () => {

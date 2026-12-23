@@ -78,6 +78,11 @@ and `rein team prune --discard` remove the worktree and its branch with whatever
 they dropped. Without it, rein keeps the work and says so; the lead asks you before it uses `--discard`. A
 run whose worktrees still hold work is kept by `prune`, and `prune --dry-run` says so.
 
+`--discard` deletes on its own only a worktree that is clearly rein's: at `<folder>/<run>/<member>`, on the
+branch `rein/<run>/<member>`, where `<folder>` is one rein picks itself or one your own settings name now. For
+any other, rein first shows its full path and branch, says that uncommitted files are lost, and asks. Without
+a terminal, or inside a Claude Code session, it keeps that worktree and says so, even with `--yes`.
+
 ## What rein checks before it deletes
 
 The run record is a file a member can write, so rein does not delete on its word. Before a reset, a removal

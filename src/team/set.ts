@@ -124,9 +124,10 @@ export function switchWorktrees(run: TeamRun, on: boolean, ports: TeamPorts): vo
     const why = textsFor(run.options.lang).change.noWorktrees;
     throw new RefusedError(why[base.reason as Exclude<NoWorktrees, 'off'>](run.cwd));
   }
-  const { dir, mount } = choosePlace(run.run, run.options.lang, ports);
   // An older record stays readable by the rein that made it: it names no folder, and uses the one under the state folder.
-  run.options.worktrees = { base: base.base, ...(namesWorktreesDir(run) ? { dir } : {}), mount };
+  const oldRecord = !namesWorktreesDir(run);
+  const { dir, ...place } = choosePlace(run.run, run.options.lang, ports, { cwd: run.cwd, repo: base.repo, members: [], claude: run.options.profile?.dir, oldRecord });
+  run.options.worktrees = { base: base.base, ...(oldRecord ? {} : { dir }), ...place };
 }
 
 /**

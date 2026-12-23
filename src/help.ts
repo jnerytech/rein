@@ -26,7 +26,11 @@ export function contextHelpText(): string {
                               Show where this project's rein files are kept, or move them: outside
                               the repository, or in its .rein/ (--gitignore: git ignores .rein/;
                               --specs tracked: git tracks the specs; --board project: the
-                              project's teams share one task board)`;
+                              project's teams share one task board)
+  rein project store --worktrees <folder>|repo|default [--all-projects] [--copy-ignored]
+                              Choose where the worktrees of new teams go, for this project or all
+                              (default: no choice; --copy-ignored: ignored files such as .env go
+                              there too, also when the folder cannot protect them)`;
 }
 
 /** rein's main help, also embedded in the lead's manual. */

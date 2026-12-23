@@ -1,4 +1,4 @@
-import { mkdirSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fsClaudeStore, type ClaudeStore } from '../claude-store.js';
 import { LocalizedError } from '../args.js';
@@ -17,6 +17,7 @@ import { isContextOutOfDate, readSessionRecord, sessionContext, writeSessionReco
 import { TmuxHost } from './tmux-host.js';
 import { printErr, printOut, terminalWidth } from '../terminal.js';
 import { noticeText, type Notice } from './closing-notice.js';
+import type { Machine } from './place-rules.js';
 
 /** The team registry: one record per run (`registry.ts` on disk, a map in tests). */
 export interface RunStore {
@@ -65,6 +66,10 @@ export interface TeamPorts {
   git: Git;
   /** The device number of the disk `path` is on; throws as `stat` does. Tells a disk that is not mounted from a deleted folder (ADR 0005, section 9.4). */
   deviceOf(path: string): number;
+  /** Whether a project folder is there; `prune` keeps the runs of one that is not (ADR 0005, section 9.4). */
+  folderExists(path: string): boolean;
+  /** What the rules of a worktrees folder ask of the machine (ADR 0005, section 9.6); what a test does not answer is this machine's. */
+  machine?: Partial<Machine>;
   now(): Date;
   /** Asks a yes or no question in this terminal; absent when there is none (ADR 0012, section 6). */
   ask?: Ask;
@@ -134,6 +139,7 @@ export function realPorts(env: NodeJS.ProcessEnv = process.env): TeamPorts {
     },
     git: realGit(env),
     deviceOf: (path) => statSync(path).dev,
+    folderExists: existsSync,
     now: () => new Date(),
     ask: terminalAsk(),
     sleep: sleepSync,

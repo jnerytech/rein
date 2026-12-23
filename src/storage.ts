@@ -225,6 +225,14 @@ export type SelfIgnored = keyof typeof SELF_IGNORED;
 
 export const SELF_IGNORED_FOLDERS = Object.keys(SELF_IGNORED) as SelfIgnored[];
 
+/**
+ * Makes git leave out what is in `folder`, `.rein/worktrees` (ADR 0005, section 9.6). Not one of `SELF_IGNORED`:
+ * `rein project store` never moves the worktrees.
+ */
+export function ignoreWorktrees(folder: string): void {
+  writeNew(join(folder, '.gitignore'), `${REIN_MARK}\n# git does not see the members' worktrees.\n*\n`);
+}
+
 /** `.rein/.gitignore`: not there, one rein wrote, or the user's own. */
 export type IgnoreFile = 'none' | 'rein' | 'edited';
 

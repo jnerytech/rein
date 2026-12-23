@@ -335,7 +335,7 @@ What it deletes and what it keeps:
   files and the pm's `board.md`) and `<run>.lock`; for a run whose board is in `.rein/runs/<run>/`, that folder too. The run no longer appears in `list`, `status`, the menu or the hub, and cannot be
   resumed.
 - **Archived:** the run's `board.md`, copied to `.rein/boards/<run>.md`, or to your private folder for the
-  project in `external` mode or when the project folder is gone. rein prints `Archived the board of <run> in
+  project in `external` mode. rein prints `Archived the board of <run> in
   <path>.` It never writes over an archive: a run name used again gets `<run>.2.md`. A board nobody changed
   is not kept, and `--discard` keeps none. When the board cannot be archived, the run is kept and rein says
   why.
@@ -343,6 +343,9 @@ What it deletes and what it keeps:
   --resume`), `~/.claude.json` and session titles. Saved team definitions are not touched either.
 - **Worktrees.** Before it deletes the record, `prune` [sweeps](worktrees.md#where-members-work-git-worktrees) the run's
   worktrees: merged ones go with their branches, and a run that still holds work is kept (`--discard` drops it).
+- **A project folder that is not found keeps its runs**, since its disk may only be away:
+  `rein: <run> kept: the project folder <path> is not found, …`. When the folder is really gone, `rein team prune
+  --discard <run>` deletes the run.
 - **Running runs are refused.** A run is running while a member's Claude Code process is alive, its
   lead is open, or a member's host (see **Session hosts** in [Where teams are stored](teams.md#where-teams-are-stored)) is unknown to this rein, even if the run
   was marked stopped. It is disabled in the list, and naming it fails with `<run> is running: rein

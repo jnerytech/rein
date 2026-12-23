@@ -1,10 +1,11 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { accessSync, constants, statSync } from 'node:fs';
+import { accessSync, constants, mkdirSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { FolderError, UsageError } from '../args.js';
 import { ended, isOutOfTime, timeLeft } from '../deadline.js';
 import { insideSession, isAccountVar, NETWORK_ENV } from '../connection.js';
 import { plain } from '../fs-util.js';
+import { reinStateDir } from '../locations.js';
 import { terminalProfileNames } from '../profile-session.js';
 import { programPath } from '../program-path.js';
 
@@ -112,6 +113,28 @@ export function requireEnterable(cwd: string): void {
 }
 
 /**
+ * A tmux server keeps the folder of the client that started it until it ends, which keeps that folder's disk
+ * busy, also after the team stopped (ADR 0005, section 9). So with no server up, `start` runs with one that was
+ * started from rein's state folder, by a session that ends once `start` has made its own.
+ */
+function withServer(start: () => void): void {
+  if (tmuxSays(['list-sessions'])) return start();
+  const keeper = `rein-server-${process.pid}`;
+  try {
+    const dir = reinStateDir();
+    mkdirSync(dir, { recursive: true });
+    execTmux(newSessionArgs(keeper, ['/bin/sh', '-c', 'read x']), dir);
+  } catch {
+    // The server then starts with the session, from its folder.
+  }
+  try {
+    start();
+  } finally {
+    killSession(keeper);
+  }
+}
+
+/**
  * Runs `tmux new-session`, once more when the server it reached was on its way out. A server that
  * lost its last session still listens while it exits: a client that connects then is never accepted
  * and fails with "server exited unexpectedly". Its command did not run, and the next one starts a
@@ -133,7 +156,8 @@ function createSession(args: string[], cwd: string): void {
  */
 export function newDetachedSession(name: string, cwd: string, command: string[], env: Record<string, string> = {}): boolean {
   try {
-    createSession(newSessionArgs(name, command, env), cwd);
+    const args = newSessionArgs(name, command, env);
+    withServer(() => createSession(args, cwd));
   } catch (err) {
     if (/duplicate session/.test(stderrOf(err))) return false;
     // A folder that cannot be entered fails as a missing program does.

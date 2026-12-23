@@ -1,10 +1,10 @@
-import { appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { basename, dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { encodeProjectDir } from '../src/shared/claude-paths.js';
 import { tmpDir } from './fakes/tmp.js';
-import { FILE_LINKS } from './fakes/machine.js';
+import { FILE_LINKS, WINDOWS } from './fakes/machine.js';
 import { fakeProgram } from './fakes/program.js';
 
 /** As rein's messages write it: with the system's separator. */
@@ -66,6 +66,7 @@ const { lastChoicesPath, MenuCancelled, menuLanguage, NONE, runInteractive } = a
 const { runTeamMenu } = await import('../src/team/menu.js');
 const { NO_PROFILE } = await import('../src/profile-menu.js');
 const { builtinPersonaDir, loadPersonas } = await import('../src/personas.js');
+const { reinStateDir } = await import('../src/locations.js');
 
 // The built-in personas are English only (ADR 0016): the persona language is asked only for a persona that
 // has another. A user's file named like a built-in is a complement (ADR 0017), so the test's built-in folder
@@ -478,8 +479,36 @@ describe('Project settings (ADR 0007, step 3)', () => {
       'Git ignores .rein/: no',
       'Specs in git: no',
       'Board: one per team',
+      ...(WINDOWS ? [] : [`Worktrees: ${join(reinStateDir(), 'teams', 'worktrees')} (the default)`]),
     ]);
     expect(hasEscHint(screen)).toBe(true);
+  });
+
+  it.skipIf(WINDOWS)('Worktrees sets this project\'s folder, shows it with its source, and takes it back', async () => {
+    execFileSync('git', ['init', '-q'], { cwd });
+    project();
+    const folder = realpathSync(tmpDir('rein-wt-'));
+    answers = around('worktrees', 'folder', folder, 'worktrees', ESC, 'worktrees', 'default');
+    await runInteractive(catalog, 'claude', cwd);
+    const screens = asked.filter((a) => a.message === 'Project settings');
+    const item = (screen: Asked) => screen.options!.at(-1)!.label;
+    expect(asked[2]).toMatchObject({ message: 'Where do the worktrees of new teams of this project go?', initialValue: 'default' });
+    expect(item(screens[1]!)).toBe(`Worktrees: ${folder} (this project's choice)`);
+    expect(screens[1]!.initialValue).toBe('worktrees');
+    // Asked again, it starts on the choice there is, and Esc keeps it.
+    expect(asked.filter((a) => a.message.startsWith('Where do'))[1]!.initialValue).toBe('folder');
+    expect(item(screens[2]!)).toBe(item(screens[1]!));
+    expect(item(screens[3]!)).toContain('(the default)');
+    expect(notes.join('\n')).toContain('This counts from the next team');
+  });
+
+  it.skipIf(WINDOWS)('Worktrees refuses a folder that will not do, and changes nothing', async () => {
+    project();
+    answers = around('worktrees', 'folder', 'relative/folder', 'worktrees', 'folder', 'default', 'worktrees', 'folder', ESC);
+    await runInteractive(catalog, 'claude', cwd);
+    expect(notes.join('\n')).toContain('"relative/folder" is not a full path');
+    expect(notes.join('\n')).toContain('"default" is not a full path');
+    expect(asked.filter((a) => a.message === 'Project settings').at(-1)!.options!.at(-1)!.label).toContain('(the default)');
   });
 
   it('Files asks to confirm the other mode, switches, and shows the new state', async () => {
@@ -631,14 +660,14 @@ describe('Project settings (ADR 0007, step 3)', () => {
     answers = around('specs', 'board');
     await runInteractive(catalog, 'claude', cwd);
     const last = asked.at(-2)!;
-    expect(last.options!.slice(2).map((o) => o.label)).toEqual(['Specs in git: yes', 'Board: one per project']);
+    expect(last.options!.slice(2, 4).map((o) => o.label)).toEqual(['Specs in git: yes', 'Board: one per project']);
     expect(last.initialValue).toBe('board');
     expect(JSON.parse(readFileSync(join(cwd, '.rein', 'config.json'), 'utf8'))).toEqual({ specs: 'tracked', board: 'project' });
 
     asked.length = 0;
     answers = around('specs', 'board');
     await runInteractive(catalog, 'claude', cwd);
-    expect(asked.at(-2)!.options!.slice(2).map((o) => o.label)).toEqual(['Specs in git: no', 'Board: one per team']);
+    expect(asked.at(-2)!.options!.slice(2, 4).map((o) => o.label)).toEqual(['Specs in git: no', 'Board: one per team']);
   });
 
   it('refuses tracked specs while the files are outside the repository', async () => {
@@ -685,6 +714,7 @@ describe('Project settings (ADR 0007, step 3)', () => {
       'Git ignora .rein/: não',
       'Specs no git: não',
       'Board: um por equipe',
+      ...(WINDOWS ? [] : [`Pasta das worktrees: ${join(reinStateDir(), 'teams', 'worktrees')} (o padrão)`]),
     ]);
   });
 

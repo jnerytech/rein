@@ -196,6 +196,14 @@ describe('rein team prune', () => {
     expect(ports.runs.removed).toEqual([]);
   });
 
+  it('says in a dry run that a run whose project folder is not found is skipped', async () => {
+    const ports = machine();
+    ports.folderExists = (path) => path !== CWD;
+    await prune({ runs: ['imgx-old-01'], all: false, yes: false, dryRun: true }, { cwd: CWD, interactive: false, ports });
+    expect(ports.info).toEqual([`imgx-old-01 is skipped: the project folder ${CWD} is not found, and its disk may only be away; rein team prune --discard imgx-old-01 deletes it`]);
+    expect(ports.runs.removed).toEqual([]);
+  });
+
   it('a record that names another run is refused by name and kept by the picker', async () => {
     const ports = machine();
     const victim = ports.runs.read('imgx-old-01');
@@ -388,6 +396,9 @@ describe('rein team prune: sessions whose program exited', () => {
   });
 });
 
+/** The real ports, over runs whose project is a fake path. */
+const diskPorts = () => ({ ...realPorts(), folderExists: () => true });
+
 describe("rein team prune on disk: rein's files go, Claude Code's stay", () => {
   let home: string;
   beforeEach(() => {
@@ -432,7 +443,7 @@ describe("rein team prune on disk: rein's files go, Claude Code's stay", () => {
     const ids = ['.dotfiles-team-01', 'My Project-team-01', 'projeção-team-01'];
     for (const id of ids) writeRun({ ...run, run: id }, dir);
     for (const id of ids) expect(readRun(id, dir).run).toBe(id);
-    expect(await prune({ runs: ids, all: false, yes: true, dryRun: false }, { cwd: CWD, interactive: false, ports: realPorts() })).toEqual(ids);
+    expect(await prune({ runs: ids, all: false, yes: true, dryRun: false }, { cwd: CWD, interactive: false, ports: diskPorts() })).toEqual(ids);
     expect(readdirSync(dir)).toEqual([]);
   });
 
@@ -469,7 +480,7 @@ describe("rein team prune on disk: rein's files go, Claude Code's stay", () => {
   });
 
   it('deletes <run>.json, <run>/ and <run>.lock and nothing of Claude Code', async () => {
-    const ports = realPorts();
+    const ports = diskPorts();
     const dir = stateDir();
     const run = claimNewRun(teamFromPersonas(['tester']), 'team', CWD, {}, fakePorts(NOW));
     run.stoppedAt = NOW.toISOString();
@@ -671,11 +682,16 @@ describe('rein team prune: the board is archived', () => {
     expect(existsSync(join(root, '.rein', 'boards'))).toBe(false);
   });
 
-  it('makes nothing in a project folder that is gone: the private folder takes the board', () => {
-    const { root, run, keyDir, go } = stoppedRun('external');
+  it('keeps a run whose project folder is not found, and makes nothing there', () => {
+    const { root, run, keyDir, ports, go } = stoppedRun('external');
+    ports.folderExists = existsSync;
     rmSync(root, { recursive: true });
-    go();
-    expect(readFileSync(join(keyDir, 'boards', `${run.run}.md`), 'utf8')).toBe('T-01 done\n');
+    expect(go()).toEqual([]);
+    expect(ports.warnings).toEqual([
+      `rein: ${run.run} kept: the project folder ${root} is not found, and its disk may only be away; rein team prune --discard ${run.run} deletes it`,
+    ]);
+    expect(go(true)).toEqual([run.run]);
+    expect(existsSync(join(keyDir, 'boards'))).toBe(false);
     expect(existsSync(root)).toBe(false);
   });
 });

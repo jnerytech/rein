@@ -92,6 +92,15 @@ export function realRoot(root: string): string {
 }
 
 /**
+ * `path` with the links of its existing part resolved: Claude Code keeps a session under the real
+ * path of its folder, so a worktree recorded through a link would hide its conversation (resume, the hub).
+ */
+export function physical(path: string): string {
+  const parent = dirname(path);
+  return existsSync(path) || parent === path ? realRoot(path) : join(physical(parent), basename(path));
+}
+
+/**
  * The project a folder belongs to: the nearest ancestor (or the folder itself) holding `.rein/`,
  * else the nearest one holding `.git`, else the folder itself.
  */

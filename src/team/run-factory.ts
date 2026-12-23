@@ -104,7 +104,7 @@ export function createRun(def: TeamDef, team: string, cwd: string, opts: CreateR
   const base = worktreeBase(cwd, def.worktrees !== false, ports.git);
   let id = runIdAfter(cwd, team, [...runsFor(opts.dir, ports).list().map((r) => r.run), ...taken]);
   // A leftover host session, or a branch or worktree folder, from an older run with the same id: move on to the next number.
-  while (members.some((m) => ports.host.probe(tmuxNameFor(id, m.name)) !== 'absent') || ('base' in base && hasLeftovers(id, base.repo, ports))) {
+  while (members.some((m) => ports.host.probe(tmuxNameFor(id, m.name)) !== 'absent') || ('base' in base && hasLeftovers(id, base.repo, ports, cwd))) {
     const n = Number(/-(\d+)$/.exec(id)?.[1] ?? '0') + 1;
     id = id.replace(/-\d+$/, `-${String(n).padStart(2, '0')}`);
   }
@@ -117,7 +117,8 @@ export function createRun(def: TeamDef, team: string, cwd: string, opts: CreateR
   }
   const workDir = paths.runs !== undefined && keepsOut(join(paths.runs, id)) ? join(paths.runs, id) : runDir(id, ports.env);
   const addedAt = now.toISOString();
-  const place = 'base' in base ? choosePlace(id, lang, ports) : undefined;
+  const inWorktree = members.filter((m) => workspaceOf(m.persona, lang) === 'worktree').map((m) => m.name);
+  const place = 'base' in base ? choosePlace(id, lang, ports, { cwd, repo: base.repo, members: inWorktree, claude: folder.dir }) : undefined;
   // The project's board when the project shares one and no team holds it; the claim checks again, under the lock.
   const shared = paths.boardMode === 'project' && boardUser(paths.projectBoard, id, { ...ports, runs: runsFor(opts.dir, ports) }) === undefined;
   const board = shared ? paths.projectBoard : join(workDir, 'board.md');

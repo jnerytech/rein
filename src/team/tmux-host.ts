@@ -60,7 +60,10 @@ export class TmuxHost implements SessionHost {
     return attachCommand(id);
   }
 
-  /** The two commands of `newDetachedSession`: new-session, run in the session's folder, then remain-on-exit. */
+  /**
+   * The two commands of `newDetachedSession`: new-session, run in the session's folder, then remain-on-exit.
+   * With no tmux server up, it also starts one from rein's state folder first.
+   */
   describeStart(id: string, spec: HostSpec): HostCommand[] {
     return [
       { argv: ['tmux', ...newSessionArgs(id, spec.argv, spec.env)], cwd: spec.cwd },

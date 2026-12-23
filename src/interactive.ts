@@ -36,7 +36,7 @@ import {
 import { complementNames, interfaceDescription, matchLang, personaTuning, resolveVariant, type PersonaCatalog, type Tuning } from './personas.js';
 import { RefusedError } from './args.js';
 import { readBoardMode } from './storage.js';
-import { contextTarget, isProject, openProject, personaContextLines, planStorage, setBoardMode, setGitignore, setSpecsMode, setStorage, specsTracked, storageState } from './project.js';
+import { contextTarget, isProject, openProject, personaContextLines, planStorage, setBoardMode, setGitignore, setSpecsMode, setStorage, setWorktrees, specsTracked, storageState, worktreesChoice, worktreesLine } from './project.js';
 import type { ContextTarget } from './project.js';
 import { personaNameProblem, personaNewPrompt, personaTarget, type PersonaPlace, type PersonaTarget } from './persona-new.js';
 import { CONTEXT_NEW_FLAGS, CONTEXT_NEW_PERMISSION, contextNewPrompt, creatorModeFlags, CREATOR, maintainerOffer } from './context-new.js';
@@ -290,15 +290,39 @@ export function wordKeyHints({ keys }: MenuTexts, back = false): void {
 
 /**
  * The "Project settings" screen (ADR 0007 §6b): where this project's files live, whether git
- * ignores `.rein/` and tracks the specs, and which board teams get (ADR 0011). It runs the same
- * functions as `rein project store`, so the results are the same lines. Esc returns to Start.
+ * ignores `.rein/` and tracks the specs, which board teams get (ADR 0011), and where their worktrees
+ * go (ADR 0005, section 9; not on Windows, where teams do not run). It runs the same functions as
+ * `rein project store`, so the results are the same lines. Esc returns to Start.
  */
 async function settingsMenu(cwd: string, t: MenuTexts): Promise<void> {
   const refuse = (err: unknown): void => {
     if (!(err instanceof RefusedError)) throw err;
     note(err.message, t.settings.refused);
   };
-  type Item = 'files' | 'ignore' | 'specs' | 'board';
+  /** Changes this project's place for worktrees. Esc on either question changes nothing. */
+  const changeWorktrees = async (): Promise<void> => {
+    const { choice, source } = worktreesChoice(cwd);
+    const own = source === 'project' ? choice : undefined;
+    const where = await askStep(
+      select<'default' | 'repo' | 'folder'>({
+        message: t.settings.worktreesAsk,
+        options: (['default', 'repo', 'folder'] as const).map((value) => ({ value, label: t.settings.worktreesOptions[value] })),
+        initialValue: own === undefined ? 'default' : own === 'repo' ? 'repo' : 'folder',
+      }),
+      t,
+    );
+    if (where === BACK) return;
+    let value: string = where;
+    if (where === 'folder') {
+      const typed = await askStep(text({ message: t.settings.worktreesFolderAsk, initialValue: typeof own === 'object' ? own.dir : undefined }), t);
+      if (typed === BACK || !typed?.trim()) return;
+      value = typed.trim();
+      // The command takes these two words as choices, not as folders.
+      if (value === 'repo' || value === 'default') throw new RefusedError(`${t.storage.worktreesNotFull(value)} ${t.storage.nothingChanged}`);
+    }
+    note(setWorktrees(cwd, { value }, { texts: t.storage, place: t.place }).join('\n'), t.settings.done);
+  };
+  type Item = 'files' | 'ignore' | 'specs' | 'board' | 'worktrees';
   let at: Item = 'files';
   for (;;) {
     const state = storageState(cwd, process.env, t.storage);
@@ -316,6 +340,9 @@ async function settingsMenu(cwd: string, t: MenuTexts): Promise<void> {
           { value: 'ignore', label: (state.otherLocal ? t.settings.ignoreLocal : state.otherRule === undefined ? t.settings.ignoreState : t.settings.ignoreOther)[state.ignore] },
           { value: 'specs', label: t.settings.specsState(specs) },
           { value: 'board', label: t.settings.boardState[board] },
+          ...(process.platform === 'win32'
+            ? []
+            : [{ value: 'worktrees' as const, label: worktreesLine(cwd, process.env, t.storage, t.settings.worktreesState) }]),
         ],
         initialValue: at,
       }),
@@ -324,6 +351,10 @@ async function settingsMenu(cwd: string, t: MenuTexts): Promise<void> {
     if (picked === BACK) return;
     at = picked;
     try {
+      if (picked === 'worktrees') {
+        await changeWorktrees();
+        continue;
+      }
       if (picked === 'specs') {
         note(setSpecsMode(state.root, specs ? 'ignored' : 'tracked', { activeRuns, texts: t.storage }).join('\n'), t.settings.done);
         continue;

@@ -58,6 +58,8 @@ export function fakePorts(now: Date = new Date('2026-12-10T12:00:00Z'), env: Nod
     host: new FakeHost(),
     // The host is tmux's, so the team runs on a system that has it. A test of native Windows sets its own.
     platform: 'linux',
+    // And such a system's folders keep the mode they are given, which NTFS does not: without this, no ignored file is copied there.
+    ...(process.platform === 'win32' ? { machine: { keepsMode: () => true } } : {}),
     sessions: {
       record: (run, session) => records.push(`${run} ${session}`),
       isContextOutOfDate: (_run, session) => outdated.has(session),
@@ -74,6 +76,8 @@ export function fakePorts(now: Date = new Date('2026-12-10T12:00:00Z'), env: Nod
     // No git: a team in a fake folder shares it. A test of worktrees gives `realGit()` and a real repository.
     git: () => ({ ok: false, out: '', err: 'no git in this test' }),
     deviceOf: (path) => statSync(path).dev,
+    // The projects of most tests are fake paths; a test of a folder that is gone says so.
+    folderExists: () => true,
     signedIn(dir) {
       asked.push(dir);
       return this.login;

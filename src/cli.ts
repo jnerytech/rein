@@ -237,9 +237,11 @@ async function main(): Promise<void> {
       await launchCreator(options, catalog, bin, parsed.lang, { persona: target }, parsed.profile);
       return;
     }
-    case 'project':
-      runProject(parsed.argv, { activeRuns, activeMembers: activeMemberCount, texts: menuLanguage(parsed.lang).texts.storage });
+    case 'project': {
+      const { texts } = menuLanguage(parsed.lang);
+      runProject(parsed.argv, { activeRuns, activeMembers: activeMemberCount, texts: texts.storage, place: texts.place });
       return;
+    }
     case 'interactive': {
       if (!process.stdin.isTTY || !process.stdout.isTTY) {
         printOut(helpText());

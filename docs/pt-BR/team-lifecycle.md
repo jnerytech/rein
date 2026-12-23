@@ -336,7 +336,7 @@ O que ele apaga e o que mantém:
   sessão e o `board.md` do pm) e `<run>.lock`; para uma run cujo board está em `.rein/runs/<run>/`, essa pasta também. A run deixa de aparecer no `list`, no `status`, no menu e no hub, e não pode ser
   retomada.
 - **Arquivado:** o `board.md` da run, copiado para `.rein/boards/<run>.md`, ou para a sua pasta privada do
-  projeto no modo `external` ou quando a pasta do projeto não existe mais. O rein imprime `Archived the board of <run> in
+  projeto no modo `external`. O rein imprime `Archived the board of <run> in
   <path>.` Ele nunca escreve por cima de um board já arquivado: o nome de uma run usado de novo recebe `<run>.2.md`. Um board que ninguém mudou
   não é mantido, e o `--discard` não mantém nenhum. Quando o board não pode ser arquivado, a run é mantida e o rein diz
   por quê.
@@ -344,6 +344,9 @@ O que ele apaga e o que mantém:
   --resume`), o `~/.claude.json` e os títulos de sessão. As definições de equipe salvas também não são tocadas.
 - **Worktrees.** Antes de apagar o registro, o `prune` faz a [varredura](worktrees.md#onde-os-membros-trabalham-git-worktrees) das
   worktrees da run: as já integradas vão com as branches delas, e uma run que ainda tem trabalho é mantida (o `--discard` a descarta).
+- **Uma pasta de projeto que não é encontrada mantém as runs dela**, porque o disco pode só estar ausente:
+  `rein: <run> kept: the project folder <path> is not found, …`. Quando a pasta não existe mais mesmo,
+  `rein team prune --discard <run>` apaga a run.
 - **Runs em execução são recusadas.** Uma run está em execução enquanto o processo do Claude Code de um membro está vivo, a
   líder dela está aberta, ou o host de um membro (veja **Hosts de sessão** em [Onde as equipes ficam guardadas](teams.md#onde-as-equipes-ficam-guardadas)) é desconhecido para este rein, mesmo que a run
   tenha sido marcada como parada. Ela fica desabilitada na lista, e nomeá-la falha com `<run> is running: rein

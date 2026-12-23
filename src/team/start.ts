@@ -2,6 +2,7 @@ import { UsageError } from '../args.js';
 import { repositoryRoot } from '../locations.js';
 import { checkGuardVersion } from '../claude-cli.js';
 import { claudeBin } from '../launch.js';
+import { plain } from '../fs-util.js';
 import { textsFor } from '../menu-texts.js';
 import { DEFAULT_LANG } from '../options.js';
 import type { PersonaCatalog } from '../personas.js';
@@ -110,6 +111,7 @@ function startSummary(run: TeamRun, ports: TeamPorts): string[] {
     lines.push(`\n◇  ${t.noMembersYet(run.run, mode)}\n`);
   }
   if (dynamic) lines.push(`   ${t.dynamic(dynamic.max)}`);
+  if (run.options.worktrees?.dir) lines.push(`   ${t.worktreesFolder(plain(run.options.worktrees.dir))}`);
   const note = boardNote(run, ports);
   if (note) lines.push(`   ${note}`);
   lines.push(`   ${t.statusAndStop(run.run)}\n`);

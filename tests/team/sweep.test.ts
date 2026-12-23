@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { printStatus, stopRun } from '../../src/team/commands.js';
 import { prune, pruneRuns } from '../../src/team/prune.js';
 import { fsRunStore, sessionNameFor, tmuxNameFor, withRunLock, writeRun, type TeamRun } from '../../src/team/registry.js';
+import { worktreesDir } from '../../src/team/workspace.js';
 import { keptWork, sweepRun, type SweepEntry } from '../../src/team/sweep.js';
 import { create, realGit, type Git, type WorktreeSpec } from '../../src/team/worktree.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
@@ -54,7 +55,9 @@ function team(names: string[] = ['developer-01', 'developer-02']): Team {
   mkdirSync(repo);
   sh(repo, 'init', '-q', '-b', 'main');
   commit(repo, 'a.txt', 'a');
-  const wt = (name: string) => join(root, 'worktrees', RUN, name);
+  // In rein's own place, so --discard asks about nothing here.
+  const env = { ...ENV, XDG_STATE_HOME: join(root, 'state') };
+  const wt = (name: string) => join(worktreesDir(RUN, env), name);
   const branch = (name: string) => `rein/${RUN}/${name}`;
   const run: TeamRun = {
     schemaVersion: 6,
@@ -75,10 +78,10 @@ function team(names: string[] = ['developer-01', 'developer-02']): Team {
         worktree: { root: wt(name), cwd: wt(name), branch: branch(name) },
       };
     }),
-    options: { lang: 'en', permission: 'yolo', worktrees: { base: 'main', dir: join(root, 'worktrees', RUN) } },
+    options: { lang: 'en', permission: 'yolo', worktrees: { base: 'main', dir: worktreesDir(RUN, env) } },
     stoppedAt: null,
   };
-  const ports = fakePorts(undefined, ENV);
+  const ports = fakePorts(undefined, env);
   ports.git = git;
   ports.runs.put(run);
   return { root, repo, run, ports, wt, branch };

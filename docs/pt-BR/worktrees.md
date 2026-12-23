@@ -78,6 +78,12 @@ e `rein team prune --discard` removem a worktree e a branch com tudo que há nel
 descartaram. Sem ele, o rein mantém o trabalho e avisa; a líder pergunta a você antes de usar `--discard`. Uma
 run cujas worktrees ainda têm trabalho é mantida pelo `prune`, e `prune --dry-run` avisa isso.
 
+O `--discard` só apaga sem perguntar uma worktree que é claramente do rein: em `<pasta>/<run>/<membro>`, na
+branch `rein/<run>/<membro>`, onde `<pasta>` é uma que o próprio rein escolhe ou uma que as suas configurações
+indicam agora. Para qualquer outra, o rein mostra antes o caminho completo e a branch, avisa que os arquivos
+sem commit se perdem, e pergunta. Sem um terminal, ou dentro de uma sessão do Claude Code, ele mantém essa
+worktree e avisa, mesmo com `--yes`.
+
 ## O que o rein confere antes de apagar
 
 O registro da run é um arquivo que um membro pode escrever, então o rein não apaga só porque o registro diz.

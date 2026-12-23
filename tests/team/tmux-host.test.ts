@@ -20,12 +20,18 @@ const { hostFor } = await import('../../src/team/host.js');
 const { existsError } = await import('../../src/team/plan.js');
 const { TmuxHost } = await import('../../src/team/tmux-host.js');
 const { hasTmux } = await import('../../src/team/tmux.js');
+const { reinStateDir } = await import('../../src/locations.js');
 
 const exec = vi.mocked(execFileSync);
 const spawn = vi.mocked(spawnSync);
 const spec = { cwd: '/repos/imgx', argv: ['claude', '--name', 'a b'], env: { REIN_RUN: 'imgx-team-01', EMPTY: '' } };
 
 describe('TmuxHost', () => {
+  /** What `spawnSync` answers while a tmux server is up. */
+  const up = () => ({ status: 0 }) as ReturnType<typeof spawnSync>;
+  beforeEach(() => {
+    spawn.mockImplementation(up);
+  });
   afterEach(() => {
     // Back to the real calls (the implementation given to vi.fn).
     exec.mockReset();
@@ -46,6 +52,19 @@ describe('TmuxHost', () => {
         '-e', 'REIN_RUN=imgx-team-01', '-e', 'EMPTY=', '--', 'claude', '--name', 'a b'],
       ['tmux', 'set-option', '-t', '=rein-x:', 'remain-on-exit', 'on'],
     ]);
+  });
+
+  it('with no tmux server up, start opens one from rein\'s state folder, by a session that it ends', () => {
+    exec.mockImplementation(() => '');
+    spawn.mockImplementation(() => ({ status: 1 }) as never);
+    expect(new TmuxHost().start('rein-x', spec)).toBe('started');
+    const keeper = `rein-server-${process.pid}`;
+    expect(exec.mock.calls.map(([, args, options]) => [(args as string[])[3], (options as { cwd?: string }).cwd])).toEqual([
+      [keeper, reinStateDir()],
+      ['rein-x', spec.cwd],
+      ['remain-on-exit', undefined],
+    ]);
+    expect(spawn.mock.calls.map(([, args]) => args)).toEqual([['list-sessions'], ['kill-session', '-t', `=${keeper}`]]);
   });
 
   it('start answers exists on a duplicate session', () => {
@@ -351,6 +370,14 @@ describe.skipIf(!TMUX || !hasTmux())('TmuxHost with a real tmux server: names st
     process.env.TMUX_TMPDIR = relative(process.cwd(), base);
     startIn('rein-x', folder('x'));
     expect(new TmuxHost().probe('rein-x')).toBe('running');
+  });
+
+  it.skipIf(!existsSync('/proc/self/cwd'))('keeps no session folder busy: the server it starts stays in the state folder', () => {
+    process.env.XDG_STATE_HOME = join(base, 'state');
+    startIn('rein-x', folder('x'));
+    const server = spawnSync('tmux', ['-S', socket, 'display-message', '-p', '#{pid}'], { encoding: 'utf8' }).stdout.trim();
+    expect(realpathSync(`/proc/${server}/cwd`)).toBe(join(base, 'state', 'rein'));
+    expect(spawnSync('tmux', ['-S', socket, 'list-sessions', '-F', '#{session_name}'], { encoding: 'utf8' }).stdout).toBe('rein-x\n');
   });
 
   it('leaves a folder that held a session free to be removed, and the server working', () => {

@@ -148,6 +148,8 @@ export interface CreateOptions {
   cwd?: string;
   /** Check out the branch, which exists, instead of making it off `base`: a member's worktree made again (ADR 0005, section 4). */
   existingBranch?: boolean;
+  /** Leave the ignored files out: the worktree's folder cannot protect them (ADR 0005, section 9.6). */
+  skipIgnored?: boolean;
 }
 
 export interface Created {
@@ -155,6 +157,8 @@ export interface Created {
   cwd: string;
   /** The files copied from `.worktreeinclude`, relative to the repository. */
   copied: string[];
+  /** The ones `skipIgnored` left out. */
+  skipped: string[];
 }
 
 /**
@@ -190,8 +194,9 @@ export function create(git: Git, spec: WorktreeSpec, options: CreateOptions): Cr
   try {
     const locked = git(repo, ['worktree', 'lock', '--reason', options.lockReason, path]);
     if (!locked.ok) throw new Error(`git worktree lock ${path}: ${locked.err}`);
-    const copied = copyIncluded(repo, path, includedFiles(git, repo));
-    return { cwd: join(path, sub), copied };
+    const files = includedFiles(git, repo);
+    const copied = options.skipIgnored ? [] : copyIncluded(repo, path, files);
+    return { cwd: join(path, sub), copied, skipped: options.skipIgnored ? files : [] };
   } catch (err) {
     undo();
     throw err;

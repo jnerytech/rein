@@ -10,7 +10,7 @@ import { prune, pruneRuns } from '../../src/team/prune.js';
 import { fsRunStore, stateDir, type TeamRun } from '../../src/team/registry.js';
 import { leadArgs, sessionResumeId } from '../../src/team/session-args.js';
 import { setTeam } from '../../src/team/set.js';
-import { sweepRun } from '../../src/team/sweep.js';
+import { confirmDiscard, sweepRun } from '../../src/team/sweep.js';
 import { hasLeftovers, runWorktreesDir } from '../../src/team/workspace.js';
 import { realGit } from '../../src/team/worktree.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
@@ -255,7 +255,8 @@ describe('safe removal', () => {
   }
   const change = (f: Fixture, edit: (run: TeamRun) => void) => f.ports.runs.update(theRun(f).run, edit);
   const branches = (f: Fixture) => sh(f.repo, 'branch', '--format=%(refname:short)').split('\n');
-  const discard = (f: Fixture, id = theRun(f).run) => sweepRun(id, f.ports, { leaving: true, discard: true });
+  const discard = (f: Fixture, id = theRun(f).run) =>
+    sweepRun(id, f.ports, { leaving: true, discard: true, confirmed: confirmDiscard(id, f.ports) });
   const said = (f: Fixture) => f.ports.warnings.join('\n');
 
   it.each(['member', 'run'])('keeps a worktree whose %s folder is a link that leads nowhere', (which) => {
@@ -297,6 +298,8 @@ describe('safe removal', () => {
       const result = git(cwd, args, input);
       return args.includes('--porcelain') && args[0] === 'worktree' ? { ...result, out: result.out.replace(/^locked.*\n/gm, '') } : result;
     };
+    // On no branch, so it takes a yes.
+    f.ports.ask = () => true;
     expect(discard(f)).toMatchObject([{ outcome: 'discarded' }]);
     expect(existsSync(wt)).toBe(false);
   });
@@ -429,7 +432,7 @@ describe('safe removal', () => {
     const recordA = readFileSync(fileA, 'utf8');
     // A's record rewritten as B's.
     writeFileSync(fileA, JSON.stringify({ ...b, stoppedAt: NOW.toISOString() }));
-    expect(discard(f, a.run)).toEqual([]);
+    expect(() => discard(f, a.run)).toThrow('names another run');
     // A's record that keeps its id, with B's folder and members.
     writeFileSync(fileA, JSON.stringify({ ...(JSON.parse(recordA) as TeamRun), members: b.members, options: b.options }));
     expect(discard(f, a.run)).toMatchObject([{ outcome: 'kept', refused: true }]);

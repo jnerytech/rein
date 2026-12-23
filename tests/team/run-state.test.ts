@@ -5,7 +5,7 @@ import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { removeMember, stopRun } from '../../src/team/commands.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { addMember, refreshMembers, resumeTeam, startTeam } from '../../src/team/launch.js';
-import { RunBusyError, updateRun, withRunLock, writeRun, type TeamRun } from '../../src/team/registry.js';
+import { RunBusyError, updateRun, withRunLock, writeRun, type TeamRun, readRun } from '../../src/team/registry.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
 
@@ -286,7 +286,7 @@ describe('a team lock that Windows refuses for a moment', () => {
 });
 
 describe('a record that names another run', () => {
-  it('is not written, so it cannot overwrite that run', () => {
+  it('is neither read nor written, so it cannot reach that run', () => {
     const folder = tmpDir('rein-mismatch-');
     const base: TeamRun = {
       run: 'a-team-01',
@@ -302,7 +302,9 @@ describe('a record that names another run', () => {
     writeRun({ ...base, run: 'b-team-01', cwd: '/y' }, folder);
     // A file restored by hand: b's name, a's content.
     writeFileSync(join(folder, 'b-team-01.json'), readFileSync(join(folder, 'a-team-01.json')));
-    expect(() => updateRun('b-team-01', (r) => void (r.stoppedAt = 'X'), { dir: folder })).toThrow(/for the run "a-team-01"/);
+    const refused = `The record ${join(folder, 'b-team-01.json')} names another run ("a-team-01")`;
+    expect(() => readRun('b-team-01', folder)).toThrow(refused);
+    expect(() => updateRun('b-team-01', (r) => void (r.stoppedAt = 'X'), { dir: folder })).toThrow(refused);
     expect(JSON.parse(readFileSync(join(folder, 'a-team-01.json'), 'utf8')).stoppedAt).toBeNull();
   });
 });

@@ -178,8 +178,9 @@ export interface TeamRun {
      * record older than version 6: the folder is then in rein's state folder.
      * `mount`: the mount point of the disk the members' worktrees are on, found when the run got them; while nothing is mounted there,
      * a missing worktree is not taken as deleted (section 9.4). Absent in a run from before it.
+     * `copyIgnored`: the user allowed ignored files to be copied into a `dir` that cannot protect them (section 9.6).
      */
-    worktrees?: { base: string; newMembers?: false; dir?: string; mount?: string };
+    worktrees?: { base: string; newMembers?: false; dir?: string; mount?: string; copyIgnored?: true };
     /**
      * The run's work folder, absolute, which prune deletes (ADR 0007). Fixed at the team's start, so
      * switching the project's storage mode later does not move a running team's files. A run without

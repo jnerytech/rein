@@ -1,10 +1,15 @@
-import { accessSync, constants, existsSync, lstatSync, rmdirSync, statSync } from 'node:fs';
-import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { existsSync, lstatSync, mkdirSync, rmdirSync, statSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { RefusedError } from '../args.js';
 import { plain } from '../fs-util.js';
-import { checkoutRoot, contextRoot, realRoot } from '../locations.js';
+import { checkoutRoot, contextRoot, physical, realRoot } from '../locations.js';
 import { textsFor } from '../menu-texts.js';
 import { personaWorkspace, type PersonaCatalog, type Workspace } from '../personas.js';
+import { worktreesChoice } from '../project.js';
+import { namesWorktreesDir } from '../shared/run-record.js';
+import { ignoreWorktrees } from '../storage.js';
+import { chosenRunFolder, type WorktreesChoice, allProjectsChoice } from '../worktrees-choice.js';
+import { diskOf, isMounted, isWindowsDrive, judgePlace, machineOf, makeOwnFolder, repoPlace, repoPlaceRefusal } from './place-rules.js';
 import type { TeamPorts } from './ports.js';
 import { stateDir, type MemberWorktree, type RunMember, type TeamRun } from './registry.js';
 import { create, isListed, listedWorktrees, lockOnDisk, realFolder, remove, type Git, type WorktreeSpec } from './worktree.js';
@@ -84,15 +89,6 @@ export function worktreeBase(cwd: string, enabled: boolean, git: Git): WorktreeB
   return { base: branch, repo };
 }
 
-/**
- * `path` with the links of its existing part resolved: Claude Code keeps a session under the real
- * path of its folder, so a worktree recorded through a link would hide its conversation (resume, the hub).
- */
-function physical(path: string): string {
-  const parent = dirname(path);
-  return existsSync(path) || parent === path ? realRoot(path) : join(physical(parent), basename(path));
-}
-
 /** Whether a part of `path` is a link, one that leads nowhere included, which `physical` does not see. */
 function throughLink(path: string): boolean {
   for (let at = path; dirname(at) !== at; at = dirname(at)) {
@@ -156,17 +152,6 @@ export type Unavailable = { mount: string | null } | { code: string };
 
 const codeOf = (err: unknown): string => (err as NodeJS.ErrnoException).code ?? (err as Error).message;
 
-/** Whether a disk is mounted at `mount`: it is not on its parent's. A root has no parent, and is mounted when it can be looked at. */
-function isMounted(mount: string, ports: TeamPorts): boolean {
-  try {
-    const device = ports.deviceOf(mount);
-    const parent = dirname(mount);
-    return parent === mount || ports.deviceOf(parent) !== device;
-  } catch {
-    return false;
-  }
-}
-
 /** What is at `folder`, a worktree of `run` or the folder that holds them. Asked before a missing folder is read as deleted. */
 export function placeState(run: TeamRun, folder: string, ports: TeamPorts): Place {
   try {
@@ -180,7 +165,7 @@ export function placeState(run: TeamRun, folder: string, ports: TeamPorts): Plac
   if (mount === undefined) return { state: 'gone' };
   // A member can write the record. A mount that is no path cannot be asked about, and read as absent it would pass a missing disk for a deletion.
   if (typeof mount !== 'string' || !isAbsolute(mount)) return { state: 'unavailable', mount: null };
-  return isMounted(mount, ports) ? { state: 'gone' } : { state: 'unavailable', mount };
+  return isMounted(mount, ports.deviceOf) ? { state: 'gone' } : { state: 'unavailable', mount };
 }
 
 /** Why a folder is not available, as the sweep and `status` say it. */
@@ -211,46 +196,106 @@ export function requirePlaces(run: TeamRun, members: readonly RunMember[], ports
   for (const member of members) if (member.worktree) requireFolder(run, member.worktree.root, ports, member.name);
 }
 
-/**
- * The place of the worktrees of a run that gets them now: `dir`, the run's folder, and `mount`, the mount point
- * of its disk, which is the topmost folder on the same device as that folder, or as the nearest one above it
- * that exists. Refuses a folder rein cannot look at or write to, before anything is made.
- */
-export function choosePlace(run: string, lang: string, ports: TeamPorts): { dir: string; mount: string } {
-  const folder = physical(worktreesDir(run, ports.env));
-  const texts = textsFor(lang).place;
-  // A link at the run's folder would record a folder that `runWorktreesDir` refuses afterwards.
-  if (basename(folder) !== run) throw new WorktreeError(texts.linked(plain(worktreesDir(run, ports.env))));
-  const deviceOf = (path: string): number | undefined => {
-    try {
-      return ports.deviceOf(path);
-    } catch (err) {
-      if (codeOf(err) === 'ENOENT') return undefined;
-      throw new WorktreeError(texts.unreadable(folder, codeOf(err)));
-    }
-  };
-  let at = folder;
-  let device = deviceOf(at);
-  while (device === undefined && dirname(at) !== at) {
-    at = dirname(at);
-    device = deviceOf(at);
+/** What a run that gets its worktrees now tells of itself, to find their folder. */
+export interface PlaceRequest {
+  /** The folder the team runs in, and its main checkout. */
+  cwd: string;
+  repo: string;
+  /** The members that may work in a worktree. */
+  members: readonly string[];
+  /** The Claude Code folder the team's sessions run in. */
+  claude?: string;
+  /** A run whose record cannot name a folder keeps the one under the state folder (ADR 0005, section 9.3). */
+  oldRecord?: boolean;
+}
+
+/** The folder the worktrees of a new run go in by the user's choice, as it is named, links not resolved. */
+function namedRunFolder(run: string, cwd: string, repo: string, env: NodeJS.ProcessEnv): { folder: string; choice?: WorktreesChoice } {
+  const { choice, source } = worktreesChoice(cwd, env);
+  return choice === undefined ? { folder: worktreesDir(run, env) } : { choice, folder: chosenRunFolder(choice, source, run, repo) };
+}
+
+/** The warnings a command has said: a team of twenty members says each once. */
+const warned = new WeakMap<TeamPorts, Set<string>>();
+
+function warnOnce(ports: TeamPorts, lines: readonly string[]): void {
+  let said = warned.get(ports);
+  if (!said) warned.set(ports, (said = new Set()));
+  for (const line of lines) {
+    if (said.has(line)) continue;
+    said.add(line);
+    ports.out.warn(`rein: ${line}`);
   }
-  try {
-    accessSync(at, constants.W_OK | constants.X_OK);
-  } catch {
-    throw new WorktreeError(texts.unwritable(folder));
-  }
-  while (dirname(at) !== at && deviceOf(dirname(at)) === device) at = dirname(at);
-  return { dir: folder, mount: at };
 }
 
 /**
- * Whether anything of a run is left in the repository or the state folder: a branch `rein/<run>/…`
- * or the run's worktrees folder. A run id with leftovers is not used again (ADR 0005, B2).
+ * What the rules of ADR 0005, section 9.6 say of `folder`, a run's folder of worktrees: why rein makes nothing
+ * there, and what to warn of. A run from before the record named its folder (`strict` false) is refused only
+ * where others could change a member's files. Nothing on Windows, where teams do not run.
  */
-export function hasLeftovers(run: string, repo: string, ports: TeamPorts): boolean {
+function judgeRunFolder(
+  folder: string,
+  at: { lang: string; cwds: readonly string[]; repo: string; claude?: string; strict: boolean },
+  ports: TeamPorts,
+): { refusal?: string; warnings: string[] } {
+  if ((ports.platform ?? process.platform) === 'win32') return { warnings: [] };
+  const { unsafe, unfit, warnings } = judgePlace({
+    folder: physical(folder),
+    cwds: at.cwds,
+    repo: at.repo,
+    env: ports.env,
+    git: ports.git,
+    claudeFolders: [at.claude],
+    texts: textsFor(at.lang).place,
+    machine: machineOf(ports.machine),
+  });
+  const refusal = at.strict ? [...unsafe, ...unfit][0] : unsafe[0];
+  return { refusal, warnings: at.strict ? warnings : [...unfit, ...warnings] };
+}
+
+/**
+ * The place of the worktrees of a run that gets them now, by the user's choice: `dir`, the run's folder, and
+ * `mount`, the mount point of its disk. Refuses a folder rein cannot or should not put them in, before anything
+ * is made.
+ */
+export function choosePlace(run: string, lang: string, ports: TeamPorts, request: PlaceRequest): { dir: string; mount: string; copyIgnored?: true } {
+  const texts = textsFor(lang).place;
+  const { folder: named, choice } = request.oldRecord ? { folder: worktreesDir(run, ports.env), choice: undefined } : namedRunFolder(run, request.cwd, request.repo, ports.env);
+  // The disk of a chosen folder may be away: nothing is made on what is under its mount point.
+  if (typeof choice === 'object' && !isMounted(choice.mount, ports.deviceOf)) throw new WorktreeError(texts.unmounted(plain(named), plain(choice.mount)));
+  const inRepo = choice === 'repo' ? repoPlaceRefusal(request.repo, texts) : undefined;
+  if (inRepo) throw new WorktreeError(inRepo);
+  const folder = physical(named);
+  // A link at the run's folder would record a folder that `runWorktreesDir` refuses afterwards.
+  if (basename(folder) !== run) throw new WorktreeError(texts.linked(plain(named)));
+  const cwds = request.members.map((member) => memberWorktree(folder, run, member, request.cwd, request.repo).cwd);
+  const judged = judgeRunFolder(folder, { lang, cwds, repo: request.repo, claude: request.claude, strict: !request.oldRecord }, ports);
+  if (judged.refusal) throw new WorktreeError(judged.refusal);
+  const disk = diskOf(folder, ports.deviceOf);
+  if ('unreadable' in disk) throw new WorktreeError(texts.unreadable(plain(folder), disk.unreadable));
+  if ('unwritable' in disk) throw new WorktreeError(texts.unwritable(plain(folder)));
+  const older = request.oldRecord && worktreesChoice(request.cwd, ports.env).choice !== undefined ? [texts.oldPlace] : [];
+  warnOnce(ports, [...judged.warnings, ...older]);
+  return { dir: folder, mount: disk.mount, ...(typeof choice === 'object' && choice.copyIgnored ? { copyIgnored: true } : {}) };
+}
+
+/** Whether something is at `path`, a link that leads nowhere included. */
+function isPresent(path: string): boolean {
+  try {
+    lstatSync(path);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Whether anything of a run is left: a branch `rein/<run>/…`, or the run's worktrees folder, under the state
+ * folder or where a run started in `cwd` would get it now. A run id with leftovers is not used again (ADR 0005, B2).
+ */
+export function hasLeftovers(run: string, repo: string, ports: TeamPorts, cwd: string = repo): boolean {
   // A link left there takes the folder too, also when it leads nowhere.
-  if (lstatSync(worktreesDir(run, ports.env), { throwIfNoEntry: false })) return true;
+  if ([worktreesDir(run, ports.env), namedRunFolder(run, cwd, repo, ports.env).folder].some(isPresent)) return true;
   const refs = ports.git(repo, ['for-each-ref', '--count=1', '--format=%(refname)', `refs/heads/rein/${run}/`]);
   return refs.ok && refs.out.trim() !== '';
 }
@@ -280,6 +325,36 @@ function deniedByGit(run: TeamRun, spec: WorktreeSpec, git: Git, lang: string): 
   // A worktree without its `.git` file, inside a repository, would take git commands to that repository.
   const top = git(spec.path, ['rev-parse', '--show-toplevel']);
   return top.ok && realFolder(top.out.trim()) === path ? undefined : texts.notWorktree(plain(spec.path));
+}
+
+/**
+ * The run's folders that rein picks itself or that the user's own configuration names now. Never read from
+ * the record, which a member can write.
+ */
+function ownRunFolders(run: TeamRun, repo: string, env: NodeJS.ProcessEnv): string[] {
+  const folders = [worktreesDir(run.run, env)];
+  try {
+    const { choice, source } = worktreesChoice(run.cwd, env);
+    const all = allProjectsChoice(env);
+    if (choice !== undefined) folders.push(chosenRunFolder(choice, source, run.run, repo));
+    if (all !== undefined) folders.push(chosenRunFolder(all, 'all', run.run, repo));
+  } catch {
+    // Settings rein cannot read name no folder.
+  }
+  return folders.map(physical);
+}
+
+/**
+ * Whether `--discard` asks before it deletes `spec`: undefined when it is at `<folder>/<run>/<member>` of one of
+ * the folders above and on `rein/<run>/<member>`, or when there is no folder to lose files from. Else the branch
+ * it is on, empty when it is on none.
+ */
+export function discardDoubt(run: TeamRun, member: string, spec: WorktreeSpec, ports: TeamPorts, git: Git): string | undefined {
+  if (!existsSync(spec.path)) return undefined;
+  const path = realFolder(spec.path);
+  const on = listedWorktrees(git, spec.repo)?.find((w) => w.path === path)?.branch?.replace(/^refs\/heads\//, '') ?? '';
+  if (on === branchFor(run.run, member) && ownRunFolders(run, spec.repo, ports.env).some((folder) => path === join(folder, member))) return undefined;
+  return on;
 }
 
 /**
@@ -313,8 +388,49 @@ export function startRefusal(run: TeamRun, member: RunMember, ports: TeamPorts):
   if (!spec) return undefined;
   const why = existsSync(spec.path)
     ? deniedByGit(run, spec, ports.git, run.options.lang)
-    : ownWorktree(run, member.name, spec, ports, ports.git, run.options.lang);
+    : (ownWorktree(run, member.name, spec, ports, ports.git, run.options.lang) ?? makingRefusal(run, member, spec, ports).refusal);
   return why && `${member.name}: ${why}`;
+}
+
+/** Why rein would not make the worktree `spec` now (ADR 0005, section 9.6), and what to warn of when it does. */
+function makingRefusal(run: TeamRun, member: RunMember, spec: WorktreeSpec, ports: TeamPorts): { refusal?: string; warnings: string[] } {
+  const texts = textsFor(run.options.lang).place;
+  const folder = dirname(spec.path);
+  // In the project's `.rein/worktrees`: asked of the path as it is, which a link there would change.
+  const inRepo = folder.startsWith(`${repoPlace(physical(spec.repo))}${sep}`) ? repoPlaceRefusal(spec.repo, texts) : undefined;
+  if (inRepo) return { refusal: inRepo, warnings: [] };
+  // git would record another path than the one the run has, and rein refuses that one afterwards.
+  if (throughLink(folder)) return { refusal: texts.linked(plain(folder)), warnings: [] };
+  const at = { lang: run.options.lang, cwds: [member.worktree!.cwd], repo: spec.repo, claude: run.options.profile?.dir, strict: namesWorktreesDir(run) };
+  return judgeRunFolder(folder, at, ports);
+}
+
+/**
+ * Makes the folder of the run's worktrees for the user alone, and says whether it can protect an ignored file
+ * copied there: it cannot on a Windows drive, nor where mode 700 does not hold.
+ */
+function makeRunFolder(run: TeamRun, member: RunMember, spec: WorktreeSpec, ports: TeamPorts): { exposed: boolean; windowsDrive: boolean } {
+  // Teams do not run on native Windows, which has none of this.
+  if ((ports.platform ?? process.platform) === 'win32') return { exposed: false, windowsDrive: false };
+  const texts = textsFor(run.options.lang).place;
+  const machine = machineOf(ports.machine);
+  const folder = dirname(spec.path);
+  const repo = physical(spec.repo);
+  let notOwn: string | undefined;
+  try {
+    if (folder.startsWith(`${repoPlace(repo)}${sep}`)) {
+      // `.rein` as the project has it; what is below it is rein's. git leaves it out before anything is in it.
+      mkdirSync(dirname(repoPlace(repo)), { recursive: true });
+      notOwn = makeOwnFolder(repoPlace(repo), machine.uid);
+      if (!notOwn) ignoreWorktrees(repoPlace(repo));
+    }
+    notOwn ??= makeOwnFolder(folder, machine.uid);
+  } catch (err) {
+    throw new WorktreeError(`${member.name}: ${texts.cannotMake(plain(folder), (err as Error).message)}`);
+  }
+  if (notOwn) throw new WorktreeError(`${member.name}: ${texts.notOwnFolder(plain(notOwn))}`);
+  const windowsDrive = isWindowsDrive(folder, machine.mounts());
+  return { exposed: windowsDrive || !machine.keepsMode(folder), windowsDrive };
 }
 
 /** Refuses to start a member in a folder that git does not confirm as its worktree. */
@@ -350,8 +466,18 @@ export function ensureWorktree(run: TeamRun, member: RunMember, mode: EnsureMode
     ports.git(spec.repo, ['worktree', 'remove', '--force', spec.path]); // Fails when git has no entry for it, which is fine.
   }
   const existingBranch = mode === 'again' && ports.git(spec.repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${spec.branch}`]).ok;
+  const judged = makingRefusal(run, member, spec, ports);
+  if (judged.refusal) throw new WorktreeError(`${member.name}: ${judged.refusal}`);
+  warnOnce(ports, judged.warnings);
+  const { exposed, windowsDrive } = makeRunFolder(run, member, spec, ports);
+  // An ignored file is often a secret: not where others could read it, unless it is there already or the user said so.
+  const skipIgnored = exposed && run.options.worktrees?.copyIgnored !== true && !isWindowsDrive(physical(spec.repo), machineOf(ports.machine).mounts());
+  const texts = textsFor(run.options.lang).place;
+  const named = (files: string[]): string => files.map(plain).join(', ');
   try {
-    create(ports.git, spec, { lockReason: lockReasonFor(run), cwd: realRoot(run.cwd), existingBranch });
+    const made = create(ports.git, spec, { lockReason: lockReasonFor(run), cwd: realRoot(run.cwd), existingBranch, skipIgnored });
+    if (made.skipped.length) ports.out.warn(`rein: ${texts.ignoredSkipped(member.name, named(made.skipped))}`);
+    if (windowsDrive && made.copied.length) ports.out.warn(`rein: ${texts.ignoredOnWindows(member.name, named(made.copied))}`);
   } catch (err) {
     const why = (err as Error).message;
     throw new WorktreeError(

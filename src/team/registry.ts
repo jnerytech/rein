@@ -173,12 +173,17 @@ function recordText(path: string): string {
   }
 }
 
-/** Reads a run record of any version (see `migrateRun`), without rewriting the file. */
+/**
+ * Reads a run record of any version (see `migrateRun`), without rewriting the file. A record whose `run`
+ * is not its file's name is refused: acting on it would reach another run's files and worktrees.
+ */
 export function readRun(id: string, dir: string = stateDir()): ReadRun {
   assertSafeRunId(id, dir);
   const path = join(dir, `${id}.json`);
   if (!existsSync(path)) throw new UsageError(`No team run "${id}". See rein team list.`);
-  return migrateRun(JSON.parse(recordText(path)));
+  const run = migrateRun(JSON.parse(recordText(path)));
+  if (run.run !== id) throw new RefusedError(`The record ${path} names another run ("${run.run}"), so rein does not use it.`);
+  return run;
 }
 
 /** Why a command that would start sessions refuses a stopped run. */
@@ -310,8 +315,6 @@ export function updateRun<T>(id: string, change: (run: TeamRun) => T, opts: Lock
     id,
     () => {
       const run = readRun(id, dir);
-      // A record that names another run would be written over that run's file.
-      if (run.run !== id) throw new UsageError(`The record ${id}.json is for the run "${run.run}", so it was not changed.`);
       if (run.newer) throw new UsageError(new NewerRunError(run.run, run.schemaVersion).message);
       refuseOlder(run);
       const result = change(run);
@@ -383,9 +386,7 @@ export function fsRunStore(opts: LockOptions = {}): RunStore {
       // Checked under the lock, on the record as it is now: a resume may have just brought it back.
       const removeLocked = (): boolean => {
         if (opts.keepIf) {
-          const run = readRun(id, dir);
-          if (run.run !== id) throw new UsageError(`The record of team run "${id}" names another run ("${run.run}"); not deleted.`);
-          if (opts.keepIf(run)) return false;
+          if (opts.keepIf(readRun(id, dir))) return false;
         }
         deleteRun(id, dir);
         return true;
