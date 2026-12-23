@@ -19,7 +19,7 @@ const { FolderError, UsageError } = await import('../../src/args.js');
 const { hostFor } = await import('../../src/team/host.js');
 const { existsError } = await import('../../src/team/plan.js');
 const { TmuxHost } = await import('../../src/team/tmux-host.js');
-const { hasTmux } = await import('../../src/team/tmux.js');
+const { hasTmux, keeperCommand } = await import('../../src/team/tmux.js');
 const { reinStateDir } = await import('../../src/locations.js');
 
 const exec = vi.mocked(execFileSync);
@@ -65,6 +65,11 @@ describe('TmuxHost', () => {
       ['remain-on-exit', undefined],
     ]);
     expect(spawn.mock.calls.map(([, args]) => args)).toEqual([['list-sessions'], ['kill-session', '-t', `=${keeper}`]]);
+  });
+
+  it('the session that opens the server runs a program the system has: node on Windows, which has no /bin/sh', () => {
+    expect(keeperCommand('linux')).toEqual(['/bin/sh', '-c', 'read x']);
+    expect(keeperCommand('win32')).toEqual([process.execPath, '-e', expect.stringMatching(/^setTimeout\(/)]);
   });
 
   it('start answers exists on a duplicate session', () => {

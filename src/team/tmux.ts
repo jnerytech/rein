@@ -112,6 +112,11 @@ export function requireEnterable(cwd: string): void {
   if (!canEnter(cwd)) throw new FolderError(`the folder ${plain(cwd)} cannot be opened`);
 }
 
+/** What the session that opens the server runs until it is ended. Windows has no `/bin/sh`, so node waits there. */
+export function keeperCommand(platform: NodeJS.Platform = process.platform): string[] {
+  return platform === 'win32' ? [process.execPath, '-e', 'setTimeout(()=>{},6e4)'] : ['/bin/sh', '-c', 'read x'];
+}
+
 /**
  * A tmux server keeps the folder of the client that started it until it ends, which keeps that folder's disk
  * busy, also after the team stopped (ADR 0005, section 9). So with no server up, `start` runs with one that was
@@ -123,7 +128,7 @@ function withServer(start: () => void): void {
   try {
     const dir = reinStateDir();
     mkdirSync(dir, { recursive: true });
-    createSession(newSessionArgs(keeper, ['/bin/sh', '-c', 'read x']), dir);
+    createSession(newSessionArgs(keeper, keeperCommand()), dir);
   } catch {
     // The server then starts with the session, from its folder.
   }
