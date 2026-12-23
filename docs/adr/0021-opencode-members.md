@@ -195,7 +195,11 @@ Between two Claude sessions it is refused with "use SendMessage". Text never goe
   A notice is a code from a closed list, and the hub writes the words, because a member can write in these folders. It names only members in the run record. One of each kind for each member every 10 minutes; `not-delivered` is not cut that way, since each one is
   a lost message, but it counts at most 60 an hour for each sender it names, as many as that sender can write, and the rest wait.
 - **A notice to the lead whose sending fails is tried three times at most,** about 10 minutes apart. An interrupted lead is not a failure: the notice waits. After the third, the file is set aside as `<id>.failed` and the hub shows one toast with its path;
-  others that fail later in the same session of the hub are set aside with no toast. The count is in the hub's memory, so a reload starts it over. Nothing reads the file again.
+  others that fail later in the same session of the hub are set aside with no toast. The count is in the hub's memory, so a reload starts it over. Nothing reads the file again; `rein team status` shows how many there are and their folder.
+- **A removal that dies halfway still has its count made.** `rein team remove` writes `mailCountOwed` in the member's record together with `removedAt`, and takes it out when the lead's notice is written. Every `rein team` command, but the help
+  and `resume --print-cmd`, first makes the counts that are owed, under the run's lock, so that no two count the same message. The hub does not: it cannot take that lock.
+  What a count takes is named `<id>.dropped` until the notice is written, so one that dies is made again. If the mail folder cannot be used, the mark stays. Two cases give the lead a second notice: a death after the notice and before the
+  `.dropped` files are put away, which repeats the count; and a command that runs between the record and the stop of the member, after which `remove` reports only what was left.
 - **Limits:** 60 messages an hour for each sender: `tell` refuses the next one, and whoever delivers counts again, since a file written by hand passes through no `tell`. Files are read as in ADR 0020: regular, no link, size first, known fields, text cleaned.
 - **The sender is not proved:** members run as the same user. As with SendMessage today, a message is information.
 - **ADR 0020, step 3b, uses this folder** for its message to the lead (`mail/lead`) in place of its own inbox; its states and its frame stay.
