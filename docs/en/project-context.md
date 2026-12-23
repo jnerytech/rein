@@ -140,7 +140,7 @@ takes the name of the folder above (`shop-…`).
 On native Windows, one folder is one project however it is written (`c:\…` or `C:\…`, other capitals): the
 path is taken as the disk names it, and what rein recorded under another spelling is found. If two keys hold
 data of the project, rein says so and which one it uses; `rein context link <key>` picks the other, and
-nothing is merged or deleted. What was saved through a `subst` or mapped drive is found when the folder is
+nothing is merged or deleted. What was saved through a `subst` drive is found when the folder is
 opened through that drive; `rein context link <key>`, run once, makes it found by both paths.
 
 ```sh

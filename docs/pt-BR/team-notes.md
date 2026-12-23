@@ -59,7 +59,7 @@ Um membro em outro programa que não o Claude Code ainda não lê nem escreve no
 | A própria de uma sessão (`<run>_<member>`) | Essa sessão | Essa sessão, e a líder da run dela |
 | Um handoff (`<run>_handoff`) | A líder dessa run | A líder dessa run |
 | De um assunto | Quem a escreveu e a líder dessa sessão, enquanto ela está trabalhando; qualquer um depois, e numa nota que você escreveu à mão | Os mesmos |
-| Qualquer nota de uma run sem sessão viva | Ninguém | A líder de qualquer equipe do projeto |
+| A nota de uma sessão ou um handoff de uma run sem sessão viva | Ninguém | A líder de qualquer equipe do projeto |
 
 Para apagar a nota de uma sessão, o nome dela é o `subject`, com o texto vazio.
 

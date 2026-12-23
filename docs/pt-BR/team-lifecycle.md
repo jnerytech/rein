@@ -256,7 +256,7 @@ mostra o arquivo inteiro na resposta e pergunta numa pergunta curta, com o repos
 
 Na outra máquina: `git fetch`, inicie uma equipe e diga à líder `continue a partir do branch rein/<run>/handoff`, ou o
 branch numerado que a líder informou.
-Conversas, notas, quadro, configurações e o que não estava em commit ficam na primeira máquina.
+Conversas, notas, board, configurações e o que não estava em commit ficam na primeira máquina.
 
 ## Retomar uma equipe
 

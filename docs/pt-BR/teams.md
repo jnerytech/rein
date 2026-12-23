@@ -110,8 +110,8 @@ uma vez se deve salvá-las no arquivo da equipe.
 assim: `imgx-design-review-01-architect-01`, `imgx-design-review-01-reviewer-02` e
 `imgx-design-review-01-lead-01`. O nome da equipe vem do menu, da equipe salva ou de `--name`
 (padrão `team`, ou `dynamic` com `--dynamic`). Um número não é usado de novo enquanto resta no projeto algo de uma run
-antiga com esse nome: um branch ou pasta de worktrees, uma [cópia de segurança](team-lifecycle.md#uma-cópia-do-que-não-está-em-commit),
-uma nota da equipe ou um board arquivado. Assim uma equipe nova nunca lê, sobrescreve nem apaga o trabalho de uma antiga.
+antiga com esse nome: para uma equipe com worktrees, um branch ou pasta de worktrees; para qualquer equipe, uma [cópia de segurança](team-lifecycle.md#uma-cópia-do-que-não-está-em-commit),
+uma nota da equipe ou um board arquivado. Assim uma equipe nova nunca toma por suas as notas, as cópias ou o board de uma antiga.
 
 **Várias equipes num projeto** ganham, cada uma, o seu número de run e as suas sessões. Os comandos rodados dentro da
 sessão de uma equipe (o `rein team add` da líder, por exemplo) agem sobre essa equipe, por meio de

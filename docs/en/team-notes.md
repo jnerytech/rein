@@ -59,7 +59,7 @@ A member on another program than Claude Code neither reads nor writes notes yet:
 | A session's own (`<run>_<member>`) | That session | That session, and the lead of its run |
 | A handoff (`<run>_handoff`) | The lead of that run | The lead of that run |
 | A subject | Its author and the author's lead while the author is at work; anyone afterwards, and for a note you wrote by hand | The same |
-| Any note of a run with no live session | Nobody | The lead of any team of the project |
+| A session's note or a handoff of a run with no live session | Nobody | The lead of any team of the project |
 
 To delete the note of a session, its name is the `subject`, with an empty text.
 

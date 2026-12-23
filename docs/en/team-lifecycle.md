@@ -208,9 +208,9 @@ words. Nothing is pushed or published, and the members stay open and idle.
 4. The lead writes the note `handoff`: the goal, what you decided, what is done, the next step of each member, the
    copies and what waits for you. A new read-only subagent reads it once, to find what is not clear.
 5. The lead tells you whether you can turn the computer off, what is in no commit and no copy, and how to come back:
-   `continua` in the same session, or `rein team resume <run>` after a shutdown.
+   `continue` in the same session, or `rein team resume <run>` after a shutdown.
 
-On `continua` the lead checks the branches against the handoff and sends each member its next step. It deletes the
+On `continue` the lead checks the branches against the handoff and sends each member its next step. It deletes the
 handoff only when every member confirmed. A member that does not answer the pause is named to you, and you choose to
 wait or to turn the computer off.
 
