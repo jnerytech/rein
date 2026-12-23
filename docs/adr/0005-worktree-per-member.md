@@ -2,7 +2,7 @@
 id: "0005"
 title: "A git worktree per member, cleaned up by rein"
 status: accepted
-implementation: partial # section 9 (2026-12-22) is not built yet; the rest is done
+implementation: done
 date: 2026-12-11
 related: ["0001", "0002", "0003", "0004", "0006", "0007"]
 supersedes: []
@@ -694,8 +694,8 @@ Step 1 is a release of its own. Steps 2 to 6 ship together.
 
 - **Decided (lead, 2026-12-22, the user may still change it):** the default of 9.1, with no suffix; `.rein/worktrees` is offered, for one
   project at a time and with its warning; a new choice counts from the next team.
-- **Decided (lead, 2026-12-22):** ignored files are not copied to a place that cannot protect them, with the two
-  exceptions of 9.6. No question is open.
+- **Decided (lead, 2026-12-22 and 2026-12-23):** ignored files are not copied to a place that cannot protect them,
+  with the two exceptions of 9.6. No question is open.
 
 ## Alternatives considered
 

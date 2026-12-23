@@ -344,8 +344,10 @@ What it deletes and what it keeps:
 - **Worktrees.** Before it deletes the record, `prune` [sweeps](worktrees.md#where-members-work-git-worktrees) the run's
   worktrees: merged ones go with their branches, and a run that still holds work is kept (`--discard` drops it).
 - **A project folder that is not found keeps its runs**, since its disk may only be away:
-  `rein: <run> kept: the project folder <path> is not found, …`. When the folder is really gone, `rein team prune
-  --discard <run>` deletes the run.
+  `rein: <run> kept: the project folder <path> is not found, …`. When the project is really gone, `rein team prune
+  --discard <run>` deletes the run, with work that is not merged. A member's worktree that is still there keeps the
+  run, because no repository confirms it is rein's: delete that folder by hand (rein names it), then run the command
+  again. When only the folder the team ran in is gone and the repository is still there, `prune` works as usual.
 - **Running runs are refused.** A run is running while a member's Claude Code process is alive, its
   lead is open, or a member's host (see **Session hosts** in [Where teams are stored](teams.md#where-teams-are-stored)) is unknown to this rein, even if the run
   was marked stopped. It is disabled in the list, and naming it fails with `<run> is running: rein

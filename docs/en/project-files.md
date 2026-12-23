@@ -34,9 +34,10 @@ A project that keeps its ADRs in `docs/adr/` keeps using that folder in both mod
 
 ## What never moves
 
-A team's record, lock and session files, the members' worktrees and
-`projects/<key>/project.json` stay outside the repository in both modes. They hold machine state, paths and
-what you have chosen and already seen.
+A team's record, lock and session files and `projects/<key>/project.json` stay outside the repository in both
+modes. They hold machine state, paths and what you have chosen and already seen. The members' worktrees have a
+[choice of their own](worktrees.md#choosing-where-worktrees-go), and switching the mode does not move them. They are
+outside the repository unless you choose `.rein/worktrees/`.
 
 ## Ignored until you choose
 
@@ -60,7 +61,7 @@ they are. A repository cannot choose for you: run `rein project store --no-gitig
 It is the `storage` key of `.rein/config.json`: `"repo"` or `"external"`. A missing
 file or key means `repo` in git and `external` outside it.
 
-- `rein project store` shows the mode, whether git ignores `.rein/`, the specs and board settings and what each place holds.
+- `rein project store` shows the mode, whether git ignores `.rein/`, the specs and board settings, [where worktrees go](worktrees.md#choosing-where-worktrees-go) and what each place holds.
   `rein project store repo` or `rein project store external` moves the files, after listing the moves.
   `--gitignore` writes `.rein/.gitignore` again, and `--no-gitignore` removes it. rein only removes a file
   it wrote, and never edits your own `.gitignore`.
@@ -129,7 +130,8 @@ review the files before you commit them.
 ## Before `git clean`
 
 Do not run `git clean -x` in the main checkout while you use `.rein/`: it deletes the ignored context,
-ADRs, boards and specs there. `rein team prune` deletes a run's folder in `.rein/runs/` with the run; specs and
+ADRs, boards and specs there, and with `-ff` the [worktrees in `.rein/worktrees/`](worktrees.md#choosing-where-worktrees-go),
+with the work in them. `rein team prune` deletes a run's folder in `.rein/runs/` with the run; specs and
 archived boards stay.
 
 ## What rein creates in `.rein/`, and whether git sees it
@@ -149,6 +151,7 @@ of these in a new git repository and checks that `git status` is empty and that 
 | Specs, project board, archived boards | a team's lead, `rein team prune` | `.rein/specs/`, `.rein/board/`, `.rein/boards/`: each also has a `.gitignore` of its own | No |
 | A run's task board | `rein team` | `.rein/runs/<run>/` (`repo` mode), with its own `.gitignore` | No |
 | Board and spec templates | you | `.rein/templates/` in both modes | No |
+| The members' worktrees, [if you choose this place](worktrees.md#choosing-where-worktrees-go) | `rein team` | `.rein/worktrees/`, with its own `.gitignore` | No |
 | The storage choice | `rein project store` | `.rein/config.json` | No, unless your repository tracks it |
 
 In `external` mode the templates and teams of the project stay in `.rein/`, so rein still writes

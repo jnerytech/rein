@@ -460,7 +460,8 @@ rein does not add a name when you pass `--name`, `-c`/`--continue`, `-r`/`--resu
 rein starts `tmux`, `git` and `claude` itself. With `.` or another relative folder in your `PATH`, a plain name could
 start a file that came with a downloaded project. So rein only looks in the folders of `PATH` that are full paths.
 Without a `tmux` in them, rein sees no team session, and a start tells you what is missing. A `REIN_CLAUDE_BIN` with a
-folder in it is run as you wrote it.
+folder in it is run as you wrote it. `PATH` should not contain `.` or other relative folders, because programs rein
+starts may look up others there.
 
 On Linux and macOS, your status line and your editor run through `/bin/sh`. The shell looks up the programs those
 commands name, as usual.

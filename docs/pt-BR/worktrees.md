@@ -9,16 +9,19 @@ e um build numa sessão nunca pegue as mudanças de outra.
 - **Quem.** A líder, o devops, o reviewer e o pm trabalham no seu checkout (`workspace: main` na
   persona deles). Toda outra persona, as personalizadas incluídas, ganha uma worktree. Uma persona sua escolhe
   com `workspace: main` ou `workspace: worktree` no frontmatter.
-- **Onde.** Na pasta de estado do rein, `<state>/teams/worktrees/<run>/<member>` (`$XDG_STATE_HOME/rein`, por padrão
-  `~/.local/state/rein`), na branch `rein/<run>/<member>`. A base é a branch em uso no seu
-  checkout quando a equipe começa; um membro adicionado depois sai dessa branch como ela estiver então.
-  `rein team status` mostra `worktrees: N (base <branch>)` e o hub mostra a branch de cada membro.
+- **Onde.** Em `~/rein/<project>/worktrees/<run>/<member>`, a menos que você
+  [escolha outro lugar](#escolhendo-onde-as-worktrees-ficam), na branch `rein/<run>/<member>`. `<project>` é o nome da
+  pasta do repositório, em letras minúsculas, dígitos e hífens. Dois projetos com o mesmo nome dividem essa pasta, e
+  as runs deles nunca colidem. A base é a branch em uso no seu checkout quando a equipe começa; um membro adicionado
+  depois sai dessa branch como ela estiver então. `rein team status` mostra `worktrees: N (base <branch>)` e a pasta,
+  e o hub mostra a branch de cada membro.
 - **O que há nela.** Os arquivos versionados, mais os arquivos ignorados que o `.worktreeinclude` do projeto lista
   (convenção do Claude Code: padrões como os do `.gitignore`, e só arquivos ignorados são copiados). Nada mais é
   copiado: um `.claude/settings.local.json` só vem junto se o `.worktreeinclude` o lista. Não há
   dependências instaladas nem saída de build: os membros preparam a worktree como diz o
-  [contexto do projeto](project-context.md#contexto-do-projeto), e o rein não roda nenhum comando de instalação. As cópias ficam na pasta
-  de estado enquanto a worktree existe, então um `.env` listado ali é uma cópia de um segredo fora do repositório.
+  [contexto do projeto](project-context.md#contexto-do-projeto), e o rein não roda nenhum comando de instalação. Uma cópia fica enquanto a
+  worktree dela existe, então um `.env` listado ali é uma segunda cópia de um segredo. Algumas pastas
+  [não recebem cópias](#arquivos-ignorados-e-pastas-que-não-os-protegem).
 - **Mudanças não commitadas** no seu checkout quando a equipe começa não vão para as worktrees. O rein avisa:
   `rein: uncommitted changes in <folder> are not in members' worktrees`.
 - **Confiança.** O Claude Code confia numa worktree de um repositório confiável, então basta rodar um `claude` na
@@ -28,6 +31,68 @@ e um build numa sessão nunca pegue as mudanças de outra.
   os membros novos nela. Não há worktrees fora do git, num repositório bare, com HEAD solto, num
   repositório que ainda não tem commit, ou quando a pasta já é uma worktree ligada; o prompt da líder diz
   isso, e os membros dividem a pasta.
+
+## Escolhendo onde as worktrees ficam
+
+```sh
+rein project store --worktrees ~/work/trees                  # este projeto: ~/work/trees/<run>/<member>
+rein project store --worktrees ~/work/trees --all-projects   # todos os projetos: ~/work/trees/<project>/worktrees/<run>/<member>
+rein project store --worktrees repo                          # este projeto: .rein/worktrees/<run>/<member>
+rein project store --worktrees default                       # remove a escolha deste projeto
+```
+
+A escolha do projeto vale mais que a de todos os projetos, que vale mais que o padrão. `default` com `--all-projects`
+remove a escolha de todos os projetos. Uma pasta é um caminho completo ou começa com `~/`. O `rein project store`
+sozinho, e **Configurações do projeto** no menu, mostram o lugar e de quem é a escolha; o menu muda a deste projeto.
+
+A escolha é só sua. O rein a guarda na sua configuração (`~/.config/rein/`), então um repositório ou uma variável de
+ambiente não a definem, e `--worktrees` é recusado dentro de uma sessão do Claude Code. Equipes não rodam no Windows
+nativo, então ali ele também é recusado.
+
+Uma escolha nova vale a partir da próxima equipe. Uma equipe mantém o lugar com que começou por toda a vida, também
+para os membros adicionados depois, então as conversas deles continuam.
+
+**Equipes que já existem.** Uma equipe iniciada antes de o rein ter essa escolha mantém as worktrees na pasta de estado
+do rein, `<state>/teams/worktrees/<run>/<member>` (`$XDG_STATE_HOME/rein`, por padrão `~/.local/state/rein`). Nada é
+movido: você a retoma, adiciona membros, varre e apaga como antes, e ela continua recebendo as cópias dos arquivos
+ignorados. Isso vale também quando você liga as worktrees dela depois. Das regras abaixo, só a de dono e permissão de
+escrita pode parar uma equipe dessas; as outras avisam.
+
+### Pastas que o rein aceita
+
+O rein confere o lugar quando você o escolhe, e de novo antes de criar uma worktree. Ele recusa uma pasta:
+
+- dentro deste repositório ou de uma das worktrees dele, exceto com `repo`. Por isso, se a sua pasta home está no git
+  e você inicia a equipe nela, o padrão também é recusado: use `repo`, ou escolha uma pasta fora da sua home;
+- dentro de outro repositório git. Quando esse repositório é a sua pasta home, o rein aceita e avisa;
+- na pasta de configuração ou de estado do rein, ou numa pasta do Claude Code;
+- abaixo de uma pasta que é de outro usuário, ou em que outros podem escrever (o rein mostra o `chmod` a rodar);
+- com um caractere de controle ou um de `*?[]{}()!\` no caminho;
+- tão longa que a pasta de um membro passaria de 200 caracteres;
+- em que o rein não consegue escrever, ou num disco que não está montado.
+
+O rein cria as pastas que faltam, só para você (modo 700). A partir do WSL, uma pasta num disco do Windows é aceita com
+um aviso: é mais lenta, outros programas do Windows conseguem lê-la, e ela pode ser copiada para uma nuvem. Um projeto
+num disco do Windows continua ganhando o lugar padrão, na sua home do Linux.
+
+Com `repo`, tenha em mente:
+
+- testes, compiladores e buscas do seu checkout podem ler as cópias;
+- um membro também lê o `CLAUDE.md` do seu checkout, e o Node encontra no `node_modules` do seu checkout pacotes que
+  faltam na worktree, então um build pode passar por engano;
+- `git clean -ffdx` apaga as worktrees, com o trabalho que há nelas;
+- numa worktree que perde o arquivo `.git`, os comandos git agem no seu checkout.
+
+### Arquivos ignorados e pastas que não os protegem
+
+Arquivos ignorados muitas vezes guardam senhas. O rein não copia os arquivos do `.worktreeinclude` para uma pasta que
+não consegue mantê-los privados: uma num disco do Windows, ou num disco que não guarda permissões. Isso vale esteja
+onde estiver o seu repositório. O rein cita os arquivos que pulou, a pasta e o motivo. Para que sejam copiados mesmo
+assim, nas equipes que você iniciar a partir daí:
+
+```sh
+rein project store --worktrees <folder>|repo --copy-ignored
+```
 
 ## Da branch do membro até a base
 
@@ -99,11 +164,13 @@ que o git não confirma como a worktree dele: o `resume` deixa esse membro de fo
 o `refresh` não o para. O `resume` não inicia nada quando o registro aponta uma pasta de worktrees errada. O
 `prune` remove só as worktrees que o rein criou e depois a pasta da run, quando ela fica vazia: os seus
 arquivos ficam, assim como um link que você tenha feito nessa pasta e a pasta para onde ele aponta. Quando a
-pasta do projeto e a worktree de um membro não existem mais, não sobra nada a proteger, e o `prune` remove a run.
+pasta do projeto e as worktrees dos membros não existem mais, não sobra nada a proteger, e o `prune --discard` remove
+a run. Enquanto uma worktree de um projeto que sumiu ainda está lá, o rein mantém a run, mesmo com `--discard`, e cita
+a pasta a apagar à mão.
 
 ## Um disco que não está montado
 
-A pasta de estado, e as worktrees com ela, podem ficar num disco próprio. Quando esse disco não está
+A pasta das worktrees pode ficar num disco próprio. Quando esse disco não está
 montado, as worktrees não estão lá, mas não foram apagadas. O rein grava o ponto de montagem do disco quando
 a run ganha as worktrees, e enquanto não há nada montado ali ele não descarta nenhuma:
 

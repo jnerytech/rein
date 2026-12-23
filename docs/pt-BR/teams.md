@@ -307,19 +307,19 @@ Por exemplo, num repositório git (caminhos encurtados, flags de `-e` e de `clau
 $ rein team --members developer --print-cmd
 # record team run rein-team-01 in the team registry
 # developer-01: its own git worktree on branch rein/rein-team-01/developer-01 from main
-git -C ~/rein worktree add -b rein/rein-team-01/developer-01 ~/.local/state/rein/teams/worktrees/rein-team-01/developer-01 main
-git -C ~/rein worktree lock --reason 'rein team rein-team-01' ~/.local/state/rein/teams/worktrees/rein-team-01/developer-01
+git -C ~/code/rein worktree add -b rein/rein-team-01/developer-01 ~/rein/rein/worktrees/rein-team-01/developer-01 main
+git -C ~/code/rein worktree lock --reason 'rein team rein-team-01' ~/rein/rein/worktrees/rein-team-01/developer-01
 # developer-01: tmux session rein-rein-team-01-developer-01
-(cd ~/.local/state/rein/teams/worktrees/rein-team-01/developer-01 && tmux new-session -d -s rein-rein-team-01-developer-01 -x 200 -y 50 -e 'PATH=…' -- node …/dist/cli.js team member rein-team-01 developer-01)
+(cd ~/rein/rein/worktrees/rein-team-01/developer-01 && tmux new-session -d -s rein-rein-team-01-developer-01 -x 200 -y 50 -e 'PATH=…' -- node …/dist/cli.js team member rein-team-01 developer-01)
 tmux set-option -t =rein-rein-team-01-developer-01: remain-on-exit on
 #   which runs: claude --dangerously-skip-permissions --append-system-prompt-file <developer persona + team preamble> --model sonnet --effort high --autocompact 400000 --name rein-team-01-developer-01 'Introduce yourself to the lead (rein-team-01-lead-01) in one line with SendMessage, then wait for work.'
 # make ~/.config/rein/projects/rein-3fa9c1e2
 # make ~/.local/state/rein/teams/rein-team-01
-# make ~/rein/.rein/runs/rein-team-01
-# make ~/rein/.rein/specs
-# write ~/rein/.rein/runs/rein-team-01/board.md, the task board, from …/templates/en/board.md
+# make ~/code/rein/.rein/runs/rein-team-01
+# make ~/code/rein/.rein/specs
+# write ~/code/rein/.rein/runs/rein-team-01/board.md, the task board, from …/templates/en/board.md
 # lead, in this terminal:
-REIN_TEAM_RUN=rein-team-01 REIN_LEAD_MEMORY=~/.claude/projects/-home-me-rein/memory claude --remote-control --dangerously-skip-permissions --append-system-prompt-file <lead persona + team> --model opus --effort medium --autocompact 400000 --name rein-team-01-lead-01 --plugin-dir …/mods/rein-hub --settings <lead guard>
+REIN_TEAM_RUN=rein-team-01 REIN_LEAD_MEMORY=~/.claude/projects/-home-me-code-rein/memory claude --remote-control --dangerously-skip-permissions --append-system-prompt-file <lead persona + team> --model opus --effort medium --autocompact 400000 --name rein-team-01-lead-01 --plugin-dir …/mods/rein-hub --settings <lead guard>
 ```
 
 Fora de um repositório git (ou com `--no-worktrees`), as linhas `git` não aparecem,
@@ -500,6 +500,7 @@ acompanhadas na sua pasta de estado:
 | Equipe em execução | `~/.local/state/rein/teams/<run>.json` (`$XDG_STATE_HOME`) |
 | O board de tarefas de uma equipe | `.rein/runs/<run>/` (o padrão num projeto git), ou `~/.local/state/rein/teams/<run>/` quando o projeto [guarda os arquivos fora do repositório](project-files.md#onde-o-rein-guarda-os-arquivos-do-projeto) |
 | As specs curtas de um projeto | `.rein/specs/` ([no git, se você escolher](project-files.md#specs-no-git)), ou `~/.config/rein/projects/<key>/specs/` quando ele guarda os arquivos fora |
+| As worktrees dos membros | `~/rein/<project>/worktrees/<run>/`, ou [o lugar que você escolher](worktrees.md#escolhendo-onde-as-worktrees-ficam) |
 | A janela de compactação e o [contexto](project-context.md#contexto-do-projeto) de cada sessão, para o `status` e o hub | `~/.local/state/rein/teams/<run>/sessions/<session>.json` |
 
 Esses registros ficam depois que uma equipe para, para que o `resume` possa trazê-la de volta. Para apagar os antigos, veja

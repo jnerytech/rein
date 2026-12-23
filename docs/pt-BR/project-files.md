@@ -34,9 +34,10 @@ Um projeto que guarda os ADRs em `docs/adr/` continua usando essa pasta nos dois
 
 ## O que nunca muda de lugar
 
-O registro, a trava e os arquivos de sessão de uma equipe, as worktrees dos membros e
-o `projects/<key>/project.json` ficam fora do repositório nos dois modos. Eles guardam estado da máquina, caminhos e
-o que você já escolheu e já viu.
+O registro, a trava e os arquivos de sessão de uma equipe e o `projects/<key>/project.json` ficam fora do repositório
+nos dois modos. Eles guardam estado da máquina, caminhos e o que você já escolheu e já viu. As worktrees dos membros têm
+uma [escolha própria](worktrees.md#escolhendo-onde-as-worktrees-ficam), e trocar de modo não as move. Elas ficam fora do
+repositório, a menos que você escolha `.rein/worktrees/`.
 
 ## Ignorado até você escolher
 
@@ -60,7 +61,7 @@ estão. Um repositório não pode escolher por você: rode `rein project store -
 É a chave `storage` do `.rein/config.json`: `"repo"` ou `"external"`. A falta do
 arquivo ou da chave significa `repo` no git e `external` fora dele.
 
-- `rein project store` mostra o modo, se o git ignora o `.rein/`, as configurações de specs e de board e o que cada lugar guarda.
+- `rein project store` mostra o modo, se o git ignora o `.rein/`, as configurações de specs e de board, [onde as worktrees ficam](worktrees.md#escolhendo-onde-as-worktrees-ficam) e o que cada lugar guarda.
   `rein project store repo` ou `rein project store external` move os arquivos, depois de listar as mudanças.
   `--gitignore` escreve o `.rein/.gitignore` de novo, e `--no-gitignore` o remove. O rein só remove um arquivo
   que ele mesmo escreveu, e nunca edita um `.gitignore` que você escreveu.
@@ -129,7 +130,9 @@ revise os arquivos antes de fazer o commit deles.
 ## Antes do `git clean`
 
 Não rode `git clean -x` no checkout principal enquanto você usa o `.rein/`: ele apaga o contexto, os
-ADRs, os boards e as specs ignorados que estão ali. `rein team prune` apaga a pasta de uma run em `.rein/runs/` junto com a run; as specs e os
+ADRs, os boards e as specs ignorados que estão ali, e, com `-ff`, as
+[worktrees em `.rein/worktrees/`](worktrees.md#escolhendo-onde-as-worktrees-ficam), com o trabalho que há nelas.
+`rein team prune` apaga a pasta de uma run em `.rein/runs/` junto com a run; as specs e os
 boards arquivados ficam.
 
 ## O que o rein cria em `.rein/` e se o git vê
@@ -149,6 +152,7 @@ item abaixo num repositório git novo e confere que o `git status` fica vazio e 
 | Specs, board do projeto, boards arquivados | a líder de uma equipe, `rein team prune` | `.rein/specs/`, `.rein/board/`, `.rein/boards/`: cada uma também tem um `.gitignore` próprio | Não |
 | O board de uma run | `rein team` | `.rein/runs/<run>/` (modo `repo`), com `.gitignore` próprio | Não |
 | Modelos de board e de spec | você | `.rein/templates/` nos dois modos | Não |
+| As worktrees dos membros, [se você escolher este lugar](worktrees.md#escolhendo-onde-as-worktrees-ficam) | `rein team` | `.rein/worktrees/`, com o seu próprio `.gitignore` | Não |
 | A escolha de armazenamento | `rein project store` | `.rein/config.json` | Não, a menos que o seu repositório o versione |
 
 No modo `external`, os modelos e as equipes do projeto continuam em `.rein/`, então o rein ainda escreve o

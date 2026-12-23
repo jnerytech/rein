@@ -344,9 +344,12 @@ O que ele apaga e o que mantém:
   --resume`), o `~/.claude.json` e os títulos de sessão. As definições de equipe salvas também não são tocadas.
 - **Worktrees.** Antes de apagar o registro, o `prune` faz a [varredura](worktrees.md#onde-os-membros-trabalham-git-worktrees) das
   worktrees da run: as já integradas vão com as branches delas, e uma run que ainda tem trabalho é mantida (o `--discard` a descarta).
-- **Uma pasta de projeto que não é encontrada mantém as runs dela**, porque o disco pode só estar ausente:
-  `rein: <run> kept: the project folder <path> is not found, …`. Quando a pasta não existe mais mesmo,
-  `rein team prune --discard <run>` apaga a run.
+- **Uma pasta de projeto que não é encontrada mantém as suas runs**, já que o disco dela pode estar só ausente:
+  `rein: <run> kept: the project folder <path> is not found, …`. Quando o projeto realmente não existe mais,
+  `rein team prune --discard <run>` apaga a run, com o trabalho não integrado. Uma worktree de membro que ainda está lá
+  mantém a run, porque nenhum repositório confirma que ela é do rein: apague essa pasta à mão (o rein cita qual) e rode
+  o comando de novo. Quando só a pasta em que a equipe rodava sumiu e o repositório continua lá, o `prune` funciona
+  como sempre.
 - **Runs em execução são recusadas.** Uma run está em execução enquanto o processo do Claude Code de um membro está vivo, a
   líder dela está aberta, ou o host de um membro (veja **Hosts de sessão** em [Onde as equipes ficam guardadas](teams.md#onde-as-equipes-ficam-guardadas)) é desconhecido para este rein, mesmo que a run
   tenha sido marcada como parada. Ela fica desabilitada na lista, e nomeá-la falha com `<run> is running: rein
