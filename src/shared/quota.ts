@@ -4,6 +4,7 @@
  * quota meter, the commands and the rein hub (through its generated copy) use the same rules. Every
  * time here is milliseconds; the status line's `resets_at` is in seconds and is converted on the way in.
  */
+import { pairs } from './pairs.js';
 
 /** The usage windows a limit can watch. */
 export const QUOTA_WINDOWS = ['5h', '7d'] as const;
@@ -178,8 +179,7 @@ export function parseLimits(text: string, allowRemoval = false): Partial<Record<
     for (const window of QUOTA_WINDOWS) out[window] = limit;
     return out;
   }
-  // Commas, or spaces between windows: PowerShell hands on an unquoted `5h=80,7d=60` as `5h=80 7d=60`.
-  for (const part of text.trim().split(/\s*,\s*|\s+(?=[\w-]+=)/)) {
+  for (const part of pairs(text)) {
     const [name = '', value, ...extra] = part.trim().split('=');
     if (!isWindow(name) || value === undefined || extra.length) {
       throw new QuotaError(`"${part.trim()}" is not <window>=<percent>; the windows are ${QUOTA_WINDOWS.join(' and ')}, for example 5h=80,7d=60.`);
@@ -196,7 +196,7 @@ export function parseMargins(text: string): { window?: QuotaWindow; margins: Mar
   const at = text.indexOf('=');
   const window = at === -1 ? undefined : text.slice(0, at).trim();
   if (window !== undefined && !isWindow(window)) throw new QuotaError(`"${window}" is not a window; the windows are ${QUOTA_WINDOWS.join(' and ')}.`);
-  const numbers = (at === -1 ? text : text.slice(at + 1)).trim().split(/\s*,\s*|\s+/);
+  const numbers = (at === -1 ? text : text.slice(at + 1)).split(',').flatMap((part) => part.trim().split(/\s+/));
   if (numbers.length !== 3 || !numbers.every((n) => /^\d{1,2}$/.test(n))) {
     throw new QuotaError(`The margins are three whole numbers, such as 10,5,2 (warning, checkpoint, stop), not "${text}".`);
   }

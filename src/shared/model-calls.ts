@@ -4,6 +4,7 @@
  * cannot, because a loop is a single turn. Pure: no Node or DOM imports, so the hook, the commands and the hub
  * (through its generated copy) read the same rules.
  */
+import { pairs } from './pairs.js';
 
 /** Where a member is warned and where its turn is ended, in model calls of one turn. */
 export const DEFAULT_MODEL_CALLS = { warn: 100, stop: 200 } as const;
@@ -47,8 +48,7 @@ export function parseModelCalls(text: string, base: ModelCallsLimits | undefined
   const now: ModelCallsLimits = base ?? { ...DEFAULT_MODEL_CALLS };
   let { warn, stop } = now;
   const seen = new Set<string>();
-  // Commas, or spaces between the two: PowerShell hands on an unquoted `warn=1,stop=2` as `warn=1 stop=2`.
-  for (const part of body.split(/\s*,\s*|\s+(?=[\w-]+=)/)) {
+  for (const part of pairs(body)) {
     const [key, number, ...extra] = part.split('=').map((s) => s.trim());
     if ((key !== 'warn' && key !== 'stop') || number === undefined || extra.length > 0 || seen.has(key)) {
       throw new ModelCallsError(`The model-call limit is "warn=100,stop=200" (one or both) or "off", not "${text}".`);
