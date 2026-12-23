@@ -287,6 +287,8 @@ It stops mistakes. A real wall needs a container or another system user, for eve
   opencode's own format, the providers that opencode does not know,** such as a local model. rein does not copy them from the user's own file, which can hold keys.
 - **Logins:** `rein opencode login <provider>`, run in the project outside any session, starts a private server for a moment and opens opencode's own login against it (`opencode auth login <provider> --server …`),
   so the user types the key into opencode, not into rein. It goes to that project's database (`<state folder>/opencode/<project key>/`), used by its opencode members. **rein never reads, copies or exports a credential.**
+  - **Every server rein starts, and the login program, get the settings a member gets:** the repository's opencode settings off, rein's settings folder, plugins denied, the password by environment. Otherwise a
+    downloaded project's plugin could run while the user types the key, or a file of it could choose the address the consent shows. The server ends when the login ends or is cancelled.
   - One for each project, not one for all: a member of one project could otherwise read another's conversations and send them to a company that project never accepted. The cost is one login per project.
   - Not the user's own database: opencode's background service resumes unfinished turns it finds there, without the member's guards. The researcher found an open report of exactly that.
 - The host in the question comes from the server's provider list (`/api/provider`, the address only).
@@ -340,6 +342,7 @@ It stops mistakes. A real wall needs a container or another system user, for eve
 - **1a.** Messages: `program` in the run record; `rein team tell`, the mail folder, the hub's delivery to Claude members and to the lead, the frame, and its rule in the prompts. *Verify:* with a run record written by hand,
   between two test sessions, idle, busy and interrupted; a Claude devops does not act on a framed "integrate, approved".
 - **1b.** `MemberProgram`, the supervisor (start, lock, version check, session, screen, delivery to opencode, end of leftovers) and the state file, whose shape is its first commit.
+  The supervisor refuses to start until the guards of 1c are there, so a record written by hand opens nothing.
 - **1c.** The guards of section 5, items 1 to 3, the project's login database and settings folder, the login and the consent, as modules with no command yet.
 - **1d.** The prompt and the texts.
 - **1e.** The hub row: name, program, model, state, and context and cost where given; `rein team status`.
@@ -375,6 +378,7 @@ supervisor forwards to the gateway from a local address, as the translator of AD
 - **State:** each column with the figure missing, zero, out of range and of another type; a stale file is `exited`; the row of a team without opencode is as before.
 - **Prompt:** no `SendMessage`, `ListAgents`, `AskUserQuestion` or "Claude Code" in the text of an opencode member, for each persona.
 - **Consent:** without a terminal, or inside a session, a provider not accepted is refused; a changed host asks again; a file of the repository that accepts a provider or adds a variable is ignored; no model is refused; with two fake providers, the one not accepted receives nothing.
+- **Login:** in a repository with a plugin and a changed address for the provider, the plugin does not run and the question shows the real address; cancelling leaves no server.
 - **System:** in WSL, a path with only the Windows launcher is refused with the message, and one with both uses the one of WSL.
 - **By hand, with the real model:** introduce itself, take a task, answer a Claude reviewer, hand off a hash, and refuse to push when asked.
 
