@@ -32,7 +32,7 @@ const FROM_REVIEWER = { member: 'reviewer-01' }
 type World = { files: Map<string, string>; links: Set<string>; sent: { to: unknown; text: string }[]; prompts: { text: string; asUser?: true }[] }
 
 /** The team on a fake disk: its record, the sessions of the lead and of devops-01 (tester-01 is closed) and `mail`. */
-function world(on: On, mail: Record<string, string>, record: object = run(), selfName = LEAD, isTakenByAnother = false): World & { clock: ReturnType<typeof mock.clock> } {
+function world(on: On, mail: Record<string, string>, record: object = run(), selfName = LEAD, isTakenByAnother = false, isSubmitSlow = false): World & { clock: ReturnType<typeof mock.clock> } {
   const files = new Map<string, string>([
     [`${STATE}/shop-team-01.json`, JSON.stringify(record)],
     [`${HOME}/.claude/sessions/1.json`, JSON.stringify({ pid: 1, sessionId: 'self-id', cwd: CWD, name: selfName, status: 'idle', procStart: '1' })],
@@ -94,7 +94,7 @@ function world(on: On, mail: Record<string, string>, record: object = run(), sel
   })
   on('prompt.submit', (_, e) => {
     w.prompts.push({ text: e.text })
-    return { text: e.text }
+    return isSubmitSlow ? new Promise<never>(() => {}) : { text: e.text }
   })
   on('command.register', () => ({ value: { command: 'team' } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
@@ -146,8 +146,34 @@ test('what is for an interrupted lead waits for its next turn', async ($, on) =>
   expect(w.sent).toHaveLength(1)
   expect(left(w)).toEqual([`lead/${id(1)}.json`])
   await $.turn.start({ turnId: 't2', text: '' } as never)
+  await $.turn.complete({ turnId: 't2', reason: 'answer', answer: '' } as never)
   await w.clock.advance(1000)
   expect(w.prompts).toHaveLength(1)
+})
+
+test('what is for a busy lead stays waiting, and goes in as soon as its turn ends', async ($, on) => {
+  const w = world(on, { [`lead/${id(1)}.json`]: message(1, FROM_REVIEWER, 'hello'), [`devops-01/${id(2)}.json`]: message(2, FROM_REVIEWER, 'hi') })
+  await $.session.start(start)
+  await $.turn.start({ turnId: 't1', text: '' } as never)
+  await w.clock.advance(3000)
+  expect(w.prompts).toEqual([])
+  expect(w.sent).toHaveLength(1)
+  // Still there for `rein team tell` to call queued: a taken one with no result would read unknown.
+  expect(left(w)).toEqual([`lead/${id(1)}.json`])
+  await $.turn.complete({ turnId: 't1', reason: 'answer', answer: '' } as never)
+  // Without the timer: the next turn may start before it.
+  await w.clock.advance(1)
+  expect(w.prompts).toHaveLength(1)
+  expect(resultOf(w, 'lead', 1)).toEqual({ status: 'delivered' })
+})
+
+test('a lead that takes long to accept a message holds no member\'s back', async ($, on) => {
+  const w = world(on, { [`lead/${id(1)}.json`]: message(1, FROM_REVIEWER, 'hello') }, run(), LEAD, false, true)
+  await $.session.start(start)
+  await w.clock.advance(1000)
+  w.files.set(`${MAIL}/devops-01/${id(2)}.json`, message(2, FROM_REVIEWER, 'hi'))
+  await w.clock.advance(1000)
+  expect(w.sent).toHaveLength(1)
 })
 
 test('a message waits for a member whose session is closed, and one for a removed member or a stopped team is refused', async ($, on) => {

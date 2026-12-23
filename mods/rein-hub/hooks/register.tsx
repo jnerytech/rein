@@ -207,6 +207,7 @@ export const register: Register = on => {
 
   on('turn.start', async ($, e, next) => {
     if (e.agentId === undefined) {
+      ctx.mail.isBusy = true
       ctx.mail.isHeld = false
       ctx.self = { state: 'busy', since: await $.clock.now() }
       if (await teamRun($)) await patchSelf($, ctx)
@@ -216,7 +217,13 @@ export const register: Register = on => {
 
   on('turn.complete', async ($, e, next) => {
     const result = await next(e)
-    if (e.agentId === undefined && e.reason === 'aborted') ctx.mail.isHeld = true
+    if (e.agentId === undefined) {
+      ctx.mail.isBusy = false
+      if (e.reason === 'aborted') ctx.mail.isHeld = true
+      // At once, not at the timer's next turn: with a prompt already waiting, the lead is busy again before that. Not
+      // awaited: the delivery resolves when the next turn starts.
+      else void post($, ctx)
+    }
     if (e.agentId === undefined && (await teamRun($))) {
       ctx.self = { state: 'idle', since: await $.clock.now() }
       await readSelfLimit($, ctx)

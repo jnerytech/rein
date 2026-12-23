@@ -1,6 +1,8 @@
 // Delivers the messages `rein team tell` leaves for Claude sessions (ADR 0021, section 2): to a member with
 // `$.session.send`, to the lead with `$.prompt.submit`, never as the user's own words. A file is taken by renaming it and
 // only then sent: at most once, also with two hubs open. A member can write these files: they are read as a stranger's.
+// A message for the lead is taken only while the lead is idle: `$.prompt.submit` resolves when the prompt's turn starts, so
+// one taken during a turn would read `unknown` to its sender until that turn ended.
 
 import type { EngineInterface } from 'claude-code'
 
@@ -10,7 +12,10 @@ import type { HubRow } from '../types'
 
 /** What delivery keeps between turns of the timer. A reload starts it over. */
 export type Mailroom = {
-  isDelivering: boolean
+  /** The receivers a delivery is going on for: one that waits for the lead holds no member's back. */
+  delivering: Set<string>
+  /** The lead is in a turn. */
+  isBusy: boolean
   /** The person interrupted the lead: what is for it waits for its next turn. */
   isHeld: boolean
   /** When each sender's messages went out in the last hour: a file written by hand is counted by no `rein team tell`. */
@@ -19,7 +24,7 @@ export type Mailroom = {
   notices: Map<string, number>
 }
 
-export const newMailroom = (): Mailroom => ({ isDelivering: false, isHeld: false, sent: new Map(), notices: new Map() })
+export const newMailroom = (): Mailroom => ({ delivering: new Set(), isBusy: false, isHeld: false, sent: new Map(), notices: new Map() })
 
 const refused = (reason: string): MailResult => ({ status: 'not-delivered', reason })
 
@@ -94,13 +99,13 @@ async function finish($: EngineInterface, dir: string, id: string, result: MailR
 /** Delivers what waits in the run's mail folder for the lead and its Claude members, oldest first for each. Only the lead does. */
 export async function deliverMail($: EngineInterface, stateDir: string, runId: string, rows: readonly HubRow[], room: Mailroom): Promise<void> {
   // A member that has the hub too delivers nothing.
-  if (room.isDelivering || !rows.some(r => r.isLead && r.isSelf)) return
-  room.isDelivering = true
-  try {
-    const root = mailRoot(`${stateDir}/${runId}`)
-    let run: TeamRun | undefined
-    for (const folder of await entries($, root)) {
-      if (folder.kind !== 'dir' || folder.isLink || !isMailName(folder.name)) continue
+  if (!rows.some(r => r.isLead && r.isSelf)) return
+  const root = mailRoot(`${stateDir}/${runId}`)
+  let run: TeamRun | undefined
+  for (const folder of await entries($, root)) {
+    if (folder.kind !== 'dir' || folder.isLink || !isMailName(folder.name) || room.delivering.has(folder.name)) continue
+    room.delivering.add(folder.name)
+    try {
       const dir = `${root}/${folder.name}`
       const waiting = (await entries($, dir))
         .filter(e => e.kind === 'file' && !e.isLink && e.name.endsWith('.json') && isMailId(e.name.slice(0, -5)))
@@ -114,7 +119,7 @@ export async function deliverMail($: EngineInterface, stateDir: string, runId: s
           // Starting or closed: the message waits for the session.
           const state = rows.find(r => r.name === to.member!.name)?.state
           if (state !== 'busy' && state !== 'idle' && state !== 'unknown') break
-        } else if (!('why' in to) && room.isHeld) break
+        } else if (!('why' in to) && (room.isBusy || room.isHeld)) break
         const got = await take($, dir, id)
         if (!got) continue
         if ('why' in to) await finish($, dir, id, refused(to.why))
@@ -129,8 +134,8 @@ export async function deliverMail($: EngineInterface, stateDir: string, runId: s
           }
         }
       }
+    } finally {
+      room.delivering.delete(folder.name)
     }
-  } finally {
-    room.isDelivering = false
   }
 }
