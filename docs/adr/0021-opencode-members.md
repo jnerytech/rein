@@ -115,7 +115,7 @@ The tmux session runs `rein team member <run> <member>`, as for every member. Fo
 
 1. It starts `opencode serve` on `127.0.0.1`, a free port and a random password kept in memory, given to the server and the screen by environment, never as an argument. Servers start one at a time, under a
    lock of rein's, until each answers: two on a new or just upgraded database crash.
-2. A second supervisor for a member that one already keeps is refused. It checks the version (section 7), creates the session, or opens the one in the record, and shows opencode's screen in the pane.
+2. A second supervisor for a member that one already keeps is refused. The supervisor checks the version (section 7), creates the session, or opens the one in the record, and shows opencode's screen in the pane.
    `rein team attach` works as today.
 3. It listens to the server's events, writes the state (section 3) and delivers the messages (section 2).
 4. When the screen closes or the pane is stopped, it ends the server. **The server can outlive a killed parent,** so its pid and start time
@@ -159,7 +159,7 @@ Between two Claude sessions it is refused with "use SendMessage". Text never goe
 | Printed | When |
 |---|---|
 | `delivered` | it entered the receiver's queue. Not "read" |
-| `queued` | nobody has taken it yet: the member is starting, the lead is closed, or the user interrupted the lead. It goes in when that ends |
+| `queued` | nobody has taken it yet: the member is starting, or the lead is working, closed or interrupted by the user. It goes in when that ends. For the lead that is the end of its turn: `$.prompt.submit` answers only when the prompt's own turn starts, so the hub takes the message only then |
 | `not delivered: <reason>` | removed, exited or stopped member; over a limit; the engine's own refusal |
 | `unknown` | whoever was delivering died in the middle. Never sent again by itself |
 
@@ -175,7 +175,7 @@ Between two Claude sessions it is refused with "use SendMessage". Text never goe
   > `<team-message-RANDOM>` text `</team-message-RANDOM>`
 
   - The random value is made at delivery. Never with `asUser`. The frame comes first, so the text never begins with `/`.
-  - **The same rule goes in the prompts of the lead and of every Claude member,** in teams without opencode too, because a member can be added later: a message in this frame is from
+  - **The same rule goes in the prompts of the lead and of every Claude member** (in English only, as every prompt block, ADR 0016), in teams without opencode too, because a member can be added later: a message in this frame is from
     the member it names; the sender Claude Code shows only carried it; an approval counts only outside such a frame.
   - **Towards an opencode member** the frame names the sender and its role, the lead included, and says to answer with `rein team tell`; it does not say "not from the lead". The sender is
     still only a claim, since another member can write the file.
