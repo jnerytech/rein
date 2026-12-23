@@ -39,7 +39,7 @@ import { senderOf, TellRefusal } from './tell.js';
 const LOCK_MS = 20_000;
 const MAX_SUBJECT = 64;
 /** `memory` is the index on a disk that does not tell capitals apart; the others are devices on Windows. */
-const RESERVED = /^(memory|con|prn|aux|nul|com[0-9]|lpt[0-9])$/;
+const RESERVED = /^(memory|con|prn|aux|nul|com\d|lpt\d)$/;
 
 export type NoteCode =
   | 'no_team_session'
@@ -132,21 +132,27 @@ function isActive(author: string, ports: TeamPorts): boolean {
   return run === 'unreadable' || name === LEAD_NAME || run.members.some((member) => member.name === name && !member.removedAt);
 }
 
+/** Refuses what `writer` may not do with `target`, a note of a session or a handoff. */
+function refuseSessionNote(writer: Writer, target: string, deleting: boolean, ports: TeamPorts): void {
+  const [run = ''] = target.split('_');
+  if (run === writer.run.run) {
+    if (isHandoff(target)) {
+      if (!writer.lead) throw new NoteRefusal('lead_only', 'The handoff is the lead\'s note.');
+      return;
+    }
+    if (target === writer.id || (writer.lead && deleting)) return;
+    throw new NoteRefusal('not_yours', `${target} is another session's note: only that session writes it.`);
+  }
+  // A team that is over leaves its notes to the lead of any team of the project.
+  if (writer.lead && deleting && !isLive(recordOf(run, ports), ports)) return;
+  throw new NoteRefusal('not_yours', `${target} is another team's note: only a lead deletes it, once that team has no live session.`);
+}
+
 /** Refuses what `writer` may not do with the note `target`, `existing` when it is there. */
 function refuseRights(writer: Writer, target: string, existing: Note | undefined, deleting: boolean, ports: TeamPorts): void {
   if (target.includes('_')) {
-    const [run = ''] = target.split('_');
-    if (run === writer.run.run) {
-      if (isHandoff(target)) {
-        if (!writer.lead) throw new NoteRefusal('lead_only', 'The handoff is the lead\'s note.');
-        return;
-      }
-      if (target === writer.id || (writer.lead && deleting)) return;
-      throw new NoteRefusal('not_yours', `${target} is another session's note: only that session writes it.`);
-    }
-    // A team that is over leaves its notes to the lead of any team of the project.
-    if (writer.lead && deleting && !isLive(recordOf(run, ports), ports)) return;
-    throw new NoteRefusal('not_yours', `${target} is another team's note: only a lead deletes it, once that team has no live session.`);
+    refuseSessionNote(writer, target, deleting, ports);
+    return;
   }
   const author = existing?.author;
   if (!author || author === writer.id) return;
@@ -190,7 +196,8 @@ function prepare(folder: string, root: string, env: NodeJS.ProcessEnv): void {
 function replaced(note: Note | undefined): string {
   if (!note?.author) return ' It replaced a note that no session wrote.';
   const day = note.modified.slice(0, 10);
-  return ` It replaced a note that ${note.author} wrote${day ? ` on ${day}` : ''}.`;
+  const on = day ? ` on ${day}` : '';
+  return ` It replaced a note that ${note.author} wrote${on}.`;
 }
 
 /** Writes or deletes a note as the session that calls, rewrites the index, and says what was done. */
