@@ -1,4 +1,4 @@
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 import { UsageError } from '../args.js';
 import { DEFAULT_LANG, type LaunchOptions } from '../options.js';
 import { isRepoSpecsDir, type StorageMode } from '../storage.js';
@@ -6,7 +6,7 @@ import { resolveVariant, type PersonaCatalog } from '../personas.js';
 import { hostForMember, hostMissing, type SessionHost } from './host.js';
 import { catalogWorkspace } from './workspace.js';
 import { effectiveTuning } from '../shared/member-state.js';
-import { activeMembers, hostOf, specsPath, type RunMember, type TeamRun } from './registry.js';
+import { activeMembers, hostOf, memberCwd, specsPath, type RunMember, type TeamRun } from './registry.js';
 import { teamText } from './texts.js';
 
 function describe(catalog: PersonaCatalog, persona: string, lang: string): string {
@@ -74,12 +74,17 @@ function workspaceLine(run: TeamRun, member: RunMember, catalog: PersonaCatalog)
   return teamText('team-preamble-worktree', { WORKTREE: member.worktree.cwd, BRANCH: member.worktree.branch, BASE: worktrees.base });
 }
 
+/** Where a member on another program writes a message before `rein team tell` reads it, in the folder it works in. */
+export const messageFile = (name: string): string => `.rein-message-${name}`;
+
 /** Appended to a member's persona: who it is, who its teammates are and how the team works. */
 export function memberPreamble(run: TeamRun, member: RunMember, catalog: PersonaCatalog, board: string, specsTracked = false): string {
   const lang = run.options.lang;
   const others = teammateLines(run, catalog, member);
   const onAnother = member.program !== undefined;
   const preamble = teamText(onAnother ? 'team-preamble-opencode' : 'team-preamble', {
+    // Only a member on another program writes through a file: the block for Claude Code has no such name.
+    MESSAGE_FILE: onAnother ? join(memberCwd(run, member), messageFile(member.name)) : '',
     NAME: member.name,
     RUN: run.run,
     SESSION: member.session,

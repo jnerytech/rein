@@ -15,12 +15,13 @@ import { reinManual } from '../manual.js';
 import { textsFor } from '../menu-texts.js';
 import { DEFAULT_LANG } from '../options.js';
 import { privatePersonaDir, projectPersonaDir, renderPersona, resolveVariant, userPersonaDir, type PersonaCatalog } from '../personas.js';
+import { addToExclude } from '../profile-write.js';
 import { ignoreReinDir, projectPaths, specsTracked } from '../project.js';
 import { MAX_CONTEXT_FILE_BYTES } from '../shared/context-digest.js';
 import { REIN_DIR } from '../storage.js';
 import { findTemplate, templateWarning } from '../templates.js';
 import { printErr } from '../terminal.js';
-import { memberKickoff, memberPreamble } from './member.js';
+import { memberKickoff, memberPreamble, messageFile } from './member.js';
 import type { MemberPrompt } from './program.js';
 import { boardPath, memberCwd, specsPath, type RunMember, type TeamRun } from './registry.js';
 import { teamText } from './texts.js';
@@ -87,6 +88,8 @@ export function programMemberPrompt(
   const board = boardPath(run, env);
   // A prompt that names .rein/ is built only once git leaves it out (ADR 0011, section 1).
   if (paths.context === contextFolder(join(paths.root, REIN_DIR)) || existsSync(join(paths.root, REIN_DIR))) ignoreReinDir(paths.root, env);
+  // The member's message files stay out of its commits.
+  if (addToExclude(cwd, `**/${messageFile('*')}`, env) === 'refused') warn(`rein: ${messageFile('*')} could not be left out of git: its exclude file is a link`);
   const spec = variant.body.includes('{{SPEC_TEMPLATE}}') ? findTemplate(paths.root, 'spec', lang) : undefined;
   const refused = spec && templateWarning(spec, lang);
   if (refused) warn(`rein: ${refused}`);
@@ -113,6 +116,7 @@ export function programMemberPrompt(
   const instructions = projectInstructions(checkoutRoot(cwd), warn);
   const compose = (first: string, taken: ContextFile[]): string => [own, first, contextBlock(taken), team, replyLanguage(lang)].filter(Boolean).join('\n\n');
   const fits = (text: string): boolean => Buffer.byteLength(JSON.stringify(text)) <= MAX_SYSTEM_BYTES;
+  if (!fits(compose('', []))) throw new UsageError(`The persona "${persona.name}" and the team's text are longer than a member on ${member.program?.name} takes.`);
   // What does not fit is left out whole: the context files from the last one, then the repository's instructions.
   let kept = files.length;
   while (kept > 0 && !fits(compose(instructions, files.slice(0, kept)))) kept--;
