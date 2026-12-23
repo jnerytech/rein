@@ -61,7 +61,7 @@ function unreachable(run: TeamRun, sender: Party, receiver: Party, ports: TeamPo
 export function tell(to: string, text: string, ports: TeamPorts): Told {
   const id = ports.env[RUN_ENV];
   if (!id) throw new RefusedError('rein team tell is run by a session of a team: this one is in none.');
-  if (!clean(text).trim()) throw new UsageError('There is no text: pipe it to rein team tell <member|lead>.');
+  if (!clean(text).trim()) throw new UsageError('There is no text: write it to a file and run rein team tell <member|lead> < <file>.');
   if (text.length > MAX_MAIL_TEXT) throw new UsageError(`A message has at most ${MAX_MAIL_TEXT} characters; this one has ${text.length}.`);
   const run = ports.runs.read(id);
   refuseOlder(run);

@@ -184,7 +184,7 @@ describe('the prompt of a member on opencode', () => {
 describe('a team with a member on opencode, as Claude sessions read it', () => {
   it('marks that member in the lists of a Claude member and of the lead, and tells the lead who reviews its work', () => {
     const t = setup();
-    const mark = '(opencode: write with `rein team tell reviewer-01`)';
+    const mark = '(opencode: write with `rein team tell reviewer-01 < <file>`)';
     expect(memberPreamble(t.run, t.run.members[0]!, catalog, '/b.md')).toContain(mark);
     const lead = teamDescription(t.run, catalog, '/b.md');
     expect(lead).toContain(mark);

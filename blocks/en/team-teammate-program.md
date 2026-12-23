@@ -1,1 +1,1 @@
-({{PROGRAM}}: write with `rein team tell {{NAME}}`)
+({{PROGRAM}}: write with `rein team tell {{NAME}} < <file>`)

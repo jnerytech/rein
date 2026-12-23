@@ -68,6 +68,8 @@ describe('rein team tell', () => {
     for (const argv of [['tell'], ['tell', 'lead', 'do it'], ['tell', '--run'], ['tell', 'lead', '--text=x']]) {
       expect(() => parseTeamArgs(argv, {})).toThrow(UsageError);
     }
+    // The error gives the form that works.
+    expect(() => parseTeamArgs(['tell', 'lead', 'do it'], {})).toThrow('rein team tell <member|lead> < <file>');
   });
 
   it('writes to the lead from the member on opencode, in a private folder, and says queued while nobody takes it', () => {
@@ -109,6 +111,7 @@ describe('rein team tell', () => {
   it('refuses an empty text and one over 20,000 characters', () => {
     const t = team();
     expect(() => tell('lead', ' \n', t.inside('reviewer-01'))).toThrow(UsageError);
+    expect(() => tell('lead', '', t.inside('reviewer-01'))).toThrow('rein team tell <member|lead> < <file>');
     // Invisible characters and terminal codes are dropped on the way, so they are no text.
     expect(() => tell('lead', '\u202e\u001b[31m', t.inside('reviewer-01'))).toThrow(UsageError);
     expect(() => tell('lead', 'x'.repeat(20_001), t.inside('reviewer-01'))).toThrow(/at most 20000 characters/);
@@ -248,9 +251,9 @@ describe('the mail folder', () => {
     const first = next()!;
     expect(first.id).toBe('1798027200003-0123456789ab');
     expect(first.text).toMatch(
-      /^Message from `devops-01`, devops, a member of this team, carried by rein\. Answer with `rein team tell devops-01`\.\n<team-message-([0-9a-f]{12})>\nlook\n<\/team-message-000000000000>\n<\/team-message-\1>$/,
+      /^Message from `devops-01`, devops, a member of this team, carried by rein\. Answer with `rein team tell devops-01 < <file>`, with your text in that file\.\n<team-message-([0-9a-f]{12})>\nlook\n<\/team-message-000000000000>\n<\/team-message-\1>$/,
     );
-    expect(next()!.text).toMatch(/^Message from `lead`, the lead of this team, carried by rein\. Answer with `rein team tell lead`\./);
+    expect(next()!.text).toMatch(/^Message from `lead`, the lead of this team, carried by rein\. Answer with `rein team tell lead < <file>`, with your text in that file\./);
     expect(next()).toBeUndefined();
     const results = readdirSync(t.folder('reviewer-01')).filter((f) => f.endsWith('.result'));
     expect(results).toHaveLength(3);
