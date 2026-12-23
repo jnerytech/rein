@@ -74,17 +74,25 @@ function workspaceLine(run: TeamRun, member: RunMember, catalog: PersonaCatalog)
   return teamText('team-preamble-worktree', { WORKTREE: member.worktree.cwd, BRANCH: member.worktree.branch, BASE: worktrees.base });
 }
 
-/** Where a member on another program writes a message before `rein team tell` reads it, in the folder it works in. */
-export const messageFile = (name: string): string => `.rein-message-${name}`;
+/**
+ * Where a member on another program writes its message to `to` before `rein team tell` reads it, in the folder it works in:
+ * one file for each receiver, so that two messages written before either is sent do not overwrite each other.
+ */
+export const messageFile = (name: string, to: string): string => `.rein-message-${name}-${to}`;
+
+/** `path` as one word of the member's shell, whatever the folders are named. */
+const quoted = (path: string): string => `'${path.replaceAll("'", "'\\''")}'`;
 
 /** Appended to a member's persona: who it is, who its teammates are and how the team works. */
 export function memberPreamble(run: TeamRun, member: RunMember, catalog: PersonaCatalog, board: string, specsTracked = false): string {
   const lang = run.options.lang;
   const others = teammateLines(run, catalog, member);
   const onAnother = member.program !== undefined;
+  // Only a member on another program writes through a file: the block for Claude Code has no such names.
+  const file = onAnother ? join(memberCwd(run, member), messageFile(member.name, '<name>')) : '';
   const preamble = teamText(onAnother ? 'team-preamble-opencode' : 'team-preamble', {
-    // Only a member on another program writes through a file: the block for Claude Code has no such name.
-    MESSAGE_FILE: onAnother ? join(memberCwd(run, member), messageFile(member.name)) : '',
+    MESSAGE_FILE: file,
+    MESSAGE_ARG: quoted(file),
     NAME: member.name,
     RUN: run.run,
     SESSION: member.session,

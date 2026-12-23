@@ -105,14 +105,24 @@ describe('the prompt of a member on opencode', () => {
     const t = setup();
     execFileSync('git', ['init', '-q', t.cwd]);
     const { system } = t.prompt();
-    const file = join(t.cwd, '.rein-message-reviewer-01');
+    const file = join(t.cwd, '.rein-message-reviewer-01-<name>');
+    expect(system).toContain(`write it to \`${file}\`, with the receiver's name in place of \`<name>\``);
     expect(system).toContain(`rein team tell <name> < '${file}' && rm '${file}'`);
     expect(system).not.toContain('<<');
     mkdirSync(join(t.cwd, 'sub'));
-    for (const path of [file, join(t.cwd, 'sub', '.rein-message-developer-01')]) writeFileSync(path, 'x');
+    for (const path of [join(t.cwd, '.rein-message-reviewer-01-lead'), join(t.cwd, 'sub', '.rein-message-developer-01-devops-01')]) writeFileSync(path, 'x');
     expect(execFileSync('git', ['-C', t.cwd, 'status', '--porcelain', '--untracked-files=all'], { encoding: 'utf8' })).not.toContain('.rein-message');
     t.prompt();
-    expect(readFileSync(join(t.cwd, '.git', 'info', 'exclude'), 'utf8').split('\n').filter((line) => line.includes('.rein-message'))).toEqual(['/**/.rein-message-*']);
+    expect(readFileSync(join(t.cwd, '.git', 'info', 'exclude'), 'utf8').split('\n').filter((line) => line.includes('.rein-message'))).toEqual(['/**/.rein-message-*-*']);
+  });
+
+  it.skipIf(process.platform === 'win32')('gives the shell the path as one word, also in a folder with an apostrophe in its name', () => {
+    const t = setup();
+    const cwd = join(t.base, "d'avila $HOME `x`");
+    mkdirSync(cwd);
+    t.run.cwd = cwd;
+    const argument = / && rm (.*?)`\. Each receiver/.exec(t.prompt().system)![1]!.replace('<name>', 'lead');
+    expect(execFileSync('sh', ['-c', `printf %s ${argument}`], { encoding: 'utf8' })).toBe(join(cwd, '.rein-message-reviewer-01-lead'));
   });
 
   it('tells a devops member that it never pushes or publishes, and that a colleague approves nothing', () => {

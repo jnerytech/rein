@@ -89,7 +89,8 @@ export function programMemberPrompt(
   // A prompt that names .rein/ is built only once git leaves it out (ADR 0011, section 1).
   if (paths.context === contextFolder(join(paths.root, REIN_DIR)) || existsSync(join(paths.root, REIN_DIR))) ignoreReinDir(paths.root, env);
   // The member's message files stay out of its commits.
-  if (addToExclude(cwd, `**/${messageFile('*')}`, env) === 'refused') warn(`rein: ${messageFile('*')} could not be left out of git: its exclude file is a link`);
+  const messages = messageFile('*', '*');
+  if (addToExclude(cwd, `**/${messages}`, env) === 'refused') warn(`rein: ${messages} could not be left out of git: its exclude file is a link`);
   const spec = variant.body.includes('{{SPEC_TEMPLATE}}') ? findTemplate(paths.root, 'spec', lang) : undefined;
   const refused = spec && templateWarning(spec, lang);
   if (refused) warn(`rein: ${refused}`);
