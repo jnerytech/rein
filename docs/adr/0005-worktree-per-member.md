@@ -586,12 +586,14 @@ made, with an example run id, and again whenever rein is about to make a worktre
 
 - **rein makes every missing part of the path with mode 700**, whatever the umask, so copied secrets are readable
   by the user only. If something that is not the user's own plain folder is there, rein refuses it.
-- **Ignored files are not copied to a place that cannot protect them** (lead, 2026-12-22): one on a Windows
-  drive, also when it is mounted to keep Linux modes, since programs of Windows and OneDrive read it anyway;
-  or one where the run's folder does not keep mode 700 after rein sets it (a USB disk without modes). rein
-  skips the files that `.worktreeinclude` lists and names each one. Two exceptions:
-  - the main checkout is itself on a Windows drive, where the originals are as exposed: they are copied;
-  - the user allowed it with `--worktrees <folder> --copy-ignored`. It is kept with that choice, and in the run's
+- **Ignored files are not copied to a place that cannot protect them** (lead, 2026-12-22 and 2026-12-23): one on
+  a Windows drive, also when it is mounted to keep Linux modes, since programs of Windows and OneDrive read it
+  anyway; or one where the run's folder does not keep mode 700 after rein sets it (a USB disk without modes).
+  This holds wherever the main checkout is, on a Windows drive too: ignored files often hold passwords. rein
+  skips the files that `.worktreeinclude` lists, names each one, and says which folder it is and why. Files it
+  does copy to such a folder are named too. Two exceptions:
+  - a run without `dir` (9.3) keeps getting its copies: it could not have asked;
+  - the user allowed it with `--worktrees <folder>|repo --copy-ignored`. It is kept with that choice, and in the run's
     record, which is what counts when a worktree is made again.
 - **A Windows drive is known by its filesystem** (`drvfs`, or `9p` with `aname=drvfs`, in `/proc/mounts`), not by
   `/mnt/<letter>`: the user can mount drives elsewhere (`wsl.conf`). This holds for every rule of this section.
@@ -672,8 +674,8 @@ folders and never the real `~/rein`. Security verifies steps 1 to 5.
    *Tests:* which choice wins; a key in `.rein/config.json` or a saved team is ignored; refused inside a session
    and on Windows; each row of 9.6, warnings included; `<stateDir>`, and `~/.config` with a project called
    `rein`; `/tmp` with a folder of another user in the path; a umask of 002; ignored files are
-   skipped and named in a place that keeps no modes and on a Windows drive that keeps them, and copied with each
-   exception; a drive mounted outside `/mnt` is recognised;
+   skipped and named in a place that keeps no modes and on a Windows drive that keeps them, the main checkout on
+   that drive too, and copied with each exception; a drive mounted outside `/mnt` is recognised;
    a version 5 run whose path has parentheses, or over 200 characters, is still resumed and added to, with a
    warning; a chosen disk that is not mounted
    creates nothing on the disk below; a place without write permission leaves no run, branch or folder; an

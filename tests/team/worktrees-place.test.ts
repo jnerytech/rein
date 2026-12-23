@@ -1,11 +1,11 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { reinConfigDir, reinStateDir } from '../../src/locations.js';
 import { lookupProject, runProject, setWorktrees, storageStatus, type WorktreesRequest } from '../../src/project.js';
 import { printStatus, removeCommand, stopRun } from '../../src/team/commands.js';
-import { prune } from '../../src/team/prune.js';
+import { prune, pruneRuns } from '../../src/team/prune.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { addMember, refreshMembers, resumeTeam, startTeam } from '../../src/team/launch.js';
 import { isWindowsDrive, type Machine } from '../../src/team/place-rules.js';
@@ -71,7 +71,9 @@ const start = (f: Fixture, worktrees = true): void => {
 const theRun = (f: Fixture): TeamRun => f.ports.runs.list()[0]!;
 const developer = (f: Fixture): TeamRun['members'][number] => theRun(f).members.find((m) => m.name === 'developer-01')!;
 const worktreeOf = (f: Fixture): string => developer(f).worktree!.root;
-const defaultPlace = (f: Fixture): string => join(reinStateDir(f.env), 'teams', 'worktrees');
+const defaultPlace = (f: Fixture): string => join(f.base, 'home', 'rein', 'shop', 'worktrees');
+/** Where the worktrees of a team with a version 5 record are. */
+const oldPlace = (f: Fixture): string => join(reinStateDir(f.env), 'teams', 'worktrees');
 const branches = (f: Fixture): string => sh(f.repo, 'branch', '--list', 'rein/*').trim();
 const recordFile = (f: Fixture): string => join(stateDir(f.env), `${theRun(f).run}.json`);
 
@@ -109,7 +111,7 @@ it('knows a Windows drive by its filesystem, wherever it is mounted', () => {
 });
 
 describe.skipIf(WINDOWS)('where worktrees go', () => {
-  it("is this project's choice, else the one for all projects, else the state folder", () => {
+  it("is this project's choice, else the one for all projects, else ~/rein", () => {
     const f = fixture();
     start(f);
     expect(worktreeOf(f)).toBe(join(defaultPlace(f), 'shop-team-01', 'developer-01'));
@@ -185,7 +187,6 @@ describe.skipIf(WINDOWS)('where worktrees go', () => {
       ['--worktrees', f.chosen, '--board', 'run'],
       ['--all-projects'],
       ['--copy-ignored'],
-      ['--worktrees', 'repo', '--copy-ignored'],
       ['--worktrees', 'default', '--copy-ignored'],
     ]) {
       expect(() => store(...argv), argv.join(' ')).toThrow('Usage');
@@ -202,6 +203,59 @@ describe.skipIf(WINDOWS)('where worktrees go', () => {
     expect(hasLeftovers('shop-team-01', f.repo, f.ports)).toBe(true);
     start(f);
     expect(theRun(f).run).toBe('shop-team-02');
+  });
+});
+
+describe.skipIf(WINDOWS)('the default place, ~/rein/<project>/worktrees', () => {
+  it('is shared by two projects with one name, each run with its own id and folder', () => {
+    const f = fixture();
+    start(f);
+    const g = { ...f, repo: gitRepo(join(f.base, 'other', 'shop')) };
+    start(g);
+    const [first, second] = f.ports.runs.list();
+    expect([first!.run, second!.run]).toEqual(['shop-team-01', 'shop-team-02']);
+    expect(second!.options.worktrees!.dir).toBe(join(defaultPlace(f), 'shop-team-02'));
+    for (const run of [first!, second!]) expect(existsSync(join(run.members[0]!.worktree!.root, 'a.txt'))).toBe(true);
+
+    stopRun(first!, f.ports);
+    expect(pruneRuns([first!], f.ports)).toEqual(['shop-team-01']);
+    expect(readdirSync(defaultPlace(f))).toEqual(['shop-team-02']);
+    expect(sh(g.repo, 'worktree', 'list')).toContain('shop-team-02');
+  });
+
+  it('is refused for a repository at ~/rein, with the command that chooses another, and nothing is made', () => {
+    const f = fixture('rein');
+    const g = { ...f, repo: gitRepo(join(f.base, 'home', 'rein')) };
+    expect(() => start(g)).toThrow(/is inside this repository\. .*rein project store --worktrees/);
+    nothingMade(g);
+    expect(existsSync(join(g.repo, 'rein'))).toBe(false);
+
+    choose(g, g.chosen);
+    start(g);
+    expect(worktreeOf(g)).toBe(join(g.chosen, theRun(g).run, 'developer-01'));
+  });
+
+  it('works when the home folder is a git repository, and says what that means', () => {
+    const f = fixture();
+    gitRepo(join(f.base, 'home'));
+    start(f);
+    expect(worktreeOf(f)).toBe(join(defaultPlace(f), 'shop-team-01', 'developer-01'));
+    expect(f.warnings.some((line) => line.includes('Your home folder is a git repository'))).toBe(true);
+  });
+
+  it.each(['the session', 'the worktree'])('has no run folder left when a start fails at %s', (which) => {
+    const f = fixture();
+    if (which === 'the session') {
+      f.ports.host.start = () => {
+        throw new Error('tmux went away');
+      };
+    } else {
+      const git = f.ports.git;
+      f.ports.git = (cwd, args, input) => (args[0] === 'worktree' && args[1] === 'add' ? { ok: false, out: '', err: 'disk full' } : git(cwd, args, input));
+    }
+    expect(() => start(f)).toThrow(which === 'the session' ? 'tmux went away' : 'disk full');
+    expect(readdirSync(defaultPlace(f))).toEqual([]);
+    nothingMade(f);
   });
 });
 
@@ -364,6 +418,23 @@ describe.skipIf(WINDOWS)('the place "repo"', () => {
     expect(existsSync(join(worktreeOf(f), 'a.txt'))).toBe(true);
   });
 
+  it('is refused when a part of its path appears, open to others, while rein is about to make it', () => {
+    const f = fixture();
+    choose(f, f.chosen);
+    const git = f.ports.git;
+    f.ports.git = (cwd, args, input) => {
+      // After the check of who can write on the path, and before the folders are made: once the run is claimed.
+      if (args.includes('--git-common-dir') && f.ports.runs.list().length > 0 && !existsSync(f.chosen)) {
+        mkdirSync(f.chosen);
+        chmodSync(f.chosen, 0o777);
+      }
+      return git(cwd, args, input);
+    };
+    expect(() => start(f)).toThrow(`Run chmod go-w`);
+    expect(existsSync(join(f.chosen, 'shop-team-01'))).toBe(false);
+    nothingMade(f);
+  });
+
   it('is refused as a link, or with a .gitignore that lets files through', () => {
     const f = fixture();
     mkdirSync(join(f.repo, '.rein'));
@@ -389,7 +460,12 @@ describe.skipIf(WINDOWS)('ignored files', () => {
     return f;
   };
   const copied = (f: Fixture): boolean => existsSync(join(worktreeOf(f), '.env'));
-  const skipped = 'developer-01: not copied, because the worktree\'s folder cannot protect them: .env.';
+  const skipped = 'developer-01: not copied: .env. The folder ';
+  const onDrive = 'is on a Windows drive, where Windows programs can read them';
+  const noModes = 'keeps no permissions, so others could read them';
+  /** What rein says of `.env`: whether it was copied, the run's folder and why that folder protects nothing. */
+  const said = (f: Fixture, what: 'copied' | 'not copied', why: string): string =>
+    `rein: developer-01: ${what}: .env. The folder ${theRun(f).options.worktrees!.dir} ${why}.${what === 'copied' ? '' : ' To have them copied for teams started from now on: rein project store --worktrees <folder>|repo --copy-ignored.'}`;
 
   it('are copied into a folder that keeps mode 700', () => {
     const f = withSecret(fixture());
@@ -399,43 +475,63 @@ describe.skipIf(WINDOWS)('ignored files', () => {
   });
 
   it.each([
-    ['a folder that does not keep modes', (): Partial<Machine> => ({ keepsMode: () => false })],
-    ['a Windows drive, also one that keeps modes', (f: Fixture): Partial<Machine> => windowsDrive(f.chosen)],
-  ])('are left out of %s, each named', (_, machine) => {
+    ['a folder that does not keep modes', noModes, (): Partial<Machine> => ({ keepsMode: () => false })],
+    ['a Windows drive, also one that keeps modes', onDrive, (f: Fixture): Partial<Machine> => windowsDrive(f.chosen)],
+    ['a Windows drive with the repository on it', onDrive, (f: Fixture): Partial<Machine> => windowsDrive(f.base)],
+    ['a folder without modes, with the repository on a Windows drive', noModes, (f: Fixture): Partial<Machine> => ({ ...windowsDrive(f.repo), keepsMode: () => false })],
+  ])('are left out of %s, each named with the folder and why', (_, why, machine) => {
     const f = withSecret(fixture());
     choose(f, f.chosen);
     f.ports.machine = machine(f);
     start(f);
     expect(copied(f)).toBe(false);
-    expect(f.warnings.some((line) => line.includes(skipped))).toBe(true);
+    expect(f.warnings).toContain(said(f, 'not copied', why));
   });
 
-  it('are copied to a Windows drive when the repository is on it too, and named', () => {
+  it('are copied to the default place, in the Linux home, when the repository is on a Windows drive', () => {
     const f = withSecret(fixture());
-    choose(f, f.chosen);
-    f.ports.machine = windowsDrive(f.base);
+    f.ports.machine = windowsDrive(f.repo);
     start(f);
     expect(copied(f)).toBe(true);
-    expect(f.warnings).toContain('rein: developer-01: copied to a Windows drive, where Windows programs can read them: .env.');
+    expect(f.warnings.filter((line) => line.includes('.env'))).toEqual([]);
   });
 
   it('are copied with --copy-ignored, and named each time, also when the worktree is made again', () => {
     const f = withSecret(fixture());
     f.ports.machine = windowsDrive(f.chosen);
     choose(f, f.chosen, { copyIgnored: true });
-    const onDrive = 'rein: developer-01: copied to a Windows drive, where Windows programs can read them: .env.';
     start(f);
     expect(copied(f)).toBe(true);
     expect(theRun(f).options.worktrees!.copyIgnored).toBe(true);
-    expect(f.warnings).toContain(onDrive);
+    const line = said(f, 'copied', onDrive);
+    expect(f.warnings).toContain(line);
 
     stopRun(theRun(f), f.ports);
-    // Stopping removes a worktree that holds no work; one still there is deleted by hand.
-    if (existsSync(worktreeOf(f))) sh(f.repo, 'worktree', 'remove', '--force', '--force', worktreeOf(f));
+    expect(existsSync(worktreeOf(f))).toBe(false);
     f.warnings.length = 0;
     resumeTeam(theRun(f), catalog, { interactive: false, now: NOW }, f.ports);
     expect(copied(f)).toBe(true);
-    expect(f.warnings).toContain(onDrive);
+    expect(f.warnings).toContain(line);
+  });
+
+  it('are copied with --copy-ignored and repo, and left out without it', () => {
+    const f = withSecret(fixture());
+    f.ports.machine = windowsDrive(f.base);
+    choose(f, 'repo');
+    start(f);
+    expect(copied(f)).toBe(false);
+    expect(f.warnings).toContain(said(f, 'not copied', onDrive));
+
+    stopRun(theRun(f), f.ports);
+    f.ports.runs.remove(theRun(f).run);
+    choose(f, 'repo', { copyIgnored: true });
+    start(f);
+    expect(theRun(f).options.worktrees!.copyIgnored).toBe(true);
+    expect(copied(f)).toBe(true);
+    // Choosing again without the flag takes the permission back.
+    choose(f, 'repo');
+    const record = join(reinConfigDir(f.env), 'projects', lookupProject(f.repo, f.env).key, 'project.json');
+    expect(readFileSync(record, 'utf8')).not.toContain('worktreesCopyIgnored');
   });
 });
 
@@ -453,11 +549,30 @@ describe.skipIf(WINDOWS)('a team with a version 5 record', () => {
 
     setTeam(theRun(f), { worktrees: true }, catalog, f.ports);
     expect(theRun(f).options.worktrees).not.toHaveProperty('dir');
-    expect(f.warnings.some((line) => line.includes('The chosen place counts from the next team.'))).toBe(true);
+    expect(f.warnings.some((line) => line.includes('Teams started from now on use the place'))).toBe(true);
     const { member } = addMember(theRun(f), 'developer', {}, catalog, NOW, f.ports);
-    expect(member.worktree!.root).toBe(join(defaultPlace(f), 'shop-team-01', member.name));
+    expect(member.worktree!.root).toBe(join(oldPlace(f), 'shop-team-01', member.name));
     expect(existsSync(join(member.worktree!.root, 'a.txt'))).toBe(true);
     expect(f.warnings.some((line) => line.includes('does not match as written'))).toBe(true);
+  });
+
+  it('still gets ignored files copied where nothing protects them, and named: it had no way to ask', () => {
+    const f = fixture();
+    write(join(f.repo, '.gitignore'), '.env\n');
+    write(join(f.repo, '.worktreeinclude'), '.env\n');
+    sh(f.repo, 'add', '.');
+    sh(f.repo, 'commit', '-q', '-m', 'ignore');
+    write(join(f.repo, '.env'), 'TOKEN=fake\n');
+    start(f, false);
+    const record = JSON.parse(readFileSync(recordFile(f), 'utf8')) as TeamRun;
+    record.schemaVersion = 5;
+    writeFileSync(recordFile(f), JSON.stringify(record));
+    f.ports.machine = { keepsMode: () => false };
+
+    setTeam(theRun(f), { worktrees: true }, catalog, f.ports);
+    const { member } = addMember(theRun(f), 'developer', {}, catalog, NOW, f.ports);
+    expect(existsSync(join(member.worktree!.root, '.env'))).toBe(true);
+    expect(f.warnings.some((line) => line.includes(`${member.name}: copied: .env.`))).toBe(true);
   });
 
   it('is refused only where others could change its files', () => {
@@ -466,8 +581,8 @@ describe.skipIf(WINDOWS)('a team with a version 5 record', () => {
     const record = JSON.parse(readFileSync(recordFile(f), 'utf8')) as TeamRun;
     record.schemaVersion = 5;
     writeFileSync(recordFile(f), JSON.stringify(record));
-    mkdirSync(defaultPlace(f), { recursive: true });
-    chmodSync(defaultPlace(f), 0o777);
+    mkdirSync(oldPlace(f), { recursive: true });
+    chmodSync(oldPlace(f), 0o777);
     expect(() => setTeam(theRun(f), { worktrees: true }, catalog, f.ports)).toThrow('Run chmod go-w');
     expect(theRun(f).options.worktrees).toBeUndefined();
   });

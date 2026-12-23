@@ -15,6 +15,7 @@ import { stateDir } from '../../src/team/registry.js';
 import { worktreesDir } from '../../src/team/workspace.js';
 import { realGit } from '../../src/team/worktree.js';
 import type { HostSpec } from '../../src/team/host.js';
+import { stubHome } from '../fakes/machine.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
 import { GIT_ENV, git, sh, worktrees } from '../fakes/repo.js';
@@ -44,6 +45,8 @@ function fixture(): Fixture {
   const base = realpathSync(tmpDir('rein-wtsteps-'));
   const repo = join(base, 'repo');
   mkdirSync(repo);
+  stubHome(base);
+  mkdirSync(join(base, '.claude'));
   sh(repo, 'init', '-q', '-b', 'main');
   writeFileSync(join(repo, '.gitignore'), '.env\n');
   writeFileSync(join(repo, '.worktreeinclude'), '.env\n');
@@ -60,17 +63,22 @@ function fixture(): Fixture {
 
 const start = (f: Fixture, def: TeamDef, cwd = f.repo) => startTeam(def, 'team', catalog, { cwd }, f.ports);
 const theRun = (f: Fixture) => f.ports.runs.list()[0]!;
+/** Where the worktrees of a run go without a choice: `~/rein/repo/worktrees/<run>`. */
+const runFolder = (f: Fixture, run: string) => join(f.base, 'rein', 'repo', 'worktrees', run);
 const memberOf = (f: Fixture, name: string) => theRun(f).members.find((m) => m.name === name)!;
 const startedIn = (f: Fixture) => Object.fromEntries(f.ports.host.starts.map((s) => [s.id.replace(/^rein-.*-(?=[a-z]+-\d+$)/, ''), s.spec.cwd]));
 const reinBranches = (f: Fixture) => sh(f.repo, 'branch', '--list', 'rein/*', '--format=%(refname:short)').split('\n').filter(Boolean);
 /** The runs that have a worktrees folder. */
 const worktreeRuns = (f: Fixture) => {
-  const dir = join(stateDir(f.env), 'worktrees');
+  const dir = join(f.base, 'rein', 'repo', 'worktrees');
   return existsSync(dir) ? readdirSync(dir) : [];
 };
 
 beforeEach(() => vi.spyOn(console, 'error').mockImplementation(() => {}));
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
 
 describe('start', () => {
   it('gives each member that writes code a worktree on its own branch, and leaves the reviewer in the main checkout', () => {
@@ -80,8 +88,8 @@ describe('start', () => {
     const dev = memberOf(f, 'developer-01');
     expect(run.options.worktrees).toEqual({ base: 'main', dir: expect.any(String), mount: expect.any(String) });
     expect(dev.worktree).toEqual({
-      root: join(worktreesDir(run.run, f.env), 'developer-01'),
-      cwd: join(worktreesDir(run.run, f.env), 'developer-01'),
+      root: join(runFolder(f, run.run), 'developer-01'),
+      cwd: join(runFolder(f, run.run), 'developer-01'),
       branch: `rein/${run.run}/developer-01`,
     });
     expect(existsSync(join(dev.worktree!.root, '.git'))).toBe(true);
@@ -214,8 +222,12 @@ describe('start', () => {
     sh(f.repo, 'branch', `rein/${first}/old`);
     const second = createRun(teamFromPersonas(['developer']), 'team', f.repo, {}, f.ports).run;
     expect(second).not.toBe(first);
-    mkdirSync(join(worktreesDir(second, f.env), 'old'), { recursive: true });
-    expect(createRun(teamFromPersonas(['developer']), 'team', f.repo, {}, f.ports).run).not.toBe(second);
+    mkdirSync(join(runFolder(f, second), 'old'), { recursive: true });
+    const third = createRun(teamFromPersonas(['developer']), 'team', f.repo, {}, f.ports).run;
+    expect(third).not.toBe(second);
+    // A folder left by a team from before the place could be chosen, under the state folder, takes its id too.
+    mkdirSync(join(worktreesDir(third, f.env), 'old'), { recursive: true });
+    expect(createRun(teamFromPersonas(['developer']), 'team', f.repo, {}, f.ports).run).not.toBe(third);
   });
 
   it("refuses to start in a folder Claude Code would ask about, and says which one to trust", () => {
@@ -241,7 +253,7 @@ describe('the lead guard', () => {
     start(f, teamFromPersonas(['developer']));
     const args = leadArgs(theRun(f), catalog, undefined, undefined, f.ports);
     const settings = JSON.parse(args[args.indexOf('--settings') + 1]!) as typeof without;
-    expect(settings.permissions.deny).toContain(`Edit(${absoluteRulePath(worktreesDir(theRun(f).run, f.env))}/**)`);
+    expect(settings.permissions.deny).toContain(`Edit(${absoluteRulePath(runFolder(f, theRun(f).run))}/**)`);
   });
 });
 
@@ -430,7 +442,7 @@ describe('worktree safety (SP-10)', () => {
     expect(() => addMember(run, 'developer', {}, catalog, NOW, f.ports)).toThrow(/developer-01: its worktree could not be created/);
     expect(reinBranches(f)).toEqual([]);
     expect(sh(f.repo, 'worktree', 'list', '--porcelain')).not.toContain('developer-01');
-    expect(existsSync(join(worktreesDir(run.run, f.env), 'developer-01'))).toBe(false);
+    expect(existsSync(join(runFolder(f, run.run), 'developer-01'))).toBe(false);
     failingHook(f, 0);
     const dev = addMember(f.ports.runs.read(run.run), 'developer', {}, catalog, NOW, f.ports).member;
     expect(dev.name).toBe('developer-01');
@@ -453,12 +465,12 @@ describe('worktree safety (SP-10)', () => {
     expect(worktrees(f.repo)).toContain(mine);
   });
 
-  it('records the physical folder of a worktree when the state folder is reached through a link', () => {
+  it('records the physical folder of a worktree when the home folder is reached through a link', () => {
     const f = fixture();
-    const real = join(f.base, 'real-state');
-    mkdirSync(real);
-    symlinkSync(real, join(f.base, 'link-state'), 'junction');
-    f.env.XDG_STATE_HOME = join(f.base, 'link-state');
+    const real = join(f.base, 'real-home');
+    mkdirSync(join(real, '.claude'), { recursive: true });
+    symlinkSync(real, join(f.base, 'link-home'), 'junction');
+    stubHome(join(f.base, 'link-home'));
     start(f, teamFromPersonas(['developer']));
     const dev = memberOf(f, 'developer-01');
     expect(dev.worktree!.root.startsWith(realpathSync(real))).toBe(true);

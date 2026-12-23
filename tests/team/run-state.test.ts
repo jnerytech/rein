@@ -306,5 +306,8 @@ describe('a record that names another run', () => {
     expect(() => readRun('b-team-01', folder)).toThrow(refused);
     expect(() => updateRun('b-team-01', (r) => void (r.stoppedAt = 'X'), { dir: folder })).toThrow(refused);
     expect(JSON.parse(readFileSync(join(folder, 'a-team-01.json'), 'utf8')).stoppedAt).toBeNull();
+    // A member can write the record: the name it carries never reaches the terminal as it is.
+    writeFileSync(join(folder, 'b-team-01.json'), JSON.stringify({ ...base, run: 'x\u001b]0;own\u0007y' }));
+    expect(() => readRun('b-team-01', folder)).toThrow(/names another run \("[^\u0000-\u001f]*"\)/);
   });
 });

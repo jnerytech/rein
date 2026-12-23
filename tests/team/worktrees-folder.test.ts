@@ -2,6 +2,7 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSyn
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
+import { setWorktrees } from '../../src/project.js';
 import { removeMember, stopRun } from '../../src/team/commands.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { addMember, refreshMembers, resumeTeam, runMemberSession, startTeam } from '../../src/team/launch.js';
@@ -13,12 +14,13 @@ import { setTeam } from '../../src/team/set.js';
 import { confirmDiscard, sweepRun } from '../../src/team/sweep.js';
 import { hasLeftovers, runWorktreesDir } from '../../src/team/workspace.js';
 import { realGit } from '../../src/team/worktree.js';
+import { stubHome } from '../fakes/machine.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { GIT_ENV, sh, write } from '../fakes/repo.js';
 import { tmpDir } from '../fakes/tmp.js';
 
 // ADR 0005, sections 9.3 and 9.5: a run records its own worktrees folder, a team with a version 5 record keeps
-// the folder under the state folder, and rein deletes only what it can tell it made. Real git and real record files; the state folder is reached through a link.
+// the folder under the state folder, and rein deletes only what it can tell it made. Real git and real record files; the home and state folders are reached through links.
 
 const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
 const NOW = new Date('2026-12-22T12:00:00Z');
@@ -28,8 +30,10 @@ interface Fixture {
   repo: string;
   env: NodeJS.ProcessEnv;
   ports: FakePorts;
-  /** `<stateDir>/worktrees` with its links resolved: where the runs' folders are without another choice. */
+  /** `~/rein/repo/worktrees` with its links resolved: where the runs' folders are without another choice. */
   place: string;
+  /** `<stateDir>/worktrees` with its links resolved: where those of a version 5 record are. */
+  old: string;
 }
 
 function fixture(): Fixture {
@@ -41,14 +45,19 @@ function fixture(): Fixture {
   sh(repo, 'add', '.');
   sh(repo, 'commit', '-q', '-m', 'a');
   mkdirSync(join(base, 'state-real'));
+  mkdirSync(join(base, 'home-real'));
   // A junction on Windows, which needs no extra right; elsewhere an ordinary link.
   symlinkSync(join(base, 'state-real'), join(base, 'state'), 'junction');
-  const env: NodeJS.ProcessEnv = { ...GIT_ENV, XDG_STATE_HOME: join(base, 'state'), XDG_CONFIG_HOME: join(base, 'config'), HOME: base };
+  symlinkSync(join(base, 'home-real'), join(base, 'home'), 'junction');
+  stubHome(join(base, 'home'));
+  mkdirSync(join(base, 'home', '.claude'));
+  const env: NodeJS.ProcessEnv = { ...GIT_ENV, XDG_STATE_HOME: join(base, 'state'), XDG_CONFIG_HOME: join(base, 'config'), HOME: join(base, 'home') };
   const ports = fakePorts(NOW, env);
   ports.git = realGit(env);
   // The record files matter here: what version each write leaves.
   Object.assign(ports, { runs: fsRunStore({ dir: stateDir(env) }) });
-  return { base, repo, env, ports, place: join(base, 'state-real', 'rein', 'teams', 'worktrees') };
+  const place = join(base, 'home-real', 'rein', 'repo', 'worktrees');
+  return { base, repo, env, ports, place, old: join(base, 'state-real', 'rein', 'teams', 'worktrees') };
 }
 
 const theRun = (f: Fixture): TeamRun => f.ports.runs.list()[0]!;
@@ -68,6 +77,15 @@ function asVersion5(f: Fixture): void {
   record.schemaVersion = 5;
   delete record.options.worktrees?.dir;
   writeFileSync(file, JSON.stringify(record));
+}
+
+/** A team started when the worktrees were under the state folder: its folder is there, and its record names none. */
+function startAsBefore(f: Fixture): void {
+  const at = { env: f.env, machine: f.ports.machine };
+  setWorktrees(f.repo, { value: f.old }, at);
+  start(f);
+  setWorktrees(f.repo, { value: 'default' }, at);
+  asVersion5(f);
 }
 
 /** Saves a conversation for each member, under the folder it works in. */
@@ -99,7 +117,10 @@ beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
   vi.spyOn(console, 'log').mockImplementation(() => {});
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
 
 describe('a new run', () => {
   it('records its worktrees folder, with links resolved, and version 7', () => {
@@ -130,7 +151,7 @@ describe('the folder of a run', () => {
   it('is the one under the state folder when the record names none, and no other that rein would not record', () => {
     const f = fixture();
     const named = (dir: unknown) => ({ run: 'a-01', options: { lang: 'en', worktrees: { base: 'main', dir } } }) as unknown as TeamRun;
-    expect(runWorktreesDir(named(undefined), f.env)).toBe(join(f.place, 'a-01'));
+    expect(runWorktreesDir(named(undefined), f.env)).toBe(join(f.old, 'a-01'));
     for (const dir of [7, null, '', 'relative/a-01', f.place, join(f.place, 'b-01'), `${f.place}/x/../a-01`, `${join(f.place, 'a-01')}/`, '/']) {
       expect(() => runWorktreesDir(named(dir), f.env), String(dir)).toThrow('is not one rein makes for this run');
     }
@@ -173,9 +194,8 @@ describe('the folder of a run', () => {
 describe('a team with a version 5 record', () => {
   it('is resumed, added to and refreshed in the old folder, with its conversations, and stays at 5', () => {
     const f = fixture();
-    start(f);
-    asVersion5(f);
-    const folder = join(f.place, theRun(f).run);
+    startAsBefore(f);
+    const folder = join(f.old, theRun(f).run);
     expect(runWorktreesDir(theRun(f), f.env)).toBe(folder);
     saveConversations(f);
     expect(resumes(f, 'developer-01')).toBe(true);
@@ -202,10 +222,9 @@ describe('a team with a version 5 record', () => {
 
   it('is swept, has a member removed, is stopped and is pruned from the old folder', () => {
     const f = fixture();
-    start(f);
+    startAsBefore(f);
     addMember(theRun(f), 'developer', {}, catalog, NOW, f.ports);
-    asVersion5(f);
-    const folder = join(f.place, theRun(f).run);
+    const folder = join(f.old, theRun(f).run);
     write(join(folder, 'developer-01', 'wip.txt'), 'wip');
 
     removeMember(theRun(f), 'developer-02', () => undefined, {}, NOW, f.ports);
@@ -232,8 +251,9 @@ describe('a team with a version 5 record', () => {
     setTeam(theRun(f), { worktrees: true }, catalog, f.ports);
     expect(onDisk(f).schemaVersion).toBe(5);
     expect(onDisk(f).options.worktrees).not.toHaveProperty('dir');
+    expect(f.ports.warnings.join('\n')).toContain("keeps its worktrees in rein's state folder");
     addMember(theRun(f), 'developer', {}, catalog, NOW, f.ports);
-    expect(memberNamed(f, 'developer-02').worktree!.root).toBe(join(f.place, theRun(f).run, 'developer-02'));
+    expect(memberNamed(f, 'developer-02').worktree!.root).toBe(join(f.old, theRun(f).run, 'developer-02'));
 
     setTeam(theRun(f), { worktrees: false }, catalog, f.ports);
     setTeam(theRun(f), { worktrees: true }, catalog, f.ports);
@@ -245,13 +265,14 @@ describe('a team with a version 5 record', () => {
 // ADR 0005, section 9.5: what rein deletes. The record is a file a member can write, so it is checked against git and the disk.
 describe('safe removal', () => {
   /** A run of one developer, stopped, with everything in its worktree merged: nothing but the checks keeps it. */
-  function merged(f = fixture()) {
-    start(f);
+  function merged(f = fixture(), version = 7) {
+    if (version === 5) startAsBefore(f);
+    else start(f);
     stopRun(theRun(f), { ...f.ports, git: () => ({ ok: false, out: '', err: 'kept for the test' }) });
     f.ports.warnings.length = 0;
     const { run } = theRun(f);
     const member = memberNamed(f, 'developer-01').worktree!;
-    return { f, run, folder: join(f.place, run), wt: member.root, branch: member.branch };
+    return { f, run, folder: join(version === 5 ? f.old : f.place, run), wt: member.root, branch: member.branch };
   }
   const change = (f: Fixture, edit: (run: TeamRun) => void) => f.ports.runs.update(theRun(f).run, edit);
   const branches = (f: Fixture) => sh(f.repo, 'branch', '--format=%(refname:short)').split('\n');
@@ -380,8 +401,7 @@ describe('safe removal', () => {
   });
 
   it.each([6, 5])('keeps the run folder that became a link, and what it leads to (record version %i)', (version) => {
-    const { f, folder, branch } = merged();
-    if (version === 5) asVersion5(f);
+    const { f, folder, branch } = merged(fixture(), version);
     const moved = join(f.base, 'moved');
     renameSync(folder, moved);
     symlinkSync(moved, folder, 'junction');
@@ -392,12 +412,11 @@ describe('safe removal', () => {
   });
 
   it.each([6, 5])('leaves an empty run folder that is a link, and says so, when the run is pruned (record version %i)', (version) => {
-    const { f, run, folder } = merged();
+    const { f, run, folder } = merged(fixture(), version);
     // Removed and swept: the record names no worktree any more, so only the folder is left to prune.
     removeMember(theRun(f), 'developer-01', () => undefined, {}, NOW, f.ports);
     sweepRun(run, f.ports, { members: ['developer-01'], leaving: true });
     expect(memberNamed(f, 'developer-01').worktree).toBeUndefined();
-    if (version === 5) asVersion5(f);
     const moved = join(f.base, 'moved');
     renameSync(folder, moved);
     symlinkSync(moved, folder, 'junction');

@@ -4,7 +4,7 @@ import { RefusedError, UsageError } from '../args.js';
 import { reinStateDir } from '../locations.js';
 import type { PermissionMode, Tier } from '../options.js';
 import { isSessionAlive, nextSessionName, procStartTime } from '../session-name.js';
-import { heldByWindows, openPlain, readPlain, removeFile, sleepSync, tempPathOf, writeJsonAtomic, writeNewFile, type OpenPorts } from '../fs-util.js';
+import { heldByWindows, openPlain, plain, readPlain, removeFile, sleepSync, tempPathOf, writeJsonAtomic, writeNewFile, type OpenPorts } from '../fs-util.js';
 import { migrateRun, NewerRunError, olderRunMessage, MIN_WRITTEN_VERSION, PROGRAM_VERSION, RUN_SCHEMA_VERSION, type ReadRun, type RunMember, type RunPermission, type RunTier, type TeamRun } from '../shared/run-record.js';
 import type { RunStore } from './ports.js';
 
@@ -182,7 +182,7 @@ export function readRun(id: string, dir: string = stateDir()): ReadRun {
   const path = join(dir, `${id}.json`);
   if (!existsSync(path)) throw new UsageError(`No team run "${id}". See rein team list.`);
   const run = migrateRun(JSON.parse(recordText(path)));
-  if (run.run !== id) throw new RefusedError(`The record ${path} names another run ("${run.run}"), so rein does not use it.`);
+  if (run.run !== id) throw new RefusedError(`The record ${plain(path)} names another run ("${plain(String(run.run))}"), so rein does not use it.`);
   return run;
 }
 

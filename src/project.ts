@@ -93,6 +93,8 @@ export interface ProjectRecord {
   profiles?: AcceptedProfile[];
   /** Where the worktrees of this project's new teams go (ADR 0005, section 9). Only the user's configuration says it. */
   worktrees?: WorktreesChoice;
+  /** `--copy-ignored` with `repo`; a chosen folder keeps its own in `worktrees` (ADR 0005, section 9.6). */
+  worktreesCopyIgnored?: true;
   /** The profile this project's sessions use (`rein profile use`), item 4 of ADR 0018. A name, never a key. */
   profile?: string;
   /**
@@ -1051,15 +1053,17 @@ function savedTeamNames(dir: string): string[] {
  * The user's choice of where the worktrees of the project of `cwd` go, and whose it is (ADR 0005, section 9.1):
  * this project's, else the one for all projects, else none. A file that cannot be read stops what asks.
  */
-export function worktreesChoice(cwd: string, env: NodeJS.ProcessEnv = process.env): { choice?: WorktreesChoice; source: ChoiceSource } {
+export function worktreesChoice(cwd: string, env: NodeJS.ProcessEnv = process.env): { choice?: WorktreesChoice; source: ChoiceSource; copyIgnored?: true } {
   const file = recordFile(env, lookupProject(cwd, env).key);
-  const own: unknown = readRecord(file)?.worktrees;
+  const record = readRecord(file);
+  const own: unknown = record?.worktrees;
   const all = allProjectsChoice(env);
   if (own !== undefined) {
     if (own !== 'repo' && !isChosenFolder(own)) throw new RefusedError(`${file}: "worktrees" is not a choice rein wrote; fix or delete it`);
-    return { choice: own, source: 'project' };
+    const copy = own === 'repo' ? record!.worktreesCopyIgnored : own.copyIgnored;
+    return { choice: own, source: 'project', ...(copy === true ? { copyIgnored: true } : {}) };
   }
-  return all ? { choice: all, source: 'all' } : { source: 'default' };
+  return all ? { choice: all, source: 'all', ...(all.copyIgnored ? { copyIgnored: true } : {}) } : { source: 'default' };
 }
 
 /** Where the worktrees of new teams go, as `rein project store` and, with its own `line`, the menu say it. */
@@ -1067,12 +1071,7 @@ export function worktreesLine(cwd: string, env: NodeJS.ProcessEnv = process.env,
   try {
     const { choice, source } = worktreesChoice(cwd, env);
     const root = realRoot(contextRoot(cwd));
-    const place =
-      choice === undefined
-        ? join(reinStateDir(env), 'teams', 'worktrees')
-        : choice === 'repo'
-          ? repoPlace(root)
-          : dirname(chosenRunFolder(choice, source, 'run', root));
+    const place = choice === 'repo' ? repoPlace(root) : dirname(chosenRunFolder(choice, source, 'run', root));
     return line(plain(place), t.worktreesSources[source]);
   } catch (err) {
     if (!(err instanceof RefusedError)) throw err;
@@ -1081,7 +1080,7 @@ export function worktreesLine(cwd: string, env: NodeJS.ProcessEnv = process.env,
 }
 
 /** Keeps this project's choice in its record, or removes it. */
-function saveProjectWorktrees(cwd: string, env: NodeJS.ProcessEnv, choice: WorktreesChoice | undefined, t: StorageTexts): void {
+function saveProjectWorktrees(cwd: string, env: NodeJS.ProcessEnv, choice: WorktreesChoice | undefined, t: StorageTexts, copyIgnored = false): void {
   const lookup = lookupProject(cwd, env);
   withProjectLock(
     lookup.key,
@@ -1089,7 +1088,7 @@ function saveProjectWorktrees(cwd: string, env: NodeJS.ProcessEnv, choice: Workt
     () => {
       if (choice === undefined && readRecord(recordFile(env, lookup.key))?.worktrees === undefined) return;
       const own = lookup.moved ? {} : { name: projectName(lookup.root), path: lookup.root, remote: originRemote(lookup.root) };
-      writeRecord(env, lookup.key, { ...own, worktrees: choice });
+      writeRecord(env, lookup.key, { ...own, worktrees: choice, worktreesCopyIgnored: choice === 'repo' && copyIgnored ? true : undefined });
     },
     t,
   );
@@ -1128,7 +1127,7 @@ export function setWorktrees(cwd: string, request: WorktreesRequest, opts: Workt
   if (!allProjects && !isProject(cwd)) refuse(t.notProject(cwd));
   const save = (choice: WorktreesChoice | undefined): void => {
     if (allProjects) saveAllProjectsChoice(env, choice === 'repo' ? undefined : choice);
-    else saveProjectWorktrees(cwd, env, choice, t);
+    else saveProjectWorktrees(cwd, env, choice, t, copyIgnored);
   };
   const after = (): string[] => [
     ...(allProjects && isProject(cwd) && worktreesChoice(cwd, env).source === 'project' ? [t.worktreesOwnWins] : []),
@@ -1727,7 +1726,7 @@ export function runProject(
   const copyIgnored = flag('--copy-ignored');
   if (worktrees !== undefined) {
     // On its own: it moves no file. `--copy-ignored` is about a folder.
-    if (rest.length || (copyIgnored && (worktrees === 'repo' || worktrees === 'default'))) throw usage;
+    if (rest.length || (copyIgnored && worktrees === 'default')) throw usage;
     const request = { value: worktrees, allProjects, copyIgnored };
     for (const line of setWorktrees(cwd, request, { env, texts: t, place: opts.place, platform: opts.platform, machine: opts.machine })) out(line);
     return;

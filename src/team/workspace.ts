@@ -38,7 +38,7 @@ export type NoWorktrees = 'off' | 'not-git' | 'bare' | 'detached' | 'unborn' | '
 /** What a team's worktrees are based on, or why it has none. */
 export type WorktreeBase = { base: string; repo: string } | { reason: NoWorktrees };
 
-/** Where a new run's worktrees go, and where those of a record without `dir` are: `<stateDir>/worktrees/<run>`. */
+/** Where the worktrees of a record without `dir` are, from before the place could be chosen: `<stateDir>/worktrees/<run>`. */
 export function worktreesDir(run: string, env: NodeJS.ProcessEnv = process.env): string {
   return join(stateDir(env), 'worktrees', run);
 }
@@ -209,10 +209,10 @@ export interface PlaceRequest {
   oldRecord?: boolean;
 }
 
-/** The folder the worktrees of a new run go in by the user's choice, as it is named, links not resolved. */
-function namedRunFolder(run: string, cwd: string, repo: string, env: NodeJS.ProcessEnv): { folder: string; choice?: WorktreesChoice } {
-  const { choice, source } = worktreesChoice(cwd, env);
-  return choice === undefined ? { folder: worktreesDir(run, env) } : { choice, folder: chosenRunFolder(choice, source, run, repo) };
+/** The folder the worktrees of a new run go in, by the user's choice or the default, as it is named, links not resolved. */
+function namedRunFolder(run: string, cwd: string, repo: string, env: NodeJS.ProcessEnv): { folder: string; choice?: WorktreesChoice; copyIgnored?: true } {
+  const { choice, source, copyIgnored } = worktreesChoice(cwd, env);
+  return { choice, copyIgnored, folder: chosenRunFolder(choice, source, run, repo) };
 }
 
 /** The warnings a command has said: a team of twenty members says each once. */
@@ -260,7 +260,8 @@ function judgeRunFolder(
  */
 export function choosePlace(run: string, lang: string, ports: TeamPorts, request: PlaceRequest): { dir: string; mount: string; copyIgnored?: true } {
   const texts = textsFor(lang).place;
-  const { folder: named, choice } = request.oldRecord ? { folder: worktreesDir(run, ports.env), choice: undefined } : namedRunFolder(run, request.cwd, request.repo, ports.env);
+  const old = { folder: worktreesDir(run, ports.env), choice: undefined, copyIgnored: undefined };
+  const { folder: named, choice, copyIgnored } = request.oldRecord ? old : namedRunFolder(run, request.cwd, request.repo, ports.env);
   // The disk of a chosen folder may be away: nothing is made on what is under its mount point.
   if (typeof choice === 'object' && !isMounted(choice.mount, ports.deviceOf)) throw new WorktreeError(texts.unmounted(plain(named), plain(choice.mount)));
   const inRepo = choice === 'repo' ? repoPlaceRefusal(request.repo, texts) : undefined;
@@ -274,9 +275,9 @@ export function choosePlace(run: string, lang: string, ports: TeamPorts, request
   const disk = diskOf(folder, ports.deviceOf);
   if ('unreadable' in disk) throw new WorktreeError(texts.unreadable(plain(folder), disk.unreadable));
   if ('unwritable' in disk) throw new WorktreeError(texts.unwritable(plain(folder)));
-  const older = request.oldRecord && worktreesChoice(request.cwd, ports.env).choice !== undefined ? [texts.oldPlace] : [];
+  const older = request.oldRecord ? [texts.oldPlace] : [];
   warnOnce(ports, [...judged.warnings, ...older]);
-  return { dir: folder, mount: disk.mount, ...(typeof choice === 'object' && choice.copyIgnored ? { copyIgnored: true } : {}) };
+  return { dir: folder, mount: disk.mount, ...(copyIgnored ? { copyIgnored: true } : {}) };
 }
 
 /** Whether something is at `path`, a link that leads nowhere included. */
@@ -294,8 +295,10 @@ function isPresent(path: string): boolean {
  * folder or where a run started in `cwd` would get it now. A run id with leftovers is not used again (ADR 0005, B2).
  */
 export function hasLeftovers(run: string, repo: string, ports: TeamPorts, cwd: string = repo): boolean {
-  // A link left there takes the folder too, also when it leads nowhere.
-  if ([worktreesDir(run, ports.env), namedRunFolder(run, cwd, repo, ports.env).folder].some(isPresent)) return true;
+  // A link left there takes the folder too, also when it leads nowhere. The default place and the state folder
+  // are looked at whatever the choice is now: an older run of this id may have left something there.
+  const folders = [worktreesDir(run, ports.env), chosenRunFolder(undefined, 'default', run, repo), namedRunFolder(run, cwd, repo, ports.env).folder];
+  if (folders.some(isPresent)) return true;
   const refs = ports.git(repo, ['for-each-ref', '--count=1', '--format=%(refname)', `refs/heads/rein/${run}/`]);
   return refs.ok && refs.out.trim() !== '';
 }
@@ -332,7 +335,7 @@ function deniedByGit(run: TeamRun, spec: WorktreeSpec, git: Git, lang: string): 
  * the record, which a member can write.
  */
 function ownRunFolders(run: TeamRun, repo: string, env: NodeJS.ProcessEnv): string[] {
-  const folders = [worktreesDir(run.run, env)];
+  const folders = [worktreesDir(run.run, env), chosenRunFolder(undefined, 'default', run.run, repo)];
   try {
     const { choice, source } = worktreesChoice(run.cwd, env);
     const all = allProjectsChoice(env);
@@ -470,16 +473,26 @@ export function ensureWorktree(run: TeamRun, member: RunMember, mode: EnsureMode
   if (judged.refusal) throw new WorktreeError(`${member.name}: ${judged.refusal}`);
   warnOnce(ports, judged.warnings);
   const { exposed, windowsDrive } = makeRunFolder(run, member, spec, ports);
-  // An ignored file is often a secret: not where others could read it, unless it is there already or the user said so.
-  const skipIgnored = exposed && run.options.worktrees?.copyIgnored !== true && !isWindowsDrive(physical(spec.repo), machineOf(ports.machine).mounts());
+  // Asked again now that the whole path is there: someone else may have made a part of it meanwhile.
+  const whole = makingRefusal(run, member, spec, ports);
+  if (whole.refusal) {
+    removeRunFolder(run, ports);
+    throw new WorktreeError(`${member.name}: ${whole.refusal}`);
+  }
+  // An ignored file is often a secret: not where others could read it, unless the user said so. A team from before
+  // the place could be chosen has no way to say it, and keeps getting its copies.
+  const skipIgnored = exposed && namesWorktreesDir(run) && run.options.worktrees?.copyIgnored !== true;
   const texts = textsFor(run.options.lang).place;
+  const where = (): [folder: string, why: string] => [plain(dirname(spec.path)), windowsDrive ? texts.onWindowsDrive : texts.keepsNoModes];
   const named = (files: string[]): string => files.map(plain).join(', ');
   try {
     const made = create(ports.git, spec, { lockReason: lockReasonFor(run), cwd: realRoot(run.cwd), existingBranch, skipIgnored });
-    if (made.skipped.length) ports.out.warn(`rein: ${texts.ignoredSkipped(member.name, named(made.skipped))}`);
-    if (windowsDrive && made.copied.length) ports.out.warn(`rein: ${texts.ignoredOnWindows(member.name, named(made.copied))}`);
+    if (made.skipped.length) ports.out.warn(`rein: ${texts.ignoredSkipped(member.name, named(made.skipped), ...where())}`);
+    if (exposed && made.copied.length) ports.out.warn(`rein: ${texts.ignoredExposed(member.name, named(made.copied), ...where())}`);
   } catch (err) {
     const why = (err as Error).message;
+    // The folder made for this worktree does not stay behind with nothing in it (ADR 0005, section 9.10).
+    removeRunFolder(run, ports);
     throw new WorktreeError(
       mode === 'again'
         ? `${member.name}: its worktree could not be created again (${why}); run rein team resume after fixing it`

@@ -66,7 +66,8 @@ const { lastChoicesPath, MenuCancelled, menuLanguage, NONE, runInteractive } = a
 const { runTeamMenu } = await import('../src/team/menu.js');
 const { NO_PROFILE } = await import('../src/profile-menu.js');
 const { builtinPersonaDir, loadPersonas } = await import('../src/personas.js');
-const { reinStateDir } = await import('../src/locations.js');
+const { home } = await import('../src/locations.js');
+const { runFolderName } = await import('../src/team/registry.js');
 
 // The built-in personas are English only (ADR 0016): the persona language is asked only for a persona that
 // has another. A user's file named like a built-in is a complement (ADR 0017), so the test's built-in folder
@@ -78,6 +79,9 @@ writeFileSync(join(testBuiltin, 'pt-BR', 'architect.md'), '---\nname: architect\
 const catalog = loadPersonas(testBuiltin, '/nonexistent');
 let cwd: string;
 const savedEnv = { ...process.env };
+
+/** Where the worktrees of the project in `cwd` go without a choice (ADR 0005, section 9.1). */
+const defaultWorktrees = (): string => join(home(), 'rein', runFolderName(cwd), 'worktrees');
 
 beforeEach(() => {
   delete process.env.REIN_LANG;
@@ -479,7 +483,7 @@ describe('Project settings (ADR 0007, step 3)', () => {
       'Git ignores .rein/: no',
       'Specs in git: no',
       'Board: one per team',
-      ...(WINDOWS ? [] : [`Worktrees: ${join(reinStateDir(), 'teams', 'worktrees')} (the default)`]),
+      ...(WINDOWS ? [] : [`Worktrees: ${defaultWorktrees()} (the default)`]),
     ]);
     expect(hasEscHint(screen)).toBe(true);
   });
@@ -714,7 +718,7 @@ describe('Project settings (ADR 0007, step 3)', () => {
       'Git ignora .rein/: não',
       'Specs no git: não',
       'Board: um por equipe',
-      ...(WINDOWS ? [] : [`Pasta das worktrees: ${join(reinStateDir(), 'teams', 'worktrees')} (o padrão)`]),
+      ...(WINDOWS ? [] : [`Pasta das worktrees: ${defaultWorktrees()} (o padrão)`]),
     ]);
   });
 

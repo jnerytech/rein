@@ -8,6 +8,7 @@ import { acceptedConnections } from '../../src/project.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { addMember, refreshMembers, resumeTeam, startTeam } from '../../src/team/launch.js';
 import { realGit } from '../../src/team/worktree.js';
+import { stubHome } from '../fakes/machine.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { GIT_ENV, sh, write } from '../fakes/repo.js';
 import { tmpDir } from '../fakes/tmp.js';
@@ -35,6 +36,8 @@ function fixture(env: NodeJS.ProcessEnv = {}, answer: boolean | 'no terminal' = 
   const base = realpathSync(tmpDir('rein-connection-'));
   const repo = join(base, 'repo');
   mkdirSync(repo);
+  stubHome(base);
+  mkdirSync(join(base, '.claude'));
   sh(repo, 'init', '-q', '-b', 'main');
   write(join(repo, 'a.txt'), 'a');
   sh(repo, 'add', '.');
@@ -67,7 +70,10 @@ const stopped = (run: () => void): string => {
 };
 
 beforeEach(() => vi.spyOn(console, 'error').mockImplementation(() => {}));
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
 
 describe("a project's own gateway, at start", () => {
   it('asks before anything starts, and a no leaves no run, no session and no lead', () => {

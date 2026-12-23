@@ -3,13 +3,13 @@ import { dirname, join, resolve, sep } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RefusedError } from '../../src/args.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
+import { stubHome } from '../fakes/machine.js';
 import { printStatus, removeCommand, removeMember, stopRun } from '../../src/team/commands.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { addMember, refreshMembers, resumeTeam, runMemberSession, startTeam } from '../../src/team/launch.js';
 import { prune, pruneRuns } from '../../src/team/prune.js';
 import { setTeam } from '../../src/team/set.js';
 import { sweepRun } from '../../src/team/sweep.js';
-import { worktreesDir } from '../../src/team/workspace.js';
 import { realGit } from '../../src/team/worktree.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
@@ -28,7 +28,7 @@ interface Fixture {
   repo: string;
   env: NodeJS.ProcessEnv;
   ports: FakePorts;
-  /** The disk's mount point: the folder that holds the runs' worktrees folders. */
+  /** The disk's mount point: the folder that holds the runs' worktrees folders, `~/rein/repo/worktrees`. */
   disk: string;
   unmount(): void;
   mount(): void;
@@ -45,7 +45,9 @@ function fixture(): Fixture {
   const env: NodeJS.ProcessEnv = { ...GIT_ENV, XDG_STATE_HOME: join(base, 'state'), XDG_CONFIG_HOME: join(base, 'config'), HOME: base };
   const ports = fakePorts(NOW, env);
   ports.git = realGit(env);
-  const disk = dirname(worktreesDir('any', env));
+  stubHome(base);
+  mkdirSync(join(base, '.claude'));
+  const disk = join(base, 'rein', 'repo', 'worktrees');
   mkdirSync(disk, { recursive: true });
   const away = `${disk}.away`;
   let mounted = true;
@@ -133,7 +135,10 @@ function expectRefused(f: ReturnType<typeof started>, run: () => unknown, folder
 }
 
 beforeEach(() => vi.spyOn(console, 'error').mockImplementation(() => {}));
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
 
 describe('the mount point of a run', () => {
   it('is recorded at the start: the topmost folder on the disk of the worktrees', () => {
@@ -440,7 +445,7 @@ describe('the commands that refuse while the disk is not mounted', () => {
     setTeam(theRun(f), { worktrees: false }, catalog, f.ports);
     const before = theRun(f);
     f.unmount();
-    expectRefused(f, () => setTeam(theRun(f), { worktrees: true }, catalog, f.ports), worktreesDir(before.run, f.env));
+    expectRefused(f, () => setTeam(theRun(f), { worktrees: true }, catalog, f.ports), join(f.disk, before.run));
     expect(theRun(f)).toEqual(before);
   });
 

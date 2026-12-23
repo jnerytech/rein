@@ -12,6 +12,7 @@ import { memberPreamble, teamDescription } from '../../src/team/member.js';
 import { realPorts, type TeamPorts } from '../../src/team/ports.js';
 import { setTeam, type TeamSetting } from '../../src/team/set.js';
 import { realGit } from '../../src/team/worktree.js';
+import { stubHome } from '../fakes/machine.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
 import { GIT_ENV, sh } from '../fakes/repo.js';
@@ -28,6 +29,8 @@ function team(def: TeamDef, { repo = false } = {}) {
   const base = realpathSync(tmpDir('rein-set-'));
   const cwd = join(base, 'shop');
   mkdirSync(cwd);
+  stubHome(base);
+  mkdirSync(join(base, '.claude'));
   const env: NodeJS.ProcessEnv = { ...GIT_ENV, XDG_CONFIG_HOME: join(base, 'config'), XDG_STATE_HOME: join(base, 'state'), HOME: base };
   const fake: FakePorts = fakePorts(NOW, env);
   const { runs, sessions } = realPorts(env);
@@ -65,7 +68,10 @@ function team(def: TeamDef, { repo = false } = {}) {
 }
 
 beforeEach(() => vi.spyOn(console, 'error').mockImplementation(() => {}));
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
 
 describe('rein team set --tier', () => {
   it('resolves every session again, keeps what was set by hand and restarts the members that changed', () => {

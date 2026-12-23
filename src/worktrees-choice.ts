@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { writeJsonAtomic } from './fs-util.js';
-import { reinConfigDir } from './locations.js';
+import { home, reinConfigDir } from './locations.js';
 import { RefusedError } from './args.js';
 import { runFolderName } from './team/registry.js';
 
@@ -69,9 +69,13 @@ export function saveAllProjectsChoice(env: NodeJS.ProcessEnv, choice: ChosenFold
   writeJsonAtomic(userConfigFile(env), { ...old, worktrees: choice });
 }
 
-/** The folder of the worktrees of `run`, in the chosen place; `repo` is the project's main checkout. */
-export function chosenRunFolder(choice: WorktreesChoice, source: ChoiceSource, run: string, repo: string): string {
+/**
+ * The folder of the worktrees of `run`, in the chosen place, or with no choice in `~/rein/<project>/worktrees`
+ * (section 9.1); `repo` is the project's main checkout.
+ */
+export function chosenRunFolder(choice: WorktreesChoice | undefined, source: ChoiceSource, run: string, repo: string): string {
   if (choice === 'repo') return join(repo, '.rein', 'worktrees', run);
-  // For all projects, each has its folder, named as its run ids are.
-  return source === 'all' ? join(choice.dir, runFolderName(repo), 'worktrees', run) : join(choice.dir, run);
+  // A folder for one project holds its runs. One for all projects, the default included, has a folder for each, named as its run ids are.
+  if (choice && source !== 'all') return join(choice.dir, run);
+  return join(choice?.dir ?? join(home(), 'rein'), runFolderName(repo), 'worktrees', run);
 }
