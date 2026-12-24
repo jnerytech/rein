@@ -159,9 +159,10 @@ describe('the system prompt file of a session', () => {
       process.argv = ['node', 'rein', '--developer', '--print-cmd'];
       // Importing the command line runs it.
       await import('../src/cli.js');
-      // With claude installed, the line starts with its program by its full path; PowerShell calls a quoted one with `&`.
+      // With claude installed, the line starts with its program by its full path, a Windows one under Git Bash; PowerShell calls
+      // a quoted one with `&`.
       const powershell = terminalShell() === 'powershell';
-      const program = powershell ? /^(& \{ \$PSNativeCommandArgumentPassing = 'Legacy'; )?(claude|& '.*claude(\.exe)?') / : /^(claude|['"]?\/.*\/claude['"]?) /;
+      const program = powershell ? /^(& \{ \$PSNativeCommandArgumentPassing = 'Legacy'; )?(claude|& '.*claude(\.exe)?') / : /^(claude|['"]?\/.*\/claude['"]?|'[A-Za-z]:\\.*\\claude\.exe') /;
       await vi.waitFor(() => expect(printed.at(-1)).toMatch(program), { timeout: 10_000 });
 
       const lines = printed.join('\n').split('\n');

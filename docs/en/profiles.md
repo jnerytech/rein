@@ -244,7 +244,7 @@ So rein refuses `--bg`, `--background` and `--tmux` with such a profile. It also
 
 You can do all of this without remembering a command. Every screen that writes or starts something shows the line "Same on the command line: ...", so you learn the command as you go. Esc goes back one step, and nothing is written before you confirm the last question about saving or copying.
 
-- **Profiles.** Pick "Profiles" in the menu of `rein`. Until there is a profile, it is the last item of "Project settings"; outside a project, make the first one with `rein profile add`. The list shows each profile's name, address and file, the reason when one has a problem, and "used in this project" on the one this project uses. "New profile" asks the same questions as `rein profile add`, with the key in a hidden field, and "Import from a .env" asks which file and which profiles, shows each address and asks before it copies. Pick a profile to edit it, use it in this project, test its models now, or remove it.
+- **Profiles.** Pick "Profiles" in the menu of `rein`. Until there is a profiles file, it is the last item of "Project settings"; outside a project, make the first one with `rein profile add`. The list shows each profile's name, address and file, the reason when one has a problem, why a file is refused, cannot be read or has a broken line, and "used in this project" on the one this project uses. "New profile" asks the same questions as `rein profile add`, with the key in a hidden field, and "Import from a .env" asks which file and which profiles, shows each address and asks before it copies. Pick a profile to edit it, use it in this project, test its models now, or remove it.
 - **A solo or guided session.** Before a persona session, and before the guided ones (Project instructions, New persona), a step "Which profile for this session?" starts on the profile the order above gives. "No profile: my own account" uses your own account. The step is skipped when you have no profile, when you gave `--profile`, and when you resume a saved session.
 - **A team.** Starting a team asks "Default profile of the team", and, with two or more profiles, "Profiles of the members": one line for each member, starting on "same as the team". Both steps stay in the review, under "Change the profiles". `rein team add` asks "Profile of the new member" only when the team has a profile and you have two or more.
 
@@ -252,7 +252,7 @@ You can do all of this without remembering a command. Every screen that writes o
 
 | Command | What it does |
 | --- | --- |
-| `rein profile list` | Profiles, their address, where they are and their API. A profile with a problem shows the reason |
+| `rein profile list` | Profiles, their address, where they are and their API. A profile with a problem shows the reason, and so does a file that rein refuses, cannot read or finds a broken line in |
 | `rein profile add [name]` | New profile. The flags answer their question: `--url`, `--opus`, `--sonnet`, `--haiku`, `--fable`, `--default <family>`, `--tool-search on\|off`, `--key-mode helper\|token`, `--api anthropic\|openai`, `--thinking on\|off`, `--in user\|project`. Needs a terminal |
 | `rein profile edit <name>` | Changes what the flags name, the same flags as `add` (also `--api` and `--thinking`). With none, in a terminal, it asks |
 | `rein profile key <name>` | Replaces the key, in a hidden field |

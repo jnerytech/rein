@@ -13,7 +13,7 @@ import {
   text,
   unicodeOr,
 } from '@clack/prompts';
-import { lstatSync, readFileSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { emitKeypressEvents } from 'node:readline';
 import { styleText } from 'node:util';
@@ -44,7 +44,7 @@ import { resumableSessions, suggestSessionName, timeAgo } from './session-name.j
 import { activeRuns } from './team/active-runs.js';
 import { RUN_ENV } from './team/session-args.js';
 import { clackScreen, NO_PROFILE, profilesMenu, sessionProfiles, profileLabel } from './profile-menu.js';
-import type { ProfileFlags } from './profile-session.js';
+import { userProfileFile, type ProfileFlags } from './profile-session.js';
 
 /** Choices remembered between runs and offered as defaults. */
 interface LastChoices {
@@ -288,8 +288,18 @@ export function wordKeyHints({ keys }: MenuTexts, back = false): void {
   MULTISELECT_INSTRUCTIONS.splice(0, MULTISELECT_INSTRUCTIONS.length, navigate, mark, confirmKey, ...esc);
 }
 
-/** Whether a profile exists, the user's or the project's: what puts "Profiles" on Start (ADR 0025, section 5). */
-const hasProfile = (cwd: string): boolean => sessionProfiles(cwd, process.env).profiles.length > 0;
+/**
+ * Whether a profiles file exists, the user's or the project's, even one that gives no profile: what puts "Profiles" on Start
+ * (ADR 0025, section 5). A project's `.env` is one only when it has lines of rein's.
+ */
+function hasProfilesFile(cwd: string): boolean {
+  const { read } = sessionProfiles(cwd, process.env);
+  const userFile = userProfileFile(process.env);
+  // A link to nothing does not "exist", and is skipped.
+  if (existsSync(userFile) || read.skipped.some(({ file }) => file === userFile)) return true;
+  // A project's `.env` may only pick a profile the person does not have yet.
+  return read.choice.project !== undefined || [read.profiles, read.refused, read.errors].some((found) => found.length > 0);
+}
 
 /**
  * The "Project settings" screen (ADR 0007 §6b): where this project's files live, whether git
@@ -331,7 +341,7 @@ async function settingsMenu(cwd: string, t: MenuTexts): Promise<void> {
   type Item = 'files' | 'ignore' | 'specs' | 'board' | 'worktrees' | 'profiles';
   let at: Item = 'files';
   // Asked once: the item stays on this screen after it made the first profile.
-  const profilesHere = !hasProfile(cwd);
+  const profilesHere = !hasProfilesFile(cwd);
   for (;;) {
     const state = storageState(cwd, process.env, t.storage);
     if (state.notes.length > 0) note(state.notes.join('\n'), t.settings.message);
@@ -832,7 +842,7 @@ export async function runInteractive(
               ]
             : []),
           { value: 'team', label: t.start.team, hint: t.start.teamHint },
-          ...(hasProfile(cwd) ? [{ value: 'profiles' as const, label: t.start.profiles, hint: t.start.profilesHint }] : []),
+          ...(hasProfilesFile(cwd) ? [{ value: 'profiles' as const, label: t.start.profiles, hint: t.start.profilesHint }] : []),
           ...(project
             ? [{ value: 'settings' as const, label: t.start.settings, hint: t.start.settingsHint(t.settings.modes[project.mode], t.settings.ignored[project.ignore]) }]
             : []),

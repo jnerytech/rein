@@ -91,7 +91,7 @@ Nothing of this asks a question or stops a team. The noise is in texts, and the 
 
 ### 5. Menu, help and hub
 
-- "Profiles" is in the main menu once a profile exists, for the user or the project. Until then it is the last item of "Project settings". That screen does not show outside a project: there the first one is made with `rein profile add`.
+- "Profiles" is in the main menu once a profiles file exists, for the user or the project, even one that rein refuses or cannot read: the list says why. A project's `.env` is a profiles file only when it has lines of rein's. Until then it is the last item of "Project settings". That screen does not show outside a project: there the first one is made with `rein profile add`.
 - `rein --help` and `rein team --help` end with a part "Advanced". It holds `rein mcp`, `rein profile`, later `rein opencode`, `rein team tell`, and the options `--profile`, `--profiles` and `--no-env`. The lead's prompt gets one line in place of that part: where to read it.
 - The notes' part of the prompt says "text copied from a web page or from outside the team's Claude sessions". The rule stays for everyone, without the subject.
 - The hub shows the `account` column only when the sessions differ, or one is not on the claude.ai login. A single session shows its account only when it is not on claude.ai.
@@ -124,7 +124,7 @@ After 0.54.0, each step alone:
 1. **The tool and `/pause`** (section 3). Small.
    *Verify:* with no login and no such member, no session has `send_message` or its permission, and `/pause` does not name another program. With a login, a new team has it. A run with such a member, resumed after the login and the yes are gone, has it too. A login made after the start of a session, and a restart of its server, add nothing. The rules are in the prompts in every case. The three other tools always work.
 2. **Menu, help and hub** (section 5), in both languages. Small.
-   *Verify:* the first screen of `rein` and the first part of both helps name no gateway, MCP or opencode; "Profiles" is absent from the main menu with no profile, and there with one, in a project and outside; without one it opens from "Project settings"; the account is absent when all is on claude.ai and present otherwise, in a team and in a single session.
+   *Verify:* the first screen of `rein` and the first part of both helps name no gateway, MCP or opencode; "Profiles" is absent from the main menu with no profiles file, and there with one, in a project and outside; without one it opens from "Project settings"; the account is absent when all is on claude.ai and present otherwise, in a team and in a single session.
 3. **Docs** (section 6), in both languages. Small. It can go in first, except for the opencode page.
    *Verify:* `tests/docs-structure.test.ts`, and a reading of the README, `usage.md` and `teams.md` from the top, looking for these subjects.
 

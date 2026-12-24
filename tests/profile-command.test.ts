@@ -251,6 +251,15 @@ describe('edit, key, remove, use and list', () => {
     expect(out).not.toMatch(/sk-FAKE/);
   });
 
+  it('list says where a file has a broken line, without its value', () => {
+    const w = profileSetup();
+    w.put(w.userFile, `REIN_A_GATEWAY_KEY="sk-FAKE-a\n`);
+    listProfiles(w.io());
+    const out = w.lines.join('\n');
+    expect(out).toContain(`${w.userFile}, line 1`);
+    expect(out).not.toMatch(/sk-FAKE/);
+  });
+
   it('runProfile prints the usage in the chosen language', async () => {
     const w = profileSetup();
     await runProfile([], w.io({ texts: MENU_TEXTS['pt-BR'] }));

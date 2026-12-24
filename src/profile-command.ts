@@ -6,7 +6,7 @@
  */
 import { basename, join, resolve } from 'node:path';
 import { LocalizedError, UsageError } from './args.js';
-import { ENV_PROFILE, FAMILIES, gitChecks, isProfileName, keyNameOf, originOf, readEnvProfiles, describeNote, valueProblem, type Family, type Profile, type Suffix } from './env-profile.js';
+import { ENV_PROFILE, FAMILIES, gitChecks, isProfileName, keyNameOf, originOf, readEnvProfiles, describeNote, valueProblem, type EnvProfiles, type Family, type Profile, type Suffix } from './env-profile.js';
 import { checksModes, unprotectedPlace } from './file-place.js';
 import { checkoutRoot } from './locations.js';
 import type { MenuTexts } from './menu-texts.js';
@@ -391,9 +391,14 @@ export function listProfiles(io: ProfileIo): void {
     io.say(t.listRow(profile.name, profile.origin?.text ?? '', where, profile.api));
     for (const note of profile.problems) io.say(`  ${t.hasProblem} ${io.texts.envProfile.notes[note.code](note)}`);
   }
-  for (const skipped of read.skipped) io.say(io.texts.envProfile.skipped(skipped.file, skipped.why));
-  for (const note of read.refused) io.say(io.texts.envProfile.notes[note.code](note));
+  for (const line of fileNotes(read, io.texts)) io.say(line);
 }
+
+/** Why the files give no profile, or not all of them: a file not read or refused, or a broken line. No value of a file. */
+export const fileNotes = (read: EnvProfiles, texts: MenuTexts): string[] => [
+  ...read.skipped.map((skipped) => texts.envProfile.skipped(skipped.file, skipped.why)),
+  ...[...read.refused, ...read.errors].map((note) => describeNote(note, texts.envProfile)),
+];
 
 /** `rein profile import <file>`: see the header of `profile-import.ts`. Exported for the menu. */
 export async function importProfiles(io: ProfileIo, file: string | undefined, flags: ProfileFlags): Promise<void> {
