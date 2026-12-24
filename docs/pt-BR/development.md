@@ -26,6 +26,7 @@ npm test          # vitest (copia o src/shared para o hub antes)
 npm run test:hub  # os testes do próprio hub, com `claude plugin test`
 npm run test:coverage  # o vitest de novo, com um relatório de cobertura em coverage/
 npm run typecheck
+npm run typecheck:hub  # os tipos do hub (veja abaixo)
 npm run build     # compila o src/ em dist/
 npm run dev       # recompila o dist/ a cada salvamento; com `npm link`, o `rein` o roda na hora
 ```
@@ -34,12 +35,20 @@ O `dist/` não está no git: faça o commit de uma mudança em `src/` sem o `dis
 no git: é uma cópia do `src/shared/` de que o hub precisa dentro da própria pasta, e o `npm test`,
 o `npm run test:hub`, o `npm run build` e o `npm pack` a escrevem primeiro (o `npm run sync:hub` faz só isso).
 
+Os tipos contra os quais o hub é conferido, `mods/rein-hub/.claude-plugin/types/`, não estão no git: o Claude Code os
+escreve quando uma sessão carrega o hub (`claude --plugin-dir mods/rein-hub`). Numa máquina Linux sem conta, o
+`npm run hub:types` os escreve.
+
 ## Integração contínua
 
 O GitHub Actions roda `typecheck`, `build` e `test` a cada push na `main` e em todo pull request
 (`.github/workflows/ci.yml`), no Linux e no Windows, com o Node 26.15, a versão mais antiga que o `engines` permite. Com
 o nvm, o `nvm use` escolhe a linha do Node a partir do `.nvmrc`. No Windows os arquivos de teste são divididos em
 quatro jobs, cada um com o seu `typecheck` e o seu `build`.
+
+O hub tem um job próprio, no Linux e no Windows: ele instala a versão do Claude Code que o workflow nomeia e roda o
+`test:hub`, sem conta; no Linux também confere os tipos do hub. Uma versão nova passa pelo mesmo, no Linux, antes de ser
+publicada.
 
 No Windows a suíte pula o que não funciona lá; o `tests/fakes/machine.ts` diz o quê e por quê. Um link para arquivo
 exige o Modo de Desenvolvedor ou um administrador, e sem isso esses testes também são pulados.

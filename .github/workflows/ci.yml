@@ -1,4 +1,4 @@
-# The checks every change must pass: the same three as before a release.
+# The checks every change must pass, the same as before a release: the command line's three, and the hub's own.
 name: CI
 
 on:
@@ -46,3 +46,30 @@ jobs:
       # Before the tests: those of the built command line run only where dist/ exists.
       - run: npm run build
       - run: npm test -- ${{ matrix.shard && format('--shard={0}', matrix.shard) || '' }}
+
+  # The hub is a mod of Claude Code: its tests run in Claude Code, which also writes the types it is checked against.
+  # Neither needs an account.
+  hub:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-26.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.15.0
+          cache: npm
+      - run: npm ci --ignore-scripts
+      # Its install script fetches the program, so this one runs. The same version is in release.yml.
+      - run: npm install -g @anthropic-ai/claude-code@2.1.357
+      - name: Check the hub's types
+        if: matrix.os == 'ubuntu-26.04'
+        run: |
+          npm run hub:types
+          npm run typecheck:hub
+      - run: npm run test:hub

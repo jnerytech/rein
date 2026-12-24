@@ -26,6 +26,7 @@ npm test          # vitest (copies src/shared into the hub first)
 npm run test:hub  # the hub's own tests, with `claude plugin test`
 npm run test:coverage  # the vitest run again, with a coverage report in coverage/
 npm run typecheck
+npm run typecheck:hub  # the hub's types (see below)
 npm run build     # compiles src/ into dist/
 npm run dev       # recompiles dist/ on every save; with `npm link`, `rein` runs it right away
 ```
@@ -34,12 +35,20 @@ npm run dev       # recompiles dist/ on every save; with `npm link`, `rein` runs
 either: it is a copy of `src/shared/` that the hub needs inside its own folder, and `npm test`,
 `npm run test:hub`, `npm run build` and `npm pack` write it first (`npm run sync:hub` does it alone).
 
+The types the hub is checked against, `mods/rein-hub/.claude-plugin/types/`, are not in git: Claude Code writes them
+when a session loads the hub (`claude --plugin-dir mods/rein-hub`). On a Linux machine with no account,
+`npm run hub:types` writes them.
+
 ## Continuous integration
 
 GitHub Actions runs `typecheck`, `build` and `test` on every push to `main` and on every pull request
 (`.github/workflows/ci.yml`), on Linux and on Windows, with Node 26.15, the oldest version `engines` allows. With
 nvm, `nvm use` picks the Node line from `.nvmrc`. On Windows the test files are split over four jobs, each with its
 own `typecheck` and `build`.
+
+The hub has a job of its own, on Linux and on Windows: it installs the Claude Code version that the workflow names and
+runs `test:hub`, with no account; on Linux it also checks the hub's types. A release runs the same on Linux before it
+publishes.
 
 On Windows the suite skips what cannot work there; `tests/fakes/machine.ts` says what and why. A link to a file
 needs Developer Mode or an administrator, and without one those tests are skipped too.

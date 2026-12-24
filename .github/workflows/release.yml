@@ -48,8 +48,27 @@ jobs:
           path: pack/*.tgz
           if-no-files-found: error
 
+  # The hub's types and tests, in a job of their own: Claude Code is never installed where the package is packed.
+  hub:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.15.0
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      # Its install script fetches the program, so this one runs. The same version is in ci.yml.
+      - run: npm install -g @anthropic-ai/claude-code@2.1.357
+      - run: npm run hub:types
+      - run: npm run typecheck:hub
+      - run: npm run test:hub
+
   publish:
-    needs: build
+    needs: [build, hub]
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
