@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { isProcessAlive } from '../../../src/claude-store.js';
 import { projectStateDir } from '../../../src/team/opencode/consent.js';
 import { settingsDir } from '../../../src/team/opencode/guards.js';
+import { usesOtherProgram } from '../../../src/team/opencode/consent.js';
 import { loginOpencode, type LoginOptions } from '../../../src/team/opencode/login.js';
 import { WINDOWS } from '../../fakes/machine.js';
 import { tmpDir } from '../../fakes/tmp.js';
@@ -33,6 +34,7 @@ describe.skipIf(WINDOWS)("the login of a project's opencode members", () => {
     expect(login).toMatchObject({ db: join(s.dir, 'opencode.db'), data: join(s.dir, 'data'), settings: settingsDir(s.env), noProject: '1' });
     expect(login!.token).toBeUndefined();
     expect(login!.cwd).toBe(realpathSync(join(s.dir, 'screen')));
+    expect(usesOtherProgram(s.options.cwd, s.env)).toBe(true);
     expect(JSON.parse(server!.config as string).policies).toContainEqual({ action: 'provider.use', resource: 'nvidia', effect: 'allow' });
     expect(isProcessAlive(server!.pid as number)).toBe(false);
   });
@@ -40,6 +42,7 @@ describe.skipIf(WINDOWS)("the login of a project's opencode members", () => {
   it('says so when nothing was saved, whatever opencode ended with, and ends the server', async () => {
     const s = setup();
     await expect(loginOpencode(s.options)).rejects.toThrow('nvidia is not logged in: opencode saved nothing.');
+    expect(usesOtherProgram(s.options.cwd, s.env)).toBe(false);
     expect(isProcessAlive(s.logged('start')[0]!.pid as number)).toBe(false);
   });
 

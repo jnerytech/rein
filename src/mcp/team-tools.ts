@@ -83,6 +83,12 @@ export const TEAM_TOOLS: readonly TeamTool[] = [
   },
 ];
 
+/** Given to the server of a session that is offered `send_message` (ADR 0025, section 3). The server does not look itself. */
+export const SEND_ARGUMENT = '--send';
+
+/** The tools of a session: without `send`, not the one that writes to a member on another program. */
+export const teamToolsOf = (send: boolean): readonly TeamTool[] => (send ? TEAM_TOOLS : TEAM_TOOLS.filter((tool) => tool.name !== 'send_message'));
+
 /**
  * Runs the call in its process. It gets the process that started this server, asked for now: that is the Claude Code
  * session, which says who sends. The arguments go in by standard input.
@@ -121,9 +127,9 @@ async function answerOf(tool: TeamTool | undefined, given: unknown): Promise<Tea
   return inItsProcess(tool.name, given);
 }
 
-/** The answer of the tool `name`. An argument it does not name is refused: nothing says who the sender is, or which team. */
-export async function callTeamTool(name: unknown, args: unknown): Promise<TeamAnswer> {
-  const tool = TEAM_TOOLS.find((one) => one.name === name);
+/** The answer of the tool `name`, one of `tools`. An argument it does not name is refused: nothing says who the sender is, or which team. */
+export async function callTeamTool(name: unknown, args: unknown, tools: readonly TeamTool[] = TEAM_TOOLS): Promise<TeamAnswer> {
+  const tool = tools.find((one) => one.name === name);
   const answer = await answerOf(tool, args ?? {});
   // Standard error gets the code, never content.
   if (answer.code) process.stderr.write(`rein-team: ${tool?.name ?? 'unknown tool'}: ${answer.code}\n`);

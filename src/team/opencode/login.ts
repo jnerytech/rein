@@ -11,7 +11,7 @@ import { plain } from '../../fs-util.js';
 import { reinStateDir } from '../../locations.js';
 import type { Api } from './api.js';
 import { checkVersion, findOpencode } from './binary.js';
-import { listed } from './consent.js';
+import { listed, recordLogin } from './consent.js';
 import { checkSettingsFolder, memberEnvironment, memberPolicies, screenFolder, settingsDir } from './guards.js';
 import { startServer, type OpencodeServer } from './server.js';
 import { textsFor } from './texts.js';
@@ -71,6 +71,7 @@ export async function loginOpencode(options: LoginOptions): Promise<void> {
     // opencode ends with 0 whether it saved a login or not, and one saved before is still there.
     const added = await listed<Integration>(server.api, '/api/integration', cwd, (one) => one.id === provider && saved(one).some((id) => !before.includes(id)));
     if (added.length === 0) throw new RefusedError(t.loginFailed(provider));
+    recordLogin(cwd, provider, seen);
   } finally {
     process.off('SIGINT', stay);
     for (const signal of ['SIGTERM', 'SIGHUP'] as const) process.off(signal, end);

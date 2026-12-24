@@ -214,17 +214,19 @@ context and cost while they work, use the [rein hub](hub.md#watching-the-team-th
 lead's prompt. Members get a preamble with their teammates and the team's rules, and introduce
 themselves to the lead when they start.
 
-**The team's tools.** The lead and every member on Claude Code also get four tools from rein, through a small MCP
-server of the session: `send_message` writes to a session that `SendMessage` cannot reach, a member on another program
-than Claude Code, and the text arrives as written; between two Claude Code sessions it answers with the session to use
-with `SendMessage`. `team_status` and `read_board` show the session's own team and its board, and `write_note` writes
-one of the [team notes](team-notes.md).
+**The team's tools.** The lead and every member on Claude Code also get tools from rein, through a small MCP
+server of the session: `team_status` and `read_board` show the session's own team and its board, and `write_note` writes
+one of the [team notes](team-notes.md). Once you set up another program for the project (a `rein opencode login`, or
+your yes to a provider), or in a team that had a member on one, they also get `send_message`. It writes to a session
+that `SendMessage` cannot reach, a member on another program than Claude Code, and the text arrives as written; between
+two Claude Code sessions it answers with the session to use with `SendMessage`. Which tools a session has is settled
+when it starts: one that was already running writes to such a member with `rein team tell`.
 
 There is nothing to set up: rein gives the server to the team's sessions alone, and your own MCP servers stay. The server
 is named `rein-team-` and eight characters of the run's own, so that a server of yours or of a project does not take its
-place. Claude Code asks no permission for these four tools. So in the `default` permission mode too, a Claude session
-can send text to a member on another company's model without asking you. The same text through `rein team tell`, a
-shell command, is asked about.
+place. Claude Code asks no permission for these tools. So in the `default` permission mode too, a Claude session with
+`send_message` can send text to a member on another company's model without asking you. The same text through
+`rein team tell`, a shell command, is asked about.
 
 Where a company manages the MCP servers with a `managed-mcp.json` file, Claude Code takes no other, so rein leaves its
 server out and the sessions write with `rein team tell` and `rein note`. Each session has one more process, of about 11 MB of memory at the start and 13 MB after use; a

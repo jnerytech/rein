@@ -90,9 +90,9 @@ const initialize = (protocolVersion: string) => ({ id: 1, method: 'initialize', 
  * Starts the server, sends the requests (a string goes as it is), closes its input, and gives what it wrote. `meanwhile`
  * runs while it answers, for what another process would do.
  */
-async function serve(env: Record<string, string>, requests: (object | string)[], meanwhile?: () => void) {
+async function serve(env: Record<string, string>, requests: (object | string)[], meanwhile?: () => void, given: string[] = ['--send']) {
   // `--import` takes a URL: a Windows path would be read as one of the protocol `c:`.
-  const child = spawn(process.execPath, ['--import', pathToFileURL(hook).href, server], { env, cwd: env.HOME });
+  const child = spawn(process.execPath, ['--import', pathToFileURL(hook).href, server, ...given], { env, cwd: env.HOME });
   let stdout = '';
   let stderr = '';
   child.stdout.on('data', (data) => (stdout += data));
@@ -122,6 +122,17 @@ describe('the server of the tools of a team', () => {
     expect(run.answer(4)!.error).toEqual({ code: -32601, message: 'Method not found' });
     expect(run.loaded).toEqual(['mcp/team-server.js', 'mcp/team-tools.js']);
     expect(run.said).toEqual([]);
+  });
+
+  // ADR 0025, section 3: the answer is given as the server starts, and it looks no further.
+  it('neither lists nor runs send_message unless it was started with it, and the other three work', async () => {
+    const run = await serve(world().env, [{ id: 1, method: 'tools/list' }, call(2, 'send_message', { to: 'reviewer-01', text: 'hi' }), call(3, 'team_status'), call(4, 'read_board'), call(5, 'write_note', { description: 'd', text: 't' })], undefined, []);
+    expect(run.answer(1)!.result!.tools!.map((t) => t.name)).toEqual(['team_status', 'read_board', 'write_note']);
+    expect(run.answer(2)!.result).toMatchObject({ isError: true });
+    expect(run.text(2)).toContain('(no_tool)');
+    expect(run.text(3)).toContain(RUN);
+    expect([run.answer(4)!.result!.isError, run.answer(5)!.result!.isError]).toEqual([undefined, undefined]);
+    expect(run.loaded).toEqual(['mcp/team-server.js', 'mcp/team-tools.js']);
   });
 
   it('keeps rein out of its own process when a tool is called', async () => {
@@ -295,7 +306,7 @@ describe('the protocol of the server, in this process', () => {
 
   it('lists the tools in a team alone', async () => {
     vi.stubEnv('REIN_TEAM_RUN', RUN);
-    expect((await said({ id: 1, method: 'tools/list' }))[0]!.result!.tools!.map((t) => t.name)).toEqual(['send_message', 'team_status', 'read_board', 'write_note']);
+    expect((await said({ id: 1, method: 'tools/list' }))[0]!.result!.tools!.map((t) => t.name)).toEqual(['team_status', 'read_board', 'write_note']);
     vi.stubEnv('REIN_TEAM_RUN', '');
     expect((await said({ id: 2, method: 'tools/list' }))[0]!.result!.tools).toEqual([]);
   });
@@ -303,7 +314,7 @@ describe('the protocol of the server, in this process', () => {
   it('gives what a tool answers, and marks a refusal', async () => {
     toolCall.mockResolvedValueOnce({ text: 'delivered' }).mockResolvedValueOnce({ text: 'no', isError: true, code: 'no_tool' });
     expect((await said(call(1, 'send_message', { to: 'lead', text: 'hi' })))[0]!.result).toEqual({ content: [{ type: 'text', text: 'delivered' }] });
-    expect(toolCall).toHaveBeenLastCalledWith('send_message', { to: 'lead', text: 'hi' });
+    expect(toolCall).toHaveBeenLastCalledWith('send_message', { to: 'lead', text: 'hi' }, expect.any(Array));
     expect((await said(call(2, 'list_teams')))[0]!.result).toEqual({ content: [{ type: 'text', text: 'no' }], isError: true });
   });
 

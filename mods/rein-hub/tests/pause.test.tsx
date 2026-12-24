@@ -6,7 +6,9 @@ import { pauseText } from '../hooks/pause'
 const HOME = '/home/u'
 const RUN = 'rein-forge-01'
 
-type Engine = { lang?: string; drop?: boolean; fail?: boolean; team?: boolean }
+type Engine = { lang?: string; drop?: boolean; fail?: boolean; team?: boolean; members?: object[]; record?: string }
+
+const member = (name: string, more: object = {}) => ({ name: `${name}-01`, persona: name, session: `${RUN}-${name}-01`, ...more })
 
 function world(on: On, engine: Engine = {}) {
   const prompts: string[] = []
@@ -15,7 +17,7 @@ function world(on: On, engine: Engine = {}) {
   mock.env(on, engine.team === false ? { HOME } : { HOME, REIN_TEAM_RUN: RUN })
   on('fs.read', (_, e) => {
     if (!e.path.endsWith(`${RUN}.json`)) throw new Error('no such file')
-    return { value: JSON.stringify({ schemaVersion: 5, run: RUN, team: 'team', cwd: '/p', startedAt: '2026-12-23T00:00:00.000Z', lead: { persona: 'lead', session: `${RUN}-lead-01` }, members: [], options: { lang: engine.lang ?? 'en' }, stoppedAt: null }) }
+    return { value: engine.record ?? JSON.stringify({ schemaVersion: 5, run: RUN, team: 'team', cwd: '/p', startedAt: '2026-12-23T00:00:00.000Z', lead: { persona: 'lead', session: `${RUN}-lead-01` }, members: engine.members ?? [], options: { lang: engine.lang ?? 'en' }, stoppedAt: null }) }
   })
   on('prompt.submit', (_, e) => {
     if (engine.fail) throw new Error('the engine went away')
@@ -37,7 +39,7 @@ test('/pause answers one line, and the text goes in from a timer', async ($, on)
   expect(await $.command.run(typed(''))).toEqual(expect.objectContaining({ text: 'rein: pausing the team.' }))
   expect(w.prompts).toEqual([])
   await w.clock.advance(100)
-  expect(w.prompts).toEqual([pauseText('en', RUN, false)])
+  expect(w.prompts).toEqual([pauseText('en', RUN, false, false)])
   expect(w.prompts[0]).toContain('rein team copy')
   expect(w.prompts[0]).toContain(`rein team resume ${RUN}`)
   expect(w.prompts[0]).not.toContain('docs/handoff')
@@ -48,28 +50,28 @@ test("/pause --share hands the other text, in the team's language", async ($, on
   const w = world(on, { lang: 'pt-BR' })
   await $.command.run(typed(' --share '))
   await w.clock.advance(100)
-  expect(w.prompts).toEqual([pauseText('pt-BR', RUN, true)])
+  expect(w.prompts).toEqual([pauseText('pt-BR', RUN, true, false)])
   expect(w.prompts[0]).toContain('O usuário digitou /pause')
   expect(w.prompts[0]).toContain(`docs/handoff/${RUN}.md`)
-  expect(w.prompts[0]!.startsWith(pauseText('pt-BR', RUN, false))).toBe(true)
+  expect(w.prompts[0]!.startsWith(pauseText('pt-BR', RUN, false, false))).toBe(true)
 })
 
 test('a handoff to share is committed in a temporary worktree, never in a folder that others use', () => {
   for (const lang of ['en', 'pt-BR']) {
-    expect(pauseText(lang, RUN, true)).toContain(`git worktree add -b <branch> <folder> <base>`)
-    expect(pauseText(lang, RUN, true)).toContain('git worktree remove <folder>')
+    expect(pauseText(lang, RUN, true, false)).toContain(`git worktree add -b <branch> <folder> <base>`)
+    expect(pauseText(lang, RUN, true, false)).toContain('git worktree remove <folder>')
   }
 })
 
 test('a later handoff takes a new branch, so an earlier one is never written over', () => {
   for (const lang of ['en', 'pt-BR']) {
-    const text = pauseText(lang, RUN, true)
+    const text = pauseText(lang, RUN, true, false)
     for (const part of [`rein/${RUN}/handoff-2`, 'git branch --list', 'git ls-remote --heads <remote>', '--force']) expect(text).toContain(part)
   }
 })
 
 test('a member that did not confirm has its worktree copied too', () => {
-  for (const lang of ['en', 'pt-BR']) expect(pauseText(lang, RUN, false).match(/`rein team copy`/g)).toHaveLength(2)
+  for (const lang of ['en', 'pt-BR']) expect(pauseText(lang, RUN, false, false).match(/`rein team copy`/g)).toHaveLength(2)
 })
 
 test('any other argument gets the usage, and what was typed is in no prompt', async ($, on) => {
@@ -106,8 +108,32 @@ for (const [name, engine] of [['dropped', { drop: true }], ['not submitted', { f
 
 test('both languages give the same steps and name the same commands', () => {
   for (const share of [false, true]) {
-    const [en, pt] = ['en', 'pt-BR'].map(lang => pauseText(lang, RUN, share))
+    const [en, pt] = ['en', 'pt-BR'].map(lang => pauseText(lang, RUN, share, true))
     const shape = (text: string) => ({ lines: text.split('\n').length, commands: (text.match(/`[^`]*`/g) ?? []).filter(c => !c.includes(' from ') && !c.includes('partir')).sort() })
     expect(shape(pt!)).toEqual(shape(en!))
   }
+})
+
+test('a member on another program is named only when the run has one', async ($, on) => {
+  const opencode = { program: { name: 'opencode', session: 'ses_1' } }
+  const w = world(on, { members: [member('developer', opencode)] })
+  await $.command.run(typed(''))
+  await w.clock.advance(100)
+  expect(w.prompts).toEqual([pauseText('en', RUN, false, true)])
+  expect(w.prompts[0]).toContain('- On another program:')
+})
+
+test('a run with no such member, or one that was removed, says nothing of another program', async ($, on) => {
+  const w = world(on, { members: [member('developer'), member('tester', { program: { name: 'opencode', session: 'ses_1' }, removedAt: '2026-12-23T01:00:00.000Z' })] })
+  await $.command.run(typed(''))
+  await w.clock.advance(100)
+  expect(w.prompts[0]).not.toContain('another program')
+  expect(pauseText('pt-BR', RUN, false, false)).not.toContain('outro programa')
+})
+
+test('with a record that cannot be read, the line stays, so that no member is left out', async ($, on) => {
+  const w = world(on, { record: 'not a record' })
+  await $.command.run(typed(''))
+  await w.clock.advance(100)
+  expect(w.prompts).toEqual([pauseText('en', RUN, false, true)])
 })

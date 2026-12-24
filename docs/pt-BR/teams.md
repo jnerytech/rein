@@ -214,17 +214,20 @@ contexto e o custo de cada sessão enquanto elas trabalham, use o [hub do rein](
 líder. Os membros recebem um preâmbulo com os colegas e as regras da equipe, e se apresentam
 à líder quando começam.
 
-**As ferramentas da equipe.** A líder e cada membro no Claude Code também recebem quatro ferramentas do rein, por um
-pequeno servidor MCP da sessão: a `send_message` escreve para uma sessão que o `SendMessage` não alcança, um membro em
-outro programa que não o Claude Code, e o texto chega como foi escrito; entre duas sessões do Claude Code ela responde
-com a sessão a usar no `SendMessage`. A `team_status` e a `read_board` mostram a equipe da própria sessão e o quadro
-dela, e a `write_note` escreve uma das [notas da equipe](team-notes.md).
+**As ferramentas da equipe.** A líder e cada membro no Claude Code também recebem ferramentas do rein, por um
+pequeno servidor MCP da sessão: a `team_status` e a `read_board` mostram a equipe da própria sessão e o quadro dela, e a
+`write_note` escreve uma das [notas da equipe](team-notes.md). Depois que você configura outro programa para o projeto
+(um `rein opencode login`, ou o seu sim a um provedor), ou numa equipe que teve um membro em um, elas também recebem a
+`send_message`. Ela escreve para uma sessão que o `SendMessage` não alcança, um membro em outro programa que não o
+Claude Code, e o texto chega como foi escrito; entre duas sessões do Claude Code ela responde com a sessão a usar no
+`SendMessage`. As ferramentas de uma sessão são definidas quando ela começa: uma que já estava aberta escreve para um
+membro assim com o `rein team tell`.
 
 Não há nada a configurar: o rein dá o servidor só às sessões da equipe, e os seus servidores MCP continuam valendo. O
 servidor se chama `rein-team-` mais oito caracteres próprios da run, para que um servidor seu ou de um projeto não tome o
-lugar dele. O Claude Code não pede permissão para essas quatro ferramentas. Por isso, também no modo de permissão `default`,
-uma sessão do Claude pode mandar texto a um membro no modelo de outra empresa sem perguntar a você. O mesmo texto pelo
-`rein team tell`, um comando de shell, é perguntado.
+lugar dele. O Claude Code não pede permissão para essas ferramentas. Por isso, também no modo de permissão `default`,
+uma sessão do Claude com a `send_message` pode mandar texto a um membro no modelo de outra empresa sem perguntar a você.
+O mesmo texto pelo `rein team tell`, um comando de shell, é perguntado.
 
 Onde uma empresa administra os servidores MCP com um arquivo `managed-mcp.json`, o Claude Code não aceita nenhum outro,
 por isso o rein deixa o servidor dele de fora e as sessões escrevem com `rein team tell` e `rein note`. Cada sessão tem um processo a
