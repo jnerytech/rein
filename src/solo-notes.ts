@@ -5,12 +5,15 @@
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readBlock } from './blocks.js';
 import type { LiveSession } from './claude-store.js';
 import { comparable, contextRoot, onDiskName } from './locations.js';
-import { listNotes, notesProblem, SOLO } from './notes.js';
+import { listNotes, NOTES_INDEX, notesProblem, SOLO } from './notes.js';
+import { DEFAULT_LANG } from './options.js';
 import { isProject, lookupProject, projectKeyDir, projectPaths } from './project.js';
 import { sessionBase } from './session-name.js';
 import { REIN_DIR } from './storage.js';
+import { LEAD_PERSONA } from './team/definition.js';
 import { absoluteRulePath, scriptHook } from './team/lead-settings.js';
 
 /** The persona rein started a single session with: without it, a session outside a team writes no note. */
@@ -47,19 +50,24 @@ export function maySoloNoteBe(note: string, session: Pick<LiveSession, 'id' | 'n
 }
 
 /**
- * The settings of a single session started in `cwd` with `persona`: what rein knows it by later, the index of the notes
- * as it starts, and their files to read with no question. None without a persona or outside a project (`rein --plain`
- * and the guided sessions get none, ADR 0024, section 1). For a folder rein would not read, only the hook's line.
+ * What a single session started in `cwd` with `persona` gets, as `prepare` takes it: in its settings what rein knows it
+ * by later, the index of the notes as it starts and their files to read with no question; in its prompt what to do with
+ * them. The lead's persona reads only. None without a persona or outside a project (`rein --plain` and the guided
+ * sessions get none, ADR 0024, section 1). For a folder rein would not read, only the hook's line saying why.
  */
-export function soloSettings(
+export function soloSession(
   persona: string | undefined,
   cwd: string = process.cwd(),
   hook: string = fileURLToPath(new URL('./hooks/notes-index.js', import.meta.url)),
-): object | undefined {
+): { solo: object; appendix?: string } | undefined {
   if (!persona || !isProject(cwd)) return undefined;
   const folder = projectPaths(cwd, process.env, () => {}).memory;
   const settings = { env: { [SOLO_PERSONA_ENV]: persona, [SOLO_FOLDER_ENV]: cwd }, hooks: { SessionStart: [{ hooks: [scriptHook([hook, folder, SOLO])] }] } };
-  return notesProblem(folder) ? settings : { ...settings, permissions: { allow: [`Read(${absoluteRulePath(folder)}/**)`] } };
+  if (notesProblem(folder)) return { solo: settings };
+  const texts = persona === LEAD_PERSONA ? ['solo-notes'] : ['solo-notes', 'solo-notes-write'];
+  const places: Record<string, string> = { FOLDER: folder, INDEX: join(folder, NOTES_INDEX) };
+  const appendix = texts.map((name) => readBlock(name, DEFAULT_LANG)).join('\n').replace(/\{\{(FOLDER|INDEX)\}\}/g, (_, key: string) => places[key]!);
+  return { solo: { ...settings, permissions: { allow: [`Read(${absoluteRulePath(folder)}/**)`] } }, appendix };
 }
 
 /** The session names `<folder>-<persona>-NN` that a note of the folder `cwd` has taken: a new session passes them over. */

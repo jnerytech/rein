@@ -6,7 +6,7 @@ import { prepare, runSession } from '../src/launch.js';
 import { noteText } from '../src/notes.js';
 import { builtinPersonaDir, loadPersonas } from '../src/personas.js';
 import { suggestSessionName } from '../src/session-name.js';
-import { folderMark, notedNames, soloNoteName, soloSettings } from '../src/solo-notes.js';
+import { folderMark, notedNames, soloNoteName, soloSession } from '../src/solo-notes.js';
 import { stubHome } from './fakes/machine.js';
 import { sh, write } from './fakes/repo.js';
 import { tmpDir } from './fakes/tmp.js';
@@ -38,32 +38,40 @@ describe('a single session with a persona', () => {
   it('is told its persona and the folder it started in; none without a persona or outside a project', () => {
     const p = project();
     const folder = join(p.root, '.rein', 'memory');
-    expect(soloSettings('architect', p.web, '/rein/notes-index.js')).toMatchObject({
+    expect(soloSession('architect', p.web, '/rein/notes-index.js')!.solo).toMatchObject({
       env: { REIN_SOLO_PERSONA: 'architect', REIN_SOLO_FOLDER: p.web },
       hooks: { SessionStart: [{ hooks: [{ type: 'command' }] }] },
       permissions: { allow: [expect.stringContaining('.rein/memory/**')] },
     });
-    const settings = soloSettings('architect', p.web, '/rein/notes-index.js') as { hooks: { SessionStart: { hooks: { command: string; args?: string[] }[] }[] } };
+    const settings = soloSession('architect', p.web, '/rein/notes-index.js')!.solo as { hooks: { SessionStart: { hooks: { command: string; args?: string[] }[] }[] } };
     const [hook] = settings.hooks.SessionStart[0]!.hooks;
     expect([hook!.command, ...(hook!.args ?? [])].join(' ')).toContain(`${folder} solo`);
     // A folder rein would not read: the hook says why, and nothing may be read with no question.
+    const { appendix } = soloSession('architect', p.web)!;
+    expect(appendix).toContain(`keep notes in ${folder}, with their index in ${join(folder, 'MEMORY.md')}`);
+    expect(appendix).toContain('`rein note <subject>`');
+    expect(appendix).not.toContain('{{');
+    // The lead's persona reads and does not write.
+    expect(soloSession('lead', p.web)!.appendix).not.toContain('rein note');
     write(join(folder, 'MEMORY.md'), '- [x](x.md) — committed\n');
     sh(p.root, 'add', '-f', '.rein/memory/MEMORY.md');
-    expect(soloSettings('architect', p.web)).not.toHaveProperty('permissions');
-    expect(soloSettings(undefined, p.web)).toBeUndefined();
+    expect(soloSession('architect', p.web)!.solo).not.toHaveProperty('permissions');
+    expect(soloSession('architect', p.web)).not.toHaveProperty('appendix');
+    expect(soloSession(undefined, p.web)).toBeUndefined();
     mkdirSync(join(p.base, 'loose'));
-    expect(soloSettings('architect', join(p.base, 'loose'))).toBeUndefined();
+    expect(soloSession('architect', join(p.base, 'loose'))).toBeUndefined();
   });
 
   it('keeps the user\'s own --settings beside rein\'s', () => {
     const p = project();
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const user = JSON.stringify({ model: 'opus', env: { MINE: '1' }, permissions: { allow: ['Read(//x/**)'] }, hooks: { SessionStart: [{ hooks: [] }] } });
-    const args = prepare(catalog, { persona: 'architect', session: 'new', permission: 'default', lang: 'en', passthrough: ['--settings', user] }, { solo: soloSettings('architect', p.root), cwd: p.root });
+    const args = prepare(catalog, { persona: 'architect', session: 'new', permission: 'default', lang: 'en', passthrough: ['--settings', user] }, { ...soloSession('architect', p.root), cwd: p.root });
     const settings = settingsOf(args);
     expect(settings).toMatchObject({ model: 'opus', env: { MINE: '1', REIN_SOLO_PERSONA: 'architect' } });
     expect(settings.permissions!.allow).toEqual(['Read(//x/**)', expect.stringContaining('.rein/memory/**')]);
     expect((settings.hooks as { SessionStart: object[] }).SessionStart).toHaveLength(2);
+    expect(args.join('\n')).toContain('## Project notes');
   });
 
   it('is not said of a claude started from inside it', async () => {
