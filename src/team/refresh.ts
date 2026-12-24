@@ -73,12 +73,13 @@ function startFailure(err: unknown): string {
 }
 
 /**
- * Restarts one member, in two parts so the run's lock is held only for what needs it. First, without
+ * Restarts one member, holding the run's lock only for what needs it. First, without
  * the lock, against the record as it is now: the checks, the stop, the wait for Claude Code to close
  * and the conversation to resume, none of which touches the record and the last two of which take
  * seconds. Then, under the lock and against the record as it is by then: a member removed meanwhile is
- * not started, its worktree is made again if it is gone, and its session starts. Only an idle or
- * exited member is restarted, unless `force`: any other live status, and a session still starting, may
+ * not started, its worktree is made again if it is gone, and its session starts. A worktree made again
+ * is checked with the lock free, since the check may ask, and the lock is taken again for the start.
+ * Only an idle or exited member is restarted, unless `force`: any other live status, and a session still starting, may
  * be in the middle of work.
  */
 function refreshMember(runId: string, name: string, force: boolean, catalog: PersonaCatalog, ports: TeamPorts): RestartOutcome {
@@ -131,22 +132,47 @@ function refreshMember(runId: string, name: string, force: boolean, catalog: Per
     return { kind: 'failed', refused: `${name} was stopped, but its Claude Code has not closed yet: run rein team resume once it has.` };
   }
   const resumes = sessionResumeId(run, member, ports) !== undefined;
+  const again = ports.runs.update(runId, (latest) => makeAgain(latest, name, ports)).result;
+  if (typeof again !== 'boolean') return again;
+  if (again) {
+    // A worktree made again holds its branch's files, which have not been looked at. A question is never asked while the lock is held.
+    const current = ports.runs.read(runId);
+    try {
+      checkConnection(ports, memberCwd(current, current.members.find((m) => m.name === name)!), current.options.lang, current.options.network);
+    } catch (err) {
+      if (err instanceof LocalizedError) return { kind: 'failed', refused: `${err.message} Run rein team resume after fixing it.` };
+      throw err;
+    }
+  }
   return ports.runs.update(runId, (latest) => startAgain(latest, name, resumes, elsewhere, ports)).result;
 }
 
-/** The second part of `refreshMember`, under the run's lock: the member is stopped, now it starts. */
-function startAgain(run: TeamRun, name: string, resumes: boolean, elsewhere: RestartOutcome, ports: TeamPorts): RestartOutcome {
-  const member = run.members.find((m) => m.name === name)!;
+/** The outcome when the member is not to be started: it was removed, or its team stopped, since it was looked at. */
+function notStartable(run: TeamRun, member: RunMember): RestartOutcome | undefined {
   if (member.removedAt) return { kind: 'gone', refused: removedMessage(run, member) };
   if (run.stoppedAt) return { kind: 'failed', refused: stoppedMessage(run.run) };
+  return undefined;
+}
+
+/** Under the run's lock: makes the stopped member's worktree again where it is gone, and says whether it did. */
+function makeAgain(run: TeamRun, name: string, ports: TeamPorts): boolean | RestartOutcome {
+  const member = run.members.find((m) => m.name === name)!;
+  const refused = notStartable(run, member);
+  if (refused) return refused;
   try {
-    // A worktree made again holds its branch's files, which have not been looked at.
-    if (ensureWorktree(run, member, 'again', ports) === 'created') checkConnection(ports, memberCwd(run, member), run.options.lang, run.options.network);
+    return ensureWorktree(run, member, 'again', ports) === 'created';
   } catch (err) {
     if (err instanceof WorktreeError) return { kind: 'failed', refused: err.message };
     if (err instanceof LocalizedError) return { kind: 'failed', refused: `${err.message} Run rein team resume after fixing it.` };
     throw err;
   }
+}
+
+/** The last part of `refreshMember`, under the run's lock: the member is stopped, now it starts. */
+function startAgain(run: TeamRun, name: string, resumes: boolean, elsewhere: RestartOutcome, ports: TeamPorts): RestartOutcome {
+  const member = run.members.find((m) => m.name === name)!;
+  const refused = notStartable(run, member);
+  if (refused) return refused;
   const host = memberHost(member, ports);
   const { id } = hostOf(member);
   const spec = { cwd: memberCwd(run, member), argv: [...memberCommand(run, member, ports.env), '--refreshed'], env: forwardedEnv(ports.env) };
@@ -194,8 +220,8 @@ export function restartMembers(
 
 /**
  * `rein team refresh` (ADR 0003, section 4): restarts members so their system prompt is composed
- * again. Each one is checked and stopped without the run's lock and started under it, one lock per
- * member and only for the start, so a concurrent add or remove is not kept waiting. The members that cannot restart are
+ * again. Each one is checked and stopped without the run's lock and started under it, one member at a
+ * time and only for the start, so a concurrent add or remove is not kept waiting. The members that cannot restart are
  * reported together, after the others restarted.
  */
 export function refreshMembers(
