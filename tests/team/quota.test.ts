@@ -307,7 +307,7 @@ describe('reading the meter files', () => {
     mkdirSync(join(dir, 'folder.json'));
     if (NAMED_PIPES) {
       execFileSync('mkfifo', [join(dir, 'pipe.json')]);
-      execFileSync('mkfifo', [join(dir, 'evil‮name.json')]);
+      execFileSync('mkfifo', [join(dir, 'evil\u202ename.json')]);
     }
 
     const { readings, problems } = readMeters(dir);

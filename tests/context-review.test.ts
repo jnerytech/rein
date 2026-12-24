@@ -72,7 +72,7 @@ describe('the hard set', () => {
   });
 
   it('names a refused line and writes the character as an escape', () => {
-    const { findings } = checkText(undefined, 'ok\nbad‮text');
+    const { findings } = checkText(undefined, 'ok\nbad\u202etext');
     expect(findings.refused).toEqual([{ n: 2, chars: ['\\u{202e}'] }]);
   });
 });
@@ -271,13 +271,13 @@ describe('a file changed outside the list', () => {
     writeFileSync(t.path, 'mine\n');
     writeFileSync(join(dir, 'reviewer.md'), 'tampered\n');
     rmSync(join(dir, 'all.md'));
-    writeFileSync(join(dir, 'strange‮.md'), 'new\n');
+    writeFileSync(join(dir, 'strange\u202e.md'), 'new\n');
     const { io, said } = fakeIo([true, false, false, false]);
     await reviewSession(snapshot, io, texts);
     expect(readFileSync(t.path, 'utf8')).toBe('mine\n');
     expect(readFileSync(join(dir, 'reviewer.md'), 'utf8')).toBe('reviewer rule\n');
     expect(readFileSync(join(dir, 'all.md'), 'utf8')).toBe('all rule\n');
-    expect(existsSync(join(dir, 'strange‮.md'))).toBe(false);
+    expect(existsSync(join(dir, 'strange\u202e.md'))).toBe(false);
     // The name is drawn with an escape, since it came from the model.
     expect(said.some((line) => line.includes('strange\\u{202e}.md'))).toBe(true);
     expect(said.filter((line) => line.startsWith('Changed outside the list'))).toHaveLength(3);
